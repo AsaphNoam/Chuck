@@ -387,6 +387,12 @@ export function taskStatus(task: Task): { label: string; tone: StatusTone } {
   }
 }
 
+/** Rows preview the first waits; the detail lists every recorded condition. */
+function summarizeConditions(conditions: string[]): string {
+  const preview = conditions.slice(0, 2).join("; ");
+  return conditions.length > 2 ? `${preview}; ${conditions.length - 2} more` : preview;
+}
+
 /** parkedReason names the arm that can no longer be met and why, from the
  *  recorded arm states, instead of the generic park text (FS-16.R8, R44). */
 function parkedReason(row: WorkRow): string {
@@ -401,7 +407,7 @@ function parkedReason(row: WorkRow): string {
         : wait.kind === "run" ? `the pipeline run ended without ${needed(wait.outcomes)}`
         : `signal ${wait.name} can no longer be met`),
   ];
-  return reasons.length > 0 ? `Cannot start: ${reasons.join("; ")}. Re-arm or cancel it.` : "";
+  return reasons.length > 0 ? `Cannot start: ${summarizeConditions(reasons)}. Re-arm or cancel it.` : "";
 }
 
 /** taskReason is the short wait or attention explanation that leads a row. */
@@ -413,6 +419,8 @@ export function taskReason(row: WorkRow): string {
   }
   if (task.attention_reason) return task.attention_reason;
   if (task.cleanup_last_error) return `Cleanup retrying: ${task.cleanup_last_error}`;
+  if (task.state === "ready" && task.waiting_for_runtime_slot) return "Task runtime capacity is full.";
+  if (task.state === "finished" && cleanupPending(task)) return "The result is recorded. Runtime cleanup is still in progress.";
   if (task.state === "armed" || task.state === "dependency_failed") {
     const waits = [
       ...row.links.filter((link): link is Extract<TaskLink, { kind: "prerequisite" }> => link.kind === "prerequisite" && link.state === "unsatisfied")
@@ -422,7 +430,7 @@ export function taskReason(row: WorkRow): string {
           : wait.kind === "time" ? startTimeLabel(wait.dueAt)
           : `pipeline run → ${wait.outcomes.join(" or ")}`),
     ];
-    if (waits.length > 0) return `Waits for ${waits.join("; ")}`;
+    if (waits.length > 0) return `Waits for ${summarizeConditions(waits)}`;
   }
   if (task.state === "waiting") return "The agent yielded its slot and resumes when work it watches changes.";
   return "";

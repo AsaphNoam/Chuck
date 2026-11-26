@@ -2388,7 +2388,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   touch-to-typing sequence in FS-20.A29, and stale response and failure behavior in FS-20.A30
   (INV §2/§13/§17).
 
-- **R178 (planned) — Compose the Tasks list as a single column of related work.** Implement
+- **R178 — Compose the Tasks list as a single column of related work.** Implement
   FS-16.R62 in `TasksPage.tsx` and `tasks.css`. Use the existing group list as the card
   surface, with a quiet border, shared radius, and separators between task entries. Bound the
   reading column to about 930px of content and let it shrink with available width. Align
@@ -2401,8 +2401,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
 
   Reuse the existing task and schedule queries, `projectWork`, `rowVisibility` and the existing
   task identities, draft ownership and session collapse store. Compose the summary from the
-  existing status, reason and relationship data. Avoid repeating a relationship already expressed
-  by the wait reason. Render full incoming and outgoing relationships in detail and retain
+  existing status, reason and relationship data. Preview long condition lists with a count of
+  additional conditions. Avoid repeating a relationship already expressed by the wait reason.
+  Render full incoming and outgoing relationships in detail and retain
   the visible cross-branch Reveal control where R92 applies. Keep detail and descendant
   controls independent, with anchor links and Reveal as sibling controls. Preserve stage
   ownership checks, recovery affordances, stale/error rendering, and focus and inspection pins.

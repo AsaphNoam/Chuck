@@ -72,6 +72,15 @@ None.
 
 ## Review queue
 
+- **Desktop Tasks reading layout** — available for independent review. One commit on `0c7ed693`,
+  "Make desktop Tasks easier to scan" (FS-16.R62/A45, TS-08.R178, INV §1/§2/§8/§13).
+  Compact cards share a status column, detail opens in place, and long waits have a short preview
+  with the full set in detail. Chrome on the built Tasks route with isolated API/SSE fixtures
+  passed at 1024px and 1440px in Core, Sky & Grove, Studio and Boring Night. The journey covered
+  focus, draft retention across refresh, descendant collapse and Reveal, history, project filtering,
+  and expanded authoring with long project names. All 1,422 UI tests, four focused server tests,
+  `make dist`, `make check-specs` and `git diff --check` passed.
+
 - **Phone bottom pull to refresh** — available for independent review. One commit on `56f23882`,
   "phone: pull up at the newest message to refresh". Scope: FS-20.R59/A31, `pullUpRefresh.ts`,
   the phone chat hint. The paired-device gate is in ACCEPTANCE-GATES.

@@ -203,6 +203,8 @@ describe("taskStatus and taskReason", () => {
   it("explains what armed work waits for, by name", () => {
     expect(taskReason(row("tk_c"))).toBe("Waits for Implement API → success");
     expect(taskReason(row("tk_t"))).toBe("Waits for signal ci-green; pipeline run → success");
+    const armed = row("tk_c");
+    expect(taskReason({ ...armed, external: row("tk_t").external })).toBe("Waits for Implement API → success; signal ci-green; 1 more");
     // J15: a parked row names the arm that failed, not the generic park text.
     expect(taskReason(row("tk_s"))).toBe("Cannot start: its prerequisite task was deleted; this needed Success. Re-arm or cancel it.");
     const source = { ...row("tk_c").task, task_id: "tk_src", display_name: "Fail G", state: "finished" as const, outcome: "failure" };

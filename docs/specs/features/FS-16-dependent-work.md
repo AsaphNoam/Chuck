@@ -486,7 +486,7 @@ Requirements are user- and agent/API-observable. R-item numbering is continuous 
 
 ### 2.7 Desktop Tasks reading layout
 
-- **R62 (planned) — Scan task state and inspect the same work in place.** On the desktop
+- **R62 — Scan task state and inspect the same work in place.** On the desktop
   Tasks page, each related-work group or standalone task occupies one compact surface in a
   single column under its project. Related tasks remain individual entries with a common
   reading order and a separate descendant disclosure where applicable. Each entry leads
@@ -910,7 +910,7 @@ Each names the verification that demonstrates it.
   actual provider/model observations separately from deterministic delivery tests; no universal
   model-adherence claim or guarantee that an unaware agent completes its task is made.
 
-- **A45 (planned)** (R62) — From All projects, identify an interrupted task and a multi-task
+- **A45** (R62) — From All projects, identify an interrupted task and a multi-task
   group's running, waiting and completed members without opening detail. Locate the waiting
   condition, expand a task to inspect its recorded relationships and eligible recovery, and
   keep the disclosure and draft in place through a refresh. With a long project and task

@@ -56,24 +56,6 @@ function linkText(link: TaskLink, ended: boolean): ReactNode {
   return <>after {name} → {link.outcomes.join(" or ")} ({mark})</>;
 }
 
-/** LinkItem renders a recorded relationship, and — when it crosses a collapsed
- *  branch — the boundary the row's source sits behind plus a way to reveal
- *  just that ancestor path, never the whole tree (FS-16.R47, TS-08.R92). */
-function LinkItem({ link, ended, hiddenBy, onReveal }: { link: TaskLink; ended: boolean; hiddenBy: Map<string, HiddenBy>; onReveal: (path: string[]) => void }) {
-  const hidden = link.kind === "prerequisite" ? hiddenBy.get(link.sourceID) : undefined;
-  return (
-    <span data-variant={link.kind}>
-      {linkText(link, ended)}
-      {hidden && (
-        <span className="task-link-boundary" data-slot="boundary">
-          {" "}· hidden under a collapsed stage{" "}
-          <Button onClick={() => onReveal(hidden.path)}>Reveal</Button>
-        </span>
-      )}
-    </span>
-  );
-}
-
 function descendantSummaryText(summary: DescendantSummary): string {
   const parts = [plural(summary.hidden, "task")];
   if (summary.unfinished > 0) parts.push(`${summary.unfinished} unfinished`);
@@ -102,56 +84,66 @@ function CollapseToggle({ taskID, collapsed, summary, childIDs, onToggle }: {
   );
 }
 
-function TaskRowView({ row, open, onToggle, onSignal, hidden, collapseInfo, hiddenBy, onReveal, onBusyChange }: {
+function TaskRowView({ row, open, onToggle, onSignal, hidden, children, collapseInfo, hiddenBy, onReveal, onBusyChange }: {
   row: WorkRow;
   open: boolean;
   onToggle: () => void;
   onSignal: (project: string, name: string) => void;
   hidden: boolean;
+  children?: Task[];
   collapseInfo?: { collapsed: boolean; summary: DescendantSummary; childIDs: string[]; onToggleCollapse: () => void };
   hiddenBy: Map<string, HiddenBy>;
-  onReveal: (path: string[]) => void;
+  onReveal: (path: string[], taskID: string) => void;
   onBusyChange: (taskID: string, busy: boolean) => void;
 }) {
   const { task } = row;
   const { data: roles } = useRoles();
   const status = taskStatus(task);
   const reason = taskReason(row);
+  const attention = needsAttention(task);
   const assigned = assigneeID(task);
+  const delegation = row.links.find((link) => link.kind === "delegation");
+  const prerequisites = row.links.filter((link) => link.kind === "prerequisite");
+  const context = prerequisites.find((link) => !hiddenBy.has(link.sourceID) && (!reason || link.state === "satisfied"));
+  const boundaries = prerequisites.filter((link) => hiddenBy.has(link.sourceID));
   const detailID = `task-detail-${task.task_id}`;
+  const nameID = `task-name-${task.task_id}`;
+  const statusID = `task-status-${task.task_id}`;
+  const reasonID = `task-reason-${task.task_id}`;
   return (
-    <li id={`task-row-${task.task_id}`} className={`task-row task-depth-${row.depth}`} data-slot="task" data-state={task.state} hidden={hidden}>
-      <div className="task-row-controls" data-slot="controls">
-        <button type="button" className="task-row-summary" aria-expanded={open} aria-controls={detailID} onClick={onToggle}>
-          <span className="task-row-top" data-slot="metadata">
-            <span className="task-name">{task.display_name}</span>
-            <Badge className="task-state" variant={status.tone} indicator>{status.label}</Badge>
-          </span>
-          {reason && <span className={needsAttention(task) ? "task-attention" : "task-waiting"} data-slot={needsAttention(task) ? "attention" : "waiting"}>{reason}</span>}
-        </button>
-        {collapseInfo && (
-          <CollapseToggle
-            taskID={task.task_id}
-            collapsed={collapseInfo.collapsed}
-            summary={collapseInfo.summary}
-            childIDs={collapseInfo.childIDs}
-            onToggle={collapseInfo.onToggleCollapse}
-          />
-        )}
-      </div>
-      {(row.links.length > 0 || row.next.length > 0) && (
-        <p className="task-links" data-slot="links">
-          {row.links.map((link, index) => <LinkItem key={`${link.kind}:${link.sourceID}:${index}`} link={link} ended={row.task.state === "finished"} hiddenBy={hiddenBy} onReveal={onReveal} />)}
-          {row.next.length > 0 && <span data-variant="next">leads to {row.next.map((item) => item.display_name).join(", ")}</span>}
-        </p>
-      )}
-      <p className="task-row-meta" data-slot="metadata">
-        <span>created by <Creator task={task} /></span>
+    <li id={`task-row-${task.task_id}`} className={`task-row task-depth-${row.depth}`} data-slot="task" data-state={task.state} data-variant={attention ? "attention" : undefined} hidden={hidden}>
+      <button
+        type="button" className="task-row-summary" data-slot="controls" aria-expanded={open} aria-controls={detailID}
+        aria-labelledby={`${nameID} ${statusID}`} aria-describedby={reason ? reasonID : undefined} onClick={onToggle}
+      >
+        <span className="task-name" id={nameID}>{task.display_name}</span>
+        <Badge className="task-state" id={statusID} variant={status.tone} indicator>{status.label}</Badge>
+        <span className="task-detail-chevron" aria-hidden="true" />
+        {reason && <span id={reasonID} className={attention ? "task-attention" : "task-waiting"} data-slot={attention ? "attention" : "waiting"}>{reason}</span>}
+      </button>
+      <div className="task-row-context task-row-meta" data-slot="metadata">
         {task.room
           ? <span>runs as Think Tank · <Link to={`/think-tank/${task.room.room_id}`}>room</Link> · <Link to={`/pipelines/runs/${encodeURIComponent(task.room.run_id)}`}>run</Link></span>
           : assigned ? <span>assigned to <AgentLabel id={assigned} /></span> : task.target_kind === "launch" ? <span>launches {personaIdentityLabel(task.role ?? "", roles?.[task.role ?? ""])}</span> : null}
-      </p>
-      {open && <TaskDetail id={detailID} row={row} onSignal={onSignal} onBusyChange={onBusyChange} hiddenBy={hiddenBy} onReveal={onReveal} />}
+        {delegation && <span data-slot="links" data-variant="delegation">{linkText(delegation, false)}</span>}
+        {context && <span data-slot="links" data-variant="prerequisite">{linkText(context, task.state === "finished")}</span>}
+        {boundaries.map((link, index) => (
+          <span key={`${link.sourceID}:${index}`} className="task-link-boundary" data-slot="boundary">
+            {link.source?.display_name} is hidden under a collapsed stage{" "}
+            <Button onClick={() => onReveal(hiddenBy.get(link.sourceID)!.path, link.sourceID)}>Reveal</Button>
+          </span>
+        ))}
+      </div>
+      {collapseInfo && (
+        <CollapseToggle
+          taskID={task.task_id}
+          collapsed={collapseInfo.collapsed}
+          summary={collapseInfo.summary}
+          childIDs={collapseInfo.childIDs}
+          onToggle={collapseInfo.onToggleCollapse}
+        />
+      )}
+      {open && <TaskDetail id={detailID} row={row} children={children} onSignal={onSignal} onBusyChange={onBusyChange} />}
     </li>
   );
 }
@@ -166,13 +158,12 @@ function useStageOwnership(task: Task): { owned: boolean; known: boolean; failed
   return { owned: run.data.stage_tasks.some((stage) => stage.task_id === task.task_id), known: true, failed: false, runID, runName: run.data.run.display_name };
 }
 
-function TaskDetail({ id, row, onSignal, onBusyChange, hiddenBy, onReveal }: {
+function TaskDetail({ id, row, children, onSignal, onBusyChange }: {
   id: string;
   row: WorkRow;
+  children?: Task[];
   onSignal: (project: string, name: string) => void;
   onBusyChange: (taskID: string, busy: boolean) => void;
-  hiddenBy: Map<string, HiddenBy>;
-  onReveal: (path: string[]) => void;
 }) {
   const { task } = row;
   const cancel = useCancelTask(task.project);
@@ -198,11 +189,12 @@ function TaskDetail({ id, row, onSignal, onBusyChange, hiddenBy, onReveal }: {
   return (
     <div className="task-detail" id={id} data-slot="detail">
       <p className="task-instruction" data-slot="instruction">{task.instruction}</p>
-      {(row.links.length > 0 || row.external.length > 0) && (
-        <div className="task-detail-section">
+      <p className="task-row-meta"><span>created by <Creator task={task} /></span></p>
+      {(row.links.length > 0 || row.external.length > 0 || row.next.length > 0 || Boolean(children?.length)) && (
+        <div className="task-detail-section" data-slot="links">
           <strong>Prerequisites and lineage</strong>
           <ul>
-            {row.links.map((link, index) => <li key={`l${index}`}><LinkItem link={link} ended={ended} hiddenBy={hiddenBy} onReveal={onReveal} /></li>)}
+            {row.links.map((link, index) => <li key={`l${index}`} data-variant={link.kind}>{linkText(link, ended)}</li>)}
             {row.external.map((wait, index) => wait.kind === "signal" ? (
               <li key={`e${index}`}>
                 signal {wait.name} ({wait.state === "satisfied" ? "fired" : ended ? "not fired" : "waiting"})
@@ -217,6 +209,8 @@ function TaskDetail({ id, row, onSignal, onBusyChange, hiddenBy, onReveal }: {
             ) : (
               <li key={`e${index}`}><Link to={`/pipelines/runs/${encodeURIComponent(wait.runID)}`}>pipeline run</Link> → {wait.outcomes.join(" or ")} ({ended && wait.state === "unsatisfied" ? "not met" : wait.state})</li>
             ))}
+            {row.next.map((next) => <li key={`next:${next.task_id}`} data-variant="next">leads to {next.display_name}</li>)}
+            {children?.map((child) => <li key={`child:${child.task_id}`} data-variant="delegation">delegated {child.display_name}</li>)}
           </ul>
         </div>
       )}
@@ -263,13 +257,13 @@ function TaskDetail({ id, row, onSignal, onBusyChange, hiddenBy, onReveal }: {
 
 function GroupView({ group, open, onToggle, onSignal, collapsed, pinned, onToggleCollapse, onReveal, onBusyChange }: {
   group: WorkGroup;
-  open: Set<string>;
+  open: ReadonlyMap<string, boolean>;
   onToggle: (id: string) => void;
   onSignal: (project: string, name: string) => void;
   collapsed: ReadonlySet<string>;
   pinned: ReadonlySet<string>;
   onToggleCollapse: (id: string) => void;
-  onReveal: (path: string[]) => void;
+  onReveal: (path: string[], taskID: string) => void;
   onBusyChange: (taskID: string, busy: boolean) => void;
 }) {
   // Pure projection per group (TS-08.R92); recomputed only when its inputs move.
@@ -304,6 +298,7 @@ function GroupView({ group, open, onToggle, onSignal, collapsed, pinned, onToggl
             onToggle={() => onToggle(taskID)}
             onSignal={onSignal}
             hidden={visibility.hiddenBy.has(taskID)}
+            children={children}
             hiddenBy={visibility.hiddenBy}
             onReveal={onReveal}
             onBusyChange={onBusyChange}
@@ -329,14 +324,14 @@ function ProjectSection({ project, title, query, scheduleQuery, projects, focuse
   scheduleQuery: ScheduleRead;
   projects: string[];
   focused: boolean;
-  open: Set<string>;
-  onToggle: (id: string) => void;
+  open: ReadonlyMap<string, boolean>;
+  onToggle: (id: string, keepActive: boolean) => void;
   onSignal: (project: string, name: string) => void;
   busy: Set<string>;
   onBusyChange: (taskID: string, busy: boolean) => void;
 }) {
   const work: ProjectWork | null = useMemo(
-    () => query.data ? projectWork(project, query.data, new Set(query.data.filter((task) => open.has(task.task_id)).map((task) => task.task_id))) : null,
+    () => query.data ? projectWork(project, query.data, new Set(query.data.filter((task) => open.get(task.task_id)).map((task) => task.task_id))) : null,
     [project, query.data, open],
   );
   // Collapse choices live in the feature-owned sessionStorage map, keyed by
@@ -351,7 +346,7 @@ function ProjectSection({ project, title, query, scheduleQuery, projects, focuse
       return next;
     });
   };
-  const reveal = (path: string[]) => {
+  const reveal = (path: string[], taskID: string) => {
     if (path.length === 0) return;
     setCollapsedState((current) => {
       const next = new Set(current);
@@ -361,6 +356,7 @@ function ProjectSection({ project, title, query, scheduleQuery, projects, focuse
       }
       return next;
     });
+    requestAnimationFrame(() => document.getElementById(`task-row-${taskID}`)?.querySelector<HTMLButtonElement>(".task-row-summary")?.focus());
   };
   // A complete project read is the only authority that prunes stale choices —
   // a loading or filtered view never reads as deletion (TS-08.R93).
@@ -378,7 +374,7 @@ function ProjectSection({ project, title, query, scheduleQuery, projects, focuse
       return changed ? next : current;
     });
   }, [project, query.data]);
-  const pinned = useMemo(() => new Set([...open, ...busy]), [open, busy]);
+  const pinned = useMemo(() => new Set([...open.keys(), ...busy]), [open, busy]);
   const headingID = `tasks-project-${project}`;
   const schedules = scheduleQuery.data ?? [];
   // An unavailable schedule list is not an empty one: the section stays so the failure and retry show.
@@ -390,7 +386,7 @@ function ProjectSection({ project, title, query, scheduleQuery, projects, focuse
     <section className="tasks-project" data-slot="project" aria-labelledby={headingID}>
       <header className="tasks-project-header">
         <h2 id={headingID}>{title}</h2>
-        {work && (
+        {work && !focused && (
           <span className="tasks-project-counts">
             {plural(work.unfinished, "unfinished task")}
             {attention > 0 && <> · <span className="tasks-attention-count" data-slot="attention">{attention} need{attention === 1 ? "s" : ""} attention</span></>}
@@ -408,7 +404,7 @@ function ProjectSection({ project, title, query, scheduleQuery, projects, focuse
       {work && work.active.length > 0 && (
         <div className="tasks-groups" data-slot="list">
           {work.active.map((group) => (
-            <GroupView key={group.id} group={group} open={open} onToggle={onToggle} onSignal={onSignal}
+            <GroupView key={group.id} group={group} open={open} onToggle={(id) => onToggle(id, true)} onSignal={onSignal}
               collapsed={collapsed} pinned={pinned} onToggleCollapse={toggleCollapse} onReveal={reveal} onBusyChange={onBusyChange} />
           ))}
         </div>
@@ -425,7 +421,7 @@ function ProjectSection({ project, title, query, scheduleQuery, projects, focuse
           <summary>Completed history · {plural(work.history.length, "group")}, {plural(work.history.reduce((total, group) => total + group.rows.length, 0), "task")}</summary>
           <div className="tasks-groups">
             {work.history.map((group) => (
-              <GroupView key={group.id} group={group} open={open} onToggle={onToggle} onSignal={onSignal}
+              <GroupView key={group.id} group={group} open={open} onToggle={(id) => onToggle(id, false)} onSignal={onSignal}
                 collapsed={collapsed} pinned={pinned} onToggleCollapse={toggleCollapse} onReveal={reveal} onBusyChange={onBusyChange} />
             ))}
           </div>
@@ -448,14 +444,16 @@ export function TasksPage() {
   const queries = useQueries({ queries: scope.map((project) => taskListOptions(project, projectReads)) });
   const scheduleQueries = useQueries({ queries: scope.map((project) => scheduleListOptions(project)) });
   const schedulesOf = (index: number): Schedule[] => scheduleQueries[index]?.data ?? [];
-  const [open, setOpen] = useState<Set<string>>(new Set());
+  // Details opened in active work pin their group when it finishes. Opening a
+  // settled task in history keeps it in history, with its disclosure focused.
+  const [open, setOpen] = useState<Map<string, boolean>>(new Map());
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [signalOpen, setSignalOpen] = useState(false);
   const [signalDraft, setSignalDraft] = useState({ project: focus, name: "" });
-  const toggle = (id: string) => setOpen((current) => {
-    const next = new Set(current);
+  const toggle = (id: string, keepActive: boolean) => setOpen((current) => {
+    const next = new Map(current);
     if (next.has(id)) next.delete(id);
-    else next.add(id);
+    else next.set(id, keepActive);
     return next;
   });
   // A mutation in flight pins its task visible through the collapse view
@@ -484,24 +482,23 @@ export function TasksPage() {
 
   return (
     <div className="tasks-page" data-ui="tasks">
-      <PageHeader
-        eyebrow="Dependent work"
-        title="Tasks"
-        description="What is running, what waits and why, and where a person is needed — grouped by project and by the relationships agents recorded."
-      />
-      <div className="tasks-toolbar" data-slot="toolbar">
-        <label>
-          Project
-          <select value={focus} onChange={(e) => setSearch(e.target.value ? { project: e.target.value } : {})}>
-            <option value={ALL}>All projects</option>
-            {projectNames.map((name) => <option key={name} value={name}>{projectTitle(catalog, name)}</option>)}
-            {archivedFocus && <option value={focus}>{projectTitle(catalog, focus)}</option>}
-            {unknownFocus && <option value={focus}>{focus} (unknown)</option>}
-          </select>
-        </label>
-        <span className="tasks-summary" data-slot="attention">
-          {plural(unfinished, "unfinished task")} · {attention} need{attention === 1 ? "s" : ""} attention{incomplete ? " (some projects not loaded)" : ""}
-        </span>
+      <div className="tasks-heading" data-slot="toolbar">
+        <PageHeader compact title="Tasks" actions={(
+          <label className="tasks-toolbar">
+            Project
+            <select value={focus} onChange={(e) => setSearch(e.target.value ? { project: e.target.value } : {})}>
+              <option value={ALL}>All projects</option>
+              {projectNames.map((name) => <option key={name} value={name}>{projectTitle(catalog, name)}</option>)}
+              {archivedFocus && <option value={focus}>{projectTitle(catalog, focus)}</option>}
+              {unknownFocus && <option value={focus}>{focus} (unknown)</option>}
+            </select>
+          </label>
+        )} />
+        <p className="tasks-summary" data-slot="attention">
+          {plural(unfinished, "unfinished task")} ·{" "}
+          <span className={attention > 0 ? "tasks-attention-count" : undefined}>{attention} need{attention === 1 ? "s" : ""} attention</span>
+          {incomplete ? " (some projects not loaded)" : ""}
+        </p>
       </div>
 
       {projectsQuery.isError && <p className="form-error" role="alert">Projects could not be loaded.</p>}

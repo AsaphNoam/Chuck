@@ -170,11 +170,18 @@ describe("Tasks work in motion", () => {
     expect(within(chain).getAllByRole("listitem").map((item) => within(item).getAllByRole("button")[0].textContent)).toEqual([
       expect.stringMatching(/^Design schema/), expect.stringMatching(/^Implement API/), expect.stringMatching(/^Write API docs/),
     ]);
-    expect(within(await rowOf("Write API docs")).getByText("Waits for Implement API → success")).toBeInTheDocument();
+    const waiting = within(await rowOf("Write API docs"));
+    expect(waiting.getByText("Waits for Implement API → success")).toBeInTheDocument();
+    expect(waiting.queryByText(/after Implement API/)).not.toBeInTheDocument();
     expect(within(await rowOf("Draft release notes")).getByText(/delegated by Coordinate release/)).toBeInTheDocument();
     expect(within(await rowOf("Coordinate release")).queryByText(/leads to/)).not.toBeInTheDocument();
-    expect(within(await rowOf("Design schema")).getByText(/leads to Implement API/)).toBeInTheDocument();
-    expect(within(await rowOf("Follow up on removed work")).getByText(/unavailable task/)).toBeInTheDocument();
+    const design = within(await rowOf("Design schema"));
+    expect(design.queryByText(/leads to Implement API/)).not.toBeInTheDocument();
+    expect(design.queryByText(/created by/)).not.toBeInTheDocument();
+    expect(within(await openTask("Design schema")).getByText("leads to Implement API")).toBeInTheDocument();
+    expect(within(await openTask("Write API docs")).getByText("after Implement API → success (pending)")).toBeInTheDocument();
+    expect(within(await openTask("Coordinate release")).getByText("delegated Draft release notes")).toBeInTheDocument();
+    expect(within(await rowOf("Follow up on removed work")).getByText(/its prerequisite task was deleted/)).toBeInTheDocument();
     expect(within(await rowOf("Migrate orders")).getByText("Waiting for work updates")).toBeInTheDocument();
     expect(within(await rowOf("Publish notes")).getByText("Finishing cleanup")).toBeInTheDocument();
 
@@ -262,6 +269,21 @@ describe("Tasks work in motion", () => {
     await within(settled).findByText("Success", { selector: "span *, span" });
     expect(within(settled).getByText("Instruction for Implement API.")).toBeInTheDocument();
     expect(settled.closest("details")).toBeNull();
+  });
+
+  it("opens a settled task in its history group and keeps the disclosure focused across refresh", async () => {
+    const { client } = renderPage("/tasks?project=my-app");
+    const summary = await screen.findByText(/Completed history/);
+    const history = summary.closest("details")!;
+    history.open = true;
+    const button = within(history).getByRole("button", { name: /Failure$/ });
+    button.focus();
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(history.querySelector("[data-slot='detail']")).toBeVisible();
+    await client.invalidateQueries({ queryKey: ["tasks", "my-app"] });
+    expect(button).toHaveFocus();
+    expect(history).toContainElement(button);
   });
 
   it("shows result, outputs, creator and assignee identity in detail", async () => {

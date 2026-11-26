@@ -52,9 +52,6 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-- [`make-desktop-tasks-easier-to-scan.md`](make-desktop-tasks-easier-to-scan.md) — compact
-  related-work cards with aligned states, visible wait reasons, and inline task detail.
-
 - [`message-hover-actions-and-current-conversation-edit.md`](message-hover-actions-and-current-conversation-edit.md)
   — subtle Copy/Fork icons on every desktop message, last-message Edit in the current
   conversation, and revision-aware recovery and readers.

@@ -1,23 +1,49 @@
 @layer ad-features {
 .tasks-page {
   display: grid;
-  gap: var(--ad-space-8);
+  gap: var(--ad-space-6);
+  grid-template-columns: minmax(0, 1fr);
   margin: 0 auto;
-  max-width: 1680px;
+  max-width: calc(58rem + 2 * var(--ad-space-6));
+  min-width: 0;
   padding: 0 var(--ad-space-6) var(--ad-space-6);
 }
 
-.tasks-toolbar {
-  align-items: end;
-  background: var(--ad-surface-subtle);
-  border-inline-start: 3px solid var(--ad-action-primary);
-  display: flex;
-  gap: var(--ad-space-4);
-  justify-content: space-between;
-  padding: var(--ad-space-3) var(--ad-space-4);
+.tasks-page :where(input, select, textarea) {
+  max-inline-size: 100%;
+  min-inline-size: 0;
 }
 
-.tasks-toolbar label,
+.tasks-heading {
+  display: grid;
+  gap: var(--ad-space-2);
+  min-width: 0;
+}
+
+.tasks-heading .ad-page-header {
+  align-items: center;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.tasks-heading .ad-page-header-actions {
+  min-width: 0;
+}
+
+.tasks-toolbar {
+  align-items: center;
+  display: flex;
+  font-size: var(--ad-size-menu);
+  gap: var(--ad-space-2);
+  min-width: 0;
+}
+
+.tasks-toolbar select {
+  max-inline-size: min(18rem, 42vw);
+  min-inline-size: 0;
+  text-overflow: ellipsis;
+}
+
 .task-create label,
 .task-signal label,
 .task-prerequisite label,
@@ -29,13 +55,14 @@
 }
 
 .tasks-attention-count {
-  color: var(--ad-state-busy);
+  color: var(--ad-text-primary);
   font-weight: 700;
 }
 
 .tasks-summary {
   color: var(--ad-text-secondary);
   font-size: var(--ad-size-body);
+  margin: 0;
 }
 
 /* Project sections: heading and counts lead, related groups follow. */
@@ -47,11 +74,9 @@
 
 .tasks-project-header {
   align-items: baseline;
-  border-bottom: var(--ad-border-thin) solid var(--ad-border-default);
   display: flex;
   flex-wrap: wrap;
   gap: var(--ad-space-2) var(--ad-space-4);
-  padding-bottom: var(--ad-space-2);
 }
 
 .tasks-project-header h2 {
@@ -67,84 +92,97 @@
 
 .tasks-groups {
   display: grid;
-  gap: var(--ad-space-4);
+  gap: var(--ad-space-2);
+  min-width: 0;
 }
 
-/* A related-work group: one rail joins its rows; depth indents a bounded amount. */
+/* The card holds the related work. Only row content indents, so status
+   columns and separators stay aligned even for deep descendants. */
 .task-group {
-  border-inline-start: 2px solid var(--ad-border-default);
+  background: var(--ad-surface-panel);
+  border: var(--ad-border-thin) solid var(--ad-border-default);
+  border-radius: var(--ad-radius-medium);
   display: grid;
   gap: 0;
   list-style: none;
   margin: 0;
+  min-width: 0;
+  overflow: clip;
   padding: 0;
 }
 
-.task-depth-1 { margin-inline-start: var(--ad-space-6); }
-.task-depth-2 { margin-inline-start: calc(var(--ad-space-6) * 2); }
-.task-depth-3 { margin-inline-start: calc(var(--ad-space-6) * 3); }
+.task-depth-1 { --ad-task-indent: var(--ad-space-3); }
+.task-depth-2 { --ad-task-indent: var(--ad-space-6); }
+.task-depth-3 { --ad-task-indent: calc(var(--ad-space-6) + var(--ad-space-3)); }
 
 .task-depth-1::before,
 .task-depth-2::before,
 .task-depth-3::before {
-  border-bottom: 2px solid var(--ad-border-default);
+  border: solid var(--ad-border-default);
+  border-width: 0 0 var(--ad-border-thin) var(--ad-border-thin);
+  block-size: var(--ad-space-2);
   content: "";
-  inline-size: var(--ad-space-4);
-  inset-block-start: 1.35rem;
-  inset-inline-start: calc(var(--ad-space-4) * -1);
+  inline-size: var(--ad-space-2);
+  inset-block-start: var(--ad-space-3);
+  inset-inline-start: calc(var(--ad-space-4) + var(--ad-task-indent) - var(--ad-space-3));
   position: absolute;
 }
 
-.task-row-controls {
-  align-items: start;
-  display: flex;
-  gap: var(--ad-space-2);
-  justify-content: space-between;
-}
-
 .task-row-summary {
+  align-items: start;
   background: transparent;
   border: 0;
   color: inherit;
   cursor: pointer;
   display: grid;
-  flex: 1 1 auto;
   font: inherit;
-  gap: var(--ad-space-1);
-  justify-content: stretch;
+  gap: var(--ad-space-1) var(--ad-space-3);
+  grid-template-columns: minmax(0, 1fr) min(12rem, 36%) var(--ad-space-3);
   justify-items: start;
   min-width: 0;
   padding: 0;
   text-align: start;
 }
 
-.task-row-summary .task-row-top {
-  justify-content: flex-start;
+.task-row-summary:hover .task-name {
+  text-decoration: underline;
+}
+
+.task-detail-chevron {
+  border: solid var(--ad-text-secondary);
+  border-width: 0 var(--ad-border-thick) var(--ad-border-thick) 0;
+  block-size: var(--ad-space-2);
+  inline-size: var(--ad-space-2);
+  justify-self: center;
+  margin-block-start: var(--ad-space-1);
+  transform: rotate(45deg);
+}
+
+.task-row-summary[aria-expanded="true"] .task-detail-chevron {
+  margin-block-start: var(--ad-space-2);
+  transform: rotate(225deg);
+}
+
+.task-row-summary > .task-waiting,
+.task-row-summary > .task-attention {
+  grid-column: 1 / -1;
 }
 
 /* Collapse toggle is a sibling control, never nested in the detail button,
  * so it is independently reachable with its own accessible state. */
 .task-collapse-toggle {
-  flex: 0 0 auto;
   font-size: var(--ad-size-menu);
-  white-space: nowrap;
+  justify-self: start;
+  text-align: start;
+  white-space: normal;
 }
 
 .task-link-boundary {
   color: var(--ad-text-muted);
 }
 
-.task-links {
-  color: var(--ad-text-muted);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: var(--ad-size-menu);
-  gap: var(--ad-space-1) var(--ad-space-4);
-  margin: 0;
-}
-
-.task-links [data-variant="delegation"] {
-  font-style: italic;
+.task-row-context:empty {
+  display: none;
 }
 
 .task-agent-unavailable {
@@ -155,6 +193,7 @@
   border-top: var(--ad-border-thin) dashed var(--ad-border-default);
   display: grid;
   gap: var(--ad-space-3);
+  margin-top: var(--ad-space-2);
   padding-top: var(--ad-space-3);
 }
 
@@ -185,6 +224,7 @@
 
 .task-outputs div {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--ad-space-2);
 }
 
@@ -218,6 +258,7 @@
   border-top: var(--ad-border-thin) solid var(--ad-border-default);
   display: grid;
   gap: var(--ad-space-3);
+  grid-template-columns: minmax(0, 1fr);
   padding-top: var(--ad-space-4);
 }
 
@@ -231,6 +272,7 @@
 .task-record {
   display: grid;
   gap: var(--ad-space-3);
+  grid-template-columns: minmax(0, 1fr);
   max-width: 52rem;
 }
 
@@ -369,14 +411,17 @@
 }
 
 .task-row {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
   display: grid;
   gap: var(--ad-space-1);
   min-width: 0;
+  overflow-wrap: anywhere;
   padding: var(--ad-space-2) var(--ad-space-4);
+  padding-inline-start: calc(var(--ad-space-4) + var(--ad-task-indent, 0px));
   position: relative;
+}
+
+.task-row:not([hidden]) ~ .task-row:not([hidden]) {
+  border-block-start: var(--ad-border-thin) solid var(--ad-border-default);
 }
 
 /* A collapsed descendant stays mounted (drafts survive) but must not render:
@@ -386,11 +431,11 @@
   display: none;
 }
 
-.task-row[data-state="interrupted"],
-.task-row[data-state="dependency_failed"] {
-  background: var(--ad-surface-emphasis);
-  border-inline-start: 3px solid var(--ad-state-busy);
-  padding-inline: var(--ad-space-4);
+.task-row[data-variant="attention"],
+.schedule-row[data-variant="attention"] {
+  --ad-task-attention-edge: inset var(--ad-border-thick) 0 var(--ad-state-busy);
+  background: color-mix(in srgb, var(--ad-state-busy) 9%, var(--ad-surface-panel));
+  box-shadow: var(--ad-task-attention-edge);
 }
 
 /* Finished rows recede through type emphasis, never alpha, so muted text keeps its token contrast. */
@@ -399,14 +444,20 @@
   font-weight: 500;
 }
 
-.task-row-top {
-  align-items: center;
-  display: flex;
-  gap: var(--ad-space-3);
+.task-state {
+  background: color-mix(in srgb, currentcolor 9%, var(--ad-surface-panel));
+  border-color: transparent;
+  line-height: 1.2;
+  max-inline-size: 100%;
+  text-transform: none;
+  white-space: normal;
 }
 
-.task-state,
-.task-outcome {
+.task-state [data-slot="label"] {
+  color: var(--ad-text-primary);
+}
+
+.task-state .ad-badge-indicator {
   flex: 0 0 auto;
 }
 
@@ -428,15 +479,13 @@
   margin: 0;
 }
 
-.task-attention {
-  color: var(--ad-state-busy);
-}
-
 .task-row-meta {
   color: var(--ad-text-muted);
   display: flex;
+  flex-wrap: wrap;
   font-size: var(--ad-size-menu);
-  gap: var(--ad-space-4);
+  gap: var(--ad-space-1) var(--ad-space-3);
+  margin: 0;
 }
 
 .task-row-actions {
@@ -491,12 +540,6 @@
   padding: var(--ad-space-2) var(--ad-space-4);
 }
 
-/* A schedule that paused itself needs a person, like parked work. */
-.schedule-row[data-variant="attention"] {
-  background: var(--ad-surface-emphasis);
-  border-inline-start: 3px solid var(--ad-state-busy);
-}
-
 .schedule-row[data-state="finished"] .task-name {
   color: var(--ad-text-secondary);
   font-weight: 500;
@@ -547,6 +590,7 @@
   display: grid;
   gap: var(--ad-space-3);
   margin: 0;
+  min-inline-size: 0;
   padding: var(--ad-space-3) var(--ad-space-4);
 }
 
