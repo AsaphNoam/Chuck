@@ -3,6 +3,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { PULL_THRESHOLD, usePullUpRefresh } from "./pullUpRefresh";
+import { PhoneSheet } from "./PhoneSheet";
 
 function Harness({ onRefresh }: { onRefresh: () => void }) {
   const state = usePullUpRefresh(true, onRefresh);
@@ -11,7 +12,10 @@ function Harness({ onRefresh }: { onRefresh: () => void }) {
 
 const point = (clientY: number) => ({ touches: [{ clientY }] });
 const pull = (target: Element, distance: number, fingers = 1) => {
-  const touches = (y: number) => ({ touches: Array.from({ length: fingers }, () => ({ clientY: y })) });
+  const touches = (y: number) => {
+    const points = Array.from({ length: fingers }, () => ({ clientX: 100, clientY: y }));
+    return { touches: points, changedTouches: points };
+  };
   fireEvent.touchStart(target, touches(600));
   fireEvent.touchMove(target, touches(600 - distance));
   return () => fireEvent.touchEnd(target, { touches: [] });
@@ -65,6 +69,34 @@ describe("usePullUpRefresh", () => {
     render(<Harness onRefresh={onRefresh} />);
     const release = pull(screen.getByTestId("message"), PULL_THRESHOLD * 2);
     Object.defineProperty(document.documentElement, "scrollHeight", { configurable: true, value: window.innerHeight + 500 });
+    release();
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it("clears the release hint when a second finger lands during an armed pull", () => {
+    const onRefresh = vi.fn();
+    render(<Harness onRefresh={onRefresh} />);
+    const message = screen.getByTestId("message");
+    const release = pull(message, 100);
+    expect(screen.getByTestId("state").textContent).toBe("armed");
+
+    fireEvent.touchStart(message, { touches: [{ clientY: 500 }, { clientY: 550 }] });
+    fireEvent.touchEnd(message, point(500));
+    release();
+
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(screen.getByTestId("state").textContent).toBe("idle");
+  });
+
+  it("does not hint or reload when a pull starts on a sheet backdrop", () => {
+    const onRefresh = vi.fn();
+    render(<>
+      <Harness onRefresh={onRefresh} />
+      <PhoneSheet title="Switch runtime" onClose={vi.fn()}>Runtime options</PhoneSheet>
+    </>);
+    const backdrop = screen.getByRole("dialog").previousElementSibling!;
+    const release = pull(backdrop, 100);
+    expect(screen.getByTestId("state").textContent).toBe("idle");
     release();
     expect(onRefresh).not.toHaveBeenCalled();
   });

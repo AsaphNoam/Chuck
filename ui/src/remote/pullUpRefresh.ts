@@ -7,7 +7,7 @@ export const PULL_THRESHOLD = 80;
 // Movement below this is a tap or a wobble, not a pull, and shows no hint.
 const PULL_HINT = 12;
 const BOTTOM_SLACK = 8;
-const EXCLUDED = "input, textarea, select, [contenteditable='true'], [role='dialog'], .phone-sheet";
+const EXCLUDED = "input, textarea, select, [contenteditable='true'], [role='dialog'], .phone-sheet, .dialog-overlay";
 
 export type PullState = "idle" | "pulling" | "armed" | "refreshing";
 
@@ -22,7 +22,7 @@ export function usePullUpRefresh(enabled: boolean, onRefresh: () => void): PullS
     let armed = false;
     const reset = () => { startY = null; armed = false; setState("idle"); };
     const onStart = (event: TouchEvent) => {
-      startY = null;
+      reset();
       if (event.touches.length !== 1 || typing() || !atBottom()) return;
       if (event.target instanceof Element && event.target.closest(EXCLUDED)) return;
       startY = event.touches[0].clientY;
