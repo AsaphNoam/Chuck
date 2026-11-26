@@ -6,25 +6,22 @@ Settled review units in the v0.24.0 range are archived in
 [HANDOFF-through-2026-11-16](../archive/state/HANDOFF-through-2026-11-16.md).
 What v0.25.0 settled is archived in
 [HANDOFF-through-2026-11-22](../archive/state/HANDOFF-through-2026-11-22.md).
+What v0.26.0 settled is archived in
+[HANDOFF-through-2026-11-26](../archive/state/HANDOFF-through-2026-11-26.md).
 Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live queues.
 
 ## Current position
 
-- **Release:** [v0.25.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.25.0) published
-  on 2026-11-22 at `74699ab6` ([notes](../archive/state/RELEASE-v0.25.0-notes.md)).
-  [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/44996541049) passed; the
+- **Release:** [v0.26.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.26.0) published
+  on 2026-11-26 at `b4104c25` ([notes](../archive/state/RELEASE-v0.26.0-notes.md)).
+  [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/45761027002) passed; the
   downloaded archive's size and SHA-256 match the manifest, and the installer is attached. The
-  operator authorized shipping with QUOTA-DISMISS-1 open; it is fixed on main after v0.25.0.
-- **v0.26.0 candidate** (2026-11-26): prepared at `11b0a4b2`
-  ([notes](../archive/state/RELEASE-v0.26.0-notes.md)); nothing agent-facing changed. Not tagged:
-  the three review-queue units and ARCH-POST025-2/3/4 (Worth fixing) await the operator's
-  decision to ship with them open.
+  operator authorized shipping with the review queue, ARCH-POST025-2/3/4 and AUTH-TRUST-3 open.
 - **Architecture:** the [post-v0.25.0 receipt](../archive/reviews/architecture/v0.25.0-next.json)
-  is complete: source review at `1edbe326`, ARCH-POST025-1 closed by `992725bd`, and coverage for
-  the later README, check-specs and release-notes commits. No release-blocking finding is open.
+  passed the v0.26.0 gate. The next receipt is `v0.26.0-next.json`; no post-v0.26.0 review yet.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed.
-- **Installed runtime:** managed current was v0.20.0 at audit; v0.25.0 is not installed locally.
+- **Installed runtime:** managed current was v0.20.0 at audit; v0.26.0 is not installed locally.
   Global PATH adapters remain unpatched.
 - **Checks:** unset CHUCK_RUNTIME_ROOT; use GOFLAGS=-p=1 and a writable isolated GOCACHE.
   Full Go suites need loopback-capable execution.
@@ -250,5 +247,5 @@ Editing that older release is separate publication work.
 
 ## Release record
 
-Prepared notes: [v0.26.0](../archive/state/RELEASE-v0.26.0-notes.md) (candidate, untagged).
-Latest published version: [v0.25.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.25.0).
+Prepared notes: [v0.26.0](../archive/state/RELEASE-v0.26.0-notes.md).
+Latest published version: [v0.26.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.26.0).
