@@ -484,6 +484,24 @@ Requirements are user- and agent/API-observable. R-item numbering is continuous 
   or interruption path with an actionable reason. No task schema, outcome vocabulary, context grant,
   retained-history policy or permission changes are introduced.
 
+### 2.7 Desktop Tasks reading layout
+
+- **R62 (planned) — Scan task state and inspect the same work in place.** On the desktop
+  Tasks page, each related-work group or standalone task occupies one compact surface in a
+  single column under its project. Related tasks remain individual entries with a common
+  reading order and a separate descendant disclosure where applicable. Each entry leads
+  with its full task name and authoritative state or outcome. Show the reason for a current
+  wait, interruption or cleanup, the executing agent or target when available, and enough
+  recorded relationship context to follow the work. Keep the Reveal affordance on visible
+  cross-branch prerequisites when their source is hidden. Give attention items stronger
+  emphasis and completed context lower emphasis while keeping both readable. Opening an
+  entry exposes the full relationships, creator, instructions, results, outputs and eligible
+  actions in place. Schedules and completed history remain distinct and below active work
+  within their project. Keep the project selector beside the page heading, with scope counts
+  below it and per-project counts in All projects. Existing controls, project filtering,
+  attention counts, draft and focus continuity, and the work and recovery semantics in
+  R41–R48 and R56–R59 still apply.
+
 ## 3. States & transitions
 
 - **Task:** `armed` (at least one arm unsatisfied) → `ready` (every arm satisfied; eligible, and
@@ -891,6 +909,17 @@ Each names the verification that demonstrates it.
   an unaware worker receives the same assignment data without fallback completion advice. Record
   actual provider/model observations separately from deterministic delivery tests; no universal
   model-adherence claim or guarantee that an unaware agent completes its task is made.
+
+- **A45 (planned)** (R62) — From All projects, identify an interrupted task and a multi-task
+  group's running, waiting and completed members without opening detail. Locate the waiting
+  condition, expand a task to inspect its recorded relationships and eligible recovery, and
+  keep the disclosure and draft in place through a refresh. With a long project and task
+  name, deep delegation, a long prerequisite list, a paused schedule and settled history,
+  the operator can still reach distinct task and descendant controls by keyboard, see
+  visible focus, and read each state without relying on color or horizontal page scrolling.
+  *Verify by* the rendered desktop Tasks route at 1024px and a wider desktop viewport in
+  Core, Sky & Grove, Studio and Boring Night, and the applicable A27–A32 and A39–A41
+  behavior checks.
 
 ## 6. Deviations & open decisions
 
