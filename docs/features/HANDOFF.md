@@ -16,7 +16,7 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   on 2026-11-26 at `b4104c25` ([notes](../archive/state/RELEASE-v0.26.0-notes.md)).
   [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/45761027002) passed; the
   downloaded archive's size and SHA-256 match the manifest, and the installer is attached. The
-  operator authorized shipping with the review queue, ARCH-POST025-2/3/4 and AUTH-TRUST-3 open.
+  operator authorized shipping with the review queue, ARCH-POST025-2/3/4 and AUTH-TRUST-3 open (AUTH-TRUST closed later, 2026-11-27).
 - **Architecture:** the [post-v0.25.0 receipt](../archive/reviews/architecture/v0.25.0-next.json)
   passed the v0.26.0 gate. The next receipt is `v0.26.0-next.json`; no post-v0.26.0 review yet.
 - **Verification:** Native, provider and device gates in
@@ -214,50 +214,12 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### AUTH-TRUST — a person's authorization reaches the agent only as tool output (investigated 2026-11-16 at `3f1700d3`) — **Fix model:** medium — Codex Terra or Claude Opus.
-
-**Report (verbatim):** “Bug: Chuck’s user authorization is not recognized by automatic execution
-review. Reproduction: A user approves scoped tests or instructs the agent to push branches/open
-PRs. Chuck delivers that response inside get_assigned_task → Human continuation input. The agent
-then calls create_task to perform the action. Actual: Automatic review rejects the call, saying
-“the transcript contains no trusted user message explicitly authorizing” it. No child task is
-created. Repeating approval through the same pipeline channel does not resolve it. Impact: Blocks
-fixture tests, Git pushes/PR creation and keystore retrieval despite explicit user direction.”
-No Chuck version, provider, run/agent identity or logs were supplied.
-
-**Diagnosis.** The refusal text exists nowhere in Chuck; the reviewer is the agent CLI's own
-automatic approval review, which runs before the `create_task` call reaches Chuck (which provider:
-undetermined). **Confirmed from code and history:** through v0.23.0 a person's Continue text was
-written only into the assignment's `Human continuation input:` section
-(`v0.23.0:internal/pipeline/actions.go:156,166`; `v0.20.0:…:83`), which the agent reads as the
-`get_assigned_task` tool result, while the turn's actual prompt was the fixed payload-free
-instruction (`internal/runtime/activation_kinds.go:57–61`). A reviewer that trusts only user turns
-could never see the approval, and repeating it used the same path. `0a8bda69` (2026-11-13, first
-released in v0.24.0) moved the person's text into the continuation turn's own prompt
-(`internal/pipeline/actions.go:16–24,138–152`, `internal/runtime/message.go:79–97`,
-`internal/runtime/chat.go:1247–1250`); `TestConversationAnswerContinuesQuestionPause` and
-`TestQueuedInputSurvivesStartRetry` cover that delivery. **Probable:** the report is the
-pre-v0.24.0 behavior — the managed runtime was v0.20.0 at the last audit — and v0.24.0 removes it
-for run-page and conversation Continue. Not reproduced against a live provider reviewer; no
-skipped test was added because the reported path no longer fails at HEAD. First step for whoever
-picks this up: install v0.24.0 and repeat the report's approval through Continue.
-
-- **Worth fixing** (undetermined) — AUTH-TRUST-3: the preamble that now accompanies the person's
-  text in the prompt says it “does not approve a permission request or a pipeline checkpoint”
-  (`internal/runtime/message.go:77`). Whether a provider reviewer reads that sentence as negating
-  an explicit “push the branch and open the PR” is unknown. Evidence needed: on v0.24.0, with the
-  provider's automatic review on, approve a push through Continue and record whether
-  `create_task` is allowed. Reword only if that fails. The refusal happens inside the provider
-  CLI, so Chuck has no log line for it; the agent's transcript is the only trace. INV §21.
-
+None.
 
 ## Blocked on human
 
-- **AUTH-TRUST-3** (2026-11-27 `/fix`): managed current is now v0.25.0 and includes the prompt
-  delivery from `0a8bda69`, so the install step is done. Still needed from the operator: enable
-  the provider's automatic review, approve a push/PR through Continue, and record whether
-  `create_task` is allowed. The fix agent did not change backend approval modes or push from the
-  live service. The finding stays open in **Review findings** until then.
+None. AUTH-TRUST closed 2026-11-27 by the operator: the report is probably the pre-v0.24.0
+behavior, and a recurrence will be reported as a new finding.
 
 The file reader's withdrawal test already matches the exact recovery error.
 The full UI suite passed all 1,294 tests on 2026-11-19.
