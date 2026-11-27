@@ -433,16 +433,18 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
 
 - **R57 (planned) — Find skills and commands while composing on the phone.** In a running chat
   agent's phone composer, typing `/`, `#`, `$`, or `@` at the start of the draft or after
-  whitespace opens the same list of that agent's advertised skills and commands. Typing after
-  the prefix filters by advertised name or description, ignoring case. An empty query shows the
-  full list. Rows show the invocation, description and input hint when supplied. The list has
-  command entries only. Prefixes inside a word, such as the `@` in an email address, stay plain text.
+  whitespace opens the same list of that agent's advertised entries eligible under FS-03.R122.
+  Typing after the prefix filters by advertised name or description, ignoring case. An empty query
+  shows all eligible entries. Rows show the invocation, description and input hint when supplied.
+  The list has command entries only. Prefixes inside a word, such as the `@` in an email address, stay plain text.
 - **R58 (planned) — Insert a command and keep editing.** The non-modal popup sits above the
   composer, stays usable with the phone keyboard open and scrolls when its rows exceed the
-  available space. Tapping a row replaces the active token with the FS-03.R33 invocation and a
+  available space. Tapping a row replaces the active token with a blue name under FS-03.R121 and a
   separating space, preserving surrounding draft text and attachments. The caret lands after the
-  insertion and the composer remains ready to type. For example, `$rev` can complete to `/$review `
-  when the agent advertises `$review`. The result is ordinary browser-local draft text under R49.
+  insertion and the composer remains ready to type. For example, `$rev` can complete to blue
+  `review` when the agent advertises `$review`. The invocation `/$review ` is the text saved in
+  the browser-local draft under R49 and delivered if sent. For adapters outside FS-03.R121,
+  tapping a row inserts the invocation as ordinary text.
   The person sends it via the normal Send or Steer action. Dismissing the popup or leaving the
   token preserves the draft. While looking up commands, with no match, or if the list is
   unavailable, the composer remains usable. Suggestions belong to the active chat and token, and
@@ -631,8 +633,8 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
 
 - **A29 (planned)** (R57–R58) — In a live phone chat with an advertised `$review` skill, open the
   popup with each prefix, narrow by name and description, and tap the skill in a draft that also
-  has other text and an attachment. Verify the displayed `/$review ` insertion, caret and browser-local
-  draft, continued typing, and delivery only after the existing Send or Steer action. Verify with
+  has other text and an attachment. Verify the blue `review` insertion, caret, exact `/$review `
+  in the saved draft, continued typing, and delivery only after Send or Steer. Verify with
   phone component tests, a rendered phone-width browser journey, and tap, scroll, and keyboard
   checks on paired iPhone and Android devices.
 - **A30 (planned)** (R57–R58) — In the phone composer, type an email address, dismiss the popup,

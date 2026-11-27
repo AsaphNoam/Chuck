@@ -1217,13 +1217,24 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   evaluate formulas or add editing or export actions. Existing reader access rules apply.
 
 - **R121 (planned) — Picked skills show their names in the composer.** After a person
-  accepts a skill from the picker in desktop agent chat, the expanded dashboard composer, or the
-  phone agent composer (FS-20.R58), the draft shows the skill name in blue inline text without
-  the trigger or invocation prefix. For example, selecting the advertised `$review` shows
-  `review`. The person can edit surrounding text and remove the picked skill before sending.
-  Desktop undo and redo include the skill selection under R116. The actual message still uses
-  the invocation from R33, including its separating space, for delivery and the transcript.
-  This supersedes R33's as-displayed wording for the selected skill's presentation in the draft.
+  accepts a Codex or Claude command result in desktop agent chat, the expanded dashboard
+  composer, or the phone agent composer (FS-20.R58), the draft shows its name in blue inline text
+  without the trigger or invocation prefix. For example, selecting the Codex skill `$review`
+  shows `review`. The person can edit surrounding text and remove the pick before sending.
+  Editing within the blue name turns the edited name into ordinary draft text. Desktop undo and
+  redo include the selection under R116. While the pick remains intact, the actual message uses the
+  invocation from R33, including its separating space, for delivery and the transcript. Copying
+  or cutting a selection that fully includes a pick puts its original invocation on the clipboard.
+  After the composer is reopened, the saved draft shows its invocation as ordinary text. This
+  supersedes R33's as-displayed wording for intact picks in the open draft. Manually entered
+  text and desktop file picks retain their existing presentation.
+- **R122 (planned) — Suggest skills where the provider marks them.** In those same three
+  composers, the Codex command section offers only advertised skills, including when the query
+  is empty, and has no command results when no skills are advertised. Claude's section offers
+  its combined list of advertised skills and commands. Accepting any of those Claude results uses
+  R121's blue name. Other integrations and Think Tank room pickers keep their existing behavior.
+  Codex's advertised skill prefix supersedes R33's complete-list and no-classification rules for
+  these pickers. The person can still type and send commands directly.
 
 ## 5. Acceptance criteria
 
@@ -1882,12 +1893,15 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   Repeat with a line citation, malformed input, and a partial read. *Verify:* viewer tests and a
   rendered preview journey from chat and project Files.
 
-- **A96 (planned)** (R121) — Accept an advertised `$review` from the picker in desktop chat,
-  the expanded dashboard composer, and phone chat. Verify that the draft shows `review` in
-  blue inline text, continued typing and deletion work, and sending delivers and records
-  `/$review ` with the surrounding text. On desktop, undo and redo the selection. Verify in
-  rendered desktop and phone-width browsers, including touch acceptance with the phone keyboard
-  open on a paired device.
+- **A96 (planned)** (R121–R122) — Seed Codex with `$review` and `help`, and Claude with
+  `review` and `help`. Check Codex suggests only `review` even with an empty query, offers no
+  commands when the skill list is empty, and leaves desktop file results available on `@`.
+  Check Claude offers both commands. Accept picks in desktop chat, the expanded dashboard
+  composer, and phone chat. Verify the names are blue, typing around and editing or removing a
+  pick work, and sending an intact pick delivers and records the exact invocation with the
+  surrounding text. Copy a whole pick, and undo and redo on desktop. Reopen a saved draft and
+  verify the original invocation survives. Verify in rendered desktop and phone-width browsers, including touch
+  acceptance with the phone keyboard open on a paired device.
 
 ## 6. Deviations & open decisions
 

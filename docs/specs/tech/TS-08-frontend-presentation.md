@@ -2422,6 +2422,26 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   before initiating reload. Use semantic surface, radius,
   shadow and state tokens, accessible status and a reduced-motion override for continuous spin.
 
+- **R180 (planned) — Present an accepted command name without changing its invocation.** Use
+  TS-03.R95 in the desktop and phone agent composers and enable blue names when `inline_names`
+  is true. In the shared accept path capture the advertised name and exact FS-03.R33 invocation
+  before replacing the active token. Keep one draft
+  text owner with the canonical invocation as its saved text. Track intact picks as composer-local
+  ranges and derive the visible text and selection mapping from those ranges. Retain native
+  textarea input and focus. Render the visible string with blue spans in a synchronized display
+  layer that matches textarea wrapping and scroll, is hidden from assistive technology, and has
+  no pointer target. Keep the textarea as the only editable and accessible text surface. Use a
+  semantic blue foreground with readable contrast in the supported appearances.
+
+  Shift ranges on edits outside a pick. An edit intersecting a picked name drops the touched
+  range and retains the new visible text as ordinary draft text. For copy or cut, expand complete
+  picks to the canonical invocation and leave partial picks as visible text. Capture ranges with
+  the text and caret in existing desktop undo/redo history and apply a picker accept as one edit. Clear
+  ranges on external draft replacement, completed submission or unmount. Read previously saved
+  drafts as plain text and keep the existing text and attachment storage and prompt shapes.
+  Exercise word wrap, selection, scrolling, composition, undo and redo, plain-text restoration,
+  and delivery in FS-03.A96's desktop and phone journeys (INV §1/§2/§13/§17).
+
 ## 3. Interfaces & data shapes
 
 ### 3.1 Cascade and file contract

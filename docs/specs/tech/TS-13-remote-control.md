@@ -364,8 +364,8 @@ and sends. Native phone picker/paste limitations report capability honestly with
   and the R5 allowlist. This supersedes R21 for this GET only. Reuse the TS-03.R24 handler and
   its existing per-agent response and typed errors. A paired device can read the named running
   chat agent's bounded TS-04.R24 snapshot of provider-advertised names, descriptions and optional
-  input hints. The phone composer requests its active agent's snapshot. The read does not invoke a
-  command, wake an agent, read skill files or persist metadata. Keep workspace `file-search`
+  input hints. The phone composer requests its active agent's TS-03.R95 projection. The read does
+  not invoke a command, wake an agent, read skill files or persist metadata. Keep workspace `file-search`
   denied and tracked-file reads under R22. Verify the real remote route with paired, unpaired
   and revoked devices, populated and empty snapshots, and unknown, stopped and non-chat agents.
   Assert that workspace `file-search` still returns the remote route refusal (INV §2/§10/§11/§14/§17).

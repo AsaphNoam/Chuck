@@ -1575,6 +1575,17 @@ existing typed envelope; an unsupported host returns `not_implemented`. Expose h
 `reveal_in_finder` in `GET /api/capabilities` so only supported desktop clients present the action. Existing HTML **Open in browser** behavior in
 chat is preserved. Both routes are explicitly denied by the remote route inventory.
 
+**R95 (planned) — Project eligible suggestions for agent chat composers.** Add opt-in
+`?purpose=composer` to R24's existing `available-commands` GET for FS-03.R122. Use the live
+snapshot's owning adapter type as captured at launch, including custom backend IDs. For
+`codex-acp`, include only items with a leading `$` and a nonempty name after it. A snapshot
+without such items returns an empty `commands` array. For `claude-acp`, use the full snapshot.
+Reuse the same snapshot read and command item fields. The opt-in response adds `inline_names: true`
+for these two adapters only. Other adapters get the full snapshot with that field omitted. The
+unqualified GET keeps its existing response. Both listeners apply the same projection and typed
+errors. Cover empty and mixed snapshots, custom backend IDs and the unqualified GET through the HTTP boundary
+(TS-13.R32, INV §2/§11/§14/§17).
+
 ## 4. Invariants
 
 - **INV §1:** reconnect/hydration resets connection-scoped derived state.

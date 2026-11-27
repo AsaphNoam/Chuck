@@ -408,8 +408,9 @@ transcript event: it receives no transcript sequence, durable append, index entr
 publication. A fresh launch/resume/switch owns a fresh snapshot, and stop/crash removes it with the
 live runtime state (INV §1/§4).
 
-The runtime/registry exposes a read-only snapshot method used only by TS-03.R24. The server and UI
-do not discover provider commands independently and do not infer a skill taxonomy. ACP advertises
+The runtime/registry exposes a read-only snapshot method for TS-03.R24 and the planned TS-03.R95
+composer projection. The snapshot preserves the provider's list without independent command
+discovery or taxonomy inference. ACP advertises
 names without the invocation slash, so UI selection inserts `/<name>` as ordinary prompt text; a
 Codex skill name beginning `$` becomes `/$<skill>`. Pinned evidence: Claude adapter 0.59.0 sends the
 snapshot after new/load/resume and on `commands_changed`; Codex adapter 1.1.2 sends built-ins plus

@@ -36,9 +36,7 @@ None.
 
 ## Decisions needing input
 
-- **Picked skill labels** — FS-03.R121/A96 draft blue names after picker selection. The command
-  feed exposes no generic skill classification. Decide whether to style all picked commands or
-  limit the treatment to entries with an explicit skill marker before technical design.
+None.
 
 ## Resolved decisions
 

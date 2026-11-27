@@ -510,11 +510,6 @@ Example:
 These are worth shaping into a possible change, but are not ready to build. Defining an idea updates
 the relevant feature and technical specifications; it does not change product code.
 
-- **Show picked skill names inline.** The operator requested blue skill names in desktop and phone
-  drafts after picker selection. FS-03.R121/A96 draft the interaction using the existing invocation
-  for delivery. Decide how to display provider entries whose metadata does not identify them as
-  skills. Related change: [Phone skill autocomplete](ready-changes/phone-skill-autocomplete.md).
-
 ## ACP Wait-list
 
 These are capabilities Chuck implements above ACP, or has deliberately deferred, because the
