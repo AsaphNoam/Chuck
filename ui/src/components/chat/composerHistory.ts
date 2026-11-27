@@ -1,10 +1,13 @@
+import type { InlinePick } from "./inlinePicks";
+
 export type ComposerSelection = {
   start: number;
   end: number;
   direction: HTMLTextAreaElement["selectionDirection"];
 };
 
-export type ComposerSnapshot = { text: string; selection: ComposerSelection };
+// Picks are the intact inline command names of the visible text (TS-08.R180).
+export type ComposerSnapshot = { text: string; selection: ComposerSelection; picks?: InlinePick[] };
 type Deletion = { direction: "backward" | "forward"; at: number; hold?: object };
 type Step = {
   offset: number;
@@ -12,6 +15,8 @@ type Step = {
   inserted: string;
   before: ComposerSelection;
   after: ComposerSelection;
+  picksBefore?: InlinePick[];
+  picksAfter?: InlinePick[];
 };
 
 const MAX_STEPS = 100;
@@ -41,7 +46,7 @@ function difference(before: ComposerSnapshot, after: ComposerSnapshot, deletion?
   if (deletion && size > 0) {
     const start = deletion.direction === "backward" ? before.selection.start - size : before.selection.start;
     if (start >= 0 && start === after.selection.start && newText === oldText.slice(0, start) + oldText.slice(start + size)) {
-      return { offset: start, removed: oldText.slice(start, start + size), inserted: "", before: before.selection, after: after.selection };
+      return { offset: start, removed: oldText.slice(start, start + size), inserted: "", before: before.selection, after: after.selection, picksBefore: before.picks, picksAfter: after.picks };
     }
   }
   let offset = 0;
@@ -52,7 +57,7 @@ function difference(before: ComposerSnapshot, after: ComposerSnapshot, deletion?
     oldEnd--;
     newEnd--;
   }
-  return { offset, removed: oldText.slice(offset, oldEnd), inserted: newText.slice(offset, newEnd), before: before.selection, after: after.selection };
+  return { offset, removed: oldText.slice(offset, oldEnd), inserted: newText.slice(offset, newEnd), before: before.selection, after: after.selection, picksBefore: before.picks, picksAfter: after.picks };
 }
 
 // Bound the UTF-16 text retained in both stacks. Replaying moves a step
@@ -94,6 +99,7 @@ export class ComposerHistory {
           ...step,
           removed: backward ? step.removed + previous.removed : previous.removed + step.removed,
           before: previous.before,
+          picksBefore: previous.picksBefore,
         };
       }
     }
@@ -117,12 +123,13 @@ export class ComposerHistory {
     const to = redo ? this.undo : this.redo;
     const step = from.pop();
     if (!step) return;
-    const { offset, inserted, removed, before, after } = step;
+    const { offset, inserted, removed, before, after, picksBefore, picksAfter } = step;
     const replace = redo ? removed : inserted;
     to.push(step);
     return {
       text: text.slice(0, offset) + (redo ? inserted : removed) + text.slice(offset + replace.length),
       selection: redo ? after : before,
+      ...((redo ? picksAfter : picksBefore) ? { picks: redo ? picksAfter : picksBefore } : {}),
     };
   }
 }

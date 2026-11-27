@@ -537,15 +537,22 @@ func (r *Registry) AppendQuotaNoticeAndSync(agentID string, data NoticeData) (Ev
 // snapshot (TS-04.R24). A terminal (non-chat) owner yields ErrNotImplemented and
 // an unowned agent yields ErrNoHandle, which the API layer maps to a typed error.
 func (r *Registry) Commands(agentID string) ([]CommandItem, error) {
+	cmds, _, err := r.CommandSnapshot(agentID)
+	return cmds, err
+}
+
+// CommandSnapshot is Commands plus the live generation's launch adapter type,
+// used for the composer projection (TS-03.R95).
+func (r *Registry) CommandSnapshot(agentID string) ([]CommandItem, string, error) {
 	rt, err := r.ownerFor(agentID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	chat, ok := rt.(*ChatRuntime)
 	if !ok {
-		return nil, ErrNotImplemented
+		return nil, "", ErrNotImplemented
 	}
-	return chat.Commands(agentID)
+	return chat.CommandSnapshot(agentID)
 }
 
 // Cancel routes a cancel to the owning runtime. The bool reports whether a turn

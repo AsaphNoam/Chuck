@@ -2200,6 +2200,29 @@ a.agent-mini-card:focus-visible {
   position: relative;
 }
 
+/* Picked command names (FS-03.R121, TS-08.R180): the layer repaints the
+   textarea's text with blue names; the textarea keeps its caret and selection. */
+.composer-pick-layer {
+  position: absolute;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  border-style: solid;
+  border-color: transparent;
+  background: transparent;
+}
+
+.composer-pick-name {
+  color: var(--ad-text-pick);
+}
+
+textarea.has-inline-picks {
+  color: transparent;
+  caret-color: var(--ad-text-primary);
+}
+
 .composer textarea {
   border: 0;
   min-height: 74px;

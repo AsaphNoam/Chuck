@@ -8,6 +8,7 @@ import { RunningTasks } from "./RunningTasks";
 import { matchesPromptDelivery, undeliveredQueued, useTranscriptStore } from "../../store/transcriptStore";
 import { bumpChatDraftRevision, getChatDraft, setChatDraft, subscribeChatDraft } from "./drafts";
 import { useAutocomplete } from "./autocomplete";
+import { InlinePickLayer } from "./InlinePickLayer";
 import { useComposerEditing } from "./useComposerEditing";
 import { addFiles, attachmentErrorForStorage, hasPersistedAttachmentDraft, isPreviewImage, persistAttachments, restoreAttachments, subscribeAttachmentDraft, touchAttachmentDraft, type DraftAttachment } from "./attachments";
 import { useInputDelivery } from "./useInputDelivery";
@@ -64,7 +65,10 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
     text,
     textareaRef,
     onReplace: editing.replace,
+    composer: true,
   });
+  // Intact picks expand to their invocations for sending (FS-03.R121).
+  const draft = editing.canonical;
   const resetAutocomplete = autocomplete.reset;
   const replaceDraftBaseline = useCallback((next: string) => {
     resetEditing();
@@ -184,13 +188,13 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
   const submit = () => {
     if (offline) return;
     if (!filesReady) { setAttachmentError("Restoring attachments… wait before sending."); return; }
-    if (!text.trim() && files.length === 0) return;
+    if (!draft.trim() && files.length === 0) return;
     if (capabilityError) { setError(capabilityError); return; }
-    void deliver(text, files);
+    void deliver(draft, files);
   };
 
   const steer = () => {
-    const typed = text.trim() ? text : "";
+    const typed = draft.trim() ? draft : "";
     if (offline || (!typed && files.length === 0 && !heldId)) return;
     if (!filesReady) { setAttachmentError("Restoring attachments… wait before steering."); return; }
     if (capabilityError) { setError(capabilityError); return; }
@@ -265,6 +269,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
+        <InlinePickLayer textareaRef={textareaRef} text={text} picks={editing.picks} />
         {autocomplete.picker}
       </div>
       {/* Send is always present and is the safe default; Steer appears only where
@@ -281,9 +286,9 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
       <div className="composer-actions">
         <RunningTasks key={agentId} agentId={agentId} />
         <button type="button" className="ad-button-secondary composer-attach" aria-label="Attach files" title="Attach files" disabled={sending} onClick={() => pickerRef.current?.click()}>Attach</button>
-        <button type="submit" className="composer-icon ad-button-icon-primary" aria-label="Send" title={offline ? OFFLINE_REASON : "Send"} disabled={offline || !filesReady || sending || (!text.trim() && files.length === 0) || !!capabilityError || (matchingRetry(text, files)?.retryable === false)}>{!variant && <span className="composer-send-label">Send</span>}<SendIcon /></button>
-        {busy && steerable && (!queuedInput.length || heldId || text.trim() || files.length > 0) && (
-          <button type="button" className="ad-button-secondary" title={offline ? OFFLINE_REASON : sending ? "Wait for the current send to finish." : undefined} disabled={offline || sending || !!capabilityError || (matchingRetry(text, files)?.retryable === false)} onClick={() => void steer()}>Steer</button>
+        <button type="submit" className="composer-icon ad-button-icon-primary" aria-label="Send" title={offline ? OFFLINE_REASON : "Send"} disabled={offline || !filesReady || sending || (!draft.trim() && files.length === 0) || !!capabilityError || (matchingRetry(draft, files)?.retryable === false)}>{!variant && <span className="composer-send-label">Send</span>}<SendIcon /></button>
+        {busy && steerable && (!queuedInput.length || heldId || draft.trim() || files.length > 0) && (
+          <button type="button" className="ad-button-secondary" title={offline ? OFFLINE_REASON : sending ? "Wait for the current send to finish." : undefined} disabled={offline || sending || !!capabilityError || (matchingRetry(draft, files)?.retryable === false)} onClick={() => void steer()}>Steer</button>
         )}
         {held && (
           <button type="button" className="ad-button-secondary" onClick={() => void withdraw()}>Withdraw queued</button>

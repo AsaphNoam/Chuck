@@ -498,9 +498,10 @@ export function saveSourceFile(roomId: string, sourceId: string, path: string, b
 
 // getAvailableCommands backs the composer `#` picker: the running chat agent's
 // latest ACP command/skill snapshot (TS-03.R24). A stopped/non-chat agent errors,
-// which the composer treats as "no commands".
-export function getAvailableCommands(agentId: string) {
-  return json<{ agent_id: string; commands: AvailableCommand[] }>(
-    `/api/sessions/${agentId}/available-commands`,
+// which the composer treats as "no commands". Agent chat composers request the
+// `composer` projection, which may report inline names (TS-03.R95).
+export function getAvailableCommands(agentId: string, purpose?: "composer") {
+  return json<{ agent_id: string; commands: AvailableCommand[]; inline_names?: boolean }>(
+    `/api/sessions/${agentId}/available-commands${purpose ? `?purpose=${purpose}` : ""}`,
   );
 }

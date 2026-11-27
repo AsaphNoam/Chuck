@@ -2368,7 +2368,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   and scope navigation to the mounted transcript. Resolve quotes from rendered text
   inside the source row. Navigation needs no transcript writes or new wire fields.
 
-- **R176 (planned) — Share command completion with the phone composer.** For FS-20.R57–R58,
+- **R176 — Share command completion with the phone composer.** For FS-20.R57–R58,
   reuse the chat autocomplete command matching and invocation formatting. Scope the phone
   caller to the command source and its four prefixes. Filter the bounded TS-03.R24 snapshot in
   memory as the query changes, with at most one active lookup per open token. Key the lookup and
@@ -2379,7 +2379,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   Render the advertised strings as text. Pending, empty and refused reads are local picker states
   and leave phone input delivery available under its normal rules (INV §1/§2/§8/§16/§23).
 
-- **R177 (planned) — Accept in place through the phone draft path.** Use the textarea's current
+- **R177 — Accept in place through the phone draft path.** Use the textarea's current
   selection to verify the token before accepting. Defer detection and acceptance during IME
   composition. Apply one text replacement through the same browser-local draft path as typing,
   then restore textarea focus and the caret after the inserted text. Only the existing Send and
@@ -2422,7 +2422,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   before initiating reload. Use semantic surface, radius,
   shadow and state tokens, accessible status and a reduced-motion override for continuous spin.
 
-- **R180 (planned) — Present an accepted command name without changing its invocation.** Use
+- **R180 — Present an accepted command name without changing its invocation.** Use
   TS-03.R95 in the desktop and phone agent composers and enable blue names when `inline_names`
   is true. In the shared accept path capture the advertised name and exact FS-03.R33 invocation
   before replacing the active token. Keep one draft

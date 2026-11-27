@@ -69,6 +69,23 @@ None.
 
 ## Review queue
 
+**Phone skill autocomplete and inline skill names** — implemented 2026-11-27, awaiting `/review`.
+Covers FS-20.R57–R58/A29–A30, FS-03.R121–R122/A96, TS-03.R95, TS-13.R32, TS-08.R176–R177/R180,
+TS-04.R24 and INV §1/§2/§8/§10/§11/§13/§14/§16/§17/§23. The server adds the opt-in
+`?purpose=composer` projection: Codex returns `$` skills only, Claude returns its full list, and
+both set `inline_names`. The projection uses the adapter type captured at launch, so custom backend
+IDs work. The paired-phone listener now allows the GET. Workspace `file-search` stays refused. On
+desktop and phone, an accepted pick covers its name and separating space in the visible text.
+The saved and sent draft expands it to the exact `/$name ` invocation. `InlinePickLayer` paints the
+blue names over a transparent-text textarea. The phone uses commands only on `/ # $ @`, one read per
+open token, keyed to the agent and runtime. TS-08 is now **Current**. Review focus:
+- the caret-anchored diff in `shiftPicks`;
+- picks in undo/redo history;
+- IME deferral on Android, recorded as a device gate;
+- the phone picker sitting outside the `<label>` so the textarea's accessible name stays clean.
+Checks are listed in the implementing commit. Device and live-adapter gates are in
+[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+
 **Native-style bottom refresh gesture** — closed by independent `/review` on 2026-11-27;
 implementation `2712dc2a`, reviewed at `07babcf8`. No findings against FS-20.R59–R60/A31–A32,
 TS-08.R179 and INV §4/§13/§17. Fresh checks: 7 focused touch tests; native Chromium capture,

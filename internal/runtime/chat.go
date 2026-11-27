@@ -2536,13 +2536,25 @@ func (c *ChatRuntime) mapScoped(as *agentState, scope activityScope, kind string
 // snapshot (TS-04.R24). ErrNoHandle when no live handle exists for the agent
 // (never started, stopped, or crashed) — the read is purely from live state.
 func (c *ChatRuntime) Commands(agentID string) ([]CommandItem, error) {
+	cmds, _, err := c.CommandSnapshot(agentID)
+	return cmds, err
+}
+
+// CommandSnapshot returns the command snapshot together with the adapter type
+// captured when this live generation launched (TS-03.R95). The adapter type is
+// the built-in type behind any custom backend ID.
+func (c *ChatRuntime) CommandSnapshot(agentID string) ([]CommandItem, string, error) {
 	as, err := c.lookup(agentID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	adapterType := ""
+	if as.adapter != nil {
+		adapterType = as.adapter.Type()
 	}
 	as.mu.Lock()
 	defer as.mu.Unlock()
-	return append([]CommandItem{}, as.commands...), nil
+	return append([]CommandItem{}, as.commands...), adapterType, nil
 }
 
 // onTransportClosed handles the read loop ending (EOF or scanner error). If we

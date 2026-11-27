@@ -1,5 +1,5 @@
 import { AutoGrowTextarea, ConfirmDialog, VisuallyHidden } from "../components/ui";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelTurn,
@@ -53,6 +53,10 @@ import { PhoneSheet } from "./PhoneSheet";
 import { usePullUpRefresh } from "./pullUpRefresh";
 import { recallPlace, rememberPlace } from "./scrollMemory";
 import { bumpChatDraftRevision, getChatDraft, setChatDraft, subscribeChatDraft } from "../components/chat/drafts";
+import { useAutocomplete } from "../components/chat/autocomplete";
+import { InlinePickLayer } from "../components/chat/InlinePickLayer";
+import { expandPicks, writePickClipboard, type InlinePick } from "../components/chat/inlinePicks";
+import { useInlinePicks } from "../components/chat/useInlinePicks";
 import { reconcileRecoverySettlement, refreshInputQueries, withdrawHeldMessage } from "../lib/heldMessage";
 import { useInputDelivery } from "../components/chat/useInputDelivery";
 import { RecoveryOffer } from "../components/chat/RecoveryOffer";
@@ -362,8 +366,80 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       refresh();
       void client.invalidateQueries({ queryKey: ["held", agentId] });
     },
-  }, { phone: true, clearDraft: () => setText(""), setError, setNotice, setAttachmentError });
+  }, { phone: true, clearDraft: () => replaceDraft(""), setError, setNotice, setAttachmentError });
   const busy = acting || sending;
+
+  // Command suggestions and inline picked names for the phone composer
+  // (FS-20.R57–R58, TS-08.R176–R177/R180). Suggestions belong to this agent's
+  // live runtime and stop while offline.
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const composing = useRef(false);
+  const pendingCaret = useRef<number | null>(null);
+  const inlinePicks = useInlinePicks();
+  const writeDraft = (next: string, caret: number, added?: InlinePick) => {
+    const canonical = inlinePicks.edit(text, next, caret, added);
+    setText(next);
+    setChatDraft(agentId, canonical);
+  };
+  const commandSource = !offline && agent?.running && chat ? agentId : "";
+  const autocomplete = useAutocomplete({
+    sourceId: commandSource,
+    sourceKey: `${agent?.backend ?? ""}\u0000${agent?.session_id ?? ""}\u0000${agent?.started_at ?? ""}`,
+    text,
+    textareaRef: composerRef,
+    composer: true,
+    prefixes: "/#$@",
+    commandsOnly: true,
+    onReplace: (next, caret, pick) => {
+      pendingCaret.current = caret;
+      writeDraft(next, caret, pick);
+    },
+  });
+  const { reset: resetAutocomplete } = autocomplete;
+  const { clear: clearPicks } = inlinePicks;
+  // Any draft written outside this composer replaces its text as plain text.
+  const replaceDraft = useCallback((next: string) => {
+    clearPicks();
+    resetAutocomplete();
+    setText(next);
+  }, [clearPicks, resetAutocomplete]);
+  // After a typed edit, detect the token at the committed caret; after an
+  // accepted suggestion, restore focus and the caret (TS-08.R177).
+  const syncAfterEdit = useRef(false);
+  useLayoutEffect(() => {
+    const caret = pendingCaret.current;
+    const el = composerRef.current;
+    if (!el) return;
+    if (caret !== null) {
+      pendingCaret.current = null;
+      el.focus();
+      el.setSelectionRange(caret, caret);
+    } else if (syncAfterEdit.current && !composing.current) autocomplete.syncTrigger(el);
+    syncAfterEdit.current = false;
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Size the suggestion list to the space above the field that remains
+  // visible with the software keyboard open (TS-08.R177).
+  const pickerOpen = autocomplete.picker !== null;
+  useEffect(() => {
+    const el = composerRef.current;
+    const list = el?.closest(".phone-composer-field")?.querySelector<HTMLElement>(".composer-picker");
+    if (!pickerOpen || !el || !list) return;
+    const viewport = window.visualViewport;
+    const fit = () => {
+      const top = el.getBoundingClientRect().top - (viewport?.offsetTop ?? 0);
+      list.style.maxHeight = `min(14rem, ${Math.max(88, Math.floor(top - 8))}px)`;
+    };
+    fit();
+    viewport?.addEventListener("resize", fit);
+    viewport?.addEventListener("scroll", fit);
+    return () => {
+      viewport?.removeEventListener("resize", fit);
+      viewport?.removeEventListener("scroll", fit);
+      list.style.maxHeight = "";
+    };
+  }, [pickerOpen]);
+  const draftText = expandPicks(text, inlinePicks.picks);
+  const syncCommandTrigger = (el: HTMLTextAreaElement) => { if (!composing.current) autocomplete.syncTrigger(el); };
 
   useEffect(() => {
     if (tab === "chat" && focusedDiff.data) diffCard.current?.scrollIntoView?.({ block: "start" });
@@ -379,7 +455,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
 
   useEffect(() => {
     let current = true;
-    setText(getChatDraft(agentId));
+    replaceDraft(getChatDraft(agentId));
     setAttachments([]);
     const needsAttachmentRestore = hasPersistedAttachmentDraft(agentId);
     setAttachmentsReady(!needsAttachmentRestore);
@@ -390,7 +466,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     return () => { current = false; };
   }, [agentId]);
 
-  useEffect(() => subscribeChatDraft(agentId, setText), [agentId]);
+  useEffect(() => subscribeChatDraft(agentId, replaceDraft), [agentId, replaceDraft]);
   useEffect(() => subscribeAttachmentDraft(agentId, setAttachments), [agentId]);
 
   const saveAttachments = (next: DraftAttachment[]) => {
@@ -705,7 +781,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     }
   };
   const sendPhoneMessage = (steer: boolean, retry?: typeof retryPhoneSend) => {
-    const message = retry?.text ?? text;
+    const message = retry?.text ?? draftText;
     const selected = retry?.files ?? attachments;
     if (!attachmentsReady) { setAttachmentError("Restoring attachments… wait before sending."); return; }
     if (!message.trim() && !selected.length) return;
@@ -754,7 +830,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const heldRequestId = held.data && typeof held.data === "object" && "request_id" in held.data ? String((held.data as { request_id?: string }).request_id ?? "") : "";
   const heldAttachments = held.data && typeof held.data === "object" && Array.isArray((held.data as { attachments?: unknown }).attachments) ? (held.data as { attachments: AttachmentDescriptor[] }).attachments : [];
   const recovery = held.data && typeof held.data === "object" && "recovery" in held.data ? (held.data as { recovery?: { text: string; request_id: string; attachments?: AttachmentDescriptor[]; delivery?: string } }).recovery : undefined;
-  const releaseBlocked = matchingRetry(text, attachments)?.retryable === false;
+  const releaseBlocked = matchingRetry(draftText, attachments)?.retryable === false;
   const stateLabel = agent.running ? agent.state.replace("_", " ") : "Stopped";
   const runtimeLabel = [agent.backend, agent.model].filter(Boolean).join(" · ");
   // The effort button steps through the live model's efforts in order and wraps;
@@ -931,13 +1007,30 @@ export function AgentScreen({ agentId }: { agentId: string }) {
             >
               <input ref={attachmentPicker} className="ad-visually-hidden" type="file" multiple aria-label="Choose files to attach" onChange={(event) => { if (event.target.files) acceptPhoneFiles(event.target.files, "picker"); event.target.value = ""; }} />
               <DraftAttachments files={attachments} onRemove={(id) => saveAttachments(attachments.filter((file) => file.id !== id))} disabled={busy} />
+              <div className="phone-composer-field">
               <label className="phone-field">
                 <VisuallyHidden>{agent.state === "waiting_input" && !pending ? "Reply" : "Message"}</VisuallyHidden>
-                <AutoGrowTextarea rows={3} maxHeight="40vh" value={text} placeholder={offline ? "Reconnect to send a message" : "Ask for changes…"} onChange={(event) => { setText(event.target.value); setChatDraft(agentId, event.target.value); }} onPaste={(event) => {
+                <AutoGrowTextarea ref={composerRef} rows={3} maxHeight="40vh" value={text} placeholder={offline ? "Reconnect to send a message" : "Ask for changes…"}
+                  onChange={(event) => { syncAfterEdit.current = true; writeDraft(event.target.value, event.target.selectionEnd); }}
+                  onKeyDown={(event) => { if (!composing.current) autocomplete.onKeyDown(event); }}
+                  onKeyUp={(event) => syncCommandTrigger(event.currentTarget)}
+                  onClick={(event) => syncCommandTrigger(event.currentTarget)}
+                  onCompositionStart={() => { composing.current = true; autocomplete.clearTrigger(); }}
+                  onCompositionEnd={(event) => { composing.current = false; autocomplete.syncTrigger(event.currentTarget); }}
+                  onCopy={(event) => { writePickClipboard(event, text, inlinePicks.current()); }}
+                  onCut={(event) => {
+                    const range = writePickClipboard(event, text, inlinePicks.current());
+                    if (range) { pendingCaret.current = range.from; writeDraft(text.slice(0, range.from) + text.slice(range.to), range.from); }
+                  }}
+                  onBlur={() => autocomplete.clearTrigger()}
+                  onPaste={(event) => {
                   const images = [...event.clipboardData.items].filter((item) => item.kind === "file" && item.type.startsWith("image/")).map((item) => item.getAsFile()).filter((file): file is File => !!file);
                   if (images.length) { acceptPhoneFiles(images, "paste"); if (!event.clipboardData.getData("text/plain")) event.preventDefault(); }
                 }} />
               </label>
+              <InlinePickLayer textareaRef={composerRef} text={text} picks={inlinePicks.picks} />
+              {autocomplete.picker}
+              </div>
               {error && <p className="phone-error">{error}</p>}
               {notice && <p className="phone-meta">{notice}</p>}
               {attachmentError && <p className="phone-error" role="alert">{attachmentError}</p>}
@@ -948,12 +1041,12 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               <div className="phone-actions phone-composer-actions">
                 <button type="button" disabled={offline || busy} onClick={() => attachmentPicker.current?.click()}>Attach</button>
                 {isBusy && <button type="button" aria-label="Cancel turn" disabled={offline || busy} onClick={() => void act(() => cancelTurn(agentId, { target: "turn" }))}>Cancel</button>}
-                {agent.steering_available && isBusy && (!queuedInput.length || text.trim() || attachments.length > 0) && (
-                  <button type="button" disabled={!attachmentsReady || offline || busy || releaseBlocked || (!text.trim() && attachments.length === 0) || attachments.some((file) => isPreviewImage(file) ? agent.attachment_capabilities?.image_input === false : agent.attachment_capabilities?.files === false)} onClick={() => sendPhoneMessage(true)}>
+                {agent.steering_available && isBusy && (!queuedInput.length || draftText.trim() || attachments.length > 0) && (
+                  <button type="button" disabled={!attachmentsReady || offline || busy || releaseBlocked || (!draftText.trim() && attachments.length === 0) || attachments.some((file) => isPreviewImage(file) ? agent.attachment_capabilities?.image_input === false : agent.attachment_capabilities?.files === false)} onClick={() => sendPhoneMessage(true)}>
                     Steer
                   </button>
                 )}
-                <button type="submit" className="phone-send-icon ad-button-icon-primary" aria-label="Send" title="Send" disabled={!attachmentsReady || offline || busy || releaseBlocked || (!text.trim() && attachments.length === 0) || attachments.some((file) => isPreviewImage(file) ? agent.attachment_capabilities?.image_input === false : agent.attachment_capabilities?.files === false)}>
+                <button type="submit" className="phone-send-icon ad-button-icon-primary" aria-label="Send" title="Send" disabled={!attachmentsReady || offline || busy || releaseBlocked || (!draftText.trim() && attachments.length === 0) || attachments.some((file) => isPreviewImage(file) ? agent.attachment_capabilities?.image_input === false : agent.attachment_capabilities?.files === false)}>
                   <PhoneIcon name="up" size={14} />
                 </button>
               </div>

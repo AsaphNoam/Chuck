@@ -408,7 +408,7 @@ transcript event: it receives no transcript sequence, durable append, index entr
 publication. A fresh launch/resume/switch owns a fresh snapshot, and stop/crash removes it with the
 live runtime state (INV §1/§4).
 
-The runtime/registry exposes a read-only snapshot method for TS-03.R24 and the planned TS-03.R95
+The runtime/registry exposes a read-only snapshot method for TS-03.R24 and the TS-03.R95
 composer projection. The snapshot preserves the provider's list without independent command
 discovery or taxonomy inference. ACP advertises
 names without the invocation slash, so UI selection inserts `/<name>` as ordinary prompt text; a

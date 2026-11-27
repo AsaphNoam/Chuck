@@ -1216,7 +1216,7 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   over-limit previews open in Source with the appropriate explanation. Table mode does not
   evaluate formulas or add editing or export actions. Existing reader access rules apply.
 
-- **R121 (planned) — Picked skills show their names in the composer.** After a person
+- **R121 — Picked skills show their names in the composer.** After a person
   accepts a Codex or Claude command result in desktop agent chat, the expanded dashboard
   composer, or the phone agent composer (FS-20.R58), the draft shows its name in blue inline text
   without the trigger or invocation prefix. For example, selecting the Codex skill `$review`
@@ -1228,7 +1228,7 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   After the composer is reopened, the saved draft shows its invocation as ordinary text. This
   supersedes R33's as-displayed wording for intact picks in the open draft. Manually entered
   text and desktop file picks retain their existing presentation.
-- **R122 (planned) — Suggest skills where the provider marks them.** In those same three
+- **R122 — Suggest skills where the provider marks them.** In those same three
   composers, the Codex command section offers only advertised skills, including when the query
   is empty, and has no command results when no skills are advertised. Claude's section offers
   its combined list of advertised skills and commands. Accepting any of those Claude results uses
@@ -1893,7 +1893,7 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   Repeat with a line citation, malformed input, and a partial read. *Verify:* viewer tests and a
   rendered preview journey from chat and project Files.
 
-- **A96 (planned)** (R121–R122) — Seed Codex with `$review` and `help`, and Claude with
+- **A96** (R121–R122) — Seed Codex with `$review` and `help`, and Claude with
   `review` and `help`. Check Codex suggests only `review` even with an empty query, offers no
   commands when the skill list is empty, and leaves desktop file results available on `@`.
   Check Claude offers both commands. Accept picks in desktop chat, the expanded dashboard

@@ -1114,3 +1114,101 @@ describe("Composer across a reconnect", () => {
     expect(screen.queryByText(/Reconnecting to Chuck/)).not.toBeInTheDocument();
   });
 });
+
+// FS-03.R121–R122/A96, TS-08.R180: the agent composer requests the composer
+// projection and shows accepted inline names in blue while saving and sending
+// the exact invocation.
+describe("Composer inline skill names", () => {
+  let purposes: (string | null)[] = [];
+  const useCodexSkills = () => {
+    purposes = [];
+    server.use(http.get("/api/sessions/:id/available-commands", ({ request }) => {
+      purposes.push(new URL(request.url).searchParams.get("purpose"));
+      return HttpResponse.json({ agent_id: "a_1", inline_names: true, commands: [{ name: "$review", description: "Review code" }] });
+    }));
+  };
+  const pickedNames = () => [...document.querySelectorAll(".composer-pick-name")].map((node) => node.textContent);
+
+  async function pickReview(ta: HTMLTextAreaElement, before = "Please ") {
+    type(ta, `${before}#rev`);
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /\/\$review/ }));
+  }
+
+  it("shows the blue name, saves the invocation and delivers it with surrounding text", async () => {
+    useCodexSkills();
+    render(<Composer agentId="a_1" busy={false} />);
+    const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await pickReview(ta);
+    expect(purposes).toEqual(["composer"]);
+    expect([ta.value, ta.selectionStart]).toEqual(["Please review ", 14]);
+    expect(pickedNames()).toEqual(["review"]);
+    expect(document.querySelector(".composer-pick-layer")).toHaveAttribute("aria-hidden", "true");
+    expect(ta).toHaveClass("has-inline-picks");
+    expect(getChatDraft("a_1")).toBe("Please /$review ");
+
+    type(ta, "Please review now");
+    expect(getChatDraft("a_1")).toBe("Please /$review now");
+    fireEvent.keyDown(ta, { key: "Enter" });
+    await waitFor(() => expect(promptBodies).toHaveLength(1));
+    expect(JSON.parse(promptBodies[0]).text).toBe("Please /$review now");
+  });
+
+  it("turns an edited name into ordinary text", async () => {
+    useCodexSkills();
+    render(<Composer agentId="a_1" busy={false} />);
+    const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await pickReview(ta);
+    fireEvent.change(ta, { target: { value: "Please reviw ", selectionStart: 12, selectionEnd: 12 } });
+    expect(pickedNames()).toEqual([]);
+    expect(ta).not.toHaveClass("has-inline-picks");
+    expect(getChatDraft("a_1")).toBe("Please reviw ");
+  });
+
+  it("copies a whole pick as its invocation and a partial pick as visible text", async () => {
+    useCodexSkills();
+    render(<Composer agentId="a_1" busy={false} />);
+    const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await pickReview(ta);
+    const setData = vi.fn();
+    ta.setSelectionRange(0, ta.value.length);
+    fireEvent.copy(ta, { clipboardData: { setData } });
+    expect(setData).toHaveBeenCalledWith("text/plain", "Please /$review ");
+    setData.mockClear();
+    ta.setSelectionRange(8, 12);
+    fireEvent.copy(ta, { clipboardData: { setData } });
+    expect(setData).not.toHaveBeenCalled();
+    ta.setSelectionRange(7, 14);
+    fireEvent.cut(ta, { clipboardData: { setData } });
+    expect(setData).toHaveBeenCalledWith("text/plain", "/$review ");
+    expect([ta.value, getChatDraft("a_1")]).toEqual(["Please ", "Please "]);
+  });
+
+  it("undoes and redoes an accepted pick with its name", async () => {
+    useCodexSkills();
+    render(<Composer agentId="a_1" busy={false} />);
+    const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await pickReview(ta);
+    fireEvent.keyDown(ta, { key: "z", metaKey: true });
+    expect([ta.value, getChatDraft("a_1"), pickedNames()]).toEqual(["Please #rev", "Please #rev", []]);
+    fireEvent.keyDown(ta, { key: "z", metaKey: true, shiftKey: true });
+    expect([ta.value, getChatDraft("a_1"), pickedNames()]).toEqual(["Please review ", "Please /$review ", ["review"]]);
+  });
+
+  it("reopens a saved draft with the invocation as ordinary text", async () => {
+    useCodexSkills();
+    render(<Composer agentId="a_1" busy={false} />);
+    await pickReview(screen.getByRole("textbox") as HTMLTextAreaElement);
+    cleanup();
+    render(<Composer agentId="a_1" busy={false} />);
+    expect(screen.getByRole("textbox")).toHaveValue("Please /$review ");
+    expect(pickedNames()).toEqual([]);
+  });
+
+  it("keeps plain insertion when the projection reports no inline names", async () => {
+    render(<Composer agentId="a_1" busy={false} />);
+    const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
+    type(ta, "#rev");
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /\/review/ }));
+    expect([ta.value, pickedNames()]).toEqual(["/review ", []]);
+  });
+});

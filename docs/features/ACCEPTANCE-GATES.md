@@ -99,6 +99,14 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   xterm terminal (selection uses `--ad-action-secondary` `#b3d2ea` under `#cedbec` text),
   overlays/permission prompt and the phone Theme select are not yet rendered.
 
+- **Phone skill suggestions and inline names (FS-20.A29, FS-03.A96):** on paired iPhone and
+  Android, open suggestions with the software keyboard up, scroll a long list, tap a skill and keep
+  typing; confirm the popup stays above the field and the caret lands after the blue name. TS-08.R177
+  defers detection during IME composition, so check that Android keyboards that compose whole words
+  still open suggestions. Also accept a real Codex `$` skill and a Claude command against live
+  adapters. Rendered Chromium evidence with a stubbed API: `ui/scripts/skill-names-render.mjs`,
+  40/40 (desktop in all four appearances; phone at 360/390/430px).
+
 - **FS-03.A80–A82 / FS-20.A28 / FS-21.A42 (file tabs):** physical-phone touch reordering and
   reconnect, non-Chromium engines, and rendered proof of the 500-total/2 MiB limits and the
   storage-unavailable notice (unit-tested only) remain owed.

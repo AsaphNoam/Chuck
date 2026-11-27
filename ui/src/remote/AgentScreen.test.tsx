@@ -1447,3 +1447,104 @@ describe("AgentScreen group management", () => {
     expect(screen.getByRole("button", { name: "Save group" })).toBeDisabled();
   });
 });
+
+// FS-20.R57–R58/A29–A30, TS-08.R176–R177: phone command suggestions.
+describe("AgentScreen command suggestions", () => {
+  let commandReads: string[] = [];
+  let releaseCommands: (() => void) | null = null;
+  const serveCommands = (status = 200, gate?: Promise<void>) => {
+    commandReads = [];
+    server.use(http.get("/api/sessions/:id/available-commands", async ({ params, request }) => {
+      commandReads.push(`${params.id}${new URL(request.url).search}`);
+      if (gate) await gate;
+      if (status !== 200) return HttpResponse.json({ error: { code: "agent_not_running", message: "agent is not running" } }, { status });
+      return HttpResponse.json({ agent_id: params.id, inline_names: true, commands: [
+        { name: "$review", description: "Review code", input_hint: "branch" },
+        { name: `$${params.id}-only`, description: "Agent specific" },
+      ] });
+    }));
+  };
+  const box = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+  const typeAt = (value: string, caret = value.length) =>
+    fireEvent.change(box(), { target: { value, selectionStart: caret, selectionEnd: caret } });
+  const idle = () => useConnection.setState({ agents: { a1: { ...agent, state: "idle", session_id: "s1" } } });
+
+  it("opens on each prefix, filters in memory and inserts a blue name beside other text and an attachment", async () => {
+    idle();
+    serveCommands();
+    renderScreen();
+    fireEvent.change(screen.getByLabelText("Choose files to attach"), { target: { files: [new File(["notes"], "notes.txt", { type: "text/plain" })] } });
+    for (const prefix of ["/", "#", "@"]) {
+      typeAt(`Fix ${prefix}`);
+      expect(await screen.findByRole("option", { name: /\/\$review/ })).toBeInTheDocument();
+    }
+    typeAt("Fix $r");
+    typeAt("Fix $re");
+    typeAt("Fix $code");
+    expect(await screen.findByRole("option", { name: /Review code/ })).toHaveTextContent("branch");
+    expect(screen.queryByRole("option", { name: /a1-only/ })).toBeNull();
+    typeAt("Fix $rev now", 8);
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /\/\$review/ }));
+    expect([box().value, box().selectionStart, document.activeElement]).toEqual(["Fix review  now", 11, box()]);
+    expect([...document.querySelectorAll(".composer-pick-name")].map((node) => node.textContent)).toEqual(["review"]);
+    expect(screen.getByText("notes.txt")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("chuck-chat-drafts") ?? "{}").drafts.a1.text).toBe("Fix /$review  now");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    // Each open token reads once with the composer projection.
+    expect(commandReads.every((read) => read === "a1?purpose=composer")).toBe(true);
+    expect(commandReads).toHaveLength(4);
+    expect(posts.filter((post) => post.startsWith("prompt"))).toHaveLength(0);
+  });
+
+  it("delivers the invocation only through Send", async () => {
+    idle();
+    serveCommands();
+    renderScreen();
+    typeAt("$rev");
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /\/\$review/ }));
+    typeAt("review please", 13);
+    expect(posts).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Send", exact: true }));
+    await waitFor(() => expect(posts.some((post) => post.startsWith("prompt"))).toBe(true));
+    expect(JSON.parse(posts.find((post) => post.startsWith("prompt"))!.slice(7)).text).toBe("/$review please");
+  });
+
+  it("leaves email addresses plain, survives dismissal and an unavailable list", async () => {
+    idle();
+    serveCommands(409);
+    renderScreen();
+    typeAt("mail me@example.com");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    typeAt("mail #x");
+    expect(await screen.findByText("No matching commands")).toBeInTheDocument();
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(box()).toHaveValue("mail #x");
+    fireEvent.click(screen.getByRole("button", { name: "Send", exact: true }));
+    await waitFor(() => expect(posts.some((post) => post.startsWith("prompt") && post.includes("mail #x"))).toBe(true));
+  });
+
+  it("never offers the previous chat's suggestions after switching while a read is pending", async () => {
+    let release!: () => void;
+    serveCommands(200, new Promise<void>((resolve) => { release = resolve; }));
+    useConnection.setState({ agents: { a1: { ...agent, state: "idle", session_id: "s1" }, a2: { ...agent, agent_id: "a2", state: "idle", session_id: "s2" } } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(<QueryClientProvider client={client}><AgentScreen agentId="a1" /></QueryClientProvider>);
+    typeAt("$");
+    expect(await screen.findByText("Looking up commands…")).toBeInTheDocument();
+    view.rerender(<QueryClientProvider client={client}><AgentScreen agentId="a2" /></QueryClientProvider>);
+    release();
+    typeAt("$");
+    expect(await screen.findByRole("option", { name: /a2-only/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /a1-only/ })).toBeNull();
+  });
+
+  it("offers nothing while offline", () => {
+    serveCommands();
+    useConnection.setState({ link: "reconnecting", agents: { a1: { ...agent, state: "idle" } } });
+    renderScreen();
+    typeAt("$rev");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(commandReads).toHaveLength(0);
+  });
+});

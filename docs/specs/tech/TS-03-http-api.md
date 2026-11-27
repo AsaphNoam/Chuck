@@ -1575,7 +1575,7 @@ existing typed envelope; an unsupported host returns `not_implemented`. Expose h
 `reveal_in_finder` in `GET /api/capabilities` so only supported desktop clients present the action. Existing HTML **Open in browser** behavior in
 chat is preserved. Both routes are explicitly denied by the remote route inventory.
 
-**R95 (planned) — Project eligible suggestions for agent chat composers.** Add opt-in
+**R95 — Project eligible suggestions for agent chat composers.** Add opt-in
 `?purpose=composer` to R24's existing `available-commands` GET for FS-03.R122. Use the live
 snapshot's owning adapter type as captured at launch, including custom backend IDs. For
 `codex-acp`, include only items with a leading `$` and a nonempty name after it. A snapshot

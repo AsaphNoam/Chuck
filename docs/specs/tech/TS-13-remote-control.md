@@ -359,7 +359,7 @@ and sends. Native phone picker/paste limitations report capability honestly with
   formatter checks compare actual source events and recipient prompt/mail content, not only
   successful HTTP status. TS-08.R133–R136 own the shared UI orchestration and browser/device gates.
 
-- **R32 (planned) — Paired phones can read live command suggestions.** For FS-20.R57, allow
+- **R32 — Paired phones can read live command suggestions.** For FS-20.R57, allow
   `GET /api/sessions/{id}/available-commands` through the R4 guard and device authentication
   and the R5 allowlist. This supersedes R21 for this GET only. Reuse the TS-03.R24 handler and
   its existing per-agent response and typed errors. A paired device can read the named running

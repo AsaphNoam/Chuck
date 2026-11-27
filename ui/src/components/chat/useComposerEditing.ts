@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type ChangeEvent, type 
 import { chatDraftRevision, setChatDraft } from "./drafts";
 import { caret, ComposerHistory, readComposer, sameSelection, type ComposerSnapshot } from "./composerHistory";
 import { editNumberedList } from "./composerLists";
+import { expandPicks, shiftPicks, validPicks, writePickClipboard, type InlinePick } from "./inlinePicks";
 
 const deletionDirection = (type: string) => type === "deleteContentBackward" ? "backward"
   : type === "deleteContentForward" ? "forward" : undefined;
@@ -20,6 +21,13 @@ export function useComposerEditing(
   const pending = useRef<{ next: ComposerSnapshot; revision: number; agentId: string }>();
   const hold = useRef<{ key: string }>();
   const exitOnTab = useRef(false);
+  // Intact inline picks of the visible text (TS-08.R180). The textarea and
+  // history hold visible text; the saved draft holds their expansion.
+  const [picks, setPicks] = useState<InlinePick[]>([]);
+  const picksRef = useRef<InlinePick[]>([]);
+  const withPicks = (snapshot: ComposerSnapshot): ComposerSnapshot => ({ ...snapshot, picks: picksRef.current });
+  const shifted = (before: ComposerSnapshot, next: ComposerSnapshot): ComposerSnapshot =>
+    next.picks ? next : { ...next, picks: shiftPicks(before.text, next.text, next.selection.end, before.picks ?? []) };
 
   const breakInteraction = () => {
     hold.current = undefined;
@@ -35,17 +43,22 @@ export function useComposerEditing(
     pending.current = undefined;
     hold.current = undefined;
     exitOnTab.current = false;
+    picksRef.current = [];
+    setPicks([]);
   }, [history]);
 
   const observe = (el: HTMLTextAreaElement) => {
-    const snapshot = readComposer(el);
+    const snapshot = withPicks(readComposer(el));
     if (observed.current && !sameSelection(observed.current.selection, snapshot.selection)) breakInteraction();
     observed.current = snapshot;
     return snapshot;
   };
 
   const commit = (next: ComposerSnapshot) => {
-    setChatDraft(agentId, next.text);
+    const nextPicks = next.picks ?? picksRef.current;
+    picksRef.current = nextPicks;
+    setPicks(nextPicks);
+    setChatDraft(agentId, expandPicks(next.text, nextPicks));
     pending.current = { next, agentId, revision: chatDraftRevision(agentId) };
     setText(next.text);
   };
@@ -61,7 +74,7 @@ export function useComposerEditing(
     if (!composition.current && !sameSelection(readComposer(el).selection, update.next.selection)) {
       el.setSelectionRange(start, end, direction);
     }
-    observed.current = readComposer(el);
+    observed.current = withPicks(readComposer(el));
     if (!composition.current) sync(el);
   };
 
@@ -69,7 +82,7 @@ export function useComposerEditing(
     beforeInput.current = undefined;
     breakInteraction();
     const next = history.replay(text, redo);
-    if (next) commit(next);
+    if (next) commit({ ...next, picks: next.picks ?? [] });
   };
 
   // React's onBeforeInput is a synthetic text event and does not reliably
@@ -96,8 +109,9 @@ export function useComposerEditing(
       replay(type === "historyRedo");
       return;
     }
-    const after = readComposer(event.currentTarget);
-    const before = beforeInput.current ?? observed.current ?? { text, selection: caret(text.length) };
+    const current = { text, selection: caret(text.length), picks: picksRef.current };
+    const before = { ...(beforeInput.current ?? observed.current ?? current), picks: picksRef.current };
+    const after = shifted({ ...before, text }, readComposer(event.currentTarget));
     beforeInput.current = undefined;
     observed.current = after;
     exitOnTab.current = false;
@@ -114,15 +128,18 @@ export function useComposerEditing(
     commit(after);
   };
 
-  const replace = (nextText: string, pos: number) => {
+  // replace applies one programmatic edit; addPick marks an accepted inline
+  // command name inside the new text (TS-08.R180).
+  const replace = (nextText: string, pos: number, addPick?: InlinePick) => {
     const el = textarea.current;
     if (!el || composition.current) return;
-    const before = readComposer(el);
-    const next = { text: nextText, selection: caret(pos) };
+    const before = withPicks(readComposer(el));
+    const moved = shifted(before, { text: nextText, selection: caret(pos) });
+    const next = addPick ? { ...moved, picks: [...(moved.picks ?? []), addPick] } : moved;
     breakInteraction();
     if (before.text === nextText) {
       el.setSelectionRange(pos, pos);
-      observed.current = readComposer(el);
+      observed.current = withPicks(readComposer(el));
       return;
     }
     history.record(before, next);
@@ -161,16 +178,30 @@ export function useComposerEditing(
     event.preventDefault();
     if (command === "exit") exitOnTab.current = true;
     else {
-      if (edit.intermediate) history.record(before, edit.intermediate);
-      history.record(edit.intermediate ?? before, edit.next);
-      commit(edit.next);
+      const intermediate = edit.intermediate && shifted(before, edit.intermediate);
+      const next = shifted(intermediate ?? before, edit.next);
+      if (intermediate) history.record(before, intermediate);
+      history.record(intermediate ?? before, next);
+      commit(next);
     }
     return true;
   };
 
+  // Copying or cutting a selection that fully includes a pick puts its
+  // invocation on the clipboard; partial picks copy as visible text.
+  const onClipboard = (event: React.ClipboardEvent<HTMLTextAreaElement>, cut: boolean) => {
+    const range = writePickClipboard(event, text, picksRef.current);
+    if (range && cut) replace(text.slice(0, range.from) + text.slice(range.to), range.from);
+  };
+
   return {
     reset, flush, replace, onKeyDown, isComposing, breakInteraction,
+    picks,
+    /** The draft text with intact picks expanded: what is saved and sent. */
+    canonical: expandPicks(text, validPicks(text, picks)),
     input: {
+      onCopy: (event: React.ClipboardEvent<HTMLTextAreaElement>) => onClipboard(event, false),
+      onCut: (event: React.ClipboardEvent<HTMLTextAreaElement>) => onClipboard(event, true),
       onChange,
       onSelect: (event: React.SyntheticEvent<HTMLTextAreaElement>) => { observe(event.currentTarget); },
       onPointerDown: breakInteraction,
@@ -180,13 +211,13 @@ export function useComposerEditing(
       },
       onCompositionStart: (event: React.CompositionEvent<HTMLTextAreaElement>) => {
         breakInteraction();
-        composition.current = readComposer(event.currentTarget);
+        composition.current = withPicks(readComposer(event.currentTarget));
       },
       onCompositionEnd: (event: React.CompositionEvent<HTMLTextAreaElement>) => {
         const before = composition.current;
         composition.current = undefined;
         if (!before) return;
-        const after = readComposer(event.currentTarget);
+        const after = withPicks(readComposer(event.currentTarget));
         observed.current = after;
         history.record(before, after);
         if (after.text !== text) commit(after);

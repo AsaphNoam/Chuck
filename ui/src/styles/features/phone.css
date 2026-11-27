@@ -121,6 +121,12 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-composer .chat-attachment-remove { min-height: 36px; }
 .phone-composer-box { background: var(--ad-surface-panel); border: var(--ad-border-thin) solid var(--ad-border-default); border-radius: var(--ad-radius-medium); padding: var(--ad-space-2); }
 .phone-composer-box .phone-field { gap: 0; }
+.phone-composer-field { position: relative; }
+/* Command suggestions above the phone composer (FS-20.R58, TS-08.R177): the
+   list fits the space above the field in the visible viewport and scrolls. */
+.phone-composer .composer-picker { overscroll-behavior: contain; font-weight: 400; }
+.phone-composer .composer-picker-item { flex-wrap: wrap; padding-block: var(--ad-space-3); }
+.phone-composer .composer-picker-label { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
 .phone-composer-box .phone-field textarea { background: transparent; border: 0; border-radius: 0; outline: none; box-shadow: none; min-height: 104px; padding: var(--ad-space-2); resize: none; }
 .phone-composer-actions { align-items: center; justify-content: flex-end; display: flex; gap: var(--ad-space-2); border: 0; background: transparent; padding: 0; }
 .phone-runtime-controls { align-items: center; display: flex; gap: var(--ad-space-2); justify-content: space-between; min-width: 0; }

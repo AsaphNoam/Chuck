@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -123,12 +124,41 @@ func (s *Server) handleAvailableCommands(w http.ResponseWriter, r *http.Request)
 		writeAPIError(w, apiError(runtime.CodeNotFound, "no such agent: "+id))
 		return
 	}
-	cmds, err := s.registry.Commands(id)
+	cmds, adapterType, err := s.registry.CommandSnapshot(id)
 	if err != nil {
 		writeAPIError(w, commandsSnapshotError(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"agent_id": id, "commands": cmds})
+	body := map[string]any{"agent_id": id, "commands": cmds}
+	if r.URL.Query().Get("purpose") == "composer" {
+		projected, inline := composerCommands(adapterType, cmds)
+		body["commands"] = projected
+		if inline {
+			body["inline_names"] = true
+		}
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+// composerCommands projects a command snapshot for agent chat composers
+// (TS-03.R95, FS-03.R122). Codex offers only its `$`-prefixed skills; Claude
+// offers its combined list. Both report inline names. Other adapters keep the
+// full snapshot without inline names.
+func composerCommands(adapterType string, cmds []runtime.CommandItem) ([]runtime.CommandItem, bool) {
+	switch adapterType {
+	case "codex-acp":
+		skills := []runtime.CommandItem{}
+		for _, c := range cmds {
+			if strings.HasPrefix(c.Name, "$") && len(c.Name) > 1 {
+				skills = append(skills, c)
+			}
+		}
+		return skills, true
+	case "claude-acp":
+		return cmds, true
+	default:
+		return cmds, false
+	}
 }
 
 // commandsSnapshotError maps a command-snapshot read error to the typed API error

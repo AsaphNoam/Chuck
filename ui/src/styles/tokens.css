@@ -68,6 +68,8 @@
   --ad-action-primary: var(--ad-core-primary);
   --ad-action-primary-ink: var(--ad-core-ink);
   --ad-action-secondary: var(--ad-core-secondary);
+  /* Picked command names in composers (FS-03.R121): each appearance's blue. */
+  --ad-text-pick: var(--ad-action-secondary);
   --ad-highlight: var(--ad-core-highlight);
   --ad-highlight-foreground: var(--ad-highlight);
   --ad-state-busy: var(--ad-core-busy);
