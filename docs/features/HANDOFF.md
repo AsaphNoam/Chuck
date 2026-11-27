@@ -21,8 +21,8 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   passed the v0.26.0 gate. The next receipt is `v0.26.0-next.json`; no post-v0.26.0 review yet.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed.
-- **Installed runtime:** managed current was v0.20.0 at audit; v0.26.0 is not installed locally.
-  Global PATH adapters remain unpatched.
+- **Installed runtime:** managed current is v0.25.0 (previous v0.20.0), checked 2026-11-27;
+  v0.26.0 is not installed locally. Global PATH adapters remain unpatched.
 - **Checks:** unset CHUCK_RUNTIME_ROOT; use GOFLAGS=-p=1 and a writable isolated GOCACHE.
   Full Go suites need loopback-capable execution.
 - **Public docs:** the README was rewritten for newcomers with screenshots and a tour video
@@ -199,10 +199,11 @@ picks this up: install v0.24.0 and repeat the report's approval through Continue
 
 ## Blocked on human
 
-- **AUTH-TRUST-3** (2026-11-25 `/fix`): the installed managed runtime is still v0.20.0, so the
-  finding cannot be checked at its real entry point. Needed from the operator: install v0.24.0 or
-  later, enable the provider's automatic review, approve a push/PR through Continue, and record
-  whether `create_task` is allowed. The finding stays open in **Review findings** until then.
+- **AUTH-TRUST-3** (2026-11-27 `/fix`): managed current is now v0.25.0 and includes the prompt
+  delivery from `0a8bda69`, so the install step is done. Still needed from the operator: enable
+  the provider's automatic review, approve a push/PR through Continue, and record whether
+  `create_task` is allowed. The fix agent did not change backend approval modes or push from the
+  live service. The finding stays open in **Review findings** until then.
 
 The file reader's withdrawal test already matches the exact recovery error.
 The full UI suite passed all 1,294 tests on 2026-11-19.
