@@ -19,6 +19,8 @@ Implement large changes in independently verifiable slices. Record the next slic
 
 Run focused checks while iterating. At each verified checkpoint, inspect the scoped diff, update the [handoff](#4-keep-the-handoff-useful), commit, and continue while the selected unit has actionable work. On completion, add one substantive unit to the review queue alongside existing units.
 
+When `/work` adds or changes visible UI, include a labeled screenshot of the finished UI in the final update, embedded or linked where the user can open it. Capture the running working tree using the [browser setup](BROWSER-SETUP.md). Include a few views when an interaction, state transition, or responsive layout takes more than one image to show. If capture is blocked, say which view is missing and why.
+
 ### Completion checks
 
 Run the applicable closure once after the final relevant edit (TS-06.R5). Run `git diff --check` for all changes.
