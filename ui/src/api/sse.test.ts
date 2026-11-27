@@ -65,10 +65,14 @@ class FakeSharedWorker {
 }
 
 describe("SseClient watchdog reconnect", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.useFakeTimers();
     FakeEventSource.instances = [];
     vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
+    // Finish loading here, not in the test body: a slow first transform then
+    // fails this hook, and no timed-out test resumes after the module reset to
+    // connect into the next test's fake streams (ARCH-POST025-3).
+    await import("./sse");
   });
 
   afterEach(() => {

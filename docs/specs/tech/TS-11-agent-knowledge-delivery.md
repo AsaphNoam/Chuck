@@ -163,8 +163,8 @@ which stages both provider views and replaces the managed root; do not add an ol
 cleanup retry loop or per-directory migration. Files outside that owned root remain untouched.
 FS-18.R18's authored wording changes together with the seed constants; the existing prompt-refresh
 mechanism remains but receives no rename-specific legacy-role conversion or digest table extension.
-Prepared customized roles belong to the offline cutover (TS-02.R41). Verify the current package
-using the existing publication tests (INV §2, §7, §15).
+Prepared customized roles belonged to the retired offline cutover (TS-02.R41). Verify the current
+package using the existing publication tests (INV §2, §7, §15).
 
 **R15 — Shared standing context extends the existing runtime-only overlay.** For
 FS-18.R15, `server.applyKnowledgeOverlay` remains the sole composition seam for fresh launch,

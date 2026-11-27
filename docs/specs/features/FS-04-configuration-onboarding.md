@@ -254,11 +254,10 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
 - **R48 — retired 2026-10-03:** Startup role conversion replaced by R52 and supervised cutover.
 - **R52** — Chuck seeds `chucky`, displayed as **Chucky**, and pipeline-proposal
   authorization accepts that id, not `agentdecker`. There is no automatic legacy-role conversion,
-  alias or existing-process identity repair. The supervised cutover (FS-10.R25) preserves edited
-  role content and adjusts the concrete installation's references offline; it does not overwrite
-  conflicting roles or discard custom fields. Existing exact-match prompt refresh R47 remains,
-  but the rename adds no legacy-role migration/digest machinery. Fresh and prepared homes use the
-  same ordinary seeding and authorization paths.
+  alias or existing-process identity repair. The operator's supervised cutover (FS-10.R25,
+  retired 2026-11-22) preserved edited role content offline. Existing exact-match prompt refresh
+  R47 remains, but the rename adds no legacy-role migration/digest machinery. Fresh and prepared
+  homes use the same ordinary seeding and authorization paths.
 
 
 
@@ -606,8 +605,7 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
 - **A28 — retired 2026-10-03:** Automatic role migration replaced by A32 and FS-10.A14.
 - **A32** (R52) — A fresh home seeds Chucky and pipeline-proposal authorization
   accepts `chucky` and rejects `agentdecker`; a prepared customized Chucky role survives
-  startup unchanged under R47. *Verify by* seed/pipeline authorization fixtures. Preservation of
-  the operator's old customized role and references is checked in the FS-10.A14 cutover rehearsal.
+  startup unchanged under R47. *Verify by* seed/pipeline authorization fixtures.
 
 - **A29 (shipped 2026-09-26)** (R49) — Component tests exercise Claude and Codex with the compact Config step,
   and OpenCode/OpenHands with Project → Launch and a matching progress indicator. A resumed wizard

@@ -119,8 +119,8 @@ lifecycle transition (R8). FS-04.R47 owns the seeding exception and TS-11.R13 ow
 `operating-chuck` frontmatter/body, seeded prompts, MCP tool descriptions, history-primer framing
 and rendered-context errors. Ordinary verified publication supplies only the current managed
 package; no special old-directory retirement or rename-specific prompt migration is added.
-The supervised cutover preserves customized role content and prepares its identity/references
-(FS-04.R52, FS-10.R25). Historical transcript excerpts and customized user text are exempt from
+The operator's supervised cutover, now retired, preserved customized role content and prepared
+its identity/references (FS-04.R52, FS-10.R25). Historical transcript excerpts and customized user text are exempt from
 branding assertions; they are not rewritten to erase old names. Existing exact-match refresh R13
 remains for its original purpose.
 

@@ -160,30 +160,6 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### ARCH-POST025 — combined source review at `1edbe326` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-[Review evidence and probes](../archive/reviews/architecture/v0.25.0-next-evidence.md).
-
-- **Worth fixing** — ARCH-POST025-2: quota resume can take the last task runtime slot without
-  invalidating the open Tasks view. `internal/server/quota_dispatch.go:282–299` commits the
-  borrowed-to-woke claim before attempting Resume. If Resume refuses before a process starts,
-  such as a missing session snapshot, only a non-running `state_update` arrives. The live stream
-  at `ui/src/api/sse.ts:196–208` skips that update for Tasks. The real REST and event-bus probe
-  changes `waiting_for_runtime_slot` from false to true with no matching invalidation. Publish
-  the capacity change at the committed claim boundary, including when launch fails, and verify
-  the connected cache against a fresh read. FS-16.R7/R42, TS-10.R11/R17, INV §1/§8.
-- **Worth fixing** — ARCH-POST025-3: a timed-out dynamic import in the SSE watchdog test can
-  outlive module reset and contaminate the next revision-discard test (`ui/src/api/sse.test.ts:81–132`).
-  An initially loaded run produced both failures. A controlled delay on the SSE module transform
-  reproduced the same pair, and the ordinary isolated suite passed. Fence or finish import setup
-  before resetting the module/store identity, and verify the timeout branch cannot yield a second
-  misleading recovery failure. TS-06.R35, INV §17.
-- **Worth fixing** — ARCH-POST025-4: the retired cutover still appears as an owed rehearsal in
-  `docs/features/ACCEPTANCE-GATES.md:198` and as planned in TS-02.R41. Both refer to FS-10.R25/A14,
-  which now record that the operator completed the cutover and retired it. Reconcile the remaining
-  planned text and checklist entry to the recorded retirement so release work has one answer.
-  FS-10.R25/A14, TS-02.R41, INV §10.
-
 ### AUTH-TRUST — a person's authorization reaches the agent only as tool output (investigated 2026-11-16 at `3f1700d3`) — **Fix model:** medium — Codex Terra or Claude Opus.
 
 **Report (verbatim):** “Bug: Chuck’s user authorization is not recognized by automatic execution

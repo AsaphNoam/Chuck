@@ -161,7 +161,7 @@ manifest's required layout and its component key, the archive name
 assembled runtime's package name, the install tree default
 `~/Library/Application Support/Chuck`, the installer's `CHUCK_*` variables, and the release
 workflow's smoke test all rename together. There is no transitional release that publishes both
-names and no compatibility alias, because FS-10.R25 moves the sole existing install through a fresh
+names and no compatibility alias, because FS-10.R25 moved the sole existing install through a fresh
 installer run rather than through an in-place update, so no already-installed client has to parse a
 manifest or resolve an archive under the new name. The release repository constant moves to the
 renamed GitHub repository; renaming that repository is an operational step, and this specification

@@ -224,4 +224,4 @@ person's provider credentials or Chuck configuration.
 - Regression coverage: `internal/release/{archive,install,wrapper}_test.go`; release CLI and
   fresh-home bootstrap coverage: `internal/cli/{release,update,auth,installer}_test.go`; release
   publication: `.github/workflows/release.yml`; product documentation: `README.md`.
-- Rename identity and supervised cutover (R15, R25–R26): TS-06.R24, TS-02.R40–R41.
+- Rename identity and supervised cutover (R15, R25–R26): TS-06.R24, TS-02.R40.

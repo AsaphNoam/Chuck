@@ -1,6 +1,6 @@
 # TS-02 — Data & persistence
 
-**Status:** Partial
+**Status:** Current
 **Code:** `internal/config`, `internal/state`, `internal/transcript`, `internal/index`, `internal/archive`, `internal/configsource`, `internal/contextref`
 **Absorbed:** exact source mapping in the [phase archive manifest](../../archive/phases/README.md)
 
@@ -223,22 +223,7 @@ and default `~/.chuck` (FS-10.R26); keep tilde/absolute-path handling and all ca
 resolver. Do not add a legacy-home probe, mover, merger, marker, retry state or schema migration for
 the rename. Ordinary startup initializes/opens only the selected home (INV §2, §10).
 
-**R41** `(planned)` — Data preservation belongs to the supervised offline cutover, not runtime.
-FS-10.R25's rehearsal inventories the actual stopped installation before preparing a separate
-destination. Preserve a consistent database snapshot, transcripts and custom configuration; do
-not globally replace strings in history, native-provider records or SQLite bytes. Adapt explicit
-role-id references and path-bearing configuration/records only as required by the concrete copy.
-Audit project/resource paths, native profile paths and owned-worktree Git links/ownership records:
-a directory copy alone is not evidence these still resolve. Frozen session snapshots are executable
-paths, not history: resume and file reads use `sessions.cwd`, `sessions.add_dirs` and the frozen
-prompt verbatim, so a destination-only repair rewrites the source-home prefix in those columns and
-audits `launch_config_json` for remaining source-home paths, leaving transcripts and messages
-unchanged. Leave source data recoverable, keep
-automatic work paused until references validate, and start new processes only after the destination
-passes FS-10.A14. Retain existing record identities/history; do not invent a general migration
-framework or promise native-session continuity. Derived managed skill files are republished by
-their existing owner under TS-11.R18. Failure stops the supervised cutover for repair without
-deleting its source; no automatic rollback/merge engine is shipped (INV §7, §15).
+**R41 — retired 2026-11-27:** Offline data preservation ended with FS-10.R25's retired cutover.
 
 **R19 — Codex's isolated runtime profile is private, managed filesystem state.**
 `$CHUCK_HOME/codex/` is an owner-only Codex profile for `codex-acp` children (TS-04.R20/R21).

@@ -706,10 +706,9 @@ global resource list.
 environment (FS-10.R26). Keep one definition per header/env spelling and update every producer and
 consumer together. Tool names remain unchanged; descriptions follow FS-18.R18. Reject the old
 header, mint credentials on new launches as today, and use only `chuck-` for tmux creation/discovery.
-Do not discover/adopt old-prefix sessions or add aliases. FS-10.R25 requires stopping old child and
-tmux processes before cutover, independently of dashboard shutdown; no seamless live transition is
-promised (INV §2, §10). Verify new launch/hook/MCP wiring and the sole tmux prefix with focused
-fixtures; verify the shutdown prerequisite in the supervised cutover rehearsal.
+Do not discover/adopt old-prefix sessions or add aliases. No seamless live transition from an old
+install is promised; the operator's supervised cutover (FS-10.R25) is retired (INV §2, §10). Verify
+new launch/hook/MCP wiring and the sole tmux prefix with focused fixtures.
 
 **R53 — Waking/deferred mail shares the existing protocol and bounded prompt builder.** (shipped 2026-09-13)
 Extend `send_message` with optional boolean `wake`, default true; reject non-booleans. Successful

@@ -195,7 +195,6 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
 - **FS-21 / TS-06.R33:** credentialed Claude/Codex Think Tank smoke covering room read/submit,
   addressed input, approval/denial, private Send/Steer, native resume, end-only judge, and retained
   exact result. Fake-provider journey and automated/race closure passed; live receipt is owed.
-- **FS-10.R25/A14 / TS-02.R41:** supervised disposable-real-home cutover rehearsal with receipt.
 - **FS-02.A46 / A27:** real-browser toast and macOS notification clicks; six-tab shared-stream,
   J14 real-browser, and Sky & Grove with Codex capabilities.
 - **FS-14.A54:** packaged Claude/Codex probe that a standing owner/dedicated coordinator adopts

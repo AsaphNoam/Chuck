@@ -294,6 +294,10 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 				deferBusy()
 				return
 			}
+			// The committed claim can take the last runtime slot before Resume
+			// knows whether a process starts, so open Tasks views refetch now
+			// (FS-16.R42, TS-10.R11).
+			s.eventBus.Publish("task_capacity_update", nil, nil)
 		}
 		unlockPolicy()
 		if ae := s.resumeSessionWithHooks(ctx, q.AgentID, resumeOverride{}, nil, func() error {
