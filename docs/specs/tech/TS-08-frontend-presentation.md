@@ -2424,7 +2424,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
 
 - **R180 — Present an accepted command name without changing its invocation.** Use
   TS-03.R95 in the desktop and phone agent composers and enable blue names when `inline_names`
-  is true. In the shared accept path capture the advertised name and exact FS-03.R33 invocation
+  is true. Their command rows use the readable label from FS-03.R122, derived from the advertised
+  name in the client; filtering still matches the advertised name and description. In the shared
+  accept path capture the advertised name and exact FS-03.R33 invocation
   before replacing the active token. Keep one draft
   text owner with the canonical invocation as its saved text. Track intact picks as composer-local
   ranges and derive the visible text and selection mapping from those ranges. Retain native

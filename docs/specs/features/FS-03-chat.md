@@ -1234,7 +1234,11 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   its combined list of advertised skills and commands. Accepting any of those Claude results uses
   R121's blue name. Other integrations and Think Tank room pickers keep their existing behavior.
   Codex's advertised skill prefix supersedes R33's complete-list and no-classification rules for
-  these pickers. The person can still type and send commands directly.
+  these pickers. The person can still type and send commands directly. In these three composers
+  every command row shows a readable name instead of the advertised identifier: no `/` or `$`
+  prefix, hyphens and underscores shown as spaces, and the first letter capitalized, so `$code-review`
+  appears as **Code review**. A namespace such as `plugin:skill` keeps its colon. This supersedes
+  R33's advertised-name rows for these composers; Think Tank room pickers keep R33's rows.
 
 ## 5. Acceptance criteria
 
@@ -1896,7 +1900,8 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
 - **A96** (R121–R122) — Seed Codex with `$review` and `help`, and Claude with
   `review` and `help`. Check Codex suggests only `review` even with an empty query, offers no
   commands when the skill list is empty, and leaves desktop file results available on `@`.
-  Check Claude offers both commands. Accept picks in desktop chat, the expanded dashboard
+  Check Claude offers both commands and that rows show readable names without `/`, `$` or
+  hyphens. Accept picks in desktop chat, the expanded dashboard
   composer, and phone chat. Verify the names are blue, typing around and editing or removing a
   pick work, and sending an intact pick delivers and records the exact invocation with the
   surrounding text. Copy a whole pick, and undo and redo on desktop. Reopen a saved draft and

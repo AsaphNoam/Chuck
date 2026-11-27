@@ -13,6 +13,14 @@ export function pickName(advertised: string) {
   return advertised.replace(/^\$/, "");
 }
 
+/** A readable label for an advertised command: no `/` or `$` prefix, hyphens
+ *  and underscores as spaces, first letter capitalized (FS-03.R122). A
+ *  namespace such as `plugin:skill` keeps its colon. */
+export function readableName(advertised: string) {
+  const words = advertised.replace(/^[/$]+/, "").replace(/[-_]+/g, " ").replace(/:(?=\S)/g, ": ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : advertised;
+}
+
 export function makePick(start: number, advertised: string): { pick: InlinePick; visible: string } {
   const name = pickName(advertised);
   return { pick: { start, name, invocation: `/${advertised} ` }, visible: `${name} ` };

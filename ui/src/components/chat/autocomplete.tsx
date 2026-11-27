@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { getAvailableCommands, searchSessionFiles } from "../../api/client";
 import type { AvailableCommand } from "../../api/types";
-import { makePick, type InlinePick } from "./inlinePicks";
+import { makePick, readableName, type InlinePick } from "./inlinePicks";
 
 // The one keyboard-operated autocomplete picker for `@` files and `#` ACP
 // commands, also available through `/` and `@` (FS-03.R30–R34).
@@ -46,14 +46,15 @@ function detectTrigger(text: string, cursor: number, prefixes = DESKTOP_PREFIXES
 
 // filterCommands keeps commands whose name or description contains the query
 // (case-insensitive); an empty query keeps the whole advertised list (R33).
-function filterCommands(commands: AvailableCommand[], query: string, inline = false): PickerItem[] {
+function filterCommands(commands: AvailableCommand[], query: string, inline = false, readable = false): PickerItem[] {
   const q = query.toLowerCase();
   return commands
     .filter((c) => q === "" || c.name.toLowerCase().includes(q) || c.description.toLowerCase().includes(q))
     .map((c) => ({
       // ACP advertises names without the invocation slash, so insert `/<name>`;
       // a Codex `$skill` therefore becomes `/$skill` (R33).
-      label: `/${c.name}`,
+      // Agent chat composers show a readable name, not the identifier (FS-03.R122).
+      label: readable ? readableName(c.name) : `/${c.name}`,
       insert: `/${c.name} `,
       description: c.description,
       hint: c.input_hint,
@@ -136,7 +137,7 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
       tokenRead.current.read.then((res) => {
         if (token !== reqRef.current) return;
         setLoading(false);
-        setItems(filterCommands(res.commands, trigger.query, res.inline));
+        setItems(filterCommands(res.commands, trigger.query, res.inline, composer));
       }, () => {
         if (token !== reqRef.current) return;
         setLoading(false);
@@ -160,13 +161,13 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
         publish();
       }, () => {});
       readCommands().then((res) => {
-        commandItems = filterCommands(res.commands, trigger.query, res.inline).map((item) => ({ ...item, group: "Commands" }));
+        commandItems = filterCommands(res.commands, trigger.query, res.inline, composer).map((item) => ({ ...item, group: "Commands" }));
         publish();
       }, () => {});
     } else {
       readCommands()
         .then((res) => {
-          if (token === reqRef.current) setItems(filterCommands(res.commands, trigger.query, res.inline));
+          if (token === reqRef.current) setItems(filterCommands(res.commands, trigger.query, res.inline, composer));
         })
         .catch(() => {
           if (token === reqRef.current) setItems([]);

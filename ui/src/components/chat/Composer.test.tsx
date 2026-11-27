@@ -268,12 +268,12 @@ describe("Composer autocomplete", () => {
     const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
 
     type(ta, trigger);
-    expect(await screen.findByText("/review")).toBeInTheDocument();
-    expect(screen.getByText("/$plan")).toBeInTheDocument();
+    expect(await screen.findByText("Review")).toBeInTheDocument();
+    expect(screen.getByText("Plan")).toBeInTheDocument();
 
     // Filter to the codex-style skill and accept it.
     type(ta, `${trigger}plan`);
-    await screen.findByText("/$plan");
+    await screen.findByText("Plan");
     fireEvent.keyDown(ta, { key: "Enter" });
     await waitFor(() => expect(ta.value).toBe("/$plan "));
   });
@@ -283,7 +283,7 @@ describe("Composer autocomplete", () => {
     render(<Composer agentId="a_1" busy={false} />);
     const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
     type(ta, "@plan");
-    fireEvent.mouseDown(await screen.findByText("/$plan"));
+    fireEvent.mouseDown(await screen.findByText("Plan"));
     expect(ta.value).toBe("/$plan ");
   });
 
@@ -293,7 +293,7 @@ describe("Composer autocomplete", () => {
     type(ta, "Use #rev and leave this");
     ta.setSelectionRange(8, 12, "backward");
     fireEvent.click(ta);
-    fireEvent.mouseDown(await screen.findByRole("option", { name: /\/review/ }));
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /^Review/ }));
     expect(ta.value).toBe("Use /review  and leave this");
     fireEvent.keyDown(ta, { key: "z", metaKey: true });
     expect([ta.value, ta.selectionStart, ta.selectionEnd, ta.selectionDirection])
@@ -308,7 +308,7 @@ describe("Composer autocomplete", () => {
 
   // FS-03.R33: each @ source is selectable as soon as it answers, before the other settles.
   it.each([
-    ["file search", "/api/sessions/:id/file-search", "/$plan", "/$plan "],
+    ["file search", "/api/sessions/:id/file-search", "Plan", "/$plan "],
     ["command lookup", "/api/sessions/:id/available-commands", "src/app.ts", "@src/app.ts "],
   ])("offers the answered @ source while %s is still pending", async (_name, path, option, inserted) => {
     let release: () => void = () => {};
@@ -319,7 +319,7 @@ describe("Composer autocomplete", () => {
     }));
     render(<Composer agentId="a_1" busy={false} />);
     const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
-    type(ta, option === "/$plan" ? "@plan" : "@app");
+    type(ta, option === "Plan" ? "@plan" : "@app");
     fireEvent.mouseDown(await screen.findByText(option));
     expect(ta.value).toBe(inserted);
     release();
@@ -347,7 +347,7 @@ describe("Composer autocomplete", () => {
 
     // Continue and accept a command: inserts `/$plan ` (with trailing space).
     type(ta, "@src/app.ts #plan");
-    await screen.findByText("/$plan");
+    await screen.findByText("Plan");
     fireEvent.keyDown(ta, { key: "Enter" });
     await waitFor(() => expect(ta.value).toBe("@src/app.ts /$plan "));
 
@@ -1131,7 +1131,8 @@ describe("Composer inline skill names", () => {
 
   async function pickReview(ta: HTMLTextAreaElement, before = "Please ") {
     type(ta, `${before}#rev`);
-    fireEvent.mouseDown(await screen.findByRole("option", { name: /\/\$review/ }));
+    expect((await screen.findByRole("option")).querySelector(".composer-picker-label")).toHaveTextContent(/^Review$/);
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /^Review/ }));
   }
 
   it("shows the blue name, saves the invocation and delivers it with surrounding text", async () => {
@@ -1140,6 +1141,7 @@ describe("Composer inline skill names", () => {
     const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
     await pickReview(ta);
     expect(purposes).toEqual(["composer"]);
+    expect(screen.queryByText("/$review")).toBeNull();
     expect([ta.value, ta.selectionStart]).toEqual(["Please review ", 14]);
     expect(pickedNames()).toEqual(["review"]);
     expect(document.querySelector(".composer-pick-layer")).toHaveAttribute("aria-hidden", "true");
@@ -1208,7 +1210,7 @@ describe("Composer inline skill names", () => {
     render(<Composer agentId="a_1" busy={false} />);
     const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
     type(ta, "#rev");
-    fireEvent.mouseDown(await screen.findByRole("option", { name: /\/review/ }));
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /^Review/ }));
     expect([ta.value, pickedNames()]).toEqual(["/review ", []]);
   });
 });

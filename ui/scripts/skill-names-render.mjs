@@ -123,10 +123,10 @@ try {
     const ta = page.locator("form[data-ui='composer'] textarea").first();
     await ta.click();
     await page.keyboard.type("Please run #rev");
-    await page.getByRole("option", { name: /\/\$review/ }).click();
+    await page.getByRole("option", { name: /^Review/ }).click();
     await page.keyboard.type("on this branch and then continue with a long explanation that wraps across several lines of the composer so the paint layer has to follow the textarea's own wrapping exactly. ");
     await page.keyboard.type("#release");
-    await page.getByRole("option", { name: /release-notes/ }).click();
+    await page.getByRole("option", { name: /^Release notes for/ }).click();
     let m = await measure(ta);
     const label = skin || "core";
     record(`desktop ${label}: blue names in a hidden, inert layer`, m.layer && m.hidden === "true" && m.pointer === "none" && m.names.join() === "review,release-notes-for-a-very-long-configured-skill-name", JSON.stringify(m.names));
@@ -163,7 +163,7 @@ try {
     await ta.tap();
     await page.keyboard.type("Fix it $rev");
     const list = page.getByRole("listbox", { name: "Commands" });
-    await list.getByRole("option", { name: /\/\$review/ }).waitFor();
+    await list.getByRole("option", { name: /^Review/ }).waitFor();
     const geometry = await page.evaluate(() => {
       const listbox = document.querySelector(".phone-composer .composer-picker").getBoundingClientRect();
       const field = document.querySelector(".phone-composer textarea").getBoundingClientRect();
@@ -172,14 +172,14 @@ try {
     record(`phone ${width}: popup sits above the field inside the viewport`, geometry.listBottom <= geometry.fieldTop + 1 && geometry.listTop >= 0 && geometry.listLeft >= 0 && geometry.listRight <= geometry.width, JSON.stringify(geometry));
     // Typing `$` alone shows every skill; the list scrolls inside its bound.
     await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace");
-    await list.getByRole("option", { name: /skill-11/ }).waitFor({ state: "attached" });
+    await list.getByRole("option", { name: /^Skill 11/ }).waitFor({ state: "attached" });
     const scrolls = await page.evaluate(() => { const el = document.querySelector(".phone-composer .composer-picker"); return { scrollable: el.scrollHeight > el.clientHeight, top: el.getBoundingClientRect().top, overflowX: el.scrollWidth - el.clientWidth }; });
     record(`phone ${width}: full list scrolls within the viewport without horizontal overflow`, scrolls.scrollable && scrolls.top >= 0 && scrolls.overflowX <= 0, JSON.stringify(scrolls));
     await page.screenshot({ path: join(outDir, `phone-${width}-all.png`) });
     await page.keyboard.type("rev");
-    await list.getByRole("option", { name: /\/\$review/ }).waitFor();
+    await list.getByRole("option", { name: /^Review/ }).waitFor();
     await page.screenshot({ path: join(outDir, `phone-${width}-popup.png`) });
-    await page.getByRole("option", { name: /\/\$review/ }).tap();
+    await page.getByRole("option", { name: /^Review/ }).tap();
     const m = await measure(ta);
     record(`phone ${width}: tap inserts blue name and keeps typing focus`, m.value === "Fix it review " && m.names.join() === "review" && m.focused && m.caret === m.value.length, JSON.stringify({ value: m.value, focused: m.focused, caret: m.caret }));
     record(`phone ${width}: layer matches the field`, m.rectDelta >= 0 && m.rectDelta < 1 && Math.abs(m.heights[0] - m.heights[1]) < 1, `delta=${m.rectDelta} heights=${m.heights}`);

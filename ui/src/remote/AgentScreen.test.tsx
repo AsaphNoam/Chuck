@@ -1476,15 +1476,15 @@ describe("AgentScreen command suggestions", () => {
     fireEvent.change(screen.getByLabelText("Choose files to attach"), { target: { files: [new File(["notes"], "notes.txt", { type: "text/plain" })] } });
     for (const prefix of ["/", "#", "@"]) {
       typeAt(`Fix ${prefix}`);
-      expect(await screen.findByRole("option", { name: /\/\$review/ })).toBeInTheDocument();
+      expect(await screen.findByRole("option", { name: /^Review/ })).toBeInTheDocument();
     }
     typeAt("Fix $r");
     typeAt("Fix $re");
     typeAt("Fix $code");
     expect(await screen.findByRole("option", { name: /Review code/ })).toHaveTextContent("branch");
-    expect(screen.queryByRole("option", { name: /a1-only/ })).toBeNull();
+    expect(screen.queryByRole("option", { name: /A1 only/ })).toBeNull();
     typeAt("Fix $rev now", 8);
-    fireEvent.mouseDown(await screen.findByRole("option", { name: /\/\$review/ }));
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /^Review/ }));
     expect([box().value, box().selectionStart, document.activeElement]).toEqual(["Fix review  now", 11, box()]);
     expect([...document.querySelectorAll(".composer-pick-name")].map((node) => node.textContent)).toEqual(["review"]);
     expect(screen.getByText("notes.txt")).toBeInTheDocument();
@@ -1501,7 +1501,7 @@ describe("AgentScreen command suggestions", () => {
     serveCommands();
     renderScreen();
     typeAt("$rev");
-    fireEvent.mouseDown(await screen.findByRole("option", { name: /\/\$review/ }));
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /^Review/ }));
     typeAt("review please", 13);
     expect(posts).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Send", exact: true }));
@@ -1535,8 +1535,8 @@ describe("AgentScreen command suggestions", () => {
     view.rerender(<QueryClientProvider client={client}><AgentScreen agentId="a2" /></QueryClientProvider>);
     release();
     typeAt("$");
-    expect(await screen.findByRole("option", { name: /a2-only/ })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /a1-only/ })).toBeNull();
+    expect(await screen.findByRole("option", { name: /A2 only/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /A1 only/ })).toBeNull();
   });
 
   it("offers nothing while offline", () => {

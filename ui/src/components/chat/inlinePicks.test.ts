@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coversPick, expandPicks, makePick, shiftPicks, validPicks } from "./inlinePicks";
+import { coversPick, expandPicks, makePick, readableName, shiftPicks, validPicks } from "./inlinePicks";
 
 // TS-08.R180: intact picks expand to their invocation; edits outside a pick
 // shift it, and an edit touching it leaves ordinary text.
@@ -40,5 +40,13 @@ describe("inline picks", () => {
   it("forgets picks whose text no longer matches", () => {
     expect(validPicks("Run other now", [pick])).toEqual([]);
     expect(validPicks(text, [pick])).toEqual([pick]);
+  });
+
+  it("labels rows with readable names instead of identifiers (FS-03.R122)", () => {
+    expect(readableName("$code-review")).toBe("Code review");
+    expect(readableName("help")).toBe("Help");
+    expect(readableName("snake_case_skill")).toBe("Snake case skill");
+    expect(readableName("figma:figma-use")).toBe("Figma: figma use");
+    expect(readableName("$")).toBe("$");
   });
 });

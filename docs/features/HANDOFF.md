@@ -90,7 +90,8 @@ IDs work. The paired-phone listener now allows the GET. Workspace `file-search` 
 desktop and phone, an accepted pick covers its name and separating space in the visible text.
 The saved and sent draft expands it to the exact `/$name ` invocation. `InlinePickLayer` paints the
 blue names over a transparent-text textarea. The phone uses commands only on `/ # $ @`, one read per
-open token, keyed to the agent and runtime. TS-08 is now **Current**. Review focus:
+open token, keyed to the agent and runtime. At the operator's request, command rows in agent
+composers show readable names (`$code-review` → **Code review**; FS-03.R122). Review focus:
 - the caret-anchored diff in `shiftPicks`;
 - picks in undo/redo history;
 - IME deferral on Android, recorded as a device gate;

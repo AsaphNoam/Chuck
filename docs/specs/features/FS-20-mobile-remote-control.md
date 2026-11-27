@@ -435,7 +435,8 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   agent's phone composer, typing `/`, `#`, `$`, or `@` at the start of the draft or after
   whitespace opens the same list of that agent's advertised entries eligible under FS-03.R122.
   Typing after the prefix filters by advertised name or description, ignoring case. An empty query
-  shows all eligible entries. Rows show the invocation, description and input hint when supplied.
+  shows all eligible entries. Rows show FS-03.R122's readable name, the description and the input
+  hint when supplied.
   The list has command entries only. Prefixes inside a word, such as the `@` in an email address, stay plain text.
 - **R58 — Insert a command and keep editing.** The non-modal popup sits above the
   composer, stays usable with the phone keyboard open and scrolls when its rows exceed the
