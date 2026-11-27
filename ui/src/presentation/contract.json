@@ -75,6 +75,11 @@
     "--ad-shadow-offset"
   ],
   "components": {
+    "phone-pull-refresh": {
+      "slots": [],
+      "states": ["pulling", "armed", "refreshing"],
+      "variants": []
+    },
     "button": {
       "slots": [
         "label"

@@ -888,7 +888,16 @@ export function AgentScreen({ agentId }: { agentId: string }) {
             </div>
           )}
           {recovery && <RecoveryOffer key={recovery.request_id} agentId={agentId} recovery={recovery} phone offline={offline} />}
-          {pull !== "idle" && <p className="phone-pull-refresh" role="status">{pull === "refreshing" ? "Refreshing…" : pull === "armed" ? "Release to refresh" : "Pull up to refresh"}</p>}
+          {pull.state !== "idle" && (
+            <div className="phone-pull-refresh" data-ui="phone-pull-refresh" data-state={pull.state} role="status">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <g transform={`rotate(${pull.progress * 360} 12 12)`}>
+                  <path d="M20 11a8 8 0 1 0-2.3 6.7M20 4v7h-7" />
+                </g>
+              </svg>
+              <VisuallyHidden>{pull.state === "refreshing" ? "Refreshing…" : pull.state === "armed" ? "Release to refresh" : "Pull up to refresh"}</VisuallyHidden>
+            </div>
+          )}
           {awayFromLatest && <button type="button" className="phone-jump-latest ad-button-secondary" onClick={() => window.scrollTo(0, document.documentElement.scrollHeight)}>Jump to latest</button>}
           {agent.running && (
             <div className="phone-runtime-controls">

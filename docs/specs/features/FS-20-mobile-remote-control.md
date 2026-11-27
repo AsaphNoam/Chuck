@@ -453,7 +453,17 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   the pull, a hint near the bottom edge says whether letting go will refresh. Letting go short of
   the threshold, starting away from the newest message, starting in a text field or sheet,
   pulling while a text field has focus, or using more than one finger does not refresh.
-  Ordinary scrolling and the existing composer, draft (R49) and position (R54) rules stay unchanged.
+  Ordinary scrolling outside R60's captured gesture and the existing composer, draft (R49) and
+  position (R54) rules stay unchanged.
+- **R60 — Native-style bottom refresh feedback and cancellation.** R59's bottom
+  pull uses a small circular arrow near the bottom edge instead of a text popup. The arrow
+  rotates with the current pull distance and unwinds when the finger reverses. Once an upward
+  pull at the newest message begins, finger movement cannot scroll the thread until release
+  or cancellation, even when the finger returns past its starting position. Release below the
+  threshold cancels; release beyond it reloads and shows a spinning arrow while refreshing.
+  A gesture beginning downward or horizontally remains ordinary scrolling. R59's exclusions
+  still apply. Accessible status distinguishes pulling, release-to-refresh and refreshing;
+  reduced motion disables the continuous spin while keeping threshold feedback.
 
 ## 5. Acceptance criteria
 
@@ -634,6 +644,13 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   away from the newest message, in the composer text field, with a text field focused, or with
   two fingers does not reload. *Verify:* phone component tests; the gesture and hint on paired
   iPhone and Android devices remain a manual gate.
+- **A32** (R60) — At the newest message, pull up and observe the circular arrow.
+  Reverse below the threshold and past the starting point: the arrow unwinds, the thread stays
+  still and release does not reload. A fresh downward gesture scrolls normally. Release an
+  armed pull to reload once. Check the indicator in every phone appearance and verify reduced
+  motion disables continuous spin.
+  *Verify:* focused touch tests and native-touch phone browser checks; paired iPhone and Android
+  gesture behavior remains a manual gate.
 
 ## 6. Deviations & open decisions
 
@@ -699,4 +716,7 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   `TestRemoteRouteInventoryIsClassified`).
 - A13 (automated half): `remote_routes_test.go` (`TestRemoteDeniesEveryTaskRoute`),
   `remote_home_test.go`; `PhoneApp.test.tsx` (`/task/<id>` opens Home).
-- A31 (automated half): `ui/src/remote/pullUpRefresh.test.tsx`.
+- A31/A32 (automated half): `ui/src/remote/pullUpRefresh.test.tsx`;
+  `ui/scripts/phone-render.mjs --refresh-check` uses native Chromium touch input to check freezing,
+  reversal, cancellation, resumed scrolling, reload and four-appearance/reduced-motion feedback
+  against the real UI with stubbed APIs.

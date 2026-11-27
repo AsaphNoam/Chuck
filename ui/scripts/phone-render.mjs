@@ -20,6 +20,7 @@ const detailsCheck = process.argv.includes("--details-check");
 const spinnerCheck = process.argv.includes("--spinner-check");
 const parityCheck = process.argv.includes("--parity-check");
 const scrollCheck = process.argv.includes("--scroll-check");
+const refreshCheck = process.argv.includes("--refresh-check");
 const inputCheck = process.argv.includes("--input-check");
 const recoveryCheck = process.argv.includes("--recovery-check");
 // FS-13.A19–A21/FS-20.A27: phone capture, tray, launch and cards (stubbed API).
@@ -44,7 +45,7 @@ const agent = {
 };
 const event = (seq, type, data) => ({ agent_id: "a1", seq, type, ts: "", data });
 const words = "Done. **All tests** pass now, and the build is `green` again after the fix.".split(/(?<= )/);
-const history = historyCheck || scrollCheck || recoveryCheck ? Array.from({ length: 1500 }, (_, index) => event(index + 1, "user_text", { text: `History ${index + 1}` })) : null;
+const history = historyCheck || scrollCheck || recoveryCheck || refreshCheck ? Array.from({ length: 1500 }, (_, index) => event(index + 1, "user_text", { text: `History ${index + 1}` })) : null;
 const transcript = fixturePath
   ? JSON.parse(readFileSync(fixturePath, "utf8"))
   : {
@@ -96,7 +97,7 @@ try {
     if (slowPages && ["/api/projects", "/api/remote/home"].includes(path)) await new Promise((resolve) => setTimeout(resolve, 400));
     if ((detailsCheck || scrollCheck) && path === "/api/projects") return route.fulfill({ json: { "my-app": { title: "My App", color: [50, 120, 180] } } });
     if (detailsCheck && path === "/api/roles") return route.fulfill({ json: { implementer: { title: "Implementer" } } });
-    if ((detailsCheck || spinnerCheck || parityCheck) && path === "/api/config") {
+    if ((detailsCheck || spinnerCheck || parityCheck || refreshCheck) && path === "/api/config") {
       if (route.request().method() === "PUT") skin = route.request().postDataJSON().appearance_skin;
       return route.fulfill({ json: { appearance_skin: skin } });
     }
@@ -374,7 +375,88 @@ try {
     console.log(`recovery: healthy stream kept, row ${after.key} within ${Math.abs(after.top - before.top)}px, text and attachment kept, outage retried once after 5s`);
   }
   if (await page.locator('[data-slot="running-indicator"], [data-slot="task-list"]').count()) throw new Error("Phone must not show desktop background-work controls (FS-03.R107)");
-  if (!inputCheck) await page.screenshot({ path: out, fullPage: !historyCheck && !scrollCheck && !recoveryCheck });
+  if (!inputCheck) await page.screenshot({ path: out, fullPage: !historyCheck && !scrollCheck && !recoveryCheck && !refreshCheck });
+  if (shown && refreshCheck) {
+    const touch = await context.newCDPSession(page);
+    const sendTouch = async (type, clientY) => {
+      await touch.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 195, y: clientY }] });
+      await page.waitForTimeout(40);
+    };
+    const indicator = page.locator(".phone-pull-refresh");
+    const atBottom = async () => {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(100);
+      return page.evaluate(() => window.scrollY);
+    };
+    const frozenAt = async (expected) => {
+      const actual = await page.evaluate(() => window.scrollY);
+      if (Math.abs(actual - expected) > 1) throw new Error(`refresh pull moved thread from ${expected}px to ${actual}px`);
+    };
+    let reloads = 0;
+    await page.route("**/agent/a1", async (route) => {
+      if (!route.request().isNavigationRequest()) return route.continue();
+      reloads++;
+      await route.abort();
+    });
+    for (const theme of ["", "sky-grove", "studio", "boring-night"]) {
+      skin = theme;
+      await openConversation();
+      await page.getByText("History 1500", { exact: true }).waitFor();
+      await page.waitForFunction((expected) => (document.documentElement.dataset.skin || "") === expected, theme);
+      const bottom = await atBottom();
+      await sendTouch("touchStart", 300);
+      await sendTouch("touchMove", 260);
+      await indicator.waitFor();
+      await frozenAt(bottom);
+      const rotation = await indicator.locator("g").getAttribute("transform");
+      await sendTouch("touchMove", 200);
+      if (await indicator.getAttribute("data-state") !== "armed") throw new Error("refresh did not arm above threshold");
+      await frozenAt(bottom);
+      await page.screenshot({ path: out.replace(/\.png$/, `-refresh-${theme || "core"}.png`) });
+      await sendTouch("touchMove", 270);
+      if (await indicator.getAttribute("data-state") !== "pulling") throw new Error("reversing did not disarm refresh");
+      const reversed = await indicator.locator("g").getAttribute("transform");
+      const angle = (transform) => Number(transform.match(/rotate\(([-\d.]+)/)?.[1]);
+      if (!(angle(reversed) < angle(rotation))) throw new Error(`refresh rotation did not reverse: ${rotation} -> ${reversed}`);
+      await frozenAt(bottom);
+      await sendTouch("touchMove", 320);
+      await frozenAt(bottom);
+      await sendTouch("touchEnd");
+      await indicator.waitFor({ state: "detached" });
+      if (reloads) throw new Error("cancelled refresh reloaded");
+      await sendTouch("touchStart", 180);
+      for (const clientY of [210, 250, 300]) await sendTouch("touchMove", clientY);
+      await sendTouch("touchEnd");
+      if (await page.evaluate(() => window.scrollY) >= bottom - 20) throw new Error("ordinary downward gesture did not resume scrolling");
+    }
+    const releases = [];
+    page.on("console", (message) => {
+      if (message.text().startsWith("phone-refresh-state:")) releases.push(JSON.parse(message.text().slice("phone-refresh-state:".length)));
+    });
+    for (const reducedMotion of ["no-preference", "reduce"]) {
+      await openConversation();
+      await page.getByText("History 1500", { exact: true }).waitFor();
+      await page.emulateMedia({ reducedMotion });
+      await atBottom();
+      await page.evaluate(() => window.addEventListener("touchend", () => {
+        const element = document.querySelector(".phone-pull-refresh");
+        console.log("phone-refresh-state:" + JSON.stringify({ state: element?.getAttribute("data-state"), animations: element ? [element, ...element.querySelectorAll("*")].map((node) => getComputedStyle(node).animationName) : [] }));
+      }, { once: true }));
+      await sendTouch("touchStart", 300);
+      await sendTouch("touchMove", 200);
+      if (await indicator.getAttribute("data-state") !== "armed") throw new Error("final refresh gesture did not arm");
+      const before = reloads;
+      await sendTouch("touchEnd");
+      if (reloads !== before + 1) throw new Error(`armed release made ${reloads - before} reload requests`);
+      const refreshing = releases.at(-1);
+      if (refreshing?.state !== "refreshing") throw new Error(`armed release showed ${refreshing?.state}`);
+      if (reducedMotion === "no-preference" && !refreshing.animations.includes("phone-refresh-spin")) throw new Error("refreshing indicator did not spin");
+      if (reducedMotion === "reduce" && refreshing.animations.some((name) => name !== "none")) throw new Error("reduced-motion refresh still animates");
+      await page.waitForTimeout(250);
+    }
+    await touch.detach();
+    console.log("refresh: four themes, native touch freeze/reverse/cancel, resumed scrolling, one reload per release and reduced motion pass (stubbed API)");
+  }
   if (shown && parityCheck) {
     const openAgent = async () => {
       await page.evaluate(() => {

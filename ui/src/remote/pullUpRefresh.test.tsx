@@ -6,11 +6,11 @@ import { PULL_THRESHOLD, usePullUpRefresh } from "./pullUpRefresh";
 import { PhoneSheet } from "./PhoneSheet";
 
 function Harness({ onRefresh }: { onRefresh: () => void }) {
-  const state = usePullUpRefresh(true, onRefresh);
-  return <div><p data-testid="state">{state}</p><p data-testid="message">Newest reply</p><textarea aria-label="Message" /></div>;
+  const { state, progress } = usePullUpRefresh(true, onRefresh);
+  return <div><p data-testid="state">{state}</p><p data-testid="progress">{progress}</p><p data-testid="message">Newest reply</p><textarea aria-label="Message" /></div>;
 }
 
-const point = (clientY: number) => ({ touches: [{ clientY }] });
+const point = (clientY: number) => ({ touches: [{ clientX: 100, clientY }] });
 const pull = (target: Element, distance: number, fingers = 1) => {
   const touches = (y: number) => {
     const points = Array.from({ length: fingers }, () => ({ clientX: 100, clientY: y }));
@@ -27,8 +27,50 @@ describe("usePullUpRefresh", () => {
     Object.defineProperty(document.documentElement, "scrollHeight", { configurable: true, value: 0 });
   });
 
-  it("hints during the pull and reloads once released past the threshold at the newest message", () => {
+  it("holds the thread through reversal past the start and releases it on cancellation", () => {
     const onRefresh = vi.fn();
+    render(<Harness onRefresh={onRefresh} />);
+    const message = screen.getByTestId("message");
+    fireEvent.touchStart(message, point(600));
+    expect(fireEvent.touchMove(message, point(590))).toBe(false);
+    fireEvent.touchMove(message, point(500));
+    const armedProgress = Number(screen.getByTestId("progress").textContent);
+    expect(screen.getByTestId("state").textContent).toBe("armed");
+    expect(fireEvent.touchMove(message, point(570))).toBe(false);
+    expect(Number(screen.getByTestId("progress").textContent)).toBeLessThan(armedProgress);
+    expect(screen.getByTestId("state").textContent).toBe("pulling");
+    expect(fireEvent.touchMove(message, point(620))).toBe(false);
+    expect(Number(screen.getByTestId("progress").textContent)).toBe(0);
+    fireEvent.touchEnd(message, { touches: [] });
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(screen.getByTestId("state").textContent).toBe("idle");
+    fireEvent.touchStart(message, point(600));
+    expect(fireEvent.touchMove(message, point(650))).toBe(true);
+    fireEvent.touchEnd(message, { touches: [] });
+  });
+
+  it("leaves horizontal scrolling alone and releases a capture on touchcancel", () => {
+    const onRefresh = vi.fn();
+    render(<Harness onRefresh={onRefresh} />);
+    const message = screen.getByTestId("message");
+    fireEvent.touchStart(message, point(600));
+    expect(fireEvent.touchMove(message, { touches: [{ clientX: 160, clientY: 590 }] })).toBe(true);
+    expect(fireEvent.touchMove(message, point(500))).toBe(true);
+    fireEvent.touchEnd(message, { touches: [] });
+    expect(onRefresh).not.toHaveBeenCalled();
+
+    pull(message, 100);
+    fireEvent.touchCancel(message);
+    expect(screen.getByTestId("state").textContent).toBe("idle");
+    expect(fireEvent.touchMove(message, point(650))).toBe(true);
+    fireEvent.touchEnd(message, { touches: [] });
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it("hints during the pull and reloads once released past the threshold at the newest message", () => {
+    const onRefresh = vi.fn(() => {
+      expect(screen.getByTestId("state").textContent).toBe("refreshing");
+    });
     render(<Harness onRefresh={onRefresh} />);
     const message = screen.getByTestId("message");
     fireEvent.touchStart(message, point(600));

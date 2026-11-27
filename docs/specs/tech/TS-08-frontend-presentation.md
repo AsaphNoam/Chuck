@@ -2410,6 +2410,18 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   Render the Tasks route against the state and appearance matrix in FS-16.A45
   (INV §1/§2/§8/§13).
 
+- **R179 — Capture the phone bottom-refresh gesture and present its progress.**
+  `usePullUpRefresh` owns FS-20.R60's gesture with a non-passive touch-move listener.
+  Capture the first upward vertical movement from the newest message, prevent native scrolling
+  through every subsequent reversal, and release ownership on end, cancellation, additional
+  fingers or teardown. Keep capture separate from visible progress so returning below the hint
+  threshold cannot resume scrolling mid-gesture. Leave downward and horizontal starts to native
+  scrolling and retain FS-20.R59's target/focus exclusions and newest-message check at release.
+  `AgentScreen` renders the `phone-pull-refresh` public hook with `pulling`, `armed` and
+  `refreshing` states; SVG rotation reflects current displacement. Commit the refreshing indicator
+  before initiating reload. Use semantic surface, radius,
+  shadow and state tokens, accessible status and a reduced-motion override for continuous spin.
+
 ## 3. Interfaces & data shapes
 
 ### 3.1 Cascade and file contract
@@ -2673,3 +2685,5 @@ boundary; the manifest remains the visual contract and arbitrary ids never becom
   is development-gated in `ui/src/routes.tsx` and absent from production bundles.
 - Selection and live-renderer regressions: `ui/src/features/settings/AppearanceEditor.test.tsx`,
   `ui/src/features/appearance/AppearanceRoot.test.tsx`, `ui/src/components/chat/TerminalTab.test.tsx`.
+- R179: `ui/src/remote/pullUpRefresh.ts`, `ui/src/remote/pullUpRefresh.test.tsx`,
+  `ui/scripts/phone-render.mjs --refresh-check` (native Chromium touch input with stubbed APIs).
