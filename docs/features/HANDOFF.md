@@ -21,8 +21,14 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   passed the v0.26.0 gate. The next receipt is `v0.26.0-next.json`; no post-v0.26.0 review yet.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed.
-- **Installed runtime:** managed current is v0.25.0 (previous v0.20.0), checked 2026-11-27;
-  v0.26.0 is not installed locally. Global PATH adapters remain unpatched.
+- **Installed runtime:** managed current is v0.26.0 (previous v0.25.0), checked 2026-11-27.
+  The active dashboard runs the checkout's `bin/chuck` with `CHUCK_RUNTIME_ROOT` unset.
+  **Phone subscription quota report, confirmed:** “This adapter version cannot read subscription
+  quota.” is the shared `unsupported_adapter` state observed for Claude and Codex in live
+  `/api/events`. Both active adapters come from PATH and omit `_meta.chuck.quotaRead` on
+  initialize. Both installed v0.26.0 adapters advertise version 1 in direct initialize checks.
+  This is the expected source-runtime fallback under TS-04.R109. The installed launcher selects
+  the patched adapters for sessions it opens. The credentialed quota-read gate remains owed.
 - **Checks:** unset CHUCK_RUNTIME_ROOT; use GOFLAGS=-p=1 and a writable isolated GOCACHE.
   Full Go suites need loopback-capable execution.
 - **Public docs:** the README was rewritten for newcomers with screenshots and a tour video
