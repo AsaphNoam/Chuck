@@ -1216,6 +1216,15 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   over-limit previews open in Source with the appropriate explanation. Table mode does not
   evaluate formulas or add editing or export actions. Existing reader access rules apply.
 
+- **R121 (planned) — Picked skills show their names in the composer.** After a person
+  accepts a skill from the picker in desktop agent chat, the expanded dashboard composer, or the
+  phone agent composer (FS-20.R58), the draft shows the skill name in blue inline text without
+  the trigger or invocation prefix. For example, selecting the advertised `$review` shows
+  `review`. The person can edit surrounding text and remove the picked skill before sending.
+  Desktop undo and redo include the skill selection under R116. The actual message still uses
+  the invocation from R33, including its separating space, for delivery and the transcript.
+  This supersedes R33's as-displayed wording for the selected skill's presentation in the draft.
+
 ## 5. Acceptance criteria
 
 - **A1** (R6, R8, R10) — Prompting streams ordered assistant deltas, finishes with `turn_end`, and
@@ -1872,6 +1881,13 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   column and verify it starts ascending. Switch to Source and inspect exact text in file order.
   Repeat with a line citation, malformed input, and a partial read. *Verify:* viewer tests and a
   rendered preview journey from chat and project Files.
+
+- **A96 (planned)** (R121) — Accept an advertised `$review` from the picker in desktop chat,
+  the expanded dashboard composer, and phone chat. Verify that the draft shows `review` in
+  blue inline text, continued typing and deletion work, and sending delivers and records
+  `/$review ` with the surrounding text. On desktop, undo and redo the selection. Verify in
+  rendered desktop and phone-width browsers, including touch acceptance with the phone keyboard
+  open on a paired device.
 
 ## 6. Deviations & open decisions
 
