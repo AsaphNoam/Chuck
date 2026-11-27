@@ -510,12 +510,6 @@ Example:
 These are worth shaping into a possible change, but are not ready to build. Defining an idea updates
 the relevant feature and technical specifications; it does not change product code.
 
-- **Skills in the phone composer.** The operator requested a popup triggered by `/`, `#`, `$`,
-  and `@`. [Draft behavior and acceptance](specs/features/FS-20-mobile-remote-control.md#5-acceptance-criteria)
-  are in FS-20.R57–R58/A29–A30. The operator confirmed command-only suggestions and desktop
-  invocation spelling. TS-08.R176–R177 draft the frontend. The phone's command-metadata read
-  requires a decision on which provider-advertised fields paired devices may receive.
-
 ## ACP Wait-list
 
 These are capabilities Chuck implements above ACP, or has deliberately deferred, because the

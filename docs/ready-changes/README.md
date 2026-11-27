@@ -52,6 +52,9 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
+- [`phone-skill-autocomplete.md`](phone-skill-autocomplete.md) — complete skills and commands
+  in the phone composer with `/`, `#`, `$`, or `@`.
+
 - [`message-hover-actions-and-current-conversation-edit.md`](message-hover-actions-and-current-conversation-edit.md)
   — subtle Copy/Fork icons on every desktop message, last-message Edit in the current
   conversation, and revision-aware recovery and readers.
