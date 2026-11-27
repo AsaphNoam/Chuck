@@ -150,10 +150,12 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-composer-actions.phone-actions > .phone-send-icon { flex: 0 0 auto; }
 .phone-form { display: grid; gap: var(--ad-space-4); }
 /* New agent's runtime: the chat effort button's shape, one per field, wrapping in the sheet (TS-08.R181). */
-.phone-runtime-cycle { display: flex; flex-wrap: wrap; gap: var(--ad-space-1) var(--ad-space-2); min-width: 0; }
-.phone-runtime-choice { gap: var(--ad-space-2); text-align: left; }
+.phone-runtime-cycle { display: flex; flex-wrap: wrap; gap: var(--ad-space-2) var(--ad-space-3); min-width: 0; }
+/* Each field's name is a title above its value, not part of the button. */
+.phone-runtime-item { display: grid; gap: var(--ad-space-1); justify-items: start; max-width: 100%; min-width: 0; }
+.phone-runtime-field { color: var(--ad-text-muted); font-size: var(--ad-size-compact); padding-inline: var(--ad-space-2); }
+.phone-runtime-choice { text-align: left; }
 .phone-runtime-fixed { align-items: center; color: var(--ad-text-secondary); display: inline-flex; font-size: var(--ad-size-compact); max-width: 100%; min-height: 44px; overflow-wrap: anywhere; padding: 0 var(--ad-space-2); }
-.phone-runtime-field { color: var(--ad-text-muted); flex-shrink: 0; }
 .phone-runtime-choice[aria-pressed="true"] { color: var(--ad-state-done); }
 .phone-field { display: grid; font-size: var(--ad-size-body); font-weight: 500; gap: var(--ad-space-2); }
 .phone-field input, .phone-field textarea, .phone-field select { background: var(--ad-surface-panel); border: var(--ad-border-thin) solid var(--ad-border-default); border-radius: var(--ad-radius-medium); color: var(--ad-text-primary); font: inherit; font-size: var(--ad-size-input); font-weight: 400; min-height: 46px; min-width: 0; width: 100%; padding: var(--ad-space-3); }

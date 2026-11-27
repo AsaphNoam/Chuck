@@ -2454,7 +2454,8 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   Keep edits local until the existing `launchAgent` submission, and preserve the draft on refusal.
   Use the existing remote launch route, field allowlist and validation under TS-13.R21/R24.
 
-  Place the control group above Advanced in both launch contexts. Reuse the phone chat effort
+  Place the control group above Advanced in both launch contexts. Title each control with its
+  field name above the value, outside the button. Reuse the phone chat effort
   button's compact visual treatment and semantic tokens. Use non-submit buttons for cycling and
   a labelled Fast mode toggle with exposed on/off state. Each cycle button exposes the field,
   current value and next value to assistive technology, and retains focus across activation.

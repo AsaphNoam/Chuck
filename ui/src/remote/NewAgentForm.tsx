@@ -13,8 +13,8 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : S
 
 type Runtime = { backend: string; model: string; effort: string; fast: boolean };
 
-/** One runtime field: a button that advances to the next choice and wraps, or
- *  readable text when the field has a single choice (FS-20.R61, TS-08.R181). */
+/** One runtime field titled above its value: a button that advances to the next
+ *  choice and wraps, or readable text for a single choice (FS-20.R61, TS-08.R181). */
 function CycleChoice<T>({ field, choices, current, label, onPick, disabled }: {
   field: string;
   choices: T[];
@@ -25,12 +25,14 @@ function CycleChoice<T>({ field, choices, current, label, onPick, disabled }: {
 }) {
   const index = choices.indexOf(current);
   if (choices.length < 2) {
-    return <span className="phone-runtime-choice phone-runtime-fixed"><span className="phone-runtime-field">{field}</span>{label(current)}</span>;
+    return <div className="phone-runtime-item"><span className="phone-runtime-field">{field}</span><span className="phone-runtime-fixed">{label(current)}</span></div>;
   }
   const next = choices[(index + 1) % choices.length];
-  return <button type="button" className="phone-model-switch phone-runtime-choice" aria-label={`${field} ${label(current)}; change to ${label(next)}`} disabled={disabled} onClick={() => onPick(next)}>
-    <span className="phone-runtime-field">{field}</span>{label(current)}
-  </button>;
+  // The title is visual; the button's own name carries the field for assistive technology.
+  return <div className="phone-runtime-item">
+    <span className="phone-runtime-field" aria-hidden="true">{field}</span>
+    <button type="button" className="phone-model-switch phone-runtime-choice" aria-label={`${field} ${label(current)}; change to ${label(next)}`} disabled={disabled} onClick={() => onPick(next)}>{label(current)}</button>
+  </div>;
 }
 
 /** Phone launch runtime: Backend, Model and Effort cycle in place and Fast mode
@@ -57,9 +59,10 @@ function RuntimeCycle({ value, onChange, disabled }: { value: Runtime; onChange:
     <CycleChoice field="Backend" choices={backends} current={backend} label={(item) => item.name || item.id} onPick={pickBackend} disabled={disabled} />
     <CycleChoice field="Model" choices={models} current={model} label={(item) => item.name || item.id} onPick={pickModel} disabled={disabled} />
     {model.efforts.length > 0 && <CycleChoice field="Effort" choices={efforts} current={effort} label={(item) => item || "Model default"} onPick={(next) => onChange({ ...value, ...bound, effort: next })} disabled={disabled} />}
-    {model.fast && <button type="button" className="phone-model-switch phone-runtime-choice" aria-label="Fast mode" aria-pressed={value.fast} disabled={disabled} onClick={() => onChange({ ...value, ...bound, fast: !value.fast })}>
-      <span className="phone-runtime-field">Fast mode</span>{value.fast ? "On" : "Off"}
-    </button>}
+    {model.fast && <div className="phone-runtime-item">
+      <span className="phone-runtime-field" aria-hidden="true">Fast mode</span>
+      <button type="button" className="phone-model-switch phone-runtime-choice" aria-label="Fast mode" aria-pressed={value.fast} disabled={disabled} onClick={() => onChange({ ...value, ...bound, fast: !value.fast })}>{value.fast ? "On" : "Off"}</button>
+    </div>}
   </div>;
 }
 

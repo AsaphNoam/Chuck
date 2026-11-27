@@ -88,16 +88,23 @@ try {
       const layout = async (label) => {
         const box = await dialog.evaluate((sheet) => {
           const bounds = sheet.getBoundingClientRect();
-          const controls = [...sheet.querySelectorAll(".phone-runtime-cycle > *")].map((node) => node.getBoundingClientRect());
+          const items = [...sheet.querySelectorAll(".phone-runtime-item")];
+          const controls = items.map((node) => node.getBoundingClientRect());
+          const values = items.map((node) => node.querySelector(".phone-runtime-choice, .phone-runtime-fixed"));
           const details = sheet.querySelector("details").getBoundingClientRect();
           return {
             overflow: document.documentElement.scrollWidth > innerWidth,
             outside: controls.filter((rect) => rect.left < bounds.left - 0.5 || rect.right > bounds.right + 0.5).length,
-            short: controls.filter((rect) => rect.height < 44).length,
+            short: values.filter((node) => node.getBoundingClientRect().height < 44).length,
+            // The field name is a title above its value, outside any button.
+            titleNotAbove: items.filter((node, index) => {
+              const title = node.querySelector(".phone-runtime-field");
+              return !title || title.closest("button") || title.getBoundingClientRect().bottom > values[index].getBoundingClientRect().top + 0.5;
+            }).length,
             belowAdvanced: controls.filter((rect) => rect.bottom > details.top + 0.5).length,
           };
         });
-        check(`${tag} ${label} layout`, !box.overflow && !box.outside && !box.short && !box.belowAdvanced, JSON.stringify(box));
+        check(`${tag} ${label} layout`, !box.overflow && !box.outside && !box.short && !box.titleNotAbove && !box.belowAdvanced, JSON.stringify(box));
       };
       await layout("defaults");
       await page.screenshot({ path: `${prefix}-${skin || "core"}-${width}-defaults.png`, animations: "disabled" });
