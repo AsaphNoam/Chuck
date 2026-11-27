@@ -199,6 +199,25 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
+### QUOTA-RECOVERY-OFFER — old input offered after successful continuation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** — QUOTA-RECOVERY-OFFER-1 (confirmed). On agent `a_73ed7e`, the quota RPC error
+  at 17:46:18 UTC marks request `c2c711d3-0d8d-4983-b933-3897aa8581ec` unknown. Continuation
+  succeeds at 20:06:29 UTC (`quota_intents.state=continued`, `success_confirmed=1`), but the
+  original receipt remains unknown/undismissed and fresh `/prompt` still offers it for resend.
+  `chat.go` marks all prompt RPC errors unknown before quota classification; quota success settles
+  its separate episode, not the original request. No exact source-receipt binding reconciles the
+  paths. Both desktop and phone can show the misleading duplicate-send offer. Repair exact input
+  ownership at quota refusal/continuation without hiding unrelated unknown receipts or failed
+  continuations (FS-01.R42/R44, FS-03.R100; INV §1/§2/§8/§19/§20). Document the currently
+  unspecified quota-to-source-receipt settlement rule while repairing it.
+
+Evidence and isolated failing HTTP/store continuation probe: shared project resources
+`quota-recovery-offer-investigation-2026-11-27.md`, `quota-recovery-offer-probe_test.go` and
+`quota-recovery-offer-overlay.json`. The probe seeds interrupted receipt/episode state, runs a
+successful fake-provider continuation, and fails because the source recovery remains offered;
+live records establish the actual source request. No product fix or live input mutation performed.
+
 ### BUSY-AFTER-FINAL — consumed mail prompt never settles — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** — BUSY-AFTER-FINAL-1 (confirmed adapter defect; probable incident cause). A queued
