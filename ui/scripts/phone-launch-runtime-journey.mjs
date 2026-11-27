@@ -90,7 +90,7 @@ try {
           const bounds = sheet.getBoundingClientRect();
           const items = [...sheet.querySelectorAll(".phone-runtime-item")];
           const controls = items.map((node) => node.getBoundingClientRect());
-          const values = items.map((node) => node.querySelector(".phone-runtime-choice, .phone-runtime-fixed"));
+          const values = items.map((node) => node.querySelector(".phone-runtime-choice, .phone-runtime-fixed, .phone-runtime-toggle"));
           const details = sheet.querySelector("details").getBoundingClientRect();
           return {
             overflow: document.documentElement.scrollWidth > innerWidth,
@@ -101,10 +101,15 @@ try {
               const title = node.querySelector(".phone-runtime-field");
               return !title || title.closest("button") || title.getBoundingClientRect().bottom > values[index].getBoundingClientRect().top + 0.5;
             }).length,
+            // Titles start at the control's visible left edge (the switch itself for Fast mode).
+            misaligned: items.filter((node, index) => {
+              const edge = (values[index].querySelector("input") ?? values[index]).getBoundingClientRect().left;
+              return Math.abs(node.querySelector(".phone-runtime-field").getBoundingClientRect().left - edge) > 1;
+            }).length,
             belowAdvanced: controls.filter((rect) => rect.bottom > details.top + 0.5).length,
           };
         });
-        check(`${tag} ${label} layout`, !box.overflow && !box.outside && !box.short && !box.titleNotAbove && !box.belowAdvanced, JSON.stringify(box));
+        check(`${tag} ${label} layout`, !box.overflow && !box.outside && !box.short && !box.titleNotAbove && !box.misaligned && !box.belowAdvanced, JSON.stringify(box));
       };
       await layout("defaults");
       await page.screenshot({ path: `${prefix}-${skin || "core"}-${width}-defaults.png`, animations: "disabled" });
@@ -127,8 +132,9 @@ try {
       await layout("long backend");
       await page.screenshot({ path: `${prefix}-${skin || "core"}-${width}-long.png`, animations: "disabled" });
       await backend.click();
-      const fast = runtime.getByRole("button", { name: "Fast mode" });
-      check(`${tag} fast starts off`, (await fast.getAttribute("aria-pressed")) === "false");
+      const fast = runtime.getByRole("checkbox", { name: "Fast mode" });
+      check(`${tag} fast starts off`, !(await fast.isChecked()));
+      check(`${tag} desktop switch`, await fast.evaluate((node) => getComputedStyle(node).appearance === "none" && node.getBoundingClientRect().width === 24 && !!node.closest(".chat-fast-toggle")));
       await runtime.getByRole("button", { name: /^Effort high;/ }).click();
       await fast.click();
       await layout("overridden");
@@ -138,11 +144,11 @@ try {
       await dialog.getByRole("button", { name: "Create agent" }).click();
       await dialog.getByRole("alert").filter({ hasText: "unknown model" }).waitFor();
       check(`${tag} refused body`, JSON.stringify(launches[0]) === JSON.stringify({ project: "my-app", role: "implementer", name: "Implementer", backend: "claude", model: "opus", effort: "low", fast: true }), JSON.stringify(launches[0]));
-      check(`${tag} refusal retains`, (await fast.getAttribute("aria-pressed")) === "true" && await runtime.getByRole("button", { name: /^Effort low;/ }).count() === 1);
+      check(`${tag} refusal retains`, await fast.isChecked() && await runtime.getByRole("button", { name: /^Effort low;/ }).count() === 1);
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await page.getByRole("button", { name: "New agent", exact: true }).click();
       await runtime.getByRole("button", { name: "Effort medium; change to high" }).waitFor();
-      check(`${tag} reopen defaults`, (await runtime.getByRole("button", { name: "Fast mode" }).getAttribute("aria-pressed")) === "false");
+      check(`${tag} reopen defaults`, !(await runtime.getByRole("checkbox", { name: "Fast mode" }).isChecked()));
       await dialog.getByRole("button", { name: "Cancel" }).click();
 
       // Annotation New agent shows the same controls; cycling does not launch.

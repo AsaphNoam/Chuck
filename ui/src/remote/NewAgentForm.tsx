@@ -59,9 +59,10 @@ function RuntimeCycle({ value, onChange, disabled }: { value: Runtime; onChange:
     <CycleChoice field="Backend" choices={backends} current={backend} label={(item) => item.name || item.id} onPick={pickBackend} disabled={disabled} />
     <CycleChoice field="Model" choices={models} current={model} label={(item) => item.name || item.id} onPick={pickModel} disabled={disabled} />
     {model.efforts.length > 0 && <CycleChoice field="Effort" choices={efforts} current={effort} label={(item) => item || "Model default"} onPick={(next) => onChange({ ...value, ...bound, effort: next })} disabled={disabled} />}
+    {/* The desktop chat's Fast mode switch: a native checkbox drawn as a sliding toggle. */}
     {model.fast && <div className="phone-runtime-item">
       <span className="phone-runtime-field" aria-hidden="true">Fast mode</span>
-      <button type="button" className="phone-model-switch phone-runtime-choice" aria-label="Fast mode" aria-pressed={value.fast} disabled={disabled} onClick={() => onChange({ ...value, ...bound, fast: !value.fast })}>{value.fast ? "On" : "Off"}</button>
+      <label className="chat-fast-toggle phone-runtime-toggle"><input type="checkbox" aria-label="Fast mode" checked={value.fast} disabled={disabled} onChange={(event) => onChange({ ...value, ...bound, fast: event.target.checked })} /></label>
     </div>}
   </div>;
 }

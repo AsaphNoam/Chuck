@@ -45,7 +45,7 @@ async function ready() {
   await screen.findByRole("button", { name: `Backend Codex; change to ${longName}` });
   await waitFor(() => expect(screen.getByRole("button", { name: "Create agent" })).toBeEnabled());
 }
-const fast = () => screen.queryByRole("button", { name: "Fast mode" });
+const fast = () => screen.queryByRole("checkbox", { name: "Fast mode" });
 
 describe("NewAgentForm runtime cycling", () => {
   it("starts at the configured defaults with Advanced closed and cycles each field through wraparound", async () => {
@@ -53,7 +53,7 @@ describe("NewAgentForm runtime cycling", () => {
     await ready();
     expect(screen.getByRole("form", { name: "New agent" }).querySelector("details")).not.toHaveAttribute("open");
     expect(screen.getByText(/^Implementer · Chat$/)).toBeInTheDocument();
-    expect(fast()).toHaveAttribute("aria-pressed", "false");
+    expect(fast()).not.toBeChecked();
 
     // Effort wraps and keeps Fast mode.
     fireEvent.click(fast()!);
@@ -64,7 +64,7 @@ describe("NewAgentForm runtime cycling", () => {
     expect(document.activeElement).toBe(effort);
     fireEvent.click(effort);
     fireEvent.click(cycle("Effort low; change to medium"));
-    expect(fast()).toHaveAttribute("aria-pressed", "true");
+    expect(fast()).toBeChecked();
 
     // Model wraps to the first entry, resets effort to Model default (no configured default) and drops Fast mode.
     fireEvent.click(cycle("Model GPT B; change to GPT A"));
@@ -75,7 +75,7 @@ describe("NewAgentForm runtime cycling", () => {
     fireEvent.click(cycle("Effort high; change to Model default"));
     fireEvent.click(cycle("Model GPT A; change to GPT B"));
     expect(cycle("Effort medium; change to high")).toBeInTheDocument();
-    expect(fast()).toHaveAttribute("aria-pressed", "false");
+    expect(fast()).not.toBeChecked();
 
     // Backend change selects the default model (first when the default is unavailable) and its effort.
     fireEvent.click(fast()!);
@@ -88,7 +88,7 @@ describe("NewAgentForm runtime cycling", () => {
     fireEvent.click(cycle(`Backend ${longName}; change to Claude`));
     expect(cycle("Model Opus; change to Sonnet")).toBeInTheDocument();
     expect(cycle("Effort high; change to low")).toBeInTheDocument();
-    expect(fast()).toHaveAttribute("aria-pressed", "false");
+    expect(fast()).not.toBeChecked();
     fireEvent.click(cycle("Model Opus; change to Sonnet"));
     expect(within(runtime).queryByRole("button", { name: /^Effort / })).toBeNull();
     fireEvent.click(cycle("Backend Claude; change to Codex"));
@@ -124,14 +124,14 @@ describe("NewAgentForm runtime cycling", () => {
     expect(mocks.launch).toHaveBeenCalledWith(expect.objectContaining({ backend: "claude", model: "opus", effort: "low", fast: true }));
     expect(cycle("Backend Claude; change to Codex")).toBeInTheDocument();
     expect(cycle("Effort low; change to high")).toBeInTheDocument();
-    expect(fast()).toHaveAttribute("aria-pressed", "true");
+    expect(fast()).toBeChecked();
     expect(window.location.pathname).toBe("/");
 
     first.unmount();
     renderForm();
     await ready();
     expect(cycle("Effort medium; change to high")).toBeInTheDocument();
-    expect(fast()).toHaveAttribute("aria-pressed", "false");
+    expect(fast()).not.toBeChecked();
   });
 
   it("offers the same controls in annotation New agent without firing the launch", async () => {

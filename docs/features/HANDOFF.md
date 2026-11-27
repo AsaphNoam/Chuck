@@ -73,8 +73,8 @@ None.
 FS-20.R61–R62/A33, TS-08.R181 and INV §13. The shared phone `NewAgentForm` drops the Advanced
 runtime selects for a Runtime group above Advanced, in both the project and annotation launch.
 Backend, Model and Effort cycle in place and wrap, each titled above its button; a single value
-is plain text. Fast mode is an
-`aria-pressed` toggle. Untouched fields still send blank values, so the server resolves defaults.
+is plain text. Fast mode reuses
+the desktop chat's sliding switch (`chat-fast-toggle`). Untouched fields still send blank values, so the server resolves defaults.
 An effort or Fast override binds the displayed backend and model. The summary line no longer
 repeats runtime values. Review focus:
 - a blank effort shown as the model's `default_effort`;

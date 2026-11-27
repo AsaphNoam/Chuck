@@ -2455,9 +2455,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   Use the existing remote launch route, field allowlist and validation under TS-13.R21/R24.
 
   Place the control group above Advanced in both launch contexts. Title each control with its
-  field name above the value, outside the button. Reuse the phone chat effort
+  field name above the value, outside the button and aligned with its left edge. Reuse the phone chat effort
   button's compact visual treatment and semantic tokens. Use non-submit buttons for cycling and
-  a labelled Fast mode toggle with exposed on/off state. Each cycle button exposes the field,
+  the desktop chat's Fast mode switch, a labelled native checkbox drawn as a sliding toggle. Each cycle button exposes the field,
   current value and next value to assistive technology, and retains focus across activation.
   Render a single value as readable text, and omit options the model does not support. Wrap the
   controls and long labels within the sheet, keep the existing touch target and focus treatment,
