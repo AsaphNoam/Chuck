@@ -467,7 +467,7 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   still apply. Accessible status distinguishes pulling, release-to-refresh and refreshing;
   reduced motion disables the continuous spin while keeping threshold feedback.
 
-- **R61 (planned) — Cycle runtime choices in the phone New agent modal.** In both the project
+- **R61 — Cycle runtime choices in the phone New agent modal.** In both the project
   and annotation launch flows, show Backend, Model, and applicable Effort in the main section
   with Advanced closed. Each shows its current value and advances one choice per activation,
   wrapping at the end of its list without opening a menu. Use the available backends and the
@@ -480,7 +480,7 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   toggle alongside the cycling controls when the selected model supports it. Fast mode starts off.
   This supersedes FS-01.R37/R47's runtime placement for the phone New agent form.
 
-- **R62 (planned) — Show a compatible launch selection before submitting.** Changing backend
+- **R62 — Show a compatible launch selection before submitting.** Changing backend
   immediately selects that backend's default model and the model's default effort. Changing
   model immediately resets effort to the new model's default. Both changes turn off Fast mode.
   Cycling effort preserves the current Fast mode setting.
@@ -676,7 +676,7 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   *Verify:* focused touch tests and native-touch phone browser checks; paired iPhone and Android
   gesture behavior remains a manual gate.
 
-- **A33 (planned)** (R61–R62) — Open phone New agent from a project with multiple backends,
+- **A33** (R61–R62) — Open phone New agent from a project with multiple backends,
   models, and efforts, with configured defaults away from the first entries. With Advanced closed,
   see the defaults and cycle Backend, Model, and Effort through wraparound. See model and effort reset on
   backend change and effort reset on model change. Exercise a model without an effort choice,
@@ -757,3 +757,6 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   `ui/scripts/phone-render.mjs --refresh-check` uses native Chromium touch input to check freezing,
   reversal, cancellation, resumed scrolling, reload and four-appearance/reduced-motion feedback
   against the real UI with stubbed APIs.
+- A33: `ui/src/remote/NewAgentForm.test.tsx`, `ui/src/remote/ProjectScreen.test.tsx`;
+  `ui/scripts/phone-launch-runtime-journey.mjs` drives both launch entry points at 360/390/430px in
+  four appearances against the real UI with stubbed APIs.

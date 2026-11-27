@@ -52,9 +52,6 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-- [`phone-launch-runtime-cycling.md`](phone-launch-runtime-cycling.md) — cycle Backend, Model, and
-  Effort from their defaults in the phone New agent modal and toggle Fast mode in the main section.
-
 - [`phone-skill-autocomplete.md`](phone-skill-autocomplete.md) — complete skills and commands
   with `/`, `#`, `$`, or `@` on phone and show blue names for picked entries on desktop and phone.
 

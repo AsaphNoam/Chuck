@@ -75,9 +75,9 @@ describe("ProjectScreen new agent", () => {
     fireEvent.click(opener);
     const role = await screen.findByRole("combobox", { name: "Persona" });
     await waitFor(() => expect(role).toHaveValue("reviewer"));
+    expect(screen.getByRole("button", { name: "Model Preferred; change to Fallback" })).toBeInTheDocument();
     fireEvent.click(screen.getByText("Advanced"));
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Reviewer");
-    expect(screen.getByRole("combobox", { name: "Model" })).toHaveValue("preferred");
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Remote reviewer" } });
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Remote reviewer");
   });
@@ -109,13 +109,12 @@ describe("ProjectScreen new agent", () => {
     fireEvent.click(await screen.findByText("Advanced"));
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Persona" })).toHaveValue("reviewer"));
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Remote reviewer" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "fallback" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Model" }), { target: { value: "preferred" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Effort" }), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Fast mode" }));
+    fireEvent.click(screen.getByRole("button", { name: "Model Preferred; change to Fallback" }));
+    fireEvent.click(screen.getByRole("button", { name: "Model Fallback; change to Preferred" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fast mode" }));
     fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
   }
-  const launchBody = { project: "app", role: "reviewer", name: "Remote reviewer", backend: "codex", model: "preferred", effort: "", fast: true };
+  const launchBody = { project: "app", role: "reviewer", name: "Remote reviewer", backend: "codex", model: "preferred", effort: "high", fast: true };
 
   it("launches with the chosen runtime and opens the new agent", async () => {
     await fillLaunch();
@@ -129,7 +128,7 @@ describe("ProjectScreen new agent", () => {
     expect(await screen.findByText("unknown model")).toBeInTheDocument();
     expect(launches).toEqual([launchBody]);
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Remote reviewer");
-    expect(screen.getByRole("checkbox", { name: "Fast mode" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "Fast mode" })).toHaveAttribute("aria-pressed", "true");
     expect(window.location.pathname).toBe("/");
   });
 });

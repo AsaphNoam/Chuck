@@ -1,6 +1,6 @@
 # TS-08 — Frontend presentation architecture
 
-**Status:** Partial
+**Status:** Current
 **Code:** `ui/src`, `ui/package.json`, `ui/vite.config.ts`
 **Absorbed:** —
 
@@ -2442,7 +2442,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   Exercise word wrap, selection, scrolling, composition, undo and redo, plain-text restoration,
   and delivery in FS-03.A96's desktop and phone journeys (INV §1/§2/§13/§17).
 
-- **R181 (planned) — Keep phone launch runtime changes in the form.** For FS-20.R61–R62,
+- **R181 — Keep phone launch runtime changes in the form.** For FS-20.R61–R62,
   the shared phone `NewAgentForm` owns one runtime draft and reads the existing TS-13.R23
   runtime-options query. Resolve the displayed defaults from that catalog and use the same
   selection for dependent resets and explicit overrides. Preserve the existing server default
@@ -2726,3 +2726,5 @@ boundary; the manifest remains the visual contract and arbitrary ids never becom
   `ui/src/features/appearance/AppearanceRoot.test.tsx`, `ui/src/components/chat/TerminalTab.test.tsx`.
 - R179: `ui/src/remote/pullUpRefresh.ts`, `ui/src/remote/pullUpRefresh.test.tsx`,
   `ui/scripts/phone-render.mjs --refresh-check` (native Chromium touch input with stubbed APIs).
+- R181: `ui/src/remote/NewAgentForm.tsx`, `ui/src/remote/NewAgentForm.test.tsx`,
+  `ui/scripts/phone-launch-runtime-journey.mjs`.

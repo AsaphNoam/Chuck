@@ -69,6 +69,18 @@ None.
 
 ## Review queue
 
+**Phone launch runtime cycling** — implemented 2026-11-27, awaiting `/review`. Covers
+FS-20.R61–R62/A33, TS-08.R181 and INV §13. The shared phone `NewAgentForm` drops the Advanced
+runtime selects for a Runtime group above Advanced, in both the project and annotation launch.
+Backend, Model and Effort cycle in place and wrap; a single value is plain text. Fast mode is an
+`aria-pressed` toggle. Untouched fields still send blank values, so the server resolves defaults.
+An effort or Fast override binds the displayed backend and model. The summary line no longer
+repeats runtime values. Review focus:
+- a blank effort shown as the model's `default_effort`;
+- **Model default** is a cycle stop only when the model has no configured default.
+Rendered evidence: `ui/scripts/phone-launch-runtime-journey.mjs` at 360/390/430px in four
+appearances. Checks are listed in the implementing commit.
+
 **Phone skill autocomplete and inline skill names** — implemented 2026-11-27, awaiting `/review`.
 Covers FS-20.R57–R58/A29–A30, FS-03.R121–R122/A96, TS-03.R95, TS-13.R32, TS-08.R176–R177/R180,
 TS-04.R24 and INV §1/§2/§8/§10/§11/§13/§14/§16/§17/§23. The server adds the opt-in
