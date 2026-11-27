@@ -198,6 +198,10 @@ check_review_findings() {
         plural = citation ~ /§§/
         rest = substr(rest, RSTART + RLENGTH)
         sub(/^INV[[:space:]]+(§)+/, "", citation)
+        # A comma may introduce the final "and" in a grouped citation.
+        separator = "^[[:space:]]*(/[[:space:]]*(§)*|" \
+                    "(,([[:space:]]*and[[:space:]]+)?|and[[:space:]]+)[[:space:]]*(§)" \
+                    (plural ? "*" : "+") ")"
         while (1) {
           validate_class(citation)
           if (match(rest, /^[[:space:]]*(-|–)[[:space:]]*(§)*[0-9]+/)) {
@@ -208,12 +212,10 @@ check_review_findings() {
             # Bound range validation by the authority, even for an enormous typo.
             for (i = citation + 1; i < endpoint && i <= max_class; i++) validate_class(i)
           }
-          separator = plural ? "^[[:space:]]*(,|/|and[[:space:]])[[:space:]]*(§)*[0-9]+" : \
-                               "^[[:space:]]*(/[[:space:]]*(§)*|(,|and[[:space:]])[[:space:]]*(§)+)[0-9]+"
-          if (!match(rest, separator)) break
+          if (!match(rest, separator "[0-9]+")) break
           citation = substr(rest, RSTART, RLENGTH)
           rest = substr(rest, RSTART + RLENGTH)
-          sub(/^[[:space:]]*(,|\/|and[[:space:]])[[:space:]]*(§)*/, "", citation)
+          sub(separator, "", citation)
         }
       }
     }

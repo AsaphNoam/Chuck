@@ -97,6 +97,7 @@ expect_failure 'ungrouped finding' 'finding is not grouped under a ### finding u
 # Only live finding citations are checked; historical text remains compatible.
 for citation in 'INV §3' 'INV §3/§5' 'INV §3/5' 'INV §3, §5' 'INV §§3/5' \
   'INV §§2, 3, 7–11, 14–15, 17' 'INV §3 and §5' 'INV §3-5' \
+  'INV §3, §5, and §7' 'INV §§3, 5, and 7' \
   'INV §3, 500 ms elapsed' '(no invariant class)'; do
   file="$work/invariant-valid/HANDOFF.md"
   write_handoff "$file" '### invariant — **Fix model:** difficult — Codex Sol.' '' \
@@ -106,7 +107,8 @@ done
 
 for citation in 'INV §999' 'INV §3/§999' 'INV §3, §999' 'INV §999; INV §3' \
   'INV §999 (no invariant class)' 'INV §3–999' 'INV §3-999' \
-  'INV §3 and §999' 'INV §§3, 999' 'INV §3/999'; do
+  'INV §3 and §999' 'INV §§3, 999' 'INV §3/999' \
+  'INV §3, §5, and §999' 'INV §§3, 5, and 999'; do
   file="$work/invariant-invalid/HANDOFF.md"
   write_handoff "$file" '### invariant — **Fix model:** difficult — Codex Sol.' '' \
     "- **Must fix** — Repair example.go. $citation."

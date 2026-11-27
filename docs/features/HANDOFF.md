@@ -81,11 +81,6 @@ None.
   and expanded authoring with long project names. All 1,422 UI tests, four focused server tests,
   `make dist`, `make check-specs` and `git diff --check` passed.
 
-- **Invariant inventory maintenance** — available for independent review. Baseline `993d8dd0`;
-  finding citation checker `22e5edd4` plus the inventory and startup changes closing this unit.
-  Scope: INV §§1–24, TS-01 §4, TS-06 spec lint. Decision replays covered a replacement agent
-  inheriting a cooldown and a private formatter interface outside the execution lifecycle.
-
 - **Streamlined developer workflows** — available for independent review. Baseline `0cf9a04f`,
   model routing in `1d1e9614`, launcher/procedure migration in `b7b17477`, followed by the
   verification and handoff closure. Scope covers TS-06.R5/R35/R36, scoped role reads,
