@@ -101,15 +101,18 @@ try {
               const title = node.querySelector(".phone-runtime-field");
               return !title || title.closest("button") || title.getBoundingClientRect().bottom > values[index].getBoundingClientRect().top + 0.5;
             }).length,
-            // Titles start at the control's visible left edge (the switch itself for Fast mode).
+            // Each control is centered under its title (the switch itself for Fast mode).
             misaligned: items.filter((node, index) => {
-              const edge = (values[index].querySelector("input") ?? values[index]).getBoundingClientRect().left;
-              return Math.abs(node.querySelector(".phone-runtime-field").getBoundingClientRect().left - edge) > 1;
+              const center = (rect) => rect.left + rect.width / 2;
+              const control = (values[index].querySelector("input") ?? values[index]).getBoundingClientRect();
+              return Math.abs(center(node.querySelector(".phone-runtime-field").getBoundingClientRect()) - center(control)) > 1;
             }).length,
+            // Chips are borderless accent fills.
+            bordered: values.filter((node) => node.matches(".phone-runtime-choice") && getComputedStyle(node, "::before").borderTopStyle !== "none").length,
             belowAdvanced: controls.filter((rect) => rect.bottom > details.top + 0.5).length,
           };
         });
-        check(`${tag} ${label} layout`, !box.overflow && !box.outside && !box.short && !box.titleNotAbove && !box.misaligned && !box.belowAdvanced, JSON.stringify(box));
+        check(`${tag} ${label} layout`, !box.overflow && !box.outside && !box.short && !box.titleNotAbove && !box.misaligned && !box.bordered && !box.belowAdvanced, JSON.stringify(box));
       };
       await layout("defaults");
       await page.screenshot({ path: `${prefix}-${skin || "core"}-${width}-defaults.png`, animations: "disabled" });

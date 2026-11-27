@@ -4,6 +4,7 @@ import { launchAgent } from "../api/client";
 import { getRuntimeOptions, phoneFetch } from "./api";
 import { useConnection } from "./connection";
 import { navigate } from "./router";
+import { PhoneIcon } from "./PhoneIcon";
 import { useSuggestedName } from "../features/launch/useSuggestedName";
 import { GroupPicker, groupNameError, projectGroupLabels } from "../components/ui/GroupPicker";
 import { isCanonicalNoPersona, personaLabel } from "../lib/personas";
@@ -31,7 +32,7 @@ function CycleChoice<T>({ field, choices, current, label, onPick, disabled }: {
   // The title is visual; the button's own name carries the field for assistive technology.
   return <div className="phone-runtime-item">
     <span className="phone-runtime-field" aria-hidden="true">{field}</span>
-    <button type="button" className="phone-model-switch phone-runtime-choice" aria-label={`${field} ${label(current)}; change to ${label(next)}`} disabled={disabled} onClick={() => onPick(next)}>{label(current)}</button>
+    <button type="button" className="phone-model-switch phone-runtime-choice" aria-label={`${field} ${label(current)}; change to ${label(next)}`} disabled={disabled} onClick={() => onPick(next)}><span>{label(current)}</span><PhoneIcon name="cycle" size={14} /></button>
   </div>;
 }
 
