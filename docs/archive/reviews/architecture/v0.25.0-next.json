@@ -55,6 +55,24 @@
       ],
       "verified": true,
       "evidence": "Affected coverage for the v0.26.0 candidate. f121765b and 11b0a4b2 change README prose and release notes only; no install, command or component claim changes (install.sh still never prompts for credentials). d60f5643 changes only scripts/check-specs.sh finding-contract parsing (CHECK-CONTRACT-1); scripts/check-review-finding-contract-test.sh and make check-specs pass on BSD awk. Candidate checks at d60f5643 plus docs: make test (both Go variants), ui npm test (1421 tests), make dist VERSION=0.26.0 all pass (GOFLAGS=-p=1, isolated GOCACHE). No product, runtime or dependency change after 992725bd."
+    },
+    {
+      "kind": "fix",
+      "commits": [
+        "17af0ad7fcb2a78e8d6e5c441058a137664a39fb"
+      ],
+      "finding_ids": [
+        "ARCH-POST025-2",
+        "ARCH-POST025-3",
+        "ARCH-POST025-4"
+      ],
+      "closes": [
+        "ARCH-POST025-2",
+        "ARCH-POST025-3",
+        "ARCH-POST025-4"
+      ],
+      "verified": true,
+      "evidence": "POST025-2: quota resume publishes task_capacity_update after the committed claim; TestQuotaResumeClaimInvalidatesTasksWhenLaunchRefuses fails at the parent and passes after. POST025-3: SSE watchdog describe loads ./sse in an async beforeEach; an injected 12s transform delay gives one hook timeout instead of 3 cascading failures, and 7s passes all 38. POST025-4: cutover rehearsal removed from owed gates, TS-02.R41 retired, sibling references put in the past tense; check-specs ok. Fresh independent reviewer confirmed all three. make test (both Go variants), make build, ui npm test (1424) pass with GOFLAGS=-p=1 and an isolated GOCACHE."
     }
   ]
 }
