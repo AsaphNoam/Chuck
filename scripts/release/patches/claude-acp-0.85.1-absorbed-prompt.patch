@@ -1,0 +1,33 @@
+--- a/node_modules/@agentclientprotocol/claude-agent-acp/dist/acp-agent.js
++++ b/node_modules/@agentclientprotocol/claude-agent-acp/dist/acp-agent.js
+@@ -3221,6 +3221,30 @@
+                             const queued = findUnsettledTurn(frame.command_uuid);
+                             if (queued) {
+                                 queued.commandFinished = frame.state;
++                            }
++                            // Chuck: a prompt the CLI folded into another cycle (an
++                            // autonomous task-notification followup, or a running turn)
++                            // gets no user-turn result of its own, so only its own uuid's
++                            // "completed" frame can end it. Its replay echo may already
++                            // have activated it; a fresh turn's own result settles or
++                            // holds it before this frame, and held, steered, cancelled
++                            // and settling turns keep their own lanes.
++                            if (queued && frame.state === "completed" && queued === session.activeTurn &&
++                                !session.cancelled && !queued.settling && !isHeldOpen(queued) && !isSteering(queued)) {
++                                await settleActive(turnOutcome(session, "end_turn"));
++                            }
++                            else if (queued && frame.state === "completed" && queued !== session.activeTurn) {
++                                queued.settled = true;
++                                queued.usageMarkdownAbort?.abort();
++                                session.fileChangeReporter?.finish(queued.fileChangeReport, "notReported");
++                                session.turnQueue = (session.turnQueue ?? []).filter((t) => t !== queued);
++                                if (!session.activeTurn && !firstUnsettledQueuedTurn()) {
++                                    session.emittedAssistantText = false;
++                                }
++                                queued.resolve({
++                                    stopReason: "end_turn",
++                                    usage: { inputTokens: 0, outputTokens: 0, cachedReadTokens: 0, cachedWriteTokens: 0, totalTokens: 0 },
++                                });
+                             }
+                             if (frame.state === "cancelled") {
+                                 // Ambiguous by design (dup-over-loss): dropped before

@@ -276,8 +276,10 @@ pinned output, with the same zero-fuzz and complete-output checks. Their contrac
 `test-claude-quota-read-patch.mjs` and `test-codex-quota-read-patch.mjs`, run against that patched
 output. TS-04.R113's complete-turn fork patches apply last, each with the same checks and its
 contract test (`test-claude-complete-turn-patch.mjs`, `test-codex-complete-turn-patch.mjs`); the
-quota-read tests run before them because they pin that patch's exact `_meta`. Both components then
-report `+chuck.3`, and `internal/backend.CodexACPPatchedSHA256`
+quota-read tests run before them because they pin that patch's exact `_meta`. Claude's TS-04.R114
+absorbed-prompt patch applies after its complete-turn patch, with the same checks, and runs
+`test-claude-absorbed-prompt-patch.mjs` before the earlier Claude contract tests rerun. Claude then
+reports `+chuck.4` and Codex `+chuck.3`, and `internal/backend.CodexACPPatchedSHA256`
 tracks the final Codex output.
 The fake ACP runtime adds the reviewed 2.1.1 AIR tool-call shapes, Claude notices and the Claude
 steer-backgrounds-tool marker from the inspected dists, not Chuck's mapper. Real-provider evidence

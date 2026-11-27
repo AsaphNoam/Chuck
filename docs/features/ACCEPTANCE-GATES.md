@@ -32,12 +32,16 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   without real pairing. After QUOTA-FORK-7 the phone summary measured 390×44 in Chromium
   (isolated markup with the real stylesheets, not the full phone page). The Claude adapter now
   forwards only window members; the `model_scoped` decode is fixture-verified only.
-- **Edit the last message (FS-01.A43, TS-04.R113, FS-22.A10):** on the assembled `+chuck.3`
-  packaged Claude and Codex, edit the third message of a three-turn chat and ask the provider for
-  the revised message and an earlier fact (retained context, omitted old reply), including a kept
-  turn that ended in a tool result; a second Edit of the replacement, forking the kept turn from
-  the original native session; first-message Edit from fresh context; the rendered desktop
-  editor journey. Fake-provider, adapter-contract and component evidence only so far.
+- **Absorbed prompt settles (TS-04.R114, FS-03.R8):** on assembled packaged Claude `+chuck.4`,
+  start a background command, then send mail or a prompt while its `task-notification` cycle is
+  answering. Confirm the agent returns to Idle once that cycle ends. Evidence so far is the
+  scripted-SDK contract test only.
+- **Edit the last message (FS-01.A43, TS-04.R113, FS-22.A10):** on the assembled packaged Claude
+  (`+chuck.4`) and Codex (`+chuck.3`), edit the third message of a three-turn chat and ask the
+  provider for the revised message and an earlier fact (retained context, omitted old reply),
+  including a kept turn that ended in a tool result; a second Edit of the replacement, forking
+  the kept turn from the original native session; first-message Edit from fresh context; the
+  rendered desktop editor journey. Fake-provider, adapter-contract and component evidence only so far.
 - **Fork from a message (FS-01.A40):** one bounded credentialed fork each on packaged Claude and
   Codex proving the new provider context ends at the chosen turn; Codex must also accept the
   proof-only `session/load` of its fork. Rendered 2026-11-12 in the same run at 1280px in Core:

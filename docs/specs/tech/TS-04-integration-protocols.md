@@ -1853,6 +1853,22 @@ machinery to preserve source context before commit; it makes no claim that direc
 rewind is impossible. Verify retained facts, omitted old reply, first-turn context and
 complete native kept-turn payloads on each supported packaged adapter (FS-01.A43; INV §2/§4/§12/§15/§20).
 
+**R114 (implemented 2026-11-27; packaged live receipt owed) — A prompt folded into another cycle still settles.**
+For FS-03.R8 and FS-01.R19, a queued `session/prompt` that Claude Code absorbs into another
+processing cycle, either an autonomous `task-notification` followup or a running user turn,
+receives no echo or result of its own. Pinned 0.85.1 records its `command_lifecycle` terminal
+frame only, so the prompt RPC never returns and the agent stays Busy. The managed adapter
+applies a version-locked `+chuck.4` repair. A `completed` frame whose `command_uuid` names an
+unsettled turn resolves it with `end_turn`. A still-queued turn gets zero usage, because its
+cycle's cost was already reported as that cycle's usage update. A turn that its replay echo
+activated gets its own accumulated usage, unless it is held, steering, cancelled or settling. A
+fresh turn's own result settles or holds it before that frame. No other terminal state,
+autonomous result, idle or text settles a folded prompt. Held and steered turns keep their lanes.
+`cancelled` stays owned by `cancel()`. The repair adds no protocol surface or `_meta`. Release
+assembly verifies zero-fuzz application and the complete output hash after the earlier
+patches, then runs `test-claude-absorbed-prompt-patch.mjs`. Unmanaged PATH adapters are unchanged
+and keep Cancel as the operator recovery (INV §1/§6/§8/§12/§20).
+
 ## 3. Interfaces & data shapes
 
 R97's internal check operation accepts a sanitized frozen provider selection (backend type,

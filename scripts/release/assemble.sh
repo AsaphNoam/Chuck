@@ -15,13 +15,14 @@ NODE_VERSION="${NODE_VERSION:-22.22.0}"
 # dependency update and requires refreshing the matching Node archive.
 NODE_SHA256="5ed4db0fcf1eaf84d91ad12462631d73bf4576c1377e192d222e48026a902640"
 CLAUDE_ACP_VERSION="0.85.1"
-CLAUDE_ACP_COMPONENT_VERSION="${CLAUDE_ACP_VERSION}+chuck.3"
+CLAUDE_ACP_COMPONENT_VERSION="${CLAUDE_ACP_VERSION}+chuck.4"
 CLAUDE_ACP_SOURCE_SHA256="644daa80157fcdfe7b806cbd23b56f75be4fed146a890aa5e219204e689aca13"
 # Each adapter patch is applied in order with a pinned output; *_PATCHED_SHA256
 # is the final artifact after every patch.
 CLAUDE_ACP_BACKGROUND_QUOTA_SHA256="1a46fee6cf61a7e5c9a119173812dec95a8d60b6ad162d01f25ba07cb56c4867"
 CLAUDE_ACP_QUOTA_READ_SHA256="a6c257eb23c2540baf603e50c10816cea8c29f06e647335f6eab2951d5a846d1"
-CLAUDE_ACP_PATCHED_SHA256="690519f9d282ce2dcd0ff6b833805dafe3f10d1eb27fbf1fb57883501b35bfdb"
+CLAUDE_ACP_COMPLETE_TURN_SHA256="690519f9d282ce2dcd0ff6b833805dafe3f10d1eb27fbf1fb57883501b35bfdb"
+CLAUDE_ACP_PATCHED_SHA256="1a27ad7a0f2b0ee72b4197153335a9d8e4f264efc211dd65e02cd9b90868dfaa"
 CLAUDE_ACP_FORK_SOURCE_SHA256="70da6567b5d9f76dedef4aa02dc1c53e4bdb5e7f4bc28e374d1ad680e6287c2a"
 CLAUDE_ACP_FORK_PATCHED_SHA256="2812c9c07a73bff04f7ba1768ec0257870060c4f6f7b000b60d1ed51402ba8ab"
 CODEX_ACP_VERSION="2.1.1"
@@ -107,8 +108,18 @@ claude_fork_sum="$(shasum -a 256 "$claude_fork_source" | awk '{print $1}')"
 patch --fuzz=0 -p1 -d "$stage/runtime" < "scripts/release/patches/claude-acp-${CLAUDE_ACP_VERSION}-complete-turn-fork.patch"
 claude_acp_sum="$(shasum -a 256 "$claude_acp_source" | awk '{print $1}')"
 claude_fork_sum="$(shasum -a 256 "$claude_fork_source" | awk '{print $1}')"
-[ "$claude_acp_sum" = "$CLAUDE_ACP_PATCHED_SHA256" ] && [ "$claude_fork_sum" = "$CLAUDE_ACP_FORK_PATCHED_SHA256" ] \
+[ "$claude_acp_sum" = "$CLAUDE_ACP_COMPLETE_TURN_SHA256" ] && [ "$claude_fork_sum" = "$CLAUDE_ACP_FORK_PATCHED_SHA256" ] \
   || die "Claude ACP complete-turn fork patch did not produce the complete reviewed output"
+"$stage/runtime/node/bin/node" scripts/release/test-claude-complete-turn-patch.mjs "$stage/runtime"
+"$stage/runtime/node/bin/node" scripts/release/test-claude-quota-patch.mjs "$stage/runtime"
+
+# A queued prompt the CLI folds into another cycle gets no echo or result of
+# its own; settle it at its own uuid's `completed` frame (TS-04.R114).
+patch --fuzz=0 -p1 -d "$stage/runtime" < "scripts/release/patches/claude-acp-${CLAUDE_ACP_VERSION}-absorbed-prompt.patch"
+claude_acp_sum="$(shasum -a 256 "$claude_acp_source" | awk '{print $1}')"
+[ "$claude_acp_sum" = "$CLAUDE_ACP_PATCHED_SHA256" ] \
+  || die "Claude ACP absorbed-prompt patch did not produce the complete reviewed output"
+"$stage/runtime/node/bin/node" scripts/release/test-claude-absorbed-prompt-patch.mjs "$stage/runtime"
 "$stage/runtime/node/bin/node" scripts/release/test-claude-complete-turn-patch.mjs "$stage/runtime"
 "$stage/runtime/node/bin/node" scripts/release/test-claude-quota-patch.mjs "$stage/runtime"
 
