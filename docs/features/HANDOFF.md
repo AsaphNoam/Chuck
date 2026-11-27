@@ -72,6 +72,22 @@ None.
 
 ## Review queue
 
+**Native-style bottom refresh gesture** — ready for `/review`, implementation `2712dc2a`
+(2026-11-27; direct human `/work` request). FS-20.R59–R60/A31–A32, TS-08.R179,
+INV §4/§13/§17. Circular arrow follows pull distance and unwinds on reversal; the captured
+gesture holds the thread still through reversal past its start. Release below threshold cancels;
+an armed release commits the accessible spinning indicator before reload. Ordinary downward and
+horizontal starts remain native. No installed runtime change.
+
+Verification: 132 UI test files / 1426 tests pass, including the pre-fix failing scroll-prevention
+regression and committed-before-reload state assertion; `make check-specs`, `make embed`
+(styles, 48 tooling checks, presentation contract, TypeScript/Vite) and `git diff --check` pass.
+`node scripts/phone-render.mjs '' /private/tmp/phone-refresh.png --refresh-check` passes native
+Chromium touch freeze/reverse/cancel, resumed scrolling, one reload request per armed release,
+four-appearance rendered inspection and normal/reduced-motion refreshing states. APIs are stubbed
+and navigation intercepted; paired iPhone/Android gates remain in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+Evidence: shared project resources `phone-refresh-2026-11-27/results.md` and adjacent screenshots/logs.
+
 **Streamlined developer workflows** is closed. Review restored the full release test requirement
 and added regression checks for empty launcher destinations.
 See the [matched review/fix replay results](../archive/reviews/workflow-skills-2026-11-25.md).
