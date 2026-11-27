@@ -630,7 +630,10 @@ func handle(msg *rpcMessage) {
 		// FAKEACP_PROMPT_REJECT_DATA fails the prompt the way the Claude adapter
 		// reports a provider error: a bare `Internal error` with provider data,
 		// or FAKEACP_PROMPT_REJECT_MESSAGE when the adapter appends its detail.
-		if data := os.Getenv("FAKEACP_PROMPT_REJECT_DATA"); data != "" {
+		// FAKEACP_PROMPT_REJECT_GATE limits the rejection to while that file exists.
+		rejectGate := os.Getenv("FAKEACP_PROMPT_REJECT_GATE")
+		_, gateErr := os.Stat(rejectGate)
+		if data := os.Getenv("FAKEACP_PROMPT_REJECT_DATA"); data != "" && (rejectGate == "" || gateErr == nil) {
 			message := "Internal error"
 			if m := os.Getenv("FAKEACP_PROMPT_REJECT_MESSAGE"); m != "" {
 				message = m

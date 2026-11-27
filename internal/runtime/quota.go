@@ -221,7 +221,9 @@ func recoveredByTerminalSuccess(provider TurnOutcome, hasResultFailure bool) boo
 
 // completePromptTurn is shared by user prompts and every owned activation.
 // Streaming failure metadata becomes terminal evidence only at completion.
-func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey string, result json.RawMessage, promptErr error) {
+// inputIDs are the exact person receipts this prompt carried; quota evidence
+// names them so a successful continuation settles only that input.
+func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey string, inputIDs []string, result json.RawMessage, promptErr error) {
 	provider := promptOutcome(result)
 	resultFailure, hasResultFailure := decodeSessionFailureRecord(result)
 	as.mu.Lock()
@@ -268,6 +270,11 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 		td.Quota = &QuotaEvidence{FailureID: "rpc:" + turnID, Revision: 1}
 	}
 	if td.Quota != nil {
+		for _, id := range inputIDs {
+			if id != "" {
+				td.Quota.SourceRequestIDs = append(td.Quota.SourceRequestIDs, id)
+			}
+		}
 		text, observed := promptErrorText(promptErr), promptErrorArrival(promptErr)
 		if as.turn.turnFailure != nil {
 			text, observed = as.turn.turnFailure.Text+"\n"+text, as.turn.turnFailure.ObservedAt

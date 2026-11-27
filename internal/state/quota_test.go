@@ -60,14 +60,14 @@ func TestQuotaManualTurnBindsAndResolvesOnlyExactCurrentEpisode(t *testing.T) {
 	if err != nil || bound.ManualGeneration != "manual-generation" || bound.ManualTurn != "manual-turn" || bound.Revision != q.Revision+1 {
 		t.Fatalf("manual binding: %+v err=%v", bound, err)
 	}
-	if err := st.ResolveQuota(q.AgentID, "manual-generation", "stale-turn"); err != nil {
+	if _, err := st.ResolveQuota(q.AgentID, "manual-generation", "stale-turn"); err != nil {
 		t.Fatal(err)
 	}
 	stillPending, _ := st.GetQuota(q.AgentID)
 	if stillPending.State != QuotaScheduled {
 		t.Fatalf("stale manual completion cleared episode: %+v", stillPending)
 	}
-	if err := st.ResolveQuota(q.AgentID, "manual-generation", "manual-turn"); err != nil {
+	if _, err := st.ResolveQuota(q.AgentID, "manual-generation", "manual-turn"); err != nil {
 		t.Fatal(err)
 	}
 	resolved, _ := st.GetQuota(q.AgentID)
@@ -98,7 +98,7 @@ func TestQuotaManualTurnReassignsActiveTaskAndResolvesCancelledEpisode(t *testin
 	if err != nil || updatedTask.AssignedGeneration != "manual-task-generation" || updatedTask.ExecutionTurn != "manual-task-turn" {
 		t.Fatalf("task assignment after manual bind: %+v err=%v", updatedTask, err)
 	}
-	if err := st.ResolveQuota(q.AgentID, "manual-task-generation", "manual-task-turn"); err != nil {
+	if _, err := st.ResolveQuota(q.AgentID, "manual-task-generation", "manual-task-turn"); err != nil {
 		t.Fatal(err)
 	}
 	resolved, err := st.GetQuota(q.AgentID)
@@ -249,7 +249,7 @@ func TestQuotaDeferralNoticeAndExactTupleClear(t *testing.T) {
 	if q.NoticeKey != "quota-notice-key" {
 		t.Fatalf("notice receipt missing: %+v", q)
 	}
-	if err := st.ResolveQuota(q.AgentID, q.SourceGeneration, q.ExecutingTurn); err != nil {
+	if _, err := st.ResolveQuota(q.AgentID, q.SourceGeneration, q.ExecutingTurn); err != nil {
 		t.Fatal(err)
 	}
 	if resolved, err := st.GetQuota(q.AgentID); err != nil || resolved.State != QuotaContinued {

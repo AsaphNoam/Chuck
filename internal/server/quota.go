@@ -46,8 +46,12 @@ func (s *Server) settleQuotaTurnWithoutEvidence(agentID, generation, turnID stri
 		if q.State == state.QuotaContinued {
 			return nil
 		}
-		if err := s.stateStore.ResolveQuota(agentID, generation, turnID); err != nil {
+		settled, err := s.stateStore.ResolveQuota(agentID, generation, turnID)
+		if err != nil {
 			return err
+		}
+		for _, requestID := range settled {
+			s.publishInputRecoveryChanged(agentID, requestID)
 		}
 		if q.Owner.Kind == "room" {
 			return s.publishQuotaAgents([]string{agentID})
@@ -97,7 +101,8 @@ func (s *Server) settleQuotaTurnEvidence(agentID, generation, turnID string, evi
 		ResetAt: resetAt, DueAt: dueAt, ResetSource: resetSource(resetAt, evidence.ResetSource),
 		// Without a reliable reset, bounded isolated checks may authorize the
 		// continuation; explicit credit/plan/spend-cap errors stay manual.
-		Check: status == state.QuotaUnknownReset && !evidence.Intervention,
+		Check:            status == state.QuotaUnknownReset && !evidence.Intervention,
+		SourceRequestIDs: evidence.SourceRequestIDs,
 	})
 	if err != nil {
 		return err

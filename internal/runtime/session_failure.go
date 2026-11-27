@@ -20,6 +20,9 @@ type QuotaEvidence struct {
 	ResetAt      *time.Time `json:"-"`
 	ResetSource  string     `json:"-"` // structured or text when ResetAt is set
 	Intervention bool       `json:"-"`
+	// SourceRequestIDs are the exact person input receipts the interrupted
+	// prompt carried. They bind to the recovery chain, never to the transcript.
+	SourceRequestIDs []string `json:"-"`
 }
 
 // SessionFailureRecord is the safe correlation subset of an AIR failure. A

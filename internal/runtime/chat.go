@@ -1401,18 +1401,19 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		if c.afterPromptCall != nil {
 			c.afterPromptCall()
 		}
+		inputIDs := []string{prompt.requestID, carried.RequestID}
 		if err != nil {
-			for _, requestID := range []string{prompt.requestID, carried.RequestID} {
+			for _, requestID := range inputIDs {
 				_ = c.messageTransitionReason(as.agentID, requestID, "unknown", "prompt", "provider_error")
 			}
 			if errors.Is(err, errTransportClosed) || as.isStopped() {
 				return
 			}
 			c.emit(as, EvError, ErrorData{Scope: "protocol", Message: promptFailureMessage(as, err), Fatal: false})
-			c.completePromptTurn(as, turnID, prompt.deliveryKey, nil, err)
+			c.completePromptTurn(as, turnID, prompt.deliveryKey, inputIDs, nil, err)
 			return
 		}
-		c.completePromptTurn(as, turnID, prompt.deliveryKey, res, nil)
+		c.completePromptTurn(as, turnID, prompt.deliveryKey, inputIDs, res, nil)
 	}()
 	return true, nil
 }

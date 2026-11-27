@@ -361,6 +361,11 @@ orphaned processes.
   a failed turn's staged text as though that turn succeeded. Waiting for a busy agent, lifecycle
   action or available capacity delays the schedule
   visibly, without starting overlapping turns or turning that delay into a failure.
+  The person's input whose prompt the quota interrupted stays offered for explicit recovery
+  (FS-03.R100) while its continuation is pending, renewed by quota or fails. Once Chuck's
+  continuation of that interruption succeeds from history, that exact input counts as delivered
+  and is no longer offered for resend on any view. A person's own later turn does not settle it,
+  and other uncertain, dismissed or reclaimed input keeps its own recovery state.
 - **R43 (implemented 2026-10-11)** — **Manual control supersedes pending automation.** Disabling Auto continue
   cancels every pending quota continuation, including one waiting for admission; it stops no turn
   already admitted. A successful manual Send/Steer, Cancel/Stop, Resume/Retry/Continue, runtime

@@ -366,7 +366,7 @@ func TestQuotaStaleCompletionCannotSettleAfterTurnChanges(t *testing.T) {
 	as.turn.turnActive = true
 	as.turn.execTurnID = "new-turn"
 	as.mu.Unlock()
-	c.completePromptTurn(as, "old-turn", "", json.RawMessage(`{"stopReason":"end_turn"}`), nil)
+	c.completePromptTurn(as, "old-turn", "", nil, json.RawMessage(`{"stopReason":"end_turn"}`), nil)
 	mu.Lock()
 	defer mu.Unlock()
 	if len(*calls) != 0 {
@@ -808,7 +808,7 @@ func TestTerminalRPCResetResolvesAtArrivalNotSettlement(t *testing.T) {
 					panic(r)
 				}
 			}()
-			c.completePromptTurn(as, "t1", "", nil, err)
+			c.completePromptTurn(as, "t1", "", nil, nil, err)
 		}()
 		if got == nil || got.ResetAt == nil || !got.ResetAt.Equal(want) {
 			t.Fatalf("settled at %s: quota = %+v, want reset %s", time.Now().UTC(), got, want)

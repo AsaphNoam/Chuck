@@ -1024,6 +1024,13 @@ CREATE UNIQUE INDEX idx_edit_transitions_open ON edit_transitions(agent_id)
 		sql: `ALTER TABLE edit_transitions ADD COLUMN acknowledged INTEGER NOT NULL DEFAULT 0 CHECK(acknowledged IN (0,1));
 UPDATE edit_transitions SET acknowledged = 1 WHERE phase = 'aborted';`,
 	},
+	{
+		// Exact person input interrupted by quota names its recovery chain, so
+		// that chain's successful continuation settles only that input
+		// (FS-01.R42, QUOTA-RECOVERY-OFFER-1). Additive; existing rows are unbound.
+		version: 83,
+		sql:     `ALTER TABLE attachment_receipts ADD COLUMN quota_chain_id TEXT NOT NULL DEFAULT '';`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

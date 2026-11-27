@@ -170,11 +170,16 @@ func (s *Server) confirmQuotaSuccess(agentID, generation, turn string) error {
 	if q.NoticeKey == "" || !q.NoticeConfirmed {
 		return state.ErrQuotaConflict
 	}
-	if err := s.stateStore.CompleteQuota(agentID, q.EpisodeID, q.Revision, q.AttemptToken, generation, turn); err != nil {
+	settled, err := s.stateStore.CompleteQuota(agentID, q.EpisodeID, q.Revision, q.AttemptToken, generation, turn)
+	if err != nil {
 		latest, readErr := s.stateStore.GetQuota(agentID)
 		if readErr != nil || latest.State != state.QuotaContinued || latest.NoticeKey == "" {
 			return err
 		}
+	}
+	// Mounted desktop and phone views refetch the withdrawn offer (FS-03.R100).
+	for _, requestID := range settled {
+		s.publishInputRecoveryChanged(agentID, requestID)
 	}
 	return nil
 }

@@ -72,6 +72,9 @@ type QuotaObservation struct {
 	// Check asks an unknown_reset observation to schedule the chain's next
 	// isolated check when allowance remains (TS-10.R45).
 	Check bool
+	// SourceRequestIDs are the exact input receipts the interrupted prompt
+	// carried; they bind to the episode's chain (FS-01.R42).
+	SourceRequestIDs []string
 }
 
 type QuotaIntent struct {
@@ -239,7 +242,7 @@ WHERE agent_id=? AND episode_id=? AND revision=? AND (state='unknown_reset' OR s
 				return QuotaIntent{}, err
 			}
 		}
-		return scanQuota(tx.QueryRow(quotaSelect+` WHERE agent_id = ?`, in.AgentID))
+		return bindQuotaInputTx(tx, in)
 	}
 	revision := int64(1)
 	if exists {
@@ -280,7 +283,48 @@ check_started=0, check_ready=0`,
 	if err != nil {
 		return QuotaIntent{}, fmt.Errorf("state: write quota observation: %w", err)
 	}
-	return scanQuota(tx.QueryRow(quotaSelect+` WHERE agent_id = ?`, in.AgentID))
+	return bindQuotaInputTx(tx, in)
+}
+
+// bindQuotaInputTx reads the written episode and binds the interrupted
+// prompt's exact input receipts to its recovery chain. A renewed quota from the
+// chain's own continuation keeps the chain, so earlier bindings still apply.
+func bindQuotaInputTx(tx *sql.Tx, in QuotaObservation) (QuotaIntent, error) {
+	q, err := scanQuota(tx.QueryRow(quotaSelect+` WHERE agent_id = ?`, in.AgentID))
+	if err != nil {
+		return QuotaIntent{}, err
+	}
+	for _, requestID := range in.SourceRequestIDs {
+		if _, err := tx.Exec(`UPDATE attachment_receipts SET quota_chain_id=? WHERE agent_id=? AND request_id=?`, q.ChainID, in.AgentID, requestID); err != nil {
+			return QuotaIntent{}, fmt.Errorf("state: bind quota input: %w", err)
+		}
+	}
+	return q, nil
+}
+
+// settleQuotaInputTx marks the chain's still-uncertain input as consumed once
+// its continuation succeeded from that history. Dismissed, claimed, released
+// or failed input, and receipts of other chains, are untouched.
+func settleQuotaInputTx(tx *sql.Tx, agentID, chainID string) ([]string, error) {
+	if chainID == "" {
+		return nil, nil
+	}
+	rows, err := tx.Query(`UPDATE attachment_receipts SET delivery='submitted', updated_at=?
+WHERE agent_id=? AND quota_chain_id=? AND delivery='unknown' AND dismissed=0 AND recovery_attempt_id=''
+RETURNING request_id`, formatTime(time.Now().UTC()), agentID, chainID)
+	if err != nil {
+		return nil, fmt.Errorf("state: settle quota input: %w", err)
+	}
+	defer rows.Close()
+	var settled []string
+	for rows.Next() {
+		var requestID string
+		if err := rows.Scan(&requestID); err != nil {
+			return nil, err
+		}
+		settled = append(settled, requestID)
+	}
+	return settled, rows.Err()
 }
 
 func (s *Store) GetQuota(agentID string) (QuotaIntent, error) {
@@ -509,29 +553,36 @@ func (s *Store) ConfirmQuotaSuccess(agentID, episode string, revision int64, tok
 	return quotaCASResult(res, err)
 }
 
-func (s *Store) CompleteQuota(agentID, episode string, revision int64, token, generation, turn string) error {
+// CompleteQuota records the confirmed continuation and, in the same
+// transaction, settles the chain's interrupted input. It returns the request
+// IDs whose recovery offer that settlement withdrew.
+func (s *Store) CompleteQuota(agentID, episode string, revision int64, token, generation, turn string) ([]string, error) {
 	if generation == "" || turn == "" {
-		return ErrQuotaConflict
+		return nil, ErrQuotaConflict
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 	q, err := scanQuota(tx.QueryRow(quotaSelect+` WHERE agent_id=?`, agentID))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	res, err := tx.Exec(`UPDATE quota_intents SET state='continued', revision=revision+1, due_at=NULL, updated_at=? WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt_token=? AND provider_started=1 AND continued_generation=? AND continued_turn=? AND notice_key<>'' AND notice_confirmed=1 AND success_confirmed=1`, formatTime(timeNow()), agentID, episode, revision, token, generation, turn)
 	if err := quotaCASResult(res, err); err != nil {
-		return err
+		return nil, err
 	}
 	if q.Owner.Kind == "room" {
 		if err := releaseQuotaRoomHoldTx(tx, q.Owner.RoomID); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return tx.Commit()
+	settled, err := settleQuotaInputTx(tx, agentID, q.ChainID)
+	if err != nil {
+		return nil, err
+	}
+	return settled, tx.Commit()
 }
 
 func (s *Store) HoldQuota(agentID, episode string, revision int64, token, reason string) error {

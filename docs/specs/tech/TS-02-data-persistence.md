@@ -823,6 +823,11 @@ Migration 81 adds `attachment_receipts.claimed_task_id` (default empty): the cla
 assignment there, and the prompt snapshot keeps listing a still-`prepared` claimed receipt as
 queued until its turn records the transcript message and marks it `submitted` (FS-03.R118).
 Startup release still releases it for recovery.
+Migration 83 adds `attachment_receipts.quota_chain_id` (default empty): quota observation binds
+the interrupted prompt's exact receipts to the episode's recovery chain in its transaction. The
+transaction that records that chain's confirmed continuation (or the exact continuation tuple's
+success) marks only those still-`unknown`, undismissed, unclaimed receipts `submitted` and
+publishes `input_recovery_changed` for each (FS-01.R42).
 
 Command reservation, mail/task effects and receipt state use existing SQLite transactions where
 they share this database. Canonical log append and native provider work are not falsely treated as
