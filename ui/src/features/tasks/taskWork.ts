@@ -246,7 +246,7 @@ function emptySummary(): DescendantSummary {
   return { hidden: 0, unfinished: 0, attention: 0, cleanup: 0 };
 }
 
-/** Why a row is omitted from the visible set: the nearest collapsed ancestor
+/** Why a row is omitted from the visible set: the outermost collapsed ancestor
  *  and the chain a reveal must expand, nearest first (FS-16.R47). */
 export interface HiddenBy {
   ancestorID: string;
@@ -327,8 +327,14 @@ export function rowVisibility(rows: WorkRow[], collapsed: ReadonlySet<string>, p
   for (const task of tasks) {
     if (extendedPinned.has(task.task_id) || cyclicLineage(task.task_id, parentOf)) continue;
     const chain = ancestorChain(task.task_id, parentOf);
-    const ancestorID = chain.find((id) => collapsed.has(id));
-    if (ancestorID) hiddenBy.set(task.task_id, { ancestorID, path: chain.slice(0, chain.indexOf(ancestorID) + 1) });
+    // The outermost collapsed ancestor is still visible. Opening only the
+    // nearest one can leave both the task and its focus target hidden.
+    for (let index = chain.length - 1; index >= 0; index--) {
+      const ancestorID = chain[index];
+      if (!collapsed.has(ancestorID)) continue;
+      hiddenBy.set(task.task_id, { ancestorID, path: chain.slice(0, index + 1) });
+      break;
+    }
   }
 
   const descendants = new Map<string, DescendantSummary>();

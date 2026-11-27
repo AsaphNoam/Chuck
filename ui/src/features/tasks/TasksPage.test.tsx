@@ -725,13 +725,15 @@ describe("Per-parent lineage collapse", () => {
     expect((await rowOf("Review the work"))).toHaveAttribute("hidden");
   });
 
-  it("keeps a task under active inspection visible despite a collapsed ancestor, and returns focus to the controlling toggle once the pin releases", async () => {
+  it("keeps an inspected task visible through nested collapse and returns focus to the visible ancestor", async () => {
     taskLists["my-app"] = chain();
     renderPage("/tasks?project=my-app");
     const reviewerRow = await openTask("Review the work");
     const workerRow = await rowOf("Do the work");
     const workerToggle = within(workerRow).getByRole("button", { name: /Collapse tasks/ });
+    const coordinatorToggle = within(await rowOf("Coordinate work")).getByRole("button", { name: /Collapse tasks/ });
     fireEvent.click(workerToggle);
+    fireEvent.click(coordinatorToggle);
     // Reviewer is pinned by its open detail, so collapsing its parent does not hide it.
     expect(reviewerRow).not.toHaveAttribute("hidden");
     // Closing the detail releases the pin; the ancestor is still collapsed, so the
@@ -740,7 +742,8 @@ describe("Per-parent lineage collapse", () => {
     reviewerButton.focus();
     fireEvent.click(reviewerButton);
     expect(reviewerRow).toHaveAttribute("hidden");
-    expect(document.activeElement).toBe(workerToggle);
+    expect(workerRow).toHaveAttribute("hidden");
+    expect(coordinatorToggle).toHaveFocus();
   });
 
   it("preserves a detail draft while its ancestor collapses, since the pinned row never unmounts (TS-08.R93)", async () => {
@@ -756,7 +759,7 @@ describe("Per-parent lineage collapse", () => {
     expect(within(reviewerRow).getByLabelText("Result summary")).toHaveValue("draft in progress");
   });
 
-  it("marks a prerequisite link into a hidden task as a boundary and reveals only its ancestor path", async () => {
+  it("reveals and focuses a prerequisite through multiple collapsed stages in one action", async () => {
     const [coordinator, worker, reviewer] = chain();
     const gatekeeper: WireTask = {
       ...byID("tk_r"), task_id: "tk_gate", display_name: "Gate release", arms: [
@@ -767,11 +770,14 @@ describe("Per-parent lineage collapse", () => {
     renderPage("/tasks?project=my-app");
     const workerRow = await rowOf("Do the work");
     fireEvent.click(within(workerRow).getByRole("button", { name: /Collapse tasks/ }));
+    fireEvent.click(within(await rowOf("Coordinate work")).getByRole("button", { name: /Collapse tasks/ }));
     const gateRow = await rowOf("Gate release");
     expect(within(gateRow).getByText(/hidden under a collapsed stage/)).toBeInTheDocument();
     fireEvent.click(within(gateRow).getByRole("button", { name: "Reveal" }));
-    expect((await rowOf("Review the work"))).not.toHaveAttribute("hidden");
+    const reviewerRow = await rowOf("Review the work");
+    expect(reviewerRow).not.toHaveAttribute("hidden");
     expect(within(await rowOf("Gate release")).queryByText(/hidden under a collapsed stage/)).not.toBeInTheDocument();
+    await waitFor(() => expect(within(reviewerRow).getByRole("button", { name: /^Review the work/ })).toHaveFocus());
   });
 
   it("keeps a collapse choice across a refetch and a route remount in the same session (FS-16.R46)", async () => {
