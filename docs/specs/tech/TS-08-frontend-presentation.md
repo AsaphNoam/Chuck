@@ -2442,6 +2442,25 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   Exercise word wrap, selection, scrolling, composition, undo and redo, plain-text restoration,
   and delivery in FS-03.A96's desktop and phone journeys (INV §1/§2/§13/§17).
 
+- **R181 (planned) — Keep phone launch runtime changes in the form.** For FS-20.R61–R62,
+  the shared phone `NewAgentForm` owns one runtime draft and reads the existing TS-13.R23
+  runtime-options query. Resolve the displayed defaults from that catalog and use the same
+  selection for dependent resets and explicit overrides. Preserve the existing server default
+  resolution for untouched fields. When the operator adjusts effort or Fast mode, bind the
+  override to the displayed backend and model. An absent effort override uses the launch
+  resolver's default. A backend or model change resets the dependent values in one form update.
+  Keep edits local until the existing `launchAgent` submission, and preserve the draft on refusal.
+  Use the existing remote launch route, field allowlist and validation under TS-13.R21/R24.
+
+  Place the control group above Advanced in both launch contexts. Reuse the phone chat effort
+  button's compact visual treatment and semantic tokens. Use non-submit buttons for cycling and
+  a labelled Fast mode toggle with exposed on/off state. Each cycle button exposes the field,
+  current value and next value to assistive technology, and retains focus across activation.
+  Render a single value as readable text, and omit options the model does not support. Wrap the
+  controls and long labels within the sheet, keep the existing touch target and focus treatment,
+  and remove duplicate runtime values from the summary. Verify FS-20.A33 in the actual phone
+  UI at supported widths and across the supported phone appearances (INV §13).
+
 ## 3. Interfaces & data shapes
 
 ### 3.1 Cascade and file contract

@@ -467,6 +467,28 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   still apply. Accessible status distinguishes pulling, release-to-refresh and refreshing;
   reduced motion disables the continuous spin while keeping threshold feedback.
 
+- **R61 (planned) — Cycle runtime choices in the phone New agent modal.** In both the project
+  and annotation launch flows, show Backend, Model, and applicable Effort in the main section
+  with Advanced closed. Each shows its current value and advances one choice per activation,
+  wrapping at the end of its list without opening a menu. Use the available backends and the
+  selected backend's models in catalog order, and the selected model's advertised effort order.
+  A fresh launch starts at the configured backend, its default model, and that model's default
+  effort under R35. Use the first catalog entry when a backend or model default is unavailable.
+  If a model advertises efforts without a configured default, start at **Model default** and
+  include it in the cycle. A choice with only one value remains readable without a cycle action.
+  Omit Effort when the selected model offers no effort choices. Show a **Fast mode** on/off
+  toggle alongside the cycling controls when the selected model supports it. Fast mode starts off.
+  This supersedes FS-01.R37/R47's runtime placement for the phone New agent form.
+
+- **R62 (planned) — Show a compatible launch selection before submitting.** Changing backend
+  immediately selects that backend's default model and the model's default effort. Changing
+  model immediately resets effort to the new model's default. Both changes turn off Fast mode.
+  Cycling effort preserves the current Fast mode setting.
+  Runtime selections belong to the open form and take effect when the person submits the launch.
+  A refused launch retains the draft and shows the reason under R35. Closing the form discards
+  its selections. The desktop launch form, chat runtime switching, and existing remote launch
+  request and validation rules retain their behavior.
+
 ## 5. Acceptance criteria
 
 - **A1 (planned)** (R1–R4, R29) — Turning remote control on joins the tailnet, shows each connection
@@ -653,6 +675,19 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   motion disables continuous spin.
   *Verify:* focused touch tests and native-touch phone browser checks; paired iPhone and Android
   gesture behavior remains a manual gate.
+
+- **A33 (planned)** (R61–R62) — Open phone New agent from a project with multiple backends,
+  models, and efforts, with configured defaults away from the first entries. With Advanced closed,
+  see the defaults and cycle Backend, Model, and Effort through wraparound. See model and effort reset on
+  backend change and effort reset on model change. Exercise a model without an effort choice,
+  a single choice, and a model with efforts and no configured default. Toggle Fast mode on and off
+  in the main section, verify it starts off, survives effort cycling, resets on model and backend
+  changes, and is absent for unsupported models. Verify correct submission for default and
+  overridden runtimes including Fast mode on, a refused launch that retains selections,
+  and fresh defaults on reopening. Verify the controls also appear in annotation New agent and
+  can be used without firing the launch action. *Verify:* focused phone component tests and a
+  rendered phone-width browser journey at 360, 390, and 430px, including keyboard activation,
+  focus, and long configured labels.
 
 ## 6. Deviations & open decisions
 
