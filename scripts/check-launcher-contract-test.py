@@ -60,6 +60,17 @@ with tempfile.TemporaryDirectory() as temporary:
     if result.returncode == 0 or "model routing target is missing" not in result.stderr:
         errors.append("missing model map was not rejected: " + result.stderr)
     mutation("role-heading", workflow, "## 7. Review work", "## 70. Review work", "missing role section 7")
+    for number in (1, 9):
+        tree = pathlib.Path(temporary) / f"empty-section-{number}"
+        shutil.copytree(base, tree)
+        path = tree / workflow[0]
+        body, count = re.subn(rf"(^## {number}\. [^\n]+\n).*?(?=^## |\Z)", r"\1\n",
+                              path.read_text(), flags=re.M | re.S)
+        assert count == 1, f"section {number} mutation did not match"
+        path.write_text(body)
+        result = run(tree)
+        if result.returncode == 0 or f"empty launcher destination §{number}" not in result.stderr:
+            errors.append(f"empty launcher destination §{number} was not rejected: " + result.stderr)
     for heading in ("Finding and fix routing", "Independent fix check", "Lifecycle design", "Receipt and release gate"):
         mutation("heading-" + heading.replace(" ", "-"), workflow, "### " + heading, "### Removed procedure", "missing procedure")
     mutation("misplaced-procedure", workflow, "### Independent fix check", "## 81. Wrong owner\n\n### Independent fix check", "procedure independent-fix-check must belong to §8")

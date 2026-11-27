@@ -49,6 +49,12 @@ for number in roles.values():
     else:
         role_anchors[number] = slug(heading[0][3:])
 
+# A launcher may lead to instructions under subheadings, but headings alone
+# leave the role with nothing to follow.
+for number in (1, *roles.values()):
+    if number in sections and not re.sub(r"^#{2,6} .+$", "", sections[number], flags=re.M).strip():
+        errors.append(f"workflow: empty launcher destination §{number}")
+
 def links(body):
     return re.findall(r"\[[^\]]+\]\(([^)]+)\)", body)
 

@@ -72,10 +72,9 @@ None.
 
 ## Review queue
 
-- **Streamlined developer workflows** — available for independent review. Baseline `0cf9a04f`,
-  model routing in `1d1e9614`, launcher/procedure migration in `b7b17477`, followed by the
-  verification and handoff closure. Scope covers TS-06.R5/R35/R36, scoped role reads,
-  review/fix authority and browser evidence. [Matched replay results](../archive/reviews/workflow-skills-2026-11-25.md).
+**Streamlined developer workflows** is closed. Review restored the full release test requirement
+and added regression checks for empty launcher destinations.
+See the [matched review/fix replay results](../archive/reviews/workflow-skills-2026-11-25.md).
 
 **Start a first chat with Claude or Codex** is closed; its remaining same-cause completion/default
 questions are an entry in `docs/ideas.md`.
