@@ -135,21 +135,6 @@ They are not queued for `/fix`. The recorded text is in
 
 ## Investigations awaiting evidence
 
-### BUSY-AFTER-FINAL — Worker modal agent remains busy after its final answer (2026-11-27)
-
-**Confirmed incident; cause undetermined.** Agent `a_c8d20a` is busy in the server, not just the
-phone cache. Claude's native session records `end_turn` at 16:59:20 UTC; Chuck stops at event 646
-without a corresponding `turn_end`. Owned mail turn `t_000000000002` remains running, started
-16:58:29 UTC after native background notifications. Detected PATH Claude adapter is `0.59.0`.
-Probable provider/adapter completion handoff problem; no captured SDK terminal result or ACP
-response establishes the exact failing boundary. Preserve the distinction between native assistant
-completion and RPC settlement (FS-03.R8, FS-01.R19/R52; INV §1/§6/§8/§12/§20).
-Evidence: shared project resources `busy-after-final-2026-11-27.md`. Next investigator should trace
-SDK result origin and ACP response ownership through overlapping notifications and waking mail,
-comparing detected and packaged adapters. No process recovery or product fix was performed.
-Focused turn-end/late-background lifecycle tests pass; they do not reproduce the native overlap.
-**Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
 ### MIDTURN-SEND — regular message appeared delivered without a pending tail (2026-11-24)
 
 The ANNOTATION-QUEUE report also described a regular mid-turn message appearing as a notification
@@ -214,7 +199,26 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-None.
+### BUSY-AFTER-FINAL — consumed mail prompt never settles — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** — BUSY-AFTER-FINAL-1 (confirmed adapter defect; probable incident cause). A queued
+  prompt absorbed into a native autonomous cycle can remain pending after its command reports
+  completed and the SDK goes idle. Claude adapter `runConsumer` skips prompt settlement for
+  autonomous results; command completion only records a flag; idle only rejects an active turn,
+  leaving the consumed queued turn stranded. A controlled SDK-stream probe reproduces this in
+  both detected PATH adapter `0.59.0` and the v0.26.0 packaged adapter. The normal-result control
+  resolves. Repair UUID-correlated consumed-prompt settlement without letting unrelated autonomous
+  results settle a newer prompt (FS-03.R8, FS-01.R19/R52; INV §1/§6/§8/§12/§20).
+
+**Incident limit:** agent `a_c8d20a`, mail turn `t_000000000002`, remains Busy after native
+  `end_turn` at 16:59:20 UTC / Chuck event 646. Its native queue journal confirms the mail was
+  `absorbed_mid_turn` into task-notification processing. Historical SDK result/ACP frames were not
+  retained, so exact live attribution cannot be proven from available information. Investigation
+  has reached that evidence limit; the adapter defect itself is independently reproducible.
+
+**Evidence:** shared project resources `busy-after-final-2026-11-27.md` and executable
+  `busy-after-final-adapter-probe.mjs`. Probe passes on both adapter installations; focused Go
+  turn-end/late-background tests pass. No product fix or live-agent recovery was performed.
 
 ## Blocked on human
 
