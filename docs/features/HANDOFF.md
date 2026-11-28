@@ -75,7 +75,8 @@ None.
 
 ## Review queue
 
-**Phone skill autocomplete and inline skill names** — implemented 2026-11-27, awaiting `/review`.
+**Phone skill autocomplete and inline skill names** — reviewed 2026-11-28 at `c4316db6`.
+Open findings are listed below.
 Covers FS-20.R57–R58/A29–A30, FS-03.R121–R122/A96, TS-03.R95, TS-13.R32, TS-08.R176–R177/R180,
 TS-04.R24 and INV §1/§2/§8/§10/§11/§13/§14/§16/§17/§23. The server adds the opt-in
 `?purpose=composer` projection: Codex returns `$` skills only, Claude returns its full list, and
@@ -193,6 +194,30 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Phone skill autocomplete and inline skill names
+
+Reviewed `b0583683` and `6969efac` at `c4316db6`.
+**Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix — SKILL-NAMES-1 (INV §13, §17).** With an intact pick and a wrapped
+  draft, resize the desktop window from 1280px to 640px without typing. The textarea
+  reflows but `ui/src/components/chat/InlinePickLayer.tsx` copies its geometry only
+  on React commits. Chromium measured a 163.5px mismatch until the next edit.
+  The textarea text is transparent, so the stale layer paints the text at positions
+  that disagree with the caret and selection, violating TS-08.R180. Synchronize the
+  shared layer with layout changes and verify wrapping, scroll and selection through
+  desktop window and pane resizing and phone viewport changes.
+- **Worth fixing — SKILL-NAMES-2 (INV §11, §17).**
+  `internal/server/composer_commands_test.go` omits the paired-phone non-chat case
+  specified by TS-13.R32. Assert the existing typed conflict through the real
+  authenticated route. The current handler appears to preserve that behavior.
+
+Fresh checks: 144 focused UI tests passed with concurrent Stop and archive edits
+present. Stubbed Chromium passed 40 standard checks across four desktop appearances
+and three phone widths. The expanded resize run passed 40 of 41 checks and reproduced
+SKILL-NAMES-1. Reports and screenshots are in project resources under
+`skill-names-independent-review`. Paired-device and live-adapter gates remain owed.
 
 ### Phone launch runtime cycling
 
