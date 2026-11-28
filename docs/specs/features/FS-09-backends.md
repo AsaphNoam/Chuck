@@ -420,6 +420,20 @@ Configuration-source federation for Claude/Codex is FS-08.
   next-start information without starting a chat or retrying a launch. Phone setup errors retain
   their existing desktop repair guidance under R74.
 
+- **R86** `(planned)` — Retire the OpenHands backend. New and upgraded homes offer Claude, Codex
+  and OpenCode. Remove OpenHands setup, credential checks, launch support and operator guidance.
+  API clients cannot create an OpenHands backend or submit one in a catalog update. On upgrade,
+  remove Chuck catalog entries of type `openhands-acp`, including their model and environment
+  settings, regardless of entry ID. Preserve all other entries and any surviving default.
+  If the default was removed, apply the existing sorted-ID default rule and identify the new
+  default in Settings. An empty catalog stays empty and offers backend setup.
+  Keep saved chats, transcripts, and assignment history under their original identities. A
+  launch, resume, or automatic retry bound to a removed backend must identify the unavailable
+  target before starting work. An operator can start a new chat or explicitly reassign future
+  work to a supported backend. The upgrade leaves independently installed CLIs and their native
+  configuration alone. This proposal supersedes the OpenHands portions of earlier requirements
+  when implemented.
+
 ## 3. States & transitions
 
 - **R20** — Saving Settings transitions the submitted catalog through validation → deterministic
@@ -857,6 +871,14 @@ Configuration-source federation for Claude/Codex is FS-08.
   Existing input survives and the provider feedback updates. A removed target shows a usable
   Backends list, and an unrelated launch error adds no provider repair link. *Verify:* browser
   journeys and focused error/route component coverage.
+
+- **A55** `(planned)` (R86) — Exercise fresh setup and upgrade a catalog containing a renamed
+  OpenHands default, a customized supported backend, and a supported backend whose ID is
+  `openhands`. Verify catalog selection by type, surviving settings, the resulting default,
+  and repeat startup. Also upgrade an OpenHands-only catalog. Open a saved transcript and
+  attempt resume and automated work against the retired target. Verify readable history,
+  actionable refusal and zero provider launches. Exercise API creation and whole-catalog writes
+  with the retired type, then launch a supported backend through the normal entry point.
 
 ## 6. Deviations & open decisions
 

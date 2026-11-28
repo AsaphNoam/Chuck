@@ -510,6 +510,9 @@ Example:
 These are worth shaping into a possible change, but are not ready to build. Defining an idea updates
 the relevant feature and technical specifications; it does not change product code.
 
+- **Remove OpenHands from Chuck.** Draft upgrade behavior in [FS-09.R86/A55](specs/features/FS-09-backends.md).
+  Awaiting confirmation of catalog cleanup, default selection and historical access before technical design.
+
 ## ACP Wait-list
 
 These are capabilities Chuck implements above ACP, or has deliberately deferred, because the
