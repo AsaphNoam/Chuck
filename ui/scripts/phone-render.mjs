@@ -383,6 +383,10 @@ try {
       await page.waitForTimeout(40);
     };
     const indicator = page.locator(".phone-pull-refresh");
+    const indicatorPosition = () => indicator.evaluate((element) => {
+      const { top, height } = element.getBoundingClientRect();
+      return { center: innerHeight - top - height / 2, height, viewport: innerHeight };
+    });
     const atBottom = async () => {
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await page.waitForTimeout(100);
@@ -405,12 +409,24 @@ try {
       await page.waitForFunction((expected) => (document.documentElement.dataset.skin || "") === expected, theme);
       const bottom = await atBottom();
       await sendTouch("touchStart", 300);
+      await sendTouch("touchMove", 282);
+      const entering = await indicatorPosition();
+      if (Math.abs(entering.center) >= entering.height / 2) throw new Error("refresh indicator did not enter across the bottom edge");
       await sendTouch("touchMove", 260);
       await indicator.waitFor();
       await frozenAt(bottom);
       const rotation = await indicator.locator("g").getAttribute("transform");
+      const halfway = await indicatorPosition();
+      if (!theme) await page.screenshot({ path: out.replace(/\.png$/, "-refresh-pulling.png") });
+      await sendTouch("touchMove", 220);
+      const stopped = await indicatorPosition();
+      const stopRatio = stopped.center / stopped.viewport;
+      if (stopRatio < 0.10 || stopRatio > 0.15 || halfway.center <= entering.center || halfway.center >= stopped.center || stopped.center - halfway.center >= halfway.center + halfway.height / 2) {
+        throw new Error("refresh indicator did not slow to a stop 10–15% above the bottom");
+      }
       await sendTouch("touchMove", 200);
       if (await indicator.getAttribute("data-state") !== "armed") throw new Error("refresh did not arm above threshold");
+      if (Math.abs((await indicatorPosition()).center - stopped.center) > 1) throw new Error("refresh indicator moved past its stop");
       await frozenAt(bottom);
       await page.screenshot({ path: out.replace(/\.png$/, `-refresh-${theme || "core"}.png`) });
       await sendTouch("touchMove", 270);
@@ -420,6 +436,8 @@ try {
       if (!(angle(reversed) < angle(rotation))) throw new Error(`refresh rotation did not reverse: ${rotation} -> ${reversed}`);
       await frozenAt(bottom);
       await sendTouch("touchMove", 320);
+      const reversedBelow = await indicatorPosition();
+      if (reversedBelow.center + reversedBelow.height / 2 > 1) throw new Error("reversing the pull did not return the indicator below the edge");
       await frozenAt(bottom);
       await sendTouch("touchEnd");
       await indicator.waitFor({ state: "detached" });

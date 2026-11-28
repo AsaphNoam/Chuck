@@ -2427,7 +2427,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   threshold cannot resume scrolling mid-gesture. Leave downward and horizontal starts to native
   scrolling and retain FS-20.R59's target/focus exclusions and newest-message check at release.
   `AgentScreen` renders the `phone-pull-refresh` public hook with `pulling`, `armed` and
-  `refreshing` states; SVG rotation reflects current displacement. Commit the refreshing indicator
+  `refreshing` states. SVG rotation reflects current displacement, and the badge translates
+  from below the viewport to a viewport-relative stop using eased, bounded pull progress.
+  Reduced motion uses the resting position. Commit the refreshing indicator
   before initiating reload. Use semantic surface, radius,
   shadow and state tokens, accessible status and a reduced-motion override for continuous spin.
 

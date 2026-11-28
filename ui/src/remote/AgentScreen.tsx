@@ -1,6 +1,6 @@
 import { AutoGrowTextarea, ConfirmDialog, VisuallyHidden } from "../components/ui";
 import { StopAgentDialog } from "./StopAgentDialog";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelTurn,
@@ -324,6 +324,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const [diffSeq, setDiffSeq] = useState<number | null>(null);
   const chat = agent?.interface !== "terminal";
   const pull = usePullUpRefresh(tab === "chat" && chat, reloadPage);
+  const pullTravel = 1 - (1 - Math.min(pull.progress, 1)) ** 2;
   const files = useQuery({ queryKey: ["tracked-files", agentId, rev], queryFn: () => getTrackedFiles(agentId), enabled: tab === "files" });
   // This phone's saved file tabs for the agent. Each tab keeps its tracked
   // path as its read key, so Reload asks for exactly that path even when the
@@ -966,7 +967,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
           )}
           {recovery && <RecoveryOffer key={recovery.request_id} agentId={agentId} recovery={recovery} phone offline={offline} />}
           {pull.state !== "idle" && (
-            <div className="phone-pull-refresh" data-ui="phone-pull-refresh" data-state={pull.state} role="status">
+            <div className="phone-pull-refresh" data-ui="phone-pull-refresh" data-state={pull.state} role="status" style={{ "--ad-phone-pull-travel": pullTravel } as CSSProperties}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <g transform={`rotate(${pull.progress * 360} 12 12)`}>
                   <path d="M20 11a8 8 0 1 0-2.3 6.7M20 4v7h-7" />

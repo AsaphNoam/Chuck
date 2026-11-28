@@ -469,13 +469,16 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   position (R54) rules stay unchanged.
 - **R60 — Native-style bottom refresh feedback and cancellation.** R59's bottom
   pull uses a small circular arrow near the bottom edge instead of a text popup. The arrow
-  rotates with the current pull distance and unwinds when the finger reverses. Once an upward
+  rotates with the current pull distance. It rises from below the viewport, slowing to a stop
+  with its center about 12% of the viewport height above the bottom at the refresh threshold.
+  Reversing the pull lowers the indicator and unwinds the arrow. Once an upward
   pull at the newest message begins, finger movement cannot scroll the thread until release
   or cancellation, even when the finger returns past its starting position. Release below the
   threshold cancels; release beyond it reloads and shows a spinning arrow while refreshing.
   A gesture beginning downward or horizontally remains ordinary scrolling. R59's exclusions
   still apply. Accessible status distinguishes pulling, release-to-refresh and refreshing;
-  reduced motion disables the continuous spin while keeping threshold feedback.
+  reduced motion shows the indicator at its resting position and disables continuous spin while
+  keeping threshold feedback.
 
 - **R61 — Cycle runtime choices in the phone New agent modal.** In both the project
   and annotation launch flows, show Backend, Model, and applicable Effort in the main section
@@ -684,6 +687,8 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   two fingers does not reload. *Verify:* phone component tests; the gesture and hint on paired
   iPhone and Android devices remain a manual gate.
 - **A32** (R60) — At the newest message, pull up and observe the circular arrow.
+  It enters from below the viewport, slows as the pull grows and stops 10–15% of the viewport
+  height above the bottom. Pulling farther does not raise it.
   Reverse below the threshold and past the starting point: the arrow unwinds, the thread stays
   still and release does not reload. A fresh downward gesture scrolls normally. Release an
   armed pull to reload once. Check the indicator in every phone appearance and verify reduced

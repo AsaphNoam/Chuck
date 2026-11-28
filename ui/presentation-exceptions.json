@@ -1,5 +1,10 @@
 [
   {
+    "file": "src/remote/AgentScreen.tsx",
+    "rule": "inline-style",
+    "reason": "Refresh badge travel reflects live touch displacement"
+  },
+  {
     "file": "src/components/grid/AgentCard.tsx",
     "rule": "inline-style",
     "reason": "Transform/transition are live drag state"
