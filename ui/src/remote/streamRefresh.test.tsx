@@ -71,18 +71,26 @@ it("hydrates message recency, advances it live, and refreshes it on reconnect", 
   start();
   await waitFor(() => expect(FakeEventSource.current).toBeDefined());
   const stream = FakeEventSource.current!;
-  const hydrate = (at: number) => {
+  const hydrate = () => {
     stream.onopen?.();
-    stream.emit("state_update", { data: agent, last_message_at: at });
+    stream.emit("state_update", { data: agent });
     stream.emit("state_update", { agent_id: "__hydrated__", data: { hydrated: true } });
   };
+  const seed = (at: number) => stream.emit("phone_recency", { agent_id: "a1", last_message_at: at });
   const recency = () => useConnection.getState().agents.a1.last_message_at;
-  hydrate(10);
+  hydrate();
+  expect(recency()).toBeUndefined();
+  seed(10);
   expect(recency()).toBe(10);
   stream.emit("new_message", { agent_id: "a1", data: { type: "assistant_text" }, last_message_at: 20 });
   stream.emit("state_update", { data: { ...agent, running: false } });
   expect(recency()).toBe(20);
-  hydrate(30);
+  stream.emit("new_message", { agent_id: "a1", data: { type: "conversation_revision" } });
+  expect(recency()).toBe(0);
+  seed(5);
+  expect(recency()).toBe(5);
+  hydrate();
+  seed(30);
   expect(recency()).toBe(30);
 });
 

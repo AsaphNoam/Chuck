@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -39,7 +40,13 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	// The desktop-only remote state (including the sign-in URL) never reaches a
 	// phone's stream (TS-03.R46, TS-13.R3).
 	phone := remoteFrom(ctx) != nil
-	visibleChats := make(map[string]bool)
+	visibleChats := make(map[string]*phoneRecencyJob)
+	pending := make(map[string]*phoneRecencyJob)
+	queueRecency := func(id string) {
+		job := &phoneRecencyJob{agentID: id}
+		visibleChats[id] = job
+		pending[id] = job
+	}
 	for _, update := range snapshot {
 		select {
 		case <-ctx.Done():
@@ -51,18 +58,32 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		agentID := update.AgentID
 		ev := s.eventBus.NewEvent("state_update", &agentID, update)
 		if phone && update.Interface == "chat" && !update.Archived {
-			visibleChats[agentID] = true
-			ev.LastMessageAt = s.phoneHistoryRecency(ctx, agentID)
+			queueRecency(agentID)
 		}
 		writeBusSSE(w, ev)
 	}
 	writeBusSSE(w, s.eventBus.HydratedMarker())
 	flusher.Flush()
 
+	var jobs chan *phoneRecencyJob
+	var results chan phoneRecencyResult
+	if phone {
+		scanCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		jobs = make(chan *phoneRecencyJob)
+		results = make(chan phoneRecencyResult)
+		go s.readPhoneRecency(scanCtx, jobs, results)
+	}
 	ticker := time.NewTicker(sseKeepalive)
 	defer ticker.Stop()
 
 	for {
+		var next *phoneRecencyJob
+		var send chan<- *phoneRecencyJob
+		for _, next = range pending {
+			send = jobs
+			break
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -71,6 +92,21 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			// trusted to converge; healthy pings would hide that. Ending it makes
 			// the browser reconnect into a fresh snapshot and refetch (TS-03.R9).
 			return
+		case send <- next:
+			delete(pending, next.agentID)
+		case result := <-results:
+			id := result.job.agentID
+			if visibleChats[id] != result.job {
+				continue
+			}
+			visibleChats[id] = nil
+			if result.at != nil {
+				at := max(*result.at, result.job.latestLive)
+				ev := s.eventBus.NewEvent("phone_recency", &id, nil)
+				ev.LastMessageAt = &at
+				writeBusSSE(w, ev)
+				flusher.Flush()
+			}
 		case ev, open := <-ch:
 			if !open {
 				return
@@ -84,15 +120,18 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 					id := data.AgentID
 					if data.Removed || data.Archived || data.Interface != "chat" {
 						delete(visibleChats, id)
-					} else if !visibleChats[id] {
-						visibleChats[id] = true
-						ev.LastMessageAt = s.phoneHistoryRecency(ctx, id)
+						delete(pending, id)
+					} else if _, visible := visibleChats[id]; !visible {
+						queueRecency(id)
 					}
 				case runtime.Event:
-					if visibleChats[data.AgentID] {
+					if job, visible := visibleChats[data.AgentID]; visible {
 						if data.Type == runtime.EvConversationRevision {
-							ev.LastMessageAt = s.phoneHistoryRecency(ctx, data.AgentID)
+							queueRecency(data.AgentID)
 						} else if at := conversationMessageTime(data); at != 0 {
+							if job != nil {
+								job.latestLive = max(job.latestLive, at)
+							}
 							ev.LastMessageAt = &at
 						}
 					}

@@ -370,6 +370,18 @@ function open(gen: number) {
     });
   });
   stream.addEventListener("runtime_activity", admitReasoning);
+  stream.addEventListener("phone_recency", (event) => {
+    if (gen !== generation || hydratingAgents) return;
+    const message = parse(event);
+    const id = message?.agent_id;
+    const at = message?.last_message_at;
+    if (!id || at === undefined) return;
+    useConnection.setState((state) => {
+      const agent = state.agents[id];
+      if (!agent || agent.archived || agent.interface !== "chat" || agent.last_message_at === at) return state;
+      return { agents: { ...state.agents, [id]: { ...agent, last_message_at: at } } };
+    });
+  });
   stream.addEventListener("input_recovery_changed", (event) => {
     if (gen !== generation || hydratingAgents) return;
     const id = parse(event)?.agent_id;
@@ -387,7 +399,7 @@ function open(gen: number) {
       useConnection.setState((state) => {
         const agent = state.agents[id];
         if (!agent) return state;
-        const next = revised ? at ?? agent.last_message_at : Math.max(at ?? 0, agent.last_message_at ?? 0);
+        const next = revised ? at ?? 0 : Math.max(at ?? 0, agent.last_message_at ?? 0);
         return {
           agents: next === agent.last_message_at ? state.agents : { ...state.agents, [id]: { ...agent, last_message_at: next } },
           revisionEpoch: revised ? { ...state.revisionEpoch, [id]: (state.revisionEpoch[id] ?? 0) + 1 } : state.revisionEpoch,

@@ -43,7 +43,7 @@ func conversationMessageTime(ev runtime.Event) int64 {
 
 func (s *Server) phoneHistoryRecency(ctx context.Context, agentID string) *int64 {
 	var latest int64
-	err := transcript.ForEachFile(s.configStore.Home(), agentID, transcript.ReadOptions{}, func(ev runtime.Event) error {
+	err := transcript.ForEachFileContext(ctx, s.configStore.Home(), agentID, transcript.ReadOptions{}, func(ev runtime.Event) error {
 		latest = max(latest, conversationMessageTime(ev))
 		return ctx.Err()
 	})
@@ -54,4 +54,38 @@ func (s *Server) phoneHistoryRecency(ctx context.Context, agentID string) *int64
 		return nil
 	}
 	return &latest
+}
+
+// The SSE loop owns latestLive and uses the job identity to discard history
+// read before a revision, removal, or change in visibility.
+type phoneRecencyJob struct {
+	agentID    string
+	latestLive int64
+}
+
+type phoneRecencyResult struct {
+	job *phoneRecencyJob
+	at  *int64
+}
+
+func (s *Server) readPhoneRecency(ctx context.Context, jobs <-chan *phoneRecencyJob, results chan<- phoneRecencyResult) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case job := <-jobs:
+			select {
+			case <-ctx.Done():
+				return
+			case s.phoneRecencyScan <- struct{}{}:
+			}
+			at := s.phoneHistoryRecency(ctx, job.agentID)
+			<-s.phoneRecencyScan
+			select {
+			case <-ctx.Done():
+				return
+			case results <- phoneRecencyResult{job: job, at: at}:
+			}
+		}
+	}
 }

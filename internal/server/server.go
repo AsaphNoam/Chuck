@@ -47,11 +47,12 @@ const shutdownTimeout = ShutdownTimeout
 
 // Server owns the HTTP lifecycle and its dependencies.
 type Server struct {
-	configStore *config.Store
-	stateStore  *state.Store
-	stateMgr    *state.Manager
-	eventBus    *bus.Bus
-	registry    *runtime.Registry
+	configStore      *config.Store
+	stateStore       *state.Store
+	stateMgr         *state.Manager
+	eventBus         *bus.Bus
+	phoneRecencyScan chan struct{}
+	registry         *runtime.Registry
 	// taskGeneration is the task dispatcher's generation lookup. Tests replace
 	// it to cover a runtime disappearing between wake and durable confirmation.
 	taskGeneration       func(string) string
@@ -366,6 +367,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		stateStore:                stateStore,
 		stateMgr:                  stateMgr,
 		eventBus:                  eventBus,
+		phoneRecencyScan:          make(chan struct{}, 1),
 		registry:                  registry,
 		taskGeneration:            registry.Generation,
 		terminal:                  term,

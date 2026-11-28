@@ -3,6 +3,7 @@ package transcript
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -103,15 +104,30 @@ func scanHistoryFold(rd io.Reader) (historyFold, error) {
 // forEachActive folds the first limit bytes of f into active history: one
 // fixed prefix serves both passes, so a revision appended between them
 // cannot produce a mixed page.
-func forEachActive(f *os.File, limit int64, opts ReadOptions, visit func(runtime.Event) error) error {
-	if opts.Raw {
-		return forEachFrom(io.NewSectionReader(f, 0, limit), opts, historyFold{}, visit)
+func forEachActive(ctx context.Context, f *os.File, limit int64, opts ReadOptions, visit func(runtime.Event) error) error {
+	prefix := func() io.Reader {
+		return cancelableReader{ctx: ctx, reader: io.NewSectionReader(f, 0, limit)}
 	}
-	hidden, err := scanHistoryFold(io.NewSectionReader(f, 0, limit))
+	if opts.Raw {
+		return forEachFrom(prefix(), opts, historyFold{}, visit)
+	}
+	hidden, err := scanHistoryFold(prefix())
 	if err != nil {
 		return err
 	}
-	return forEachFrom(io.NewSectionReader(f, 0, limit), opts, hidden, visit)
+	return forEachFrom(prefix(), opts, hidden, visit)
+}
+
+type cancelableReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r cancelableReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(p)
 }
 
 // Reader replays one transcript.ndjson file.
@@ -131,6 +147,12 @@ func ReadFile(home, agentID string, opts ReadOptions) ([]runtime.Event, error) {
 // memory, so a bounded reader can render a span of an arbitrarily long session.
 func ForEachFile(home, agentID string, opts ReadOptions, visit func(runtime.Event) error) error {
 	return NewReader(transcriptPath(home, agentID)).ForEach(opts, visit)
+}
+
+// ForEachFileContext also observes cancellation during tail inspection and
+// history folding, before any events are delivered to visit.
+func ForEachFileContext(ctx context.Context, home, agentID string, opts ReadOptions, visit func(runtime.Event) error) error {
+	return NewReader(transcriptPath(home, agentID)).forEach(ctx, opts, visit)
 }
 
 // ErrPrefixUnavailable reports that a transcript no longer holds a previously
@@ -228,6 +250,13 @@ func (r *Reader) ReadAll(opts ReadOptions) ([]runtime.Event, error) {
 // ForEach streams transcript events without retaining the complete session in
 // memory. The same parser and filtering rules back ReadAll and index replays.
 func (r *Reader) ForEach(opts ReadOptions, visit func(runtime.Event) error) error {
+	return r.forEach(context.Background(), opts, visit)
+}
+
+func (r *Reader) forEach(ctx context.Context, opts ReadOptions, visit func(runtime.Event) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	f, err := os.Open(r.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -241,11 +270,11 @@ func (r *Reader) ForEach(opts ReadOptions, visit func(runtime.Event) error) erro
 		return fmt.Errorf("transcript: stat read: %w", err)
 	}
 	// Bytes after the last '\n' are a torn append every reader discards.
-	limit, err := completeLength(f, fi.Size())
+	limit, err := completeLengthObserved(f, fi.Size(), func([]byte) error { return ctx.Err() })
 	if err != nil {
 		return fmt.Errorf("transcript: read prefix: %w", err)
 	}
-	return forEachActive(f, limit, opts, visit)
+	return forEachActive(ctx, f, limit, opts, visit)
 }
 
 func readAll(rd io.Reader, opts ReadOptions) ([]runtime.Event, error) {

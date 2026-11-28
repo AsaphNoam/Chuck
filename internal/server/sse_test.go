@@ -16,7 +16,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
-func TestPhoneSSERecencyUsesMessagesDuringHydrationAndLiveDelivery(t *testing.T) {
+func TestPhoneSSERecencyKeepsHydrationAndLiveDeliveryIndependentOfHistory(t *testing.T) {
 	s := testServer(t, false)
 	id := "a_recent"
 	s.eventBus.SetSnapshot(state.AgentStateUpdate{AgentState: state.AgentState{AgentID: id, Interface: "chat"}})
@@ -34,6 +34,9 @@ func TestPhoneSSERecencyUsesMessagesDuringHydrationAndLiveDelivery(t *testing.T)
 			t.Fatal(err)
 		}
 	}
+	// Hold the history reader across hydration. The stream must publish its
+	// hydration marker and drain live events while the read is unavailable.
+	s.phoneRecencyScan <- struct{}{}
 
 	w := &stallingWriter{header: http.Header{}}
 	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), remoteCtxKey{}, &remoteRequest{}))
@@ -57,18 +60,31 @@ func TestPhoneSSERecencyUsesMessagesDuringHydrationAndLiveDelivery(t *testing.T)
 			time.Sleep(5 * time.Millisecond)
 		}
 	}
-	if body := waitForWire(`"hydrated":true`); !strings.Contains(body, `"last_message_at":1767225600000`) {
-		t.Fatalf("snapshot did not use the recorded prompt timestamp:\n%s", body)
-	}
-
+	waitForWire(`"hydrated":true`)
 	s.publishHistory(tool)
 	body := waitForWire(`"type":"tool_call"`)
-	if strings.Count(body, `"last_message_at"`) != 1 {
+	if strings.Contains(body, `"last_message_at"`) {
 		t.Fatalf("tool traffic changed recency:\n%s", body)
 	}
+	<-s.phoneRecencyScan
+	if seed := waitForWire(`"last_message_at":1767225600000`); !strings.Contains(seed, "event: phone_recency") {
+		t.Fatalf("stream did not seed from the recorded prompt:\n%s", seed)
+	}
+
 	s.publishHistory(runtime.Event{AgentID: id, Seq: 3, Type: runtime.EvAssistantText,
 		Ts: "2026-01-01T00:02:00Z", Data: json.RawMessage(`{"delta":"Hi"}`)})
 	waitForWire(`"last_message_at":1767225720000`)
+
+	s.phoneRecencyScan <- struct{}{}
+	revision := runtime.Event{AgentID: id, Seq: 4, Type: runtime.EvConversationRevision,
+		Ts: "2026-01-01T00:03:00Z", Data: json.RawMessage(`{"revision":1,"replaces_from_seq":1,"replaces_through_seq":3}`)}
+	if err := log.Append(revision); err != nil {
+		t.Fatal(err)
+	}
+	s.publishHistory(revision)
+	waitForWire(`"type":"conversation_revision"`)
+	<-s.phoneRecencyScan
+	waitForWire(`"last_message_at":0`)
 }
 
 // stallingWriter passes the hydration burst through, then blocks its first
