@@ -147,9 +147,10 @@ Requirements are user-observable.
 - **R26** — Every first-party input and confirmation flow uses the core application
   Dialog system instead of a browser-native `window.prompt()` or `confirm()`, and no first-party
   module invokes `window.prompt`/`confirm`. Each dialog renders as a core overlay (focus trap,
-  `Escape`/overlay dismissal, exactly one confirm control and one Cancel control), surfaces the
+  `Escape`/overlay dismissal, one Cancel control and one confirm control by default), surfaces the
   owning feature's existing validation as field-level messages, and treats Cancel or dismissal as
-  performing no action. This supersedes R19's exclusion of browser-native prompt/confirm flows and
+  performing no action. The phone Stop dialog offers both confirmation choices in FS-20.R36.
+  This supersedes R19's exclusion of browser-native prompt/confirm flows and
   the "prompt-based UI" deviations recorded by FS-01 §6, FS-02 §6, and FS-04 §6. The individual
   input and confirmation dialogs and their validation are owned by FS-01.R32 (rename, switch
   runtime), FS-02.R37 (move to group, project rename/color, stop, release group, archive project),

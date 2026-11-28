@@ -6,6 +6,7 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { AgentScreen } from "./AgentScreen";
 import { useConnection } from "./connection";
+import { navigate } from "./router";
 import type { AgentState } from "../api/types";
 import { useAnnotationStore } from "../store/annotationStore";
 import { useFileTabsStore } from "../features/fileTabs/store";
@@ -359,13 +360,71 @@ describe("AgentScreen", () => {
     const confirm = screen.getByRole("dialog", { name: "Stop this agent?" });
     act(() => useConnection.setState({ link: "unreachable" }));
     expect(within(confirm).getByRole("button", { name: "Stop" })).toBeDisabled();
+    expect(within(confirm).getByRole("button", { name: "Stop and archive" })).toBeDisabled();
+    // The reason sits inside the focus-trapped confirmation (FS-20.R23/R48).
+    expect(within(confirm).getByRole("status")).toHaveTextContent("Reconnect to the Mac to stop this agent.");
+    expect(confirm).toHaveAccessibleDescription(/Reconnect to the Mac/);
     act(() => useConnection.setState({ link: "connected" }));
+    expect(within(confirm).queryByRole("status")).not.toBeInTheDocument();
+    expect(within(confirm).getByRole("button", { name: "Stop" })).toBeEnabled();
+    expect(within(confirm).getByRole("button", { name: "Stop and archive" })).toBeEnabled();
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Stop this agent?" })).not.toBeInTheDocument());
     expect(document.activeElement).toBe(stopOpener);
     fireEvent.click(stopOpener);
     fireEvent.click(within(screen.getByRole("dialog", { name: "Stop this agent?" })).getByRole("button", { name: "Stop" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Stop this agent?" })).not.toBeInTheDocument());
+  });
+
+  it("posts archive directly from Stop and allows retry after a refusal (FS-20.A34)", async () => {
+    const actions: string[] = [];
+    window.history.replaceState(null, "", "/agent/a1");
+    server.use(
+      http.post("/api/sessions/a1/stop", () => {
+        actions.push("stop");
+        return HttpResponse.json({});
+      }),
+      http.post("/api/sessions/a1/archive", () => {
+        actions.push("archive");
+        return actions.length === 1
+          ? HttpResponse.json({ error: { code: "conflict", message: "Agent is switching runtimes" } }, { status: 409 })
+          : HttpResponse.json({ archived: true });
+      }),
+    );
+    renderScreen();
+    fireEvent.click(screen.getByRole("button", { name: "Stop", exact: true }));
+    const dialog = screen.getByRole("dialog", { name: "Stop this agent?" });
+    // Both outcomes are the dialog's accessible description (FS-12.R26).
+    expect(dialog).toHaveAccessibleDescription(/Stop keeps the session available to resume\. Stop and archive removes it from phone lists\. You can restore it on the desktop\./);
+    const archive = within(dialog).getByRole("button", { name: "Stop and archive" });
+    fireEvent.click(archive);
+    // Progress belongs to the chosen operation; the other choice stays labeled and disabled.
+    expect(archive).toBeDisabled();
+    expect(archive).toHaveTextContent("Working…");
+    expect(within(dialog).getByRole("button", { name: "Stop" })).toBeDisabled();
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Agent is switching runtimes");
+    expect(window.location.pathname).toBe("/agent/a1");
+    expect(archive).toBeEnabled();
+    fireEvent.click(archive);
+    await waitFor(() => expect(window.location.pathname).toBe("/project/my-app"));
+    expect(actions).toEqual(["archive", "archive"]);
+  });
+
+  it("keeps the phone where the user went when a Stop and archive reply arrives late (INV §1)", async () => {
+    window.history.replaceState(null, "", "/agent/a1");
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    server.use(http.post("/api/sessions/a1/archive", async () => {
+      await held;
+      return HttpResponse.json({ archived: true });
+    }));
+    renderScreen();
+    fireEvent.click(screen.getByRole("button", { name: "Stop", exact: true }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Stop this agent?" })).getByRole("button", { name: "Stop and archive" }));
+    act(() => navigate("/"));
+    release();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop and archive" })).not.toBeInTheDocument());
+    expect(window.location.pathname).toBe("/");
   });
 
   it("shows queued assignment input from the prompt read, not as a transcript message, until the read drops it (GOAL-LED-11)", async () => {
@@ -815,6 +874,22 @@ describe("AgentScreen", () => {
     expect(within(confirm).getByText("Restore is available on the desktop.")).toBeInTheDocument();
     fireEvent.click(within(confirm).getByRole("button", { name: "Archive agent" }));
     expect(await within(confirm).findByRole("alert")).toHaveTextContent("Archiving is unavailable right now.");
+  });
+
+  it("does not move the phone after Back when a Manage archive reply arrives late (INV §1)", async () => {
+    window.history.replaceState(null, "", "/agent/a1");
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    server.use(http.post("/api/sessions/a1/archive", async () => { await held; return HttpResponse.json({ archived: true }); }));
+    renderScreen();
+    fireEvent.click(screen.getByRole("tab", { name: "Manage" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    const confirm = screen.getByRole("dialog", { name: "Archive this agent?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Archive agent" }));
+    act(() => navigate("/"));
+    release();
+    await waitFor(() => expect(within(confirm).getByRole("button", { name: "Archive agent" })).toBeEnabled());
+    expect(window.location.pathname).toBe("/");
   });
 
   // FS-20.R39 — archival from the desktop reaches an open phone screen.

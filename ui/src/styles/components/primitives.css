@@ -319,6 +319,10 @@ input[type="radio"] {
   justify-content: flex-end;
 }
 
+.form-actions-wrap {
+  flex-wrap: wrap;
+}
+
 /* A text input with an inline action beside it — the Browse control on project
    directory fields (FS-04.R42). The field stays a grid, so the row is its own
    element rather than a modifier on .form-field. */

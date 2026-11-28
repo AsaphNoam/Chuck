@@ -191,6 +191,13 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
     choosing from R31's runtime options; switching the interface stays desktop-only;
   - **Clone** under FS-01.R36, showing its unavailable reason when Clone is not available, and
     opening the new agent;
+  - **Stop** opens the same confirmation from the agent screen and project row actions (R48).
+    **Stop** leaves the session available to resume. **Stop and archive** uses the existing archive
+    action, which stops the agent, removes it from phone lists, and leaves restore on the desktop.
+    Cancel closes the confirmation. Both choices are disabled offline or while a request is
+    pending. Offline, the confirmation itself says to reconnect; while pending, only the chosen
+    choice shows progress. A refusal is shown in the confirmation. A reply that arrives after the
+    user has left the agent screen does not move the phone.
   - **Archive** under FS-05.R32. Because restoring an archived agent stays desktop-only (R33), the
     phone asks once to confirm and says that restore is on the desktop; the agent then leaves every
     phone list and its open phone screen returns to its project.
@@ -694,6 +701,13 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   can be used without firing the launch action. *Verify:* focused phone component tests and a
   rendered phone-width browser journey at 360, 390, and 430px, including keyboard activation,
   focus, and long configured labels.
+
+- **A34** (R36, R48) — Open Stop from the phone agent screen and project row actions.
+  Cancel leaves the agent running. Confirm Stop and verify the agent stays visible and resumable.
+  Confirm Stop and archive on a running agent and verify it leaves the project list and remains
+  restorable on the desktop. Check offline and pending controls and a refused archive that keeps
+  its error visible for retry, the reconnect reason inside the open confirmation, progress on
+  the chosen choice only, and a late archive reply after Back leaving the phone on Home. *Verify:* focused phone tests and a rendered phone-width journey.
 
 ## 6. Deviations & open decisions
 

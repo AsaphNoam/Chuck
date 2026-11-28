@@ -9,6 +9,14 @@ export function navigate(to: string, replace = false) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+/** navigationFromHere captures the current path for a navigation that follows a
+ * request. A late reply navigates only while that path is still shown, so it
+ * cannot override where the user went in the meantime (INV §1). */
+export function navigationFromHere(): (to: string) => void {
+  const origin = window.location.pathname;
+  return (to) => { if (window.location.pathname === origin) navigate(to); };
+}
+
 export function usePath(): string {
   const [path, setPath] = useState(() => window.location.pathname);
   useEffect(() => {

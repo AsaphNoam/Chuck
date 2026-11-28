@@ -1,4 +1,5 @@
 import { AutoGrowTextarea, ConfirmDialog, VisuallyHidden } from "../components/ui";
+import { StopAgentDialog } from "./StopAgentDialog";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -47,7 +48,7 @@ import { RevealTaskContext, TurnList, useFocusReturn, useTurnChoices } from "../
 import { PhoneAnnotationButton, PhoneAnnotations, usePhoneAnnotationDelivery } from "./AnnotationForm";
 import { useConnection, watchReasoning, type OpenTranscript } from "./connection";
 import { getRuntimeOptions } from "./api";
-import { navigate } from "./router";
+import { navigate, navigationFromHere } from "./router";
 import { PhoneIcon } from "./PhoneIcon";
 import { PhoneSheet } from "./PhoneSheet";
 import { usePullUpRefresh } from "./pullUpRefresh";
@@ -1055,19 +1056,21 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         </>
       )}
       </div>}
-      <ConfirmDialog
+      <StopAgentDialog
         open={stopOpen}
-        title="Stop this agent?"
-        confirmLabel="Stop"
-        destructive
-        pending={busy}
-        confirmDisabled={offline}
+        busy={busy}
+        offline={offline}
+        error={error}
         onCancel={() => setStopOpen(false)}
-        onConfirm={() => void act(() => stopAgent(agentId), () => setStopOpen(false))}
-      >
-        <p>Stop this agent on your Mac? You can still view its transcript and recorded output.</p>
-        {error && <p className="phone-error" role="alert">{error}</p>}
-      </ConfirmDialog>
+        onStop={() => void act(() => stopAgent(agentId), () => setStopOpen(false))}
+        onArchive={() => {
+          const go = navigationFromHere();
+          void act(() => archiveAgent(agentId), () => {
+            setStopOpen(false);
+            go(`/project/${encodeURIComponent(agent.project)}`);
+          });
+        }}
+      />
     </div>
   );
 }
@@ -1119,7 +1122,7 @@ export function AgentManagement({ agent, offline, busy, act, rename, setRename, 
       {agent.fast_available && <label className="phone-card phone-check"><input type="checkbox" checked={agent.fast} disabled={disable} onChange={(event) => act(() => setSessionConfig(agent.agent_id, { fast: event.target.checked }))} /> Fast mode</label>}
       {agent.running && agent.interface === "chat" && (liveModel?.efforts.length ?? 0) > 0 && <label className="phone-card phone-field">Effort<select value={agent.effort ?? ""} disabled={disable} onChange={(event) => act(() => setSessionConfig(agent.agent_id, { effort: event.target.value }))}><option value="">Model default</option>{liveModel!.efforts.map((effort) => <option key={effort} value={effort}>{effort}</option>)}</select></label>}
       <div className="phone-card phone-manage-lifecycle">
-        <button type="button" disabled={offline || busy || !agent.clone?.available} title={agent.clone?.reason} onClick={() => act(() => cloneAgent(agent.agent_id), (result) => navigate(`/agent/${encodeURIComponent((result as { agent: { agent_id: string } }).agent.agent_id)}`))}>Clone</button>
+        <button type="button" disabled={offline || busy || !agent.clone?.available} title={agent.clone?.reason} onClick={() => { const go = navigationFromHere(); act(() => cloneAgent(agent.agent_id), (result) => go(`/agent/${encodeURIComponent((result as { agent: { agent_id: string } }).agent.agent_id)}`)); }}>Clone</button>
         {agent.clone && !agent.clone.available && <p className="phone-meta">{agent.clone.reason}</p>}
         <button type="button" className="ad-button-danger" disabled={offline || busy} onClick={() => setArchiveConfirm(true)}>Archive</button>
       </div>
@@ -1132,8 +1135,9 @@ export function AgentManagement({ agent, offline, busy, act, rename, setRename, 
         destructive
         pending={busy}
         confirmDisabled={offline}
+        confirmDisabledReason="Reconnect to the Mac to archive this agent."
         onCancel={() => setArchiveConfirm(false)}
-        onConfirm={() => act(() => archiveAgent(agent.agent_id), () => navigate(`/project/${encodeURIComponent(agent.project)}`))}
+        onConfirm={() => { const go = navigationFromHere(); act(() => archiveAgent(agent.agent_id), () => go(`/project/${encodeURIComponent(agent.project)}`)); }}
       >
         <p>Restore is available on the desktop.</p>
         {error && <p className="phone-error" role="alert">{error}</p>}

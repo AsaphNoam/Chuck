@@ -4,8 +4,9 @@ import { archiveAgent, cloneAgent, resumeAgent, stopAgent } from "../api/client"
 import { ConfirmDialog } from "../components/ui";
 import { AgentManagement } from "./AgentScreen";
 import { PhoneSheet } from "./PhoneSheet";
+import { StopAgentDialog } from "./StopAgentDialog";
 import { useConnection } from "./connection";
-import { navigate } from "./router";
+import { navigate, navigationFromHere } from "./router";
 
 export function AgentPress({ onOpen, children }: { onOpen: () => void; children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -65,14 +66,23 @@ export function AgentActions({ agentId, onClose }: { agentId: string; onClose: (
       <button type="button" disabled={disabled} onClick={() => setAction("rename")}>Rename</button>
       <button type="button" disabled={disabled} onClick={() => agent.running ? setConfirm("stop") : void act(() => resumeAgent(agentId))}>{agent.running ? "Stop" : "Resume"}</button>
       <button type="button" disabled={disabled || !agent.running || agent.interface !== "chat"} title={agent.running && agent.interface === "chat" ? undefined : "A running chat agent is required"} onClick={() => setAction("runtime")}>Switch runtime</button>
-      <button type="button" disabled={disabled || !agent.clone?.available} title={agent.clone?.reason} onClick={() => void act(() => cloneAgent(agentId), (result) => navigate(`/agent/${encodeURIComponent((result as { agent: { agent_id: string } }).agent.agent_id)}`))}>Clone</button>
+      <button type="button" disabled={disabled || !agent.clone?.available} title={agent.clone?.reason} onClick={() => { const go = navigationFromHere(); void act(() => cloneAgent(agentId), (result) => go(`/agent/${encodeURIComponent((result as { agent: { agent_id: string } }).agent.agent_id)}`)); }}>Clone</button>
       {agent.clone && !agent.clone.available && <p className="phone-meta">{agent.clone.reason}</p>}
       <button type="button" disabled={disabled} onClick={() => setAction("group")}>Move to group</button>
       <button type="button" className="ad-button-danger" disabled={disabled} onClick={() => setConfirm("archive")}>Archive</button>
       {!confirm && error && <p className="phone-error" role="alert">{error}</p>}
     </div>}
-    <ConfirmDialog open={!!confirm} title={confirm === "stop" ? "Stop this agent?" : "Archive this agent?"} confirmLabel={confirm === "stop" ? "Stop agent" : "Archive agent"} destructive pending={busy} confirmDisabled={offline} onCancel={() => setConfirm(null)} onConfirm={() => void act(() => confirm === "stop" ? stopAgent(agentId) : archiveAgent(agentId))}>
-      <p>{confirm === "stop" ? "Its session remains available to resume later." : "Restore is available on the desktop."}</p>
+    <StopAgentDialog
+      open={confirm === "stop"}
+      busy={busy}
+      offline={offline}
+      error={error}
+      onCancel={() => setConfirm(null)}
+      onStop={() => void act(() => stopAgent(agentId))}
+      onArchive={() => void act(() => archiveAgent(agentId))}
+    />
+    <ConfirmDialog open={confirm === "archive"} title="Archive this agent?" confirmLabel="Archive agent" destructive pending={busy} confirmDisabled={offline} confirmDisabledReason="Reconnect to the Mac to archive this agent." onCancel={() => setConfirm(null)} onConfirm={() => void act(() => archiveAgent(agentId))}>
+      <p>Restore is available on the desktop.</p>
       {error && <p className="phone-error" role="alert">{error}</p>}
     </ConfirmDialog>
   </PhoneSheet>;

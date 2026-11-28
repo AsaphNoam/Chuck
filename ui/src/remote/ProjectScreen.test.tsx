@@ -274,6 +274,28 @@ describe("ProjectScreen groups", () => {
     expect(window.location.pathname).toBe("/agent/a");
   });
 
+  // FS-20.A34 — the row sheet's Stop confirmation explains offline and archives directly.
+  it("offers Stop and archive from row actions with the reconnect reason inside the confirmation", async () => {
+    const posts: string[] = [];
+    server.use(http.post("/api/sessions/a/archive", () => { posts.push("archive"); return HttpResponse.json({ archived: true }); }));
+    useConnection.setState({ agents: { a: phoneAgent("a", "Alpha", true) } });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: /^Alpha/ }));
+    const row = (await screen.findByText("a")).closest("button")!;
+    fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+    fireEvent.click(within(screen.getByRole("dialog", { name: "a" })).getByRole("button", { name: "Stop", exact: true }));
+    const confirm = screen.getByRole("dialog", { name: "Stop this agent?" });
+    act(() => useConnection.setState({ link: "unreachable" }));
+    expect(within(confirm).getByRole("button", { name: "Stop and archive" })).toBeDisabled();
+    expect(within(confirm).getByRole("status")).toHaveTextContent("Reconnect to the Mac to stop this agent.");
+    act(() => useConnection.setState({ link: "connected" }));
+    expect(within(confirm).queryByRole("status")).not.toBeInTheDocument();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Stop and archive" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Stop this agent?" })).toBeNull());
+    expect(posts).toEqual(["archive"]);
+    expect(window.location.pathname).toBe("/");
+  });
+
   it("keeps a refused rename draft and disables mutations while offline", async () => {
     server.use(http.post("/api/sessions/:id/rename", () => HttpResponse.json({ error: { message: "Rename refused" } }, { status: 409 })));
     useConnection.setState({ agents: { a: phoneAgent("a", "Alpha", false) } });
