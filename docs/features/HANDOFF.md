@@ -183,7 +183,45 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-None.
+### Mobile Stop and archive (MOB-STOP-ARCHIVE) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Reviewed 2026-11-28 against the uncommitted implementation over `30661fd0`. Covers FS-20.R23,
+R36/R39/R48/A34, FS-12.R26, TS-03.R20, and TS-06.R35. Both Stop entry points use the same
+confirmation and send a single archive request for the combined action.
+
+- **Must fix** `MOB-STOP-ARCHIVE-1` — A late archive response can override phone navigation
+  (INV §1). The new callback in `ui/src/remote/AgentScreen.tsx:1066` pushes the old agent's
+  project even after the origin screen unmounts. In Chromium, start Stop and archive, publish
+  the archived state over SSE, go Back to Home before the HTTP reply, then release the reply.
+  The phone moves from Home to the archived agent's project. Preserve the current destination
+  once the user has left the originating screen. Exercise the adjacent Manage → Archive path
+  at `AgentScreen.tsx:1136`, which also navigates after the same request.
+- **Must fix** `MOB-STOP-ARCHIVE-2` — Connection loss leaves both choices disabled without an
+  accessible reason in the open modal (FS-20.R23/R36/R48, INV §8). In
+  `ui/src/remote/StopAgentDialog.tsx:20`, offline only reaches the disabled prop. The phone
+  shell's connection alert and the row sheet's reconnect message are outside the trapping
+  confirmation. Chromium showed the disabled choices without an exposed alert. Lose the
+  connection with either confirmation open and verify the reason inside it, then recover and
+  verify both choices are enabled.
+- **Worth fixing** `MOB-STOP-ARCHIVE-3` — The pending indicator is attached to the wrong action
+  after Stop and archive (FS-20.A34, TS-06.R35, INV §8/§17).
+  `ui/src/components/ui/ConfirmDialog.tsx:54` relabels Stop to “Working…” while the selected
+  archive button only becomes disabled. Keep both choices disabled and make the selected
+  operation identifiable while pending. The new test in `ui/src/remote/AgentScreen.test.tsx:393`
+  currently expects the misleading label. Verify the visible pending state of each choice.
+- **Worth fixing** `MOB-STOP-ARCHIVE-4` — The consequences are visible in the body but the
+  dialog's `aria-describedby` points to a missing node (FS-12.R26, INV §8). Chromium found no
+  valid description in any appearance. Associate the consequence text in
+  `ui/src/remote/StopAgentDialog.tsx:24` with the Radix dialog so it is available when focus enters
+  the confirmation. Verify the dialog's accessible description includes both outcomes.
+
+Fresh checks: 89 focused UI tests, presentation checks, and Chromium at 360/390/430px across all
+four appearances. Browser checks covered Escape and focus return from both entries, Stop
+remaining resumable, archive refusal and retry, one row archive POST, and the delayed-response
+reproduction. The browser used stubbed APIs and SSE. The implementer's loopback fake-ACP run
+covered real lifecycle handlers and desktop restore. Paired-device acceptance remains open.
+Source fingerprints, browser reproduction, and screenshots are in project resources
+`mobile-stop-and-archive-review/`.
 
 ## Blocked on human
 
