@@ -8,20 +8,19 @@ What v0.25.0 settled is archived in
 [HANDOFF-through-2026-11-22](../archive/state/HANDOFF-through-2026-11-22.md).
 What v0.26.0 settled is archived in
 [HANDOFF-through-2026-11-26](../archive/state/HANDOFF-through-2026-11-26.md).
+What v0.27.0 settled is archived in
+[HANDOFF-through-2026-11-28](../archive/state/HANDOFF-through-2026-11-28.md).
 Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live queues.
 
 ## Current position
 
-- **Release:** [v0.26.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.26.0) published
-  on 2026-11-26 at `b4104c25` ([notes](../archive/state/RELEASE-v0.26.0-notes.md)).
-  [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/45761027002) passed; the
+- **Release:** [v0.27.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.27.0) published
+  on 2026-11-28 at `da1c4640` ([notes](../archive/state/RELEASE-v0.27.0-notes.md)).
+  [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/46193808761) passed; the
   downloaded archive's size and SHA-256 match the manifest, and the installer is attached. The
-  operator authorized shipping with the review queue, ARCH-POST025-2/3/4 and AUTH-TRUST-3 open (AUTH-TRUST closed later, 2026-11-27).
-- **Architecture:** the [post-v0.25.0 receipt](../archive/reviews/architecture/v0.25.0-next.json)
-  passed the v0.26.0 gate. The [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
-  reviewed `8f249bed` on 2026-11-28. Repair `27bcb2d5` closed ARCH-POST026-1/2 after the
-  focused and full checks recorded in the receipt. Later candidate commits are administrative;
-  the v0.27.0 gate reports ready.
+  operator authorized shipping with **Mobile conversation recency** awaiting review.
+- **Architecture:** the [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
+  passed the v0.27.0 gate. The next review records `v0.27.0-next.json`.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed.
 - **Installed runtime:** managed current is v0.26.0 (previous v0.25.0), checked 2026-11-27.
@@ -84,42 +83,6 @@ message and update as messages arrive. Both Go test variants, all 1,456 UI tests
 isolated embedded build passed. Phone-width Chromium confirmed initial and live ordering in
 Core, Sky & Grove, Studio and Boring Night with a stubbed stream. Paired-device verification
 remains open.
-
-**Mobile Stop and archive** — closed by `/fix` on 2026-11-28 with the implementation it reviewed
-(FS-20.R36/A34, FS-12.R26). MOB-STOP-ARCHIVE-1: navigation after archive and clone replies applies
-only while the originating path is still shown (`navigationFromHere`, INV §1).
-MOB-STOP-ARCHIVE-2: `ConfirmDialog` shows a disabled reason inside the dialog; phone Stop and
-Archive confirmations use it. MOB-STOP-ARCHIVE-3: only the chosen choice shows “Working…”.
-MOB-STOP-ARCHIVE-4: the dialog body is the Radix description for every `ConfirmDialog`.
-An independent check found no defects; its residual same-path return case and the evidence are in
-project resources `mobile-stop-archive-fix-2026-11-28`. Paired-device acceptance remains open.
-
-**Phone skill autocomplete and inline skill names** — closed by `/fix` on 2026-11-28; reviewed
-`b0583683` and `6969efac` at `c4316db6`. SKILL-NAMES-1: `InlinePickLayer` now also copies the
-textarea geometry on window resize and on `ResizeObserver` changes to the textarea and its offset
-parent (TS-08.R180). SKILL-NAMES-2: the phone route test asserts the typed non-chat conflict
-(TS-13.R32). Fix evidence is in project resources `skill-names-fix-2026-11-28`. Paired-device and
-live-adapter gates remain in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-
-**Native-style bottom refresh gesture** — closed by independent `/review` on 2026-11-27;
-implementation `2712dc2a`, reviewed at `07babcf8`. No findings against FS-20.R59–R60/A31–A32,
-TS-08.R179 and INV §4/§13/§17. Fresh checks: 7 focused touch tests; native Chromium capture,
-reversal through the start, cancellation, resumed scrolling and one reload per armed release;
-rendered inspection of all four appearances; committed refreshing status and normal/reduced-motion
-spin checks. A separate hook reviewer confirmed listener cleanup on disable, callback replacement
-and unmount, plus regression sensitivity to the parent behavior and removal of `flushSync`.
-`make check-specs` and `git diff --check` pass. Implementation's full UI suite and embed/build
-results remain recorded in shared project resources `phone-refresh-2026-11-27/results.md`.
-Fresh review evidence: `phone-refresh-review-2026-11-27/results.md` and adjacent screenshots.
-Browser APIs are stubbed and navigation intercepted; paired iPhone/Android gates remain in
-[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). No product edits or installed runtime change.
-
-**Streamlined developer workflows** is closed. Review restored the full release test requirement
-and added regression checks for empty launcher destinations.
-See the [matched review/fix replay results](../archive/reviews/workflow-skills-2026-11-25.md).
-
-**Start a first chat with Claude or Codex** is closed; its remaining same-cause completion/default
-questions are an entry in `docs/ideas.md`.
 
 **Core reliability audit units (added 2026-11-13):** explicitly requested subsystem reviews of the
 complete current implementation and callers, not of a commit. Read the charter, refresh fix
@@ -221,7 +184,5 @@ Editing that older release is separate publication work.
 
 ## Release record
 
-Prepared notes: [v0.27.0](../archive/state/RELEASE-v0.27.0-notes.md). The operator chose minor
-and authorized push on 2026-11-28; **Mobile conversation recency** was still awaiting review.
-The range changes nothing agent-facing in `internal/agentknowledge/operating-chuck/`.
-Latest published version: [v0.26.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.26.0).
+Prepared notes: [v0.27.0](../archive/state/RELEASE-v0.27.0-notes.md).
+Latest published version: [v0.27.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.27.0).
