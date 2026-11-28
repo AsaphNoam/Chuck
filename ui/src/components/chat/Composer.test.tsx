@@ -1155,6 +1155,39 @@ describe("Composer inline skill names", () => {
     expect(JSON.parse(promptBodies[0]).text).toBe("Please /$review now");
   });
 
+  // SKILL-NAMES-1 / TS-08.R180: a reflow without a React commit (window, pane
+  // or viewport resizing) must move the layer with the textarea.
+  it("keeps the name layer on the textarea's geometry after a resize without an edit", async () => {
+    const observed = new Map<Element, () => void>();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private callback: () => void) {}
+      observe(target: Element) { observed.set(target, this.callback); }
+      disconnect() {}
+    });
+    try {
+      useCodexSkills();
+      render(<Composer agentId="a_1" busy={false} />);
+      const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
+      await pickReview(ta);
+      const layer = document.querySelector(".composer-pick-layer") as HTMLElement;
+      const box = { width: 600, height: 40, scrollTop: 0 };
+      Object.defineProperty(ta, "offsetWidth", { configurable: true, get: () => box.width });
+      Object.defineProperty(ta, "offsetHeight", { configurable: true, get: () => box.height });
+      Object.defineProperty(ta, "scrollTop", { configurable: true, get: () => box.scrollTop });
+
+      box.width = 300;
+      box.height = 80;
+      act(() => observed.get(ta)?.());
+      expect([layer.style.width, layer.style.height]).toEqual(["300px", "80px"]);
+
+      box.width = 280;
+      act(() => { window.dispatchEvent(new Event("resize")); });
+      expect(layer.style.width).toBe("280px");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("turns an edited name into ordinary text", async () => {
     useCodexSkills();
     render(<Composer agentId="a_1" busy={false} />);

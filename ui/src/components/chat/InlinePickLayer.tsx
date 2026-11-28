@@ -24,23 +24,14 @@ export function InlinePickLayer({ textareaRef, text, picks }: {
   const layer = useRef<HTMLDivElement>(null);
   const active = picks.length > 0;
 
+  // Copy the textarea's geometry on every commit and on layout changes that
+  // reflow it without a commit (window, pane or viewport resizing).
   useLayoutEffect(() => {
     const el = textareaRef.current;
-    const div = layer.current;
     if (!el) return;
     el.classList.remove(PICKS_CLASS);
-    if (!active || !div) return;
-    const style = getComputedStyle(el);
-    for (const name of METRICS) div.style[name] = style[name];
-    div.style.color = style.color;
-    div.style.top = `${el.offsetTop}px`;
-    div.style.left = `${el.offsetLeft}px`;
-    div.style.width = `${el.offsetWidth}px`;
-    div.style.height = `${el.offsetHeight}px`;
-    // Keep the textarea's scrollbar gutter out of the layer's text width.
-    const gutter = el.offsetWidth - el.clientWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
-    div.style.paddingRight = `${parseFloat(style.paddingRight) + Math.max(0, gutter)}px`;
-    div.scrollTop = el.scrollTop;
+    if (!active || !layer.current) return;
+    copyGeometry(el, layer.current);
     el.classList.add(PICKS_CLASS);
   });
 
@@ -48,9 +39,16 @@ export function InlinePickLayer({ textareaRef, text, picks }: {
     const el = textareaRef.current;
     if (!el || !active) return;
     const sync = () => { if (layer.current) layer.current.scrollTop = el.scrollTop; };
+    const relayout = () => { if (layer.current) copyGeometry(el, layer.current); };
     el.addEventListener("scroll", sync);
+    window.addEventListener("resize", relayout);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(relayout);
+    observer?.observe(el);
+    if (el.offsetParent) observer?.observe(el.offsetParent);
     return () => {
       el.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", relayout);
+      observer?.disconnect();
       el.classList.remove(PICKS_CLASS);
     };
   }, [textareaRef, active]);
@@ -66,4 +64,18 @@ export function InlinePickLayer({ textareaRef, text, picks }: {
   parts.push(text.slice(at));
   // A trailing newline needs a following character to keep its line box.
   return <div ref={layer} className="composer-pick-layer" aria-hidden="true">{parts}{"\u200b"}</div>;
+}
+
+function copyGeometry(el: HTMLTextAreaElement, div: HTMLDivElement) {
+  const style = getComputedStyle(el);
+  for (const name of METRICS) div.style[name] = style[name];
+  div.style.color = style.color;
+  div.style.top = `${el.offsetTop}px`;
+  div.style.left = `${el.offsetLeft}px`;
+  div.style.width = `${el.offsetWidth}px`;
+  div.style.height = `${el.offsetHeight}px`;
+  // Keep the textarea's scrollbar gutter out of the layer's text width.
+  const gutter = el.offsetWidth - el.clientWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+  div.style.paddingRight = `${parseFloat(style.paddingRight) + Math.max(0, gutter)}px`;
+  div.scrollTop = el.scrollTop;
 }

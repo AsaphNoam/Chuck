@@ -75,24 +75,12 @@ None.
 
 ## Review queue
 
-**Phone skill autocomplete and inline skill names** — reviewed 2026-11-28 at `c4316db6`.
-Open findings are listed below.
-Covers FS-20.R57–R58/A29–A30, FS-03.R121–R122/A96, TS-03.R95, TS-13.R32, TS-08.R176–R177/R180,
-TS-04.R24 and INV §1/§2/§8/§10/§11/§13/§14/§16/§17/§23. The server adds the opt-in
-`?purpose=composer` projection: Codex returns `$` skills only, Claude returns its full list, and
-both set `inline_names`. The projection uses the adapter type captured at launch, so custom backend
-IDs work. The paired-phone listener now allows the GET. Workspace `file-search` stays refused. On
-desktop and phone, an accepted pick covers its name and separating space in the visible text.
-The saved and sent draft expands it to the exact `/$name ` invocation. `InlinePickLayer` paints the
-blue names over a transparent-text textarea. The phone uses commands only on `/ # $ @`, one read per
-open token, keyed to the agent and runtime. At the operator's request, command rows in agent
-composers show readable names (`$code-review` → **Code review**; FS-03.R122). Review focus:
-- the caret-anchored diff in `shiftPicks`;
-- picks in undo/redo history;
-- IME deferral on Android, recorded as a device gate;
-- the phone picker sitting outside the `<label>` so the textarea's accessible name stays clean.
-Checks are listed in the implementing commit. Device and live-adapter gates are in
-[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+**Phone skill autocomplete and inline skill names** — closed by `/fix` on 2026-11-28; reviewed
+`b0583683` and `6969efac` at `c4316db6`. SKILL-NAMES-1: `InlinePickLayer` now also copies the
+textarea geometry on window resize and on `ResizeObserver` changes to the textarea and its offset
+parent (TS-08.R180). SKILL-NAMES-2: the phone route test asserts the typed non-chat conflict
+(TS-13.R32). Fix evidence is in project resources `skill-names-fix-2026-11-28`. Paired-device and
+live-adapter gates remain in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 **Native-style bottom refresh gesture** — closed by independent `/review` on 2026-11-27;
 implementation `2712dc2a`, reviewed at `07babcf8`. No findings against FS-20.R59–R60/A31–A32,
@@ -195,28 +183,7 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Phone skill autocomplete and inline skill names — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Reviewed `b0583683` and `6969efac` at `c4316db6`.
-
-- **Must fix** — SKILL-NAMES-1 (INV §13, §17). With an intact pick and a wrapped
-  draft, resize the desktop window from 1280px to 640px without typing. The textarea
-  reflows but `ui/src/components/chat/InlinePickLayer.tsx` copies its geometry only
-  on React commits. Chromium measured a 163.5px mismatch until the next edit.
-  The textarea text is transparent, so the stale layer paints the text at positions
-  that disagree with the caret and selection, violating TS-08.R180. Synchronize the
-  shared layer with layout changes and verify wrapping, scroll and selection through
-  desktop window and pane resizing and phone viewport changes.
-- **Worth fixing** — SKILL-NAMES-2 (INV §11, §17).
-  `internal/server/composer_commands_test.go` omits the paired-phone non-chat case
-  specified by TS-13.R32. Assert the existing typed conflict through the real
-  authenticated route. The current handler appears to preserve that behavior.
-
-Fresh checks: 144 focused UI tests passed with concurrent Stop and archive edits
-present. Stubbed Chromium passed 40 standard checks across four desktop appearances
-and three phone widths. The expanded resize run passed 40 of 41 checks and reproduced
-SKILL-NAMES-1. Reports and screenshots are in project resources under
-`skill-names-independent-review`. Paired-device and live-adapter gates remain owed.
+None.
 
 ## Blocked on human
 

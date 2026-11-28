@@ -7,10 +7,22 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
+
+// liveTerminalRuntime owns a running non-chat agent without spawning a
+// terminal; only the lifecycle calls a launch makes are implemented.
+type liveTerminalRuntime struct{ runtime.Runtime }
+
+func (liveTerminalRuntime) Start(_ context.Context, spec runtime.LaunchSpec) (*runtime.Handle, error) {
+	return &runtime.Handle{AgentID: spec.Agent.AgentID}, nil
+}
+
+func (liveTerminalRuntime) Stop(context.Context, string) error { return nil }
 
 type composerCommandsBody struct {
 	AgentID     string                `json:"agent_id"`
@@ -168,6 +180,20 @@ func TestComposerCommandsThroughBothListeners(t *testing.T) {
 	// Workspace search stays off the phone.
 	if rec := viaPhone("/api/sessions/"+codexID+"/file-search?q=main", token); errorCode(t, rec) != codeRemoteRouteNotAvailable {
 		t.Fatalf("phone file-search = %d %s, want route refusal", rec.Code, rec.Body)
+	}
+
+	// A running non-chat agent keeps the shared typed conflict on the phone (SKILL-NAMES-2).
+	srv.registry.SetTerminalRuntime(liveTerminalRuntime{})
+	term := state.Agent{AgentID: "a_term", Name: "T", Role: "impl", Project: "tmpproj", Backend: "claude",
+		Model: "sonnet", Interface: "terminal", CreatedAt: time.Now().UTC()}
+	if err := srv.stateStore.WriteAgent(term); err != nil {
+		t.Fatalf("WriteAgent: %v", err)
+	}
+	if _, err := srv.registry.Launch(context.Background(), runtime.LaunchSpec{Agent: term, Generation: "g1"}); err != nil {
+		t.Fatalf("launch terminal: %v", err)
+	}
+	if rec := viaPhone("/api/sessions/a_term/available-commands?purpose=composer", token); rec.Code != http.StatusConflict || errorCode(t, rec) != runtime.CodeConflict {
+		t.Fatalf("phone non-chat agent = %d %s, want typed conflict", rec.Code, rec.Body)
 	}
 
 	// A stopped agent keeps the shared typed error on the phone.
