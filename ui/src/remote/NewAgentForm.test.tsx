@@ -1,7 +1,8 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { getRuntimeOptions } from "./api";
 import { NewAgentForm } from "./NewAgentForm";
 import { useConnection } from "./connection";
 
@@ -30,16 +31,24 @@ vi.mock("./api", async (original) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getRuntimeOptions).mockImplementation(async () => catalog);
   mocks.launch.mockResolvedValue({ agent: { agent_id: "a9" } });
   useConnection.setState({ link: "connected", revision: 0, agents: {} });
   window.history.replaceState(null, "", "/");
 });
 afterEach(cleanup);
 
+let client: QueryClient;
 function renderForm(props: Partial<React.ComponentProps<typeof NewAgentForm>> = {}) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}><NewAgentForm project="app" onClose={() => {}} {...props} /></QueryClientProvider>);
 }
+// The live catalog changes on desktop and the phone refetches it, as on window focus.
+async function replaceCatalog(next: typeof catalog) {
+  vi.mocked(getRuntimeOptions).mockResolvedValue(next);
+  await act(() => client.refetchQueries({ queryKey: ["runtime-options"] }));
+}
+const create = () => screen.getByRole("button", { name: "Create agent" });
 const cycle = (name: string) => screen.getByRole("button", { name });
 async function ready() {
   await screen.findByRole("button", { name: `Backend Codex; change to ${longName}` });
@@ -132,6 +141,55 @@ describe("NewAgentForm runtime cycling", () => {
     await ready();
     expect(cycle("Effort medium; change to high")).toBeInTheDocument();
     expect(fast()).not.toBeChecked();
+  });
+
+  it("surfaces a chosen model the refreshed catalog removed and launches only the corrected choice", async () => {
+    renderForm();
+    await ready();
+    fireEvent.click(cycle("Model GPT B; change to GPT A"));
+    fireEvent.click(cycle("Effort Model default; change to low"));
+    const [claude, codex, gemini] = catalog.backends;
+    await replaceCatalog({ backends: [claude, { ...codex, models: [codex.models[1]] }, gemini] });
+
+    expect(await screen.findByRole("button", { name: "Model gpt-a (unavailable); change to GPT B" })).toBeInTheDocument();
+    expect(screen.getByText("This model is unavailable. Choose another model.")).toBeInTheDocument();
+    expect(create()).toBeDisabled();
+    fireEvent.click(create());
+    expect(mocks.launch).not.toHaveBeenCalled();
+
+    fireEvent.click(cycle("Model gpt-a (unavailable); change to GPT B"));
+    expect(screen.queryByText(/unavailable/)).toBeNull();
+    expect(screen.getByText("GPT B")).toBeInTheDocument();
+    expect(cycle("Effort medium; change to high")).toBeInTheDocument();
+    fireEvent.click(create());
+    await waitFor(() => expect(mocks.launch).toHaveBeenCalledWith(expect.objectContaining({ backend: "codex", model: "gpt-b", effort: "medium", fast: false })));
+  });
+
+  it("surfaces effort and Fast mode overrides the refreshed model no longer supports", async () => {
+    renderForm();
+    await ready();
+    fireEvent.click(cycle(`Backend Codex; change to ${longName}`));
+    fireEvent.click(cycle(`Backend ${longName}; change to Claude`));
+    fireEvent.click(cycle("Effort high; change to low"));
+    fireEvent.click(fast()!);
+    const [claude, ...rest] = catalog.backends;
+    const opus = { ...claude.models[0], efforts: ["high"], fast: false };
+    await replaceCatalog({ backends: [{ ...claude, models: [opus, claude.models[1]] }, ...rest] });
+
+    // The unavailable effort stays visible and cycles to the one offered effort.
+    expect(await screen.findByText("This effort is unavailable for this model. Choose another effort.")).toBeInTheDocument();
+    expect(create()).toBeDisabled();
+    fireEvent.click(cycle("Effort low (unavailable); change to high"));
+    expect(screen.getByText("high")).toBeInTheDocument();
+
+    // Fast mode stays on screen until turned off, then disappears with the model's support.
+    expect(screen.getByText("Fast mode is unavailable for this model. Turn it off.")).toBeInTheDocument();
+    expect(create()).toBeDisabled();
+    fireEvent.click(fast()!);
+    expect(fast()).toBeNull();
+    expect(screen.queryByText(/unavailable/)).toBeNull();
+    fireEvent.click(create());
+    await waitFor(() => expect(mocks.launch).toHaveBeenCalledWith(expect.objectContaining({ backend: "claude", model: "opus", effort: "high", fast: false })));
   });
 
   it("offers the same controls in annotation New agent without firing the launch", async () => {

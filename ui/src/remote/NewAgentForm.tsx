@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { launchAgent } from "../api/client";
-import { getRuntimeOptions, phoneFetch } from "./api";
+import { getRuntimeOptions, phoneFetch, type RuntimeOptions } from "./api";
 import { useConnection } from "./connection";
 import { navigate } from "./router";
 import { PhoneIcon } from "./PhoneIcon";
@@ -13,59 +13,87 @@ import { displayLabel, displayLabels, projectTitle } from "../lib/labels";
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 type Runtime = { backend: string; model: string; effort: string; fast: boolean };
+type Backend = RuntimeOptions["backends"][number];
+type Model = Backend["models"][number];
+type RuntimeField = "backend" | "model" | "effort" | "fast";
+type ResolvedRuntime = { backend?: Backend; model?: Model; effort?: string; unavailable?: RuntimeField };
+
+const unavailableText: Record<RuntimeField, string> = {
+  backend: "This backend is unavailable. Choose another backend.",
+  model: "This model is unavailable. Choose another model.",
+  effort: "This effort is unavailable for this model. Choose another effort.",
+  fast: "Fast mode is unavailable for this model. Turn it off.",
+};
+
+/** Resolves the draft against the current catalog. Untouched fields take the
+ *  catalog defaults. An explicit choice a refreshed catalog no longer offers is
+ *  reported for correction, never silently replaced, so the visible selection
+ *  is always what submit sends (FS-20.R62, TS-08.R181). */
+function resolveRuntime(backends: Backend[], value: Runtime): ResolvedRuntime {
+  const backend = value.backend ? backends.find((item) => item.id === value.backend) : backends.find((item) => item.default) ?? backends[0];
+  if (!backend) return { unavailable: value.backend ? "backend" : undefined };
+  const model = value.model ? backend.models.find((item) => item.id === value.model) : backend.models.find((item) => item.id === backend.default_model) ?? backend.models[0];
+  if (!model) return { backend, unavailable: value.model ? "model" : undefined };
+  // A blank effort is the resolver's default, which is the model's default effort when it has one.
+  const effort = value.effort || model.default_effort || "";
+  if (value.effort && !model.efforts.includes(value.effort)) return { backend, model, effort, unavailable: "effort" };
+  if (value.fast && !model.fast) return { backend, model, effort, unavailable: "fast" };
+  return { backend, model, effort };
+}
 
 /** One runtime field titled above its value: a button that advances to the next
- *  choice and wraps, or readable text for a single choice (FS-20.R61, TS-08.R181). */
-function CycleChoice<T>({ field, choices, current, label, onPick, disabled }: {
+ *  choice and wraps, or readable text for a single choice (FS-20.R61, TS-08.R181).
+ *  An unavailable choice stays visible, marked, and cycles to an offered one. */
+function CycleChoice<T>({ field, choices, current, unavailable, label, onPick, disabled }: {
   field: string;
   choices: T[];
-  current: T;
+  current?: T;
+  unavailable?: string;
   label: (choice: T) => string;
   onPick: (choice: T) => void;
   disabled: boolean;
 }) {
-  const index = choices.indexOf(current);
-  if (choices.length < 2) {
-    return <div className="phone-runtime-item"><span className="phone-runtime-field">{field}</span><span className="phone-runtime-fixed">{label(current)}</span></div>;
+  const shown = unavailable === undefined ? label(current as T) : `${unavailable} (unavailable)`;
+  if (choices.length < (unavailable === undefined ? 2 : 1)) {
+    return <div className="phone-runtime-item"><span className="phone-runtime-field">{field}</span><span className="phone-runtime-fixed">{shown}</span></div>;
   }
+  const index = unavailable === undefined ? choices.indexOf(current as T) : -1;
   const next = choices[(index + 1) % choices.length];
   // The title is visual; the button's own name carries the field for assistive technology.
   return <div className="phone-runtime-item">
     <span className="phone-runtime-field" aria-hidden="true">{field}</span>
-    <button type="button" className="phone-model-switch phone-runtime-choice" aria-label={`${field} ${label(current)}; change to ${label(next)}`} disabled={disabled} onClick={() => onPick(next)}><span>{label(current)}</span><PhoneIcon name="cycle" size={14} /></button>
+    <button type="button" className="phone-model-switch phone-runtime-choice" aria-label={`${field} ${shown}; change to ${label(next)}`} disabled={disabled} onClick={() => onPick(next)}><span>{shown}</span><PhoneIcon name="cycle" size={14} /></button>
   </div>;
 }
 
 /** Phone launch runtime: Backend, Model and Effort cycle in place and Fast mode
  *  toggles, all in the open form's one draft (FS-20.R61–R62, TS-08.R181).
  *  Untouched fields stay blank so the launch resolver picks its defaults. */
-function RuntimeCycle({ value, onChange, disabled }: { value: Runtime; onChange: (value: Runtime) => void; disabled: boolean }) {
-  const options = useQuery({ queryKey: ["runtime-options"], queryFn: getRuntimeOptions });
-  const backends = options.data?.backends ?? [];
-  const backend = backends.find((item) => item.id === value.backend) ?? backends.find((item) => item.default) ?? backends[0];
-  const models = backend?.models ?? [];
-  const model = models.find((item) => item.id === value.model) ?? models.find((item) => item.id === backend?.default_model) ?? models[0];
-  if (!backend || !model) return null;
-  // A blank effort is the resolver's default, which is the model's default effort when it has one.
-  const effort = value.effort || model.default_effort || "";
-  const efforts = model.default_effort ? model.efforts : ["", ...model.efforts];
-  const pickBackend = (next: typeof backend) => {
+function RuntimeCycle({ backends, resolved, value, onChange, disabled }: { backends: Backend[]; resolved: ResolvedRuntime; value: Runtime; onChange: (value: Runtime) => void; disabled: boolean }) {
+  const { backend, model, effort = "", unavailable } = resolved;
+  if (!backend && !unavailable) return null;
+  const pickBackend = (next: Backend) => {
     const nextModel = next.models.find((item) => item.id === next.default_model) ?? next.models[0];
     onChange({ backend: next.id, model: nextModel?.id ?? "", effort: nextModel?.default_effort ?? "", fast: false });
   };
-  const pickModel = (next: typeof model) => onChange({ backend: backend.id, model: next.id, effort: next.default_effort ?? "", fast: false });
+  const pickModel = (next: Model) => onChange({ backend: backend!.id, model: next.id, effort: next.default_effort ?? "", fast: false });
+  const efforts = model?.default_effort && model.efforts.length ? model.efforts : ["", ...(model?.efforts ?? [])];
   // Effort and Fast mode overrides bind to the displayed backend and model.
-  const bound = { backend: backend.id, model: model.id };
-  return <div className="phone-runtime-cycle" role="group" aria-label="Runtime">
-    <CycleChoice field="Backend" choices={backends} current={backend} label={(item) => item.name || item.id} onPick={pickBackend} disabled={disabled} />
-    <CycleChoice field="Model" choices={models} current={model} label={(item) => item.name || item.id} onPick={pickModel} disabled={disabled} />
-    {model.efforts.length > 0 && <CycleChoice field="Effort" choices={efforts} current={effort} label={(item) => item || "Model default"} onPick={(next) => onChange({ ...value, ...bound, effort: next })} disabled={disabled} />}
-    {/* The desktop chat's Fast mode switch: a native checkbox drawn as a sliding toggle. */}
-    {model.fast && <div className="phone-runtime-item">
-      <span className="phone-runtime-field" aria-hidden="true">Fast mode</span>
-      <label className="chat-fast-toggle phone-runtime-toggle"><input type="checkbox" aria-label="Fast mode" checked={value.fast} disabled={disabled} onChange={(event) => onChange({ ...value, ...bound, fast: event.target.checked })} /></label>
-    </div>}
-  </div>;
+  const bound = backend && model ? { backend: backend.id, model: model.id } : {};
+  const named = (item: Backend | Model) => item.name || item.id;
+  return <>
+    <div className="phone-runtime-cycle" role="group" aria-label="Runtime">
+      <CycleChoice field="Backend" choices={backends} current={backend} unavailable={unavailable === "backend" ? value.backend : undefined} label={named} onPick={pickBackend} disabled={disabled} />
+      {backend && (model || unavailable === "model") && <CycleChoice field="Model" choices={backend.models} current={model} unavailable={unavailable === "model" ? value.model : undefined} label={named} onPick={pickModel} disabled={disabled} />}
+      {model && (model.efforts.length > 0 || unavailable === "effort") && <CycleChoice field="Effort" choices={efforts} current={effort} unavailable={unavailable === "effort" ? value.effort : undefined} label={(item) => item || "Model default"} onPick={(next) => onChange({ ...value, ...bound, effort: next })} disabled={disabled} />}
+      {/* The desktop chat's Fast mode switch: a native checkbox drawn as a sliding toggle. */}
+      {model && (model.fast || unavailable === "fast") && <div className="phone-runtime-item">
+        <span className="phone-runtime-field" aria-hidden="true">Fast mode</span>
+        <label className="chat-fast-toggle phone-runtime-toggle"><input type="checkbox" aria-label="Fast mode" checked={value.fast} disabled={disabled} onChange={(event) => onChange({ ...value, ...bound, fast: event.target.checked })} /></label>
+      </div>}
+    </div>
+    {unavailable && <p className="phone-error">{unavailableText[unavailable]}</p>}
+  </>;
 }
 
 /** The phone's normal chat-agent launch (FS-20.R40). A project page fixes the
@@ -92,6 +120,11 @@ export function NewAgentForm({ project: initialProject, initialGroup = "", initi
   const [role, setRole] = useState(initialRole ?? "");
   const [name, setName] = useSuggestedName(role);
   const [runtime, setRuntime] = useState<Runtime>({ backend: "", model: "", effort: "", fast: false });
+  // The catalog refetches on focus; an explicit choice it drops blocks submit until corrected.
+  const runtimeOptions = useQuery({ queryKey: ["runtime-options"], queryFn: getRuntimeOptions });
+  const runtimeBackends = runtimeOptions.data?.backends ?? [];
+  const resolvedRuntime = runtimeOptions.data ? resolveRuntime(runtimeBackends, runtime) : {};
+  const runtimeInvalid = !!resolvedRuntime.unavailable;
   const allAgents = useConnection((state) => state.agents);
   const groups = useMemo(() => projectGroupLabels(allAgents, project), [allAgents, project]);
   const [group, setGroup] = useState(initialGroup);
@@ -114,7 +147,7 @@ export function NewAgentForm({ project: initialProject, initialGroup = "", initi
     else setRole(roleEntries[0]?.[0] ?? "");
   }, [config.data, config.isError, role, roleEntries, roles.data]);
   const submit = async () => {
-    if (!roleID || roleInvalid || projectInvalid || groupInvalid) return;
+    if (!roleID || roleInvalid || projectInvalid || groupInvalid || runtimeInvalid) return;
     setBusy(true); setError(""); onBusyChange?.(true);
     try {
       const result = await launchAgent({ project, role: roleID, name: name.trim() || undefined, group: group.trim() || undefined, ...runtime });
@@ -128,7 +161,7 @@ export function NewAgentForm({ project: initialProject, initialGroup = "", initi
     <h2>New agent</h2>
     <p className="phone-meta">{roleID ? displayLabel(personaLabels, roleID) || roleID : "Loading persona…"} · Chat{chooseProject && projectLabel ? ` · ${projectLabel}` : ""}{group.trim() ? ` · ${group.trim()}` : ""}</p>
     {summary && <p className="phone-meta">{summary}</p>}
-    <RuntimeCycle value={runtime} onChange={setRuntime} disabled={busy} />
+    <RuntimeCycle backends={runtimeBackends} resolved={resolvedRuntime} value={runtime} onChange={setRuntime} disabled={busy} />
     <details open={advancedOpen} onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}>
       <summary>Advanced</summary>
       {chooseProject && <label className="phone-field">Project<select value={project} onChange={(event) => { setProject(event.target.value); setGroup(""); }}>
@@ -145,6 +178,6 @@ export function NewAgentForm({ project: initialProject, initialGroup = "", initi
       <label className="phone-field">Group<GroupPicker id="phone-new-agent-group" value={group} groups={groups} onChange={setGroup} /></label>
     </details>
     {error && <p className="phone-error" role="alert">{error}</p>}
-    <div className="phone-actions"><button type="button" onClick={onClose} disabled={busy}>Cancel</button><button className="ad-button-primary" type="submit" disabled={offline || busy || !roleID || roleInvalid || projectInvalid || groupInvalid}>{onLaunched ? "Launch and send" : "Create agent"}</button></div>
+    <div className="phone-actions"><button type="button" onClick={onClose} disabled={busy}>Cancel</button><button className="ad-button-primary" type="submit" disabled={offline || busy || !roleID || roleInvalid || projectInvalid || groupInvalid || runtimeInvalid}>{onLaunched ? "Launch and send" : "Create agent"}</button></div>
   </form>;
 }

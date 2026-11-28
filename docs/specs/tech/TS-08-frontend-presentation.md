@@ -2451,6 +2451,10 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   resolution for untouched fields. When the operator adjusts effort or Fast mode, bind the
   override to the displayed backend and model. An absent effort override uses the launch
   resolver's default. A backend or model change resets the dependent values in one form update.
+  Resolve the draft against every catalog refetch. Never substitute a default for an explicit
+  field the catalog no longer offers. Instead, show the field's stored id as unavailable, cycle
+  it to an offered value, keep a Fast mode toggle visible until it is turned off, and disable
+  submit while any field is unavailable.
   Keep edits local until the existing `launchAgent` submission, and preserve the draft on refusal.
   Use the existing remote launch route, field allowlist and validation under TS-13.R21/R24.
 

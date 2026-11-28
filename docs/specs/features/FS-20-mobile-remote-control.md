@@ -486,6 +486,9 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   model immediately resets effort to the new model's default. Both changes turn off Fast mode.
   Cycling effort preserves the current Fast mode setting.
   Runtime selections belong to the open form and take effect when the person submits the launch.
+  The form submits exactly the selection it shows. If a catalog refresh withdraws a backend,
+  model, effort or Fast mode the person chose, the form keeps that choice visible, marks it
+  unavailable, explains why and blocks submission until the person picks an offered value.
   A refused launch retains the draft and shows the reason under R35. Closing the form discards
   its selections. The desktop launch form, chat runtime switching, and existing remote launch
   request and validation rules retain their behavior.
@@ -685,7 +688,9 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   in the main section, verify it starts off, survives effort cycling, resets on model and backend
   changes, and is absent for unsupported models. Verify correct submission for default and
   overridden runtimes including Fast mode on, a refused launch that retains selections,
-  and fresh defaults on reopening. Verify the controls also appear in annotation New agent and
+  and fresh defaults on reopening. Refresh the catalog after choosing a model, effort and Fast
+  mode, then remove each. See the choice marked unavailable with submit blocked. After
+  correcting it, the launch sends the corrected runtime. Verify the controls also appear in annotation New agent and
   can be used without firing the launch action. *Verify:* focused phone component tests and a
   rendered phone-width browser journey at 360, 390, and 430px, including keyboard activation,
   focus, and long configured labels.

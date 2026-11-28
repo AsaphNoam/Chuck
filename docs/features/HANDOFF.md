@@ -218,28 +218,6 @@ and three phone widths. The expanded resize run passed 40 of 41 checks and repro
 SKILL-NAMES-1. Reports and screenshots are in project resources under
 `skill-names-independent-review`. Paired-device and live-adapter gates remain owed.
 
-### Phone launch runtime cycling
-
-Reviewed 2026-11-28 at `6a0df851`. Implementation `2e47a3a7` with presentation follow-ups
-`c6e6b1e3`, `e5642eb8` and `77774f87`.
-**Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix — PHONE-RUNTIME-1 (INV §1, §8, §17, §20).** While New agent is open, choose
-  a non-default model, remove that model from the backend config on desktop, then return to the
-  phone browser. The query refetches on focus (`ui/src/remote/main.tsx:10`).
-  `RuntimeCycle` in `ui/src/remote/NewAgentForm.tsx` falls back to the catalog default in the
-  visible controls, but submit spreads the old draft and the server can refuse the removed model.
-  Removing effort or Fast support can likewise leave a stale override in the request. This
-  violates the visible selection contract in FS-20.R62 and TS-08.R181. Keep the displayed
-  selection and the submitted runtime aligned through catalog changes. An unavailable explicit
-  choice should be surfaced for correction rather than silently replaced. Add a check that
-  replaces the live catalog after an edit and verifies the visible recovery and launch payload.
-
-Review checks: 24 focused NewAgentForm and ProjectScreen tests passed. The Chromium journey
-passed all 12 appearance/width combinations with stubbed APIs, and inspection at 360px confirmed
-the long label wraps inside its pill. The catalog-refresh finding follows from the query,
-render, submit and server-validation paths. The static-catalog journey does not exercise it.
-
 ## Blocked on human
 
 None. AUTH-TRUST closed 2026-11-27 by the operator: the report is probably the pre-v0.24.0
