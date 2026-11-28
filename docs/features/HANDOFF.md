@@ -20,8 +20,8 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 - **Architecture:** the [post-v0.25.0 receipt](../archive/reviews/architecture/v0.25.0-next.json)
   passed the v0.26.0 gate. The [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
   reviewed `8f249bed` on 2026-11-28. Repair `27bcb2d5` closed ARCH-POST026-1/2 after the
-  focused and full checks recorded in the receipt. The prepared v0.27.0 candidate still needs
-  coverage for subsequent release-preparation changes.
+  focused and full checks recorded in the receipt. Later candidate commits are administrative;
+  the v0.27.0 gate reports ready.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed.
 - **Installed runtime:** managed current is v0.26.0 (previous v0.25.0), checked 2026-11-27.
@@ -221,5 +221,7 @@ Editing that older release is separate publication work.
 
 ## Release record
 
-Prepared notes: [v0.26.0](../archive/state/RELEASE-v0.26.0-notes.md).
+Prepared notes: [v0.27.0](../archive/state/RELEASE-v0.27.0-notes.md). The operator chose minor
+and authorized push on 2026-11-28; **Mobile conversation recency** was still awaiting review.
+The range changes nothing agent-facing in `internal/agentknowledge/operating-chuck/`.
 Latest published version: [v0.26.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.26.0).
