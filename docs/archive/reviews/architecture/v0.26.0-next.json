@@ -23,5 +23,14 @@
       "severity": "worth_fixing"
     }
   ],
-  "updates": []
+  "updates": [
+    {
+      "kind": "fix",
+      "commits": ["27bcb2d53a9e2ac7adfdf6e37fce810e8427b9bd"],
+      "finding_ids": ["ARCH-POST026-1", "ARCH-POST026-2"],
+      "closes": ["ARCH-POST026-1", "ARCH-POST026-2"],
+      "verified": true,
+      "evidence": "The recorded 75 MB SSE probe reproduced pre-fix overflow at the 2 ms publish gap. With the repair, phone hydration took 1.0–5.1 ms across probe cases and the high-traffic stream stayed open (2.3 ms hydration). The focused regression fails with the old handler and passes with the repair. It holds the history reader across hydration, live traffic and revision delivery. Phone client tests cover live advancement, immediate revision clear, exact reseed and reconnect. History scans still read the folded transcript asynchronously, with one active scan across phone streams and cancellation on disconnect. Independent fix check, focused server/transcript race checks, spec checks, both full Go variants, 1,456 UI tests and the isolated embedded build passed. TS-06.R32 now agrees with the final Claude component version in assemble.sh. Native/provider/device gates remain owed."
+    }
+  ]
 }
