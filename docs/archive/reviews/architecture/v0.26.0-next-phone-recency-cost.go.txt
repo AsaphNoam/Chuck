@@ -1,0 +1,42 @@
+package server
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
+)
+
+// Read-only cost probe: the per-connect phone snapshot scan over a real home.
+func TestArchitectureProbePhoneRecencyCost(t *testing.T) {
+	home := os.Getenv("PROBE_HOME")
+	if home == "" {
+		t.Skip("PROBE_HOME unset")
+	}
+	entries, err := os.ReadDir(filepath.Join(home, "sessions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for run := 0; run < 3; run++ {
+		start := time.Now()
+		var n int
+		var worst time.Duration
+		for _, e := range entries {
+			if _, err := os.Stat(filepath.Join(home, "sessions", e.Name(), "transcript.ndjson")); err != nil {
+				continue
+			}
+			n++
+			s := time.Now()
+			var latest int64
+			_ = transcript.ForEachFile(home, e.Name(), transcript.ReadOptions{}, func(ev runtime.Event) error {
+				latest = max(latest, conversationMessageTime(ev))
+				return nil
+			})
+			worst = max(worst, time.Since(s))
+		}
+		t.Logf("run %d: %d transcripts scanned in %v (slowest single %v)", run, n, time.Since(start), worst)
+	}
+}

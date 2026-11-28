@@ -18,7 +18,9 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   downloaded archive's size and SHA-256 match the manifest, and the installer is attached. The
   operator authorized shipping with the review queue, ARCH-POST025-2/3/4 and AUTH-TRUST-3 open (AUTH-TRUST closed later, 2026-11-27).
 - **Architecture:** the [post-v0.25.0 receipt](../archive/reviews/architecture/v0.25.0-next.json)
-  passed the v0.26.0 gate. The next receipt is `v0.26.0-next.json`; no post-v0.26.0 review yet.
+  passed the v0.26.0 gate. The [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
+  reviewed `8f249bed` on 2026-11-28 with two Worth fixing findings (ARCH-POST026) and no Must fix.
+  The prepared v0.27.0 candidate still needs coverage updates in it.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed.
 - **Installed runtime:** managed current is v0.26.0 (previous v0.25.0), checked 2026-11-27.
@@ -199,7 +201,26 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-None.
+### ARCH-POST026 — combined source review at `8f249bed` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+[Review evidence and probes](../archive/reviews/architecture/v0.26.0-next-evidence.md).
+
+- **Worth fixing** — ARCH-POST026-1: phone stream hydration reads every visible chat's whole
+  transcript after subscribing to the bus. In `internal/server/sse.go:35,55,59`,
+  `phoneHistoryRecency` (`phone_recency.go:46`) scans each transcript twice, one after another,
+  before the hydration marker. The 256-slot subscription buffer fills meanwhile. On a 75 MB home,
+  phone hydration took 645–680 ms against 1–6 ms on desktop. With about 400 events/s published
+  during connect, the stream overflowed and ended with no hydration. Each phone retry repeats
+  the scan. Each `conversation_revision` also rescans inline in the live loop
+  (`sse.go:94`). Seed recency from a bounded or maintained authority, such as a per-agent value
+  kept at transcript append and reset on revision, or a tail read. Phone hydration time should
+  then be independent of history size. Verify with the committed probe and the existing
+  `TestPhoneSSERecency…` ordering test. FS-20.R45, TS-08.R118, TS-13.R27, TS-03.R66/R67;
+  INV §16.
+- **Worth fixing** — ARCH-POST026-2: `docs/specs/tech/TS-06-build-test.md:270–271` says
+  Claude's R86 repair "reports `0.85.1+chuck.3`", and the same paragraph later says Claude
+  reports `+chuck.4` (`assemble.sh:18`). Describe R86 as an intermediate patch step and keep the
+  single final component version. Trivial. TS-06.R32, INV §10.
 
 ## Blocked on human
 

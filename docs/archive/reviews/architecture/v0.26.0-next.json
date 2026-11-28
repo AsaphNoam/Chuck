@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "previous_release": "v0.26.0",
+  "reviewed_commit": "8f249beda574f6b701c998c3b65153890b7b18d3",
+  "review_complete": true,
+  "reviewer": "Claude Opus 5.5 with two focused independent Claude Sonnet reviewers (phone stream/server; release packaging), 2026-11-28. No reviewer authored candidate changes.",
+  "coverage": [
+    "Source assessment of v0.26.0..8f249bed (41 commits, 72 non-documentation files) from a git archive snapshot that excludes the checkout's uncommitted edits. Started from the v0.25.0-next capability/owner map. Evidence, measurements and reproduction commands are in docs/archive/reviews/architecture/v0.26.0-next-evidence.md. No release has been prepared yet; the prepared candidate needs coverage updates in this receipt.",
+    "Recoverable work and faithful delivery. The journal, input receipts and the quota chain hold authority. Migration 83 binds a quota-interrupted prompt's exact receipts to its chain when quota is observed. Only the chain's confirmed continuation, or its exact continuation tuple, marks still-unknown, undismissed, unclaimed receipts submitted, in the same transaction; the recovery event is published after commit. Manual, renewed and failed continuations keep recovery offered. Limit: the rule assumes the provider kept the interrupted prompt in history. One live incident supports this; QUOTA-RPC live receipts stay owed. The Claude +chuck.4 absorbed-prompt patch settles only the turn its own completed frame names. It skips cancelled, settling, held and steering active turns. Go depends only on StopReason.",
+    "Progress and truthful results. Task state, claim, execution handle and pipeline owner are unchanged. Quota resume now publishes task_capacity_update at the committed claim (ARCH-POST025-2 closure). The desktop Tasks changes are display-only projections: outermost-collapsed reveal and capacity/cleanup reasons. There are no new writers.",
+    "Intended execution and workspace. Phone launch runtime cycling, catalog-withdrawn choices, Stop and archive use the existing launch, Stop and archive routes and authority. Navigation is scoped to the originating path. Each was closed by independent /review or /fix with component evidence. Phone skill suggestions read an in-memory command snapshot copied under the agent lock, together with the launch adapter type. There is no filesystem access.",
+    "Observation and control. Phone recency is seeded from the folded durable transcript and updated live from committed messages only. The client takes the maximum, a revision resets it, and archived and non-chat agents are excluded. Desktop SharedWorker and direct streams ignore the new field. The seed scan delays phone hydration with history size and can overflow the subscription before hydration (ARCH-POST026-1, probe-confirmed). Bottom refresh, skill names and Stop/archive dialogs are component-tested. Paired devices remain owed.",
+    "Operating cost. Measured on the live home, read only: 137 transcripts, 75 MB, 78 visible chats. A full recency scan took 449–587 ms. The synthetic 75 MB probe took 645–680 ms on phone against 1–6 ms on desktop, and overflowed at about 400 events/s. The real event rate of streaming agents is unmeasured. Earlier per-row Tasks list costs keep their prior evidence. No end-to-end RSS or sustained-workload measurement.",
+    "Runtime and package. Node, Codex ACP 2.1.1+chuck.3 and native Codex are unchanged. Claude ACP is 0.85.1+chuck.4: four zero-fuzz patches with pinned hashes. A fresh application reproduced 1a27ad7a… and test-claude-absorbed-prompt-patch.mjs passed. Release CI runs it through assemble.sh. TS-06.R32 still contains a stale +chuck.3 statement (ARCH-POST026-2). No go.mod, UI lock or workflow change. No release archive assembly, installed runtime or credentialed provider run. Keep outstanding acceptance gates visible."
+  ],
+  "findings": [
+    {
+      "id": "ARCH-POST026-1",
+      "severity": "worth_fixing"
+    },
+    {
+      "id": "ARCH-POST026-2",
+      "severity": "worth_fixing"
+    }
+  ],
+  "updates": []
+}

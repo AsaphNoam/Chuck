@@ -1,0 +1,83 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
+)
+
+// ARCH-POST026-1 probe. Phone hydration scans every visible chat transcript
+// after the bus subscription is registered. Ordinary publishing during that
+// scan can fill the 256-slot buffer and end the stream before its hydration
+// marker. The desktop stream hydrates from the same state in milliseconds.
+func runPhoneHydrationProbe(t *testing.T, phone bool, gap time.Duration) {
+	s := testServer(t, false)
+	data, _ := json.Marshal(runtime.AssistantTextData{Delta: strings.Repeat("x", 2000)})
+	for a := 0; a < 30; a++ { // ~2.5 MB each, ~75 MB in all: the size of one measured live home
+		id := fmt.Sprintf("a_probe%02d", a)
+		s.eventBus.SetSnapshot(state.AgentStateUpdate{AgentState: state.AgentState{AgentID: id, Interface: "chat"}})
+		log, err := transcript.Open(s.configStore.Home(), id, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := 1; i <= 1250; i++ {
+			if err := log.Append(runtime.Event{AgentID: id, Seq: int64(i), Type: runtime.EvAssistantText,
+				Ts: "2026-01-01T00:00:00Z", Data: data}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		log.Close()
+	}
+	w := &stallingWriter{header: http.Header{}}
+	ctx := context.Background()
+	if phone {
+		ctx = context.WithValue(ctx, remoteCtxKey{}, &remoteRequest{})
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan struct{})
+	start := time.Now()
+	go func() {
+		defer close(done)
+		s.handleEvents(w, httptest.NewRequest(http.MethodGet, "/api/events", nil).WithContext(ctx))
+	}()
+	streaming := "a_streaming"
+	published, hydratedAt := 0, time.Duration(0)
+	for time.Since(start) < 5*time.Second {
+		if strings.Contains(w.String(), `"hydrated":true`) {
+			hydratedAt = time.Since(start)
+			break
+		}
+		if gap > 0 {
+			s.eventBus.Publish("probe_delta", &streaming, map[string]int{"i": published})
+			published++
+			time.Sleep(gap)
+		} else {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	ended := false
+	select {
+	case <-done:
+		ended = true
+	case <-time.After(50 * time.Millisecond):
+	}
+	t.Logf("gap=%v phone=%v hydrated_after=%v published=%d stream_ended=%v", gap, phone, hydratedAt, published, ended)
+}
+
+func TestArchitectureProbePhoneHydrationOverflow(t *testing.T) {
+	for _, gap := range []time.Duration{0, 5 * time.Millisecond, 2 * time.Millisecond} {
+		for _, phone := range []bool{false, true} {
+			runPhoneHydrationProbe(t, phone, gap)
+		}
+	}
+}
