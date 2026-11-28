@@ -195,12 +195,11 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Phone skill autocomplete and inline skill names
+### Phone skill autocomplete and inline skill names — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Reviewed `b0583683` and `6969efac` at `c4316db6`.
-**Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Must fix — SKILL-NAMES-1 (INV §13, §17).** With an intact pick and a wrapped
+- **Must fix** — SKILL-NAMES-1 (INV §13, §17). With an intact pick and a wrapped
   draft, resize the desktop window from 1280px to 640px without typing. The textarea
   reflows but `ui/src/components/chat/InlinePickLayer.tsx` copies its geometry only
   on React commits. Chromium measured a 163.5px mismatch until the next edit.
@@ -208,7 +207,7 @@ Reviewed `b0583683` and `6969efac` at `c4316db6`.
   that disagree with the caret and selection, violating TS-08.R180. Synchronize the
   shared layer with layout changes and verify wrapping, scroll and selection through
   desktop window and pane resizing and phone viewport changes.
-- **Worth fixing — SKILL-NAMES-2 (INV §11, §17).**
+- **Worth fixing** — SKILL-NAMES-2 (INV §11, §17).
   `internal/server/composer_commands_test.go` omits the paired-phone non-chat case
   specified by TS-13.R32. Assert the existing typed conflict through the real
   authenticated route. The current handler appears to preserve that behavior.
