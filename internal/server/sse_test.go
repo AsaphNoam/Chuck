@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,8 +11,65 @@ import (
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/bus"
+	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
+
+func TestPhoneSSERecencyUsesMessagesDuringHydrationAndLiveDelivery(t *testing.T) {
+	s := testServer(t, false)
+	id := "a_recent"
+	s.eventBus.SetSnapshot(state.AgentStateUpdate{AgentState: state.AgentState{AgentID: id, Interface: "chat"}})
+	log, err := transcript.Open(s.configStore.Home(), id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	prompt := runtime.Event{AgentID: id, Seq: 1, Type: runtime.EvUserPrompt,
+		Ts: "2026-01-01T00:00:00Z", Data: json.RawMessage(`{"text":"Hello"}`)}
+	tool := runtime.Event{AgentID: id, Seq: 2, Type: runtime.EvToolCall,
+		Ts: "2026-01-01T00:01:00Z", Data: json.RawMessage(`{}`)}
+	for _, ev := range []runtime.Event{prompt, tool} {
+		if err := log.Append(ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	w := &stallingWriter{header: http.Header{}}
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), remoteCtxKey{}, &remoteRequest{}))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.handleEvents(w, httptest.NewRequest(http.MethodGet, "/api/events", nil).WithContext(ctx))
+	}()
+	defer func() { cancel(); <-done }()
+	waitForWire := func(want string) string {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			body := w.String()
+			if strings.Contains(body, want) {
+				return body
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("missing %s in stream:\n%s", want, body)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	if body := waitForWire(`"hydrated":true`); !strings.Contains(body, `"last_message_at":1767225600000`) {
+		t.Fatalf("snapshot did not use the recorded prompt timestamp:\n%s", body)
+	}
+
+	s.publishHistory(tool)
+	body := waitForWire(`"type":"tool_call"`)
+	if strings.Count(body, `"last_message_at"`) != 1 {
+		t.Fatalf("tool traffic changed recency:\n%s", body)
+	}
+	s.publishHistory(runtime.Event{AgentID: id, Seq: 3, Type: runtime.EvAssistantText,
+		Ts: "2026-01-01T00:02:00Z", Data: json.RawMessage(`{"delta":"Hi"}`)})
+	waitForWire(`"last_message_at":1767225720000`)
+}
 
 // stallingWriter passes the hydration burst through, then blocks its first
 // later write until released — a browser that stopped draining its stream.

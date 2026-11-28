@@ -75,6 +75,13 @@ None.
 
 ## Review queue
 
+**Mobile conversation recency** — awaiting review of this implementation commit
+(FS-20.R45/A17, TS-08.R118). Phone groups order by the latest recorded user or assistant
+message and update as messages arrive. Both Go test variants, all 1,456 UI tests and the
+isolated embedded build passed. Phone-width Chromium confirmed initial and live ordering in
+Core, Sky & Grove, Studio and Boring Night with a stubbed stream. Paired-device verification
+remains open.
+
 **Mobile Stop and archive** — closed by `/fix` on 2026-11-28 with the implementation it reviewed
 (FS-20.R36/A34, FS-12.R26). MOB-STOP-ARCHIVE-1: navigation after archive and clone replies applies
 only while the originating path is still shown (`navigationFromHere`, INV §1).

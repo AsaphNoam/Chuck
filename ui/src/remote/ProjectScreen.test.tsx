@@ -314,12 +314,13 @@ describe("ProjectScreen groups", () => {
     expect(screen.getByRole("button", { name: "Rename", exact: true })).toBeDisabled();
   });
 
-  it("projects collapsible groups with counts, running-first order, and Ungrouped last", async () => {
+  it("orders each collapsible group by message recency, with Ungrouped last", async () => {
     useConnection.setState({ agents: {
       z: phoneAgent("z", undefined, false),
       b: phoneAgent("b", "Beta", false),
-      a: phoneAgent("a", "Alpha", true),
-      c: phoneAgent("c", "Alpha", false),
+      a: { ...phoneAgent("a", "Alpha", true), last_message_at: 10 },
+      c: { ...phoneAgent("c", "Alpha", false), last_message_at: 20 },
+      d: { ...phoneAgent("d", "Alpha", true), updated_at: 30 },
     } });
     renderScreen();
     expect(await screen.findByRole("region", { name: "Alpha group" })).toBeInTheDocument();
@@ -328,9 +329,16 @@ describe("ProjectScreen groups", () => {
     expect(sections.map((section) => section.querySelector("strong")?.textContent)).toEqual(["Alpha", "Beta", "Ungrouped"]);
     expect(within(sections[0]).queryByText("a")).toBeNull();
     fireEvent.click(within(sections[0]).getByRole("button", { name: /^Alpha/ }));
-    expect(within(sections[0]).getByText("a")).toBeInTheDocument();
-    act(() => useConnection.setState({ agents: { ...useConnection.getState().agents, d: phoneAgent("d", "Alpha", true) } }));
-    expect(await within(sections[0]).findByText(/2 running/)).toBeInTheDocument();
+    const order = () => within(sections[0]).getAllByRole("listitem").map((row) =>
+      row.querySelector(".phone-row-title")?.textContent,
+    );
+    expect(order()).toEqual(["c", "a", "d"]);
+    expect(within(sections[0]).getByText(/2 running/)).toBeInTheDocument();
+    act(() => {
+      const { agents } = useConnection.getState();
+      useConnection.setState({ agents: { ...agents, a: { ...agents.a, last_message_at: 40 } } });
+    });
+    expect(order()).toEqual(["a", "c", "d"]);
   });
 
   it("sends explicit existing, new, and blank group values and retains a refused launch", async () => {

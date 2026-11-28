@@ -1,7 +1,10 @@
 import type { AgentState } from "../api/types";
 
 /** Existing identity labels, projected consistently on desktop and phone. */
-export function groupAgents(items: AgentState[]) {
+export function groupAgents(
+  items: AgentState[],
+  compare = (a: AgentState, b: AgentState) => Number(b.running) - Number(a.running),
+) {
   const map = new Map<string, AgentState[]>();
   for (const agent of items) {
     if (agent.archived) continue;
@@ -15,6 +18,6 @@ export function groupAgents(items: AgentState[]) {
     .map(([key, agents]) => ({
       key,
       label: key === "_ungrouped" ? "Ungrouped" : key,
-      agents: [...agents.filter((agent) => agent.running), ...agents.filter((agent) => !agent.running)],
+      agents: agents.sort(compare),
     }));
 }

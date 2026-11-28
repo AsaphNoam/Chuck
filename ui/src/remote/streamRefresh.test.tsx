@@ -67,6 +67,25 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
+it("hydrates message recency, advances it live, and refreshes it on reconnect", async () => {
+  start();
+  await waitFor(() => expect(FakeEventSource.current).toBeDefined());
+  const stream = FakeEventSource.current!;
+  const hydrate = (at: number) => {
+    stream.onopen?.();
+    stream.emit("state_update", { data: agent, last_message_at: at });
+    stream.emit("state_update", { agent_id: "__hydrated__", data: { hydrated: true } });
+  };
+  const recency = () => useConnection.getState().agents.a1.last_message_at;
+  hydrate(10);
+  expect(recency()).toBe(10);
+  stream.emit("new_message", { agent_id: "a1", data: { type: "assistant_text" }, last_message_at: 20 });
+  stream.emit("state_update", { data: { ...agent, running: false } });
+  expect(recency()).toBe(20);
+  hydrate(30);
+  expect(recency()).toBe(30);
+});
+
 // A long conversation whose latest user turn crosses the first older-page
 // boundary; `revise()` commits a desktop edit that replaces seqs 150–900.
 function revisableConversation(olderPage: () => Promise<void> = async () => undefined) {

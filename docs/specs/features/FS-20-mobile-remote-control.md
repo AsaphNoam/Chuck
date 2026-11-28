@@ -304,8 +304,10 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
 
 - **R45 — Group membership is visible on the phone.** A project's agent list
   displays collapsible named group sections with member counts and Ungrouped last, retaining each
-  agent's name and live state and running-first placement within each section. Membership changes
-  from either device reach both desktop and phone through shared live state. This extends R34.
+  agent's name and live state. Within each section, conversations with recorded user or assistant
+  messages appear newest first, including stopped conversations. Conversations without messages
+  follow those with messages. New messages update the order while the project is open. Membership
+  changes from either device reach both desktop and phone through shared live state. This extends R34.
 
 - **R46 — Group selection and actions work on the phone.** Phone New agent
   offers FS-02.R72–R73's optional Group picker. Manage offers the same picker for reassignment
@@ -587,7 +589,9 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
 
 - **A17** (R45) — At 390px with agents in two groups and without a group,
   verify sections, counts, collapse, long names without horizontal overflow and bidirectional
-  reassignment with a desktop session open.
+  reassignment with a desktop session open. Verify per-group message order with a recent stopped
+  conversation, an older running conversation and a conversation without messages. Deliver a new
+  message and verify the receiving conversation moves up, including after reconnect.
   — phone component tests and a browser pass in all three appearances.
 
 - **A18** (R46) — Create in an existing/new/blank group (including from a group header's New

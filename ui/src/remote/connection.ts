@@ -349,7 +349,7 @@ function open(gen: number) {
     }
     if (hydratingAgents) {
       if (agent.removed) delete hydratingAgents[agent.agent_id];
-      else hydratingAgents[agent.agent_id] = agent;
+      else hydratingAgents[agent.agent_id] = { ...agent, last_message_at: envelope?.last_message_at };
       return;
     }
     // A deleted agent can no longer be an annotation source (FS-13.R16).
@@ -357,7 +357,12 @@ function open(gen: number) {
     useConnection.setState((state) => {
       const agents = { ...state.agents };
       if (agent.removed) delete agents[agent.agent_id];
-      else agents[agent.agent_id] = agent;
+      else agents[agent.agent_id] = {
+        ...agent,
+        last_message_at: agent.archived || agent.interface !== "chat"
+          ? undefined
+          : envelope?.last_message_at ?? state.agents[agent.agent_id]?.last_message_at,
+      };
       if (!agent.removed) return { agents };
       const heldRev = { ...state.heldRev };
       delete heldRev[agent.agent_id];
@@ -376,8 +381,20 @@ function open(gen: number) {
     const message = parse(event);
     const id = message?.agent_id;
     if (!id) return;
-    if ((message?.data as { type?: string } | undefined)?.type === "conversation_revision") {
-      useConnection.setState((state) => state.agents[id] ? { revisionEpoch: { ...state.revisionEpoch, [id]: (state.revisionEpoch[id] ?? 0) + 1 } } : state);
+    const revised = (message?.data as { type?: string } | undefined)?.type === "conversation_revision";
+    const at = message?.last_message_at;
+    if (revised || at !== undefined) {
+      useConnection.setState((state) => {
+        const agent = state.agents[id];
+        if (!agent) return state;
+        const next = revised ? at ?? agent.last_message_at : Math.max(at ?? 0, agent.last_message_at ?? 0);
+        return {
+          agents: next === agent.last_message_at ? state.agents : { ...state.agents, [id]: { ...agent, last_message_at: next } },
+          revisionEpoch: revised ? { ...state.revisionEpoch, [id]: (state.revisionEpoch[id] ?? 0) + 1 } : state.revisionEpoch,
+        };
+      });
+    }
+    if (revised) {
       return;
     }
     queueMessageRefresh(id);
@@ -422,9 +439,9 @@ function admitReasoning(event: Event) {
   useReasoningStore.getState().append(activity, Number(last), openTurnKey(view.events, view.lead));
 }
 
-function parse(event: Event): { agent_id?: string; data?: unknown } | null {
+function parse(event: Event): { agent_id?: string; data?: unknown; last_message_at?: number } | null {
   try {
-    return JSON.parse((event as MessageEvent<string>).data) as { agent_id?: string; data?: unknown };
+    return JSON.parse((event as MessageEvent<string>).data);
   } catch {
     return null;
   }

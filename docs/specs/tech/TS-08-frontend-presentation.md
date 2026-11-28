@@ -1371,8 +1371,12 @@ R146 replaces the tail task-list slot with a composer-side running indicator.
   Pointer collision uses the pointer location so a tall dragged card cannot select an adjacent
   section behind the intended header; keyboard drag retains rectangle collision. An empty
   Ungrouped target appears during drag when all agents have named groups.
-  A shared pure group projection supplies project membership/counts and running-first order to
-  desktop and phone. Phone collapse is transient view state and never writes desktop layout.
+  A shared pure group projection supplies project membership/counts and defaults to running-first
+  order on desktop. The phone orders each group by its latest conversation message timestamp,
+  with agent ID breaking ties. The phone event stream seeds recency from the folded transcript
+  and carries timestamp updates for committed root user messages and assistant text or images.
+  Pending steers count when accepted. Tool traffic and agent status do not change recency.
+  Phone collapse is transient view state and never writes desktop layout.
   Group actions/results remain owned by a mounted project surface after archived rows disappear.
   Reuse semantic tokens and phone/desktop spacing; verify focused interaction tests, style and
   presentation checks, development matrix, and FS-02.A54–A57/FS-20.A17–A18 browser journeys in

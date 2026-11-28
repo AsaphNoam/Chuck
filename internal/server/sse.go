@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/bus"
+	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 const sseKeepalive = 10 * time.Second
@@ -33,9 +35,26 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	snapshot, ch, overflow, unsub := s.eventBus.SubscribeWithSnapshot()
 	defer unsub()
 
+	ctx := r.Context()
+	// The desktop-only remote state (including the sign-in URL) never reaches a
+	// phone's stream (TS-03.R46, TS-13.R3).
+	phone := remoteFrom(ctx) != nil
+	visibleChats := make(map[string]bool)
 	for _, update := range snapshot {
+		select {
+		case <-ctx.Done():
+			return
+		case <-overflow:
+			return
+		default:
+		}
 		agentID := update.AgentID
-		writeBusSSE(w, s.eventBus.NewEvent("state_update", &agentID, update))
+		ev := s.eventBus.NewEvent("state_update", &agentID, update)
+		if phone && update.Interface == "chat" && !update.Archived {
+			visibleChats[agentID] = true
+			ev.LastMessageAt = s.phoneHistoryRecency(ctx, agentID)
+		}
+		writeBusSSE(w, ev)
 	}
 	writeBusSSE(w, s.eventBus.HydratedMarker())
 	flusher.Flush()
@@ -43,10 +62,6 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	ticker := time.NewTicker(sseKeepalive)
 	defer ticker.Stop()
 
-	ctx := r.Context()
-	// The desktop-only remote state (including the sign-in URL) never reaches a
-	// phone's stream (TS-03.R46, TS-13.R3).
-	phone := remoteFrom(ctx) != nil
 	for {
 		select {
 		case <-ctx.Done():
@@ -62,6 +77,26 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			if phone && ev.Type == "remote_update" {
 				continue
+			}
+			if phone {
+				switch data := ev.Data.(type) {
+				case state.AgentStateUpdate:
+					id := data.AgentID
+					if data.Removed || data.Archived || data.Interface != "chat" {
+						delete(visibleChats, id)
+					} else if !visibleChats[id] {
+						visibleChats[id] = true
+						ev.LastMessageAt = s.phoneHistoryRecency(ctx, id)
+					}
+				case runtime.Event:
+					if visibleChats[data.AgentID] {
+						if data.Type == runtime.EvConversationRevision {
+							ev.LastMessageAt = s.phoneHistoryRecency(ctx, data.AgentID)
+						} else if at := conversationMessageTime(data); at != 0 {
+							ev.LastMessageAt = &at
+						}
+					}
+				}
 			}
 			writeBusSSE(w, ev)
 			flusher.Flush()
