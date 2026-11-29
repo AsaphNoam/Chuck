@@ -126,12 +126,6 @@ export function AddBackendDialog({
                 ))}
               </select>
             </div>
-            {type === "antigravity-acp" && (
-              <p className="form-hint">
-                Uses your installed <code>agy</code> and its Google sign-in. Run <code>agy</code> in a terminal to sign
-                in first.
-              </p>
-            )}
             <div className="form-field">
               <label htmlFor="add-backend-name">Name</label>
               <input
@@ -146,6 +140,13 @@ export function AddBackendDialog({
             <p className="form-hint">
               Chuck creates this backend with {providerLabel}'s standard starter model. You can
               edit its models afterwards.
+              {type === "antigravity-acp" && (
+                <>
+                  {" "}
+                  It uses your installed <code>agy</code> and its Google sign-in; run <code>agy</code> in a
+                  terminal to sign in first.
+                </>
+              )}
             </p>
             {federated && (
               <div className="form-field">
