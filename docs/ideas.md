@@ -510,6 +510,26 @@ Example:
 These are worth shaping into a possible change, but are not ready to build. Defining an idea updates
 the relevant feature and technical specifications; it does not change product code.
 
+- **Google Antigravity CLI as a supervised chat backend (2026-11-29).** Viable for design.
+  Proposed first scope is an installed CLI with personal Google sign-in and Gemini models.
+  [FS-09.R87–R88/A56](specs/features/FS-09-backends.md) awaits scope confirmation.
+  - **Observed on macOS arm64.** The official updater supplied `agy` 1.5.20 and its SHA-512.
+    The verified executable ran with a temporary profile, a placeholder key, a loopback
+    Gemini-compatible model fixture and a scoped HTTP MCP fixture. With
+    `agy acp --process-per-session`, the primary model request contained native instructions,
+    the session's `_meta.antigravity.systemPrompt.append` marker and a rule from an added
+    workspace directory. The CLI streamed an answer and sent a tool result back to the model.
+    Allow sent the scoped bearer header to the fixture tool. Deny and cancel sent no tool call,
+    and cancel ended the turn as cancelled. [Official ACP guide](https://antigravity.google/docs/ide/extensions/acp/)
+  - **Resume detail.** Selecting an advertised alternative changed the primary model request.
+    A fresh process loaded the saved conversation and replayed its history, but its next turn
+    reverted to the default model. Reapplying the selected model restored it on the wire.
+    The ordinary permission request carried a flattened tool name. Exact identification for
+    Chuck's internal-tool approval exemption needs verification under TS-04.R41–R43.
+  - **Still owed.** A real personal account, the packaged Chuck launch path, scoped Chuck
+    coordination and transcript replay through Chuck remain acceptance work. Google also
+    documents enterprise and direct API-key authentication. [Authentication](https://antigravity.google/docs/install/)
+
 - **Remove OpenHands from Chuck.** Draft upgrade behavior in [FS-09.R86/A55](specs/features/FS-09-backends.md).
   Awaiting confirmation of catalog cleanup, default selection and historical access before technical design.
 
@@ -545,12 +565,7 @@ capability; it is not by itself authority to remove the fallback or ship the def
     [FS-09.A6 pattern](specs/features/FS-09-backends.md). Gemini's headless JSON stream is useful
     for batch output and supplies no documented interactive approval channel.
     [Gemini headless protocol](https://geminicli.com/docs/cli/headless/)
-  - **For personal accounts**, evaluate Google's distinct Antigravity CLI. Its ACP server
-    documents streamed tools, approvals, cancellation, steering and native resume. Google
-    requires `agy acp --process-per-session` for client-supplied HTTP MCP servers such as
-    Chuck's. Verify scoped tool access, prompt delivery and the authenticated lifecycle before
-    offering this backend. This research exercised Gemini CLI only.
-    [Antigravity ACP guide](https://antigravity.google/docs/ide/extensions/acp/)
+  - **For personal accounts**, see the [Antigravity CLI evaluation](#ideas-being-defined).
 - **Typed quota read and fork point in standard ACP.** No longer waited on: the operator approved
   packaged-adapter routes on 2026-11-11
   ([ready change](ready-changes/native-quota-snapshot-and-message-fork.md)). When ACP standardizes

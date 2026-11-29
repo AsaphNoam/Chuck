@@ -434,6 +434,22 @@ Configuration-source federation for Claude/Codex is FS-08.
   configuration alone. This proposal supersedes the OpenHands portions of earlier requirements
   when implemented.
 
+- **R87** `(planned)` — An operator can add **Google Antigravity CLI** as a chat backend in
+  Settings and select it wherever Chuck accepts a configured chat backend, including the API,
+  tasks and pipeline stages. Setup uses the operator's installed `agy` and personal Google
+  sign-in. Chuck stores the backend and model selection in its catalog. Antigravity owns the
+  credentials and native conversation. Existing backend selections and defaults survive setup.
+  A missing executable, required sign-in or unavailable selected model identifies the failing
+  step and preserves the operator's draft or saved conversation for retry.
+- **R88** `(planned)` — Antigravity chat honors the selected Gemini model, project and additional
+  directories, Chuck instructions alongside native instructions, scoped coordination tools and
+  Chuck's ordinary tool approval and cancellation controls. Stop preserves Chuck's transcript.
+  Resume uses the same agent and conversation, presents each historical event once, and restores
+  the selected model before the next turn, including an automated one. Failure to apply the
+  selection stops that turn and identifies the affected model. The initial scope is supervised
+  chat with personal sign-in and Gemini models. Terminal mode, bundled installation, provider
+  federation and subscription-quota reporting fall outside this proposal.
+
 ## 3. States & transitions
 
 - **R20** — Saving Settings transitions the submitted catalog through validation → deterministic
@@ -879,6 +895,16 @@ Configuration-source federation for Claude/Codex is FS-08.
   attempt resume and automated work against the retired target. Verify readable history,
   actionable refusal and zero provider launches. Exercise API creation and whole-catalog writes
   with the retired type, then launch a supported backend through the normal entry point.
+
+- **A56** `(planned)` (R87–R88) — On a Mac with a personally signed-in, pinned `agy`, add the
+  backend and launch a chat with a non-default Gemini model. Check the effective model, persona,
+  workspace, streamed reply and a real scoped Chuck task result. Exercise an ordinary tool's allow,
+  deny and cancellation paths, and confirm another server's tool stays under ordinary approvals.
+  Stop, restart and resume. Verify the next turn uses the saved model, the agent and transcript
+  retain their identity, and replay adds no duplicate history. Exercise a task or pipeline launch
+  and the missing-binary, signed-out and refused-model recovery paths. Verify through native-provider
+  acceptance and focused UI/API tests. The isolated protocol probe is recorded in the
+  [design research](../../ideas.md#ideas-being-defined).
 
 ## 6. Deviations & open decisions
 

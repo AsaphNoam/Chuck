@@ -25,7 +25,8 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed.
 - **Gemini CLI research (2026-11-29):** General onboarding deferred. The
   [ACP wait-list](../ideas.md#acp-wait-list) records the v0.71.1 protocol checks, launch and
-  resume gaps, and when to revisit Gemini CLI or evaluate Antigravity for personal accounts.
+  resume gaps, and when to revisit Gemini CLI. The [Antigravity CLI evaluation](../ideas.md#ideas-being-defined)
+  verified the alternative's core ACP paths using the released v1.5.20 binary and local fixtures.
 - **Installed runtime:** managed current is v0.26.0 (previous v0.25.0), checked 2026-11-27.
   The active dashboard runs the checkout's `bin/chuck` with `CHUCK_RUNTIME_ROOT` unset.
   **Phone subscription quota report, confirmed:** “This adapter version cannot read subscription
@@ -182,6 +183,8 @@ None.
 
 ## Blocked on human
 
+- **Google Antigravity CLI** — Confirm the proposed installed, personal-sign-in chat scope in
+  [FS-09.R87–R88/A56](../specs/features/FS-09-backends.md) before technical design.
 - **Remove OpenHands** — Confirm the proposed upgrade behavior in
   [FS-09.R86/A55](../specs/features/FS-09-backends.md) before technical design.
 
