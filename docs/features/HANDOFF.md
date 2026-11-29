@@ -80,20 +80,6 @@ None.
 
 ## Review queue
 
-**Antigravity CLI chat backend** — awaiting review of this implementation commit
-(FS-09.R87–R88, TS-04.R115–R117). Opt-in `antigravity-acp` created only from Settings → Add
-backend (starter `gemini-4-hydrogen`; never seeded, absent from onboarding). Launch resolves
-`agy` through the shared discovery (sparse-PATH `~/.local/bin`), runs
-`agy acp --process-per-session` with one `--add-dir` per directory, appends the composed prompt
-through `_meta.antigravity.systemPrompt.append` (required at initialize) and fails the start
-unless the model's fresh readback matches. Chuck actions stay on ordinary approval.
-**Review focus:** the shared transport now accepts string JSON-RPC request ids. The live
-signed-in 1.5.20 run sends them, which dropped every permission request before the fix.
-The live checks used temporary tests that are not committed; the harness is
-`antigravity-live/` in shared project resources. A load of a never-prompted session returns a
-new id, which the existing echoed-id rule adopts. Credentialed packaged acceptance (FS-09.A56)
-remains in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-
 **Mobile bottom refresh indicator motion** — awaiting review of this implementation commit
 (FS-20.R60/A32, TS-08.R179). The arrow rises from below the viewport and eases to a stop
 12% above the bottom. Reversal lowers it while the thread stays fixed. Reduced motion
@@ -192,7 +178,42 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-None.
+### Antigravity CLI chat backend — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Reviewed `3ecf14e1` and the Settings follow-up `35b5e16d` against FS-09.R87–R88/A56 and
+TS-04.R115–R117. Focused Go adapter, config, server and transport checks and all 50
+Settings/onboarding component tests passed. Chrome at 1024×768 on the built dashboard
+verified opt-in creation, visible sign-in guidance, the Gemini starter and unchanged existing
+catalog entries. Browser evidence is in shared project resources under
+`antigravity-review-2026-11-29/`. The implementation's signed-in checkout harness is in
+`antigravity-live/`. [Signed-in packaged acceptance and unattended Chuck-action settlement](ACCEPTANCE-GATES.md)
+remain open under FS-09.A56.
+
+- **Must fix** — **ANTIGRAVITY-START-1** — Bound the required model configuration RPC.
+  In [chat.go](../../internal/runtime/chat.go#L4340), model confirmation calls the transport
+  with the caller's context. A peer that answers initialization and session creation or load,
+  then stays alive without answering the model RPC, holds the candidate process, MCP registration
+  and lifecycle claim until the caller cancels. The normal [HTTP launch](../../internal/server/launch.go#L72)
+  supplies no deadline. A silent-peer probe confirmed the call waited for caller cancellation.
+  Apply a startup deadline at the ordered configuration step. Verify new and resumed starts
+  time out with the model named, release the candidate and registration, deliver zero prompts,
+  and preserve the saved native conversation for retry (TS-04.R116/R22, INV §§4/16/18).
+- **Must fix** — **ANTIGRAVITY-ERROR-1** — Redact Antigravity startup refusals before returning
+  them. The [model refusal](../../internal/runtime/chat.go#L4181) includes the raw peer
+  `error.message` in the runtime error. The [startup fallback](../../internal/runtime/chat.go#L3748)
+  does the same for an unrecognized initialize, new or load refusal. The
+  [launch API](../../internal/server/launch.go#L838) and [resume API](../../internal/server/resume.go#L554)
+  forward these errors to clients. A fake model RPC refusal reproduced a private marker in the
+  returned error. Use bounded, typed guidance across both startup paths, retain the failed stage
+  and model where applicable, and keep explicit sign-in repair. Check the HTTP error and correlated
+  diagnostic with a marker in the peer message and data (TS-04.R12/R115–R116, INV §§8/22).
+- **Worth fixing** — **ANTIGRAVITY-RPC-1** — Validate inbound request ID types before dispatch.
+  [The shared classifier](../../internal/runtime/jsonrpc.go#L52) now treats every non-null JSON
+  value as an ID. A transport probe confirmed that a boolean or object ID reaches the permission
+  request handler. Previously those malformed IDs failed decoding. Preserve numeric and string
+  request IDs and reject invalid shapes before they can create pending approvals. Verify valid
+  IDs still round-trip, invalid IDs never reach the handler, and a foreign response ID leaves
+  an actual pending integer call intact (TS-04.R117, INV §§11/17).
 
 ## Blocked on human
 
