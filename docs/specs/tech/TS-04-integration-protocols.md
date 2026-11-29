@@ -1869,6 +1869,55 @@ assembly verifies zero-fuzz application and the complete output hash after the e
 patches, then runs `test-claude-absorbed-prompt-patch.mjs`. Unmanaged PATH adapters are unchanged
 and keep Cancel as the operator recovery (INV §1/§6/§8/§12/§20).
 
+**R115 `(planned)` — Installed Antigravity is its own ACP chat adapter.** For FS-09.R87,
+register `antigravity-acp` in the existing adapter and catalog paths. Separate starter
+templates from fresh-home membership where `StarterBackend` currently derives both from
+`DefaultBackends`. Item-scoped creation adds one editable Gemini starter model
+(`gemini-3.1-pro` in the tested 1.5.20 catalog). Retain FS-09.R3 when creating the first
+backend in an empty catalog. Preserve populated catalogs and their defaults on upgrade.
+Settings, API validation and launch-support projections must agree on the new type.
+Use the installed-executable search shared with provider setup, including the official
+`~/.local/bin/agy` location for a packaged Mac launch with a sparse PATH. Probe and launch
+the same resolved executable with the operator's native authentication environment.
+An initialize reply or a list of sign-in methods establishes protocol compatibility only.
+Use R9/R112's bounded, redacted outcome for an unavailable credential check. An explicit
+authentication refusal directs the person to sign in with `agy` and retry. Chuck leaves
+interactive OAuth and credential storage to the operator's CLI. Offer chat only. Capability
+controls such as fast mode, effort, steering and native fork require their own verified Chuck
+contract before they can be offered for this adapter.
+
+**R116 `(planned)` — Configure the restored Antigravity conversation before admitting a turn.**
+Launch the resolved executable as `agy acp --process-per-session` in the shared process group.
+Pass each composed additional directory with its own `--add-dir` argument. On both
+`session/new` and `session/load`, supply the frozen project cwd and the current generation's
+scoped HTTP MCP registration, including its actual named header. Append the composed start
+instructions through the advertised `_meta.antigravity.systemPrompt.append` capability;
+preserve the native prompt and the existing lifetime rules for standing and one-shot guidance.
+Use the native session ID for same-backend resume. An explicit cross-backend switch follows
+the shared history-primer handoff and its existing target preflight and rollback contract.
+R50 suppresses native replay at the transcript boundary.
+
+For either start path, apply the catalog's **provider model string** using the session's
+advertised `model` option and the ordered R47 configuration step. Require the returned model
+option's fresh `currentValue` to match the requested value before opening the runtime for
+turns. A stale advertisement or empty success reply cannot confirm this adapter. Apply this
+readback requirement to Antigravity across chat, wake, task and pipeline starts.
+A missing required capability, load refusal, model refusal,
+timeout or mismatched readback tears down the candidate and its registration. Keep the
+previously committed agent, native ID and history available for repair and retry. Report
+the failed stage and, for a model error, the selected model. Preserve R22's startup bounds.
+
+**R117 `(planned)` — Antigravity uses the shared permission gate and scoped action authority.**
+Route streamed tool activity, permission requests, turn cancellation and terminal outcomes
+through the shared chat runtime. Honor the frozen skip policy. With ordinary approvals,
+select the provider's single-use option under R41–R43 only when the provider-supplied identity
+uniquely identifies the registered Chuck server and an action in its composed inventory.
+Antigravity 1.5.20 emitted a flattened `toolCall.name` and a human-readable `title` in the
+fixture. Display text, parsing a prefix, or comparing an ambiguous flattened name cannot establish
+origin. An unproved mapping stays on the ordinary approval path. Prove unattended completion
+and the unrelated-server control in FS-09.A56 before shipping support. Keep the existing
+generation-bound HTTP authorization and the separate host decision for a peer Stop.
+
 ## 3. Interfaces & data shapes
 
 R97's internal check operation accepts a sanitized frozen provider selection (backend type,

@@ -438,7 +438,9 @@ Configuration-source federation for Claude/Codex is FS-08.
   Settings and select it wherever Chuck accepts a configured chat backend, including the API,
   tasks and pipeline stages. Setup uses the operator's installed `agy` and personal Google
   sign-in. Chuck stores the backend and model selection in its catalog. Antigravity owns the
-  credentials and native conversation. Existing backend selections and defaults survive setup.
+  credentials and native conversation. Fresh and upgraded homes gain the backend only on explicit
+  creation. Existing backend selections and defaults survive setup. This extends R2/R6's type
+  union when shipped; R5's seed membership remains independent of the types available to add.
   A missing executable, required sign-in or unavailable selected model identifies the failing
   step and preserves the operator's draft or saved conversation for retry.
 - **R88** `(planned)` — Antigravity chat honors the selected Gemini model, project and additional
@@ -448,7 +450,7 @@ Configuration-source federation for Claude/Codex is FS-08.
   the selected model before the next turn, including an automated one. Failure to apply the
   selection stops that turn and identifies the affected model. The initial scope is supervised
   chat with personal sign-in and Gemini models. Terminal mode, bundled installation, provider
-  federation and subscription-quota reporting fall outside this proposal.
+  federation and subscription-quota reporting fall outside this scope.
 
 ## 3. States & transitions
 
@@ -898,13 +900,13 @@ Configuration-source federation for Claude/Codex is FS-08.
 
 - **A56** `(planned)` (R87–R88) — On a Mac with a personally signed-in, pinned `agy`, add the
   backend and launch a chat with a non-default Gemini model. Check the effective model, persona,
-  workspace, streamed reply and a real scoped Chuck task result. Exercise an ordinary tool's allow,
+  workspace, streamed reply and a real scoped Chuck task result accepted under ordinary approvals
+  without a human click. Exercise an ordinary tool's allow,
   deny and cancellation paths, and confirm another server's tool stays under ordinary approvals.
   Stop, restart and resume. Verify the next turn uses the saved model, the agent and transcript
   retain their identity, and replay adds no duplicate history. Exercise a task or pipeline launch
   and the missing-binary, signed-out and refused-model recovery paths. Verify through native-provider
-  acceptance and focused UI/API tests. The isolated protocol probe is recorded in the
-  [design research](../../ideas.md#ideas-being-defined).
+  acceptance and focused UI/API tests against [TS-04.R115–R117](../tech/TS-04-integration-protocols.md).
 
 ## 6. Deviations & open decisions
 
