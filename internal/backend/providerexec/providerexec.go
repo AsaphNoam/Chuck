@@ -66,6 +66,57 @@ func ForBackendType(backendType string) (Provider, bool) {
 	return p, ok
 }
 
+// adapters are installed CLIs that are their own ACP adapter, so Chuck launches
+// the resolved executable directly (TS-04.R115). They use the same discovery
+// as providers but have no override key, bundle or native-login verb.
+var adapters = map[string]Provider{
+	"antigravity-acp": {ID: "antigravity", Name: "Antigravity CLI", Command: "agy"},
+}
+
+// AdapterForBackendType returns the directly launched installed adapter a
+// backend type runs, if it has one.
+func AdapterForBackendType(backendType string) (Provider, bool) {
+	p, ok := adapters[backendType]
+	return p, ok
+}
+
+// ResolveAdapter discovers a directly launched adapter on the effective PATH,
+// then ~/.local/bin and the common package-manager locations, so a packaged
+// launch with a sparse PATH finds the official install. ok is false for other
+// backend types.
+func ResolveAdapter(in Input) (Selection, bool) {
+	p, ok := adapters[in.BackendType]
+	if !ok {
+		return Selection{}, false
+	}
+	process := envMap(in.ProcessEnv)
+	pathEnv := process["PATH"]
+	if v, ok := in.BackendEnv["PATH"]; ok {
+		pathEnv = v
+	}
+	if v, ok := in.ModelEnv["PATH"]; ok {
+		pathEnv = v
+	}
+	sel := Selection{Provider: p, Mode: "installed", Source: SourceDetected, State: StateMissing}
+	if path := lookPath(p.Command, searchDirs(pathEnv, in.Home), process[RuntimeRootEnv]); path != "" {
+		sel.Path, sel.State = path, StateAvailable
+	}
+	return sel, true
+}
+
+// AdapterForBackend is ResolveAdapter for a saved backend/model against the
+// dashboard's own environment, shared by launch and readiness.
+func AdapterForBackend(be config.Backend, model config.Model) (Selection, bool) {
+	home, _ := os.UserHomeDir()
+	return ResolveAdapter(Input{
+		BackendType: be.Type,
+		ProcessEnv:  os.Environ(),
+		BackendEnv:  be.Env,
+		ModelEnv:    model.Env,
+		Home:        home,
+	})
+}
+
 // Input is everything resolution depends on. ProcessEnv is the dashboard's
 // own environment (os.Environ), BackendEnv/ModelEnv are the saved layers.
 type Input struct {

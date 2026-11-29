@@ -151,6 +151,14 @@ func (c *ChatRuntime) spawnCmd(ad backend.BackendAdapter, spec LaunchSpec) (*exe
 	bin, args := c.command, c.cmdArgs
 	if bin == "" {
 		bin, args = backend.LaunchCommand(ad, os.Getenv(providerexec.RuntimeRootEnv))
+		// A directly launched installed adapter runs the executable the shared
+		// resolver selected and setup probed (TS-04.R115).
+		if _, direct := providerexec.AdapterForBackendType(ad.Type()); direct && spec.ProviderExecutable != "" {
+			bin = spec.ProviderExecutable
+		}
+	}
+	if dp, ok := ad.(backend.DirArgsProvider); ok {
+		args = append(append([]string{}, args...), dp.DirArgs(spec.StartAddDirs())...)
 	}
 	// ExtraArgs carries launch-time hook registration flags (e.g. claude's
 	// --settings <per-agent hooks file>), composed by the server (techspec §2.3).
@@ -539,6 +547,10 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		return nil, c.startupFailure(as, spec.BackendType, "initialize", err)
 	}
 	if err := checkACPVersion(initRes); err != nil {
+		as.shutdown()
+		return nil, err
+	}
+	if err := requireStartCapabilities(spec.BackendType, initRes); err != nil {
 		as.shutdown()
 		return nil, err
 	}
@@ -1901,6 +1913,10 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		return nil, c.startupFailure(as, spec.BackendType, "initialize", err)
 	}
 	if err := checkACPVersion(initRes); err != nil {
+		as.shutdown()
+		return nil, err
+	}
+	if err := requireStartCapabilities(spec.BackendType, initRes); err != nil {
 		as.shutdown()
 		return nil, err
 	}
@@ -3720,21 +3736,44 @@ func (c *ChatRuntime) startupFailure(as *agentState, backendType, stage string, 
 	}
 
 	provider := backendType
-	if backendType == "claude-acp" {
+	switch backendType {
+	case "claude-acp":
 		provider = "Claude"
+	case antigravityBackendType:
+		provider = "Antigravity"
 	}
 	if errors.Is(cause, context.DeadlineExceeded) {
 		return fmt.Errorf("runtime: %s %s timed out; verify the adapter installation and provider authentication, then retry", provider, stage)
 	}
 	if !errors.Is(cause, errTransportClosed) {
+		if backendType == antigravityBackendType && authRequired(cause) {
+			return fmt.Errorf("runtime: Antigravity %s: sign-in is required; run `agy` in a terminal to sign in, then retry", stage)
+		}
 		return fmt.Errorf("runtime: %s: %w", stage, cause)
 	}
 
 	guidance := "the adapter exited before responding; verify the adapter installation and provider authentication, then retry"
-	if backendType == "claude-acp" {
+	switch backendType {
+	case "claude-acp":
 		guidance = claudeStartupGuidance(as.stderr.Tail())
+	case antigravityBackendType:
+		guidance = "agy exited before responding; run `agy` in a terminal to check its installation and sign-in, then retry"
 	}
 	return fmt.Errorf("runtime: %s %s failed: %s", provider, stage, guidance)
+}
+
+// acpAuthRequired is ACP's authentication-required error code.
+const acpAuthRequired = -32000
+
+// authRequired recognizes an explicit authentication refusal from the peer.
+// Only the code and a fixed vocabulary decide; provider text never crosses.
+func authRequired(err error) bool {
+	var rpcErr *rpcError
+	if !errors.As(err, &rpcErr) {
+		return false
+	}
+	lower := strings.ToLower(rpcErr.Message)
+	return rpcErr.Code == acpAuthRequired || strings.Contains(lower, "auth") || strings.Contains(lower, "sign in") || strings.Contains(lower, "log in")
 }
 
 // claudeStartupGuidance deliberately maps stderr to a fixed vocabulary instead
@@ -3821,6 +3860,9 @@ func sessionNewParams(spec LaunchSpec) map[string]any {
 			},
 		}
 	}
+	if spec.BackendType == antigravityBackendType {
+		return antigravitySessionParams(spec, mcp, "")
+	}
 	params := map[string]any{
 		"cwd":                   spec.Cwd,
 		"mcpServers":            mcp,
@@ -3863,6 +3905,9 @@ func sessionLoadParams(spec LaunchSpec, sessionID string) map[string]any {
 			},
 		}
 	}
+	if spec.BackendType == antigravityBackendType {
+		return antigravitySessionParams(spec, mcp, sessionID)
+	}
 	params := map[string]any{
 		"sessionId":             sessionID,
 		"cwd":                   spec.Cwd,
@@ -3876,6 +3921,51 @@ func sessionLoadParams(spec LaunchSpec, sessionID string) map[string]any {
 		params["model"] = model
 	}
 	return params
+}
+
+const antigravityBackendType = "antigravity-acp"
+
+// antigravitySessionParams is session/new (empty sessionID) or session/load
+// for the installed Antigravity CLI (TS-04.R116). The composed prompt is
+// appended to the native prompt through the advertised _meta capability;
+// additional directories ride --add-dir, and the model is applied and read
+// back afterwards, because a load reverts to the provider default.
+func antigravitySessionParams(spec LaunchSpec, mcp []map[string]any, sessionID string) map[string]any {
+	params := map[string]any{
+		"cwd":        spec.Cwd,
+		"mcpServers": mcp,
+		"_meta": map[string]any{"antigravity": map[string]any{
+			"systemPrompt": map[string]any{"append": spec.StartSystemPrompt()},
+		}},
+	}
+	if sessionID != "" {
+		params["sessionId"] = sessionID
+	}
+	return params
+}
+
+// requireStartCapabilities refuses an adapter that does not advertise a
+// capability this backend's start contract depends on, before any session is
+// created or loaded (TS-04.R116).
+func requireStartCapabilities(backendType string, initRes json.RawMessage) error {
+	if backendType != antigravityBackendType {
+		return nil
+	}
+	var init struct {
+		AgentCapabilities struct {
+			Meta struct {
+				Antigravity struct {
+					SystemPrompt struct {
+						Append bool `json:"append"`
+					} `json:"systemPrompt"`
+				} `json:"antigravity"`
+			} `json:"_meta"`
+		} `json:"agentCapabilities"`
+	}
+	if json.Unmarshal(initRes, &init) != nil || !init.AgentCapabilities.Meta.Antigravity.SystemPrompt.Append {
+		return fmt.Errorf("runtime: Antigravity initialize: this agy version does not advertise appended instructions; update agy, then retry")
+	}
+	return nil
 }
 
 func deliveredModelID(spec LaunchSpec) string {
@@ -4082,31 +4172,62 @@ func withProviderGuidance(err error, spec LaunchSpec) error {
 // values it cannot resolve, and never crosses model versions. Only then may a
 // listed reported row stand in for an unlisted request.
 func setConfigOption(ctx context.Context, transport *Transport, sessionID, id, value string, advertised sessionConfigAdvertisement, canonicalizes bool) error {
+	_, err := setConfigOptionReadback(ctx, transport, sessionID, id, value, advertised, canonicalizes)
+	return err
+}
+
+// setConfigOptionReadback is setConfigOption that also reports whether the
+// reply carried the peer's rebuilt option list, the only fresh readback.
+func setConfigOptionReadback(ctx context.Context, transport *Transport, sessionID, id, value string, advertised sessionConfigAdvertisement, canonicalizes bool) (bool, error) {
 	result, err := transport.Call(ctx, "session/set_config_option", map[string]any{
 		"sessionId": sessionID, "configId": id, "value": value,
 	})
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || errors.Is(err, errTransportClosed) {
-			return fmt.Errorf("%w: %s %q: its effective value is unknown; Stop and Resume the agent to reapply its saved settings", ErrSettingUnconfirmed, id, value)
+			return false, fmt.Errorf("%w: %s %q: its effective value is unknown; Stop and Resume the agent to reapply its saved settings", ErrSettingUnconfirmed, id, value)
 		}
 		if tooOld := claudeVersionTooOld(err); tooOld != nil {
-			return fmt.Errorf("%w: %s: %w", ErrSettingRejected, id, tooOld)
+			return false, fmt.Errorf("%w: %s: %w", ErrSettingRejected, id, tooOld)
 		}
 		if reason := modelPolicyRefusal(err); reason != "" {
-			return fmt.Errorf("%w: %s %q: %s", ErrSettingRejected, id, value, reason)
+			return false, fmt.Errorf("%w: %s %q: %s", ErrSettingRejected, id, value, reason)
 		}
-		return fmt.Errorf("%w: %s: %s", ErrSettingRejected, id, err)
+		return false, fmt.Errorf("%w: %s: %s", ErrSettingRejected, id, err)
 	}
-	if rebuilt, present := decodeSessionConfigOptionsWithPresence(result); present {
+	rebuilt, fresh := decodeSessionConfigOptionsWithPresence(result)
+	if fresh {
 		advertised.replace(rebuilt)
 	}
 	// An unreported value is not a mismatch: the peer is entitled to omit it, and
 	// treating silence as failure would fail launches that actually worked (INV §7).
 	if reported, ok := advertised[id]; ok && reported != "" && reported != value {
 		if canonicalizes && !configOptionOffers(result, id, value) && configOptionOffers(result, id, reported) {
-			return nil
+			return fresh, nil
 		}
-		return fmt.Errorf("%w: %s is %q after requesting %q", ErrSettingIgnored, id, reported, value)
+		return fresh, fmt.Errorf("%w: %s is %q after requesting %q", ErrSettingIgnored, id, reported, value)
+	}
+	return fresh, nil
+}
+
+// applyConfirmedOption applies a required setting that only the peer's fresh
+// readback can confirm: a stale advertisement or an empty success reply leaves
+// it unconfirmed, so the start fails rather than running a model the person did
+// not choose (TS-04.R116).
+func applyConfirmedOption(ctx context.Context, transport *Transport, sessionID, id, value string, advertised sessionConfigAdvertisement) error {
+	if id == "" {
+		return fmt.Errorf("%w: %s", ErrSettingUnsupported, value)
+	}
+	if !advertised.has(id) {
+		return fmt.Errorf("%w: %s", ErrSettingUnavailable, id)
+	}
+	fresh, err := setConfigOptionReadback(ctx, transport, sessionID, id, value, advertised, false)
+	// Without a rebuilt list, a mismatch is against the stale advertisement:
+	// the effective value is unknown, not ignored.
+	if err != nil && (fresh || !errors.Is(err, ErrSettingIgnored)) {
+		return err
+	}
+	if !fresh || advertised[id] != value {
+		return fmt.Errorf("%w: %s %q: the adapter did not report it applied; retry the start", ErrSettingUnconfirmed, id, value)
 	}
 	return nil
 }
@@ -4214,6 +4335,11 @@ func applySessionConfig(ctx context.Context, transport *Transport, ad backend.Ba
 	if (spec.BackendType == "codex-acp" || spec.BackendType == "claude-acp") && spec.ModelID != "" {
 		if err := applyRequiredOption(ctx, transport, sessionID, modelID, spec.ModelID, advertised, spec.BackendType == "claude-acp"); err != nil {
 			return sessionConfigResult{}, withProviderGuidance(err, spec)
+		}
+	}
+	if spec.BackendType == antigravityBackendType && spec.ModelID != "" {
+		if err := applyConfirmedOption(ctx, transport, sessionID, modelID, spec.ModelID, advertised); err != nil {
+			return sessionConfigResult{}, fmt.Errorf("runtime: Antigravity model %q was not applied: %w", spec.ModelID, err)
 		}
 	}
 	if spec.Effort != "" {

@@ -7,7 +7,11 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
 - **Antigravity chat (FS-09.A56, planned):** before shipping, run packaged Chuck with a personally
   signed-in, installed `agy`. Verify chosen model and persona, scoped unattended task settlement
   under ordinary approvals, unrelated-tool approval, cleanup and model restoration on resume.
-  The v1.5.20 loopback fixture used a placeholder key and exercised a stand-in MCP tool.
+  The v1.5.20 loopback fixture used a placeholder key and exercised a stand-in MCP tool. On
+  2026-11-29 the checkout's runtime, with a signed-in `agy` 1.5.20, covered start, appended
+  prompt, `--add-dir`, model readback after load, history on resume, run_command allow/deny
+  and Stop cleanup of both processes. Unattended Chuck-action settlement stays gated (TS-04.R117):
+  no 1.5.20 permission frame proves origin.
 
 - **First chat (FS-04.A41–A42, FS-10.A15):** on a clean home with the packaged runtime,
   start one first chat with each provider's existing native sign-in, and recover a missing

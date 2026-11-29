@@ -461,3 +461,43 @@ func TestEnabledBindRestoresCatalogWhenManifestWriteFails(t *testing.T) {
 		t.Errorf("restoration lost the starter model: %+v", restored.Models)
 	}
 }
+
+// FS-09.R87 / TS-04.R115 — Antigravity is added only on explicit creation,
+// keeps the existing default, and cannot request a native connection.
+func TestCreateAntigravityBackendIsExplicitAndPreservesDefault(t *testing.T) {
+	srv, h := createServer(t)
+	before, _ := srv.configStore.ReadBackends()
+	for id, be := range before.Backends {
+		if be.Type == "antigravity-acp" {
+			t.Fatalf("seeded home already holds Antigravity backend %q", id)
+		}
+	}
+
+	rec := doJSON(t, h, http.MethodPost, "/api/backends",
+		`{"backend_id":"antigravity","name":"Antigravity","type":"antigravity-acp","connect_native_configuration":true}`)
+	if rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("connect request status = %d body=%s, want a validation refusal", rec.Code, rec.Body.String())
+	}
+	if after, _ := srv.configStore.ReadBackends(); len(after.Backends) != len(before.Backends) {
+		t.Fatal("refused connection wrote a backend")
+	}
+
+	rec = doJSON(t, h, http.MethodPost, "/api/backends",
+		`{"backend_id":"antigravity","name":"Antigravity","type":"antigravity-acp"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	after, err := srv.configStore.ReadBackends()
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	created := after.Backends["antigravity"]
+	if created.Type != "antigravity-acp" || created.Default {
+		t.Fatalf("created = %+v, want a non-default Antigravity backend", created)
+	}
+	for id, be := range before.Backends {
+		if after.Backends[id].Default != be.Default {
+			t.Errorf("backend %q default changed from %v", id, be.Default)
+		}
+	}
+}

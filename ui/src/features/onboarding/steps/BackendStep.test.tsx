@@ -68,6 +68,15 @@ function waitForLoaded() {
 }
 
 describe("BackendStep", () => {
+  // FS-09.R87: onboarding edits a seeded backend, so it never offers the
+  // opt-in Antigravity type a fresh home does not hold.
+  it("offers only seeded backend types", async () => {
+    renderWithQuery(<BackendStep onDone={vi.fn()} />);
+    await waitForLoaded();
+    const values = Array.from((screen.getByLabelText("Backend type") as HTMLSelectElement).options).map((o) => o.value);
+    expect(values).toEqual(["claude-acp", "codex-acp", "opencode-acp", "openhands-acp"]);
+  });
+
   it("keeps validation disabled until the backends query has loaded", async () => {
     server.use(
       http.get("/api/backends", async () => {

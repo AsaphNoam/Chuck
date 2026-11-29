@@ -29,10 +29,11 @@ type Prober interface {
 }
 
 var probers = map[string]Prober{
-	"claude-acp":    claudeProber{},
-	"codex-acp":     codexProber{},
-	"opencode-acp":  opencodeProber{},
-	"openhands-acp": openhandsProber{},
+	"claude-acp":      claudeProber{},
+	"codex-acp":       codexProber{},
+	"opencode-acp":    opencodeProber{},
+	"openhands-acp":   openhandsProber{},
+	"antigravity-acp": antigravityProber{},
 }
 
 // Check dispatches to the backend-type-specific prober. Unknown backend types

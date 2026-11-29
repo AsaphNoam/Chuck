@@ -191,3 +191,32 @@ func TestImportConfiguredModelsIgnoresUnfederatedTypeAndUnknownBackend(t *testin
 		t.Errorf("unknown backend added = %d, want 0", added)
 	}
 }
+
+// FS-09.R87 / TS-04.R115 — Antigravity is an opt-in starter: item-scoped
+// creation offers it, and neither a fresh seed nor validation adds it.
+func TestAntigravityStarterIsOptInOnly(t *testing.T) {
+	starter, ok := StarterBackend("antigravity-acp")
+	if !ok {
+		t.Fatal("no Antigravity starter")
+	}
+	if starter.Default || len(starter.Models) != 1 {
+		t.Fatalf("starter = %+v, want one non-default model", starter)
+	}
+	model, ok := starter.Models[starter.DefaultModel]
+	if !ok || model.Model == "" || len(model.Efforts) != 0 {
+		t.Fatalf("starter default model %q = %+v, want an editable Gemini row without Chuck effort", starter.DefaultModel, model)
+	}
+	for id, backend := range DefaultBackends().Backends {
+		if backend.Type == "antigravity-acp" {
+			t.Fatalf("fresh seed gained Antigravity backend %q", id)
+		}
+	}
+	catalog := DefaultBackends()
+	catalog.Backends["agy"] = starter
+	if verr := ValidateBackendsConfig(&catalog); verr != nil {
+		t.Fatalf("starter is not a valid catalog entry: %+v", verr)
+	}
+	if catalog.Backends["claude"].Default != true || catalog.Backends["agy"].Default {
+		t.Error("adding the starter changed the catalog default")
+	}
+}

@@ -39,6 +39,12 @@ func (c *ChatRuntime) onRequest(as *agentState, req *IncomingRequest) {
 
 	identity := permissionToolIdentity(req.Params)
 	_, chuckTool := as.autoApproveTools[identity]
+	if as.adapter != nil && as.adapter.Type() == antigravityBackendType {
+		// Antigravity reports a flattened tool name and a display title; neither
+		// proves the request came from Chuck's registered server, so its actions
+		// stay on the ordinary approval path (TS-04.R117).
+		chuckTool = false
+	}
 	autoData, autoKinds := mapPermissionRequest(req.Params, "", true)
 	autoData.ToolCallID = scope.toolCallID(autoData.ToolCallID)
 	_, hasAllowOnce := autoKinds["allow_once"]

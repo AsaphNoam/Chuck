@@ -154,6 +154,10 @@ func main() {
 		if len(line) == 0 {
 			continue
 		}
+		if id, resp, ok := stringIDResponse(line); ok {
+			routeResponse(id, resp)
+			continue
+		}
 		var msg rpcMessage
 		if err := json.Unmarshal(line, &msg); err != nil {
 			continue
@@ -273,6 +277,15 @@ func handle(msg *rpcMessage) {
 			meta["chuck"] = chuck
 			res["_meta"] = meta
 		}
+		// FAKEACP_ANTIGRAVITY advertises the Antigravity 1.5.20 appended-prompt
+		// capability inside agentCapabilities._meta.
+		if os.Getenv("FAKEACP_ANTIGRAVITY") != "" {
+			caps := res["agentCapabilities"].(map[string]any)
+			caps["_meta"] = map[string]any{"antigravity": map[string]any{"systemPrompt": map[string]any{"append": true}}}
+		}
+		if dump := os.Getenv("FAKEACP_ARGS_DUMP"); dump != "" {
+			_ = os.WriteFile(dump, []byte(strings.Join(os.Args[1:], "\n")), 0o600)
+		}
 		respond(*msg.ID, res)
 	case "_chuck/quota/read":
 		// One line per read in FAKEACP_QUOTA_LOG; a missing or invalid result
@@ -317,6 +330,10 @@ func handle(msg *rpcMessage) {
 		// The real adapters publish an available_commands_update right after a
 		// session is created. Emit it BEFORE the response so the runtime's ordered
 		// read loop has stored the snapshot by the time session/new returns.
+		if os.Getenv("FAKEACP_NEW_AUTH_REQUIRED") != "" {
+			respondErr(*msg.ID, -32000, "Authentication required")
+			return
+		}
 		emitAvailableCommands()
 		initConfigOptions()
 		if os.Getenv("FAKEACP_LEGACY_MODES") != "" {
@@ -425,7 +442,16 @@ func handle(msg *rpcMessage) {
 			respond(*msg.ID, map[string]any{"configOptions": fakeConfigOptions()})
 			return
 		}
+		// FAKEACP_MODEL_EXIT loses the transport mid-setting; FAKEACP_MODEL_EMPTY_REPLY
+		// applies the model but answers success without the rebuilt list.
+		if os.Getenv("FAKEACP_MODEL_EXIT") != "" && setParams.ConfigID == "model" {
+			os.Exit(3)
+		}
 		applyConfigOption(setParams.ConfigID, setParams.Value)
+		if os.Getenv("FAKEACP_MODEL_EMPTY_REPLY") != "" && setParams.ConfigID == "model" {
+			respond(*msg.ID, map[string]any{})
+			return
+		}
 		// FAKEACP_CONFIG_CHUNK_FIRST streams turn output before the reply, as a
 		// provider applying a setting mid-turn may; FAKEACP_CONFIG_NO_REPLY applies
 		// the value and never answers (TS-03.R37).
@@ -1253,7 +1279,34 @@ func routeResponse(id int64, msg rpcMessage) {
 
 func sendRequest(id int64, method string, params map[string]any) {
 	raw, _ := json.Marshal(params)
+	// FAKEACP_STRING_IDS sends request ids as strings, as the Antigravity
+	// 1.5.20 front process does under --process-per-session.
+	if os.Getenv("FAKEACP_STRING_IDS") != "" {
+		frame, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": stringIDPrefix + strconv.FormatInt(id, 10), "method": method, "params": json.RawMessage(raw)})
+		writeRaw(string(frame))
+		return
+	}
 	writeMessage(rpcMessage{JSONRPC: "2.0", ID: &id, Method: method, Params: raw})
+}
+
+const stringIDPrefix = "jetski-acp-front:"
+
+// stringIDResponse decodes a client reply to a string-id request.
+func stringIDResponse(line []byte) (int64, rpcMessage, bool) {
+	var frame struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+		Result json.RawMessage `json:"result"`
+	}
+	var id string
+	if json.Unmarshal(line, &frame) != nil || frame.Method != "" || json.Unmarshal(frame.ID, &id) != nil {
+		return 0, rpcMessage{}, false
+	}
+	n, err := strconv.ParseInt(strings.TrimPrefix(id, stringIDPrefix), 10, 64)
+	if err != nil {
+		return 0, rpcMessage{}, false
+	}
+	return n, rpcMessage{JSONRPC: "2.0", ID: &n, Result: frame.Result}, true
 }
 
 // emitAvailableCommands publishes the FAKEACP_COMMANDS array (raw ACP command

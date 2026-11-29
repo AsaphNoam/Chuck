@@ -674,7 +674,8 @@ const wantBackendSupportJSON = `{
 	"claude-acp":    {"chat": {"available": true, "effort": true, "fast": true},  "terminal": {"available": true,  "effort": true,  "fast": false}},
 	"codex-acp":     {"chat": {"available": true, "effort": true, "fast": true},  "terminal": {"available": false, "effort": false, "fast": false}},
 	"opencode-acp":  {"chat": {"available": true, "effort": false, "fast": false}, "terminal": {"available": false, "effort": false, "fast": false}},
-	"openhands-acp": {"chat": {"available": true, "effort": false, "fast": false}, "terminal": {"available": false, "effort": false, "fast": false}}
+	"openhands-acp": {"chat": {"available": true, "effort": false, "fast": false}, "terminal": {"available": false, "effort": false, "fast": false}},
+	"antigravity-acp": {"chat": {"available": true, "effort": false, "fast": false}, "terminal": {"available": false, "effort": false, "fast": false}}
 }`
 
 func assertBackendSupportJSON(t *testing.T, body []byte) {

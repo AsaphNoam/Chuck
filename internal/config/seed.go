@@ -121,12 +121,33 @@ func DefaultBackends() BackendsConfig {
 	}
 }
 
+// optInStarters are starter templates offered only through item-scoped
+// creation. Fresh and upgraded homes never gain them (FS-09.R87, TS-04.R115).
+func optInStarters() []Backend {
+	return []Backend{{
+		Name: "Antigravity",
+		Type: "antigravity-acp",
+		// Sign-in is CLI-side (`agy`), so no env keys are seeded. The starter
+		// names the signed-in 1.5.20 catalog's default family; Antigravity owns
+		// the thinking level, so no Chuck effort is declared.
+		DefaultModel: "gemini-4-hydrogen",
+		Models: map[string]Model{
+			"gemini-4-hydrogen": {Name: "Gemini 4 Hydrogen", Model: "gemini-4-hydrogen", Efforts: []string{}},
+		},
+	}}
+}
+
 // StarterBackend returns the canonical starter backend for a backend type,
 // taken from the same authority a fresh home seeds (FS-04.R40, TS-03.R23), so
-// an item-scoped create can never invent a second, drifting template. The
-// returned entry is never the catalog default; the caller decides membership.
+// an item-scoped create can never invent a second, drifting template. Opt-in
+// types add their own templates without joining the seed. The returned entry
+// is never the catalog default; the caller decides membership.
 func StarterBackend(backendType string) (Backend, bool) {
+	starters := optInStarters()
 	for _, backend := range DefaultBackends().Backends {
+		starters = append(starters, backend)
+	}
+	for _, backend := range starters {
 		if backend.Type != backendType {
 			continue
 		}

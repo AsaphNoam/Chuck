@@ -126,6 +126,12 @@ export function AddBackendDialog({
                 ))}
               </select>
             </div>
+            {type === "antigravity-acp" && (
+              <p className="form-hint">
+                Uses your installed <code>agy</code> and its Google sign-in. Run <code>agy</code> in a terminal to sign
+                in first.
+              </p>
+            )}
             <div className="form-field">
               <label htmlFor="add-backend-name">Name</label>
               <input

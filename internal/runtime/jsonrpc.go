@@ -13,10 +13,13 @@ const jsonrpcVersion = "2.0"
 
 // rpcMessage is the union of all three JSON-RPC frame shapes. The presence of
 // ID and Method disambiguates: id+method = request, id only = response,
-// method only = notification.
+// method only = notification. ID stays raw because JSON-RPC 2.0 allows string
+// ids: a peer request's id is echoed byte-for-byte (the Antigravity front
+// process sends ids such as "jetski-acp-front:2"), while our own Calls use
+// integers.
 type rpcMessage struct {
 	JSONRPC string          `json:"jsonrpc"`
-	ID      *int64          `json:"id,omitempty"`
+	ID      json.RawMessage `json:"id,omitempty"`
 	Method  string          `json:"method,omitempty"`
 	Params  json.RawMessage `json:"params,omitempty"`
 	Result  json.RawMessage `json:"result,omitempty"`
@@ -46,13 +49,17 @@ const (
 	frameNotification           // method, no id (e.g. session/update)
 )
 
+func (m *rpcMessage) hasID() bool {
+	return len(m.ID) > 0 && string(m.ID) != "null"
+}
+
 func (m *rpcMessage) kind() frameKind {
 	switch {
-	case m.ID != nil && m.Method != "":
+	case m.hasID() && m.Method != "":
 		return frameRequest
-	case m.ID != nil && m.Method == "":
+	case m.hasID() && m.Method == "":
 		return frameResponse
-	case m.ID == nil && m.Method != "":
+	case !m.hasID() && m.Method != "":
 		return frameNotification
 	default:
 		return frameUnknown

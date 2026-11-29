@@ -80,6 +80,20 @@ None.
 
 ## Review queue
 
+**Antigravity CLI chat backend** — awaiting review of this implementation commit
+(FS-09.R87–R88, TS-04.R115–R117). Opt-in `antigravity-acp` created only from Settings → Add
+backend (starter `gemini-4-hydrogen`; never seeded, absent from onboarding). Launch resolves
+`agy` through the shared discovery (sparse-PATH `~/.local/bin`), runs
+`agy acp --process-per-session` with one `--add-dir` per directory, appends the composed prompt
+through `_meta.antigravity.systemPrompt.append` (required at initialize) and fails the start
+unless the model's fresh readback matches. Chuck actions stay on ordinary approval.
+**Review focus:** the shared transport now accepts string JSON-RPC request ids. The live
+signed-in 1.5.20 run sends them, which dropped every permission request before the fix.
+The live checks used temporary tests that are not committed; the harness is
+`antigravity-live/` in shared project resources. A load of a never-prompted session returns a
+new id, which the existing echoed-id rule adopts. Credentialed packaged acceptance (FS-09.A56)
+remains in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+
 **Mobile bottom refresh indicator motion** — awaiting review of this implementation commit
 (FS-20.R60/A32, TS-08.R179). The arrow rises from below the viewport and eases to a stop
 12% above the bottom. Reversal lowers it while the thread stays fixed. Reduced motion

@@ -55,10 +55,15 @@ func startPermAgent(t *testing.T, skip bool, timeout string) (*ChatRuntime, *Han
 		t.Setenv("PERMISSION_TIMEOUT", timeout) // read by the runtime side
 	}
 
+	backendType := "claude-acp"
+	if bt := os.Getenv("TEST_BACKEND_TYPE"); bt != "" {
+		backendType = bt
+		env = append(env, "FAKEACP_ANTIGRAVITY=1", "FAKEACP_STRING_IDS=1")
+	}
 	c := NewChatRuntime(st)
 	c.command = bin
 	spec := LaunchSpec{
-		Agent: agent, Cwd: t.TempDir(), BackendType: "claude-acp",
+		Agent: agent, Cwd: t.TempDir(), BackendType: backendType,
 		ModelID: "claude-sonnet-4-6", SkipPerms: skip, Env: env,
 	}
 	if tool := os.Getenv("TEST_AUTO_APPROVE_TOOL"); tool != "" {
@@ -291,7 +296,7 @@ func TestPermissionWithoutTurnRestoresIdleOnResolution(t *testing.T) {
 	for _, id := range []string{"tc_bg_deny", "tc_bg_timeout"} {
 		params := json.RawMessage(`{"toolCall":{"toolCallId":"` + id + `","title":"Bash","kind":"execute"},
 "options":[{"optionId":"opt_allow","name":"Allow","kind":"allow_once"},{"optionId":"opt_reject","name":"Reject","kind":"reject_once"}]}`)
-		c.onRequest(as, &IncomingRequest{ID: 1, Method: "session/request_permission", Params: params, t: NewTransport(io.Discard, nil, nil)})
+		c.onRequest(as, &IncomingRequest{ID: json.RawMessage("1"), Method: "session/request_permission", Params: params, t: NewTransport(io.Discard, nil, nil)})
 	}
 	if got := readState(t, c, h.AgentID); got != "waiting_input" {
 		t.Fatalf("status while requests are open = %q, want waiting_input", got)
@@ -604,7 +609,7 @@ func TestTakePendingSingleWinner(t *testing.T) {
 		turn: currentTurn{
 			pending: map[string]*pendingPerm{
 				"tc_p": {
-					req:       &IncomingRequest{ID: 1, t: NewTransport(io.Discard, nil, nil)},
+					req:       &IncomingRequest{ID: json.RawMessage("1"), t: NewTransport(io.Discard, nil, nil)},
 					optByKind: map[string]string{"allow_once": "opt_allow"},
 				},
 			},

@@ -434,7 +434,7 @@ Configuration-source federation for Claude/Codex is FS-08.
   configuration alone. This proposal supersedes the OpenHands portions of earlier requirements
   when implemented.
 
-- **R87** `(planned)` — An operator can add **Google Antigravity CLI** as a chat backend in
+- **R87** `(implemented 2026-11-29; signed-in packaged acceptance owed)` — An operator can add **Google Antigravity CLI** as a chat backend in
   Settings and select it wherever Chuck accepts a configured chat backend, including the API,
   tasks and pipeline stages. Setup uses the operator's installed `agy` and personal Google
   sign-in. Chuck stores the backend and model selection in its catalog. Antigravity owns the
@@ -443,7 +443,7 @@ Configuration-source federation for Claude/Codex is FS-08.
   union when shipped; R5's seed membership remains independent of the types available to add.
   A missing executable, required sign-in or unavailable selected model identifies the failing
   step and preserves the operator's draft or saved conversation for retry.
-- **R88** `(planned)` — Antigravity chat honors the selected Gemini model, project and additional
+- **R88** `(implemented 2026-11-29; signed-in packaged acceptance owed)` — Antigravity chat honors the selected Gemini model, project and additional
   directories, Chuck instructions alongside native instructions, scoped coordination tools and
   Chuck's ordinary tool approval and cancellation controls. Stop preserves Chuck's transcript.
   Resume uses the same agent and conversation, presents each historical event once, and restores

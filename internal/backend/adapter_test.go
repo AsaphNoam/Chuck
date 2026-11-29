@@ -207,13 +207,14 @@ func TestResolveResumeID(t *testing.T) {
 }
 
 // Capability expectations deliberately stand apart from the implementations:
-// only Claude/Codex have verified Chuck model-on-resume and primer delivery.
+// Claude/Codex and Antigravity (readback after load, appended prompt verified
+// against agy 1.5.20) have verified Chuck model-on-resume and primer delivery.
 // Unverified providers retain native resume without claiming a new model or
 // fresh-session history delivery.
 func TestContinuityCapabilityMatrix(t *testing.T) {
 	want := map[string]bool{
 		"claude-acp": true, "codex-acp": true,
-		"opencode-acp": false, "openhands-acp": false,
+		"opencode-acp": false, "openhands-acp": false, "antigravity-acp": true,
 	}
 	for _, typ := range Types() {
 		verified, ok := want[typ]
@@ -249,6 +250,8 @@ func TestLaunchSupportMatrix(t *testing.T) {
 		},
 		"opencode-acp":  {"chat": {Available: true}, "terminal": none},
 		"openhands-acp": {"chat": {Available: true}, "terminal": none},
+		// Chat only: thought level and fast mode lack a verified contract.
+		"antigravity-acp": {"chat": {Available: true}, "terminal": none},
 	}
 	for _, typ := range Types() {
 		rows, ok := want[typ]
@@ -291,5 +294,30 @@ func TestLaunchCommandUsesManagedNodeAndEntrypoint(t *testing.T) {
 	opencode, _ := For("opencode-acp")
 	if bin, args := LaunchCommand(opencode, "/app/v1/runtime"); bin != "opencode" || len(args) != 1 || args[0] != "acp" {
 		t.Fatalf("opencode = %s %v", bin, args)
+	}
+}
+
+// TS-04.R115–R116: Antigravity runs `agy acp --process-per-session`, receives
+// each additional directory as its own --add-dir, and applies only the model.
+func TestAntigravityAdapterLaunchShape(t *testing.T) {
+	ad, ok := For("antigravity-acp")
+	if !ok {
+		t.Fatal("antigravity-acp is not registered")
+	}
+	if ad.Binary() != "agy" || !reflect.DeepEqual(ad.LaunchArgs(), []string{"acp", "--process-per-session"}) {
+		t.Fatalf("launch = %s %v", ad.Binary(), ad.LaunchArgs())
+	}
+	dp, ok := ad.(DirArgsProvider)
+	if !ok {
+		t.Fatal("Antigravity does not receive additional directories as arguments")
+	}
+	if got := dp.DirArgs([]string{"/a", "/b c"}); !reflect.DeepEqual(got, []string{"--add-dir", "/a", "--add-dir", "/b c"}) {
+		t.Fatalf("DirArgs = %v", got)
+	}
+	if model, effort, fast := ad.SessionConfigIDs(); model != "model" || effort != "" || fast != "" {
+		t.Fatalf("SessionConfigIDs = %q %q %q", model, effort, fast)
+	}
+	if ManagedEntrypoint("antigravity-acp") != "" {
+		t.Error("Antigravity is installed, never bundled")
 	}
 }

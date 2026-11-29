@@ -1869,11 +1869,11 @@ assembly verifies zero-fuzz application and the complete output hash after the e
 patches, then runs `test-claude-absorbed-prompt-patch.mjs`. Unmanaged PATH adapters are unchanged
 and keep Cancel as the operator recovery (INV §1/§6/§8/§12/§20).
 
-**R115 `(planned)` — Installed Antigravity is its own ACP chat adapter.** For FS-09.R87,
+**R115 (implemented 2026-11-29; packaged signed-in receipt owed) — Installed Antigravity is its own ACP chat adapter.** For FS-09.R87,
 register `antigravity-acp` in the existing adapter and catalog paths. Separate starter
 templates from fresh-home membership where `StarterBackend` currently derives both from
 `DefaultBackends`. Item-scoped creation adds one editable Gemini starter model
-(`gemini-3.1-pro` in the tested 1.5.20 catalog). Retain FS-09.R3 when creating the first
+(`gemini-4-hydrogen`, the default family a personally signed-in 1.5.20 offers; it refuses the loopback fixture's `gemini-3.1-pro` as unknown). Retain FS-09.R3 when creating the first
 backend in an empty catalog. Preserve populated catalogs and their defaults on upgrade.
 Settings, API validation and launch-support projections must agree on the new type.
 Use the installed-executable search shared with provider setup, including the official
@@ -1886,7 +1886,7 @@ interactive OAuth and credential storage to the operator's CLI. Offer chat only.
 controls such as fast mode, effort, steering and native fork require their own verified Chuck
 contract before they can be offered for this adapter.
 
-**R116 `(planned)` — Configure the restored Antigravity conversation before admitting a turn.**
+**R116 (implemented 2026-11-29; packaged signed-in receipt owed) — Configure the restored Antigravity conversation before admitting a turn.**
 Launch the resolved executable as `agy acp --process-per-session` in the shared process group.
 Pass each composed additional directory with its own `--add-dir` argument. On both
 `session/new` and `session/load`, supply the frozen project cwd and the current generation's
@@ -1907,7 +1907,7 @@ timeout or mismatched readback tears down the candidate and its registration. Ke
 previously committed agent, native ID and history available for repair and retry. Report
 the failed stage and, for a model error, the selected model. Preserve R22's startup bounds.
 
-**R117 `(planned)` — Antigravity uses the shared permission gate and scoped action authority.**
+**R117 (implemented 2026-11-29; unattended Chuck-action approval gated) — Antigravity uses the shared permission gate and scoped action authority.**
 Route streamed tool activity, permission requests, turn cancellation and terminal outcomes
 through the shared chat runtime. Honor the frozen skip policy. With ordinary approvals,
 select the provider's single-use option under R41–R43 only when the provider-supplied identity
@@ -1917,6 +1917,10 @@ fixture. Display text, parsing a prefix, or comparing an ambiguous flattened nam
 origin. An unproved mapping stays on the ordinary approval path. Prove unattended completion
 and the unrelated-server control in FS-09.A56 before shipping support. Keep the existing
 generation-bound HTTP authorization and the separate host decision for a peer Stop.
+Under `--process-per-session`, the signed-in 1.5.20 front process sends peer requests with
+string JSON-RPC ids (`"jetski-acp-front:2"`); the shared transport echoes any request id exactly.
+No 1.5.20 frame proves origin, so every Chuck action on this adapter uses ordinary approval, and
+unattended settlement depends on the frozen skip policy until a provider identity does.
 
 ## 3. Interfaces & data shapes
 

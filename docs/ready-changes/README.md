@@ -52,9 +52,6 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-- [Add Google Antigravity CLI as a supervised chat backend](add-google-antigravity-cli-chat-backend.md)
-  — opt-in chat with an installed `agy`, personal Google sign-in, scoped tools and model restoration.
-
 - [`phone-skill-autocomplete.md`](phone-skill-autocomplete.md) — complete skills and commands
   with `/`, `#`, `$`, or `@` on phone and show blue names for picked entries on desktop and phone.
 

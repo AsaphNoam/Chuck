@@ -239,3 +239,28 @@ func (s *Server) defaultBackendIDFor(t *testing.T, b config.BackendsConfig) stri
 	t.Fatal("no default backend")
 	return ""
 }
+
+// TS-04.R115: Antigravity launches the executable the shared discovery finds,
+// including ~/.local/bin under a sparse PATH; a missing install is a typed,
+// pre-side-effect error that names agy and its sign-in.
+func TestAntigravityLaunchLayerResolvesAgy(t *testing.T) {
+	saved := providerexec.SystemDirs
+	providerexec.SystemDirs = nil
+	t.Cleanup(func() { providerexec.SystemDirs = saved })
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", "/usr/bin:/bin")
+	starter, _ := config.StarterBackend("antigravity-acp")
+	model := starter.Models[starter.DefaultModel]
+
+	_, _, ae := providerLaunchLayer(starter, model)
+	if ae == nil || ae.Code != rt.CodeProviderExecutableMissing || !strings.Contains(ae.Message, "`agy`") {
+		t.Fatalf("missing agy = %+v, want provider_executable_missing naming agy", ae)
+	}
+
+	exe := writeProviderExe(t, filepath.Join(home, ".local", "bin", "agy"))
+	env, sel, ae := providerLaunchLayer(starter, model)
+	if ae != nil || sel.Path != exe || len(env) != 0 {
+		t.Fatalf("layer = %v sel=%+v err=%+v, want the installed agy and no env override", env, sel, ae)
+	}
+}

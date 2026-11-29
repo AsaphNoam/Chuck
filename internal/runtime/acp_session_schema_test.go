@@ -30,13 +30,16 @@ var (
 // mechanism is checked at the effective provider. TS-04.R47 deliberately leaves
 // the two gated adapters unchanged rather than trading a possibly-working path
 // for an assumption, so this table is the machine-readable form of that debt —
-// not permission to add more. claude-acp and codex-acp must stay empty: both
-// have a traced delivery mechanism (`_meta` and post-session configuration).
+// not permission to add more. claude-acp, codex-acp and antigravity-acp must
+// stay empty: each has a traced delivery mechanism (`_meta` and post-session
+// configuration).
 var acpOutOfSchemaMembers = map[string][]string{
 	"claude-acp":    {},
 	"codex-acp":     {},
 	"opencode-acp":  {"model", "systemPrompt"},
 	"openhands-acp": {"model", "systemPrompt"},
+	// Verified live against signed-in agy 1.5.20 (TS-04.R116).
+	"antigravity-acp": {},
 }
 
 func TestSessionParamsMatchPinnedACPSchema(t *testing.T) {

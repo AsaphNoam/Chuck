@@ -16,6 +16,7 @@ export const backendTypeSchema = z.enum([
   "codex-acp",
   "opencode-acp",
   "openhands-acp",
+  "antigravity-acp",
 ]);
 
 export type BackendType = z.infer<typeof backendTypeSchema>;

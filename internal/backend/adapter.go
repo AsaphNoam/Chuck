@@ -141,7 +141,13 @@ var chuckHookEvents = []string{
 // registry is the one list of shipped adapters. Lookup and enumeration both read
 // it so a caller that needs "every backend type" does not maintain a second copy
 // of the union (INV §2).
-var registry = []BackendAdapter{claudeACP{}, codexACP{}, opencodeACP{}, openhandsACP{}}
+var registry = []BackendAdapter{claudeACP{}, codexACP{}, opencodeACP{}, openhandsACP{}, antigravityACP{}}
+
+// DirArgsProvider is an optional interface for an adapter that receives the
+// composed additional directories as process arguments (TS-04.R116).
+type DirArgsProvider interface {
+	DirArgs(dirs []string) []string
+}
 
 // For returns the adapter for a backends.json type, or (nil, false) if unknown.
 func For(backendType string) (BackendAdapter, bool) {
@@ -401,6 +407,50 @@ func (openhandsACP) ExtraEnv(modelID string, skipPerms bool) []string {
 		return nil
 	}
 	return []string{"LLM_MODEL=" + modelID}
+}
+
+// antigravityACP is the installed Google Antigravity CLI (`agy acp`) under the
+// operator's own sign-in (FS-09.R87, TS-04.R115). Chuck launches the resolved
+// executable directly; it is the ACP adapter and the provider at once.
+type antigravityACP struct{}
+
+func (antigravityACP) Type() string   { return "antigravity-acp" }
+func (antigravityACP) Binary() string { return "agy" }
+
+// --process-per-session gives each Chuck agent its own session worker, so
+// Stop and crash cleanup of the shared process group reach both processes.
+func (antigravityACP) LaunchArgs() []string   { return []string{"acp", "--process-per-session"} }
+func (antigravityACP) StripEnvKeys() []string { return []string{"CLAUDECODE"} }
+
+func (antigravityACP) ResolveResumeID(prevSessionID string, sameBackend bool) string {
+	if !sameBackend {
+		return ""
+	}
+	return prevSessionID
+}
+
+// A loaded session reverts to the provider default, so the runtime reapplies
+// and reads back the saved model on every start (TS-04.R116). The composed
+// prompt, including a history primer, rides the advertised append capability.
+func (antigravityACP) CanSwitchModelOnResume() bool          { return true }
+func (antigravityACP) SupportsHistoryPrimer() bool           { return true }
+func (antigravityACP) Implements(agentInterface string) bool { return agentInterface == "chat" }
+
+func (antigravityACP) HookMap() map[string]string             { return nil }
+func (antigravityACP) UnsupportedHookEvents() []string        { return unsupported(nil) }
+func (antigravityACP) HookLaunchArgs(string) []string         { return nil }
+func (antigravityACP) EffortDelivery(string) (string, string) { return EffortNone, "" }
+
+// Only the model is applied: thought level and mode lack a verified Chuck
+// contract for this adapter (TS-04.R115).
+func (antigravityACP) SessionConfigIDs() (string, string, string) { return "model", "", "" }
+
+func (antigravityACP) DirArgs(dirs []string) []string {
+	args := make([]string, 0, 2*len(dirs))
+	for _, dir := range dirs {
+		args = append(args, "--add-dir", dir)
+	}
+	return args
 }
 
 // unsupported returns the Chuck lifecycle events absent from hookMap, sorted.

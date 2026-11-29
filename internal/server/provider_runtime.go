@@ -15,8 +15,9 @@ import (
 // providerInstallGuidance is the official installation entry point for each
 // provider; Chuck never installs or updates a provider itself (FS-09.R77).
 var providerInstallGuidance = map[string]string{
-	"claude": "https://code.claude.com/docs/en/setup",
-	"codex":  "https://developers.openai.com/codex/cli",
+	"claude":      "https://code.claude.com/docs/en/setup",
+	"codex":       "https://developers.openai.com/codex/cli",
+	"antigravity": "https://antigravity.google",
 }
 
 // providerLaunchLayer resolves the provider before any launch side effect and
@@ -24,6 +25,18 @@ var providerInstallGuidance = map[string]string{
 // executable, overwriting every inherited/backend/model override value so
 // nothing can redirect the child (TS-04.R75). Other backend types get nil.
 func providerLaunchLayer(be config.Backend, model config.Model) (map[string]string, providerexec.Selection, *runtime.APIError) {
+	if sel, ok := providerexec.AdapterForBackend(be, model); ok {
+		// The resolved adapter executable itself is launched; there is no
+		// child-env override to pin (TS-04.R115).
+		if !sel.Available() {
+			ae := apiError(runtime.CodeProviderExecutableMissing, fmt.Sprintf(
+				"%s (%s) is not installed or not on Chuck's PATH. Install it (%s), sign in by running `%s`, then retry.",
+				sel.Provider.Name, sel.Provider.Command, providerInstallGuidance[sel.Provider.ID], sel.Provider.Command))
+			ae.Details = map[string]any{"provider": sel.Provider.ID, "source": sel.Source}
+			return nil, sel, ae
+		}
+		return nil, sel, nil
+	}
 	sel, ok := providerexec.ForBackend(be, model)
 	if !ok {
 		return nil, providerexec.Selection{}, nil

@@ -306,3 +306,28 @@ func TestResolveThenStartObservesLauncherRetargetWithoutSignalingTheRunningProce
 		t.Fatalf("reading sig1: %v", err)
 	}
 }
+
+// TS-04.R115: the directly launched Antigravity CLI uses the shared discovery,
+// so a packaged launch with a sparse PATH finds the official ~/.local/bin/agy;
+// it is not a Claude/Codex provider and has no override key or bundle.
+func TestResolveAdapterFindsOfficialInstallWithSparsePath(t *testing.T) {
+	saved := SystemDirs
+	SystemDirs = nil
+	t.Cleanup(func() { SystemDirs = saved })
+	home := t.TempDir()
+	exe := writeExe(t, filepath.Join(home, ".local", "bin", "agy"))
+	sel, ok := ResolveAdapter(Input{BackendType: "antigravity-acp", ProcessEnv: []string{"PATH=/usr/bin:/bin"}, Home: home})
+	if !ok || !sel.Available() || sel.Path != exe || sel.Source != SourceDetected {
+		t.Fatalf("selection = %+v ok=%v, want %s", sel, ok, exe)
+	}
+	if _, provider := ForBackendType("antigravity-acp"); provider {
+		t.Error("Antigravity must not join the Claude/Codex provider resolver")
+	}
+	sel, _ = ResolveAdapter(Input{BackendType: "antigravity-acp", ProcessEnv: []string{"PATH="}, Home: t.TempDir()})
+	if sel.State != StateMissing || sel.Path != "" {
+		t.Fatalf("missing install = %+v", sel)
+	}
+	if _, ok := ResolveAdapter(Input{BackendType: "claude-acp"}); ok {
+		t.Error("ResolveAdapter claimed a provider-backed type")
+	}
+}

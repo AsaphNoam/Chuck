@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -24,7 +25,8 @@ var errTransportClosed = errors.New("runtime: transport closed")
 // that expects a reply. The handler may hold it and Respond later — withholding
 // the response is exactly how permission gating pauses the agent (techspec §5.1).
 type IncomingRequest struct {
-	ID     int64
+	// ID is the peer's id exactly as sent; JSON-RPC allows numbers or strings.
+	ID     json.RawMessage
 	Method string
 	Params json.RawMessage
 
@@ -48,12 +50,12 @@ func (r *IncomingRequest) reply(result any, rerr *rpcError) error {
 	r.mu.Lock()
 	if r.answered {
 		r.mu.Unlock()
-		return fmt.Errorf("runtime: request %d already answered", r.ID)
+		return fmt.Errorf("runtime: request %s already answered", r.ID)
 	}
 	r.answered = true
 	r.mu.Unlock()
 
-	msg := rpcMessage{JSONRPC: jsonrpcVersion, ID: &r.ID}
+	msg := rpcMessage{JSONRPC: jsonrpcVersion, ID: r.ID}
 	if rerr != nil {
 		msg.Error = rerr
 	} else {
@@ -143,9 +145,9 @@ func (t *Transport) dispatch(msg *rpcMessage) {
 		}
 	case frameRequest:
 		if t.onRequest != nil {
-			t.onRequest(&IncomingRequest{ID: *msg.ID, Method: msg.Method, Params: msg.Params, t: t})
+			t.onRequest(&IncomingRequest{ID: msg.ID, Method: msg.Method, Params: msg.Params, t: t})
 		} else {
-			slog.Warn("runtime: no handler for incoming request", "method", msg.Method, "id", *msg.ID)
+			slog.Warn("runtime: no handler for incoming request", "method", msg.Method, "id", string(msg.ID))
 		}
 	case frameResponse:
 		// Guard the typed-nil trap: a nil *rpcError stored in an `error` field
@@ -155,7 +157,13 @@ func (t *Transport) dispatch(msg *rpcMessage) {
 			msg.Error.arrivedAt = time.Now().UTC()
 			res.err = msg.Error
 		}
-		t.deliver(*msg.ID, res)
+		// Our Calls use integer ids, so any other id answers nothing we sent.
+		var id int64
+		if json.Unmarshal(msg.ID, &id) != nil {
+			slog.Warn("runtime: response to an id this client never used", "id", truncate(msg.ID, 64))
+			return
+		}
+		t.deliver(id, res)
 	default:
 		slog.Warn("runtime: unknown frame shape", "raw", truncate(rawOf(msg), 256))
 	}
@@ -214,7 +222,7 @@ func (t *Transport) Call(ctx context.Context, method string, params any) (json.R
 	t.pending[id] = ch
 	t.mu.Unlock()
 
-	msg := rpcMessage{JSONRPC: jsonrpcVersion, ID: &id, Method: method, Params: raw}
+	msg := rpcMessage{JSONRPC: jsonrpcVersion, ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: raw}
 	if err := t.writeMessage(msg); err != nil {
 		t.mu.Lock()
 		delete(t.pending, id)

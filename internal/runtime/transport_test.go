@@ -170,44 +170,59 @@ func TestTransportCallResponse(t *testing.T) {
 // handler and Respond writes a reply (the withhold-then-respond mechanism that
 // powers permission gating in 1.4).
 func TestTransportIncomingRequestRespond(t *testing.T) {
-	var out strings.Builder
-	tr := NewTransport(&lockedWriter{w: &out}, nil, nil)
+	// JSON-RPC 2.0 allows numeric and string ids; the Antigravity 1.5.20 front
+	// process sends string ids, and the reply must echo each one exactly.
+	for _, id := range []string{`7`, `"jetski-acp-front:2"`} {
+		t.Run(id, func(t *testing.T) {
+			var out strings.Builder
+			tr := NewTransport(&lockedWriter{w: &out}, nil, nil)
 
-	var captured *IncomingRequest
-	var mu sync.Mutex
-	tr.onRequest = func(req *IncomingRequest) {
-		mu.Lock()
-		captured = req
-		mu.Unlock()
+			var captured *IncomingRequest
+			var mu sync.Mutex
+			tr.onRequest = func(req *IncomingRequest) {
+				mu.Lock()
+				captured = req
+				mu.Unlock()
+			}
+
+			reqFrame := mustFrame(t, rpcMessage{
+				JSONRPC: jsonrpcVersion, ID: json.RawMessage(id),
+				Method: "session/request_permission",
+				Params: json.RawMessage(`{"toolCall":{"toolCallId":"tc_1"}}`),
+			})
+			_, wait := feedTransportWith(t, tr, reqFrame+"\n")
+			wait()
+
+			mu.Lock()
+			req := captured
+			mu.Unlock()
+			if req == nil {
+				t.Fatal("incoming request not delivered to handler")
+			}
+			if req.Method != "session/request_permission" || string(req.ID) != id {
+				t.Fatalf("unexpected request: id=%s method=%q", req.ID, req.Method)
+			}
+			if err := req.Respond(map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": "o1"}}); err != nil {
+				t.Fatalf("Respond: %v", err)
+			}
+			// A second response is rejected.
+			if err := req.Respond(map[string]any{}); err == nil {
+				t.Fatal("second Respond should error")
+			}
+			if !strings.Contains(out.String(), `"optionId":"o1"`) || !strings.Contains(out.String(), `"id":`+id) {
+				t.Fatalf("response not written with the request id: %q", out.String())
+			}
+		})
 	}
+}
 
-	reqFrame := mustFrame(t, rpcMessage{
-		JSONRPC: jsonrpcVersion, ID: int64Ptr(7),
-		Method: "session/request_permission",
-		Params: json.RawMessage(`{"toolCall":{"toolCallId":"tc_1"}}`),
-	})
-	_, wait := feedTransportWith(t, tr, reqFrame+"\n")
+// A response carrying an id this client never issued (for example a string)
+// is dropped without disturbing a pending Call.
+func TestTransportIgnoresResponseToForeignID(t *testing.T) {
+	tr := NewTransport(io.Discard, nil, nil)
+	frame := mustFrame(t, rpcMessage{JSONRPC: jsonrpcVersion, ID: json.RawMessage(`"other"`), Result: json.RawMessage(`{}`)})
+	_, wait := feedTransportWith(t, tr, frame+"\n")
 	wait()
-
-	mu.Lock()
-	req := captured
-	mu.Unlock()
-	if req == nil {
-		t.Fatal("incoming request not delivered to handler")
-	}
-	if req.Method != "session/request_permission" || req.ID != 7 {
-		t.Fatalf("unexpected request: id=%d method=%q", req.ID, req.Method)
-	}
-	if err := req.Respond(map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": "o1"}}); err != nil {
-		t.Fatalf("Respond: %v", err)
-	}
-	// A second response is rejected.
-	if err := req.Respond(map[string]any{}); err == nil {
-		t.Fatal("second Respond should error")
-	}
-	if !strings.Contains(out.String(), `"optionId":"o1"`) {
-		t.Fatalf("response not written: %q", out.String())
-	}
 }
 
 // --- helpers ---
@@ -224,8 +239,6 @@ func mustFrameBytes(m rpcMessage) []byte {
 	}
 	return b
 }
-
-func int64Ptr(v int64) *int64 { return &v }
 
 // feedTransportWith runs an already-constructed transport against ndjson.
 func feedTransportWith(t *testing.T, tr *Transport, ndjson string) (*Transport, func()) {

@@ -234,13 +234,13 @@ describe("BackendsEditor", () => {
     await waitFor(() => expect(toggle.checked).toBe(true));
   });
 
-  it("offers all four backend types in the type dropdown", async () => {
+  it("offers every backend type in the type dropdown", async () => {
     renderWithQuery(<BackendsEditor />);
     await screen.findByDisplayValue(shown("Claude", "INPUT"));
 
     const typeSelect = screen.getByDisplayValue(shown("Claude", "OPTION")) as HTMLSelectElement;
     const values = Array.from(typeSelect.options).map((o) => o.value);
-    expect(values).toEqual(["claude-acp", "codex-acp", "opencode-acp", "openhands-acp"]);
+    expect(values).toEqual(["claude-acp", "codex-acp", "opencode-acp", "openhands-acp", "antigravity-acp"]);
   });
 
   // ---- Add backend dialog (FS-04.A20 / R40) ----
@@ -284,6 +284,42 @@ describe("BackendsEditor", () => {
     expect(await screen.findByDisplayValue(shown("Codex / OpenAI", "INPUT"))).toBeInTheDocument();
     expect(screen.getByDisplayValue("gpt-5.6-sol")).toBeInTheDocument();
     expect(screen.getByDisplayValue(shown("Claude", "INPUT"))).toBeInTheDocument();
+  });
+
+  // FS-09.R87: Antigravity is offered only here, as an explicit opt-in create
+  // that uses the installed agy sign-in and never asks to connect a native
+  // configuration.
+  it("creates an Antigravity backend with sign-in guidance and no native connection", async () => {
+    let created: { type: string; connect_native_configuration?: boolean } | null = null;
+    server.use(
+      http.post("/api/backends", async ({ request }) => {
+        created = (await request.json()) as typeof created;
+        return HttpResponse.json(
+          {
+            backend_id: "antigravity",
+            backend: {
+              name: "Antigravity",
+              type: "antigravity-acp",
+              default: false,
+              default_model: "gemini-4-hydrogen",
+              models: { "gemini-4-hydrogen": { name: "Gemini 4 Hydrogen", model: "gemini-4-hydrogen", efforts: [] } },
+            },
+          },
+          { status: 201 },
+        );
+      }),
+    );
+    const providerSelect = (await openAddDialog()) as HTMLSelectElement;
+    expect(screen.queryByText(/its Google sign-in/)).not.toBeInTheDocument();
+    fireEvent.change(providerSelect, { target: { value: "antigravity-acp" } });
+    await waitFor(() => expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Antigravity"));
+    expect(screen.getByText(/its Google sign-in/)).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Use my native configuration" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add backend" }));
+    await waitFor(() => expect(created).not.toBeNull());
+    expect(created!).toMatchObject({ type: "antigravity-acp", connect_native_configuration: false });
+    expect(await screen.findByDisplayValue("gemini-4-hydrogen")).toBeInTheDocument();
   });
 
   // The whole-catalog draft is browser-local: creating one backend must not

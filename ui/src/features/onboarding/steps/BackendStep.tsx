@@ -2,7 +2,7 @@ import { useState } from "react";
 import { configErrorMessage, useBackends, usePutBackends } from "../../../api/config";
 import type { BackendsConfig, BackendType } from "../../../schemas/backends";
 import { hasProviderSource, providerInstallURL, providerName } from "../../../lib/providerRuntime";
-import { BACKEND_TYPE_LABELS, BACKEND_TYPE_OPTIONS } from "../../../lib/backendTypes";
+import { BACKEND_TYPE_LABELS, SEEDED_BACKEND_TYPE_OPTIONS, type SeededBackendType } from "../../../lib/backendTypes";
 
 interface BackendStepProps {
   // Reports the chosen seeded backend so later steps (e.g. the federation Config
@@ -14,7 +14,7 @@ interface BackendStepProps {
 
 // seededIdForType maps a backend type to its seeded backend id (onboarding
 // edits the seeded entry for the chosen type).
-const seededIdForType: Record<BackendType, string> = {
+const seededIdForType: Record<SeededBackendType, string> = {
   "claude-acp": "claude",
   "codex-acp": "codex",
   "opencode-acp": "opencode",
@@ -32,15 +32,17 @@ const signInProvider: Partial<Record<BackendType, string>> = {
 
 // adapterCommand is the executable Chuck launches with `acp` for backends whose
 // CLI Chuck does not select or bundle (FS-09.R11/R12).
-const adapterCommand: Record<"opencode-acp" | "openhands-acp", string> = {
+const adapterCommand: Record<"opencode-acp" | "openhands-acp" | "antigravity-acp", string> = {
   "opencode-acp": "opencode",
   "openhands-acp": "openhands",
+  "antigravity-acp": "agy",
 };
 
 // Official installation pages for those CLIs; Chuck never installs them.
-const adapterInstallURL: Record<"opencode-acp" | "openhands-acp", string> = {
+const adapterInstallURL: Record<"opencode-acp" | "openhands-acp" | "antigravity-acp", string> = {
   "opencode-acp": "https://opencode.ai/docs",
   "openhands-acp": "https://docs.openhands.dev/openhands/usage/cli/installation",
+  "antigravity-acp": "https://antigravity.google",
 };
 
 function credentialGuidance(status: string, detail: string | null, type: BackendType): string {
@@ -77,7 +79,7 @@ export function BackendStep({ onDone, claimMutation, releaseMutation }: BackendS
   const { data: existing, isLoading } = useBackends();
   const putBackends = usePutBackends();
 
-  const [type, setType] = useState<BackendType>("claude-acp");
+  const [type, setType] = useState<SeededBackendType>("claude-acp");
   const [apiKey, setApiKey] = useState("");
   const [llmApiKey, setLlmApiKey] = useState("");
   const [llmBaseUrl, setLlmBaseUrl] = useState("");
@@ -170,8 +172,8 @@ export function BackendStep({ onDone, claimMutation, releaseMutation }: BackendS
 
       <div className="form-field">
         <label htmlFor="onboarding-backend-type">Backend type</label>
-        <select id="onboarding-backend-type" value={type} onChange={(e) => setType(e.target.value as BackendType)}>
-          {BACKEND_TYPE_OPTIONS.map((t) => (
+        <select id="onboarding-backend-type" value={type} onChange={(e) => setType(e.target.value as SeededBackendType)}>
+          {SEEDED_BACKEND_TYPE_OPTIONS.map((t) => (
             <option key={t} value={t}>
               {BACKEND_TYPE_LABELS[t]}
             </option>
