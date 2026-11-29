@@ -23,6 +23,9 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   passed the v0.27.0 gate. The next review records `v0.27.0-next.json`.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed.
+- **Gemini CLI research (2026-11-29):** General onboarding deferred. The
+  [ACP wait-list](../ideas.md#acp-wait-list) records the v0.71.1 protocol checks, launch and
+  resume gaps, and when to revisit Gemini CLI or evaluate Antigravity for personal accounts.
 - **Installed runtime:** managed current is v0.26.0 (previous v0.25.0), checked 2026-11-27.
   The active dashboard runs the checkout's `bin/chuck` with `CHUCK_RUNTIME_ROOT` unset.
   **Phone subscription quota report, confirmed:** “This adapter version cannot read subscription

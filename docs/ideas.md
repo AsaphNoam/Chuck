@@ -519,6 +519,38 @@ These are capabilities Chuck implements above ACP, or has deliberately deferred,
 pinned adapter contract is missing or unverified. An adapter release is a reason to recheck the
 capability; it is not by itself authority to remove the fallback or ship the deferred feature.
 
+- **Gemini CLI as a supervised chat backend — defer general onboarding (2026-11-29).**
+  Google ended Gemini CLI access for individual free, AI Pro and Ultra accounts on June 18.
+  Code Assist Standard/Enterprise and paid API-key users still have a supported path.
+  [Google's account transition](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)
+  - **What ran.** The integrity-checked npm release `@google/gemini-cli@0.71.1` ran with
+    `--acp` and a temporary profile. ACP v1 advertised native load, HTTP/SSE MCP and image
+    input. A blank profile returned `-32000` on session creation. With a placeholder API key
+    and a local fixture answering model requests, the real CLI streamed a reply and ended the
+    turn. A fresh process using the key alone refused to load that session. Selecting
+    `gemini-api-key` via ACP `authenticate` allowed it to load and replay the conversation.
+    [Pinned release](https://github.com/google-gemini/gemini-cli/releases/tag/v0.71.1)
+  - **Where Chuck's launch contract breaks.** With different models in argv and the session
+    request, the captured model request used the argv model. Its system instructions omitted
+    the marker sent in Chuck's top-level `systemPrompt`. Gemini's new/load handlers also
+    ignore `additionalDirectories`. The CLI offers `--model` and `--include-directories`.
+    Its `GEMINI_SYSTEM_MD` override replaces the native prompt. A scoped, additive delivery
+    route still needs proof on launch and resume under [FS-18.R17](specs/features/FS-18-agent-facing-knowledge.md).
+    [Pinned session handlers](https://github.com/google-gemini/gemini-cli/blob/v0.71.1/packages/cli/src/acp/acpSessionManager.ts) ·
+    [CLI configuration](https://geminicli.com/docs/reference/configuration/) ·
+    [System prompt override](https://geminicli.com/docs/cli/system-prompt/)
+  - **When to reopen.** If an operator needs the `gemini` CLI for an eligible account, verify
+    the effective model, persona and workspace on a credentialed turn. Exercise allow/deny,
+    cancel, a scoped Chuck MCP action and Stop/resume with one copy of history, using the
+    [FS-09.A6 pattern](specs/features/FS-09-backends.md). Gemini's headless JSON stream is useful
+    for batch output and supplies no documented interactive approval channel.
+    [Gemini headless protocol](https://geminicli.com/docs/cli/headless/)
+  - **For personal accounts**, evaluate Google's distinct Antigravity CLI. Its ACP server
+    documents streamed tools, approvals, cancellation, steering and native resume. Google
+    requires `agy acp --process-per-session` for client-supplied HTTP MCP servers such as
+    Chuck's. Verify scoped tool access, prompt delivery and the authenticated lifecycle before
+    offering this backend. This research exercised Gemini CLI only.
+    [Antigravity ACP guide](https://antigravity.google/docs/ide/extensions/acp/)
 - **Typed quota read and fork point in standard ACP.** No longer waited on: the operator approved
   packaged-adapter routes on 2026-11-11
   ([ready change](ready-changes/native-quota-snapshot-and-message-fork.md)). When ACP standardizes
