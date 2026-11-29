@@ -371,7 +371,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef }: 
                     <strong>{group.label}</strong>
                     <span data-slot="summary">{group.agents.length} agents</span>
                     <span data-slot="summary">{summary(group.agents)}</span>
-                    {projectID && group.key !== "_ungrouped" && (
+                    {projectID && group.agents.length > 0 && (
                       <>
                         <button type="button" className="group-release ad-button-danger" disabled={groupActions.pending || !group.agents.some((agent) => agent.running)} onClick={() => groupActions.open("stop", group.key, group.agents)}>Stop group</button>
                         <button type="button" className="ad-button-danger" disabled={groupActions.pending} onClick={() => groupActions.open("archive", group.key, group.agents)}>Archive group</button>

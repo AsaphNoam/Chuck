@@ -1057,7 +1057,8 @@ describe("CardGrid", () => {
     expect([...review.querySelectorAll('[data-slot="summary"]')].map((n) => n.textContent))
       .toEqual(["2 agents", "1 idle · 1 busy"]);
     expect(headers().slice(0, 2).every((h) => h.querySelector(".group-release"))).toBe(true);
-    expect(headers()[2].querySelector(".group-release")).toBeNull();
+    expect(within(headers()[2]).getByRole("button", { name: "Stop group" })).toBeEnabled();
+    expect(within(headers()[2]).getByRole("button", { name: "Archive group" })).toBeEnabled();
 
     // Persisted collapse applies per stage section, so only the expanded ones mount cards.
     expect([...document.querySelectorAll('[data-ui="agent-group"]')].map((s) => s.getAttribute("data-state")))

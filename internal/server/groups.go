@@ -76,10 +76,6 @@ func (s *Server) handleProjectGroupAction(w http.ResponseWriter, r *http.Request
 		writeAPIError(w, ae)
 		return
 	}
-	if group == "" {
-		writeAPIError(w, apiError(runtime.CodeGroupNotFound, "group is required"))
-		return
-	}
 	agents, err := s.stateStore.ListAgents()
 	if err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))

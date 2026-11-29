@@ -407,16 +407,16 @@ describe("ProjectScreen groups", () => {
     expect(within(dialog).getByText(/· Existing$/)).toBeInTheDocument();
   });
 
-  it("keeps scoped group action feedback after members disappear", async () => {
-    useConnection.setState({ agents: { a: phoneAgent("a", "Alpha", true), b: phoneAgent("b", "Alpha", false) } });
+  it.each(["Alpha", undefined])("keeps group %s action feedback after members disappear", async (group) => {
+    useConnection.setState({ agents: { a: phoneAgent("a", group, true), b: phoneAgent("b", group, false) } });
     renderScreen();
-    const section = await screen.findByRole("region", { name: "Alpha group" });
+    const section = await screen.findByRole("region", { name: `${group || "Ungrouped"} group` });
     fireEvent.click(within(section).getByRole("button", { name: "Archive group" }));
     const dialog = await screen.findByRole("dialog", { name: /Archive group/ });
     expect(dialog).toHaveTextContent("2 members · 1 running");
     fireEvent.click(within(dialog).getByRole("button", { name: "Archive group" }));
     await waitFor(() => expect(screen.getByRole("status", { name: "Group action result" })).toHaveTextContent("2 succeeded"));
-    expect(groupActions).toEqual([{ project: "app", action: "archive", body: { group: "Alpha" } }]);
+    expect(groupActions).toEqual([{ project: "app", action: "archive", body: { group: group || "" } }]);
     act(() => useConnection.setState({ agents: {} }));
     expect(screen.getByRole("status", { name: "Group action result" })).toBeInTheDocument();
   });

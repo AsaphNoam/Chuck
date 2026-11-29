@@ -602,14 +602,15 @@ R45/R53. A valid destination is visibly highlighted; Escape or an outside drop d
 Failure shows the server reason and leaves membership and persisted order unchanged. This
 supersedes only R45's statement that separate cross-group drag behavior is unchanged.
 
-**R75.** Named group headers offer **Stop group** and **Archive group** on
+**R75.** Named and Ungrouped group headers offer **Stop group** and **Archive group** on
 desktop and phone. Stop group replaces the user-facing Release group label, stopping running
 members while retaining the group, stopped agents and conversations. Archive group stops running
 members and archives every non-archived member under FS-05.R32/R34's preservation and individual
 restoration rules; it does not archive the project or delete conversations. Both actions first
-show the named group, project, total non-archived member count and running count in a confirmation
+show the group label, project, total non-archived member count and running count in a confirmation
 with Cancel focused. Stop is unavailable when no member is running; Archive includes stopped members.
-Ungrouped has no bulk action. Both actions affect only members in the current project;
+Ungrouped actions target members with no group, using the label Ungrouped in confirmations and
+results. Empty drag-only group targets offer no bulk actions. Both actions affect only members in the current project;
 same-named groups in other projects are untouched. This supersedes R20's dashboard Release
 group scope and label; the old global release API is replaced by the scoped action API.
 
@@ -1025,6 +1026,8 @@ confirmed scope, retained conversations, active project, individual Restore and 
 the other device. Verify Cancel, a pre-execution lifecycle conflict with zero changes, and partial
 failure with per-member feedback and retry. Exercise a group label containing `/` through the
 actual JSON wire and confirm the old global release route is absent on both listeners.
+Repeat Stop and Archive for Ungrouped, verifying that named-group members and ungrouped members
+in other projects remain untouched; confirm the visible Ungrouped label and explicit blank API group.
 — server/UI tests and a fake-provider browser journey.
 
 **A58** (R77) — Right-clicking the scoped project page background shows **New agent** and

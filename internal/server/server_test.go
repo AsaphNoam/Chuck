@@ -499,7 +499,7 @@ func TestProjectGroupArchiveScopesAndArchivesOnlyActiveMembers(t *testing.T) {
 
 func TestProjectGroupActionRequiresExactGroupBody(t *testing.T) {
 	srv := testServer(t, true)
-	for _, raw := range []string{`{}`, `{"group":"auth","extra":true}`} {
+	for _, raw := range []string{`{}`, `{"group":null}`, `{"group":"_ungrouped"}`, `{"group":"auth","extra":true}`} {
 		req := newLocalRequest(http.MethodPost, "/api/projects/my-app/groups/stop", bytes.NewBufferString(raw))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
@@ -507,6 +507,67 @@ func TestProjectGroupActionRequiresExactGroupBody(t *testing.T) {
 		if rec.Code != http.StatusUnprocessableEntity && rec.Code != http.StatusBadRequest {
 			t.Fatalf("body %s status = %d, want validation", raw, rec.Code)
 		}
+	}
+}
+
+func TestProjectUngroupedActionsScopeAndChangeOnlyEligibleMembers(t *testing.T) {
+	for _, action := range []string{"stop", "archive"} {
+		t.Run(action, func(t *testing.T) {
+			srv := testServer(t, true)
+			now := time.Now().UTC()
+			agents := []state.Agent{
+				{AgentID: "a_ungrouped", Project: "my-app"},
+				{AgentID: "a_whitespace", Project: "my-app", Group: " \t "},
+				{AgentID: "a_named", Project: "my-app", Group: "auth"},
+				{AgentID: "a_other_project", Project: "other-app"},
+				{AgentID: "a_archived", Project: "my-app", Archived: true},
+			}
+			for _, agent := range agents {
+				agent.Name, agent.Role, agent.Backend = agent.AgentID, "implementer", "claude"
+				agent.Model, agent.Interface, agent.CreatedAt = "sonnet-4-6", "chat", now
+				if err := srv.stateStore.WriteAgent(agent); err != nil {
+					t.Fatal(err)
+				}
+				if err := srv.stateStore.WriteRunning(state.RunningEntry{AgentID: agent.AgentID, PID: -42, SessionID: agent.AgentID, Interface: "chat", StartedAt: now}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			req := newLocalRequest(http.MethodPost, "/api/projects/my-app/groups/"+action, bytes.NewBufferString(`{"group":""}`))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			srv.routes().ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s status = %d body=%s", action, rec.Code, rec.Body.String())
+			}
+			var body groupActionResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if body.Project != "my-app" || body.Group != "" || len(body.Results) != 2 {
+				t.Fatalf("%s response = %+v", action, body)
+			}
+			for i, id := range []string{"a_ungrouped", "a_whitespace"} {
+				if body.Results[i].AgentID != id || !body.Results[i].OK {
+					t.Fatalf("%s member result = %+v", action, body.Results[i])
+				}
+			}
+			for i, original := range agents {
+				got, err := srv.stateStore.ReadAgent(original.AgentID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantArchived := original.Archived || (i < 2 && action == "archive")
+				if got.Archived != wantArchived {
+					t.Errorf("%s archived = %v, want %v", original.AgentID, got.Archived, wantArchived)
+				}
+				_, err = srv.stateStore.ReadRunning(original.AgentID)
+				if i < 2 && !errors.Is(err, state.ErrNotFound) {
+					t.Errorf("%s running error = %v, want not found", original.AgentID, err)
+				} else if i >= 2 && err != nil {
+					t.Errorf("%s running entry changed: %v", original.AgentID, err)
+				}
+			}
+		})
 	}
 }
 

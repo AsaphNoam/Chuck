@@ -80,6 +80,20 @@ None.
 
 ## Review queue
 
+**Ungrouped Stop/Archive actions** — awaiting review of this implementation commit
+(FS-02.R75/A57, TS-03.R57/R58). Desktop and phone expose the existing scoped actions for
+Ungrouped, submit an explicit blank group, and retain confirmations, counts, pending/failure
+handling and conversation preservation. Empty desktop drag targets have no bulk actions.
+All 1,460 UI tests passed with one worker; `make embed`, tagged build and the full FTS5-tagged
+Go suite passed. The untagged server suite passed; full `make test` failed only at the unrelated
+Antigravity timeout test recorded below. Spec lint and diff checks passed. The real embedded
+desktop and authenticated loopback phone routes passed 89 fake-provider browser assertions across
+all four appearances at 1024/360 px, including Cancel, Stop, Archive of stopped members,
+project/named-group isolation and retained feedback. Screenshots, logs, harness and resource limits
+are in shared resources `ungrouped-safe-2026-11-29/`. The monitored runs were sequential;
+UI tests peaked at 656 MiB sampled descendant RSS. This does not establish a cause for MAC-MEMORY-1
+or replace native-provider/device acceptance.
+
 **Mobile bottom refresh indicator motion** — awaiting review of this implementation commit
 (FS-20.R60/A32, TS-08.R179). The arrow rises from below the viewport and eases to a stop
 12% above the bottom. Reversal lowers it while the thread stays fixed. Reduced motion
@@ -195,6 +209,20 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Antigravity model-timeout test — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+- **Worth fixing** — **ANTIGRAVITY-TIMEOUT-TEST-1** — During Ungrouped verification on
+  2026-11-29, `TestAntigravityModelCallIsBounded` failed in the untagged full suite and
+  a focused rerun with `GOMAXPROCS=2 GOFLAGS=-p=1`: `antigravity_test.go:208` received
+  `Antigravity initialize timed out` before the intended `session/set_config_option` hang.
+  The unchanged test sets the shared per-RPC startup deadline to 200 ms, so initialization
+  can fail before the model scenario is reached; production uses 30 seconds. Separate
+  handshake readiness from the tested timeout or make the fixture deadline robust while
+  retaining model-call receipt and total-bound checks (TS-06.R35, INV §17). This explains
+  the failed test boundary; the exact host scheduling delay was not measured. Logs are in
+  shared resources `ungrouped-safe-2026-11-29/`. The later full FTS5-tagged suite passed;
+  that passing run does not close the earlier failure. No runtime code was changed for this unit.
 
 ### Startup configuration refusals — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

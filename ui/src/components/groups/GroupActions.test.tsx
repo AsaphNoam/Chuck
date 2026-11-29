@@ -11,12 +11,27 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => { cleanup(); server.resetHandlers(); });
 afterAll(() => server.close());
 const agents = [{ agent_id: "a", name: "Builder", running: true }, { agent_id: "b", name: "Reviewer", running: false }] as AgentState[];
-function Surface({ disabled = false }: { disabled?: boolean }) {
+function Surface({ disabled = false, group = "work/review" }: { disabled?: boolean; group?: string }) {
   const actions = useGroupActions({ project: "app", projectTitle: "My App", disabled });
-  return <><button onClick={() => actions.open("archive", "work/review", agents)}>Archive</button>{actions.feedback}</>;
+  return <><button onClick={() => actions.open("archive", group, agents)}>Archive</button>{actions.feedback}</>;
 }
 
 describe("Group actions", () => {
+  it("confirms Ungrouped by name and submits an explicit empty group", async () => {
+    const bodies: unknown[] = [];
+    server.use(http.post("/api/projects/app/groups/archive", async ({ request }) => {
+      bodies.push(await request.json());
+      return HttpResponse.json({ project: "app", group: "", results: [{ agent_id: "a", ok: true }] });
+    }));
+    render(<Surface group="_ungrouped" />);
+    fireEvent.click(screen.getByText("Archive"));
+    expect(screen.getByRole("dialog", { name: "Archive group “Ungrouped”?" })).toHaveTextContent("2 members · 1 running");
+    fireEvent.click(screen.getByRole("button", { name: "Archive group" }));
+    await screen.findByRole("status");
+    expect(bodies).toEqual([{ group: "" }]);
+    expect(screen.getByRole("status")).toHaveTextContent("group “Ungrouped”");
+  });
+
   it("confirms scope with Cancel focused and retains named partial results", async () => {
     const bodies: unknown[] = [];
     server.use(http.post("/api/projects/app/groups/archive", async ({ request }) => {

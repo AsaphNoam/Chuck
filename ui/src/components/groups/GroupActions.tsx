@@ -35,18 +35,18 @@ export function useGroupActions({ project, projectTitle, disabled = false }: { p
   return {
     pending,
     open: (action: Action, group: string, agents: AgentState[]) => {
-      if (disabled || inFlight.current || !project || group === "_ungrouped") return;
+      if (disabled || inFlight.current || !project) return;
       setError("");
-      setSelection({ action, group, agents });
+      setSelection({ action, group: group === "_ungrouped" ? "" : group, agents });
     },
     feedback: <>
       {outcome && <section className="group-action-result" role="status" aria-label="Group action result">
-        <p>{outcome.action === "archive" ? "Archive" : "Stop"} group “{outcome.data.group}” in {projectTitle || "this project"}: {outcome.data.results.filter((result) => result.ok).length} succeeded{failures.length ? `, ${failures.length} failed` : "."}</p>
+        <p>{outcome.action === "archive" ? "Archive" : "Stop"} group “{outcome.data.group || "Ungrouped"}” in {projectTitle || "this project"}: {outcome.data.results.filter((result) => result.ok).length} succeeded{failures.length ? `, ${failures.length} failed` : "."}</p>
         {failures.length > 0 && <ul>{failures.map((result) => <li key={result.agent_id}>{outcome.names[result.agent_id] || UNAVAILABLE_AGENT}: {result.error?.message || "Action failed"}</li>)}</ul>}
         <button type="button" className="ad-button-secondary" onClick={() => setOutcome(null)}>Dismiss</button>
       </section>}
-      {selection && <ConfirmDialog open title={`${label} “${selection.group}”?`} confirmLabel={label} destructive pending={pending} confirmDisabled={disabled} onCancel={() => { if (!inFlight.current) setSelection(null); }} onConfirm={() => void submit()}>
-        <p>{projectTitle ? `Project: ${projectTitle}. ` : ""}Group: {selection.group}.</p>
+      {selection && <ConfirmDialog open title={`${label} “${selection.group || "Ungrouped"}”?`} confirmLabel={label} destructive pending={pending} confirmDisabled={disabled} onCancel={() => { if (!inFlight.current) setSelection(null); }} onConfirm={() => void submit()}>
+        <p>{projectTitle ? `Project: ${projectTitle}. ` : ""}Group: {selection.group || "Ungrouped"}.</p>
         <p>{selection.agents.length} members · {selection.agents.filter((agent) => agent.running).length} running.</p>
         <p>{selection.action === "archive" ? "Stop running members and archive all members. Conversations are retained; restore agents individually from Archive." : "Stop running members. The group and conversations remain available to resume."}</p>
         {error && <p className="form-error" role="alert">{error}</p>}

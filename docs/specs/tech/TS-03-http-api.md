@@ -813,7 +813,9 @@ conflicts use R3's structured error. Persist identity before publishing the exis
 `POST /api/projects/{project}/groups/stop` and `/groups/archive`, each accepting exactly
 `{group:string}`. Carry the existing unrestricted trimmed label in JSON rather than imposing
 a path-safe name grammar. Resolve a deterministic snapshot of non-archived identities
-matching both project and normalized named group; empty membership returns `group_not_found`.
+matching both project and normalized group; an explicitly empty group selects ungrouped members,
+while an omitted group is rejected. The reserved `_ungrouped` name remains invalid.
+Empty membership returns `group_not_found`.
 The project is never archived by these routes. Remove `/api/groups/{group}/release` and its
 global-label behavior; migrate all callers to the project-scoped routes without an alias or
 compatibility shim. This supersedes R5's release-route inventory and R27's global release
