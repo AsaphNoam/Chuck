@@ -53,8 +53,24 @@ func (m *rpcMessage) hasID() bool {
 	return len(m.ID) > 0 && string(m.ID) != "null"
 }
 
+// validID reports whether a present id has a JSON-RPC shape: a string or a
+// number. The frame already decoded, so the raw value is valid JSON without
+// surrounding whitespace and its first byte decides its type.
+func (m *rpcMessage) validID() bool {
+	switch c := m.ID[0]; {
+	case c == '"', c == '-', c >= '0' && c <= '9':
+		return true
+	default:
+		return false
+	}
+}
+
 func (m *rpcMessage) kind() frameKind {
 	switch {
+	case m.hasID() && !m.validID():
+		// A boolean, object or array id is malformed: it must not create a
+		// pending approval or answer one of our Calls (TS-04.R117).
+		return frameUnknown
 	case m.hasID() && m.Method != "":
 		return frameRequest
 	case m.hasID() && m.Method == "":

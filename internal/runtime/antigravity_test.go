@@ -1,13 +1,16 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // FS-09.R87–R88 / TS-04.R115–R117 — the installed Antigravity CLI through the
@@ -175,6 +178,108 @@ func TestAntigravityUnconfirmedModelFailsStart(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// ANTIGRAVITY-START-1 (TS-04.R116/R22): a peer that answers the handshake
+// and then never answers the model call cannot hold the start open. New and
+// resumed starts time out naming the model and stage, leave no runtime, and a
+// retry of the resume still loads the saved native conversation.
+func TestAntigravityModelCallIsBounded(t *testing.T) {
+	for _, path := range []string{"start", "resume"} {
+		t.Run(path, func(t *testing.T) {
+			c, spec, configLog := newAntigravityTest(t)
+			retry := spec
+			spec.Env = append(append([]string{}, spec.Env...), "FAKEACP_MODEL_HANG=1")
+			c.startupCallTimeout = 200 * time.Millisecond
+			ctx := context.Background()
+			started := time.Now()
+			var err error
+			if path == "start" {
+				_, err = c.Start(ctx, spec)
+			} else {
+				_, err = c.Resume(ctx, spec, "prior-session")
+			}
+			if elapsed := time.Since(started); elapsed > 5*time.Second {
+				t.Fatalf("%s returned after %s, want the startup bound", path, elapsed)
+			}
+			if !errors.Is(err, ErrSettingUnconfirmed) || !strings.Contains(err.Error(), "gemini-3.8-flash") ||
+				!strings.Contains(err.Error(), "session/set_config_option timed out") {
+				t.Fatalf("err = %v, want a bounded timeout naming the model and stage", err)
+			}
+			if got := modelCalls(t, configLog); len(got) != 1 {
+				t.Fatalf("model calls = %v, want the one unanswered call", got)
+			}
+			if _, lookupErr := c.lookup(spec.Agent.AgentID); !errors.Is(lookupErr, ErrNoHandle) {
+				t.Fatalf("lookup after timeout = %v, want ErrNoHandle", lookupErr)
+			}
+			if sendErr := c.SendPrompt(ctx, spec.Agent.AgentID, "automated first prompt"); !errors.Is(sendErr, ErrNoHandle) {
+				t.Fatalf("SendPrompt after timeout = %v, want ErrNoHandle", sendErr)
+			}
+			if path == "resume" {
+				h, err := c.Resume(ctx, retry, "prior-session")
+				if err != nil {
+					t.Fatalf("retry Resume: %v", err)
+				}
+				t.Cleanup(func() { c.Stop(ctx, h.AgentID) })
+				if h.SessionID != "fake-sess-loaded" {
+					t.Fatalf("retry session = %q, want the loaded native conversation", h.SessionID)
+				}
+			}
+		})
+	}
+}
+
+// ANTIGRAVITY-ERROR-1 (TS-04.R12/R116): neither a model refusal nor a startup
+// refusal returns the peer's message or data. The error keeps the stage (and
+// the model), and one diagnostic records the code and data key names only.
+func TestAntigravityStartupRefusalsAreRedacted(t *testing.T) {
+	const marker = "private_marker_7f3"
+	cases := map[string]struct {
+		env   []string
+		path  string
+		want  []string
+		stage string
+	}{
+		"model refused on start": {[]string{`FAKEACP_MODEL_REJECT_DATA={"details":"` + marker + `"}`}, "start",
+			[]string{"gemini-3.8-flash", "session/set_config_option"}, "session/set_config_option"},
+		"model refused on resume": {[]string{`FAKEACP_MODEL_REJECT_DATA={"details":"` + marker + `"}`}, "resume",
+			[]string{"gemini-3.8-flash", "session/set_config_option"}, "session/set_config_option"},
+		"load refused": {[]string{`FAKEACP_LOAD_REJECT_DATA={"details":"` + marker + `"}`}, "resume",
+			[]string{"Antigravity refused session/load"}, "session/load"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+
+			c, spec, _ := newAntigravityTest(t, append(tc.env, "FAKEACP_REJECT_MESSAGE=Internal error: "+marker)...)
+			var err error
+			if tc.path == "start" {
+				_, err = c.Start(context.Background(), spec)
+			} else {
+				_, err = c.Resume(context.Background(), spec, "prior-session")
+			}
+			if err == nil || strings.Contains(err.Error(), marker) || strings.Contains(err.Error(), "Internal error") {
+				t.Fatalf("err = %v, want bounded guidance without the peer's text", err)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("err = %q, want %q", err, want)
+				}
+			}
+			line := logs.String()
+			if strings.Contains(line, marker) {
+				t.Fatalf("diagnostic leaked the peer text: %s", line)
+			}
+			for _, want := range []string{"provider refused startup", "agent=" + spec.Agent.AgentID, "stage=" + tc.stage, "rpc_code=-32603", "data_keys=[details]"} {
+				if !strings.Contains(line, want) {
+					t.Errorf("diagnostic = %q, want %q", line, want)
+				}
+			}
+		})
 	}
 }
 

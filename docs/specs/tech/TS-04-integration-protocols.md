@@ -356,9 +356,13 @@ credentialed acceptance before a release claims isolation, extending R11. Fake-A
 composed environment and profile-refresh contract only.
 
 **R22 — ACP startup is bounded and reports safe stage-specific failures.** Each `initialize`,
-`session/load`, and `session/new` call has a 30-second deadline bounded further by the caller's
-context. An adapter exit or timeout before registration terminates the process group and returns the
-backend plus failed stage. Claude maps recognized captured stderr to a small recovery vocabulary
+`session/load`, and `session/new` call, and each call of the ordered R47 configuration step before
+the runtime opens for turns, has a 30-second deadline bounded further by the caller's context. An
+adapter exit, timeout or refusal of `initialize`, `session/load` or `session/new` terminates the
+process group and returns the backend plus failed stage. The peer's message and data from such a
+refusal are never returned; one correlated diagnostic records the agent, backend, stage, RPC code
+and the data's key names. A configuration-step failure is reported under R47 and, for Antigravity,
+R116. Claude maps recognized captured stderr to a small recovery vocabulary
 (resource exhaustion, nested launch, authentication, or runtime incompatibility); unrecognized
 stderr is never returned over the API and falls back to adapter/authentication verification
 guidance. Launch and resume share this boundary.
@@ -1905,7 +1909,9 @@ readback requirement to Antigravity across chat, wake, task and pipeline starts.
 A missing required capability, load refusal, model refusal,
 timeout or mismatched readback tears down the candidate and its registration. Keep the
 previously committed agent, native ID and history available for repair and retry. Report
-the failed stage and, for a model error, the selected model. Preserve R22's startup bounds.
+the failed stage and, for a model error, the selected model, with bounded guidance that never
+includes the peer's message or data (R12). Preserve R22's startup bounds, including on the
+model call.
 
 **R117 (implemented 2026-11-29; unattended Chuck-action approval gated) — Antigravity uses the shared permission gate and scoped action authority.**
 Route streamed tool activity, permission requests, turn cancellation and terminal outcomes
@@ -1918,7 +1924,8 @@ origin. An unproved mapping stays on the ordinary approval path. Prove unattende
 and the unrelated-server control in FS-09.A56 before shipping support. Keep the existing
 generation-bound HTTP authorization and the separate host decision for a peer Stop.
 Under `--process-per-session`, the signed-in 1.5.20 front process sends peer requests with
-string JSON-RPC ids (`"jetski-acp-front:2"`); the shared transport echoes any request id exactly.
+string JSON-RPC ids (`"jetski-acp-front:2"`); the shared transport echoes a string or numeric
+request id exactly and drops a frame whose id has any other JSON type before dispatch.
 No 1.5.20 frame proves origin, so every Chuck action on this adapter uses ordinary approval, and
 unattended settlement depends on the frozen skip policy until a provider identity does.
 

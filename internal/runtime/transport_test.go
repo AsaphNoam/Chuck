@@ -216,13 +216,66 @@ func TestTransportIncomingRequestRespond(t *testing.T) {
 	}
 }
 
-// A response carrying an id this client never issued (for example a string)
-// is dropped without disturbing a pending Call.
-func TestTransportIgnoresResponseToForeignID(t *testing.T) {
-	tr := NewTransport(io.Discard, nil, nil)
-	frame := mustFrame(t, rpcMessage{JSONRPC: jsonrpcVersion, ID: json.RawMessage(`"other"`), Result: json.RawMessage(`{}`)})
-	_, wait := feedTransportWith(t, tr, frame+"\n")
+// ANTIGRAVITY-RPC-1 (TS-04.R117): a request whose id is neither a string nor
+// a number never reaches the handler, so it cannot create a pending approval;
+// the next well-formed request still dispatches.
+func TestTransportDropsRequestsWithMalformedIDs(t *testing.T) {
+	var ids []string
+	var mu sync.Mutex
+	onReq := func(req *IncomingRequest) {
+		mu.Lock()
+		ids = append(ids, string(req.ID))
+		mu.Unlock()
+	}
+	var ndjson strings.Builder
+	for _, id := range []string{`true`, `false`, `{"n":1}`, `[1]`, `9`} {
+		ndjson.WriteString(mustFrame(t, rpcMessage{JSONRPC: jsonrpcVersion, ID: json.RawMessage(id),
+			Method: "session/request_permission", Params: json.RawMessage(`{}`)}) + "\n")
+	}
+	_, wait := feedTransport(t, ndjson.String(), nil, onReq)
 	wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(ids) != 1 || ids[0] != `9` {
+		t.Fatalf("handler saw ids %v, want only the numeric id 9", ids)
+	}
+}
+
+// A response carrying an id this client never issued, whether a string that
+// spells the pending number or a malformed shape, leaves the pending integer
+// Call waiting for its own reply.
+func TestTransportIgnoresResponseToForeignID(t *testing.T) {
+	reqR, reqW := io.Pipe()
+	respR, respW := io.Pipe()
+	tr := NewTransport(reqW, nil, nil)
+	go func() { _ = tr.Run(respR) }()
+	t.Cleanup(func() { _ = respW.Close() })
+
+	go func() {
+		sc := bufio.NewScanner(reqR)
+		for sc.Scan() {
+			var m rpcMessage
+			if json.Unmarshal(sc.Bytes(), &m) != nil || !m.hasID() {
+				continue
+			}
+			for _, foreign := range []string{`"` + string(m.ID) + `"`, `true`, `{"id":` + string(m.ID) + `}`} {
+				_, _ = respW.Write(append(mustFrameBytes(rpcMessage{JSONRPC: jsonrpcVersion, ID: json.RawMessage(foreign),
+					Result: json.RawMessage(`{"from":"foreign"}`)}), '\n'))
+			}
+			_, _ = respW.Write(append(mustFrameBytes(rpcMessage{JSONRPC: jsonrpcVersion, ID: m.ID,
+				Result: json.RawMessage(`{"from":"peer"}`)}), '\n'))
+		}
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	res, err := tr.Call(ctx, "session/new", map[string]any{})
+	if err != nil {
+		t.Fatalf("Call: %v", err)
+	}
+	if string(res) != `{"from":"peer"}` {
+		t.Fatalf("Call result = %s, want the reply to its own integer id", res)
+	}
 }
 
 // --- helpers ---

@@ -360,8 +360,10 @@ func handle(msg *rpcMessage) {
 		}
 		// FAKEACP_LOAD_REJECT_DATA fails session/load the way the Claude adapter
 		// reports a provider error: a bare `Internal error` with provider data.
+		// FAKEACP_REJECT_MESSAGE replaces that message, as an adapter that
+		// appends provider detail would.
 		if data := os.Getenv("FAKEACP_LOAD_REJECT_DATA"); data != "" {
-			writeMessage(rpcMessage{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{Code: -32603, Message: "Internal error", Data: json.RawMessage(data)}})
+			writeMessage(rpcMessage{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{Code: -32603, Message: rejectMessage(), Data: json.RawMessage(data)}})
 			return
 		}
 		initConfigOptions()
@@ -412,7 +414,11 @@ func handle(msg *rpcMessage) {
 		// model its embedded executable refuses: a bare `Internal error` whose data
 		// carries the provider's message.
 		if data := os.Getenv("FAKEACP_MODEL_REJECT_DATA"); data != "" && setParams.ConfigID == "model" {
-			writeMessage(rpcMessage{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{Code: -32603, Message: "Internal error", Data: json.RawMessage(data)}})
+			writeMessage(rpcMessage{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{Code: -32603, Message: rejectMessage(), Data: json.RawMessage(data)}})
+			return
+		}
+		// FAKEACP_MODEL_HANG stays alive without ever answering the model call.
+		if os.Getenv("FAKEACP_MODEL_HANG") != "" && setParams.ConfigID == "model" {
 			return
 		}
 		if os.Getenv("FAKEACP_EFFORT_FAIL") != "" {
@@ -1478,4 +1484,12 @@ func emitCutHistory() {
 		emitUpdate(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg-" + n,
 			"content": map[string]any{"type": "text", "text": "reply " + n}})
 	}
+}
+
+// rejectMessage is the RPC error message for the FAKEACP_*_REJECT_DATA knobs.
+func rejectMessage() string {
+	if m := os.Getenv("FAKEACP_REJECT_MESSAGE"); m != "" {
+		return m
+	}
+	return "Internal error"
 }
