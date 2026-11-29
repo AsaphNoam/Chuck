@@ -114,6 +114,24 @@ They are not queued for `/fix`. The recorded text is in
 
 ## Investigations awaiting evidence
 
+### MAC-MEMORY-1 — two resets during Ungrouped verification (2026-11-29)
+
+**Confirmed:** macOS Jetsam snapshots at 22:37:43/22:39:41 show compressor-space exhaustion,
+with Node as the largest process; two button-reset records appear at 22:41:57/22:50:26.
+Agent `a_1ede5d` repeatedly overlapped full UI tests with `make embed`/`npm ci`, producing
+missing-package and worker-exit errors, then retried heavy verification. **Probable:** this
+verification load contributed alongside existing Chrome memory use. **Undetermined:** largest
+Node PID ownership, implicated Chrome tabs, and the second reset's precise memory state.
+No retained argv/PPID or second memory snapshot establishes a product-runtime leak.
+
+Evidence and analysis: shared project resources
+`memory-incident-2026-11-29/REPORT.md`, original Jetsam/reset reports and bounded logs.
+No browser/test reproduction attempted, no product/spec edits. Next verification owner must
+serialize install/build/tests, confirm prior workers exited, and capture process ownership and
+memory under a capped test run. **Worth fixing:** verification resource budgeting and the
+test/install race; no numeric UI-worker memory budget is specified today (TS-06.R4/R5,
+INV §4/§16). **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
 ### MIDTURN-SEND — regular message appeared delivered without a pending tail (2026-11-24)
 
 The ANNOTATION-QUEUE report also described a regular mid-turn message appearing as a notification
