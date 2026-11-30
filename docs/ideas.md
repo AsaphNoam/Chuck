@@ -5,21 +5,6 @@ work. The specifications describe the product today; this file does not.
 
 ## New ideas
 
-- **`@` picker reaches project shared resources and ignored outputs.** Operator report
-  (2026-11-30, investigate-bug): `@` never offers files agents generated in the project's shared
-  resources folder. Confirmed against live v0.27.0-source runtime on port 4317:
-  `GET /api/sessions/{id}/file-search?q=agentdeck-reader` (and `ann-source`) returns `[]` for
-  running chat agents while repo paths match. Works as specified: FS-03.R30 and TS-03.R24 scope the
-  inventory to the session working directory with Git's effective-ignore view, and FS-11.R2/TS-02.R13
-  keep resources unscanned outside the explicit Files browser (FS-11.R11–R12). The same rule hides
-  gitignored outputs inside the checkout (`*.log`, `bin/`, `.review/`). No code defect found;
-  the 10,000-candidate scan cap is not reached here (1,860 files). Open decisions: add a
-  **Shared files** group from the project resources root (an on-demand read like FS-11.R11, so
-  R2/R13 need an explicit exception), how to insert it (absolute path vs. a stable resources-root
-  prefix agents can resolve), whether ignored checkout files are offered, and ranking across groups.
-  Seams: `internal/server/filesearch.go`, `handleFileSearch`, `handleProjectResourceFiles`, the
-  `fileGroup` slot in `ui/src/components/chat/autocomplete.tsx`.
-
 - **One declared rule for setup completion and the default project.** FIRST-CHAT-INVENTORY-1
   (2026-11-24), following `2997aadb`, `04305b5d` and the FIRST-CHAT-DEFAULT-1 repair. Writers of
   `config.onboarding_complete` / `config.default_project`: `PUT /api/config`
@@ -524,6 +509,19 @@ Example:
 
 These are worth shaping into a possible change, but are not ready to build. Defining an idea updates
 the relevant feature and technical specifications; it does not change product code.
+
+- **Answer agent questions.** Draft behavior in [FS-03.R124–R130/A98–A101](specs/features/FS-03-chat.md),
+  [FS-20.R63/A35](specs/features/FS-20-mobile-remote-control.md) and
+  [FS-22.R14/A11](specs/features/FS-22-operator-cli.md). Source: 2026-11-30 adapter check — pinned
+  Claude ACP 0.85.1 (`AskUserQuestion`) and Codex ACP 2.1.1 (`request_user_input`) already send
+  standard ACP form elicitation when the client advertises `elicitation.form`; Chuck advertises
+  none and answers `elicitation/create` with method-not-found. No new adapter or patch needed.
+  Awaiting confirmation of the proposed behavior before technical design (TS-03/TS-04/TS-08).
+
+- **`@` picker reaches project shared files.** Draft behavior in
+  [FS-03.R123/A97](specs/features/FS-03-chat.md). Source: 2026-11-30 investigation — `file-search`
+  is confined to the working directory (FS-03.R34), so shared-folder files never match. Awaiting
+  confirmation of the proposed behavior before technical design (TS-03).
 
 - **Remove OpenHands from Chuck.** Draft upgrade behavior in [FS-09.R86/A55](specs/features/FS-09-backends.md).
   Awaiting confirmation of catalog cleanup, default selection and historical access before technical design.

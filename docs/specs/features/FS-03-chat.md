@@ -1059,6 +1059,56 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   the original trigger and partial query, and its previous caret or selection. Redo reapplies
   the same insertion and restores its resulting caret. Neither action submits a prompt.
 
+### 2.15 Agent questions
+
+- **R124 (planned) — Answer an agent's question in the chat.** When a chat agent's runtime asks
+  the person a structured question through the standard ACP form request, Chuck shows it as a
+  question card and holds the agent in `waiting_input` until the question resolves. This covers
+  Claude's multiple-choice questions, Codex's user-input questions, form requests from a
+  configured tool server and Claude's offer to retry a refused request on a fallback model. A
+  question tied to a tool call appears at that tool call; any other question appears at the end
+  of the conversation. The card shows the runtime's message and, for each field, its title,
+  description and options with their descriptions. Pending questions stay visible outside
+  collapsed activity, as R76 keeps approvals. Tool approvals are unchanged and keep R14's
+  Approve/Deny prompt.
+- **R125 (planned) — Question fields.** A card renders single-choice, multiple-choice,
+  free-text, number and yes/no fields. Required fields are marked and a supplied default is
+  preselected. Text length, number range and selection-count limits are enforced before Submit.
+  Submit is available once every required field is valid. Optional fields may be left blank. A
+  question Chuck cannot render completely is never shown in part. Chuck declines it on the
+  person's behalf, records a notice that the agent asked for input Chuck cannot display, and the
+  runtime continues with its own default. Requests to sign in through an external web page are
+  not offered and keep today's behavior.
+- **R126 (planned) — Resolving a question.** **Submit** sends the answers and the agent
+  continues with them. **Skip** tells the agent the person chose not to answer, and the agent
+  continues. Cancel (R9) or Stop withdraws the question as cancelled, and the runtime abandons the
+  call that asked it. Resolution is single-winner as in R16: a second answer, or an answer to a
+  question that is no longer pending, returns `409` and changes nothing. The resolved card stays in
+  the conversation as **Answered**, **Skipped**, **Cancelled** or **Withdrawn**, and an answered
+  card shows the submitted values read-only.
+- **R127 (planned) — Holding a question.** A question has no deadline. The approval deadline
+  in R17/R43 never applies to it. It survives a browser reload with its fields live and ends as
+  **Cancelled** on server restart or agent stop, as a pending permission does. When the runtime
+  itself withdraws a question, for example because Codex's own wait expires, the card resolves as
+  **Withdrawn** and the agent leaves `waiting_input` unless another request is pending. A
+  skip-permissions launch (R18) and the exemption for Chuck's own actions (R40) never answer a question.
+  The question waits for a person whatever permission policy the agent has.
+- **R128 (planned) — A pending question draws attention.** A pending question is treated like a
+  pending permission everywhere Chuck asks for a person. This covers the dashboard card state,
+  automatic pane opening (FS-02.R61), the desktop notification (FS-02.R22–R24), phone **Needs
+  you** (FS-20.R11), Web Push (FS-20.R18–R21) and keep-awake (FS-20). Its wording says the
+  agent has a question rather than requesting permission. Muting permission notifications also
+  mutes questions. Notification text never contains the question or any answer.
+- **R129 (planned) — Questions are recorded.** The question and its resolution, including
+  submitted answers, are transcript events. Reload, archive and resume show them as resolved cards
+  in order. A field the runtime marks secret uses a masked input. Chuck never records, displays
+  or logs its value. The resolved card and transcript show **Hidden** in its place. Server logs
+  record the agent, the outcome and the field names, never the values.
+- **R130 (planned) — No change for runtimes that never ask.** Chuck offers questions to every
+  ACP chat runtime. A runtime that never asks behaves exactly as today. Terminal agents (R22) and
+  the isolated quota check (FS-01) neither offer nor receive questions. Switching an agent's
+  collaboration mode (Codex Plan mode, for example) is outside this change.
+
 ## 3. States & transitions
 
 - **Open/reload:** panel fetches durable events → normalizes/folds them → subscribes to live SSE
@@ -1067,6 +1117,8 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   budget (FS-06).
 - **busy → waiting_input → busy:** a permission request pauses the ACP tool call; approve/deny
   atomically resolves it and lets the turn continue. Timeout or Cancel ends the turn instead.
+  A planned agent question (R124–R127) pauses the same way until it is answered, skipped or
+  withdrawn. Cancel withdraws it, and no deadline applies.
 - **busy → idle:** normal `turn_end`; context percentage and status detail are updated.
 - **busy/waiting_input → error:** fatal transport/process failure emits the delivered error/turn-end
   events, removes the running row, and preserves the transcript.
@@ -1932,6 +1984,29 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   listing busy, still shows checkout files and commands and lets the message send. A paired phone
   sees no shared files. *Verify:* server tests beside `internal/server/files_commands_test.go`,
   `ui/src/components/chat/Composer.test.tsx`, and a rendered desktop check.
+- **A98 (planned)** (R124–R126, R129) — With a fake ACP runtime, send a single-choice question
+  tied to a tool call, a multi-question form covering every R125 field type, and a standalone
+  question. Each card appears in place with its message, titles, descriptions and defaults. Submit
+  stays unavailable until required fields are valid. Submitting returns the exact typed answers
+  to the runtime. Skip returns a decline. A second Submit from another tab returns `409`. Reloading
+  shows the resolved cards with their outcomes and answered values. A secret field is masked
+  while being typed. Its value never appears in the transcript, the resolved card, the API
+  projection or the server log.
+- **A99 (planned)** (R126–R128) — With a question pending, the agent is `waiting_input`. The
+  dashboard card, pane, desktop notification, phone Needs you and push all announce a question
+  without its text. Reload keeps the fields live. Cancel resolves it as **Cancelled**, and Stop or a
+  server restart does the same. A runtime withdrawal resolves it as **Withdrawn**. In each case the
+  agent leaves `waiting_input`. A skip-permissions agent still waits for an answer.
+- **A100 (planned)** (R125) — A question with a field type outside R125 is declined
+  automatically with a recorded notice, and the turn continues. A sign-in-page request is never
+  shown as a question.
+- **A101 (planned)** (R124, R130) — With the pinned Claude and Codex adapters and real
+  credentials, Claude's multiple-choice question and a Codex user-input question, from a
+  session configured to offer that tool, each reach the card. The chosen option and an **Other** text answer reach the model, which acts on
+  them. Skip is reported to the model as unanswered. Claude tool approvals still use the
+  Approve/Deny prompt. *Verify:* runtime and server tests with fake ACP, `TranscriptView` and
+  question-card UI tests, a rendered desktop and phone check, and a credentialed provider gate in
+  ACCEPTANCE-GATES.md.
 
 ## 6. Deviations & open decisions
 

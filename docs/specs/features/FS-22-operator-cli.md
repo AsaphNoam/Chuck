@@ -1,6 +1,6 @@
 # FS-22 — Operator CLI
 
-**Status:** Current
+**Status:** Partial
 **Code:** `internal/cli/`, `cmd/chuck/`, `internal/server/` · **Journeys:** —
 **Absorbed:** —
 
@@ -153,6 +153,15 @@ The full nonvisual scope and CLI contract in R2–R4 were confirmed on 2026-10-1
   after an uncertain HTTP result. No command silently reselects a newer message. Transcript
   reads and follow apply TS-03.R91's committed revision while preserving original event ids.
 
+- **R14 (planned) — Agent questions have operator command parity.** `agent` gains commands to
+  show an agent's pending questions and to answer or skip one by its exact question id
+  (FS-03.R124–R129). Answers come through R3's JSON input or one flag per field. Values are
+  validated as on the desktop, and invalid input exits nonzero with the field named. A secret field
+  is read from standard input or a file, never from an argument. Commands print the outcome, and
+  a question that is already resolved fails with the server's `409`. No command picks a question
+  automatically. Transcript reads and follow show question and resolution events, with secret
+  values shown as **Hidden**.
+
 ## 5. Acceptance criteria
 
 - **A1** — Run a built binary against an isolated loopback service: legacy launch,
@@ -204,6 +213,11 @@ The full nonvisual scope and CLI contract in R2–R4 were confirmed on 2026-10-1
   result, retry the same request, reject stale revision and conflicting payload, and follow
   the revised transcript across reconnect. Verify one replacement and one turn through the
   normal receipt. *Verify:* focused built-client API/CLI fixtures reusing FS-01.A43 evidence.
+
+- **A11 (planned)** (R14) — Against the isolated service with a fake ACP runtime, list a
+  pending multi-field question, answer it with JSON input and with per-field flags, and skip
+  another. A secret answer from standard input reaches the runtime. Invalid input exits nonzero
+  with the field named, and a resolved question returns `409`. *Verify:* built-client CLI fixtures.
 
 ## 6. Deviations & open decisions
 

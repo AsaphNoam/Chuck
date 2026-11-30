@@ -505,6 +505,15 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   its selections. The desktop launch form, chat runtime switching, and existing remote launch
   request and validation rules retain their behavior.
 
+- **R63 (planned) — Answer agent questions from the phone.** A pending agent question
+  (FS-03.R124–R129) appears in Needs you as a question. It opens as a card that shows the agent,
+  the runtime's message, every field and the agent's latest message. It offers **Submit** and
+  **Skip** with the same validation, outcomes and secret-field handling as the desktop. The first
+  answer from any device wins (R24). A phone that loses the race shows the resolved outcome. Fields
+  fit a 360 px viewport with the phone keyboard open. A question Chuck cannot render on the
+  desktop is not offered on the phone either. Notifications follow R18–R21, so a question is
+  never answered from a notification.
+
 ## 5. Acceptance criteria
 
 - **A1 (planned)** (R1–R4, R29) — Turning remote control on joins the tailnet, shows each connection
@@ -717,6 +726,13 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   restorable on the desktop. Check offline and pending controls and a refused archive that keeps
   its error visible for retry, the reconnect reason inside the open confirmation, progress on
   the chosen choice only, and a late archive reply after Back leaving the phone on Home. *Verify:* focused phone tests and a rendered phone-width journey.
+
+- **A35 (planned)** (R63) — On a paired phone, open an agent with a pending multi-field
+  question from Needs you. Answer each field type at 360 px with the keyboard open, submit, and
+  verify that the desktop card resolves with the same answers. Skip a second question. Try to
+  answer a third question after the desktop has answered it, and verify that the phone shows it
+  as resolved without sending anything. *Verify:* focused phone tests and a rendered phone-width
+  journey, including a paired-device check.
 
 ## 6. Deviations & open decisions
 
