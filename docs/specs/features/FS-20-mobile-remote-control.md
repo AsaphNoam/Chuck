@@ -508,9 +508,9 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
 - **R63 (planned) — Answer agent questions from the phone.** A pending agent question
   (FS-03.R124–R129) appears in Needs you as a question. It opens as a card that shows the agent,
   the runtime's message, every field and the agent's latest message. It offers **Submit** and
-  **Skip** with the same validation, outcomes and secret-field handling as the desktop. The first
-  answer from any device wins (R24). A phone that loses the race shows the resolved outcome. Fields
-  fit a 360 px viewport with the phone keyboard open. A question Chuck cannot render on the
+  **Skip** with the same validation, remaining time, outcomes and secret-field handling as the
+  desktop. The first answer from any device wins (R24), and a phone that loses the race shows the
+  resolved outcome. Fields fit a 360 px viewport with the phone keyboard open. A question Chuck cannot render on the
   desktop is not offered on the phone either. Notifications follow R18–R21, so a question is
   never answered from a notification.
 

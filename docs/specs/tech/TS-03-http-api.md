@@ -1605,6 +1605,47 @@ ordering, ties, the cap, hidden files, symlink and special-entry exclusion, anot
 root, a busy slot, a missing root and the nested-root case through the HTTP boundary
 (TS-05.R30, INV §2/§7/§11/§14/§16/§17).
 
+**R97 (planned) — Question events, projection and answer route.** For FS-03.R124–R129 and
+FS-22.R14, transcript events add:
+- `question_request {question_id, tool_call_id?, message, fields[], expires_at}`. Each field is
+  `{key, kind: text|single|multi|number|integer|boolean, title?, description?, required,
+  default?, options?: [{value, title, description?}], format?, min_length?, max_length?, minimum?,
+  maximum?, min_items?, max_items?, secret}`.
+- `question_resolved {question_id, outcome: answered|skipped|timed_out|cancelled|withdrawn,
+  answers?}`. A secret answer is recorded as `{"hidden": true}`.
+
+An unrenderable question emits the existing `notice` with severity `info`, the title **Question
+not shown** and the body *This agent asked for input Chuck cannot display.* The transcript window
+and full read add a server-derived `pending_questions[]` (the `question_request` shapes), using
+the same runtime liveness verdict as `pending_permission`. A historical request without a live
+question folds as **Cancelled**.
+
+`POST /api/sessions/{id}/question` takes `{question_id, action: "answer"|"skip", answers?}` and
+caps the body at 256 KiB. It returns `200 {question_id, outcome}` on success. Errors:
+- `400`: malformed JSON.
+- `404`: unknown agent.
+- `409`: the question is not pending, including after timeout or withdrawal.
+- `422 invalid_answer {field}`: an action other than answer or skip, an unknown key, a missing
+  required field or a value outside its constraints.
+
+The server validator is authoritative, and the UI mirrors it. A `question_request` that fails to
+commit is declined at once (TS-04.R118) and never projected. The event bus publishes
+`question_required` with agent id and title only. It stands in for that transition's
+`waiting_input` notification and merges with it in the bus and `uiStore`, as `permission_required`
+does, under the `permission_required` mute key.
+Update the Go and TypeScript schemas and reducers in the same change.
+
+The operator CLI adds three commands:
+- `chuck agent questions <id>` lists `pending_questions`.
+- `chuck agent answer <id> --question-id Q` takes answers as `--json FILE|-` or repeated
+  `--field key=value`. `--field` is refused for a secret key, so a secret comes only through
+  `--json` from a file or `-`.
+- `chuck agent skip-question <id> --question-id Q` skips.
+
+The commands exit nonzero on `409` or `422` and name the field. Verify route status codes, races
+through the HTTP boundary, projection after reload and restart, redaction and CLI fixtures
+(FS-03.A98–A100, FS-22.A11; INV §5/§8/§11/§14/§16/§22).
+
 ## 4. Invariants
 
 - **INV §1:** reconnect/hydration resets connection-scoped derived state.

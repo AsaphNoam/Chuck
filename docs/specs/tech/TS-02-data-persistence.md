@@ -1,6 +1,6 @@
 # TS-02 — Data & persistence
 
-**Status:** Current
+**Status:** Partial
 **Code:** `internal/config`, `internal/state`, `internal/transcript`, `internal/index`, `internal/archive`, `internal/configsource`, `internal/contextref`
 **Absorbed:** exact source mapping in the [phase archive manifest](../../archive/phases/README.md)
 
@@ -1113,6 +1113,18 @@ indexing the replacement turn. The revision event is metadata, carries no native
 text, and never settles quota, task, room, mail or turn control. Retained audit records do not
 re-trigger any of those effects. Verify populated-store upgrades under both SQLite variants,
 repeat edits, suffix pagination, restart and failed reindex (FS-01.A43; INV §2/§7/§9/§11/§15/§17).
+
+**R71 (planned) — Question records omit secrets; pending questions are process-lifetime.** For
+FS-03.R127–R129, `question_request` and `question_resolved` are ordinary journal events. They are
+indexed for search with secret answers excluded. Redaction happens before the append, so a secret
+value never reaches the journal, full-text index, export or log. Pending questions, their timers
+and held peer requests live only in runtime memory, as R49 holds approvals. Restart restores no
+waiter, and the reader folds an unresolved historical request as **Cancelled**. The record and
+the peer answer follow the permission ordering: emit the resolution, then answer the peer. A
+failed append still answers the peer with the person's choice, because withholding it would
+leave the agent paused with no legal move. The failure is reported through TS-03.R73's
+non-transcript surface, and the journal then shows the question as **Cancelled** even though the
+agent received the answer (INV §15/§18/§22).
 
 ## 3. Interfaces & data shapes
 

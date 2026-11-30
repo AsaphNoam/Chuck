@@ -2501,6 +2501,34 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   yields its recorded text. Exercise FS-03.A97 in Composer and transcript component tests and a
   rendered desktop check (INV §1/§2/§13/§17).
 
+- **R183 (planned) — One question card on desktop and phone.** For FS-03.R124–R129 and
+  FS-20.R63, a single `QuestionCard` renders TS-03.R97's `question_request` in `TranscriptView`
+  and in the phone `AgentScreen`. It appears at its `tool_call_id` when the transcript has that
+  tool call. Otherwise, including Codex's `itemId`, it appears at the tail. Layout differs only
+  through CSS. Pending cards stay outside collapsed activity, as permissions do.
+  - *Fields.* Each field is a labelled `fieldset`:
+    - single choice uses radios and multiple choice uses checkboxes, with option descriptions;
+    - text uses a text input, or an `email`, `url`, `date` or `datetime-local` input for
+      formats;
+    - numbers use numeric inputs;
+    - boolean uses a checkbox;
+    - a secret text field uses `type=password` with `autocomplete=off`.
+  - *Unsaved input.* Input lives in memory keyed by question id. It is never written to drafts
+    or storage, and it is discarded on resolution.
+  - *Actions.* Client validation mirrors the server, and Submit is disabled until the form is
+    valid. Cmd/Ctrl+Enter submits. Skip is always available.
+  - *Errors.* A pending request disables repeat actions. A `422` marks the named field. A `409`
+    refetches and shows the resolved outcome while keeping the reader's place. Other failures
+    keep the input and show the error (INV §8/§19).
+  - *Time remaining.* The countdown derives from `expires_at`, and the server deadline is
+    authoritative. An `aria-live` announcement is made once at one minute left.
+  - *Resolved cards.* They show the outcome label and read-only values, and **Hidden** for
+    secrets.
+  - *Notifications.* Toasts and notifications use the **has a question** wording.
+  - Verify with component tests, a rendered desktop check at 1024 px and phone checks at
+    360/390 px in all appearances with the keyboard open, plus reduced motion
+    (INV §1/§8/§13/§19).
+
 ## 3. Interfaces & data shapes
 
 ### 3.1 Cascade and file contract

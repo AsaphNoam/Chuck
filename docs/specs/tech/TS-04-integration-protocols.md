@@ -868,7 +868,8 @@ outcome and R51's compatibility receipt passes.
 **R62 — Capability negotiation is bilateral and extension-scoped.** Initialize sends
 the canonical ACP `clientCapabilities.subagents:{}` plus AIR v1 capability keys only for
 `asyncTasks` and `agentFileChangeReport`; it does not advertise plan updates, goals, recommended
-configuration, provider management or an elicitation UI Chuck does not implement. The decoder
+configuration, provider management or an elicitation UI Chuck does not implement. (Planned R118 offers form
+elicitation only.) The decoder
 accepts only known boolean/object shapes from `agentCapabilities.sessionCapabilities` and bounded
 AIR metadata and maps them into TS-01.R35's value. Native subagents, fork, background updates,
 targeted stop and file reports remain disabled independently when their matching advertisement is
@@ -1927,7 +1928,88 @@ Under `--process-per-session`, the signed-in 1.5.20 front process sends peer req
 string JSON-RPC ids (`"jetski-acp-front:2"`); the shared transport echoes a string or numeric
 request id exactly and drops a frame whose id has any other JSON type before dispatch.
 No 1.5.20 frame proves origin, so every Chuck action on this adapter uses ordinary approval, and
+
 unattended settlement depends on the frozen skip policy until a provider identity does.
+
+**R118 (planned) — Agent questions use standard ACP form elicitation.** For FS-03.R124–R130,
+chat-session initialize adds `clientCapabilities.elicitation: {form: {}}`. It never offers `url`.
+For form mode only, this replaces R62's exclusion of an elicitation UI. The isolated quota check
+keeps its current capabilities and still answers `-32601`. `onRequest` routes `elicitation/create`
+to a question gate that shares the permission gate's pending registry, mutex, published barrier
+and single-winner claim. A pending question is held there under its own kind, never in a parallel
+gate (INV §2/§5). Other methods still return `-32601`.
+
+*Admission.* Accept only `mode:"form"` with a session scope that `scopeFor` knows. A child's
+`toolCallId` maps through R63's composite id. An unknown child gets `{action:"cancel"}`. A
+request-scoped, URL or custom mode is declined with a bounded log line and no card. Normalize
+`requestedSchema` into an ordered field list, treating `null` as omitted as ACP requires. The supported kinds are:
+- plain string, with optional `format` (`email`, `uri`, `date` or `date-time`), `minLength`,
+  `maxLength` and `default`;
+- single choice: a string with `enum` or titled `oneOf`;
+- `number` and `integer`, with `minimum`, `maximum` and `default`;
+- `boolean`, with `default`;
+- multiple choice: an `array` whose items use `enum` or titled `anyOf`, with `minItems`,
+  `maxItems` and `default`.
+
+Keep each field's `title`, `description`, `required` membership and option descriptions. A
+question is unrenderable if any of these hold:
+- it has any other property type or `pattern`;
+- it names an unknown `required` key, has duplicate option values or has a default that breaks
+  its own constraints;
+- it has more than 16 fields or more than 32 options in a field;
+- its message is over 4 KiB, a title or description is over 1 KiB, or its params are over
+  64 KiB.
+
+Chuck answers an unrenderable question with `{action:"decline"}` and emits one `notice`
+(TS-03.R97). Ignore `_meta`, with one exception: a string property whose `_meta.codex.isSecret` is
+exactly `true` is a secret field (operator-approved 2026-12-01). An absent or other value means
+not secret. The flag applies only to text fields and is ignored on other kinds. Codex 2.1.1
+marks every user-input question required. Because Chuck already advertises AIR v1 under R62,
+Codex sends no separate **Other** option. A Codex choice question is therefore answered with one
+of its options plus the optional note field, and a Codex free-text question with required text
+(FS-03.R125). Claude 0.85.1's optional **Other** field is ordinary text. Codex offers
+`request_user_input` only in Plan collaboration mode or when the `default_mode_request_user_input`
+feature is enabled in Codex's own configuration. This precondition was observed in the pinned
+binary's strings, and the implementation verifies it. Chuck changes neither setting.
+
+*Holding.* Mint an opaque question id (`q_` plus 128 random bits) and never reuse the JSON-RPC
+id (INV §23). Hold the request, scope, normalized fields and a five-minute timer that starts at
+receipt. `CHUCK_QUESTION_TIMEOUT` overrides the timer in tests only. Emit `question_request`
+with `expires_at`, then close the published barrier. If the record fails to commit, decline the
+question at once, log the agent and question id, and show no card (INV §8/§15). While any permission or question is pending,
+status composition reports `waiting_input` with detail `Question` or the permission detail.
+`PERMISSION_TIMEOUT`, `skipPerms` and the R41–R43 exemption never resolve a question.
+
+Each pending entry carries its kind. `Permission()` and the question route claim only their own
+kind, and an id of the other kind returns `409` without being claimed. Cancel, Stop, turn end and
+the exit drain resolve each entry by its kind and emit that kind's resolution event. After any
+resolution, the status detail is recomputed from the entries that remain.
+
+*Resolution.* Each outcome claims the question once, marks it resolved, restores status, emits
+`question_resolved`, and then answers the peer while its transport is open:
+- **answered:** `{action:"accept", content}`. `content` holds only known keys, values of the
+  declared JSON type and no empty optional fields.
+- **skipped** and **timed_out:** `{action:"decline"}`.
+- **cancelled:** `{action:"cancel"}`. Cancel resolves pending questions before `session/cancel`
+  is sent. Stop and the process-exit drain resolve them the same way.
+- **withdrawn:** a `$/cancel_request` notification whose `requestId` equals the held JSON-RPC
+  id. Compare them as JSON values. Chuck answers it with error `-32800`. Other
+  `$/cancel_request` frames are ignored. A prompt turn that ends while a question is still held
+  also resolves it as withdrawn, answered with `{action:"cancel"}`. A `$/cancel_request` that
+  arrives after the claim is ignored. The card keeps its outcome even if the adapter has already
+  continued without input, for example when Codex's own expiry races a Submit.
+
+The answer validator runs before the claim. An invalid submission leaves the question pending and
+untouched. The adapter's own abandonment, for example Claude's `Tool use aborted`, is reported
+through its ordinary tool events. When the person accepts Claude's refusal-fallback offer, the
+adapter reports the new model in a model-category `config_option_update`. Chuck records that
+value as the agent's current model for status, quota attribution and resume (INV §20). Logs
+record agent, question id, outcome and field keys, never
+the message or values (INV §22). Verify fake-ACP races for answer against timeout, Cancel,
+withdrawal and process exit. Also verify that a child question is held, that an unrenderable
+schema is declined with exactly one notice, that secret values are absent from transcript, log
+and projection, and that the quota check refuses the method. The credentialed FS-03.A101 run uses
+both pinned adapters with no patch (INV §2/§5/§8/§15/§16/§18/§19/§22/§23).
 
 ## 3. Interfaces & data shapes
 

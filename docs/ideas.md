@@ -516,7 +516,9 @@ the relevant feature and technical specifications; it does not change product co
   Claude ACP 0.85.1 (`AskUserQuestion`) and Codex ACP 2.1.1 (`request_user_input`) already send
   standard ACP form elicitation when the client advertises `elicitation.form`; Chuck advertises
   none and answers `elicitation/create` with method-not-found. No new adapter or patch needed.
-  Awaiting confirmation of the proposed behavior before technical design (TS-03/TS-04/TS-08).
+  Behavior confirmed on 2026-12-01, and the TS drafts (TS-02/03/04/08/13) have been reviewed. The
+  change is paused in [`answer-agent-questions.md`](ready-changes/answer-agent-questions.md) until the
+  operator decides how Codex **Other** answers work.
 
 ## ACP Wait-list
 
