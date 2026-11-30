@@ -80,6 +80,12 @@ None.
 
 ## Review queue
 
+**Subscription quota shows amount left; local times without zone** — awaiting review of this
+implementation commit (FS-09.R80/A49, FS-01 quota reset display). The disclosure shows
+`100 − used_percent` as “N% left” with the meter filled to the remaining share; quota times
+(disclosure and quota banner) drop the timezone label. Spec lint, all 1,460 UI tests, UI build
+and diff checks pass. Visual-matrix screenshot is in shared resources `quota-left/`.
+
 **Ungrouped Stop/Archive actions** — awaiting review of this implementation commit
 (FS-02.R75/A57, TS-03.R57/R58). Desktop and phone expose the existing scoped actions for
 Ungrouped, submit an explicit blank group, and retain confirmations, counts, pending/failure

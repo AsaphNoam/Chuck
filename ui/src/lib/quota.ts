@@ -32,7 +32,7 @@ export function decodeQuotaState(value: unknown): QuotaState | undefined {
   return result.success ? result.data : undefined;
 }
 
-/** Format a server-authoritative RFC3339 time in the operator's local timezone. */
+/** Format a server-authoritative RFC3339 time as local time, without a timezone label. */
 export function formatQuotaTime(value: string | null | undefined): string | undefined {
   if (!value) return undefined;
   const instant = new Date(value);
@@ -43,6 +43,5 @@ export function formatQuotaTime(value: string | null | undefined): string | unde
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
-    timeZoneName: "short",
   }).format(instant);
 }

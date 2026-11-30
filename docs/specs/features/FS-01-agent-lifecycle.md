@@ -324,7 +324,7 @@ orphaned processes.
   Detection requires provider-owned terminal quota evidence; arbitrary assistant/user/tool text,
   an advisory warning, an adapter's active automatic retry, a transient rate limit, context/output
   limits and Chuck's own concurrency limits do not establish quota interruption. A known reset is
-  shown as a local date/time with timezone; missing or ambiguous evidence reads **Reset time
+  shown as a local date/time without a timezone label; missing or ambiguous evidence reads **Reset time
   unknown**, never an invented countdown. Each affected chat is tracked independently, including
   several agents using the same provider quota.
   When automatic continuation is off for an interruption — Auto continue was off when it was

@@ -357,7 +357,8 @@ Configuration-source federation for Claude/Codex is FS-08.
 
 - **R80 (implemented 2026-11-12)** — **Claude and Codex have distinct subscription-window views.** Each
   supported subscription view names its provider and shows separate **5-hour** and **Weekly**
-  windows with used percentage, the corresponding reset date/time/timezone and last checked time.
+  windows with remaining percentage (100 minus the provider's used percentage), the corresponding
+  reset date/time in the viewer's local time without a timezone label, and last checked time.
   Values describe that provider session's subscription, never Chuck's context meter, token counts,
   spend estimate or an inferred installation-wide account. Do not combine unrelated backend
   credentials or sessions without provider account identity evidence. Missing percentages/times
@@ -852,8 +853,8 @@ Configuration-source federation for Claude/Codex is FS-08.
   desktop/phone browser journey across appearances owed)** (R80, R83) — Feed independently serialized provider-owned observations for
   five-hour only, weekly only, both, null percentages/reset times, non-subscription authentication,
   stale data and read failure. Only supplied windows display known values; contexts/tokens and
-  another backend/session cannot fill gaps or authorize a continuation. Inspect labels, reset
-  timezone and stale/failed/unavailable treatment. *Verify:* provider-boundary/API/projection/UI
+  another backend/session cannot fill gaps or authorize a continuation. Inspect labels, local reset
+  times and stale/failed/unavailable treatment. *Verify:* provider-boundary/API/projection/UI
   tests and a focused desktop/phone browser journey in all supported appearances, including
   keyboard disclosure/focus, long reset labels and the current header/context-meter composition.
 - **A50 — retired 2026-11-11:** covered retired R81's unavailable snapshot; replaced by A52.

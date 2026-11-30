@@ -17,15 +17,16 @@ const NO_VALUES_REASON_TEXT: Partial<typeof REASON_TEXT> = {
 };
 
 function WindowRow({ label, window }: { label: string; window: SubscriptionQuotaWindow }) {
-  const used = window.used_percent;
+  // The provider reports usage; the view shows what is left.
+  const left = window.used_percent === undefined ? undefined : Math.min(100, Math.max(0, 100 - window.used_percent));
   const reset = formatQuotaTime(window.reset_at);
   return (
     <div className="subscription-quota-row">
       <div className="subscription-quota-summary">
         <span>{label}</span>
-        <strong>{used === undefined ? "Unknown" : `${Math.round(used)}% used`}</strong>
+        <strong>{left === undefined ? "Unknown" : `${Math.round(left)}% left`}</strong>
       </div>
-      {used !== undefined && <meter min={0} max={100} value={used} aria-label={`${label} ${Math.round(used)}% used`} />}
+      {left !== undefined && <meter min={0} max={100} value={left} aria-label={`${label} ${Math.round(left)}% left`} />}
       <em>{reset ? `Resets ${reset}` : "Reset time unknown"}</em>
     </div>
   );

@@ -31,6 +31,7 @@ describe("quota projection", () => {
 
   it("formats valid instants and treats invalid or absent times as unknown", () => {
     expect(formatQuotaTime("2026-10-11T12:00:00Z")).toBeTruthy();
+    expect(formatQuotaTime("2026-10-11T12:00:00Z")).not.toMatch(/GMT|UTC/);
     expect(formatQuotaTime("invalid")).toBeUndefined();
     expect(formatQuotaTime(null)).toBeUndefined();
   });

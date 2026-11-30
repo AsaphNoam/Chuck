@@ -28,9 +28,11 @@ describe("SubscriptionQuotaDisclosure (FS-09.A49/A52)", () => {
     fireEvent.click(summary);
     expect(summary.closest("details")).toHaveAttribute("open");
     expect(screen.getByText("Claude subscription")).toBeVisible();
-    expect(screen.getByRole("meter", { name: "5-hour 43% used" })).toHaveAttribute("value", "42.5");
-    expect(screen.getByRole("meter", { name: "Weekly 7% used" })).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: "5-hour 58% left" })).toHaveAttribute("value", "57.5");
+    expect(screen.getByText("58% left")).toBeVisible();
+    expect(screen.getByRole("meter", { name: "Weekly 93% left" })).toBeInTheDocument();
     expect(screen.getAllByText(/^Resets /)).toHaveLength(2);
+    expect(screen.queryByText(/GMT|UTC/)).toBeNull();
     expect(screen.getByText(/^Last checked /)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /refresh/i })).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
