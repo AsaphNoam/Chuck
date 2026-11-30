@@ -72,6 +72,7 @@ import { personaIdentityLabel } from "../lib/personas";
 import type { RoleResponse } from "../schemas/role";
 import { decodeQuotaState } from "../lib/quota";
 import { QuotaBanner } from "../components/agent/QuotaBanner";
+import { QuotaHpBar } from "./QuotaHpBar";
 import { PEER_STOP_CONSEQUENCE, peerLabel, peerLabelPeers, peerStopRequest } from "../lib/peerStop";
 
 // The phone reads a bounded window and keeps at most EARLIER_PAGES older ones
@@ -983,6 +984,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
                 {runtimeLabel}
                 <PhoneIcon name="down" size={12} />
               </button>
+              <QuotaHpBar value={agent.subscription_quota} />
               {efforts.length > 0 && (
                 <button type="button" className="phone-model-switch phone-effort-cycle" aria-label={`Effort ${currentEffort || "model default"}; change to ${nextEffort}`} disabled={offline || busy} onClick={() => void act(() => setSessionConfig(agentId, { effort: nextEffort }))}>
                   {currentEffort || "default"} effort

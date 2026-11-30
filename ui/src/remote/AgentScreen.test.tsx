@@ -1003,6 +1003,35 @@ describe("AgentScreen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Effort high; change to low" }));
     await waitFor(() => expect(configs).toEqual([{ effort: "high" }, { effort: "low" }]));
   });
+
+  // FS-20.A36 — the 5-hour quota bar sits between model and effort, without text.
+  it("shows the 5-hour share left as a text-free bar between model and effort", async () => {
+    server.use(
+      http.get("/api/remote/runtime-options", () => HttpResponse.json({ backends: [{ id: "claude", name: "Claude", default: true, default_model: "m", models: [
+        { id: "m", name: "M", efforts: ["low", "high"], default_effort: "low", fast: false },
+      ] }] })),
+    );
+    const quota = (used?: number) => ({
+      provider: "claude" as const, availability: "complete" as const,
+      windows: { five_hour: { used_percent: used, reset_at: "2026-12-01T16:00:00Z" }, weekly: { used_percent: 10 } },
+    });
+    useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: quota(85) } } });
+    renderScreen();
+    const effort = await screen.findByRole("button", { name: /^Effort / });
+    const bar = screen.getByRole("meter", { name: "5-hour quota 15% left" });
+    expect(bar).toHaveAttribute("data-level", "low");
+    expect(bar.textContent).toBe("");
+    const row = bar.parentElement!;
+    const order = Array.from(row.children);
+    expect(order.indexOf(screen.getByRole("button", { name: /^Switch model/ }))).toBeLessThan(order.indexOf(bar));
+    expect(order.indexOf(bar)).toBeLessThan(order.indexOf(effort));
+    act(() => useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: quota(95) } } }));
+    expect(screen.getByRole("meter", { name: "5-hour quota 5% left" })).toHaveAttribute("data-level", "critical");
+    act(() => useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: quota(undefined) } } }));
+    expect(screen.queryByRole("meter", { name: /5-hour quota/ })).toBeNull();
+    act(() => useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: undefined } } }));
+    expect(screen.queryByRole("meter", { name: /5-hour quota/ })).toBeNull();
+  });
 });
 
 // FS-20.A11/A12 — agent management, Commands, and Open file send the desktop's

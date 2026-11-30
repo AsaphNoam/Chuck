@@ -80,6 +80,14 @@ None.
 
 ## Review queue
 
+**Phone 5-hour quota bar** — awaiting review of this implementation commit (FS-20.R64/A36,
+operator request 2026-12-01). The phone runtime row shows a text-free, segmented health bar for
+the 5-hour share left between the model and effort buttons. It is amber at 25% or less and red
+at 10% or less, and absent when the value is unknown. Spec lint, all 1,461 UI tests, style
+checks, UI build and diff checks pass. The `phone-render.mjs --details-check` harness asserts
+placement, no text and fill share in Core, Sky & Grove and Studio. Screenshots are in shared
+resources `phone-quota-bar/`. Paired-device verification is not done.
+
 **Independent Thinking disclosures** — awaiting review of this implementation commit
 (FS-03.R73/A54, operator request 2026-11-30). A live Thinking disclosure's collapse is keyed by
 turn, child scope and its own span (`thoughtScope(turn, activity, span)` with the reasoning row's

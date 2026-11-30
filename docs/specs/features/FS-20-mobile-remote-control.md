@@ -505,6 +505,15 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   its selections. The desktop launch form, chat runtime switching, and existing remote launch
   request and validation rules retain their behavior.
 
+- **R64 — A 5-hour quota bar sits between model and effort.** On a running chat agent whose
+  subscription view (FS-09.R80) has a known 5-hour used percentage, the runtime row above the
+  composer (R43) shows a compact health bar between the model and effort buttons. Its fill is the
+  share remaining (100 minus used). It is green with plenty left, amber when low and red when
+  nearly empty. The bar carries no visible percentage or time. Its accessible name states the
+  5-hour share left. With no known 5-hour value, or for an agent without a subscription view, the
+  bar is absent and the row is unchanged. When the effort button is absent, the bar takes the
+  remaining width. The Subscription quota disclosure keeps the detailed values.
+
 - **R63 (planned) — Answer agent questions from the phone.** A pending agent question
   (FS-03.R124–R129) appears in Needs you as a question. It opens as a card that shows the agent,
   the runtime's message, every field and the agent's latest message. It offers **Submit** and
@@ -726,6 +735,12 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   restorable on the desktop. Check offline and pending controls and a refused archive that keeps
   its error visible for retry, the reconnect reason inside the open confirmation, progress on
   the chosen choice only, and a late archive reply after Back leaving the phone on Home. *Verify:* focused phone tests and a rendered phone-width journey.
+
+- **A36** (R64) — On a phone-width agent screen, a running chat agent with a known 5-hour
+  value shows the bar between model and effort, filled to the remaining share with no text. The
+  colour changes at the low and nearly-empty thresholds, and the bar is absent when the value is
+  unknown or there is no subscription view. *Verify:* `AgentScreen` tests and a rendered check
+  at 360 px.
 
 - **A35 (planned)** (R63) — On a paired phone, open an agent with a pending multi-field
   question from Needs you. Answer each field type at 360 px with the keyboard open, submit, and

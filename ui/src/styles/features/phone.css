@@ -131,6 +131,13 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-composer-actions { align-items: center; justify-content: flex-end; display: flex; gap: var(--ad-space-2); border: 0; background: transparent; padding: 0; }
 .phone-runtime-controls { align-items: center; display: flex; gap: var(--ad-space-2); justify-content: space-between; min-width: 0; }
 .phone-effort-cycle { flex-shrink: 0; }
+/* FS-20.R64: the 5-hour quota as a segmented health bar between model and effort. */
+.phone-quota-hp { --ad-phone-quota-left: 0%; background: color-mix(in srgb, var(--ad-text-primary) 8%, var(--ad-surface-raised)); border: var(--ad-border-thin) solid var(--ad-border-strong); border-radius: var(--ad-radius-small); box-shadow: var(--ad-shadow-keyline); flex: 1 1 4rem; height: 10px; max-width: 9rem; min-width: 3rem; overflow: hidden; position: relative; }
+.phone-quota-hp-fill { background: var(--ad-state-done); display: block; height: 100%; transition: width 240ms ease-out, background-color 240ms ease-out; width: var(--ad-phone-quota-left); }
+.phone-quota-hp[data-level="low"] .phone-quota-hp-fill { background: var(--ad-state-busy); }
+.phone-quota-hp[data-level="critical"] .phone-quota-hp-fill { background: var(--ad-state-error); }
+.phone-quota-hp::after { background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), color-mix(in srgb, var(--ad-surface-panel) 70%, transparent) calc(10% - 1px) 10%); content: ""; inset: 0; pointer-events: none; position: absolute; }
+@media (prefers-reduced-motion: reduce) { .phone-quota-hp-fill { transition: none; } }
 /* Send's shape: a 44px touch target whose visible surface is inset and small-radius. */
 .phone-model-switch { align-items: center; display: inline-flex; gap: var(--ad-space-1); min-width: 0; max-width: 100%; min-height: 44px; padding: 0 var(--ad-space-2); background: transparent; border: 0; color: var(--ad-text-secondary); font-size: var(--ad-size-compact); overflow-wrap: anywhere; position: relative; text-align: right; z-index: 0; }
 .phone-model-switch::before, .phone-jump-latest::before { background: var(--ad-surface-panel); border: var(--ad-border-thin) solid var(--ad-border-strong); border-radius: var(--ad-radius-small); box-shadow: var(--ad-shadow-keyline), var(--ad-shadow-offset); content: ""; inset: var(--ad-space-1) 0; pointer-events: none; position: absolute; z-index: -1; }

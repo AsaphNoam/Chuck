@@ -42,6 +42,8 @@ const agent = {
   agent_id: "a1", name: "phone-render", role: "implementer", project: "my-app", backend: "claude", model: "m",
   fast: false, fast_available: false, steering_available: true, interface: "chat", created_at: "", running: true,
   state: "idle", detail: "", group: detailsCheck ? "Feature Changes" : undefined, context_pct: detailsCheck ? 0.22 : 0, context_used: detailsCheck ? 44000 : undefined, context_size: detailsCheck ? 200000 : undefined, updated_at: 0, archived: false,
+  // FS-20.A36: a known 5-hour value draws the quota bar between model and effort.
+  subscription_quota: detailsCheck ? { provider: "claude", availability: "complete", checked_at: "2026-12-01T10:00:00Z", windows: { five_hour: { used_percent: 38, reset_at: "2026-12-01T15:00:00Z", observed_at: "2026-12-01T10:00:00Z" }, weekly: { used_percent: 12, observed_at: "2026-12-01T10:00:00Z" } } } : undefined,
 };
 const event = (seq, type, data) => ({ agent_id: "a1", seq, type, ts: "", data });
 const words = "Done. **All tests** pass now, and the build is `green` again after the fix.".split(/(?<= )/);
@@ -576,6 +578,16 @@ try {
         return { footerBorder: footer.borderWidth, sendWidth: send.width, sendHeight: send.height, circleWidth: send.width - parseFloat(circle.left) - parseFloat(circle.right), circleHeight: send.height - parseFloat(circle.top) - parseFloat(circle.bottom), overflow: document.documentElement.scrollWidth > innerWidth, typingOutline: getComputedStyle(field).outlineStyle, textboxBorder: getComputedStyle(field).borderWidth, metadataAboveTextbox: metaBox.bottom <= box.top && !document.querySelector(".phone-composer-box").contains(metadata), modelLeft: Math.abs(metaBox.left - box.left) <= 1, effortRight: !!effort && Math.abs(effort.right - box.right) <= 1 && Math.abs(effort.top - metaBox.top) <= 1, metadataBordered: metaStyle.borderTopWidth !== "0px" && metaStyle.boxShadow !== "none", sendInside: send.bottom <= box.bottom && send.right <= box.right };
       });
       if (metrics.footerBorder !== "0px" || metrics.sendWidth !== 44 || metrics.sendHeight !== 44 || metrics.circleWidth !== 44 || metrics.circleHeight !== 28 || metrics.overflow) throw new Error(`${theme}: ${JSON.stringify(metrics)}`);
+      const hp = await page.evaluate(() => {
+        const bar = document.querySelector(".phone-quota-hp");
+        if (!bar) return { present: false };
+        const box = bar.getBoundingClientRect();
+        const model = document.querySelector(".phone-model-switch:not(.phone-effort-cycle)").getBoundingClientRect();
+        const effort = document.querySelector(".phone-effort-cycle").getBoundingClientRect();
+        const fill = bar.querySelector(".phone-quota-hp-fill").getBoundingClientRect();
+        return { present: true, text: bar.textContent, between: box.left >= model.right && box.right <= effort.left, centred: Math.abs((box.top + box.bottom) / 2 - (model.top + model.bottom) / 2) <= 2, fillShare: Math.round((fill.width / (box.width - 2)) * 100) };
+      });
+      if (!hp.present || hp.text !== "" || !hp.between || !hp.centred || Math.abs(hp.fillShare - 62) > 2) throw new Error(`${theme} quota bar: ${JSON.stringify(hp)}`);
       if (metrics.typingOutline !== "none" || metrics.textboxBorder !== "0px" || !metrics.metadataAboveTextbox || !metrics.modelLeft || !metrics.effortRight || !metrics.metadataBordered || !metrics.sendInside) throw new Error(`${theme} composer: ${JSON.stringify(metrics)}`);
       await page.getByRole("tab", { name: "Files", exact: true }).click();
       await page.getByRole("button", { name: "Open file", exact: true }).first().click();

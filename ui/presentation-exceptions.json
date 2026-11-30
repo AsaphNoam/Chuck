@@ -25,6 +25,11 @@
     "reason": "Width is live context usage data"
   },
   {
+    "file": "src/remote/QuotaHpBar.tsx",
+    "rule": "inline-style",
+    "reason": "Fill width is live 5-hour quota data"
+  },
+  {
     "file": "src/components/grid/CardContextMenu.tsx",
     "rule": "inline-style",
     "reason": "Coordinates are live pointer position data"
