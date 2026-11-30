@@ -1588,6 +1588,23 @@ unqualified GET keeps its existing response. Both listeners apply the same proje
 errors. Cover empty and mixed snapshots, custom backend IDs and the unqualified GET through the HTTP boundary
 (TS-13.R32, INV §2/§11/§14/§17).
 
+**R96 (planned) — File search adds the project's shared files.** For FS-03.R123, R24's
+`file-search` response adds `shared_files: [{path, rel}]`, where `path` is the absolute file path
+and `rel` the slash-separated path under the agent's project resource root (FS-11.R1). Resolve
+the root only from the agent's recorded project id through R93's `openProjectResourceRoot`, and
+walk it with R93's descriptor-relative, no-follow scan. Keep `file` entries only. Rank `rel` with
+R24's scorer. Break ties by full-precision modification time descending, then `rel`. Cap the list
+at 50. An empty query orders by time alone. Admit the walk through R93's shared scan slots without
+waiting; a busy slot, missing root, unusable root, timeout or other failure yields an empty array
+and never changes the response status. Bound the walk to one second and R93's entry limits, and
+return its partial results. Omit a shared entry whose canonical path is inside the canonical
+working directory. The walk reads metadata only, retains no cache or index, and logs no names.
+Keep `files` and every existing error unchanged; the remote listener keeps refusing the route.
+Update the client schema in the same change, defaulting a missing field to an empty array. Cover
+ordering, ties, the cap, hidden files, symlink and special-entry exclusion, another project's
+root, a busy slot, a missing root and the nested-root case through the HTTP boundary
+(TS-05.R30, INV §2/§7/§11/§14/§16/§17).
+
 ## 4. Invariants
 
 - **INV §1:** reconnect/hydration resets connection-scoped derived state.

@@ -1,6 +1,6 @@
 # TS-08 — Frontend presentation architecture
 
-**Status:** Current
+**Status:** Partial
 **Code:** `ui/src`, `ui/package.json`, `ui/vite.config.ts`
 **Absorbed:** —
 
@@ -2479,6 +2479,27 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   controls and long labels within the sheet, keep the existing touch target and focus treatment,
   and remove duplicate runtime values from the summary. Verify FS-20.A33 in the actual phone
   UI at supported widths and across the supported phone appearances (INV §13).
+
+- **R182 (planned) — Present shared-file picks and mentions by name.** For FS-03.R123, the shared
+  `@` picker publishes TS-03.R96's `shared_files` under **Shared files**, between file and command
+  results, with `rel` as the row label and `@<path> ` as the invocation. Each source keeps
+  publishing independently. In desktop agent composers, accepting a shared row records an R180
+  pick named by the path's last segment, with that invocation. Mark the pick as a file name so it
+  is never passed through command name formatting. Retain R180's range ownership, editing, copy,
+  undo, draft storage and delivery, and its pick colour. Room composers insert the invocation as
+  text.
+
+  For FS-03.R131, the desktop `user_text` renderer takes the agent's project `resource_dir` from
+  the loaded project configuration. Do not add a session field. Find each `@` at a word boundary
+  whose following run up to whitespace starts with that directory plus `/`, and render that run
+  as a native button showing its last segment. Use the pick colour, a tooltip with the
+  root-relative path, and an accessible name naming the file and the viewer. Activation calls the
+  transcript's existing file-open handler with the absolute path. Missing configuration, a
+  deleted project, a whitespace-containing path, or a mention outside the root leaves plain text.
+  Search highlights and annotation selection keep addressing the recorded text: a highlight that
+  intersects a mention marks the whole button, and a copy or selection that covers a mention
+  yields its recorded text. Exercise FS-03.A97 in Composer and transcript component tests and a
+  rendered desktop check (INV §1/§2/§13/§17).
 
 ## 3. Interfaces & data shapes
 

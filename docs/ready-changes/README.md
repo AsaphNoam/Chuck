@@ -52,6 +52,9 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
+- [`shared-file-mentions.md`](shared-file-mentions.md) — offer the project's shared files on `@`
+  as blue file-name picks that open in the file viewer from the transcript.
+
 - [`phone-skill-autocomplete.md`](phone-skill-autocomplete.md) — complete skills and commands
   with `/`, `#`, `$`, or `@` on phone and show blue names for picked entries on desktop and phone.
 

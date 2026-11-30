@@ -518,11 +518,6 @@ the relevant feature and technical specifications; it does not change product co
   none and answers `elicitation/create` with method-not-found. No new adapter or patch needed.
   Awaiting confirmation of the proposed behavior before technical design (TS-03/TS-04/TS-08).
 
-- **`@` picker reaches project shared files.** Draft behavior in
-  [FS-03.R123/A97](specs/features/FS-03-chat.md). Source: 2026-11-30 investigation — `file-search`
-  is confined to the working directory (FS-03.R34), so shared-folder files never match. Awaiting
-  confirmation of the proposed behavior before technical design (TS-03).
-
 - **Remove OpenHands from Chuck.** Draft upgrade behavior in [FS-09.R86/A55](specs/features/FS-09-backends.md).
   Awaiting confirmation of catalog cleanup, default selection and historical access before technical design.
 

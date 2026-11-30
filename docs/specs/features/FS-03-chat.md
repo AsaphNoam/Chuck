@@ -1300,13 +1300,24 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   folder and match R30's case-insensitive name and path rules. An empty query lists the most
   recently modified files first; with a query, stronger matches lead and equal matches are newest
   first. Results are bounded, include hidden files and never list folders, symbolic links or
-  special entries (FS-11.R15). Accepting a row replaces the typed `@query` with `@`, the file's
-  absolute path and a trailing space, which is ordinary text under R31. A missing, unreadable or
-  busy shared folder leaves only this group empty under R32. When the shared folder lies inside the
-  working directory, a file appears once, under the working-directory results. This adds a second
-  confined root to R34 and an on-demand, name-only listing to FS-11.R2/R10. Chuck never reads file
-  contents or keeps an index for it. Git-ignored files in the working directory stay excluded, and
-  paired-phone composers are unchanged.
+  special entries (FS-11.R15). In desktop agent chat and the expanded dashboard composer, accepting
+  a row shows only the file's name in blue, as an R121 pick whose invocation is `@`, the file's
+  absolute path and a trailing space. Editing, removal, undo and redo, copying, saved drafts and
+  delivery follow R121 for that pick. Think Tank room composers keep R33's plain-text insertion of
+  the same invocation, as they do for commands. A missing, unreadable or busy shared folder leaves
+  only this group empty under R32. When the shared folder lies inside the working directory, a file
+  appears once, under the working-directory results. This adds a second confined root to R34 and an
+  on-demand, name-only listing to FS-11.R2/R10. Chuck never reads file contents or keeps an index
+  for it. Git-ignored files in the working directory stay excluded, and paired-phone composers are
+  unchanged.
+- **R131 (planned) — Shared-file mentions open in the viewer.** In desktop agent transcripts, live
+  and archived, a sent message shows each `@` mention of an absolute path inside that agent's
+  project shared folder as its file name in blue. Its tooltip gives the path within the shared
+  folder. Activating it by pointer or keyboard opens the file in the chat file viewer under R52 and
+  R55, including its missing-file and unsupported-file states. The recorded `user_text` and the
+  text the agent receives stay unchanged, and copying the message copies the full mention. Typed
+  mentions of the same path render the same way. Other text, working-directory `@` mentions, and
+  paired-phone transcripts are unchanged.
 
 ## 5. Acceptance criteria
 
@@ -1975,15 +1986,18 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   surrounding text. Copy a whole pick, and undo and redo on desktop. Reopen a saved draft and
   verify the original invocation survives. Verify in rendered desktop and phone-width browsers, including touch
   acceptance with the phone keyboard open on a paired device.
-- **A97 (planned)** (R123) — With a running chat agent, write `notes/plan.md` and an older
+- **A97 (planned)** (R123, R131) — With a running chat agent, write `notes/plan.md` and an older
   `Plan-old.md` into its project shared folder. Typing `@` lists both under **Shared files**,
-  newest first, below checkout files. `@plan` offers both. Accepting one inserts its absolute
-  path, sending records it verbatim, and the agent can open that path. A Think Tank room offers the
-  source agent's shared files. A symbolic link to another project, a folder, and a file only in
+  newest first, below checkout files. `@plan` offers both. Accepting `notes/plan.md` shows a blue
+  `plan.md` in the draft; editing inside it, undo and copy follow R121. Sending records the
+  absolute-path mention verbatim, and the agent can open that path. In the transcript the blue
+  `plan.md` opens the viewer by click and by keyboard, and still does after archiving. Deleting
+  the file shows the viewer's missing-file state. A Think Tank room offers the source agent's
+  shared files as plain text. A symbolic link to another project, a folder, and a file only in
   another project's shared folder never appear. Removing the shared folder, or holding the shared
   listing busy, still shows checkout files and commands and lets the message send. A paired phone
   sees no shared files. *Verify:* server tests beside `internal/server/files_commands_test.go`,
-  `ui/src/components/chat/Composer.test.tsx`, and a rendered desktop check.
+  `Composer.test.tsx`, a transcript component test, and a rendered desktop check.
 - **A98 (planned)** (R124–R126, R129) — With a fake ACP runtime, send a single-choice question
   tied to a tool call, a multi-question form covering every R125 field type, and a standalone
   question. Each card appears in place with its message, titles, descriptions and defaults. Submit
