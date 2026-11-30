@@ -5,6 +5,21 @@ work. The specifications describe the product today; this file does not.
 
 ## New ideas
 
+- **`@` picker reaches project shared resources and ignored outputs.** Operator report
+  (2026-11-30, investigate-bug): `@` never offers files agents generated in the project's shared
+  resources folder. Confirmed against live v0.27.0-source runtime on port 4317:
+  `GET /api/sessions/{id}/file-search?q=agentdeck-reader` (and `ann-source`) returns `[]` for
+  running chat agents while repo paths match. Works as specified: FS-03.R30 and TS-03.R24 scope the
+  inventory to the session working directory with Git's effective-ignore view, and FS-11.R2/TS-02.R13
+  keep resources unscanned outside the explicit Files browser (FS-11.R11–R12). The same rule hides
+  gitignored outputs inside the checkout (`*.log`, `bin/`, `.review/`). No code defect found;
+  the 10,000-candidate scan cap is not reached here (1,860 files). Open decisions: add a
+  **Shared files** group from the project resources root (an on-demand read like FS-11.R11, so
+  R2/R13 need an explicit exception), how to insert it (absolute path vs. a stable resources-root
+  prefix agents can resolve), whether ignored checkout files are offered, and ranking across groups.
+  Seams: `internal/server/filesearch.go`, `handleFileSearch`, `handleProjectResourceFiles`, the
+  `fileGroup` slot in `ui/src/components/chat/autocomplete.tsx`.
+
 - **One declared rule for setup completion and the default project.** FIRST-CHAT-INVENTORY-1
   (2026-11-24), following `2997aadb`, `04305b5d` and the FIRST-CHAT-DEFAULT-1 repair. Writers of
   `config.onboarding_complete` / `config.default_project`: `PUT /api/config`
