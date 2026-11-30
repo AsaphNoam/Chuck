@@ -1127,7 +1127,8 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
 ### 4.1 Chat images and file attachments
 
 - **R81 (implemented 2026-10-13) — Compose attachments.** Desktop full chat, expanded dashboard chat, and
-  paired-phone agent chat accept files through an **Attach** picker and file drag/drop where the
+  paired-phone agent chat accept files through an **Attach files** picker (a paperclip icon
+  button; operator request 2026-11-30) and file drag/drop where the
   browser supports it; pasting clipboard image data adds an image attachment without submitting.
   Ordinary text paste keeps its current behavior. Multiple selections append in order; each item
   can be removed before Send. Existing `@` path mentions remain ordinary text under R31.

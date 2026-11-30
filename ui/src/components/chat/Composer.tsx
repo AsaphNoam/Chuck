@@ -1,5 +1,5 @@
 import { AutoGrowTextarea } from "../ui";
-import { SendIcon, StopIcon } from "../ui/icons";
+import { PaperclipIcon, SendIcon, StopIcon } from "../ui/icons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cancelTurn } from "../../api/client";
 import { invalidateHeldReads, readHeldRecovery, reconcileSteerRecovery, withdrawHeldMessage } from "../../lib/heldMessage";
@@ -285,7 +285,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
       )}
       <div className="composer-actions">
         <RunningTasks key={agentId} agentId={agentId} />
-        <button type="button" className="ad-button-secondary composer-attach" aria-label="Attach files" title="Attach files" disabled={sending} onClick={() => pickerRef.current?.click()}>Attach</button>
+        <button type="button" className="ad-button-icon composer-attach" aria-label="Attach files" title="Attach files" disabled={sending} onClick={() => pickerRef.current?.click()}><PaperclipIcon /></button>
         <button type="submit" className="composer-icon ad-button-icon-primary" aria-label="Send" title={offline ? OFFLINE_REASON : "Send"} disabled={offline || !filesReady || sending || (!draft.trim() && files.length === 0) || !!capabilityError || (matchingRetry(draft, files)?.retryable === false)}>{!variant && <span className="composer-send-label">Send</span>}<SendIcon /></button>
         {busy && steerable && (!queuedInput.length || heldId || draft.trim() || files.length > 0) && (
           <button type="button" className="ad-button-secondary" title={offline ? OFFLINE_REASON : sending ? "Wait for the current send to finish." : undefined} disabled={offline || sending || !!capabilityError || (matchingRetry(draft, files)?.retryable === false)} onClick={() => void steer()}>Steer</button>

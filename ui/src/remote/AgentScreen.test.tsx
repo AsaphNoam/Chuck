@@ -506,11 +506,11 @@ describe("AgentScreen", () => {
   it("offers Cancel beside Attach only while a turn is active", async () => {
     useConnection.setState({ agents: { a1: { ...agent, state: "idle" } } });
     renderScreen();
-    await screen.findByRole("button", { name: "Attach" });
+    await screen.findByRole("button", { name: "Attach files" });
     expect(screen.queryByRole("button", { name: "Cancel turn" })).toBeNull();
     act(() => useConnection.setState({ agents: { a1: { ...agent, state: "busy" } } }));
     const cancel = await screen.findByRole("button", { name: "Cancel turn" });
-    expect(cancel.closest("form")).toBe(screen.getByRole("button", { name: "Attach" }).closest("form"));
+    expect(cancel.closest("form")).toBe(screen.getByRole("button", { name: "Attach files" }).closest("form"));
   });
 
   it("disables every action while the Mac is unreachable", async () => {

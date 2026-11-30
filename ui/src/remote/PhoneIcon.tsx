@@ -15,6 +15,7 @@ export function PhoneIcon({ name, size = 20 }: { name: string; size?: number }) 
     cycle: <><path d="M19.5 9.5A8 8 0 0 0 5 8M4.5 14.5A8 8 0 0 0 19 16" /><path d="M5 3.5V8h4.5M19 20.5V16h-4.5" /></>, up: <path d="M12 20V4m-7 7 7-7 7 7" />,
     shield: <><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z" /><path d="m8 11 3 3 5-5" /></>,
     wifi: <><path d="M3 8a15 15 0 0 1 18 0M6 12a10 10 0 0 1 12 0M9 16a5 5 0 0 1 6 0" /><circle cx="12" cy="20" r=".5" /></>,
+    paperclip: <path d="M20 11.5 12.3 19.2a4.9 4.9 0 0 1-6.9-6.9l8.1-8.1a3.25 3.25 0 0 1 4.6 4.6l-8.1 8.1a1.6 1.6 0 0 1-2.3-2.3l7.4-7.4" />,
     file: <><path d="M5 3h9l5 5v13H5Z" /><path d="M14 3v6h5M8 13h8M8 17h5" /></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name] ?? paths.agent}</svg>;

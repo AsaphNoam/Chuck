@@ -2390,7 +2390,7 @@ textarea.has-inline-picks {
 .composer-drop-hint,
 .composer-retry { grid-column: 1 / -1; margin: 0; color: var(--ad-text-secondary); font-size: var(--ad-size-body); }
 .composer-retry button { padding: 0 var(--ad-space-1); border: 0; background: transparent; color: var(--ad-text-primary); text-decoration: underline; }
-.composer-attach { align-self: start; min-height: 36px; padding-inline: var(--ad-space-3); }
+.composer-attach { align-self: start; }
 .chat-message-attachments { margin-top: var(--ad-space-2); }
 .assistant-image-row { display: grid; min-width: 0; }
 .chat-image-dialog { width: min(92vw, 70rem); max-width: 92vw; max-height: 90dvh; overflow: hidden; }

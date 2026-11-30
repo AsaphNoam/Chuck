@@ -34,6 +34,10 @@ export function GripIcon() {
   return <Icon fill="currentColor" stroke="none"><circle cx="6" cy="4" r="1.1" /><circle cx="10" cy="4" r="1.1" /><circle cx="6" cy="8" r="1.1" /><circle cx="10" cy="8" r="1.1" /><circle cx="6" cy="12" r="1.1" /><circle cx="10" cy="12" r="1.1" /></Icon>;
 }
 
+export function PaperclipIcon() {
+  return <Icon><path d="M13.5 7.5 8.2 12.8a3.25 3.25 0 0 1-4.6-4.6l5.6-5.6a2.15 2.15 0 0 1 3.05 3.05L6.6 11.3a1.05 1.05 0 0 1-1.5-1.5l5-5" /></Icon>;
+}
+
 export function FileIcon() {
   return <Icon><path d="M9.5 2H4v12h8V4.5zM9.5 2v3H12M6 9h4m-4 2.5h4" /></Icon>;
 }

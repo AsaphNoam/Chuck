@@ -295,9 +295,10 @@ shrinks with its content so every line is visible without inner scrolling. The a
 Tank composers stop growing at about 40% of the window height and scroll inside beyond that; every
 other field grows without a cap.
 
-**R67** — The chat composer's Send and Cancel actions and the agent card's Collapse and
-the grid's Collapse all actions are icon buttons (send arrow, stop square, chevron) with an
-accessible name and hover tooltip equal to the former text. Steer and Withdraw queued remain text.
+**R67** — The chat composer's Send, Cancel and Attach files actions and the agent card's
+Collapse and the grid's Collapse all actions are icon buttons (send arrow, stop square,
+paperclip, chevron) with an accessible name and hover tooltip equal to the former text
+(Attach files: operator request 2026-11-30). Steer and Withdraw queued remain text.
 Keyboard submission and every action's behavior are unchanged.
 
 **R68** — An expanded agent card on a scoped project dashboard places its state badge and
@@ -981,8 +982,8 @@ picker and launches with the route project's id; the general modal continues to 
   stops at about 40% of the window and scrolls. *Verify:* shared auto-grow component test plus a
   real-browser check of the composer and one settings form.
 
-- **A49** (R67) — The composer renders Send and, while busy, Cancel as icon buttons whose
-  accessible names are **Send** and **Cancel**; Enter still sends; card Collapse and Collapse all
+- **A49** (R67) — The composer renders Send, Attach files and, while busy, Cancel as icon
+  buttons whose accessible names are **Send**, **Attach files** and **Cancel**; Enter still sends; card Collapse and Collapse all
   are icon buttons named **Collapse** and **Collapse all**. *Verify:* `Composer.test.tsx`,
   `CardGrid.test.tsx` role/name queries and a rendered screenshot in each skin.
 

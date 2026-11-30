@@ -510,9 +510,9 @@ describe("Composer queued follow-up and steering", () => {
     // Send stays present on a busy agent; Cancel is still offered beside it.
     expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
-    // FS-02.A49 — both carry the icon and a tooltip repeating the name; on the full
-    // agent page Send also shows its text (FS-12.R61) while Cancel stays an icon.
-    for (const name of ["Send", "Cancel"]) {
+    // FS-02.A49 — each carries the icon and a tooltip repeating the name; on the full
+    // agent page Send also shows its text (FS-12.R61) while Cancel and Attach files stay icons.
+    for (const name of ["Send", "Cancel", "Attach files"]) {
       const button = screen.getByRole("button", { name });
       expect(button).toHaveAttribute("title", name);
       expect(button.querySelector("svg")).not.toBeNull();
