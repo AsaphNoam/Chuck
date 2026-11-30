@@ -1,9 +1,10 @@
 # Answer agent questions
 
-**State:** Paused
+**State:** Waiting to start
 **Why:** Operator request (2026-11-30): support Claude's and Codex's question features without new
 adapters. Behavior confirmed 2026-12-01, including a five-minute wait that then skips and reading
 Codex's `_meta.codex.isSecret`.
+Codex **Other** answers stay standard ACP only (operator, 2026-12-01).
 **Relevant requirements:** FS-03.R124–R130/A98–A101, FS-20.R63/A35, FS-22.R14/A11,
 TS-04.R118 (amends R62's elicitation exclusion for form mode), TS-03.R97, TS-02.R71, TS-08.R183,
 TS-13.R33; INV §2/§5/§8/§14/§15/§16/§18/§19/§22/§23
@@ -76,15 +77,3 @@ A `POST /permission` with a question id, or a question answer with a permission 
   the adapter's model-category `config_option_update` (TS-04.R118).
 - **Codex's own expiry racing a Submit.** The card can show **Answered** while Codex has already
   continued with no input. This is accepted and documented.
-
-## Waiting on
-
-The operator needs to choose how Codex's **Other** answer works:
-- **(a) Standard only, as drafted.** A Codex choice question always takes one of its options,
-  with an optional note.
-- **(b) Approve two more vendor `_meta` fields,** `_meta.jetbrains.air.customAnswer` and Codex's
-  `questionId`, so a Codex answer can be free text alone.
-
-A design review of the drafts ran on 2026-12-01. Its findings are folded into the specs above,
-and none remain open.
-

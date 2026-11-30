@@ -510,16 +510,6 @@ Example:
 These are worth shaping into a possible change, but are not ready to build. Defining an idea updates
 the relevant feature and technical specifications; it does not change product code.
 
-- **Answer agent questions.** Draft behavior in [FS-03.R124–R130/A98–A101](specs/features/FS-03-chat.md),
-  [FS-20.R63/A35](specs/features/FS-20-mobile-remote-control.md) and
-  [FS-22.R14/A11](specs/features/FS-22-operator-cli.md). Source: 2026-11-30 adapter check — pinned
-  Claude ACP 0.85.1 (`AskUserQuestion`) and Codex ACP 2.1.1 (`request_user_input`) already send
-  standard ACP form elicitation when the client advertises `elicitation.form`; Chuck advertises
-  none and answers `elicitation/create` with method-not-found. No new adapter or patch needed.
-  Behavior confirmed on 2026-12-01, and the TS drafts (TS-02/03/04/08/13) have been reviewed. The
-  change is paused in [`answer-agent-questions.md`](ready-changes/answer-agent-questions.md) until the
-  operator decides how Codex **Other** answers work.
-
 ## ACP Wait-list
 
 These are capabilities Chuck implements above ACP, or has deliberately deferred, because the

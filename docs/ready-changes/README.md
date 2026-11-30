@@ -53,8 +53,7 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 ## Changes waiting to start
 
 - [`answer-agent-questions.md`](answer-agent-questions.md) — answer or skip Claude and Codex
-  questions on desktop, phone and the CLI. A question is skipped after five minutes. *Paused:*
-  waiting for the operator's choice on Codex **Other** answers.
+  questions on desktop, phone and the CLI. A question is skipped after five minutes.
 
 - [`shared-file-mentions.md`](shared-file-mentions.md) — offer the project's shared files on `@`
   as blue file-name picks that open in the file viewer from the transcript.
