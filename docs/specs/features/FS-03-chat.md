@@ -669,9 +669,10 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
 
 - **R73 — Live thoughts start open.** Supersedes only R57's collapsed-by-default
   behavior and A39's default-state assertion. Provider-exposed root/child thoughts start expanded
-  while their turn is running. A person's manual collapse remains respected for later chunks and
-  reasoning spans in that same turn and conversation scope until they reopen it. A new turn starts
-  open again. A native child's terminal outcome closes that child's thought detail; root completion
+  while their turn is running. Each Thinking disclosure opens and closes on its own: a person's
+  manual collapse holds for later chunks of that span until they reopen it, and other spans keep
+  their own state (operator request 2026-11-30, superseding the shared turn-and-scope collapse).
+  A new turn starts open again. A native child's terminal outcome closes that child's thought detail; root completion
   closes all remaining detail. Permission waiting is part of the running turn, not completion.
   R57's ephemeral retention and exclusions remain unchanged; missing thoughts create no placeholder.
 - **R74 — Completed turns leave the answer prominent.** At success, cancellation or
@@ -1240,6 +1241,20 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   prefix, hyphens and underscores shown as spaces, and the first letter capitalized, so `$code-review`
   appears as **Code review**. A namespace such as `plugin:skill` keeps its colon. This supersedes
   R33's advertised-name rows for these composers; Think Tank room pickers keep R33's rows.
+- **R123 (planned) — Offer the project's shared files on `@`.** In desktop agent chat composers
+  and Think Tank room composers whose file results come from an agent, `@` also lists files from
+  that agent's project shared folder (FS-11.R1) under a **Shared files** heading, after the
+  working-directory files and before **Commands**. Rows show the path relative to the shared
+  folder and match R30's case-insensitive name and path rules. An empty query lists the most
+  recently modified files first; with a query, stronger matches lead and equal matches are newest
+  first. Results are bounded, include hidden files and never list folders, symbolic links or
+  special entries (FS-11.R15). Accepting a row replaces the typed `@query` with `@`, the file's
+  absolute path and a trailing space, which is ordinary text under R31. A missing, unreadable or
+  busy shared folder leaves only this group empty under R32. When the shared folder lies inside the
+  working directory, a file appears once, under the working-directory results. This adds a second
+  confined root to R34 and an on-demand, name-only listing to FS-11.R2/R10. Chuck never reads file
+  contents or keeps an index for it. Git-ignored files in the working directory stay excluded, and
+  paired-phone composers are unchanged.
 
 ## 5. Acceptance criteria
 
@@ -1584,8 +1599,8 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   UI tests and A37's rendered journey.
 
 - **A54** (R73, R75) — Stream root and child reasoning interleaved with messages/tools.
-  Thoughts start open; collapse one scope and stream more chunks and later spans without reopening
-  it. Reopen, pause for permission, resume and complete: permission waiting preserves live choices;
+  Thoughts start open; collapse one span and stream more chunks without reopening it, while
+  other and later spans stay open and toggle independently. Reopen, pause for permission, resume and complete: permission waiting preserves live choices;
   completion closes all thought/tool detail, and the next turn starts thoughts open again.
   *Verify:* reasoning/transcript component tests and a real-binary fake-ACP rendered journey.
 - **A55** (R74–R75) — Complete a long multi-tool turn with several assistant passages
@@ -1908,6 +1923,15 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   surrounding text. Copy a whole pick, and undo and redo on desktop. Reopen a saved draft and
   verify the original invocation survives. Verify in rendered desktop and phone-width browsers, including touch
   acceptance with the phone keyboard open on a paired device.
+- **A97 (planned)** (R123) — With a running chat agent, write `notes/plan.md` and an older
+  `Plan-old.md` into its project shared folder. Typing `@` lists both under **Shared files**,
+  newest first, below checkout files. `@plan` offers both. Accepting one inserts its absolute
+  path, sending records it verbatim, and the agent can open that path. A Think Tank room offers the
+  source agent's shared files. A symbolic link to another project, a folder, and a file only in
+  another project's shared folder never appear. Removing the shared folder, or holding the shared
+  listing busy, still shows checkout files and commands and lets the message send. A paired phone
+  sees no shared files. *Verify:* server tests beside `internal/server/files_commands_test.go`,
+  `ui/src/components/chat/Composer.test.tsx`, and a rendered desktop check.
 
 ## 6. Deviations & open decisions
 

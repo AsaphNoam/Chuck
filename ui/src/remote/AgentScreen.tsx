@@ -209,7 +209,7 @@ function EventRow({ agentId, event, result, onAnnotate }: { agentId: string; eve
     case "notice":
       return <NoticeRow event={event} />;
     case "reasoning":
-      return <ThinkingDisclosure text={String(event.text ?? "")} activityId={event.activity_id} />;
+      return <ThinkingDisclosure text={String(event.text ?? "")} activityId={event.activity_id} spanKey={event.message_id} />;
     case "annotation":
       return <PhoneAnnotationRow event={event} />;
     default:

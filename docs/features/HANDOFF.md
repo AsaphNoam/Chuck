@@ -80,6 +80,16 @@ None.
 
 ## Review queue
 
+**Independent Thinking disclosures** — awaiting review of this implementation commit
+(FS-03.R73/A54, operator request 2026-11-30). A live Thinking disclosure's collapse is keyed by
+turn, child scope and its own span (`thoughtScope(turn, activity, span)` with the reasoning row's
+`message_id`), so toggling one no longer opens or closes others; that span's later chunks still
+respect the choice and a new turn starts open. Desktop and phone share the change. The phone
+window-slide test now proves turn identity by the collapsed span staying collapsed. Spec lint, UI
+build, diff checks and the focused suites pass; the full UI suite passed except that phone test,
+since updated and passing. Phone browser screenshots (Chromium, Core) are in shared resources
+`thinking-individual-2026-11-30/`.
+
 **Paperclip Attach files button** — awaiting review of this implementation commit
 (FS-02.R67/A49, FS-03.R81). The desktop/dashboard composer and phone composer replace the text
 Attach button with a paperclip icon button named and titled “Attach files”; the picker,

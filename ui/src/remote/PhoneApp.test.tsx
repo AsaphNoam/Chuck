@@ -397,7 +397,8 @@ describe("phone conversation turns", () => {
   });
 
   // TS-08.R102 (QT-05) — when a long turn pushes its opening boundary out of the
-  // 150-event window, its thoughts and their collapse choice keep their turn.
+  // 150-event window, its thoughts and their collapse choice keep their turn: the
+  // collapsed span stays collapsed, and a later span keeps its own open state.
   it("keeps a live turn's identity as the window slides past its boundary", async () => {
     window_ = [wire(9, "assistant_text", { delta: "Earlier answer" }), wire(10, "turn_end", { stop_reason: "end_turn" }), wire(11, "user_text", { text: "Long job" })];
     let hasMore = true;
@@ -424,7 +425,8 @@ describe("phone conversation turns", () => {
     await screen.findByRole("button", { name: /Ran 149 tools/ });
     act(() => stream.emit("runtime_activity", thinking("r2", "Second idea")));
     await waitFor(() => expect(screen.getAllByRole("button", { name: /Thinking/ })).toHaveLength(2));
-    for (const button of screen.getAllByRole("button", { name: /Thinking/ })) expect(button).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText("Second idea")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /Thinking/ }).map((button) => button.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
+    expect(screen.queryByText("First idea")).toBeNull();
+    expect(screen.getByText("Second idea")).toBeInTheDocument();
   });
 });

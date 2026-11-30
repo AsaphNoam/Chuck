@@ -47,7 +47,7 @@ describe("live reasoning (FS-03.A39, A54)", () => {
     expect(thinking()).toHaveLength(1);
   });
 
-  it("holds a manual collapse for later chunks and spans in that scope, then completion closes everything and a new turn opens again", () => {
+  it("holds a manual collapse for that span's later chunks only, then completion closes everything and a new turn opens again", () => {
     const { append } = useReasoningStore.getState();
     append(delta("r1", "root one"), 1, "start");
     append({ ...delta("k1", "child one"), activity_id: "c1" }, 2, "start");
@@ -59,11 +59,19 @@ describe("live reasoning (FS-03.A39, A54)", () => {
       append(delta("r2", "root two"), 3, "start");
     });
     expect(screen.queryByText("root one more")).toBeNull();
-    expect(screen.queryByText("root two")).toBeNull();
-    // The running child's scope keeps its own choice; reopening root resumes it.
+    // Every other disclosure keeps its own state: a later root span and the
+    // running child stay open (FS-03.R73).
+    expect(screen.getByText("root two")).toBeInTheDocument();
     expect(screen.getByText("child one")).toBeInTheDocument();
+    const second = thinking().find((button) => button.closest("section")?.textContent?.includes("root two"))!;
+    fireEvent.click(second);
+    expect(screen.queryByText("root two")).toBeNull();
+    expect(screen.getByText("child one")).toBeInTheDocument();
+    expect(thinking()[0]).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(thinking()[0]);
     expect(screen.getByText("root one more")).toBeInTheDocument();
+    expect(screen.queryByText("root two")).toBeNull();
+    fireEvent.click(second);
     expect(screen.getByText("root two")).toBeInTheDocument();
 
     const done = [...live, { kind: "activity_state", seq: 4, activity_id: "c1", state: "completed" }, { kind: "turn_end", seq: 5, stop_reason: "end_turn" }];

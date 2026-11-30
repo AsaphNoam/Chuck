@@ -512,7 +512,7 @@ function TranscriptItem({ agentId, event, result, onAnnotate, onOpenFile, onOpen
   if (kind === "error") return <TurnError event={event} />;
   if (kind === "annotation") return <AnnotationRow event={event} />;
   if (kind === "notice") return <NoticeRow event={event} />;
-  if (kind === "reasoning") return <ThinkingDisclosure text={String(event.text ?? "")} activityId={event.activity_id} />;
+  if (kind === "reasoning") return <ThinkingDisclosure text={String(event.text ?? "")} activityId={event.activity_id} spanKey={event.message_id} />;
   if (kind === "turn_end") return <hr className="turn-end" />;
   if (kind === THINK_TANK_RESULT_KIND) return <ThinkTankResultRow event={event} />;
   if (kind === "backend_switch") {

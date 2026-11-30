@@ -24,7 +24,7 @@ const MAX_CHOICES = 256;
 interface AgentReasoning {
   generation: string;
   spans: ReasoningSpan[];
-  /** `${turn}|${activityId}` scopes the person collapsed while live (FS-03.R73). */
+  /** `${turn}|${activityId}|${span}` spans the person collapsed while live (FS-03.R73). */
   collapsed: string[];
 }
 
@@ -37,8 +37,8 @@ interface ReasoningState {
   clearAll: () => void;
 }
 
-export function thoughtScope(turn: string, activityId?: string) {
-  return `${turn}|${activityId ?? ""}`;
+export function thoughtScope(turn: string, activityId?: string, span?: string) {
+  return `${turn}|${activityId ?? ""}|${span ?? ""}`;
 }
 
 export const useReasoningStore = create<ReasoningState>((set) => ({
