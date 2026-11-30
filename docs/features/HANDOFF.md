@@ -241,20 +241,6 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Antigravity model-timeout test — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Worth fixing** — **ANTIGRAVITY-TIMEOUT-TEST-1** — During Ungrouped verification on
-  2026-11-29, `TestAntigravityModelCallIsBounded` failed in the untagged full suite and
-  a focused rerun with `GOMAXPROCS=2 GOFLAGS=-p=1`: `antigravity_test.go:208` received
-  `Antigravity initialize timed out` before the intended `session/set_config_option` hang.
-  The unchanged test sets the shared per-RPC startup deadline to 200 ms, so initialization
-  can fail before the model scenario is reached; production uses 30 seconds. Separate
-  handshake readiness from the tested timeout or make the fixture deadline robust while
-  retaining model-call receipt and total-bound checks (TS-06.R35, INV §17). This explains
-  the failed test boundary; the exact host scheduling delay was not measured. Logs are in
-  shared resources `ungrouped-safe-2026-11-29/`. The later full FTS5-tagged suite passed;
-  that passing run does not close the earlier failure. No runtime code was changed for this unit.
-
 ### Startup configuration refusals — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Found during the ANTIGRAVITY-ERROR-1 fix check on 2026-11-29. This behavior predates the

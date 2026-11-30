@@ -191,7 +191,11 @@ func TestAntigravityModelCallIsBounded(t *testing.T) {
 			c, spec, configLog := newAntigravityTest(t)
 			retry := spec
 			spec.Env = append(append([]string{}, spec.Env...), "FAKEACP_MODEL_HANG=1")
-			c.startupCallTimeout = 200 * time.Millisecond
+			// The per-RPC startup deadline also bounds initialize and session
+			// setup, which must succeed before the hanging model call. Leave
+			// them headroom on a loaded host (ANTIGRAVITY-TIMEOUT-TEST-1); the
+			// 5s total bound below still fails an unbounded model call.
+			c.startupCallTimeout = time.Second
 			ctx := context.Background()
 			started := time.Now()
 			var err error
