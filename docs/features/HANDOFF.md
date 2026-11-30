@@ -266,9 +266,6 @@ Antigravity change.
 
 ## Blocked on human
 
-- **Remove OpenHands** — Confirm the proposed upgrade behavior in
-  [FS-09.R86/A55](../specs/features/FS-09-backends.md) before technical design.
-
 AUTH-TRUST closed 2026-11-27 by the operator: the report is probably the pre-v0.24.0
 behavior, and a recurrence will be reported as a new finding.
 

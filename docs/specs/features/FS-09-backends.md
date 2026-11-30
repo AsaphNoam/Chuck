@@ -421,19 +421,12 @@ Configuration-source federation for Claude/Codex is FS-08.
   next-start information without starting a chat or retrying a launch. Phone setup errors retain
   their existing desktop repair guidance under R74.
 
-- **R86** `(planned)` — Retire the OpenHands backend. New and upgraded homes offer Claude, Codex
-  and OpenCode. Remove OpenHands setup, credential checks, launch support and operator guidance.
-  API clients cannot create an OpenHands backend or submit one in a catalog update. On upgrade,
-  remove Chuck catalog entries of type `openhands-acp`, including their model and environment
-  settings, regardless of entry ID. Preserve all other entries and any surviving default.
-  If the default was removed, apply the existing sorted-ID default rule and identify the new
-  default in Settings. An empty catalog stays empty and offers backend setup.
-  Keep saved chats, transcripts, and assignment history under their original identities. A
-  launch, resume, or automatic retry bound to a removed backend must identify the unavailable
-  target before starting work. An operator can start a new chat or explicitly reassign future
-  work to a supported backend. The upgrade leaves independently installed CLIs and their native
-  configuration alone. This proposal supersedes the OpenHands portions of earlier requirements
-  when implemented.
+- **R86** `(planned)` — Remove OpenHands from Chuck's supported backends. Setup, Settings,
+  launch choices and the API offer the remaining providers with their existing defaults and
+  opt-in rules, including opt-in Antigravity (R87). Requests to create or save the removed type
+  use ordinary unknown-type validation. The sole operator has never used this provider. The
+  removal needs no compatibility mode, catalog migration or historical-session recovery.
+  On delivery this supersedes the OpenHands portions of prior requirements and acceptance gates.
 
 - **R87** `(implemented 2026-11-29; signed-in packaged acceptance owed)` — An operator can add **Google Antigravity CLI** as a chat backend in
   Settings and select it wherever Chuck accepts a configured chat backend, including the API,
@@ -891,13 +884,11 @@ Configuration-source federation for Claude/Codex is FS-08.
   Backends list, and an unrelated launch error adds no provider repair link. *Verify:* browser
   journeys and focused error/route component coverage.
 
-- **A55** `(planned)` (R86) — Exercise fresh setup and upgrade a catalog containing a renamed
-  OpenHands default, a customized supported backend, and a supported backend whose ID is
-  `openhands`. Verify catalog selection by type, surviving settings, the resulting default,
-  and repeat startup. Also upgrade an OpenHands-only catalog. Open a saved transcript and
-  attempt resume and automated work against the retired target. Verify readable history,
-  actionable refusal and zero provider launches. Exercise API creation and whole-catalog writes
-  with the retired type, then launch a supported backend through the normal entry point.
+- **A55** `(planned)` (R86) — Check fresh setup and the backend picker, GET the catalog, and
+  submit the removed type through both create and whole-catalog update. Confirm it is absent
+  from choices, both writes fail validation and the saved catalog survives. Open an existing
+  catalog containing only supported providers with a customized model and default. Verify its
+  settings survive and exercise a supported chat launch.
 
 - **A56** `(planned)` (R87–R88) — On a Mac with a personally signed-in, pinned `agy`, add the
   backend and launch a chat with a non-default Gemini model. Check the effective model, persona,

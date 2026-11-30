@@ -867,6 +867,13 @@ store. No second scheduler, provider delivery-acknowledgement protocol, generic 
 registry or new authority is introduced. Verify through FS-16.A42–A44, including an immediate
 provider tool callback after confirmation and Stop before transport submission.
 
+**R53** `(planned)` — Remove the OpenHands adapter and credential prober from their
+registries, its executable and environment handling, and its catalog seed and starter.
+Remove the type from server validation and browser schemas together. Use the existing
+unknown-type paths. Shared ACP transport, launch and environment composition continue
+serving the registered adapters. The cutover requires no persistent schema or reader change
+beyond narrowing the supported type set (FS-09.R86/A55).
+
 ## 3. Interfaces & data shapes
 
 **Runtime interface** (`internal/runtime/runtime.go`, minimum surface):

@@ -518,9 +518,6 @@ the relevant feature and technical specifications; it does not change product co
   none and answers `elicitation/create` with method-not-found. No new adapter or patch needed.
   Awaiting confirmation of the proposed behavior before technical design (TS-03/TS-04/TS-08).
 
-- **Remove OpenHands from Chuck.** Draft upgrade behavior in [FS-09.R86/A55](specs/features/FS-09-backends.md).
-  Awaiting confirmation of catalog cleanup, default selection and historical access before technical design.
-
 ## ACP Wait-list
 
 These are capabilities Chuck implements above ACP, or has deliberately deferred, because the
