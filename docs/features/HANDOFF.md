@@ -80,21 +80,6 @@ None.
 
 ## Review queue
 
-**Shared-file `@` mentions** — awaiting review of this implementation commit (FS-03.R123/R131/A97,
-TS-03.R96, TS-08.R182). File search adds `shared_files` from the agent's project shared folder
-through R93's root opener, no-follow walk and scan slots (non-waiting, 1 s); files only, ranked by
-R24's scorer then newest, capped at 50, entries inside the working directory omitted, every
-failure an empty group. Desktop composers show a **Shared files** group between Files and Commands
-and pick the file name in blue (`makeFilePick`); rooms insert qualified plain text. Desktop
-`user_text` renders root-contained `@` runs as viewer buttons from the project's `resource_dir`
-(live, dashboard pane and archive); copy and annotation selection yield the recorded text via
-`data-recorded-text`. Also fixes a pre-existing R180 defect: a resize relayout copied the
-transparent textarea colour, hiding draft text around any pick. Evidence: four
-`TestFileSearchSharedFiles*` HTTP tests, Composer/room/transcript component tests, and a Vite
-mocked-API browser capture (picker, blue pick, mention, keyboard open into the viewer) in shared
-resources `shared-file-mentions-2026-12-01/`. Owed: a live fake-provider run where the agent opens
-the sent path, plus the archived and deleted-file viewer states in a real browser.
-
 **Ungrouped Stop/Archive actions** — awaiting review of this implementation commit
 (FS-02.R75/A57, TS-03.R57/R58). Desktop and phone expose the existing scoped actions for
 Ungrouped, submit an explicit blank group, and retain confirmations, counts, pending/failure
@@ -225,7 +210,33 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-None.
+### Shared-file `@` mentions (`f0c7818f`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** — **SHARED-MENTION-SPACE-1.** Pick a shared file named `notes/review plan.md` and
+  send it. The composer passes the exact path, but `findSharedMentions` in
+  [SharedFileMentions.tsx](../../ui/src/components/chat/SharedFileMentions.tsx#L19) splits it at
+  the first space. The sent row links `review` to a different path and leaves ` plan.md` beside
+  it. Chromium opened the viewer's missing-file state for that prefix while the intended file
+  existed. TS-08.R182 requires whitespace-containing paths to stay plain in the transcript
+  (FS-03.R123/R131, INV §8/§11/§17). Settle how the renderer can recognize the whitespace path
+  while preserving the exact sent text. Verify that picking it cannot create a button for a
+  different file, including when the prefix itself is a real file.
+- **Must fix** — **SHARED-MENTION-COPY-1.** Select from a desktop user message across an assistant
+  reply into a later message containing a shared-file mention, then copy. The article's handler
+  calls [recordedSelectionText](../../ui/src/lib/recordedText.ts#L7), which serializes the entire
+  range with `fragment.textContent`. Chromium dropped the message breaks and inserted hidden
+  **Copy** and **Fork from here** action labels and the fork tooltip. With the handler bypassed
+  for the same range, native copy preserved the breaks and excluded the controls. Preserve the
+  browser's surrounding selected text while substituting the recorded mention. Check real
+  keyboard copy across rows alongside single-message copy (FS-03.R131, TS-08.R182, INV §11/§13/§17).
+
+Independent checks at `3f2a7cd4` (feature source from `f0c7818f`): 115 focused UI tests and tagged
+Go `TestFileSearchSharedFiles*` and `TestProjectResourceCatalogSubsecondOrder` passed. At 1024 px,
+embedded Chromium with isolated fake ACP verified the picker, draft, exact ACP prompt and durable
+`user_text`, native single-message copy, keyboard open live, pointer open from archive, and
+the deleted-file refusal. The fake ACP recorded the prompt. An agent opening the received path
+remains owed for FS-03.A97. Both findings reproduced in the same browser journey. Logs,
+screenshots and harness are in shared resources `shared-file-mentions-review-2026-12-01/`.
 
 ## Blocked on human
 
