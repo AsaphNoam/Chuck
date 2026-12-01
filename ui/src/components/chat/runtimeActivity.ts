@@ -27,19 +27,32 @@ function kindOf(event: TranscriptEvent) {
 // `{kind:"activity", node}` row at the child's announcement. A child still
 // active when its root turn ended can no longer prove an outcome: it reads as
 // disconnected, never failed (FS-03.R58).
+//
+// A live thought is render-only and can be slotted before its child's
+// announcement: the phone anchors at the last seq its window had read, which
+// can trail the announcement (TS-08.R104). Such a thought moves into its child
+// once the announcement appears, so it nests and closes with that child; one
+// whose child never appears stays at root.
 export function nestActivities(events: TranscriptEvent[]): TranscriptEvent[] {
   const nodes = new Map<string, ChildNode>();
-  const root: TranscriptEvent[] = [];
+  const early = new Map<string, TranscriptEvent[]>();
+  let root: TranscriptEvent[] = [];
   for (const event of events) {
     const kind = kindOf(event);
     const id = event.activity_id;
     if (kind === "activity_started" && id) {
       if (nodes.has(id)) continue;
-      const node: ChildNode = { id, name: String(event.name ?? ""), task: event.task ? String(event.task) : undefined, state: "active", items: [] };
+      const waiting = early.get(id) ?? [];
+      early.delete(id);
+      if (waiting.length) root = root.filter((item) => !waiting.includes(item));
+      const node: ChildNode = { id, name: String(event.name ?? ""), task: event.task ? String(event.task) : undefined, state: "active", items: waiting };
       nodes.set(id, node);
       const parent = event.parent_activity_id ? nodes.get(event.parent_activity_id) : undefined;
       (parent ? parent.items : root).push({ kind: "activity", message_id: `activity-${id}`, node });
       continue;
+    }
+    if (kind === "reasoning" && id && !nodes.has(id)) {
+      early.set(id, [...(early.get(id) ?? []), event]);
     }
     if (kind === "activity_state" && id) {
       const node = nodes.get(id);

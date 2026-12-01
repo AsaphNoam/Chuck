@@ -2,7 +2,7 @@ import React from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -428,5 +428,40 @@ describe("phone conversation turns", () => {
     expect(screen.getAllByRole("button", { name: /Thinking/ }).map((button) => button.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
     expect(screen.queryByText("First idea")).toBeNull();
     expect(screen.getByText("Second idea")).toBeInTheDocument();
+  });
+
+  // THINKING-CHILD-ANCHOR-1 (FS-03.R73, TS-08.R104) — a child's first thought can
+  // beat the window read that brings its announcement. Once the child is known,
+  // the thought nests in it and closes with it while the root turn still runs.
+  it("nests a child's early thought once the child appears and closes it with the child", async () => {
+    window_ = [wire(1, "user_text", { text: "Delegate" })];
+    window.history.replaceState(null, "", "/agent/a1");
+    renderApp();
+    const stream = await waitFor(() => FakeEventSource.last ?? Promise.reject(new Error("no stream yet")));
+    act(() => {
+      stream.onopen?.();
+      stream.emit("state_update", { data: phoneAgent });
+      stream.emit("state_update", { agent_id: "__hydrated__", data: { hydrated: true } });
+    });
+    await screen.findByText("Delegate");
+    act(() => stream.emit("runtime_activity", { agent_id: "a1", data: { ...thinking("r1", "Child idea").data, activity_id: "act_c" } }));
+    await screen.findByText("Child idea");
+
+    const child = (seq: number, type: string, data: Record<string, unknown>) => ({ ...wire(seq, type, data), activity_id: "act_c" });
+    window_ = [...window_, child(2, "activity_started", { name: "researcher" })];
+    act(() => stream.emit("new_message", { agent_id: "a1", data: { seq: 2 } }));
+    const toggle = await screen.findByRole("button", { name: /researcher · Running/ });
+    const section = toggle.closest("[data-slot='child']") as HTMLElement;
+    await waitFor(() => expect(within(section).getByText("Child idea")).toBeInTheDocument());
+
+    // The child ends; the root turn has no turn_end and keeps running.
+    window_ = [...window_, child(3, "activity_state", { state: "completed" })];
+    act(() => stream.emit("new_message", { agent_id: "a1", data: { seq: 3 } }));
+    const ended = await screen.findByRole("button", { name: /researcher · Completed/ });
+    expect(screen.queryByText("Child idea")).toBeNull();
+    // Reopening the finished child shows its thought closed.
+    fireEvent.click(ended);
+    expect(screen.getByRole("button", { name: /Thinking/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Child idea")).toBeNull();
   });
 });

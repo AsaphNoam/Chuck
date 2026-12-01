@@ -223,27 +223,7 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Independent Thinking disclosures — `4912cb7f` (FS-03.R73/A54) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** THINKING-CHILD-ANCHOR-1 (INV §§11, 17; FS-03.R73, TS-08.R102–R104).
-  On phone, a child that streams a thought immediately after its announcement can beat the
-  window refresh. `remote/connection.ts:445` anchors the span to the older window.
-  `remote/AgentScreen.tsx:558` projects the span before the child's announcement even after it
-  arrives, and `components/chat/runtimeActivity.ts:54` puts the unrecognized owner at the root.
-  A live child thought shows as root text and stays open after the child's terminal state while
-  the root turn runs. The projection predates `4912cb7f`. Reproduce with a child announcement
-  and immediate thought, hold the root on permission, then complete the child while the root
-  remains active. Verify nesting once the child's identity is available and closure at child
-  completion. Preserve turn ownership and per-span choices across phone window slides.
-- **Must fix** THINKING-SCOPE-SPEC-1 (TS-08.R102, FS-03.R73/A54). R102 still applies manual
-  collapse to later spans in the same scope and turn. Align it with the shipped per-span behavior
-  and FS-03.R73. A later chunk must honor the choice and a later span must start open.
-
-Review evidence on `ae307909`: 71 focused UI tests passed. The real embedded desktop and locally
-paired phone routes in Chromium, driven by fake ACP, passed independent toggles, streaming,
-permission pause, root completion and fresh-turn checks. The child lifecycle passed on desktop and
-failed on phone as above. The harness, fixture and screenshots are in shared resources
-`thinking-disclosure-review-4912cb7f/`.
+None.
 
 ## Blocked on human
 

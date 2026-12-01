@@ -1138,9 +1138,11 @@ R146 replaces the tail task-list slot with a composer-side running indicator.
   that turn's key forward by the seqs it previously held; a window first opened mid-turn names it
   `from-<first seq>`, and only a window at the transcript's start leads with `start`.
   Root/child reasoning
-  starts open for a new active turn; manual close applies to later spans in that scope/turn and can
-  be explicitly reopened. On first observing its root terminal boundary, that turn's activity and
-  nested thought/tool disclosure choices reset closed once. Subsequent replay, task updates and
+  starts open for a new active turn. Live thought choices are keyed per span (turn, child scope and
+  span id): a manual close holds for that span's later chunks until explicitly reopened, and a
+  later span in the same scope and turn starts open (FS-03.R73). On first observing its root
+  terminal boundary, that turn's activity and nested thought/tool disclosure choices reset closed
+  once. Subsequent replay, task updates and
   later turn endings cannot reset a manually reopened completed turn. A child terminal outcome
   means normalized terminal `activity_state` (completed/failed/stopped/disconnected), not a child
   `turn_end`; it closes thought/tool detail while retaining the attributed outcome in parent activity;
@@ -1164,7 +1166,10 @@ R146 replaces the tail task-list slot with a composer-side running indicator.
   A source admits no delta until its transcript read has reconciled (desktop: no read pending;
   phone: stream hydration complete and an exact, non-placeholder window read at or after the
   revision each open window was bumped to on hydration); a delta before that is dropped. Rendering shows a span only while
-  its anchor slot still lies in the turn that owned it at admission.
+  its anchor slot still lies in the turn that owned it at admission. A child's span anchored
+  before that child's announcement (the phone window can trail the stream) shows at root only
+  until the announcement is projected; the shared projection then nests it in that child, so it
+  closes with the child's terminal outcome.
   SSE reconnect/generation change still clears thoughts and live choices.
   Thought association and live manual choices are per mounted source;
   route mounts hydrate only currently available reasoning for a demonstrably active turn.
