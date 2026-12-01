@@ -421,6 +421,12 @@ func handle(msg *rpcMessage) {
 		if os.Getenv("FAKEACP_MODEL_HANG") != "" && setParams.ConfigID == "model" {
 			return
 		}
+		// FAKEACP_CONFIG_REJECT_DATA refuses every non-model setting with
+		// rejectMessage() and this provider data.
+		if data := os.Getenv("FAKEACP_CONFIG_REJECT_DATA"); data != "" && setParams.ConfigID != "model" {
+			writeMessage(rpcMessage{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{Code: -32603, Message: rejectMessage(), Data: json.RawMessage(data)}})
+			return
+		}
 		if os.Getenv("FAKEACP_EFFORT_FAIL") != "" {
 			respondErr(*msg.ID, -32000, "effort rejected")
 			return

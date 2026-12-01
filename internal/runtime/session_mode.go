@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"unicode/utf8"
 )
@@ -231,6 +232,12 @@ func (c *ChatRuntime) SetSessionMode(ctx context.Context, agentID, id string) (S
 		result, err = transport.Call(ctx, "session/set_mode", map[string]any{"sessionId": sessionID, "modeId": id})
 	}
 	if err != nil {
+		// The peer's message and data reach only the diagnostic (TS-04.R12).
+		var rpcErr *rpcError
+		if errors.As(err, &rpcErr) {
+			logSettingRefusal(settingCaller{agentID: agentID, backendType: as.adapter.Type()}, "mode", err)
+			return as.currentModes(), fmt.Errorf("%w: mode %q: %s refused it; choose another mode, then retry", ErrSettingRejected, id, providerLabel(as.adapter.Type()))
+		}
 		return as.currentModes(), fmt.Errorf("%w: mode %q: %s", ErrSettingRejected, id, err)
 	}
 	if reported, ok := decodeSessionModes(result); ok {

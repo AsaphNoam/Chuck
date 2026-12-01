@@ -233,22 +233,7 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Startup configuration refusals — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Found during the ANTIGRAVITY-ERROR-1 fix check on 2026-11-29. This behavior predates the
-Antigravity change.
-
-- **Worth fixing** — **STARTUP-CONFIG-ERROR-1** — Redact Claude and Codex model and effort
-  refusals at startup. The generic branch of
-  [`setConfigOptionReadback`](../../internal/runtime/chat.go) returns the peer's
-  `error.message` with `ErrSettingRejected`. It writes no correlated diagnostic.
-  [Launch](../../internal/server/launch.go) and [resume](../../internal/server/resume.go)
-  forward that text. Live setting changes share the branch through
-  [`sessionConfigError`](../../internal/server/session_config.go). Separate the startup
-  path, or redact both, while keeping a useful repair for an unknown model or level. On a
-  startup timeout, the current "Stop and Resume" repair names no backend or stage. Verify with a
-  marker in the peer message and data for start, resume and a live change (TS-04.R12/R47,
-  INV §8).
+None.
 
 ## Blocked on human
 

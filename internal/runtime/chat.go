@@ -2326,6 +2326,7 @@ func (c *ChatRuntime) SetSessionConfig(ctx context.Context, agentID string, effo
 	ctx, cancel := context.WithTimeout(ctx, sessionConfigTimeout)
 	defer cancel()
 	_, effortID, fastID := as.adapter.SessionConfigIDs()
+	caller := settingCaller{agentID: agentID, backendType: as.adapter.Type()}
 	// Fold confirmed answers back only into the same live generation, and report
 	// the advertisement as it stands at every exit: a caller that persists a
 	// partial change still needs the current availability.
@@ -2339,7 +2340,7 @@ func (c *ChatRuntime) SetSessionConfig(ctx context.Context, agentID string, effo
 	}()
 
 	if effort != nil {
-		if err := applyRequiredOption(ctx, transport, sessionID, effortID, *effort, options, false); err != nil {
+		if err := applyRequiredOption(ctx, caller, transport, sessionID, effortID, *effort, options, false); err != nil {
 			return change, err
 		}
 		change.Effort, change.EffortApplied = *effort, true
@@ -2363,7 +2364,7 @@ func (c *ChatRuntime) SetSessionConfig(ctx context.Context, agentID string, effo
 	if *fast {
 		value = "on"
 	}
-	err = setConfigOption(ctx, transport, sessionID, fastID, value, options, false)
+	err = setConfigOption(ctx, caller, transport, sessionID, fastID, value, options, false)
 	logFastSetting(agentID, "live", value, options, fastID, err)
 	as.mu.Lock()
 	if !as.stopped && as.transport == transport {
@@ -4211,28 +4212,80 @@ func withProviderGuidance(err error, spec LaunchSpec) error {
 // `claude-opus-5-5` onto the `opus` row whose resolved model it is, refuses
 // values it cannot resolve, and never crosses model versions. Only then may a
 // listed reported row stand in for an unlisted request.
-func setConfigOption(ctx context.Context, transport *Transport, sessionID, id, value string, advertised sessionConfigAdvertisement, canonicalizes bool) error {
-	_, err := setConfigOptionReadback(ctx, transport, sessionID, id, value, advertised, canonicalizes)
+func setConfigOption(ctx context.Context, caller settingCaller, transport *Transport, sessionID, id, value string, advertised sessionConfigAdvertisement, canonicalizes bool) error {
+	result, err := callSetConfigOption(ctx, transport, sessionID, id, value)
+	if err != nil {
+		return settingCallError(caller, id, value, err)
+	}
+	_, err = foldConfigReply(result, id, value, advertised, canonicalizes)
 	return err
 }
 
-// setConfigOptionReadback is setConfigOption that also reports whether the
-// reply carried the peer's rebuilt option list, the only fresh readback.
-func setConfigOptionReadback(ctx context.Context, transport *Transport, sessionID, id, value string, advertised sessionConfigAdvertisement, canonicalizes bool) (bool, error) {
-	result, err := callSetConfigOption(ctx, transport, sessionID, id, value)
-	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || errors.Is(err, errTransportClosed) {
-			return false, fmt.Errorf("%w: %s %q: its effective value is unknown; Stop and Resume the agent to reapply its saved settings", ErrSettingUnconfirmed, id, value)
-		}
-		if tooOld := claudeVersionTooOld(err); tooOld != nil {
-			return false, fmt.Errorf("%w: %s: %w", ErrSettingRejected, id, tooOld)
-		}
-		if reason := modelPolicyRefusal(err); reason != "" {
-			return false, fmt.Errorf("%w: %s %q: %s", ErrSettingRejected, id, value, reason)
-		}
-		return false, fmt.Errorf("%w: %s: %s", ErrSettingRejected, id, err)
+// settingCaller names who applies a session setting: the agent, its backend
+// and whether the session is starting or already live. A start has no saved
+// session to Stop and Resume, and every refusal needs a correlated diagnostic.
+type settingCaller struct {
+	agentID, backendType string
+	starting             bool
+}
+
+// configStage is the RPC stage a setting failure names (TS-04.R47).
+const configStage = "session/set_config_option"
+
+// providerLabel is the person-facing name of a backend in a repair.
+func providerLabel(backendType string) string {
+	switch backendType {
+	case "claude-acp":
+		return "Claude"
+	case "codex-acp":
+		return "Codex"
+	case antigravityBackendType:
+		return "Antigravity"
 	}
-	return foldConfigReply(result, id, value, advertised, canonicalizes)
+	return backendType
+}
+
+// settingCallError reduces a failed set_config_option call to bounded,
+// actionable text. Only the recognized closed shapes report provider detail;
+// any other refusal keeps the peer's message and data in one correlated
+// diagnostic (TS-04.R12, INV §8).
+func settingCallError(caller settingCaller, id, value string, err error) error {
+	provider := providerLabel(caller.backendType)
+	switch {
+	case errors.Is(err, context.Canceled) && caller.starting:
+		return fmt.Errorf("%w: %s %q: the start was canceled during %s", ErrSettingUnconfirmed, id, value, configStage)
+	case errors.Is(err, context.DeadlineExceeded) && caller.starting:
+		return fmt.Errorf("%w: %s %q: %s %s timed out; verify the adapter installation and provider authentication, then retry", ErrSettingUnconfirmed, id, value, provider, configStage)
+	case errors.Is(err, errTransportClosed) && caller.starting:
+		return fmt.Errorf("%w: %s %q: %s exited during %s; verify the adapter installation and provider authentication, then retry", ErrSettingUnconfirmed, id, value, provider, configStage)
+	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) || errors.Is(err, errTransportClosed):
+		return fmt.Errorf("%w: %s %q: its effective value is unknown; Stop and Resume the agent to reapply its saved settings", ErrSettingUnconfirmed, id, value)
+	}
+	if tooOld := claudeVersionTooOld(err); tooOld != nil {
+		return fmt.Errorf("%w: %s: %w", ErrSettingRejected, id, tooOld)
+	}
+	if reason := modelPolicyRefusal(err); reason != "" {
+		return fmt.Errorf("%w: %s %q: %s", ErrSettingRejected, id, value, reason)
+	}
+	var rpcErr *rpcError
+	if !errors.As(err, &rpcErr) {
+		// A local failure, such as a broken pipe, carries no provider text.
+		return fmt.Errorf("%w: %s %q: %s: %w", ErrSettingRejected, id, value, configStage, err)
+	}
+	logSettingRefusal(caller, id, err)
+	return fmt.Errorf("%w: %s %q: %s refused it at %s; choose a value this provider offers, then retry", ErrSettingRejected, id, value, provider, configStage)
+}
+
+// logSettingRefusal records one correlated diagnostic for a refused setting:
+// agent, backend, start or live, option and the RPC's safe projection, never
+// the peer's message or data values (INV §§8/22).
+func logSettingRefusal(caller settingCaller, option string, err error) {
+	path := "live"
+	if caller.starting {
+		path = "session_start"
+	}
+	attrs := append([]any{"agent", caller.agentID, "backend", caller.backendType, "path", path, "option", option}, rpcDiagnosticAttrs(err)...)
+	slog.Warn("runtime: provider refused setting", attrs...)
 }
 
 func callSetConfigOption(ctx context.Context, transport *Transport, sessionID, id, value string) (json.RawMessage, error) {
@@ -4305,14 +4358,14 @@ func applyAntigravityOption(ctx context.Context, transport *Transport, agentID, 
 // model and effort both stay fail-closed under TS-04.R19/R47 and FS-09.R40,
 // because running at a level or on a model the person did not choose is wrong in
 // a way a slower agent is not.
-func applyRequiredOption(ctx context.Context, transport *Transport, sessionID, id, value string, advertised sessionConfigAdvertisement, canonicalizes bool) error {
+func applyRequiredOption(ctx context.Context, caller settingCaller, transport *Transport, sessionID, id, value string, advertised sessionConfigAdvertisement, canonicalizes bool) error {
 	if id == "" {
 		return fmt.Errorf("%w: %s", ErrSettingUnsupported, value)
 	}
 	if !advertised.has(id) {
 		return fmt.Errorf("%w: %s", ErrSettingUnavailable, id)
 	}
-	return setConfigOption(ctx, transport, sessionID, id, value, advertised, canonicalizes)
+	return setConfigOption(ctx, caller, transport, sessionID, id, value, advertised, canonicalizes)
 }
 
 // sessionConfigResult is what the ordered session-configuration step actually
@@ -4408,9 +4461,10 @@ func applySessionConfig(ctx context.Context, bound time.Duration, transport *Tra
 		return apply(callCtx)
 	}
 	modelID, effortID, fastID := ad.SessionConfigIDs()
+	caller := settingCaller{agentID: spec.Agent.AgentID, backendType: spec.BackendType, starting: true}
 	if (spec.BackendType == "codex-acp" || spec.BackendType == "claude-acp") && spec.ModelID != "" {
 		if err := bounded(func(ctx context.Context) error {
-			return applyRequiredOption(ctx, transport, sessionID, modelID, spec.ModelID, advertised, spec.BackendType == "claude-acp")
+			return applyRequiredOption(ctx, caller, transport, sessionID, modelID, spec.ModelID, advertised, spec.BackendType == "claude-acp")
 		}); err != nil {
 			return sessionConfigResult{}, withProviderGuidance(err, spec)
 		}
@@ -4425,7 +4479,7 @@ func applySessionConfig(ctx context.Context, bound time.Duration, transport *Tra
 	if spec.Effort != "" {
 		if mode, _ := ad.EffortDelivery(spec.Agent.Interface); mode == backend.EffortPostSession {
 			if err := bounded(func(ctx context.Context) error {
-				return applyRequiredOption(ctx, transport, sessionID, effortID, spec.Effort, advertised, false)
+				return applyRequiredOption(ctx, caller, transport, sessionID, effortID, spec.Effort, advertised, false)
 			}); err != nil {
 				return sessionConfigResult{}, err
 			}
@@ -4445,7 +4499,7 @@ func applySessionConfig(ctx context.Context, bound time.Duration, transport *Tra
 	// a working launch over. The agent records fast mode off and the header says why.
 	out.FastSent = "on"
 	err := bounded(func(ctx context.Context) error {
-		return setConfigOption(ctx, transport, sessionID, fastID, "on", advertised, false)
+		return setConfigOption(ctx, caller, transport, sessionID, fastID, "on", advertised, false)
 	})
 	logFastSetting(spec.Agent.AgentID, "session_start", out.FastSent, advertised, fastID, err)
 	out.Fast = err == nil

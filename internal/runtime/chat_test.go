@@ -1656,6 +1656,10 @@ func TestSetSessionConfigReportsAMissingReplyAsUnconfirmed(t *testing.T) {
 	if !errors.Is(err, ErrSettingUnconfirmed) || errors.Is(err, ErrSettingRejected) {
 		t.Fatalf("SetSessionConfig error = %v, want ErrSettingUnconfirmed only", err)
 	}
+	// A live session keeps the Stop and Resume repair (STARTUP-CONFIG-ERROR-1).
+	if !strings.Contains(err.Error(), "Stop and Resume") {
+		t.Fatalf("SetSessionConfig error = %q, want the Stop and Resume repair", err)
+	}
 	if change.EffortApplied {
 		t.Fatalf("change = %+v; an unconfirmed effort is not reported as applied", change)
 	}

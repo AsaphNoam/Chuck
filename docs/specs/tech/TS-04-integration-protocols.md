@@ -263,6 +263,12 @@ ordinary native restoration of the same identity remains supported (FS-01.R14–
 Because effort now applies to a live session as well as at startup, the same helper serves the
 running-agent change in FS-03.R47 with no second spelling of the call (INV §2).
 
+A refused setting reports bounded repair text under R12: the option, the requested value, the
+backend and the `session/set_config_option` stage. Only the recognized provider-version and
+model-policy shapes add provider detail. Any other peer message or data reaches one correlated
+diagnostic naming agent, backend, start or live path, option, RPC code and data key names. A start
+whose setting never answers names the backend and stage; only a live change offers Stop and Resume.
+
 **R48 — Chuck holds a queued prompt itself; no adapter queue is
 used.** Both pinned chat adapters process ordinary prompts as strictly sequential turns. Their
 advertised steering extension is a separate operation, not an ordinary-prompt queue, so the
