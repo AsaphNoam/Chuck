@@ -89,13 +89,6 @@ None.
 
 ## Review queue
 
-**Mobile conversation recency** — awaiting review of this implementation commit
-(FS-20.R45/A17, TS-08.R118). Phone groups order by the latest recorded user or assistant
-message and update as messages arrive. Both Go test variants, all 1,456 UI tests and the
-isolated embedded build passed. Phone-width Chromium confirmed initial and live ordering in
-Core, Sky & Grove, Studio and Boring Night with a stubbed stream. Paired-device verification
-remains open.
-
 **Core reliability audit units (added 2026-11-13):** explicitly requested subsystem reviews of the
 complete current implementation and callers, not of a commit. Read the charter, refresh fix
 ownership and record the reviewed HEAD. Intended for a frontier reviewer; the charters' leads are
@@ -194,6 +187,30 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Mobile conversation recency (`769e7464`, `27bcb2d5`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Worth fixing** — **MOBILE-RECENCY-PRECISION-1.** Deliver messages to two conversations in
+  the same group within one second, with the lower agent ID receiving its message first.
+  [Runtime event creation](../../internal/runtime/chat.go#L2742) and the
+  [journal timestamp fallback](../../internal/runtime/journal.go#L468) record whole seconds.
+  The [phone comparator](../../ui/src/remote/ProjectScreen.tsx#L110) therefore keeps the earlier
+  conversation first even after the later message arrives. Chromium reproduced this with two
+  sequential fake-ACP turns whose final messages both recorded `2026-12-01T20:28:00Z`.
+  TS-08.R118 permits ID ordering for equal timestamps. Finer timestamps for new messages would
+  let the phone follow FS-20.R45's newest-first behavior more closely (INV §11/§17).
+  Check timestamp consumers before changing the shared event producers and preserve existing
+  transcript bytes. Verify sequential messages within one second through live SSE and history
+  hydration, while keeping deterministic ordering for equal recorded times.
+
+Independent review at `5d75d3e9` passed 29 focused UI tests, focused Go phone SSE/overflow and
+transcript checks, and spec lint. Authenticated embedded Chromium with isolated fake ACP verified
+distinct-timestamp ordering, sections, counts, collapse, stopped and empty conversations, and
+long-name layout at 360/390/430px in all four appearances. Core also passed delivered-message
+reorder, a message missed during a simulated page suspension and recovered on a new SSE stream,
+and group reassignment in both directions with an open desktop. Logs and screenshots are in
+shared resources `mobile-recency-review-2026-12-01/`. Physical paired-device verification remains
+open for FS-20.A17.
 
 ### Shared-file `@` mentions (`f0c7818f`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
