@@ -1386,6 +1386,8 @@ R146 replaces the tail task-list slot with a composer-side running indicator.
   with newer live messages. Serialize transcript scans across phone connections and cancel them on
   disconnect. Committed root user messages and assistant text or images carry live timestamps.
   Pending steers count when accepted. Tool traffic and agent status do not change recency.
+  New transcript events record `ts` as fixed-width millisecond UTC RFC 3339, so messages within
+  one second order correctly; older whole-second records are read as stored.
   Phone collapse is transient view state and never writes desktop layout.
   Group actions/results remain owned by a mounted project surface after archived rows disappear.
   Reuse semantic tokens and phone/desktop spacing; verify focused interaction tests, style and

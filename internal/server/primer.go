@@ -72,7 +72,7 @@ func appendBackendSwitchMarker(registry *runtime.Registry, agentID, from, to str
 		return err
 	}
 	_, err = registry.AppendHistory(agentID, runtime.CommitRequest{Event: runtime.Event{
-		Type: runtime.EvBackendSwitch, Data: data, Ts: when,
+		Type: runtime.EvBackendSwitch, Data: data, Ts: runtime.EventTime(at),
 	}})
 	return err
 }

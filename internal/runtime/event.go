@@ -39,6 +39,13 @@ const (
 	EvActivityState   = "activity_state"
 )
 
+// EventTime formats a new event's Ts as fixed-width millisecond UTC RFC 3339,
+// so messages within one second keep their order and new timestamps compare
+// lexically. Older whole-second records are read as stored (TS-08.R118).
+func EventTime(t time.Time) string {
+	return t.UTC().Format("2006-01-02T15:04:05.000Z07:00")
+}
+
 // Event is the normalized transcript event emitted to subscribers (techspec §3.1).
 // The interim per-agent SSE streams this struct verbatim as its data object, and
 // Phase 2 wraps the identical object as a multiplexed new_message payload — so
@@ -52,7 +59,7 @@ type Event struct {
 	Seq    int64           `json:"seq"`  // monotonic per agent, starts at 1
 	Type   string          `json:"type"` // one of the EventType constants
 	Data   json.RawMessage `json:"data"` // type-specific payload (below)
-	Ts     string          `json:"ts"`   // RFC3339 UTC
+	Ts     string          `json:"ts"`   // RFC3339 UTC; see EventTime
 	// ActivityID scopes an event to a native child session and
 	// ParentActivityID names its immediate parent; root events omit both
 	// (TS-01.R35). Child events otherwise reuse the root payloads.

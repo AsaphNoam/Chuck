@@ -110,6 +110,45 @@ func TestJournalSerializesConcurrentCommits(t *testing.T) {
 	}
 }
 
+// MOBILE-RECENCY-PRECISION-1 / TS-08.R118: messages committed within one
+// second carry distinct, ordered, fixed-width millisecond timestamps, whether
+// the runtime stamps them or the journal fills an empty Ts.
+func TestEventTimestampsOrderMessagesWithinOneSecond(t *testing.T) {
+	c, as, _ := newChatJournalState(t, &recordingWriter{})
+	var mu sync.Mutex
+	var stamps []string
+	c.SetHistoryPublisher(func(ev Event) {
+		mu.Lock()
+		stamps = append(stamps, ev.Ts)
+		mu.Unlock()
+	})
+	as.journal = NewJournal(as.agentID, c.publishHistory)
+	as.journal.Attach(&recordingWriter{}, &removalIndexer{})
+
+	c.emit(as, EvAssistantText, AssistantTextData{Delta: "first"})
+	time.Sleep(20 * time.Millisecond)
+	c.emit(as, EvAssistantText, AssistantTextData{Delta: "second"})
+	time.Sleep(20 * time.Millisecond)
+	as.journal.Commit(CommitRequest{Event: Event{Type: EvAssistantText, Data: json.RawMessage(`{"delta":"third"}`)}})
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(stamps) != 3 {
+		t.Fatalf("published %d events, want 3", len(stamps))
+	}
+	var prev time.Time
+	for i, ts := range stamps {
+		at, err := time.Parse(time.RFC3339Nano, ts)
+		if err != nil || len(ts) != len("2006-01-02T15:04:05.000Z") || ts != EventTime(at) {
+			t.Fatalf("event %d ts %q is not fixed-width millisecond UTC (%v)", i, ts, err)
+		}
+		if i > 0 && (!at.After(prev) || ts <= stamps[i-1]) {
+			t.Fatalf("event %d ts %q does not follow %q", i, ts, stamps[i-1])
+		}
+		prev = at
+	}
+}
+
 // ASRD-3 / FS-03.R99: an append or required-sync failure never becomes live
 // history; the control observer still sees the attempt and its outcome, the
 // sequence is not reused, and the latch refuses later appends.

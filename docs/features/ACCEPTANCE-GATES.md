@@ -166,6 +166,10 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   another phone. The two-device 390px journey for this entry point (including offline disable) is
   owed.
 
+- **FS-20.A17 — phone conversation recency:** embedded Chromium with fake ACP verified ordering,
+  sections, counts, collapse and layout (shared resources `mobile-recency-review-2026-12-01/`).
+  Physical paired-device verification is owed.
+
 - **FS-16.A34 — live Chucky group placement:** ask Chucky to delegate work into a new group and
   confirm the launched agent lands in it; fake runtime and tool tests do not claim real-provider
   adoption.

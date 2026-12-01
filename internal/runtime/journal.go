@@ -465,7 +465,7 @@ func (j *Journal) commitLocked(req CommitRequest) Observation {
 	ev.AgentID, ev.Seq = j.agentID, j.next
 	j.next++
 	if ev.Ts == "" {
-		ev.Ts = time.Now().UTC().Format(time.RFC3339)
+		ev.Ts = EventTime(time.Now())
 	}
 	obs := Observation{Event: ev, Outcome: CommitCommitted, IndexOK: true}
 	switch {

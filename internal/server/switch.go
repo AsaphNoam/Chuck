@@ -359,7 +359,7 @@ func (s *Server) appendRestoredSessionMeta(a state.Agent, snap state.SessionSnap
 		return err
 	}
 	_, err = s.registry.AppendHistory(a.AgentID, runtime.CommitRequest{Event: runtime.Event{
-		Type: runtime.EvSessionMeta, Data: data, Ts: time.Now().UTC().Format(time.RFC3339),
+		Type: runtime.EvSessionMeta, Data: data, Ts: runtime.EventTime(time.Now()),
 	}})
 	return err
 }

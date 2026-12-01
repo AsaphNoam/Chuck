@@ -615,7 +615,7 @@ func (s *Server) completeEditRevision(id, requestID string) error {
 			data, _ := json.Marshal(runtime.ConversationRevisionData{RequestID: requestID, Revision: rec.Revision,
 				ReplacesFromSeq: rec.ReplacesFrom, ReplacesThroughSeq: rec.ReplacesThrough})
 			if _, err := s.registry.AppendHistory(id, runtime.CommitRequest{Event: runtime.Event{
-				Type: runtime.EvConversationRevision, Data: data, Ts: time.Now().UTC().Format(time.RFC3339),
+				Type: runtime.EvConversationRevision, Data: data, Ts: runtime.EventTime(time.Now()),
 			}}); err != nil {
 				return err
 			}

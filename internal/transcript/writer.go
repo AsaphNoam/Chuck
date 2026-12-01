@@ -71,7 +71,7 @@ func (w *Writer) appendMeta(meta runtime.SessionMetaData) error {
 		Seq:     0,
 		Type:    runtime.EvSessionMeta,
 		Data:    data,
-		Ts:      time.Now().UTC().Format(time.RFC3339),
+		Ts:      runtime.EventTime(time.Now()),
 	}
 	return w.appendLocked(ev)
 }
@@ -100,7 +100,7 @@ func (w *Writer) Append(ev runtime.Event) error {
 		ev.Seq = w.nextSeq
 	}
 	if ev.Ts == "" {
-		ev.Ts = time.Now().UTC().Format(time.RFC3339)
+		ev.Ts = runtime.EventTime(time.Now())
 	}
 	if err := w.appendLocked(ev); err != nil {
 		return err

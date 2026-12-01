@@ -72,11 +72,15 @@ func TestPhoneSSERecencyKeepsHydrationAndLiveDeliveryIndependentOfHistory(t *tes
 	}
 
 	s.publishHistory(runtime.Event{AgentID: id, Seq: 3, Type: runtime.EvAssistantText,
-		Ts: "2026-01-01T00:02:00Z", Data: json.RawMessage(`{"delta":"Hi"}`)})
+		Ts: "2026-01-01T00:02:00.000Z", Data: json.RawMessage(`{"delta":"Hi"}`)})
 	waitForWire(`"last_message_at":1767225720000`)
+	// A later message in the same second keeps its millisecond (TS-08.R118).
+	s.publishHistory(runtime.Event{AgentID: id, Seq: 4, Type: runtime.EvAssistantText,
+		Ts: runtime.EventTime(time.UnixMilli(1767225720250)), Data: json.RawMessage(`{"delta":" there"}`)})
+	waitForWire(`"last_message_at":1767225720250`)
 
 	s.phoneRecencyScan <- struct{}{}
-	revision := runtime.Event{AgentID: id, Seq: 4, Type: runtime.EvConversationRevision,
+	revision := runtime.Event{AgentID: id, Seq: 5, Type: runtime.EvConversationRevision,
 		Ts: "2026-01-01T00:03:00Z", Data: json.RawMessage(`{"revision":1,"replaces_from_seq":1,"replaces_through_seq":3}`)}
 	if err := log.Append(revision); err != nil {
 		t.Fatal(err)

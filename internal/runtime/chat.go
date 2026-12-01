@@ -2739,7 +2739,7 @@ func (c *ChatRuntime) emitChecked(as *agentState, scope activityScope, typ strin
 		Generation: as.generation, TurnID: turnID,
 		Type: typ,
 		Data: raw,
-		Ts:   time.Now().UTC().Format(time.RFC3339),
+		Ts:   EventTime(time.Now()),
 
 		ActivityID: scope.ActivityID, ParentActivityID: scope.ParentActivityID,
 	}
