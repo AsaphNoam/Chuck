@@ -80,14 +80,6 @@ None.
 
 ## Review queue
 
-**Phone 5-hour quota bar** — awaiting review of this implementation commit (FS-20.R64/A36,
-operator request 2026-12-01). The phone runtime row shows a text-free, segmented health bar for
-the 5-hour share left between the model and effort buttons. It is amber at 25% or less and red
-at 10% or less, and absent when the value is unknown. Spec lint, all 1,461 UI tests, style
-checks, UI build and diff checks pass. The `phone-render.mjs --details-check` harness asserts
-placement, no text and fill share in Core, Sky & Grove and Studio. Screenshots are in shared
-resources `phone-quota-bar/`. Paired-device verification is not done.
-
 **Independent Thinking disclosures** — awaiting review of this implementation commit
 (FS-03.R73/A54, operator request 2026-11-30). A live Thinking disclosure's collapse is keyed by
 turn, child scope and its own span (`thoughtScope(turn, activity, span)` with the reasoning row's
@@ -240,6 +232,37 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Phone 5-hour quota bar — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Reviewed `73d6950e` and the fifths/shape follow-up `0d9e99fa` for FS-20.R64/A36.
+All 73 AgentScreen tests passed. At 360 px, independent Chromium checks with stubbed
+quota snapshots verified placement, fill, thresholds, the accessible percentage, model-to-effort
+keyboard focus and absence for an unknown 5-hour value, no view, or a stopped agent. The
+review probe, log and screenshots are in shared resources `review-phone-quota-2026-12-01/`.
+Paired-device and live-provider checks were not run.
+
+- **Must fix** — **PHONE-QUOTA-FRESHNESS-1** — [QuotaHpBar](../../ui/src/remote/QuotaHpBar.tsx)
+  ignores the projected freshness evidence. When [the backend quota read](../../internal/runtime/quota_snapshot.go)
+  times out or fails, the server retains the previous windows and publishes a reason.
+  At 62% left, both failures kept the same green bar and accessible name. With the
+  disclosure closed, the composer still presents the old share as current. Carry freshness
+  from the quota projection into a visible, text-free cue and its accessible equivalent.
+  Verify a successful value, a failed read with retained windows, and a subsequent successful
+  read through live state updates, including the post-reset pending read (FS-09.R80/R83,
+  FS-20.R64, INV §8/§20).
+- **Must fix** — **PHONE-QUOTA-WIDTH-1** — The [bar's 9rem cap](../../ui/src/styles/features/phone.css)
+  still applies when the selected model offers no effort control. At 360 px the bar uses
+  144 px and leaves an 85 px gap after the model button although the row's normal gap
+  is 8 px. Let the bar fill the available space in that state. Verify the effort-free
+  and three-control layouts from the runtime catalog at 360 px (FS-20.R64/A36, INV §13).
+- **Must fix** — **PHONE-QUOTA-COLOUR-1** — The [low fill](../../ui/src/styles/features/phone.css)
+  uses the running-state token, which resolves to coral (`#e99a87`) in Boring Night
+  alongside the critical pink (`#f0a8a4`), so the low state loses its amber cue.
+  At 0% left the fill also has zero width and the entire critical bar uses neutral track
+  colours. Use an amber semantic treatment for the low state and preserve a visible
+  critical signal on an empty track. Verify rendered colours at 25%, 10% and 0% left
+  across all four appearances (FS-20.R64/A36, FS-12.R72, INV §13/§17).
 
 ### Startup configuration refusals — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
