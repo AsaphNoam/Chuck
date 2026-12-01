@@ -47,7 +47,16 @@ None.
 
 ## Decisions needing input
 
-None.
+- **SHARED-MENTION-SPACE-1 — how to tell where a whitespace path ends (2026-12-01).** The sent
+  text alone cannot separate `@<root>/notes/review plan.md` from a mention of `<root>/notes/review`
+  followed by ` plan.md`. Both checkout and shared picks insert the bare `@<path> `, and the
+  prompt carries no mention metadata. Options: (a) the picker inserts whitespace-containing paths
+  as `@"<path>" ` and the renderer reads the quoted form as one mention. This changes the text
+  the agent receives and amends TS-08.R182's invocation. (b) Record the picked mention ranges with
+  the prompt. This adds a durable field, and typed mentions stay ambiguous. (c) Resolve candidates
+  against the shared listing at render time. This is async, and the result changes when files are
+  deleted or archived. **Recommendation:** (a). It is the smallest change and stays unambiguous
+  in history. Until this is decided, the unit below stays open with that finding.
 
 ## Resolved decisions
 
@@ -220,15 +229,11 @@ specs, live user state or unrelated dirty files changed.
   existed. TS-08.R182 requires whitespace-containing paths to stay plain in the transcript
   (FS-03.R123/R131, INV §8/§11/§17). Settle how the renderer can recognize the whitespace path
   while preserving the exact sent text. Verify that picking it cannot create a button for a
-  different file, including when the prefix itself is a real file.
-- **Must fix** — **SHARED-MENTION-COPY-1.** Select from a desktop user message across an assistant
-  reply into a later message containing a shared-file mention, then copy. The article's handler
-  calls [recordedSelectionText](../../ui/src/lib/recordedText.ts#L7), which serializes the entire
-  range with `fragment.textContent`. Chromium dropped the message breaks and inserted hidden
-  **Copy** and **Fork from here** action labels and the fork tooltip. With the handler bypassed
-  for the same range, native copy preserved the breaks and excluded the controls. Preserve the
-  browser's surrounding selected text while substituting the recorded mention. Check real
-  keyboard copy across rows alongside single-message copy (FS-03.R131, TS-08.R182, INV §11/§13/§17).
+  different file, including when the prefix itself is a real file. **Blocked on the decision in
+  Decisions needing input** (2026-12-01).
+
+SHARED-MENTION-COPY-1 was fixed on 2026-12-01; see the repair commit. The §8 independent fix check
+is owed when this unit closes.
 
 Independent checks at `3f2a7cd4` (feature source from `f0c7818f`): 115 focused UI tests and tagged
 Go `TestFileSearchSharedFiles*` and `TestProjectResourceCatalogSubsecondOrder` passed. At 1024 px,

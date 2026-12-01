@@ -95,4 +95,45 @@ describe("Sent shared-file mentions", () => {
       { seq: 3, excerpt: `@${ROOT}/notes/plan.md and @src/app.ts please`, instruction: "" },
     ]);
   });
+
+  it("keeps the browser's serialization around a mention when copying across messages", () => {
+    // SHARED-MENTION-COPY-1: text around the mention comes from the native
+    // selection serializer (which keeps message breaks and skips hidden row
+    // controls), not from the fragment's raw textContent.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
+    const events = [
+      { kind: "user_text", seq: 1, text: "First" },
+      { kind: "agent_text", seq: 2, text: "Reply" },
+      { kind: "user_text", seq: 3, text: TEXT },
+    ] as TranscriptEvent[];
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <TranscriptView agentId="a1" events={events} sharedRoot={ROOT} onOpenFile={vi.fn()} searchReveal={null} />
+      </QueryClientProvider>,
+    );
+    const messages = container.querySelectorAll<HTMLElement>(".user-message");
+    const first = messages[0], last = messages[1];
+    const range = document.createRange();
+    range.setStart(first.firstChild?.firstChild ?? first, 0);
+    range.setEnd(last.lastChild as Node, (last.lastChild as Text).length);
+    const selection = window.getSelection() as Selection;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const native = vi.spyOn(Selection.prototype, "toString").mockImplementation(function (this: Selection) {
+      return `<native ${this.getRangeAt(0).toString().length}>`;
+    });
+    try {
+      const setData = vi.fn();
+      fireEvent.copy(last, { clipboardData: { setData } });
+      const copied = setData.mock.calls[0]?.[1] as string;
+      expect(copied).toMatch(new RegExp(`^<native \\d+>@${ROOT.replace(/[./]/g, "\\$&")}/notes/plan\\.md<native ${" and @src/app.ts please".length}>$`));
+      expect(native).toHaveBeenCalledTimes(2);
+    } finally {
+      native.mockRestore();
+    }
+    // The person's selection is restored afterwards.
+    const after = selection.getRangeAt(0);
+    expect([after.startContainer, after.startOffset, after.endContainer, after.endOffset])
+      .toEqual([range.startContainer, range.startOffset, range.endContainer, range.endOffset]);
+  });
 });

@@ -31,7 +31,7 @@ export function selectionWithin(host: HTMLElement): string | null {
   const range = selection.getRangeAt(0);
   if (!host.contains(range.commonAncestorContainer)) return null;
   // A shown file name annotates as its recorded mention (FS-03.R131).
-  const text = touchesRecorded(range) ? recordedSelectionText(range) : selection.toString();
+  const text = touchesRecorded(range) ? recordedSelectionText(selection) : selection.toString();
   return text.trim() ? text : null;
 }
 
