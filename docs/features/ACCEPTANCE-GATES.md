@@ -41,6 +41,10 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   without real pairing. After QUOTA-FORK-7 the phone summary measured 390×44 in Chromium
   (isolated markup with the real stylesheets, not the full phone page). The Claude adapter now
   forwards only window members; the `model_scoped` decode is fixture-verified only.
+  Follow-up review of `76a8e23b` passed embedded Chromium at 1024 px desktop and 360 px paired
+  phone across four appearances. Fake ACP supplied both percentage windows and known reset and
+  continuation instants for the appearance checks, plus partial, stale, unavailable and isolated
+  Codex snapshots for state checks. Evidence is in shared resources `subscription-quota-review-76a8e23b/`.
 - **Absorbed prompt settles (TS-04.R114, FS-03.R8):** on assembled packaged Claude `+chuck.4`,
   start a background command, then send mail or a prompt while its `task-notification` cycle is
   answering. Confirm the agent returns to Idle once that cycle ends. Evidence so far is the

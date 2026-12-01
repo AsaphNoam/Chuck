@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { decodeQuotaState, formatQuotaTime } from "./quota";
 
 const validQuota = {
@@ -29,9 +29,19 @@ describe("quota projection", () => {
     expect(decodeQuotaState({ ...validQuota, continuation_state: "retrying" })).toBeUndefined();
   });
 
-  it("formats valid instants and treats invalid or absent times as unknown", () => {
-    expect(formatQuotaTime("2026-10-11T12:00:00Z")).toBeTruthy();
-    expect(formatQuotaTime("2026-10-11T12:00:00Z")).not.toMatch(/GMT|UTC/);
+  it("formats an instant in the viewer's local time without a timezone label", () => {
+    const DateTimeFormat = Intl.DateTimeFormat;
+    const formatter = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (locale, options) {
+      return new DateTimeFormat(locale ?? "en-US", { timeZone: "America/New_York", ...options });
+    });
+    try {
+      expect(formatQuotaTime("2026-10-11T02:15:00Z")).toBe("Oct 10, 2026, 10:15 PM");
+    } finally {
+      formatter.mockRestore();
+    }
+  });
+
+  it("treats invalid or absent times as unknown", () => {
     expect(formatQuotaTime("invalid")).toBeUndefined();
     expect(formatQuotaTime(null)).toBeUndefined();
   });
