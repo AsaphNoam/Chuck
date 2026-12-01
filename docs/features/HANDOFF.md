@@ -47,19 +47,14 @@ None.
 
 ## Decisions needing input
 
-- **SHARED-MENTION-SPACE-1 — how to tell where a whitespace path ends (2026-12-01).** The sent
-  text alone cannot separate `@<root>/notes/review plan.md` from a mention of `<root>/notes/review`
-  followed by ` plan.md`. Both checkout and shared picks insert the bare `@<path> `, and the
-  prompt carries no mention metadata. Options: (a) the picker inserts whitespace-containing paths
-  as `@"<path>" ` and the renderer reads the quoted form as one mention. This changes the text
-  the agent receives and amends TS-08.R182's invocation. (b) Record the picked mention ranges with
-  the prompt. This adds a durable field, and typed mentions stay ambiguous. (c) Resolve candidates
-  against the shared listing at render time. This is async, and the result changes when files are
-  deleted or archived. **Recommendation:** (a). It is the smallest change and stays unambiguous
-  in history. Until this is decided, the unit below stays open with that finding.
+None.
 
 ## Resolved decisions
 
+- **SHARED-MENTION-SPACE-1 (2026-12-02):** The operator chose option 1. The picker inserts
+  a whitespace-containing shared path as `@"<path>" `, and the desktop transcript treats that
+  quoted form as one mention. The agent receives the quotes. Update TS-08.R182 to describe
+  the approved invocation and rendering.
 - Keep the current HTTP error envelopes and provider model-ID ownership. Revisit each
   compatibility contract when there is a concrete caller need and a migration plan.
 - Keep **Open agent** hidden after a failed launch or resume. Explain the pause and offer
@@ -195,11 +190,9 @@ specs, live user state or unrelated dirty files changed.
   [SharedFileMentions.tsx](../../ui/src/components/chat/SharedFileMentions.tsx#L19) splits it at
   the first space. The sent row links `review` to a different path and leaves ` plan.md` beside
   it. Chromium opened the viewer's missing-file state for that prefix while the intended file
-  existed. TS-08.R182 requires whitespace-containing paths to stay plain in the transcript
-  (FS-03.R123/R131, INV §8/§11/§17). Settle how the renderer can recognize the whitespace path
-  while preserving the exact sent text. Verify that picking it cannot create a button for a
-  different file, including when the prefix itself is a real file. **Blocked on the decision in
-  Decisions needing input** (2026-12-01).
+  existed. Apply the approved quoted invocation and align TS-08.R182 (FS-03.R123/R131,
+  INV §8/§11/§17). Verify that picking the path sends the quoted form and opens the intended
+  file, including when its prefix is also a real file.
 
 SHARED-MENTION-COPY-1 was fixed on 2026-12-01; see the repair commit. The §8 independent fix check
 is owed when this unit closes.
