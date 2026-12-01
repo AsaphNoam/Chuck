@@ -134,8 +134,14 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 /* FS-20.R64: the 5-hour quota as a segmented health bar between model and effort. */
 .phone-quota-hp { --ad-phone-quota-left: 0%; background: color-mix(in srgb, var(--ad-text-primary) 8%, var(--ad-surface-raised)); border: var(--ad-border-thin) solid var(--ad-border-strong); border-radius: var(--ad-radius-small); box-shadow: var(--ad-shadow-keyline); flex: 1 1 4rem; height: 16px; max-width: 9rem; min-width: 3rem; overflow: hidden; position: relative; }
 .phone-quota-hp-fill { background: var(--ad-state-done); display: block; height: 100%; transition: width 240ms ease-out, background-color 240ms ease-out; width: var(--ad-phone-quota-left); }
-.phone-quota-hp[data-level="low"] .phone-quota-hp-fill { background: var(--ad-state-busy); }
+.phone-quota-hp[data-level="low"] .phone-quota-hp-fill { background: var(--ad-state-caution); }
+.phone-quota-hp[data-level="critical"] { background: color-mix(in srgb, var(--ad-state-error) 32%, var(--ad-surface-raised)); border-color: var(--ad-state-error); }
 .phone-quota-hp[data-level="critical"] .phone-quota-hp-fill { background: var(--ad-state-error); }
+/* Without the effort button the bar takes the row's remaining width (FS-20.R64). */
+.phone-runtime-controls > .phone-quota-hp:last-child { max-width: none; }
+/* A retained value that is no longer current stays visibly last observed (FS-09.R80). */
+.phone-quota-hp[data-stale="true"] { border-style: dashed; }
+.phone-quota-hp[data-stale="true"] .phone-quota-hp-fill { background-image: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--ad-surface-raised) 65%, transparent) 3px 6px); opacity: 0.6; }
 .phone-quota-hp::after { background: repeating-linear-gradient(90deg, transparent 0 calc(20% - 1px), color-mix(in srgb, var(--ad-surface-panel) 70%, transparent) calc(20% - 1px) 20%); content: ""; inset: 0; pointer-events: none; position: absolute; }
 @media (prefers-reduced-motion: reduce) { .phone-quota-hp-fill { transition: none; } }
 /* Send's shape: a 44px touch target whose visible surface is inset and small-radius. */

@@ -1013,7 +1013,7 @@ describe("AgentScreen", () => {
     );
     const quota = (used?: number) => ({
       provider: "claude" as const, availability: "complete" as const,
-      windows: { five_hour: { used_percent: used, reset_at: "2026-12-01T16:00:00Z" }, weekly: { used_percent: 10 } },
+      windows: { five_hour: { used_percent: used, reset_at: "2099-12-01T16:00:00Z" }, weekly: { used_percent: 10 } },
     });
     useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: quota(85) } } });
     renderScreen();
@@ -1031,6 +1031,47 @@ describe("AgentScreen", () => {
     expect(screen.queryByRole("meter", { name: /5-hour quota/ })).toBeNull();
     act(() => useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: undefined } } }));
     expect(screen.queryByRole("meter", { name: /5-hour quota/ })).toBeNull();
+  });
+
+  // FS-20.R64 with FS-09.R80/R83 — a retained value that is no longer current
+  // stays visibly last observed until a later successful read replaces it.
+  it("marks the bar not current after a failed read or a passed reset, until the next read", async () => {
+    server.use(
+      http.get("/api/remote/runtime-options", () => HttpResponse.json({ backends: [{ id: "claude", name: "Claude", default: true, default_model: "m", models: [
+        { id: "m", name: "M", efforts: [], default_effort: "", fast: false },
+      ] }] })),
+    );
+    const quota = (used: number, reset_at: string, reason_code?: "read_failed" | "read_timeout") => ({
+      provider: "claude" as const, availability: "complete" as const, reason_code,
+      windows: { five_hour: { used_percent: used, reset_at }, weekly: { used_percent: 10 } },
+    });
+    const show = (value: ReturnType<typeof quota>) => act(() => useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: value } } }));
+    const later = "2099-12-01T16:00:00Z";
+    useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: quota(38, later) } } });
+    renderScreen();
+    const current = await screen.findByRole("meter", { name: "5-hour quota 62% left" });
+    expect(current).not.toHaveAttribute("data-stale");
+    // Without an effort control the bar is the row's last item and takes the remaining width.
+    expect(current.parentElement!.lastElementChild).toBe(current);
+    for (const reason of ["read_failed", "read_timeout"] as const) {
+      show(quota(38, later, reason));
+      expect(screen.getByRole("meter", { name: "5-hour quota 62% left at last check, not current" })).toHaveAttribute("data-stale", "true");
+      show(quota(38, later));
+      expect(screen.getByRole("meter", { name: "5-hour quota 62% left" })).not.toHaveAttribute("data-stale");
+    }
+    // The reset passes with no new read: the retained value turns stale on its own.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const reset = new Date(Date.now() + 60_000).toISOString();
+      show(quota(90, reset));
+      expect(screen.getByRole("meter", { name: "5-hour quota 10% left" })).not.toHaveAttribute("data-stale");
+      act(() => vi.advanceTimersByTime(60_001));
+      expect(screen.getByRole("meter", { name: "5-hour quota 10% left at last check, not current" })).toHaveAttribute("data-stale", "true");
+      show(quota(3, later));
+      expect(screen.getByRole("meter", { name: "5-hour quota 97% left" })).not.toHaveAttribute("data-stale");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

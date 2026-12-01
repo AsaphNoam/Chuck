@@ -51,6 +51,7 @@
   --ad-state-waiting: var(--ad-boring-night-waiting);
   --ad-state-done: var(--ad-boring-night-done);
   --ad-state-error: var(--ad-boring-night-error);
+  --ad-state-caution: var(--ad-boring-night-waiting);
   --ad-state-unknown: var(--ad-boring-night-unknown);
   --ad-technical-background: var(--ad-boring-night-tech-background);
   --ad-technical-surface: var(--ad-boring-night-tech-surface);

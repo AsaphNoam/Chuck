@@ -26,6 +26,7 @@
     "--ad-state-waiting",
     "--ad-state-done",
     "--ad-state-error",
+    "--ad-state-caution",
     "--ad-state-unknown",
     "--ad-technical-background",
     "--ad-technical-surface",

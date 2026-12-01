@@ -77,6 +77,8 @@
   --ad-state-waiting: var(--ad-core-waiting);
   --ad-state-done: var(--ad-core-done);
   --ad-state-error: var(--ad-core-error);
+  /* Amber caution, e.g. a low quota (FS-20.R64); skins whose busy tone is not amber override it. */
+  --ad-state-caution: var(--ad-state-busy);
   --ad-state-unknown: var(--ad-core-unknown);
   --ad-technical-background: var(--ad-core-tech-bg);
   --ad-technical-surface: var(--ad-core-tech-surface);
