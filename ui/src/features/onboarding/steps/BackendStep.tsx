@@ -18,7 +18,6 @@ const seededIdForType: Record<SeededBackendType, string> = {
   "claude-acp": "claude",
   "codex-acp": "codex",
   "opencode-acp": "opencode",
-  "openhands-acp": "openhands",
 };
 
 // signInProvider maps a backend type to the `chuck auth` selector for
@@ -32,16 +31,14 @@ const signInProvider: Partial<Record<BackendType, string>> = {
 
 // adapterCommand is the executable Chuck launches with `acp` for backends whose
 // CLI Chuck does not select or bundle (FS-09.R11/R12).
-const adapterCommand: Record<"opencode-acp" | "openhands-acp" | "antigravity-acp", string> = {
+const adapterCommand: Record<"opencode-acp" | "antigravity-acp", string> = {
   "opencode-acp": "opencode",
-  "openhands-acp": "openhands",
   "antigravity-acp": "agy",
 };
 
 // Official installation pages for those CLIs; Chuck never installs them.
-const adapterInstallURL: Record<"opencode-acp" | "openhands-acp" | "antigravity-acp", string> = {
+const adapterInstallURL: Record<"opencode-acp" | "antigravity-acp", string> = {
   "opencode-acp": "https://opencode.ai/docs",
-  "openhands-acp": "https://docs.openhands.dev/openhands/usage/cli/installation",
   "antigravity-acp": "https://antigravity.google",
 };
 
@@ -81,8 +78,6 @@ export function BackendStep({ onDone, claimMutation, releaseMutation }: BackendS
 
   const [type, setType] = useState<SeededBackendType>("claude-acp");
   const [apiKey, setApiKey] = useState("");
-  const [llmApiKey, setLlmApiKey] = useState("");
-  const [llmBaseUrl, setLlmBaseUrl] = useState("");
   const [credStatus, setCredStatus] = useState<string | null>(null);
   const [credDetail, setCredDetail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -112,10 +107,6 @@ export function BackendStep({ onDone, claimMutation, releaseMutation }: BackendS
     // they survive a later model change in Settings.
     const env: Record<string, string> = { ...(seeded?.env ?? {}) };
     if (type === "codex-acp" && apiKey) env["OPENAI_API_KEY"] = apiKey;
-    if (type === "openhands-acp") {
-      if (llmApiKey) env["LLM_API_KEY"] = llmApiKey;
-      if (llmBaseUrl) env["LLM_BASE_URL"] = llmBaseUrl;
-    }
 
     const backends: BackendsConfig["backends"] = existing?.backends ?? {};
     // Merge-preserve (INV §3): the seeded catalog — every model entry and its
@@ -216,31 +207,6 @@ export function BackendStep({ onDone, claimMutation, releaseMutation }: BackendS
             autoComplete="off"
           />
         </div>
-      )}
-
-      {type === "openhands-acp" && (
-        <>
-          <div className="form-field">
-            <label htmlFor="onboarding-llm-key">LLM API key</label>
-            <input
-              id="onboarding-llm-key"
-              type="password"
-              value={llmApiKey}
-              onChange={(e) => setLlmApiKey(e.target.value)}
-              placeholder="sk-..."
-              autoComplete="off"
-            />
-          </div>
-          <div className="form-field">
-            <label htmlFor="onboarding-llm-base-url">LLM base URL (optional)</label>
-            <input
-              id="onboarding-llm-base-url"
-              value={llmBaseUrl}
-              onChange={(e) => setLlmBaseUrl(e.target.value)}
-              placeholder="https://api.anthropic.com"
-            />
-          </div>
-        </>
       )}
 
       {catalogUnusable && (

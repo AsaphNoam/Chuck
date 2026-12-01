@@ -114,35 +114,6 @@ func TestOpenCodeProber(t *testing.T) {
 	}
 }
 
-func TestOpenHandsProber(t *testing.T) {
-	home := t.TempDir()
-	cli := fakeCLI(t, t.TempDir(), "openhands")
-
-	if r := (openhandsProber{}).Check(context.Background(), config.Backend{}, config.Model{}, map[string]string{"OPENHANDS_PATH": filepath.Join(home, "nope"), "HOME": home}); r.Status != "skipped" || r.Detail != "cli_not_installed" {
-		t.Fatalf("missing cli = %+v, want skipped/cli_not_installed", r)
-	}
-
-	base := map[string]string{"OPENHANDS_PATH": cli, "HOME": home}
-	if r := (openhandsProber{}).Check(context.Background(), config.Backend{}, config.Model{}, base); r.Status != "skipped" || r.Detail != "no_llm_api_key" {
-		t.Fatalf("no auth = %+v, want skipped/no_llm_api_key", r)
-	}
-	// LLM_API_KEY present → ok.
-	withKey := map[string]string{"OPENHANDS_PATH": cli, "HOME": home, "LLM_API_KEY": "sk-x"}
-	if r := (openhandsProber{}).Check(context.Background(), config.Backend{}, config.Model{}, withKey); r.Status != "ok" {
-		t.Fatalf("llm key = %+v, want ok", r)
-	}
-	// settings.json present → ok.
-	if err := os.MkdirAll(filepath.Join(home, ".openhands"), 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(home, ".openhands", "settings.json"), []byte("{}"), 0o644); err != nil {
-		t.Fatalf("write settings.json: %v", err)
-	}
-	if r := (openhandsProber{}).Check(context.Background(), config.Backend{}, config.Model{}, base); r.Status != "ok" {
-		t.Fatalf("settings.json = %+v, want ok", r)
-	}
-}
-
 func TestClaudeProberRetriesWithoutNoColor(t *testing.T) {
 	dir := t.TempDir()
 	cliPath := filepath.Join(dir, "claude")

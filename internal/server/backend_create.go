@@ -79,7 +79,7 @@ func (s *Server) handleCreateBackend(w http.ResponseWriter, r *http.Request) {
 	}
 	provider, federated := config.ProviderForBackendType(req.Type)
 	if req.ConnectNativeConfiguration && !federated {
-		// Rejected before anything is written: OpenCode and OpenHands have no
+		// Rejected before anything is written: OpenCode and Antigravity have no
 		// native configuration source to connect (FS-08.R1).
 		writeValidationError(w, fieldErrors(config.FieldError{
 			Field: "connect_native_configuration", Code: "unsupported",

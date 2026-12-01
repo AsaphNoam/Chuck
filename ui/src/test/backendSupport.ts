@@ -14,10 +14,6 @@ export const BACKEND_SUPPORT_WIRE = {
     chat: { available: true, effort: false, fast: false },
     terminal: { available: false, effort: false, fast: false },
   },
-  "openhands-acp": {
-    chat: { available: true, effort: false, fast: false },
-    terminal: { available: false, effort: false, fast: false },
-  },
   "antigravity-acp": {
     chat: { available: true, effort: false, fast: false },
     terminal: { available: false, effort: false, fast: false },

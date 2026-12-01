@@ -197,8 +197,8 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
 - **FS-01.A7/A8 / TS-02.R48:** live Claude/Codex cross-backend handoff → immediate Stop/wake,
   explicit model → Stop/Resume, restart, completed target turn and native compaction. Regression
   wire capture and fake compaction notice prove Chuck's bridge delivery/lifetime, not effective
-  live-provider context adoption. OpenCode/OpenHands handoffs now refuse before teardown pending
-  verified model/primer delivery; their existing FS-09.A6 gate remains owed.
+  live-provider context adoption. OpenCode handoffs now refuse before teardown pending
+  verified model/primer delivery; its existing FS-09.A6 gate remains owed.
 
 - **FS-20.A22–A24 / TS-13.R30:** paired iPhone Home Screen app and Android browser
   background-return journey (stalled stream, outage, revoked pairing). Simulated/browser proof

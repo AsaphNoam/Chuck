@@ -6,13 +6,12 @@ export const BACKEND_TYPE_LABELS: Record<BackendType, string> = {
   "claude-acp": "Claude",
   "codex-acp": "Codex / OpenAI",
   "opencode-acp": "OpenCode",
-  "openhands-acp": "OpenHands",
   "antigravity-acp": "Antigravity",
 };
 
 // SEEDED_BACKEND_TYPE_OPTIONS are the types a fresh home seeds, in order.
 // Onboarding edits a seeded entry, so it offers only these.
-export const SEEDED_BACKEND_TYPE_OPTIONS = ["claude-acp", "codex-acp", "opencode-acp", "openhands-acp"] as const;
+export const SEEDED_BACKEND_TYPE_OPTIONS = ["claude-acp", "codex-acp", "opencode-acp"] as const;
 export type SeededBackendType = (typeof SEEDED_BACKEND_TYPE_OPTIONS)[number];
 
 // BACKEND_TYPE_OPTIONS is the ordered list for <select> options. Antigravity

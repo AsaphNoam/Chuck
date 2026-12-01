@@ -136,8 +136,8 @@ remain supported.
   plain-text schema error. A result that cannot be encoded is an internal refusal; it is never
   replaced by prose or reported as success.
 
-- **R18 (planned) — The replacement is one portable chat capability.** Claude, Codex, OpenCode,
-  and OpenHands chat agents use the same command, action identifiers, input objects, output objects,
+- **R18 (planned) — The replacement is one portable chat capability.** Claude, Codex, and
+  OpenCode chat agents use the same command, action identifiers, input objects, output objects,
   and authority rules. Chuck does not add provider-specific custom functions or retain MCP for
   one provider in released behavior. The internal MCP removal cannot ship until every supported
   chat adapter can invoke the packaged command and consume its structured success and refusal
@@ -156,7 +156,7 @@ remain supported.
 - **R20 (planned) — Migration waits for a safe direct transport.** Chuck keeps its released
   internal MCP path until the exact packaged Codex/ACP runtime can reach a narrowly scoped direct
   transport from a managed command under the default sandbox, and the same transport is proven for
-  Claude, OpenCode, and OpenHands. Enabling broad shell networking, using a filesystem mailbox,
+  Claude and OpenCode. Enabling broad shell networking, using a filesystem mailbox,
   retaining MCP for one provider, or granting separately launched clients a managed runtime
   credential does not satisfy this gate. The chosen transport returns to design review before
   implementation; no direct-action product code ships from this specification while the gate is
@@ -259,7 +259,7 @@ Each names the verification that demonstrates it.
   lifecycle data. *Verify:* lifecycle composition,
   teardown, restart, and adversarial authorization matrix.
 
-- **A9 (planned)** (R13–R15, R18, R20) — Credentialed pinned Claude, Codex, OpenCode, and OpenHands chat
+- **A9 (planned)** (R13–R15, R18, R20) — Credentialed pinned Claude, Codex, and OpenCode chat
   sessions each discover and invoke one success and one refusal through the packaged command after a
   fresh launch and resume; Claude↔Codex switching retains the same stable agent identity with a fresh
   generation. Mail and task activations follow their named action without human repair, and a

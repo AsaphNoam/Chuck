@@ -61,7 +61,7 @@ Installed/update Chuck); no other provider error data is returned.
 flag fallback/probing remains planned as R23.
 
 **R11 `(planned)` — Real-provider compatibility gates are recorded.** Claude/Codex MCP registration,
-Codex chat resume, Claude terminal flags/hooks, and OpenCode/OpenHands launch flows require pinned,
+Codex chat resume, Claude terminal flags/hooks, and OpenCode launch flows require pinned,
 credentialed acceptance before a release claims those combinations.
 
 **R13 — Claude chat uses the official adapter boundary.** The `claude-acp` backend
@@ -130,7 +130,7 @@ inline (the rule `internal/backend/adapter.go` already states for argv, env, and
   `teardownAgentRegistration` is the single cleanup path (INV §4). No prompt is sent in that window.
 - **Argv flag** (`claude-acp` terminal) — the interactive Claude executable takes the level as a
   launch flag, composed with the existing hook-settings args.
-- **None** (`opencode-acp`, `openhands-acp`) — no mechanism exists, so these adapters declare no
+- **None** (`opencode-acp`, `antigravity-acp`) — no mechanism exists, so these adapters declare no
   effort delivery and FS-09.R39 rejects a declared level at save time rather than at launch.
 
 Resume and switch re-apply effort through the same mechanism as launch. For the post-session
@@ -148,7 +148,7 @@ failure posture:
   mode only as a session configuration option after `session/new`/`session/load` returns. The
   adapters use **different option identifiers** (`fast` and `fast-mode`), so the identifier is
   adapter-declared exactly as R18 declares the effort option id, and never spelled at a call site.
-- **None** (`claude-acp` terminal, `opencode-acp`, `openhands-acp`) — the interactive Claude
+- **None** (`claude-acp` terminal, `opencode-acp`, `antigravity-acp`) — the interactive Claude
   executable exposes no fast-mode launch flag and the other two adapters expose no mechanism at all,
   so these declare no fast-mode delivery and FS-09.R50/R52 reject a declaration at save time and a
   request at launch, rather than at the provider.
@@ -248,16 +248,15 @@ and `fast-mode`; `claude-acp` uses `model`, `effort`, and `fast`.
 The three keep their own failure postures inside the shared step, and the helper must not flatten
 them: effort stays fail-closed under R19 and FS-09.R40, model failure fails the launch for the same
 reason, and fast mode stays fail-open under R45. `claude-acp` keeps `_meta` model delivery and also
-applies and verifies the advertised model option after new or load. `opencode-acp` and
-`openhands-acp` keep today's parameter unchanged, because
-whether their pinned adapters read it is unverified and changing delivery on an unverified adapter
+applies and verifies the advertised model option after new or load. `opencode-acp` keeps
+today's parameter unchanged, because
+whether its pinned adapter reads it is unverified and changing delivery on an unverified adapter
 would trade a known-good path for an assumption — INV §12's rule, and the same rule that makes this
-requirement cite a live check rather than a code reading alone. "Unchanged" is not "working": both
-still send an out-of-schema top-level `systemPrompt`, OpenCode's model depends on an out-of-schema
-top-level `model`, and OpenHands' model already arrives through `LLM_MODEL` so its copy is redundant
-regardless. R54 records those members as unverified delivery paths and FS-09.A6 gates the claim until
-each CLI is installed and checked at the effective provider.
-Until verified, OpenCode/OpenHands advertise neither model replacement on native load nor history
+requirement cite a live check rather than a code reading alone. "Unchanged" is not "working": it
+still sends an out-of-schema top-level `systemPrompt`, and its model depends on an out-of-schema
+top-level `model`. R54 records those members as unverified delivery paths and FS-09.A6 gates the
+claim until the CLI is installed and checked at the effective provider.
+Until verified, OpenCode advertises neither model replacement on native load nor history
 primer delivery. Switches requiring those capabilities fail before the old runtime is stopped;
 ordinary native restoration of the same identity remains supported (FS-01.R14–R15).
 
@@ -282,8 +281,8 @@ preference:
 - **A pushed prompt cannot be withdrawn.** The Claude adapter's orphan/zombie result accounting
   exists precisely because a cancelled queued turn's message has already reached the SDK. Holding
   host-side keeps withdrawal (FS-03.R48) a local state change instead of an accounting problem.
-- **One behavior beats four.** Holding above the adapter gives `opencode-acp` and `openhands-acp` the
-  same behavior without checking whether their pinned adapters queue, superseded, or reject — the
+- **One behavior beats four.** Holding above the adapter gives `opencode-acp` the
+  same behavior without checking whether its pinned adapter queues, superseded, or reject — the
   INV §12 posture that BR-1 exists because Chuck did not take.
 
 The historical `codex-acp` 1.1.2 adapter wired neither Codex app-server `turn/steer` nor
@@ -695,7 +694,7 @@ global resource list.
 
 - **R39 (planned) — Direct actions are one release-gated provider contract.** The completed build
   exposes no internal MCP fallback, selector, or provider branch. Pinned credentialed Claude, Codex,
-  OpenCode, and OpenHands sessions must each invoke structured success and refusal results through
+  and OpenCode sessions must each invoke structured success and refusal results through
   R34 on fresh launch and resume before release; switch, mail wake, task activation, and pipeline
   reporting use the applicable provider combinations. Fake ACP proves composed parameters and action
   semantics but cannot satisfy this gate. If any supported chat adapter cannot execute the packaged
@@ -1071,7 +1070,7 @@ Return source, absolute launcher and bounded state; do not execute during resolu
 each start/refresh and preserve launcher/symlink paths rather than pinning their canonical target.
 Canonicalization is only for validation/exclusion and observation freshness. All consumers share
 this resolver, not separate installed/bundled lifecycle implementations. This supersedes provider
-default ownership in R13/R15/R61, not ACP/SDK delivery or patches. OpenCode/OpenHands are unchanged.
+default ownership in R13/R15/R61, not ACP/SDK delivery or patches. OpenCode is unchanged.
 
 **R76 — Recovery distinguishes selected source without replay or migration.**
 Use the shared API envelope for `provider_executable_missing`, `provider_executable_invalid`,
@@ -2159,7 +2158,7 @@ durable/public contract. FS-01.A34 verifies these callbacks at the actual ACP fr
   Chuck's existing MCP actions over each agent's stdio connection rather than replace them, so any
   adoption returns to design review with that goal change made explicit.
 - Terminal agents are intentionally non-messageable until an interactive-CLI MCP path is verified.
-- OpenCode/OpenHands executable overrides are honored by credential checks but not consistently by
+- OpenCode executable overrides are honored by credential checks but not consistently by
   launch; missing/old CLI diagnostics are also incomplete. These are tracked product gaps.
 - Codex session isolation (R20/R21) does not migrate `codex-acp` sessions already written into the
   user's personal home before the change ships; they stay there, may no longer native-resume through

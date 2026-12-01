@@ -169,14 +169,13 @@ func isDirExist(path string) bool {
 
 // ---- Backends validators (§3.3 invariants 1–6) ----
 
-// knownBackendTypes are the accepted values for Backend.Type (the five-value
-// union: two ACP CLIs from Phase 1/6, the Phase 7 OpenCode/OpenHands and the
-// installed Antigravity CLI).
+// knownBackendTypes are the accepted values for Backend.Type (the four-value
+// union: two ACP CLIs from Phase 1/6, the Phase 7 OpenCode and the installed
+// Antigravity CLI).
 var knownBackendTypes = map[string]bool{
-	"claude-acp":    true,
-	"codex-acp":     true,
-	"opencode-acp":  true,
-	"openhands-acp": true,
+	"claude-acp":   true,
+	"codex-acp":    true,
+	"opencode-acp": true,
 	// Opt-in only: never seeded (FS-09.R87).
 	"antigravity-acp": true,
 }
@@ -236,7 +235,7 @@ func ValidateBackendsConfig(b *BackendsConfig) *ValidationErrors {
 			errs = append(errs, FieldError{
 				Field:   fmt.Sprintf("backends.%s.type", id),
 				Code:    "unknown_backend_type",
-				Message: fmt.Sprintf("unknown backend type %q; must be one of claude-acp, codex-acp, opencode-acp, openhands-acp, antigravity-acp", bk.Type),
+				Message: fmt.Sprintf("unknown backend type %q; must be one of claude-acp, codex-acp, opencode-acp, antigravity-acp", bk.Type),
 			})
 		}
 		switch bk.ProviderMode {

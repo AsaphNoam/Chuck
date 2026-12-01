@@ -298,7 +298,7 @@ orphaned processes.
 - **R15** — **Switch matrix.** The terminal interface is supported **only** on `claude-acp`; a switch
   (or launch, or resume) that would land the terminal interface on `codex-acp` or any additional
   backend is rejected with `422 terminal_unavailable` rather than producing a statusless agent.
-  Chat is supported on every backend. A switch requiring primer delivery to OpenCode/OpenHands is
+  Chat is supported on every backend. A switch requiring primer delivery to OpenCode is
   rejected before teardown until that delivery is verified; their same-backend model changes are
   likewise refused. Identity-preserving native resume remains available. Switch merges partial
   requests only while owning the exclusive lifecycle claim, using the then-current identity.

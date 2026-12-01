@@ -797,14 +797,14 @@ func TestCodexTerminalRejected(t *testing.T) {
 }
 
 // TestNewBackendTerminalRejected extends the §6 capability-honesty gate to the
-// Phase 7 backends: opencode/openhands have no verified interactive-CLI hook
+// Phase 7 backend: opencode has no verified interactive-CLI hook
 // path, so a terminal launch/switch/resume must be rejected with 422
 // terminal_unavailable rather than land a statusless agent. All three composers
 // share the terminalSupported helper, so this guards their common gate.
 func TestNewBackendTerminalRejected(t *testing.T) {
 	srv, ts := switchTestServer(t)
 
-	for _, backendID := range []string{"opencode", "openhands"} {
+	for _, backendID := range []string{"opencode"} {
 		// Launch: interface=terminal + new backend → 422 terminal_unavailable.
 		resp, body := post(t, ts.URL+"/api/sessions", map[string]string{
 			"role": "impl", "project": "tmpproj", "interface": "terminal", "backend": backendID,
@@ -835,7 +835,7 @@ func TestNewBackendTerminalRejected(t *testing.T) {
 	// on a new backend (e.g. via an override) must be rejected before touching any
 	// registration. Exercise it directly (a snapshot need not exist to reach the
 	// gate, which is the first check).
-	for _, backendType := range []string{"opencode-acp", "openhands-acp"} {
+	for _, backendType := range []string{"opencode-acp"} {
 		agent := state.Agent{AgentID: "a_res01", Interface: "terminal"}
 		be := config.Backend{Type: backendType}
 		_, ae := srv.composeResumeSpec(agent, state.SessionSnapshot{}, be, config.Model{})

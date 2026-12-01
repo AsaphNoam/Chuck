@@ -105,18 +105,6 @@ func DefaultBackends() BackendsConfig {
 					"sonnet-4-5": {Name: "Claude Sonnet 4.5", Model: "anthropic/claude-sonnet-4-5", Efforts: []string{}},
 				},
 			},
-			"openhands": {
-				Name:         "OpenHands",
-				Type:         "openhands-acp",
-				DefaultModel: "sonnet-4-5",
-				// OpenHands selects the model and authenticates via env
-				// (LLM_MODEL/LLM_API_KEY/LLM_BASE_URL); seed the auth keys empty
-				// so Settings shows the fields without shipping a real secret.
-				Env: map[string]string{"LLM_API_KEY": "", "LLM_BASE_URL": ""},
-				Models: map[string]Model{
-					"sonnet-4-5": {Name: "Claude Sonnet 4.5", Model: "anthropic/claude-sonnet-4-5", Efforts: []string{}},
-				},
-			},
 		},
 	}
 }

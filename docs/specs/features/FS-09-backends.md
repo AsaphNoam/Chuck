@@ -9,7 +9,7 @@
 Chuck supervises agent CLIs through named backend definitions. A backend selects one of four
 ACP adapter types, owns a model catalog and defaults, may supply environment settings, and declares
 the capability boundary Chuck can honestly offer. This spec covers backend/model configuration,
-credential feedback, launch behavior and the shipped Claude, Codex, OpenCode and OpenHands matrix.
+credential feedback, launch behavior and the shipped Claude, Codex, OpenCode and Antigravity matrix.
 Configuration-source federation for Claude/Codex is FS-08.
 
 ## 2. Behavior
@@ -20,9 +20,10 @@ Configuration-source federation for Claude/Codex is FS-08.
   `{name,type,default,default_model,models,env}`. Each model is
   `{name,model,env}`; the map key is Chuck's selectable model id and `model` is the provider/CLI
   model string sent at launch.
-- **R2** — The only valid backend types are `claude-acp`, `codex-acp`, `opencode-acp`, and
-  `openhands-acp`. Unknown types are rejected on `PUT /api/backends` with a field-level
-  `unknown_backend_type` error before they can reach launch.
+- **R2** — The only valid backend types are `claude-acp`, `codex-acp`, `opencode-acp`, and the
+  opt-in `antigravity-acp` (R87). Unknown types, including the removed `openhands-acp` (R86),
+  are rejected on `PUT /api/backends` with a field-level `unknown_backend_type` error before they
+  can reach launch.
 - **R3** — A non-empty catalog has exactly one default backend. More than one is invalid; when none
   is marked, the lexicographically first backend id is promoted. Every backend has at least one
   model and a valid default model; an omitted default model is similarly promoted to the
@@ -30,12 +31,11 @@ Configuration-source federation for Claude/Codex is FS-08.
 - **R4** — Every model's provider string is non-empty. Backend-level environment entries apply to
   all its models and model-level entries override the same keys. Saved configuration affects future
   launches; a running or frozen archived session is not hot-mutated.
-- **R5** — A fresh home seeds four definitions without overwriting existing user files:
-  `claude` (`claude-acp`, default), `codex` (`codex-acp`), `opencode`
-  (`opencode-acp`), and `openhands` (`openhands-acp`). OpenCode's seeded model is provider-qualified;
-  OpenHands exposes empty `LLM_API_KEY`/`LLM_BASE_URL` fields for user configuration.
-- **R6** — Settings can add/remove/edit backend definitions and models, select defaults, choose all
-  four types, and edit backend/model environment values. Onboarding offers the same type union while
+- **R5** — A fresh home seeds three definitions without overwriting existing user files:
+  `claude` (`claude-acp`, default), `codex` (`codex-acp`), and `opencode` (`opencode-acp`).
+  OpenCode's seeded model is provider-qualified.
+- **R6** — Settings can add/remove/edit backend definitions and models, select defaults, choose every
+  valid type, and edit backend/model environment values. Onboarding offers the seeded types while
   merge-preserving the rest of the seeded catalog.
 - **R7** — New Agent lists configured backends and models, defaults to the configured default
   backend/model, and resets the selected model to that backend's default when the backend changes.
@@ -135,8 +135,8 @@ Configuration-source federation for Claude/Codex is FS-08.
   `codex-acp` **chat**. Both adapters accept fast mode only as a post-session configuration option,
   so there is exactly one delivery mechanism, unlike effort's three (TS-04.R18). Claude's
   interactive executable exposes no fast-mode launch flag, so Claude **terminal** has no fast-mode
-  capability and a terminal launch never carries one; `opencode-acp` and `openhands-acp` expose no
-  mechanism at all.
+  capability and a terminal launch never carries one; `opencode-acp` and `antigravity-acp` expose
+  no mechanism at all.
 - **R53** — A `codex-acp` backend with `autosync_models` (R28) also sets a
   synced model's `fast` from the local cache's `additional_speed_tiers` containing `"fast"`. This
   stays add-only under R28's rules: it never edits an existing model entry, including one that
@@ -146,7 +146,7 @@ Configuration-source federation for Claude/Codex is FS-08.
 
 ### Adapter and capability matrix
 
-- **R8** — All four backend types use the common ACP chat runtime and normalized transcript,
+- **R8** — All backend types use the common ACP chat runtime and normalized transcript,
   permission, persistence, SSE, stop and resume/switch surfaces. Provider differences are confined
   to the backend adapter and launch composition; they do not create a second chat runtime.
 - **R9 — retired 2026-07-15:** The Zed-era `claude-code-acp` executable and its unverified chat
@@ -159,14 +159,11 @@ Configuration-source federation for Claude/Codex is FS-08.
   registration. With effective skip-permissions true, Chuck injects an ephemeral
   `OPENCODE_CONFIG_CONTENT` permission block; with it false, ordinary ACP permission requests use
   the shared gate.
-- **R12** — `openhands-acp` launches `openhands acp`, carries the selected provider model in
-  `LLM_MODEL`, strips inherited `CLAUDECODE` and `LLM_MODEL`, and has no lifecycle-hook registration.
-  The shared ACP permission gate auto-approves requests when effective skip-permissions is true;
-  no unverified CLI-side always-approve flag/mode is injected.
+- **R12 — retired 2026-12-01:** The `openhands-acp` adapter was removed under R86.
 - **R13** — Chat is supported for every backend. Terminal launch, resume and switch are supported
   only for `claude-acp`; all other types return `422 terminal_unavailable`. The New Agent UI hides
   or disables Terminal for those types rather than offering a combination the server rejects.
-- **R14** — A same-backend resume supplies the prior native session id for all four adapters; a
+- **R14** — A same-backend resume supplies the prior native session id for every adapter; a
   cross-backend switch has no compatible native id and uses Chuck's bounded history-primer
   handoff on the same stable `agent_id`.
 - **R15** — Every chat launch receives Chuck's scoped HTTP messaging MCP entry through the ACP
@@ -180,7 +177,7 @@ Configuration-source federation for Claude/Codex is FS-08.
   resume from that same dedicated home. Isolation is always on for `codex-acp`; there is no per-agent
   or per-backend toggle. Sessions already written into the personal home are not moved and may no
   longer native-resume through Chuck after the change; the user may archive those natively.
-  Claude, OpenCode, and OpenHands are unaffected.
+  Claude, OpenCode, and Antigravity are unaffected.
 - **R44** — Before every `codex-acp` process starts, Chuck refreshes its dedicated
   home from the user's effective Codex home (`${CODEX_HOME:-~/.codex}`): configuration,
   authentication, skills, agents, rules, plugins, and MCP setup are copied into the private profile,
@@ -193,7 +190,7 @@ Configuration-source federation for Claude/Codex is FS-08.
   real Codex home, so a bound source or an `autosync_models` backend behaves exactly as before.
 
 - **R39** — Effort capability is offered only for `claude-acp` (chat and terminal) and
-  `codex-acp` (chat). `opencode-acp` and `openhands-acp` expose no effort mechanism, so a model
+  `codex-acp` (chat). `opencode-acp` and `antigravity-acp` expose no effort mechanism, so a model
   under one of those backends that declares `efforts` is rejected by `PUT /api/backends` with a
   field-level error rather than accepted and silently ignored at launch — capabilities remain
   explicit per backend as R26 requires.
@@ -421,7 +418,7 @@ Configuration-source federation for Claude/Codex is FS-08.
   next-start information without starting a chat or retrying a launch. Phone setup errors retain
   their existing desktop repair guidance under R74.
 
-- **R86** `(planned)` — Remove OpenHands from Chuck's supported backends. Setup, Settings,
+- **R86** `(implemented 2026-12-01)` — Remove OpenHands from Chuck's supported backends. Setup, Settings,
   launch choices and the API offer the remaining providers with their existing defaults and
   opt-in rules, including opt-in Antigravity (R87). Requests to create or save the removed type
   use ordinary unknown-type validation. The sole operator has never used this provider. The
@@ -507,8 +504,8 @@ Configuration-source federation for Claude/Codex is FS-08.
   existing Codex agents run, from their next launch or resume onward; that is the behavior R7 and
   R21 already specify and the New Agent screen already promises. `claude-acp` is unaffected and keeps
   delivering its model through the session-creation metadata channel its adapter documents and reads.
-  `opencode-acp` and `openhands-acp` keep today's delivery unchanged, because whether their pinned
-  adapters read that parameter has not been checked and an unverified change is not a fix.
+  `opencode-acp` keeps today's delivery unchanged, because whether its pinned
+  adapter reads that parameter has not been checked and an unverified change is not a fix.
 - **R22** — Switch within one backend/model family attempts native resume. Switching to a different
   backend uses primer handoff. A failed target resume rolls back through the lifecycle rules in
   FS-01 rather than changing the backend catalog.
@@ -532,11 +529,11 @@ Configuration-source federation for Claude/Codex is FS-08.
   nested-launch, authentication, or runtime-compatibility failure, and never returns raw adapter
   stderr. No failed startup is left registered as a running agent.
 - **R25** — Ambient adapter-specific environment that could override Chuck composition is
-  removed according to R10–R12 and R29 before backend/model/hook values are applied. Other host environment
+  removed according to R10–R11 and R29 before backend/model/hook values are applied. Other host environment
   variables remain inherited subject to the standing env-inheritance decision in FS-00/TS-05.
-- **R26** — OpenCode/OpenHands expose no terminal mode or native hook surface merely because their
-  chat adapter exists. Capabilities remain explicit per backend and interface.
-- **R27** `(planned)` — `OPENCODE_PATH` and `OPENHANDS_PATH` select the executable consistently for
+- **R26** — OpenCode and Antigravity expose no terminal mode or native hook surface merely because
+  their chat adapter exists. Capabilities remain explicit per backend and interface.
+- **R27** `(planned)` — `OPENCODE_PATH` selects the executable consistently for
   both credential probing and launch, and a missing/rejected CLI fails with backend-specific
   installation or incompatible-flag guidance instead of a raw transport-closed error.
 - **R42** — A requested effort the selected model does not declare fails launch, switch
@@ -587,15 +584,14 @@ Configuration-source federation for Claude/Codex is FS-08.
 
 ## 5. Acceptance criteria
 
-- **A1** (R1–R7, R20, R23) — Four types validate, deterministic defaults normalize, invalid
-  catalogs fail without persistence, seeds include all four definitions, and Settings/onboarding
+- **A1** (R1–R7, R20, R23) — Valid types validate, deterministic defaults normalize, invalid
+  catalogs fail without persistence, seeds include all three definitions, and Settings/onboarding
   preserve and expose the entire union. *Verified by* the `TestValidateBackendsConfig_*` suite, seed/config
   tests, `BackendsEditor.test.tsx`, and `BackendStep.test.tsx`.
-- **A2** (R8–R12, R21) — Fake ACP launch→prompt→stream→stop/resume works for OpenCode/OpenHands;
+- **A2** (R8–R11, R21) — Fake ACP launch→prompt→stream→stop/resume works for OpenCode;
   argv/env mapping is adapter-specific and skip-permissions behavior is pinned. *Verified by*
-  `TestOpenCodeChatE2E`, `TestOpenHandsChatE2E`, `TestNewBackendAdapters`,
-  `TestSkipPermissionsEnvOpenCode`, and `TestOpenHandsExtraEnvCarriesModel`.
-- **A3** (R13, R26) — Codex, OpenCode and OpenHands terminal launch/resume/switch requests are
+  `TestOpenCodeChatE2E`, `TestNewBackendAdapters`, and `TestSkipPermissionsEnvOpenCode`.
+- **A3** (R13, R26) — Codex and OpenCode terminal launch/resume/switch requests are
   rejected `422`, while the UI never presents their Terminal choice. *Verified by*
   `TestCodexTerminalRejected`, `TestNewBackendTerminalRejected`, and New Agent modal tests.
 - **A4** (R14, R22) — Same-backend native ids and cross-backend primer behavior preserve stable
@@ -604,20 +600,18 @@ Configuration-source federation for Claude/Codex is FS-08.
   `TestSwitchRuntimeRollbackOnResumeFailure`.
 - **A5** (R16, R18–R19, R34) — Saves persist independently of best-effort probe status; backend-specific
   probes, merged env and sanitized timeout/missing-auth outcomes are covered. *Verified by*
-  `TestMergeEnv`, `TestOpenCodeProber`, `TestOpenHandsProber`,
+  `TestMergeEnv`, `TestOpenCodeProber`,
   `TestClaudeProberRetriesWithoutNoColor`, and config-handler/onboarding credential tests.
-- **A6** `(GATED — real CLI credentials; Phase 7.4)` — With authenticated `opencode` and
-  `openhands` CLIs, verify ACP handshake and one streamed turn, permission round-trip and
+- **A6** `(GATED — real CLI credentials; Phase 7.4)` — With an authenticated `opencode` CLI, verify ACP handshake and one streamed turn, permission round-trip and
   skip-permissions behavior, stop, native resume or documented primer fallback, provider/model/env
   mapping, and HTTP `mcpServers` registration. Model and system-prompt delivery is checked at the
-  effective provider, not at the request Chuck emits: both backends send a top-level
-  `systemPrompt` and OpenCode depends on a top-level `model`, and neither member is in the ACP
-  session-request schema (TS-04.R54). OpenHands' model arrives through `LLM_MODEL` instead, so its
-  top-level `model` is redundant either way. Until recorded, these backends pass fake-ACP tests but
+  effective provider, not at the request Chuck emits: OpenCode sends a top-level
+  `systemPrompt` and depends on a top-level `model`, and neither member is in the ACP
+  session-request schema (TS-04.R54). Until recorded, this backend passes fake-ACP tests but
   real-CLI compatibility is not claimed, and no out-of-schema member is removed before its real
   mechanism is known.
 - **A7** `(GATED — real CLI credentials)` — Re-run live Codex chat launch/turn/stop/resume and the
-  official Claude adapter plus Claude/Codex/OpenCode/OpenHands HTTP messaging-MCP registration
+  official Claude adapter plus Claude/Codex/OpenCode HTTP messaging-MCP registration
   against pinned versions before a release claims those external compatibility paths.
 - **A8** (R28) — A `codex-acp` backend with `autosync_models` gains newly available user-visible
   Codex models on startup without duplicating or overwriting existing entries, changing the default,
@@ -662,7 +656,7 @@ Configuration-source federation for Claude/Codex is FS-08.
 - **A15** (R39–R42) — A Codex chat launch at a declared level reaches the adapter
   carrying that level; a Claude chat launch applies it after session creation, and an injected
   failure of that application leaves no running agent and returns a bounded error; a Claude terminal
-  launch carries the level in its argv; an `opencode-acp`/`openhands-acp` model declaring `efforts`
+  launch carries the level in its argv; an `opencode-acp` model declaring `efforts`
   is rejected at save; an undeclared level is rejected at launch, switch runtime, and pipeline run
   start with no process started; and precedence resolves explicit over source override over
   `default_effort` over omitted. Emission is checked against the pinned session-request schema, not
@@ -718,7 +712,7 @@ Configuration-source federation for Claude/Codex is FS-08.
   launch and resume.
 
 - **A23** (R50–R53) — A catalog declaring per-model `fast` validates and
-  round trips; `fast: true` on a model under an `opencode-acp` or `openhands-acp` backend fails with
+  round trips; `fast: true` on a model under an `opencode-acp` backend fails with
   a named field and nothing is persisted; `GET /api/backends` reports the flag; New Agent offers a
   fast-mode control only for a declaring model, defaults it to off, and clears it on backend or
   model change; and `autosync_models` sets `fast` for a newly synced Codex model whose cache entry
@@ -760,7 +754,7 @@ Configuration-source federation for Claude/Codex is FS-08.
 
 - **A30** (R60) — GET and successful PUT catalog responses report support for all
   registered types even with an empty catalog: Claude chat supports effort/fast, Claude terminal
-  supports effort but not fast, Codex chat supports effort/fast, OpenCode/OpenHands chat supports
+  supports effort but not fast, Codex chat supports effort/fast, OpenCode and Antigravity chat support
   neither, and all non-Claude terminal interfaces are unavailable with both setting flags false.
   The response parses through the real browser schema; missing/null/malformed support for one
   interface leaves the catalog and other valid support entries usable, and differs from known
@@ -884,11 +878,14 @@ Configuration-source federation for Claude/Codex is FS-08.
   Backends list, and an unrelated launch error adds no provider repair link. *Verify:* browser
   journeys and focused error/route component coverage.
 
-- **A55** `(planned)` (R86) — Check fresh setup and the backend picker, GET the catalog, and
+- **A55** (R86) — Check fresh setup and the backend picker, GET the catalog, and
   submit the removed type through both create and whole-catalog update. Confirm it is absent
   from choices, both writes fail validation and the saved catalog survives. Open an existing
   catalog containing only supported providers with a customized model and default. Verify its
-  settings survive and exercise a supported chat launch.
+  settings survive and exercise a supported chat launch. *Verified by*
+  `TestRemovedOpenHandsTypeIsAbsentAndRejected`, `TestValidateBackendsConfig_UnknownBackendType`,
+  `TestLaunchSupportMatrix`, `TestOpenCodeChatE2E`, and the backend-type tests in
+  `BackendStep.test.tsx` and `BackendsEditor.test.tsx`.
 
 - **A56** `(planned)` (R87–R88) — On a Mac with a personally signed-in, pinned `agy`, add the
   backend and launch a chat with a non-default Gemini model. Check the effective model, persona,
@@ -949,25 +946,22 @@ Configuration-source federation for Claude/Codex is FS-08.
   effort call the native session exists at the CLI's own level. Chuck sends no prompt in that
   window and tears the agent down if the call fails, so no turn ever runs at an unchosen level, but
   the launch cost of a failed effort application is one spawned-then-stopped process.
-- **OpenCode/OpenHands live acceptance is gated (A6).** Their binary/ACP commands, native
-  `session/load`, exact OpenCode permission keys, OpenHands CLI-side approval mode, and HTTP MCP
+- **OpenCode live acceptance is gated (A6).** Its binary/ACP command, native
+  `session/load`, exact permission keys, and HTTP MCP
   acceptance are based on adapter contracts plus fake ACP tests, not a recorded authenticated run.
-  Their top-level `systemPrompt`, and OpenCode's top-level `model`, are outside the ACP
+  Its top-level `systemPrompt` and `model` are outside the ACP
   session-request schema; the two pinned adapters Chuck did check strip such members, and
-  whether these two CLIs' own decoders do is unverified because neither is installed. Treat that
+  whether this CLI's own decoder does is unverified because it is not installed. Treat that
   delivery as unproven rather than working — it is the exact shape BR-1 took — and do not remove
   the members before the live check establishes the real mechanism (TS-04.R47, TS-04.R54).
-- **OpenHands skip-permissions is host-side.** The shared runtime auto-approves ACP permission
-  requests, but an always-approve session mode/CLI flag is intentionally not sent until a real CLI
-  acceptance establishes its contract.
-- **Executable overrides validate but do not launch.** Credential probes honor `OPENCODE_PATH` and
-  `OPENHANDS_PATH`; the adapters currently execute bare `opencode`/`openhands`. A CLI outside the
+- **Executable overrides validate but do not launch.** Credential probes honor `OPENCODE_PATH`;
+  the adapter currently executes bare `opencode`. A CLI outside the
   server PATH can therefore probe successfully and still fail launch.
-- **Credential probes are best-effort and storage/version-sensitive.** OpenCode/OpenHands infer
-  login from fixed default files or env, while Claude parses CLI text. Alternate platform paths,
+- **Credential probes are best-effort and storage/version-sensitive.** OpenCode infers
+  login from a fixed default file, while Claude parses CLI text. Alternate platform paths,
   stale files, or changed/localized CLI output can yield a misleading result; launch remains the
   authoritative check.
-- **OpenCode/OpenHands startup diagnostics remain weak.** Their missing executable or rejected
+- **OpenCode startup diagnostics remain weak.** Its missing executable or rejected
   optional flags still lack provider-specific installation and compatibility guidance; R48 closes
   the reported Claude startup boundary only.
 - **Official Claude adapter acceptance remains credential-gated.** Automated tests pin the ACP v1

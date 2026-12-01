@@ -147,7 +147,7 @@ launches resolve `os.Executable()` to an absolute path and inject that immutable
 path for chat actions; they do not depend on `PATH`, a global install, or a second artifact. Source,
 archive, installed-version, retained-rollback, and update tests invoke representative action help and
 transport behavior through that path. Release remains blocked until pinned credentialed Claude,
-Codex, OpenCode, and OpenHands sessions pass FS-17.A9; fake providers cannot satisfy that gate.
+Codex, and OpenCode sessions pass FS-17.A9; fake providers cannot satisfy that gate.
 Implementation is also blocked until the exact packaged Codex and ACP adapter prove FS-17.R20 under
 the default sandbox. Enabling broad network access or substituting a filesystem transport does not
 pass this build gate.
@@ -393,7 +393,7 @@ shared target guarantees.
 
 ## 5. Deviations & open decisions
 
-- Credentialed Claude, Codex, OpenCode, and OpenHands acceptance remains manual/gated. Specs label
+- Credentialed Claude, Codex, and OpenCode acceptance remains manual/gated. Specs label
   affected claims rather than treating fake-provider success as real-provider certification.
 - Release/install documentation has historically drifted from actual optional adapter and shell-tool
   prerequisites; README, source-install, and release-installer changes must now be reviewed against

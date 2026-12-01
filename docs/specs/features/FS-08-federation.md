@@ -14,7 +14,7 @@ for the Codex child only (R32). The feature covers discovery, preview and consen
 operation, freshness, launch/resume semantics, and the Settings/onboarding experience.
 
 Federation is optional. An unbound backend continues to use `backends.json` exactly as described by
-FS-04 and FS-09. OpenCode and OpenHands do not participate in federation.
+FS-04 and FS-09. OpenCode and Antigravity do not participate in federation.
 
 ## 2. Behavior
 
@@ -158,7 +158,7 @@ FS-04 and FS-09. OpenCode and OpenHands do not participate in federation.
 
 - **R22** — First-run onboarding contains an optional, always-skippable source step after project
   creation. It reuses the Settings source panel for the backend selected earlier. OpenCode and
-  OpenHands show an explanation and continue without federation controls.
+  Antigravity show an explanation and continue without federation controls.
 - **R23 — superseded 2026-08-02 by R34:** Settings previously exposed a project selector, an
   explicit discover/preview step, and a Linked-or-Mirrored choice. R34's single connection action
   replaces that interaction. The bound-source presentation this item describes is unchanged and

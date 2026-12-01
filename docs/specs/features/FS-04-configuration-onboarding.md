@@ -608,7 +608,7 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
   startup unchanged under R47. *Verify by* seed/pipeline authorization fixtures.
 
 - **A29 (shipped 2026-09-26)** (R49) — Component tests exercise Claude and Codex with the compact Config step,
-  and OpenCode/OpenHands with Project → Launch and a matching progress indicator. A resumed wizard
+  and OpenCode with Project → Launch and a matching progress indicator. A resumed wizard
   with a configured Codex backend links Codex rather than the initial Claude fallback. Polls cannot
   eject an open wizard, pending link mutations cannot race Continue, and Set up later/completion
   still issue only their existing writes. *Verify by* onboarding tests and FS-12.A24's rendered pass.

@@ -501,3 +501,65 @@ func TestCreateAntigravityBackendIsExplicitAndPreservesDefault(t *testing.T) {
 		}
 	}
 }
+
+// FS-09.A55 (R86) / TS-01.R53: the removed OpenHands type is absent from the
+// catalog and its launch support, and both write paths reject it through the
+// ordinary unknown-type validation while a customized supported catalog survives.
+func TestRemovedOpenHandsTypeIsAbsentAndRejected(t *testing.T) {
+	srv, h := createServer(t)
+	saved, _ := srv.configStore.ReadBackends()
+	saved.Backends["claude"] = config.Backend{
+		Name: "My Claude", Type: "claude-acp", Default: true, DefaultModel: "mine",
+		Models: map[string]config.Model{"mine": {Name: "Mine", Model: "claude-sonnet-4-6"}},
+	}
+	if err := srv.configStore.WriteBackends(saved); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	get := doGET(t, h, "/api/backends")
+	if get.Code != http.StatusOK {
+		t.Fatalf("GET /api/backends = %d", get.Code)
+	}
+	if strings.Contains(strings.ToLower(get.Body.String()), "openhands") {
+		t.Fatalf("catalog still offers OpenHands: %s", get.Body.String())
+	}
+	var catalog backendsResponse
+	if err := json.Unmarshal(get.Body.Bytes(), &catalog); err != nil {
+		t.Fatal(err)
+	}
+	if got := catalog.Backends["claude"]; got.DefaultModel != "mine" || !got.Default || got.Name != "My Claude" {
+		t.Fatalf("customized backend not served intact: %+v", got)
+	}
+
+	create := doJSON(t, h, http.MethodPost, "/api/backends",
+		`{"backend_id":"openhands","name":"OpenHands","type":"openhands-acp"}`)
+	if create.Code != http.StatusBadRequest || !strings.Contains(create.Body.String(), "unknown_type") {
+		t.Fatalf("create removed type = %d body=%s, want 400 unknown_type", create.Code, create.Body.String())
+	}
+
+	body := map[string]any{"version": 2, "backends": map[string]any{
+		"claude": map[string]any{
+			"name": "My Claude", "type": "claude-acp", "default": true, "default_model": "mine",
+			"models": map[string]any{"mine": map[string]any{"name": "Mine", "model": "claude-sonnet-4-6"}},
+		},
+		"openhands": map[string]any{
+			"name": "OpenHands", "type": "openhands-acp", "default_model": "m",
+			"models": map[string]any{"m": map[string]any{"model": "anthropic/claude-sonnet-4-5"}},
+		},
+	}}
+	put := doBackendsPut(t, h, body)
+	if put.Code != http.StatusBadRequest || !strings.Contains(put.Body.String(), "unknown_backend_type") {
+		t.Fatalf("PUT removed type = %d body=%s, want 400 unknown_backend_type", put.Code, put.Body.String())
+	}
+
+	after, err := srv.configStore.ReadBackends()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := after.Backends["openhands"]; ok {
+		t.Fatal("a rejected write saved the removed type")
+	}
+	if got := after.Backends["claude"]; got.DefaultModel != "mine" || !got.Default || len(after.Backends) != len(saved.Backends) {
+		t.Fatalf("saved catalog changed after rejected writes: %+v", after.Backends)
+	}
+}

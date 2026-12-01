@@ -23,7 +23,7 @@ terminal agents from becoming statusless or unmessageable.
   driver, and driver ids in the running row, and returns a running agent whose content flows over a
   WebSocket and whose status flows over hooks.
 - **R2** — Only `claude-acp` supports the terminal interface. A terminal launch, resume, or switch
-  targeting any other backend type (`codex-acp`, `opencode-acp`, `openhands-acp`) is rejected with
+  targeting any other backend type (`codex-acp`, `opencode-acp`, `antigravity-acp`) is rejected with
   `422 terminal_unavailable` and a reason naming the backend, rather than launching a statusless
   agent that silently drops the composed spec.
 - **R3** — A terminal launch composes the same launch spec fields as chat (cwd, add-dirs, system

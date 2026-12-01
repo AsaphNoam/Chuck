@@ -80,16 +80,15 @@ func TestClaudeAdapterUsesOfficialBinary(t *testing.T) {
 	}
 }
 
-// TestNewBackendAdapters covers the Phase 7 opencode/openhands adapters: they
-// resolve, launch via `<bin> acp`, run hookless (chat status from the ACP
-// stream), and strip the env keys they own so a shell-level value never leaks.
+// TestNewBackendAdapters covers the Phase 7 OpenCode adapter: it resolves,
+// launches via `<bin> acp`, runs hookless (chat status from the ACP
+// stream), and strips the env keys it owns so a shell-level value never leaks.
 func TestNewBackendAdapters(t *testing.T) {
 	cases := []struct {
 		typ, bin string
 		strip    []string
 	}{
 		{"opencode-acp", "opencode", []string{"CLAUDECODE", "OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT"}},
-		{"openhands-acp", "openhands", []string{"CLAUDECODE", "LLM_MODEL"}},
 	}
 	for _, tc := range cases {
 		ad, ok := For(tc.typ)
@@ -128,33 +127,6 @@ func TestNewBackendAdapters(t *testing.T) {
 		if ad.CanSwitchModelOnResume() {
 			t.Fatalf("%s claims unverified model replacement on resume", tc.typ)
 		}
-	}
-}
-
-// TestOpenHandsExtraEnvCarriesModel proves Chuck sends the requested model via
-// LLM_MODEL and strips an ambient value. It does not prove provider consumption
-// or replacement of the model persisted in a loaded session.
-func TestOpenHandsExtraEnvCarriesModel(t *testing.T) {
-	ad, _ := For("openhands-acp")
-	ep, ok := ad.(ExtraEnvProvider)
-	if !ok {
-		t.Fatal("openhands adapter must implement ExtraEnvProvider")
-	}
-	if got := ep.ExtraEnv("anthropic/claude-sonnet-4-5", false); len(got) != 1 || got[0] != "LLM_MODEL=anthropic/claude-sonnet-4-5" {
-		t.Fatalf("openhands ExtraEnv = %v, want [LLM_MODEL=anthropic/claude-sonnet-4-5]", got)
-	}
-	if got := ep.ExtraEnv("", false); got != nil {
-		t.Fatalf("openhands ExtraEnv(empty model) = %v, want nil", got)
-	}
-	// LLM_MODEL must be stripped so the ExtraEnv value is authoritative.
-	var strips bool
-	for _, k := range ad.StripEnvKeys() {
-		if k == "LLM_MODEL" {
-			strips = true
-		}
-	}
-	if !strips {
-		t.Fatal("openhands StripEnvKeys() must include LLM_MODEL")
 	}
 }
 
@@ -214,7 +186,7 @@ func TestResolveResumeID(t *testing.T) {
 func TestContinuityCapabilityMatrix(t *testing.T) {
 	want := map[string]bool{
 		"claude-acp": true, "codex-acp": true,
-		"opencode-acp": false, "openhands-acp": false, "antigravity-acp": true,
+		"opencode-acp": false, "antigravity-acp": true,
 	}
 	for _, typ := range Types() {
 		verified, ok := want[typ]
@@ -248,8 +220,7 @@ func TestLaunchSupportMatrix(t *testing.T) {
 			"chat":     {Available: true, Effort: true, Fast: true},
 			"terminal": none,
 		},
-		"opencode-acp":  {"chat": {Available: true}, "terminal": none},
-		"openhands-acp": {"chat": {Available: true}, "terminal": none},
+		"opencode-acp": {"chat": {Available: true}, "terminal": none},
 		// Chat only: thought level and fast mode lack a verified contract.
 		"antigravity-acp": {"chat": {Available: true}, "terminal": none},
 	}

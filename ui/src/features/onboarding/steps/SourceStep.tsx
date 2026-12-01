@@ -12,7 +12,7 @@ interface SourceStepProps {
 }
 
 // Only Claude Code / Codex have a native configuration to federate; OpenCode and
-// OpenHands are configured directly in Settings.
+// Antigravity are configured directly in Settings.
 const FEDERATED: Partial<Record<BackendType, true>> = { "claude-acp": true, "codex-acp": true };
 export const supportsConfigSource = (backendType: BackendType) => !!FEDERATED[backendType];
 

@@ -240,7 +240,7 @@ describe("BackendsEditor", () => {
 
     const typeSelect = screen.getByDisplayValue(shown("Claude", "OPTION")) as HTMLSelectElement;
     const values = Array.from(typeSelect.options).map((o) => o.value);
-    expect(values).toEqual(["claude-acp", "codex-acp", "opencode-acp", "openhands-acp", "antigravity-acp"]);
+    expect(values).toEqual(["claude-acp", "codex-acp", "opencode-acp", "antigravity-acp"]);
   });
 
   // ---- Add backend dialog (FS-04.A20 / R40) ----

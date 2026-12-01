@@ -74,7 +74,9 @@ describe("BackendStep", () => {
     renderWithQuery(<BackendStep onDone={vi.fn()} />);
     await waitForLoaded();
     const values = Array.from((screen.getByLabelText("Backend type") as HTMLSelectElement).options).map((o) => o.value);
-    expect(values).toEqual(["claude-acp", "codex-acp", "opencode-acp", "openhands-acp"]);
+    // FS-09.R86/A55: the removed OpenHands type is never offered.
+    expect(values).toEqual(["claude-acp", "codex-acp", "opencode-acp"]);
+    expect(screen.queryByText("LLM API key")).toBeNull();
   });
 
   it("keeps validation disabled until the backends query has loaded", async () => {
@@ -139,21 +141,6 @@ describe("BackendStep", () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
   });
 
-  it("offers all four backend types and shows LLM fields for OpenHands", async () => {
-    renderWithQuery(<BackendStep onDone={vi.fn()} />);
-    await waitForLoaded();
-
-    const typeSelect = screen.getByRole("combobox") as HTMLSelectElement;
-    const values = Array.from(typeSelect.options).map((o) => o.value);
-    expect(values).toEqual(["claude-acp", "codex-acp", "opencode-acp", "openhands-acp"]);
-
-    // No LLM key field until OpenHands is selected.
-    expect(screen.queryByText("LLM API key")).toBeNull();
-    fireEvent.change(typeSelect, { target: { value: "openhands-acp" } });
-    expect(screen.getByText("LLM API key")).toBeInTheDocument();
-    expect(screen.getByText(/LLM base URL/i)).toBeInTheDocument();
-  });
-
   // FS-10.R23/A10: a missing installed Claude points at installation or the
   // explicit Chuck bundle, not at credentials.
   it("explains a missing provider in human terms", async () => {
@@ -172,11 +159,10 @@ describe("BackendStep", () => {
     expect(screen.queryByText(/cli_not_installed/)).toBeNull();
   });
 
-  // J2: a missing OpenCode/OpenHands CLI names the command Chuck runs
+  // J2: a missing OpenCode CLI names the command Chuck runs
   // (FS-09.R11/R12) and its official install page (FS-04.R17).
   it.each([
     ["opencode-acp", "opencode", /OpenCode.*`opencode acp`.*opencode\.ai\/docs.*`opencode`.*PATH/],
-    ["openhands-acp", "openhands", /OpenHands.*`openhands acp`.*docs\.openhands\.dev\/openhands\/usage\/cli\/installation.*`openhands`.*PATH/],
   ])("names the missing %s command", async (type, id, expected) => {
     const doc = {
       ...seededBackendsDoc,

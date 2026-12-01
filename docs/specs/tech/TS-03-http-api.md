@@ -335,7 +335,7 @@ The server builds the type's canonical starter backend/model from the same autho
 seeding, applies the submitted display name, validates the id and complete prospective catalog, and
 inserts only that entry into the current durable catalog. It never accepts or writes the browser's
 whole-catalog draft. An empty catalog makes the new entry default; otherwise the existing default is
-preserved. Invalid input, unsupported native connection for OpenCode/OpenHands, or the initial
+preserved. Invalid input, unsupported native connection for OpenCode or Antigravity, or the initial
 catalog write failing returns R3/field errors and creates nothing. Reusing an id with a different
 requested name or type is `409 backend_exists`; replaying the same id/name/type is idempotent even if
 an earlier connection attempt already added models or enabled autosync. It returns the same backend

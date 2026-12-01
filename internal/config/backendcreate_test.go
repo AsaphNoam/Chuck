@@ -13,7 +13,7 @@ import (
 
 func TestStarterBackendMatchesSeedAuthority(t *testing.T) {
 	seed := DefaultBackends()
-	for _, backendType := range []string{"claude-acp", "codex-acp", "opencode-acp", "openhands-acp"} {
+	for _, backendType := range []string{"claude-acp", "codex-acp", "opencode-acp"} {
 		starter, ok := StarterBackend(backendType)
 		if !ok {
 			t.Fatalf("no starter for %s", backendType)

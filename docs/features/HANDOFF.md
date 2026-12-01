@@ -80,6 +80,17 @@ None.
 
 ## Review queue
 
+**Remove OpenHands** — awaiting review of this implementation commit (FS-09.R86/A55,
+TS-01.R53). The `openhands-acp` adapter, credential prober, seed entry, validation entry,
+onboarding LLM fields and UI type/support declarations are gone; the removed type now takes the
+ordinary unknown-type paths on create and whole-catalog update. Shared fixtures moved to OpenCode,
+including a new shell-leak check for `OPENCODE_CONFIG_CONTENT`. FS-09.R12 is retired; current
+provider lists in specs, plans, gates and operator knowledge drop OpenHands, keeping OpenCode where
+both were named. Historical archives and the dated runtime-capability assessment keep their scope.
+`TestRemovedOpenHandsTypeIsAbsentAndRejected` covers A55 at the API; onboarding/Settings tests
+cover the pickers. Spec lint, all 1,460 UI tests, `make dist` and diff checks pass; `make test`
+result is in the commit message. No visible UI beyond the removed onboarding choice and fields.
+
 **Independent Thinking disclosures** — awaiting review of this implementation commit
 (FS-03.R73/A54, operator request 2026-11-30). A live Thinking disclosure's collapse is keyed by
 turn, child scope and its own span (`thoughtScope(turn, activity, span)` with the reasoning row's

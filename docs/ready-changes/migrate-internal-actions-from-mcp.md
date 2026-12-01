@@ -27,7 +27,7 @@ UI change, or migrate data.
 
 FS-17.A7–A11 pass, including every-action parity, adversarial lifecycle coverage, absence of the
 internal MCP surface, unchanged external MCP federation, deterministic context measurement, and
-credentialed Claude/Codex/OpenCode/OpenHands checks. Shared specification, build, test, and
+credentialed Claude/Codex/OpenCode checks. Shared specification, build, test, and
 distributable checks pass.
 
 ## Waiting on

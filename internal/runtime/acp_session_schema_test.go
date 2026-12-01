@@ -34,10 +34,9 @@ var (
 // stay empty: each has a traced delivery mechanism (`_meta` and post-session
 // configuration).
 var acpOutOfSchemaMembers = map[string][]string{
-	"claude-acp":    {},
-	"codex-acp":     {},
-	"opencode-acp":  {"model", "systemPrompt"},
-	"openhands-acp": {"model", "systemPrompt"},
+	"claude-acp":   {},
+	"codex-acp":    {},
+	"opencode-acp": {"model", "systemPrompt"},
 	// Verified live against signed-in agy 1.5.20 (TS-04.R116).
 	"antigravity-acp": {},
 }

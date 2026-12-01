@@ -60,7 +60,7 @@ var providers = map[string]Provider{
 }
 
 // ForBackendType returns the provider a backend type runs, if it is one this
-// resolver selects. OpenCode/OpenHands are unchanged and return false.
+// resolver selects. OpenCode is unchanged and return false.
 func ForBackendType(backendType string) (Provider, bool) {
 	p, ok := providers[backendType]
 	return p, ok

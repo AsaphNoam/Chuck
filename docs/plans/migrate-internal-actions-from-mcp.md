@@ -7,7 +7,7 @@ This is sequencing guidance for the ready change. The linked specifications rema
 - Keep the released internal MCP registration and behavior unchanged while this change is paused.
 - Resume design only when the packaged Codex/ACP path exposes a narrowly scoped direct transport
   reachable from a managed Codex command under the default sandbox.
-- Prove the candidate with the exact packaged runtime and Claude, Codex, OpenCode, and OpenHands
+- Prove the candidate with the exact packaged runtime and Claude, Codex, and OpenCode
   before implementation starts. Do not satisfy the gate with broad shell network access, filesystem
   IPC, a provider-specific fallback, or an externally launched client's credentials.
 - Return the transport contract for design review before writing product code.
@@ -39,7 +39,7 @@ This is sequencing guidance for the ready change. The linked specifications rema
 
 - Run every action through the golden domain/result matrix and compare it with the frozen baseline.
 - Exercise fresh launch, resume, switch, wake, task, and pipeline flows with fake ACP.
-- Run release-blocking credentialed checks for Claude, Codex, OpenCode, and OpenHands. Record context
+- Run release-blocking credentialed checks for Claude, Codex, and OpenCode. Record context
   bytes removed, representative command latency, structured success, and structured refusal.
 
 ## 5. Cut over atomically

@@ -32,7 +32,6 @@ var probers = map[string]Prober{
 	"claude-acp":      claudeProber{},
 	"codex-acp":       codexProber{},
 	"opencode-acp":    opencodeProber{},
-	"openhands-acp":   openhandsProber{},
 	"antigravity-acp": antigravityProber{},
 }
 

@@ -257,17 +257,14 @@ func TestChatCodexBackendEndToEnd(t *testing.T) {
 	}
 }
 
-// TestOpenCodeChatE2E and TestOpenHandsChatE2E exercise the Phase 7 backends
+// TestOpenCodeChatE2E exercises the Phase 7 backend
 // through the chat runtime end-to-end (launch → prompt → stream → stop → native
 // resume). Like the codex e2e, fakeacp stands in for the real CLI (the
 // credentialed live run is gated, §7.4); the only difference from claude is the
-// per-backend adapter, so a green run proves the adapters ride the shared
+// per-backend adapter, so a green run proves the adapter rides the shared
 // runtime with no runtime branch.
 func TestOpenCodeChatE2E(t *testing.T) {
 	runNewBackendChatE2E(t, "opencode-acp", "opencode", "anthropic/claude-sonnet-4-5")
-}
-func TestOpenHandsChatE2E(t *testing.T) {
-	runNewBackendChatE2E(t, "openhands-acp", "openhands", "anthropic/claude-sonnet-4-5")
 }
 
 func runNewBackendChatE2E(t *testing.T, backendType, backendID, modelID string) {
@@ -331,8 +328,8 @@ func runNewBackendChatE2E(t *testing.T, backendType, backendID, modelID string) 
 }
 
 // TestSkipPermissionsEnvOpenCode proves the yolo mapping reaches the spawned
-// process env: OpenCode gets OPENCODE_CONFIG_CONTENT only when skip=true, and
-// OpenHands always carries LLM_MODEL (model-via-env). Asserted on the real
+// process env: OpenCode gets OPENCODE_CONFIG_CONTENT only when skip=true, and a
+// shell value never survives. Asserted on the real
 // exec.Cmd spawnCmd builds, so the adapter→runtime wiring is covered end to end.
 func TestSkipPermissionsEnvOpenCode(t *testing.T) {
 	st, err := state.Open(t.TempDir())
@@ -374,17 +371,30 @@ func TestSkipPermissionsEnvOpenCode(t *testing.T) {
 		t.Fatalf("opencode skip=true OPENCODE_CONFIG_CONTENT = %q, want a permission config", v)
 	}
 
-	// OpenHands: LLM_MODEL carries the model regardless of skip; a shell LLM_MODEL
-	// is stripped so the adapter value is authoritative.
-	ohAd, _ := backend.For("openhands-acp")
-	ohSpec := LaunchSpec{Cwd: t.TempDir(), ModelID: "anthropic/claude-sonnet-4-5", Env: []string{"HOME=/x", "LLM_MODEL=shell-leak"}}
-	cmd, err = c.spawnCmd(ohAd, ohSpec)
+	// A shell OPENCODE_CONFIG_CONTENT is stripped so the adapter value is the
+	// single authoritative one, and skip=false leaves none at all.
+	leak := yolo
+	leak.Env = []string{"HOME=/x", "OPENCODE_CONFIG_CONTENT=shell-leak"}
+	cmd, err = c.spawnCmd(ocAd, leak)
 	if err != nil {
-		t.Fatalf("spawn openHands: %v", err)
+		t.Fatalf("spawn openCode with shell config: %v", err)
 	}
-	got, ok := hasEnv(cmd.Env, "LLM_MODEL")
-	if !ok || got != "anthropic/claude-sonnet-4-5" {
-		t.Fatalf("openhands LLM_MODEL = %q (ok=%v), want the adapter model, not the shell leak", got, ok)
+	var values []string
+	for _, kv := range cmd.Env {
+		if strings.HasPrefix(kv, "OPENCODE_CONFIG_CONTENT=") {
+			values = append(values, kv)
+		}
+	}
+	if len(values) != 1 || strings.Contains(values[0], "shell-leak") {
+		t.Fatalf("opencode OPENCODE_CONFIG_CONTENT = %v, want only the adapter value", values)
+	}
+	leak.SkipPerms = false
+	cmd, err = c.spawnCmd(ocAd, leak)
+	if err != nil {
+		t.Fatalf("spawn openCode skip=false with shell config: %v", err)
+	}
+	if got, ok := hasEnv(cmd.Env, "OPENCODE_CONFIG_CONTENT"); ok {
+		t.Fatalf("opencode skip=false kept shell OPENCODE_CONFIG_CONTENT = %q", got)
 	}
 }
 

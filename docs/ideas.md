@@ -634,7 +634,7 @@ are clear.
   first budget breach, and remove the duplicate waiting-input/permission notices (FS-06 §6).
 - **Terminal and backend loose ends.** Either add an optional terminal driver picker or stop
   advertising unreachable drivers; implement or retire the planned terminal tab cap (FS-07); make
-  OpenCode/OpenHands executable overrides actually launch and give them missing/old-CLI guidance
+  OpenCode executable overrides actually launch and give it missing/old-CLI guidance
   like Claude's (FS-09 §6). Codex terminal rejection is intentional (FS-07 §6), not a gap.
 - **Federation UI and watches.** Expose custom roots/profiles, refresh the effective view after
   source events, register prompt watches after binding, and clear preview consent on project change.

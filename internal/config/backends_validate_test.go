@@ -138,25 +138,28 @@ func TestValidateBackendsConfig_BackendWithoutModels(t *testing.T) {
 }
 
 func TestValidateBackendsConfig_UnknownBackendType(t *testing.T) {
-	b := BackendsConfig{
-		Version: 2,
-		Backends: map[string]Backend{
-			"x": {Type: "openai-direct", Default: true, DefaultModel: "m", Models: map[string]Model{"m": {Model: "gpt"}}},
-		},
-	}
-	ve := ValidateBackendsConfig(&b)
-	if ve == nil {
-		t.Fatal("expected error")
-	}
-	if !backendsHasCode(ve, "unknown_backend_type") {
-		t.Errorf("expected unknown_backend_type, got %v", ve.Errors)
+	// The removed OpenHands type takes the ordinary unknown-type path (FS-09.R86).
+	for _, typ := range []string{"openai-direct", "openhands-acp"} {
+		b := BackendsConfig{
+			Version: 2,
+			Backends: map[string]Backend{
+				"x": {Type: typ, Default: true, DefaultModel: "m", Models: map[string]Model{"m": {Model: "gpt"}}},
+			},
+		}
+		ve := ValidateBackendsConfig(&b)
+		if ve == nil {
+			t.Fatalf("%s: expected error", typ)
+		}
+		if !backendsHasCode(ve, "unknown_backend_type") {
+			t.Errorf("%s: expected unknown_backend_type, got %v", typ, ve.Errors)
+		}
 	}
 }
 
 func TestValidateBackendsConfig_NewBackendTypesAccepted(t *testing.T) {
-	// The Phase 7 backends are part of the four-value type union; a document using
-	// them must validate (so a seeded opencode/openhands survives a Settings save).
-	for _, typ := range []string{"opencode-acp", "openhands-acp"} {
+	// The Phase 7 backend is part of the type union; a document using it must
+	// validate (so a seeded opencode survives a Settings save).
+	for _, typ := range []string{"opencode-acp"} {
 		b := BackendsConfig{
 			Version: 2,
 			Backends: map[string]Backend{
@@ -217,7 +220,6 @@ func TestValidateModelEffortUsesAdapterDelivery(t *testing.T) {
 		{backendType: "claude-acp", allowed: true},
 		{backendType: "codex-acp", allowed: true},
 		{backendType: "opencode-acp", allowed: false},
-		{backendType: "openhands-acp", allowed: false},
 	} {
 		t.Run(tt.backendType, func(t *testing.T) {
 			err := ValidateModelEffort(Backend{Type: tt.backendType}, Model{Efforts: []string{"high"}}, "high")

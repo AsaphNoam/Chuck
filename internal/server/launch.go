@@ -277,7 +277,7 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 		return runtime.LaunchSpec{}, state.Agent{}, apiError(runtime.CodeValidation, "invalid interface: "+iface)
 	}
 	// Only claude-acp has a verified interactive-CLI hook path; codex/opencode/
-	// openhands terminal launches would be statusless and silently drop the
+	// antigravity terminal launches would be statusless and silently drop the
 	// composed spec, so reject them rather than land them (§6 capability honesty).
 	// Claude terminal is honored in the terminal runtime.
 	if iface == "terminal" && !terminalSupported(backend.Type) {

@@ -611,7 +611,7 @@ is explicitly unchanged.
 
 The migration is planned as a guarded cutover: freeze all fifteen current contracts, extract one
 transport-neutral registry, add the private adapter and CLI, compare domain effects and results,
-exercise lifecycle and adversarial cases, validate Claude, Codex, OpenCode, and OpenHands, then
+exercise lifecycle and adversarial cases, validate Claude, Codex, and OpenCode, then
 delete the internal MCP route/configuration/dependency before release. There is no shipped fallback
 or dual-transport mode. The UX work ensures autonomous mail, task, and pipeline activations name the
 exact next action even if the optional operating skill is unavailable.

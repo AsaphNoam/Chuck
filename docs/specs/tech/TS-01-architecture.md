@@ -14,7 +14,7 @@ Relationship to sibling docs: `docs/architecture-decisions.md` (D1–D5) is the 
 
 **R1 — Two long-lived processes plus agent CLIs, all local.** The runtime topology is: browser UI
 (React/Vite, served by the Go binary) ⇄ REST + SSE ⇄ Go server (single binary) ⇄ stdio/PTY ⇄ an
-agent CLI (Claude, Codex, OpenCode, or OpenHands where supported). No other process is required at
+agent CLI (Claude, Codex, OpenCode, or Antigravity where supported). No other process is required at
 runtime — the messaging MCP server and embedded UI live inside the Go binary (D3).
 
 **R2 — The server binds `127.0.0.1` only, and fails closed otherwise.** `BindHost` is the hard-coded constant `127.0.0.1` (`internal/server/bind.go`); `LocalAddr` validates the port range and `assertLoopback` refuses any non-loopback listener address at runtime. Binding `0.0.0.0` is prohibited. The loopback bind is a network-reachability limit, **not** a security boundary — that model is TS-05.
@@ -867,7 +867,7 @@ store. No second scheduler, provider delivery-acknowledgement protocol, generic 
 registry or new authority is introduced. Verify through FS-16.A42–A44, including an immediate
 provider tool callback after confirmation and Stop before transport submission.
 
-**R53** `(planned)` — Remove the OpenHands adapter and credential prober from their
+**R53** `(implemented 2026-12-01)` — Remove the OpenHands adapter and credential prober from their
 registries, its executable and environment handling, and its catalog seed and starter.
 Remove the type from server validation and browser schemas together. Use the existing
 unknown-type paths. Shared ACP transport, launch and environment composition continue

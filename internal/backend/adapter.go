@@ -123,9 +123,8 @@ const (
 // ExtraEnvProvider is an optional interface a BackendAdapter may implement to
 // contribute launch-derived environment variables ("K=V"), given the resolved
 // model id and the effective skip-permissions flag (techspec §2.2, §2.3).
-// OpenHands carries its model in LLM_MODEL and OpenCode injects a yolo
-// permission block via OPENCODE_CONFIG_CONTENT — neither fits the ACP
-// session/new params, so they ride the process env. Adapters that don't
+// OpenCode injects a yolo permission block via OPENCODE_CONFIG_CONTENT, which
+// does not fit the ACP session/new params, so it rides the process env. Adapters that don't
 // implement this contribute nothing. The runtime applies these AFTER
 // StripEnvKeys, so every key an ExtraEnv value sets MUST also appear in
 // StripEnvKeys to guarantee a single, authoritative dashboard-owned value.
@@ -141,7 +140,7 @@ var chuckHookEvents = []string{
 // registry is the one list of shipped adapters. Lookup and enumeration both read
 // it so a caller that needs "every backend type" does not maintain a second copy
 // of the union (INV §2).
-var registry = []BackendAdapter{claudeACP{}, codexACP{}, opencodeACP{}, openhandsACP{}, antigravityACP{}}
+var registry = []BackendAdapter{claudeACP{}, codexACP{}, opencodeACP{}, antigravityACP{}}
 
 // DirArgsProvider is an optional interface for an adapter that receives the
 // composed additional directories as process arguments (TS-04.R116).
@@ -354,59 +353,6 @@ func (opencodeACP) ExtraEnv(modelID string, skipPerms bool) []string {
 		return nil
 	}
 	return []string{`OPENCODE_CONFIG_CONTENT={"permission":{"edit":"allow","bash":"allow","webfetch":"allow"}}`}
-}
-
-// openhandsACP is the adapter for the OpenHands CLI (`openhands acp`). Its one
-// distinguishing trait is that model selection rides the LLM_MODEL env var
-// rather than the ACP session param (techspec §2.2).
-type openhandsACP struct{}
-
-func (openhandsACP) Type() string         { return "openhands-acp" }
-func (openhandsACP) Binary() string       { return "openhands" }
-func (openhandsACP) LaunchArgs() []string { return []string{"acp"} }
-func (openhandsACP) StripEnvKeys() []string {
-	// CLAUDECODE: shared nested-session guard. LLM_MODEL: never inherit the shell's
-	// model — the adapter sets it authoritatively from backend config (ExtraEnv).
-	return []string{"CLAUDECODE", "LLM_MODEL"}
-}
-
-func (openhandsACP) ResolveResumeID(prevSessionID string, sameBackend bool) string {
-	// GATED (7.4): same posture as OpenCode — native session/load attempt, primer
-	// floor on cross-backend or a failed 7.4 verdict.
-	if !sameBackend {
-		return ""
-	}
-	return prevSessionID
-}
-
-// LLM_MODEL reaches the spawned process; that alone does not prove it replaces
-// a loaded session's model. Runtime system-prompt consumption is also unverified.
-func (openhandsACP) CanSwitchModelOnResume() bool          { return false }
-func (openhandsACP) SupportsHistoryPrimer() bool           { return false }
-func (openhandsACP) Implements(agentInterface string) bool { return agentInterface == "chat" }
-
-func (openhandsACP) HookMap() map[string]string                 { return nil }
-func (openhandsACP) UnsupportedHookEvents() []string            { return unsupported(nil) }
-func (openhandsACP) HookLaunchArgs(string) []string             { return nil }
-func (openhandsACP) EffortDelivery(string) (string, string)     { return EffortNone, "" }
-func (openhandsACP) SessionConfigIDs() (string, string, string) { return "", "", "" }
-
-// ExtraEnv sets LLM_MODEL from the resolved model id (OpenHands selects the
-// model via env, not the ACP session param — techspec §2.2).
-//
-// skip=true (yolo) is deliberately NOT injected here: OpenHands exposes yolo as
-// an ACP session permission mode / TUI flag (§2.3), but the session-mode arm
-// would require a change to the shared sessionNewParams (forbidden by §1's
-// "no runtime changes" rule, and claude's path doesn't select a mode), and the
-// CLI's ACP always-approve flag is unverified. Meanwhile the shared runtime
-// permission gate already auto-approves every request when SkipPerms is true
-// (permission.go — backend-agnostic), so skip is functionally honored today.
-// The CLI-side always-approve arm is GATED to 7.4 (its first question).
-func (openhandsACP) ExtraEnv(modelID string, skipPerms bool) []string {
-	if modelID == "" {
-		return nil
-	}
-	return []string{"LLM_MODEL=" + modelID}
 }
 
 // antigravityACP is the installed Google Antigravity CLI (`agy acp`) under the
