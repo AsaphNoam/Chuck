@@ -173,6 +173,8 @@ func TestReadBackendsRejectsIncompleteDocument(t *testing.T) {
 	for name, body := range map[string]string{
 		"missing backends": `{"version":2}`,
 		"nil models":       `{"version":2,"backends":{"claude":{"type":"claude-acp","models":null}}}`,
+		// Only the removed OpenHands type is dropped on read (FS-09.R86).
+		"other unknown type": `{"version":2,"backends":{"x":{"name":"X","type":"mystery-acp","default_model":"m","models":{"m":{"model":"m"}}}}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := os.WriteFile(s.backendsPath(), []byte(body), 0o600); err != nil {

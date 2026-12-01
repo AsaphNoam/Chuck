@@ -552,14 +552,98 @@ func TestRemovedOpenHandsTypeIsAbsentAndRejected(t *testing.T) {
 		t.Fatalf("PUT removed type = %d body=%s, want 400 unknown_backend_type", put.Code, put.Body.String())
 	}
 
+	// Reads drop the removed type, so check the stored bytes directly.
+	if raw, err := os.ReadFile(filepath.Join(srv.configStore.Home(), "backends.json")); err != nil {
+		t.Fatal(err)
+	} else if strings.Contains(string(raw), "openhands") {
+		t.Fatalf("a rejected write saved the removed type: %s", raw)
+	}
 	after, err := srv.configStore.ReadBackends()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := after.Backends["openhands"]; ok {
-		t.Fatal("a rejected write saved the removed type")
-	}
 	if got := after.Backends["claude"]; got.DefaultModel != "mine" || !got.Default || len(after.Backends) != len(saved.Backends) {
 		t.Fatalf("saved catalog changed after rejected writes: %+v", after.Backends)
+	}
+}
+
+// v0027PreviousSeedCatalog is a v0.27.0 home: the customized Claude default sits
+// beside the OpenHands row every release up to v0.27.0 seeded, never used.
+const v0027PreviousSeedCatalog = `{
+  "version": 2,
+  "backends": {
+    "claude": {"name": "Claude", "type": "claude-acp", "default": true, "default_model": "review-custom",
+      "models": {"review-custom": {"name": "Review custom", "model": "claude-review-custom", "efforts": []}}},
+    "openhands": {"name": "OpenHands", "type": "openhands-acp", "default_model": "sonnet-4-5",
+      "env": {"LLM_API_KEY": "", "LLM_BASE_URL": ""},
+      "models": {"sonnet-4-5": {"name": "Claude Sonnet 4.5", "model": "anthropic/claude-sonnet-4-5", "efforts": []}}}
+  }
+}`
+
+// FS-09.R86/A55 — an upgraded catalog holding the old unused OpenHands seed keeps
+// its supported settings through read, launch selection, item create and Save.
+func TestPreviousOpenHandsSeedKeepsSupportedCatalog(t *testing.T) {
+	srv, h := createServer(t)
+	path := filepath.Join(srv.configStore.Home(), "backends.json")
+	if err := os.WriteFile(path, []byte(v0027PreviousSeedCatalog), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Every catalog consumer (startup, launch, Settings) reads through the store.
+	stored, err := srv.configStore.ReadBackends()
+	if err != nil {
+		t.Fatalf("previous-seed catalog rejected: %v", err)
+	}
+	if _, ok := stored.Backends["openhands"]; ok {
+		t.Fatal("removed type survived the read")
+	}
+	target, ae := selectLaunchTarget(stored, "", "")
+	if ae != nil || target.BackendID != "claude" || target.ModelID != "review-custom" {
+		t.Fatalf("default launch target = %+v, %v; want claude/review-custom", target, ae)
+	}
+
+	get := doGET(t, h, "/api/backends")
+	var catalog backendsResponse
+	if err := json.Unmarshal(get.Body.Bytes(), &catalog); err != nil {
+		t.Fatal(err)
+	}
+	if got := catalog.Backends["claude"]; get.Code != http.StatusOK || got.DefaultModel != "review-custom" || !got.Default {
+		t.Fatalf("GET = %d, claude = %+v; want the customized default", get.Code, got)
+	}
+	if strings.Contains(strings.ToLower(get.Body.String()), "openhands") {
+		t.Fatalf("catalog still offers OpenHands: %s", get.Body.String())
+	}
+
+	create := doJSON(t, h, http.MethodPost, "/api/backends",
+		`{"backend_id":"opencode","name":"OpenCode","type":"opencode-acp"}`)
+	if create.Code != http.StatusCreated && create.Code != http.StatusOK {
+		t.Fatalf("Add backend = %d body=%s", create.Code, create.Body.String())
+	}
+
+	// Settings Save sends back the served catalog with a renamed model.
+	get = doGET(t, h, "/api/backends")
+	var draft map[string]any
+	if err := json.Unmarshal(get.Body.Bytes(), &draft); err != nil {
+		t.Fatal(err)
+	}
+	backends := draft["backends"].(map[string]any)
+	claude := backends["claude"].(map[string]any)
+	claude["models"].(map[string]any)["review-custom"].(map[string]any)["name"] = "Review custom (saved)"
+	put := doBackendsPut(t, h, map[string]any{"version": 2, "backends": backends})
+	if put.Code != http.StatusOK {
+		t.Fatalf("Save = %d body=%s", put.Code, put.Body.String())
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"claude-review-custom", "Review custom (saved)", `"opencode"`} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("saved catalog lost %q: %s", want, raw)
+		}
+	}
+	if strings.Contains(string(raw), "openhands") {
+		t.Fatalf("Save kept the removed row: %s", raw)
 	}
 }

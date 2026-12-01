@@ -233,29 +233,6 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Remove OpenHands — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Reviewed `bf67366c` for FS-09.R86/A55 and TS-01.R53. The rebuilt embedded UI in Chrome
-passed fresh setup, the returning wizard's backend picker and Settings at 1024 px. Both
-removed-type API writes returned 400 with the catalog intact, and a customized
-supported-only catalog survived startup. The UI and tagged Go builds, 51 focused UI tests
-and six focused Go tests passed, including the OpenCode fake-ACP launch and resume.
-Evidence is in shared project resources under `openhands-review-2026-12-01/`.
-
-- **Must fix** — **OPENHANDS-SEEDED-CATALOG-1** — Preserve supported-provider settings on
-  upgrade from a catalog with the old unused seed. v0.27.0 (`da1c4640`) seeded an OpenHands
-  row with empty credentials even when the operator never used the provider.
-  [Catalog reads](../../internal/config/backends.go#L22) now reject the entire document,
-  [GET](../../internal/server/handlers.go#L137) serves defaults and their ETag, and
-  [Settings Save](../../internal/server/config_handlers.go#L631) accepts that ETag and
-  overwrites the file. Chrome reproduced this on an isolated previous-seed fixture:
-  Settings showed `sonnet` in place of `review-custom`, Add backend returned 500, and Save
-  returned 200 and erased the custom model. R86's no-migration decision was based on the
-  checked operator catalog having no OpenHands entry. Resolve the handling of an old
-  seeded row before treating it as corrupt. Verify startup, launch selection and Settings
-  Save with that exact unused row alongside a customized supported default, and retain
-  unknown-type rejection for both write endpoints (FS-09.R86/A55, TS-01.R53, INV §§7–8, 24).
-
 ### Startup configuration refusals — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Found during the ANTIGRAVITY-ERROR-1 fix check on 2026-11-29. This behavior predates the

@@ -422,7 +422,10 @@ Configuration-source federation for Claude/Codex is FS-08.
   launch choices and the API offer the remaining providers with their existing defaults and
   opt-in rules, including opt-in Antigravity (R87). Requests to create or save the removed type
   use ordinary unknown-type validation. The sole operator has never used this provider. The
-  removal needs no compatibility mode, catalog migration or historical-session recovery.
+  removal needs no compatibility mode or historical-session recovery. Releases through v0.27.0
+  seeded an unused OpenHands row into every catalog, so reading a stored catalog ignores rows
+  of the removed type and keeps the supported backends, models and default; the next catalog
+  write omits them. Other unknown stored types still make the catalog unreadable.
   On delivery this supersedes the OpenHands portions of prior requirements and acceptance gates.
 
 - **R87** `(implemented 2026-11-29; signed-in packaged acceptance owed)` — An operator can add **Google Antigravity CLI** as a chat backend in
@@ -882,8 +885,11 @@ Configuration-source federation for Claude/Codex is FS-08.
   submit the removed type through both create and whole-catalog update. Confirm it is absent
   from choices, both writes fail validation and the saved catalog survives. Open an existing
   catalog containing only supported providers with a customized model and default. Verify its
-  settings survive and exercise a supported chat launch. *Verified by*
-  `TestRemovedOpenHandsTypeIsAbsentAndRejected`, `TestValidateBackendsConfig_UnknownBackendType`,
+  settings survive and exercise a supported chat launch. Repeat with the v0.27.0 seeded
+  OpenHands row beside a customized default: reads, launch selection, Add backend and Settings
+  Save keep the customized settings and the saved catalog drops the row. *Verified by*
+  `TestRemovedOpenHandsTypeIsAbsentAndRejected`, `TestPreviousOpenHandsSeedKeepsSupportedCatalog`,
+  `TestReadBackendsRejectsIncompleteDocument`, `TestValidateBackendsConfig_UnknownBackendType`,
   `TestLaunchSupportMatrix`, `TestOpenCodeChatE2E`, and the backend-type tests in
   `BackendStep.test.tsx` and `BackendsEditor.test.tsx`.
 

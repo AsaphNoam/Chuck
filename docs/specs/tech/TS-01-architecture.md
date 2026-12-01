@@ -871,8 +871,9 @@ provider tool callback after confirmation and Stop before transport submission.
 registries, its executable and environment handling, and its catalog seed and starter.
 Remove the type from server validation and browser schemas together. Use the existing
 unknown-type paths. Shared ACP transport, launch and environment composition continue
-serving the registered adapters. The cutover requires no persistent schema or reader change
-beyond narrowing the supported type set (FS-09.R86/A55).
+serving the registered adapters. The cutover requires no persistent schema change. The single
+catalog reader drops stored rows of the removed type before validation, so every consumer sees
+the supported catalog and the next write omits them (FS-09.R86/A55).
 
 ## 3. Interfaces & data shapes
 
