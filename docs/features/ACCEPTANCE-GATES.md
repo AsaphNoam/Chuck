@@ -174,6 +174,11 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   sections, counts, collapse and layout (shared resources `mobile-recency-review-2026-12-01/`).
   Physical paired-device verification is owed.
 
+- **FS-20.A36 — phone quota line:** `AgentScreen` tests and 360 px Chromium checks passed.
+  With stubbed snapshots, Core, Sky & Grove, Studio and Boring Night showed the Weekly fallback,
+  amber and red states, an empty red track and visible staleness at zero
+  (shared resources `phone-quota-review-e261ba97/`). Physical paired-device verification is owed.
+
 - **FS-16.A34 — live Chucky group placement:** ask Chucky to delegate work into a new group and
   confirm the launched agent lands in it; fake runtime and tool tests do not claim real-provider
   adoption.

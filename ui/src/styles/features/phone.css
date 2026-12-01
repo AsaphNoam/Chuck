@@ -141,8 +141,8 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-quota-hp[data-level="critical"] .phone-quota-hp-fill { background: var(--ad-state-error); }
 /* Without the effort button the line takes the row's remaining width (FS-20.R64). */
 .phone-runtime-controls > .phone-quota-hp:last-child { max-width: none; }
-/* A retained value that is no longer current stays visibly last observed (FS-09.R80): a faded
-   fill that keeps the notches readable. */
+/* Hatch the track so the stale state remains visible even with no fill (FS-09.R80). */
+.phone-quota-hp[data-stale="true"] { background-image: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--ad-surface-raised) 60%, transparent) 3px 6px); }
 .phone-quota-hp[data-stale="true"] .phone-quota-hp-fill { opacity: 0.4; }
 @media (prefers-reduced-motion: reduce) { .phone-quota-hp-fill { transition: none; } }
 /* Send's shape: a 44px touch target whose visible surface is inset and small-radius. */

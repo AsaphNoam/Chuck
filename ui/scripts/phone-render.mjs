@@ -588,6 +588,20 @@ try {
         return { present: true, text: bar.textContent, between: box.left >= model.right && box.right <= effort.left, centred: Math.abs((box.top + box.bottom) / 2 - (model.top + model.bottom) / 2) <= 2, fillShare: Math.round((fill.width / box.width) * 100), height: box.height, notched: getComputedStyle(bar).maskImage.includes("linear-gradient") };
       });
       if (!hp.present || hp.text !== "" || !hp.between || !hp.centred || Math.abs(hp.fillShare - 62) > 2 || hp.height !== 5 || !hp.notched) throw new Error(`${theme} quota bar: ${JSON.stringify(hp)}`);
+      const publishQuota = (subscription_quota) => page.evaluate((data) => {
+        window.__phoneRenderSource.dispatchEvent(new MessageEvent("state_update", { data: JSON.stringify(data) }));
+      }, { agent_id: agent.agent_id, data: { ...agent, subscription_quota } });
+      const renderedTrack = (meter) => meter.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return `${style.backgroundColor} ${style.backgroundImage}`;
+      });
+      const emptyWeekly = { ...agent.subscription_quota, windows: { five_hour: {}, weekly: { used_percent: 100 } } };
+      await publishQuota(emptyWeekly);
+      const currentEmpty = await renderedTrack(page.getByRole("meter", { name: "Weekly quota 0% left", exact: true }));
+      await publishQuota({ ...emptyWeekly, reason_code: "read_timeout" });
+      const staleEmpty = await renderedTrack(page.getByRole("meter", { name: "Weekly quota 0% left at last check, not current", exact: true }));
+      if (currentEmpty === staleEmpty) throw new Error(`${theme || "core"}: an empty quota line must visibly change when its retained value goes stale`);
+      await publishQuota(agent.subscription_quota);
       if (metrics.typingOutline !== "none" || metrics.textboxBorder !== "0px" || !metrics.metadataAboveTextbox || !metrics.modelLeft || !metrics.effortRight || !metrics.metadataBordered || !metrics.sendInside) throw new Error(`${theme} composer: ${JSON.stringify(metrics)}`);
       await page.getByRole("tab", { name: "Files", exact: true }).click();
       await page.getByRole("button", { name: "Open file", exact: true }).first().click();
