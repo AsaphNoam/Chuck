@@ -47,7 +47,12 @@ None.
 
 ## Decisions needing input
 
-None.
+- **Answer agent questions — secret-field defaults (2026-12-02).** FS-03.R125 preselects supplied
+  defaults and TS-03.R97 includes defaults in question events and pending questions. FS-03.R129
+  forbids recording, displaying or logging a secret field's value. Decide whether to discard
+  supplied secret defaults and start blank (recommended), or retain them only in runtime memory
+  and define how submitting an untouched field uses them. Implementation is waiting on this
+  decision. Chuck task `tk_b74c01dccdb572e1` stopped before changing product files.
 
 ## Resolved decisions
 
