@@ -89,16 +89,6 @@ None.
 
 ## Review queue
 
-**Mobile bottom refresh indicator motion** — awaiting review of this implementation commit
-(FS-20.R60/A32, TS-08.R179). The arrow rises from below the viewport and eases to a stop
-12% above the bottom. Reversal lowers it while the thread stays fixed. Reduced motion
-places the badge at rest. Spec lint, all 1,456 UI tests, `make embed` and diff checks pass.
-The working-tree phone browser harness (`--refresh-check`) verified entry, slowdown, stop,
-reversal, cancellation and reload with Chromium touch input across four appearances.
-Screenshots are in shared project resources under `phone-refresh-2026-11-29/`.
-Paired iPhone Home Screen and Android Chrome verification remains in
-[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-
 **Mobile conversation recency** — awaiting review of this implementation commit
 (FS-20.R45/A17, TS-08.R118). Phone groups order by the latest recorded user or assistant
 message and update as messages arrive. Both Go test variants, all 1,456 UI tests and the
