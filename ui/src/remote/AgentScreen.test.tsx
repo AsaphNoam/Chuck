@@ -1004,7 +1004,7 @@ describe("AgentScreen", () => {
     await waitFor(() => expect(configs).toEqual([{ effort: "high" }, { effort: "low" }]));
   });
 
-  // FS-20.A36 — the 5-hour quota bar sits between model and effort, without text.
+  // FS-20.A36 — the quota line sits between model and effort, without text, and falls back to Weekly.
   it("shows the 5-hour share left as a text-free bar between model and effort", async () => {
     server.use(
       http.get("/api/remote/runtime-options", () => HttpResponse.json({ backends: [{ id: "claude", name: "Claude", default: true, default_model: "m", models: [
@@ -1027,8 +1027,12 @@ describe("AgentScreen", () => {
     expect(order.indexOf(bar)).toBeLessThan(order.indexOf(effort));
     act(() => useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: quota(95) } } }));
     expect(screen.getByRole("meter", { name: "5-hour quota 5% left" })).toHaveAttribute("data-level", "critical");
+    // An unknown 5-hour value falls back to the Weekly window (weekly 10% used here).
     act(() => useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: quota(undefined) } } }));
     expect(screen.queryByRole("meter", { name: /5-hour quota/ })).toBeNull();
+    expect(screen.getByRole("meter", { name: "Weekly quota 90% left" })).toHaveAttribute("data-level", "ok");
+    act(() => useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: { ...quota(undefined), windows: { five_hour: {}, weekly: {} } } } } }));
+    expect(screen.queryByRole("meter", { name: /quota/ })).toBeNull();
     act(() => useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: undefined } } }));
     expect(screen.queryByRole("meter", { name: /5-hour quota/ })).toBeNull();
   });

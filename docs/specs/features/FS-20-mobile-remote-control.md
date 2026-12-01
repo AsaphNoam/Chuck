@@ -505,18 +505,20 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   its selections. The desktop launch form, chat runtime switching, and existing remote launch
   request and validation rules retain their behavior.
 
-- **R64 — A 5-hour quota bar sits between model and effort.** On a running chat agent whose
+- **R64 — A quota bar sits between model and effort.** On a running chat agent whose
   subscription view (FS-09.R80) has a known 5-hour used percentage, the runtime row above the
-  composer (R43) shows a compact health bar between the model and effort buttons. Its fill is the
-  share remaining (100 minus used). It is green with plenty left, amber when low and red when
-  nearly empty; a nearly empty bar keeps a red track and outline even at zero. The bar carries no
-  visible percentage or time. Its accessible name states the 5-hour share left. A retained value
-  that is no longer current, because the last read failed or timed out or because its 5-hour reset
-  has passed before the next read, keeps its fill under a text-free stale treatment, and its
-  accessible name says it is not current (FS-09.R80). With no known 5-hour value, or for an agent
-  without a subscription view, the bar is absent and the row is unchanged. When the effort button
-  is absent, the bar takes the remaining width. The Subscription quota disclosure keeps the
-  detailed values.
+  composer (R43) shows a thin, rounded line between the model and effort buttons. Notches cut
+  through the line every 20%. When the 5-hour percentage is unknown but the Weekly one is known,
+  the same line shows the Weekly window instead. Its fill is the share remaining (100 minus used).
+  It is green with plenty left, amber when low and red when nearly empty. A nearly empty line
+  keeps a red track even at zero. The line carries no visible percentage, time or window name. Its
+  accessible name names the window shown and states the share left. A retained value that is no
+  longer current keeps its fill under a text-free stale treatment, and its accessible name says it
+  is not current (FS-09.R80). A value is not current when the last read failed or timed out, or
+  when the shown window's reset has passed before the next read. With neither window known, or for
+  an agent without a subscription view, the line is absent and the row is unchanged. When the
+  effort button is absent, the line takes the remaining width. The Subscription quota disclosure
+  keeps the detailed values.
 
 - **R63 (planned) — Answer agent questions from the phone.** A pending agent question
   (FS-03.R124–R129) appears in Needs you as a question. It opens as a card that shows the agent,
@@ -741,11 +743,13 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   the chosen choice only, and a late archive reply after Back leaving the phone on Home. *Verify:* focused phone tests and a rendered phone-width journey.
 
 - **A36** (R64) — On a phone-width agent screen, a running chat agent with a known 5-hour
-  value shows the bar between model and effort, filled to the remaining share with no text. The
-  colour changes to amber and red at the low and nearly-empty thresholds in every appearance, and
-  an empty bar stays visibly red. A failed or timed-out read, or a passed reset, marks the
-  retained value not current until the next successful read. Without an effort button the bar
-  fills the row. The bar is absent when the value is unknown or there is no subscription view.
+  value shows the thin line between model and effort. It is notched every 20%, filled to the
+  remaining share, and has no text. With the 5-hour value unknown and the Weekly one known, it shows
+  the Weekly share, and its accessible name says Weekly. The colour changes to amber and red at the
+  low and nearly-empty thresholds in every appearance, and an empty line stays visibly red. A
+  failed or timed-out read, or a passed reset of the shown window, marks the retained value not
+  current until the next successful read. Without an effort button the line fills the row. It is
+  absent when neither window is known or there is no subscription view.
   *Verify:* `AgentScreen` tests and a rendered check at 360 px across all four appearances.
 
 - **A35 (planned)** (R63) — On a paired phone, open an agent with a pending multi-field

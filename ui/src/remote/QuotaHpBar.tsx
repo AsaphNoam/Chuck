@@ -14,16 +14,25 @@ function instant(value?: string): number | undefined {
   return Number.isFinite(ms) ? ms : undefined;
 }
 
+/** A window's used percentage when it is a usable number. */
+function known(used?: number): used is number {
+  return used !== undefined && Number.isFinite(used);
+}
+
 /**
- * The phone runtime row's 5-hour quota health bar (FS-20.R64): the share
- * remaining, with no visible numbers. Absent when the 5-hour value is unknown.
- * A retained value that is no longer current — the last read failed or timed
- * out, or its 5-hour reset has passed before the next read — stays visibly
- * last observed (FS-09.R80/R83).
+ * The phone runtime row's quota line (FS-20.R64): the 5-hour share remaining,
+ * or the Weekly share when the 5-hour value is unknown, notched every 20% and
+ * with no visible numbers. Absent when neither window is known. A retained
+ * value that is no longer current — the last read failed or timed out, or the
+ * shown window's reset has passed before the next read — stays visibly last
+ * observed (FS-09.R80/R83).
  */
 export function QuotaHpBar({ value }: { value?: SubscriptionQuota }) {
-  const used = value?.windows.five_hour.used_percent;
-  const resetAt = instant(value?.windows.five_hour.reset_at);
+  const fiveHour = value?.windows.five_hour;
+  const weekly = value?.windows.weekly;
+  const shown = known(fiveHour?.used_percent) ? { label: "5-hour", window: fiveHour } : known(weekly?.used_percent) ? { label: "Weekly", window: weekly } : undefined;
+  const used = shown?.window?.used_percent;
+  const resetAt = instant(shown?.window?.reset_at);
   const [wakes, setWakes] = useState(0);
   // Re-render once the displayed reset passes; a later snapshot replaces it.
   useEffect(() => {
@@ -33,12 +42,12 @@ export function QuotaHpBar({ value }: { value?: SubscriptionQuota }) {
     const timer = setTimeout(() => setWakes((n) => n + 1), Math.min(wait, MAX_TIMER_MS));
     return () => clearTimeout(timer);
   }, [resetAt, wakes]);
-  if (used === undefined || !Number.isFinite(used)) return null;
+  if (!shown || !known(used)) return null;
   const left = Math.min(100, Math.max(0, 100 - used));
   const level = left <= CRITICAL_LEFT ? "critical" : left <= LOW_LEFT ? "low" : "ok";
   const failed = value?.reason_code === "read_failed" || value?.reason_code === "read_timeout";
   const stale = failed || (resetAt !== undefined && resetAt <= Date.now());
-  const name = `5-hour quota ${Math.round(left)}% left${stale ? " at last check, not current" : ""}`;
+  const name = `${shown.label} quota ${Math.round(left)}% left${stale ? " at last check, not current" : ""}`;
   return (
     <div
       className="phone-quota-hp"

@@ -84,6 +84,21 @@ None.
 
 ## Review queue
 
+**Phone quota line with Weekly fallback** — awaiting review of this implementation commit
+(FS-20.R64/A36, operator request 2026-12-02).
+- **Look:** the phone runtime row's quota bar is now a thin, rounded 5 px line with transparent
+  notches every 20%. It replaces the outlined health bar.
+- **Weekly fallback:** when the 5-hour value is unknown, the line shows the Weekly window. Its
+  accessible name then says Weekly.
+- **Kept from the earlier fix:** the amber caution fill and the red track when critical; the
+  critical mix is raised to 50% so an empty line stays red without the old outline. The stale
+  state is now a faded fill rather than a dashed outline, so the notches stay readable.
+- **Checks:** spec lint, all 1,476 UI tests, style checks and the UI build pass, and
+  `phone-render.mjs --details-check` passed in Core, Sky & Grove and Studio. A compiled-CSS
+  render of every level and the stale state in Core and Boring Night is in shared resources
+  `phone-quota-bar/notched/`.
+- **Not done:** paired-device verification.
+
 **Core reliability audit units (added 2026-11-13):** explicitly requested subsystem reviews of the
 complete current implementation and callers, not of a commit. Read the charter, refresh fix
 ownership and record the reviewed HEAD. Intended for a frontier reviewer; the charters' leads are
