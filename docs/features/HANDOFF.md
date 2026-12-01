@@ -80,13 +80,6 @@ None.
 
 ## Review queue
 
-**Paperclip Attach files button** — awaiting review of this implementation commit
-(FS-02.R67/A49, FS-03.R81). The desktop/dashboard composer and phone composer replace the text
-Attach button with a paperclip icon button named and titled “Attach files”; the picker,
-drag/drop and paste are unchanged. Spec lint, all 1,460 UI tests (two workers), UI build and diff
-checks pass. Stubbed-API Vite screenshots (desktop composer, iPhone 13 phone composer) and the
-harness are in shared resources `paperclip-attach-2026-11-30/`; other appearances not captured.
-
 **Subscription quota shows amount left; local times without zone** — awaiting review of this
 implementation commit (FS-09.R80/A49, FS-01 quota reset display). The disclosure shows
 `100 − used_percent` as “N% left” with the meter filled to the remaining share; quota times
