@@ -447,10 +447,15 @@ export function getTrackedFiles(agentId: string) {
 
 // searchSessionFiles backs the composer `@` picker: bounded, ranked relative paths
 // from the chat session's working directory (TS-03.R24). The query is sent as text.
-export function searchSessionFiles(agentId: string, query: string) {
-  return json<{ agent_id: string; files: string[] }>(
+// `shared_files` adds the project's shared folder (TS-03.R96): absolute `path`
+// plus `rel` under the shared root. A missing or null field reads as empty.
+export type SharedFileResult = { path: string; rel: string };
+
+export async function searchSessionFiles(agentId: string, query: string) {
+  const res = await json<{ agent_id: string; files?: string[] | null; shared_files?: SharedFileResult[] | null }>(
     `/api/sessions/${agentId}/file-search?q=${encodeURIComponent(query)}`,
   );
+  return { agent_id: res.agent_id, files: res.files ?? [], shared_files: res.shared_files ?? [] };
 }
 
 export function openFileInBrowser(agentId: string, path: string) {

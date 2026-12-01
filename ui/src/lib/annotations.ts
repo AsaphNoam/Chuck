@@ -1,4 +1,5 @@
 import type { AnnotationBatch, AnnotationDraft, TranscriptEvent } from "../api/types";
+import { recordedSelectionText, touchesRecorded } from "./recordedText";
 
 // Annotation capture limits shared by every surface that builds a draft
 // (FS-13.R2). Two components clipped excerpts with their own copy of this
@@ -27,8 +28,10 @@ export function canAnnotate(event: TranscriptEvent) {
 export function selectionWithin(host: HTMLElement): string | null {
   const selection = typeof window.getSelection === "function" ? window.getSelection() : null;
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
-  if (!host.contains(selection.getRangeAt(0).commonAncestorContainer)) return null;
-  const text = selection.toString();
+  const range = selection.getRangeAt(0);
+  if (!host.contains(range.commonAncestorContainer)) return null;
+  // A shown file name annotates as its recorded mention (FS-03.R131).
+  const text = touchesRecorded(range) ? recordedSelectionText(range) : selection.toString();
   return text.trim() ? text : null;
 }
 

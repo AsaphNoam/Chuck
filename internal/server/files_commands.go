@@ -101,15 +101,20 @@ func (s *Server) handleFileSearch(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeAgentNotRunning, "agent is not running"))
 		return
 	}
+	query := r.URL.Query().Get("q")
 	files := []string{}
+	cwd := ""
 	if snap, serr := s.stateStore.ReadSession(id); serr == nil {
-		cwd := snap.Cwd
+		cwd = snap.Cwd
 		if expanded, eerr := config.ExpandTilde(cwd); eerr == nil {
 			cwd = expanded
 		}
-		files = searchWorkspaceFiles(cwd, r.URL.Query().Get("q"), fileSearchResultCap)
+		files = searchWorkspaceFiles(cwd, query, fileSearchResultCap)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"agent_id": id, "files": files})
+	// The project's shared folder is a second confined root (TS-03.R96); any
+	// failure there leaves only its group empty.
+	shared := s.searchSharedFiles(r.Context(), agent.Project, cwd, query, fileSearchResultCap)
+	writeJSON(w, http.StatusOK, map[string]any{"agent_id": id, "files": files, "shared_files": shared})
 }
 
 // handleAvailableCommands serves GET /api/sessions/{id}/available-commands for the

@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { getAvailableCommands, searchSessionFiles } from "../../api/client";
 import type { AvailableCommand } from "../../api/types";
-import { makePick, readableName, type InlinePick } from "./inlinePicks";
+import { makeFilePick, makePick, readableName, type InlinePick } from "./inlinePicks";
 
 // The one keyboard-operated autocomplete picker for `@` files and `#` ACP
 // commands, also available through `/` and `@` (FS-03.R30–R34).
@@ -20,8 +20,9 @@ const DESKTOP_PREFIXES = "@#/";
 // A Think Tank room picker also offers participant mentions: `mention` marks
 // such an item, and `group` labels the participant and file sections
 // (FS-21.R46, TS-08.R97). `command` carries the advertised name of a command
-// whose acceptance shows an inline name (FS-03.R121).
-export type PickerItem = { label: string; insert: string; description?: string; hint?: string; group?: string; mention?: string; command?: string };
+// whose acceptance shows an inline name (FS-03.R121). `file` carries the
+// absolute path of a shared-folder file shown by its name (FS-03.R123).
+export type PickerItem = { label: string; insert: string; description?: string; hint?: string; group?: string; mention?: string; command?: string; file?: string };
 
 /** A participant a room message may address. */
 export type MentionTarget = { agentId: string; label: string; note?: string };
@@ -152,12 +153,15 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
       // Each source publishes as soon as it answers, so a slow or failed one
       // never hides the other (FS-03.R33).
       let fileItems: PickerItem[] = [];
+      let sharedItems: PickerItem[] = [];
       let commandItems: PickerItem[] = [];
       const publish = () => {
-        if (token === reqRef.current) setItems([...people, ...fileItems, ...commandItems]);
+        if (token === reqRef.current) setItems([...people, ...fileItems, ...sharedItems, ...commandItems]);
       };
       searchSessionFiles(sourceId, trigger.query).then((res) => {
-        fileItems = (res.files ?? []).map((f) => ({ label: f, insert: `@${f} `, group: fileGroup ?? "Files" }));
+        fileItems = res.files.map((f) => ({ label: f, insert: `@${f} `, group: fileGroup ?? "Files" }));
+        // The project's shared folder follows the checkout files (FS-03.R123).
+        sharedItems = res.shared_files.map((f) => ({ label: f.rel, insert: `@${f.path} `, group: "Shared files", file: f.path }));
         publish();
       }, () => {});
       readCommands().then((res) => {
@@ -204,7 +208,10 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
       setTrigger(live);
       return;
     }
-    const inline = item.command !== undefined && onReplace ? makePick(trigger.start, item.command) : undefined;
+    const inline = !onReplace ? undefined
+      : item.command !== undefined ? makePick(trigger.start, item.command)
+      : item.file !== undefined ? makeFilePick(trigger.start, item.file)
+      : undefined;
     const insert = inline ? inline.visible : item.mention || !qualify ? item.insert : qualify(item);
     const next = text.slice(0, trigger.start) + insert + text.slice(cursor);
     const caret = trigger.start + insert.length;

@@ -69,7 +69,12 @@ export function InlinePickLayer({ textareaRef, text, picks }: {
 function copyGeometry(el: HTMLTextAreaElement, div: HTMLDivElement) {
   const style = getComputedStyle(el);
   for (const name of METRICS) div.style[name] = style[name];
-  div.style.color = style.color;
+  // A relayout runs while the textarea's own text is hidden; read the colour
+  // it paints without the picks class.
+  const hidden = el.classList.contains(PICKS_CLASS);
+  if (hidden) el.classList.remove(PICKS_CLASS);
+  div.style.color = getComputedStyle(el).color;
+  if (hidden) el.classList.add(PICKS_CLASS);
   div.style.top = `${el.offsetTop}px`;
   div.style.left = `${el.offsetLeft}px`;
   div.style.width = `${el.offsetWidth}px`;

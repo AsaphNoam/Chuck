@@ -80,6 +80,21 @@ None.
 
 ## Review queue
 
+**Shared-file `@` mentions** — awaiting review of this implementation commit (FS-03.R123/R131/A97,
+TS-03.R96, TS-08.R182). File search adds `shared_files` from the agent's project shared folder
+through R93's root opener, no-follow walk and scan slots (non-waiting, 1 s); files only, ranked by
+R24's scorer then newest, capped at 50, entries inside the working directory omitted, every
+failure an empty group. Desktop composers show a **Shared files** group between Files and Commands
+and pick the file name in blue (`makeFilePick`); rooms insert qualified plain text. Desktop
+`user_text` renders root-contained `@` runs as viewer buttons from the project's `resource_dir`
+(live, dashboard pane and archive); copy and annotation selection yield the recorded text via
+`data-recorded-text`. Also fixes a pre-existing R180 defect: a resize relayout copied the
+transparent textarea colour, hiding draft text around any pick. Evidence: four
+`TestFileSearchSharedFiles*` HTTP tests, Composer/room/transcript component tests, and a Vite
+mocked-API browser capture (picker, blue pick, mention, keyboard open into the viewer) in shared
+resources `shared-file-mentions-2026-12-01/`. Owed: a live fake-provider run where the agent opens
+the sent path, plus the archived and deleted-file viewer states in a real browser.
+
 **Ungrouped Stop/Archive actions** — awaiting review of this implementation commit
 (FS-02.R75/A57, TS-03.R57/R58). Desktop and phone expose the existing scoped actions for
 Ungrouped, submit an explicit blank group, and retain confirmations, counts, pending/failure
@@ -210,7 +225,18 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-None.
+### Startup setting-timeout test — `ae307909` (TS-06.R35) — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+- **Worth fixing** STARTUP-TIMEOUT-TEST-2 (INV §17; TS-06.R35). During shared-file mention verification on
+  2026-12-01, `TestStartupSettingTimeoutNamesBackendAndStage` (added by `ae307909`) failed in the
+  untagged `make test` run while a Vite/Playwright capture loaded the host:
+  `setting_refusal_test.go:131` received `Claude initialize timed out` instead of
+  `ErrSettingUnconfirmed`. The test sets the shared per-RPC `startupCallTimeout` to 200 ms, which
+  also bounds initialize and session setup before the intended `session/set_config_option` hang:
+  the ANTIGRAVITY-TIMEOUT-TEST-1 pattern (`5f274986`). It failed again in an untagged
+  `./internal/runtime` run beside the UI suite, and passed idle and 5/5 in isolation. Give the
+  handshake headroom while keeping the setting-timeout message checks (TS-06.R35, INV §17).
+  Log: `/tmp/w02-maketest.log` (ephemeral).
 
 ## Blocked on human
 

@@ -1183,6 +1183,18 @@ describe("Composer inline skill names", () => {
       box.width = 280;
       act(() => { window.dispatchEvent(new Event("resize")); });
       expect(layer.style.width).toBe("280px");
+
+      // The relayout keeps the visible text colour, not the hidden textarea's.
+      const sheet = document.createElement("style");
+      sheet.textContent = "textarea { color: rgb(1, 2, 3); } textarea.has-inline-picks { color: transparent; }";
+      document.head.append(sheet);
+      try {
+        act(() => { window.dispatchEvent(new Event("resize")); });
+        expect(ta).toHaveClass("has-inline-picks");
+        expect(layer.style.color).toBe("rgb(1, 2, 3)");
+      } finally {
+        sheet.remove();
+      }
     } finally {
       vi.unstubAllGlobals();
     }
@@ -1245,5 +1257,52 @@ describe("Composer inline skill names", () => {
     type(ta, "#rev");
     fireEvent.mouseDown(await screen.findByRole("option", { name: /^Review/ }));
     expect([ta.value, pickedNames()]).toEqual(["/review ", []]);
+  });
+});
+
+// FS-03.R123 / A97, TS-08.R182: the project's shared files follow checkout
+// files on `@`; accepting one shows its name and sends the absolute mention.
+describe("Composer shared-file mentions", () => {
+  const shared = [
+    { path: "/home/u/.chuck/project-resources/p1/notes/plan.md", rel: "notes/plan.md" },
+    { path: "/home/u/.chuck/project-resources/p1/Plan-old.md", rel: "Plan-old.md" },
+  ];
+  const useShared = () => server.use(http.get("/api/sessions/:id/file-search", ({ request }) => {
+    const q = (new URL(request.url).searchParams.get("q") ?? "").toLowerCase();
+    return HttpResponse.json({ agent_id: "a_1", files: filesFor(q), shared_files: shared.filter((f) => f.rel.toLowerCase().includes(q)) });
+  }));
+  const groups = () => [...document.querySelectorAll(".composer-picker-group")].map((node) => node.textContent);
+  const labels = () => [...document.querySelectorAll(".composer-picker-label")].map((node) => node.textContent);
+
+  it("lists Shared files between checkout files and commands", async () => {
+    useShared();
+    render(<Composer agentId="a_1" busy={false} />);
+    type(screen.getByRole("textbox") as HTMLTextAreaElement, "@");
+    await waitFor(() => expect(groups()).toEqual(["Files", "Shared files", "Commands"]));
+    expect(labels().slice(3, 5)).toEqual(["notes/plan.md", "Plan-old.md"]);
+  });
+
+  it("shows a picked shared file by name in blue and sends its absolute path", async () => {
+    useShared();
+    render(<Composer agentId="a_1" busy={false} />);
+    const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
+    type(ta, "Read @notes/pl");
+    fireEvent.mouseDown(await screen.findByRole("option", { name: /^notes\/plan\.md/ }));
+    expect(ta.value).toBe("Read plan.md ");
+    expect([...document.querySelectorAll(".composer-pick-name")].map((node) => node.textContent)).toEqual(["plan.md"]);
+    expect(getChatDraft("a_1")).toBe(`Read @${shared[0].path} `);
+    const setData = vi.fn();
+    ta.setSelectionRange(0, ta.value.length);
+    fireEvent.copy(ta, { clipboardData: { setData } });
+    expect(setData).toHaveBeenCalledWith("text/plain", `Read @${shared[0].path} `);
+    fireEvent.keyDown(ta, { key: "Enter" });
+    await waitFor(() => expect(promptBodies).toHaveLength(1));
+    expect(JSON.parse(promptBodies[0]).text).toBe(`Read @${shared[0].path} `);
+  });
+
+  it("treats a missing shared_files field as empty", async () => {
+    render(<Composer agentId="a_1" busy={false} />);
+    type(screen.getByRole("textbox") as HTMLTextAreaElement, "@");
+    await waitFor(() => expect(groups()).toEqual(["Files", "Commands"]));
   });
 });

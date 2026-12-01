@@ -125,7 +125,7 @@ export function ArchiveAgentPage() {
         )}
       </header>
       {error ? <p className="archive-error">{error}</p> : <LoadNotice load={load} onRetry={() => setAttempt((n) => n + 1)} />}
-      <div data-slot="content">{search.notice}{!unknown && <TranscriptView agentId={id} events={events} sourceActive={false} annotationsEnabled={agent?.interface !== "terminal"} fileTabs={fileTabs} onOpenFile={openFileInViewer} searchReveal={search.reveal} readingSearch={search.requested} inlineDiffs panelSlots={panelSlots} />}</div>
+      <div data-slot="content">{search.notice}{!unknown && <TranscriptView agentId={id} events={events} sharedRoot={(project && projects?.[project]?.resource_dir) || ""} sourceActive={false} annotationsEnabled={agent?.interface !== "terminal"} fileTabs={fileTabs} onOpenFile={openFileInViewer} searchReveal={search.reveal} readingSearch={search.requested} inlineDiffs panelSlots={panelSlots} />}</div>
       {/* No Composer — read-only view */}
       <div />
       </div>

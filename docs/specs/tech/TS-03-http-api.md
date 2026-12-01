@@ -1588,7 +1588,7 @@ unqualified GET keeps its existing response. Both listeners apply the same proje
 errors. Cover empty and mixed snapshots, custom backend IDs and the unqualified GET through the HTTP boundary
 (TS-13.R32, INV §2/§11/§14/§17).
 
-**R96 (planned) — File search adds the project's shared files.** For FS-03.R123, R24's
+**R96 (implemented 2026-12-01) — File search adds the project's shared files.** For FS-03.R123, R24's
 `file-search` response adds `shared_files: [{path, rel}]`, where `path` is the absolute file path
 and `rel` the slash-separated path under the agent's project resource root (FS-11.R1). Resolve
 the root only from the agent's recorded project id through R93's `openProjectResourceRoot`, and

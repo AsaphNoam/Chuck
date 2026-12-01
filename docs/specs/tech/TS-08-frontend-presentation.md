@@ -2485,7 +2485,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   and remove duplicate runtime values from the summary. Verify FS-20.A33 in the actual phone
   UI at supported widths and across the supported phone appearances (INV §13).
 
-- **R182 (planned) — Present shared-file picks and mentions by name.** For FS-03.R123, the shared
+- **R182 (implemented 2026-12-01) — Present shared-file picks and mentions by name.** For FS-03.R123, the shared
   `@` picker publishes TS-03.R96's `shared_files` under **Shared files**, between file and command
   results, with `rel` as the row label and `@<path> ` as the invocation. Each source keeps
   publishing independently. In desktop agent composers, accepting a shared row records an R180

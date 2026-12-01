@@ -380,6 +380,20 @@ describe("ThinkTankPage", () => {
     await waitFor(() => expect(box.value).toBe("see @notes.md (Ari) "));
   });
 
+  // FS-03.R123 / A97: a room offers the source agent's shared files and inserts
+  // the same invocation as plain text, qualified like other room picks.
+  it("inserts a shared file from the source agent as plain text", async () => {
+    server.use(http.get("/api/sessions/a_one/file-search", () => HttpResponse.json({ agent_id: "a_one", files: [], shared_files: [{ path: "/r/p/notes/plan.md", rel: "notes/plan.md" }] })));
+    renderRoom();
+    const box = await screen.findByLabelText("Message the room") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "see @pl", selectionStart: 7 } });
+    const option = await screen.findByRole("option", { name: "notes/plan.md" });
+    expect(document.querySelector(".composer-picker-group")).toHaveTextContent("Shared files");
+    fireEvent.mouseDown(option);
+    await waitFor(() => expect(box.value).toBe("see @/r/p/notes/plan.md (Ari) "));
+    expect(document.querySelector(".composer-pick-name")).toBeNull();
+  });
+
   it("selects a participant with Enter before sending, and wires UTF-8 mention offsets", async () => {
     renderRoom();
     const box = await screen.findByLabelText("Message the room") as HTMLTextAreaElement;

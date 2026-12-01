@@ -1306,7 +1306,7 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   prefix, hyphens and underscores shown as spaces, and the first letter capitalized, so `$code-review`
   appears as **Code review**. A namespace such as `plugin:skill` keeps its colon. This supersedes
   R33's advertised-name rows for these composers; Think Tank room pickers keep R33's rows.
-- **R123 (planned) — Offer the project's shared files on `@`.** In desktop agent chat composers
+- **R123 (implemented 2026-12-01) — Offer the project's shared files on `@`.** In desktop agent chat composers
   and Think Tank room composers whose file results come from an agent, `@` also lists files from
   that agent's project shared folder (FS-11.R1) under a **Shared files** heading, after the
   working-directory files and before **Commands**. Rows show the path relative to the shared
@@ -1323,7 +1323,7 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   on-demand, name-only listing to FS-11.R2/R10. Chuck never reads file contents or keeps an index
   for it. Git-ignored files in the working directory stay excluded, and paired-phone composers are
   unchanged.
-- **R131 (planned) — Shared-file mentions open in the viewer.** In desktop agent transcripts, live
+- **R131 (implemented 2026-12-01) — Shared-file mentions open in the viewer.** In desktop agent transcripts, live
   and archived, a sent message shows each `@` mention of an absolute path inside that agent's
   project shared folder as its file name in blue. Its tooltip gives the path within the shared
   folder. Activating it by pointer or keyboard opens the file in the chat file viewer under R52 and
@@ -1999,7 +1999,7 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   surrounding text. Copy a whole pick, and undo and redo on desktop. Reopen a saved draft and
   verify the original invocation survives. Verify in rendered desktop and phone-width browsers, including touch
   acceptance with the phone keyboard open on a paired device.
-- **A97 (planned)** (R123, R131) — With a running chat agent, write `notes/plan.md` and an older
+- **A97 (implemented 2026-12-01, R123, R131; live fake-provider check owed)** — With a running chat agent, write `notes/plan.md` and an older
   `Plan-old.md` into its project shared folder. Typing `@` lists both under **Shared files**,
   newest first, below checkout files. `@plan` offers both. Accepting `notes/plan.md` shows a blue
   `plan.md` in the draft; editing inside it, undo and copy follow R121. Sending records the

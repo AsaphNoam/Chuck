@@ -1,8 +1,10 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { SearchReveal } from "../../features/dashboard/searchReference";
-import { eventSourceSeqs, MarkedSourceText, SearchEventContext, SearchPassageContext, utf8Offset } from "./searchPassage";
+import { eventSourceSeqs, SearchEventContext, SearchPassageContext, utf8Offset } from "./searchPassage";
 import type { AnnotationDraft, AttachmentDescriptor, TranscriptEvent } from "../../api/types";
 import { canAnnotate, eventDraft, selectionWithin } from "../../lib/annotations";
+import { copyRecordedSelection } from "../../lib/recordedText";
+import { SharedRootContext, UserMessageText } from "./SharedFileMentions";
 import { copyText } from "../../lib/copyText";
 import { claimWebLink } from "../../lib/linkActions";
 import { openFileInBrowser } from "../../api/client";
@@ -55,7 +57,7 @@ const NO_QUEUED: never[] = [];
 // which is that pane's existing route to the full surface (FS-03.R53).
 // The desktop composer owns background-task control; transcripts stay read-only.
 // reveal names an event the caller is about to scroll to; a fresh object per request.
-export function TranscriptView({ agentId, events, sourceActive = false, annotationsEnabled = true, forkActionsEnabled = false, busy = false, fileTabs, onOpenFile, reveal = null, searchReveal = null, readingSearch = false, inlineDiffs = false, panelSlots }: { agentId: string; events: TranscriptEvent[]; sourceActive?: boolean; annotationsEnabled?: boolean; forkActionsEnabled?: boolean; busy?: boolean; fileTabs?: FileTabRoute; onOpenFile?: (link: FileLink | null) => void; taskControl?: boolean; reveal?: { seq: number } | null; searchReveal?: SearchReveal | null; readingSearch?: boolean; inlineDiffs?: boolean; panelSlots?: PanelSlots }) {
+export function TranscriptView({ agentId, events, sourceActive = false, annotationsEnabled = true, forkActionsEnabled = false, busy = false, fileTabs, onOpenFile, reveal = null, searchReveal = null, readingSearch = false, inlineDiffs = false, panelSlots, sharedRoot = "" }: { agentId: string; events: TranscriptEvent[]; sharedRoot?: string; sourceActive?: boolean; annotationsEnabled?: boolean; forkActionsEnabled?: boolean; busy?: boolean; fileTabs?: FileTabRoute; onOpenFile?: (link: FileLink | null) => void; taskControl?: boolean; reveal?: { seq: number } | null; searchReveal?: SearchReveal | null; readingSearch?: boolean; inlineDiffs?: boolean; panelSlots?: PanelSlots }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(!readingSearch);
@@ -272,7 +274,7 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
   };
 
   return (
-    <SearchPassageContext.Provider value={searchReveal}><MessageEditContext.Provider value={{ seq: editingSeq, close: closeEdit }}><div className="transcript-wrap" data-ui="transcript">
+    <SearchPassageContext.Provider value={searchReveal}><SharedRootContext.Provider value={sharedRoot}><MessageEditContext.Provider value={{ seq: editingSeq, close: closeEdit }}><div className="transcript-wrap" data-ui="transcript">
       <div className="transcript-view" data-slot="list" ref={scrollRef} onScroll={onScroll} onFocus={trackFocus}>
         <div ref={contentRef}>
           <AnnotationLinkContext.Provider value={annotation.link}>
@@ -325,7 +327,7 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
       />
       <AnnotationContextMenu menu={menu} onClose={() => setMenu(null)} />
       {forkActionsEnabled && <ForkConfirmDialog agentId={agentId} action={forkConfirm} onClose={() => setForkConfirm(null)} />}
-    </div></MessageEditContext.Provider></SearchPassageContext.Provider>
+    </div></MessageEditContext.Provider></SharedRootContext.Provider></SearchPassageContext.Provider>
   );
 }
 
@@ -499,8 +501,8 @@ function TranscriptItem({ agentId, event, result, onAnnotate, onOpenFile, onOpen
   if (kind === "assistant_text") return <AssistantText event={event} onOpenFile={onOpenFile} agentId={agentId} onOpenInBrowser={onOpenInBrowser} />;
   if (kind === "user_text")
     return (
-      <article className="message user-message" data-ui="transcript" data-variant="user">
-        <MarkedSourceText text={String(event.text ?? "")} />
+      <article className="message user-message" data-ui="transcript" data-variant="user" onCopy={copyRecordedSelection}>
+        <UserMessageText text={String(event.text ?? "")} onOpenFile={onOpenFile} />
         <MessageAttachments agentId={agentId} attachments={event.attachments ?? []} />
         {event.steer_pending ? <div><small>Steer delivery unconfirmed</small></div> : null}
       </article>

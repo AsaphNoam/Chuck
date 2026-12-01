@@ -174,5 +174,5 @@ repository change or commit.
   `TestProjectResponsesExposePathNotContents`.
 - Project identity/configuration: FS-00.R6, FS-04.R5–R7 and FS-04.R25–R28.
 - Persistence and filesystem safeguards: TS-02.R3/R13 and TS-05.R5–R7/R13.
-- Composer suggestions: FS-03.R123/R131 and TS-03.R96, once shipped, add an on-demand,
-  name-only listing to R2/R10 for `@` suggestions, reusing R11's scan.
+- Composer suggestions: FS-03.R123/R131 and TS-03.R96 add an on-demand, name-only listing to
+  R2/R10 for `@` suggestions, reusing R11's scan (`TestFileSearchSharedFiles*`).

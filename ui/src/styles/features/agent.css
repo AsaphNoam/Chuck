@@ -2218,6 +2218,28 @@ a.agent-mini-card:focus-visible {
   color: var(--ad-text-pick);
 }
 
+/* A sent shared-file mention reads as the composer pick did (FS-03.R131). */
+.shared-file-mention {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ad-text-pick);
+  cursor: pointer;
+  user-select: text;
+}
+
+.shared-file-mention:hover {
+  text-decoration: underline;
+}
+
+.shared-file-mention:focus-visible {
+  outline: var(--ad-border-thick) solid var(--ad-action-secondary);
+  outline-offset: 1px;
+  border-radius: var(--ad-radius-small);
+}
+
 textarea.has-inline-picks {
   color: transparent;
   caret-color: var(--ad-text-primary);

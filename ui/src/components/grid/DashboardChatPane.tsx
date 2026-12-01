@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { useProjects } from "../../api/config";
 import { sseClient } from "../../api/sse";
 import type { AgentState } from "../../api/types";
 import { useTranscriptStore } from "../../store/transcriptStore";
@@ -13,6 +14,7 @@ import { CONVERSATION_FILE_KEYS, writeFileTarget } from "../../features/fileTabs
 export function DashboardChatPane({ agent }: { agent: AgentState }) {
   const events = useTranscriptStore((state) => state.byAgent[agent.agent_id] ?? []);
   const navigate = useNavigate();
+  const { data: projects } = useProjects();
 
   useEffect(() => sseClient.registerOpenAgent(agent.agent_id), [agent.agent_id]);
   useHeldProjection(agent.agent_id, agent);
@@ -32,6 +34,7 @@ export function DashboardChatPane({ agent }: { agent: AgentState }) {
         <TranscriptView
           agentId={agent.agent_id}
           events={events}
+          sharedRoot={projects?.[agent.project]?.resource_dir ?? ""}
           sourceActive={!agent.archived}
           forkActionsEnabled={agent.interface === "chat" && !agent.archived}
           busy={agent.state === "busy"}
