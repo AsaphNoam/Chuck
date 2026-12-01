@@ -225,18 +225,7 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Startup setting-timeout test — `ae307909` (TS-06.R35) — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Worth fixing** STARTUP-TIMEOUT-TEST-2 (INV §17; TS-06.R35). During shared-file mention verification on
-  2026-12-01, `TestStartupSettingTimeoutNamesBackendAndStage` (added by `ae307909`) failed in the
-  untagged `make test` run while a Vite/Playwright capture loaded the host:
-  `setting_refusal_test.go:131` received `Claude initialize timed out` instead of
-  `ErrSettingUnconfirmed`. The test sets the shared per-RPC `startupCallTimeout` to 200 ms, which
-  also bounds initialize and session setup before the intended `session/set_config_option` hang:
-  the ANTIGRAVITY-TIMEOUT-TEST-1 pattern (`5f274986`). It failed again in an untagged
-  `./internal/runtime` run beside the UI suite, and passed idle and 5/5 in isolation. Give the
-  handshake headroom while keeping the setting-timeout message checks (TS-06.R35, INV §17).
-  Log: `/tmp/w02-maketest.log` (ephemeral).
+None.
 
 ## Blocked on human
 

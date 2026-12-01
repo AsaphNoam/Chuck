@@ -123,7 +123,9 @@ func TestSettingRefusalsAreRedacted(t *testing.T) {
 // started; a live change keeps that repair.
 func TestStartupSettingTimeoutNamesBackendAndStage(t *testing.T) {
 	c, spec := newChatTest(t, "stream_text")
-	c.startupCallTimeout = 200 * time.Millisecond
+	// The same deadline covers initialize and session setup. Give the fake
+	// provider time to complete both before the intended setting timeout.
+	c.startupCallTimeout = time.Second
 	spec.Effort = "high"
 	spec.Env = append(spec.Env, "FAKEACP_CONFIG_NO_REPLY=1")
 	_, err := c.Start(context.Background(), spec)
