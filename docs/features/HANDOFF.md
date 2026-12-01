@@ -89,20 +89,6 @@ None.
 
 ## Review queue
 
-**Ungrouped Stop/Archive actions** — awaiting review of this implementation commit
-(FS-02.R75/A57, TS-03.R57/R58). Desktop and phone expose the existing scoped actions for
-Ungrouped, submit an explicit blank group, and retain confirmations, counts, pending/failure
-handling and conversation preservation. Empty desktop drag targets have no bulk actions.
-All 1,460 UI tests passed with one worker; `make embed`, tagged build and the full FTS5-tagged
-Go suite passed. The untagged server suite passed; full `make test` failed only at the unrelated
-Antigravity timeout test recorded below. Spec lint and diff checks passed. The real embedded
-desktop and authenticated loopback phone routes passed 89 fake-provider browser assertions across
-all four appearances at 1024/360 px, including Cancel, Stop, Archive of stopped members,
-project/named-group isolation and retained feedback. Screenshots, logs, harness and resource limits
-are in shared resources `ungrouped-safe-2026-11-29/`. The monitored runs were sequential;
-UI tests peaked at 656 MiB sampled descendant RSS. This does not establish a cause for MAC-MEMORY-1
-or replace native-provider/device acceptance.
-
 **Mobile bottom refresh indicator motion** — awaiting review of this implementation commit
 (FS-20.R60/A32, TS-08.R179). The arrow rises from below the viewport and eases to a stop
 12% above the bottom. Reversal lowers it while the thread stays fixed. Reduced motion
@@ -218,6 +204,31 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Ungrouped Stop/Archive actions (`dd25a45a`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** — **UNGROUPED-SCOPE-LABEL-1.** Give one running agent the valid group name
+  `Ungrouped` and leave another running agent without a group in the same project. The two
+  sections share the visible and accessible name because [groupAgents](../../ui/src/lib/groups.ts#L20)
+  projects both labels as Ungrouped. [GroupActions](../../ui/src/components/groups/GroupActions.tsx#L43)
+  renders identical confirmations and success feedback for both. Chromium reproduced this at
+  1024 px on desktop and 360 px on phone. The two controls sent `{"group":""}` and
+  `{"group":"Ungrouped"}` and archived different agents. A person can stop or archive the
+  wrong set without receiving a cue in the confirmation or result. Preserve both valid identities
+  and distinguish them in the shared header, accessible name, confirmation and result
+  (FS-02.R72/R75/A57, FS-20.R46, TS-03.R57, INV §8/§10/§13). Verify both targets in a single
+  project with identical counts and check the visible scope and affected members for each action.
+- **Worth fixing** — **UNGROUPED-SCOPE-SPEC-1.** [FS-02.R20](../specs/features/FS-02-dashboard.md#task-groups)
+  still says Ungrouped has no bulk control. Align it with R75–R76 so both requirements describe
+  the shipped scope (INV §10).
+
+Independent checks at `a612ae81` passed for 66 focused UI tests and tagged server tests covering
+Ungrouped scoping, exact request body, Stop, Archive, archive persistence failure and mixed quota
+members. The real embedded desktop and authenticated phone routes passed 89 ordinary action
+assertions at 1024/360 px across all four appearances with an isolated fake ACP provider. The
+collision reproduced on both routes. Logs, screenshots and harness are in shared resources
+`ungrouped-review-07/`. The originating full-suite and build evidence is in
+`ungrouped-safe-2026-11-29/`. Native-provider and paired-device acceptance remain outside this run.
 
 ### Shared-file `@` mentions (`f0c7818f`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
