@@ -32,6 +32,14 @@ describe("GroupPicker", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
+  it("distinguishes a named Ungrouped choice from clearing the group", () => {
+    render(<Host groups={["Ungrouped"]} onSubmit={vi.fn()} />);
+    fireEvent.focus(combobox());
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Ungrouped (no group)", "Ungrouped"]);
+    fireEvent.click(screen.getByRole("button", { name: "Ungrouped" }));
+    expect(combobox()).toHaveValue("Ungrouped");
+  });
+
   it("Enter accepts typed new and partial-match text without choosing Ungrouped or submitting", () => {
     const onSubmit = vi.fn();
     render(<Host groups={["Frontend"]} onSubmit={onSubmit} />);

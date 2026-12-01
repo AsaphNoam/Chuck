@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type { AgentState } from "../../api/types";
+import { ungroupedLabel } from "../../lib/groups";
 
 const RESERVED_GROUP = "_ungrouped";
 const MAX_GROUP_RUNES = 256;
@@ -45,6 +46,7 @@ export function GroupPicker({
     return labels.filter((label) => label.toLowerCase().includes(needle));
   }, [labels, value, filtering]);
   const choices = ["", ...filtered];
+  const noGroup = ungroupedLabel(labels);
   const error = groupNameError(value);
 
   const choose = (next: string) => {
@@ -82,7 +84,7 @@ export function GroupPicker({
         <ul id={`${id}-options`} role="listbox" className="group-picker-options">
           {choices.map((label, index) => (
             <li id={`${id}-option-${index}`} key={label || "_ungrouped"} role="option" aria-selected={active === index}>
-              <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => choose(label)}>{label || "Ungrouped"}</button>
+              <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => choose(label)}>{label || noGroup}</button>
             </li>
           ))}
         </ul>

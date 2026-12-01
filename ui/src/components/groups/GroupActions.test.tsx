@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { AgentState } from "../../api/types";
+import { groupAgents } from "../../lib/groups";
 import { useGroupActions } from "./GroupActions";
 
 const server = setupServer();
@@ -13,7 +14,12 @@ afterAll(() => server.close());
 const agents = [{ agent_id: "a", name: "Builder", running: true }, { agent_id: "b", name: "Reviewer", running: false }] as AgentState[];
 function Surface({ disabled = false, group = "work/review" }: { disabled?: boolean; group?: string }) {
   const actions = useGroupActions({ project: "app", projectTitle: "My App", disabled });
-  return <><button onClick={() => actions.open("archive", group, agents)}>Archive</button>{actions.feedback}</>;
+  return <><button onClick={() => actions.open("archive", { key: group, label: group === "_ungrouped" ? "Ungrouped" : group }, agents)}>Archive</button>{actions.feedback}</>;
+}
+/** Uses the shared desktop/phone projection, so labels come from the real grouping rule. */
+function Sections({ members }: { members: AgentState[] }) {
+  const actions = useGroupActions({ project: "app", projectTitle: "My App" });
+  return <>{groupAgents(members).map((group) => <button key={group.key} aria-label={`Archive ${group.label}`} onClick={() => actions.open("archive", group, group.agents)}>Archive</button>)}{actions.feedback}</>;
 }
 
 describe("Group actions", () => {
@@ -30,6 +36,31 @@ describe("Group actions", () => {
     await screen.findByRole("status");
     expect(bodies).toEqual([{ group: "" }]);
     expect(screen.getByRole("status")).toHaveTextContent("group “Ungrouped”");
+  });
+
+  it("keeps a named Ungrouped group distinct from agents with no group", async () => {
+    const bodies: unknown[] = [];
+    server.use(http.post("/api/projects/app/groups/archive", async ({ request }) => {
+      const body = await request.json() as { group: string };
+      bodies.push(body);
+      return HttpResponse.json({ project: "app", group: body.group, results: [{ agent_id: body.group ? "named" : "loose", ok: true }] });
+    }));
+    render(<Sections members={[
+      { agent_id: "named", name: "Named", running: true, group: "Ungrouped" },
+      { agent_id: "loose", name: "Loose", running: true },
+    ] as AgentState[]} />);
+    expect(screen.getAllByRole("button", { name: /^Archive / }).map((button) => button.getAttribute("aria-label"))).toEqual(["Archive Ungrouped", "Archive Ungrouped (no group)"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Archive Ungrouped" }));
+    expect(screen.getByRole("dialog", { name: "Archive group “Ungrouped”?" })).toHaveTextContent("Group: Ungrouped.");
+    fireEvent.click(screen.getByRole("button", { name: "Archive group" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Archive group “Ungrouped” in My App: 1 succeeded."));
+
+    fireEvent.click(screen.getByRole("button", { name: "Archive Ungrouped (no group)" }));
+    expect(screen.getByRole("dialog", { name: "Archive group “Ungrouped (no group)”?" })).toHaveTextContent("Group: Ungrouped (no group), agents with no group.");
+    fireEvent.click(screen.getByRole("button", { name: "Archive group" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Archive group “Ungrouped (no group)” in My App"));
+    expect(bodies).toEqual([{ group: "Ungrouped" }, { group: "" }]);
   });
 
   it("confirms scope with Cancel focused and retains named partial results", async () => {

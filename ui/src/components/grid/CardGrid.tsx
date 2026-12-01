@@ -23,7 +23,7 @@ import { useSchedules } from "../../api/schedules";
 import { scheduleNeedsAttention } from "../../schemas/schedule";
 import { needsAttention } from "../../features/tasks/taskWork";
 import { Button, IconButton, PageHeader } from "../ui";
-import { groupAgents } from "../../lib/groups";
+import { groupAgents, ungroupedLabel } from "../../lib/groups";
 import { useGroupActions } from "../groups/GroupActions";
 import { CollapseAllIcon } from "../ui/icons";
 
@@ -170,7 +170,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef }: 
   const grouped = useMemo(() => {
     const groups = groupAgents(ids.map((id) => agents[id]).filter(Boolean));
     // Clearing membership remains reachable by drag even when everyone is grouped.
-    if (dragging && !groups.some((group) => group.key === "_ungrouped")) groups.push({ key: "_ungrouped", label: "Ungrouped", agents: [] });
+    if (dragging && !groups.some((group) => group.key === "_ungrouped")) groups.push({ key: "_ungrouped", label: ungroupedLabel(groups.map((group) => group.key)), agents: [] });
     return groups;
   }, [agents, ids, dragging]);
 
@@ -373,8 +373,8 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef }: 
                     <span data-slot="summary">{summary(group.agents)}</span>
                     {projectID && group.agents.length > 0 && (
                       <>
-                        <button type="button" className="group-release ad-button-danger" disabled={groupActions.pending || !group.agents.some((agent) => agent.running)} onClick={() => groupActions.open("stop", group.key, group.agents)}>Stop group</button>
-                        <button type="button" className="ad-button-danger" disabled={groupActions.pending} onClick={() => groupActions.open("archive", group.key, group.agents)}>Archive group</button>
+                        <button type="button" className="group-release ad-button-danger" disabled={groupActions.pending || !group.agents.some((agent) => agent.running)} onClick={() => groupActions.open("stop", group, group.agents)}>Stop group</button>
+                        <button type="button" className="ad-button-danger" disabled={groupActions.pending} onClick={() => groupActions.open("archive", group, group.agents)}>Archive group</button>
                       </>
                     )}
                   </header>

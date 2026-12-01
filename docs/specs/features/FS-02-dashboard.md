@@ -116,9 +116,9 @@ shows the group label, member count, and a per-state count summary.
 **R19.** A group section's collapsed/expanded state is toggled from its header and is persisted per
 group in `layout.json` (`groups.<name>.collapsed`).
 
-**R20.** A named group header offers project-scoped **Stop group** and **Archive group**
-under R75–R76. A lifecycle transition already in progress for any member rejects the whole
-operation before it changes a member. Ungrouped has no bulk control.
+**R20.** Named and Ungrouped group headers offer project-scoped **Stop group** and
+**Archive group** under R75–R76. A lifecycle transition already in progress for any member rejects
+the whole operation before it changes a member.
 
 ### Empty state & removal
 
@@ -611,7 +611,9 @@ restoration rules; it does not archive the project or delete conversations. Both
 show the group label, project, total non-archived member count and running count in a confirmation
 with Cancel focused. Stop is unavailable when no member is running; Archive includes stopped members.
 Ungrouped actions target members with no group, using the label Ungrouped in confirmations and
-results. Empty drag-only group targets offer no bulk actions. Both actions affect only members in the current project;
+results. When a named group is called Ungrouped (case-insensitively), the no-group section, its
+accessible name, group-picker blank choice, confirmation and result read **Ungrouped (no group)**
+(numbered if that name is also taken), so the scopes never share a name. Empty drag-only group targets offer no bulk actions. Both actions affect only members in the current project;
 same-named groups in other projects are untouched. This supersedes R20's dashboard Release
 group scope and label; the old global release API is replaced by the scoped action API.
 
@@ -1029,6 +1031,8 @@ failure with per-member feedback and retry. Exercise a group label containing `/
 actual JSON wire and confirm the old global release route is absent on both listeners.
 Repeat Stop and Archive for Ungrouped, verifying that named-group members and ungrouped members
 in other projects remain untouched; confirm the visible Ungrouped label and explicit blank API group.
+With a named group `Ungrouped` and an ungrouped agent in one project, confirm that the headers,
+confirmations and results are distinct and that each action affects only its own members.
 — server/UI tests and a fake-provider browser journey.
 
 **A58** (R77) — Right-clicking the scoped project page background shows **New agent** and
