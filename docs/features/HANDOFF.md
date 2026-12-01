@@ -198,27 +198,7 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Shared-file `@` mentions (`f0c7818f`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** — **SHARED-MENTION-SPACE-1.** Pick a shared file named `notes/review plan.md` and
-  send it. The composer passes the exact path, but `findSharedMentions` in
-  [SharedFileMentions.tsx](../../ui/src/components/chat/SharedFileMentions.tsx#L19) splits it at
-  the first space. The sent row links `review` to a different path and leaves ` plan.md` beside
-  it. Chromium opened the viewer's missing-file state for that prefix while the intended file
-  existed. Apply the approved quoted invocation and align TS-08.R182 (FS-03.R123/R131,
-  INV §8/§11/§17). Verify that picking the path sends the quoted form and opens the intended
-  file, including when its prefix is also a real file.
-
-SHARED-MENTION-COPY-1 was fixed on 2026-12-01; see the repair commit. The §8 independent fix check
-is owed when this unit closes.
-
-Independent checks at `3f2a7cd4` (feature source from `f0c7818f`): 115 focused UI tests and tagged
-Go `TestFileSearchSharedFiles*` and `TestProjectResourceCatalogSubsecondOrder` passed. At 1024 px,
-embedded Chromium with isolated fake ACP verified the picker, draft, exact ACP prompt and durable
-`user_text`, native single-message copy, keyboard open live, pointer open from archive, and
-the deleted-file refusal. The fake ACP recorded the prompt. An agent opening the received path
-remains owed for FS-03.A97. Both findings reproduced in the same browser journey. Logs,
-screenshots and harness are in shared resources `shared-file-mentions-review-2026-12-01/`.
+None.
 
 ## Blocked on human
 

@@ -1266,6 +1266,7 @@ describe("Composer shared-file mentions", () => {
   const shared = [
     { path: "/home/u/.chuck/project-resources/p1/notes/plan.md", rel: "notes/plan.md" },
     { path: "/home/u/.chuck/project-resources/p1/Plan-old.md", rel: "Plan-old.md" },
+    { path: "/home/u/.chuck/project-resources/p1/notes/review plan.md", rel: "notes/review plan.md" },
   ];
   const useShared = () => server.use(http.get("/api/sessions/:id/file-search", ({ request }) => {
     const q = (new URL(request.url).searchParams.get("q") ?? "").toLowerCase();
@@ -1282,22 +1283,25 @@ describe("Composer shared-file mentions", () => {
     expect(labels().slice(3, 5)).toEqual(["notes/plan.md", "Plan-old.md"]);
   });
 
-  it("shows a picked shared file by name in blue and sends its absolute path", async () => {
+  it.each([
+    ["notes/plan.md", "plan.md", `@${shared[0].path}`],
+    ["notes/review plan.md", "review plan.md", `@"${shared[2].path}"`],
+  ])("shows %s by name in blue and sends its absolute path", async (relative, name, invocation) => {
     useShared();
     render(<Composer agentId="a_1" busy={false} />);
     const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
-    type(ta, "Read @notes/pl");
-    fireEvent.mouseDown(await screen.findByRole("option", { name: /^notes\/plan\.md/ }));
-    expect(ta.value).toBe("Read plan.md ");
-    expect([...document.querySelectorAll(".composer-pick-name")].map((node) => node.textContent)).toEqual(["plan.md"]);
-    expect(getChatDraft("a_1")).toBe(`Read @${shared[0].path} `);
+    type(ta, `Read @${relative.split(" ")[0]}`);
+    fireEvent.mouseDown(await screen.findByRole("option", { name: relative }));
+    expect(ta.value).toBe(`Read ${name} `);
+    expect([...document.querySelectorAll(".composer-pick-name")].map((node) => node.textContent)).toEqual([name]);
+    expect(getChatDraft("a_1")).toBe(`Read ${invocation} `);
     const setData = vi.fn();
     ta.setSelectionRange(0, ta.value.length);
     fireEvent.copy(ta, { clipboardData: { setData } });
-    expect(setData).toHaveBeenCalledWith("text/plain", `Read @${shared[0].path} `);
+    expect(setData).toHaveBeenCalledWith("text/plain", `Read ${invocation} `);
     fireEvent.keyDown(ta, { key: "Enter" });
     await waitFor(() => expect(promptBodies).toHaveLength(1));
-    expect(JSON.parse(promptBodies[0]).text).toBe(`Read @${shared[0].path} `);
+    expect(JSON.parse(promptBodies[0]).text).toBe(`Read ${invocation} `);
   });
 
   it("treats a missing shared_files field as empty", async () => {

@@ -31,6 +31,10 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   symlinks and an unreadable folder. So far there are server tests with an injected reveal runner
   and a stubbed-API rendered journey (`ui/scripts/project-files-render.mjs`, 59/59).
 
+- **Shared-file mentions (FS-03.A97):** have a real provider agent open a shared file from
+  the received mention, including a path with spaces. Embedded Chromium and fake ACP
+  verified exact quoted delivery and desktop viewer activation with a real prefix file.
+
 - **Quota snapshot (FS-09.A49/A52):** one bounded credentialed read each on packaged Claude and
   Codex, compared with the provider's own usage display (window identity, percentage, reset
   instant). Real `get_usage` with `skipBehaviors` and real `account/rateLimits/read` shapes are

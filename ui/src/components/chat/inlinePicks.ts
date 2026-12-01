@@ -26,12 +26,16 @@ export function makePick(start: number, advertised: string): { pick: InlinePick;
   return { pick: { start, name, invocation: `/${advertised} ` }, visible: `${name} ` };
 }
 
+export function sharedFileInvocation(path: string): string {
+  return `@${/\s/.test(path) ? JSON.stringify(path) : path} `;
+}
+
 /** A picked shared file shows its last path segment and stands for its
- *  `@<absolute path> ` mention. The name is never formatted as a command
+ *  absolute-path mention. The name is never formatted as a command
  *  (FS-03.R123, TS-08.R182). */
 export function makeFilePick(start: number, path: string): { pick: InlinePick; visible: string } {
   const name = path.slice(path.lastIndexOf("/") + 1) || path;
-  return { pick: { start, name, invocation: `@${path} ` }, visible: `${name} ` };
+  return { pick: { start, name, invocation: sharedFileInvocation(path) }, visible: `${name} ` };
 }
 
 const ordered =(picks: InlinePick[]) => [...picks].sort((a, b) => a.start - b.start);

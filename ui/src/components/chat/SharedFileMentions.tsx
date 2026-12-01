@@ -12,19 +12,16 @@ export const SharedRootContext = createContext("");
 
 export type SharedMention = { start: number; end: number; path: string; rel: string };
 
-const SPACE = /\s/;
-
-/** Finds `@` mentions at a word boundary whose run up to whitespace names a
- *  file beneath root. A run with an empty, `.` or `..` segment stays text. */
+/** Finds quoted or unquoted shared-file mentions at a word boundary. */
 export function findSharedMentions(text: string, root: string): SharedMention[] {
-  if (!root || SPACE.test(root)) return [];
+  if (!root) return [];
   const prefix = root.replace(/\/+$/, "") + "/";
   const out: SharedMention[] = [];
-  for (let at = text.indexOf("@"); at !== -1; at = text.indexOf("@", at + 1)) {
-    if (at > 0 && !SPACE.test(text[at - 1])) continue;
-    let end = at + 1;
-    while (end < text.length && !SPACE.test(text[end])) end++;
-    const path = text.slice(at + 1, end);
+  for (const match of text.matchAll(/(?:^|\s)@("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*"(?=\s|$)|[^"\s]\S*)/g)) {
+    const invocation = match[1];
+    const end = match.index + match[0].length;
+    const at = end - invocation.length - 1;
+    const path: string = invocation.startsWith('"') ? JSON.parse(invocation) : invocation;
     if (!path.startsWith(prefix)) continue;
     const rel = path.slice(prefix.length);
     if (!rel || rel.split("/").some((part) => part === "" || part === "." || part === "..")) continue;

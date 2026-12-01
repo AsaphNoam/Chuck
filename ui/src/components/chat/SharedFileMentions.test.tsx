@@ -42,6 +42,16 @@ describe("findSharedMentions", () => {
 });
 
 describe("Sent shared-file mentions", () => {
+  it("opens the full quoted path when its prefix is also a shared file", () => {
+    const onOpenFile = vi.fn();
+    const { container } = renderSent(`Read @${ROOT}/notes/review and @"${ROOT}/notes/review plan.md" please`, { onOpenFile });
+    const button = screen.getByRole("button", { name: "Open review plan.md in the file viewer" });
+    expect(screen.getByRole("button", { name: "Open review in the file viewer" })).toBeInTheDocument();
+    expect(button).toHaveAttribute("data-recorded-text", `@"${ROOT}/notes/review plan.md"`);
+    fireEvent.click(button);
+    expect(onOpenFile.mock.calls).toEqual([[{ path: `${ROOT}/notes/review plan.md` }]]);
+    expect(container.querySelectorAll(".shared-file-mention")).toHaveLength(2);
+  });
   it("shows the file name and opens the absolute path in the viewer", () => {
     const onOpenFile = vi.fn();
     const { container } = renderSent(TEXT, { onOpenFile });

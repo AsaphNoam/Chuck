@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { getAvailableCommands, searchSessionFiles } from "../../api/client";
 import type { AvailableCommand } from "../../api/types";
-import { makeFilePick, makePick, readableName, type InlinePick } from "./inlinePicks";
+import { makeFilePick, makePick, readableName, sharedFileInvocation, type InlinePick } from "./inlinePicks";
 
 // The one keyboard-operated autocomplete picker for `@` files and `#` ACP
 // commands, also available through `/` and `@` (FS-03.R30–R34).
@@ -161,7 +161,7 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
       searchSessionFiles(sourceId, trigger.query).then((res) => {
         fileItems = res.files.map((f) => ({ label: f, insert: `@${f} `, group: fileGroup ?? "Files" }));
         // The project's shared folder follows the checkout files (FS-03.R123).
-        sharedItems = res.shared_files.map((f) => ({ label: f.rel, insert: `@${f.path} `, group: "Shared files", file: f.path }));
+        sharedItems = res.shared_files.map((f) => ({ label: f.rel, insert: sharedFileInvocation(f.path), group: "Shared files", file: f.path }));
         publish();
       }, () => {});
       readCommands().then((res) => {

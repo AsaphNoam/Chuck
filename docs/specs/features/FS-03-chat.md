@@ -1315,7 +1315,8 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   first. Results are bounded, include hidden files and never list folders, symbolic links or
   special entries (FS-11.R15). In desktop agent chat and the expanded dashboard composer, accepting
   a row shows only the file's name in blue, as an R121 pick whose invocation is `@`, the file's
-  absolute path and a trailing space. Editing, removal, undo and redo, copying, saved drafts and
+  absolute path (double-quoted when it contains whitespace) and a trailing space. Editing,
+  removal, undo and redo, copying, saved drafts and
   delivery follow R121 for that pick. Think Tank room composers keep R33's plain-text insertion of
   the same invocation, as they do for commands. A missing, unreadable or busy shared folder leaves
   only this group empty under R32. When the shared folder lies inside the working directory, a file
