@@ -359,7 +359,9 @@ Configuration-source federation for Claude/Codex is FS-08.
   Values describe that provider session's subscription, never Chuck's context meter, token counts,
   spend estimate or an inferred installation-wide account. Do not combine unrelated backend
   credentials or sessions without provider account identity evidence. Missing percentages/times
-  read unknown individually; absent subscription support reads unavailable, never zero usage.
+  read unknown individually, except that a 5-hour window without a percentage is omitted and a
+  5-hour reset time that is missing is left out, because some subscriptions have only a Weekly
+  window (amended 2026-12-02); absent subscription support reads unavailable, never zero usage.
   Passing a reset or restoring an old observation does not claim refreshed allowance. Retained
   stale data remains visibly last observed, and a failed read preserves it with its failure reason.
 - **R81 — retired 2026-11-11:** unshipped ACP-only delivery with snapshot/refresh left TBD; the
@@ -842,7 +844,8 @@ Configuration-source federation for Claude/Codex is FS-08.
 - **A49 (implemented 2026-11-12; normalization and disclosure component coverage; the
   desktop/phone browser journey across appearances owed)** (R80, R83) — Feed independently serialized provider-owned observations for
   five-hour only, weekly only, both, null percentages/reset times, non-subscription authentication,
-  stale data and read failure. Only supplied windows display known values; contexts/tokens and
+  stale data and read failure. Only supplied windows display known values, and a weekly-only
+  snapshot shows no 5-hour row or unknown 5-hour text; contexts/tokens and
   another backend/session cannot fill gaps or authorize a continuation. Inspect labels, local reset
   times and stale/failed/unavailable treatment. *Verify:* provider-boundary/API/projection/UI
   tests and a focused desktop/phone browser journey in all supported appearances, including

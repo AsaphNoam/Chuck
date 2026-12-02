@@ -16,10 +16,12 @@ const NO_VALUES_REASON_TEXT: Partial<typeof REASON_TEXT> = {
   read_timeout: "The check timed out. It updates after this backend's next turn.",
 };
 
-function WindowRow({ label, window }: { label: string; window: SubscriptionQuotaWindow }) {
+/** `optional` omits an unknown window and an unknown reset rather than reading them unknown. */
+function WindowRow({ label, window, optional = false }: { label: string; window: SubscriptionQuotaWindow; optional?: boolean }) {
   // The provider reports usage; the view shows what is left.
   const left = window.used_percent === undefined ? undefined : Math.min(100, Math.max(0, 100 - window.used_percent));
   const reset = formatQuotaTime(window.reset_at);
+  if (optional && left === undefined) return null;
   return (
     <div className="subscription-quota-row">
       <div className="subscription-quota-summary">
@@ -27,7 +29,7 @@ function WindowRow({ label, window }: { label: string; window: SubscriptionQuota
         <strong>{left === undefined ? "Unknown" : `${Math.round(left)}% left`}</strong>
       </div>
       {left !== undefined && <meter min={0} max={100} value={left} aria-label={`${label} ${Math.round(left)}% left`} />}
-      <em>{reset ? `Resets ${reset}` : "Reset time unknown"}</em>
+      {reset ? <em>Resets {reset}</em> : !optional && <em>Reset time unknown</em>}
     </div>
   );
 }
@@ -51,7 +53,8 @@ export function SubscriptionQuotaDisclosure({ value }: { value?: SubscriptionQuo
           <p>{(value.reason_code && NO_VALUES_REASON_TEXT[value.reason_code]) ?? reason ?? (checked ? "The provider reported no 5-hour or Weekly window." : "Not checked yet. It updates after this backend's next turn.")}</p>
         ) : (
           <>
-            <WindowRow label="5-hour" window={value.windows.five_hour} />
+            {/* Weekly-only subscriptions have no 5-hour window (FS-09.R80). */}
+            <WindowRow label="5-hour" window={value.windows.five_hour} optional />
             <WindowRow label="Weekly" window={value.windows.weekly} />
             {reason && <p role="status">{reason}</p>}
           </>

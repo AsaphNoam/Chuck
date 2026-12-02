@@ -48,6 +48,26 @@ describe("SubscriptionQuotaDisclosure (FS-09.A49/A52)", () => {
     expect(screen.getByText("Reset time unknown")).toBeInTheDocument();
   });
 
+  it("omits the 5-hour row for a weekly-only subscription", () => {
+    render(<SubscriptionQuotaDisclosure value={{
+      ...complete, availability: "partial",
+      windows: { five_hour: { observed_at: "2026-11-12T10:00:00Z" }, weekly: complete.windows.weekly },
+    }} />);
+    expect(screen.queryByText("5-hour")).toBeNull();
+    expect(screen.queryByText("Unknown")).toBeNull();
+    expect(screen.queryByText("Reset time unknown")).toBeNull();
+    expect(screen.getByRole("meter", { name: "Weekly 93% left", hidden: true })).toBeInTheDocument();
+  });
+
+  it("shows a known 5-hour share without an unknown reset line", () => {
+    render(<SubscriptionQuotaDisclosure value={{
+      ...complete, windows: { five_hour: { used_percent: 0, observed_at: "2026-11-12T10:00:00Z" }, weekly: complete.windows.weekly },
+    }} />);
+    expect(screen.getByRole("meter", { name: "5-hour 100% left", hidden: true })).toBeInTheDocument();
+    expect(screen.queryByText("Reset time unknown")).toBeNull();
+    expect(screen.getAllByText(/^Resets /)).toHaveLength(1);
+  });
+
   it("marks retained values stale after a failed read", () => {
     render(<SubscriptionQuotaDisclosure value={{ ...complete, reason_code: "read_failed" }} />);
     expect(screen.getByText("The last check failed; showing earlier values.")).toBeInTheDocument();
