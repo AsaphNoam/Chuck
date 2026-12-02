@@ -41,7 +41,7 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 
 ## Active change
 
-None. **Answer agent questions** awaits repair (Review findings). Open follow-ups from TS-04.R118:
+None. **Answer agent questions** findings were repaired and independently checked. Open follow-ups from TS-04.R118:
 record the model that a model-category `config_option_update` reports after Claude's
 refusal-fallback offer, and verify the Codex `default_mode_request_user_input` precondition
 (TS-04 §5 deviation). The credentialed run is in ACCEPTANCE-GATES.md.
@@ -216,63 +216,6 @@ Focused runtime Stop tests and desktop `BackgroundTaskList.test.tsx` passed. The
 socket-based HTTP tests could not bind loopback in the sandbox. Probe and Go overlay are
 in shared project resources as `task_stop_404_resume_probe_test.go` and
 `task-stop-404-overlay.json`.
-
-### Answer agent questions (`1f4cc8c3`, `2366f65f`, `c4ba5e00`, `b496adf2`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-[Change record](../ready-changes/answer-agent-questions.md). Reviewed FS-03.R124–R130/A98–A101,
-FS-20.R63/A35, FS-22.R14/A11, TS-02.R71, TS-03.R97, TS-04.R118, TS-08.R183 and TS-13.R33.
-
-- **Must fix** — QUESTION-PUBLISHED-1 (INV §5, §15, §17). `internal/runtime/question.go`
-  (`onQuestionRequest`, `PendingQuestions`) adds a question to the registry before the required
-  journal write. The live projection excludes abandoned requests only after the append returns.
-  A fake ACP probe held the append, observed the question in the pending list, then failed the
-  write and verified the peer got Decline. Transcript reads expose that list to the phone's
-  pinned card and the CLI even with no committed request (TS-03.R97, TS-04.R118).
-  Verify that a blocked or failed commit never exposes a question and that a successful
-  commit publishes the pending state in step with the journal event.
-- **Must fix** — QUESTION-LIVE-1 (INV §1, §5, §17). `ui/src/store/transcriptStore.ts`
-  (`setTranscript`) keeps question events delivered over SSE after a transcript request began
-  but replaces their liveness with the older HTTP snapshot. A store probe delivered a new
-  request while the response was outstanding and retained its event with an empty live list.
-  The card treats that state as Cancelled while the agent still awaits an answer
-  (FS-03.R124/R127, TS-03.R97).
-  Reconcile newer request and resolution events with the snapshot and test both orderings.
-- **Must fix** — QUESTION-ARCHIVE-1 (INV §1, §8, §10). `ui/src/features/archive/ArchiveAgentPage.tsx`
-  (`getTranscript` response) discards `pending_questions`. A fresh archive reader can show
-  Submit and Skip for a historical request left open by a crash, restart or failed resolution
-  append. This reader never joins live refetch, so no later snapshot corrects the card
-  (FS-03.R129, TS-02.R71, TS-03.R97). Test an orphan archive request beside an answered one.
-- **Must fix** — QUESTION-ROOM-1 (INV §8, §10, §17). `ui/src/features/thinktank/ThinkTankPage.tsx`
-  (`AttemptActivity`) checks for the existence of any resolution of the same event kind. When
-  a live attempt resolves Q1 and then asks Q2, Q1's resolution means the new pending card can
-  remain inside collapsed activity (FS-03.R124/R128). Test Q1 request and resolution followed by
-  Q2 in the same attempt, and match pending gates by their request identity.
-- **Must fix** — QUESTION-DATETIME-1 (INV §8, §11, §17). `ui/src/lib/questionForm.ts`
-  (`initialValues`) passes an RFC3339 default directly to the `datetime-local` input in
-  `QuestionCard.tsx`. The DOM displays an empty input while the form considers the default
-  valid and submits it. A DOM and form probe reproduced this with `2026-12-02T10:30:00Z`
-  (FS-03.R125/A98, TS-04.R118). Verify visible defaults, offset handling and the submitted instant.
-- **Must fix** — QUESTION-OPTIONAL-BOOL-1 (INV §8, §11, §17). `ui/src/lib/questionForm.ts`
-  (`initialValues`, `buildAnswers`) submits false for an untouched optional yes/no field
-  whose schema supplied no default. The checkbox in `QuestionCard.tsx` cannot leave that field
-  blank as FS-03.R125 promises. The form probe produced `{"opt_in":false}` without input.
-  Test omission, explicit false and a supplied false default as distinct cases.
-- **Must fix** — QUESTION-NUMBER-TYPE-1 (INV §11, §17). `internal/runtime/question.go`
-  (`decodeAnswer`) decodes into `json.Number`, which also accepts a quoted numeral. A validator
-  probe submitted `"3"` for an integer and got the numeric content `3` with no error.
-  TS-03.R97 and TS-04.R118 require rejection of values of the wrong JSON type. Verify an HTTP
-  422 naming the field that leaves the question pending, then submit a JSON number.
-
-Independent checks of `b496adf2` passed the UI build and Go build, 116 focused UI tests, focused
-runtime, server, CLI, pipeline and transcript Go tests, focused runtime race tests, and Chromium desktop at 1024/1280 px
-across four appearances. Desktop used the embedded UI, isolated Chuck and fake ACP, and covered
-tab order, submit, skip and secret masking. Chromium phone at 360 px passed 44 checks across
-four appearances with stubbed HTTP and SSE, including a reduced viewport for the keyboard and
-a lost answer race. Think Tank activity was inspected in source. Screenshots, reports and probes
-are in shared project resources under `answer-agent-questions-review-b496adf2/`.
-The Claude fallback model readback remains unimplemented per TS-04 §5. Credentialed provider
-verification, including Codex's default-mode precondition, and paired iPhone acceptance remain owed
-in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 ### Mobile full-screen file reader (`7682d448`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

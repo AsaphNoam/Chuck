@@ -87,6 +87,58 @@ describe("QuestionCard", () => {
     expect(await screen.findByText("not an offered option")).toBeInTheDocument();
   });
 
+  // QUESTION-DATETIME-1 (FS-03.R125/A98): an RFC 3339 default with any offset
+  // is visible in the datetime-local input and submits the same instant.
+  it("shows a date-time default and submits its instant", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(okResponse("answered"));
+    const when: QuestionField[] = [
+      { key: "at", kind: "text", title: "When", required: true, secret: false, format: "date-time", default: "2026-12-02T10:30:00Z" },
+      { key: "until", kind: "text", title: "Until", required: false, secret: false, format: "date-time", default: "2026-12-02T12:00:15+02:00" },
+    ];
+    render(<QuestionCard agentId="a_1" event={question({ question_id: "q_dt", fields: when })} />);
+    const at = screen.getByLabelText("When") as HTMLInputElement;
+    expect(at).toHaveAttribute("type", "datetime-local");
+    expect(at.value).not.toBe("");
+    expect(new Date(at.value).toISOString()).toBe("2026-12-02T10:30:00.000Z");
+    expect(new Date((screen.getByLabelText("Until") as HTMLInputElement).value).toISOString()).toBe("2026-12-02T10:00:15.000Z");
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).answers).toEqual({ at: "2026-12-02T10:30:00Z", until: "2026-12-02T10:00:15Z" });
+  });
+
+  // QUESTION-OPTIONAL-BOOL-1 (FS-03.R125): an untouched optional yes/no is
+  // omitted, an explicit No sends false, and a supplied false default is kept.
+  it("distinguishes an unanswered yes/no from an explicit or default No", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(okResponse("answered"));
+    const flags: QuestionField[] = [
+      { key: "opt_in", kind: "boolean", title: "Opt in", required: false, secret: false },
+      { key: "keep", kind: "boolean", title: "Keep", required: false, secret: false, default: false },
+    ];
+    const body = (call: number) => JSON.parse(String(fetchMock.mock.calls[call][1]?.body)).answers;
+    const view = render(<QuestionCard agentId="a_1" event={question({ question_id: "q_b1", fields: flags })} />);
+    const optIn = screen.getByRole("group", { name: "Opt in" });
+    expect(optIn.querySelector<HTMLInputElement>("input:checked")?.parentElement).toHaveTextContent("No answer");
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(body(0)).toEqual({ keep: false });
+    view.unmount();
+
+    render(<QuestionCard agentId="a_1" event={question({ question_id: "q_b2", fields: flags })} />);
+    const group = screen.getByRole("group", { name: "Opt in" });
+    fireEvent.click(group.querySelectorAll<HTMLInputElement>("input")[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(body(1)).toEqual({ opt_in: false, keep: false });
+  });
+
+  it("requires a choice for a required yes/no without a default", () => {
+    render(<QuestionCard agentId="a_1" event={question({ question_id: "q_go", fields: [{ key: "go", kind: "boolean", title: "Go", required: true, secret: false }] })} />);
+    expect(screen.queryByLabelText("No answer")).toBeNull();
+    expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("No"));
+    expect(screen.getByRole("button", { name: "Submit" })).toBeEnabled();
+  });
+
   // FS-03.R126/R129: resolved cards show the outcome and read-only values,
   // with Hidden in place of a secret.
   it("shows resolved outcomes read-only", () => {

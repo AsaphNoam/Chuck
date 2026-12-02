@@ -424,4 +424,26 @@ describe("question folding", () => {
     useTranscriptStore.getState().setTranscript("a_2", [request], ["q_1"]);
     expect(useTranscriptStore.getState().liveQuestions.a_2).toEqual(["q_1"]);
   });
+
+  // QUESTION-LIVE-1: events streamed while a read is outstanding are newer
+  // than its liveness snapshot, in either order.
+  it("keeps a request streamed during an outstanding read live", () => {
+    const store = useTranscriptStore.getState();
+    store.beginReconciliation("a_3");
+    store.appendMessage("a_3", request);
+    store.setTranscript("a_3", [{ type: "assistant_text", seq: 4, data: { delta: "hi" } }], []);
+    expect(useTranscriptStore.getState().liveQuestions.a_3).toEqual(["q_1"]);
+    expect(useTranscriptStore.getState().byAgent.a_3.at(-1)).toMatchObject({ kind: "question_request", question_id: "q_1" });
+    expect(useTranscriptStore.getState().byAgent.a_3.at(-1)?.resolved).toBeUndefined();
+  });
+
+  it("drops a question resolved during an outstanding read from the live set", () => {
+    const store = useTranscriptStore.getState();
+    store.beginReconciliation("a_4");
+    store.appendMessage("a_4", resolution);
+    store.setTranscript("a_4", [request], ["q_1"]);
+    expect(useTranscriptStore.getState().liveQuestions.a_4).toEqual([]);
+    expect(useTranscriptStore.getState().byAgent.a_4).toHaveLength(1);
+    expect(useTranscriptStore.getState().byAgent.a_4[0]).toMatchObject({ resolved: "answered" });
+  });
 });

@@ -42,7 +42,7 @@ function renderArchive(id: string) {
 }
 
 beforeAll(() => server.listen({ onUnhandledRequest: "bypass" }));
-beforeEach(() => useTranscriptStore.setState({ byAgent: {}, pending: {}, settled: {}, appliedSeq: {} }));
+beforeEach(() => useTranscriptStore.setState({ byAgent: {}, pending: {}, settled: {}, appliedSeq: {}, liveQuestions: {} }));
 afterEach(() => {
   cleanup();
   server.resetHandlers();
@@ -103,6 +103,27 @@ describe("ArchiveAgentPage", () => {
     answer();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(useTranscriptStore.getState().byAgent.a_late).toBeUndefined();
+  });
+
+  // QUESTION-ARCHIVE-1 (FS-03.R129, TS-03.R97): a request left open by a
+  // crash is Cancelled in the archive, beside an answered one.
+  it("shows an orphan question as cancelled, never answerable", async () => {
+    const field = { key: "choice", kind: "single", title: "Choice", required: true, options: [{ value: "a", title: "A" }] };
+    server.use(http.get("/api/sessions/a_orphan/transcript", () => HttpResponse.json({
+      agent_id: "a_orphan",
+      pending_questions: [],
+      events: [
+        { seq: 1, type: "question_request", ts: "t1", data: { question_id: "q_done", message: "First?", fields: [field], expires_at: "2026-01-01T00:00:00Z" } },
+        { seq: 2, type: "question_resolved", ts: "t2", data: { question_id: "q_done", outcome: "answered", answers: { choice: "a" } } },
+        { seq: 3, type: "question_request", ts: "t3", data: { question_id: "q_orphan", message: "Second?", fields: [field], expires_at: "2026-01-01T00:00:00Z" } },
+      ],
+    })));
+    renderArchive("a_orphan");
+    expect(await screen.findByText("Second?")).toBeInTheDocument();
+    const cards = [...document.querySelectorAll("[data-ui=question-card]")];
+    expect(cards.map((card) => card.getAttribute("data-state"))).toEqual(["answered", "cancelled"]);
+    expect(screen.queryByRole("button", { name: "Submit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
   });
 
   it("renders a stored assistant stream as one message", async () => {

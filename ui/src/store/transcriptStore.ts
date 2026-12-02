@@ -425,6 +425,18 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
           break;
         }
       }
+      // The snapshot's liveness predates events streamed after it: a newer
+      // request is live and a newer resolution is not (TS-03.R97, INV §1).
+      let live = liveQuestions;
+      if (live) {
+        const ids = new Set(live);
+        for (const event of newerDelivered) {
+          if (event.seq == null) continue;
+          if (kindOf(event) === "question_request") ids.add(String(event.question_id ?? ""));
+          else if (kindOf(event) === "question_resolved") ids.delete(String(event.question_id ?? ""));
+        }
+        live = [...ids];
+      }
       const rawByAgent = { ...state.rawByAgent };
       delete rawByAgent[agentId];
       return {
@@ -434,7 +446,7 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
         appliedSeq: { ...state.appliedSeq, [agentId]: loadedSeq },
         previewByAgent: { ...state.previewByAgent, [agentId]: preview },
         previewKindByAgent: { ...state.previewKindByAgent, [agentId]: kindOf(lastReply ?? {}) },
-        liveQuestions: liveQuestions ? { ...state.liveQuestions, [agentId]: liveQuestions } : state.liveQuestions,
+        liveQuestions: live ? { ...state.liveQuestions, [agentId]: live } : state.liveQuestions,
       };
     }),
   resolveQuestion: (agentId, questionId, outcome, answers) =>

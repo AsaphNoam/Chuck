@@ -230,6 +230,23 @@ describe("ThinkTankPage", () => {
     expect(Object.values(useAnnotationStore.getState().bySource).flat()).toEqual(expect.arrayContaining([expect.objectContaining({ room_anchor: "activity", seq: 4 })]));
   });
 
+  // QUESTION-ROOM-1 (FS-03.R124/R128): Q1's resolution does not hide Q2 asked
+  // later in the same live attempt; pending gates match by request identity.
+  it("opens a live attempt whose second question is pending after the first resolved", async () => {
+    detail = { ...room(), phase: "discussion", active: undefined,
+      active_attempts: [{ attempt_id: "tta_live", agent_id: "a_one", turn: "discussion", state: "running", failure: "", started_at: "2026-10-06T09:00:00Z" }] };
+    const ask = (id: string, message: string) => ({ type: "question_request", data: { question_id: id, message, fields: [], expires_at: "2099-01-01T00:00:00Z" } });
+    const activity = [
+      ask("q_1", "First question?"),
+      { type: "question_resolved", data: { question_id: "q_1", outcome: "answered", answers: {} } },
+      ask("q_2", "Second question?"),
+    ].map((event, i) => ({ version: 1, room_id: "tt_fixture", seq: i+1, attempt_id: "tta_live", agent_id: "a_one", agent_name: "Ari", project: "alpha", source_seq: i+1, created_at: "2026-10-06T09:00:00Z", event }));
+    server.use(http.get("/api/think-tanks/tt_fixture/activity", () => HttpResponse.json({ activity, complete: true })));
+    renderRoom();
+    await waitFor(() => expect(document.querySelector('[data-slot="activity"][data-state="live"]')).not.toBeNull());
+    expect(document.querySelector<HTMLDetailsElement>('[data-slot="activity"][data-state="live"]')?.open).toBe(true);
+  });
+
   // TT2-05, TS-14.R16: a live activity event refills after the cached tail;
   // a room update still walks the whole window.
   it("refills live activity from the cached tail", async () => {

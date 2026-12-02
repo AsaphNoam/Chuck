@@ -2828,6 +2828,9 @@ func (c *ChatRuntime) emitChecked(as *agentState, scope activityScope, typ strin
 // under the journal lock, so live order equals durable order (TS-01.R39).
 func (as *agentState) retainCommitted(ev Event) {
 	as.recordCommitted(ev)
+	if ev.Type == EvQuestionRequest {
+		as.markQuestionCommitted(ev)
+	}
 	as.hub.Publish(ev)
 }
 

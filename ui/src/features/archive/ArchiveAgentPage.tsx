@@ -57,7 +57,9 @@ export function ArchiveAgentPage() {
     getTranscript(id, true)
       .then((r) => {
         if (!current) return;
-        setTranscript(r.agent_id, r.events);
+        // The live set is authoritative even here: a request the runtime no
+        // longer holds reads as Cancelled, never as answerable (TS-03.R97).
+        setTranscript(r.agent_id, r.events, (r.pending_questions ?? []).map((question) => question.question_id));
         setLoad({ state: r.events.length ? "ready" : "empty" });
       })
       .catch((err: unknown) => {

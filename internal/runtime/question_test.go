@@ -148,6 +148,7 @@ func TestValidateAnswers(t *testing.T) {
 		`{"name":"ab","mail":"nope"}`:        "mail",
 		`{"name":"ab","n":11}`:               "n",
 		`{"name":"ab","n":2.5}`:              "n",
+		`{"name":"ab","n":"3"}`:              "n",
 		`{"name":"ab","pick":["c"]}`:         "pick",
 		`{"name":"ab","pick":["a","a"]}`:     "pick",
 		`{"name":"ab","ok":"true"}`:          "ok",
@@ -637,4 +638,77 @@ func TestSecretAnswerReachesOnlyThePeer(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// heldQuestionWriter holds the question_request append until released, then
+// fails it or lets it through; every other event appends normally.
+type heldQuestionWriter struct {
+	entered chan struct{}
+	release chan error
+}
+
+func (w *heldQuestionWriter) Append(ev Event) error {
+	if ev.Type != EvQuestionRequest {
+		return nil
+	}
+	close(w.entered)
+	return <-w.release
+}
+func (w *heldQuestionWriter) Sync() error    { return nil }
+func (w *heldQuestionWriter) Close() error   { return nil }
+func (w *heldQuestionWriter) NextSeq() int64 { return 1 }
+func (w *heldQuestionWriter) Discard() error { return nil }
+
+// QUESTION-PUBLISHED-1 (TS-03.R97, TS-04.R118, INV §15): a question whose
+// request is still being written, or failed to be written, is never in the
+// pending projection; a committed request is pending by the time its event
+// is published.
+func TestQuestionPendingOnlyAfterCommit(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fail error
+	}{{"commit fails", errors.New("disk full")}, {"commit succeeds", nil}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := startQuestionAgent(t, "question", false)
+			r.c.mu.Lock()
+			as := r.c.agents[r.h.AgentID]
+			r.c.mu.Unlock()
+			w := &heldQuestionWriter{entered: make(chan struct{}), release: make(chan error, 1)}
+			as.journal.Attach(w, &removalIndexer{})
+			// Release the held append on any early failure so Stop can drain.
+			t.Cleanup(func() {
+				select {
+				case w.release <- errors.New("test ended"):
+				default:
+				}
+			})
+			if err := r.c.SendPrompt(context.Background(), r.h.AgentID, "ask me"); err != nil {
+				t.Fatalf("SendPrompt: %v", err)
+			}
+			select {
+			case <-w.entered:
+			case <-time.After(3 * time.Second):
+				t.Fatal("question append never started")
+			}
+			if got := r.c.PendingQuestions(r.h.AgentID); len(got) != 0 {
+				t.Fatalf("pending during held append = %+v", got)
+			}
+			w.release <- tc.fail
+			if tc.fail != nil {
+				if got := r.replies(t, 1); got[0] != `{"error":null,"result":{"action":"decline"}}` {
+					t.Fatalf("peer reply = %s", got[0])
+				}
+				if got := r.c.PendingQuestions(r.h.AgentID); len(got) != 0 {
+					t.Fatalf("pending after failed append = %+v", got)
+				}
+				return
+			}
+			ev := waitForEvent(t, r.ch, EvQuestionRequest)
+			var q QuestionRequestData
+			_ = json.Unmarshal(ev.Data, &q)
+			if got := r.c.PendingQuestions(r.h.AgentID); len(got) != 1 || got[0].QuestionID != q.QuestionID {
+				t.Fatalf("pending after published request = %+v", got)
+			}
+		})
+	}
 }

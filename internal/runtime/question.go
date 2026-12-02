@@ -121,6 +121,26 @@ type heldQuestion struct {
 	// abandoned is set under as.mu before published closes when the request
 	// record failed to commit; a settler then claims nothing (INV §8/§15).
 	abandoned bool
+	// committed is set under as.mu by the journal's post-commit hook, so the
+	// pending projection never shows a question before its request event is
+	// durable and appears in step with it (TS-03.R97, INV §5/§15).
+	committed bool
+}
+
+// markQuestionCommitted publishes a held question once its question_request
+// event commits. It runs under the journal lock with the live broadcast.
+func (as *agentState) markQuestionCommitted(ev Event) {
+	var head struct {
+		QuestionID string `json:"question_id"`
+	}
+	if json.Unmarshal(ev.Data, &head) != nil || head.QuestionID == "" {
+		return
+	}
+	as.mu.Lock()
+	if p, ok := as.turn.pending[head.QuestionID]; ok && p.question != nil {
+		p.question.committed = true
+	}
+	as.mu.Unlock()
 }
 
 func questionTimeout() time.Duration {
@@ -329,7 +349,7 @@ func (c *ChatRuntime) PendingQuestions(agentID string) []QuestionRequestData {
 	}
 	var held []entry
 	for _, p := range as.turn.pending {
-		if p.question != nil && !p.question.abandoned {
+		if p.question != nil && p.question.committed && !p.question.abandoned {
 			held = append(held, entry{p.seq, p.question.data})
 		}
 	}
@@ -799,8 +819,14 @@ func decodeAnswer(f QuestionField, raw json.RawMessage) (any, string) {
 	case QuestionKindNumber, QuestionKindInteger:
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.UseNumber()
-		var num json.Number
-		if dec.Decode(&num) != nil {
+		// Decode into any: a json.Number target would also accept a quoted
+		// numeral, and a string is the wrong JSON type (TS-03.R97).
+		var decoded any
+		if dec.Decode(&decoded) != nil {
+			return nil, "must be a number"
+		}
+		num, isNum := decoded.(json.Number)
+		if !isNum {
 			return nil, "must be a number"
 		}
 		v, err := num.Float64()

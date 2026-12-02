@@ -7,17 +7,32 @@ import type { QuestionField, QuestionOutcome } from "../api/types";
 export type QuestionValue = string | string[] | boolean;
 export type QuestionValues = Record<string, QuestionValue>;
 
-/** Starting values: supplied defaults for non-secret fields (FS-03.R125). */
+/** Starting values: supplied defaults for non-secret fields (FS-03.R125). A
+ * yes/no field without a default starts unanswered (""), not false. */
 export function initialValues(fields: QuestionField[]): QuestionValues {
   const values: QuestionValues = {};
   for (const field of fields) {
-    const fallback: QuestionValue = field.kind === "multi" ? [] : field.kind === "boolean" ? false : "";
+    const fallback: QuestionValue = field.kind === "multi" ? [] : "";
     const supplied = field.secret ? undefined : field.default;
     if (supplied === undefined) values[field.key] = fallback;
     else if (field.kind === "number" || field.kind === "integer") values[field.key] = String(supplied);
+    else if (field.kind === "boolean") values[field.key] = typeof supplied === "boolean" ? supplied : fallback;
+    else if (field.format === "date-time" && typeof supplied === "string") values[field.key] = localDateTime(supplied);
     else values[field.key] = supplied as QuestionValue;
   }
   return values;
+}
+
+/** An RFC 3339 instant as the zone-less local text a datetime-local input
+ * displays; the same instant goes back on the wire (wireDateTime). Text the
+ * input cannot show starts blank rather than submitting unseen. */
+export function localDateTime(text: string): string {
+  const parsed = new Date(text);
+  if (Number.isNaN(parsed.getTime())) return "";
+  const two = (n: number) => String(n).padStart(2, "0");
+  const date = `${String(parsed.getFullYear()).padStart(4, "0")}-${two(parsed.getMonth() + 1)}-${two(parsed.getDate())}`;
+  const seconds = parsed.getSeconds() ? `:${two(parsed.getSeconds())}` : "";
+  return `${date}T${two(parsed.getHours())}:${two(parsed.getMinutes())}${seconds}`;
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -51,7 +66,9 @@ export function buildAnswers(fields: QuestionField[], values: QuestionValues) {
     const value = values[field.key];
     switch (field.kind) {
       case "boolean":
-        answers[field.key] = Boolean(value);
+        // Unanswered stays omitted; only an explicit choice is sent (FS-03.R125).
+        if (typeof value === "boolean") answers[field.key] = value;
+        else if (field.required) errors[field.key] = "Choose one.";
         break;
       case "multi": {
         const picks = Array.isArray(value) ? value : [];

@@ -2520,7 +2520,10 @@ rendered-document-relative file targets through `resolveFromFile` before opening
     - text uses a text input, or an `email`, `url`, `date` or `datetime-local` input for
       formats;
     - numbers use numeric inputs;
-    - boolean uses a checkbox;
+    - yes/no uses Yes and No radios, plus No answer when optional. Without a default it starts
+      unanswered and is omitted unless chosen;
+    - a `date-time` default is shown in the `datetime-local` input as the same instant in local
+      time and submitted as that instant;
     - a secret text field uses `type=password` with `autocomplete=off`.
   - *Unsaved input.* Input lives in memory keyed by question id. It is never written to drafts
     or storage, and it is discarded on resolution.

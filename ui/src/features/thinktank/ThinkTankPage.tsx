@@ -638,9 +638,14 @@ function AttemptActivity({ label, live, events, render }: {
   events: ThinkTankActivity[];
   render: (agentID: string, events: TranscriptEvent[], attemptID: string) => React.ReactNode;
 }) {
-  const heldGate = (request: string, resolved: string) =>
-    events.some((row) => row.event?.type === request) && !events.some((row) => row.event?.type === resolved);
-  const pending = live && (heldGate("permission_request", "permission_resolved") || heldGate("question_request", "question_resolved"));
+  // A gate is held while its own request has no resolution: Q1's answer must
+  // not hide Q2 in the same attempt (FS-03.R124/R128).
+  const gateID = (row: ThinkTankActivity, key: string) => String((row.event?.data as Record<string, unknown> | undefined)?.[key] ?? "");
+  const heldGate = (request: string, resolved: string, key: string) => {
+    const settled = new Set(events.filter((row) => row.event?.type === resolved).map((row) => gateID(row, key)));
+    return events.some((row) => row.event?.type === request && !settled.has(gateID(row, key)));
+  };
+  const pending = live && (heldGate("permission_request", "permission_resolved", "tool_call_id") || heldGate("question_request", "question_resolved", "question_id"));
   // A settled attempt's unanswered gate can no longer be answered; a recorded
   // resolution still folds over this default.
   const transcript: TranscriptEvent[] = events

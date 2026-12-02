@@ -205,12 +205,22 @@ function QuestionFieldInput({ field, value, error, disabled, onChange, formId }:
       );
     });
   } else if (field.kind === "boolean") {
-    control = (
-      <label data-slot="option">
-        <input type="checkbox" checked={Boolean(value)} disabled={disabled} aria-describedby={describedBy} onChange={(event) => onChange(event.target.checked)} />
-        <span>Yes</span>
+    // Yes and No are explicit choices; an optional field can stay unanswered,
+    // which a checkbox cannot express (FS-03.R125).
+    const choices: Array<[QuestionValue, string]> = [[true, "Yes"], [false, "No"], ...(field.required ? [] : [["", "No answer"] as [QuestionValue, string]])];
+    control = choices.map(([choice, text]) => (
+      <label key={text} data-slot="option">
+        <input
+          type="radio"
+          name={inputId}
+          checked={choice === "" ? typeof value !== "boolean" : value === choice}
+          disabled={disabled}
+          aria-describedby={describedBy}
+          onChange={() => onChange(choice)}
+        />
+        <span>{text}</span>
       </label>
-    );
+    ));
   } else {
     const numeric = field.kind === "number" || field.kind === "integer";
     control = (
