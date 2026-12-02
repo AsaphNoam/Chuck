@@ -191,7 +191,6 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-files .phone-row { border: 0; border-bottom: var(--ad-border-thin) solid var(--ad-border-default); border-radius: 0; background: transparent; padding: var(--ad-space-3) 0; }
 .phone-file-actions { gap: var(--ad-space-3); }
 .phone-file-actions.phone-actions > button { padding-inline: 0; }
-.phone-file-preview { min-width: 0; margin-top: var(--ad-space-2); margin-bottom: var(--ad-space-3); }
 .phone-agent-groups { display: grid; gap: var(--ad-space-3); }
 .phone-agent-group { border-top: var(--ad-border-thin) solid var(--ad-border-default); }
 .phone-agent-group-header { align-items: center; display: grid; gap: var(--ad-space-2); grid-template-columns: minmax(0, 1fr) auto; padding: var(--ad-space-3) 0; }
@@ -271,7 +270,16 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-message .annotation-card header { flex-wrap: wrap; }
 /* The shared tabbed reader above the tracked files: bounded, its body scrolls,
    and its tabs scroll sideways with touch-sized controls (FS-20.R56). */
-.phone-file-preview .file-viewer { width: auto; height: auto; max-height: 70dvh; margin-right: 0; border-radius: var(--ad-radius-medium); }
+.phone-file-preview { position: fixed; inset: 0; width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: var(--ad-surface-panel); color: var(--ad-text-primary); }
+.phone-file-preview[open] { display: flex; flex-direction: column; }
+.phone-file-preview .file-viewer { flex: 1; width: 100%; height: auto; max-height: none; margin: 0; border: 0; border-radius: 0; overflow: clip; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+.phone-file-preview .file-viewer-header { position: relative; flex-wrap: nowrap; padding: var(--ad-space-2); }
+.phone-file-preview .file-viewer-path { flex: 1; min-width: 0; }
+.phone-file-preview .file-viewer-header button,
+.phone-reader-menu summary { min-height: 44px; min-width: 44px; }
+.phone-reader-menu summary { display: flex; align-items: center; justify-content: center; cursor: pointer; list-style: none; }
+.phone-reader-options { position: absolute; z-index: 1; inset-inline: var(--ad-space-2); top: 100%; padding: var(--ad-space-3); background: var(--ad-surface-panel); border: var(--ad-border-thin) solid var(--ad-border-strong); border-radius: var(--ad-radius-medium); max-height: 70dvh; overflow: auto; display: flex; flex-wrap: wrap; gap: var(--ad-space-2); }
+.phone-reader-options p { width: 100%; overflow-wrap: anywhere; }
 .phone-file-preview .file-viewer-actions button { min-height: 44px; }
 .phone-file-preview :is(.file-tab-select, .file-tab-close, .file-tabs-icon) { min-height: 44px; }
 .phone-file-preview :is(.file-tab-close, .file-tabs-icon) { min-width: 44px; }

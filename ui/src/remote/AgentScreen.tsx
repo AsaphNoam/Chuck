@@ -185,7 +185,7 @@ function PhoneAnnotationRow({ event }: { event: TranscriptEvent }) {
   return <AnnotationCard event={event} recipientName={recipientName} />;
 }
 
-function EventRow({ agentId, event, result, onAnnotate }: { agentId: string; event: TranscriptEvent; result?: TranscriptEvent; onAnnotate: (draft: AnnotationDraft) => void }) {
+function EventRow({ agentId, event, result, onAnnotate, onOpenFile }: { agentId: string; event: TranscriptEvent; result?: TranscriptEvent; onAnnotate: (draft: AnnotationDraft) => void; onOpenFile: (link: FileLink) => void }) {
   switch (event.kind) {
     case "user_text":
       return (
@@ -196,13 +196,13 @@ function EventRow({ agentId, event, result, onAnnotate }: { agentId: string; eve
         </div>
       );
     case "assistant_text":
-      return <AssistantText event={event} agentId={agentId} />;
+      return <AssistantText event={event} agentId={agentId} onOpenFile={onOpenFile} />;
     case "assistant_image":
       return <div className="assistant-message"><AssistantImageRow agentId={agentId} attachment={event.attachment} path={typeof event.path === "string" ? event.path : undefined} name={typeof event.name === "string" ? event.name : undefined} error={typeof event.error === "string" ? event.error : undefined} /></div>;
     case "tool_call":
       return <ToolCall event={event} result={result} />;
     case "diff":
-      return <DiffBlock event={event} onAnnotate={onAnnotate} selectHint="Tap line numbers to select a range." />;
+      return <DiffBlock event={event} onAnnotate={onAnnotate} onOpenFile={onOpenFile} selectHint="Tap line numbers to select a range." />;
     case "permission_request":
       return event.resolved ? <p className="phone-meta">{String(event.name ?? "Permission")} · {String(event.resolved)}</p> : null;
     case "error":
@@ -237,10 +237,10 @@ function phoneDrawnSource(event: TranscriptEvent) {
 // this event, read on press because a tap can collapse it before click, and
 // otherwise the whole event (TS-08.R133). Native long-press selection, link taps
 // and scrolling are left alone.
-function AnnotatableEvent({ agentId, event, result, onAnnotate }: { agentId: string; event: TranscriptEvent; result?: TranscriptEvent; onAnnotate: (draft: AnnotationDraft) => void }) {
+function AnnotatableEvent({ agentId, event, result, onAnnotate, onOpenFile }: { agentId: string; event: TranscriptEvent; result?: TranscriptEvent; onAnnotate: (draft: AnnotationDraft) => void; onOpenFile: (link: FileLink) => void }) {
   const host = useAnnotationSource(event.seq);
   const pressed = useRef<string | null | undefined>(undefined);
-  const row = <EventRow agentId={agentId} event={event} result={result} onAnnotate={onAnnotate} />;
+  const row = <EventRow agentId={agentId} event={event} result={result} onAnnotate={onAnnotate} onOpenFile={onOpenFile} />;
   if (!phoneAnnotationSource(event)) return phoneDrawnSource(event) ? <div ref={host}>{row}</div> : row;
   const selected = () => (host.current ? selectionWithin(host.current) : null);
   return (
@@ -268,13 +268,13 @@ function AnnotatableEvent({ agentId, event, result, onAnnotate }: { agentId: str
 // nested native children and ordinary rows, each one list item (FS-03.R77).
 // results maps every tool result in the conversation, so a call reads a result
 // recorded in another turn part (TS-08.R147).
-function renderRows(agentId: string, list: TranscriptEvent[], results: Map<string, TranscriptEvent>, onAnnotate: (draft: AnnotationDraft) => void, ancestry: string[], depth: number): ReactNode {
-  const nested = (events: TranscriptEvent[], path: string[], level: number) => renderRows(agentId, events, results, onAnnotate, path, level);
+function renderRows(agentId: string, list: TranscriptEvent[], results: Map<string, TranscriptEvent>, onAnnotate: (draft: AnnotationDraft) => void, onOpenFile: (link: FileLink) => void, ancestry: string[], depth: number): ReactNode {
+  const nested = (events: TranscriptEvent[], path: string[], level: number) => renderRows(agentId, events, results, onAnnotate, onOpenFile, path, level);
   return groupTranscriptRows(list, results).map((row, index) => {
     if (row.kind === "tool-run") {
       return (
         <div className="phone-message" role="listitem" key={`run:${row.events[0].seq ?? index}`} data-place={`run:${row.events[0].seq ?? index}`}>
-          <ToolRun events={row.events} results={row.results} renderEvent={(event, _index, result) => <AnnotatableEvent key={`${event.seq}:${event.kind}`} agentId={agentId} event={event} result={result} onAnnotate={onAnnotate} />} />
+          <ToolRun events={row.events} results={row.results} renderEvent={(event, _index, result) => <AnnotatableEvent key={`${event.seq}:${event.kind}`} agentId={agentId} event={event} result={result} onAnnotate={onAnnotate} onOpenFile={onOpenFile} />} />
         </div>
       );
     }
@@ -284,7 +284,7 @@ function renderRows(agentId: string, list: TranscriptEvent[], results: Map<strin
         {event.kind === "activity" ? (
           <ChildActivity node={event.node as ChildNode} ancestry={ancestry} depth={depth} renderEvents={nested} />
         ) : (
-          <AnnotatableEvent agentId={agentId} event={event} onAnnotate={onAnnotate} />
+          <AnnotatableEvent agentId={agentId} event={event} onAnnotate={onAnnotate} onOpenFile={onOpenFile} />
         )}
       </div>
     );
@@ -321,16 +321,36 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const [runtimeOpen, setRuntimeOpen] = useState(false);
   const runtimeOptions = useQuery({ queryKey: ["runtime-options"], queryFn: getRuntimeOptions });
   const [tab, setTab] = useState<"chat" | "files" | "manage">("chat");
+  const [readerOpen, setReaderOpen] = useState(false);
   const [rename, setRename] = useState("");
   const [diffSeq, setDiffSeq] = useState<number | null>(null);
   const chat = agent?.interface !== "terminal";
   const pull = usePullUpRefresh(tab === "chat" && chat, reloadPage);
   const pullTravel = 1 - (1 - Math.min(pull.progress, 1)) ** 2;
-  const files = useQuery({ queryKey: ["tracked-files", agentId, rev], queryFn: () => getTrackedFiles(agentId), enabled: tab === "files" });
+  const files = useQuery({ queryKey: ["tracked-files", agentId, rev], queryFn: () => getTrackedFiles(agentId), enabled: tab === "files" || readerOpen });
   // This phone's saved file tabs for the agent. Each tab keeps its tracked
   // path as its read key, so Reload asks for exactly that path even when the
   // response names a normalized one (TS-13.R31, FS-20.R56).
   const fileTabs = useFileTabSet(ownerKey("conversation", agentId));
+  const readerDialog = useRef<HTMLDialogElement>(null);
+  const readerReturn = useRef<HTMLElement | null>(null);
+  const openTranscriptFile = (link: FileLink) => {
+    setFileRefusal(null);
+    readerReturn.current = document.activeElement as HTMLElement;
+    fileTabs.open(link);
+    setReaderOpen(true);
+  };
+  const closeReader = () => {
+    setReaderOpen(false);
+    requestAnimationFrame(() => readerReturn.current?.focus());
+  };
+  useEffect(() => {
+    if (!readerOpen) { readerDialog.current?.close(); return; }
+    readerDialog.current?.showModal();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [readerOpen]);
   const [fileRefusal, setFileRefusal] = useState<string | null>(null);
   const filesHeading = useRef<HTMLHeadingElement>(null);
   // A link inside a tracked file opens only another tracked file; the server's
@@ -879,10 +899,11 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       <PhoneAnnotations delivery={delivery} open={trayOpen} focusNewest={focusNewest} onClose={closeTray} />
       {epoch > 0 && transcript.isError && <p className="phone-error" role="alert">Could not reload the edited conversation: {errorText(transcript.error)}</p>}
       {!agent.running && tab !== "manage" && error && <p className="phone-error" role="alert">{error}</p>}
-      {tab === "files" && <section className="phone-section phone-files" aria-label="Files">
+      {(tab === "files" || readerOpen) && <section className="phone-section phone-files" aria-label="Files">
         <h2 ref={filesHeading} tabIndex={-1}>Files</h2>
         {fileTabs.tabs.length === 0 && <FileTabsNotice />}
-        {fileTabs.tabs.length > 0 && <section className="phone-file-preview" aria-label="File content">
+        {fileTabs.tabs.length > 0 && <dialog ref={readerDialog} className="phone-file-preview" onCancel={closeReader} aria-label="File content">
+          {fileRefusal && <p className="phone-error" role="alert">{fileRefusal}</p>}
           <FileTabsReader
             key={fileTabs.owner}
             tabs={fileTabs.tabs}
@@ -893,13 +914,13 @@ export function AgentScreen({ agentId }: { agentId: string }) {
             onMove={fileTabs.move}
             probeFor={() => (path) => probeFileContent(agentId, path)}
             contextFor={() => agentId}
-            onEmptied={() => filesHeading.current?.focus()}
-            renderView={(reader, strip, open) => (
-              <FileViewerView reader={reader} tabs={strip} onClose={() => fileTabs.close(open.id)} onOpenFile={openLinkedFile} onAnnotateSelection={chat ? annotate : undefined} />
+            onEmptied={closeReader}
+            renderView={(reader, strip) => (
+              <FileViewerView mobile reader={reader} tabs={strip} onClose={closeReader} closeLabel="Back to previous view" onOpenFile={openLinkedFile} onAnnotateSelection={chat ? (draft) => { closeReader(); annotate(draft); } : undefined} />
             )}
           />
-        </section>}
-        {fileRefusal && <p className="phone-error" role="alert">{fileRefusal}</p>}
+        </dialog>}
+        {!readerOpen && fileRefusal && <p className="phone-error" role="alert">{fileRefusal}</p>}
         {files.isError ? <p className="phone-error">{errorText(files.error)}</p> : <ul className="phone-list">
           {(files.data?.files ?? []).map((tracked) => <li key={tracked.path}>
             <div className="phone-row">
@@ -907,7 +928,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               <span className="phone-row-meta">{tracked.edit_count} edits · {new Date(tracked.last_ts).toLocaleString()}</span>
               <div className="phone-actions phone-file-actions">
                 {tracked.has_diff && tracked.diff_refs[0] && <button type="button" onClick={() => { setDiffSeq(tracked.diff_refs[0].seq); setTab("chat"); }}>Open diff</button>}
-                <button type="button" onClick={() => { setFileRefusal(null); fileTabs.open({ path: tracked.path }); }}>Open file</button>
+                <button type="button" onClick={() => { setFileRefusal(null); openTranscriptFile({ path: tracked.path }); }}>Open file</button>
               </div>
             </div>
           </li>)}
@@ -921,7 +942,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
             <strong>Diff</strong>
             <button type="button" onClick={() => setDiffSeq(null)}>Close</button>
           </div>
-          {focusedDiff.isError ? <p className="phone-error">{errorText(focusedDiff.error)}</p> : focusedDiff.data ? <EventRow agentId={agentId} event={normalizeEvent(focusedDiff.data)} onAnnotate={annotate} /> : focusedDiff.data === null ? <p className="phone-meta">This diff is no longer in the conversation.</p> : <p className="phone-meta">Loading…</p>}
+          {focusedDiff.isError ? <p className="phone-error">{errorText(focusedDiff.error)}</p> : focusedDiff.data ? <EventRow agentId={agentId} event={normalizeEvent(focusedDiff.data)} onAnnotate={annotate} onOpenFile={openTranscriptFile} /> : focusedDiff.data === null ? <p className="phone-meta">This diff is no longer in the conversation.</p> : <p className="phone-meta">Loading…</p>}
         </section>
       )}
       {!chat ? (
@@ -936,7 +957,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
             <AnnotationLinkContext.Provider value={annotation.link}>
               <AnnotationJumpContext.Provider value={annotation.jump}>
                 <RevealTaskContext.Provider value={annotation.jump}>
-                  <TurnList agentId={agentId} events={rows} lead={lead} choices={choices} renderEvents={(list) => renderRows(agentId, list, toolResults, annotate, [], 1)} />
+                  <TurnList agentId={agentId} events={rows} lead={lead} choices={choices} renderEvents={(list) => renderRows(agentId, list, toolResults, annotate, openTranscriptFile, [], 1)} />
                 </RevealTaskContext.Provider>
               </AnnotationJumpContext.Provider>
             </AnnotationLinkContext.Provider>

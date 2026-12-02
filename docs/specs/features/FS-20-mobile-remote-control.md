@@ -433,7 +433,13 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   running chat agent or a new task; current-agent delivery follows FS-13.R37's wake, queue and Steer rule.
 
 - **R56 — Saved file tabs extend the existing Files view.** Apply
-  FS-03.R101–R106 to the phone's permitted tracked files, with one tabbed reader above the list.
+  FS-03.R101–R106 to the phone's permitted tracked files. Opening a file from Files or
+  a transcript file link opens a full-screen reader over the current view. Back returns to
+  that view without closing the saved file tab. The compact header keeps Back and the file
+  name visible; File options contains display controls, reload, annotation and open-file tabs.
+  The document uses the remaining viewport; ordinary metadata does not consume a reading row.
+  Transcript links preserve cited lines and use the existing filtered remote file read;
+  unavailable or unpermitted files show a reader error without navigating the browser.
   This supersedes only R37's single preview moving between rows; tab closure is explicit and
   Open file opens/selects instead of toggling a preview closed. Restore membership, active tab,
   modes and positions from this phone browser's site data on entering Files after navigation or
@@ -687,6 +693,10 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   selection/keyboard gates in FS-13.A19.
 
 - **A28** (R56) — Complete FS-03.A80–A82's phone portions at 360/390/430px:
+  open a transcript file link and a Files list item into the full-screen reader; confirm
+  Back returns to the originating view, cited lines are retained, the header stays reachable,
+  and the document gets the viewport below the compact header. Open File options to switch
+  modes and tabs; unavailable file links show an error inside the reader.
   open two tracked files, select/reorder/close tabs by touch/pointer and keyboard controls,
   navigate away and reload, and return to Files with saved order/mode/position. Long names and
   overflow keep controls reachable. Untracked, symbolic-link and unavailable reads remain

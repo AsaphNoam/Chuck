@@ -91,6 +91,11 @@ None.
 
 ## Review queue
 
+- **Mobile full-screen file reader** ([change](../ready-changes/mobile-full-screen-file-reader.md)):
+  implemented compact full-screen phone reader and transcript file-link opening under
+  FS-20.R56/A28 and TS-13.R22. Review the scoped implementation commit; browser evidence and
+  final checks are recorded in the change file. Paired-device/physical-phone acceptance remains owed.
+
 **Core reliability audit units (added 2026-11-13):** explicitly requested subsystem reviews of the
 complete current implementation and callers, not of a commit. Read the charter, refresh fix
 ownership and record the reviewed HEAD. Intended for a frontier reviewer; the charters' leads are

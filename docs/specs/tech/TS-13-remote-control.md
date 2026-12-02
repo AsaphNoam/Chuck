@@ -224,7 +224,12 @@ the installed app on iOS.
     `file-search`, `available-commands`, archive reads, worktree routes, and the backend catalog
     (FS-20.R16/R38).
   Each accepted remote mutation stays attributed to its device id in the server log (R6).
-- **R22 (shipped 2026-10-02) — Remote file reads are limited to the agent's tracked paths.** The tailnet
+- **R22 (shipped 2026-10-02) — Remote file reads are limited to the agent's tracked paths.** Phone transcript
+  file actions and Files list actions share the saved-tab reader in a viewport-filling native
+  modal dialog. Back dismisses the dialog without deleting tab descriptors; the underlying
+  transcript/list stays mounted. The native dialog contains focus and supports Escape.
+  Reading controls and tab selection live in the compact header's File options disclosure.
+  No new file endpoint or permission is introduced. The tailnet
   chain wraps the shared `handleFileRead` with a filter that answers `404
   remote_file_not_tracked` unless the `path` query is byte-equal to the `path` column of a
   `tracked_files` row for that `{id}` — the value `GET /api/sessions/{id}/files` returned. The

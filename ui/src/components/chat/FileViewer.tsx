@@ -228,7 +228,8 @@ export function FileViewer({ agentId, link, onClose, onOpenFile, onPathResolved,
 
 /** The one reader view. The agent workspace shows it docked beside the
  *  conversation or inside Focus file; the room shows it alone. */
-export function FileViewerView({ reader, variant, onClose, closeLabel = "Close", onOpenFile, onSelectionMenu, onAnnotateSelection, onOpenInBrowser, actions, tabs }: {
+export function FileViewerView({ reader, variant, onClose, closeLabel = "Close", onOpenFile, onSelectionMenu, onAnnotateSelection, onOpenInBrowser, actions, tabs, mobile = false }: {
+  mobile?: boolean;
   reader: FileReader;
   variant?: "docked" | "focused";
   /** Omitted where the surrounding surface owns closing, as on the phone. */
@@ -333,9 +334,22 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
 
   return (
     <aside className="file-viewer" data-ui="file-viewer" data-state={view.status} data-variant={variant} aria-label="Open file">
-      {tabs}
+      {!mobile && tabs}
       <header className="file-viewer-header" data-slot="header">
+        {mobile && <button type="button" onClick={onClose} aria-label={closeLabel}>‹ Back</button>}
         <span className="file-viewer-path" title={shownPath} onContextMenu={isHtml || revealInFinder ? (event) => { event.preventDefault(); openFileMenu(event.clientX, event.clientY); } : undefined}><bdi dir="ltr">{shownPath}</bdi></span>
+        {mobile && <details className="phone-reader-menu">
+          <summary aria-label="File options">•••</summary>
+          <div className="phone-reader-options">
+            {tabs}
+            <button type="button" onClick={reader.reload}>Reload</button>
+            {(isMarkdown || canPreviewHtml || formattedJSON !== null || csvTable !== null) && <button type="button" onClick={() => setRendered(!rendered)}>{rendered ? "Show source" : "Show preview"}</button>}
+            {onAnnotateSelection && view.status === "loaded" && !view.file.image && !showFormatted && !showHtml && !showTable && <button type="button" onPointerDown={() => { pressed.current = currentSelection()?.draft ?? null; }} onClick={annotateSelection}>Annotate selection</button>}
+            <p>{shownPath}</p>
+            {view.status === "loaded" && <p>{view.file.line_count} lines · Read-only</p>}
+          </div>
+        </details>}
+        {!mobile &&
         <div className="file-viewer-actions" data-slot="actions">
           {!reader.editing && (isMarkdown || canPreviewHtml || formattedJSON !== null || csvTable !== null) && (
             <div className="file-viewer-form" role="group" aria-label={isMarkdown ? "Markdown display" : isHtml ? "HTML display" : csvTable ? "CSV display" : "JSON display"}>
@@ -353,10 +367,10 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
             if (reader.editor && draftPersistenceUnsafe()) void confirmDraftLeave().then((allowed) => { if (allowed) onClose(); });
             else onClose();
           }}>{closeLabel}</button>}
-        </div>
+        </div>}
       </header>
       {selectionHint && view.status === "loaded" && <p className="file-viewer-meta" role="status">Select text in the file to annotate it.</p>}
-      {view.status === "loaded" && (
+      {view.status === "loaded" && (!mobile || view.file.truncated || reader.freshness.available || reader.freshness.stale) && (
         <p className="file-viewer-meta" data-slot="metadata">
           {view.file.image ? "Image preview" : view.file.truncated
             ? `Showing the first ${view.file.line_count} lines — this file is larger than the viewer reads.`

@@ -26,7 +26,7 @@ const ONLY_WIDTH = process.argv[5] ? Number(process.argv[5]) : null;
 const PORT = 5199;
 const BASE = `http://localhost:${PORT}`;
 const AT = "2026-10-17T09:00:00Z";
-const SKINS = ["", "sky-grove", "studio"];
+const SKINS = ["", "sky-grove", "studio", "boring-night"];
 const skinLabel = (skin) => skin || "core";
 const STORAGE_KEY = "chuck.file-tabs.v1";
 const MARKER = "CONTENT-MARKER-NEVER-STORED";
@@ -131,6 +131,7 @@ function apiHandler(skin, reads, trackedPaths = ["docs/a.md", "docs/b.md", "docs
     const url = new URL(route.request().url());
     const path = url.pathname;
     if (path === "/api/config") return route.fulfill({ json: { appearance_skin: skin, onboarding_complete: true } });
+    if (path === "/api/remote/home") return route.fulfill({ json: { needs_you: [], active: [], recent: [] } });
     if (path === "/api/backends") return route.fulfill({ json: { backends: {} } });
     if (path === "/api/projects") return route.fulfill({ json: { demo: { title: "Demo", archived: false, color: [90, 130, 210] }, alpha: { title: "Alpha", cwd: "/tmp", color: [80, 120, 200] } } });
     if (path === "/api/layout") return route.fulfill({ json: { order: [], density: { perRow: 2, gap: 16 }, expanded: [] } });
@@ -189,7 +190,7 @@ async function makeEnv(browser, { skin, width, height = 900, agents = [], seed =
   await context.route((u) => u.pathname.startsWith("/api/"), apiHandler(skin, reads, tracked));
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
-  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("pageerror", (error) => errors.push(error.stack || error.message));
   return { context, page, reads, errors };
 }
 
@@ -230,7 +231,7 @@ async function dragTab(page, from, to) {
 }
 
 const fail = async (page, label, shot, error, errors) => {
-  record(`${label}: journey completed`, false, `${error.message.split("\n")[0]} ${errors.join(" | ")}`);
+  record(`${label}: journey completed`, false, `${error.message} ${errors.join(" | ")}`);
   await shot("failure").catch(() => {});
   if (process.env.DEBUG_STORAGE) console.log(await page.evaluate((key) => `${location.href} ${(localStorage.getItem(key) ?? "none").slice(0, 300)} notice=${document.querySelector(".file-tabs-notice")?.textContent}`, STORAGE_KEY).catch((e) => String(e)));
 };
@@ -632,15 +633,24 @@ async function flowPhone(browser, skin, width) {
   const { context, page, reads, errors } = await makeEnv(browser, { skin, width, height: 844, agents: [makeAgent("a1")], phone: true });
   const shot = (name) => page.screenshot({ path: join(OUT_DIR, `${skinLabel(skin)}-phone-${width}-${name}.png`) });
   const views = page.getByRole("tablist", { name: "Agent views" });
-  const region = page.getByRole("region", { name: "File content" });
-  const phoneTabs = () => region.locator(".file-tab .file-tab-name").allInnerTexts();
-  const phoneActive = () => region.locator('.file-tab[data-state="active"] .file-tab-name').innerText();
+  const region = page.getByRole("dialog", { name: "File content" });
+  const options = async () => { if (!await region.locator("details").getAttribute("open").then(v => v !== null)) await region.getByLabel("File options").click(); };
+  const closeOptions = async () => { if (await region.locator("details").getAttribute("open").then(v => v !== null)) await region.getByLabel("File options").click(); };
+  const back = () => region.getByRole("button", { name: "Back to previous view" }).click();
+  const phoneTabs = () => region.locator(".file-tab .file-tab-name").allTextContents();
+  const phoneActive = async () => { await settle(page); return region.locator('.file-tab[data-state="active"] .file-tab-name').textContent(); };
   const heights = () => page.evaluate(() => [...document.querySelectorAll(".phone-file-preview :is(.file-tab-select, .file-tab-close, .file-tabs-icon)")].map((el) => ({ h: el.getBoundingClientRect().height, w: el.getBoundingClientRect().width, cls: el.className })));
   try {
     await openPhone(page);
+    await page.getByRole("button", { name: "a-doc", exact: true }).click();
+    await waitFile(page, "File A");
+    record(`${label}: transcript file link opens the full-screen reader`, await region.isVisible());
+    await back();
+    record(`${label}: Back returns to transcript`, await page.getByRole("list", { name: "Conversation" }).isVisible());
+    reads.length = 0;
     await views.getByRole("tab", { name: /^Files/ }).click();
     await page.getByRole("button", { name: "Open file" }).first().waitFor();
-    const open = (i) => page.getByRole("button", { name: "Open file" }).nth(i).click();
+    const open = async (i) => { if (await region.isVisible()) await back(); await page.getByRole("button", { name: "Open file" }).nth(i).click(); await options(); };
     await open(0);
     await waitFile(page, "File A");
     await open(1);
@@ -651,14 +661,21 @@ async function flowPhone(browser, skin, width) {
     await waitFile(page, "File A");
     record(`${label}: selecting a tab shows its file`, await phoneActive() === "a.md");
     record(`${label}: selecting reads nothing new`, reads.length === 2, reads.join(", "));
+    await closeOptions();
+    const geometry = await region.locator(".file-viewer-body").boundingBox();
+    record(`${label}: reader gives content most of the viewport`, geometry.height > 700, JSON.stringify(geometry));
+    const header = await region.locator(".file-viewer-header").boundingBox();
+    record(`${label}: header stays at the top after file switching`, header.y >= 0 && header.y < 10, JSON.stringify(header));
     await shot("two-tabs");
 
     // A permitted link opens; a refused one is explained without a read.
     await region.locator(".file-viewer-rendered").getByRole("button", { name: "to c" }).click();
     await waitFile(page, "File C");
     record(`${label}: permitted link opens a tab`, sameList(await phoneTabs(), ["a.md", "b.md", "c.md"]) && count(reads, "a1:docs/c.md") === 1, (await phoneTabs()).join(","));
+    await options();
     await region.locator(".file-tab-select").filter({ hasText: "a.md" }).click();
     await waitFile(page, "File A");
+    await closeOptions();
     const before = reads.length;
     await region.locator(".file-viewer-rendered").getByRole("button", { name: "outside" }).click();
     const alert = page.getByRole("alert").filter({ hasText: "not one of this agent's tracked files" });
@@ -670,6 +687,7 @@ async function flowPhone(browser, skin, width) {
     await shot("refusal");
 
     // Close and reopen.
+    await options();
     await region.getByRole("button", { name: "Close b.md", exact: true }).click();
     record(`${label}: closing a background tab keeps the active one`, sameList(await phoneTabs(), ["a.md", "c.md"]) && await phoneActive() === "a.md");
     await open(1);
@@ -683,9 +701,11 @@ async function flowPhone(browser, skin, width) {
 
     // Chat and back: the set returns.
     const setBefore = await phoneTabs();
+    await back();
     await views.getByRole("tab", { name: "Chat" }).click();
     await page.getByRole("list", { name: "Conversation" }).waitFor();
     await views.getByRole("tab", { name: /^Files/ }).click();
+    await open(1);
     await region.waitFor();
     record(`${label}: Chat and back restores the set`, sameList(await phoneTabs(), setBefore) && await phoneActive() === "b.md", `${(await phoneTabs()).join(",")}`);
 
@@ -694,6 +714,7 @@ async function flowPhone(browser, skin, width) {
     reads.length = 0;
     await openPhone(page);
     await views.getByRole("tab", { name: /^Files/ }).click();
+    await open(1);
     await region.waitFor();
     await waitFile(page, "File B");
     await settle(page, 500);

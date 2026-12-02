@@ -89,7 +89,13 @@ const server = setupServer(
   http.get("/api/projects", () => HttpResponse.json({ "my-app": { title: "My app" } })),
 );
 
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+beforeAll(() => {
+  server.listen({ onUnhandledRequest: "error" });
+  // jsdom has no native dialog methods; expose the same open/closed state so
+  // accessible-role queries observe the reader only after it is shown.
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
 beforeEach(() => {
   clearAttachmentDraftCacheForTests();
   localStorage.clear();
@@ -1157,8 +1163,34 @@ describe("AgentScreen management and views", () => {
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Chat", "Files", "Manage"]);
   });
 
-  // FS-20.R56/A28: one tabbed reader above the tracked list, tracked reads only.
-  it("opens tracked files as saved tabs above the list and refuses untracked links", async () => {
+  it("opens transcript file links in the phone reader with their requested line", async () => {
+    live = {
+      agent_id: "a1", has_more: false,
+      events: [{ agent_id: "a1", seq: 1, type: "assistant_text", ts: "", data: { text: "Read [the guide](docs/guide.md:12)." } }],
+    };
+    const paths: string[] = [];
+    server.use(http.get("/api/sessions/a1/file", ({ request }) => {
+      const path = new URL(request.url).searchParams.get("path") ?? "";
+      paths.push(path);
+      return HttpResponse.json({ path, content: "# Linked guide\n\nFile opened from chat.", truncated: false, language: "markdown" });
+    }));
+    renderScreen();
+    const link = await screen.findByRole("button", { name: "the guide" });
+    fireEvent.click(link);
+    const reader = await screen.findByRole("dialog", { name: "File content" });
+    await within(reader).findByRole("heading", { name: "Linked guide" });
+    expect(paths).toEqual(["docs/guide.md"]);
+    expect(useFileTabsStore.getState().owners["conversation:a1"].tabs).toEqual([
+      expect.objectContaining({ path: "docs/guide.md", line: 12 }),
+    ]);
+    fireEvent.click(within(reader).getByRole("button", { name: "Back to previous view" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "the guide" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  // The reader preserves saved tabs and the tracked-file link restriction.
+  it("opens tracked files as saved tabs in the reader and refuses untracked links", async () => {
     const paths: string[] = [];
     server.use(
       http.get("/api/sessions/a1/files", () => HttpResponse.json({ agent_id: "a1", files: ["src/main.md", "src/other.go"].map((path) => ({ path, edit_count: 2, last_ts: "2026-10-02T00:00:00Z", has_diff: false, diff_refs: [] })) })),
@@ -1175,7 +1207,7 @@ describe("AgentScreen management and views", () => {
     const firstRow = (await screen.findByText("src/main.md")).closest("li")!;
     const secondRow = screen.getByText("src/other.go").closest("li")!;
     fireEvent.click(within(firstRow).getByRole("button", { name: "Open file" }));
-    const content = await screen.findByRole("region", { name: "File content" });
+    const content = await screen.findByRole("dialog", { name: "File content" });
     await within(content).findByRole("heading", { name: "Main" });
     expect(firstRow).not.toContainElement(content);
 
@@ -1184,26 +1216,33 @@ describe("AgentScreen management and views", () => {
     await waitFor(() => expect(content).toHaveTextContent("src/other.go"));
     const linkedTab = useFileTabsStore.getState().owners["conversation:a1"].tabs.find((tab) => tab.path === "src/other.go");
     expect(linkedTab?.line).toBe(12);
+    fireEvent.click(within(content).getByLabelText("File options"));
     expect(within(content).getByRole("tab", { name: "other.go" })).toHaveAttribute("aria-selected", "true");
     fireEvent.click(within(content).getByRole("tab", { name: "main.md" }));
     fireEvent.click(within(content).getByRole("button", { name: "secret" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("secret.md is not one of this agent's tracked files");
+    expect(within(content).getByRole("alert")).toHaveTextContent("secret.md is not one of this agent's tracked files");
     expect(paths).toEqual(["src/main.md", "src/other.go"]);
 
-    // Open file on an open tab selects it; leaving Files and returning restores the set lazily.
+    // Return to the list, select an existing tab, then leave and restore the set.
+    fireEvent.click(within(content).getByRole("button", { name: "Back to previous view" }));
     fireEvent.click(within(secondRow).getByRole("button", { name: "Open file" }));
-    expect(within(content).getByRole("tab", { name: "other.go" })).toHaveAttribute("aria-selected", "true");
+    const reopened = await screen.findByRole("dialog", { name: "File content" });
+    fireEvent.click(within(reopened).getByLabelText("File options"));
+    expect(within(reopened).getByRole("tab", { name: "other.go" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(within(reopened).getByRole("button", { name: "Back to previous view" }));
     fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
-    expect(screen.queryByRole("region", { name: "File content" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: /^Files/ }));
-    const restored = await screen.findByRole("region", { name: "File content" });
+    const restoredRow = screen.getAllByText("src/other.go").find((node) => node.closest("li"))!.closest("li")!;
+    fireEvent.click(within(restoredRow).getByRole("button", { name: "Open file" }));
+    const restored = await screen.findByRole("dialog", { name: "File content" });
     await waitFor(() => expect(restored).toHaveTextContent("package main"));
+    fireEvent.click(within(restored).getByLabelText("File options"));
     expect(within(restored).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["main.md", "other.go"]);
     expect(paths).toEqual(["src/main.md", "src/other.go", "src/other.go"]);
     fireEvent.click(within(restored).getByRole("button", { name: "Close other.go" }));
     fireEvent.click(within(restored).getByRole("button", { name: "Close main.md" }));
-    expect(screen.queryByRole("region", { name: "File content" })).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Files" })).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument());
   });
 });
 
@@ -1304,7 +1343,8 @@ describe("AgentScreen annotation capture", () => {
     fireEvent.click(screen.getByRole("tab", { name: /^Files/ }));
     const row = (await screen.findByText("./docs/guide.md")).closest("li")!;
     fireEvent.click(within(row).getByRole("button", { name: "Open file" }));
-    const preview = await screen.findByRole("region", { name: "File content" });
+    const preview = await screen.findByRole("dialog", { name: "File content" });
+    fireEvent.click(within(preview).getByLabelText("File options"));
     // Nothing selected names what the action needs.
     const annotateFile = await within(preview).findByRole("button", { name: "Annotate selection" });
     fireEvent.click(annotateFile);
@@ -1318,7 +1358,9 @@ describe("AgentScreen annotation capture", () => {
     fireEvent.change(within(tray).getByLabelText("Instruction"), { target: { value: "expand" } });
     fireEvent.click(within(tray).getByRole("button", { name: "Close dialog" }));
     // Source captures its line range.
-    fireEvent.click(within(preview).getByRole("button", { name: "Source" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Open file" }));
+    if (!preview.querySelector("details")!.open) fireEvent.click(within(preview).getByLabelText("File options"));
+    fireEvent.click(within(preview).getByRole("button", { name: "Show source" }));
     await waitFor(() => expect(preview.querySelector('[data-file-line="4"]')).not.toBeNull());
     const third = textNodeWith("First line");
     const fourth = textNodeWith("Second line");
@@ -1332,9 +1374,11 @@ describe("AgentScreen annotation capture", () => {
     fireEvent.change(fields[1], { target: { value: "merge" } });
     fireEvent.click(within(tray).getByRole("button", { name: "Close dialog" }));
     // Reload asks for the exact tracked path, never the normalized one.
+    fireEvent.click(within(row).getByRole("button", { name: "Open file" }));
     fireEvent.click(within(preview).getByRole("button", { name: "Reload" }));
     await waitFor(() => expect(paths).toEqual(["./docs/guide.md", "./docs/guide.md"]));
     // A conversation event joins the same batch.
+    fireEvent.click(within(preview).getByRole("button", { name: "Back to previous view" }));
     fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
     const userRow = (await screen.findByText("Clean the build")).closest<HTMLElement>(".phone-annotatable")!;
     fireEvent.click(within(userRow).getByRole("button", { name: "Annotate" }));
