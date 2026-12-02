@@ -18,6 +18,7 @@ import { AssistantText } from "./renderers/AssistantText";
 import { AssistantImageRow, MessageAttachments } from "./AttachmentView";
 import { DiffBlock } from "./renderers/DiffBlock";
 import { PermissionPrompt } from "./renderers/PermissionPrompt";
+import { QuestionCard } from "./renderers/QuestionCard";
 import { ToolCall } from "./renderers/ToolCall";
 import { groupTranscriptRows, kindOf, ToolRun } from "./toolRun";
 import { currentToolLabel, resultsByCall } from "./toolLine";
@@ -470,7 +471,7 @@ function variantOf(event: TranscriptEvent): TranscriptVariant {
   if (kind === "user_text") return "user";
   if (kind === "tool_call") return "tool-call";
   if (kind === "diff") return "diff";
-  if (kind === "permission_request" || kind === "permission_resolved") return "permission";
+  if (kind === "permission_request" || kind === "permission_resolved" || kind === "question_request" || kind === "question_resolved") return "permission";
   if (kind === "error") return "error";
   if (kind === "turn_end") return "turn";
   if (kind === "backend_switch") return "backend-switch";
@@ -509,6 +510,7 @@ function TranscriptItem({ agentId, event, result, onAnnotate, onOpenFile, onOpen
     );
   if (kind === "assistant_image") return <article className="message assistant-message" data-ui="transcript" data-variant="assistant"><AssistantImageRow agentId={agentId} attachment={event.attachment} path={typeof event.path === "string" ? event.path : undefined} name={typeof event.name === "string" ? event.name : undefined} error={typeof event.error === "string" ? event.error : undefined} /></article>;
   if (kind === "permission_request") return <PermissionPrompt agentId={agentId} event={event} />;
+  if (kind === "question_request") return <QuestionCard agentId={agentId} event={event} />;
   if (kind === "diff") return <DiffBlock event={event} onAnnotate={onAnnotate} onOpenFile={onOpenFile} />;
   if (kind === "tool_call") return <ToolCall event={event} result={result} />;
   if (kind === "error") return <TurnError event={event} />;
@@ -525,7 +527,7 @@ function TranscriptItem({ agentId, event, result, onAnnotate, onOpenFile, onOpen
   if (kind === "fork_boundary") return <ForkBoundary sourceId={String(event.forked_from_agent_id ?? "")} />;
   // permission_resolved is folded into its prompt by the store; nothing to render.
   // A conversation revision is metadata; its readers refetch active history (TS-03.R91).
-  if (kind === "permission_resolved" || kind === "session_meta" || kind === "conversation_revision") return null;
+  if (kind === "permission_resolved" || kind === "question_resolved" || kind === "session_meta" || kind === "conversation_revision") return null;
   return <pre className="tool-block">{JSON.stringify(event, null, 2)}</pre>;
 }
 

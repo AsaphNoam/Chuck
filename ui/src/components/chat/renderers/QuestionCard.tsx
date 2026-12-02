@@ -1,0 +1,239 @@
+import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { answerQuestion, getTranscript } from "../../../api/client";
+import type { QuestionField, QuestionRequest, TranscriptEvent } from "../../../api/types";
+import { answerText, buildAnswers, initialValues, outcomeLabel, remainingText, type QuestionValue, type QuestionValues } from "../../../lib/questionForm";
+import { useTranscriptStore } from "../../../store/transcriptStore";
+
+// One question card for desktop and phone (TS-08.R183). Unsaved input lives in
+// memory keyed by question id, survives a remount and is dropped on resolution;
+// it never reaches drafts or storage.
+const unsaved = new Map<string, QuestionValues>();
+
+const INPUT_TYPES: Record<string, string> = { email: "email", uri: "url", date: "date", "date-time": "datetime-local" };
+
+export function QuestionCard({ agentId, event }: { agentId: string; event: TranscriptEvent }) {
+  const question = event as unknown as QuestionRequest & { resolved?: string; answers?: Record<string, unknown> };
+  const id = question.question_id;
+  const fields = question.fields ?? [];
+  const live = useTranscriptStore((state) => state.liveQuestions[agentId]);
+  // A request the runtime no longer holds, with no recorded end, was cancelled
+  // by a restart or stop (TS-03.R97).
+  const resolved = question.resolved ?? (live && !live.includes(id) ? "cancelled" : undefined);
+  if (resolved) {
+    unsaved.delete(id);
+    return <ResolvedQuestion question={question} fields={fields} outcome={resolved} />;
+  }
+  return <PendingQuestion agentId={agentId} question={question} fields={fields} />;
+}
+
+function ResolvedQuestion({ question, fields, outcome }: { question: QuestionRequest; fields: QuestionField[]; outcome: string }) {
+  const answers = (question as { answers?: Record<string, unknown> }).answers ?? {};
+  const shown = fields.filter((field) => answers[field.key] !== undefined);
+  return (
+    <article className="question-card resolved" data-ui="question-card" data-state={outcome === "answered" ? "answered" : outcome === "skipped" ? "skipped" : outcome === "timed_out" ? "timed-out" : outcome === "withdrawn" ? "withdrawn" : "cancelled"}>
+      <p data-slot="message">{question.message}</p>
+      <span className="permission-chip" data-slot="resolution">{outcomeLabel(outcome)}</span>
+      {outcome === "answered" && shown.length > 0 && (
+        <dl data-slot="answers">
+          {shown.map((field) => (
+            <div key={field.key}>
+              <dt>{field.title || field.key}</dt>
+              <dd>{answerText(field, answers[field.key])}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </article>
+  );
+}
+
+function PendingQuestion({ agentId, question, fields }: { agentId: string; question: QuestionRequest; fields: QuestionField[] }) {
+  const id = question.question_id;
+  const resolveLocally = useTranscriptStore((state) => state.resolveQuestion);
+  const [values, setValues] = useState<QuestionValues>(() => unsaved.get(id) ?? initialValues(fields));
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const remaining = useRemaining(question.expires_at);
+  const { answers, errors, valid } = buildAnswers(fields, values);
+  const formId = useId();
+
+  const update = (key: string, value: QuestionValue) => {
+    const next = { ...values, [key]: value };
+    unsaved.set(id, next);
+    setValues(next);
+    setTouched((current) => ({ ...current, [key]: true }));
+    setServerErrors(({ [key]: _drop, ...rest }) => rest);
+  };
+
+  const send = async (action: "answer" | "skip") => {
+    if (busy || (action === "answer" && !valid)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await answerQuestion(agentId, action === "answer" ? { question_id: id, action, answers } : { question_id: id, action });
+      unsaved.delete(id);
+      resolveLocally(agentId, id, result.outcome, action === "answer" ? recordedAnswers(fields, answers) : undefined);
+    } catch (err) {
+      const failure = err as Error & { status?: number; details?: { field?: string } };
+      if (failure.status === 422 && failure.details?.field) {
+        const field = failure.details.field;
+        setServerErrors((current) => ({ ...current, [field]: failure.message.replace(`${field}: `, "") }));
+        setTouched((current) => ({ ...current, [field]: true }));
+      } else if (failure.status === 409) {
+        // Another device or the timer won; show what happened in place.
+        unsaved.delete(id);
+        try {
+          const transcript = await getTranscript(agentId);
+          useTranscriptStore.getState().setTranscript(agentId, transcript.events, (transcript.pending_questions ?? []).map((q) => q.question_id));
+        } catch {
+          setError("This question is no longer waiting for an answer.");
+        }
+      } else {
+        setError("Your answer was not sent. Check the connection, then try again.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void send("answer");
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      void send("answer");
+    }
+  };
+
+  return (
+    <article className="question-card" data-ui="question-card" data-state={error ? "error" : busy ? "submitting" : "pending"} aria-labelledby={`${formId}-message`}>
+      <span className="permission-symbol" aria-hidden="true">?</span>
+      <strong data-slot="title">Question</strong>
+      <p data-slot="message" id={`${formId}-message`}>{question.message}</p>
+      <p data-slot="timer">
+        {remaining > 0 ? <>Skips in <time>{remainingText(remaining)}</time> if unanswered</> : "Skipping…"}
+        <span className="ad-visually-hidden" aria-live="polite">{remaining > 0 && remaining <= 60_000 ? "One minute left to answer." : ""}</span>
+      </p>
+      <form data-slot="fields" onSubmit={submit} onKeyDown={onKeyDown} noValidate>
+        {fields.map((field) => (
+          <QuestionFieldInput
+            key={field.key}
+            field={field}
+            value={values[field.key]}
+            error={serverErrors[field.key] ?? (touched[field.key] ? errors[field.key] : undefined)}
+            disabled={busy}
+            onChange={(value) => update(field.key, value)}
+            formId={formId}
+          />
+        ))}
+        {error && <p className="permission-error" data-slot="error" role="alert">{error}</p>}
+        {/* The primary Submit sits last, after the safer Skip (FS-12.R61). */}
+        <div data-slot="actions">
+          <button type="button" className="ad-button-secondary" disabled={busy} onClick={() => void send("skip")}>Skip</button>
+          <button type="submit" className="ad-button-primary" disabled={busy || !valid}>Submit</button>
+        </div>
+      </form>
+    </article>
+  );
+}
+
+function QuestionFieldInput({ field, value, error, disabled, onChange, formId }: {
+  field: QuestionField; value: QuestionValue | undefined; error?: string; disabled: boolean; onChange: (value: QuestionValue) => void; formId: string;
+}) {
+  const inputId = `${formId}-${field.key}`;
+  const hintId = `${inputId}-hint`;
+  const errorId = `${inputId}-error`;
+  const describedBy = [field.description ? hintId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined;
+  const label = field.title || field.key;
+  const legend = (
+    <legend>
+      {label}
+      {field.required && <span data-slot="required"> (required)</span>}
+    </legend>
+  );
+  let control;
+  if (field.kind === "single" || field.kind === "multi") {
+    const picks = Array.isArray(value) ? value : [];
+    control = (field.options ?? []).map((option) => {
+      const checked = field.kind === "single" ? value === option.value : picks.includes(option.value);
+      return (
+        <label key={option.value} data-slot="option">
+          <input
+            type={field.kind === "single" ? "radio" : "checkbox"}
+            name={inputId}
+            value={option.value}
+            checked={checked}
+            disabled={disabled}
+            aria-describedby={describedBy}
+            onChange={() => onChange(field.kind === "single" ? option.value : checked ? picks.filter((v) => v !== option.value) : [...picks, option.value])}
+          />
+          <span>
+            <span data-slot="option-title">{option.title}</span>
+            {option.description && <span data-slot="option-description">{option.description}</span>}
+          </span>
+        </label>
+      );
+    });
+  } else if (field.kind === "boolean") {
+    control = (
+      <label data-slot="option">
+        <input type="checkbox" checked={Boolean(value)} disabled={disabled} aria-describedby={describedBy} onChange={(event) => onChange(event.target.checked)} />
+        <span>Yes</span>
+      </label>
+    );
+  } else {
+    const numeric = field.kind === "number" || field.kind === "integer";
+    control = (
+      <input
+        id={inputId}
+        type={field.secret ? "password" : numeric ? "number" : INPUT_TYPES[field.format ?? ""] ?? "text"}
+        autoComplete={field.secret ? "off" : undefined}
+        inputMode={numeric ? (field.kind === "integer" ? "numeric" : "decimal") : undefined}
+        step={field.kind === "integer" ? 1 : numeric ? "any" : undefined}
+        min={field.minimum}
+        max={field.maximum}
+        maxLength={field.max_length}
+        value={typeof value === "string" ? value : ""}
+        disabled={disabled}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy}
+        aria-label={label}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    );
+  }
+  return (
+    <fieldset data-slot="field" data-state={error ? "error" : undefined}>
+      {legend}
+      {field.description && <p data-slot="hint" id={hintId}>{field.description}</p>}
+      {control}
+      {error && <p data-slot="error" id={errorId}>{error}</p>}
+    </fieldset>
+  );
+}
+
+/** The submitted values as the journal records them: secrets hidden. */
+function recordedAnswers(fields: QuestionField[], answers: Record<string, unknown>) {
+  const out: Record<string, unknown> = {};
+  for (const field of fields) {
+    if (answers[field.key] === undefined) continue;
+    out[field.key] = field.secret ? { hidden: true } : answers[field.key];
+  }
+  return out;
+}
+
+/** Milliseconds left before the server deadline; the server stays authoritative. */
+function useRemaining(expiresAt: string) {
+  const deadline = Date.parse(expiresAt);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (Number.isNaN(deadline)) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [deadline]);
+  return Number.isNaN(deadline) ? Infinity : deadline - now;
+}

@@ -1508,6 +1508,179 @@ a.agent-mini-card:focus-visible {
   gap: var(--ad-space-2);
 }
 
+/* An agent's question (TS-08.R183): the permission prompt's waiting frame with
+   the message, time left, one fieldset per field, then Skip before the primary
+   Submit (FS-12.R61). Desktop and phone differ only here, through layout. */
+.question-card {
+  background: color-mix(in srgb, var(--ad-state-waiting) 5%, var(--ad-surface-raised));
+  border: var(--ad-border-thin) solid color-mix(in srgb, var(--ad-state-waiting) 32%, var(--ad-surface-raised));
+  border-radius: var(--ad-radius-large);
+  color: var(--ad-text-secondary);
+  column-gap: var(--ad-space-3);
+  display: grid;
+  font-size: var(--ad-size-body);
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: 0;
+  padding: calc(var(--ad-space-4) + var(--ad-space-1));
+  row-gap: var(--ad-space-1);
+}
+
+.question-card [data-slot="title"] {
+  color: color-mix(in srgb, var(--ad-state-waiting) 70%, var(--ad-text-primary));
+}
+
+.question-card [data-slot="message"],
+.question-card [data-slot="timer"],
+.question-card [data-slot="fields"] {
+  grid-column: 2;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.question-card [data-slot="message"] {
+  color: var(--ad-text-primary);
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.question-card [data-slot="timer"] {
+  color: var(--ad-text-muted);
+  font-size: var(--ad-size-compact);
+}
+
+.question-card [data-slot="timer"] time {
+  font-variant-numeric: tabular-nums;
+}
+
+.question-card [data-slot="fields"] {
+  display: grid;
+  gap: var(--ad-space-3);
+  margin-top: var(--ad-space-3);
+}
+
+.question-card [data-slot="field"] {
+  border: 0;
+  display: grid;
+  gap: var(--ad-space-2);
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.question-card legend {
+  color: var(--ad-text-primary);
+  font-weight: 600;
+  margin-bottom: var(--ad-space-1);
+  padding: 0;
+}
+
+.question-card [data-slot="required"],
+.question-card [data-slot="hint"],
+.question-card [data-slot="option-description"] {
+  color: var(--ad-text-muted);
+  font-weight: 400;
+}
+
+.question-card [data-slot="hint"] {
+  margin: 0;
+}
+
+.question-card [data-slot="option"] {
+  align-items: flex-start;
+  cursor: pointer;
+  display: flex;
+  gap: var(--ad-space-2);
+  line-height: 1.5;
+}
+
+.question-card [data-slot="option"] > span {
+  display: grid;
+}
+
+.question-card [data-slot="option-title"] {
+  color: var(--ad-text-primary);
+}
+
+.question-card [data-slot="field"] input:not([type="checkbox"]):not([type="radio"]) {
+  max-width: 100%;
+  width: 28rem;
+}
+
+.question-card [data-slot="field"] [data-slot="error"],
+.question-card [data-slot="fields"] > [data-slot="error"] {
+  color: var(--ad-state-error);
+  margin: 0;
+}
+
+.question-card [data-slot="field"][data-state="error"] input:not([type="checkbox"]):not([type="radio"]) {
+  border-color: var(--ad-state-error);
+}
+
+.question-card [data-slot="actions"] {
+  display: flex;
+  gap: var(--ad-space-2);
+  justify-content: flex-end;
+  margin-top: var(--ad-space-1);
+}
+
+.question-card.resolved {
+  background: var(--ad-surface-subtle);
+  border-color: var(--ad-border-default);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ad-space-2);
+}
+
+.question-card.resolved [data-slot="message"] {
+  color: var(--ad-text-secondary);
+  flex: 1 1 16rem;
+}
+
+.question-card [data-slot="answers"] {
+  column-gap: var(--ad-space-3);
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: 0;
+  row-gap: var(--ad-space-1);
+}
+
+.question-card [data-slot="answers"] > div {
+  display: contents;
+}
+
+.question-card [data-slot="answers"] dt {
+  color: var(--ad-text-muted);
+}
+
+.question-card [data-slot="answers"] dd {
+  color: var(--ad-text-primary);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .question-card {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--ad-space-4);
+  }
+
+  .question-card .permission-symbol {
+    display: none;
+  }
+
+  .question-card [data-slot="message"],
+  .question-card [data-slot="timer"],
+  .question-card [data-slot="fields"] {
+    grid-column: 1;
+  }
+
+  .question-card [data-slot="actions"] > button {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+}
+
 .permission-chip {
   border: var(--ad-border-thin) solid var(--ad-state-done);
   border-radius: var(--ad-radius-round);

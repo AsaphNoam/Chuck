@@ -1274,8 +1274,13 @@ func askQuestion(session, toolCallID string) string {
 	if raw == "" {
 		raw = defaultQuestion
 	}
+	// Raw values keep the schema's property order, as a real adapter sends it.
+	fields := map[string]json.RawMessage{}
+	_ = json.Unmarshal([]byte(raw), &fields)
 	params := map[string]any{}
-	_ = json.Unmarshal([]byte(raw), &params)
+	for k, v := range fields {
+		params[k] = v
+	}
 	if _, ok := params["sessionId"]; !ok {
 		params["sessionId"] = session
 	}

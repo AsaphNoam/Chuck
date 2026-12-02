@@ -175,6 +175,6 @@ export function markBackgrounded(events: TranscriptEvent[]): TranscriptEvent[] {
 // hasPendingPermission keeps a child open while it waits on the person.
 export function hasPendingPermission(node: ChildNode): boolean {
   return node.items.some((event) =>
-    (kindOf(event) === "permission_request" && !event.resolved) ||
+    ((kindOf(event) === "permission_request" || kindOf(event) === "question_request") && !event.resolved) ||
     (kindOf(event) === "activity" && hasPendingPermission(event.node as ChildNode)));
 }

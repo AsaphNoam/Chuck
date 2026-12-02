@@ -221,7 +221,8 @@ export interface TranscriptEvent {
   echo_after_seq?: number;
   text?: string;
   delta?: string;
-  resolved?: PermissionResolution;
+  // A permission request folds its decision; a question_request folds its outcome.
+  resolved?: PermissionResolution | QuestionOutcome;
   activity_id?: string;
   parent_activity_id?: string;
   data?: unknown;

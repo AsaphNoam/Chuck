@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { PermissionResolution, TranscriptEvent } from "../api/types";
+import type { PermissionResolution, QuestionOutcome, TranscriptEvent } from "../api/types";
 import { isAnnotationBlock } from "../lib/annotations";
 
 interface TranscriptStoreState {
@@ -23,8 +23,12 @@ interface TranscriptStoreState {
   beginReconciliation: (agentId: string) => void;
   endReconciliation: (agentId: string) => void;
   discardAgent: (agentId: string) => void;
-  setTranscript: (agentId: string, events: TranscriptEvent[]) => void;
+  setTranscript: (agentId: string, events: TranscriptEvent[], liveQuestions?: string[]) => void;
   resolvePermission: (agentId: string, toolCallId: string, decision: "approve" | "deny") => void;
+  /** Question ids the runtime still holds, from the last transcript read plus
+   *  requests streamed since; absent until a read reports them (TS-03.R97). */
+  liveQuestions: Record<string, string[] | undefined>;
+  resolveQuestion: (agentId: string, questionId: string, outcome: string, answers?: Record<string, unknown>) => void;
 }
 
 // normalizeEvent flattens the raw runtime wire shape ({type, data:{...}}) into the
@@ -129,6 +133,19 @@ function clipPreview(s: string, n: number): string {
   const codePoints = Array.from(s);
   if (codePoints.length <= n) return s;
   return codePoints.slice(-n).join("");
+}
+
+// markQuestionResolved folds a question_resolved into its request, keeping the
+// submitted (already redacted) answers for the read-only card (FS-03.R126).
+function markQuestionResolved(events: TranscriptEvent[], questionId: string, outcome: string, answers?: unknown) {
+  const next = [...events];
+  for (let i = next.length - 1; i >= 0; i--) {
+    if (kindOf(next[i]) === "question_request" && String(next[i].question_id ?? "") === questionId) {
+      next[i] = { ...next[i], resolved: outcome as QuestionOutcome, answers };
+      break;
+    }
+  }
+  return next;
 }
 
 // Preserve every user-visible outcome while grouping automatic approval with
@@ -245,6 +262,11 @@ export function foldTranscript(raw: TranscriptEvent[] | null | undefined): Trans
   const out: TranscriptEvent[] = [];
   for (const r of raw ?? []) {
     const event = normalizeEvent(r);
+    if (kindOf(event) === "question_resolved") {
+      const folded = markQuestionResolved(out, String(event.question_id ?? ""), String(event.outcome ?? ""), event.answers);
+      out.splice(0, out.length, ...folded);
+      continue;
+    }
     if (kindOf(event) === "permission_resolved") {
       const toolCallId = String(event.tool_call_id ?? "");
       for (let i = out.length - 1; i >= 0; i--) {
@@ -269,6 +291,7 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
   settled: {},
   appliedSeq: {},
   revisionRead: {},
+  liveQuestions: {},
   markRevisionRead: (agentId, revision) => set((state) => ({ revisionRead: { ...state.revisionRead, [agentId]: Math.max(revision, state.revisionRead[agentId] ?? 0) } })),
   settle: (agentId) => set((state) => (state.settled[agentId] ? state : { settled: { ...state.settled, [agentId]: true } })),
   appendMessage: (agentId, raw) =>
@@ -296,6 +319,19 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
         };
       }
 
+      if (kind === "question_resolved") {
+        rawEvents?.push(event);
+        const live = state.liveQuestions[agentId];
+        return {
+          byAgent: { ...state.byAgent, [agentId]: markQuestionResolved(state.byAgent[agentId] ?? [], String(event.question_id ?? ""), String(event.outcome ?? ""), event.answers) },
+          liveQuestions: live ? { ...state.liveQuestions, [agentId]: live.filter((id) => id !== event.question_id) } : state.liveQuestions,
+          appliedSeq,
+        };
+      }
+      const liveQuestions = kind === "question_request" && state.liveQuestions[agentId]
+        ? { ...state.liveQuestions, [agentId]: [...(state.liveQuestions[agentId] ?? []), String(event.question_id ?? "")] }
+        : state.liveQuestions;
+
       const events = [...(state.byAgent[agentId] ?? [])];
       // Pair the composer bubble with its durable runtime event.
       if (reconcileUserMessage(events, event)) {
@@ -310,6 +346,7 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
         byAgent: { ...state.byAgent, [agentId]: events },
         pending: kind === "permission_request" ? { ...state.pending, [agentId]: event } : state.pending,
         appliedSeq,
+        liveQuestions,
       };
     }),
   updatePreview: (agentId, raw) =>
@@ -358,7 +395,7 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
       delete appliedSeq[agentId];
       return { byAgent, rawByAgent, pending, settled, appliedSeq };
     }),
-  setTranscript: (agentId, events) =>
+  setTranscript: (agentId, events, liveQuestions) =>
     set((state) => {
       const responseMaxSeq = events.reduce((max, event) => Math.max(max, Number(event.seq ?? 0)), 0);
       const newerDelivered = (state.rawByAgent[agentId] ?? []).filter(
@@ -371,8 +408,12 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
         if (echo.seq == null && !reconcileUserMessage(folded, echo)) appendRenderedEvent(folded, echo);
       }
       for (const current of state.byAgent[agentId] ?? []) {
-        if (kindOf(current) !== "permission_request" || !current.resolved) continue;
-        folded = markResolved(folded, String(current.tool_call_id ?? ""), current.resolved as PermissionResolution);
+        if (!current.resolved) continue;
+        if (kindOf(current) === "permission_request") {
+          folded = markResolved(folded, String(current.tool_call_id ?? ""), current.resolved as PermissionResolution);
+        } else if (kindOf(current) === "question_request") {
+          folded = markQuestionResolved(folded, String(current.question_id ?? ""), String(current.resolved), current.answers);
+        }
       }
       let preview = "";
       // Notices never enter the preview, matching updatePreview (FS-03.R68).
@@ -393,8 +434,13 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
         appliedSeq: { ...state.appliedSeq, [agentId]: loadedSeq },
         previewByAgent: { ...state.previewByAgent, [agentId]: preview },
         previewKindByAgent: { ...state.previewKindByAgent, [agentId]: kindOf(lastReply ?? {}) },
+        liveQuestions: liveQuestions ? { ...state.liveQuestions, [agentId]: liveQuestions } : state.liveQuestions,
       };
     }),
+  resolveQuestion: (agentId, questionId, outcome, answers) =>
+    set((state) => ({
+      byAgent: { ...state.byAgent, [agentId]: markQuestionResolved(state.byAgent[agentId] ?? [], questionId, outcome, answers) },
+    })),
   resolvePermission: (agentId, toolCallId, decision) =>
     set((state) => {
       const raw = state.rawByAgent[agentId];

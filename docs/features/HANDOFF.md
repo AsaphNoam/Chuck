@@ -55,11 +55,17 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   The bus sends `question_required` with the title only, muted with `permission_required` and
   merged with `waiting_input` in `uiStore`. The CLI adds `questions`, `answer` and
   `skip-question`. The answers flag is `--answers-file`, not `--json`, which is the shared output
-  flag; TS-03.R97 is updated. TS types and the `answerQuestion` client are in place. Until slice 3
-  lands, question events render as unknown rows.
-  **Next:** slice 3, the desktop `QuestionCard` (TS-08.R183). Fold `question_resolved` into its
-  request in `transcriptStore` and fold an unresolved request missing from `pending_questions` as
-  **Cancelled**. Then the phone attention flow, push and `agent_question` (TS-13.R33). Still owed
+  flag; TS-03.R97 is updated. TS types and the `answerQuestion` client are in place.
+  **Slice 3 done (desktop card, TS-08.R183):** `QuestionCard` renders one fieldset per field in
+  schema order, with a masked secret, a countdown, Skip/Submit and Cmd/Ctrl+Enter. It marks the
+  field a 422 names and refetches on 409; unsaved input survives a remount. `transcriptStore`
+  folds `question_resolved` into its request and folds an unresolved request missing from
+  `pending_questions` as **Cancelled**. Resolved cards show the outcome and read-only answers, with
+  **Hidden** for secrets. The browser check covered the four skins at 1024/1280 px, focus order,
+  answer and skip: no overflow, and the secret is not rendered
+  (`project-resources/…/question-card-2026-12-02/shots/question-card-labeled.png`). fakeacp now
+  forwards the question params with their raw key order.
+  **Next:** slice 4, the phone attention flow, push and `agent_question` (TS-13.R33). Still owed
   from R118: record the model from a model-category
   `config_option_update` (Claude refusal fallback) and check the Codex
   `default_mode_request_user_input` precondition. Credentialed provider acceptance also remains owed.

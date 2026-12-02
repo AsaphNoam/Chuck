@@ -407,7 +407,10 @@ class SseClient {
       // approvable; one whose record did land is not shown twice (TS-03.R73).
       const seqs = new Set(transcript.events.map((event) => event.seq));
       const held = (transcript.unretained_permissions ?? []).filter((event) => !seqs.has(event.seq));
-      useTranscriptStore.getState().setTranscript(transcript.agent_id, [...transcript.events, ...held]);
+      // A question the runtime no longer holds and that has no resolution folds
+      // as Cancelled (TS-03.R97); the read reports which are still live.
+      useTranscriptStore.getState().setTranscript(transcript.agent_id, [...transcript.events, ...held],
+        (transcript.pending_questions ?? []).map((question) => question.question_id));
       this.reconciled.add(agentId);
     } catch (err) {
       if (this.transcriptRequestToken[agentId] === token && this.openAgents.has(agentId)) {

@@ -432,6 +432,35 @@
       ],
       "variants": []
     },
+    "question-card": {
+      "slots": [
+        "title",
+        "message",
+        "timer",
+        "fields",
+        "field",
+        "hint",
+        "option",
+        "option-title",
+        "option-description",
+        "required",
+        "error",
+        "actions",
+        "resolution",
+        "answers"
+      ],
+      "states": [
+        "pending",
+        "submitting",
+        "error",
+        "answered",
+        "skipped",
+        "timed-out",
+        "cancelled",
+        "withdrawn"
+      ],
+      "variants": []
+    },
     "tracked-list": {
       "slots": [
         "filter",

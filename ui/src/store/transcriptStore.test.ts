@@ -399,3 +399,29 @@ describe("transcriptStore", () => {
     expect(replayed.map((event) => ({ ...event, agent_id: undefined }))).toEqual(live.map((event) => ({ ...event, agent_id: undefined })));
   });
 });
+
+// TS-03.R97: a question_resolved folds into its request on live append and
+// replay alike, and the live set follows requests and resolutions.
+describe("question folding", () => {
+  const request = { type: "question_request", seq: 5, data: { question_id: "q_1", message: "Pick", fields: [], expires_at: "t" } };
+  const resolution = { type: "question_resolved", seq: 6, data: { question_id: "q_1", outcome: "answered", answers: { a: "x" } } };
+
+  it("folds on replay and on live append", () => {
+    const replayed = foldTranscript([request, resolution]);
+    expect(replayed).toHaveLength(1);
+    expect(replayed[0]).toMatchObject({ kind: "question_request", resolved: "answered", answers: { a: "x" } });
+
+    useTranscriptStore.setState({ liveQuestions: { a_1: [] } });
+    const store = useTranscriptStore.getState();
+    store.appendMessage("a_1", request);
+    expect(useTranscriptStore.getState().liveQuestions.a_1).toEqual(["q_1"]);
+    store.appendMessage("a_1", resolution);
+    expect(useTranscriptStore.getState().byAgent.a_1).toEqual(replayed);
+    expect(useTranscriptStore.getState().liveQuestions.a_1).toEqual([]);
+  });
+
+  it("records the live set from a transcript read", () => {
+    useTranscriptStore.getState().setTranscript("a_2", [request], ["q_1"]);
+    expect(useTranscriptStore.getState().liveQuestions.a_2).toEqual(["q_1"]);
+  });
+});
