@@ -78,10 +78,7 @@ None.
 
 ## Review queue
 
-- **Mobile full-screen file reader** ([change](../ready-changes/mobile-full-screen-file-reader.md)):
-  implemented compact full-screen phone reader and transcript file-link opening under
-  FS-20.R56/A28 and TS-13.R22. Review the scoped implementation commit; browser evidence and
-  final checks are recorded in the change file. Paired-device/physical-phone acceptance remains owed.
+None.
 
 ## Investigations awaiting evidence
 
@@ -167,7 +164,53 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-None.
+### Mobile full-screen file reader (`7682d448`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+[Change record](../ready-changes/mobile-full-screen-file-reader.md). Reviewed FS-20.R56/A28,
+FS-03.R101–R106/A80–A82, TS-08.R140–R145 and TS-13.R22.
+
+- **Must fix** — PHONE-READER-RESTORE-1 (INV §10, §13, §17). In
+  `ui/src/remote/AgentScreen.tsx` (`readerOpen`, Agent views tab handler and Files dialog),
+  entering Files after navigating away or reloading mounts the saved active file in a closed
+  dialog. There is no entry point to resume it directly. Opening a row changes the active tab
+  to that row, and saved tabs are unreachable when there are no indexed rows. Chromium Studio
+  at 390 px confirmed the browser had persisted B as active with Source mode and a scroll
+  anchor, but Files showed only the list after reload. The existing journey explicitly
+  reopens B before checking that B is active. Verify direct restoration of the active file,
+  mode and position on Files entry, including a saved file whose tracked row has disappeared.
+  Preserve Back to the list and keep Chat entry free of automatic reader opening.
+- **Must fix** — PHONE-READER-PATH-1 (INV §10, §17). In `AgentScreen.tsx`
+  (`openTranscriptFile`) and `ui/src/features/fileTabs/model.ts` (`openTab`), a transcript
+  link to `./docs/a.md:45` supplies `./docs/a.md` to the byte-equal remote filter while the
+  index exposes `docs/a.md` (`internal/index/indexer.go`, `normalizePath`). The new saved
+  descriptor keeps the refused spelling. A subsequent click on the exact Files row matches
+  that descriptor by normalized identity and sends the refused spelling again.
+  Chromium Core at 360 px confirmed both requests against a stub enforcing tracked-path
+  equality. Use the actual indexed spelling for matched targets, including recovery of
+  existing affected descriptors, and preserve the citation, tab identity and position.
+  Verify an alias opened before the exact row, an untracked target, and the real remote filter.
+- **Must fix** — PHONE-READER-CAP-1 (INV §8, §13). In `AgentScreen.tsx` (`openTranscriptFile`
+  and the modal effect) and `ui/src/features/fileTabs/useFileTabSet.ts` (`open`), admission
+  refusal still sets `readerOpen` and locks body scrolling. Chromium Core at 360 px with 500 tabs
+  across other owners showed the capacity notice and no dialog. Dismissing the notice left the
+  body locked. Use the shared admission result to open and lock only when there is a reader,
+  and make refusal feedback visible when File options is closed. Verify both empty-owner and
+  existing-reader refusals, preserved selection and working scroll.
+- **Worth fixing** — PHONE-READER-SPEC-1 (INV §10). FS-03.R104 and TS-08.R143
+  still place the reader above the tracked-file list. FS-20.R56 and TS-13.R22 place it in a
+  full-screen modal over the originating view. Align the phone presentation and restoration
+  wording across the requirements and check both the Files and transcript entry points.
+
+Independent checks on the reviewed UI: AgentScreen 75/75, `make check-specs`, and
+`TestRemoteTrackedFileRead` passed. Chromium Core at 360 px passed the existing 22-check phone
+journey. The Studio probe passed modal Escape/focus return and in-reader missing-file handling.
+The targeted restore, tracked spelling and capacity checks reproduced the findings above.
+Browser evidence uses real UI with stubbed HTTP. Paired-device and physical-phone checks
+remain owed in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+The implementation record's desktop StrictMode read-count failures were outside the reproduced
+phone findings and were not independently resolved in this review.
+Reports, screenshots and probes are in shared project resources under
+`mobile-reader-review-2026-12-02/`.
 
 ## Blocked on human
 
