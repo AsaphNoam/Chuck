@@ -1002,6 +1002,11 @@ func runScenario(name string) string {
 				return "cancelled"
 			}
 		}
+		if os.Getenv("FAKEACP_CHILD_QUESTION") != "" {
+			if stop := askQuestion(child, "tc_1"); stop != "end_turn" {
+				return stop
+			}
+		}
 		emitUpdate(map[string]any{"sessionUpdate": "subagent_state_update", "subagentSessionId": child, "state": "completed"})
 		emitChunk("root done")
 		return "end_turn"
@@ -1171,6 +1176,9 @@ func runScenario(name string) string {
 	case "permission", "permission_approve", "permission_deny", "permission_timeout":
 		return permissionScenario()
 
+	case "question":
+		return askQuestion(currentSession(), "")
+
 	case "crash_midturn":
 		emitChunk("about to crash")
 		_ = out.Flush()
@@ -1246,6 +1254,64 @@ func permissionScenario() string {
 			return "cancelled"
 		}
 	case <-promptCancel():
+		return "cancelled"
+	}
+}
+
+// defaultQuestion is a required single-choice form, as the pinned adapters
+// send for a structured question.
+const defaultQuestion = `{"mode":"form","message":"Pick one","requestedSchema":{"type":"object",
+"properties":{"choice":{"type":"string","title":"Choice","oneOf":[{"const":"a","title":"A"},{"const":"b","title":"B"}]}},"required":["choice"]}}`
+
+// askQuestion sends an elicitation/create (FAKEACP_QUESTION, else
+// defaultQuestion) under session and appends each reply as one JSON line to
+// FAKEACP_QUESTION_LOG. FAKEACP_QUESTION_WITHDRAW sends $/cancel_request after
+// that delay; FAKEACP_QUESTION_ABANDON ends the turn without awaiting it.
+func askQuestion(session, toolCallID string) string {
+	id := reqSeq.Add(1)
+	ch := registerPending(id)
+	raw := os.Getenv("FAKEACP_QUESTION")
+	if raw == "" {
+		raw = defaultQuestion
+	}
+	params := map[string]any{}
+	_ = json.Unmarshal([]byte(raw), &params)
+	if _, ok := params["sessionId"]; !ok {
+		params["sessionId"] = session
+	}
+	if toolCallID != "" {
+		params["toolCallId"] = toolCallID
+	}
+	sendRequest(id, "elicitation/create", params)
+	logReply := func(resp rpcMessage) {
+		path := os.Getenv("FAKEACP_QUESTION_LOG")
+		if path == "" {
+			return
+		}
+		line, _ := json.Marshal(map[string]any{"result": resp.Result, "error": resp.Error})
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return
+		}
+		_, _ = f.Write(append(line, '\n'))
+		_ = f.Close()
+	}
+	if os.Getenv("FAKEACP_QUESTION_ABANDON") != "" {
+		go func() { logReply(<-ch) }()
+		emitChunk("moved on")
+		return "end_turn"
+	}
+	if d, err := time.ParseDuration(os.Getenv("FAKEACP_QUESTION_WITHDRAW")); err == nil {
+		time.Sleep(d)
+		cancel, _ := json.Marshal(map[string]any{"requestId": id})
+		writeMessage(rpcMessage{JSONRPC: "2.0", Method: "$/cancel_request", Params: cancel})
+	}
+	select {
+	case resp := <-ch:
+		logReply(resp)
+		return "end_turn"
+	case <-promptCancel():
+		go func() { logReply(<-ch) }()
 		return "cancelled"
 	}
 }

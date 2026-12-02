@@ -175,6 +175,22 @@ func renderProjection(p transcript.Projection) string {
 			partText(p, transcript.PartPermissionReason))
 	case runtime.EvPermissionResolved:
 		return line("permission " + partText(p, transcript.PartPermissionDecision))
+	case runtime.EvQuestionRequest:
+		var fields []string
+		for _, part := range p.Parts {
+			if part.Kind == transcript.PartQuestionField {
+				fields = append(fields, "- "+part.Text)
+			}
+		}
+		return section("question", strings.TrimRight(partText(p, transcript.PartQuestionMessage)+"\n"+strings.Join(fields, "\n"), "\n"))
+	case runtime.EvQuestionResolved:
+		var answers []string
+		for _, part := range p.Parts {
+			if part.Kind == transcript.PartQuestionAnswer {
+				answers = append(answers, part.Text)
+			}
+		}
+		return section("question "+partText(p, transcript.PartQuestionOutcome), strings.Join(answers, "\n"))
 	case runtime.EvError:
 		return section("error ("+partText(p, transcript.PartErrorScope)+")", partText(p, transcript.PartErrorMessage))
 	case runtime.EvTurnEnd:

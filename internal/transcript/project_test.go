@@ -54,6 +54,10 @@ func sampleEvents(t *testing.T) map[string]runtime.Event {
 			ToolCallID: "tc1", Name: "Bash", Reason: "runs a command"}),
 		runtime.EvPermissionResolved: projectionEvent(t, runtime.EvPermissionResolved, runtime.PermissionResolvedData{
 			ToolCallID: "tc1", Decision: "approve"}),
+		runtime.EvQuestionRequest: projectionEvent(t, runtime.EvQuestionRequest, runtime.QuestionRequestData{
+			QuestionID: "q_1", Message: "Which database?", Fields: []runtime.QuestionField{{Key: "db", Kind: "single", Title: "Database"}}}),
+		runtime.EvQuestionResolved: projectionEvent(t, runtime.EvQuestionResolved, runtime.QuestionResolvedData{
+			QuestionID: "q_1", Outcome: "answered", Answers: map[string]any{"db": "Postgres"}}),
 		runtime.EvSessionMeta:          projectionEvent(t, runtime.EvSessionMeta, runtime.SessionMetaData{Name: "alpha", Backend: "claude-acp"}),
 		runtime.EvTurnEnd:              projectionEvent(t, runtime.EvTurnEnd, runtime.TurnEndData{StopReason: "end_turn", ContextPct: 0.4}),
 		runtime.EvError:                projectionEvent(t, runtime.EvError, runtime.ErrorData{Scope: "protocol", Message: "handshake failed"}),

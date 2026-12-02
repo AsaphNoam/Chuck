@@ -3,9 +3,11 @@ package transcript
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/strutil"
 )
 
 // Disposition is a projection's explicit classification of a normalized event.
@@ -42,6 +44,10 @@ const (
 	PartPermissionTool        PartKind = "permission_tool"
 	PartPermissionReason      PartKind = "permission_reason"
 	PartPermissionDecision    PartKind = "permission_decision"
+	PartQuestionMessage       PartKind = "question_message"
+	PartQuestionField         PartKind = "question_field"
+	PartQuestionOutcome       PartKind = "question_outcome"
+	PartQuestionAnswer        PartKind = "question_answer"
 	PartErrorScope            PartKind = "error_scope"
 	PartErrorMessage          PartKind = "error_message"
 	PartTurnStopReason        PartKind = "turn_stop_reason"
@@ -187,6 +193,32 @@ func ProjectEvent(ev runtime.Event) (Projection, error) {
 		}
 		p.Role = "system"
 		p.Parts = []Part{{Kind: PartPermissionDecision, Text: d.Decision}}
+	case runtime.EvQuestionRequest:
+		var d runtime.QuestionRequestData
+		if err := decode(ev, &d); err != nil {
+			return Projection{}, err
+		}
+		p.Role = "assistant"
+		p.Parts = []Part{{Kind: PartQuestionMessage, Text: d.Message, Indexed: true}}
+		for _, f := range d.Fields {
+			p.Parts = append(p.Parts, Part{Kind: PartQuestionField, Text: strutil.FirstNonEmpty(f.Title, f.Key), Indexed: true})
+		}
+	case runtime.EvQuestionResolved:
+		var d runtime.QuestionResolvedData
+		if err := decode(ev, &d); err != nil {
+			return Projection{}, err
+		}
+		// Secret answers are already hidden in the record (TS-02.R71).
+		p.Role = "user"
+		p.Parts = []Part{{Kind: PartQuestionOutcome, Text: d.Outcome}}
+		keys := make([]string, 0, len(d.Answers))
+		for k := range d.Answers {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			p.Parts = append(p.Parts, Part{Kind: PartQuestionAnswer, Text: k + ": " + questionAnswerText(d.Answers[k]), Indexed: !isHiddenAnswer(d.Answers[k])})
+		}
 	case runtime.EvError:
 		var d runtime.ErrorData
 		if err := decode(ev, &d); err != nil {
@@ -228,6 +260,30 @@ func ProjectEvent(ev runtime.Event) (Projection, error) {
 		p.Disposition = DispositionUnknown
 	}
 	return p, nil
+}
+
+// isHiddenAnswer reports the recorded stand-in for a secret value.
+func isHiddenAnswer(v any) bool {
+	m, ok := v.(map[string]any)
+	return ok && len(m) == 1 && m["hidden"] == true
+}
+
+// questionAnswerText renders one recorded answer; a secret reads "Hidden".
+func questionAnswerText(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case []any:
+		parts := make([]string, len(t))
+		for i, item := range t {
+			parts[i] = fmt.Sprint(item)
+		}
+		return strings.Join(parts, ", ")
+	}
+	if isHiddenAnswer(v) {
+		return "Hidden"
+	}
+	return fmt.Sprint(v)
 }
 
 func decode(ev runtime.Event, into any) error {

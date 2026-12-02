@@ -25,11 +25,14 @@ const (
 	EvDiff               = "diff"
 	EvPermissionRequest  = "permission_request"
 	EvPermissionResolved = "permission_resolved"
-	EvSessionMeta        = "session_meta"
-	EvTurnEnd            = "turn_end"
-	EvError              = "error"
-	EvBackendSwitch      = "backend_switch"
-	EvAnnotation         = "annotation"
+	// Agent questions (TS-03.R97): a held form and its single resolution.
+	EvQuestionRequest  = "question_request"
+	EvQuestionResolved = "question_resolved"
+	EvSessionMeta      = "session_meta"
+	EvTurnEnd          = "turn_end"
+	EvError            = "error"
+	EvBackendSwitch    = "backend_switch"
+	EvAnnotation       = "annotation"
 	// EvNotice is a runtime advisory row (TS-04.R80): durable and replayed, but
 	// never agent text, status, or a notification.
 	EvNotice = "notice"
@@ -512,6 +515,8 @@ var AllEventTypes = []string{
 	EvDiff,
 	EvPermissionRequest,
 	EvPermissionResolved,
+	EvQuestionRequest,
+	EvQuestionResolved,
 	EvSessionMeta,
 	EvTurnEnd,
 	EvError,

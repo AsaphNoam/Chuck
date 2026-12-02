@@ -390,7 +390,8 @@ type currentTurn struct {
 	toolInputs     map[string]*openToolInput // open toolCallID -> last recorded input (TS-04.R98)
 	toolInputSeq   uint64
 	toolInputBytes int
-	pending        map[string]*pendingPerm    // toolCallID -> withheld permission request
+	pending        map[string]*pendingPerm    // toolCallID or question id -> withheld request
+	pendingSeq     uint64                     // last pendingPerm.seq assigned
 	resolved       map[string]struct{}        // toolCallIDs already settled this turn
 	hostApproved   map[string]*HostPermission // approved host requests not yet admitted
 	hostVoidSeq    uint64                     // bumped by requester cancellation; voids open host requests
@@ -459,6 +460,13 @@ type pendingPerm struct {
 	// published closes once the request and its waiting status are published;
 	// every settler waits for it so no resolution precedes its request (INV §5).
 	published chan struct{}
+	// question marks an agent question held in this same registry under its
+	// own kind (TS-04.R118). Permission routes never claim it.
+	question *heldQuestion
+	// detail/trace are the waiting_input status this entry stands for; seq
+	// orders entries so a resolution recomputes status from the newest left.
+	detail, trace string
+	seq           uint64
 }
 
 func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, error) {
@@ -1560,6 +1568,9 @@ func (c *ChatRuntime) clearInlineMail(agentID, deliveryKey string) {
 // divergent delivery paths (FS-03.R49, INV §2). The crash path deliberately does
 // not: its held message has no next turn to run in and dies with the agent.
 func (c *ChatRuntime) finishTurn(as *agentState, turnID string, outcome TurnOutcome, td TurnEndData) (Message, string) {
+	// A question still held when its prompt ends can no longer be awaited
+	// (TS-04.R118).
+	c.withdrawQuestions(as)
 	ended, err := c.endTurn(as, turnID, outcome, "", "", "")
 	if ended && err != nil {
 		// The decision stands; only its record failed. The row stays running
@@ -1749,14 +1760,11 @@ func (c *ChatRuntime) Stop(ctx context.Context, agentID string) (stopErr error) 
 	}()
 	<-processSignaled
 	as.mu.Lock()
-	pendingIDs := make([]string, 0, len(as.turn.pending))
+	pendingIDs := as.pendingIDsLocked(nil)
 	turnID := as.turn.execTurnID
 	held, steer := as.turn.held, as.turn.steerFallback
 	as.turn.held = heldMessage{}
 	as.turn.steerFallback = heldMessage{}
-	for id := range as.turn.pending {
-		pendingIDs = append(pendingIDs, id)
-	}
 	as.mu.Unlock()
 	_ = c.messageTransition(agentID, held.RequestID, "released")
 	steerDelivery := "unknown"
@@ -1765,7 +1773,7 @@ func (c *ChatRuntime) Stop(ctx context.Context, agentID string) (stopErr error) 
 	}
 	_ = c.messageTransition(agentID, steer.RequestID, steerDelivery)
 	for _, id := range pendingIDs {
-		c.resolvePending(as, id, "cancelled", "")
+		c.cancelPending(as, id)
 	}
 
 	<-processStopped
@@ -2392,6 +2400,10 @@ func (c *ChatRuntime) lookupByPID(pid int) (*agentState, error) {
 // onNotification dispatches a server→client notification. session/update frames
 // are mapped to normalized events; everything else is ignored this phase.
 func (c *ChatRuntime) onNotification(as *agentState, method string, params json.RawMessage) {
+	if method == "$/cancel_request" {
+		c.onCancelRequest(as, params)
+		return
+	}
 	if method != "session/update" {
 		return
 	}
@@ -2637,6 +2649,16 @@ func (c *ChatRuntime) onTransportClosed(as *agentState) {
 		}
 		p.awaitPublished()
 		c.markResolved(as, id)
+		if p.question != nil {
+			// The process is gone, so the peer gets no answer (TS-04.R118).
+			as.mu.Lock()
+			abandoned := p.question.abandoned
+			as.mu.Unlock()
+			if !abandoned {
+				c.emitIn(as, p.scope, EvQuestionResolved, QuestionResolvedData{QuestionID: id, Outcome: QuestionCancelled})
+			}
+			continue
+		}
 		c.emitIn(as, p.scope, EvPermissionResolved, PermissionResolvedData{ToolCallID: id, Decision: "cancelled"})
 		if p.host != nil {
 			p.host.settle(HostCancelled)
@@ -3164,10 +3186,19 @@ func (c *ChatRuntime) restoreAfterPermission(as *agentState, detail, trace strin
 			return true
 		}
 		as.mu.Lock()
-		gated := as.stopped || len(as.turn.pending) > 0
+		stopped := as.stopped
+		remaining := as.latestPendingLocked()
 		as.mu.Unlock()
-		if gated || st.State != "waiting_input" {
+		if stopped || st.State != "waiting_input" {
 			return false
+		}
+		if remaining != nil {
+			// Another request still holds the agent: show what it waits on.
+			if st.Detail == remaining.detail {
+				return false
+			}
+			setStatusTransition(st, st.State, remaining.detail, remaining.trace, keepBusySince)
+			return true
 		}
 		turn, err := c.store.ReadConversationTurn(as.agentID, as.generation)
 		if err != nil && !errors.Is(err, state.ErrNotFound) {

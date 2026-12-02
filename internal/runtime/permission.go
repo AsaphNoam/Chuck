@@ -23,6 +23,10 @@ func permissionTimeout() time.Duration {
 // session/request_permission is meaningful this phase; the pause is achieved by
 // withholding the response (techspec §5.1).
 func (c *ChatRuntime) onRequest(as *agentState, req *IncomingRequest) {
+	if req.Method == "elicitation/create" {
+		c.onQuestionRequest(as, req)
+		return
+	}
 	if req.Method != "session/request_permission" {
 		_ = req.RespondError(-32601, "method not found: "+req.Method)
 		return
@@ -74,20 +78,21 @@ func (c *ChatRuntime) onRequest(as *agentState, req *IncomingRequest) {
 	data, byKind := mapPermissionRequest(req.Params, expiresAt, false)
 	data.ToolCallID = scope.toolCallID(data.ToolCallID)
 
-	p := &pendingPerm{req: req, name: data.Name, optByKind: byKind, scope: scope, published: make(chan struct{})}
+	p := &pendingPerm{req: req, name: data.Name, optByKind: byKind, scope: scope, published: make(chan struct{}),
+		detail: "Permission: " + data.Name, trace: "PermissionRequest: " + data.Name}
 	toolCallID := data.ToolCallID
 	if timeout > 0 {
 		p.timer = time.AfterFunc(timeout, func() { c.onPermissionTimeout(as, toolCallID) })
 	}
 
 	as.mu.Lock()
-	as.turn.pending[toolCallID] = p
+	as.addPendingLocked(toolCallID, p)
 	as.mu.Unlock()
 
 	// waiting_input while withheld (techspec §4.4). A settler that claims the
 	// request in this gap waits on published, so the request and its waiting
 	// status precede any resolution (INV §5).
-	c.updatePermissionStatus(as, "Permission: "+data.Name, "PermissionRequest: "+data.Name)
+	c.updatePermissionStatus(as, p.detail, p.trace)
 	c.emitIn(as, scope, EvPermissionRequest, data)
 	close(p.published)
 	// NB: no req.Respond here — withholding the response IS the pause.
@@ -211,10 +216,7 @@ func (c *ChatRuntime) cancel(as *agentState, expectedGeneration, expectedTurn st
 		as.mu.Unlock()
 		return false, nil
 	}
-	ids := make([]string, 0, len(as.turn.pending))
-	for id := range as.turn.pending {
-		ids = append(ids, id)
-	}
+	ids := as.pendingIDsLocked(nil)
 	as.voidHostApprovalsLocked()
 	active := as.turn.turnActive && as.turn.promptSettlement == nil
 	armedTurn := as.turn.turnSeq
@@ -225,7 +227,7 @@ func (c *ChatRuntime) cancel(as *agentState, expectedGeneration, expectedTurn st
 	as.mu.Unlock()
 
 	for _, id := range ids {
-		c.resolvePending(as, id, "cancelled", "")
+		c.cancelPending(as, id)
 	}
 	// A cooperative peer can finish immediately on session/cancel. Record and
 	// answer permissions first, then recheck the captured turn under its lock so
@@ -297,18 +299,83 @@ func (c *ChatRuntime) resolvePending(as *agentState, toolCallID, outcome, option
 	return true
 }
 
+// cancelPending resolves one held entry as cancelled by its kind: a question
+// answers {action:"cancel"}, a permission the cancelled outcome (TS-04.R118).
+func (c *ChatRuntime) cancelPending(as *agentState, id string) {
+	as.mu.Lock()
+	p, ok := as.turn.pending[id]
+	as.mu.Unlock()
+	if !ok {
+		return
+	}
+	if p.question != nil {
+		_ = c.resolveQuestion(as, id, questionResolution{outcome: QuestionCancelled})
+		return
+	}
+	c.resolvePending(as, id, "cancelled", "")
+}
+
 func (c *ChatRuntime) takePending(as *agentState, toolCallID string) (*pendingPerm, error) {
+	return c.takePendingKind(as, toolCallID, false)
+}
+
+// takePendingKind claims an entry only of the requested kind. An id of the
+// other kind is refused without being claimed (TS-04.R118).
+func (c *ChatRuntime) takePendingKind(as *agentState, id string, question bool) (*pendingPerm, error) {
+	notPending, alreadyResolved := ErrNoPendingPermission, ErrPermissionAlreadyResolved
+	if question {
+		notPending, alreadyResolved = ErrNoPendingQuestion, ErrQuestionAlreadyResolved
+	}
 	as.mu.Lock()
 	defer as.mu.Unlock()
-	p, ok := as.turn.pending[toolCallID]
+	p, ok := as.turn.pending[id]
 	if ok {
-		delete(as.turn.pending, toolCallID)
+		if (p.question != nil) != question {
+			return nil, notPending
+		}
+		delete(as.turn.pending, id)
 		return p, nil
 	}
-	if _, resolved := as.turn.resolved[toolCallID]; resolved {
-		return nil, ErrPermissionAlreadyResolved
+	if _, resolved := as.turn.resolved[id]; resolved {
+		return nil, alreadyResolved
 	}
-	return nil, ErrNoPendingPermission
+	return nil, notPending
+}
+
+// addPendingLocked registers a held request with the next arrival sequence.
+func (as *agentState) addPendingLocked(id string, p *pendingPerm) {
+	as.turn.pendingSeq++
+	p.seq = as.turn.pendingSeq
+	as.turn.pending[id] = p
+}
+
+// pendingIDsLocked lists held entries; question filters by kind when non-nil.
+func (as *agentState) pendingIDsLocked(question *bool) []string {
+	ids := make([]string, 0, len(as.turn.pending))
+	for id, p := range as.turn.pending {
+		if question == nil || (p.question != nil) == *question {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func (as *agentState) pendingIDs(question bool) []string {
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	return as.pendingIDsLocked(&question)
+}
+
+// latestPendingLocked is the newest held entry, whose waiting status a
+// resolution of another entry restores.
+func (as *agentState) latestPendingLocked() *pendingPerm {
+	var latest *pendingPerm
+	for _, p := range as.turn.pending {
+		if latest == nil || p.seq > latest.seq {
+			latest = p
+		}
+	}
+	return latest
 }
 
 func (c *ChatRuntime) restorePending(as *agentState, toolCallID string, p *pendingPerm) {
@@ -317,7 +384,7 @@ func (c *ChatRuntime) restorePending(as *agentState, toolCallID string, p *pendi
 	if _, exists := as.turn.pending[toolCallID]; exists {
 		return
 	}
-	as.turn.pending[toolCallID] = p
+	as.turn.pending[toolCallID] = p // keeps its original seq
 }
 
 func (c *ChatRuntime) markResolved(as *agentState, toolCallID string) {

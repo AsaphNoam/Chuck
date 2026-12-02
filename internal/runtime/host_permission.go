@@ -87,7 +87,8 @@ func (c *ChatRuntime) RequestHostPermission(agentID string, req HostPermissionRe
 		data.Args = json.RawMessage("{}")
 	}
 	p := &pendingPerm{name: req.Name, host: h, published: h.published,
-		optByKind: map[string]string{"allow_once": "allow_once", "reject_once": "reject_once"}}
+		optByKind: map[string]string{"allow_once": "allow_once", "reject_once": "reject_once"},
+		detail:    "Permission: " + req.Name, trace: "PermissionRequest: " + req.Name}
 
 	as.mu.Lock()
 	if as.stopped || as.stopping || as.generation != req.Generation || !as.turn.turnActive || as.turn.execTurnID == "" {
@@ -96,14 +97,14 @@ func (c *ChatRuntime) RequestHostPermission(agentID string, req HostPermissionRe
 	}
 	h.turnID = as.turn.execTurnID
 	h.voidSeq = as.turn.hostVoidSeq
-	as.turn.pending[h.ID] = p
+	as.addPendingLocked(h.ID, p)
 	as.mu.Unlock()
 	if timeout > 0 {
 		p.timer = time.AfterFunc(timeout, func() { c.onPermissionTimeout(as, h.ID) })
 	}
 	// A settler that claims the request in this gap waits on published, so the
 	// request, then its waiting status, precede any resolution.
-	c.updatePermissionStatus(as, "Permission: "+req.Name, "PermissionRequest: "+req.Name)
+	c.updatePermissionStatus(as, p.detail, p.trace)
 	c.emit(as, EvPermissionRequest, data)
 	close(h.published)
 	return h, nil
@@ -119,8 +120,8 @@ func (c *ChatRuntime) PermissionPending(agentID, toolCallID string) bool {
 	}
 	as.mu.Lock()
 	defer as.mu.Unlock()
-	_, ok := as.turn.pending[toolCallID]
-	return ok
+	p, ok := as.turn.pending[toolCallID]
+	return ok && p.question == nil
 }
 
 // Wait blocks until the operator decides, the request times out or is

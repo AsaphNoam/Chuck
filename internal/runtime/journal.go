@@ -496,7 +496,8 @@ func (j *Journal) commitLocked(req CommitRequest) Observation {
 // synced. Streaming deltas are never fsynced individually (TS-01.R39).
 func requiresSync(typ string) bool {
 	switch typ {
-	case EvTurnEnd, EvError, EvAnnotation, EvNotice, EvUserPrompt, EvPermissionResolved, EvSteerResolution:
+	case EvTurnEnd, EvError, EvAnnotation, EvNotice, EvUserPrompt, EvPermissionResolved, EvSteerResolution,
+		EvQuestionRequest, EvQuestionResolved:
 		return true
 	}
 	return false

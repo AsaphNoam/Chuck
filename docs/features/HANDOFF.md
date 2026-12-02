@@ -42,9 +42,19 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 ## Active change
 
 - **Answer agent questions** ([ready change](../ready-changes/answer-agent-questions.md)).
-  FS-03.R125, TS-03.R97 and TS-04.R118 now specify the approved secret-default behavior.
-  Next implement the shared runtime gate and verify it with fake ACP, then add the HTTP/event/CLI
-  contract, desktop card and phone attention flow. Credentialed provider acceptance remains owed.
+  **Slice 1 done (runtime gate):** `internal/runtime/question.go` holds `elicitation/create`
+  forms in the permission registry under the question kind, with the chat-only `elicitation.form`
+  offer, `$/cancel_request` withdrawal, turn-end withdrawal, kind-aware Cancel/Stop/exit drains
+  and status-detail recompute. `question_request`/`question_resolved` are synced journal events
+  with search/context projection; secrets are hidden before append. Fake-ACP tests in
+  `question_test.go` cover every outcome, the races, child scope, unrenderable/URL declines and
+  secret redaction. Runtime exposes `AnswerQuestion` and `PendingQuestions`, which no server route
+  calls yet.
+  **Next:** slice 2 (TS-03.R97): `POST /question`, `pending_questions` in the window and full
+  read, `question_required` bus event, Go/TS schemas, CLI commands. Then the desktop card, the phone
+  attention flow and push. Still owed from R118: record the model from a model-category
+  `config_option_update` (Claude refusal fallback) and check the Codex
+  `default_mode_request_user_input` precondition. Credentialed provider acceptance also remains owed.
 
 ## Decisions needing input
 

@@ -25,10 +25,13 @@ type clientOffer struct {
 	AsyncTasks        bool
 	FileChangeReports bool
 	SessionFailure    bool
+	// Questions offers form elicitation only, never URL mode (TS-04.R118).
+	Questions bool
 }
 
-// offered is what this build implements.
-var offered = clientOffer{Subagents: true, AsyncTasks: true, FileChangeReports: true, SessionFailure: true}
+// offered is what this build implements for a chat session. The isolated
+// quota check builds its own narrower offer.
+var offered = clientOffer{Subagents: true, AsyncTasks: true, FileChangeReports: true, SessionFailure: true, Questions: true}
 
 // clientCapabilitiesFor builds the initialize `clientCapabilities` object.
 func clientCapabilitiesFor(o clientOffer) map[string]any {
@@ -37,6 +40,9 @@ func clientCapabilitiesFor(o clientOffer) map[string]any {
 	caps := map[string]any{"session": map[string]any{"notices": map[string]any{}}}
 	if o.Subagents {
 		caps["subagents"] = map[string]any{}
+	}
+	if o.Questions {
+		caps["elicitation"] = map[string]any{"form": map[string]any{}}
 	}
 	var air []string
 	if o.AsyncTasks {
