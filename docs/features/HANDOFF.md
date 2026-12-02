@@ -78,12 +78,7 @@ None.
 
 ## Review queue
 
-- **Weekly-only quota disclosure** (2026-12-02) — FS-09.R80/A49 amended: the desktop
-  Subscription quota disclosure omits the 5-hour row when the provider reports no 5-hour
-  percentage, and omits an unknown 5-hour reset line; Weekly keeps its Unknown text. The phone
-  HP bar already fell back to Weekly. Checks: `make check-specs`, `npm test` (137 files, 1502
-  tests), `npm run build`, `git diff --check`; matrix-route screenshot only, the live
-  credentialed weekly-only read is unverified.
+None open.
 
 ## Investigations awaiting evidence
 

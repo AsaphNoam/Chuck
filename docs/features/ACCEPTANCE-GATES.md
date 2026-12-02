@@ -59,6 +59,14 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   phone across four appearances. Fake ACP supplied both percentage windows and known reset and
   continuation instants for the appearance checks, plus partial, stale, unavailable and isolated
   Codex snapshots for state checks. Evidence is in shared resources `subscription-quota-review-76a8e23b/`.
+  Review of `fe9c2bc6` passed embedded Chromium with a fake Codex weekly-only snapshot at
+  1024 px desktop and 360 px locally paired phone across all four appearances. The shared
+  disclosure omitted the 5-hour row and showed the Weekly amount and local reset. The phone bar
+  showed the Weekly amount, and opening the disclosure issued no provider read. Desktop checks
+  confirmed that 0% used still renders as 100% left with a missing 5-hour reset, and that an
+  unknown Weekly window retains its percentage and reset placeholders. Screenshots and logs are
+  in shared resources `review-weekly-only-quota-fe9c2bc6/`. Credentialed packaged-provider
+  reads and physical-phone verification remain open.
 - **Absorbed prompt settles (TS-04.R114, FS-03.R8):** on assembled packaged Claude `+chuck.4`,
   start a background command, then send mail or a prompt while its `task-notification` cycle is
   answering. Confirm the agent returns to Idle once that cycle ends. Evidence so far is the
