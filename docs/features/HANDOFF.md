@@ -47,15 +47,14 @@ None.
 
 ## Decisions needing input
 
-- **Answer agent questions — secret-field defaults (2026-12-02).** FS-03.R125 preselects supplied
-  defaults and TS-03.R97 includes defaults in question events and pending questions. FS-03.R129
-  forbids recording, displaying or logging a secret field's value. Decide whether to discard
-  supplied secret defaults and start blank (recommended), or retain them only in runtime memory
-  and define how submitting an untouched field uses them. Implementation is waiting on this
-  decision. Chuck task `tk_b74c01dccdb572e1` stopped before changing product files.
+None.
 
 ## Resolved decisions
 
+- **Answer agent questions — secret-field defaults (2026-12-02):** The operator chose to start
+  secret fields blank and discard any supplied secret default. Do not include secret defaults
+  in question events, pending questions, logs or submitted answers. Apply supplied defaults to
+  non-secret fields as specified. Align FS-03.R125 and TS-03.R97 with FS-03.R129 before implementation.
 - **SHARED-MENTION-SPACE-1 (2026-12-02):** The operator chose option 1. The picker inserts
   a whitespace-containing shared path as `@"<path>" `, and the desktop transcript treats that
   quoted form as one mention. The agent receives the quotes. Update TS-08.R182 to describe
