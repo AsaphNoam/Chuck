@@ -1,7 +1,7 @@
 # Give agent execution one owner
 
-This is sequencing guidance for the
-[ready change](../ready-changes/give-agent-execution-one-owner.md). The linked specifications
+This is sequencing guidance for the finished `give-agent-execution-one-owner` change, removed
+from `docs/ready-changes/` on completion and kept in Git history. The linked specifications
 remain authoritative. Evidence, probes and inventories are in
 [`docs/archive/reviews/adversarial-2026-11-14/`](../archive/reviews/adversarial-2026-11-14/ASSESSMENT.md).
 

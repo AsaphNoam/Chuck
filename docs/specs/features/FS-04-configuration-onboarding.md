@@ -737,7 +737,7 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
 
 - **Persona-free default (implemented 2026-10-10):** The user confirmed that Implementer must stop
   being the default and approved the remaining scope. R54–R57/A34–A36 are implemented under
-  [`agents-without-a-persona-by-default.md`](../../ready-changes/agents-without-a-persona-by-default.md).
+  the finished `agents-without-a-persona-by-default` change (Git history).
   Empty text is the seed contract; deliberate role edits retain ordinary ownership semantics.
   The user confirmed R56–R57/A36's persona-configuration-only scope: awareness is an edge-case
   opt-out, not an agent-creation control. No persona stays aware. TS-02.R44, TS-03.R59,

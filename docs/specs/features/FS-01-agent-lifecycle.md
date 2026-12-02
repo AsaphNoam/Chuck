@@ -944,11 +944,11 @@ restart writes R20's outcome. Real driver/provider receipts are required by FS-0
 - **Quota reset fallback (design 2026-10-16):** R48–R51/A31–A34 extend the confirmed reset extraction
   and bounded recovery direction with the operator's preference for checks outside the interrupted
   conversation. The operator approved native archived Codex probe sessions under R51. Technical
-  and acceptance scope is in [the ready change](../../ready-changes/quiet-quota-recovery.md).
+  and acceptance scope was in the finished `quiet-quota-recovery` change (Git history).
   Investigation: [quota reset evidence](../../features/QUOTA-RESET-FALLBACK-2026-10-16.md).
 
 - **Persona-free launch (implemented 2026-10-10):** R46–R47/A29–A30 are implemented by
-  [`agents-without-a-persona-by-default.md`](../../ready-changes/agents-without-a-persona-by-default.md).
+  the finished `agents-without-a-persona-by-default` change (Git history).
   FS-04.R54–R55 own default selection, customization and upgrade preservation. CLI/API select
   `default` through their existing explicit-role contracts (`chuck default@<project>` or
   `POST /api/sessions` with `role:"default"`); omitted API roles and new CLI syntax are excluded.

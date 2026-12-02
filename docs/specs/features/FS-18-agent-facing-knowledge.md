@@ -444,7 +444,7 @@ file layout alone ensures behavior. No fixed word-count oracle is required.
   guidance. FS-16.R60 removes generic task-prompt reminders for both awareness choices.
 
 - **Optional awareness (implemented 2026-10-10):** R20/A16 and FS-04.R56–R57 are implemented by
-  [`agents-without-a-persona-by-default.md`](../../ready-changes/agents-without-a-persona-by-default.md).
+  the finished `agents-without-a-persona-by-default` change (Git history).
   The final scope is persona configuration only; no per-agent creation override. TS-11.R22
   supersedes unconditional prompt injection without changing installed knowledge or tool authority.
 

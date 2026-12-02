@@ -545,7 +545,7 @@ capability; it is not by itself authority to remove the fallback or ship the def
   - **For personal accounts**, see the approved [Antigravity chat requirements](specs/features/FS-09-backends.md).
 - **Typed quota read and fork point in standard ACP.** No longer waited on: the operator approved
   packaged-adapter routes on 2026-11-11
-  ([ready change](ready-changes/native-quota-snapshot-and-message-fork.md)). When ACP standardizes
+  (finished change `native-quota-snapshot-and-message-fork`, in Git history). When ACP standardizes
   a subscription-quota read or a fork point, recheck whether TS-04.R109's two quota patches and
   R110's `_meta.jetbrains.air.fork` use can be dropped. Other vendor extensions still need the
   operator's explicit approval.
@@ -648,9 +648,8 @@ are clear.
 - **Process and filesystem hardening.** Corroborate process identity and serialize concurrent
   events. Decide whether startup repairs existing descendant modes and whether valid-name
   role/project files may be symlinks (TS-05 §5); add adversarial tests for the chosen rules.
-  Crash cleanup and the shutdown budget moved to
-  [`give-agent-execution-one-owner.md`](ready-changes/give-agent-execution-one-owner.md) on
-  2026-11-14.
+  Crash cleanup and the shutdown budget moved on 2026-11-14 to the since-finished
+  `give-agent-execution-one-owner` change (Git history).
 - **One server per home.** The single-instance guard is a pidfile checked with `kill(pid, 0)`
   (ADV-9). `dashboard start` checks it before it writes it, after opening and reconciling the
   store, so two starts in that window both proceed; a doomed second start still reconciles and
@@ -683,7 +682,7 @@ are clear.
   a per-origin policy table would replace them. A design review on 2026-11-14 found it cannot be
   introduced without behavior decisions: it changed mail's attempt count after a failed wake, a
   person's Send during a host-initiated start, and when a stopped pipeline owner is woken.
-  [`give-agent-execution-one-owner.md`](ready-changes/give-agent-execution-one-owner.md) builds
+  The finished `give-agent-execution-one-owner` change built
   the two seams it would need (one turn begin and one admission function) without changing any
   protocol. Decide per origin before designing it.
 - **Small truthfulness gaps found 2026-11-14.** A `starting` task whose settle write failed is

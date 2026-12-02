@@ -4,7 +4,7 @@ Design evidence for the operator's `/design-feature` request. No product code wa
 credentialed provider prompt was sent. The operator confirmed the direction, then requested checks
 outside the interrupted conversation. Behavior is FS-01.R48–R51/A31–A34 and FS-04.R59/A38;
 the operator also approved native archived Codex probe records. The complete planned contract is
-in [the ready change](../ready-changes/quiet-quota-recovery.md).
+in the finished `quiet-quota-recovery` change (Git history).
 
 ## Finding
 

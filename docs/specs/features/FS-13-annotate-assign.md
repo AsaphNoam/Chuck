@@ -463,8 +463,8 @@ authorization; use real handler/receipt paths rather than a mock that deduplicat
 - R37/A27 were implemented on 2026-11-02 (TS-03.R78). A queued batch shows the raw annotation
   block in the pending tail and, when withdrawn, in the composer, as any held message would.
 
-- R35–R36/A25–A26 were implemented on 2026-10-30:
-  [optional source recording](../../ready-changes/optional-annotation-source-recording.md).
+- R35–R36/A25–A26 were implemented on 2026-10-30 by the finished
+  `optional-annotation-source-recording` change (Git history).
   TS-03.R75, TS-02.R60 and TS-08.R148 define delivery, receipts and the shared batch choice.
 
 - R28–R31 shipped 2026-10-17 (`ui/src/remote/AnnotationForm.tsx`, `remote/NewAgentForm.tsx`,
