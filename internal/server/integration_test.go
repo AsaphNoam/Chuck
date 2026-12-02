@@ -750,6 +750,29 @@ func TestResumeHappyPath(t *testing.T) {
 	if !bytes.Contains(txBody, []byte("Sure")) {
 		t.Fatalf("transcript missing pre-stop assistant_text content: %s", txBody)
 	}
+	// The default chat read and the windowed phone read keep only the resume
+	// boundary, so rows the previous runtime owned close on reload (TASK-STOP-6).
+	for _, query := range []string{"", "?limit=50"} {
+		_, plain := getJSON(t, ts.URL+"/api/sessions/"+agentID+"/transcript"+query)
+		var read struct {
+			Events []struct {
+				Type string          `json:"type"`
+				Data json.RawMessage `json:"data"`
+			} `json:"events"`
+		}
+		if err := json.Unmarshal(plain, &read); err != nil {
+			t.Fatalf("transcript%s JSON: %v", query, err)
+		}
+		var markers []string
+		for _, ev := range read.Events {
+			if ev.Type == "session_meta" {
+				markers = append(markers, string(ev.Data))
+			}
+		}
+		if len(markers) != 1 || !strings.HasPrefix(markers[0], `{"resumed_at":"`) || strings.Contains(markers[0], "session_id") {
+			t.Fatalf("transcript%s session_meta = %v, want one resumed_at-only marker", query, markers)
+		}
+	}
 
 	// 7. After resume, send a prompt; seq must continue monotonically past the pre-resume max.
 	frames2 := streamSSE(t, ctx, ts.URL+"/api/events")

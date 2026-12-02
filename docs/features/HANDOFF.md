@@ -178,45 +178,6 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### TASK-STOP-404 — desktop offers Stop for a command from before Resume (2026-12-02) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Report from desktop chat, Dec 1 at 13:56:13 local time:
-`{"time":"2026-12-01T13:56:13.253791+02:00","level":"INFO","msg":"request","method":"POST","path":"/api/sessions/a_39d2c1/background-task-stop","status":404,"dur_ms":0}`
-
-**Confirmed behavior.** The Stop handler returns 404 for a missing live agent handle
-(`agent not started`) or a normalized task ID missing from the current generation's
-running set (`that background task is not running`). Both checks precede the provider RPC.
-The desktop sends the transcript's normalized ID unchanged. A missing or invalid request ID
-returns 422, and a provider refusal returns 409. v0.27.0 includes the earlier child-session
-addressing repair (`4beabb06`), which addressed a 409.
-
-- **Must fix** — TASK-STOP-6 (confirmed, FS-03.R59/R107, TS-03.R44, TS-04.R64/R104,
-  INV §1/§17). Stop an agent with an unfinished command, resume the agent, then open or
-  reload its desktop conversation. The default transcript read used by desktop
-  (`ui/src/api/sse.ts`, `refetchTranscript`) filters out `session_meta`
-  (`internal/transcript/reader.go`). That removes the `resumed_at` marker
-  `collectTasks` needs to close old running rows. The old row offers Stop even though
-  the new runtime has no matching task, so the exact ID returns 404. Ensure the desktop
-  read and live projection can close rows at the real generation boundary. Verify from
-  default desktop transcript fetch through the popover with one pre-resume command and
-  a new-generation command whose Stop still works. Related TASK-STOP-3/4/5 in
-  [Ideas](../ideas.md) already track generic retry feedback and missing reason diagnostics.
-
-**Incident attribution undetermined.** The supplied line is absent from the available
-dashboard log, and `a_39d2c1` is absent from the local session store and Chuck's transcript
-lookup. The incident build, submitted `task_id`, 404 response body, and task and agent
-lifecycle records are unavailable. The body would distinguish a missing handle from an
-unknown or finished task. Pair the submitted ID with the transcript lifecycle and any
-resume marker to establish the source of a stale row or an ID mismatch.
-
-**Checks.** In-process HTTP probe with fake ACP on `fd5ff4ef` and release source
-`da1c4640` (v0.27.0) reproduced both 404 bodies and verified that only the
-metadata-inclusive transcript read returned the resume marker.
-Focused runtime Stop tests and desktop `BackgroundTaskList.test.tsx` passed. The normal
-socket-based HTTP tests could not bind loopback in the sandbox. Probe and Go overlay are
-in shared project resources as `task_stop_404_resume_probe_test.go` and
-`task-stop-404-overlay.json`.
-
 ### Mobile full-screen file reader (`7682d448`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 [Change record](../ready-changes/mobile-full-screen-file-reader.md). Reviewed FS-20.R56/A28,

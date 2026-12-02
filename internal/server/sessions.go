@@ -761,7 +761,7 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 		if chat := s.registry.Chat(); chat != nil {
 			tw.hostPending = func(toolCallID string) bool { return chat.PermissionPending(id, toolCallID) }
 		}
-		if err := transcript.ForEachFile(s.configStore.Home(), id, transcript.ReadOptions{IncludeMeta: includeMeta}, func(ev runtime.Event) error { s.decorateTurnEnd(&ev, native); return tw.visit(ev) }); err != nil {
+		if err := transcript.ForEachFile(s.configStore.Home(), id, transcript.ReadOptions{IncludeMeta: includeMeta, ResumeMarkers: true}, func(ev runtime.Event) error { s.decorateTurnEnd(&ev, native); return tw.visit(ev) }); err != nil {
 			writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 			return
 		}
@@ -773,8 +773,9 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	events, err := transcript.ReadFile(s.configStore.Home(), id, transcript.ReadOptions{
-		SinceSeq:    sinceSeq,
-		IncludeMeta: includeMeta,
+		SinceSeq:      sinceSeq,
+		IncludeMeta:   includeMeta,
+		ResumeMarkers: true,
 	})
 	if err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))

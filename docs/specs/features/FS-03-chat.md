@@ -191,6 +191,8 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   wire shape before rendering.
 - **R11.** `GET /api/sessions/{id}/transcript` returns `{agent_id, events}` from the durable
   transcript. `since_seq` returns only later events; `include_meta=true` includes session metadata.
+  Without it, each resume `session_meta` remains as a boundary carrying only `resumed_at`, so a
+  reload fences the previous runtime's running background tasks as live delivery does.
   `events` is always an array. Unknown agents return `404`; a non-integer `since_seq` returns
   `422 validation`.
 - **R12.** The chat panel fetches the transcript when opened and whenever its SSE connection

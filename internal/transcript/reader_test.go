@@ -84,6 +84,40 @@ func TestReadAllMetaOnlyReturnsEmptySlice(t *testing.T) {
 	}
 }
 
+// TestResumeMarkersKeepOnlyTheBoundary guards TASK-STOP-6: a chat read without
+// include_meta still needs the resume fence that closes the previous runtime's
+// running rows, but not the launch metadata around it.
+func TestResumeMarkersKeepOnlyTheBoundary(t *testing.T) {
+	var buf bytes.Buffer
+	resumedAt := "2026-12-01T11:50:00Z"
+	for _, e := range []runtime.Event{
+		event(t, 0, runtime.EvSessionMeta, runtime.SessionMetaData{SessionID: "first"}),
+		event(t, 1, runtime.EvBackgroundTaskState, map[string]any{"task_id": "old", "state": "running"}),
+		event(t, 2, runtime.EvSessionMeta, runtime.SessionMetaData{SessionID: "launch-again"}),
+		event(t, 3, runtime.EvSessionMeta, runtime.SessionMetaData{SessionID: "second", ResumedAt: &resumedAt}),
+	} {
+		b, _ := json.Marshal(e)
+		buf.Write(b)
+		buf.WriteByte('\n')
+	}
+	raw := buf.Bytes()
+
+	plain, err := readAll(bytes.NewReader(raw), ReadOptions{})
+	if err != nil || len(plain) != 1 || plain[0].Seq != 1 {
+		t.Fatalf("default read = %+v, %v; want only the task row", plain, err)
+	}
+	events, err := readAll(bytes.NewReader(raw), ReadOptions{ResumeMarkers: true})
+	if err != nil {
+		t.Fatalf("readAll: %v", err)
+	}
+	if len(events) != 2 || events[1].Seq != 3 || events[1].Type != runtime.EvSessionMeta {
+		t.Fatalf("events = %+v, want task row then the seq 3 resume marker", events)
+	}
+	if got := string(events[1].Data); got != `{"resumed_at":"`+resumedAt+`"}` {
+		t.Fatalf("marker data = %s, want only resumed_at", got)
+	}
+}
+
 // TestReadAllOversizedTrailingRecordNoAbort ensures an oversized record as the
 // final line (no trailing content after it) still yields the earlier records.
 func TestReadAllOversizedTrailingRecordNoAbort(t *testing.T) {

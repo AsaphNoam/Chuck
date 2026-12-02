@@ -19,6 +19,10 @@ const maxRecordSize = 8 * 1024 * 1024
 type ReadOptions struct {
 	SinceSeq    int64
 	IncludeMeta bool
+	// ResumeMarkers keeps, when IncludeMeta is false, each resume session_meta
+	// reduced to its resumed_at boundary. Chat reads need the generation fence
+	// that closes rows the previous runtime owned (FS-03.R11, TS-04.R64).
+	ResumeMarkers bool
 	// OnOversized, when set, is called once for each physical record the reader
 	// skipped for exceeding maxRecordSize, with the sequence of the last event
 	// parsed before it (0 before the first). It is an additive diagnostic: the
@@ -316,6 +320,9 @@ func forEachBuffered(br *bufio.Reader, opts ReadOptions, hidden historyFold, vis
 				keep := true
 				if !opts.IncludeMeta && (ev.Seq == 0 || ev.Type == runtime.EvSessionMeta) {
 					keep = false
+					if opts.ResumeMarkers && ev.Seq > 0 && ev.Type == runtime.EvSessionMeta {
+						keep = resumeMarker(&ev)
+					}
 				}
 				if opts.SinceSeq > 0 && ev.Seq <= opts.SinceSeq {
 					keep = false
@@ -356,6 +363,19 @@ func forEachBuffered(br *bufio.Reader, opts ReadOptions, hidden historyFold, vis
 		}
 	}
 	return nil
+}
+
+// resumeMarker reduces a resume session_meta to its boundary, reporting
+// whether ev was one. Launch metadata stays behind include_meta.
+func resumeMarker(ev *runtime.Event) bool {
+	var meta struct {
+		ResumedAt *string `json:"resumed_at"`
+	}
+	if json.Unmarshal(ev.Data, &meta) != nil || meta.ResumedAt == nil || *meta.ResumedAt == "" {
+		return false
+	}
+	ev.Data, _ = json.Marshal(meta)
+	return true
 }
 
 // readLine reads one newline-terminated record from br. A record whose length

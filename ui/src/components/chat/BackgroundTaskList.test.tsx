@@ -59,6 +59,16 @@ describe("running background work (FS-03.A83)", () => {
     expect(toolLine(markBackgrounded(foldTranscript(events))[0]).state).toBe("background");
     setup(events); expect(screen.queryByText(/running/)).toBeNull();
   });
+  it("offers Stop only for the new generation after a resume read (TASK-STOP-6)", () => {
+    // The default transcript read carries the resume boundary as {resumed_at} only.
+    const stop = vi.spyOn(client, "stopBackgroundTask").mockResolvedValue({ accepted: true });
+    setup([...running, wire(3, "session_meta", { resumed_at: "2026-12-01T11:50:00Z" }),
+      wire(4, "background_task_state", { task_id: "two", name: "go test", state: "running", can_stop: true })]);
+    fireEvent.click(screen.getByRole("button", { name: "1 running" }));
+    expect(document.querySelectorAll("[data-slot='task']")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(stop).toHaveBeenCalledWith("a1", "two", undefined);
+  });
   it("hides stale work when the agent stops", () => { setup(running, false); expect(screen.queryByText(/running/)).toBeNull(); });
   it("dismisses with Escape after reopening", () => {
     setup();

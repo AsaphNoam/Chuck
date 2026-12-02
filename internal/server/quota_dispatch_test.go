@@ -14,6 +14,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
 // FS-01.A24/A27: known-reset fixture evidence resumes the same conversation,
@@ -118,6 +119,11 @@ func TestQuotaDispatcherContinuesSameConversationOnce(t *testing.T) {
 			}
 			// FS-01.A24: live reload, phone-sized window and archived reads retain
 			// the exact durable order and Chuck attribution of the notice.
+			// The chat read also keeps the resume boundary as {resumed_at} (FS-03.R11).
+			read, err := transcript.ReadFile(s.configStore.Home(), id, transcript.ReadOptions{ResumeMarkers: true})
+			if err != nil {
+				t.Fatal(err)
+			}
 			h := s.routes()
 			path := "/api/sessions/" + id + "/transcript"
 			for _, suffix := range []string{"", "?limit=100"} {
@@ -127,8 +133,8 @@ func TestQuotaDispatcherContinuesSameConversationOnce(t *testing.T) {
 				for i := range got.Events {
 					got.Events[i].Fork, got.Events[i].Outcome = nil, ""
 				}
-				if !reflect.DeepEqual(got.Events, events) {
-					t.Fatalf("reloaded transcript differs: %s\nwant: %+v\ngot: %+v", suffix, events, got.Events)
+				if !reflect.DeepEqual(got.Events, read) {
+					t.Fatalf("reloaded transcript differs: %s\nwant: %+v\ngot: %+v", suffix, read, got.Events)
 				}
 			}
 			resp, body := post(t, ts.URL+"/api/sessions/"+id+"/archive", map[string]any{})
@@ -139,7 +145,7 @@ func TestQuotaDispatcherContinuesSameConversationOnce(t *testing.T) {
 			for i := range archived.Events {
 				archived.Events[i].Fork, archived.Events[i].Outcome = nil, ""
 			}
-			if !reflect.DeepEqual(archived.Events, events) {
+			if !reflect.DeepEqual(archived.Events, read) {
 				t.Fatal("archived transcript changed continuation history or attribution")
 			}
 		})
