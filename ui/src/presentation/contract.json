@@ -175,7 +175,6 @@
       ],
       "states": [
         "connecting",
-        "open",
         "reconnecting",
         "down"
       ],

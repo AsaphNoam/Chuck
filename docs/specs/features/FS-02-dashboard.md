@@ -671,6 +671,10 @@ archived agents, and offers no Stop or task list; opening the chat reaches FS-03
 Phone cards show nothing. (Shipped 2026-10-27 ahead of FS-03.R107, which is paused; until it ships
 the chat still shows R59's list.)
 
+**R84 — No zero attention indicator.** Clarifies R44: when no task or schedule in view needs
+attention, the indicator is absent rather than reading zero (operator request 2026-12-02). An
+unavailable or stale count still shows, so a failed read never looks like zero.
+
 ## 5. Acceptance criteria
 
 **A1.** Launching an agent adds its card within ~1s with no manual refresh; a status change flips the
@@ -1081,6 +1085,10 @@ the count disappears. Stopping the agent with a task still running clears the co
 reloaded dashboard shows the same value as the live one. The phone card shows nothing.
 *Verify:* `AgentCard` component tests, a server agent-state projection test, and the fake-ACP
 runtime scenario.
+
+**A65** (R84) — A project with no task needing attention shows no attention indicator; with two it
+reads **2 tasks need attention**; a failed read reads **Task attention unavailable**. *Verify:*
+`CardGrid.test.tsx`.
 
 ## 6. Deviations & open decisions
 

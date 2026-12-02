@@ -620,11 +620,14 @@ describe("CardGrid", () => {
     expect(link).toHaveAttribute("href", "/tasks?project=my-app");
   });
 
-  it("reads zero when no task needs attention", async () => {
-    server.use(http.get("/api/tasks", () => HttpResponse.json({ tasks: [] })));
+  it("shows nothing when no task needs attention", async () => {
+    let read = false;
+    server.use(http.get("/api/tasks", () => { read = true; return HttpResponse.json({ tasks: [] }); }));
     act(() => useAgentStore.setState({ agents: { a_1: agent("a_1") }, order: ["a_1"] }));
     renderWithQuery(<CardGrid projectID="my-app" projectTitle="My App" />);
-    expect(await screen.findByText("0 tasks need attention")).toBeInTheDocument();
+    await waitFor(() => expect(read).toBe(true));
+    await screen.findByRole("button", { name: "New agent" });
+    expect(screen.queryByText(/need attention/)).not.toBeInTheDocument();
   });
 
   it("does not claim zero attention when the task query fails", async () => {

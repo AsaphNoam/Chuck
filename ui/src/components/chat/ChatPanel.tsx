@@ -17,7 +17,7 @@ import { ContextBar } from "../grid/ContextBar";
 import { SubscriptionQuotaDisclosure } from "./SubscriptionQuotaDisclosure";
 import { StateBadge, restartHint, stoppedOnError } from "../grid/StateBadge";
 import { Badge, VisuallyHidden } from "../ui";
-import { BackIcon } from "../ui/icons";
+import { BackIcon, FileIcon } from "../ui/icons";
 import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextMenu";
 import { Composer } from "./Composer";
 import { TranscriptView } from "./TranscriptView";
@@ -57,7 +57,8 @@ function runtimeErrorMessage(error: unknown): string {
 // The retired Commands tab maps to Transcript so old links never open empty (FS-03.R80).
 export function initialTab(tabParam: string | null, agentInterface?: string): string {
   if (tabParam === "terminal") return "terminal";
-  if (tabParam === "commands") return "transcript";
+  // Commands and Files are no longer tabs; old links land on the transcript.
+  if (tabParam === "commands" || tabParam === "files") return "transcript";
   if (tabParam) return tabParam;
   if (agentInterface === "terminal") return "terminal";
   return "transcript";
@@ -94,6 +95,8 @@ function AgentPanel({ id }: { id: string }) {
   // The Think Tank tab appears for any room membership, idle or ended (FS-03.R71).
   const inRooms = (useAgentThinkTanks(id).data?.rooms ?? []).length > 0;
   const [tab, setTab] = useState(() => search.requested ? "transcript" : initialTab(params.get("tab"), agent?.interface));
+  // The Files list is the reader's pinned first tab, opened from the header (FS-05.R20).
+  const [filesList, setFilesList] = useState(() => params.get("tab") === "files");
   useEffect(() => { if (search.requested) setTab("transcript"); }, [search.requested, search.reveal?.key]);
   const [reveal, setReveal] = useState<{ seq: number } | null>(null);
   const [runtime, setRuntime] = useState<RuntimeSelection>(() => agent ? runtimeSelection(agent) : { backend: "", model: "", effort: "" });
@@ -139,11 +142,15 @@ function AgentPanel({ id }: { id: string }) {
 
   // The conversation's saved file tabs; ?file=/?fileLine= name the active one,
   // so a file URL opens it and Back hides the reader (FS-03.R101–R106). Opening
-  // from the Files tab also switches to the transcript, where the reader lives.
-  const fileTabs = useFileTabRoute(ownerKey("conversation", id), CONVERSATION_FILE_KEYS, { onOpen: () => setTab("transcript") });
+  // a file selects its tab over the Files list, on the transcript where the reader lives.
+  const fileTabs = useFileTabRoute(ownerKey("conversation", id), CONVERSATION_FILE_KEYS, { onOpen: () => { setTab("transcript"); setFilesList(false); } });
+  const toggleFilesList = () => {
+    setTab("transcript");
+    setFilesList((open) => !open);
+  };
   const openFileInViewer = (link: FileLink | null) => { if (link) fileTabs.open(link); };
 
-  // Reveal a transcript event from the Files tab's "Diff" action: switch to the
+  // Reveal a transcript event from the Files list's "Diff" action: switch to the
   // transcript tab (its content is unmounted while another tab is active), then
   // scroll to the [data-seq] node once it has mounted.
   const revealInTranscript = (seq: number) => {
@@ -311,7 +318,10 @@ function AgentPanel({ id }: { id: string }) {
           status={agent.running ? <StateBadge state={agent.state} /> : failed ? <Badge variant="danger">Error</Badge> : <Badge>Stopped</Badge>}
           details={[personaIdentityLabel(agent.role, roles?.[agent.role]), projectTitle, ...(editableRuntime ? [] : [agent.backend, agent.model, agent.effort]), agent.fast ? "Fast mode" : "Normal speed"]}
         />
+        <div className="chat-header-tools">
         <div data-slot="context"><ContextBar detailed value={agent.context_pct} used={agent.context_used} size={agent.context_size} /><SubscriptionQuotaDisclosure value={agent.subscription_quota} /></div>
+        <button type="button" className="ad-button-secondary chat-files-button" aria-pressed={filesList && tab === "transcript"} title={filesList && tab === "transcript" ? "Hide files" : "Show files this agent touched"} onClick={toggleFilesList}><FileIcon />Files</button>
+        </div>
         {!agent.running && (
           <button type="button" className="resume-btn ad-button-primary" disabled={resuming} onClick={() => void resume()}>
             {resuming ? "Resuming…" : "Resume"}
@@ -393,18 +403,18 @@ function AgentPanel({ id }: { id: string }) {
       <RoomCue agentId={id} />
       <PointerContextMenu menu={headerMenu} onClose={() => setHeaderMenu(null)} />
       <Tabs.Root value={tab} onValueChange={setTab} className="chat-tabs" data-slot="tabs">
-        <Tabs.List className="chat-tabs-list" data-slot="tabs">
-          <Tabs.Trigger value="transcript">Transcript</Tabs.Trigger>
-          <Tabs.Trigger value="files">Files</Tabs.Trigger>
-          {inRooms && <Tabs.Trigger value="think-tank">Think Tank</Tabs.Trigger>}
-          {agent.interface === "terminal" && <Tabs.Trigger value="terminal">Terminal</Tabs.Trigger>}
-        </Tabs.List>
+        {/* Only a Think Tank or Terminal view needs a tab bar; otherwise the transcript stands alone. */}
+        {(inRooms || agent.interface === "terminal") && (
+          <Tabs.List className="chat-tabs-list" data-slot="tabs">
+            <Tabs.Trigger value="transcript">Transcript</Tabs.Trigger>
+            {inRooms && <Tabs.Trigger value="think-tank">Think Tank</Tabs.Trigger>}
+            {agent.interface === "terminal" && <Tabs.Trigger value="terminal">Terminal</Tabs.Trigger>}
+          </Tabs.List>
+        )}
         <Tabs.Content value="transcript" className="chat-tab-content" data-slot="content">
           {search.notice}
-          <TranscriptView agentId={id} events={events} sharedRoot={projects?.[agent.project]?.resource_dir ?? ""} sourceActive={!agent.archived} annotationsEnabled={agent.interface === "chat"} forkActionsEnabled={agent.interface === "chat" && !agent.archived} busy={agent.state === "busy"} fileTabs={fileTabs} onOpenFile={openFileInViewer} taskControl={agent.running && Boolean(agent.runtime_capabilities?.background_task_stop)} reveal={reveal} searchReveal={search.reveal} readingSearch={search.requested} panelSlots={panelSlots} />
-        </Tabs.Content>
-        <Tabs.Content value="files" className="chat-tab-content" data-slot="content">
-          <FilesTab agentId={id} onReveal={revealInTranscript} onOpenFile={openFileInViewer} />
+          <TranscriptView agentId={id} events={events} sharedRoot={projects?.[agent.project]?.resource_dir ?? ""} sourceActive={!agent.archived} annotationsEnabled={agent.interface === "chat"} forkActionsEnabled={agent.interface === "chat" && !agent.archived} busy={agent.state === "busy"} fileTabs={fileTabs} onOpenFile={openFileInViewer} taskControl={agent.running && Boolean(agent.runtime_capabilities?.background_task_stop)} reveal={reveal} searchReveal={search.reveal} readingSearch={search.requested} panelSlots={panelSlots}
+            filesList={{ open: filesList, setOpen: setFilesList, content: <FilesTab agentId={id} onReveal={revealInTranscript} onOpenFile={openFileInViewer} /> }} />
         </Tabs.Content>
         {inRooms && (
           <Tabs.Content value="think-tank" className="chat-tab-content" data-slot="content">

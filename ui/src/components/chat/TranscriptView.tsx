@@ -34,7 +34,7 @@ import { undeliveredQueued, useTranscriptStore } from "../../store/transcriptSto
 import { projectTurns } from "./turnActivity";
 import { RevealTaskContext, TurnList, useFocusReturn, useTurnChoices } from "./TurnList";
 import { AnnotationContextMenu, type AnnotationMenuState } from "./AnnotationContextMenu";
-import { ReaderWorkspace } from "./ReaderWorkspace";
+import { ReaderWorkspace, type FilesList } from "./ReaderWorkspace";
 import type { FileTabRoute } from "../../features/fileTabs/useFileTabRoute";
 import type { PanelSlots } from "./AgentStage";
 import { mergeThinkTankResults, THINK_TANK_RESULT_KIND, ThinkTankResultRow } from "./thinkTankResults";
@@ -58,7 +58,7 @@ const NO_QUEUED: never[] = [];
 // which is that pane's existing route to the full surface (FS-03.R53).
 // The desktop composer owns background-task control; transcripts stay read-only.
 // reveal names an event the caller is about to scroll to; a fresh object per request.
-export function TranscriptView({ agentId, events, sourceActive = false, annotationsEnabled = true, forkActionsEnabled = false, busy = false, fileTabs, onOpenFile, reveal = null, searchReveal = null, readingSearch = false, inlineDiffs = false, panelSlots, sharedRoot = "" }: { agentId: string; events: TranscriptEvent[]; sharedRoot?: string; sourceActive?: boolean; annotationsEnabled?: boolean; forkActionsEnabled?: boolean; busy?: boolean; fileTabs?: FileTabRoute; onOpenFile?: (link: FileLink | null) => void; taskControl?: boolean; reveal?: { seq: number } | null; searchReveal?: SearchReveal | null; readingSearch?: boolean; inlineDiffs?: boolean; panelSlots?: PanelSlots }) {
+export function TranscriptView({ agentId, events, sourceActive = false, annotationsEnabled = true, forkActionsEnabled = false, busy = false, fileTabs, onOpenFile, reveal = null, searchReveal = null, readingSearch = false, inlineDiffs = false, panelSlots, filesList, sharedRoot = "" }: { agentId: string; events: TranscriptEvent[]; sharedRoot?: string; sourceActive?: boolean; annotationsEnabled?: boolean; forkActionsEnabled?: boolean; busy?: boolean; fileTabs?: FileTabRoute; onOpenFile?: (link: FileLink | null) => void; taskControl?: boolean; reveal?: { seq: number } | null; searchReveal?: SearchReveal | null; readingSearch?: boolean; inlineDiffs?: boolean; panelSlots?: PanelSlots; filesList?: FilesList }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(!readingSearch);
@@ -324,6 +324,7 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
         annotationsEnabled={annotationsEnabled}
         sourceActive={sourceActive}
         panelSlots={panelSlots}
+        filesList={filesList}
         onReturnFocus={() => scrollRef.current?.focus()}
       />
       <AnnotationContextMenu menu={menu} onClose={() => setMenu(null)} />

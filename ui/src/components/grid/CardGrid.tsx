@@ -45,7 +45,8 @@ function TaskAttentionLink({ projectID }: { projectID?: string }) {
   // A schedule that paused itself counts like parked work (FS-16.R57).
   const count = (tasks ?? []).filter((task) => needsAttention(task)).length
     + (schedules ?? []).filter(scheduleNeedsAttention).length;
-  if (!projectID) return null;
+  // Nothing needing attention shows nothing; an unavailable or stale count still shows.
+  if (!projectID || (count === 0 && !unavailable && !stale)) return null;
   return (
     <Link className="task-attention-link" to={`/tasks?project=${encodeURIComponent(projectID)}`}>
       {unavailable ? "Task attention unavailable" : `${count} task${count === 1 ? "" : "s"} ${count === 1 ? "needs" : "need"} attention${stale ? " (may be stale)" : ""}`}

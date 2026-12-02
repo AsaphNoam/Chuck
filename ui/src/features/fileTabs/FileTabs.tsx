@@ -42,6 +42,10 @@ export type TabReaderProps = {
   renderView: (reader: FileReader, strip: ReactNode, tab: FileTab) => ReactNode;
   /** Where the selected file's view is placed: inline when omitted, nowhere while null. */
   target?: HTMLElement | null;
+  /** A pinned, unsortable first tab for a non-file view, such as the agent's Files list. */
+  listTab?: { label: string; selected: boolean; onSelect: () => void };
+  /** Renders the pinned tab's view, with the strip, while it is selected. */
+  renderList?: (strip: ReactNode) => ReactNode;
 };
 
 /** Shared saved-tab feedback, mounted by each owner surface even with no tabs. */
@@ -87,11 +91,14 @@ export function FileTabsReader(props: TabReaderProps) {
   };
   const strip = <TabStrip {...props} onClose={close} onSelect={select} restoreTabFocus={restoreTabFocus} />;
   const byId = new Map(tabs.map((tab) => [tab.id, tab]));
+  const listSelected = Boolean(props.listTab?.selected && props.renderList);
+  const list = listSelected && target !== null ? props.renderList!(strip) : null;
   return (
     <>
       {hosted.map((id) => (
-        <TabHost key={id} tab={byId.get(id)!} selected={active?.id === id} props={props} limiter={limiter} strip={strip} target={target} />
+        <TabHost key={id} tab={byId.get(id)!} selected={!listSelected && active?.id === id} props={props} limiter={limiter} strip={strip} target={target} />
       ))}
+      {list && (target ? createPortal(list, target) : list)}
     </>
   );
 }
@@ -134,7 +141,9 @@ function TabHost({ tab, selected, props, limiter, strip, target }: {
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const fileName = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
 
-function TabStrip({ tabs, active, onSelect, onClose, onMove, sourceLabel, openBrowserFor, restoreTabFocus, owner }: TabReaderProps & { restoreTabFocus: { current: boolean } }) {
+function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceLabel, openBrowserFor, restoreTabFocus, owner, listTab }: TabReaderProps & { restoreTabFocus: { current: boolean } }) {
+  // While the pinned tab is selected no file tab is.
+  const active = listTab?.selected ? null : activeFile;
   const drafts = useDraftSummary(owner ?? "").drafts;
   const [menu, setMenu] = useState<PointerMenuState | null>(null);
   const tabIds = JSON.stringify(tabs.map((tab) => tab.id));
@@ -196,6 +205,7 @@ function TabStrip({ tabs, active, onSelect, onClose, onMove, sourceLabel, openBr
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={() => { dragged.current = true; }} onDragEnd={onDragEnd} onDragCancel={() => { dragged.current = false; }}>
           <SortableContext items={tabs.map((tab) => tab.id)} strategy={horizontalListSortingStrategy}>
             <div className="file-tabs-list" role="tablist" aria-label="Open files" ref={list}>
+              {listTab && <PinnedTab {...listTab} tabbable={listTab.selected || !roving} />}
               {tabs.map((tab, index) => {
                 const source = sourceLabel && names.filter((name) => name === names[index]).length > 1 ? sourceLabel(tab) : "";
                 return (
@@ -234,6 +244,16 @@ function TabStrip({ tabs, active, onSelect, onClose, onMove, sourceLabel, openBr
       </div>
       <FileTabsNotice />
       <PointerContextMenu menu={menu} onClose={() => setMenu(null)} />
+    </div>
+  );
+}
+
+function PinnedTab({ label, selected, tabbable, onSelect }: { label: string; selected: boolean; tabbable: boolean; onSelect: () => void }) {
+  return (
+    <div className="file-tab file-tab-pinned" data-state={selected ? "active" : undefined}>
+      <button type="button" role="tab" className="file-tab-select" aria-selected={selected} tabIndex={tabbable ? 0 : -1} onClick={onSelect}>
+        <span className="file-tab-name">{label}</span>
+      </button>
     </div>
   );
 }

@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   useBackends: vi.fn(),
   useProjects: vi.fn(),
   resumeAgent: vi.fn(),
+  getTrackedFiles: vi.fn(async (): Promise<{ files: unknown[] }> => ({ files: [] })),
 }));
 
 vi.mock("../../api/client", () => ({
@@ -30,7 +31,7 @@ vi.mock("../../api/client", () => ({
   setSessionConfig: mocks.setSessionConfig,
   switchRuntime: mocks.switchRuntime,
   getFileContent: mocks.getFileContent,
-  getTrackedFiles: vi.fn(async () => ({ files: [] })),
+  getTrackedFiles: mocks.getTrackedFiles,
   resumeAgent: mocks.resumeAgent,
 }));
 
@@ -82,10 +83,14 @@ describe("initialTab", () => {
 
   it("honors an explicit ?tab= over the interface default", () => {
     expect(initialTab("terminal", "acp")).toBe("terminal");
-    expect(initialTab("files", "terminal")).toBe("files");
+    expect(initialTab("think-tank", "terminal")).toBe("think-tank");
   });
 
   // FS-03.R80: an old ?tab=commands link opens Transcript, never an empty panel.
+  it("maps the retired Files tab to Transcript", () => {
+    expect(initialTab("files", "terminal")).toBe("transcript");
+  });
+
   it("maps the retired Commands tab to Transcript", () => {
     expect(initialTab("commands", "acp")).toBe("transcript");
     expect(initialTab("commands", "terminal")).toBe("transcript");
@@ -124,16 +129,42 @@ const backends = {
   },
 };
 
-// FS-03.A61: the agent conversation offers no Commands tab, and an old
-// ?tab=commands link lands on a working Transcript.
-it("offers no Commands tab and opens Transcript for ?tab=commands", () => {
+// FS-03.A61, FS-05.A33: a chat agent has no Transcript/Files bar, and an old
+// ?tab=commands link lands on a working transcript.
+it("shows the transcript alone and opens it for ?tab=commands", () => {
   useAgentStore.setState({ agents: { a_tabs: liveAgent("a_tabs") }, order: ["a_tabs"], hydrated: true, hydrating: false });
   renderPanel("a_tabs", "?tab=commands");
 
-  const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
-  expect(tabs).toEqual(["Transcript", "Files"]);
-  expect(screen.getByRole("tab", { name: "Transcript" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("tablist")).toBeNull();
   expect(screen.getByRole("tabpanel")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Files" })).toHaveAttribute("aria-pressed", "false");
+});
+
+// FS-05.A33: header Files opens the reader on its pinned Files tab; opening a
+// row selects that file's tab, and closing Files keeps the file tab.
+it("opens the Files list as the reader's pinned first tab", async () => {
+  mocks.getTrackedFiles.mockResolvedValue({ files: [{ path: "internal/state/state.go", edit_count: 1, first_seq: 1, last_seq: 1, first_ts: "2026-09-10T10:00:00Z", last_ts: "2026-09-10T10:00:00Z", has_diff: false, diff_refs: [] }] });
+  useAgentStore.setState({ agents: { a_files: liveAgent("a_files") }, order: ["a_files"], hydrated: true, hydrating: false });
+  renderPanel("a_files");
+
+  fireEvent.click(screen.getByRole("button", { name: "Files" }));
+  expect(screen.getByRole("button", { name: "Files" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(await screen.findByRole("button", { name: "internal/state/state.go" }));
+
+  const fileTab = await screen.findByRole("tab", { name: "state.go" });
+  expect(fileTab).toHaveAttribute("aria-selected", "true");
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Files", "state.go"]);
+  expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "false");
+
+  fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+  expect(await screen.findByRole("button", { name: "internal/state/state.go" })).toBeInTheDocument();
+  // Hiding the list returns to the open file; the pinned tab stays to reopen it.
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("button", { name: "internal/state/state.go" })).toBeNull();
+  expect(screen.getByRole("tab", { name: "state.go" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("button", { name: "Files" })).toHaveAttribute("aria-pressed", "false");
+  mocks.getTrackedFiles.mockResolvedValue({ files: [] });
 });
 
 // FS-12.R61: an open file sits beside the card, outside it, while the composer
@@ -393,19 +424,20 @@ describe("ChatPanel sibling agents", () => {
 
     fireEvent.click(screen.getByRole("link", { name: "Chat" }));
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Chat"));
-    expect(screen.getByRole("tab", { name: "Transcript" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByTestId("terminal-bridge")).toBeNull();
     expect(screen.getByRole("tabpanel")).toBeInTheDocument();
   });
 
-  it("opens a sibling from Files on its Transcript", async () => {
+  it("opens a sibling from the Files list on its Transcript", async () => {
     seed({ a: sibling("a", "Ada"), b: sibling("b", "Bo") });
     renderPanel("a");
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Files" }));
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
     expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
 
     fireEvent.click(screen.getByRole("link", { name: "Bo" }));
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bo"));
-    expect(screen.getByRole("tab", { name: "Transcript" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "Files" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Files" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("does not carry a staged runtime choice to a sibling with the same runtime", async () => {

@@ -47,9 +47,9 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   message content out of the panel. Every skin uses Chuck Core's highlight colour for selection.
 - **R87 (implemented 2026-10-13) — File changes stay out of the conversation stream.** **Supersedes
   R2's diff clause.** Desktop chat, expanded dashboard chat and the phone conversation do not
-  render `diff` events inline; archived transcripts and Think Tank rooms, which have no Files tab,
+  render `diff` events inline; archived transcripts and Think Tank rooms, which have no Files list,
   keep them (FS-05, FS-21). File
-  changes remain in the Files tab (FS-05.R20): its **Diff** action reveals exactly that diff in the
+  changes remain in the Files list (FS-05.R20, R54): its **Diff** action reveals exactly that diff in the
   desktop transcript with its file heading and line-selection annotation (FS-05.R37, FS-13.R4), and
   the phone's **Open diff** card is unchanged (FS-20.R32). Capture, storage, tracking and
   annotation of diff events are unchanged.
@@ -1831,7 +1831,7 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   another project: the busy agent's page lists exactly the three running siblings in dashboard
   order, the current one marked and not a link, the waiting one emphasized. One click opens the
   waiting agent's page with its own transcript and draft. Switching from a terminal agent, or
-  from the Files tab, opens a chat sibling on Transcript, and a staged unswitched runtime choice
+  with the Files list open, opens a chat sibling on Transcript, and a staged unswitched runtime choice
   does not carry to a sibling with the same runtime. Starting the stopped agent adds it and
   stopping one removes it without a refresh; a state change reorders nothing. Viewing the stopped
   agent shows it as current among the running siblings. Seven running agents show five entries

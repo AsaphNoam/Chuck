@@ -78,6 +78,15 @@ None.
 
 ## Review queue
 
+- **Agent Files in the viewer; quieter headers** (2026-12-02) — FS-05.R54/A33, FS-02.R84/A65,
+  FS-12.R73/A43. The desktop agent page drops the Transcript/Files bar (kept only for Think Tank or
+  Terminal); a **Files** button beside the context meter opens the reader on a pinned, unsortable
+  **Files** tab ahead of file tabs (`FileTabsReader` `listTab`/`renderList`). A zero task-attention
+  count and a healthy connection indicator render nothing. Spec lint, all 1,505 UI tests (two
+  workers), UI build and diff checks pass. Stubbed-API screenshots and harness are in shared
+  resources `header-files-2026-12-01/` (`after-*.png`). Open: the project-page header layout awaits
+  the operator's pick among `project-q1..q3.png` (New agent and Files most prominent).
+
 - **Weekly-only quota disclosure** (2026-12-02) — FS-09.R80/A49 amended: the desktop
   Subscription quota disclosure omits the 5-hour row when the provider reports no 5-hour
   percentage, and omits an unknown 5-hour reset line; Weekly keeps its Unknown text. The phone

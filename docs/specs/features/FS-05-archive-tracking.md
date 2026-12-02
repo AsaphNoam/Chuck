@@ -92,7 +92,7 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   boundaries; the hook path refreshes them directly on capture.
 - **R19.** Both requests return `404 not_found` for an unknown `agent_id`.
 - **R20.** Both Files and Commands lists are exposed in the chat panel as tabs; their contents are
-  copyable by the user.
+  copyable by the user. (Desktop Files placement superseded by R54.)
 
 - **R37.** A tracked-file row (R20) and a transcript diff's file heading
   (FS-03.R2) each open that file in the chat file viewer (FS-03.R52) instead of presenting its path
@@ -119,6 +119,16 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   R20's Commands-tab promise. Files remains visible and copyable; Commands is removed from desktop
   and phone agent conversations. R16–R19's capture, endpoint, ordering and archive rollup counts,
   retained records and transcript activity are unchanged. No deletion or migration is introduced.
+- **R54 — Desktop Files opens in the file viewer.** Supersedes R20's desktop tab placement
+  (operator request 2026-12-02). The desktop agent conversation has no Transcript/Files tab bar;
+  a tab bar remains only to reach a Think Tank or Terminal view. A **Files** button beside the
+  header's context meter opens the file viewer beside the conversation on a pinned, unsortable
+  **Files** tab that leads the open-file tabs and lists the same rows, Copy, Diff and open actions.
+  Opening a file from it selects that file's tab; selecting **Files** again returns to the list.
+  The list's **Close** or a second press of the button hides the list, returning to the selected
+  file or hiding the viewer when no file is open; file tabs are never closed by it.
+  An old `?tab=files` address opens the transcript with the list shown. The phone conversation is
+  unchanged.
 
 - **R41 — Search covers the conversation only.** Transcript search documents contain only
   conversation text: user prompts and their attachment names, assistant replies and image names, and
@@ -480,6 +490,13 @@ R22's `active` validation remain binding.
   passages, attachment names, Unicode byte offsets and Markdown/code rendering. *Verify:* migration,
   index/reindex and real-HTTP locator tests with independent source-event expectations, plus A29's
   browser journey. No engine-performance or native-provider claim follows from these checks.
+
+- **A33** (R54) — Open a running desktop chat agent: no Transcript/Files bar shows. Press
+  **Files**: the viewer opens on the pinned **Files** tab listing tracked files. Open a row: its
+  file tab is selected and the list tab stays first; reselect **Files**, then **Close** it, and the
+  file tab is shown again. A Think Tank member or terminal agent still shows its tab bar without Files.
+  *Verify:* `ChatPanel.test.tsx` and `ReaderWorkspace`/`FileTabs` component tests plus a rendered
+  agent-page screenshot.
 
 ## 6. Deviations & open decisions
 

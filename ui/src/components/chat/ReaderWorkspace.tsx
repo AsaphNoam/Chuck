@@ -20,17 +20,22 @@ import { FileEditorLeaveGuard } from "../../features/fileTabs/FileEditorLeaveGua
 // (FS-03.R93–R95/R101–R102, TS-08.R127/R129/R142). The tab readers and the tray's
 // delivery state live here, above the presentation branch, so moving between
 // the forms never reads a file again, sends anything or drops a send in progress.
-export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActive, panelSlots, onReturnFocus }: {
+/** The agent's tracked-file list, shown as the reader's pinned first tab (FS-05.R20). */
+export type FilesList = { open: boolean; setOpen: (open: boolean) => void; content: ReactNode };
+
+export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActive, panelSlots, filesList, onReturnFocus }: {
   agentId: string;
   /** The route's saved file tabs; absent where this surface opens no reader. */
   tabs?: FileTabRoute;
   annotationsEnabled: boolean;
   sourceActive: boolean;
   panelSlots?: PanelSlots;
+  filesList?: FilesList;
   /** Focuses the conversation when Focus file closes without its trigger. */
   onReturnFocus: () => void;
 }) {
   const file = tabs?.active ?? null;
+  const listOpen = Boolean(filesList?.open);
   const owner = tabs?.owner ?? `conversation:${agentId}`;
   const draftSummary = useDraftSummary(owner);
   const [focusTarget, setFocusTarget] = useState<HTMLDivElement | null>(null);
@@ -41,12 +46,12 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
   const pushError = useUiStore((state) => state.pushError);
   const [focusRequested, setFocused] = useState(false);
   // Focus ends with the file; a later file opens beside the conversation.
-  const focused = focusRequested && file !== null && panelSlots !== undefined;
+  const focused = focusRequested && file !== null && !listOpen && panelSlots !== undefined;
   const changeFocus = async (next: boolean) => {
     if (next === focused) return;
     if (await confirmDraftLeave()) setFocused(next);
   };
-  if (focusRequested && file === null) setFocused(false);
+  if (focusRequested && (file === null || listOpen)) setFocused(false);
   const [menu, setMenu] = useState<AnnotationMenuState | null>(null);
   const focusButton = useRef<HTMLButtonElement>(null);
 
@@ -55,20 +60,33 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
   const tray = annotationsEnabled && drafts > 0;
   const report = panelSlots?.report;
   useLayoutEffect(() => {
-    report?.({ file: file !== null && !focused, tray: !tray || focused ? "none" : collapsed ? "collapsed" : "expanded" });
-  }, [report, file, focused, tray, collapsed]);
+    report?.({ file: (file !== null || listOpen) && !focused, tray: !tray || focused ? "none" : collapsed ? "collapsed" : "expanded" });
+  }, [report, file, listOpen, focused, tray, collapsed]);
   // Leaving the transcript (another agent tab, or the page) gives the stage
   // its space back; Focus file keeps this workspace mounted.
   useLayoutEffect(() => () => report?.({ file: false, tray: "none" }), [report]);
 
   // One stable place for the tab readers, whichever form shows the selected one.
-  const readers = tabs && tabs.tabs.length > 0 && (
+  const readers = tabs && (tabs.tabs.length > 0 || listOpen) && (
     <FileTabsReader
       key={tabs.owner}
       tabs={tabs.tabs}
       active={file}
       jumps={tabs.jumps}
-      onSelect={tabs.select}
+      listTab={filesList && { label: "Files", selected: listOpen, onSelect: () => filesList.setOpen(true) }}
+      renderList={filesList && ((strip) => (
+        <aside className="file-viewer files-list-view" data-ui="file-viewer" data-variant={panelSlots ? "docked" : undefined} aria-label="Files">
+          {strip}
+          <header className="file-viewer-header" data-slot="header">
+            <span className="file-viewer-path">Files this agent touched</span>
+            <div className="file-viewer-actions" data-slot="actions">
+              <button type="button" className="ad-button-secondary" onClick={() => filesList.setOpen(false)}>Close</button>
+            </div>
+          </header>
+          <div className="file-viewer-body" data-slot="content">{filesList.content}</div>
+        </aside>
+      ))}
+      onSelect={(id) => { filesList?.setOpen(false); tabs.select(id); }}
       onClose={tabs.close}
       onMove={tabs.move}
       onResolved={tabs.resolved}

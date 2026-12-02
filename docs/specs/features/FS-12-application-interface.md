@@ -624,6 +624,9 @@ Requirements are user-observable.
   dark scheme. The direction comes from the Figma Make exploration's "Chuck Night" study; only its
   palette and canvas treatment are adopted, under R44's anatomy rule. This supersedes only R42's
   and R52's count of three appearances.
+- **R73 — The connection indicator speaks only when the link is not healthy.** Supersedes R6's
+  always-visible indicator (operator request 2026-12-02). While the dashboard stream is open the
+  header shows nothing in that place; connecting, reconnecting and down still show their state.
 
 ## 3. States & transitions
 
@@ -919,6 +922,9 @@ Requirements are user-observable.
   reload, and choosing another appearance restores it. Dashboard, expanded chat, Settings and
   technical renderers stay legible with distinct state colors and no network asset. *Verify:*
   config/appearance tests, presentation contract check, and rendered Settings/dashboard screenshots.
+- **A43** (R73) — With an open stream the header shows no connection label; dropping the stream
+  shows **reconnecting** or **down** until it reopens. *Verify:* `ConnectionDot` component test and a
+  rendered header screenshot.
 
 ## 6. Deviations & open decisions
 

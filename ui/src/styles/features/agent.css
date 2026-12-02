@@ -586,6 +586,37 @@ a.agent-mini-card:focus-visible {
   flex: none;
 }
 
+/* Files sits right after the context meter and opens the reader on its pinned
+   Files tab (FS-05.R54); the pair never splits when the card narrows. */
+.chat-header-tools {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: var(--ad-space-3);
+  margin-left: auto;
+}
+
+.chat-header .chat-files-button {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  gap: var(--ad-space-2);
+}
+
+.chat-header .chat-files-button[aria-pressed="true"] {
+  background: var(--ad-surface-subtle);
+  color: var(--ad-text-primary);
+}
+
+/* The reader's pinned Files tab leads the open-file tabs and never moves. */
+.file-tab-pinned .file-tab-name {
+  font-weight: 600;
+}
+
+.files-list-view .file-viewer-body {
+  padding: var(--ad-space-3) var(--ad-space-4);
+}
+
 /* The header's labelled context meter (FS-12.R61): heading row, a thin track and
    the token pair; tone colours match the dashboard meter. */
 .context-meter-detailed {
