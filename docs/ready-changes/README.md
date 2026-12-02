@@ -59,9 +59,6 @@ None.
 - [`answer-agent-questions.md`](answer-agent-questions.md) — answer or skip Claude and Codex
   questions on desktop, phone and the CLI. A question is skipped after five minutes.
 
-- [`mobile-full-screen-file-reader.md`](mobile-full-screen-file-reader.md) — compact full-screen
-  phone file reader opened from transcript file links; implemented and in the review queue.
-
 ## Paused changes
 
 - [`migrate-internal-actions-from-mcp.md`](migrate-internal-actions-from-mcp.md) — replace only

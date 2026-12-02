@@ -46,6 +46,8 @@ export type TabReaderProps = {
   listTab?: { label: string; selected: boolean; onSelect: () => void };
   /** Renders the pinned tab's view, with the strip, while it is selected. */
   renderList?: (strip: ReactNode) => ReactNode;
+  /** The host shows the shared notice where it stays visible, as the phone's closed File options would hide it. */
+  hideNotice?: boolean;
 };
 
 /** Shared saved-tab feedback, mounted by each owner surface even with no tabs. */
@@ -141,7 +143,7 @@ function TabHost({ tab, selected, props, limiter, strip, target }: {
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const fileName = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
 
-function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceLabel, openBrowserFor, restoreTabFocus, owner, listTab }: TabReaderProps & { restoreTabFocus: { current: boolean } }) {
+function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceLabel, openBrowserFor, restoreTabFocus, owner, listTab, hideNotice }: TabReaderProps & { restoreTabFocus: { current: boolean } }) {
   // While the pinned tab is selected no file tab is.
   const active = listTab?.selected ? null : activeFile;
   const drafts = useDraftSummary(owner ?? "").drafts;
@@ -242,7 +244,7 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
           </div>
         )}
       </div>
-      <FileTabsNotice />
+      {!hideNotice && <FileTabsNotice />}
       <PointerContextMenu menu={menu} onClose={() => setMenu(null)} />
     </div>
   );

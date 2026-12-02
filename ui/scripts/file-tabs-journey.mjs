@@ -699,26 +699,29 @@ async function flowPhone(browser, skin, width) {
     record(`${label}: close and move controls are at least 44px wide`, sizes.filter((s) => /close|icon/.test(s.cls)).every((s) => s.w >= 43.5));
     record(`${label}: no horizontal page overflow`, !(await pageOverflow(page)));
 
-    // Chat and back: the set returns.
+    // Chat and back: entering Files shows the saved active file directly.
     const setBefore = await phoneTabs();
+    await region.getByRole("button", { name: "Show source" }).click();
     await back();
     await views.getByRole("tab", { name: "Chat" }).click();
     await page.getByRole("list", { name: "Conversation" }).waitFor();
+    record(`${label}: Chat entry does not open the reader`, !(await region.isVisible()));
     await views.getByRole("tab", { name: /^Files/ }).click();
-    await open(1);
     await region.waitFor();
+    await options();
     record(`${label}: Chat and back restores the set`, sameList(await phoneTabs(), setBefore) && await phoneActive() === "b.md", `${(await phoneTabs()).join(",")}`);
 
-    // Reload restores the set and reads only the active file.
+    // Reload restores the active file, its mode and the set on Files entry, reading only it.
     await settle(page, 600);
     reads.length = 0;
     await openPhone(page);
     await views.getByRole("tab", { name: /^Files/ }).click();
-    await open(1);
     await region.waitFor();
-    await waitFile(page, "File B");
+    await region.locator(".file-viewer-body").getByText("File B").first().waitFor();
     await settle(page, 500);
+    await options();
     record(`${label}: reload restores the set and active tab`, sameList(await phoneTabs(), setBefore) && await phoneActive() === "b.md", (await phoneTabs()).join(","));
+    record(`${label}: reload restores the display mode`, await region.getByRole("button", { name: "Show preview" }).isVisible());
     record(`${label}: reload reads only the active file`, sameList(reads, ["a1:docs/b.md"]), reads.join(", "));
     record(`${label}: no horizontal overflow after reload`, !(await pageOverflow(page)));
     await shot("reloaded");

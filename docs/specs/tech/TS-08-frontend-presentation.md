@@ -1824,9 +1824,10 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   Forward/explicit targets still request an open. Room source is required in a file URL; missing
   or unavailable sources show an error rather than borrowing another participant's context.
   Focus state remains transient and adds no history. Dashboard entry keeps its full-page route.
-  On phone, `AgentScreen` adapts its existing Files entry/loader to the same controller, renders
-  one tabbed reader above the list and restores it only when Files is shown. Tabs add no phone
-  route/query scheme. All requests still use TS-13.R22's filtered read; nested links never use
+  On phone, `AgentScreen` adapts its existing Files entry/loader to the same controller and
+  renders one tabbed reader in TS-13.R22's full-screen dialog. Files rows and transcript file
+  links open it; entering Files opens the saved active tab directly, while Chat entry never
+  does. Tabs add no phone route/query scheme. All requests still use TS-13.R22's filtered read; nested links never use
   desktop/room fallback. Wire the phone's explicit `onOpenFile` callback to validate nested
   targets against that agent's tracked-file list before admission, reporting refusal visibly;
   server-side TS-13.R22 remains authoritative for every resulting read. Room reads keep the

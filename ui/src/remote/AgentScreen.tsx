@@ -1,7 +1,7 @@
 import { AutoGrowTextarea, ConfirmDialog, VisuallyHidden } from "../components/ui";
 import { StopAgentDialog } from "./StopAgentDialog";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelTurn,
   archiveAgent,
@@ -34,7 +34,8 @@ import { AnnotationJumpContext, AnnotationLinkContext, useAnnotationNavigation, 
 import { FileViewerView } from "../components/chat/FileViewer";
 import type { FileLink } from "../components/chat/renderers/filePath";
 import { FileTabsNotice, FileTabsReader } from "../features/fileTabs/FileTabs";
-import { ownerKey } from "../features/fileTabs/model";
+import { ownerKey, pathKey } from "../features/fileTabs/model";
+import { fileTabs as savedFileTabs, useFileTabsStore } from "../features/fileTabs/store";
 import { useFileTabSet } from "../features/fileTabs/useFileTabSet";
 import { canAnnotate, eventDraft, selectionWithin } from "../lib/annotations";
 import { NoticeRow } from "../components/chat/renderers/NoticeRow";
@@ -338,6 +339,20 @@ function slotAfter(events: TranscriptEvent[], seq: number) {
   return index < 0 ? events.length : index;
 }
 
+function trackedSpelling(tracked: { path: string }[], path: string) {
+  const key = pathKey(path);
+  return tracked.find((file) => pathKey(file.path) === key)?.path;
+}
+
+// Saved descriptors from an alias spelling keep their identity, cited line and
+// positions while taking the tracked spelling (FS-20.R56, TS-13.R22).
+function respellSavedTabs(owner: string, tracked: { path: string }[]) {
+  for (const tab of useFileTabsStore.getState().owners[owner]?.tabs ?? []) {
+    const spelling = trackedSpelling(tracked, tab.path);
+    if (spelling !== undefined && spelling !== tab.path) savedFileTabs.resolve(owner, tab.id, spelling);
+  }
+}
+
 export function AgentScreen({ agentId }: { agentId: string }) {
   const { data: roles } = useRoles();
   const agent = useConnection((state) => state.agents[agentId]);
@@ -367,38 +382,64 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const chat = agent?.interface !== "terminal";
   const pull = usePullUpRefresh(tab === "chat" && chat, reloadPage);
   const pullTravel = 1 - (1 - Math.min(pull.progress, 1)) ** 2;
-  const files = useQuery({ queryKey: ["tracked-files", agentId, rev], queryFn: () => getTrackedFiles(agentId), enabled: tab === "files" || readerOpen });
   // This phone's saved file tabs for the agent. Each tab keeps its tracked
   // path as its read key, so Reload asks for exactly that path even when the
   // response names a normalized one (TS-13.R31, FS-20.R56).
   const fileTabs = useFileTabSet(ownerKey("conversation", agentId));
+  // Reading the tracked list also respells saved tabs to the indexed path the
+  // filtered read accepts, before any reader mounts with the old spelling.
+  const trackedFiles = { queryKey: ["tracked-files", agentId, rev], queryFn: () => getTrackedFiles(agentId).then((result) => { respellSavedTabs(fileTabs.owner, result.files); return result; }) };
+  // A transcript revision refetches the list behind the open reader without
+  // unmounting it, so the reader neither rereads nor loses its place (FS-03.R52).
+  const files = useQuery({ ...trackedFiles, enabled: tab === "files" || readerOpen, placeholderData: keepPreviousData });
   const readerDialog = useRef<HTMLDialogElement>(null);
   const readerReturn = useRef<HTMLElement | null>(null);
-  const openTranscriptFile = (link: FileLink) => {
+  // The reader opens only over a file the saved set admitted; a refusal leaves
+  // the current view, its scrolling and the selected file as they were (FS-03.R105).
+  const showReader = readerOpen && fileTabs.tabs.length > 0;
+  const openFile = (target: FileLink, from = document.activeElement as HTMLElement | null) => {
     setFileRefusal(null);
-    readerReturn.current = document.activeElement as HTMLElement;
-    fileTabs.open(link);
+    if (!fileTabs.open(target)) return;
+    if (!readerOpen) readerReturn.current = from;
     setReaderOpen(true);
   };
+  // A transcript link may spell a tracked file differently (`./docs/a.md`);
+  // the remote filter accepts only the indexed spelling (TS-13.R22).
+  const openTranscriptFile = async (link: FileLink) => {
+    const from = document.activeElement as HTMLElement | null;
+    let tracked = files.data?.files;
+    if (!tracked) tracked = await client.fetchQuery(trackedFiles).then((result) => result.files, () => []);
+    openFile({ ...link, path: trackedSpelling(tracked, link.path) ?? link.path }, from);
+  };
+  // Entering Files shows the saved active file directly; Back leaves the list (FS-03.R104).
+  const enterFiles = () => {
+    if (tab === "files" || !fileTabs.active) return;
+    readerReturn.current = document.activeElement as HTMLElement | null;
+    setReaderOpen(true);
+  };
+  // The modal closes before focus returns, so the originating control is no
+  // longer inert when it takes focus.
   const closeReader = () => {
+    readerDialog.current?.close();
     setReaderOpen(false);
-    requestAnimationFrame(() => readerReturn.current?.focus());
+    readerReturn.current?.focus();
   };
   useEffect(() => {
-    if (!readerOpen) { readerDialog.current?.close(); return; }
+    if (!showReader) { readerDialog.current?.close(); return; }
     readerDialog.current?.showModal();
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = previous; };
-  }, [readerOpen]);
+  }, [showReader]);
   const [fileRefusal, setFileRefusal] = useState<string | null>(null);
   const filesHeading = useRef<HTMLHeadingElement>(null);
   // A link inside a tracked file opens only another tracked file; the server's
   // filtered read stays the authority for every read (TS-08.R143, TS-13.R22).
   const openLinkedFile = (link: FileLink) => {
-    if ((files.data?.files ?? []).some((tracked) => tracked.path === link.path)) {
+    const tracked = trackedSpelling(files.data?.files ?? [], link.path);
+    if (tracked !== undefined) {
       setFileRefusal(null);
-      fileTabs.open(link);
+      fileTabs.open({ ...link, path: tracked });
     } else setFileRefusal(`${link.path} is not one of this agent's tracked files, so the phone cannot open it.`);
   };
   // Open diff reads exactly the requested event, wherever it falls (FS-20.R37).
@@ -929,7 +970,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       <QuotaBanner value={quota} cancelPending={busy} cancelDisabled={offline} cancelError={quotaCancelError} onCancel={() => void cancelQuotaContinuation()} />
       <div className="phone-agent-tabs">
         <div className="phone-actions phone-tabs" role="tablist" aria-label="Agent views">
-          {(["chat", "files", "manage"] as const).map((name) => <button key={name} type="button" role="tab" aria-selected={tab === name} className={tab === name ? "active" : undefined} onClick={() => setTab(name)}>{name[0].toUpperCase() + name.slice(1)}{name === "files" && files.data?.files.length ? <span className="phone-tab-count">{files.data.files.length}</span> : null}</button>)}
+          {(["chat", "files", "manage"] as const).map((name) => <button key={name} type="button" role="tab" aria-selected={tab === name} className={tab === name ? "active" : undefined} onClick={() => { if (name === "files") enterFiles(); setTab(name); }}>{name[0].toUpperCase() + name.slice(1)}{name === "files" && files.data?.files.length ? <span className="phone-tab-count">{files.data.files.length}</span> : null}</button>)}
         </div>
         {agent.running ? (
           <button type="button" className="ad-button-danger" disabled={offline || busy} onClick={() => setStopOpen(true)}>Stop</button>
@@ -941,13 +982,15 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       <PhoneAnnotations delivery={delivery} open={trayOpen} focusNewest={focusNewest} onClose={closeTray} />
       {epoch > 0 && transcript.isError && <p className="phone-error" role="alert">Could not reload the edited conversation: {errorText(transcript.error)}</p>}
       {!agent.running && tab !== "manage" && error && <p className="phone-error" role="alert">{error}</p>}
-      {(tab === "files" || readerOpen) && <section className="phone-section phone-files" aria-label="Files">
+      {!showReader && <FileTabsNotice />}
+      {(tab === "files" || showReader) && <section className="phone-section phone-files" aria-label="Files">
         <h2 ref={filesHeading} tabIndex={-1}>Files</h2>
-        {fileTabs.tabs.length === 0 && <FileTabsNotice />}
         {fileTabs.tabs.length > 0 && <dialog ref={readerDialog} className="phone-file-preview" onCancel={closeReader} aria-label="File content">
           {fileRefusal && <p className="phone-error" role="alert">{fileRefusal}</p>}
-          <FileTabsReader
+          {showReader && <FileTabsNotice />}
+          {files.data === undefined && !files.isError ? <p className="phone-meta">Loading…</p> : <FileTabsReader
             key={fileTabs.owner}
+            hideNotice
             tabs={fileTabs.tabs}
             active={fileTabs.active}
             jumps={fileTabs.jumps}
@@ -960,9 +1003,9 @@ export function AgentScreen({ agentId }: { agentId: string }) {
             renderView={(reader, strip) => (
               <FileViewerView mobile reader={reader} tabs={strip} onClose={closeReader} closeLabel="Back to previous view" onOpenFile={openLinkedFile} onAnnotateSelection={chat ? (draft) => { closeReader(); annotate(draft); } : undefined} />
             )}
-          />
+          />}
         </dialog>}
-        {!readerOpen && fileRefusal && <p className="phone-error" role="alert">{fileRefusal}</p>}
+        {!showReader && fileRefusal && <p className="phone-error" role="alert">{fileRefusal}</p>}
         {files.isError ? <p className="phone-error">{errorText(files.error)}</p> : <ul className="phone-list">
           {(files.data?.files ?? []).map((tracked) => <li key={tracked.path}>
             <div className="phone-row">
@@ -970,7 +1013,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               <span className="phone-row-meta">{tracked.edit_count} edits · {new Date(tracked.last_ts).toLocaleString()}</span>
               <div className="phone-actions phone-file-actions">
                 {tracked.has_diff && tracked.diff_refs[0] && <button type="button" onClick={() => { setDiffSeq(tracked.diff_refs[0].seq); setTab("chat"); }}>Open diff</button>}
-                <button type="button" onClick={() => { setFileRefusal(null); openTranscriptFile({ path: tracked.path }); }}>Open file</button>
+                <button type="button" onClick={() => { setFileRefusal(null); openFile({ path: tracked.path }); }}>Open file</button>
               </div>
             </div>
           </li>)}

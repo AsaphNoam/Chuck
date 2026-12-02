@@ -9,7 +9,7 @@ import { useConnection } from "./connection";
 import { navigate } from "./router";
 import type { AgentState } from "../api/types";
 import { useAnnotationStore } from "../store/annotationStore";
-import { useFileTabsStore } from "../features/fileTabs/store";
+import { fileTabs as savedFileTabs, flushFileTabs, useFileTabsStore } from "../features/fileTabs/store";
 import { clearAttachmentDraftCacheForTests } from "../components/chat/attachments";
 
 // jsdom has no layout for the diff library; a tap on its line number is what
@@ -1294,8 +1294,6 @@ describe("AgentScreen management and views", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
     expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: /^Files/ }));
-    const restoredRow = screen.getAllByText("src/other.go").find((node) => node.closest("li"))!.closest("li")!;
-    fireEvent.click(within(restoredRow).getByRole("button", { name: "Open file" }));
     const restored = await screen.findByRole("dialog", { name: "File content" });
     await waitFor(() => expect(restored).toHaveTextContent("package main"));
     fireEvent.click(within(restored).getByLabelText("File options"));
@@ -1304,6 +1302,113 @@ describe("AgentScreen management and views", () => {
     fireEvent.click(within(restored).getByRole("button", { name: "Close other.go" }));
     fireEvent.click(within(restored).getByRole("button", { name: "Close main.md" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument());
+  });
+
+  // PHONE-READER-RESTORE-1: entering Files after a reload shows the saved
+  // active file in its saved mode, even when its tracked row is gone.
+  it("restores the saved active file directly on entering Files, and Back shows the list", async () => {
+    const paths: string[] = [];
+    server.use(http.get("/api/sessions/a1/file", ({ request }) => {
+      const path = new URL(request.url).searchParams.get("path") ?? "";
+      paths.push(path);
+      return HttpResponse.json({ path, content: `# ${path}\n\nBody.`, truncated: false, language: "markdown" });
+    }));
+    savedFileTabs.open("conversation:a1", { path: "docs/a.md" });
+    const b = savedFileTabs.open("conversation:a1", { path: "docs/b.md" })!.tab;
+    savedFileTabs.setView(b.id, { rendered: false, anchors: { rendered: null, formatted: null, source: { key: 2, offset: 0 } } });
+    flushFileTabs();
+    renderScreen();
+    expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+    const reader = await screen.findByRole("dialog", { name: "File content" });
+    await waitFor(() => expect(reader).toHaveTextContent("# docs/b.md"));
+    fireEvent.click(within(reader).getByLabelText("File options"));
+    expect(within(reader).getByRole("tab", { name: "b.md" })).toHaveAttribute("aria-selected", "true");
+    expect(within(reader).getByRole("button", { name: "Show preview" })).toBeInTheDocument();
+    expect(paths).toEqual(["docs/b.md"]);
+    fireEvent.click(within(reader).getByRole("button", { name: "Back to previous view" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Files" })).toBeInTheDocument();
+    expect(useFileTabsStore.getState().owners["conversation:a1"].tabs).toHaveLength(2);
+  });
+
+  // An open reader stays mounted while live output refetches the tracked list.
+  it("keeps the open reader and its single read across a transcript revision", async () => {
+    const paths: string[] = [];
+    server.use(
+      http.get("/api/sessions/a1/files", () => HttpResponse.json({ agent_id: "a1", files: [{ path: "docs/b.md", edit_count: 1, last_ts: "2026-10-02T00:00:00Z", has_diff: false, diff_refs: [] }] })),
+      http.get("/api/sessions/a1/file", ({ request }) => {
+        const path = new URL(request.url).searchParams.get("path") ?? "";
+        paths.push(path);
+        return HttpResponse.json({ path, content: "# B\n\nBody.", truncated: false, language: "markdown" });
+      }),
+    );
+    savedFileTabs.open("conversation:a1", { path: "docs/b.md" });
+    renderScreen();
+    fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+    const reader = await screen.findByRole("dialog", { name: "File content" });
+    await waitFor(() => expect(reader).toHaveTextContent("Body."));
+    act(() => useConnection.setState({ transcriptRev: { a1: 1 } }));
+    expect(reader).not.toHaveTextContent("Loading…");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getByRole("dialog", { name: "File content" })).toBe(reader);
+    expect(paths).toEqual(["docs/b.md"]);
+  });
+
+  // PHONE-READER-PATH-1: the remote filter accepts only the indexed spelling.
+  it("reads transcript aliases and saved alias descriptors by the tracked spelling", async () => {
+    live = {
+      agent_id: "a1", has_more: false,
+      events: [{ agent_id: "a1", seq: 1, type: "assistant_text", ts: "", data: { text: "See [a](./docs/a.md:45)." } }],
+    };
+    const paths: string[] = [];
+    const tracked = ["docs/a.md", "docs/b.md"];
+    server.use(
+      http.get("/api/sessions/a1/files", () => HttpResponse.json({ agent_id: "a1", files: tracked.map((path) => ({ path, edit_count: 1, last_ts: "2026-10-02T00:00:00Z", has_diff: false, diff_refs: [] })) })),
+      http.get("/api/sessions/a1/file", ({ request }) => {
+        const path = new URL(request.url).searchParams.get("path") ?? "";
+        paths.push(path);
+        return tracked.includes(path)
+          ? HttpResponse.json({ path, content: `line\n`.repeat(60), truncated: false })
+          : HttpResponse.json({ error: { code: "remote_file_not_tracked", message: "not tracked" } }, { status: 404 });
+      }),
+    );
+    Element.prototype.scrollIntoView ??= vi.fn();
+    // A descriptor saved by the earlier defect keeps its identity and citation.
+    const legacy = savedFileTabs.open("conversation:a1", { path: "./docs/b.md", line: 3 })!.tab;
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "a" }));
+    const reader = await screen.findByRole("dialog", { name: "File content" });
+    await waitFor(() => expect(paths).toEqual(["docs/a.md"]));
+    const tabs = useFileTabsStore.getState().owners["conversation:a1"].tabs;
+    expect(tabs).toEqual([{ id: legacy.id, path: "docs/b.md", line: 3 }, expect.objectContaining({ path: "docs/a.md", line: 45 })]);
+    // The exact row selects the same tab and reads the same spelling.
+    fireEvent.click(within(reader).getByRole("button", { name: "Back to previous view" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Files/ }));
+    const row = (await screen.findAllByText("docs/a.md")).find((node) => node.closest("li"))!.closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Open file" }));
+    expect(useFileTabsStore.getState().owners["conversation:a1"].tabs).toHaveLength(2);
+    expect(paths.every((path) => tracked.includes(path))).toBe(true);
+  });
+
+  // PHONE-READER-CAP-1: a refused admission opens no reader and locks nothing.
+  it.each([
+    ["an empty owner at the browser limit", Object.fromEntries(Array.from({ length: 10 }, (_, o) => [`conversation:x${o}`, { tabs: Array.from({ length: 50 }, (_, i) => ({ id: `x${o}-${i}`, path: `f${i}.md` })), active: `x${o}-0` }]))],
+    ["an owner already holding 50 files", { "conversation:a1": { tabs: Array.from({ length: 50 }, (_, i) => ({ id: `a-${i}`, path: `f${i}.md` })), active: "a-7" } }],
+  ])("keeps the view usable when %s refuses a transcript link", async (_name, owners) => {
+    live = {
+      agent_id: "a1", has_more: false,
+      events: [{ agent_id: "a1", seq: 1, type: "assistant_text", ts: "", data: { text: "See [new](docs/new.md)." } }],
+    };
+    useFileTabsStore.setState({ owners, notice: null });
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "new" }));
+    const notice = await screen.findByText(/already (has 50 open files|keeps 500 file tabs)/);
+    expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument();
+    expect(document.body.style.overflow).not.toBe("hidden");
+    expect(useFileTabsStore.getState().owners).toEqual(owners);
+    fireEvent.click(within(notice.closest("p")!).getByRole("button", { name: "Dismiss" }));
+    expect(document.body.style.overflow).not.toBe("hidden");
   });
 });
 

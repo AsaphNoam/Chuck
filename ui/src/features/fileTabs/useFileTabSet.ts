@@ -16,9 +16,11 @@ export function useFileTabSet(owner: string) {
     tabs: record?.tabs ?? [],
     active: activeOf(record),
     jumps,
-    open(target: FileTarget) {
+    /** False when a saved-tab limit refused the file (FS-03.R105). */
+    open(target: FileTarget): boolean {
       const opened = fileTabs.open(owner, target);
       if (opened && target.line) setJumps((current) => ({ ...current, [opened.tab.id]: (current[opened.tab.id] ?? 0) + 1 }));
+      return opened !== null;
     },
     select: (id: string) => fileTabs.select(owner, id),
     close: (id: string) => fileTabs.close(owner, id),

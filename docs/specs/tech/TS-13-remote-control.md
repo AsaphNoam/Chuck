@@ -229,7 +229,9 @@ the installed app on iOS.
   modal dialog. Back dismisses the dialog without deleting tab descriptors; the underlying
   transcript/list stays mounted. The native dialog contains focus and supports Escape.
   Reading controls and tab selection live in the compact header's File options disclosure.
-  No new file endpoint or permission is introduced. The tailnet
+  A link or saved descriptor whose path normalizes to a tracked row reads by that row's spelling.
+  The dialog opens only after the saved set admits the file; a refusal keeps the current view
+  scrollable and shows the limit notice there. No new file endpoint or permission is introduced. The tailnet
   chain wraps the shared `handleFileRead` with a filter that answers `404
   remote_file_not_tracked` unless the `path` query is byte-equal to the `path` column of a
   `tracked_files` row for that `{id}` — the value `GET /api/sessions/{id}/files` returned. The

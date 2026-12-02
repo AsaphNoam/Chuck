@@ -896,16 +896,17 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   usable in memory and visibly explains that changes cannot survive closing/reloading the page.
   This supersedes R54/R55/R96's no-browser-storage and sole-URL-identity clauses only; there is
   no new server record, transcript event, agent/API action, file authority or annotation retention.
-- **R104 — Phone tabs stay within existing file access.** The phone adds tabs
-  to its existing Files view for that agent's tracked files only. One tabbed reader sits above
-  the tracked-file list rather than moving a single preview between rows; Open file selects or
-  opens a tab, and each tab's close control closes it. Eligible local-file links inside the
+- **R104 — Phone tabs stay within existing file access.** The phone adds tabs to its existing
+  Files view for that agent's tracked files only. One tabbed reader opens full-screen over the
+  originating view (FS-20.R56) rather than moving a single preview between rows; Open file selects
+  or opens a tab, and each tab's close control closes it. Eligible local-file links inside the
   preview may open tabs only through the same tracked-file read authority; refused targets stay
   visibly refused and never fall back to an unrestricted route. The phone gains no room screen,
   archive reader, arbitrary-file authority or file browser. Its existing annotation and
   offline/recovery rules remain in force. Restoring tabs does not navigate away from Chat by
-  itself: the saved reader is shown on entering Files. Desktop dashboard links still navigate
-  to the full conversation and select the linked file in that conversation's set.
+  itself: entering Files shows the saved active file directly, and Back returns to the list.
+  Desktop dashboard links still navigate to the full conversation and select the linked file in
+  that conversation's set.
 - **R105 — Saved tabs are bounded without silent eviction.** Allow up to 50 tabs
   per conversation/room and 500 saved tabs across the browser origin. Opening another at either
   limit leaves the existing set and active file intact and explains that a tab must be closed
