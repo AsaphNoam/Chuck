@@ -1075,8 +1075,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   offers its question tool, in Plan mode or with its default-mode question feature enabled. Chuck
   changes neither setting.
 - **R125 (planned) — Question fields.** A card renders single-choice, multiple-choice,
-  free-text, number and yes/no fields. Required fields are marked and a supplied default is
-  preselected. Text length, number range and selection-count limits are enforced before Submit.
+  free-text, number and yes/no fields. Required fields are marked and supplied defaults are applied
+  to non-secret fields. Secret fields start blank and supplied secret defaults are discarded.
+  Text length, number range and selection-count limits are enforced before Submit.
   Submit is available once every required field is valid. Optional fields may be left blank.
   A text field the runtime marks secret is masked (R129). Codex's choice questions require one of
   their options, with an optional note beside it. A

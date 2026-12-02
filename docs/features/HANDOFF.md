@@ -43,7 +43,10 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 
 ## Active change
 
-None.
+- **Answer agent questions** ([ready change](../ready-changes/answer-agent-questions.md)).
+  FS-03.R125, TS-03.R97 and TS-04.R118 now specify the approved secret-default behavior.
+  Next implement the shared runtime gate and verify it with fake ACP, then add the HTTP/event/CLI
+  contract, desktop card and phone attention flow. Credentialed provider acceptance remains owed.
 
 ## Decisions needing input
 
@@ -54,7 +57,7 @@ None.
 - **Answer agent questions — secret-field defaults (2026-12-02):** The operator chose to start
   secret fields blank and discard any supplied secret default. Do not include secret defaults
   in question events, pending questions, logs or submitted answers. Apply supplied defaults to
-  non-secret fields as specified. Align FS-03.R125 and TS-03.R97 with FS-03.R129 before implementation.
+  non-secret fields as specified.
 - **SHARED-MENTION-SPACE-1 (2026-12-02):** The operator chose option 1. The picker inserts
   a whitespace-containing shared path as `@"<path>" `, and the desktop transcript treats that
   quoted form as one mention. The agent receives the quotes. Update TS-08.R182 to describe

@@ -1968,7 +1968,8 @@ question is unrenderable if any of these hold:
 Chuck answers an unrenderable question with `{action:"decline"}` and emits one `notice`
 (TS-03.R97). Ignore `_meta`, with one exception: a string property whose `_meta.codex.isSecret` is
 exactly `true` is a secret field (operator-approved 2026-12-01). An absent or other value means
-not secret. The flag applies only to text fields and is ignored on other kinds. Codex 2.1.1
+not secret. The flag applies only to text fields and is ignored on other kinds. Discard a
+secret field's default before validating defaults or retaining the field. Codex 2.1.1
 marks every user-input question required. Because Chuck already advertises AIR v1 under R62,
 Codex sends no separate **Other** option. A Codex choice question is therefore answered with one
 of its options plus the optional note field, and a Codex free-text question with required text

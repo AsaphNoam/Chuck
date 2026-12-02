@@ -1611,6 +1611,8 @@ FS-22.R14, transcript events add:
   `{key, kind: text|single|multi|number|integer|boolean, title?, description?, required,
   default?, options?: [{value, title, description?}], format?, min_length?, max_length?, minimum?,
   maximum?, min_items?, max_items?, secret}`.
+  The runtime discards supplied secret defaults before creating the request. Secret fields omit
+  `default` in the event and pending projection.
 - `question_resolved {question_id, outcome: answered|skipped|timed_out|cancelled|withdrawn,
   answers?}`. A secret answer is recorded as `{"hidden": true}`.
 
