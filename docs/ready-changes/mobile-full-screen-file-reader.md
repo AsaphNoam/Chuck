@@ -1,5 +1,7 @@
 # Mobile full-screen file reader
 
+**State:** In progress — implemented at `2d5572fc`, awaiting review
+
 User-approved direction: the full-screen reader mockup, with transcript file links opening it.
 
 Requirements: FS-20.R56/A28; TS-13.R22; preserve FS-03.R101–R106 saved tabs and

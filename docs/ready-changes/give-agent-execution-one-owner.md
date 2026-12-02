@@ -1,6 +1,6 @@
 # Give agent execution one owner
 
-**State:** In progress
+**State:** Finished — reviewed 2026-11-15 at `1d6077fa`; fixes closed, EXEC-6c resolved 2026-11-19
 **Why:** Operator request, 2026-11-14, after the
 [adversarial assessment](../archive/reviews/adversarial-2026-11-14/ASSESSMENT.md) and its
 [structural pass](../archive/reviews/adversarial-2026-11-14/ARCHITECTURE.md). Operator decision:

@@ -17,8 +17,9 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 - **Release:** [v0.27.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.27.0) published
   on 2026-11-28 at `da1c4640` ([notes](../archive/state/RELEASE-v0.27.0-notes.md)).
   [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/46193808761) passed; the
-  downloaded archive's size and SHA-256 match the manifest, and the installer is attached. The
-  operator authorized shipping with **Mobile conversation recency** awaiting review.
+  downloaded archive's size and SHA-256 match the manifest, and the installer is attached.
+  **Mobile conversation recency**, shipped before review by operator authorization, has since
+  been reviewed (`b65d30f0`) and fixed (`49cb87d1`).
 - **Architecture:** the [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
   passed the v0.27.0 gate. The next review records `v0.27.0-next.json`.
 - **Verification:** Native, provider and device gates in
@@ -26,14 +27,11 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 - **Gemini CLI research (2026-11-29):** General onboarding deferred. The
   [ACP wait-list](../ideas.md#acp-wait-list) records the v0.71.1 protocol checks, launch and
   resume gaps, and when to revisit Gemini CLI.
-- **Installed runtime:** managed current is v0.26.0 (previous v0.25.0), checked 2026-11-27.
-  The active dashboard runs the checkout's `bin/chuck` with `CHUCK_RUNTIME_ROOT` unset.
-  **Phone subscription quota report, confirmed:** “This adapter version cannot read subscription
-  quota.” is the shared `unsupported_adapter` state observed for Claude and Codex in live
-  `/api/events`. Both active adapters come from PATH and omit `_meta.chuck.quotaRead` on
-  initialize. Both installed v0.26.0 adapters advertise version 1 in direct initialize checks.
-  This is the expected source-runtime fallback under TS-04.R109. The installed launcher selects
-  the patched adapters for sessions it opens. The credentialed quota-read gate remains owed.
+- **Installed runtime:** managed current is v0.27.0 (previous v0.26.0), installed 2026-11-29.
+  The active dashboard runs the managed v0.27.0 `libexec/chuck` with its packaged Claude and
+  Codex adapters (checked 2026-12-02). The earlier “This adapter version cannot read
+  subscription quota.” report came from a source-runtime dashboard using PATH adapters, the
+  expected TS-04.R109 fallback. The credentialed quota-read gate remains owed.
 - **Checks:** unset CHUCK_RUNTIME_ROOT; use GOFLAGS=-p=1 and a writable isolated GOCACHE.
   Full Go suites need loopback-capable execution.
 - **Public docs:** the README was rewritten for newcomers with screenshots and a tour video
@@ -54,14 +52,6 @@ None.
 
 ## Resolved decisions
 
-- **Answer agent questions — secret-field defaults (2026-12-02):** The operator chose to start
-  secret fields blank and discard any supplied secret default. Do not include secret defaults
-  in question events, pending questions, logs or submitted answers. Apply supplied defaults to
-  non-secret fields as specified.
-- **SHARED-MENTION-SPACE-1 (2026-12-02):** The operator chose option 1. The picker inserts
-  a whitespace-containing shared path as `@"<path>" `, and the desktop transcript treats that
-  quoted form as one mention. The agent receives the quotes. Update TS-08.R182 to describe
-  the approved invocation and rendering.
 - Keep the current HTTP error envelopes and provider model-ID ownership. Revisit each
   compatibility contract when there is a concrete caller need and a migration plan.
 - Keep **Open agent** hidden after a failed launch or resume. Explain the pause and offer
@@ -69,9 +59,6 @@ None.
 - Treat an unechoed model or effort request as **Unconfirmed** where confirmation evidence is
   available. The current launch path discards that distinction before the UI sees it, so the
   display change is deferred. The operator approved using existing evidence only.
-- AUTH-TRUST-1: keep the existing authority boundary. First reproduce the original failure
-  with explicit Continue input on v0.24.0 or later and a live provider reviewer. Revisit
-  assignment delivery if current evidence calls for it (INV §21).
 
 ## Design consistency notes
 
@@ -84,7 +71,7 @@ None.
 - When direct-action work resumes, align TS-01.R25/TS-03.R32 with TS-04.R40 and scope FS-17
   section 6's opening sentence to the planned boundary.
 - Injected-steer lifetime edge case needs `/investigate-bug` before `/fix`.
-- The shared dialog entrance (`ad-dialog-enter`, `components/primitives.css`) ignores
+- The shared dialog entrance (`ad-dialog-enter`, `ui/src/styles/components/primitives.css`) ignores
   `prefers-reduced-motion` in every dialog, including Project Files.
 - The phone agent header still repeats the model as text under the name now that the model
   switch shows it above the composer.
@@ -95,21 +82,6 @@ None.
   implemented compact full-screen phone reader and transcript file-link opening under
   FS-20.R56/A28 and TS-13.R22. Review the scoped implementation commit; browser evidence and
   final checks are recorded in the change file. Paired-device/physical-phone acceptance remains owed.
-
-**Core reliability audit units (added 2026-11-13):** explicitly requested subsystem reviews of the
-complete current implementation and callers, not of a commit. Read the charter, refresh fix
-ownership and record the reviewed HEAD. Intended for a frontier reviewer; the charters' leads are
-questions, not findings.
-
-| Unit | Responsibility | Status |
-|---|---|---|
-| [CR-A10](CORE-RELIABILITY-REVIEW-A10.md) | Durable state transitions have one rule: status-writer inventory, unguarded and divergent writers, recommendation for a transition-rule design | reviewed at `8faec36f`; findings owned by [`give-agent-execution-one-owner.md`](../ready-changes/give-agent-execution-one-owner.md) |
-
-CR-A10's five findings and its transition-rule recommendation moved on 2026-11-14 into the
-waiting change [`give-agent-execution-one-owner.md`](../ready-changes/give-agent-execution-one-owner.md)
-(TS-01.R48, R49 and R50), together with the findings of the 2026-11-14 adversarial assessment.
-They are not queued for `/fix`. The recorded text is in
-[`CR-A10-findings.md`](../archive/reviews/adversarial-2026-11-14/CR-A10-findings.md).
 
 ## Investigations awaiting evidence
 
@@ -198,12 +170,6 @@ specs, live user state or unrelated dirty files changed.
 None.
 
 ## Blocked on human
-
-AUTH-TRUST closed 2026-11-27 by the operator: the report is probably the pre-v0.24.0
-behavior, and a recurrence will be reported as a new finding.
-
-The file reader's withdrawal test already matches the exact recovery error.
-The full UI suite passed all 1,294 tests on 2026-11-19.
 
 The published `v0.11.0` release body remains empty; its notes are in
 [`RELEASE-v0.11.0-notes.md`](../archive/state/RELEASE-v0.11.0-notes.md).

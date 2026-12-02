@@ -52,68 +52,17 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
+None.
+
+## Changes in progress
+
 - [`answer-agent-questions.md`](answer-agent-questions.md) — answer or skip Claude and Codex
   questions on desktop, phone and the CLI. A question is skipped after five minutes.
 
-- [`phone-skill-autocomplete.md`](phone-skill-autocomplete.md) — complete skills and commands
-  with `/`, `#`, `$`, or `@` on phone and show blue names for picked entries on desktop and phone.
-
-- [`message-hover-actions-and-current-conversation-edit.md`](message-hover-actions-and-current-conversation-edit.md)
-  — subtle Copy/Fork icons on every desktop message, last-message Edit in the current
-  conversation, and revision-aware recovery and readers.
-
-- [`file-viewer-refresh-and-editing.md`](file-viewer-refresh-and-editing.md) — settled file updates
-  with an unobtrusive spinner, desktop source editing and recoverable local drafts/conflicts.
-
-- [`optional-annotation-source-recording.md`](optional-annotation-source-recording.md) — default-on
-  checkbox for recording annotation assignments in the source transcript, with **New agent** naming.
-
-- [`quiet-quota-recovery.md`](quiet-quota-recovery.md) — verified structured/text reset scheduling
-  and bounded isolated quota checks; preserve the original conversation, with non-persistent
-  Claude sessions and approved named Codex native archive records.
-
-- [`continue-chats-after-quota-reset.md`](continue-chats-after-quota-reset.md) — default-on global
-  quota indication and same-work continuation for every chat, with explicit Cancel targeting,
-  durable restart recovery and an attributed Chuck notice; unknown reset evidence stays manual.
-
-- [`agents-without-a-persona-by-default.md`](agents-without-a-persona-by-default.md) — show No
-  persona by default, place persona selection in Advanced, and allow a persona-only Chuck-awareness
-  opt-out while preserving existing sessions and explicit choices.
-
-- [`open-and-annotate-any-local-file.md`](open-and-annotate-any-local-file.md) — let conversation
-  links open any process-readable local text file and feed file selections into the existing
-  annotation tray and assignment flow.
-- [`share-creative-workspace-layout.md`](share-creative-workspace-layout.md) — finish Figma-directed
-  composition, project tabs and status badges, then share the layout across all three palettes.
-
-- [`simplify-agent-and-automation-setup.md`](simplify-agent-and-automation-setup.md) — reduce setup
-  overhead for experienced operators across New Agent, native linking, Tasks and pipeline start.
-- [`phone-desktop-flow-and-agent-management.md`](phone-desktop-flow-and-agent-management.md) —
-  give the phone the desktop's dashboard → project → chat flow, New agent with runtime choice,
-  project-page pipeline start, agent management, and tracked-file views; remove phone task UI.
-
-- [`think-tank-workspace-and-live-controls.md`](think-tank-workspace-and-live-controls.md) — titled
-  room cards, standard chat composition and shared mentions, stable speaker tints, concurrent
-  isolated openings, live ceilings, retained judge-chat results and grouping of new room agents.
-
-- [`native-quota-snapshot-and-message-fork.md`](native-quota-snapshot-and-message-fork.md) —
-  complete 5-hour/Weekly quota per backend through a typed adapter read, Edit and Fork from here
-  at a turn boundary, and snapshot-informed quota recovery with the current behavior as fallback.
-
-- [`share-desktop-and-phone-input-delivery.md`](share-desktop-and-phone-input-delivery.md) — one
-  Send/Steer/retry/withdraw/recovery implementation for desktop chat and the phone.
-
-- [`give-agent-execution-one-owner.md`](give-agent-execution-one-owner.md) — one place a turn
-  begins and ends with a durable row, one function that chooses status, one that decides whether
-  a plane may use an agent, and one that brings an agent up; no product change. Owns CR-A10-1 to
-  -5 and the 2026-11-14 assessment findings.
+- [`mobile-full-screen-file-reader.md`](mobile-full-screen-file-reader.md) — compact full-screen
+  phone file reader opened from transcript file links; implemented and in the review queue.
 
 ## Paused changes
-
-- [`running-background-work-indicator.md`](running-background-work-indicator.md) — replace the
-  transcript Background tasks list with a desktop composer **N running** indicator/popover; the
-  desktop card count shipped. Waiting on the operator: the popover's jump target holds no command
-  output.
 
 - [`migrate-internal-actions-from-mcp.md`](migrate-internal-actions-from-mcp.md) — replace only
   Chuck's internal MCP action delivery with the packaged direct-action command, preserving
