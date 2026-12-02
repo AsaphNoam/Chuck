@@ -1,6 +1,6 @@
 # Answer agent questions
 
-**State:** In progress
+**State:** Awaiting review
 **Why:** Operator request (2026-11-30): support Claude's and Codex's question features without new
 adapters. Behavior confirmed 2026-12-01, including a five-minute wait that then skips and reading
 Codex's `_meta.codex.isSecret`.

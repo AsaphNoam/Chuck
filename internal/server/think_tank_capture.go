@@ -32,6 +32,9 @@ type thinkTankCapture struct {
 var thinkTankCapturedTypes = map[string]bool{
 	runtime.EvToolCall: true, runtime.EvToolCallUpdate: true, runtime.EvToolResult: true, runtime.EvDiff: true,
 	runtime.EvPermissionRequest: true, runtime.EvPermissionResolved: true, runtime.EvError: true,
+	// A held question is room attention like a permission (FS-03.R128); secret
+	// answers are already hidden in the event (TS-02.R71).
+	runtime.EvQuestionRequest: true, runtime.EvQuestionResolved: true,
 	runtime.EvActivityStarted: true, runtime.EvActivityState: true,
 }
 

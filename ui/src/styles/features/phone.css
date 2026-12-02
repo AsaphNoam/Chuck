@@ -105,6 +105,8 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-card-kicker { align-items: center; display: flex; gap: var(--ad-space-2); color: var(--ad-text-muted); font-size: var(--ad-size-compact); font-weight: 600; }
 .phone-decision { border-color: color-mix(in srgb, var(--ad-state-waiting) 30%, var(--ad-border-default)); }
 .phone-decision .phone-card-kicker { color: var(--ad-state-waiting); }
+/* The pinned question reuses the shared card inside the decision frame (TS-08.R183). */
+.phone-question .question-card { background: none; border: 0; padding: 0; }
 .phone-permission-actions { display: flex; justify-content: flex-end; gap: var(--ad-space-2); }
 .phone-permission-actions button { width: auto; }
 .phone-pre { background: var(--ad-surface-subtle); border-radius: var(--ad-radius-small); font-family: var(--ad-font-mono); font-size: 0.6875rem; line-height: 1.8; margin: 0; max-height: 40vh; overflow: auto; padding: var(--ad-space-3); white-space: pre-wrap; overflow-wrap: anywhere; }

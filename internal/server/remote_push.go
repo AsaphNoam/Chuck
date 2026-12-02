@@ -121,7 +121,8 @@ func pushTag(it attentionItem) string {
 // or "" when none does.
 func pushMuteType(it attentionItem) string {
 	switch {
-	case it.Kind == "agent" && it.Reason == reasonPermission:
+	case it.Kind == "agent" && (it.Reason == reasonPermission || it.Reason == reasonAgentQuestion):
+		// Muting permissions also mutes questions (FS-03.R128).
 		return "permission_required"
 	case it.Kind == "agent" && it.Reason == reasonQuestion:
 		return "waiting_input"

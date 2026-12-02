@@ -497,6 +497,9 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 			if ev.Type == runtime.EvPermissionRequest || ev.Type == runtime.EvPermissionResolved {
 				s.handlePermissionEvent(ev)
 			}
+			if (ev.Type == runtime.EvQuestionRequest && obs.Committed()) || ev.Type == runtime.EvQuestionResolved {
+				s.handleQuestionEvent(ev)
+			}
 			if ev.Type == runtime.EvTurnEnd {
 				outcome, _, _ := runtime.DecodeTurnEnd(ev)
 				if outcome == runtime.TurnQuotaBlocked {
@@ -609,6 +612,33 @@ func (s *Server) handlePermissionEvent(ev runtime.Event) {
 	}
 	if err := s.pipelineMgr.OnPermissionEvent(ev.AgentID, ev.Generation, data.ToolCallID, false); err != nil {
 		s.log.Warn("pipeline permission attention", "agent_id", ev.AgentID, "err", err)
+	}
+}
+
+// handleQuestionEvent mirrors a held question into pipeline attention like a
+// permission (FS-03.R128). Callers pass only a recorded request: an unrecorded
+// one is declined at once and never offered to the person.
+func (s *Server) handleQuestionEvent(ev runtime.Event) {
+	if s.pipelineMgr == nil {
+		return
+	}
+	pending := ev.Type == runtime.EvQuestionRequest
+	var questionID string
+	if pending {
+		var data runtime.QuestionRequestData
+		if json.Unmarshal(ev.Data, &data) != nil {
+			return
+		}
+		questionID = data.QuestionID
+	} else {
+		var data runtime.QuestionResolvedData
+		if json.Unmarshal(ev.Data, &data) != nil {
+			return
+		}
+		questionID = data.QuestionID
+	}
+	if err := s.pipelineMgr.OnQuestionEvent(ev.AgentID, ev.Generation, questionID, pending); err != nil {
+		s.log.Warn("pipeline question attention", "agent_id", ev.AgentID, "err", err)
 	}
 }
 

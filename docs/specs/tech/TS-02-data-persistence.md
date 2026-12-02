@@ -1,6 +1,6 @@
 # TS-02 — Data & persistence
 
-**Status:** Partial
+**Status:** Current
 **Code:** `internal/config`, `internal/state`, `internal/transcript`, `internal/index`, `internal/archive`, `internal/configsource`, `internal/contextref`
 **Absorbed:** exact source mapping in the [phase archive manifest](../../archive/phases/README.md)
 
@@ -1114,7 +1114,7 @@ text, and never settles quota, task, room, mail or turn control. Retained audit 
 re-trigger any of those effects. Verify populated-store upgrades under both SQLite variants,
 repeat edits, suffix pagination, restart and failed reindex (FS-01.A43; INV §2/§7/§9/§11/§15/§17).
 
-**R71 (planned) — Question records omit secrets; pending questions are process-lifetime.** For
+**R71 (implemented 2026-12-02) — Question records omit secrets; pending questions are process-lifetime.** For
 FS-03.R127–R129, `question_request` and `question_resolved` are ordinary journal events. They are
 indexed for search with secret answers excluded. Redaction happens before the append, so a secret
 value never reaches the journal, full-text index, export or log. Pending questions, their timers

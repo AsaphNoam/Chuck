@@ -526,7 +526,7 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   effort button is absent, the line takes the remaining width. The Subscription quota disclosure
   keeps the detailed values.
 
-- **R63 (planned) — Answer agent questions from the phone.** A pending agent question
+- **R63 (implemented 2026-12-02) — Answer agent questions from the phone.** A pending agent question
   (FS-03.R124–R129) appears in Needs you as a question. It opens as a card that shows the agent,
   the runtime's message, every field and the agent's latest message. It offers **Submit** and
   **Skip** with the same validation, remaining time, outcomes and secret-field handling as the
@@ -762,7 +762,7 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   absent when neither window is known or there is no subscription view.
   *Verify:* `AgentScreen` tests and a rendered check at 360 px across all four appearances.
 
-- **A35 (planned)** (R63) — On a paired phone, open an agent with a pending multi-field
+- **A35 (implemented 2026-12-02; paired-device check owed)** (R63) — On a paired phone, open an agent with a pending multi-field
   question from Needs you. Answer each field type at 360 px with the keyboard open, submit, and
   verify that the desktop card resolves with the same answers. Skip a second question. Try to
   answer a third question after the desktop has answered it, and verify that the phone shows it

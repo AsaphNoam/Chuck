@@ -375,7 +375,7 @@ and sends. Native phone picker/paste limitations report capability honestly with
   and revoked devices, populated and empty snapshots, and unknown, stopped and non-chat agents.
   Assert that workspace `file-search` still returns the remote route refusal (INV §2/§10/§11/§14/§17).
 
-- **R33 (planned) — Paired phones answer questions.** For FS-20.R63, add
+- **R33 (implemented 2026-12-02) — Paired phones answer questions.** For FS-20.R63, add
   `POST /api/sessions/{id}/question` (TS-03.R97) to the R5 allowlist under the R4 guard and device
   authentication. Paired devices use the same handler, validation and single-winner claim as the
   desktop. In R10's attention helper, an agent with a pending question gets the new reason

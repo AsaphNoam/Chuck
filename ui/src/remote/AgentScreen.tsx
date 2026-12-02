@@ -1,6 +1,6 @@
 import { AutoGrowTextarea, ConfirmDialog, VisuallyHidden } from "../components/ui";
 import { StopAgentDialog } from "./StopAgentDialog";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelTurn,
@@ -21,7 +21,8 @@ import {
   type HeldPrompt,
 } from "../api/client";
 import { QueuedInput } from "../components/chat/QueuedInput";
-import type { AgentState, AnnotationDraft, AttachmentDescriptor, TranscriptEvent } from "../api/types";
+import type { AgentState, AnnotationDraft, AttachmentDescriptor, QuestionRequest, TranscriptEvent } from "../api/types";
+import { QuestionCard } from "../components/chat/renderers/QuestionCard";
 import { useAnnotationStore } from "../store/annotationStore";
 import { useReasoningStore } from "../store/reasoningStore";
 import { foldTranscript, normalizeEvent, undeliveredQueued } from "../store/transcriptStore";
@@ -179,6 +180,43 @@ function PermissionCard({ agent, event, latest, disabled, onSettled }: {
   );
 }
 
+/** PhoneQuestionCard pins the oldest pending question like a permission, with
+ *  the agent and its latest message (FS-20.R63). The first answer from any
+ *  device wins; a lost race refetches and shows the recorded outcome. */
+function PhoneQuestionCard({ agent, question, live, latest, disabled, onSettled }: {
+  agent: AgentState;
+  question: QuestionRequest;
+  live: string[];
+  latest: string;
+  disabled: boolean;
+  onSettled: () => void;
+}) {
+  const { data: roles } = useRoles();
+  return (
+    <section className="phone-card phone-decision phone-question" aria-label="Agent question">
+      <p className="phone-card-kicker">{agentTitle(agent, roles?.[agent.role])} has a question</p>
+      {latest && (
+        <blockquote className="phone-quote">
+          <span>Latest message</span>
+          {clip(latest, 600)}
+        </blockquote>
+      )}
+      <QuestionCard agentId={agent.agent_id} event={{ kind: "question_request", ...question } as TranscriptEvent} live={live} disabled={disabled} onSettled={onSettled} />
+    </section>
+  );
+}
+
+// The question ids the runtime holds for the open agent; undefined until read.
+const LiveQuestionsContext = createContext<string[] | undefined>(undefined);
+
+/** A question in the list: pinned while pending, inline once resolved, and
+ *  Cancelled when the runtime no longer holds an unresolved one. */
+function InlineQuestion({ agentId, event }: { agentId: string; event: TranscriptEvent }) {
+  const live = useContext(LiveQuestionsContext);
+  if (!event.resolved && (!live || live.includes(String(event.question_id ?? "")))) return null;
+  return <QuestionCard agentId={agentId} event={event} live={live} />;
+}
+
 function PhoneAnnotationRow({ event }: { event: TranscriptEvent }) {
   const targetId = annotationTargetId(event);
   const recipientName = useConnection((state) => (targetId ? state.agents[targetId]?.name : undefined));
@@ -203,6 +241,8 @@ function EventRow({ agentId, event, result, onAnnotate, onOpenFile }: { agentId:
       return <ToolCall event={event} result={result} />;
     case "diff":
       return <DiffBlock event={event} onAnnotate={onAnnotate} onOpenFile={onOpenFile} selectHint="Tap line numbers to select a range." />;
+    case "question_request":
+      return <InlineQuestion agentId={agentId} event={event} />;
     case "permission_request":
       return event.resolved ? <p className="phone-meta">{String(event.name ?? "Permission")} · {String(event.resolved)}</p> : null;
     case "error":
@@ -587,6 +627,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const pendingEvent = transcript.data?.pending_permission;
   const pending = pendingEvent ? normalizeEvent(pendingEvent) : undefined;
   const latest = transcript.data?.latest_assistant ?? "";
+  const pendingQuestions = transcript.data?.pending_questions;
+  const liveQuestions = useMemo(() => pendingQuestions?.map((question) => question.question_id), [pendingQuestions]);
   const refresh = () => void client.invalidateQueries({ queryKey: ["transcript", agentId] });
   const olderAvailable = earlier ? earlier.hasMore : !!transcript.data?.has_more;
 
@@ -954,16 +996,22 @@ export function AgentScreen({ agentId }: { agentId: string }) {
             <p className="phone-meta">Earlier messages are outside the phone's retained history.</p>
           )}
           <div className="phone-transcript phone-transcript-bubbles" role="list" aria-label="Conversation" ref={listRef} onFocus={trackFocus}>
-            <AnnotationLinkContext.Provider value={annotation.link}>
-              <AnnotationJumpContext.Provider value={annotation.jump}>
-                <RevealTaskContext.Provider value={annotation.jump}>
-                  <TurnList agentId={agentId} events={rows} lead={lead} choices={choices} renderEvents={(list) => renderRows(agentId, list, toolResults, annotate, openTranscriptFile, [], 1)} />
-                </RevealTaskContext.Provider>
-              </AnnotationJumpContext.Provider>
-            </AnnotationLinkContext.Provider>
+            <LiveQuestionsContext.Provider value={liveQuestions}>
+              <AnnotationLinkContext.Provider value={annotation.link}>
+                <AnnotationJumpContext.Provider value={annotation.jump}>
+                  <RevealTaskContext.Provider value={annotation.jump}>
+                    <TurnList agentId={agentId} events={rows} lead={lead} choices={choices} renderEvents={(list) => renderRows(agentId, list, toolResults, annotate, openTranscriptFile, [], 1)} />
+                  </RevealTaskContext.Provider>
+                </AnnotationJumpContext.Provider>
+              </AnnotationLinkContext.Provider>
+            </LiveQuestionsContext.Provider>
             {!offline && agent.running && agent.state === "busy" && <WorkingIndicator tool={currentToolLabel(events)} />}
           </div>
           {pending && <PermissionCard agent={agent} event={pending} latest={latest} disabled={offline} onSettled={refresh} />}
+          {pendingQuestions?.[0] && liveQuestions && (
+            <PhoneQuestionCard key={pendingQuestions[0].question_id} agent={agent} question={pendingQuestions[0]} live={liveQuestions}
+              latest={pending ? "" : latest} disabled={offline} onSettled={refresh} />
+          )}
           <QueuedInput agentId={agentId} queued={queuedInput} phone />
           {(heldText || heldAttachments.length > 0) && (
             <div className="phone-card">

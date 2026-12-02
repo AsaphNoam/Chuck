@@ -41,34 +41,10 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 
 ## Active change
 
-- **Answer agent questions** ([ready change](../ready-changes/answer-agent-questions.md)).
-  **Slice 1 done (runtime gate):** `internal/runtime/question.go` holds `elicitation/create`
-  forms in the permission registry under the question kind, with the chat-only `elicitation.form`
-  offer, `$/cancel_request` withdrawal, turn-end withdrawal, kind-aware Cancel/Stop/exit drains
-  and status-detail recompute. `question_request`/`question_resolved` are synced journal events
-  with search/context projection; secrets are hidden before append. Fake-ACP tests in
-  `question_test.go` cover every outcome, the races, child scope, unrenderable/URL declines and
-  secret redaction.
-  **Slice 2 done (HTTP/events/CLI, TS-03.R97):** `POST /api/sessions/{id}/question` with
-  400/404/409/422 `invalid_answer` (`details.field`) responses. It is phone-allowlisted, as
-  TS-13.R33 requires. The full and windowed reads carry `pending_questions` from the live registry.
-  The bus sends `question_required` with the title only, muted with `permission_required` and
-  merged with `waiting_input` in `uiStore`. The CLI adds `questions`, `answer` and
-  `skip-question`. The answers flag is `--answers-file`, not `--json`, which is the shared output
-  flag; TS-03.R97 is updated. TS types and the `answerQuestion` client are in place.
-  **Slice 3 done (desktop card, TS-08.R183):** `QuestionCard` renders one fieldset per field in
-  schema order, with a masked secret, a countdown, Skip/Submit and Cmd/Ctrl+Enter. It marks the
-  field a 422 names and refetches on 409; unsaved input survives a remount. `transcriptStore`
-  folds `question_resolved` into its request and folds an unresolved request missing from
-  `pending_questions` as **Cancelled**. Resolved cards show the outcome and read-only answers, with
-  **Hidden** for secrets. The browser check covered the four skins at 1024/1280 px, focus order,
-  answer and skip: no overflow, and the secret is not rendered
-  (`project-resources/…/question-card-2026-12-02/shots/question-card-labeled.png`). fakeacp now
-  forwards the question params with their raw key order.
-  **Next:** slice 4, the phone attention flow, push and `agent_question` (TS-13.R33). Still owed
-  from R118: record the model from a model-category
-  `config_option_update` (Claude refusal fallback) and check the Codex
-  `default_mode_request_user_input` precondition. Credentialed provider acceptance also remains owed.
+None. **Answer agent questions** awaits review (Review queue). Open follow-ups from TS-04.R118:
+record the model that a model-category `config_option_update` reports after Claude's
+refusal-fallback offer, and verify the Codex `default_mode_request_user_input` precondition
+(TS-04 §5 deviation). The credentialed run is in ACCEPTANCE-GATES.md.
 
 ## Decisions needing input
 
@@ -102,7 +78,28 @@ None.
 
 ## Review queue
 
-None.
+**Answer agent questions** — awaiting review of `1f4cc8c3`, `2366f65f`, `c4ba5e00` and the
+commit "Bring agent questions to the phone, push and attention" ([ready change](../ready-changes/answer-agent-questions.md); FS-03.R124–R130/A98–A100,
+FS-20.R63/A35, FS-22.R14/A11, TS-02.R71, TS-03.R97, TS-04.R118, TS-08.R183, TS-13.R33).
+*Runtime:* `internal/runtime/question.go` holds `elicitation/create` forms in the permission
+registry under the question kind. It covers the chat-only `elicitation.form` offer, the
+five-minute timeout, `$/cancel_request` and turn-end withdrawal, kind-aware Cancel/Stop/exit
+drains, status-detail recompute, and secrets hidden before append. *HTTP/CLI:*
+`POST /api/sessions/{id}/question` (400/404/409/422 `invalid_answer`), `pending_questions` on both
+transcript reads, the title-only `question_required` notification muted with permissions, and
+`chuck agent questions|answer|skip-question` (`--answers-file`, not `--json`). *UI:* one
+`QuestionCard` on desktop and phone; the phone pins the oldest pending question with the latest
+message. `transcriptStore` folds resolutions and marks a request the runtime no longer holds as
+Cancelled. *Attention:* the phone reason "has a question" (`agent_question`), push under the
+`permission_required` mute, keep-awake, pipeline run attention ("has a question", with
+permission taking precedence) and Think Tank activity capture. *Evidence:* fake-ACP
+runtime/race tests, HTTP and paired/unpaired/revoked phone-route tests including a race lost to
+the desktop, CLI tests, pipeline attention tests, and component tests. Rendered checks:
+desktop at 1024/1280 px in four skins, and the phone at 360 px with the keyboard open in core
+and Boring Night (22/22): `project-resources/…/question-card-2026-12-02/` (`shots/`,
+`phone-shots/`, labeled PNGs). *Owed:* the two R118 follow-ups in Active change, and the
+credentialed and paired-device runs (ACCEPTANCE-GATES). Room question cards and the Think Tank
+"has a question" wording were not exercised in a browser.
 
 ## Investigations awaiting evidence
 

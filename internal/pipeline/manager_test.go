@@ -344,6 +344,48 @@ func TestPermissionAttentionIsDerivedAndIdempotent(t *testing.T) {
 	}
 }
 
+// FS-03.R128: a held question is run attention worded as a question; a
+// permission held beside it takes precedence, and only the first held gate
+// notifies.
+func TestQuestionAttentionYieldsToPermission(t *testing.T) {
+	manager, _, publisher := pipelineManagerFixture(t)
+	detail, _ := startStagePipeline(t, manager, "question-attention", "a_owner", "gen-1")
+	reason := func() string {
+		t.Helper()
+		d, err := manager.Detail(detail.Run.RunID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.Run.AttentionReason
+	}
+	// A question id equal to a tool call id is a separate entry.
+	if err := manager.OnQuestionEvent("a_owner", "gen-1", "same", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := reason(); got != "has a question" {
+		t.Fatalf("question reason = %q", got)
+	}
+	if err := manager.OnPermissionEvent("a_owner", "gen-1", "same", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := reason(); got != "awaiting permission approval" {
+		t.Fatalf("permission did not take precedence: %q", got)
+	}
+	if err := manager.OnPermissionEvent("a_owner", "gen-1", "same", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := reason(); got != "has a question" {
+		t.Fatalf("resolving the permission cleared the question: %q", got)
+	}
+	if len(publisher.notifications) != 1 {
+		t.Fatalf("notifications = %v, want one for the first held gate", publisher.notifications)
+	}
+	manager.ClearPermissionAttention("a_owner", "gen-1")
+	if got := reason(); got != "" {
+		t.Fatalf("exit left question attention: %q", got)
+	}
+}
+
 // TS-09.R40/R42/R43, INV §5/§15 — waiting only for the standing owner's own
 // release advanced the run with the finished stage's descendants still alive,
 // and a release that settled in the cleanup timer re-drove nothing, parking

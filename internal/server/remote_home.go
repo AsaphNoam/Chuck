@@ -36,9 +36,12 @@ type attentionItem struct {
 // disagree about what needs the person (TS-13.R10, INV §2).
 const (
 	reasonPermission = "needs permission"
-	reasonQuestion   = "is waiting for your reply"
-	reasonError      = "hit an error"
-	reasonRunPaused  = "is paused"
+	// reasonAgentQuestion is TS-13.R33's agent_question: a held structured
+	// question, distinct from a turn that ended waiting for a reply.
+	reasonAgentQuestion = "has a question"
+	reasonQuestion      = "is waiting for your reply"
+	reasonError         = "hit an error"
+	reasonRunPaused     = "is paused"
 )
 
 type attentionLists struct {
@@ -79,8 +82,11 @@ func (s *Server) attention() (attentionLists, error) {
 		switch a.State {
 		case "waiting_input":
 			item.Reason = reasonQuestion
-			if s.agentHasPendingPermission(a.AgentID) {
+			switch {
+			case s.agentHasPendingPermission(a.AgentID):
 				item.Reason = reasonPermission
+			case len(s.pendingQuestions(a.AgentID)) > 0:
+				item.Reason = reasonAgentQuestion
 			}
 			out.NeedsYou = append(out.NeedsYou, item)
 		case "error":

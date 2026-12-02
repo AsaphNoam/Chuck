@@ -1936,7 +1936,7 @@ No 1.5.20 frame proves origin, so every Chuck action on this adapter uses ordina
 
 unattended settlement depends on the frozen skip policy until a provider identity does.
 
-**R118 (planned) — Agent questions use standard ACP form elicitation.** For FS-03.R124–R130,
+**R118 (implemented 2026-12-02 except refusal-fallback model recording; see §5) — Agent questions use standard ACP form elicitation.** For FS-03.R124–R130,
 chat-session initialize adds `clientCapabilities.elicitation: {form: {}}`. It never offers `url`.
 For form mode only, this replaces R62's exclusion of an elicitation UI. The isolated quota check
 keeps its current capabilities and still answers `-32601`. `onRequest` routes `elicitation/create`
@@ -2111,6 +2111,13 @@ durable/public contract. FS-01.A34 verifies these callbacks at the actual ACP fr
   local turn state is committed before the provider frame is written (R27).
 
 ## 5. Deviations & open decisions
+
+- **Agent questions shipped 2026-12-02 without two R118 items.** Chuck does not yet record the model that a
+  model-category `config_option_update` reports after Claude's refusal-fallback offer is
+  accepted, so status, quota attribution and resume keep the launch model until the next
+  explicit model change. The pinned Codex `default_mode_request_user_input` precondition has
+  not been verified against a live adapter. Both are open work; the credentialed check is in
+  ACCEPTANCE-GATES.md.
 
 - **History/control split shipped 2026-10-20 (ASW-1, R100):** `SetHistoryPublisher` carries committed history and
   `SetEventSink(func(Observation))` carries control with its commit outcome. Room capture fails its

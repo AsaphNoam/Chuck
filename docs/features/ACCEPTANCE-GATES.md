@@ -13,6 +13,16 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   and Stop cleanup of both processes. Unattended Chuck-action settlement stays gated (TS-04.R117):
   no 1.5.20 permission frame proves origin.
 
+- **Agent questions (FS-03.A101, FS-20.A35 device part):** with the pinned, unpatched adapters
+  (claude-agent-acp 0.85.1, codex-acp 2.1.1), have Claude ask through `AskUserQuestion` and Codex
+  through `request_user_input` in Plan mode. Answer one, skip one and let one time out, and
+  confirm each agent continues with what it received. Accept Claude's refusal-fallback offer,
+  confirm the reported model, and confirm that Codex asks nothing in default mode unless its own
+  `default_mode_request_user_input` feature is on. On a paired iPhone, answer a multi-field
+  question with the keyboard open and confirm the push names the agent only. So far there are
+  fake-ACP runtime, HTTP, CLI and paired-route tests, and stubbed rendered desktop (four skins)
+  and 360 px phone journeys (`project-resources/…/question-card-2026-12-02`).
+
 - **First chat (FS-04.A41–A42, FS-10.A15):** on a clean home with the packaged runtime,
   start one first chat with each provider's existing native sign-in, and recover a missing
   installed CLI through the explicit Chuck bundle choice. Deterministic provider and fake-ACP

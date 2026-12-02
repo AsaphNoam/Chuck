@@ -14,10 +14,14 @@ const (
 )
 
 // workActive is the keep-awake predicate: any agent busy, any pending
-// permission request, or any pipeline run queued or running (TS-13.R13).
+// permission request or agent question, or any pipeline run queued or running
+// (TS-13.R13, TS-13.R33).
 func (s *Server) workActive() bool {
 	for _, a := range s.eventBus.Snapshot() {
-		if !a.Removed && !a.Archived && a.State == "busy" {
+		if a.Removed || a.Archived {
+			continue
+		}
+		if a.State == "busy" || (a.State == "waiting_input" && len(s.pendingQuestions(a.AgentID)) > 0) {
 			return true
 		}
 	}

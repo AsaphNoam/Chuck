@@ -1562,6 +1562,8 @@ a.agent-mini-card:focus-visible {
   border: 0;
   display: grid;
   gap: var(--ad-space-2);
+  /* A bounded track, so a 28rem input shrinks to a narrow card instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   min-width: 0;
   padding: 0;

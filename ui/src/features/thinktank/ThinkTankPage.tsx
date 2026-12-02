@@ -638,12 +638,16 @@ function AttemptActivity({ label, live, events, render }: {
   events: ThinkTankActivity[];
   render: (agentID: string, events: TranscriptEvent[], attemptID: string) => React.ReactNode;
 }) {
-  const pending = live && events.some((row) => row.event?.type === "permission_request")
-    && !events.some((row) => row.event?.type === "permission_resolved");
+  const heldGate = (request: string, resolved: string) =>
+    events.some((row) => row.event?.type === request) && !events.some((row) => row.event?.type === resolved);
+  const pending = live && (heldGate("permission_request", "permission_resolved") || heldGate("question_request", "question_resolved"));
+  // A settled attempt's unanswered gate can no longer be answered; a recorded
+  // resolution still folds over this default.
   const transcript: TranscriptEvent[] = events
     .filter((row) => row.event)
     .map((row) => ({ ...row.event, seq: row.seq, agent_id: row.agent_id,
-      ...(!live && row.event?.type === "permission_request" ? { data: { ...(row.event.data as object), resolved: "cancelled" } } : {}),
+      ...(!live && (row.event?.type === "permission_request" || row.event?.type === "question_request")
+        ? { data: { ...(row.event.data as object), resolved: "cancelled" } } : {}),
     } as TranscriptEvent));
   const tools = events.filter((row) => row.event?.type === "tool_call").length;
   return (

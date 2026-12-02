@@ -341,6 +341,67 @@ describe("AgentScreen", () => {
     expect(await screen.findByText("Already answered on the Mac or another phone.")).toBeInTheDocument();
   });
 
+  // FS-20.A35/TS-13.R33: the pending question is pinned with the agent and its
+  // latest message, answers through the shared card, and a lost race shows
+  // the recorded outcome without sending again.
+  describe("agent questions", () => {
+    const question = {
+      question_id: "q_1", message: "Which store?", expires_at: new Date(Date.now() + 300_000).toISOString(),
+      fields: [{ key: "store", kind: "single", title: "Store", required: true, secret: false, options: [{ value: "redis", title: "Redis" }, { value: "mem", title: "Memory" }] }],
+    };
+    const request = { agent_id: "a1", seq: 3, type: "question_request", ts: "", data: question };
+    const resolved = { agent_id: "a1", seq: 4, type: "question_resolved", ts: "", data: { question_id: "q_1", outcome: "answered", answers: { store: "mem" } } };
+    const pendingWindow = { agent_id: "a1", events: [events[0], events[1], request], has_more: false, pending_permission: null, pending_questions: [question], latest_assistant: "I will remove the dist folder." };
+    let questionStatus = 200;
+    beforeEach(() => {
+      questionStatus = 200;
+      useConnection.setState({ agents: { a1: { ...agent, detail: "Question" } } });
+      server.use(http.post("/api/sessions/a1/question", async ({ request: req }) => {
+        posts.push(`question ${JSON.stringify(await req.json())}`);
+        if (questionStatus === 409) {
+          live = { ...pendingWindow, events: [...pendingWindow.events, resolved], pending_questions: [] };
+          return HttpResponse.json({ error: { code: "conflict", message: "question already resolved" } }, { status: 409 });
+        }
+        live = { ...pendingWindow, events: [...pendingWindow.events, { ...resolved, data: { ...resolved.data, answers: { store: "redis" } } }], pending_questions: [] };
+        return HttpResponse.json({ question_id: "q_1", outcome: "answered" });
+      }));
+      live = pendingWindow;
+    });
+
+    it("pins the question and answers it", async () => {
+      renderScreen();
+      const card = await screen.findByRole("region", { name: "Agent question" });
+      expect(card).toHaveTextContent("implementer has a question");
+      expect(card).toHaveTextContent("Which store?");
+      expect(card).toHaveTextContent("I will remove the dist folder.");
+      // Pinned only once: the list does not draw the pending request again.
+      expect(screen.getAllByText("Which store?")).toHaveLength(1);
+      fireEvent.click(within(card).getByLabelText("Redis"));
+      fireEvent.click(within(card).getByRole("button", { name: "Submit" }));
+      await waitFor(() => expect(posts).toContain('question {"question_id":"q_1","action":"answer","answers":{"store":"redis"}}'));
+      await waitFor(() => expect(screen.queryByRole("region", { name: "Agent question" })).not.toBeInTheDocument());
+      expect(await screen.findByText("Answered")).toBeInTheDocument();
+      expect(screen.getByText("Redis")).toBeInTheDocument();
+    });
+
+    it("shows the desktop's answer after losing the race", async () => {
+      questionStatus = 409;
+      renderScreen();
+      const card = await screen.findByRole("region", { name: "Agent question" });
+      fireEvent.click(within(card).getByRole("button", { name: "Skip" }));
+      await waitFor(() => expect(screen.queryByRole("region", { name: "Agent question" })).not.toBeInTheDocument());
+      expect(await screen.findByText("Memory")).toBeInTheDocument();
+      expect(posts.filter((p) => p.startsWith("question"))).toHaveLength(1);
+    });
+
+    it("folds a request the runtime no longer holds as cancelled", async () => {
+      live = { ...pendingWindow, pending_questions: [] };
+      renderScreen();
+      expect(await screen.findByText("Cancelled")).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Agent question" })).not.toBeInTheDocument();
+    });
+  });
+
   it("holds a follow-up, offers Steer while busy, and keeps text when refused", async () => {
     useConnection.setState({ agents: { a1: { ...agent, state: "busy", detail: "" } } });
     renderScreen();

@@ -46,9 +46,19 @@ type runLock struct {
 	refs int
 }
 
+// pendingPermission is one held permission request or agent question. Questions
+// are keyed apart from tool calls so the two id spaces cannot collide.
 type pendingPermission struct {
 	agentID, generation, toolCallID string
+	question                        bool
 }
+
+// Run attention reasons for a held gate. A permission takes precedence over a
+// question (FS-03.R128).
+const (
+	reasonAwaitingPermission = "awaiting permission approval"
+	reasonAgentQuestion      = "has a question"
+)
 
 func NewManager(store *state.Store, templates *TemplateStore, lifecycle Lifecycle, publisher Publisher) *Manager {
 	return &Manager{store: store, templates: templates, lifecycle: lifecycle, publisher: publisher, locks: map[string]*runLock{}, pendingPermissions: map[string]map[string]pendingPermission{}}
@@ -670,8 +680,8 @@ func (m *Manager) Detail(runID string) (RunDetail, error) {
 		detail.Run.OrchestratorAgentID = current.StandingAgentID
 		detail.Run.CurrentAgentID = current.StandingAgentID
 	}
-	if err == nil && m.hasPendingPermission(runID, detail.Run.CurrentAgentID) {
-		detail.Run.AttentionReason = "awaiting permission approval"
+	if reason := m.gateReason(runID, detail.Run.CurrentAgentID); err == nil && reason != "" {
+		detail.Run.AttentionReason = reason
 	}
 	if err == nil {
 		workspace, wsErr := m.store.ReadPipelineWorkspaceForRun(runID)
@@ -717,8 +727,8 @@ func (m *Manager) ListAttention(since time.Time, limit int) ([]RunSummary, error
 func (m *Manager) summarizeRuns(runs []state.PipelineRunRecord) []RunSummary {
 	out := make([]RunSummary, 0, len(runs))
 	for _, run := range runs {
-		if m.hasPendingPermission(run.RunID, run.CurrentAgentID) {
-			run.AttentionReason = "awaiting permission approval"
+		if reason := m.gateReason(run.RunID, run.CurrentAgentID); reason != "" {
+			run.AttentionReason = reason
 		}
 		diagnostics := []Diagnostic{}
 		stageTitle := run.CurrentStageID
@@ -758,20 +768,45 @@ func (m *Manager) summarizeRuns(runs []state.PipelineRunRecord) []RunSummary {
 	return out
 }
 
-func (m *Manager) hasPendingPermission(runID, agentID string) bool {
+// gateReason names the attention a run's current agent holds, or "".
+func (m *Manager) gateReason(runID, agentID string) string {
 	m.attentionMu.Lock()
 	defer m.attentionMu.Unlock()
-	for _, pending := range m.pendingPermissions[runID] {
-		if pending.agentID == agentID {
-			return true
+	return gateReasonLocked(m.pendingPermissions[runID], agentID, false)
+}
+
+// gateReasonLocked reports the held-gate reason for one agent, or for any agent
+// when anyAgent is set.
+func gateReasonLocked(requests map[string]pendingPermission, agentID string, anyAgent bool) string {
+	reason := ""
+	for _, pending := range requests {
+		if !anyAgent && pending.agentID != agentID {
+			continue
 		}
+		if !pending.question {
+			return reasonAwaitingPermission
+		}
+		reason = reasonAgentQuestion
 	}
-	return false
+	return reason
 }
 
 // OnPermissionEvent derives pipeline attention from the current stage agent's
 // process-lifetime permission state. It changes no durable run state.
 func (m *Manager) OnPermissionEvent(agentID, generation, toolCallID string, pending bool) error {
+	return m.onGateEvent(agentID, generation, toolCallID, false, pending)
+}
+
+// OnQuestionEvent is OnPermissionEvent for a held agent question (FS-03.R128).
+func (m *Manager) OnQuestionEvent(agentID, generation, questionID string, pending bool) error {
+	return m.onGateEvent(agentID, generation, questionID, true, pending)
+}
+
+func (m *Manager) onGateEvent(agentID, generation, id string, question, pending bool) error {
+	key := id
+	if question {
+		key = "question\x00" + id
+	}
 	stage, task, err := m.store.PipelineStageTaskForAssignee(agentID, generation)
 	if errors.Is(err, state.ErrNotFound) {
 		return nil
@@ -788,35 +823,29 @@ func (m *Manager) OnPermissionEvent(agentID, generation, toolCallID string, pend
 	}
 	m.attentionMu.Lock()
 	requests := m.pendingPermissions[run.RunID]
-	wasPending := len(requests) > 0
-	changed := false
+	wasReason := gateReasonLocked(requests, "", true)
 	if pending {
 		if requests == nil {
 			requests = map[string]pendingPermission{}
 			m.pendingPermissions[run.RunID] = requests
 		}
-		if current, exists := requests[toolCallID]; !exists || current.agentID != agentID || current.generation != generation {
-			requests[toolCallID] = pendingPermission{agentID: agentID, generation: generation, toolCallID: toolCallID}
+		if current, exists := requests[key]; !exists || current.agentID != agentID || current.generation != generation {
+			requests[key] = pendingPermission{agentID: agentID, generation: generation, toolCallID: id, question: question}
 		}
-	} else if current, exists := requests[toolCallID]; exists && current.agentID == agentID && current.generation == generation {
-		delete(requests, toolCallID)
+	} else if current, exists := requests[key]; exists && current.agentID == agentID && current.generation == generation {
+		delete(requests, key)
 		if len(requests) == 0 {
 			delete(m.pendingPermissions, run.RunID)
 		}
 	}
-	isPending := len(requests) > 0
-	changed = wasPending != isPending
+	reason := gateReasonLocked(requests, "", true)
 	m.attentionMu.Unlock()
-	if !changed || m.publisher == nil {
+	if reason == wasReason || m.publisher == nil {
 		return nil
-	}
-	reason := ""
-	if isPending {
-		reason = "awaiting permission approval"
 	}
 	update := PipelineUpdate{RunID: run.RunID, DisplayName: run.DisplayName, Revision: run.Revision, State: run.State, CurrentStageID: run.CurrentStageID, CurrentAgentID: run.CurrentAgentID, AttentionReason: reason, FinalOutcome: run.FinalOutcome}
 	m.publisher.PublishPipelineUpdate(update)
-	if isPending {
+	if wasReason == "" {
 		m.publisher.PublishPipelineNotification(update, "needs_attention")
 	}
 	return nil

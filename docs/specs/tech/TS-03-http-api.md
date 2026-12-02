@@ -1605,7 +1605,7 @@ ordering, ties, the cap, hidden files, symlink and special-entry exclusion, anot
 root, a busy slot, a missing root and the nested-root case through the HTTP boundary
 (TS-05.R30, INV §2/§7/§11/§14/§16/§17).
 
-**R97 (planned) — Question events, projection and answer route.** For FS-03.R124–R129 and
+**R97 (implemented 2026-12-02) — Question events, projection and answer route.** For FS-03.R124–R129 and
 FS-22.R14, transcript events add:
 - `question_request {question_id, tool_call_id?, message, fields[], expires_at}`. Each field is
   `{key, kind: text|single|multi|number|integer|boolean, title?, description?, required,

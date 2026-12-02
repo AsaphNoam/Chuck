@@ -168,3 +168,94 @@ func TestQuestionNotificationCarriesNoQuestionText(t *testing.T) {
 		}
 	}
 }
+
+// TS-13.R33/FS-03.R128: a held question is phone attention as "has a question",
+// keeps the Mac awake, pushes without its text under the permission mute, and
+// is answerable by a paired phone only, with the first answer winning.
+func TestQuestionReachesPairedPhone(t *testing.T) {
+	srv, ts, frames := questionServer(t, nil)
+	agentID, q := askOverHTTP(t, ts, frames)
+
+	var item attentionItem
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		lists, err := srv.attention()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range lists.NeedsYou {
+			if it.ID == agentID {
+				item = it
+			}
+		}
+		if item.Reason == reasonAgentQuestion || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if item.Reason != reasonAgentQuestion {
+		t.Fatalf("needs you item = %+v, want %q", item, reasonAgentQuestion)
+	}
+	if !srv.workActive() {
+		t.Fatal("keep-awake ignores a pending question")
+	}
+	note := noteFor(item)
+	if !strings.HasSuffix(note.Body, " has a question") || strings.Contains(note.Body, q.Message) || note.URL != "/agent/"+agentID {
+		t.Fatalf("push note = %+v", note)
+	}
+	if pushMuteType(item) != "permission_required" {
+		t.Fatalf("question mute type = %q", pushMuteType(item))
+	}
+
+	h := srv.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "n"}))
+	token := pairTestDevice(t, srv, "d1", "n")
+	revoked := pairTestDevice(t, srv, "d2", "n")
+	if err := srv.stateStore.DeleteRemoteDevice("d2"); err != nil {
+		t.Fatal(err)
+	}
+	viaPhone := func(body, cookie string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, phoneRequest(http.MethodPost, "/api/sessions/"+agentID+"/question", body, cookie))
+		return rec
+	}
+	skip := `{"question_id":"` + q.QuestionID + `","action":"skip"}`
+	for name, cookie := range map[string]string{"unpaired": "", "revoked": revoked} {
+		if rec := viaPhone(skip, cookie); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s phone = %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	// The desktop answers first; the paired phone loses the race and claims nothing.
+	if resp, body := post(t, ts.URL+"/api/sessions/"+agentID+"/question", map[string]any{"question_id": q.QuestionID, "action": "answer", "answers": map[string]any{"choice": "a"}}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("desktop answer = %d %s", resp.StatusCode, body)
+	}
+	if rec := viaPhone(skip, token); rec.Code != http.StatusConflict {
+		t.Fatalf("phone after desktop = %d %s", rec.Code, rec.Body)
+	}
+	ev := waitForEventType(t, frames, runtime.EvQuestionResolved)
+	var d runtime.QuestionResolvedData
+	_ = json.Unmarshal(ev.Data, &d)
+	if d.Outcome != runtime.QuestionAnswered {
+		t.Fatalf("resolved = %+v, want the desktop's answer", d)
+	}
+}
+
+// A paired phone's answer reaches the runtime through the same handler.
+func TestPairedPhoneAnswersQuestion(t *testing.T) {
+	srv, ts, frames := questionServer(t, nil)
+	agentID, q := askOverHTTP(t, ts, frames)
+	h := srv.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "n"}))
+	token := pairTestDevice(t, srv, "d1", "n")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, phoneRequest(http.MethodPost, "/api/sessions/"+agentID+"/question", `{"question_id":"`+q.QuestionID+`","action":"answer","answers":{"choice":"z"}}`, token))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("phone invalid answer = %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, phoneRequest(http.MethodPost, "/api/sessions/"+agentID+"/question", `{"question_id":"`+q.QuestionID+`","action":"answer","answers":{"choice":"a"}}`, token))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("phone answer = %d %s", rec.Code, rec.Body)
+	}
+	if got := pendingOverHTTP(t, ts, agentID, ""); len(got) != 0 {
+		t.Fatalf("pending after phone answer = %+v", got)
+	}
+}

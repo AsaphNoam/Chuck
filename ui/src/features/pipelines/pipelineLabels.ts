@@ -51,6 +51,8 @@ const attentionSentences: Record<string, string> = {
   interrupted: "The stage agent stopped before reporting a result.",
   recovery_exhausted: "Automatic recovery used its whole allowance without finishing the stage.",
   needs_input: "The run is waiting for your answer.",
+  // A held agent question (FS-03.R128); the question itself never appears here.
+  "has a question": "The stage agent has a question.",
   approval_required: "A stage needs your approval before the run can finish.",
   required_check_missing: "A required stage has no accepted result yet, so the run cannot finish.",
   controller_recovery_failed: "Chuck could not finish a run step and is holding it for you to retry.",

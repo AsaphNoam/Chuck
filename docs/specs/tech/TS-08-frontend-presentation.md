@@ -1,6 +1,6 @@
 # TS-08 — Frontend presentation architecture
 
-**Status:** Partial
+**Status:** Current
 **Code:** `ui/src`, `ui/package.json`, `ui/vite.config.ts`
 **Absorbed:** —
 
@@ -2510,7 +2510,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   yields its recorded text. Exercise FS-03.A97 in Composer and transcript component tests and a
   rendered desktop check (INV §1/§2/§13/§17).
 
-- **R183 (planned) — One question card on desktop and phone.** For FS-03.R124–R129 and
+- **R183 (implemented 2026-12-02) — One question card on desktop and phone.** For FS-03.R124–R129 and
   FS-20.R63, a single `QuestionCard` renders TS-03.R97's `question_request` in `TranscriptView`
   and in the phone `AgentScreen`. It appears at its `tool_call_id` when the transcript has that
   tool call. Otherwise, including Codex's `itemId`, it appears at the tail. Layout differs only
