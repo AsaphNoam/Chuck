@@ -48,11 +48,19 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   and status-detail recompute. `question_request`/`question_resolved` are synced journal events
   with search/context projection; secrets are hidden before append. Fake-ACP tests in
   `question_test.go` cover every outcome, the races, child scope, unrenderable/URL declines and
-  secret redaction. Runtime exposes `AnswerQuestion` and `PendingQuestions`, which no server route
-  calls yet.
-  **Next:** slice 2 (TS-03.R97): `POST /question`, `pending_questions` in the window and full
-  read, `question_required` bus event, Go/TS schemas, CLI commands. Then the desktop card, the phone
-  attention flow and push. Still owed from R118: record the model from a model-category
+  secret redaction.
+  **Slice 2 done (HTTP/events/CLI, TS-03.R97):** `POST /api/sessions/{id}/question` with
+  400/404/409/422 `invalid_answer` (`details.field`) responses. It is phone-allowlisted, as
+  TS-13.R33 requires. The full and windowed reads carry `pending_questions` from the live registry.
+  The bus sends `question_required` with the title only, muted with `permission_required` and
+  merged with `waiting_input` in `uiStore`. The CLI adds `questions`, `answer` and
+  `skip-question`. The answers flag is `--answers-file`, not `--json`, which is the shared output
+  flag; TS-03.R97 is updated. TS types and the `answerQuestion` client are in place. Until slice 3
+  lands, question events render as unknown rows.
+  **Next:** slice 3, the desktop `QuestionCard` (TS-08.R183). Fold `question_resolved` into its
+  request in `transcriptStore` and fold an unresolved request missing from `pending_questions` as
+  **Cancelled**. Then the phone attention flow, push and `agent_question` (TS-13.R33). Still owed
+  from R118: record the model from a model-category
   `config_option_update` (Claude refusal fallback) and check the Codex
   `default_mode_request_user_input` precondition. Credentialed provider acceptance also remains owed.
 

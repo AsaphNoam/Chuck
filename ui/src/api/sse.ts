@@ -8,6 +8,7 @@ import { THINK_TANK_KEYS, noteThinkTankActivity } from "./thinkTanks";
 import { thinkTankUpdateSchema } from "../schemas/thinkTank";
 import type { Config } from "../schemas/config";
 import type { AgentState, BusEvent, NotificationPayload, RuntimeActivity, TranscriptEvent } from "./types";
+import { notificationMuteKey } from "./types";
 import { pipelineUpdateSchema, type PipelineRunDetail } from "../schemas/pipeline";
 import { useAgentStore } from "../store/agentStore";
 import { useAnnotationStore } from "../store/annotationStore";
@@ -291,7 +292,7 @@ class SseClient {
       : received;
     this.discoverUnsavedPermission(notification);
     const cfg = queryClient.getQueryData<Config>(QUERY_KEYS.config);
-    if (cfg?.notifications?.muted?.[notification.notification_type]) return;
+    if (cfg?.notifications?.muted?.[notificationMuteKey(notification.notification_type)]) return;
 
     const canDesktop =
       cfg?.notifications?.desktop_enabled !== false &&

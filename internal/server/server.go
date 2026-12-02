@@ -482,7 +482,11 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 				s.log.Error("runtime event not retained in history", "agent", ev.AgentID, "seq", ev.Seq, "type", ev.Type, "outcome", obs.Outcome)
 				// Approvals stay reachable without a history record.
 				s.holdUnretainedPermission(ev)
-				eventBus.PublishPermissionNotification(ev)
+				// An unrecorded question is declined at once, never offered
+				// (TS-04.R118); only permissions stay reachable.
+				if ev.Type == runtime.EvPermissionRequest {
+					eventBus.PublishPermissionNotification(ev)
+				}
 			}
 			if obs.QuotaContinuation {
 				if err := s.confirmQuotaProgress(ev); err != nil {

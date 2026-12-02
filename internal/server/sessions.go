@@ -768,6 +768,7 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 		tw.unretained = s.unretainedPermissions(id)
 		body := tw.response(id)
 		body["history_revision"] = revision
+		body["pending_questions"] = s.pendingQuestions(id)
 		writeJSON(w, http.StatusOK, body)
 		return
 	}
@@ -782,7 +783,8 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 	for i := range events {
 		s.decorateTurnEnd(&events[i], native)
 	}
-	body := map[string]any{"agent_id": id, "events": events, "history_revision": revision}
+	body := map[string]any{"agent_id": id, "events": events, "history_revision": revision,
+		"pending_questions": s.pendingQuestions(id)}
 	// A live request whose record did not commit rides beside history, never
 	// in it, so the desktop prompt survives a reload (TS-03.R73).
 	if unretained := s.unretainedPermissions(id); len(unretained) > 0 {
@@ -1013,6 +1015,65 @@ func (s *Server) handlePermission(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"resolved": true, "tool_call_id": body.ToolCallID, "decision": body.Decision,
 	})
+}
+
+// maxQuestionBody caps POST /question (TS-03.R97).
+const maxQuestionBody = 256 << 10
+
+// pendingQuestions is the live runtime's held questions. They are
+// process-lifetime, so the registry is the liveness verdict (TS-02.R71).
+func (s *Server) pendingQuestions(agentID string) []runtime.QuestionRequestData {
+	out := []runtime.QuestionRequestData{}
+	if chat := s.registry.Chat(); chat != nil {
+		out = append(out, chat.PendingQuestions(agentID)...)
+	}
+	return out
+}
+
+// handleQuestion implements POST /api/sessions/{id}/question (TS-03.R97).
+func (s *Server) handleQuestion(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := s.stateStore.ReadAgent(id); err != nil {
+		writeAPIError(w, apiError(runtime.CodeNotFound, "no such agent: "+id))
+		return
+	}
+	var body struct {
+		QuestionID string                     `json:"question_id"`
+		Action     string                     `json:"action"`
+		Answers    map[string]json.RawMessage `json:"answers"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxQuestionBody)).Decode(&body); err != nil {
+		writeAPIError(w, apiError(runtime.CodeInvalidField, "invalid JSON body"))
+		return
+	}
+	chat := s.registry.Chat()
+	if chat == nil {
+		writeAPIError(w, apiError(runtime.CodeConflict, "that question is no longer pending"))
+		return
+	}
+	outcome, err := chat.AnswerQuestion(r.Context(), id, body.QuestionID, body.Action, body.Answers)
+	if err != nil {
+		writeAPIError(w, questionError(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"question_id": body.QuestionID, "outcome": outcome})
+}
+
+// questionError maps an answer refusal: anything not pending is 409, an
+// invalid submission 422 naming its field (TS-03.R97).
+func questionError(err error) *runtime.APIError {
+	var invalid *runtime.InvalidAnswerError
+	if errors.As(err, &invalid) {
+		ae := apiError(runtime.CodeInvalidAnswer, invalid.Field+": "+invalid.Reason)
+		ae.Details = map[string]any{"field": invalid.Field}
+		return ae
+	}
+	switch {
+	case errors.Is(err, runtime.ErrNoHandle), errors.Is(err, runtime.ErrNoPendingQuestion), errors.Is(err, runtime.ErrQuestionAlreadyResolved):
+		return apiError(runtime.CodeConflict, "that question is no longer pending")
+	default:
+		return apiError(runtime.CodeInternal, err.Error())
+	}
 }
 
 // handleBackgroundTaskStop implements POST /api/sessions/{id}/background-task-stop

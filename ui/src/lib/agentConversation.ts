@@ -6,7 +6,7 @@ export function agentConversationPath(agentId: string) {
   return `/agent/${encodeURIComponent(agentId)}`;
 }
 
-const AGENT_NOTIFICATION_TYPES = new Set(["permission_required", "waiting_input", "done", "budget_exceeded"]);
+const AGENT_NOTIFICATION_TYPES = new Set(["permission_required", "question_required", "waiting_input", "done", "budget_exceeded"]);
 
 // The agent a notification opens, or undefined when it names none (FS-02.R64).
 export function notificationAgentId(notification: NotificationPayload) {

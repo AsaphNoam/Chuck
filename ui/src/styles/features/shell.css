@@ -339,7 +339,8 @@
   border-left-color: var(--ad-state-done);
 }
 
-.toast.waiting_input {
+.toast.waiting_input,
+.toast.question_required {
   border-left-color: var(--ad-state-waiting);
 }
 

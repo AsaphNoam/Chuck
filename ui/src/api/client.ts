@@ -1,4 +1,4 @@
-import type { AnnotationBatch, ArchiveProjectGroup, ArchiveResult, AvailableCommand, AttachmentDescriptor, Capabilities, FileContent, Layout, TrackedFile, TranscriptEvent } from "./types";
+import type { AnnotationBatch, ArchiveProjectGroup, ArchiveResult, AvailableCommand, AttachmentDescriptor, Capabilities, FileContent, Layout, QuestionRequest, TrackedFile, TranscriptEvent } from "./types";
 import type { ProjectResponse, WorktreeStatus } from "../schemas/project";
 import { useUiStore } from "../store/uiStore";
 
@@ -76,7 +76,15 @@ export function getTranscript(agentId: string, includeMeta = false) {
   const suffix = includeMeta ? "?include_meta=true" : "";
   // unretained_permissions are live requests whose record did not commit; they
   // are approvable but never history (TS-03.R73).
-  return json<{ agent_id: string; events: TranscriptEvent[]; unretained_permissions?: TranscriptEvent[]; history_revision?: number }>(`/api/sessions/${agentId}/transcript${suffix}`);
+  return json<{ agent_id: string; events: TranscriptEvent[]; unretained_permissions?: TranscriptEvent[]; history_revision?: number; pending_questions?: QuestionRequest[] }>(`/api/sessions/${agentId}/transcript${suffix}`);
+}
+
+/** Answers or skips a pending question; 409 when no longer pending, 422
+ * `invalid_answer` naming the field (TS-03.R97). */
+export function answerQuestion(agentId: string, body: { question_id: string; action: "answer" | "skip"; answers?: Record<string, unknown> }) {
+  return json<{ question_id: string; outcome: string }>(`/api/sessions/${encodeURIComponent(agentId)}/question`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
 }
 
 /** The edit-last operation's state (FS-01.R61). `text` returns for recovery. */
@@ -115,6 +123,8 @@ export interface TranscriptWindow {
   events: TranscriptEvent[];
   has_more: boolean;
   pending_permission: TranscriptEvent | null;
+  /** Live questions from the runtime registry (TS-03.R97). */
+  pending_questions?: QuestionRequest[];
   latest_assistant: string;
   history_revision?: number;
 }

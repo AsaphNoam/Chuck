@@ -43,6 +43,7 @@ The command inventory is:
 chuck status
 chuck agent list|show|status|launch|resume|stop|cancel|rename|identity|clone|archive|restore
 chuck agent switch-runtime|session-config|send|held|withdraw|steer|approve|deny
+chuck agent questions|answer|skip-question
 chuck agent background-task-stop|transcript|files|commands|file-search|available-commands
 chuck agent file|attachments|attachment|image|messages|think-tank-results|annotate
 chuck project list|show|create|edit|delete|archive|restore

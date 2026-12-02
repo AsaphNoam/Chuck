@@ -18,7 +18,9 @@ export interface ToastItem {
 /** Send/Steer outcome notices are brief confirmations, not standing state (FS-03.R50). */
 export const OUTCOME_TOAST_MS = 3_000;
 
-const ATTENTION_TOASTS = new Set<ToastItem["type"]>(["waiting_input", "permission_required"]);
+const ATTENTION_TOASTS = new Set<ToastItem["type"]>(["waiting_input", "permission_required", "question_required"]);
+/** Toasts that name why an agent waits; each replaces its waiting_input toast. */
+const GATE_TOASTS = new Set<ToastItem["type"]>(["permission_required", "question_required"]);
 
 interface UiStoreState {
   density: { perRow: number; gap: number };
@@ -76,12 +78,12 @@ export const useUiStore = create<UiStoreState>((set) => ({
       const id = `${notification.agent_id}-${notification.notification_type}-${notification.ts}`;
       const agentId = notificationAgentId(notification);
       const type = notification.notification_type;
-      // A permission request also moves its agent into waiting_input; the
-      // person sees one toast for it, the one naming the permission.
-      if (type === "waiting_input" && agentId && state.toasts.some((toast) => toast.agentId === agentId && toast.type === "permission_required")) return {};
+      // A permission request or question also moves its agent into
+      // waiting_input; the person sees one toast for it, the one naming why.
+      if (type === "waiting_input" && agentId && state.toasts.some((toast) => toast.agentId === agentId && GATE_TOASTS.has(toast.type))) return {};
       return {
         toasts: [
-          ...state.toasts.filter((toast) => toast.id !== id && !(type === "permission_required" && toast.agentId === agentId && toast.type === "waiting_input")),
+          ...state.toasts.filter((toast) => toast.id !== id && !(GATE_TOASTS.has(type) && toast.agentId === agentId && toast.type === "waiting_input")),
           { id, title: notification.title, body: notification.body, type, agentId },
         ].slice(-4),
       };

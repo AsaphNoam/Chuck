@@ -638,6 +638,28 @@ describe("SseClient watchdog reconnect", () => {
     expect(useUiStore.getState().toasts).toEqual([]);
   });
 
+  // TS-03.R97: muting permission notifications also mutes questions, and a
+  // question replaces the agent's waiting_input toast as a permission does.
+  it("mutes questions with permissions and merges them with waiting_input", async () => {
+    const { sseClient } = await import("./sse");
+    const { queryClient } = await import("./config");
+    const { useUiStore } = await import("../store/uiStore");
+    const send = (type: string, seq: number) => FakeEventSource.instances[0].emit("notification", JSON.stringify({
+      type: "notification", seq, ts: seq, agent_id: "a_1",
+      data: { type: "notification", notification_type: type, agent_id: "a_1", title: type, ts: `t${seq}` },
+    }));
+    queryClient.setQueryData(["config"], { notifications: { desktop_enabled: false, muted: { permission_required: true } } });
+    sseClient.connect();
+    send("question_required", 1);
+    expect(useUiStore.getState().toasts).toEqual([]);
+
+    queryClient.setQueryData(["config"], { notifications: { desktop_enabled: false, muted: {} } });
+    send("waiting_input", 2);
+    send("question_required", 3);
+    send("waiting_input", 4);
+    expect(useUiStore.getState().toasts.map((toast) => toast.type)).toEqual(["question_required"]);
+  });
+
   // TS-03.R7 / FS-02.A27: the shared stream is the preferred transport, and the
   // events a tab renders must arrive over it unchanged.
   it("delivers shared-worker port messages as stream events", async () => {

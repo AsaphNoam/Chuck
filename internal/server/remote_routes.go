@@ -58,7 +58,9 @@ var remoteAllowed = map[string][]string{
 	"GET /api/sessions/{id}/attachments/{attachment_id}": nil,
 	"POST /api/sessions/{id}/resume":                     nil,
 	"POST /api/sessions/{id}/permission":                 nil,
-	"POST /api/sessions/{id}/identity":                   {"group"},
+	// Agent questions under the same guard as approvals (TS-13.R33).
+	"POST /api/sessions/{id}/question": nil,
+	"POST /api/sessions/{id}/identity": {"group"},
 	// Diff-line annotate-and-assign (FS-20.R32, TS-13.R16); nested anchors,
 	// limits, and targets are validated by the shared FS-13 handler.
 	"POST /api/sessions/{id}/annotations":          {"annotations", "overall_instruction", "target", "command_id", "omit_source_record"},

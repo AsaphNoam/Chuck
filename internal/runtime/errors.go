@@ -107,6 +107,7 @@ const (
 	CodeAttachmentType       = "attachment_type"
 	CodeAttachmentStorage    = "attachment_storage"
 	CodeValidation           = "validation"           // 422
+	CodeInvalidAnswer        = "invalid_answer"       // 422, details.field names the field
 	CodeNotFound             = "not_found"            // 404
 	CodeConflict             = "conflict"             // 409
 	CodeDeliveryUncertain    = "delivery_uncertain"   // 409
@@ -228,7 +229,7 @@ func (e *APIError) HTTPStatus() int {
 // statusForCode maps an error code to its HTTP status. Unknown codes map to 500.
 func statusForCode(code string) int {
 	switch code {
-	case CodeFileNotEditable, CodeValidation, CodeTerminalUnavailable, CodeSourceInvalid,
+	case CodeFileNotEditable, CodeValidation, CodeInvalidAnswer, CodeTerminalUnavailable, CodeSourceInvalid,
 		CodeAttachmentCapability, CodeAttachmentType,
 		CodePathRefused, CodeNotAFile, CodeNotText, CodeFileUnreadable, CodeWorkspaceUnavailable,
 		CodeBackgroundTaskControlUnavailable, CodeCloneUnavailable, CodeForkSupportUnknown, CodeEditUnavailable,

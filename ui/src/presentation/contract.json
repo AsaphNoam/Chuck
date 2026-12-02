@@ -266,6 +266,7 @@
         "done",
         "waiting_input",
         "permission_required",
+        "question_required",
         "budget_exceeded",
         "pipeline_needs_attention",
         "pipeline_completed",

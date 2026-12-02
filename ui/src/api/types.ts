@@ -117,7 +117,51 @@ export interface AgentState {
   workspace?: PipelineWorkspace;
 }
 
-export type NotificationType = "done" | "waiting_input" | "permission_required" | "budget_exceeded" | "pipeline_needs_attention" | "pipeline_completed";
+export type NotificationType = "done" | "waiting_input" | "permission_required" | "question_required" | "budget_exceeded" | "pipeline_needs_attention" | "pipeline_completed";
+
+/** The mute key covering a notification type: questions share the permission
+ * mute (TS-03.R97). */
+export function notificationMuteKey(type: NotificationType): NotificationType {
+  return type === "question_required" ? "permission_required" : type;
+}
+
+/** One normalized field of an agent question (TS-03.R97). A secret field
+ * never carries a default. */
+export interface QuestionField {
+  key: string;
+  kind: "text" | "single" | "multi" | "number" | "integer" | "boolean";
+  title?: string;
+  description?: string;
+  required: boolean;
+  default?: string | number | boolean | string[];
+  options?: { value: string; title: string; description?: string }[];
+  format?: "email" | "uri" | "date" | "date-time";
+  min_length?: number;
+  max_length?: number;
+  minimum?: number;
+  maximum?: number;
+  min_items?: number;
+  max_items?: number;
+  secret: boolean;
+}
+
+/** question_request payload and pending projection (TS-03.R97). */
+export interface QuestionRequest {
+  question_id: string;
+  tool_call_id?: string;
+  message: string;
+  fields: QuestionField[];
+  expires_at: string;
+}
+
+export type QuestionOutcome = "answered" | "skipped" | "timed_out" | "cancelled" | "withdrawn";
+
+/** question_resolved payload; a secret answer is `{hidden: true}`. */
+export interface QuestionResolved {
+  question_id: string;
+  outcome: QuestionOutcome;
+  answers?: Record<string, string | number | boolean | string[] | { hidden: true }>;
+}
 
 export interface NotificationPayload {
   type: "notification";

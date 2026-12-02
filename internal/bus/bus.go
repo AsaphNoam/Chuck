@@ -167,6 +167,10 @@ func (b *Bus) PublishRuntimeEvent(ev runtime.Event) {
 // for a permission request. It is separate from history so an approval stays
 // reachable even when the request's transcript record failed (FS-03.R99).
 func (b *Bus) PublishPermissionNotification(ev runtime.Event) {
+	if ev.Type == runtime.EvQuestionRequest {
+		b.publishQuestionNotification(ev.AgentID)
+		return
+	}
 	if ev.Type != runtime.EvPermissionRequest {
 		return
 	}
@@ -186,6 +190,21 @@ func (b *Bus) PublishPermissionNotification(ev runtime.Event) {
 		update.Name = agentID
 	}
 	b.Publish("notification", &agentID, notificationPayload(update, "permission_required", detail))
+}
+
+// publishQuestionNotification raises question_required with the agent and
+// title only: the question and any answer never leave the transcript
+// (FS-03.R128, TS-03.R97).
+func (b *Bus) publishQuestionNotification(agentID string) {
+	b.mu.RLock()
+	update := b.snapshot[agentID]
+	b.mu.RUnlock()
+	if update.AgentID == "" {
+		update.AgentID = agentID
+		update.Name = agentID
+	}
+	update.Detail = ""
+	b.Publish("notification", &agentID, notificationPayload(update, "question_required", nil))
 }
 
 // PublishBudgetExceeded emits a budget_exceeded notification, naming the agent
@@ -236,6 +255,8 @@ func notificationPayload(update state.AgentStateUpdate, typ string, detail map[s
 		title = name + " needs input"
 	case "permission_required":
 		title = name + " requests permission"
+	case "question_required":
+		title = name + " has a question"
 	case "budget_exceeded":
 		title = name + " hit its message budget"
 	case "pipeline_needs_attention":

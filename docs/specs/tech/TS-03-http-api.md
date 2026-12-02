@@ -1639,9 +1639,10 @@ Update the Go and TypeScript schemas and reducers in the same change.
 
 The operator CLI adds three commands:
 - `chuck agent questions <id>` lists `pending_questions`.
-- `chuck agent answer <id> --question-id Q` takes answers as `--json FILE|-` or repeated
-  `--field key=value`. `--field` is refused for a secret key, so a secret comes only through
-  `--json` from a file or `-`.
+- `chuck agent answer <id> --question-id Q` takes answers as `--answers-file FILE|-` (one
+  `{key: value}` object) or repeated `--field key=value`, typed from the pending field. A
+  multiple-choice key repeats once per option. `--field` is refused for a secret key, so a secret
+  comes only through `--answers-file` from a file or `-`. (`--json` stays the shared output flag.)
 - `chuck agent skip-question <id> --question-id Q` skips.
 
 The commands exit nonzero on `409` or `422` and name the field. Verify route status codes, races
