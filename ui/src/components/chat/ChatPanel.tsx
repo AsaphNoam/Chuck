@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { confirmDraftLeave, draftPersistenceUnsafe } from "../../features/fileTabs/drafts";
 import * as Tabs from "@radix-ui/react-tabs";
 import { RevealInFinderProvider } from "../../lib/revealInFinder";
 import { cancelTurn, resumeAgent, setSessionConfig, switchRuntime } from "../../api/client";
@@ -96,7 +97,15 @@ function AgentPanel({ id }: { id: string }) {
   const inRooms = (useAgentThinkTanks(id).data?.rooms ?? []).length > 0;
   const [tab, setTab] = useState(() => search.requested ? "transcript" : initialTab(params.get("tab"), agent?.interface));
   // The Files list is the reader's pinned first tab, opened from the header (FS-05.R20).
-  const [filesList, setFilesList] = useState(() => params.get("tab") === "files");
+  const legacyFiles = params.get("tab") === "files";
+  const legacyListAddress = legacyFiles && !params.get(CONVERSATION_FILE_KEYS.file);
+  const [filesList, setFilesList] = useState(legacyListAddress);
+  const wasLegacyFiles = useRef(legacyFiles);
+  useEffect(() => {
+    if (legacyFiles || wasLegacyFiles.current) setFilesList(legacyListAddress);
+    if (legacyListAddress) setTab("transcript");
+    wasLegacyFiles.current = legacyFiles;
+  }, [legacyFiles, legacyListAddress]);
   useEffect(() => { if (search.requested) setTab("transcript"); }, [search.requested, search.reveal?.key]);
   const [reveal, setReveal] = useState<{ seq: number } | null>(null);
   const [runtime, setRuntime] = useState<RuntimeSelection>(() => agent ? runtimeSelection(agent) : { backend: "", model: "", effort: "" });
@@ -143,8 +152,9 @@ function AgentPanel({ id }: { id: string }) {
   // The conversation's saved file tabs; ?file=/?fileLine= name the active one,
   // so a file URL opens it and Back hides the reader (FS-03.R101–R106). Opening
   // a file selects its tab over the Files list, on the transcript where the reader lives.
-  const fileTabs = useFileTabRoute(ownerKey("conversation", id), CONVERSATION_FILE_KEYS, { onOpen: () => { setTab("transcript"); setFilesList(false); } });
-  const toggleFilesList = () => {
+  const fileTabs = useFileTabRoute(ownerKey("conversation", id), CONVERSATION_FILE_KEYS, { hideSavedOnEntry: legacyListAddress, onOpen: () => { setTab("transcript"); setFilesList(false); } });
+  const toggleFilesList = async () => {
+    if (!filesList && tab === "transcript" && draftPersistenceUnsafe() && !(await confirmDraftLeave())) return;
     setTab("transcript");
     setFilesList((open) => !open);
   };

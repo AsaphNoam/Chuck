@@ -54,6 +54,9 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
   if (focusRequested && (file === null || listOpen)) setFocused(false);
   const [menu, setMenu] = useState<AnnotationMenuState | null>(null);
   const focusButton = useRef<HTMLButtonElement>(null);
+  const restoreListFocus = useRef(false);
+  const listVisible = useRef(listOpen);
+  useLayoutEffect(() => { listVisible.current = listOpen; }, [listOpen]);
 
   useEffect(() => { void restoreDrafts(); }, []);
 
@@ -73,14 +76,24 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
       tabs={tabs.tabs}
       active={file}
       jumps={tabs.jumps}
-      listTab={filesList && { label: "Files", selected: listOpen, onSelect: () => filesList.setOpen(true) }}
+      listTab={filesList && { label: "Files", selected: listOpen, onSelect: async () => {
+        if (!listOpen && await confirmDraftLeave()) {
+          restoreListFocus.current = true;
+          filesList.setOpen(true);
+        }
+      } }}
+      restoreListFocus={restoreListFocus}
       renderList={filesList && ((strip) => (
         <aside className="file-viewer files-list-view" data-ui="file-viewer" data-variant={panelSlots ? "docked" : undefined} aria-label="Files">
           {strip}
           <header className="file-viewer-header" data-slot="header">
             <span className="file-viewer-path">Files this agent touched</span>
             <div className="file-viewer-actions" data-slot="actions">
-              <button type="button" className="ad-button-secondary" onClick={() => filesList.setOpen(false)}>Close</button>
+              <button type="button" className="ad-button-secondary" onClick={() => {
+                restoreListFocus.current = Boolean(file);
+                filesList.setOpen(false);
+                if (!file) onReturnFocus();
+              }}>Close</button>
             </div>
           </header>
           <div className="file-viewer-body" data-slot="content">{filesList.content}</div>
@@ -144,6 +157,7 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
           drafts={tray ? drafts : 0}
           onClose={() => { void changeFocus(false); }}
           onCloseAutoFocus={() => requestAnimationFrame(() => {
+            if (listVisible.current) return;
             if (focusButton.current) focusButton.current.focus();
             else onReturnFocus();
           })}

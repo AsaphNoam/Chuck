@@ -44,6 +44,7 @@ export type TabReaderProps = {
   target?: HTMLElement | null;
   /** A pinned, unsortable first tab for a non-file view, such as the agent's Files list. */
   listTab?: { label: string; selected: boolean; onSelect: () => void };
+  restoreListFocus?: { current: boolean };
   /** Renders the pinned tab's view, with the strip, while it is selected. */
   renderList?: (strip: ReactNode) => ReactNode;
   /** The host shows the shared notice where it stays visible, as the phone's closed File options would hide it. */
@@ -143,7 +144,7 @@ function TabHost({ tab, selected, props, limiter, strip, target }: {
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const fileName = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
 
-function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceLabel, openBrowserFor, restoreTabFocus, owner, listTab, hideNotice }: TabReaderProps & { restoreTabFocus: { current: boolean } }) {
+function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceLabel, openBrowserFor, restoreTabFocus, restoreListFocus, owner, listTab, hideNotice }: TabReaderProps & { restoreTabFocus: { current: boolean } }) {
   // While the pinned tab is selected no file tab is.
   const active = listTab?.selected ? null : activeFile;
   const drafts = useDraftSummary(owner ?? "").drafts;
@@ -160,6 +161,7 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
   );
   const activeIndex = tabs.findIndex((tab) => tab.id === active?.id);
+  const firstIndex = listTab ? -1 : 0;
   const names = tabs.map((tab) => fileName(tab.path));
   const button = (id: string) => [...(list.current?.querySelectorAll<HTMLElement>("[data-tab-id]") ?? [])]
     .find((tab) => tab.dataset.tabId === id)?.querySelector<HTMLButtonElement>("[role=\"tab\"]");
@@ -167,6 +169,11 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
   // The selected tab, close control included, stays in view — again after the
   // strip's first layout settles — and a close hands focus to its neighbour.
   useLayoutEffect(() => {
+    if (restoreListFocus?.current) {
+      restoreListFocus.current = false;
+      const selected = list.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
+      selected?.focus({ preventScroll: true });
+    }
     if (!active) return undefined;
     const tab = button(active.id);
     const reveal = () => tab?.closest(".file-tab")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -177,21 +184,23 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
     }
     const frame = requestAnimationFrame(reveal);
     return () => cancelAnimationFrame(frame);
-  }, [active?.id, tabs.length]);
+  }, [active?.id, tabs.length, listTab?.selected, restoreListFocus]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const to = event.key === "ArrowRight" ? index + 1 : event.key === "ArrowLeft" ? index - 1
-      : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : null;
-    if (event.key === "Delete") {
+      : event.key === "Home" ? firstIndex : event.key === "End" ? tabs.length - 1 : null;
+    if (event.key === "Delete" && index >= 0) {
       event.preventDefault();
       onClose(tabs[index].id);
       return;
     }
     if (to === null) return;
     event.preventDefault();
-    const tab = tabs[Math.max(0, Math.min(tabs.length - 1, to))];
-    setFocused(tab.id);
-    button(tab.id)?.focus();
+    const next = Math.max(firstIndex, Math.min(tabs.length - 1, to));
+    const id = tabs[next]?.id;
+    setFocused(id ?? "");
+    if (id) button(id)?.focus();
+    else list.current?.querySelector<HTMLButtonElement>('.file-tab-pinned [role="tab"]')?.focus();
   };
 
   const onDragEnd = ({ active: moved, over }: DragEndEvent) => {
@@ -200,14 +209,15 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
     onMove(String(moved.id), tabs.findIndex((tab) => tab.id === over.id));
   };
 
-  const roving = focused && tabs.some((tab) => tab.id === focused) ? focused : active?.id;
+  const hasFocusedTab = (focused === "" && listTab) || tabs.some((tab) => tab.id === focused);
+  const roving = hasFocusedTab ? focused : active?.id;
   return (
     <div className="file-tabs" data-ui="file-tabs">
       <div className="file-tabs-row">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={() => { dragged.current = true; }} onDragEnd={onDragEnd} onDragCancel={() => { dragged.current = false; }}>
           <SortableContext items={tabs.map((tab) => tab.id)} strategy={horizontalListSortingStrategy}>
             <div className="file-tabs-list" role="tablist" aria-label="Open files" ref={list}>
-              {listTab && <PinnedTab {...listTab} tabbable={listTab.selected || !roving} />}
+              {listTab && <PinnedTab {...listTab} tabbable={!roving} onKeyDown={(event) => onKeyDown(event, -1)} />}
               {tabs.map((tab, index) => {
                 const source = sourceLabel && names.filter((name) => name === names[index]).length > 1 ? sourceLabel(tab) : "";
                 return (
@@ -250,10 +260,10 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
   );
 }
 
-function PinnedTab({ label, selected, tabbable, onSelect }: { label: string; selected: boolean; tabbable: boolean; onSelect: () => void }) {
+function PinnedTab({ label, selected, tabbable, onSelect, onKeyDown }: { label: string; selected: boolean; tabbable: boolean; onSelect: () => void; onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void }) {
   return (
     <div className="file-tab file-tab-pinned" data-state={selected ? "active" : undefined}>
-      <button type="button" role="tab" className="file-tab-select" aria-selected={selected} tabIndex={tabbable ? 0 : -1} onClick={onSelect}>
+      <button type="button" role="tab" className="file-tab-select" aria-selected={selected} tabIndex={tabbable ? 0 : -1} onClick={onSelect} onKeyDown={onKeyDown}>
         <span className="file-tab-name">{label}</span>
       </button>
     </div>

@@ -45,7 +45,7 @@ export function writeFileTarget(params: URLSearchParams, keys: FileTabKeys, tab:
 
 const activeOf = (owner: OwnerTabs | undefined) => owner?.tabs.find((tab) => tab.id === owner.active);
 
-export function useFileTabRoute(owner: string, keys: FileTabKeys, options: { onOpen?: () => void } = {}) {
+export function useFileTabRoute(owner: string, keys: FileTabKeys, options: { onOpen?: () => void; hideSavedOnEntry?: boolean } = {}) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const navigation = useNavigationType();
@@ -99,7 +99,7 @@ export function useFileTabRoute(owner: string, keys: FileTabKeys, options: { onO
       if (target.line) jump(opened.tab.id);
       return;
     }
-    if (!fresh && navigation === "POP") {
+    if (options.hideSavedOnEntry || (!fresh && navigation === "POP")) {
       setHidden(true);
       return;
     }
@@ -137,6 +137,7 @@ export function useFileTabRoute(owner: string, keys: FileTabKeys, options: { onO
     },
     select(id: string) {
       fileTabs.select(owner, id);
+      setHidden(false);
       project(activeOf(useFileTabsStore.getState().owners[owner]));
     },
     close(id: string) {

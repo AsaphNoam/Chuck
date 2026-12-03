@@ -276,7 +276,7 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
 
   return (
     <SearchPassageContext.Provider value={searchReveal}><SharedRootContext.Provider value={sharedRoot}><MessageEditContext.Provider value={{ seq: editingSeq, close: closeEdit }}><div className="transcript-wrap" data-ui="transcript">
-      <div className="transcript-view" data-slot="list" ref={scrollRef} onScroll={onScroll} onFocus={trackFocus}>
+      <div className="transcript-view" data-slot="list" ref={scrollRef} tabIndex={-1} onScroll={onScroll} onFocus={trackFocus}>
         <div ref={contentRef}>
           <AnnotationLinkContext.Provider value={annotation.link}>
             <AnnotationJumpContext.Provider value={annotation.jump}>

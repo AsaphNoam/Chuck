@@ -48,7 +48,8 @@ refusal-fallback offer, and verify the Codex `default_mode_request_user_input` p
 
 ## Decisions needing input
 
-None.
+- **Project-page header layout:** Choose among `project-q1.png`, `project-q2.png`, and
+  `project-q3.png` in shared resources `header-files-2026-12-01/`.
 
 ## Resolved decisions
 
@@ -164,36 +165,7 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Agent Files in the viewer; quieter headers (`3dde90af`, 2026-12-02) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** — FILES-DRAFT-1. The header **Files** switch (`ChatPanel.tsx:147`) and the pinned
-  **Files** tab (`ReaderWorkspace.tsx:76`) set list state directly and unmount the visible editor
-  without going through its leave guard. With IndexedDB denied, both switches bypassed the leave
-  confirmation that **Focus file** displayed for the same draft. With 50 retained drafts, a new
-  edit refused by the draft store disappeared after selecting the pinned tab and returning to
-  the file. Use the existing draft confirmation when leaving a file for the list, including in
-  Focus file. Test both entry points with refused storage and assert Cancel retains the exact
-  draft in the editor (FS-03.R112/A88, INV §8/§10).
-- **Must fix** — FILES-KEYBOARD-1. In `FileTabs.tsx:182–234,253–259`, the tablist's roving focus
-  visits file tabs only. With a file open, Home stays on the first file and Right on the pinned
-  **Files** tab leaves focus there. Closing the list (`ReaderWorkspace.tsx:83`) selects the
-  file but drops focus to the page body. Include the pinned tab in the shared keyboard order
-  while keeping it outside the sort and Delete targets. Verify arrow navigation and activation
-  in both directions and focus return on list closure with and without an active file
-  (TS-08.R145, FS-03.R102, INV §10/§13).
-- **Must fix** — FILES-LEGACY-1. `ChatPanel.tsx:99,146` seeds list selection only on mount and
-  clears it on file open. In a fresh browser context, open `?tab=files`, open a tracked file,
-  and use Browser Back. The URL again reads `?tab=files` but the viewer is absent. Apply the
-  legacy list selection when the address is revisited, preserving normal file-free Back and
-  file-address Forward behavior. Verify the round trip with the real router (FS-05.R54,
-  FS-03.R106, INV §1/§10).
-
-Independent checks passed: spec lint, diff checks and 155 focused UI tests across 13 files.
-Chromium on the real UI with stubbed APIs at 1024px and 1440px verified pointer open/select/close,
-initial legacy deep links, healthy/reconnecting connection transitions and idle task-attention
-suppression. The failing journeys and screenshots are in shared resources
-`review-agent-files-3dde90af/`. The project header layout still awaits the operator's pick
-among `project-q1..q3.png` in `header-files-2026-12-01/`.
+None open.
 
 ## Blocked on human
 

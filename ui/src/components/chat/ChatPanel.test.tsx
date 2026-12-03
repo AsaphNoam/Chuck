@@ -1,7 +1,7 @@
 import React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { useAgentStore } from "../../store/agentStore";
 import { useAnnotationStore } from "../../store/annotationStore";
@@ -9,6 +9,7 @@ import { useHeldStore } from "../../store/heldStore";
 import { useTranscriptStore } from "../../store/transcriptStore";
 import { useUiStore } from "../../store/uiStore";
 import { ChatPanel, initialTab } from "./ChatPanel";
+import * as fileDrafts from "../../features/fileTabs/drafts";
 
 const mocks = vi.hoisted(() => ({
   getTranscript: vi.fn(async (id: string) => ({ agent_id: id, events: [] })),
@@ -17,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   switchRuntime: vi.fn(),
   getFileContent: vi.fn(async (agent_id: string, path: string) => ({
     agent_id, path, size: 14, mod_time: "2026-09-10T10:00:00Z",
-    line_count: 1, content: "package state\n", truncated: false, language: "go",
+    line_count: 1, content: "package state\n", truncated: false, language: "go", editable: true, revision: "r1",
   })),
   useBackends: vi.fn(),
   useProjects: vi.fn(),
@@ -101,10 +102,19 @@ function renderPanel(id: string, search = "", qc = new QueryClient({ defaultOpti
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[`/agent/${id}${search}`]}>
-        <Routes><Route path="/agent/:id" element={<ChatPanel />} /></Routes>
+        <Routes><Route path="/agent/:id" element={<PanelWithHistory />} /></Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+function PanelWithHistory() {
+  const navigate = useNavigate();
+  return <>
+    <button onClick={() => navigate(-1)}>Test Back</button>
+    <button onClick={() => navigate(1)}>Test Forward</button>
+    <ChatPanel />
+  </>;
 }
 
 function liveAgent(id: string) {
@@ -145,9 +155,8 @@ it("shows the transcript alone and opens it for ?tab=commands", () => {
 it("opens the Files list as the reader's pinned first tab", async () => {
   mocks.getTrackedFiles.mockResolvedValue({ files: [{ path: "internal/state/state.go", edit_count: 1, first_seq: 1, last_seq: 1, first_ts: "2026-09-10T10:00:00Z", last_ts: "2026-09-10T10:00:00Z", has_diff: false, diff_refs: [] }] });
   useAgentStore.setState({ agents: { a_files: liveAgent("a_files") }, order: ["a_files"], hydrated: true, hydrating: false });
-  renderPanel("a_files");
+  renderPanel("a_files", "?tab=files");
 
-  fireEvent.click(screen.getByRole("button", { name: "Files" }));
   expect(screen.getByRole("button", { name: "Files" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
   fireEvent.click(await screen.findByRole("button", { name: "internal/state/state.go" }));
@@ -157,14 +166,90 @@ it("opens the Files list as the reader's pinned first tab", async () => {
   expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Files", "state.go"]);
   expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "false");
 
-  fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+  fireEvent.click(screen.getByRole("button", { name: "Test Back" }));
+  expect(await screen.findByRole("button", { name: "internal/state/state.go" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Test Forward" }));
+  const restored = await screen.findByRole("tab", { name: "state.go" });
+  expect(restored).toHaveAttribute("aria-selected", "true");
+
+  fireEvent.keyDown(restored, { key: "Home" });
+  const pinned = screen.getByRole("tab", { name: "Files" });
+  expect(pinned).toHaveFocus();
+  fireEvent.keyDown(pinned, { key: "ArrowRight" });
+  expect(restored).toHaveFocus();
+  fireEvent.keyDown(restored, { key: "ArrowLeft" });
+  expect(pinned).toHaveFocus();
+  fireEvent.click(pinned);
   expect(await screen.findByRole("button", { name: "internal/state/state.go" })).toBeInTheDocument();
   // Hiding the list returns to the open file; the pinned tab stays to reopen it.
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("button", { name: "internal/state/state.go" })).toBeNull();
   expect(screen.getByRole("tab", { name: "state.go" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("tab", { name: "state.go" })).toHaveFocus();
   expect(screen.getByRole("button", { name: "Files" })).toHaveAttribute("aria-pressed", "false");
   mocks.getTrackedFiles.mockResolvedValue({ files: [] });
+});
+
+it("returns focus to the transcript when closing Files without an active file", () => {
+  useAgentStore.setState({ agents: { a_list: liveAgent("a_list") }, hydrated: true });
+  const view = renderPanel("a_list", "?tab=files");
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(view.container.querySelector(".transcript-view")).toHaveFocus();
+});
+
+it("keeps the exact capacity-refused edit when cancelling either Files switch", async () => {
+  const refuseDraft = vi.spyOn(fileDrafts, "putDraft").mockReturnValue(false);
+  const id = "a_files_draft";
+  useAgentStore.setState({ agents: { [id]: liveAgent(id) }, hydrated: true });
+  const view = renderPanel(id, "?file=state.go");
+  try {
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const draft = await screen.findByLabelText("File source draft");
+    await waitFor(() => expect(draft).toBeEnabled());
+    const text = "package state\n// only copy\n";
+    fireEvent.change(draft, { target: { value: text } });
+    expect(screen.getByText(/Draft storage is full/)).toBeInTheDocument();
+
+    for (const control of [screen.getByRole("button", { name: "Files" }), screen.getByRole("tab", { name: "Files" })]) {
+      fireEvent.click(control);
+      const dialog = await screen.findByRole("dialog", { name: "Leave unsaved edits?" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      expect(screen.getByLabelText("File source draft")).toBe(draft);
+      expect(draft).toHaveValue(text);
+    }
+  } finally {
+    view.unmount();
+    refuseDraft.mockRestore();
+  }
+});
+
+it("guards the pinned Files switch inside Focus file and focuses the list after approval", async () => {
+  const refuseDraft = vi.spyOn(fileDrafts, "putDraft").mockReturnValue(false);
+  const id = "a_focused_files_draft";
+  useAgentStore.setState({ agents: { [id]: liveAgent(id) }, hydrated: true });
+  const view = renderPanel(id, "?file=state.go");
+  try {
+    fireEvent.click(await screen.findByRole("button", { name: "Focus file" }));
+    const focused = await screen.findByRole("dialog", { name: "Focus file" });
+    fireEvent.click(await within(focused).findByRole("button", { name: "Edit" }));
+    const draft = await within(focused).findByLabelText("File source draft");
+    await waitFor(() => expect(draft).toBeEnabled());
+    fireEvent.change(draft, { target: { value: "focused edit\n" } });
+    const pinned = within(focused).getByRole("tab", { name: "Files" });
+    fireEvent.click(pinned);
+    const confirm = await screen.findByRole("dialog", { name: "Leave unsaved edits?" });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(confirm).not.toBeInTheDocument());
+    expect(draft).toHaveValue("focused edit\n");
+    fireEvent.click(pinned);
+    fireEvent.click(await screen.findByRole("button", { name: "Leave anyway" }));
+    await waitFor(() => expect(focused).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Files" })).toHaveFocus());
+  } finally {
+    view.unmount();
+    refuseDraft.mockRestore();
+  }
 });
 
 // FS-12.R61: an open file sits beside the card, outside it, while the composer
