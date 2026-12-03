@@ -311,8 +311,16 @@ func TestQuestionAnswerReachesPeerOnce(t *testing.T) {
 	if err != nil || time.Until(expires) < 4*time.Minute {
 		t.Fatalf("expires_at = %q, want five minutes out", q.ExpiresAt)
 	}
-	if st := r.status(t); st.State != "waiting_input" || st.Detail != "Question" {
-		t.Fatalf("status = %q/%q, want waiting_input/Question", st.State, st.Detail)
+	// waiting_input follows the request's commit, so it can trail the event
+	// (ARCH-POST027-2).
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		st := r.status(t)
+		if st.State == "waiting_input" && st.Detail == "Question" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("status = %q/%q, want waiting_input/Question", st.State, st.Detail)
+		}
 	}
 	time.Sleep(60 * time.Millisecond) // past PERMISSION_TIMEOUT: it never resolves a question
 	if got := r.c.PendingQuestions(r.h.AgentID); len(got) != 1 || got[0].QuestionID != q.QuestionID {
