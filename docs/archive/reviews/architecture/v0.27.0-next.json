@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "previous_release": "v0.27.0",
+  "reviewed_commit": "55f258ec822359b26a50228e9f3cbdeb7a4410ad",
+  "review_complete": true,
+  "reviewer": "Codex, 2026-12-03, with independent focused Codex passes on agent questions, execution backends, and Files navigation. Reviewers did not author candidate changes.",
+  "coverage": [
+    "Prepared v0.28.0 candidate assessed against v0.27.0 in a committed snapshot, using the previous receipt's capability and owner map. Focused checks, reproduction steps and limits are in docs/archive/reviews/architecture/v0.27.0-next-evidence.md. Candidate preparation records passing full Go variants, full UI suite and source dist build.",
+    "Recoverable work and faithful delivery. The journal and durable input receipts still govern accepted prompts. Exact continuation and assignment recovery across restart passed fake ACP integration. Resume writes a generation fence in the default and windowed transcript, and the activity view retires old background-task Stop controls. Desktop Files shares guarded file-tab and route state so interrupted draft navigation preserves work. The fresh 390 px phone journey preserved saved mode and tab membership and read only the active file on reload. The phone reader's live lifecycle and loading defects are ARCH-POST027-5.",
+    "Progress and truthful results. The shared permission gate owns admission, the five-minute question timer and single-winner answer, skip, cancellation, timeout, withdrawal and exit. Recorded answers replace secret values before transcript/index publication. Desktop, paired phone and CLI use the same claim. Fake pinned-adapter fixtures, server tests and component tests exercise these contracts. Question events change attention without settling the generation- and attempt-bound durable task or pipeline result. Committed admission and notification muting are inconsistent (ARCH-POST027-2), a collapsed child can hide a pending question (ARCH-POST027-7), and a losing phone submit can lose its outcome beyond the transcript window (ARCH-POST027-8).",
+    "Intended execution and workspace. Antigravity joins common chat registration, archive, turn budget, MCP mailbox, resumed model application, bounded startup and process teardown. Explicit backend addition leaves existing defaults intact. OpenHands removal drops only the obsolete backend on stored catalog load and preserves configured peers and their defaults. Antigravity lacks provider-attested origin needed for ordinary-approval unattended task reports (ARCH-POST027-1). Claude refusal-fallback model tracking does not reach header, quota or resume (ARCH-POST027-3). Fake ACP and retained signed-in checkout evidence have distinct scope.",
+    "Observation and control. Scoped group actions require an explicit group body and retain project matching and generation/lifecycle admission. Existing owners handle per-agent Stop, archive and failure. Quota windows remain provider-owned; remaining percentage, local times, weekly-only fallback and stale meter styling are display projections. Shared file mentions use bounded desktop project search and existing file-reader authority. Header layout preserves access to the usual controls in the supported routes, with a missing fallback when a selected Think Tank disappears (ARCH-POST027-4). Phone SSE merges live messages and the current revision's background seed by epoch time; mixed precision in SQLite session recency instead uses lexical comparison (ARCH-POST027-6).",
+    "Operating cost. Focused fake server tests and the synthetic 75 MB phone workload verified that hydration and live draining proceed while transcript recency seeds are computed. Phone hydration took 1.0 to 6.3 ms, seeds 656 to 661 ms, and the high-traffic stream stayed open while it drained 277 events. Question forms are size-limited and pending entries have a finite deadline and lifecycle cleanup. Shared resource search keeps bounded existing scanning. No production RSS or sustained workload measurement.",
+    "Runtime and installed artifact. Release locks, wrapper and workflow keep their previous pins, including Node 22.22.0, Claude ACP 0.85.1+chuck.4, Codex ACP 2.1.1+chuck.3 and Codex 0.159.3. Focused resolver and wrapper/manifest fixture checks passed. Antigravity is an external installed executable. Managed archive assembly, signed-in provider and paired-device gates retain their actual status in docs/features/ACCEPTANCE-GATES.md, including Antigravity's mandatory pre-ship proof."
+  ],
+  "findings": [
+    { "id": "ARCH-POST027-1", "severity": "must_fix" },
+    { "id": "ARCH-POST027-2", "severity": "must_fix" },
+    { "id": "ARCH-POST027-3", "severity": "must_fix" },
+    { "id": "ARCH-POST027-4", "severity": "must_fix" },
+    { "id": "ARCH-POST027-5", "severity": "must_fix" },
+    { "id": "ARCH-POST027-6", "severity": "worth_fixing" },
+    { "id": "ARCH-POST027-7", "severity": "must_fix" },
+    { "id": "ARCH-POST027-8", "severity": "must_fix" }
+  ],
+  "updates": []
+}

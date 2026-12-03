@@ -21,8 +21,10 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   **Mobile conversation recency**, shipped before review by operator authorization, has since
   been reviewed (`b65d30f0`) and fixed (`49cb87d1`).
 - **Architecture:** the [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
-  passed the v0.27.0 gate. The v0.28.0 candidate is prepared and awaits a fresh §18 review
-  recorded in `v0.27.0-next.json`.
+  passed the v0.27.0 gate. The §18 review of prepared v0.28.0 candidate `55f258ec` is
+  complete. Its [receipt](../archive/reviews/architecture/v0.27.0-next.json) and
+  [evidence](../archive/reviews/architecture/v0.27.0-next-evidence.md) record the
+  release blockers below.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed.
 - **Gemini CLI research (2026-11-29):** General onboarding deferred. The
@@ -42,10 +44,9 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 
 ## Active change
 
-None. **Answer agent questions** findings were repaired and independently checked. Open follow-ups from TS-04.R118:
-record the model that a model-category `config_option_update` reports after Claude's
-refusal-fallback offer, and verify the Codex `default_mode_request_user_input` precondition
-(TS-04 §5 deviation). The credentialed run is in ACCEPTANCE-GATES.md.
+None. The v0.28.0 architecture repair unit is in **Review findings**. The Codex
+`default_mode_request_user_input` precondition and credentialed question checks remain
+in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 ## Decisions needing input
 
@@ -165,7 +166,62 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-None open.
+### ARCH-v028 — v0.28.0 architectural review
+
+Reviewed `55f258ec` against `v0.27.0`. **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+Use [the review evidence](../archive/reviews/architecture/v0.27.0-next-evidence.md) for
+reproduction and closure scope.
+
+- **Must fix** **ARCH-POST027-1** — Antigravity is exposed in Settings and can be selected for
+  unattended work. With ordinary approvals, `agy` 1.5.20 provides a display title and flattened
+  name without the identity needed to prove the registered Chuck MCP server owns a task-report
+  call. The correct fail-closed approval prevents unattended settlement. TS-04.R117 explicitly
+  requires the packaged, signed-in FS-09.A56 result and unrelated-server control before shipping.
+  Obtain trustworthy identity and both signed-in proofs, or defer the integration from the
+  release with an approved scope change. Preserve ordinary approval for unproved origin.
+- **Must fix** **ARCH-POST027-2** — A busy agent asking a question causes a generic
+  `waiting_input` notification and a `question_required` notification. The generic event bypasses
+  the permission mute when Needs input is enabled. `internal/runtime/question.go:216` publishes
+  waiting status before the request is committed and `internal/bus/bus.go:151` treats that state
+  as an ordinary reply wait. Fake ACP and the real server bus reproduced both kinds. Publish
+  one question-specific attention event after commit and prove permission mute, unmuted delivery,
+  genuine reply waits, and the failed-append case (FS-03.R128/A99, TS-04.R118, INV §§2/8/15).
+- **Must fix** **ARCH-POST027-3** — The already-recorded Claude refusal-fallback deviation
+  violates FS-03.R124 and TS-04.R118. After acceptance, `config_option_update` is handled only
+  for mode in `internal/runtime/chat.go:2449` and `internal/runtime/session_mode.go:131`. The
+  confirmed fallback model never updates the header, quota attribution or saved resume selection.
+  Drive a model-category update through the live generation and verify all three consumers,
+  then verify the pinned provider's fallback report.
+- **Must fix** **ARCH-POST027-4** — Deleting the selected Think Tank removes the only tab bar and
+  leaves the transcript hidden. A stale Think Tank address can also strand an explicit file URL.
+  The selection in `ui/src/components/chat/ChatPanel.tsx:97` outlives the room-gated content at
+  line 417. Chromium reproduced both paths. Recover to Transcript when a selection becomes
+  unavailable and prove explicit file URLs still open (FS-03.R71/R103, INV §§1/10).
+- **Must fix** **ARCH-POST027-5** — Archiving an agent while its phone reader is open removes the
+  dialog but leaves body scrolling locked. Restoring the agent on the same phone route leaves the
+  transcript unscrollable until navigation. A restored reader also has no Back control while the
+  tracked-file request is pending, and a slow transcript file lookup can open over Manage after
+  the reader's originating view was left. Chromium reproduced all three in
+  `ui/src/remote/AgentScreen.tsx:408`, line 427 and line 988. Tie document overflow to the mounted
+  modal, keep Back during loading, and discard file intents after departure
+  (FS-20.R39/R56/A28, INV §§1/4/8/10).
+- **Worth fixing** **ARCH-POST027-6** — The millisecond event format reaches SQLite session
+  recency. `internal/index/indexer.go:225` compares it lexically with whole-second metadata, so
+  a launch at `10:00:00Z` sorts ahead of work at `10:00:00.750Z`. A fresh launch and same-second
+  event reproduced stale `updated_at` and wrong archive order. Normalize or compare timestamps
+  chronologically at the session index and cover live writes, replay, and quota-counter repair
+  across both formats (FS-05.R25/R36, INV §11).
+- **Must fix** **ARCH-POST027-7** — A newly pending child question stays hidden in a manually
+  collapsed child because the override wins over pending activity in
+  `ui/src/components/chat/renderers/ChildActivity.tsx:38`. A component probe collapsed a live
+  child and added a question. Keep the pending card visible and preserve the person's normal
+  disclosure choice after resolution (FS-03.R124, TS-08.R183, INV §18).
+- **Must fix** **ARCH-POST027-8** — When the phone loses a Submit race and the request predates
+  its transcript window, refetch removes the pinned card and the fold discards the orphan
+  `question_resolved`. The person gets no outcome. The source path runs from
+  `QuestionCard.tsx:108` to `AgentScreen.tsx:1054` and `transcriptStore.ts:265`. Reproduce with a
+  pending request outside the window and a second device answering first. Retain its
+  authoritative outcome across the refetch (FS-20.R63/A35, TS-08.R183, INV §§8/19).
 
 ## Blocked on human
 
