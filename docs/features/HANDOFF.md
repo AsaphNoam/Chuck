@@ -21,7 +21,8 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   **Mobile conversation recency**, shipped before review by operator authorization, has since
   been reviewed (`b65d30f0`) and fixed (`49cb87d1`).
 - **Architecture:** the [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
-  passed the v0.27.0 gate. The next review records `v0.27.0-next.json`.
+  passed the v0.27.0 gate. The v0.28.0 candidate is prepared and awaits a fresh §18 review
+  recorded in `v0.27.0-next.json`.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed.
 - **Gemini CLI research (2026-11-29):** General onboarding deferred. The
@@ -174,5 +175,8 @@ Editing that older release is separate publication work.
 
 ## Release record
 
-Prepared notes: [v0.27.0](../archive/state/RELEASE-v0.27.0-notes.md).
+Prepared notes: [v0.28.0](../archive/state/RELEASE-v0.28.0-notes.md), provisional minor
+(new capability) pending the operator's version confirmation. Agent questions changed agent-facing
+behavior; `operate-agents.md` now says a question skips after five minutes, unlike gated tool calls.
+README and release component pins are unchanged.
 Latest published version: [v0.27.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.27.0).
