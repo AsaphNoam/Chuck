@@ -77,6 +77,16 @@
       ],
       "verified": true,
       "evidence": "Claude Opus 5.5, 2026-12-03. Each new regression test failed against the pre-fix code; an independent Opus reviewer confirmed this by applying the new tests to a 9592e1b3 snapshot. That reviewer also confirmed -2 and -4 through -8 at their real boundaries and adjacent consumers (Web Push/Needs-you mute, keep-awake, legacy rows, reload). Its two -3 defects (report ordering and loss when Stop wins the race; unlocked startup option map) were repaired in b3b4dd57. Focused checks: bus gate-notification test; runtime question commit-before-status test, -race x5; index chronological recency, replay and quota-repair tests; migration 84 test; fake-ACP model_fallback server tests for header, quota selection and resume contract, plus coalescing and Stop race tests, -race x3; vitest ChatPanel, ChildActivity, AgentScreen and transcriptStore. Completion on 827262f2: make test (both Go variants, spec checks) and make build passed; the full UI suite (139 files, 1527 tests) and tsc -b passed on the same UI source. Owed under ACCEPTANCE-GATES: pinned Claude's real fallback report, the paired-device lost-Submit race, and a rendered 390 px phone check. ARCH-POST027-1 stays open, awaiting the operator's scope decision."
+    },
+    {
+      "kind": "coverage",
+      "commits": [
+        "1b50361a0b0f17c27cffd0f455b82a4fb3336ab9",
+        "c314568319ebfed00a6979ab491a7712811b297b",
+        "fa53a61fd752275fd149b2fa984bb1f456e3697f"
+      ],
+      "verified": true,
+      "evidence": "Operator release exception, not a finding fix; ARCH-POST027-1 stays open and unverified. On 2026-12-03 the operator approved publishing v0.28.0 with Antigravity as is. These commits add a TS-06.R36 exception to scripts/check-architectural-review.mjs. It ignores only open must_fix ARCH-POST027-1, and its single-finding handoff bullet, when --release-tag is v0.28.0 and the previous release is v0.27.0. The commits also add the TS-06 decision record and a TS-04.R117 note; provider behavior is unchanged. An independent Claude Opus 5.5 reviewer, which did not author the change, reviewed the three commits over three rounds. The first round found that a combined handoff bullet could hide another blocker; c3145683 repaired it. The second found that EXEC-6c style IDs and a hyphenated Must-fix bypassed the repair; fa53a61f repaired that. The final round accepted the change. Each new real-Git test failed against the previous script. node --test scripts/check-architectural-review.test.mjs: 11/11 pass. These tests show that v0.28.0 after v0.27.0 is accepted with only ARCH-POST027-1 open, including on a tagged candidate. They also show rejection for no tag, v0.28.1, previous release v0.27.1, another open Must-fix, an ARCH-POST027-10 or combined handoff bullet, and an uncovered substantive commit. Release CI still runs the real gate for v0.28.0. Owed: the signed-in packaged FS-09.A56 proof and the unrelated-server control."
     }
   ]
 }

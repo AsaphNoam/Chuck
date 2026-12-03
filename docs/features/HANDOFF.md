@@ -23,8 +23,8 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 - **Architecture:** the [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
   passed the v0.27.0 gate. The §18 review of prepared v0.28.0 candidate `55f258ec` is
   complete. Its [receipt](../archive/reviews/architecture/v0.27.0-next.json) and
-  [evidence](../archive/reviews/architecture/v0.27.0-next-evidence.md) record the
-  release blockers below.
+  [evidence](../archive/reviews/architecture/v0.27.0-next-evidence.md) record its findings.
+  ARCH-POST027-2 to -8 are closed. ARCH-POST027-1 stays open under the v0.28.0-only exception.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed.
 - **Gemini CLI research (2026-11-29):** General onboarding deferred. The
@@ -44,8 +44,8 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 
 ## Active change
 
-None. ARCH-v028 has one open finding, ARCH-POST027-1, which waits on the decision in
-**Blocked on human**. The Codex
+None. v0.28.0 is ready to tag under the TS-06 one-finding exception for ARCH-POST027-1
+(`1b50361a`, `c3145683`, `fa53a61f`); tagging and push belong to the release task. The Codex
 `default_mode_request_user_input` precondition and credentialed question checks remain
 in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
@@ -173,7 +173,10 @@ Reviewed `55f258ec` against `v0.27.0`. Use
 [the review evidence](../archive/reviews/architecture/v0.27.0-next-evidence.md) for reproduction
 and closure scope. ARCH-POST027-2 to -8 were repaired in `25d5586f`, `80efb85e` and `85d01e3f`
 and recorded in the receipt. Their credentialed and paired-device parts are in
-[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). On 2026-12-03 the operator approved publishing
+v0.28.0 with ARCH-POST027-1 open (“Antigravity is fine as is, we can fix it later if required”).
+The gate admits it only for v0.28.0 after v0.27.0; it is not fixed or verified and blocks later
+releases.
 
 - **Must fix** **ARCH-POST027-1** — Antigravity is exposed in Settings and can be selected for
   unattended work. With ordinary approvals, `agy` 1.5.20 provides a display title and flattened
@@ -182,15 +185,9 @@ and recorded in the receipt. Their credentialed and paired-device parts are in
   requires the packaged, signed-in FS-09.A56 result and unrelated-server control before shipping.
   Obtain trustworthy identity and both signed-in proofs, or defer the integration from the
   release with an approved scope change. Preserve ordinary approval for unproved origin
-  (INV §§2/15). Blocked on the operator's decision below.
+  (INV §§2/15). Shipped open in v0.28.0 by operator exception; the A56 proof remains owed.
 
 ## Blocked on human
-
-- **ARCH-POST027-1 (v0.28.0 release blocker):** choose between (a) deferring Antigravity from
-  v0.28.0 through an approved scope change to FS-09/TS-04.R117, or (b) keeping it and waiting
-  for an `agy` release whose permission frames prove MCP origin, followed by both signed-in
-  proofs. No code repair is possible against `agy` 1.5.20. Until decided, v0.28.0 cannot pass
-  the architectural gate.
 
 The published `v0.11.0` release body remains empty; its notes are in
 [`RELEASE-v0.11.0-notes.md`](../archive/state/RELEASE-v0.11.0-notes.md).
@@ -199,7 +196,8 @@ Editing that older release is separate publication work.
 ## Release record
 
 Prepared notes: [v0.28.0](../archive/state/RELEASE-v0.28.0-notes.md). The operator confirmed the
-version for tagging after verified closure of the architectural findings. The operating guide now
+version. ARCH-POST027-2 to -8 are closed in the receipt; ARCH-POST027-1 ships open under the
+operator's 2026-12-03 exception. The operating guide now
 documents that agent questions are skipped after five minutes.
 README and release component pins are unchanged.
 Latest published version: [v0.27.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.27.0).
