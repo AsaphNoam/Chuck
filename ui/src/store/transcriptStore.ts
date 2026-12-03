@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { PermissionResolution, QuestionOutcome, TranscriptEvent } from "../api/types";
+import type { PermissionResolution, QuestionOutcome, QuestionRequest, TranscriptEvent } from "../api/types";
 import { isAnnotationBlock } from "../lib/annotations";
 
 interface TranscriptStoreState {
@@ -258,12 +258,22 @@ function appendRenderedEvent(events: TranscriptEvent[], event: TranscriptEvent) 
 // deltas, and folds each permission_resolved into its matching prior request.
 // Live append folds incrementally; REST refetch/archive replay must preserve the
 // same rendered message boundaries and resolved permission state.
-export function foldTranscript(raw: TranscriptEvent[] | null | undefined): TranscriptEvent[] {
+//
+// A bounded window can hold a resolution whose request fell before it. When the
+// reader already showed that request as pending (`known`), the resolution keeps
+// its outcome at its own position instead of being dropped (FS-20.R63).
+export function foldTranscript(raw: TranscriptEvent[] | null | undefined, known?: ReadonlyMap<string, QuestionRequest>): TranscriptEvent[] {
   const out: TranscriptEvent[] = [];
   for (const r of raw ?? []) {
     const event = normalizeEvent(r);
     if (kindOf(event) === "question_resolved") {
-      const folded = markQuestionResolved(out, String(event.question_id ?? ""), String(event.outcome ?? ""), event.answers);
+      const id = String(event.question_id ?? "");
+      const request = known?.get(id);
+      if (request && !out.some((candidate) => kindOf(candidate) === "question_request" && String(candidate.question_id ?? "") === id)) {
+        out.push({ ...request, kind: "question_request", seq: event.seq, ts: event.ts, resolved: event.outcome as QuestionOutcome, answers: event.answers });
+        continue;
+      }
+      const folded = markQuestionResolved(out, id, String(event.outcome ?? ""), event.answers);
       out.splice(0, out.length, ...folded);
       continue;
     }

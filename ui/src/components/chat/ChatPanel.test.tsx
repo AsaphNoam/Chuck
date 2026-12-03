@@ -946,6 +946,77 @@ it("reports a clipped membership list in the Think Tank tab", async () => {
   fetchSpy.mockRestore();
 });
 
+// FS-03.R71, INV §1: the selected Think Tank tab cannot outlive its room. When
+// membership ends, the panel falls back to a visible transcript instead of an
+// empty content area.
+describe("an unavailable Think Tank tab", () => {
+  const room = {
+    version: 1, room_id: "tt_gone", title: "Doomed room", goal: "g", origin_project: "app",
+    phase: "ended", control: "running", participants: ["Nova"], revision: 2, created_at: "2026-10-07T00:00:00Z",
+    updated_at: "2026-10-07T00:00:00Z", active_attempts: [], total_remaining: 0, judge_enabled: false,
+    roster: [{ agent_id: "a_room", name: "Nova", project: "app", role: "participant", state: "active", limit: 2, completed: 2, remaining: 0, exists: true }],
+  };
+  const membership = (rooms: unknown[]) => vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    if (String(input).startsWith("/api/think-tanks?agent_id=a_room")) return new Response(JSON.stringify({ version: 1, rooms }));
+    return new Response("{}", { status: 404 });
+  });
+
+  it.each([
+    ["chat", false],
+    ["terminal", true],
+  ])("recovers a %s agent to the transcript when the selected room is deleted", async (iface, tabBar) => {
+    let rooms: unknown[] = [room];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      if (String(input).startsWith("/api/think-tanks?agent_id=a_room")) return new Response(JSON.stringify({ version: 1, rooms }));
+      return new Response("{}", { status: 404 });
+    });
+    useAgentStore.setState({ agents: { a_room: { ...(liveAgent("a_room") as object), interface: iface } as never }, order: ["a_room"], hydrated: true, hydrating: false });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
+    renderPanel("a_room", "", qc);
+
+    const tab = await screen.findByRole("tab", { name: "Think Tank" });
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+    expect(await screen.findByRole("navigation", { name: "Doomed room navigation" })).toBeInTheDocument();
+
+    rooms = [];
+    await act(async () => { await qc.invalidateQueries(); });
+
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Think Tank" })).toBeNull());
+    const panel = screen.getByRole("tabpanel");
+    expect(panel.querySelector('[data-ui="transcript"]')).not.toBeNull();
+    if (tabBar) expect(screen.getByRole("tab", { name: "Transcript" })).toHaveAttribute("aria-selected", "true");
+    else expect(screen.queryByRole("tablist")).toBeNull();
+    fetchSpy.mockRestore();
+  });
+
+  // FS-03.R103: an explicit file URL opens its file even beside a stale tab.
+  it("opens an explicit file URL beside a stale ?tab=think-tank", async () => {
+    const fetchSpy = membership([]);
+    useAgentStore.setState({ agents: { a_room: liveAgent("a_room") }, order: ["a_room"], hydrated: true, hydrating: false });
+    renderPanel("a_room", "?tab=think-tank&file=docs/a.md");
+
+    expect(await screen.findByText("docs/a.md")).toBeInTheDocument();
+    expect(mocks.getFileContent).toHaveBeenCalledWith("a_room", "docs/a.md");
+    expect(screen.getByRole("tabpanel").querySelector('[data-ui="transcript"]')).not.toBeNull();
+    expect(document.querySelector('[data-ui="agent-workspace"]')).toHaveAttribute("data-file-open", "true");
+    fetchSpy.mockRestore();
+  });
+
+  // FS-03.R103: with the room still listed, the explicit file still wins the
+  // initial view, since the reader lives on the transcript.
+  it("shows an explicit file URL over ?tab=think-tank for a current room", async () => {
+    const fetchSpy = membership([room]);
+    useAgentStore.setState({ agents: { a_room: liveAgent("a_room") }, order: ["a_room"], hydrated: true, hydrating: false });
+    renderPanel("a_room", "?tab=think-tank&file=docs/a.md");
+
+    expect(await screen.findByRole("tab", { name: "Think Tank" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tab", { name: "Transcript" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("docs/a.md")).toBeInTheDocument();
+    fetchSpy.mockRestore();
+  });
+});
+
 describe("ChatPanel stopped states", () => {
   afterEach(() => mocks.resumeAgent.mockReset());
 

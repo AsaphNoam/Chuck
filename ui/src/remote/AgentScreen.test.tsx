@@ -394,6 +394,27 @@ describe("AgentScreen", () => {
       expect(posts.filter((p) => p.startsWith("question"))).toHaveLength(1);
     });
 
+    // ARCH-POST027-8: the request predates the returned tail; the resolution is in it.
+    it("shows the desktop's answer after losing the race when the request is outside the window", async () => {
+      questionStatus = 409;
+      const tail = { ...pendingWindow, events: [events[1]], has_more: true };
+      live = tail;
+      server.use(http.post("/api/sessions/a1/question", async ({ request: req }) => {
+        posts.push(`question ${JSON.stringify(await req.json())}`);
+        live = { ...tail, events: [events[1], resolved], pending_questions: [] };
+        return HttpResponse.json({ error: { code: "conflict", message: "question already resolved" } }, { status: 409 });
+      }));
+      renderScreen();
+      const card = await screen.findByRole("region", { name: "Agent question" });
+      fireEvent.click(within(card).getByLabelText("Redis"));
+      fireEvent.click(within(card).getByRole("button", { name: "Submit" }));
+      await waitFor(() => expect(screen.queryByRole("region", { name: "Agent question" })).not.toBeInTheDocument());
+      expect(await screen.findByText("Answered")).toBeInTheDocument();
+      expect(screen.getByText("Which store?")).toBeInTheDocument();
+      expect(screen.getByText("Memory")).toBeInTheDocument();
+      expect(posts.filter((p) => p.startsWith("question"))).toHaveLength(1);
+    });
+
     it("folds a request the runtime no longer holds as cancelled", async () => {
       live = { ...pendingWindow, pending_questions: [] };
       renderScreen();
@@ -1389,6 +1410,74 @@ describe("AgentScreen management and views", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Open file" }));
     expect(useFileTabsStore.getState().owners["conversation:a1"].tabs).toHaveLength(2);
     expect(paths.every((path) => tracked.includes(path))).toBe(true);
+  });
+
+  // ARCH-POST027-5: the reader's scroll lock lives exactly as long as its modal,
+  // and a held tracked list neither traps the reader nor outlives its view.
+  describe("reader lifetime", () => {
+    const trackedB = { agent_id: "a1", files: [{ path: "docs/b.md", edit_count: 1, last_ts: "2026-10-02T00:00:00Z", has_diff: false, diff_refs: [] }] };
+    let releaseList: () => void = () => {};
+    const holdList = () => {
+      const gate = new Promise<void>((resolve) => { releaseList = resolve; });
+      server.use(http.get("/api/sessions/a1/files", async () => { await gate; return HttpResponse.json(trackedB); }));
+    };
+    beforeEach(() => {
+      document.body.style.overflow = "";
+      server.use(
+        http.get("/api/sessions/a1/files", () => HttpResponse.json(trackedB)),
+        http.get("/api/sessions/a1/file", ({ request }) => {
+          const path = new URL(request.url).searchParams.get("path") ?? "";
+          return HttpResponse.json({ path, content: "# B\n\nBody.", truncated: false, language: "markdown" });
+        }),
+      );
+    });
+    afterEach(() => releaseList());
+
+    it("releases scrolling when the agent is archived under the open reader and after restore", async () => {
+      savedFileTabs.open("conversation:a1", { path: "docs/b.md" });
+      renderScreen();
+      fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+      const reader = await screen.findByRole("dialog", { name: "File content" });
+      await waitFor(() => expect(reader).toHaveTextContent("Body."));
+      expect(document.body.style.overflow).toBe("hidden");
+      act(() => useConnection.setState({ agents: { a1: { ...idle, archived: true } } }));
+      expect(screen.getByText(/Archived on the Mac/)).toBeInTheDocument();
+      expect(document.body.style.overflow).not.toBe("hidden");
+      act(() => useConnection.setState({ agents: { a1: idle } }));
+      expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument();
+      expect(document.body.style.overflow).not.toBe("hidden");
+      expect(useFileTabsStore.getState().owners["conversation:a1"].tabs).toHaveLength(1);
+    });
+
+    it("offers Back while the tracked list is loading and releases scrolling without it", async () => {
+      holdList();
+      savedFileTabs.open("conversation:a1", { path: "docs/b.md" });
+      renderScreen();
+      fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+      const reader = await screen.findByRole("dialog", { name: "File content" });
+      expect(reader).toHaveTextContent("Loading…");
+      expect(document.body.style.overflow).toBe("hidden");
+      fireEvent.click(within(reader).getByRole("button", { name: "Back to previous view" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument());
+      expect(document.body.style.overflow).not.toBe("hidden");
+      expect(screen.getByRole("heading", { name: "Files" })).toBeInTheDocument();
+    });
+
+    it("discards a transcript file link whose tracked list arrives after leaving Chat", async () => {
+      live = {
+        agent_id: "a1", has_more: false,
+        events: [{ agent_id: "a1", seq: 1, type: "assistant_text", ts: "", data: { text: "See [b](./docs/b.md:3)." } }],
+      };
+      holdList();
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: "b" }));
+      fireEvent.click(screen.getByRole("tab", { name: "Manage" }));
+      await act(async () => { releaseList(); await new Promise((resolve) => setTimeout(resolve, 50)); });
+      expect(screen.getByRole("tab", { name: "Manage" })).toHaveAttribute("aria-selected", "true");
+      expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument();
+      expect(document.body.style.overflow).not.toBe("hidden");
+      expect(useFileTabsStore.getState().owners["conversation:a1"]?.tabs ?? []).toEqual([]);
+    });
   });
 
   // PHONE-READER-CAP-1: a refused admission opens no reader and locks nothing.

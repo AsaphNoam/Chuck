@@ -35,7 +35,9 @@ export function ChildActivity({ node, ancestry, depth, renderEvents }: {
   const reveal = useContext(RevealTaskContext);
   const contains = (items: TranscriptEvent[]): boolean => items.some((item) => item.seq === reveal?.seq || (item.node && contains((item.node as ChildNode).items)));
   useEffect(() => { if (reveal !== undefined && contains(node.items)) setChosen(true); }, [reveal]);
-  const open = chosen ?? (node.state === "active" || hasPendingPermission(node));
+  // Work waiting on the person (here or in any nested child) overrides a manual
+  // collapse while pending; the choice itself is kept for afterwards (FS-03.R124).
+  const open = hasPendingPermission(node) || (chosen ?? node.state === "active");
   const path = [...ancestry, node.name || "Subagent"];
   return (
     <section

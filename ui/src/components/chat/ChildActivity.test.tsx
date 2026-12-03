@@ -111,6 +111,40 @@ describe("native child activity (FS-03.A40)", () => {
     expect(screen.getByText("Child rm")).toBeInTheDocument();
   });
 
+  // A pending question must reach the person even under a manually collapsed
+  // child; their collapse choice returns once it resolves (FS-03.R124, TS-08.R183).
+  describe.each([
+    ["a child", [wire(1, "activity_started", { name: "researcher" }, "act_c")], "act_c", /researcher · Running/],
+    ["a nested child", [
+      wire(1, "activity_started", { name: "researcher" }, "act_c"),
+      wire(2, "activity_started", { name: "helper" }, "act_g", "act_c"),
+    ], "act_g", /researcher › helper · Running/],
+  ] as const)("pending question under %s", (_label, base, owner, innerName) => {
+    const request = wire(5, "question_request", { question_id: "q_1", message: "Which database?", fields: [] }, owner);
+    const resolve = wire(6, "question_resolved", { question_id: "q_1", outcome: "skipped" }, owner);
+    const rerender = (view: ReturnType<typeof renderTranscript>, events: TranscriptEvent[]) => view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <TranscriptView agentId="a1" events={foldTranscript(events)} />
+      </QueryClientProvider>,
+    );
+
+    it("shows the card despite a manual collapse and restores the collapse after resolution", () => {
+      const view = renderTranscript(foldTranscript(base));
+      const outer = screen.getByRole("button", { name: /researcher · Running/ });
+      if (owner === "act_g") fireEvent.click(screen.getByRole("button", { name: innerName }));
+      fireEvent.click(outer);
+      expect(outer).toHaveAttribute("aria-expanded", "false");
+
+      rerender(view, [...base, request]);
+      expect(screen.getByText("Which database?")).toBeInTheDocument();
+      expect(document.querySelector("[data-ui='question-card']")).toHaveAttribute("data-state", "pending");
+
+      rerender(view, [...base, request, resolve]);
+      expect(screen.getByRole("button", { name: /researcher · Running/ })).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByText("Which database?")).toBeNull();
+    });
+  });
+
   it("does not let child text become the agent's card preview", () => {
     const store = useTranscriptStore.getState();
     store.updatePreview("a1", wire(1, "assistant_text", { delta: "Root reply" }));

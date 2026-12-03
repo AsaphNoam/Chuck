@@ -446,4 +446,17 @@ describe("question folding", () => {
     expect(useTranscriptStore.getState().byAgent.a_4).toHaveLength(1);
     expect(useTranscriptStore.getState().byAgent.a_4[0]).toMatchObject({ resolved: "answered" });
   });
+
+  // ARCH-POST027-8: a bounded window can hold a resolution whose request fell
+  // before it. A request the reader already knows as pending keeps its outcome.
+  it("keeps the outcome of a known request that falls before the window", () => {
+    const before = { type: "assistant_text", seq: 4, data: { text: "Working." } };
+    expect(foldTranscript([before, resolution])).toEqual([expect.objectContaining({ kind: "assistant_text" })]);
+    const known = new Map([["q_1", { question_id: "q_1", message: "Pick", fields: [], expires_at: "t" }]]);
+    const folded = foldTranscript([before, resolution], known);
+    expect(folded).toHaveLength(2);
+    expect(folded[1]).toMatchObject({ kind: "question_request", question_id: "q_1", message: "Pick", seq: 6, resolved: "answered", answers: { a: "x" } });
+    // A request inside the window still takes its own resolution, once.
+    expect(foldTranscript([request, resolution], known)).toEqual(foldTranscript([request, resolution]));
+  });
 });

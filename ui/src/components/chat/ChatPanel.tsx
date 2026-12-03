@@ -65,6 +65,13 @@ export function initialTab(tabParam: string | null, agentInterface?: string): st
   return "transcript";
 }
 
+// tabAvailable says whether a tab has content to show for this agent now.
+export function tabAvailable(tab: string, inRooms: boolean, agentInterface?: string): boolean {
+  if (tab === "think-tank") return inRooms;
+  if (tab === "terminal") return agentInterface === "terminal";
+  return tab === "transcript";
+}
+
 // A sibling link keeps the same route, so remount per agent: tab, staged
 // runtime and other panel state belong to one agent (FS-03.R98, INV §1).
 export function ChatPanel() {
@@ -94,8 +101,18 @@ function AgentPanel({ id }: { id: string }) {
   const { data: projects } = useProjects();
   const { data: roles } = useRoles();
   // The Think Tank tab appears for any room membership, idle or ended (FS-03.R71).
-  const inRooms = (useAgentThinkTanks(id).data?.rooms ?? []).length > 0;
-  const [tab, setTab] = useState(() => search.requested ? "transcript" : initialTab(params.get("tab"), agent?.interface));
+  const memberships = useAgentThinkTanks(id);
+  const inRooms = (memberships.data?.rooms ?? []).length > 0;
+  // An explicit file URL opens on the transcript, where its reader lives (FS-03.R103).
+  const fileAddress = Boolean(params.get(CONVERSATION_FILE_KEYS.file));
+  const [tab, setTab] = useState(() => search.requested || fileAddress ? "transcript" : initialTab(params.get("tab"), agent?.interface));
+  // The selected tab never outlives its content: an unavailable Think Tank or
+  // Terminal shows the transcript (FS-03.R71, INV §1).
+  const shownTab = tabAvailable(tab, inRooms, agent?.interface) ? tab : "transcript";
+  // Once membership is known to be gone, keep the fallback so a later room does not reselect it.
+  useEffect(() => {
+    if (tab === "think-tank" && memberships.isSuccess && !inRooms) setTab("transcript");
+  }, [tab, memberships.isSuccess, inRooms]);
   // The Files list is the reader's pinned first tab, opened from the header (FS-05.R20).
   const legacyFiles = params.get("tab") === "files";
   const legacyListAddress = legacyFiles && !params.get(CONVERSATION_FILE_KEYS.file);
@@ -127,12 +144,12 @@ function AgentPanel({ id }: { id: string }) {
   // manual switch the user already made.
   const appliedDefault = useRef(false);
   useEffect(() => {
-    if (search.requested || appliedDefault.current || params.get("tab")) return;
+    if (search.requested || appliedDefault.current || params.get("tab") || fileAddress) return;
     if (agent?.interface === "terminal") {
       appliedDefault.current = true;
       setTab("terminal");
     }
-  }, [agent?.interface, params, search.requested]);
+  }, [agent?.interface, params, search.requested, fileAddress]);
 
   // A successful switch is published as an updated agent record. Re-seed from
   // that authoritative identity instead of keeping the former pending choice.
@@ -154,7 +171,7 @@ function AgentPanel({ id }: { id: string }) {
   // a file selects its tab over the Files list, on the transcript where the reader lives.
   const fileTabs = useFileTabRoute(ownerKey("conversation", id), CONVERSATION_FILE_KEYS, { hideSavedOnEntry: legacyListAddress, onOpen: () => { setTab("transcript"); setFilesList(false); } });
   const toggleFilesList = async () => {
-    if (!filesList && tab === "transcript" && draftPersistenceUnsafe() && !(await confirmDraftLeave())) return;
+    if (!filesList && shownTab === "transcript" && draftPersistenceUnsafe() && !(await confirmDraftLeave())) return;
     setTab("transcript");
     setFilesList((open) => !open);
   };
@@ -330,7 +347,7 @@ function AgentPanel({ id }: { id: string }) {
         />
         <div className="chat-header-tools">
         <div data-slot="context"><ContextBar detailed value={agent.context_pct} used={agent.context_used} size={agent.context_size} /><SubscriptionQuotaDisclosure value={agent.subscription_quota} /></div>
-        <button type="button" className="ad-button-secondary chat-files-button" aria-pressed={filesList && tab === "transcript"} title={filesList && tab === "transcript" ? "Hide files" : "Show files this agent touched"} onClick={toggleFilesList}><FileIcon />Files</button>
+        <button type="button" className="ad-button-secondary chat-files-button" aria-pressed={filesList && shownTab === "transcript"} title={filesList && shownTab === "transcript" ? "Hide files" : "Show files this agent touched"} onClick={toggleFilesList}><FileIcon />Files</button>
         </div>
         {!agent.running && (
           <button type="button" className="resume-btn ad-button-primary" disabled={resuming} onClick={() => void resume()}>
@@ -412,7 +429,7 @@ function AgentPanel({ id }: { id: string }) {
       )}
       <RoomCue agentId={id} />
       <PointerContextMenu menu={headerMenu} onClose={() => setHeaderMenu(null)} />
-      <Tabs.Root value={tab} onValueChange={setTab} className="chat-tabs" data-slot="tabs">
+      <Tabs.Root value={shownTab} onValueChange={setTab} className="chat-tabs" data-slot="tabs">
         {/* Only a Think Tank or Terminal view needs a tab bar; otherwise the transcript stands alone. */}
         {(inRooms || agent.interface === "terminal") && (
           <Tabs.List className="chat-tabs-list" data-slot="tabs">

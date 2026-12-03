@@ -1,6 +1,6 @@
 import { AutoGrowTextarea, ConfirmDialog, VisuallyHidden } from "../components/ui";
 import { StopAgentDialog } from "./StopAgentDialog";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelTurn,
@@ -207,6 +207,28 @@ function PhoneQuestionCard({ agent, question, live, latest, disabled, onSettled 
   );
 }
 
+/** The phone reader's modal is shown and scrolling is locked only while it is
+ *  mounted open, so leaving the screen or archival releases both (INV §1). */
+function ReaderModal({ open, dialogRef, onCancel, children }: {
+  open: boolean;
+  dialogRef: RefObject<HTMLDialogElement>;
+  onCancel: () => void;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
+    dialog.showModal();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      dialog.close();
+      document.body.style.overflow = previous;
+    };
+  }, [open, dialogRef]);
+  return <dialog ref={dialogRef} className="phone-file-preview" onCancel={onCancel} aria-label="File content">{children}</dialog>;
+}
+
 // The question ids the runtime holds for the open agent; undefined until read.
 const LiveQuestionsContext = createContext<string[] | undefined>(undefined);
 
@@ -394,6 +416,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const files = useQuery({ ...trackedFiles, enabled: tab === "files" || readerOpen, placeholderData: keepPreviousData });
   const readerDialog = useRef<HTMLDialogElement>(null);
   const readerReturn = useRef<HTMLElement | null>(null);
+  const view = useRef(0);
   // The reader opens only over a file the saved set admitted; a refusal leaves
   // the current view, its scrolling and the selected file as they were (FS-03.R105).
   const showReader = readerOpen && fileTabs.tabs.length > 0;
@@ -405,10 +428,15 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   };
   // A transcript link may spell a tracked file differently (`./docs/a.md`);
   // the remote filter accepts only the indexed spelling (TS-13.R22).
+  // A link waiting on the tracked list is dropped once its view is left (INV §1).
   const openTranscriptFile = async (link: FileLink) => {
     const from = document.activeElement as HTMLElement | null;
     let tracked = files.data?.files;
-    if (!tracked) tracked = await client.fetchQuery(trackedFiles).then((result) => result.files, () => []);
+    if (!tracked) {
+      const origin = view.current;
+      tracked = await client.fetchQuery(trackedFiles).then((result) => result.files, () => []);
+      if (view.current !== origin) return;
+    }
     openFile({ ...link, path: trackedSpelling(tracked, link.path) ?? link.path }, from);
   };
   // Entering Files shows the saved active file directly; Back leaves the list (FS-03.R104).
@@ -424,13 +452,12 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     setReaderOpen(false);
     readerReturn.current?.focus();
   };
-  useEffect(() => {
-    if (!showReader) { readerDialog.current?.close(); return; }
-    readerDialog.current?.showModal();
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = previous; };
-  }, [showReader]);
+  // Changing view, agent or archival leaves the view a pending file intent came
+  // from. Archival also closes the reader, so a restore returns to the view
+  // without a modal over it (FS-20.R39).
+  const archived = !!agent?.archived;
+  useEffect(() => () => { view.current += 1; }, [tab, agentId, archived]);
+  useEffect(() => { if (archived) setReaderOpen(false); }, [archived]);
   const [fileRefusal, setFileRefusal] = useState<string | null>(null);
   const filesHeading = useRef<HTMLHeadingElement>(null);
   // A link inside a tracked file opens only another tracked file; the server's
@@ -627,11 +654,17 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     enabled: chat && !!agent && !offline,
   });
 
+  // Questions this screen has pinned as pending. A refetch after a lost answer
+  // race may return a window that starts after the request; its resolution then
+  // still shows the outcome on that question (FS-20.R63, TS-08.R183).
+  const knownQuestions = useRef({ agentId, byId: new Map<string, QuestionRequest>() });
+  if (knownQuestions.current.agentId !== agentId) knownQuestions.current = { agentId, byId: new Map() };
+  for (const question of transcript.data?.pending_questions ?? []) knownQuestions.current.byId.set(question.question_id, question);
   // Fold the joined windows as the desktop does, so streamed deltas coalesce
   // into one message even across a window edge (TS-08.R73).
   const events = useMemo(() => {
     const joined = [...(staleEarlier ? [] : earlier?.events ?? []), ...(gap ? [] : (transcript.data?.events ?? []))];
-    return foldTranscript([...new Map(joined.map((event) => [event.seq, event])).values()].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)));
+    return foldTranscript([...new Map(joined.map((event) => [event.seq, event])).values()].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)), knownQuestions.current.byId);
   }, [earlier, staleEarlier, gap, transcript.data]);
   // Live reasoning arrives on the same authenticated stream as the desktop's and
   // shares its bounded store (TS-08.R104). The phone's window slides as the
@@ -985,10 +1018,18 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       {!showReader && <FileTabsNotice />}
       {(tab === "files" || showReader) && <section className="phone-section phone-files" aria-label="Files">
         <h2 ref={filesHeading} tabIndex={-1}>Files</h2>
-        {fileTabs.tabs.length > 0 && <dialog ref={readerDialog} className="phone-file-preview" onCancel={closeReader} aria-label="File content">
+        {fileTabs.tabs.length > 0 && <ReaderModal open={showReader} dialogRef={readerDialog} onCancel={closeReader}>
           {fileRefusal && <p className="phone-error" role="alert">{fileRefusal}</p>}
           {showReader && <FileTabsNotice />}
-          {files.data === undefined && !files.isError ? <p className="phone-meta">Loading…</p> : <FileTabsReader
+          {files.data === undefined && !files.isError ? (
+            // Back stays reachable while the tracked list is read (FS-20.R56).
+            <aside className="file-viewer" data-ui="file-viewer" data-state="loading" aria-label="Open file">
+              <header className="file-viewer-header" data-slot="header">
+                <button type="button" onClick={closeReader} aria-label="Back to previous view">‹ Back</button>
+              </header>
+              <p className="phone-meta">Loading…</p>
+            </aside>
+          ) : <FileTabsReader
             key={fileTabs.owner}
             hideNotice
             tabs={fileTabs.tabs}
@@ -1004,7 +1045,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               <FileViewerView mobile reader={reader} tabs={strip} onClose={closeReader} closeLabel="Back to previous view" onOpenFile={openLinkedFile} onAnnotateSelection={chat ? (draft) => { closeReader(); annotate(draft); } : undefined} />
             )}
           />}
-        </dialog>}
+        </ReaderModal>}
         {!showReader && fileRefusal && <p className="phone-error" role="alert">{fileRefusal}</p>}
         {files.isError ? <p className="phone-error">{errorText(files.error)}</p> : <ul className="phone-list">
           {(files.data?.files ?? []).map((tracked) => <li key={tracked.path}>
