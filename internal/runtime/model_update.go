@@ -49,7 +49,9 @@ func (c *ChatRuntime) observeConfigUpdate(as *agentState, params json.RawMessage
 	}
 	as.mu.Lock()
 	if as.configOptions == nil {
-		as.configOptions = sessionConfigAdvertisement{}
+		// Startup still owns its private advertisement.
+		as.mu.Unlock()
+		return
 	}
 	before := as.configOptions[modelID]
 	as.configOptions.replace(rebuilt)

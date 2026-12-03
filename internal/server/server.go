@@ -159,8 +159,12 @@ type Server struct {
 	// resumes a stopped recipient from a detached goroutine, so the registry must
 	// not be snapshotted and cleared while such a transition is mid-flight (INV
 	// §4/§9). Add happens only under lifecycleMu after the closed check.
-	lifecycleMu     sync.Mutex
-	lifecycleBusy   map[string]chan struct{}
+	lifecycleMu   sync.Mutex
+	lifecycleBusy map[string]chan struct{}
+	// providerModels holds each agent's latest unrecorded provider model
+	// report; one worker per agent drains it in order (TS-04.R118).
+	providerModelMu sync.Mutex
+	providerModels  map[string]runtime.ModelObservation
 	lifecycleClosed bool
 	lifecycleWG     sync.WaitGroup
 	// editControls holds each running Edit's Stop/Cancel control until its
@@ -468,7 +472,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		registry.SetQuotaManualBind(s.stateStore.BindQuotaManualTurn)
 		registry.SetTaskTurnPreparer(s.prepareTaskTurn)
 		registry.SetQuotaScopeResolver(s.quotaScope)
-		registry.SetModelSink(s.recordProviderModel)
+		registry.SetModelSink(s.queueProviderModel)
 		registry.SetActivitySink(func(notice runtime.ActivityNotice) {
 			agentID := notice.AgentID
 			eventBus.Publish("runtime_activity", &agentID, notice)

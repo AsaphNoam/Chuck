@@ -14,6 +14,38 @@ import (
 // another lifecycle transition before it is dropped with a diagnostic.
 const providerModelClaimWait = 10 * time.Second
 
+// queueProviderModel keeps only an agent's latest report and starts its
+// worker when none is running, so reports apply in order and a later one
+// supersedes an earlier one still waiting for the lifecycle claim.
+func (s *Server) queueProviderModel(obs runtime.ModelObservation) {
+	s.providerModelMu.Lock()
+	if s.providerModels == nil {
+		s.providerModels = map[string]runtime.ModelObservation{}
+	}
+	_, running := s.providerModels[obs.AgentID]
+	s.providerModels[obs.AgentID] = obs
+	s.providerModelMu.Unlock()
+	if !running {
+		go s.drainProviderModels(obs.AgentID)
+	}
+}
+
+func (s *Server) drainProviderModels(agentID string) {
+	for {
+		s.providerModelMu.Lock()
+		obs := s.providerModels[agentID]
+		s.providerModelMu.Unlock()
+		s.recordProviderModel(obs)
+		s.providerModelMu.Lock()
+		if s.providerModels[agentID] == obs {
+			delete(s.providerModels, agentID)
+			s.providerModelMu.Unlock()
+			return
+		}
+		s.providerModelMu.Unlock()
+	}
+}
+
 // recordProviderModel owns a model the provider moved a live session to, such
 // as Claude's accepted refusal fallback (FS-03.R124, TS-04.R118). The chat
 // header, quota selection and saved resume all read the agent identity and

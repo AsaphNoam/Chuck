@@ -150,8 +150,9 @@ var ErrGenerationReplaced = errors.New("state: generation replaced")
 
 // RecordProviderModel commits a model the provider moved a live session to
 // (FS-03.R124, TS-04.R118): identity, the frozen session snapshot and its
-// execution contract change together and only while generation still owns the
-// running row, so the header, quota selection and next resume agree (INV §15).
+// execution contract change together unless a different generation now owns
+// the running row, so the header, quota selection and next resume agree
+// (INV §15). A stopped agent still records what its last generation ran.
 func (s *Store) RecordProviderModel(agentID, generation, model, effort string, fast bool, contract ExecutionContract) error {
 	encoded, err := EncodeExecutionContract(&contract)
 	if err != nil {
@@ -163,10 +164,11 @@ func (s *Store) RecordProviderModel(agentID, generation, model, effort string, f
 	}
 	defer tx.Rollback()
 	var current string
-	if err := tx.QueryRow(`SELECT generation FROM running WHERE agent_id = ?`, agentID).Scan(&current); err != nil || current != generation {
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("state: read running generation: %w", err)
-		}
+	switch err := tx.QueryRow(`SELECT generation FROM running WHERE agent_id = ?`, agentID).Scan(&current); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return fmt.Errorf("state: read running generation: %w", err)
+	case current != generation:
 		return ErrGenerationReplaced
 	}
 	if _, err := tx.Exec(`UPDATE agents SET model = ?, effort = ?, fast = ? WHERE agent_id = ?`, model, effort, fast, agentID); err != nil {

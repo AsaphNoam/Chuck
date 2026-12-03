@@ -2011,8 +2011,10 @@ through its ordinary tool events. When the person accepts Claude's refusal-fallb
 adapter reports the new model in a model-category `config_option_update`. Chuck records that
 value as the agent's current model for status, quota attribution and resume (INV §20). The root
 update's full option list replaces the live advertisement. A changed model value reported during
-an executing turn, outside replay, moves the live quota selection and reaches one server owner.
-Under the lifecycle claim, and only while its generation still owns the running row, that owner
+an executing turn, outside replay, moves the live quota selection and reaches one server owner. Startup configures a private
+advertisement and publishes it under the agent lock, so earlier option updates are ignored. The
+owner keeps each agent's latest report and drains reports in order. Under the lifecycle claim,
+unless a different generation now owns the running row, that owner
 maps the value to the catalogue entry whose provider model, or else whose key, matches it. It
 then commits identity, the session snapshot and an explicit contract choice in one transaction,
 and republishes the agent. Effort or fast mode the new model does not offer reverts to its

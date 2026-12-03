@@ -605,17 +605,20 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	as.mu.Lock()
 	as.sessionID = sess.SessionID
 	as.mu.Unlock()
-	as.configOptions = decodeSessionConfigOptions(newRes)
+	// Startup configures a private advertisement and publishes it under mu;
+	// the read loop ignores option updates until then (TS-04.R118).
+	configOptions := decodeSessionConfigOptions(newRes)
 	if modes, ok := decodeSessionModes(newRes); ok {
 		as.setModes(modes)
 	}
-	applied, err := applySessionConfig(ctx, c.startupTimeout(), as.transport, ad, spec, sess.SessionID, as.configOptions)
+	applied, err := applySessionConfig(ctx, c.startupTimeout(), as.transport, ad, spec, sess.SessionID, configOptions)
 	if err != nil {
 		failForked()
 		return nil, err
 	}
 	spec.recordAppliedFast(applied.Fast)
 	as.mu.Lock()
+	as.configOptions = configOptions
 	as.fastSent = applied.FastSent
 	as.mu.Unlock()
 	nameCodexSession(ctx, as.transport, spec, sess.SessionID)
@@ -2035,7 +2038,6 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	as.mu.Lock()
 	as.sessionID = resolvedSessionID
 	as.mu.Unlock()
-	as.configOptions = configOptions
 	applied, err := applySessionConfig(ctx, c.startupTimeout(), as.transport, ad, spec, resolvedSessionID, configOptions)
 	if err != nil {
 		as.shutdown()
@@ -2043,6 +2045,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	}
 	spec.recordAppliedFast(applied.Fast)
 	as.mu.Lock()
+	as.configOptions = configOptions
 	as.fastSent = applied.FastSent
 	as.mu.Unlock()
 

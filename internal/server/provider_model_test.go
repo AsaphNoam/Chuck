@@ -79,3 +79,48 @@ func sameInstant(a, b string) bool {
 	tb, errB := time.Parse(time.RFC3339Nano, b)
 	return errA == nil && errB == nil && ta.Equal(tb)
 }
+
+// ARCH-v028 independent check: reports waiting for the lifecycle claim apply
+// in order with the latest winning, and a report that loses the race with Stop
+// still records what that generation ran.
+func TestProviderModelReportsCoalesceAndSurviveStop(t *testing.T) {
+	srv, ts, _ := questionServer(t, nil)
+	agentID := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	running, err := srv.stateStore.ReadRunning(agentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitModel := func(want string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			agent, err := srv.stateStore.ReadAgent(agentID)
+			srv.providerModelMu.Lock()
+			idle := len(srv.providerModels) == 0
+			srv.providerModelMu.Unlock()
+			if err == nil && idle && agent.Model == want {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("model = %q (%v, drained %v), want %q", agent.Model, err, idle, want)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if !srv.claimLifecycle(agentID) {
+		t.Fatal("claim")
+	}
+	srv.queueProviderModel(runtime.ModelObservation{AgentID: agentID, Generation: running.Generation, Value: "opus"})
+	srv.queueProviderModel(runtime.ModelObservation{AgentID: agentID, Generation: running.Generation, Value: "sonnet"})
+	srv.releaseLifecycle(agentID)
+	waitModel("sonnet")
+
+	if resp, body := post(t, ts.URL+"/api/sessions/"+agentID+"/stop", nil); resp.StatusCode >= 300 {
+		t.Fatalf("stop = %d: %s", resp.StatusCode, body)
+	}
+	srv.queueProviderModel(runtime.ModelObservation{AgentID: agentID, Generation: running.Generation, Value: "opus"})
+	waitModel("opus")
+	if snap, err := srv.stateStore.ReadSession(agentID); err != nil || snap.ExecutionContract.ProviderModelID() != "opus" {
+		t.Fatalf("resume selection after stop = %+v (%v)", snap.ExecutionContract, err)
+	}
+}
