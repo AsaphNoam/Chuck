@@ -11,6 +11,9 @@ const nonblank = value => typeof value === 'string' && value.trim().length > 0;
 const fullID = value => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value);
 const versionTag = /^v\d+\.\d+\.\d+$/;
 const receiptRoot = 'docs/archive/reviews/architecture/';
+// TS-06.R36 one-release exception (2026-12-03): the operator approved v0.28.0 publication with
+// ARCH-POST027-1 open. It matches only this tag, previous release and finding; it closes nothing.
+const releaseException = { release: 'v0.28.0', previous: 'v0.27.0', finding: 'ARCH-POST027-1' };
 
 function committed(candidate, path) {
   try { return git('show', `${candidate}:${path}`); }
@@ -72,7 +75,10 @@ function check(candidateRef, releaseTag) {
     }
     update.commits.forEach(id => covered.add(id));
   }
-  const open = [...findings].filter(([id, severity]) => severity === 'must_fix' && !closed.has(id));
+  const excepted = releaseTag === releaseException.release && previous === releaseException.previous &&
+    findings.get(releaseException.finding) === 'must_fix' && !closed.has(releaseException.finding);
+  const open = [...findings].filter(([id, severity]) => severity === 'must_fix' && !closed.has(id) &&
+    !(excepted && id === releaseException.finding));
   requireThat(open.length === 0, `Unresolved architectural Must-fix findings: ${open.map(([id]) => id).join(', ')}`);
 
   for (const id of later) {
@@ -85,8 +91,15 @@ function check(candidateRef, releaseTag) {
   const start = handoff.findIndex(line => line.trim() === '## Review findings');
   requireThat(start >= 0, 'Committed handoff has no Review findings section.');
   const end = handoff.findIndex((line, index) => index > start && /^##\s/.test(line));
+  const exceptedLine = line => excepted &&
+    new RegExp(`^\\s*-\\s+\\*\\*Must fix\\*\\*\\s+\\*\\*${releaseException.finding}\\*\\*\\s`).test(line);
   requireThat(!handoff.slice(start + 1, end < 0 ? undefined : end)
-    .some(line => /^\s*-\s+\*\*Must fix\*\*/i.test(line)), 'Live handoff still has Must-fix findings.');
+    .some(line => /^\s*-\s+\*\*Must fix\*\*/i.test(line) && !exceptedLine(line)), 'Live handoff still has Must-fix findings.');
+  if (excepted) {
+    console.log(`Architectural release gate: ready under the TS-06 ${releaseException.release} operator exception (${path}); ` +
+      `${releaseException.finding} remains open and is not closed or verified.`);
+    return;
+  }
   console.log(`Architectural release gate: ready (${path}; original review plus verified closure, no rerun required).`);
 }
 

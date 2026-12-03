@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const checker = fileURLToPath(new URL('./check-architectural-review.mjs', import.meta.url));
-const receiptPath = 'docs/archive/reviews/architecture/v1.0.0-next.json';
 const clearHandoff = '# Handoff\n\n## Review findings\n\n## Changelog\n';
 
-function fixture(t) {
+function fixture(t, previous = 'v1.0.0') {
+  const receiptPath = `docs/archive/reviews/architecture/${previous}-next.json`;
   const root = mkdtempSync(join(tmpdir(), 'chuck-architecture-gate-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1',
@@ -30,9 +30,9 @@ function fixture(t) {
   };
   git('init', '-q');
   commit({ 'app.txt': 'old behavior', 'docs/features/HANDOFF.md': clearHandoff });
-  git('tag', '-a', 'v1.0.0', '-m', 'previous release');
+  git('tag', '-a', previous, '-m', 'previous release');
   const reviewed = commit({ 'app.txt': 'candidate behavior' });
-  const receipt = { schema: 1, previous_release: 'v1.0.0', reviewed_commit: reviewed,
+  const receipt = { schema: 1, previous_release: previous, reviewed_commit: reviewed,
     review_complete: true, reviewer: 'independent fixture reviewer',
     coverage: ['Saved work: checked actual repair boundary; native adoption remains unproved.'], findings: [], updates: [] };
   return { root, git, commit, reviewed, receipt,
@@ -101,4 +101,41 @@ test('a receipt for the wrong release boundary or reviewed ancestry is rejected'
   rejected(f.check(), /wrong previous-release boundary/);
   f.receipt.previous_release = 'v1.0.0'; f.receipt.reviewed_commit = 'a'.repeat(40); f.save();
   rejected(f.check(), /not a full ancestor/);
+});
+
+const exceptedHandoff = '# Handoff\n\n## Review findings\n\n' +
+  '- **Must fix** **ARCH-POST027-1** — Antigravity origin unproved.\n\n## Changelog\n';
+function exceptionFixture(t, previous = 'v0.27.0') {
+  const f = fixture(t, previous);
+  f.receipt.findings = [{ id: 'ARCH-POST027-1', severity: 'must_fix' }, { id: 'ARCH-POST027-2', severity: 'must_fix' }];
+  const repair = f.commit({ 'app.txt': 'repaired -2' });
+  f.receipt.updates = [{ kind: 'fix', commits: [repair], finding_ids: ['ARCH-POST027-2'], closes: ['ARCH-POST027-2'],
+    verified: true, evidence: 'Regression failed before and passed after.' }];
+  f.save = () => f.commit({ [`docs/archive/reviews/architecture/${previous}-next.json`]: JSON.stringify(f.receipt),
+    'docs/features/HANDOFF.md': exceptedHandoff }, 'record review/closure');
+  return f;
+}
+test('the v0.28.0 exception admits only open ARCH-POST027-1 after v0.27.0', t => {
+  const f = exceptionFixture(t); f.save();
+  rejected(f.check(), /Unresolved.*ARCH-POST027-1/);
+  rejected(f.check('--release-tag', 'v0.28.1'), /Unresolved.*ARCH-POST027-1/);
+  f.git('tag', '-a', 'v0.28.0', '-m', 'candidate release');
+  const result = f.check('--release-tag', 'v0.28.0');
+  accepted(result);
+  assert.match(result.stdout, /v0\.28\.0 operator exception.*ARCH-POST027-1 remains open/);
+});
+test('the v0.28.0 exception keeps every other finding, handoff and coverage check', t => {
+  const f = exceptionFixture(t);
+  f.receipt.findings.push({ id: 'ARCH-POST027-3', severity: 'must_fix' }); f.save();
+  rejected(f.check('--release-tag', 'v0.28.0'), /Unresolved architectural Must-fix findings: ARCH-POST027-3$/m);
+  f.receipt.findings.pop(); f.save();
+  f.commit({ 'docs/features/HANDOFF.md': exceptedHandoff.replace('## Changelog', '- **Must fix** **ARCH-POST027-10** — other.\n\n## Changelog') });
+  rejected(f.check('--release-tag', 'v0.28.0'), /Live handoff still has Must-fix/);
+  f.save();
+  f.commit({ 'app.txt': 'unreviewed behavior' });
+  rejected(f.check('--release-tag', 'v0.28.0'), /Uncovered substantive commit/);
+});
+test('the v0.28.0 exception does not apply after another previous release', t => {
+  const f = exceptionFixture(t, 'v0.27.1'); f.save();
+  rejected(f.check('--release-tag', 'v0.28.0'), /Unresolved.*ARCH-POST027-1/);
 });
