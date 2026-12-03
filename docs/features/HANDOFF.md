@@ -10,23 +10,27 @@ What v0.26.0 settled is archived in
 [HANDOFF-through-2026-11-26](../archive/state/HANDOFF-through-2026-11-26.md).
 What v0.27.0 settled is archived in
 [HANDOFF-through-2026-11-28](../archive/state/HANDOFF-through-2026-11-28.md).
+What v0.28.0 settled is archived in
+[HANDOFF-through-2026-12-03](../archive/state/HANDOFF-through-2026-12-03.md).
 Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live queues.
 
 ## Current position
 
-- **Release:** [v0.27.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.27.0) published
-  on 2026-11-28 at `da1c4640` ([notes](../archive/state/RELEASE-v0.27.0-notes.md)).
-  [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/46193808761) passed; the
+- **Release:** [v0.28.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.28.0) published
+  on 2026-12-03 at `9ca49a5d` ([notes](../archive/state/RELEASE-v0.28.0-notes.md)), with
+  ARCH-POST027-1 open under the operator exception.
+  [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/47184005070) passed; the
   downloaded archive's size and SHA-256 match the manifest, and the installer is attached.
-  **Mobile conversation recency**, shipped before review by operator authorization, has since
-  been reviewed (`b65d30f0`) and fixed (`49cb87d1`).
+  [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/47184007186) failed on the same
+  commit; see CI-QPAUSE-1.
 - **Architecture:** the [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
   passed the v0.27.0 gate. The §18 review of prepared v0.28.0 candidate `55f258ec` is
   complete. Its [receipt](../archive/reviews/architecture/v0.27.0-next.json) and
   [evidence](../archive/reviews/architecture/v0.27.0-next-evidence.md) record its findings.
   ARCH-POST027-2 to -8 are closed. ARCH-POST027-1 stays open under the v0.28.0-only exception.
 - **Verification:** Native, provider and device gates in
-  [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed.
+  [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed, including the v0.28.0 FS-09.A56
+  Antigravity proof.
 - **Gemini CLI research (2026-11-29):** General onboarding deferred. The
   [ACP wait-list](../ideas.md#acp-wait-list) records the v0.71.1 protocol checks, launch and
   resume gaps, and when to revisit Gemini CLI.
@@ -44,8 +48,7 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 
 ## Active change
 
-None. v0.28.0 is ready to tag under the TS-06 one-finding exception for ARCH-POST027-1
-(`1b50361a`, `c3145683`, `fa53a61f`); tagging and push belong to the release task. The Codex
+None. CI-QPAUSE-1 needs `/investigate-bug`. ARCH-POST027-1 blocks the next release. The Codex
 `default_mode_request_user_input` precondition and credentialed question checks remain
 in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
@@ -167,6 +170,18 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
+### CI-QPAUSE-1 — hosted CI fails the question-pause continuation test (2026-12-03) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **CI-QPAUSE-1** — On `9ca49a5d` (v0.28.0), hosted
+  [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/47184007186) failed
+  `TestConversationAnswerContinuesQuestionPause` in `internal/server` on both attempts. Both the
+  `prompt` and `annotations` subtests fail at `goal_led_input_test.go:181` with “provider prompts
+  = 2, want 1”, so the continued visit may reach the provider twice. The test passed in local
+  `make test` on `827262f2`, 20/20 locally and 10/10 under `-race` on the v0.28.0 tree. Release CI
+  does not run this package's test. The cause is undetermined; diagnose it with
+  `/investigate-bug` before `/fix`. Candidate classes: a duplicate dispatch race or a
+  test-oracle timing defect (INV §§5/17/19). A passing rerun cannot close it (completion checks).
+
 ### ARCH-v028 — v0.28.0 architectural review — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Reviewed `55f258ec` against `v0.27.0`. Use
@@ -195,9 +210,9 @@ Editing that older release is separate publication work.
 
 ## Release record
 
-Prepared notes: [v0.28.0](../archive/state/RELEASE-v0.28.0-notes.md). The operator confirmed the
-version. ARCH-POST027-2 to -8 are closed in the receipt; ARCH-POST027-1 ships open under the
-operator's 2026-12-03 exception. The operating guide now
-documents that agent questions are skipped after five minutes.
-README and release component pins are unchanged.
-Latest published version: [v0.27.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.27.0).
+Latest published version: [v0.28.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.28.0),
+tag `v0.28.0` (annotated, `Release v0.28.0`) at `9ca49a5d`. It was pushed with main
+(`22d7dc88..9ca49a5d`, 83 commits) on 2026-12-03. `6222231c` refreshed the generated embed
+index. Its independently verified coverage is recorded in the receipt (`9ca49a5d`). The release
+page body is empty, as for v0.27.0; the notes live in the repository. The installed app was not
+changed.

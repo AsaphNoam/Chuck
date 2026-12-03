@@ -38,3 +38,15 @@ command allow/deny and Stop cleanup.
 
 Not verified: the packaged, signed-in FS-09.A56 run, unattended task settlement and the
 unrelated-server control. ARCH-POST027-1 remains open and these checks remain owed.
+
+## Publication
+
+Published on 2026-12-03 at `9ca49a5d` ([release](https://github.com/AsaphNoam/Chuck/releases/tag/v0.28.0)).
+[Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/47184005070) passed, including the
+architectural gate under the exception, the release transaction tests and the fresh install. The
+downloaded `chuck-0.28.0-darwin-arm64.tar.gz` is 326,188,633 bytes with SHA-256
+`3a8e50bde81092cdce30a5029378b76e48d8e245ad1548895f3a86233f931f8b`, matching `manifest.json`.
+The attached `install.sh` matches `scripts/release/install.sh`.
+[Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/47184007186) failed on the same commit
+in `TestConversationAnswerContinuesQuestionPause` (CI-QPAUSE-1, open). Native, provider and device
+gates, including the FS-09.A56 Antigravity proof, remain owed.
