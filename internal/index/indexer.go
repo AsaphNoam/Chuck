@@ -72,6 +72,22 @@ func newTxIndexer(db *sql.DB, tx *sql.Tx) *Indexer {
 	return &Indexer{db: db, runner: tx, tx: tx, content: map[string][]bufferedText{}, fileCalls: map[string]map[string]fileCall{}, ftsWritable: ftsWritesAvailable}
 }
 
+// storedTS reads sessions.updated_at as the fixed-width millisecond UTC form
+// even for rows written before normalization (whole-second values), so
+// comparisons are chronological rather than lexical ('.' sorts before 'Z').
+const storedTS = `COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at), updated_at)`
+
+// normalizeTS renders an RFC3339 timestamp as 2006-01-02T15:04:05.000Z so
+// whole-second metadata and millisecond event times sort chronologically.
+// Unparseable input is returned unchanged.
+func normalizeTS(ts string) string {
+	t, err := time.Parse(time.RFC3339Nano, ts)
+	if err != nil {
+		return ts
+	}
+	return t.UTC().Format("2006-01-02T15:04:05.000Z")
+}
+
 func (ix *Indexer) UpsertSessionMeta(agentID string, meta runtime.SessionMetaData) error {
 	if agentID == "" {
 		return fmt.Errorf("index: agent id is required")
@@ -83,6 +99,7 @@ func (ix *Indexer) UpsertSessionMeta(agentID string, meta runtime.SessionMetaDat
 	if now == "" {
 		now = time.Now().UTC().Format(time.RFC3339)
 	}
+	now = normalizeTS(now)
 	envKeys, err := json.Marshal(meta.EnvKeys)
 	if err != nil {
 		return fmt.Errorf("index: marshal env keys: %w", err)
@@ -150,7 +167,7 @@ ON CONFLICT(agent_id) DO UPDATE SET
   last_context_pct=CASE WHEN ? THEN 0 ELSE sessions.last_context_pct END,
   last_context_used=CASE WHEN ? THEN NULL ELSE sessions.last_context_used END,
   last_context_size=CASE WHEN ? THEN NULL ELSE sessions.last_context_size END,
-  updated_at=MAX(excluded.updated_at, sessions.updated_at)`,
+  updated_at=CASE WHEN `+storedTS+` > excluded.updated_at THEN `+storedTS+` ELSE excluded.updated_at END`,
 		agentID, meta.Name, meta.Role, meta.Project, meta.Backend, meta.Model, meta.Effort, meta.Fast, meta.Interface,
 		meta.Group, meta.Cwd, meta.SystemPrompt, chuckAware, string(envKeys), meta.SkipPermissions, string(addDirs), launchConfig, capabilities, meta.ForkedFromAgentID, meta.ForkedFromSeq, meta.SessionID, now, now, meta.HistoryPrimer, contract, meta.WorkspaceID, meta.ResetContext, meta.ResetContext, meta.ResetContext)
 	if err != nil {
@@ -218,12 +235,13 @@ func (ix *Indexer) onEventLocked(agentID string, ev runtime.Event) error {
 
 func updateEventCounters(db execer, agentID string, ev runtime.Event) (int64, error) {
 	if ev.Seq > 0 {
+		ts := normalizeTS(ev.Ts)
 		res, err := db.Exec(`
 UPDATE sessions
 SET event_count = event_count + 1,
     last_seq = CASE WHEN last_seq < ? THEN ? ELSE last_seq END,
-    updated_at = CASE WHEN updated_at < ? THEN ? ELSE updated_at END
-WHERE agent_id = ?`, ev.Seq, ev.Seq, ev.Ts, ev.Ts, agentID)
+    updated_at = CASE WHEN `+storedTS+` < ? THEN ? ELSE `+storedTS+` END
+WHERE agent_id = ?`, ev.Seq, ev.Seq, ts, ts, agentID)
 		if err != nil {
 			return 0, fmt.Errorf("index: update event counters: %w", err)
 		}
@@ -249,7 +267,7 @@ type TranscriptCounters struct {
 }
 
 func (ix *Indexer) ReconcileQuotaNotice(q state.QuotaIntent, ev runtime.Event, counters TranscriptCounters) error {
-	if counters.EventCount < 1 || counters.LastSeq < ev.Seq || counters.UpdatedAt < ev.Ts {
+	if counters.EventCount < 1 || counters.LastSeq < ev.Seq || normalizeTS(counters.UpdatedAt) < normalizeTS(ev.Ts) {
 		return fmt.Errorf("index: invalid quota transcript counters")
 	}
 	return ix.onQuotaNotice(q, ev, &counters)
@@ -286,13 +304,7 @@ AND provider_started=1 AND notice_key=? AND notice_confirmed=0`,
 	if counters == nil {
 		affected, err = updateEventCounters(tx, q.AgentID, ev)
 	} else {
-		var result sql.Result
-		result, err = tx.Exec(`UPDATE sessions SET event_count=?, last_seq=?,
-updated_at=CASE WHEN updated_at < ? THEN ? ELSE updated_at END WHERE agent_id=?`,
-			counters.EventCount, counters.LastSeq, counters.UpdatedAt, counters.UpdatedAt, q.AgentID)
-		if err == nil {
-			affected, err = result.RowsAffected()
-		}
+		affected, err = repairTranscriptCounters(tx, q.AgentID, *counters)
 	}
 	if err != nil {
 		return fmt.Errorf("index: update quota notice counters: %w", err)
@@ -304,6 +316,17 @@ updated_at=CASE WHEN updated_at < ? THEN ? ELSE updated_at END WHERE agent_id=?`
 		return fmt.Errorf("index: commit quota notice transaction: %w", err)
 	}
 	return nil
+}
+
+func repairTranscriptCounters(db execer, agentID string, counters TranscriptCounters) (int64, error) {
+	ts := normalizeTS(counters.UpdatedAt)
+	result, err := db.Exec(`UPDATE sessions SET event_count=?, last_seq=?,
+updated_at=CASE WHEN `+storedTS+` < ? THEN ? ELSE `+storedTS+` END WHERE agent_id=?`,
+		counters.EventCount, counters.LastSeq, ts, ts, agentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 func (ix *Indexer) OnTurnEnd(agentID string, rollup runtime.TurnRollup) error {
@@ -476,7 +499,7 @@ SET turn_count = turn_count + ?,
     files_touched = (SELECT COUNT(*) FROM tracked_files WHERE agent_id = ?),
     commands_run = (SELECT COUNT(*) FROM tracked_commands WHERE agent_id = ?)
 WHERE agent_id = ?`,
-		turnInc, rollup.LastSeq, rollup.LastSeq, rollup.LastContextPct, lastUsed, lastSize, rollup.UpdatedAt, rollup.UpdatedAt, agentID, agentID, agentID); err != nil {
+		turnInc, rollup.LastSeq, rollup.LastSeq, rollup.LastContextPct, lastUsed, lastSize, normalizeTS(rollup.UpdatedAt), normalizeTS(rollup.UpdatedAt), agentID, agentID, agentID); err != nil {
 		return fmt.Errorf("index: update turn rollup: %w", err)
 	}
 	if owned {

@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -32,6 +33,19 @@ const (
 	maxQuestionText        = 1 << 10
 	maxQuestionParams      = 64 << 10
 )
+
+// Status traces of a person gate holding the agent in waiting_input.
+const (
+	permissionTracePrefix = "PermissionRequest: "
+	questionTrace         = "QuestionRequest"
+)
+
+// IsGateTrace reports whether a status trace is a held permission or question.
+// That gate raises its own permission_required/question_required notification,
+// which stands in for the generic waiting_input one (TS-03.R97, FS-03.R128).
+func IsGateTrace(trace string) bool {
+	return trace == questionTrace || strings.HasPrefix(trace, permissionTracePrefix)
+}
 
 // Question outcomes recorded on question_resolved (TS-03.R97).
 const (
@@ -205,7 +219,7 @@ func (c *ChatRuntime) onQuestionRequest(as *agentState, req *IncomingRequest) {
 	data.ExpiresAt = time.Now().UTC().Add(timeout).Format(time.RFC3339Nano)
 
 	p := &pendingPerm{req: req, scope: scope, published: make(chan struct{}),
-		question: &heldQuestion{data: data}, detail: "Question", trace: "QuestionRequest"}
+		question: &heldQuestion{data: data}, detail: "Question", trace: questionTrace}
 	p.timer = time.AfterFunc(timeout, func() {
 		_ = c.resolveQuestion(as, id, questionResolution{outcome: QuestionTimedOut})
 	})
@@ -213,9 +227,9 @@ func (c *ChatRuntime) onQuestionRequest(as *agentState, req *IncomingRequest) {
 	as.addPendingLocked(id, p)
 	as.mu.Unlock()
 
-	c.updatePermissionStatus(as, p.detail, p.trace)
 	if _, ok := c.emitChecked(as, scope, EvQuestionRequest, data, true); !ok {
-		// An unrecorded question is never shown: decline it at once (INV §8/§15).
+		// An unrecorded question is never shown: decline it at once, before
+		// any waiting status could draw attention to it (INV §8/§15).
 		as.mu.Lock()
 		p.question.abandoned = true
 		as.mu.Unlock()
@@ -225,10 +239,13 @@ func (c *ChatRuntime) onQuestionRequest(as *agentState, req *IncomingRequest) {
 		if _, err := c.takePendingKind(as, id, true); err == nil {
 			c.markResolved(as, id)
 		}
-		c.restoreAfterPermission(as, "thinking", "QuestionResolved")
 		_ = req.Respond(elicitationAction("decline"))
 		return
 	}
+	// waiting_input follows the commit. A settler claiming the question in
+	// this gap waits on published, so the waiting status still precedes its
+	// resolution (INV §5, ARCH-POST027-2).
+	c.updatePermissionStatus(as, p.detail, p.trace)
 	close(p.published)
 	slog.Info("runtime: question held", "agent", as.agentID, "question", id, "fields", fieldKeys(data.Fields))
 }

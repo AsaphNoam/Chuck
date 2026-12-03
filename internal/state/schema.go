@@ -1031,6 +1031,15 @@ UPDATE edit_transitions SET acknowledged = 1 WHERE phase = 'aborted';`,
 		version: 83,
 		sql:     `ALTER TABLE attachment_receipts ADD COLUMN quota_chain_id TEXT NOT NULL DEFAULT '';`,
 	},
+	{
+		// Session recency is fixed-width UTC milliseconds so whole-second
+		// metadata and millisecond events order chronologically
+		// (FS-05.R25/R36, ARCH-POST027-6). Unparseable values are kept.
+		version: 84,
+		sql: `UPDATE sessions SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', updated_at)
+ WHERE strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) IS NOT NULL
+   AND updated_at <> strftime('%Y-%m-%dT%H:%M:%fZ', updated_at);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

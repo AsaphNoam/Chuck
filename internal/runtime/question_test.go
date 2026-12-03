@@ -693,6 +693,11 @@ func TestQuestionPendingOnlyAfterCommit(t *testing.T) {
 			if got := r.c.PendingQuestions(r.h.AgentID); len(got) != 0 {
 				t.Fatalf("pending during held append = %+v", got)
 			}
+			// ARCH-POST027-2: no waiting status (and so no attention or
+			// auto-open) before the request commits.
+			if st := r.status(t); st.State == "waiting_input" {
+				t.Fatalf("status during held append = %+v", st)
+			}
 			w.release <- tc.fail
 			if tc.fail != nil {
 				if got := r.replies(t, 1); got[0] != `{"error":null,"result":{"action":"decline"}}` {
@@ -701,6 +706,9 @@ func TestQuestionPendingOnlyAfterCommit(t *testing.T) {
 				if got := r.c.PendingQuestions(r.h.AgentID); len(got) != 0 {
 					t.Fatalf("pending after failed append = %+v", got)
 				}
+				if st := r.status(t); st.State == "waiting_input" || IsGateTrace(st.LastTrace) {
+					t.Fatalf("status after declined question = %+v", st)
+				}
 				return
 			}
 			ev := waitForEvent(t, r.ch, EvQuestionRequest)
@@ -708,6 +716,15 @@ func TestQuestionPendingOnlyAfterCommit(t *testing.T) {
 			_ = json.Unmarshal(ev.Data, &q)
 			if got := r.c.PendingQuestions(r.h.AgentID); len(got) != 1 || got[0].QuestionID != q.QuestionID {
 				t.Fatalf("pending after published request = %+v", got)
+			}
+			// The committed question's waiting status carries the gate trace
+			// the bus uses to withhold the generic notification.
+			deadline := time.Now().Add(3 * time.Second)
+			for st := r.status(t); st.State != "waiting_input" || !IsGateTrace(st.LastTrace); st = r.status(t) {
+				if time.Now().After(deadline) {
+					t.Fatalf("status after committed question = %+v", st)
+				}
+				time.Sleep(5 * time.Millisecond)
 			}
 		})
 	}

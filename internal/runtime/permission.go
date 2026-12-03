@@ -79,7 +79,7 @@ func (c *ChatRuntime) onRequest(as *agentState, req *IncomingRequest) {
 	data.ToolCallID = scope.toolCallID(data.ToolCallID)
 
 	p := &pendingPerm{req: req, name: data.Name, optByKind: byKind, scope: scope, published: make(chan struct{}),
-		detail: "Permission: " + data.Name, trace: "PermissionRequest: " + data.Name}
+		detail: "Permission: " + data.Name, trace: permissionTracePrefix + data.Name}
 	toolCallID := data.ToolCallID
 	if timeout > 0 {
 		p.timer = time.AfterFunc(timeout, func() { c.onPermissionTimeout(as, toolCallID) })

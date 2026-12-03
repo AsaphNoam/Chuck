@@ -88,7 +88,7 @@ func (c *ChatRuntime) RequestHostPermission(agentID string, req HostPermissionRe
 	}
 	p := &pendingPerm{name: req.Name, host: h, published: h.published,
 		optByKind: map[string]string{"allow_once": "allow_once", "reject_once": "reject_once"},
-		detail:    "Permission: " + req.Name, trace: "PermissionRequest: " + req.Name}
+		detail:    "Permission: " + req.Name, trace: permissionTracePrefix + req.Name}
 
 	as.mu.Lock()
 	if as.stopped || as.stopping || as.generation != req.Generation || !as.turn.turnActive || as.turn.execTurnID == "" {

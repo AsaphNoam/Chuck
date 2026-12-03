@@ -151,7 +151,14 @@ func (b *Bus) PublishStateUpdate(update state.AgentStateUpdate) {
 	b.Publish("state_update", &agentID, update)
 	if previous != nil && previous.State != update.State {
 		switch update.State {
-		case "done", "waiting_input":
+		case "waiting_input":
+			// A held permission or question raises its own notification under
+			// its own mute key; a generic one here would bypass that mute
+			// (TS-03.R97, ARCH-POST027-2).
+			if !runtime.IsGateTrace(update.LastTrace) {
+				b.Publish("notification", &agentID, notificationPayload(update, update.State, nil))
+			}
+		case "done":
 			b.Publish("notification", &agentID, notificationPayload(update, update.State, nil))
 		}
 	}

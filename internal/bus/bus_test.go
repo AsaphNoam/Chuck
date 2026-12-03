@@ -82,6 +82,42 @@ func TestStateUpdateEmitsNotificationOnTransition(t *testing.T) {
 	}
 }
 
+// ARCH-POST027-2 (FS-03.R128, TS-03.R97): a waiting_input caused by a held
+// permission or question raises only its gate notification, so the permission
+// mute covers it; a genuine reply wait still raises waiting_input.
+func TestGateWaitRaisesOnlyItsOwnNotification(t *testing.T) {
+	for _, tc := range []struct {
+		name, trace, want string
+	}{
+		{"question", "QuestionRequest", ""},
+		{"permission", "PermissionRequest: Bash", ""},
+		{"reply wait", "Stop", "waiting_input"},
+		{"no trace", "", "waiting_input"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := New()
+			ch, unsub := b.Subscribe()
+			defer unsub()
+			update := state.AgentStateUpdate{AgentState: state.AgentState{AgentID: "a_1", Name: "Atlas", State: "busy"}}
+			b.PublishStateUpdate(update)
+			<-ch
+			update.State = "waiting_input"
+			update.LastTrace = tc.trace
+			b.PublishStateUpdate(update)
+			<-ch // state_update
+			got := ""
+			select {
+			case ev := <-ch:
+				got, _ = ev.Data.(map[string]any)["notification_type"].(string)
+			default:
+			}
+			if got != tc.want {
+				t.Fatalf("notification = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestPermissionRuntimeEventEmitsNotification(t *testing.T) {
 	b := New()
 	ch, unsub := b.Subscribe()
