@@ -22,7 +22,9 @@ export function DensityMenu() {
     return () => { document.removeEventListener("pointerdown", press); document.removeEventListener("keydown", key); };
   }, [open]);
   return (
-    <div className="density-menu" ref={root}>
+    <div className="density-menu" ref={root} onBlur={(event) => {
+      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }}>
       <IconButton ref={trigger} type="button" aria-label="Grid layout" title="Grid layout" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}><GridIcon /></IconButton>
       {open && <div className="density-menu-panel" role="dialog" aria-label="Grid layout"><DensityControl /></div>}
     </div>
