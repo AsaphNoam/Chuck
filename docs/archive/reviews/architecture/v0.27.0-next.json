@@ -14,14 +14,69 @@
     "Runtime and installed artifact. Release locks, wrapper and workflow keep their previous pins, including Node 22.22.0, Claude ACP 0.85.1+chuck.4, Codex ACP 2.1.1+chuck.3 and Codex 0.159.3. Focused resolver and wrapper/manifest fixture checks passed. Antigravity is an external installed executable. Managed archive assembly, signed-in provider and paired-device gates retain their actual status in docs/features/ACCEPTANCE-GATES.md, including Antigravity's mandatory pre-ship proof."
   ],
   "findings": [
-    { "id": "ARCH-POST027-1", "severity": "must_fix" },
-    { "id": "ARCH-POST027-2", "severity": "must_fix" },
-    { "id": "ARCH-POST027-3", "severity": "must_fix" },
-    { "id": "ARCH-POST027-4", "severity": "must_fix" },
-    { "id": "ARCH-POST027-5", "severity": "must_fix" },
-    { "id": "ARCH-POST027-6", "severity": "worth_fixing" },
-    { "id": "ARCH-POST027-7", "severity": "must_fix" },
-    { "id": "ARCH-POST027-8", "severity": "must_fix" }
+    {
+      "id": "ARCH-POST027-1",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST027-2",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST027-3",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST027-4",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST027-5",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST027-6",
+      "severity": "worth_fixing"
+    },
+    {
+      "id": "ARCH-POST027-7",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST027-8",
+      "severity": "must_fix"
+    }
   ],
-  "updates": []
+  "updates": [
+    {
+      "kind": "fix",
+      "commits": [
+        "25d5586f3f08fe0f54b33c46e66d1f2bf483ab31",
+        "80efb85ec1ae046871020d17ad63a738117d621c",
+        "85d01e3fd5a4260ff61c69786ea72f62b889eb57",
+        "b3b4dd57f03f657f22303426cd2cbdb48518bfbc",
+        "827262f2a16a860c1770990c20b34f68650ac554"
+      ],
+      "finding_ids": [
+        "ARCH-POST027-2",
+        "ARCH-POST027-3",
+        "ARCH-POST027-4",
+        "ARCH-POST027-5",
+        "ARCH-POST027-6",
+        "ARCH-POST027-7",
+        "ARCH-POST027-8"
+      ],
+      "closes": [
+        "ARCH-POST027-2",
+        "ARCH-POST027-3",
+        "ARCH-POST027-4",
+        "ARCH-POST027-5",
+        "ARCH-POST027-6",
+        "ARCH-POST027-7",
+        "ARCH-POST027-8"
+      ],
+      "verified": true,
+      "evidence": "Claude Opus 5.5, 2026-12-03. Each new regression test failed against the pre-fix code; an independent Opus reviewer confirmed this by applying the new tests to a 9592e1b3 snapshot. That reviewer also confirmed -2 and -4 through -8 at their real boundaries and adjacent consumers (Web Push/Needs-you mute, keep-awake, legacy rows, reload). Its two -3 defects (report ordering and loss when Stop wins the race; unlocked startup option map) were repaired in b3b4dd57. Focused checks: bus gate-notification test; runtime question commit-before-status test, -race x5; index chronological recency, replay and quota-repair tests; migration 84 test; fake-ACP model_fallback server tests for header, quota selection and resume contract, plus coalescing and Stop race tests, -race x3; vitest ChatPanel, ChildActivity, AgentScreen and transcriptStore. Completion on 827262f2: make test (both Go variants, spec checks) and make build passed; the full UI suite (139 files, 1527 tests) and tsc -b passed on the same UI source. Owed under ACCEPTANCE-GATES: pinned Claude's real fallback report, the paired-device lost-Submit race, and a rendered 390 px phone check. ARCH-POST027-1 stays open, awaiting the operator's scope decision."
+    }
+  ]
 }
