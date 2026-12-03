@@ -198,8 +198,8 @@ Editing that older release is separate publication work.
 
 ## Release record
 
-Prepared notes: [v0.28.0](../archive/state/RELEASE-v0.28.0-notes.md), provisional minor
-(new capability) pending the operator's version confirmation. Agent questions changed agent-facing
-behavior; `operate-agents.md` now says a question skips after five minutes, unlike gated tool calls.
+Prepared notes: [v0.28.0](../archive/state/RELEASE-v0.28.0-notes.md). The operator confirmed the
+version for tagging after verified closure of the architectural findings. The operating guide now
+documents that agent questions are skipped after five minutes.
 README and release component pins are unchanged.
 Latest published version: [v0.27.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.27.0).

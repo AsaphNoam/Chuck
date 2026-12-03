@@ -1,6 +1,6 @@
 # Chuck v0.28.0
 
-Provisional version; the operator has not yet confirmed the tag.
+Version confirmed by the operator. Tagging is pending verified closure of the architectural findings.
 
 - Agents can ask you questions. Choice, text and secret fields appear as a card in the chat, on the
   phone, in **Needs you** and in Web Push, and `chuck agent questions|answer|skip-question`
