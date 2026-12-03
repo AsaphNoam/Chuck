@@ -359,12 +359,18 @@ function ScopedProjectView({ id, project }: { id: string; project?: Omit<Project
         {project?.worktree?.owned && (
           <span className="project-card-branch" title={`Worktree on ${project.worktree.branch}`}>⑂ {project.worktree.branch}</span>
         )}
-        {project?.repo_backed && !project.archived && (
-          <button type="button" onClick={() => setForkOpen(true)}>New worktree project</button>
-        )}
-        {project && <button type="button" ref={filesButton} onClick={() => setFilesOpen(true)}>Files</button>}
       </div>
-      <CardGrid projectID={id} fixedProject={project ? id : undefined} projectTitle={project?.title || UNAVAILABLE_PROJECT} openersRef={openersRef} />
+      {/* Files and the rest of the project's actions join the grid's own header (FS-02.R85). */}
+      <CardGrid
+        projectID={id}
+        fixedProject={project ? id : undefined}
+        projectTitle={project?.title || UNAVAILABLE_PROJECT}
+        openersRef={openersRef}
+        projectActions={project ? {
+          files: { open: () => setFilesOpen(true), ref: filesButton },
+          more: project.repo_backed && !project.archived ? [{ label: "New worktree project", select: () => setForkOpen(true) }] : [],
+        } : undefined}
+      />
       {/* Rooms follow the agent grid, one card per row (FS-02.R71). */}
       <RoomList project={id} />
       {bgMenu && createPortal(

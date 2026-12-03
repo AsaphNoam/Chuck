@@ -675,6 +675,16 @@ the chat still shows R59's list.)
 attention, the indicator is absent rather than reading zero (operator request 2026-12-02). An
 unavailable or stale count still shows, so a failed read never looks like zero.
 
+**R85 — Scoped project header priority.** On a scoped desktop project page the title row ends
+with **Files** (FS-11.R11) and **New agent** as its two largest controls, after a divider. Before
+them, quieter, come the attention indicator (R44, R84), **Think Tank**, Collapse all when shown, and
+one **Grid layout** control whose popover holds R13's Columns and Gap. Remaining project actions,
+such as **New worktree project** (FS-19.R1), sit in a **More project actions** menu that is absent
+when empty. The row above keeps **Back to projects** and a worktree project's branch name only.
+Behavior of every action is unchanged (operator choice Q1, 2026-12-03). A project with no agents
+keeps **Files**, attention and More in its header; its empty state still offers New agent and
+Think Tank.
+
 ## 5. Acceptance criteria
 
 **A1.** Launching an agent adds its card within ~1s with no manual refresh; a status change flips the
@@ -1089,6 +1099,12 @@ runtime scenario.
 **A65** (R84) — A project with no task needing attention shows no attention indicator; with two it
 reads **2 tasks need attention**; a failed read reads **Task attention unavailable**. *Verify:*
 `CardGrid.test.tsx`.
+
+**A66** (R85) — On a repo-backed project the title row reads attention, Think Tank, Grid layout,
+More, then Files and New agent; Grid layout opens Columns and Gap and closes on Escape or an outside
+press; More offers New worktree project and opens its form; a non-repo project shows no More.
+*Verify:* `ScopedProjectDashboard.test.tsx`, `DensityMenu.test.tsx` and rendered screenshots at
+1280 and 1024 px.
 
 ## 6. Deviations & open decisions
 

@@ -54,6 +54,14 @@ export function RoomIcon() {
   return <Icon><path d="M2.5 2.5h11v8.5H6l-3.5 3z" /></Icon>;
 }
 
+export function GridIcon() {
+  return <Icon strokeWidth="1.5"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /></Icon>;
+}
+
+export function MoreIcon() {
+  return <Icon fill="currentColor" stroke="none"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></Icon>;
+}
+
 export function CollapseAllIcon() {
   return <Icon><path d="M4 8.5 8 4.5l4 4M4 12.5l4-4 4 4" /></Icon>;
 }

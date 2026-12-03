@@ -79,6 +79,14 @@ refusal-fallback offer, and verify the Codex `default_mode_request_user_input` p
 
 ## Review queue
 
+- **Project header priority (Q1)** (2026-12-03) — FS-02.R85/A66. The scoped project title row
+  ends with Files and New agent as its largest controls after a divider; attention, Think Tank,
+  Collapse all, a Grid layout popover (Columns/Gap) and a More menu (New worktree project) sit
+  before them. The row above keeps Back to projects and the worktree branch only. Spec lint, all
+  1,515 UI tests (two workers, working tree including the uncommitted Agent Files repair), UI
+  build and diff checks pass. Stubbed-API screenshots `q1-*.png` (1280/1024 px) and `q1.mjs` are
+  in shared resources `header-files-2026-12-01/`.
+
 None open.
 
 ## Investigations awaiting evidence

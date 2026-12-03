@@ -1,6 +1,6 @@
 import React from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { setupServer } from "msw/node";
@@ -42,12 +42,14 @@ function renderScoped(id: string) {
 }
 
 describe("ScopedProjectDashboard worktree surface", () => {
-  it("offers the fork action in the header of a repo-backed project", async () => {
+  // FS-02.R85: the fork action waits under the header's More menu.
+  it("offers the fork action under More in a repo-backed project's header", async () => {
     server.use(http.get("/api/projects", () => HttpResponse.json({
       app: { title: "App", color: [100, 116, 139], cwd: "/tmp/app", add_dirs: [], context_prompt: "", archived: false, repo_backed: true },
     })));
     renderScoped("app");
-    expect(await screen.findByRole("button", { name: "New worktree project" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "More project actions" }));
+    expect(within(await screen.findByRole("menu")).getByRole("button", { name: "New worktree project" })).toBeInTheDocument();
   });
 
   it("offers no fork action when the project is not repo-backed", async () => {
@@ -55,8 +57,8 @@ describe("ScopedProjectDashboard worktree surface", () => {
       app: { title: "App", color: [100, 116, 139], cwd: "/tmp/app", add_dirs: [], context_prompt: "", archived: false },
     })));
     renderScoped("app");
-    await screen.findByText("Back to projects");
-    expect(screen.queryByRole("button", { name: "New worktree project" })).toBeNull();
+    await screen.findByRole("button", { name: "Files" });
+    expect(screen.queryByRole("button", { name: "More project actions" })).toBeNull();
   });
 
   it("names the branch in the header of a worktree project", async () => {
@@ -80,7 +82,8 @@ describe("ScopedProjectDashboard worktree surface", () => {
       })),
     );
     renderScoped("app");
-    fireEvent.click(await screen.findByRole("button", { name: "New worktree project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "More project actions" }));
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("button", { name: "New worktree project" }));
     expect(await screen.findByLabelText("Title")).toHaveValue("App");
     await waitFor(() => expect(screen.getByLabelText("Base")).toHaveValue("trunk"));
   });
@@ -108,8 +111,8 @@ describe("ScopedProjectDashboard background menu (FS-02.R77)", () => {
       app: { title: "App", color: [100, 116, 139], cwd: "/tmp/app", add_dirs: [], context_prompt: "", archived: false, repo_backed: true },
     })));
     renderScoped("app");
-    await screen.findByRole("button", { name: "New worktree project" });
-    for (const name of ["New worktree project", "Think Tank", "New Agent"]) {
+    await screen.findByRole("button", { name: "More project actions" });
+    for (const name of ["More project actions", "Files", "Think Tank", "New Agent"]) {
       const button = screen.getByRole("button", { name });
       const nested = document.createElement("span");
       button.append(nested);

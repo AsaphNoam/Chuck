@@ -1,6 +1,6 @@
 import { DndContext, pointerWithin, rectIntersection, useDroppable, type DragEndEvent, type DragOverEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, rectSortingStrategy } from "@dnd-kit/sortable";
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
 import { getLayout, putLayout, updateAgentIdentity } from "../../api/client";
 import type { AgentState, AgentStatus } from "../../api/types";
@@ -9,7 +9,7 @@ import { useTranscriptStore } from "../../store/transcriptStore";
 import { groupCollapsed, useUiStore } from "../../store/uiStore";
 import { AgentCard } from "./AgentCard";
 import { CardContextMenu } from "./CardContextMenu";
-import { DensityControl } from "./DensityControl";
+import { DensityMenu } from "./DensityMenu";
 import { DashboardChatPane } from "./DashboardChatPane";
 import { EmptyState } from "./EmptyState";
 import { NewAgentModal } from "../../features/launch/NewAgentModal";
@@ -25,7 +25,8 @@ import { needsAttention } from "../../features/tasks/taskWork";
 import { Button, IconButton, PageHeader } from "../ui";
 import { groupAgents, ungroupedLabel } from "../../lib/groups";
 import { useGroupActions } from "../groups/GroupActions";
-import { CollapseAllIcon } from "../ui/icons";
+import { CollapseAllIcon, FileIcon, MoreIcon, RoomIcon } from "../ui/icons";
+import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextMenu";
 
 // projectID scopes which agents the grid shows; fixedProject locks New Agent to a
 // launch target and hides its project picker. They are separate because a scoped
@@ -54,10 +55,17 @@ function TaskAttentionLink({ projectID }: { projectID?: string }) {
   );
 }
 
+/** The scoped project page's own header actions: Files beside New agent, the rest under More (FS-02.R85). */
+export type ProjectHeaderActions = {
+  files?: { open: () => void; ref?: Ref<HTMLButtonElement> };
+  more?: PointerMenuState["actions"];
+};
+
 /** Lets the scoped project page's background menu run the same openers as the header buttons. */
 export type CardGridOpeners = { newAgent: (group?: string) => void; thinkTank: () => void };
 
-export function CardGrid({ projectID, projectTitle, fixedProject, openersRef }: { projectID?: string; projectTitle?: string; fixedProject?: string; openersRef?: { current: CardGridOpeners | null } } = {}) {
+export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, projectActions }: { projectID?: string; projectTitle?: string; fixedProject?: string; openersRef?: { current: CardGridOpeners | null }; projectActions?: ProjectHeaderActions } = {}) {
+  const [moreMenu, setMoreMenu] = useState<PointerMenuState | null>(null);
   const agents = useAgentStore((state) => state.agents);
   const agentsObserved = useAgentStore((state) => state.observed);
   const agentsHydrated = useAgentStore((state) => state.hydrated);
@@ -341,12 +349,31 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef }: 
   const thinkTankAction = fixedProject && !projects.data?.[fixedProject]?.archived
     ? <Button type="button" onClick={() => setShowThinkTank(true)}>Think Tank</Button>
     : null;
+  // FS-02.R85: the project header leads with its two main actions at the end of
+  // the row; attention, Think Tank and grid layout sit quieter before them, and
+  // everything else waits under More.
+  const moreActions = projectActions?.more ?? [];
+  const moreButton = moreActions.length > 0 && (
+    <IconButton type="button" aria-label="More project actions" title="More project actions" aria-haspopup="menu" onClick={(event) => {
+      const box = event.currentTarget.getBoundingClientRect();
+      setMoreMenu({ x: box.left, y: box.bottom + 4, actions: moreActions, returnFocus: event.detail === 0 ? event.currentTarget : undefined });
+    }}><MoreIcon /></IconButton>
+  );
+  const filesButton = projectActions?.files && (
+    <Button ref={projectActions.files.ref} type="button" className="grid-toolbar-main" onClick={projectActions.files.open}><FileIcon />Files</Button>
+  );
+  const toolbarThinkTank = thinkTankAction && <Button variant="ghost" type="button" onClick={() => setShowThinkTank(true)}><RoomIcon />Think Tank</Button>;
+  const toolbarActions = (main: ReactNode, secondary: ReactNode) => (
+    <>
+      <div className="grid-toolbar-secondary">{secondary}{moreButton}</div>
+      {main && <><span className="grid-toolbar-divider" aria-hidden="true" /><div className="grid-toolbar-main-group">{main}</div></>}
+    </>
+  );
 
   const body =
     ids.length === 0 ? (
 		<>
-			{projectID && <PageHeader title={projectTitle ?? ""}titleAccessory={<ProjectChatSearch key={projectID} project={projectID} />} />}
-			<TaskAttentionLink projectID={projectID} />
+			{projectID && <PageHeader className="grid-toolbar" title={projectTitle ?? ""} titleAccessory={<ProjectChatSearch key={projectID} project={projectID} />} actions={toolbarActions(filesButton, <TaskAttentionLink projectID={projectID} />)} />}
 			<EmptyState onNewAgent={() => setShowNewAgent(true)} actions={thinkTankAction} />
 		</>
     ) : (
@@ -355,7 +382,10 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef }: 
         className="grid-toolbar"
         title={projectTitle ?? "Agents"}
         titleAccessory={projectID ? <ProjectChatSearch key={projectID} project={projectID} /> : undefined}
-        actions={<><TaskAttentionLink projectID={projectID} />{hasExpandedOnGrid && <IconButton type="button" aria-label="Collapse all" title="Collapse all" onClick={collapseAll}><CollapseAllIcon /></IconButton>}<Button variant="primary" type="button" onClick={() => setShowNewAgent(true)}>New agent</Button>{thinkTankAction}<DensityControl /></>}
+        actions={toolbarActions(
+          <>{filesButton}<Button variant="primary" type="button" className="grid-toolbar-main" onClick={() => setShowNewAgent(true)}>New agent</Button></>,
+          <><TaskAttentionLink projectID={projectID} />{toolbarThinkTank}{hasExpandedOnGrid && <IconButton type="button" aria-label="Collapse all" title="Collapse all" onClick={collapseAll}><CollapseAllIcon /></IconButton>}<DensityMenu /></>,
+        )}
         data-slot="header"
       />
       <DndContext collisionDetection={(args) => args.pointerCoordinates ? pointerWithin(args) : rectIntersection(args)} onDragStart={() => setDragging(true)} onDragEnd={onDragEnd} onDragOver={onDragOver} onDragCancel={() => { setDragging(false); setRefusedDrop(false); setDropGroup(null); }}>
@@ -421,6 +451,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef }: 
       <NewAgentModal open={showNewAgent} onClose={() => { setShowNewAgent(false); setInitialGroup(""); }} fixedProject={fixedProject} initialGroup={initialGroup} />
       {fixedProject && <ThinkTankSetupDialog open={showThinkTank} onClose={() => setShowThinkTank(false)} originProject={fixedProject} />}
       {groupActions.feedback}
+      <PointerContextMenu menu={moreMenu} onClose={() => setMoreMenu(null)} />
     </>
   );
 }
