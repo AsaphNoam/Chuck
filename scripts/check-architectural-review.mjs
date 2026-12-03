@@ -91,8 +91,12 @@ function check(candidateRef, releaseTag) {
   const start = handoff.findIndex(line => line.trim() === '## Review findings');
   requireThat(start >= 0, 'Committed handoff has no Review findings section.');
   const end = handoff.findIndex((line, index) => index > start && /^##\s/.test(line));
-  const exceptedLine = line => excepted &&
-    new RegExp(`^\\s*-\\s+\\*\\*Must fix\\*\\*\\s+\\*\\*${releaseException.finding}\\*\\*\\s`).test(line);
+  // The excepted entry must name only its finding; another ID or Must fix on that line still blocks.
+  const exceptedLine = line => {
+    const entry = excepted && line.match(/^\s*-\s+\*\*Must fix\*\*\s+\*\*([^*]+)\*\*(\s.*)?$/);
+    return Boolean(entry) && entry[1] === releaseException.finding &&
+      !/\*\*[A-Z][\w-]*-\d+\*\*|must fix/i.test(entry[2] ?? '');
+  };
   requireThat(!handoff.slice(start + 1, end < 0 ? undefined : end)
     .some(line => /^\s*-\s+\*\*Must fix\*\*/i.test(line) && !exceptedLine(line)), 'Live handoff still has Must-fix findings.');
   if (excepted) {

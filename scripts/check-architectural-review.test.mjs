@@ -131,6 +131,10 @@ test('the v0.28.0 exception keeps every other finding, handoff and coverage chec
   f.receipt.findings.pop(); f.save();
   f.commit({ 'docs/features/HANDOFF.md': exceptedHandoff.replace('## Changelog', '- **Must fix** **ARCH-POST027-10** — other.\n\n## Changelog') });
   rejected(f.check('--release-tag', 'v0.28.0'), /Live handoff still has Must-fix/);
+  for (const combined of ['**ARCH-POST027-1** **OTHER-9** — two blockers.', '**ARCH-POST027-1** — origin. Also Must fix: OTHER-9.']) {
+    f.commit({ 'docs/features/HANDOFF.md': exceptedHandoff.replace(/\*\*ARCH-POST027-1\*\* — .*/, combined) });
+    rejected(f.check('--release-tag', 'v0.28.0'), /Live handoff still has Must-fix/);
+  }
   f.save();
   f.commit({ 'app.txt': 'unreviewed behavior' });
   rejected(f.check('--release-tag', 'v0.28.0'), /Uncovered substantive commit/);

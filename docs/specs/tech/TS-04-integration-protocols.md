@@ -1935,6 +1935,8 @@ request id exactly and drops a frame whose id has any other JSON type before dis
 No 1.5.20 frame proves origin, so every Chuck action on this adapter uses ordinary approval, and
 
 unattended settlement depends on the frozen skip policy until a provider identity does.
+v0.28.0 ships this behavior without the FS-09.A56 proof under the TS-06.R36 one-finding
+exception (ARCH-POST027-1). The proof remains owed and the finding open.
 
 **R118 (implemented 2026-12-02; refusal-fallback model recording 2026-12-03) — Agent questions use standard ACP form elicitation.** For FS-03.R124–R130,
 chat-session initialize adds `clientCapabilities.elicitation: {form: {}}`. It never offers `url`.

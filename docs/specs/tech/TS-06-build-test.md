@@ -363,12 +363,13 @@ only the architectural gate for this version. EXEC-6c and the review remain outs
 other release checks and manual acceptance gates retain their usual requirements.
 
 **One-finding exception — v0.28.0 (2026-12-03):** the operator explicitly authorized release and
-push with ARCH-POST027-1 open: Antigravity ships as verified, and an unproved MCP origin stays on
-ordinary approval. The real gate still runs locally and in release CI. Only for release tag
-v0.28.0 with previous release v0.27.0 does it ignore that single unclosed Must-fix, in the receipt
-and in its handoff entry. Every other finding, receipt, ancestry, evidence and post-review commit
-check applies. ARCH-POST027-1 stays open; nothing is recorded as fixed or verified. TS-04.R117's
-signed-in FS-09.A56 pre-ship proof remains owed. Later releases use the normal gate.
+push with ARCH-POST027-1 open. Antigravity ships with its currently verified behavior, and an
+unproved MCP origin stays on ordinary approval. The real gate still runs locally and in release CI.
+Only for release tag v0.28.0 with previous release v0.27.0 does it ignore that single unclosed
+Must-fix, in the receipt and in its single-finding handoff entry. Every other finding, receipt,
+ancestry, evidence and post-review commit check applies. ARCH-POST027-1 stays open; nothing is
+recorded as fixed or verified. TS-04.R117's signed-in FS-09.A56 pre-ship proof remains owed. Later
+releases use the normal gate.
 
 ## 3. Interfaces & data shapes
 
