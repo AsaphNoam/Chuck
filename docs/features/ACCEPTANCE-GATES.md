@@ -16,10 +16,14 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
 - **Agent questions (FS-03.A101, FS-20.A35 device part):** with the pinned, unpatched adapters
   (claude-agent-acp 0.85.1, codex-acp 2.1.1), have Claude ask through `AskUserQuestion` and Codex
   through `request_user_input` in Plan mode. Answer one, skip one and let one time out, and
-  confirm each agent continues with what it received. Accept Claude's refusal-fallback offer,
-  confirm the reported model, and confirm that Codex asks nothing in default mode unless its own
-  `default_mode_request_user_input` feature is on. On a paired iPhone, answer a multi-field
-  question with the keyboard open and confirm the push names the agent only. So far there are
+  confirm each agent continues with what it received. Accept Claude's refusal-fallback offer and
+  confirm the header, quota attribution and a Stop/Resume all show the reported model
+  (ARCH-POST027-3; fake ACP covers the recording). Confirm that Codex asks nothing in default mode
+  unless its own `default_mode_request_user_input` feature is on. On a paired iPhone, answer a
+  multi-field question with the keyboard open, confirm the push names the agent only, and lose a
+  Submit race to the desktop on a question older than the transcript window (ARCH-POST027-8).
+  Desktop notification: with permission notifications muted, a question raises no toast
+  (ARCH-POST027-2). So far there are
   fake-ACP runtime, HTTP, CLI and paired-route tests, and stubbed rendered desktop (four skins)
   and 360 px phone journeys (`project-resources/…/question-card-2026-12-02`).
 

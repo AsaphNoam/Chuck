@@ -264,14 +264,14 @@ func TestQuotaNoticeRepairIndexesOnceAcrossAppendCrash(t *testing.T) {
 			}
 			readIndex()
 			last := events[len(events)-1]
-			if count != int64(len(events)) || lastSeq != last.Seq || updatedAt != last.Ts {
+			if count != int64(len(events)) || lastSeq != last.Seq || !sameInstant(updatedAt, last.Ts) {
 				t.Fatalf("index after repair: count=%d seq=%d updated=%s, want %d/%d/%s", count, lastSeq, updatedAt, len(events), last.Seq, last.Ts)
 			}
 			if err := s.repairQuotaNotices(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			readIndex()
-			if count != int64(len(events)) || lastSeq != last.Seq || updatedAt != last.Ts {
+			if count != int64(len(events)) || lastSeq != last.Seq || !sameInstant(updatedAt, last.Ts) {
 				t.Fatalf("index changed on retry: count=%d seq=%d updated=%s", count, lastSeq, updatedAt)
 			}
 		})

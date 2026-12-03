@@ -308,7 +308,7 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 	// still-live process may supply the latest exhausted applicable reset. It
 	// stands in for this turn end's ordinary refresh, so the turn reads once.
 	if td.Quota != nil && td.Quota.ResetAt == nil && !td.Quota.Intervention && as.quotaScope != "" {
-		if reset := c.quotaSnapshotReset(as.quotaScope, as, as.quotaSelection.ModelID, time.Now()); reset != nil {
+		if reset := c.quotaSnapshotReset(as.quotaScope, as, as.quotaModelID(), time.Now()); reset != nil {
 			td.Quota.ResetAt, td.Quota.ResetSource = reset, "snapshot"
 		}
 		as.mu.Lock()

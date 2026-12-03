@@ -1179,6 +1179,19 @@ func runScenario(name string) string {
 	case "question":
 		return askQuestion(currentSession(), "")
 
+	case "model_fallback":
+		// The pinned Claude adapter's accepted refusal fallback: the SDK has
+		// already switched, and the adapter reports the full option list with
+		// the new model as config_option_update mid-turn (FS-03.R124).
+		fallback := os.Getenv("FAKEACP_FALLBACK_MODEL")
+		if fallback == "" {
+			fallback = "fallback-model"
+		}
+		applyConfigOption("model", fallback)
+		emitUpdate(map[string]any{"sessionUpdate": "config_option_update", "configOptions": fakeConfigOptions()})
+		emitChunk("retried on the fallback model")
+		return "end_turn"
+
 	case "crash_midturn":
 		emitChunk("about to crash")
 		_ = out.Flush()

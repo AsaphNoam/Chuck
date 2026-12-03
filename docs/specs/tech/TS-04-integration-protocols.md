@@ -1936,7 +1936,7 @@ No 1.5.20 frame proves origin, so every Chuck action on this adapter uses ordina
 
 unattended settlement depends on the frozen skip policy until a provider identity does.
 
-**R118 (implemented 2026-12-02 except refusal-fallback model recording; see §5) — Agent questions use standard ACP form elicitation.** For FS-03.R124–R130,
+**R118 (implemented 2026-12-02; refusal-fallback model recording 2026-12-03) — Agent questions use standard ACP form elicitation.** For FS-03.R124–R130,
 chat-session initialize adds `clientCapabilities.elicitation: {form: {}}`. It never offers `url`.
 For form mode only, this replaces R62's exclusion of an elicitation UI. The isolated quota check
 keeps its current capabilities and still answers `-32601`. `onRequest` routes `elicitation/create`
@@ -2009,7 +2009,15 @@ The answer validator runs before the claim. An invalid submission leaves the que
 untouched. The adapter's own abandonment, for example Claude's `Tool use aborted`, is reported
 through its ordinary tool events. When the person accepts Claude's refusal-fallback offer, the
 adapter reports the new model in a model-category `config_option_update`. Chuck records that
-value as the agent's current model for status, quota attribution and resume (INV §20). Logs
+value as the agent's current model for status, quota attribution and resume (INV §20). The root
+update's full option list replaces the live advertisement. A changed model value reported during
+an executing turn, outside replay, moves the live quota selection and reaches one server owner.
+Under the lifecycle claim, and only while its generation still owns the running row, that owner
+maps the value to the catalogue entry whose provider model, or else whose key, matches it. It
+then commits identity, the session snapshot and an explicit contract choice in one transaction,
+and republishes the agent. Effort or fast mode the new model does not offer reverts to its
+defaults. A value outside the catalogue cannot be named or resumed, so it is logged and left
+unrecorded. The same path records a provider-run model command. Logs
 record agent, question id, outcome and field keys, never
 the message or values (INV §22). Verify fake-ACP races for answer against timeout, Cancel,
 withdrawal and process exit. Also verify that a child question is held, that an unrenderable
@@ -2112,11 +2120,11 @@ durable/public contract. FS-01.A34 verifies these callbacks at the actual ACP fr
 
 ## 5. Deviations & open decisions
 
-- **Agent questions shipped 2026-12-02 without two R118 items.** Chuck does not yet record the model that a
-  model-category `config_option_update` reports after Claude's refusal-fallback offer is
-  accepted, so status, quota attribution and resume keep the launch model until the next
-  explicit model change. The pinned Codex `default_mode_request_user_input` precondition has
-  not been verified against a live adapter. Both are open work; the credentialed check is in
+- **Agent questions shipped 2026-12-02 without two verified R118 items.** Refusal-fallback
+  model recording was implemented 2026-12-03 against the pinned adapter's
+  `syncModelAfterExternalSwitch` shape and fake ACP, but the pinned provider's real fallback
+  report is unverified. The pinned Codex `default_mode_request_user_input` precondition has
+  not been verified against a live adapter. Both credentialed checks are in
   ACCEPTANCE-GATES.md.
 
 - **History/control split shipped 2026-10-20 (ASW-1, R100):** `SetHistoryPublisher` carries committed history and

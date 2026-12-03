@@ -71,7 +71,9 @@ type ChatRuntime struct {
 	// history receives committed events in commit order (TS-01.R39).
 	history func(Event)
 	// activitySink receives live-only reasoning (TS-03.R44).
-	activitySink    func(ActivityNotice)
+	activitySink func(ActivityNotice)
+	// modelSink records a provider-confirmed model change (TS-04.R118).
+	modelSink       func(ModelObservation)
 	touch           func(string)
 	quotaSettlement func(agentID, generation, turnID string, quota *QuotaEvidence, successful bool) error
 	quotaManualBind func(agentID, generation, turnID string) error
@@ -305,7 +307,7 @@ type agentState struct {
 	noticeMu               sync.Mutex
 	seq                    int64
 	processZone            *time.Location // effective provider process timezone; nil when unknown
-	quotaSelection         QuotaCheckSpec // frozen sanitized selection for isolated checks
+	quotaSelection         QuotaCheckSpec // sanitized selection for isolated checks; ModelID follows a provider-reported model change under mu
 	quotaBlocked           bool
 	quotaBlockedGeneration string
 	quotaBlockedTurnID     string
@@ -2443,6 +2445,11 @@ func (c *ChatRuntime) onNotification(as *agentState, method string, params json.
 			as.mu.Unlock()
 		}
 		return
+	}
+	// A full option list also carries the model; a provider-driven change of
+	// it mid-turn reaches its owner (FS-03.R124, TS-04.R118).
+	if kind == "config_option_update" {
+		c.observeConfigUpdate(as, params)
 	}
 	// Mode updates are replace-only live state like commands; they never take
 	// mu, so a mode change answered mid-request cannot stall the read loop.

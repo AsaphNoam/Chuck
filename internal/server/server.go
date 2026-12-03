@@ -468,6 +468,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		registry.SetQuotaManualBind(s.stateStore.BindQuotaManualTurn)
 		registry.SetTaskTurnPreparer(s.prepareTaskTurn)
 		registry.SetQuotaScopeResolver(s.quotaScope)
+		registry.SetModelSink(s.recordProviderModel)
 		registry.SetActivitySink(func(notice runtime.ActivityNotice) {
 			agentID := notice.AgentID
 			eventBus.Publish("runtime_activity", &agentID, notice)

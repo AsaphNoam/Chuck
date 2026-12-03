@@ -109,7 +109,7 @@ func TestQuotaDispatcherContinuesSameConversationOnce(t *testing.T) {
 				if err := s.stateStore.DB().QueryRow(`SELECT event_count, last_seq, updated_at FROM sessions WHERE agent_id=?`, id).Scan(&eventCount, &lastSeq, &updatedAt); err != nil {
 					t.Fatal(err)
 				}
-				if eventCount == wantCount && lastSeq == wantLastSeq && updatedAt == wantUpdatedAt {
+				if eventCount == wantCount && lastSeq == wantLastSeq && sameInstant(updatedAt, wantUpdatedAt) {
 					break
 				}
 				if time.Now().After(indexDeadline) {

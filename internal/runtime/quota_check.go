@@ -64,12 +64,25 @@ func (r *Registry) QuotaCheckSelection(agentID string) (QuotaCheckSpec, bool) {
 		return QuotaCheckSpec{}, false
 	}
 	as, err := r.chat.lookup(agentID)
-	if err != nil || len(as.quotaSelection.Env) == 0 {
+	if err != nil {
 		return QuotaCheckSpec{}, false
 	}
+	as.mu.Lock()
 	sel := as.quotaSelection
+	as.mu.Unlock()
+	if len(sel.Env) == 0 {
+		return QuotaCheckSpec{}, false
+	}
 	sel.Env = append([]string(nil), sel.Env...)
 	return sel, true
+}
+
+// quotaModelID is the live session's model for quota attribution: the launch
+// selection until the provider reports a model change (TS-04.R118).
+func (as *agentState) quotaModelID() string {
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	return as.quotaSelection.ModelID
 }
 
 // QuotaCheckOutcome is the typed check result. Outcome is ready, quota,

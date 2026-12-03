@@ -144,6 +144,44 @@ func (s *Store) UpdateAgentSessionSettings(agentID, effort string, fast, fastAva
 	return nil
 }
 
+// ErrGenerationReplaced reports that a live observation's generation no longer
+// owns the agent's running row.
+var ErrGenerationReplaced = errors.New("state: generation replaced")
+
+// RecordProviderModel commits a model the provider moved a live session to
+// (FS-03.R124, TS-04.R118): identity, the frozen session snapshot and its
+// execution contract change together and only while generation still owns the
+// running row, so the header, quota selection and next resume agree (INV §15).
+func (s *Store) RecordProviderModel(agentID, generation, model, effort string, fast bool, contract ExecutionContract) error {
+	encoded, err := EncodeExecutionContract(&contract)
+	if err != nil {
+		return fmt.Errorf("state: encode execution contract: %w", err)
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("state: begin provider model: %w", err)
+	}
+	defer tx.Rollback()
+	var current string
+	if err := tx.QueryRow(`SELECT generation FROM running WHERE agent_id = ?`, agentID).Scan(&current); err != nil || current != generation {
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("state: read running generation: %w", err)
+		}
+		return ErrGenerationReplaced
+	}
+	if _, err := tx.Exec(`UPDATE agents SET model = ?, effort = ?, fast = ? WHERE agent_id = ?`, model, effort, fast, agentID); err != nil {
+		return fmt.Errorf("state: record provider model: %w", err)
+	}
+	if _, err := tx.Exec(`UPDATE sessions SET model = ?, effort = ?, fast = ?, execution_contract_json = ? WHERE agent_id = ?`,
+		model, effort, fast, encoded, agentID); err != nil {
+		return fmt.Errorf("state: record provider model session: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("state: commit provider model: %w", err)
+	}
+	return nil
+}
+
 // RestoreSwitchSource puts back the runtime selection and the native
 // conversation a failed Switch target may have replaced, in one transaction:
 // Resume and startup recovery pair the identity's backend with the snapshot's
