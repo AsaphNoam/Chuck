@@ -92,9 +92,10 @@ None open.
 
 **Report (verbatim):** “using the skills dropdown autocomplete sometimes has a weird bug where
 after it replaces the text with the blue text it duplicates the first letter so for / work it
-does wwork after you hit space and type something else”. Incident surface, browser, version,
-acceptance gesture, and input trace are unknown. The local managed install points to v0.28.0.
-The `ui` source at `50ad4a1e` matches that tag.
+does wwork after you hit space and type something else”. **Clarified sequence:** start with an
+empty draft, type `/work` in full, click the suggestion, type `after` using the inserted space,
+then press Space. Incident surface, browser, version and input trace are unknown. The local
+managed install points to v0.28.0. The `ui` source at `50ad4a1e` matches that tag.
 
 **Cause undetermined.** FS-03.R121/A96 and TS-08.R177/R180 require accepted names to preserve
 surrounding input and their invocation. On macOS 15.7.7, the rendered app passed 102 runs in
@@ -104,12 +105,20 @@ kept a single `work` in the textarea and paint layer and `/$work` in the saved d
 and without a pause after acceptance. A desktop Chromium composition probe also passed. Space
 while the dropdown is still open inserts whitespace and closes it.
 
+**Exact-sequence follow-up.** On the same UI source, 144/144 browser runs passed in installed
+Chrome 158 and Playwright WebKit 26.6 with stubbed Claude `work` and Codex `$work` command
+entries. Across all four appearances, the desktop agent page, expanded dashboard and emulated
+phone preserved a single blue `work`, textarea `work after `, caret at 11, and the exact provider
+invocation in the saved draft. Keystrokes were browser-automated. Native Safari automation was
+disabled, and physical keyboard and phone input remain unverified. The shared traces and
+`exact-probe.mjs` record the sequence and observations.
+
 **Distinguishing check.** Typing `w` with the caret explicitly moved before the blue `work`
 produces textarea `wwork ` and draft `w/$work `. `InlinePickLayer.tsx` can also paint `wwork `
 from textarea `work ` if supplied a stale pick starting at offset 1. The second case is a code
 trace of the renderer with a hypothetical range. No normal input sequence produced that range.
-Capture the affected surface, browser and selection gesture, then compare textarea value and
-caret with the blue span and its preceding text at the moment it doubles. This distinguishes
+Capture the affected surface and browser, then compare textarea value and caret with the blue span
+and its preceding text at the moment it doubles. This distinguishes
 an input or caret fault from a paint-layer mismatch. The actual device keyboard and browser
 from the report remain unverified. Traces are in the shared project's `skill-space-investigation/`.
 
