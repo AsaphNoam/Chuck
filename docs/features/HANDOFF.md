@@ -88,6 +88,31 @@ None open.
 
 ## Investigations awaiting evidence
 
+### SKILL-PICK-DUPLICATE-1 — leading letter doubles after a blue skill pick (2026-12-04)
+
+**Report (verbatim):** “using the skills dropdown autocomplete sometimes has a weird bug where
+after it replaces the text with the blue text it duplicates the first letter so for / work it
+does wwork after you hit space and type something else”. Incident surface, browser, version,
+acceptance gesture, and input trace are unknown. The local managed install points to v0.28.0.
+The `ui` source at `50ad4a1e` matches that tag.
+
+**Cause undetermined.** FS-03.R121/A96 and TS-08.R177/R180 require accepted names to preserve
+surrounding input and their invocation. On macOS 15.7.7, the rendered app passed 102 runs in
+Chromium 153 with stubbed APIs. The desktop agent page, expanded dashboard, and emulated phone
+kept a single `work` in the textarea and paint layer and `/$work` in the saved draft after accepting
+`/w` or `/work`, pressing Space, and continuing to type. Covered click/tap, Tab and Enter, with
+and without a pause after acceptance. A desktop Chromium composition probe also passed. Space
+while the dropdown is still open inserts whitespace and closes it.
+
+**Distinguishing check.** Typing `w` with the caret explicitly moved before the blue `work`
+produces textarea `wwork ` and draft `w/$work `. `InlinePickLayer.tsx` can also paint `wwork `
+from textarea `work ` if supplied a stale pick starting at offset 1. The second case is a code
+trace of the renderer with a hypothetical range. No normal input sequence produced that range.
+Capture the affected surface, browser and selection gesture, then compare textarea value and
+caret with the blue span and its preceding text at the moment it doubles. This distinguishes
+an input or caret fault from a paint-layer mismatch. The actual device keyboard and browser
+from the report remain unverified. Traces are in the shared project's `skill-space-investigation/`.
+
 ### MAC-MEMORY-1 — two resets during Ungrouped verification (2026-11-29)
 
 **Confirmed:** macOS Jetsam snapshots at 22:37:43/22:39:41 show compressor-space exhaustion,
