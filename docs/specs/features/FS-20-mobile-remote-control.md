@@ -286,7 +286,7 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
   Files has compact text actions. The chat composer has one outline enclosing the textbox and
   Send inside at the bottom right. Above the composer, outside it, sit two outlined,
   slightly raised buttons with Send's small-radius inset surface and compact horizontal padding:
-  the model at the left opens the Switch runtime sheet; the effort at
+  the button at the left shows only the model name and opens the Switch runtime sheet. The effort at
   the right, shown only when the live model declares efforts, changes the running agent's effort
   to the next one in the model's order on each tap, wrapping after the last (model default
   counts as the model's default effort). Typing adds no blue
@@ -294,8 +294,10 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
   The New agent modal is centered in the viewport; other phone sheets retain their placement.
   The agent header places an icon-only back chevron beside the persona line above the name, with no separate
   project/back action row. Context usage sits between the identity header and tabs, using
-  live percentage and exact token counts when known. Stop (or Resume when stopped) sits at
-  the tabs row's right edge as a separate action, outside the tablist.
+  live percentage and exact token counts when known. Stop sits at the tabs row's right edge,
+  outside the tablist. In a stopped chat agent's Chat tab, a full-width Resume button follows
+  the transcript in place of the composer, with a refused resume shown next to the button.
+  Other views retain Resume at the tabs row's right edge for stopped agents.
 
 - **R44 — Live chat work is visible on the phone.** At the conversation tail,
   a running, busy chat agent shows the desktop's spinner and **Working…** label, including
@@ -614,6 +616,9 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   launch, conversation/permission, pipeline and unpair actions with existing refusal/draft
   preservation. Verify focused remote tests, presentation checks, development visual matrix
   and real-browser screenshots of the actual phone entry.
+  Verify that the in-chat switch shows just the model, still opens the runtime sheet, and a
+  stopped chat shows one full-width Resume action below the transcript. Resume restores the
+  composer when the agent is running and stays available after a refusal.
 
 - **A16** (R44) — A phone chat entering busy shows the working indicator;
   leaving busy or losing the connection removes it. Waiting for approval, idle, stopped

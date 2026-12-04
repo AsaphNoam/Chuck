@@ -971,7 +971,10 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const recovery = held.data && typeof held.data === "object" && "recovery" in held.data ? (held.data as { recovery?: { text: string; request_id: string; attachments?: AttachmentDescriptor[]; delivery?: string } }).recovery : undefined;
   const releaseBlocked = matchingRetry(draftText, attachments)?.retryable === false;
   const stateLabel = agent.running ? agent.state.replace("_", " ") : "Stopped";
-  const runtimeLabel = [agent.backend, agent.model].filter(Boolean).join(" · ");
+  const resumeInChat = !agent.running && chat && tab === "chat";
+  const resumeButton = (
+    <button type="button" className={resumeInChat ? "ad-button-primary" : "ad-button-secondary"} disabled={offline || busy} onClick={() => void act(() => resumeAgent(agentId))}>Resume</button>
+  );
   // The effort button steps through the live model's efforts in order and wraps;
   // "model default" counts as the model's default effort.
   const liveModel = runtimeOptions.data?.backends?.find((item) => item.id === agent.backend)?.models.find((item) => item.id === agent.model);
@@ -1007,14 +1010,12 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         </div>
         {agent.running ? (
           <button type="button" className="ad-button-danger" disabled={offline || busy} onClick={() => setStopOpen(true)}>Stop</button>
-        ) : (
-          <button type="button" className="ad-button-secondary" disabled={offline || busy} onClick={() => void act(() => resumeAgent(agentId))}>Resume</button>
-        )}
+        ) : !resumeInChat && resumeButton}
       </div>
       {chat && tab !== "manage" && <PhoneAnnotationButton sourceId={agentId} onOpen={() => setTrayOpen(true)} />}
       <PhoneAnnotations delivery={delivery} open={trayOpen} focusNewest={focusNewest} onClose={closeTray} />
       {epoch > 0 && transcript.isError && <p className="phone-error" role="alert">Could not reload the edited conversation: {errorText(transcript.error)}</p>}
-      {!agent.running && tab !== "manage" && error && <p className="phone-error" role="alert">{error}</p>}
+      {!agent.running && !resumeInChat && tab !== "manage" && error && <p className="phone-error" role="alert">{error}</p>}
       {!showReader && <FileTabsNotice />}
       {(tab === "files" || showReader) && <section className="phone-section phone-files" aria-label="Files">
         <h2 ref={filesHeading} tabIndex={-1}>Files</h2>
@@ -1133,8 +1134,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
           {awayFromLatest && <button type="button" className="phone-jump-latest ad-button-secondary" onClick={() => window.scrollTo(0, document.documentElement.scrollHeight)}>Jump to latest</button>}
           {agent.running && (
             <div className="phone-runtime-controls">
-              <button type="button" className="phone-model-switch" aria-label={`Switch model, current ${runtimeLabel}`} disabled={offline || busy} onClick={() => setRuntimeOpen(true)}>
-                {runtimeLabel}
+              <button type="button" className="phone-model-switch" aria-label={`Switch model, current ${agent.model}`} disabled={offline || busy} onClick={() => setRuntimeOpen(true)}>
+                {agent.model}
                 <PhoneIcon name="down" size={12} />
               </button>
               <QuotaHpBar value={agent.subscription_quota} />
@@ -1150,7 +1151,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               <AgentManagement agent={agent} offline={offline} busy={busy} act={(fn, after) => void act(fn, (result) => { after?.(result); setRuntimeOpen(false); })} rename={rename} setRename={setRename} error={error} action="runtime" />
             </PhoneSheet>
           )}
-          {agent.running && (
+          {agent.running ? (
             <form
               className={`phone-composer phone-composer-box${draggingFiles ? " is-file-drop-target" : ""}`}
               onDragEnter={(event) => { if ([...event.dataTransfer.types].includes("Files")) { event.preventDefault(); setDraggingFiles(true); } }}
@@ -1208,6 +1209,11 @@ export function AgentScreen({ agentId }: { agentId: string }) {
                 </button>
               </div>
             </form>
+          ) : (
+            <div className="phone-chat-resume">
+              {error && <p className="phone-error" role="alert">{error}</p>}
+              {resumeButton}
+            </div>
           )}
         </>
       )}

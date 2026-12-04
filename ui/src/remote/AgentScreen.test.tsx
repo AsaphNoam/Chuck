@@ -617,6 +617,28 @@ describe("AgentScreen", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Resume refused for review");
   });
 
+  it("puts Resume below the stopped chat and restores the composer after retrying", async () => {
+    resumeStatus = 409;
+    useConnection.setState({ agents: { a1: { ...agent, running: false, state: "idle" } } });
+    renderScreen();
+    const message = await screen.findByText("Clean the build");
+    const resume = screen.getByRole("button", { name: "Resume", exact: true });
+    expect(message.compareDocumentPosition(resume) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument();
+
+    fireEvent.click(resume);
+    expect(await within(resume.parentElement!).findByRole("alert")).toHaveTextContent("Resume refused for review");
+    await waitFor(() => expect(resume).toBeEnabled());
+
+    server.use(http.post("/api/sessions/a1/resume", () => {
+      act(() => useConnection.setState({ agents: { a1: { ...agent, state: "idle" } } }));
+      return HttpResponse.json({ resumed: true });
+    }));
+    fireEvent.click(resume);
+    expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Resume", exact: true })).not.toBeInTheDocument();
+  });
+
   it("shows a pending permission and latest reply that fall before the window", async () => {
     live = {
       agent_id: "a1",
@@ -1058,7 +1080,8 @@ describe("AgentScreen", () => {
     );
     useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m" } } });
     renderScreen();
-    const open = screen.getByRole("button", { name: /^Switch model/ });
+    const open = screen.getByRole("button", { name: "Switch model, current m" });
+    expect(open.textContent).toBe("m");
     expect(open.closest("form")).toBeNull();
     fireEvent.click(open);
     const sheet = await screen.findByRole("dialog", { name: "Switch runtime" });
