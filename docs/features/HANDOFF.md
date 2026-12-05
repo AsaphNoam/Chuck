@@ -121,7 +121,9 @@ visible in the operator's screenshot.
 after it replaces the text with the blue text it duplicates the first letter so for / work it
 does wwork after you hit space and type something else”. **Clarified sequence:** start with an
 empty draft, type `/work` in full, click the suggestion, type `after` using the inserted space,
-then press Space. Incident surface, browser, version and input trace are unknown. The local
+then press Space. The 2026-12-05 screenshot confirms the phone agent composer on Android,
+with a Codex session and the software keyboard open. The draft reads `wwork after wwork after`
+in plain text. The device browser, keyboard version and input trace remain unknown. The local
 managed install points to v0.28.0. The `ui` source at `50ad4a1e` matches that tag.
 
 **Cause undetermined.** FS-03.R121/A96 and TS-08.R177/R180 require accepted names to preserve
@@ -140,14 +142,23 @@ invocation in the saved draft. Keystrokes were browser-automated. Native Safari 
 disabled, and physical keyboard and phone input remain unverified. The shared traces and
 `exact-probe.mjs` record the sequence and observations.
 
+**Android follow-up.** Chrome 158 with a Pixel profile and DevTools composition events
+preserved `/$work after ` whether `/work` itself was composed or typed normally. During a
+reported composition the picker closed, and it reopened at commit. A deliberately forced native
+replacement of picked `work` with `wwork` yielded plain `wwork after ` and saved the same text.
+This control confirms that an edit overlapping the pick removes its formatting. The device's
+unsolicited edit remains unreproduced. `android-ime-probe.json` and `android-ime-probe.mjs` hold
+the controlled traces.
+
 **Distinguishing check.** Typing `w` with the caret explicitly moved before the blue `work`
 produces textarea `wwork ` and draft `w/$work `. `InlinePickLayer.tsx` can also paint `wwork `
 from textarea `work ` if supplied a stale pick starting at offset 1. The second case is a code
 trace of the renderer with a hypothetical range. No normal input sequence produced that range.
-Capture the affected surface and browser, then compare textarea value and caret with the blue span
-and its preceding text at the moment it doubles. This distinguishes
-an input or caret fault from a paint-layer mismatch. The actual device keyboard and browser
-from the report remain unverified. Traces are in the shared project's `skill-space-investigation/`.
+Capture one on-device reproduction from the suggestion tap through the final Space. Record
+`compositionstart/update/end`, `beforeinput/input` types and data, and the textarea value and
+selection on both sides of the first unexpected edit. This isolates whether the keyboard delivers
+a replacement over the skill, or the app introduces text after intake. A separate confirmed
+paint conflict is in Review findings. Traces are in `skill-space-investigation/`.
 
 ### MAC-MEMORY-1 — two resets during Ungrouped verification (2026-11-29)
 
@@ -230,6 +241,19 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+- **Must fix** **SKILL-PICK-PAINT-1** — When a skill pick is active in the phone composer,
+  `.phone-field textarea` in `ui/src/styles/features/phone.css` loads after the equally specific
+  `textarea.has-inline-picks` in `ui/src/styles/features/agent.css`. The textarea paints its
+  native text underneath the blue overlay, violating TS-08.R180 (INV §§13/17). In the rendered
+  Pixel-profile probe, the computed textarea color was opaque with an intact `work` pick.
+  Applying a more specific active-pick selector in the browser made the textarea transparent
+  and preserved the blue name, caret and saved invocation. The same opaque color is in the prior
+  Chrome and WebKit phone traces. Add a rendered assertion for textarea transparency while
+  a pick is active. The captured native text and saved invocation in the probe remained correct,
+  and the operator's `wwork` sequence remains under investigation.
 
 ### CI-QPAUSE-1 — hosted CI fails the question-pause continuation test (2026-12-03) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
