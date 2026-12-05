@@ -93,6 +93,16 @@ None.
   and opening the runtime sheet with the model-only label. The browser used stubbed APIs.
   Screenshots are in the shared project resources under `mobile-chat-resume/`.
 
+### Pipeline start Customize runtimes layout
+
+- **Scope** — FS-14.R44/R80 presentation only. Each runtime row now puts its owner label on one
+  line and Backend/Model/Effort/Speed on a wrapping line beneath it. The repeated "Frozen for this
+  run" caption is gone; the dialog description already says that. Behavior and fields are unchanged.
+- **Verification** — `make check-specs`, `npm test` (1528 passed) and `npm run build` pass.
+  Chromium at 1024/1440px in Core and Studio checked six rows, including long stage labels and
+  Think Tank seats, with stubbed APIs. Before/after screenshots and the capture script are in
+  the shared project resources under `customize-runtimes-2026-12-05/`.
+
 ## Confirmed investigations
 
 ### PHONE-SCREENSHOT-LINK-1 — local screenshot links refused on phone (2026-12-05)

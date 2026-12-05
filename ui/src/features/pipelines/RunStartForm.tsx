@@ -61,11 +61,13 @@ function RuntimeAssignment({ label, field, number = 1, value, catalog, entries, 
   const backend = catalog?.backends[value.backend];
   return <div className="pipeline-runtime-row" data-field={field}>
     <span className="pipeline-stage-number">{number}</span>
-    <div><strong>{label}</strong><small>Frozen for this run</small></div>
+    <strong className="pipeline-runtime-label">{label}</strong>
+    <div className="pipeline-runtime-fields">
     <label className="form-field"><span>Backend</span><select value={value.backend} onChange={(event) => onChange({ ...resetRuntimeForBackend(catalog, event.target.value), fast: false })}><option value="">Select configured backend</option>{pipelineOptionLabels(entries.map(([backendID, item]) => [backendID, item.name]), "backend").map(([backendID, name]) => <option key={backendID} value={backendID}>{name}</option>)}</select></label>
     <label className="form-field"><span>Model</span><select value={value.model} onChange={(event) => onChange({ ...resetRuntimeForModel(catalog, value.backend, event.target.value), fast: false })}><option value="">Select configured model</option>{pipelineOptionLabels(Object.entries(backend?.models ?? {}).map(([modelID, model]) => [modelID, model.name]), "model").map(([modelID, name]) => <option key={modelID} value={modelID}>{name}</option>)}</select></label>
-    {(backend?.models[value.model]?.efforts ?? []).length > 0 && <label className="form-field"><span>Effort</span><select value={value.effort} onChange={(event) => onChange({ ...value, effort: event.target.value })}>{!value.effort && <option value="">Model default</option>}{(backend?.models[value.model]?.efforts ?? []).map((effort) => <option key={effort} value={effort}>{effort}</option>)}</select></label>}
-    {backend?.models[value.model]?.fast && <label className="form-field"><span>Speed</span><span><input type="checkbox" checked={value.fast} onChange={(event) => onChange({ ...value, fast: event.target.checked })} /> Fast mode</span></label>}
+    {(backend?.models[value.model]?.efforts ?? []).length > 0 && <label className="form-field pipeline-runtime-effort"><span>Effort</span><select value={value.effort} onChange={(event) => onChange({ ...value, effort: event.target.value })}>{!value.effort && <option value="">Model default</option>}{(backend?.models[value.model]?.efforts ?? []).map((effort) => <option key={effort} value={effort}>{effort}</option>)}</select></label>}
+    {backend?.models[value.model]?.fast && <label className="form-field pipeline-runtime-speed"><span>Speed</span><span className="pipeline-check"><input type="checkbox" checked={value.fast} onChange={(event) => onChange({ ...value, fast: event.target.checked })} /> Fast mode</span></label>}
+    </div>
   </div>;
 }
 
