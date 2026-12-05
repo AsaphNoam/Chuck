@@ -115,6 +115,7 @@ type pipelineTaskWork struct {
 	Outcome     string             `json:"outcome,omitempty"`
 	Summary     string             `json:"summary,omitempty"`
 	AgentID     string             `json:"agent_id,omitempty"`
+	AgentName   string             `json:"agent_name,omitempty"`
 	Route       string             `json:"route"`
 	Children    []pipelineTaskWork `json:"children"`
 }
@@ -197,7 +198,7 @@ func (s *Server) pipelineTaskRunProjection(detail pipeline.RunDetail) ([]pipelin
 		items := []pipelineTaskWork{}
 		for _, taskID := range childrenByParent[parentID] {
 			task := tasksByID[taskID]
-			items = append(items, pipelineTaskWork{TaskID: task.TaskID, DisplayName: task.DisplayName, State: task.State, Outcome: task.Outcome, Summary: task.OutcomeSummary, AgentID: task.AssignedAgentID, Route: agentRoute(snapshots, task.AssignedAgentID), Children: projectWork(task.TaskID)})
+			items = append(items, pipelineTaskWork{TaskID: task.TaskID, DisplayName: task.DisplayName, State: task.State, Outcome: task.Outcome, Summary: task.OutcomeSummary, AgentID: task.AssignedAgentID, AgentName: snapshots[task.AssignedAgentID].Name, Route: agentRoute(snapshots, task.AssignedAgentID), Children: projectWork(task.TaskID)})
 		}
 		return items
 	}

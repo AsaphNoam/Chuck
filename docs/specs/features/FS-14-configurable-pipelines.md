@@ -444,14 +444,14 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   A start proposal's durable payload names its template by id alone, so its summary resolves the
   title from that template as it stands now: a renamed template summarizes under its current name,
   and a proposal whose template has since been deleted summarizes with the template id and says the
-  template is gone rather than dropping the line or hiding the offer. The payload a person reviews on
-  expansion is unchanged either way. Those values are bounded so that no single draft can
-  push the template library or run ledger off the surface. Expanding one proposal reveals its exact
-  canonical payload unchanged, which remains the payload a person reviews before approving; the
-  summary is a way to find the right offer, never a substitute for the exact payload an approval
-  acts on. Expansion is per proposal and browser-local, and it resets on reload rather than
-  persisting. A proposal whose payload cannot be summarized still lists honestly with its kind and
-  proposal id instead of disappearing or failing the surface.
+  template is gone rather than dropping the line or hiding the offer. The payload a person reviews
+  is unchanged either way. Those values are bounded so that no single draft can
+  push the template library or run ledger off the surface. The card itself never renders the
+  payload. Its primary actions are **Review proposal**, which opens the approval surface showing the
+  exact canonical payload unchanged, and **Reject**; the summary is a way to find the right offer,
+  never a substitute for the exact payload an approval acts on. A proposal whose payload cannot be
+  summarized still lists honestly with its kind and proposal id instead of disappearing or failing
+  the surface, with **Review proposal** disabled.
 
 - **R57** — An approval that commits always beats a Reject; Reject
   withdraws the offer, never the mutation. Declining is a claim on the offer, not on its content
@@ -1206,10 +1206,10 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   `ui/src/features/pipelines/ChuckyBuilder.test.tsx`.
 
 - **A28** (R51) — A pending 32-stage `save_template` proposal renders collapsed:
-  its kind, template title, stage count, and pending age are present and its exact payload is not
-  rendered until it is expanded, so the template library remains the surface's first content.
-  Expanding renders the canonical payload unchanged, collapsing hides it again, and a reload returns
-  every proposal to collapsed. The whole pending/declined × save/start matrix collapses the same way:
+  its kind, template title, stage count, and pending age are present and its payload is not
+  rendered on the card, so the template library remains the surface's first content. **Review
+  proposal** and **Reject** are its primary actions, and Review opens the editor with the canonical
+  payload unchanged. The whole pending/declined × save/start matrix collapses the same way:
   a declined `save_template` record and a pending and a declined `start_run` record each summarize
   with their own fields, a declined record showing its decline time where a pending one shows its
   age, and a record at the largest size the limits module admits still leaves the template library

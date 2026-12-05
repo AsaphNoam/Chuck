@@ -240,7 +240,10 @@ function TaskWorkCard({ item, role, tone }: { item: PipelineRunDetail["stage_tas
   const live = useAgentStore((state) => (item.agent_id ? state.agents[item.agent_id] : undefined));
   const route = live ? (live.running ? "live" : "archive") : item.route;
   const href = !item.agent_id || route === "unavailable" ? null : route === "live" ? `/agent/${encodeURIComponent(item.agent_id)}` : `/archive/${encodeURIComponent(item.agent_id)}`;
-  const content = <><span className="pipeline-agent-dot" aria-hidden="true" /><span><strong>{item.display_name}</strong><small>{role ? `${role} · ` : ""}{humanize(item.state)}{item.outcome ? ` · ${humanize(item.outcome)}` : ""}</small><em>{item.summary || "No result summary"}</em></span><span aria-hidden="true">{href ? "↗" : "—"}</span></>;
+  // A delegated card is named by its task; it also names the agent the task
+  // was assigned to, following a live rename (FS-14.R39).
+  const assignee = role ? "" : pipelineAgentLabel({ agent_id: item.agent_id, name: live?.name || item.agent_name, route }, "Unassigned");
+  const content = <><span className="pipeline-agent-dot" aria-hidden="true" /><span><strong>{item.display_name}</strong><small>{role ? `${role} · ` : `assigned to ${assignee} · `}{humanize(item.state)}{item.outcome ? ` · ${humanize(item.outcome)}` : ""}</small><em>{item.summary || "No result summary"}</em></span><span aria-hidden="true">{href ? "↗" : "—"}</span></>;
   return href
     ? <Link className="pipeline-agent-card" data-task-state={tone ?? item.state} to={href}>{content}</Link>
     : <div className="pipeline-agent-card pipeline-agent-unavailable" data-task-state={tone ?? item.state}>{content}</div>;

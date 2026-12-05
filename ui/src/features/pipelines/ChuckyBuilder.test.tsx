@@ -95,8 +95,9 @@ describe("ChuckyBuilder proposal filtering", () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByRole("button", { name: "Review exact Start proposal" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Review exact Save proposal" })).not.toBeInTheDocument();
+    expect(await screen.findAllByRole("button", { name: "Review proposal" })).toHaveLength(1);
+    expect(screen.getByText("Start run")).toBeInTheDocument();
+    expect(screen.queryByText("Save template")).not.toBeInTheDocument();
   });
 
   it("shows only the save_template proposal and its action for proposalKind=save_template", async () => {
@@ -108,8 +109,9 @@ describe("ChuckyBuilder proposal filtering", () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByRole("button", { name: "Review exact Save proposal" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Review exact Start proposal" })).not.toBeInTheDocument();
+    expect(await screen.findAllByRole("button", { name: "Review proposal" })).toHaveLength(1);
+    expect(screen.getByText("Save template")).toBeInTheDocument();
+    expect(screen.queryByText("Start run")).not.toBeInTheDocument();
   });
 
   it("shows every proposal when no proposalKind is given", async () => {
@@ -121,8 +123,9 @@ describe("ChuckyBuilder proposal filtering", () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByRole("button", { name: "Review exact Start proposal" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Review exact Save proposal" })).toBeInTheDocument();
+    expect(await screen.findAllByRole("button", { name: "Review proposal" })).toHaveLength(2);
+    expect(screen.getByText("Start run")).toBeInTheDocument();
+    expect(screen.getByText("Save template")).toBeInTheDocument();
   });
 });
 
@@ -182,8 +185,8 @@ describe("ChuckyBuilder persisted session", () => {
     render(<QueryClientProvider client={client}><MemoryRouter><ChuckyBuilder onTemplateProposal={(proposal) => reviewed.push(proposal)} onRunProposal={() => {}} /></MemoryRouter></QueryClientProvider>);
 
     expect(localStorage.getItem(BUILDER_KEY)).toBeNull();
-    const review = await screen.findByRole("button", { name: "Review exact Save proposal" });
-    expect(screen.getAllByRole("button", { name: "Review exact Save proposal" })).toHaveLength(1);
+    const review = await screen.findByRole("button", { name: "Review proposal" });
+    expect(screen.getAllByRole("button", { name: "Review proposal" })).toHaveLength(1);
     expect(saveCalls).toBe(0);
     fireEvent.click(review);
     expect(reviewed).toEqual([templateProposal]);
@@ -201,14 +204,14 @@ describe("ChuckyBuilder persisted session", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
     render(<QueryClientProvider client={client}><MemoryRouter><ChuckyBuilder onTemplateProposal={() => {}} onRunProposal={() => {}} /></MemoryRouter></QueryClientProvider>);
 
-    await screen.findByRole("button", { name: "Review exact Save proposal" });
+    await screen.findByRole("button", { name: "Review proposal" });
     expect(screen.getByText("Pending exact proposals")).toBeInTheDocument();
 
     pending = [];
     await client.invalidateQueries({ queryKey: ["pipelines", "proposals"] });
 
     await waitFor(() => expect(screen.queryByText("Pending exact proposals")).not.toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: "Review exact Save proposal" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review proposal" })).not.toBeInTheDocument();
   });
 });
 
@@ -251,8 +254,7 @@ function renderProposals(pending: unknown[], declined: unknown[] = []) {
 
 // FS-14.A28 / R51: one 32-stage draft previously rendered its whole canonical
 // payload and pushed the template library off the screen. Every proposal is now
-// collapsed to a scannable summary and only expands to the exact payload an
-// approval acts on.
+// a scannable summary; the exact payload is reviewed on the approval surface.
 describe("ChuckyBuilder proposal collapse", () => {
   it("collapses a 32-stage save proposal to its kind, title, stage count, and age", async () => {
     renderProposals([stagedTemplateProposal(32)]);
@@ -263,13 +265,11 @@ describe("ChuckyBuilder proposal collapse", () => {
     expect(proposalAges()).toEqual([expect.stringMatching(/^Pending /)]);
     expect(document.querySelector(".pipeline-proposal-payload")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Show exact payload" }));
-    const payload = document.querySelector(".pipeline-proposal-payload");
-    expect(payload?.textContent).toContain("Stage 31");
-    expect(JSON.parse(payload!.textContent!)).toEqual(stagedTemplateProposal(32).payload);
-
-    fireEvent.click(screen.getByRole("button", { name: "Hide exact payload" }));
-    expect(document.querySelector(".pipeline-proposal-payload")).toBeNull();
+    // The card never renders the payload; Review and Reject are its primary
+    // actions and Review hands the exact proposal to the approval surface.
+    expect(screen.queryByRole("button", { name: /exact payload/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Review proposal" })).toHaveClass("ad-button-primary");
+    expect(screen.getByRole("button", { name: "Reject" })).toHaveClass("ad-button-danger");
   });
 
   it("summarizes each of the pending and declined × save and start cases", async () => {
@@ -312,7 +312,7 @@ describe("ChuckyBuilder proposal collapse", () => {
     expect(await screen.findByText("Start run")).toBeInTheDocument();
     expect(screen.queryByText("pp_456")).toBeNull();
     expect(screen.getByText("This proposal cannot be summarized.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Review exact proposal" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Review proposal" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled();
   });
 });

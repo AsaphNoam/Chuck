@@ -197,8 +197,8 @@ it("surfaces retained stage cleanup and its repair action", async () => {
 // re-routes a card in place.
 it("links stage-work cards to their agents by live or archive route", async () => {
   const work = [
-    { task_id: "w1", display_name: "Builder", state: "running", agent_id: "a_run", route: "live" },
-    { task_id: "w2", display_name: "Reviewer", state: "finished", agent_id: "a_done", route: "archive" },
+    { task_id: "w1", display_name: "Builder", state: "running", agent_id: "a_run", agent_name: "Ada", route: "live" },
+    { task_id: "w2", display_name: "Reviewer", state: "finished", agent_id: "a_done", agent_name: "Grace", route: "archive" },
     { task_id: "w3", display_name: "Lost", state: "running", agent_id: "", route: "unavailable" },
   ];
   server.use(http.get("/api/pipeline-runs/run_1", () => HttpResponse.json({ ...detail, stage_tasks: [{ ...stageTask, work }] })));
@@ -207,8 +207,13 @@ it("links stage-work cards to their agents by live or archive route", async () =
   expect((await screen.findByRole("link", { name: /Builder/ })).getAttribute("href")).toBe("/agent/a_run");
   expect(screen.getByRole("link", { name: /Reviewer/ }).getAttribute("href")).toBe("/archive/a_done");
   expect(screen.getByText("Lost").closest("a")).toBeNull();
-  act(() => useAgentStore.getState().applyStateUpdate({ agent_id: "a_run", running: false } as AgentState));
+  // Each delegated card names the agent its task was assigned to (FS-14.R39).
+  expect(screen.getByRole("link", { name: /Builder/ })).toHaveTextContent("assigned to Ada · running");
+  expect(screen.getByRole("link", { name: /Reviewer/ })).toHaveTextContent("assigned to Grace · finished");
+  expect(screen.getByText("Lost").closest(".pipeline-agent-card")).toHaveTextContent("assigned to Unassigned · running");
+  act(() => useAgentStore.getState().applyStateUpdate({ agent_id: "a_run", name: "Ada renamed", running: false } as AgentState));
   expect(screen.getByRole("link", { name: /Builder/ }).getAttribute("href")).toBe("/archive/a_run");
+  expect(screen.getByRole("link", { name: /Builder/ })).toHaveTextContent("assigned to Ada renamed · running");
 });
 
 // FS-14.R39/A17: each attempt carries its own stage-agent card, so a replaced

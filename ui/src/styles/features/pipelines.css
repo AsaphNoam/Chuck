@@ -188,7 +188,11 @@
 .pipeline-proposal-field { display: grid; gap: var(--ad-space-1); min-width: 0; }
 .pipeline-proposal-field small { color: var(--ad-text-muted); font-size: var(--ad-size-compact); letter-spacing: 0.08em; text-transform: uppercase; }
 .pipeline-proposal-age { color: var(--ad-text-muted); font-size: 0.72rem; margin-left: auto; white-space: nowrap; }
-.pipeline-proposal-toggle { background: none; border: none; color: var(--ad-action-secondary); font-size: 0.72rem; justify-self: start; padding: 0; text-decoration: underline; }
+/* Review and Reject are the card's two main decisions, so Reject uses the
+   primary outline in the destructive tone, without the forward arrow. */
+.pipeline-proposal-actions > .ad-button-primary.ad-button-danger { --ad-button-line: color-mix(in srgb, var(--ad-state-error) 40%, transparent); }
+.pipeline-proposal-actions > .ad-button-primary.ad-button-danger:hover:not(:disabled) { --ad-button-fill: color-mix(in srgb, var(--ad-state-error) 8%, transparent); --ad-button-line: color-mix(in srgb, var(--ad-state-error) 60%, transparent); text-decoration: none; }
+.pipeline-proposal-actions > .ad-button-primary.ad-button-danger::after { content: none; }
 .pipeline-proposal-declined-list .pipeline-proposal { border-color: var(--ad-border-default); }
 .pipeline-proposal-declined-list .pipeline-proposal-summary strong { color: var(--ad-text-muted); }
 .pipeline-builder-session { background: var(--ad-surface-subtle); padding: var(--ad-space-3); }

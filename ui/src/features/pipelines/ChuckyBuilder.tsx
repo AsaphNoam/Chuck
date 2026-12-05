@@ -194,10 +194,8 @@ export function ChuckyBuilder({
   </section>;
 }
 
-// ProposalCard collapses one offer to a summary a person can scan and expands to
-// the exact canonical payload an approval acts on. Expansion is per proposal and
-// browser-local: it is component state rather than a stored preference, so a
-// reload returns every proposal to collapsed (FS-14.R51).
+// ProposalCard collapses one offer to a summary a person can scan. Review opens
+// the approval surface that shows the exact canonical payload (FS-14.R51).
 function ProposalCard({
   entry,
   templates,
@@ -211,7 +209,6 @@ function ProposalCard({
   onTemplateProposal?: (proposal: Extract<PipelineProposal, { kind: "save_template" }>) => void;
   onRunProposal?: (proposal: Extract<PipelineProposal, { kind: "start_run" }>) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const decline = useDeclinePipelineProposal();
   const remove = useDeletePipelineProposal();
   const proposal = asPipelineProposal(entry);
@@ -242,15 +239,11 @@ function ProposalCard({
         ? `Declined ${formatRelative(entry.declined_at!)}`
         : `Pending ${formatRelative(entry.created_at)}`}</span>
     </div>
-    <button type="button" className="pipeline-proposal-toggle" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
-      {expanded ? "Hide exact payload" : "Show exact payload"}
-    </button>
-    {expanded && <pre className="pipeline-proposal-payload">{JSON.stringify(entry.payload, null, 2)}</pre>}
     <div className="pipeline-proposal-actions">
-      {!declined && proposal?.kind === "save_template" && <button type="button" onClick={() => onTemplateProposal?.(proposal)}>Review exact Save proposal</button>}
-      {!declined && proposal?.kind === "start_run" && <button type="button" onClick={() => onRunProposal?.(proposal)}>Review exact Start proposal</button>}
-      {!declined && !proposal && <button type="button" disabled title="This proposal's payload cannot be read, so there is nothing exact to approve.">Review exact proposal</button>}
-      {!declined && <button type="button" className="ad-button-danger" disabled={busy} onClick={() => void act(() => decline.mutateAsync(entry.proposal_id))}>Reject</button>}
+      {!declined && proposal?.kind === "save_template" && <button type="button" className="ad-button-primary" onClick={() => onTemplateProposal?.(proposal)}>Review proposal</button>}
+      {!declined && proposal?.kind === "start_run" && <button type="button" className="ad-button-primary" onClick={() => onRunProposal?.(proposal)}>Review proposal</button>}
+      {!declined && !proposal && <button type="button" className="ad-button-primary" disabled title="This proposal's payload cannot be read, so there is nothing exact to approve.">Review proposal</button>}
+      {!declined && <button type="button" className="ad-button-primary ad-button-danger" disabled={busy} onClick={() => void act(() => decline.mutateAsync(entry.proposal_id))}>Reject</button>}
       {declined && <button type="button" className="ad-button-danger" disabled={busy} onClick={() => void act(() => remove.mutateAsync(entry.proposal_id))}>Delete</button>}
     </div>
   </article>;

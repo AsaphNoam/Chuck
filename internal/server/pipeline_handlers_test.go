@@ -519,6 +519,14 @@ VALUES ('pr_succession', ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(visit_sequence),
 	addTask("tk_work1", "", now)
 	addStage("tk_work1", 0, 1, "work", "replaced")
 	addTask("tk_child", "tk_work1", now.Add(time.Second))
+	// The delegated card names the agent the task was assigned to (FS-14.R39).
+	if _, err := srv.stateStore.DB().Exec(`INSERT INTO agents(agent_id, name, role, project, backend, model, interface, created_at)
+VALUES ('a_builder', 'Builder', 'impl', 'my-app', 'claude', 'sonnet', 'chat', ?)`, stamp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET assigned_agent_id = 'a_builder' WHERE task_id = 'tk_child'`); err != nil {
+		t.Fatal(err)
+	}
 	addTask("tk_work2", "tk_work1", now.Add(2*time.Second))
 	addStage("tk_work2", 0, 2, "work", "closing")
 	addTask("tk_review1", "tk_work2", now.Add(3*time.Second))
@@ -532,8 +540,9 @@ VALUES ('pr_succession', ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(visit_sequence),
 		StageTasks []struct {
 			TaskID string `json:"task_id"`
 			Work   []struct {
-				TaskID   string `json:"task_id"`
-				Children []struct {
+				TaskID    string `json:"task_id"`
+				AgentName string `json:"agent_name"`
+				Children  []struct {
 					TaskID string `json:"task_id"`
 				} `json:"children"`
 			} `json:"work"`
@@ -548,7 +557,7 @@ VALUES ('pr_succession', ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(visit_sequence),
 	for _, card := range body.StageTasks {
 		switch card.TaskID {
 		case "tk_work1":
-			if len(card.Work) != 1 || card.Work[0].TaskID != "tk_child" || len(card.Work[0].Children) != 0 {
+			if len(card.Work) != 1 || card.Work[0].TaskID != "tk_child" || card.Work[0].AgentName != "Builder" || len(card.Work[0].Children) != 0 {
 				t.Fatalf("stage one work = %+v, want only its delegated child", card.Work)
 			}
 		default:
