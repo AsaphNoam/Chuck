@@ -93,6 +93,26 @@ None.
   and opening the runtime sheet with the model-only label. The browser used stubbed APIs.
   Screenshots are in the shared project resources under `mobile-chat-resume/`.
 
+## Confirmed investigations
+
+### PHONE-SCREENSHOT-LINK-1 — local screenshot links refused on phone (2026-12-05)
+
+**Report:** “that file is not tracked by this agent” in the phone's full-screen reader after
+tapping the screenshot links for `509a16d3`. Phone build unverified. The relevant routes are
+the same at v0.28.0 and at the investigated source revision.
+
+**Confirmed:** Both PNGs exist in the project resource directory. The live local `tracked_files`
+index has zero rows for either absolute screenshot path or resolved path. The phone transcript
+passes an unmatched path to the reader, and the paired route returns `404 remote_file_not_tracked`
+before reading the file. Inline local Markdown images use `/image`, which applies the same filter.
+This matches FS-20.R56 and TS-13.R22. The local file links were unsuitable for phone delivery.
+The remaining product gap is a way to explicitly share agent-generated screenshots with a paired
+phone. Project resource browsing is currently desktop-only.
+
+**Evidence:** Read-only query against the local state database, PNG signature checks, and
+`TestRemoteTrackedFileRead` against the paired route fixture. The reported phone error is
+visible in the operator's screenshot.
+
 ## Investigations awaiting evidence
 
 ### SKILL-PICK-DUPLICATE-1 — leading letter doubles after a blue skill pick (2026-12-04)
