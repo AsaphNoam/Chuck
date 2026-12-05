@@ -123,10 +123,11 @@ does wwork after you hit space and type something else”. **Clarified sequence:
 empty draft, type `/work` in full, click the suggestion, type `after` using the inserted space,
 then press Space. The 2026-12-05 screenshot confirms the phone agent composer on Android,
 with a Codex session and the software keyboard open. The draft reads `wwork after wwork after`
-in plain text. The device browser, keyboard version and input trace remain unknown. The local
-managed install points to v0.28.0. The `ui` source at `50ad4a1e` matches that tag.
+in plain text. The attached recording identifies Chrome. The device keyboard version and input
+trace remain unknown. The local managed install points to v0.28.0. The `ui` source at `50ad4a1e`
+matches that tag.
 
-**Cause undetermined.** FS-03.R121/A96 and TS-08.R177/R180 require accepted names to preserve
+**Initial controls.** FS-03.R121/A96 and TS-08.R177/R180 require accepted names to preserve
 surrounding input and their invocation. On macOS 15.7.7, the rendered app passed 102 runs in
 Chromium 153 with stubbed APIs. The desktop agent page, expanded dashboard, and emulated phone
 kept a single `work` in the textarea and paint layer and `/$work` in the saved draft after accepting
@@ -150,11 +151,23 @@ This control confirms that an edit overlapping the pick removes its formatting. 
 unsolicited edit remains unreproduced. `android-ime-probe.json` and `android-ime-probe.mjs` hold
 the controlled traces.
 
-**Distinguishing check.** Typing `w` with the caret explicitly moved before the blue `work`
-produces textarea `wwork ` and draft `w/$work `. `InlinePickLayer.tsx` can also paint `wwork `
-from textarea `work ` if supplied a stale pick starting at offset 1. The second case is a code
-trace of the renderer with a hypothetical range. No normal input sequence produced that range.
-Capture one on-device reproduction from the suggestion tap through the final Space. Record
+**Confirmed on-device reproduction, probable cause.** `Screen_Recording_20261205_122247_Chrome.mp4`
+shows blue `work` and plain `after` until about 5.7 seconds. The keyboard simultaneously shows
+`workafter` and suggests `work after`. On the final Space, at about 5.8 seconds, the draft changes
+to plain `wwork after` and the keyboard shows an undo icon. The keyboard likely retained the
+word it began after the slash despite Chuck's replacement of `/work` by `work ` at the same caret
+offset. The displayed `workafter` is nine characters and the draft `work after` is ten. Replacing
+the last nine with `work after ` leaves the original `w`. Chromium describes Gboard's correction
+as a deletion followed by a commit in its [Android IME adapter](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/content/public/android/java/src/org/chromium/content/browser/input/ImeAdapterImpl.java).
+A Pixel-profile Chrome replay using that inferred deletion and the keyboard's displayed
+correction produced plain `wwork after ` and saved it without the invocation. Both a normal Space
+and a replacement limited to `after` retained the blue pick and `/$work after `. The replay models
+the suspected input range. An actual device input trace is still needed to establish the range
+and event order. The cropped frame sequence and `android-keyboard-correction-replay` script and
+trace are in `skill-space-investigation/`.
+
+**Distinguishing check.** Capture one on-device reproduction from the suggestion tap through the
+final Space. Record
 `compositionstart/update/end`, `beforeinput/input` types and data, and the textarea value and
 selection on both sides of the first unexpected edit. This isolates whether the keyboard delivers
 a replacement over the skill, or the app introduces text after intake. A separate confirmed
@@ -242,7 +255,17 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** trivial/easy — cheapest advertised capable model.
+### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **SKILL-PICK-IME-1** — The Android Chrome recording reproduces text corruption
+  and loss of the selected command on the final Space after `/work` → tap Work → type `after`.
+  `AgentScreen.tsx` replaces the focused textarea's token and sets the caret without changing the
+  offset in this case. The Android keyboard appears to retain the original word and then applies
+  a correction over the selected command. See the probable mechanism and modeled input above.
+  Validate a phone acceptance path that updates the keyboard's editing context while preserving
+  focus, normal text correction, and the exact command invocation. The distinguishing acceptance
+  case is this sequence on Android Chrome with the software keyboard open, including one normal
+  text correction after the inserted separator (FS-20.R58/A29, TS-08.R177/R180, INV §§13/17).
 
 - **Must fix** **SKILL-PICK-PAINT-1** — When a skill pick is active in the phone composer,
   `.phone-field textarea` in `ui/src/styles/features/phone.css` loads after the equally specific
@@ -253,7 +276,7 @@ specs, live user state or unrelated dirty files changed.
   and preserved the blue name, caret and saved invocation. The same opaque color is in the prior
   Chrome and WebKit phone traces. Add a rendered assertion for textarea transparency while
   a pick is active. The captured native text and saved invocation in the probe remained correct,
-  and the operator's `wwork` sequence remains under investigation.
+  and the operator's `wwork` sequence has separate evidence in SKILL-PICK-IME-1.
 
 ### CI-QPAUSE-1 — hosted CI fails the question-pause continuation test (2026-12-03) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
