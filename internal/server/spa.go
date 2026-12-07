@@ -11,10 +11,13 @@ import (
 // phoneFiles are the phone app's own files. Only the tailnet listener serves
 // them, and it never serves the desktop entry (TS-13.R14, TS-08.R73).
 var phoneFiles = map[string]bool{
-	"remote.html":        true,
-	"remote-sw.js":       true,
-	"remote.webmanifest": true,
-	"remote-icon.svg":    true,
+	"remote.html":         true,
+	"remote-sw.js":        true,
+	"remote.webmanifest":  true,
+	"remote-icon.svg":     true,
+	"remote-icon-180.png": true,
+	"remote-icon-192.png": true,
+	"remote-icon-512.png": true,
 }
 
 // spaHandler serves files from fsys and falls back to index.html for any path

@@ -69,7 +69,7 @@ self.addEventListener("push", (event) => {
       body: typeof payload.body === "string" ? payload.body : "",
       tag: typeof payload.tag === "string" ? payload.tag : "chuck",
       renotify: true,
-      icon: "/remote-icon.svg",
+      icon: "/remote-icon-192.png",
       data: { url: typeof payload.url === "string" && payload.url.startsWith("/") ? payload.url : "/" },
     }),
   );

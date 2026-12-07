@@ -32,9 +32,13 @@
 }
 
 .app-mark svg {
-  color: var(--ad-action-primary);
+  color: var(--ad-text-primary);
   height: 34px;
   width: 34px;
+}
+
+.app-mark-thrown {
+  color: var(--ad-action-primary);
 }
 
 .app-mark strong {

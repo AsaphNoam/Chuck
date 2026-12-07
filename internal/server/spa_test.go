@@ -11,13 +11,14 @@ import (
 )
 
 var twoEntryDist = fstest.MapFS{
-	"index.html":         {Data: []byte("desktop")},
-	"remote.html":        {Data: []byte("phone")},
-	"remote-sw.js":       {Data: []byte("sw")},
-	"remote.webmanifest": {Data: []byte("manifest")},
-	"assets/phone.js":    {Data: []byte("phone js")},
-	"assets/shared.js":   {Data: []byte("shared js")},
-	"assets/main.js":     {Data: []byte("desktop js")},
+	"index.html":          {Data: []byte("desktop")},
+	"remote.html":         {Data: []byte("phone")},
+	"remote-sw.js":        {Data: []byte("sw")},
+	"remote.webmanifest":  {Data: []byte("manifest")},
+	"remote-icon-180.png": {Data: []byte("icon")},
+	"assets/phone.js":     {Data: []byte("phone js")},
+	"assets/shared.js":    {Data: []byte("shared js")},
+	"assets/main.js":      {Data: []byte("desktop js")},
 	".vite/manifest.json": {Data: []byte(`{
 		"remote.html":{"file":"assets/phone.js","imports":["_shared.js"]},
 		"_shared.js":{"file":"assets/shared.js"},
@@ -39,7 +40,7 @@ func TestStaticEntriesStayOnTheirListener(t *testing.T) {
 	phone := phoneSPAHandler(twoEntryDist)
 	for path, want := range map[string]string{
 		"/": "phone", "/pair": "phone", "/agent/a1": "phone", "/index.html": "phone",
-		"/sw.js": "sw", "/remote.webmanifest": "manifest", "/assets/phone.js": "phone js", "/assets/shared.js": "shared js", "/assets": "phone",
+		"/sw.js": "sw", "/remote.webmanifest": "manifest", "/remote-icon-180.png": "icon", "/assets/phone.js": "phone js", "/assets/shared.js": "shared js", "/assets": "phone",
 	} {
 		if code, body := serveBody(t, phone, path); code != 200 || body != want {
 			t.Errorf("phone %s = %d %q, want %q", path, code, body, want)
@@ -49,7 +50,7 @@ func TestStaticEntriesStayOnTheirListener(t *testing.T) {
 	desktop := spaHandler(twoEntryDist)
 	for path, want := range map[string]string{
 		"/": "desktop", "/remote.html": "desktop", "/remote-sw.js": "desktop",
-		"/remote.webmanifest": "desktop", "/assets/main.js": "desktop js", "/settings": "desktop",
+		"/remote.webmanifest": "desktop", "/remote-icon-180.png": "desktop", "/assets/main.js": "desktop js", "/settings": "desktop",
 	} {
 		if code, body := serveBody(t, desktop, path); code != 200 || body != want {
 			t.Errorf("desktop %s = %d %q, want %q", path, code, body, want)
