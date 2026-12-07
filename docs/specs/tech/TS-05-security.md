@@ -354,8 +354,9 @@ Never resolve or disclose its target. Reject absolute paths, traversal segments,
 preview targets, and verify the opened descriptor before decoding content. Refuse an unsafe root
 or unsupported safe-open platform. The existing general-purpose session and room file loaders
 have a different trust scope and must never serve as fallbacks. Keep resource names and paths out
-of access diagnostics, telemetry, SSE and transcript payloads. Register all project read and
-reveal endpoints behind `localOnly` and explicitly deny them to the remote mux. Tests exercise root,
+of access diagnostics, telemetry, SSE and transcript payloads. Register project browser read and
+reveal endpoints behind `localOnly` and explicitly deny them to the remote mux. The paired
+conversation readers also use this same descriptor-scoped opener under TS-13.R22. Tests exercise root,
 ancestor and final-entry symlink substitutions, missing projects, path escapes, non-regular files,
 and local Host/Origin and paired-phone denial (INV §14/§17).
 

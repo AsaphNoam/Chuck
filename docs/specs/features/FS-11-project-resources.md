@@ -83,8 +83,9 @@ repository change or commit.
   the modal. **Back to files** restores the prior folder, query, type filters, scroll position, and focus to the
   selected row when it still exists. If it has disappeared, focus returns to **Search files**.
   Opening Files focuses search, keyboard users can activate rows, and dismissing the modal restores
-  focus to **Files**. This entry adds no editing, file management,
-  paired-phone access, or new agent command.
+  focus to **Files**. Browsing the shared folder remains desktop-only. Paired phone conversation
+  links to shared resources follow FS-20.R65. The browser adds no editing, file management, or
+  new agent command.
 - **R14 — Reflect changes and distinguish errors.** Opening the browser reads the current
   directory. **Refresh** updates the active folder or search without clearing its context. Show
   loading, an empty folder, no matches, and a failed read with Retry as distinct states. A legacy
@@ -137,8 +138,8 @@ repository change or commit.
   *Verify:* filesystem integration tests and a rendered recovery journey.
 - **A9 (implemented 2026-11-20; rendered by ui/scripts/project-files-render.mjs)** — Place links to another project and back into the same directory tree, plus an
   unsupported file. Browse and search without following links or exposing targets, and see the
-  viewer's refusal for the unsupported file. Attempts to read outside the root and from a paired
-  phone are refused. *Verify:* server boundary tests and a rendered preview refusal check.
+  viewer's refusal for the unsupported file. The project browser routes refuse reads outside the
+  root and requests from a paired phone. *Verify:* server boundary tests and a rendered preview refusal check.
 - **A10 (implemented 2026-11-20; native Finder check owed)** — Open the context menu on HTML and CSV rows. Copy the exact path, reveal the
   selected file in Finder, and open the HTML sandboxed preview in a second browser tab while the
   original retains its query and filter state. Remove the selected file before invoking Finder

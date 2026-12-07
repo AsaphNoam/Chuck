@@ -90,6 +90,19 @@ func (s *Server) handleImageRead(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, ae)
 		return
 	}
+	if read, _ := r.Context().Value(remoteFileReadKey{}).(remoteFileRead); read.project != "" {
+		noStore(w)
+		fd, ae := s.openProjectResource(read.project, read.resourcePath)
+		if ae != nil {
+			s.log.Warn("remote resource image refused", "agent_id", id, "project", read.project, "code", ae.Code)
+			writeAPIError(w, ae)
+			return
+		}
+		f := os.NewFile(uintptr(fd), read.resourcePath)
+		defer f.Close()
+		serveOpenedImage(w, r, f, filepath.Base(read.resourcePath), nil)
+		return
+	}
 	snap, err := s.stateStore.ReadSession(id)
 	if err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, "cannot read conversation"))
@@ -152,18 +165,22 @@ func (s *Server) handleImageRead(w http.ResponseWriter, r *http.Request) {
 	}
 	f := os.NewFile(uintptr(fd), path)
 	defer f.Close()
+	serveOpenedImage(w, r, f, filepath.Base(display), st)
+}
+
+func serveOpenedImage(w http.ResponseWriter, r *http.Request, f *os.File, name string, expected os.FileInfo) {
 	opened, err := f.Stat()
-	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(st, opened) || opened.Size() > attachment.MaxFileBytes {
+	if err != nil || !opened.Mode().IsRegular() || (expected != nil && !os.SameFile(expected, opened)) || opened.Size() > attachment.MaxFileBytes {
 		writeAPIError(w, apiError(runtime.CodeValidation, "image is unavailable or exceeds 10 MiB"))
 		return
 	}
-	d, err := attachment.Inspect(f, filepath.Base(display))
+	d, err := attachment.Inspect(f, name)
 	if err != nil || d.Kind != attachment.KindImage {
 		writeAPIError(w, apiError(runtime.CodeValidation, "image format or contents are unsupported"))
 		return
 	}
 	d.Size = opened.Size()
-	d.Name = filepath.Base(display)
+	d.Name = name
 	if _, err = f.Seek(0, io.SeekStart); err != nil {
 		writeAPIError(w, apiError(runtime.CodeFileUnreadable, "that image cannot be read"))
 		return

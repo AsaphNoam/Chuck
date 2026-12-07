@@ -315,20 +315,23 @@ func (s *Server) handleProjectResourceFile(w http.ResponseWriter, r *http.Reques
 		s.log.Info("project files refused", "project", projectID, "op", "read", "code", apiErr.Code)
 		writeAPIError(w, apiErr)
 	}
-	fd, apiErr := s.openProjectResource(projectID, rel)
-	if apiErr != nil {
-		refuse(apiErr)
-		return
-	}
-	f := os.NewFile(uintptr(fd), rel)
-	defer f.Close()
-	out, apiErr := readOpenedFile(f, "", rel, true, false, nil, resourceReadOnly)
+	out, apiErr := s.readProjectResource(projectID, rel, rel, false)
 	if apiErr != nil {
 		refuse(apiErr)
 		return
 	}
 	out.ProjectID = projectID
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) readProjectResource(projectID, rel, display string, probe bool) (fileContent, *runtime.APIError) {
+	fd, apiErr := s.openProjectResource(projectID, rel)
+	if apiErr != nil {
+		return fileContent{}, apiErr
+	}
+	f := os.NewFile(uintptr(fd), rel)
+	defer f.Close()
+	return readOpenedFile(f, "", display, true, probe, nil, resourceReadOnly)
 }
 
 // openProjectResource opens one root-relative entry beneath the project's

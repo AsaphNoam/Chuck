@@ -2,13 +2,18 @@ package server
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -211,6 +216,77 @@ func TestRemoteTrackedFileRead(t *testing.T) {
 	h.ServeHTTP(rec, phoneRequest(http.MethodGet, "/api/sessions/a_remote/file?path=main.go", "", token))
 	if rec.Code != 404 || errorCode(t, rec) != codeRemoteFileNotTracked || strings.Contains(rec.Body.String(), "# Notes") {
 		t.Fatalf("symlink tracked file = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestRemoteConversationSharedResourceRead(t *testing.T) {
+	s := testServer(t, true)
+	checkout := seedReadableWorkspace(t, s, "a_first")
+	seedArchivedChatSession(t, s, "a_second", checkout)
+	for _, id := range []string{"my-app", "other-app"} {
+		if err := s.configStore.WriteProject(id, config.Project{Title: id, Cwd: checkout}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := s.configStore.EnsureProjectResources("my-app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.configStore.EnsureProjectResources("other-app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pngBytes bytes.Buffer
+	if err := png.Encode(&pngBytes, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	shot := filepath.Join(root, "phone stopped.png")
+	otherShot := filepath.Join(other, "private.png")
+	writeFile(t, shot, pngBytes.String())
+	writeFile(t, otherShot, pngBytes.String())
+	for link, target := range map[string]string{"linked.png": shot, "outside": other} {
+		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := s.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "n"}))
+	token := pairTestDevice(t, s, "d1", "n")
+	read := func(agent, endpoint, path, token string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, phoneRequest(http.MethodGet, "/api/sessions/"+agent+"/"+endpoint+"?path="+url.QueryEscape(path), "", token))
+		return rec
+	}
+	for _, agent := range []string{"a_first", "a_second"} {
+		rec := read(agent, "file", shot, token)
+		var got fileContent
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != http.StatusOK || got.Image == nil || got.Image.MIMEType != "image/png" || got.Image.Data != base64.StdEncoding.EncodeToString(pngBytes.Bytes()) || got.Editable || got.Revision != "" || got.EditRefusal != resourceReadOnly || got.Path != shot || got.AgentID != agent {
+			t.Fatalf("%s file preview: %d %s", agent, rec.Code, rec.Body)
+		}
+		rec = read(agent, "image", shot, token)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" || !bytes.Equal(rec.Body.Bytes(), pngBytes.Bytes()) {
+			t.Fatalf("%s inline image: %d, %v", agent, rec.Code, rec.Header())
+		}
+	}
+	var tracked int
+	if err := s.stateStore.DB().QueryRow(`SELECT COUNT(*) FROM tracked_files WHERE path = ? OR abs_path = ?`, shot, shot).Scan(&tracked); err != nil || tracked != 0 {
+		t.Fatalf("resource tracking changed: count=%d err=%v", tracked, err)
+	}
+	// Even a path recorded in tracking must respect the resource namespace.
+	if _, err := s.stateStore.DB().Exec(`INSERT INTO tracked_files(agent_id, path, abs_path, first_seq, last_seq, first_ts, last_ts) VALUES (?, ?, ?, 1, 1, ?, ?)`, "a_first", otherShot, otherShot, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, endpoint := range []string{"file", "image"} {
+		for _, path := range []string{otherShot, root + "/../other-app/private.png", filepath.Join(root, "linked.png"), filepath.Join(root, "outside/private.png"), filepath.Join(checkout, "notes.md")} {
+			if rec := read("a_first", endpoint, path, token); rec.Code < 400 || bytes.Contains(rec.Body.Bytes(), pngBytes.Bytes()) {
+				t.Fatalf("%s admitted %q: %d", endpoint, path, rec.Code)
+			}
+		}
+		if rec := read("a_first", endpoint, shot, ""); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("unpaired %s: %d %s", endpoint, rec.Code, rec.Body)
+		}
 	}
 }
 

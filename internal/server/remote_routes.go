@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -301,7 +302,7 @@ func (s *Server) remoteRoutes(domain string, whois func(context.Context, string)
 			h = s.remotePipelineRuntimeFilter(h)
 		}
 		if e.pattern == "GET /api/sessions/{id}/file" || e.pattern == "GET /api/sessions/{id}/image" {
-			h = s.remoteTrackedFileFilter(h)
+			h = s.remoteConversationFileFilter(h)
 		}
 		if fields != nil {
 			h = remoteFieldFilter(fields, h)
@@ -533,12 +534,36 @@ func remoteRequiredStringField(name string, next http.Handler) http.Handler {
 
 type remoteFileReadKey struct{}
 
-// remoteTrackedFileFilter grants a phone read only when the requested spelling
-// is one of that agent's tracked paths. It deliberately consults the durable
-// index only: the shared reader performs filesystem checks after this boundary.
-func (s *Server) remoteTrackedFileFilter(next http.Handler) http.Handler {
+type remoteFileRead struct {
+	project      string
+	resourcePath string
+}
+
+// remoteConversationFileFilter admits project resource links by the agent's
+// project and other links by their exact tracked spelling. The readers perform
+// filesystem checks after this boundary.
+func (s *Server) remoteConversationFileFilter(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, path := r.PathValue("id"), r.URL.Query().Get("path")
+		parent := filepath.ToSlash(s.configStore.ProjectResourcesRoot()) + "/"
+		if strings.HasPrefix(path, parent) || strings.HasPrefix(filepath.ToSlash(filepath.Clean(path)), parent) {
+			agent, err := s.stateStore.ReadAgent(id)
+			if err != nil && !errors.Is(err, state.ErrNotFound) {
+				s.log.Error("remote: resource conversation", "err", err)
+				writeRemoteError(w, http.StatusInternalServerError, "internal", "internal error")
+				return
+			}
+			root, rootErr := s.configStore.ProjectResourcesPath(agent.Project)
+			rel, ownProject := strings.CutPrefix(path, filepath.ToSlash(root)+"/")
+			if err != nil || rootErr != nil || !ownProject {
+				s.log.Warn("remote resource read refused", "agent_id", id, "code", codeRemoteFileNotTracked)
+				writeRemoteError(w, http.StatusNotFound, codeRemoteFileNotTracked, "that file is outside this project's shared folder")
+				return
+			}
+			read := remoteFileRead{project: agent.Project, resourcePath: rel}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteFileReadKey{}, read)))
+			return
+		}
 		var found int
 		err := s.stateStore.DB().QueryRow(`SELECT 1 FROM tracked_files WHERE agent_id = ? AND path = ? LIMIT 1`, id, path).Scan(&found)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -550,12 +575,12 @@ func (s *Server) remoteTrackedFileFilter(next http.Handler) http.Handler {
 			writeRemoteError(w, http.StatusInternalServerError, "internal", "internal error")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteFileReadKey{}, true)))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteFileReadKey{}, remoteFileRead{})))
 	})
 }
 
 func remoteNoFollowFileRead(ctx context.Context) bool {
-	noFollow, _ := ctx.Value(remoteFileReadKey{}).(bool)
+	_, noFollow := ctx.Value(remoteFileReadKey{}).(remoteFileRead)
 	return noFollow
 }
 

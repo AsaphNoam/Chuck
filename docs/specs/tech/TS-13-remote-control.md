@@ -224,15 +224,15 @@ the installed app on iOS.
     `file-search`, `available-commands`, archive reads, worktree routes, and the backend catalog
     (FS-20.R16/R38).
   Each accepted remote mutation stays attributed to its device id in the server log (R6).
-- **R22 (shipped 2026-10-02) — Remote file reads are limited to the agent's tracked paths.** Phone transcript
+- **R22 (shipped 2026-10-02) — Remote file reads use agent tracking and project sharing.** Phone transcript
   file actions and Files list actions share the saved-tab reader in a viewport-filling native
   modal dialog. Back dismisses the dialog without deleting tab descriptors; the underlying
   transcript/list stays mounted. The native dialog contains focus and supports Escape.
   Reading controls and tab selection live in the compact header's File options disclosure.
   A link or saved descriptor whose path normalizes to a tracked row reads by that row's spelling.
   The dialog opens only after the saved set admits the file; a refusal keeps the current view
-  scrollable and shows the limit notice there. No new file endpoint or permission is introduced. The tailnet
-  chain wraps the shared `handleFileRead` with a filter that answers `404
+  scrollable and shows the limit notice there. For tracked reads, the tailnet chain wraps the
+  shared `handleFileRead` with a filter that answers `404
   remote_file_not_tracked` unless the `path` query is byte-equal to the `path` column of a
   `tracked_files` row for that `{id}` — the value `GET /api/sessions/{id}/files` returned. The
   filter marks the request no-follow; the shared reader then opens the final path component with
@@ -242,6 +242,12 @@ the installed app on iOS.
   resolve. All other refusals, the chat-interface gate, size limit, UTF-8 check, and response shape
   stay those of TS-03.R48/TS-05.R24. The filter reads only the tracked-path index, never the
   filesystem, before deciding; it adds no durable access record (FS-20.R37).
+  FS-20.R65 adds project resources to both conversation file and local-image reads. For an
+  absolute request in the shared resource namespace, derive the project from the agent record,
+  require its canonical shared folder prefix and a clean root-relative remainder, and open
+  through TS-05.R30. Apply this rule before consulting `tracked_files`; a failed resource read
+  never falls through to the tracked reader. Use the existing read-only snapshot and image
+  response formats and bounds. The project browser routes stay desktop-only.
 - **R23 (shipped 2026-10-02) — Runtime options carry the desktop defaults.** R15's projection adds
   `default` (true on the one backend the launch resolver treats as default, FS-01.R5) and
   `default_model` on each backend, still projecting no type, environment, credential, path, or
@@ -274,8 +280,8 @@ same bounded stream parser and capability validation as loopback after device/Or
 This supersedes only R6's uniform buffering clause for those multipart actions. The current
 1 MiB JSON-body guard remains for other routes; only those two multipart actions get
 the 26 MiB limit. Do not `ReadAll` a multipart body through the JSON field filter. Allowlist the
-owned attachment byte read and explicit local-image read, with R22's existing tracked-workspace
-and no-symlink checks for local paths and TS-05.R26's ownership checks for uploaded copies.
+owned attachment byte read and explicit local-image read, with R22's tracked-workspace or project
+shared-root checks for local paths and TS-05.R26's ownership checks for uploaded copies.
 Use shared error mapping and API schemas; no unauthenticated byte endpoint or broader arbitrary
 host-file access is introduced. Device revocation and remote disable block subsequent image reads
 and sends. Native phone picker/paste limitations report capability honestly without hiding Send.

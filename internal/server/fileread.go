@@ -90,6 +90,21 @@ func (s *Server) handleFileRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	requested := r.URL.Query().Get("path")
+	if read, _ := r.Context().Value(remoteFileReadKey{}).(remoteFileRead); read.project != "" {
+		noStore(w)
+		probe := r.URL.Query().Get("probe") == "1"
+		out, ae := s.readProjectResource(read.project, read.resourcePath, requested, probe)
+		if ae != nil {
+			s.log.Warn("remote resource read refused", "agent_id", id, "project", read.project, "code", ae.Code)
+			writeAPIError(w, ae)
+			return
+		}
+		if !probe {
+			out.AgentID = id
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
 	refuse := func(apiErr *runtime.APIError) {
 		if remoteNoFollowFileRead(r.Context()) && apiErr.Code == codeRemoteFileNotTracked {
 			s.log.Info("file read refused", "agent_id", id, "path", requested, "code", apiErr.Code)

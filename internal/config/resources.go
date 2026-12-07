@@ -15,6 +15,11 @@ import (
 // dirProjectResources is the parent directory holding every project's leaf.
 const dirProjectResources = "project-resources"
 
+// ProjectResourcesRoot is the common parent of all project resource directories.
+func (s *Store) ProjectResourcesRoot() string {
+	return filepath.Join(s.home, dirProjectResources)
+}
+
 // ProjectResourcesPath returns the canonical absolute resource-directory path for
 // a project id without touching disk. It validates the id with the same slug rule
 // used for path construction (FS-11.R8), so a caller can safely use the result as
@@ -23,7 +28,7 @@ func (s *Store) ProjectResourcesPath(projectID string) (string, error) {
 	if !ValidSlug(projectID) {
 		return "", fmt.Errorf("config: invalid project id %q", projectID)
 	}
-	return filepath.Join(s.home, dirProjectResources, projectID), nil
+	return filepath.Join(s.ProjectResourcesRoot(), projectID), nil
 }
 
 // EnsureProjectResources validates the project id, ensures the owner-only
@@ -37,7 +42,7 @@ func (s *Store) EnsureProjectResources(projectID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	root := filepath.Join(s.home, dirProjectResources)
+	root := s.ProjectResourcesRoot()
 	if err := ensureOwnerDir(root); err != nil {
 		return "", err
 	}

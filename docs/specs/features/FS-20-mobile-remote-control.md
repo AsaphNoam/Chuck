@@ -206,13 +206,10 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
   has **Files** and **Commands** views of its FS-05.R15/R16 tracking: each changed file with its
   edit count and last-touched time, and each command with its exit status, newest first. A changed
   file with a diff opens that diff in the conversation; **Open file** shows the file's current
-  text read-only with the desktop's size, binary, and encoding limits (FS-03.R64). The phone opens
-  the selected file's preview directly beneath its own row; opening another file moves the
-  preview there, and Close collapses it without leaving Files.
-  only paths in that agent's own changed-files list; it never opens an arbitrary path, searches
-  files, or reads a file reached through a symbolic link at the tracked path. Annotating opened file
-  text stays desktop-only. This is the one remote exception to FS-03.R64's statement that no
-  remote-control route gains file-reading authority.
+  text read-only in the R56 reader with the desktop's size, binary, and encoding limits (FS-03.R64).
+  File reads admit paths in that agent's own changed-files list and shared resources under R65.
+  The phone cannot search arbitrary files or follow a symlink at the tracked path. R55 governs
+  annotation of tracked-file text.
 - **R38 (shipped 2026-10-02) — Agent mail stays off the phone.** The phone offers no mailbox reading or
   mail sending; agent mail remains agent-to-agent (FS-06).
 - **R40 (shipped 2026-10-02) — Tasks leave the phone.** The phone has no task screen, task list, task
@@ -425,8 +422,8 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   transcript event and selected text in an already permitted tracked-file preview, with one
   source-agent batch accessible from Chat and Files and an optional overall instruction. This
   supersedes R16/R32's transcript-event exclusion, R32's desktop-only overall instruction, and
-  R37's opened-file annotation exclusion. All existing remote file-read limits remain: only that
-  agent's tracked files, no arbitrary path or symbolic-link access, and no new file-reading route.
+  the initial opened-file annotation exclusion. File annotation remains limited to the agent's
+  tracked files. R65 adds a read-only preview scope.
   New task follows FS-13.R30's preflight and configurable, source-prefilled New agent form instead
   of R32's immediate default-only launch; R40's exclusion of a phone task page remains. Tracked
   Markdown previews support Source/Rendered capture under FS-13.R25/R28. Recorded annotation cards
@@ -441,7 +438,8 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   name visible; File options contains display controls, reload, annotation and open-file tabs.
   The document uses the remaining viewport; ordinary metadata does not consume a reading row.
   Transcript links preserve cited lines and use the existing filtered remote file read;
-  unavailable or unpermitted files show a reader error without navigating the browser.
+  unavailable or unpermitted files show a reader error without navigating the browser. R65 also
+  admits project shared-resource links in this reader.
   This supersedes only R37's single preview moving between rows; tab closure is explicit and
   Open file opens/selects instead of toggling a preview closed. Restore membership, active tab,
   modes and positions from this phone browser's site data on entering Files after navigation or
@@ -537,6 +535,14 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   desktop is not offered on the phone either. Notifications follow R18–R21, so a question is
   never answered from a notification.
 
+- **R65 — Open project shared resources from phone chat.** A paired phone can open an absolute
+  local file link (including a local `file://` link) or activate a local image in a chat when the
+  path is inside that chat agent's project shared folder (FS-11). The existing reader and image
+  viewer apply their format and size limits and open read-only. The project comes from the
+  conversation. Reject other projects' shared-resource links, traversal, symlinks and special
+  files. This extends R37/R56 and TS-13.R22 without adding tracked-file entries or project
+  resource browsing on the phone. Saved viewer tabs recheck access on open and reload.
+
 ## 5. Acceptance criteria
 
 - **A1 (planned)** (R1–R4, R29) — Turning remote control on joins the tailnet, shows each connection
@@ -591,10 +597,10 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   agent or its project on the desktop while its phone screen is open shows the archived state. —
   server and UI tests plus the fakeACP browser pass.
 - **A12 (planned)** (R37, R38) — The phone lists an agent's changed files and commands, opens a
-  changed file's diff and current text; a request for an untracked path, another agent's tracked
-  path, a relative escape, or a tracked path replaced by a symbolic link is refused without reading
-  the file; file search and mailbox routes remain unreachable from the tailnet. — server tests on
-  the tailnet file filter and route inventory, UI tests.
+  changed file's diff and current text, and refuses reads of untracked paths outside R65's shared
+  folder, another agent's tracked-only paths, relative escapes, and tracked paths replaced by a
+  symbolic link. File search and mailbox routes remain unreachable from the tailnet. Verify with
+  server route tests and UI tests.
 - **A13 (planned)** (R40) — The phone shows no task screen, row, control, or New task; an
   `interrupted` task neither appears in Needs you nor notifies a phone, while its launched agent
   appears on its project page and its own attention still notifies; a `/task/<id>` link opens Home;
@@ -692,8 +698,8 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
 - **A27 (planned)** (R55) — Complete FS-13.A19–A21's phone capture, delivery and card journeys from Chat
   and Files. Verify that stopped-source routing preserves the batch, new-task success opens the
   launched agent, and terminal sources remain unavailable. Retain server rejection tests for
-  untracked paths, another agent's tracked-only path and symbolic links, plus the remote route
-  inventory: annotation support grants no additional file-reading authority. *Verify by:* phone
+  untracked paths outside R65's shared folder, another agent's tracked-only path and symbolic
+  links. Keep the remote route inventory covered. *Verify by:* phone
   component tests, remote-file/annotation route tests, a phone browser journey and the paired-device
   selection/keyboard gates in FS-13.A19.
 
@@ -704,8 +710,8 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   modes and tabs; unavailable file links show an error inside the reader.
   open two tracked files, select/reorder/close tabs by touch/pointer and keyboard controls,
   navigate away and reload, and return to Files with saved order/mode/position. Long names and
-  overflow keep controls reachable. Untracked, symbolic-link and unavailable reads remain
-  refused even when requested from a restored descriptor or a rendered-file link. Offline
+  overflow keep controls reachable. Untracked reads outside R65's shared folder, symbolic-link
+  and unavailable reads remain refused from restored descriptors and rendered-file links. Offline
   restored tabs do not show a saved file snapshot as current, and reconnect uses normal read
   authority. *Verify:* phone component/storage integration and existing remote-filter tests,
   phone browser journeys in each appearance; actual-device touch/reconnect remains a manual gate.
@@ -773,6 +779,12 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   answer a third question after the desktop has answered it, and verify that the phone shows it
   as resolved without sending anything. *Verify:* focused phone tests and a rendered phone-width
   journey, including a paired-device check.
+
+- **A37** (R65) — From a paired phone chat, open a linked PNG and activate an inline PNG in the
+  project's shared folder when the file is untracked. The same link works from another chat in
+  the project. Verify a read-only preview, unchanged tracking, and refusal for another project's
+  resource, traversal, symlinks and requests without a valid pairing. Existing tracked-file
+  preview and the desktop project resource browser continue to work.
 
 ## 6. Deviations & open decisions
 

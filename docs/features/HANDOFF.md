@@ -84,6 +84,18 @@ None.
 
 ## Review queue
 
+### Project shared-resource links on paired phones
+
+- **Scope** — PHONE-SCREENSHOT-LINK-1, FS-20.R65/A37 and TS-13.R22. Absolute links and inline
+  images inside the chat agent's project shared folder open read-only through TS-05.R30. The
+  agent's tracked files and the desktop project resource browser retain their own routes and scope.
+- **Verification** — The paired-route tests cover the same untracked file from two chats, cross-project
+  rejection even for an indexed path, traversal, symlinks and unauthenticated requests. Spec checks,
+  both Go variants, the Go build, the embed build and all 1,528 UI tests passed. Chromium opened
+  the original `phone-stopped.png` through both phone views with stubbed APIs and an empty tracked-file
+  list. Screenshots are under `phone-resource-links-2026-12-07/` in shared project resources. Physical
+  paired-device acceptance remains owed.
+
 ### Mobile chat Resume and model switch label
 
 - **Scope** — FS-20.R43/A15. Stopped phone chats show a full-width Resume action below the
@@ -128,9 +140,8 @@ the same at v0.28.0 and at the investigated source revision.
 index has zero rows for either absolute screenshot path or resolved path. The phone transcript
 passes an unmatched path to the reader, and the paired route returns `404 remote_file_not_tracked`
 before reading the file. Inline local Markdown images use `/image`, which applies the same filter.
-This matches FS-20.R56 and TS-13.R22. The local file links were unsuitable for phone delivery.
-The remaining product gap is a way to explicitly share agent-generated screenshots with a paired
-phone. Project resource browsing is currently desktop-only.
+This matched FS-20.R56 and TS-13.R22 at the time of the report. FS-20.R65 now covers the
+same-project links that were refused. See the project shared-resource review unit above.
 
 **Evidence:** Read-only query against the local state database, PNG signature checks, and
 `TestRemoteTrackedFileRead` against the paired route fixture. The reported phone error is

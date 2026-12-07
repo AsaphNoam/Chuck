@@ -1055,7 +1055,10 @@ export function AgentScreen({ agentId }: { agentId: string }) {
             contextFor={() => agentId}
             onEmptied={closeReader}
             renderView={(reader, strip) => (
-              <FileViewerView mobile reader={reader} tabs={strip} onClose={closeReader} closeLabel="Back to previous view" onOpenFile={openLinkedFile} onAnnotateSelection={chat ? (draft) => { closeReader(); annotate(draft); } : undefined} />
+              <FileViewerView mobile reader={reader} tabs={strip} onClose={closeReader} closeLabel="Back to previous view" onOpenFile={openLinkedFile}
+                onAnnotateSelection={chat && reader.view.status === "loaded" && reader.view.file.edit_refusal !== "project_read_only"
+                  ? (draft) => { closeReader(); annotate(draft); }
+                  : undefined} />
             )}
           />}
         </ReaderModal>}
