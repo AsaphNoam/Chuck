@@ -289,6 +289,35 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
+### UR-2026-12-07 — end-to-end usability review of `81db4f30` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Steps, evidence and unexercised journeys are in the
+[run report](../archive/reviews/usability-review-run-2026-12-07.md). All findings were confirmed in
+the running product.
+
+- **Must fix** **UR1207-FIRSTCHAT-1** (medium) — A relative or mistyped first-chat folder creates
+  a broken project and locks the form. After a reload, a correct retry creates a second project
+  and leaves the broken one on the canvas. Refuse an unusable folder before creating anything,
+  or resume the created project across reload (FS-04.R64; INV §§8/19).
+- **Must fix** **UR1207-LINK-SPACE-1** (trivial/easy) — A Markdown file link with `%20` in its
+  path reports an existing file as "no longer exists" because the address is double-encoded.
+  Decode the destination before resolving it (FS-03.R51/R64; INV §11).
+- **Worth fixing** **UR1207-COUNTS-1** (trivial/easy) — Group and project summaries show raw
+  state keys and wrong plurals on desktop and phone: `1 waiting_input`, `14 done` beside Stopped
+  cards, `1 agents`, `1 items`. Reuse the canvas state labels (FS-02, FS-20; INV §§2/8).
+- **Worth fixing** **UR1207-RECOVER-1** (medium) — After a restart during a pending question,
+  the chat offers **Send recovered message** for a prompt the agent visibly acted on. Treat agent
+  output in that turn as evidence of consumption, or refine the FS-03 recovery rule
+  (INV §§19/20).
+- **Worth fixing** **UR1207-CLI-HELP-1** (trivial/easy) — `chuck agent --help` lists most
+  subcommands as `<verb> conversation state`. Use each command's real summary (FS-22.R1; INV §8).
+- **Worth fixing** **UR1207-FIRSTCHAT-2** (trivial/easy) — With both providers ready, the
+  first-chat form preselects whichever check finishes first, so Codex can replace a Claude
+  default. This follows FS-04.R62 as written; decide whether the configured default should win
+  when it is still checking (INV §20).
+- **Worth fixing** **UR1207-BADGE-1** (POLISH, trivial/easy) — The first-chat **SETUP** badge
+  overlaps the "Welcome to Chuck" heading (INV §13).
+
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** **SKILL-PICK-IME-1** — The Android Chrome recording reproduces text corruption
