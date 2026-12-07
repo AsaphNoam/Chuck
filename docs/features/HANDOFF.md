@@ -289,17 +289,14 @@ specs, live user state or unrelated dirty files changed.
   focus, normal text correction, and the exact command invocation. The distinguishing acceptance
   case is this sequence on Android Chrome with the software keyboard open, including one normal
   text correction after the inserted separator (FS-20.R58/A29, TS-08.R177/R180, INV §§13/17).
+  The Android acceptance path now focuses a fresh textarea with the committed value and caret.
+  Chromium with a Pixel profile verifies node replacement, focus, caret, the retained blue name,
+  and canonical saved draft. Independent fix review found no material defects. Physical Android
+  keyboard verification remains open in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
-- **Must fix** **SKILL-PICK-PAINT-1** — When a skill pick is active in the phone composer,
-  `.phone-field textarea` in `ui/src/styles/features/phone.css` loads after the equally specific
-  `textarea.has-inline-picks` in `ui/src/styles/features/agent.css`. The textarea paints its
-  native text underneath the blue overlay, violating TS-08.R180 (INV §§13/17). In the rendered
-  Pixel-profile probe, the computed textarea color was opaque with an intact `work` pick.
-  Applying a more specific active-pick selector in the browser made the textarea transparent
-  and preserved the blue name, caret and saved invocation. The same opaque color is in the prior
-  Chrome and WebKit phone traces. Add a rendered assertion for textarea transparency while
-  a pick is active. The captured native text and saved invocation in the probe remained correct,
-  and the operator's `wwork` sequence has separate evidence in SKILL-PICK-IME-1.
+  **SKILL-PICK-PAINT-1 repaired.** The active-pick selector now overrides the phone's default
+  textarea color. The rendered phone matrix verifies transparent native text under the blue layer
+  at 360, 390 and 430px (TS-08.R180, INV §§13/17). The rendered suite went from 41/45 to 45/45.
 
 ### CI-QPAUSE-1 — hosted CI fails the question-pause continuation test (2026-12-03) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

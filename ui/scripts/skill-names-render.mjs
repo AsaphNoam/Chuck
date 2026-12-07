@@ -23,6 +23,7 @@ const AGENT = {
   state: "idle", detail: "", context_pct: 0, updated_at: 0, archived: false, history_revision: 0, session_id: "s1",
 };
 const COMMANDS = [
+  { name: "$work", description: "Implement the selected change" },
   { name: "$review", description: "Review the current branch for correctness bugs", input_hint: "branch" },
   { name: "$release-notes-for-a-very-long-configured-skill-name", description: "Draft release notes" },
   ...Array.from({ length: 12 }, (_, i) => ({ name: `$skill-${i}`, description: `Generated skill ${i}` })),
@@ -151,7 +152,8 @@ try {
 
   // Phone conversation at 360, 390 and 430px with the popup above the field.
   for (const width of [360, 390, 430]) {
-    const context = await browser.newContext({ ...devices["iPhone 13"], viewport: { width, height: 664 } });
+    const android = width === 390;
+    const context = await browser.newContext({ ...devices[android ? "Pixel 7" : "iPhone 13"], viewport: { width, height: 664 } });
     await stubStream(context);
     const page = await context.newPage();
     const errors = [];
@@ -183,10 +185,35 @@ try {
     const m = await measure(ta);
     record(`phone ${width}: tap inserts blue name and keeps typing focus`, m.value === "Fix it review " && m.names.join() === "review" && m.focused && m.caret === m.value.length, JSON.stringify({ value: m.value, focused: m.focused, caret: m.caret }));
     record(`phone ${width}: layer matches the field`, m.rectDelta >= 0 && m.rectDelta < 1 && Math.abs(m.heights[0] - m.heights[1]) < 1, `delta=${m.rectDelta} heights=${m.heights}`);
+    record(`phone ${width}: the native text is transparent under the blue overlay`, m.textColor === "rgba(0, 0, 0, 0)", m.textColor);
     await page.keyboard.type("now");
     const draft = await page.evaluate(() => JSON.parse(localStorage.getItem("chuck-chat-drafts") ?? "{}").drafts?.a1?.text);
     record(`phone ${width}: saved draft holds the invocation`, draft === "Fix it /$review now", draft);
     await page.locator(".phone-composer").screenshot({ path: join(outDir, `phone-${width}-picked.png`) });
+    if (android) {
+      await ta.fill("");
+      await page.keyboard.type("/work");
+      const original = await ta.elementHandle();
+      await page.evaluate(() => {
+        window.composerFocus = [];
+        document.addEventListener("focusin", (event) => {
+          if (event.target.matches(".phone-composer textarea")) {
+            window.composerFocus.push({ value: event.target.value, caret: event.target.selectionStart });
+          }
+        });
+      });
+      await page.getByRole("option", { name: /^Work Implement/ }).tap();
+      const focus = await page.evaluate(() => window.composerFocus);
+      record("Android: Work tap focuses a fresh field with the accepted text and caret", await original.evaluate((el) => !el.isConnected) &&
+        focus.length === 1 && focus[0].value === "work " && focus[0].caret === 5, JSON.stringify(focus));
+      await page.keyboard.type("after");
+      await page.keyboard.press("Space");
+      const after = await measure(ta);
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("chuck-chat-drafts") ?? "{}").drafts?.a1?.text);
+      record("Android: typing after Work preserves the blue name and the invocation", after.value === "work after " &&
+        after.names.join() === "work" && saved === "/$work after ", JSON.stringify({ value: after.value, saved }));
+      await page.locator(".phone-composer").screenshot({ path: join(outDir, "android-work-after.png") });
+    }
     record(`phone ${width}: no page errors`, errors.length === 0, errors.join("; "));
     await context.close();
   }

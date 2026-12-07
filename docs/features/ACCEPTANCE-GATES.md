@@ -147,7 +147,10 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   Android, open suggestions with the software keyboard up, scroll a long list, tap a skill and keep
   typing; confirm the popup stays above the field and the caret lands after the blue name. TS-08.R177
   defers detection during IME composition, so check that Android keyboards that compose whole words
-  still open suggestions. Also accept a real Codex `$` skill and a Claude command against live
+  still open suggestions. For SKILL-PICK-IME-1 on Android Chrome, type `/work` in an empty draft,
+  tap **Work**, type `after`, and press Space. Verify the keyboard stays open, the blue `work`
+  stays intact, and ordinary keyboard correction still works in the following text. Also accept
+  a real Codex `$` skill and a Claude command against live
   adapters. Rendered Chromium evidence with a stubbed API: `ui/scripts/skill-names-render.mjs`,
   40/40 (desktop in all four appearances; phone at 360/390/430px).
 

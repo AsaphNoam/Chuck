@@ -1,6 +1,7 @@
 import { AutoGrowTextarea, ConfirmDialog, VisuallyHidden } from "../components/ui";
 import { StopAgentDialog } from "./StopAgentDialog";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelTurn,
@@ -504,6 +505,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   // (FS-20.R57–R58, TS-08.R176–R177/R180). Suggestions belong to this agent's
   // live runtime and stop while offline.
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const [composerInputVersion, setComposerInputVersion] = useState(0);
   const composing = useRef(false);
   const pendingCaret = useRef<number | null>(null);
   const inlinePicks = useInlinePicks();
@@ -522,8 +524,18 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     prefixes: "/#$@",
     commandsOnly: true,
     onReplace: (next, caret, pick) => {
+      if (composing.current) return;
       pendingCaret.current = caret;
-      writeDraft(next, caret, pick);
+      if (pick && /Android/.test(navigator.userAgent)) {
+        // Give the keyboard a fresh input connection with the new word boundary.
+        // Commit and refocus within the acceptance gesture so typing can continue.
+        flushSync(() => {
+          setComposerInputVersion((version) => version + 1);
+          writeDraft(next, caret, pick);
+        });
+      } else {
+        writeDraft(next, caret, pick);
+      }
     },
   });
   const { reset: resetAutocomplete } = autocomplete;
@@ -543,11 +555,11 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     if (!el) return;
     if (caret !== null) {
       pendingCaret.current = null;
-      el.focus();
       el.setSelectionRange(caret, caret);
+      el.focus({ preventScroll: true });
     } else if (syncAfterEdit.current && !composing.current) autocomplete.syncTrigger(el);
     syncAfterEdit.current = false;
-  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [text, composerInputVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   // Size the suggestion list to the space above the field that remains
   // visible with the software keyboard open (TS-08.R177).
   const pickerOpen = autocomplete.picker !== null;
@@ -1166,6 +1178,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               <input ref={attachmentPicker} className="ad-visually-hidden" type="file" multiple aria-label="Choose files to attach" onChange={(event) => { if (event.target.files) acceptPhoneFiles(event.target.files, "picker"); event.target.value = ""; }} />
               <DraftAttachments files={attachments} onRemove={(id) => saveAttachments(attachments.filter((file) => file.id !== id))} disabled={busy} />
               <div className="phone-composer-field">
+              <Fragment key={composerInputVersion}>
               <label className="phone-field">
                 <VisuallyHidden>{agent.state === "waiting_input" && !pending ? "Reply" : "Message"}</VisuallyHidden>
                 <AutoGrowTextarea ref={composerRef} rows={3} maxHeight="40vh" value={text} placeholder={offline ? "Reconnect to send a message" : "Ask for changes…"}
@@ -1187,6 +1200,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
                 }} />
               </label>
               <InlinePickLayer textareaRef={composerRef} text={text} picks={inlinePicks.picks} />
+              </Fragment>
               {autocomplete.picker}
               </div>
               {error && <p className="phone-error">{error}</p>}

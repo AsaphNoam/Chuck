@@ -2446,7 +2446,7 @@ a.agent-mini-card:focus-visible {
   border-radius: var(--ad-radius-small);
 }
 
-textarea.has-inline-picks {
+:is(.composer, .phone-composer) textarea.has-inline-picks {
   color: transparent;
   caret-color: var(--ad-text-primary);
 }
