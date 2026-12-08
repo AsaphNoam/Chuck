@@ -98,21 +98,6 @@ None.
 - **Delivery** — local static source only; hosting was not selected. Run instructions are
   in `website/README.md`. Screenshot overlays are labeled illustrative demonstrations.
 
-### Desktop and phone visual audit fixes
-
-- **Candidate** — `0d50fdd3`.
-- **Scope** — FS-02.R71/A53, FS-11.R16, FS-12.R14/R16/R18, FS-20.R36/R43/R45,
-  FS-21.R59/A42, and TS-08.R13/R111/R143/R173. Compact scoped empty state, docked room reader,
-  viewport-height standalone preview, readable syntax, desktop form and status polish,
-  project chat search corners, and phone Manage, group disclosure and pairing polish.
-- **Verification** — `make check-specs`, `git diff --check`, all 1,530 UI tests, and `make embed`
-  passed. Isolated Chromium with synthetic data checked file/tab restore, contribution position
-  through opening and closing the reader, preview sandbox and height, syntax contrast, desktop
-  polish, and the phone toolbar effort request and rendered controls. Desktop checks sampled
-  1024–1440px and phone checks 360–430px across the four appearances. Screenshots and reports
-  are in `visual-polish-2026-12-08/` in shared project resources. Physical phone and live
-  provider behavior were outside this fixture.
-
 ### Project shared-resource links on paired phones
 
 - **Scope** — PHONE-SCREENSHOT-LINK-1, FS-20.R65/A37 and TS-13.R22. Absolute links and inline
@@ -317,6 +302,30 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Desktop and phone visual audit fixes (`0d50fdd3`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Independent review passed the spec and candidate whitespace checks, 219 focused UI tests, and a
+tagged Go build. Chromium against the candidate's built UI with synthetic APIs/events passed
+the scoped dashboard room discovery, room tab source/restore and final-close width, standalone
+sandboxed preview sizing, syntax contrast, desktop search/Archive/onboarding/backend form, and
+phone groups/Manage/toolbar effort/pairing checks. Physical phone and live provider behavior
+were outside this fixture. Logs and screenshots are in shared project resources under
+`review-visual-polish-0d50fdd3/`, including `room-scroll-short.log` and before/open/closed
+screenshots under `room-scroll-short/`. Original full UI suite and embed results are recorded
+in `0d50fdd3` and `885be130`.
+
+- **Must fix** **VISUAL-AUDIT-ROOM-SCROLL-1** (medium) — Scroll a long room discussion until a
+  contribution's file link sits near the bottom of the visible room pane, then open it. At
+  1024×720, the link moves from y=639px to y=770px. At 1440×720 it moves to y=795px. The
+  room's stacked dock layout pushes the discussion down and reflows entries while Chromium
+  adjusts the nested list's scroll offset. The contribution link leaves the visible room pane
+  until the operator scrolls again or closes the reader. This failed in all four appearances.
+  Preserve the originating position within the contribution through opening, switching and
+  closing the reader, accounting for both the room and discussion scroll containers. Test with
+  the originating link near the pane's lower edge at both widths.
+  See `.think-tank-workspace[data-reader="open"]` and `.think-tank-discussion > .think-tank-entries`
+  in `ui/src/styles/features/think-tank.css` (FS-21.R59/A42, TS-08.R143, INV §13).
 
 ### UR-2026-12-07 — end-to-end usability review of `81db4f30` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
