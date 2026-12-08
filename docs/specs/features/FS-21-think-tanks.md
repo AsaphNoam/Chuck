@@ -360,7 +360,10 @@ each participant keeps its own ordinary provider session. TS-14 owns the archite
   reads through the retained source. Removed/unreadable sources show normal failures without
   substituting another participant or deleting a tab. Annotations retain their actual originating
   source independently of the active tab. Room deletion removes its saved tab set in that browser;
-  ending a room does not. No phone room screen or new room layout is introduced.
+  ending a room does not. On desktop the reader docks beside the room in a usable,
+  viewport-height pane; opening or switching files keeps the room and contribution scroll
+  positions, breadcrumb and discussion available. Closing the last file returns that space
+  to the room. No phone room screen is introduced.
 
 - **R60 — Save a Think Tank setup as a named template.** **Save setup** is available in
   the desktop creation modal and in an active or ended room. A save captures participant order,
@@ -680,6 +683,9 @@ completion; R37 defines partial opening publication and pending input on End.
   cannot change another tab; unavailable retained sources show their own refusal. Ending retains
   saved tabs; deleting the room clears its set on that browser. *Verify:* room integration tests
   with actual source-qualified loader arguments and a rendered room journey in all appearances.
+  At the desktop floor and a wide desktop, open a contribution file and switch its source tabs:
+  verify a usable docked reader, visible room context and unchanged contribution position;
+  close the final tab and verify the room regains the width.
 
 - **A43** (R60–R62) — Save an unstarted setup without a goal. Reopen the modal from
   another project and load it into a draft with a title, goal, and attachment. Edit a fresh launch

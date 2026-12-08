@@ -5,6 +5,7 @@
 
 .onboarding-wizard {
   width: min(820px, calc(100vw - var(--ad-space-8)));
+  padding-top: var(--ad-space-12);
 }
 
 .onboarding-flow {
@@ -29,7 +30,6 @@
   display: grid;
   gap: var(--ad-space-1);
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding-top: var(--ad-space-6);
 }
 
 .wizard-step-indicator {

@@ -106,16 +106,18 @@ Requirements are user-observable.
 - **R14** — Assistant Markdown has a deliberate reading measure and typographic rhythm.
   Code, tool arguments/results, commands, and diffs use a coordinated dark technical surface inside
   the otherwise light interface, with the current expand/collapse and inspection behavior unchanged.
+  Colored syntax text retains at least 4.5:1 contrast against its code background in every appearance.
 - **R15** — The composer, send/cancel control, permission actions, Files and Commands
   rows, terminal frame, read-only archive label, and Resume action all use the shared component
   language. No new action, shortcut, error behavior, or interaction flow is added.
 
 ### 2.5 Archive, settings, onboarding, and overlays
 
-- **R16** — Archive keeps its current search, results, metadata, active/inactive state,
-  snippets, match tags, counts, and navigation. Its visual structure makes search primary and result
-  hierarchy scannable without presenting Archive as a metaphorical catalog, library, timeline, or
-  other themed concept.
+- **R16** — Archive keeps its current search, results, metadata, snippets, match tags, counts, and
+  navigation. Result badges label live sessions Running, resumable stopped sessions Stopped, and
+  archived sessions Archived. Stopped and Archived use a neutral tone. Its visual structure
+  makes search primary and results scannable without presenting Archive as a metaphorical catalog,
+  library, timeline, or other themed concept.
 - **R17** — Settings keeps its current Roles, Projects, Backends, and Notifications
   sections and all existing editor behavior. Navigation, section headers, list items, forms, backend
   and model groups, configuration-source panels, environment rows, save feedback, and destructive
@@ -123,7 +125,8 @@ Requirements are user-observable.
 - **R18** — First-run onboarding keeps the existing non-dismissible modal, four steps,
   step order, copy, forms, validation, optional Config step, and completion behavior. The overlay,
   progress treatment, content hierarchy, and controls receive the core design without reframing the
-  flow as a journey, mission, game, or story.
+  flow as a journey, mission, game, or story. The Setup label has its own space above the welcome
+  title in both the first-chat and four-step flows.
 - **R19** — The New Agent modal, existing application dialogs, context menu,
   notifications, permission prompts, and error boundary use the same core design. The initial
   core-design delivery excluded browser-native `prompt()` and `confirm()` flows; R26 supersedes that
@@ -674,7 +677,8 @@ Requirements are user-observable.
 - **A4** (R12–R15) — One agent-screen fixture displays every normalized transcript
   event, pending/resolved permission, long Markdown, code, diff, tool content, Files, Commands,
   Terminal, composer states, and read-only archive controls in the core design. *Verify:* component
-  tests, visual fixtures, and J3, J4, J6, J7, and J8.
+  tests, visual fixtures, and J3, J4, J6, J7, and J8. In a rendered fenced block, measure colored
+  tokens against the technical background in each appearance.
 - **A5** (R16–R19) — Archive, every Settings editor, all four onboarding steps, New
   Agent, existing application overlays, notifications, and error boundary retain their existing
   behavior and use the shared core design. *Verify:* existing feature tests, visual fixtures, J2,

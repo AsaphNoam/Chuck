@@ -103,7 +103,9 @@ repository change or commit.
   is available for HTML files and opens a separate tab in the current browser with the existing
   sandboxed HTML viewer (FS-03.R109). The modal stays on its current list state. Failed clipboard,
   preview, or Finder actions report the failure and preserve the list. The project viewer also
-  offers the shared CSV display (FS-03.R120).
+  offers the shared CSV display (FS-03.R120). The standalone preview fills the available
+  viewport below the application header and viewer toolbar, including the HTML frame, while
+  remaining read-only and sandboxed.
 
 ## 5. Acceptance criteria
 

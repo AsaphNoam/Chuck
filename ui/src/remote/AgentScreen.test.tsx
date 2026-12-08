@@ -1238,14 +1238,13 @@ describe("AgentScreen management and views", () => {
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("builder");
   });
 
-  it("changes fast mode and effort on the running agent", async () => {
+  it("keeps running-chat effort in the conversation toolbar instead of duplicating it in Manage", async () => {
     openManage();
     fireEvent.click(screen.getByRole("checkbox", { name: "Fast mode" }));
     await waitFor(() => expect(bodies).toEqual(['config {"fast":true}']));
-    const efforts = await screen.findAllByRole("combobox", { name: "Effort" });
-    await waitFor(() => expect(efforts[efforts.length - 1]).toBeEnabled());
-    fireEvent.change(efforts[efforts.length - 1], { target: { value: "low" } });
-    await waitFor(() => expect(bodies).toEqual(['config {"fast":true}', 'config {"effort":"low"}']));
+    const stagedEfforts = within(screen.getByRole("region", { name: "Agent management" })).getAllByRole("combobox", { name: "Effort" });
+    expect(stagedEfforts).toHaveLength(1);
+    expect(stagedEfforts[0].closest("form")).not.toBeNull();
   });
 
   it("clones an idle agent and opens the clone", async () => {

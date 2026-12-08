@@ -121,6 +121,16 @@ async function cardOf(id: string) {
 }
 
 describe("CardGrid", () => {
+  it("summarizes waiting agents in human language and stopped agents by lifecycle", async () => {
+    useAgentStore.setState({
+      agents: { waiting: agent("waiting", { state: "waiting_input" }), stopped: agent("stopped", { state: "waiting_input", running: false }) },
+      order: ["waiting", "stopped"],
+    });
+    renderWithQuery(<CardGrid projectID="my-app" />);
+    expect(await screen.findByText("1 waiting · 1 stopped")).toBeInTheDocument();
+    expect(screen.queryByText(/waiting_input/)).not.toBeInTheDocument();
+  });
+
   // FS-02.R82/A63: leaving before the debounce must retain the toggle, even
   // when reopening races a slow save. The server's retained layout is the oracle.
   it("persists collapse on immediate navigation before a slow save finishes", async () => {

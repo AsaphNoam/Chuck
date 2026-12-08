@@ -3263,6 +3263,17 @@ a.agent-mini-card:focus-visible {
   margin: 0 0 var(--ad-space-2);
 }
 
+/* Viewport readers share the shell's available space beneath the header. */
+.app-shell:has(:is(.project-file-preview, .think-tank-workspace)) {
+  height: 100dvh;
+  min-height: 0;
+}
+
+.app-main:has(> :is(.project-file-preview, .think-tank-workspace)) {
+  display: flex;
+  min-height: 0;
+}
+
 /* A project file in its own tab fills the page beneath the header. */
 .project-file-preview {
   display: flex;
@@ -3272,6 +3283,9 @@ a.agent-mini-card:focus-visible {
 
 .project-file-preview > .file-viewer {
   flex: 1;
+  height: auto;
+  margin: 0;
+  width: 100%;
 }
 
 .project-file-preview-note {

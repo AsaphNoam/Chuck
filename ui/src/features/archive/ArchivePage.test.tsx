@@ -89,12 +89,24 @@ function renderArchive() {
 }
 
 describe("ArchivePage", () => {
-  it("lists active and inactive sessions on load", async () => {
+  it("shows one lifecycle label per result with neutral archived styling", async () => {
     renderArchive();
     expect(await screen.findByText("Atlas")).toBeInTheDocument();
     expect(await screen.findByText("Morpheus")).toBeInTheDocument();
-    expect(screen.getByText("active")).toBeInTheDocument();
-    expect(screen.getByText("inactive")).toBeInTheDocument();
+    expect(screen.getByText("Running").closest(".ad-badge")).toHaveClass("ad-badge-info");
+    expect(screen.getByText("Archived").closest(".ad-badge")).toHaveClass("ad-badge-neutral");
+    expect(screen.queryByText("inactive")).not.toBeInTheDocument();
+  });
+
+  it("distinguishes stopped retained sessions from archived sessions", async () => {
+    const stopped = { ...mockInactive, archived: false };
+    server.use(
+      http.get("/api/archive", () => HttpResponse.json({ search_mode: "full_text", total: 1, limit: 50, offset: 0, results: [stopped] })),
+      http.get("/api/archive/projects/:project", () => HttpResponse.json({ search_mode: "full_text", total: 1, limit: 50, offset: 0, results: [stopped] })),
+    );
+    renderArchive();
+    expect((await screen.findByText("Stopped")).closest(".ad-badge")).toHaveClass("ad-badge-neutral");
+    expect(screen.queryByText("Archived")).not.toBeInTheDocument();
   });
 
   it("shows role · project and backend · model for each result", async () => {

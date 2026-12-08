@@ -242,6 +242,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
   const firstReply = shownEntries.find((e) => e.kind === "reply" || e.kind === "pass")?.seq;
 
   return (
+    <div className="think-tank-workspace" data-reader={fileTabs.active ? "open" : undefined}>
     <section className="think-tank" data-ui="think-tank" data-state={room.phase}>
       <nav className="think-tank-breadcrumb" aria-label="Room location">
         <Link to={`/project/${encodeURIComponent(room.origin_project)}`}><BackIcon />Project</Link>
@@ -492,7 +493,9 @@ function Room({ room }: { room: ThinkTankDetail }) {
         fileTabs.open({ path: draft.path, source: draft.source ?? "" });
       }} />}
       {fileTabs.tabs.length === 0 && <FileTabsNotice />}
+    </section>
       {fileTabs.tabs.length > 0 && (
+        <div className="think-tank-reader" hidden={!fileTabs.active}>
         <FileTabsReader
           key={fileTabs.owner}
           tabs={fileTabs.tabs}
@@ -513,6 +516,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
           sourceLabel={sourceLabel}
           renderView={(reader, strip, tab) => (
             <FileViewerView
+              variant="docked"
               reader={reader}
               tabs={strip}
               onClose={() => fileTabs.close(tab.id)}
@@ -530,6 +534,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
             />
           )}
         />
+        </div>
       )}
       <RoomAnnotationTray room={room} />
       <AnnotationContextMenu menu={menu} onClose={() => setMenu(null)} />
@@ -574,7 +579,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
         onClose={() => setJudgeRepair(false)}
         onConfigure={(params) => act(() => retry.mutateAsync({ target: "judge", judge: params as ThinkTankLaunch }))}
       />
-    </section>
+    </div>
   );
 }
 

@@ -1,5 +1,6 @@
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { RoomList } from "../thinktank/RoomList";
+import { useThinkTanks } from "../../api/thinkTanks";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { createPortal } from "react-dom";
@@ -320,6 +321,7 @@ export function ScopedProjectDashboard() {
 }
 
 function ScopedProjectView({ id, project }: { id: string; project?: Omit<ProjectResponse, "project"> }) {
+  const rooms = useThinkTanks(id);
   const [forkOpen, setForkOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const filesButton = useRef<HTMLButtonElement>(null);
@@ -363,6 +365,7 @@ function ScopedProjectView({ id, project }: { id: string; project?: Omit<Project
       {/* Files and the rest of the project's actions join the grid's own header (FS-02.R85). */}
       <CardGrid
         projectID={id}
+        hasRooms={Boolean(rooms.data?.length)}
         fixedProject={project ? id : undefined}
         projectTitle={project?.title || UNAVAILABLE_PROJECT}
         openersRef={openersRef}

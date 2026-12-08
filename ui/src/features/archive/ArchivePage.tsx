@@ -20,10 +20,10 @@ function useDebounce<T>(value: T, delay: number): T {
   return debounced;
 }
 
-function StateBadge({ active }: { active: boolean }) {
+function StateBadge({ active, archived }: { active: boolean; archived: boolean }) {
   return (
-    <Badge className={`state-badge ${active ? "idle" : "done"}`} variant={active ? "info" : "success"} indicator>
-      {active ? "active" : "inactive"}
+    <Badge variant={!archived && active ? "info" : "neutral"}>
+      {archived ? "Archived" : active ? "Running" : "Stopped"}
     </Badge>
   );
 }
@@ -36,11 +36,10 @@ function ArchiveRow({ result, onClick }: { result: ArchiveResult; onClick: () =>
     <li className="archive-row" data-slot="result" data-state={result.active ? "active" : "inactive"} role="button" tabIndex={0} onClick={onClick} onKeyDown={(e) => e.key === "Enter" && onClick()}>
       <div className="archive-row-top" data-slot="metadata">
         <span className="archive-name">{result.name}</span>
-        <StateBadge active={result.active} />
+        <StateBadge active={result.active} archived={result.archived} />
       </div>
       <div className="archive-row-sub" data-slot="metadata">
         <span>{[personaIdentityLabel(result.role, roles?.[result.role]), project].filter(Boolean).join(" · ")}</span>
-        <span>{result.archived ? "archived" : result.active ? "running" : "stopped"}</span>
         <span>{[result.backend, result.model, result.effort, result.fast ? "Fast mode" : "Normal speed"].filter(Boolean).join(" · ")}</span>
       </div>
       {result.snippet && (

@@ -64,7 +64,7 @@ export type ProjectHeaderActions = {
 /** Lets the scoped project page's background menu run the same openers as the header buttons. */
 export type CardGridOpeners = { newAgent: (group?: string) => void; thinkTank: () => void };
 
-export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, projectActions }: { projectID?: string; projectTitle?: string; fixedProject?: string; openersRef?: { current: CardGridOpeners | null }; projectActions?: ProjectHeaderActions } = {}) {
+export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, projectActions, hasRooms = false }: { projectID?: string; projectTitle?: string; fixedProject?: string; openersRef?: { current: CardGridOpeners | null }; projectActions?: ProjectHeaderActions; hasRooms?: boolean } = {}) {
   const [moreMenu, setMoreMenu] = useState<PointerMenuState | null>(null);
   const agents = useAgentStore((state) => state.agents);
   const agentsObserved = useAgentStore((state) => state.observed);
@@ -374,7 +374,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
     ids.length === 0 ? (
 		<>
 			{projectID && <PageHeader className="grid-toolbar" title={projectTitle ?? ""} titleAccessory={<ProjectChatSearch key={projectID} project={projectID} />} actions={toolbarActions(filesButton, <TaskAttentionLink projectID={projectID} />)} />}
-			<EmptyState onNewAgent={() => setShowNewAgent(true)} actions={thinkTankAction} />
+			<EmptyState onNewAgent={() => setShowNewAgent(true)} actions={thinkTankAction} compact={Boolean(projectID && hasRooms)} />
 		</>
     ) : (
       <section className="grid-view" data-ui="dashboard">
@@ -476,10 +476,11 @@ function GroupDropSection({ group, disabled, children }: { group: string; disabl
 
 function summary(agents: AgentState[]) {
   const counts = agents.reduce<Record<string, number>>((acc, agent) => {
-    acc[agent.state] = (acc[agent.state] ?? 0) + 1;
+    const state = agent.running ? agent.state : "stopped";
+    acc[state] = (acc[state] ?? 0) + 1;
     return acc;
   }, {});
-  return Object.entries(counts).map(([state, count]) => `${count} ${state}`).join(" · ");
+  return Object.entries(counts).map(([state, count]) => `${count} ${state === "waiting_input" ? "waiting" : state}`).join(" · ");
 }
 
 function LiveAgentCard(props: Omit<ComponentProps<typeof AgentCard>, "lastLine">) {

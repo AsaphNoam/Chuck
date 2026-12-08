@@ -323,7 +323,9 @@ projects. Their tasks are not changed. A Tasks route or saved focus naming an ar
 still shows that project's tasks.
 
 **R71** — A scoped project's Think Tanks section follows its agent grid at the bottom of the
-page and displays one wide room card per row, independently of agent column density. Its heading
+page and displays one wide room card per row, independently of agent column density. When the
+project has rooms and no agent cards, the agent empty state uses content-sized height so the room
+section follows it in view. Its heading
 collapses and expands the cards; the choice is one browser preference shared by every project's
 room section and Archive's (FS-05.R39), and the heading keeps the room count and any failed-read
 message visible while collapsed. Room title/phase lead a quiet
@@ -1020,7 +1022,8 @@ picker and launches with the route project's id; the general modal continues to 
 (the choice carrying to another project and Archive; a failed read visible while collapsed),
 full roster/allowances, current speaker(s), attention/ended states and separate accessible links in
 all three appearances at 1024px and a wider desktop. Existing density/group/card behavior remains;
-new room deployments get FS-21.R51's title group. *Verify:* dashboard/wire tests and that real-binary
+new room deployments get FS-21.R51's title group. With rooms and no agents, the compact empty state
+keeps room discovery visible at the desktop floor. *Verify:* dashboard/wire tests and the real-binary
 rendered journey.
 
 **A54** (R72) — Open Move to group, filter existing names, select and confirm;

@@ -109,9 +109,9 @@ export function AddBackendDialog({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
-        <Dialog.Content className="dialog-content" data-ui="dialog" data-slot="content" data-variant="default">
+        <Dialog.Content className="dialog-content config-form" data-ui="dialog" data-slot="content" data-variant="default">
           <Dialog.Title data-slot="title">Add backend</Dialog.Title>
-          <div data-slot="body">
+          <div className="config-form" data-slot="body">
             <div className="form-field">
               <label htmlFor="add-backend-type">Provider</label>
               <select

@@ -1270,7 +1270,6 @@ export function AgentManagement({ agent, offline, busy, act, rename, setRename, 
   const findModel = (backendID: string, modelID: string) => options.data?.backends.find((item) => item.id === backendID)?.models.find((item) => item.id === modelID);
   const backend = options.data?.backends.find((item) => item.id === runtime.backend);
   const model = findModel(runtime.backend, runtime.model);
-  const liveModel = findModel(agent.backend, agent.model);
   const disable = offline || busy || !agent.running || agent.interface !== "chat";
   // Choosing a model always starts from that model's default effort.
   const selectModel = (backendID: string, modelID: string) => setRuntime({ backend: backendID, model: modelID, effort: findModel(backendID, modelID)?.default_effort ?? "" });
@@ -1299,7 +1298,6 @@ export function AgentManagement({ agent, offline, busy, act, rename, setRename, 
       )}
       {!action && <>
       {agent.fast_available && <label className="phone-card phone-check"><input type="checkbox" checked={agent.fast} disabled={disable} onChange={(event) => act(() => setSessionConfig(agent.agent_id, { fast: event.target.checked }))} /> Fast mode</label>}
-      {agent.running && agent.interface === "chat" && (liveModel?.efforts.length ?? 0) > 0 && <label className="phone-card phone-field">Effort<select value={agent.effort ?? ""} disabled={disable} onChange={(event) => act(() => setSessionConfig(agent.agent_id, { effort: event.target.value }))}><option value="">Model default</option>{liveModel!.efforts.map((effort) => <option key={effort} value={effort}>{effort}</option>)}</select></label>}
       <div className="phone-card phone-manage-lifecycle">
         <button type="button" disabled={offline || busy || !agent.clone?.available} title={agent.clone?.reason} onClick={() => { const go = navigationFromHere(); act(() => cloneAgent(agent.agent_id), (result) => go(`/agent/${encodeURIComponent((result as { agent: { agent_id: string } }).agent.agent_id)}`)); }}>Clone</button>
         {agent.clone && !agent.clone.available && <p className="phone-meta">{agent.clone.reason}</p>}

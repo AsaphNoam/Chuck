@@ -1,4 +1,50 @@
 @layer ad-features {
+/* The room and its retained-source reader share the viewport; each keeps its
+   own scroll container when a file opens or closes (FS-21.R59). */
+.think-tank-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+
+.think-tank-workspace > .think-tank {
+  align-content: start;
+  flex: 1;
+  overflow: auto;
+}
+
+.think-tank-reader {
+  flex: 0 0 42%;
+  min-height: 0;
+  min-width: 0;
+  order: -1;
+}
+
+.think-tank-reader[hidden] {
+  display: none;
+}
+
+.think-tank-reader > .file-viewer {
+  margin: 0;
+  width: 100%;
+}
+
+.think-tank-workspace[data-reader="open"] .think-tank-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.think-tank-workspace[data-reader="open"] .think-tank-header {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.think-tank-workspace[data-reader="open"] .think-tank-actions {
+  justify-content: flex-start;
+  max-width: none;
+}
+
 /* Think Tank room in the Figma think-tank composition (FS-12.R64, TS-08.R115).
    Reading order: breadcrumb, header and context, the goal card, then the
    attributed discussion on the page canvas, the current action and the

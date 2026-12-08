@@ -79,9 +79,10 @@ primitive seam; the rejected alternatives are recorded in §5.
   names remain feature-owned; an icon never becomes the only programmatic label.
 - **R13** — Syntax highlighting, `react-diff-viewer-continued`, and xterm.js do not keep
   independent default palettes. Small adapter modules map the core semantic values into each
-  library. A canvas-backed integration that cannot resolve CSS custom properties directly reads the
-  computed values through one shared `resolvePresentationColors` helper rather than duplicating
-  literals in feature code.
+  library. The syntax adapter mixes low-contrast semantic accents with technical foreground for
+  legibility against the code background (FS-12.R14). A canvas-backed integration that cannot
+  resolve CSS custom properties directly reads the computed values through one shared
+  `resolvePresentationColors` helper rather than duplicating literals in feature code.
 - **R14** — Dynamic values that express real feature data remain inline and narrowly
   scoped: drag transforms, persisted grid columns/gap, context width, context-menu coordinates, and
   project RGB accents. They are listed in the presentation exception manifest, and the automated
@@ -1269,8 +1270,10 @@ R146 replaces the tail task-list slot with a composer-side running indicator.
   has a single panel border enclosing its borderless textbox and bottom-right Send. A sibling row
   above it holds two buttons bordered with the shared keyline/offset shadows: the model opens a
   PhoneSheet over AgentManagement's runtime action; the effort cycles via the existing
-  session-config request using the shared runtime-options query. Phone-scoped textbox focus removes the blue outline without changing
-  other controls' focus styling. Send uses the shared icon-primary button and phone touch target.
+  session-config request using the shared runtime-options query. The toolbar owns immediate effort
+  changes, while the Manage runtime form stages effort for its runtime switch. Phone-scoped textbox
+  focus removes the blue outline without changing other controls' focus styling. Send uses the
+  shared icon-primary button and phone touch target.
   PhoneSheet's centered variant applies to New agent; other sheets keep their bottom placement.
   The phone agent header uses the shared detailed ContextBar with the existing agent context
   fields and imported meter styles. Back is icon-only beside the persona eyebrow above the name; a wrapper aligns the
@@ -1831,7 +1834,8 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   desktop/room fallback. Wire the phone's explicit `onOpenFile` callback to validate nested
   targets against that agent's tracked-file list before admission, reporting refusal visibly;
   server-side TS-13.R22 remains authoritative for every resulting read. Room reads keep the
-  retained-source loader under TS-14.R12; room routes
+  retained-source loader under TS-14.R12. The room docks its reader beside the room on desktop,
+  with independent scrolling and the discussion reference in view. Room routes
   remain outside the phone allowlist. No server/wire/storage migration is required.
 - **R144 — Admission and read work are bounded without eviction.** Enforce
   FS-03.R105's 50-per-owner/500-total caps before adding a descriptor or initiating its read.
@@ -2356,7 +2360,8 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   for the project table and chat menus, including clipboard/failure feedback. Bind Finder to the
   originating scope and local host capability in TS-03.R94. The project HTML command opens a
   first-party viewer page synchronously from the operator action with no opener, using an encoded
-  relative file reference in the URL fragment. It uses the same scoped JSON loader and opaque
+  relative file reference in the URL fragment. Its preview fills the available viewport beneath
+  the shell and reader toolbar. It uses the same scoped JSON loader and opaque
   sandbox and CSP in R152. Never serve original HTML as the top-level document or redirect the
   project action to the native browser launch route. Keep the source list context in its original
   tab. Verify independent tabs, refusal of out-of-root links and preservation of the existing chat

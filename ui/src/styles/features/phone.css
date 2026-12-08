@@ -198,8 +198,14 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-agent-groups { display: grid; gap: var(--ad-space-3); }
 .phone-agent-group { border-top: var(--ad-border-thin) solid var(--ad-border-default); }
 .phone-agent-group-header { align-items: center; display: grid; gap: var(--ad-space-2); grid-template-columns: minmax(0, 1fr) auto; padding: var(--ad-space-3) 0; }
-.phone-agent-group-header > button:first-child { background: transparent; border: 0; color: var(--ad-text-primary); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ad-space-1); justify-items: start; min-width: 0; padding: 0; text-align: left; overflow-wrap: anywhere; width: 100%; }
-.phone-agent-group-header > button:first-child span { color: var(--ad-text-muted); font-size: var(--ad-size-compact); white-space: nowrap; }
+.phone-agent-group-header > button:first-child { align-items: center; background: transparent; border: 0; color: var(--ad-text-primary); display: flex; gap: var(--ad-space-2); justify-content: flex-start; min-width: 0; padding: 0; text-align: left; overflow-wrap: anywhere; width: 100%; }
+.phone-agent-group-header > button:first-child > svg { flex: 0 0 auto; }
+.phone-agent-group-label { display: grid; gap: var(--ad-space-1); min-width: 0; }
+.phone-agent-group-label > strong { overflow-wrap: anywhere; }
+.phone-agent-group-label > span { color: var(--ad-text-muted); font-size: var(--ad-size-compact); white-space: nowrap; }
+.phone-agent-group-header > button[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.phone-center > .phone-settings-card .phone-section-title { align-items: center; justify-content: flex-start; }
+.phone-center > .phone-settings-card .phone-section-title > svg { flex: 0 0 auto; }
 .phone-agent-group-actions { display: flex; grid-column: 1 / -1; gap: var(--ad-space-1); justify-content: flex-end; }
 .phone-agent-group-actions button { background: transparent; border: 0; padding: var(--ad-space-1); }
 .phone-agent-group-actions button:not(.ad-button-danger) { color: var(--ad-state-done); }

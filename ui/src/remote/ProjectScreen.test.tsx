@@ -234,11 +234,15 @@ describe("ProjectScreen groups", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Alpha.*1 agents/ }));
     cleanup();
     render(<QueryClientProvider client={new QueryClient()}><ProjectScreen projectID="other" /></QueryClientProvider>);
-    expect(await screen.findByRole("button", { name: /Alpha.*1 agents/ })).toHaveAttribute("aria-expanded", "false");
+    const collapsedGroup = await screen.findByRole("button", { name: /Alpha.*1 agents/ });
+    expect(collapsedGroup).toHaveAttribute("aria-expanded", "false");
+    expect(collapsedGroup.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByText("b")).toBeNull();
     cleanup();
     renderScreen();
-    expect(await screen.findByRole("button", { name: /Alpha.*1 agents/ })).toHaveAttribute("aria-expanded", "true");
+    const expandedGroup = await screen.findByRole("button", { name: /Alpha.*1 agents/ });
+    expect(expandedGroup).toHaveAttribute("aria-expanded", "true");
+    expect(expandedGroup.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByText("a")).toBeInTheDocument();
   });
 

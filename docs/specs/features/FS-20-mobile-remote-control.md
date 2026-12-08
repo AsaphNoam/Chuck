@@ -186,7 +186,9 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
 - **R36 (shipped 2026-10-02) — Agent management actions on the phone.** An agent's phone screen offers,
   each under its desktop rules and only where the desktop would offer it:
   - **Rename** (FS-01.R4 name contract);
-  - **Effort** and **Fast mode** on a running chat agent, applied without a restart (FS-03.R45/R47);
+  - **Fast mode** on a running chat agent, applied without a restart (FS-03.R47). The running
+    chat's effort is changed from the conversation toolbar control in R43, so Manage does not
+    repeat the same next-turn setting. The staged runtime switch below still includes Effort;
   - **Switch runtime** — backend, model, and effort — on a running chat agent (FS-01.R13–R15),
     choosing from R31's runtime options; switching the interface stays desktop-only;
   - **Clone** under FS-01.R36, showing its unavailable reason when Clone is not available, and
@@ -270,7 +272,9 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
   phone-sized setup/confirmation sheets. The product uses real state and existing controls,
   including Manage, rather than the study's synthetic content, preview controls, device frame,
   status bar or surrounding studio. Pairing retains R6's eight-character code and iPhone install
-  handoff. Long content, empty/error/offline states and action refusal remain usable at 360–430px.
+  handoff. The shield beside **Private to your tailnet** stays aligned immediately beside the
+  heading text, including when the heading wraps. Long content, empty/error/offline states and
+  action refusal remain usable at 360–430px.
   All three Chuck appearances share this composition and use their existing semantic palettes;
   the phone follows the shared durable appearance preference, with selection under R50.
   The appearance's existing background wallpaper remains visible behind phone content; Sky &
@@ -303,10 +307,12 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
 
 - **R45 — Group membership is visible on the phone.** A project's agent list
   displays collapsible named group sections with member counts and Ungrouped last, retaining each
-  agent's name and live state. Within each section, conversations with recorded user or assistant
-  messages appear newest first, including stopped conversations. Conversations without messages
-  follow those with messages. New messages update the order while the project is open. Membership
-  changes from either device reach both desktop and phone through shared live state. This extends R34.
+  agent's name and live state. A visible chevron beside the group label and count shows its
+  collapsed or expanded state; group actions remain separate controls. Within each section,
+  conversations with recorded user or assistant messages appear newest first, including stopped
+  conversations. Conversations without messages follow those with messages. New messages update
+  the order while the project is open. Membership changes from either device reach both desktop
+  and phone through shared live state. This extends R34.
 
 - **R46 — Group selection and actions work on the phone.** Phone New agent
   offers FS-02.R72–R73's optional Group picker. Manage offers the same picker for reassignment
