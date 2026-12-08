@@ -654,7 +654,7 @@ describe("AgentScreen", () => {
     const card = await screen.findByRole("region", { name: "Permission request" });
     expect(card).toHaveTextContent("rm -rf dist");
     expect(card).toHaveTextContent("Reply from before the window");
-    expect(reads[0]).toContain("limit=750");
+    expect(reads[0]).toContain("limit=1500");
   });
 
   it("presents a peer Stop request with both agents and Approve once", async () => {
@@ -836,7 +836,7 @@ describe("AgentScreen", () => {
     expect(document.querySelector("[data-ui='tool-call']")).toHaveTextContent("Ran npm · Continues in background");
   });
 
-  it("loads earlier windows on upward scroll and keeps the viewport anchored", async () => {
+  it("reads the next older window ahead and shows it on View more, keeping the viewport anchored", async () => {
     live = {
       agent_id: "a1",
       events: [{ agent_id: "a1", seq: 151, type: "user_text", ts: "", data: { text: "Newest question" } }],
@@ -854,20 +854,57 @@ describe("AgentScreen", () => {
     renderScreen();
     await screen.findByText("Newest question");
     expect(screen.queryByRole("region", { name: "Permission request" })).toBeNull();
+    // The older window is read ahead but stays unshown until asked for.
+    await waitFor(() => expect(reads).toContain("?limit=1500&before_seq=151"));
+    expect(screen.queryByText("Older question")).toBeNull();
     live = { ...live, has_more: false };
     window.scrollY = 100;
     fireEvent.scroll(window);
-    expect(await screen.findByText("Older question")).toBeInTheDocument();
-    expect(reads).toContain("?limit=750&before_seq=151");
-    await waitFor(() => expect(reads).toContain("?limit=750&since_seq=151"));
+    expect(screen.queryByText("Older question")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "View more" }));
+    // Banked: shown in the same interaction, with no loading state.
+    expect(screen.getByText("Older question")).toBeInTheDocument();
+    expect(screen.queryByText("Loading earlier messages…")).toBeNull();
+    expect(reads.filter((read) => read.includes("before_seq"))).toHaveLength(1);
+    await waitFor(() => expect(reads).toContain("?limit=1500&since_seq=151"));
+    // An exhausted history removes the control.
+    expect(screen.queryByRole("button", { name: "View more" })).toBeNull();
     expect(window.scrollTo).toHaveBeenCalled();
     expect(screen.getByText("Newest question")).toBeInTheDocument();
+  });
+
+  it("keeps a failed read-ahead quiet and retries it with a loading status on View more", async () => {
+    live = { agent_id: "a1", events: [{ agent_id: "a1", seq: 151, type: "user_text", ts: "", data: { text: "Newest question" } }], has_more: true, pending_permission: null, latest_assistant: "" };
+    let release!: () => void;
+    let attempt = 0;
+    server.use(http.get("/api/sessions/a1/transcript", async ({ request }) => {
+      const url = new URL(request.url);
+      reads.push(url.search);
+      if (!url.searchParams.has("before_seq")) return HttpResponse.json(live);
+      if (++attempt === 1) return HttpResponse.json({ error: { code: "internal", message: "read-ahead failed" } }, { status: 500 });
+      await new Promise<void>((resolve) => { release = resolve; });
+      return HttpResponse.json({ agent_id: "a1", events: [{ agent_id: "a1", seq: 150, type: "user_text", ts: "", data: { text: "Older question" } }], has_more: false, pending_permission: null, latest_assistant: "" });
+    }));
+    renderScreen();
+    await screen.findByText("Newest question");
+    await waitFor(() => expect(attempt).toBe(1));
+    // The unasked-for read neither reports nor retries on its own.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(attempt).toBe(1);
+    expect(screen.queryByText("read-ahead failed")).toBeNull();
+    live = { ...live, has_more: false };
+    fireEvent.click(screen.getByRole("button", { name: "View more" }));
+    expect(await screen.findByText("Loading earlier messages…")).toBeInTheDocument();
+    await waitFor(() => expect(attempt).toBe(2));
+    release();
+    expect(await screen.findByText("Older question")).toBeInTheDocument();
+    expect(screen.queryByText("Loading earlier messages…")).toBeNull();
   });
 
   it("keeps requested earlier history when one live event arrives during pagination", async () => {
     // MOBILE-HISTORY-01: the anchor refetch currently drops all older pages
     // when one new event pushes the original full tail past its window limit.
-    const history = Array.from({ length: 1500 }, (_, index) => ({
+    const history = Array.from({ length: 3000 }, (_, index) => ({
       agent_id: "a1", seq: index + 1, type: "user_text", ts: "",
       data: { text: `History question ${index + 1}` },
     }));
@@ -877,20 +914,20 @@ describe("AgentScreen", () => {
       const before = Number(url.searchParams.get("before_seq"));
       const since = Number(url.searchParams.get("since_seq"));
       const eligible = history.filter((event) => (!before || event.seq < before) && event.seq > since);
-      const response = { agent_id: "a1", events: eligible.slice(-750), has_more: eligible.length > 750, pending_permission: null, latest_assistant: "" };
-      if (before) history.push({ agent_id: "a1", seq: 1501, type: "user_text", ts: "", data: { text: "New live question" } });
+      const response = { agent_id: "a1", events: eligible.slice(-1500), has_more: eligible.length > 1500, pending_permission: null, latest_assistant: "" };
+      if (before) history.push({ agent_id: "a1", seq: 3001, type: "user_text", ts: "", data: { text: "New live question" } });
       return HttpResponse.json(response);
     }));
     renderScreen();
-    await screen.findByText("History question 751");
-    window.scrollY = 100;
-    fireEvent.scroll(window);
-    await screen.findByText("New live question");
+    await screen.findByText("History question 1501");
+    fireEvent.click(await screen.findByRole("button", { name: "View more" }));
+    await screen.findByText("New live question", {}, { timeout: 20_000 });
     expect(screen.getByText("History question 1")).toBeInTheDocument();
-  });
+    // Rendering 3,000 rows is slow in jsdom under a loaded run; the bound is liveness.
+  }, 30_000);
 
-  it("loads three older windows on repeated upward scrolls without duplicate events", async () => {
-    const history = Array.from({ length: 2251 }, (_, index) => ({
+  it("shows three older windows on repeated View more without duplicate events", async () => {
+    const history = Array.from({ length: 4501 }, (_, index) => ({
       agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `Paged question ${index + 1}` },
     }));
     server.use(http.get("/api/sessions/a1/transcript", ({ request }) => {
@@ -899,37 +936,38 @@ describe("AgentScreen", () => {
       const before = Number(url.searchParams.get("before_seq"));
       const since = Number(url.searchParams.get("since_seq"));
       const eligible = history.filter((event) => (!before || event.seq < before) && event.seq > since);
-      return HttpResponse.json({ agent_id: "a1", events: eligible.slice(-750), has_more: eligible.length > 750, pending_permission: null, latest_assistant: "" });
+      return HttpResponse.json({ agent_id: "a1", events: eligible.slice(-1500), has_more: eligible.length > 1500, pending_permission: null, latest_assistant: "" });
     }));
     renderScreen();
-    await screen.findByText("Paged question 1502");
-    for (const expected of ["Paged question 752", "Paged question 2"]) {
-      window.scrollY = 300;
-      fireEvent.scroll(window);
-      window.scrollY = 100;
-      fireEvent.scroll(window);
+    await screen.findByText("Paged question 3002");
+    for (const expected of ["Paged question 1502", "Paged question 2"]) {
+      // Each shown window starts reading the next one ahead.
+      await waitFor(() => expect(reads.filter((read) => read.includes("before_seq")).length).toBeGreaterThan(expected === "Paged question 2" ? 1 : 0));
+      fireEvent.click(await screen.findByRole("button", { name: "View more" }));
       await screen.findByText(expected);
     }
-    expect(screen.getAllByText("Paged question 1502")).toHaveLength(1);
-    expect(reads.filter((read) => read.includes("before_seq"))).toHaveLength(2);
-  });
+    expect(screen.getAllByText("Paged question 3002")).toHaveLength(1);
+    // The remaining event is read ahead but stays unshown until asked for.
+    await waitFor(() => expect(reads.filter((read) => read.includes("before_seq"))).toEqual(["?limit=1500&before_seq=3002", "?limit=1500&before_seq=1502", "?limit=1500&before_seq=2"]));
+    expect(screen.queryByText("Paged question 1")).toBeNull();
+    // Rendering 4,500 rows takes several seconds in jsdom; the bound is liveness.
+  }, 30_000);
 
   it("bounds retained older payload bytes while keeping the adjoining live edge", async () => {
-    live = { agent_id: "a1", events: [{ agent_id: "a1", seq: 801, type: "user_text", ts: "", data: { text: "Live edge" } }], has_more: true, pending_permission: null, latest_assistant: "" };
-    earlierPage = { agent_id: "a1", events: Array.from({ length: 800 }, (_, index) => ({
+    live = { agent_id: "a1", events: [{ agent_id: "a1", seq: 1401, type: "user_text", ts: "", data: { text: "Live edge" } }], has_more: true, pending_permission: null, latest_assistant: "" };
+    earlierPage = { agent_id: "a1", events: Array.from({ length: 1400 }, (_, index) => ({
       agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `${index + 1}:${"x".repeat(5000)}` },
     })), has_more: false, pending_permission: null, latest_assistant: "" };
     renderScreen();
     await screen.findByText("Live edge");
-    window.scrollY = 100;
-    fireEvent.scroll(window);
-    await screen.findByText(/^800:/);
+    fireEvent.click(await screen.findByRole("button", { name: "View more" }));
+    await screen.findByText(/^1400:/);
     expect(screen.queryByText(/^1:/)).toBeNull();
     expect(screen.getByText("Live edge")).toBeInTheDocument();
   });
 
   it("recovers two successive live gaps without losing the loaded history", async () => {
-    const history = Array.from({ length: 1500 }, (_, index) => ({ agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `Gap question ${index + 1}` } }));
+    const history = Array.from({ length: 3000 }, (_, index) => ({ agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `Gap question ${index + 1}` } }));
     let failNextGapRead = false;
     server.use(http.get("/api/sessions/a1/transcript", ({ request }) => {
       const url = new URL(request.url);
@@ -940,27 +978,23 @@ describe("AgentScreen", () => {
         return HttpResponse.json({ error: { code: "internal", message: "temporary history read failure" } }, { status: 500 });
       }
       const eligible = history.filter((event) => (!before || event.seq < before) && event.seq > since);
-      return HttpResponse.json({ agent_id: "a1", events: eligible.slice(-750), has_more: eligible.length > 750, pending_permission: null, latest_assistant: "" });
+      return HttpResponse.json({ agent_id: "a1", events: eligible.slice(-1500), has_more: eligible.length > 1500, pending_permission: null, latest_assistant: "" });
     }));
     renderScreen();
-    await screen.findByText("Gap question 751");
-    window.scrollY = 100;
-    fireEvent.scroll(window);
+    await screen.findByText("Gap question 1501");
+    fireEvent.click(await screen.findByRole("button", { name: "View more" }));
     await screen.findByText("Gap question 1");
-    for (const end of [3100, 4700]) {
+    for (const end of [6200, 9400]) {
       for (let seq = history.length + 1; seq <= end; seq++) history.push({ agent_id: "a1", seq, type: "user_text", ts: "", data: { text: `Gap question ${seq}` } });
-      if (end === 3100) failNextGapRead = true;
+      if (end === 6200) failNextGapRead = true;
       act(() => useConnection.setState({ transcriptRev: { a1: end } }));
-      if (end === 3100) {
+      if (end === 6200) {
         await screen.findByText("temporary history read failure");
-        window.scrollY = 300;
-        fireEvent.scroll(window);
-        window.scrollY = 100;
-        fireEvent.scroll(window);
+        fireEvent.click(screen.getByRole("button", { name: "View more" }));
       }
       await screen.findByText(`Gap question ${end}`, {}, { timeout: 20_000 });
     }
-    expect(screen.getAllByText("Gap question 4700")).toHaveLength(1);
+    expect(screen.getAllByText("Gap question 9400")).toHaveLength(1);
     // Rendering 4,700 rows takes ~4.4 s on CI runners and over 5 s per gap under
     // a loaded full-suite run, so the waits are liveness bounds, not budgets.
   }, 60_000);

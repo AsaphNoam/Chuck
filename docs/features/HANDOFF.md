@@ -84,6 +84,23 @@ None.
 
 ## Review queue
 
+### Phone chat View more with read-ahead history
+
+- **Scope** — human request; FS-20.R13 and TS-13.R18. Phone history windows double to 1,500
+  events / ~2 MiB (server clamp and default raised to match). Upward-scroll auto-loading is
+  replaced by a **View more** control above the conversation. The next older window is read in
+  the background and kept unshown, so View more shows it with no network wait and starts the
+  next read. A failed background read stays quiet until the next View more. Retention doubles to
+  6,000 events / ~8 MiB. Revision, agent change and rebase discard the prefetched window with the
+  older pages. Gap recovery is unchanged, and View more retries a failed gap read.
+- **Verification** — `make check-specs`, all UI tests, both Go suites, `make dist` and
+  `git diff --check` (see commit). A Chromium capture at 390px used the working tree's Vite
+  server with stubbed APIs. It confirmed the read-ahead request before the click and no transcript
+  read on click, and showed the viewport stays anchored. Screenshots and the script are under
+  `phone-view-more-2026-12-08/` in shared project resources. A physical phone check is owed.
+- **Review focus** — prefetch/gap single-flight interplay in `ui/src/remote/AgentScreen.tsx`
+  and the doubled jsdom render cost (two paging tests now carry liveness bounds).
+
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based marketing page in `website/`; all README

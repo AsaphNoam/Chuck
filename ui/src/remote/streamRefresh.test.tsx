@@ -1,6 +1,6 @@
 import React from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -134,11 +134,8 @@ async function openConversation() {
   return { stream, queryClient };
 }
 
-function scrollToTop() {
-  Object.defineProperty(window, "scrollY", { configurable: true, value: 100 });
-  act(() => window.dispatchEvent(new Event("scroll")));
-  Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
-  act(() => window.dispatchEvent(new Event("scroll")));
+async function viewMore() {
+  fireEvent.click(await screen.findByRole("button", { name: "View more" }));
 }
 
 async function reconnectRevised(stream: FakeEventSource) {
@@ -153,7 +150,7 @@ describe("phone revised conversation after older pages (TS-03.R91, FS-01.R61)", 
   it.each(["reconnect", "event"])("drops older cached pages after %s discovers a revised conversation", async (trigger) => {
     const conversation = revisableConversation();
     const { stream, queryClient } = await openConversation();
-    scrollToTop();
+    await viewMore();
     expect(await screen.findByText("Superseded user question")).toBeInTheDocument();
     conversation.revise();
     if (trigger === "reconnect") await reconnectRevised(stream);
@@ -171,7 +168,7 @@ describe("phone revised conversation after older pages (TS-03.R91, FS-01.R61)", 
     let olderStarted = false;
     const conversation = revisableConversation(async () => { olderStarted = true; await gate; });
     const { stream, queryClient } = await openConversation();
-    scrollToTop();
+    await viewMore();
     await waitFor(() => expect(olderStarted).toBe(true));
     conversation.revise();
     await reconnectRevised(stream);

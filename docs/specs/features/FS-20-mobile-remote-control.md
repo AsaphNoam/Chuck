@@ -97,12 +97,16 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
   viewable) and a composer offering Send, the held follow-up while the agent is busy, and Steer where
   the runtime supports it (FS-03.R6/R48–R50). Cancel, Stop, and Resume follow FS-01.R6/R7/R10.
   Terminal-interface agents show status only; the terminal itself is desktop-only. The phone loads
-  the latest bounded window of the conversation and automatically loads up to three older windows
-  when the person scrolls upward near the top. Each window holds at most 750 events and about 1 MiB;
-  the phone retains at most 3,000 events and about 4 MiB across the live and older windows. One
-  older or gap-recovery read runs at a time. Loading preserves the visible message position; an
-  exhausted history stops fetching, while a failed read states the error and retries on the next
-  upward scroll. Live refreshes preserve contiguous loaded history and recover intervening pages
+  the latest bounded window of the conversation; while older history exists, a **View more**
+  control above the conversation shows up to three older windows, one per selection. Each window
+  holds at most 1,500 events and about 2 MiB; the phone retains at most 6,000 events and about
+  8 MiB across the live and older windows. The phone reads the next older window in the background
+  and keeps it unshown, so View more shows it at once and starts reading the one after; a selection
+  before that read finishes shows a loading status and then the window. A background read that
+  fails is retried on the next selection. One older or gap-recovery read runs at a time. Showing a
+  window preserves the visible message position; an exhausted history stops fetching and removes
+  the control, while a failed selection states the error and retries on the next selection. Live
+  refreshes preserve contiguous loaded history and recover intervening pages
   without duplicates; recovery is limited to three reads, after which the phone visibly states
   that it returned to the latest window instead of showing a gap. Changing agents clears retained
   history and pending recovery. A pending

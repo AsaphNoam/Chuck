@@ -93,6 +93,8 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-tab-count { color: var(--ad-text-muted); font-size: var(--ad-size-compact); margin-left: var(--ad-space-2); }
 .phone-conversation, .phone-transcript { display: grid; gap: var(--ad-space-4); min-width: 0; }
 .phone-transcript { list-style: none; margin: 0; padding: 0; }
+/* FS-20.R13: older history is shown on request; a quiet centered link above the conversation. */
+.phone-view-more { align-self: center; background: transparent; border: 0; color: var(--ad-state-done); font-size: var(--ad-size-compact); justify-self: center; min-height: 44px; padding: 0 var(--ad-space-3); }
 .phone-message { min-width: 0; overflow-x: auto; }
 .phone-transcript > [data-ui="turn-activity"] { display: contents; }
 .phone-transcript .turn-activity-toggle, .phone-transcript .turn-outcome { margin: 0; }
