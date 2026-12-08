@@ -84,6 +84,20 @@ None.
 
 ## Review queue
 
+### Chuck standalone product website
+
+- **Scope** — human-requested README-based marketing page in `website/`; all README
+  capabilities, six scroll-driven screenshot demonstrations, mobile presentation, reduced
+  motion/pause controls, install command copying, and installation/update/privacy guidance.
+  This is a standalone static site; the dashboard and application contracts are unchanged.
+- **Verification** — `make check-specs`, `node --check website/app.js`, and `git diff --check`
+  passed. Isolated Chromium checked six chapters, loaded images, overflow, command copying,
+  disclosure controls and reduced-motion state at 1440, 768, 390 and 320px; no page errors.
+  Independent rendered critique checked desktop and phone screenshots. Evidence and the
+  browser harness are in shared project resources as `website-*.png` and `website-check.cjs`.
+- **Delivery** — local static source only; hosting was not selected. Run instructions are
+  in `website/README.md`. Screenshot overlays are labeled illustrative demonstrations.
+
 ### Desktop and phone visual audit fixes
 
 - **Candidate** — `0d50fdd3`.
