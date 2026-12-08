@@ -28,6 +28,7 @@ import { FileEditorLeaveGuard } from "../fileTabs/FileEditorLeaveGuard";
 import { UnsavedEdits } from "../../components/chat/ReaderWorkspace";
 import { ownerKey, type FileTab } from "../fileTabs/model";
 import { ROOM_FILE_KEYS, useFileTabRoute } from "../fileTabs/useFileTabRoute";
+import { useDiscussionAnchor } from "./useDiscussionAnchor";
 import { SanitizedMarkdown } from "../../components/chat/renderers/SanitizedMarkdown";
 import type { FileLink } from "../../components/chat/renderers/filePath";
 import { eventRenderer } from "../../components/chat/TranscriptView";
@@ -131,6 +132,8 @@ function Room({ room }: { room: ThinkTankDetail }) {
   const [draftsReady, setDraftsReady] = useState(false);
   useEffect(() => { void restoreDrafts().finally(() => setDraftsReady(true)); }, []);
   const openFile = (link: FileLink, source: string) => fileTabs.open({ ...link, source });
+  const discussionRef = useRef<HTMLOListElement>(null);
+  const rememberDiscussion = useDiscussionAnchor(discussionRef, fileTabs.active?.id ?? "");
 
   // A participant's links open from that participant's retained workspace, so
   // equal relative paths in different workspaces never collide (FS-21.R26).
@@ -242,7 +245,11 @@ function Room({ room }: { room: ThinkTankDetail }) {
   const firstReply = shownEntries.find((e) => e.kind === "reply" || e.kind === "pass")?.seq;
 
   return (
-    <div className="think-tank-workspace" data-reader={fileTabs.active ? "open" : undefined}>
+    <div
+      className="think-tank-workspace"
+      data-reader={fileTabs.active ? "open" : undefined}
+      onClickCapture={(event) => rememberDiscussion(event.target)}
+    >
     <section className="think-tank" data-ui="think-tank" data-state={room.phase}>
       <nav className="think-tank-breadcrumb" aria-label="Room location">
         <Link to={`/project/${encodeURIComponent(room.origin_project)}`}><BackIcon />Project</Link>
@@ -290,7 +297,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
             <h2>Room discussion</h2>
             <span>Shared history only · started {new Date(room.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
           </div>
-          <ol className="think-tank-entries" aria-label="Discussion">
+          <ol ref={discussionRef} className="think-tank-entries" aria-label="Discussion">
             {shownEntries.length === 0 && !entries.isLoading && room.phase !== "openings" && (
               <li className="think-tank-empty">No contributions yet.</li>
             )}

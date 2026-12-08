@@ -9,7 +9,7 @@
 //   node scripts/file-tabs-journey.mjs [outDir] [skin] [section] [width]
 //
 // skin is core | sky-grove | studio (default: all); section is one of
-// main, overflow, strict-restore, focus, history, archive, missing, cap, room, phone.
+// main, overflow, strict-restore, focus, history, archive, missing, cap, room, room-scroll, phone.
 // Writes screenshots and report.json to outDir. Exits 1 if any check fails.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -83,6 +83,11 @@ const entry = (seq, agent_id, agent_name, attempt_id) => ({
   seq, kind: "opening", agent_id, agent_name, project: "alpha", body: "My notes are in [notes](notes.md).", attempt_id, created_at: AT,
 });
 const ROOM_ENTRIES = [entry(1, "a_ari", "Ari", "tta_a"), entry(2, "a_bo", "Bo", "tta_b")];
+// A long discussion whose contributions reflow when the reader narrows the room.
+const LONG_ROOM_ENTRIES = Array.from({ length: 16 }, (_, i) => ({
+  ...entry(i + 1, i % 2 ? "a_bo" : "a_ari", i % 2 ? "Bo" : "Ari", i % 2 ? "tta_b" : "tta_a"),
+  body: `Contribution ${i + 1}\n\n${"A paragraph describing the concurrency and architecture choices this project needs to make. ".repeat(7)}\n\nMy notes are in [notes](notes.md).`,
+}));
 const ROOM_SOURCES = [
   { source_id: "src_a", agent_id: "a_ari", agent_name: "Ari", project: "alpha", attempt_ids: ["tta_a"] },
   { source_id: "src_b", agent_id: "a_bo", agent_name: "Bo", project: "alpha", attempt_ids: ["tta_b"] },
@@ -126,7 +131,7 @@ function noteRead(reads, key) {
 }
 
 // reads are strings: "<agent>:<path>" for sessions, "<source>:<path>" for rooms.
-function apiHandler(skin, reads, trackedPaths = ["docs/a.md", "docs/b.md", "docs/c.md"]) {
+function apiHandler(skin, reads, trackedPaths = ["docs/a.md", "docs/b.md", "docs/c.md"], roomEntries = ROOM_ENTRIES, roomFiles = []) {
   return (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -138,9 +143,9 @@ function apiHandler(skin, reads, trackedPaths = ["docs/a.md", "docs/b.md", "docs
     if (path === "/api/tasks") return route.fulfill({ json: { tasks: [] } });
     if (path === "/api/think-tanks") return route.fulfill({ json: { rooms: [], clipped: false } });
     if (path === "/api/think-tanks/tt_demo") return route.fulfill({ json: ROOM });
-    if (path === "/api/think-tanks/tt_demo/entries") return route.fulfill({ json: { version: 1, entries: ROOM_ENTRIES, complete: true } });
+    if (path === "/api/think-tanks/tt_demo/entries") return route.fulfill({ json: { version: 1, entries: roomEntries, complete: true } });
     if (path === "/api/think-tanks/tt_demo/activity") return route.fulfill({ json: { version: 1, activity: [], complete: true } });
-    if (path === "/api/think-tanks/tt_demo/files") return route.fulfill({ json: { version: 1, sources: ROOM_SOURCES, files: [] } });
+    if (path === "/api/think-tanks/tt_demo/files") return route.fulfill({ json: { version: 1, sources: ROOM_SOURCES, files: roomFiles } });
     if (path === "/api/think-tanks/tt_demo/commands") return route.fulfill({ json: { sources: [], commands: [] } });
     const source = path.match(/^\/api\/think-tanks\/tt_demo\/sources\/([^/]+)\/file$/);
     if (source) {
@@ -169,7 +174,7 @@ function apiHandler(skin, reads, trackedPaths = ["docs/a.md", "docs/b.md", "docs
 // production runs. Dev StrictMode replays effects, which hides a bare-address
 // restore (see flowStrictRestore); flows that restore from a bare address use
 // the production semantics so they test the feature, not the replay.
-async function makeEnv(browser, { skin, width, height = 900, agents = [], seed = null, phone = false, tracked, strict = true }) {
+async function makeEnv(browser, { skin, width, height = 900, agents = [], seed = null, phone = false, tracked, strict = true, roomEntries, roomFiles }) {
   const reads = [];
   const errors = [];
   const context = await browser.newContext(phone
@@ -187,7 +192,7 @@ async function makeEnv(browser, { skin, width, height = 900, agents = [], seed =
       if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value));
     }, { key: STORAGE_KEY, value: seed });
   }
-  await context.route((u) => u.pathname.startsWith("/api/"), apiHandler(skin, reads, tracked));
+  await context.route((u) => u.pathname.startsWith("/api/"), apiHandler(skin, reads, tracked, roomEntries, roomFiles));
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   page.on("pageerror", (error) => errors.push(error.stack || error.message));
@@ -617,6 +622,102 @@ async function flowRoom(browser, skin, width) {
   } catch (error) { await fail(page, label, shot, error, errors); } finally { await context.close(); }
 }
 
+// ---- 6b. Room scroll ---------------------------------------------------------
+// Opening, switching and closing the docked reader keeps a contribution link
+// that sat near the room's lower edge visible, and closing returns it to where it
+// started, across both the room and discussion scroll containers (FS-21.R59/A42).
+
+async function flowRoomScroll(browser, skin, width) {
+  const label = `${skinLabel(skin)} room-scroll@${width}`;
+  const agents = [makeAgent("a_ari", { name: "Ari", project: "alpha" }), makeAgent("a_bo", { name: "Bo", project: "alpha" })];
+  // Place Ari's ninth-entry link just above the visible discussion's lower edge.
+  const start = async (page) => {
+    await page.goto(`${BASE}/think-tank/tt_demo`);
+    await page.getByRole("list", { name: "Discussion" }).waitFor();
+    const link = page.getByRole("button", { name: "notes", exact: true }).nth(8);
+    await link.waitFor();
+    await settle(page, 300);
+    await link.evaluate((el) => {
+      const room = el.closest(".think-tank");
+      const list = el.closest(".think-tank-entries");
+      room.scrollTop = 0;
+      const visibleBottom = Math.min(room.getBoundingClientRect().bottom, list.getBoundingClientRect().bottom);
+      list.scrollTop += el.getBoundingClientRect().bottom - visibleBottom + 32;
+    });
+    await settle(page, 150);
+    const measure = () => link.evaluate((el) => {
+      const room = el.closest(".think-tank");
+      const list = el.closest(".think-tank-entries");
+      const box = el.getBoundingClientRect();
+      const top = Math.max(list.getBoundingClientRect().top, room.getBoundingClientRect().top);
+      const bottom = Math.min(list.getBoundingClientRect().bottom, room.getBoundingClientRect().bottom);
+      return { y: Math.round(box.top), inView: box.top >= top - 1 && box.bottom <= bottom + 1, roomScroll: room.scrollTop, roomWidth: room.clientWidth };
+    });
+    const before = await measure();
+    if (!before.inView) throw new Error(`fixture did not start with the link visible: ${JSON.stringify(before)}`);
+    return { link, measure, before };
+  };
+
+  // Opening from the full-width room, then closing the last file.
+  let env = await makeEnv(browser, { skin, width, height: 720, agents, roomEntries: LONG_ROOM_ENTRIES });
+  let shot = (name) => env.page.screenshot({ path: join(OUT_DIR, `${skinLabel(skin)}-room-scroll-${width}-${name}.png`) });
+  try {
+    const { page } = env;
+    const { link, measure, before } = await start(page);
+    await link.click();
+    await page.getByRole("heading", { name: "Notes from src_a", exact: true }).waitFor();
+    await settle(page, 350);
+    const opened = await measure();
+    await shot("open");
+    record(`${label}: opening keeps the deep link visible`, opened.inView && opened.roomWidth < before.roomWidth && opened.roomScroll === before.roomScroll, JSON.stringify({ before, opened }));
+    await page.locator(".file-viewer .file-tab-close").first().click();
+    await settle(page, 350);
+    const closed = await measure();
+    await shot("closed");
+    record(`${label}: closing returns the link to its starting place`, closed.inView && closed.roomWidth === before.roomWidth && Math.abs(closed.y - before.y) <= 2, JSON.stringify({ before, closed }));
+    record(`${label}: no uncaught page errors (open/close)`, env.errors.length === 0, env.errors.join(" | "));
+  } catch (error) { await fail(env.page, label, shot, error, env.errors); } finally { await env.context.close(); }
+
+  // Opening from the Files panel, outside the discussion, keeps the reading place too.
+  const roomFiles = [{ source_id: "src_a", agent_name: "Ari", project: "alpha", path: "notes.md", last_seq: 9 }];
+  env = await makeEnv(browser, { skin, width, height: 720, agents, roomEntries: LONG_ROOM_ENTRIES, roomFiles });
+  shot = (name) => env.page.screenshot({ path: join(OUT_DIR, `${skinLabel(skin)}-room-scroll-${width}-files-${name}.png`) });
+  try {
+    const { page } = env;
+    const { measure, before } = await start(page);
+    await page.getByRole("button", { name: /^Files/ }).click();
+    await page.getByRole("button", { name: "notes.md", exact: true }).click();
+    await page.getByRole("heading", { name: "Notes from src_a", exact: true }).waitFor();
+    await settle(page, 350);
+    const opened = await measure();
+    await shot("open");
+    record(`${label}: opening from Files keeps the visible link in view`, opened.inView && opened.roomWidth < before.roomWidth, JSON.stringify({ before, opened }));
+    record(`${label}: no uncaught page errors (Files)`, env.errors.length === 0, env.errors.join(" | "));
+  } catch (error) { await fail(env.page, label, shot, error, env.errors); } finally { await env.context.close(); }
+
+  // Switching sources with the reader already docked from Bo's saved tab.
+  const seed = seedRecord("room:tt_demo", [{ id: "bo", path: "notes.md", source: "src_b" }], "bo");
+  env = await makeEnv(browser, { skin, width, height: 720, agents, seed, strict: false, roomEntries: LONG_ROOM_ENTRIES });
+  shot = (name) => env.page.screenshot({ path: join(OUT_DIR, `${skinLabel(skin)}-room-scroll-${width}-switch-${name}.png`) });
+  try {
+    const { page } = env;
+    await page.goto(`${BASE}/think-tank/tt_demo`);
+    await page.getByRole("heading", { name: "Notes from src_b", exact: true }).waitFor();
+    const { link, measure, before } = await start(page);
+    await link.click();
+    await page.getByRole("heading", { name: "Notes from src_a", exact: true }).waitFor();
+    await settle(page, 350);
+    const opened = await measure();
+    await tab(page, "Bo").click();
+    await page.getByRole("heading", { name: "Notes from src_b", exact: true }).waitFor();
+    await settle(page, 350);
+    const switched = await measure();
+    await shot("switched");
+    record(`${label}: switching sources keeps the link in place`, opened.inView && switched.inView && Math.abs(switched.y - before.y) <= 2 && Math.abs(opened.y - before.y) <= 2, JSON.stringify({ before, opened, switched }));
+    record(`${label}: no uncaught page errors (switch)`, env.errors.length === 0, env.errors.join(" | "));
+  } catch (error) { await fail(env.page, label, shot, error, env.errors); } finally { await env.context.close(); }
+}
+
 // ---- 7. Phone --------------------------------------------------------------------
 
 async function openPhone(page) {
@@ -735,7 +836,7 @@ async function main() {
   const server = await createServer({ server: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
   await server.listen();
   const browser = await chromium.launch().catch(() => chromium.launch({ executablePath: "/opt/pw-browsers/chromium" }));
-  const desktop = [["main", flowMain], ["overflow", flowOverflow], ["strict-restore", flowStrictRestore],["focus", flowFocus], ["history", flowHistory], ["archive", flowArchive], ["missing", flowMissing], ["cap", flowCap], ["room", flowRoom]];
+  const desktop = [["main", flowMain], ["overflow", flowOverflow], ["strict-restore", flowStrictRestore],["focus", flowFocus], ["history", flowHistory], ["archive", flowArchive], ["missing", flowMissing], ["cap", flowCap], ["room", flowRoom], ["room-scroll", flowRoomScroll]];
   try {
     for (const skin of SKINS) {
       if (ONLY_SKIN && skinLabel(skin) !== ONLY_SKIN) continue;
