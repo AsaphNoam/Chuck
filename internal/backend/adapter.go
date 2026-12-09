@@ -439,7 +439,7 @@ func LaunchCommand(ad BackendAdapter, managedRoot string) (string, []string) {
 // the release's version-locked patches (`promptRequired` steering, then the
 // `_chuck/quota/read` passthrough, then the complete-turn fork proof). It must equal
 // CODEX_ACP_PATCHED_SHA256 in scripts/release/assemble.sh (checked by test).
-const CodexACPPatchedSHA256 = "e9186503c0bbbaff2edb63c0e2a4a0816a8c5727025eb59401853c1d69447891"
+const CodexACPPatchedSHA256 = "8e2fa1704986953eb8f8175f16f86df188ac653a5af47c2284db498d3b8d7f1a"
 
 // SteerArtifactVerified reports whether the adapter artifact that LaunchCommand
 // selects is proven to honour `idleBehavior:promptRequired` (TS-04.R101). Codex

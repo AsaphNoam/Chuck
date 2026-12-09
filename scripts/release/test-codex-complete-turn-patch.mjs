@@ -20,7 +20,7 @@ const between = (from, to, label) => {
     return source.slice(start, end);
 };
 
-const metaSource = between("steering: {\n          supported: true\n        },\n        chuck:", "// Only AIR gets", "initialize _meta");
+const metaSource = between("steering: {\n        supported: true\n      },\n      chuck:", "[SESSION_READ_META_KEY]", "initialize _meta");
 const meta = new Function(`return ({ ${metaSource} });`)();
 assert.deepEqual(meta.chuck, { quotaRead: { version: 1 }, completeTurnForkVersion: 1 }, "initialize advertises completeTurnForkVersion 1 beside quotaRead");
 assert.deepEqual(meta.steering, { supported: true }, "existing _meta keys are kept");
@@ -28,9 +28,9 @@ assert.ok(source.includes("return [sessionId, sessionModelState, sessionModeStat
     "session creation hands the fork proof to the response");
 
 class RequestError extends Error { static invalidParams(_data, message) { return new RequestError(message); } }
-const forkModule = between("// src/SessionFork.ts\n", "// src/CodexThreadErrors.ts", "SessionFork module")
-    .replace('import { createHash } from "node:crypto";', "");
-const { forkSession } = new Function("RequestError", "createHash", `${forkModule}\nreturn { forkSession };`)(RequestError, createHash);
+const forkModule = between("// src/SessionFork.ts\n", "// src/StoredSessionSettings.ts", "SessionFork module")
+    .replace('import { createHash as createHash3 } from "node:crypto";', "");
+const { forkSession } = new Function("RequestError", "createHash3", "isRewindableThread", `${forkModule}\nreturn { forkSession };`)(RequestError, createHash, () => true);
 
 const fingerprint = (text) => `sha256:${createHash("sha256").update(text, "utf8").digest("hex")}`;
 // Turn t1's final agent message is followed by kept tool items; the fork keeps whole turns.
@@ -46,7 +46,7 @@ const run = async (turns, meta3) => {
     const forks = [];
     const codexClient = {
         threadReadWithHistory: async () => ({ thread: { turns } }),
-        threadFork: async (params) => { forks.push(params); return { thread: { id: "fork-1" }, model: "m", reasoningEffort: null, modelProvider: "openai" }; },
+        threadFork: async (params) => { forks.push(params); return { thread: { id: "fork-1", path: null }, model: "m", reasoningEffort: null, modelProvider: "openai" }; },
         threadUnsubscribe: async () => ({}),
     };
     const result = await forkSession({ sessionId: "src", cwd: "/w", ...(meta3 && { _meta: meta3 }) }, [], {
@@ -57,6 +57,8 @@ const run = async (turns, meta3) => {
         fetchAvailableModels: async () => [],
         createCurrentModelId: () => "m",
         getCollaborationMode: () => null,
+        forkCreated: () => {},
+        releaseFailedFork: async () => {},
     });
     assert.equal(forks.length, 1, "one native fork");
     return { result, fork: forks[0] };
@@ -87,11 +89,12 @@ assert.equal("lastTurnId" in fork, false, "plain fork sends no lastTurnId");
 assert.equal("chuckCompleteTurn" in result, false, "plain fork carries no proof");
 
 // The agent's session/fork response adds `_meta.chuck.completeTurn` only with a proof.
-const method = between("  async forkSession(params) {\n    if (this.providerUpdate", "\n  async listSessions(params)", "agent forkSession");
+const method = between("  async createFork(params) {\n    if (this.providerUpdate", "\n  async forkSessionV2(params)", "agent createFork");
 const body = method.slice(method.indexOf("{") + 1, method.lastIndexOf("}"));
 const respond = new AsyncFunction("logger", "params", body);
 const agent = (completeTurn) => ({
     providerUpdate: null,
+    ensureAppServer: () => null,
     tryCreateSession: async () => ["fork-1", {}, { currentModeId: "default" }, completeTurn],
     createSessionConfigOptionsResponse: () => ({ configOptions: [] }),
     getSessionState: () => ({}),

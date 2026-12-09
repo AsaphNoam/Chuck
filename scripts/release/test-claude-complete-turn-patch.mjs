@@ -21,12 +21,13 @@ await mkdir(cwd, { recursive: true });
 await mkdir(projectDir, { recursive: true });
 
 try {
-    const { ClaudeAcpAgent, messageIdForGrouping } = await import(pathToFileURL(path.join(dist, "acp-agent.js")));
+    const { ClaudeAcpAgent } = await import(pathToFileURL(path.join(dist, "v1/acp-agent.js")));
+    const { messageIdForGrouping } = await import(pathToFileURL(path.join(dist, "sdk-to-acp.js")));
     const { forkSession } = await import(pathToFileURL(path.join(dist, "fork-session.js")));
 
-    const agent = Object.create(ClaudeAcpAgent.prototype);
-    agent.probeCliAuthStatus = async () => {};
-    agent.logger = { log() {}, error() {} };
+    // 0.115.1: initialize needs the real constructor's collaborators; stub only the CLI auth probe.
+    const agent = new ClaudeAcpAgent({ sessionUpdate: async () => {} }, { log() {}, error() {} });
+    agent.authStatus.probe = async () => {};
     const init = await agent.initialize({ protocolVersion: 1, clientCapabilities: {} });
     assert.equal(init._meta.chuck.completeTurnForkVersion, 1, "initialize advertises completeTurnForkVersion 1");
     assert.deepEqual(init._meta.chuck.quotaRead, { version: 1 }, "existing chuck keys are kept");
@@ -72,6 +73,17 @@ try {
         assert.deepEqual(result._meta, proof("msg_1"), `proof echoes the requested messageId (${live ? "live" : "history"} resolution)`);
         assert.deepEqual(await forkedFrom(result.sessionId), keptIds, "cut keeps the tool_result and structured_output, drops the next turn");
     }
+
+    // 0.115.1: session/fork now opens the fork after the copy; the proof must survive that
+    // response path (ClaudeAcpAgent.unstable_forkSession), not only forkSession().
+    agent.validateCwd = async () => {};
+    agent.getOrCreateSession = async () => ({ modes: { currentModeId: "default", availableModes: [] }, models: {}, configOptions: [] });
+    agent.afterSetupResponse = () => {};
+    const wire = await agent.unstable_forkSession({ sessionId: endTurn.sessionId, cwd, mcpServers: [], _meta: forkPoint("msg_1") });
+    assert.deepEqual(wire._meta, proof("msg_1"), "session/fork response carries the proof");
+    assert.deepEqual(await forkedFrom(wire.sessionId), keptIds, "session/fork cut keeps the complete turn");
+    const plain = await agent.unstable_forkSession({ sessionId: endTurn.sessionId, cwd, mcpServers: [] });
+    assert.equal(plain._meta, undefined, "plain session/fork carries no proof");
 
     // Absorbed queued content inside the turn: attribution is ambiguous, so the
     // fork keeps R110's cut at the resolved message and carries no proof.

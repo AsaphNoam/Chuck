@@ -1,6 +1,6 @@
---- a/node_modules/@agentclientprotocol/claude-agent-acp/dist/acp-agent.js
-+++ b/node_modules/@agentclientprotocol/claude-agent-acp/dist/acp-agent.js
-@@ -3221,6 +3221,30 @@
+--- a/node_modules/@agentclientprotocol/claude-agent-acp/dist/v1/acp-agent.js
++++ b/node_modules/@agentclientprotocol/claude-agent-acp/dist/v1/acp-agent.js
+@@ -3383,6 +3383,30 @@
                              const queued = findUnsettledTurn(frame.command_uuid);
                              if (queued) {
                                  queued.commandFinished = frame.state;
@@ -18,7 +18,7 @@
 +                            }
 +                            else if (queued && frame.state === "completed" && queued !== session.activeTurn) {
 +                                queued.settled = true;
-+                                queued.usageMarkdownAbort?.abort();
++                                queued.localCommandAbort?.abort();
 +                                session.fileChangeReporter?.finish(queued.fileChangeReport, "notReported");
 +                                session.turnQueue = (session.turnQueue ?? []).filter((t) => t !== queued);
 +                                if (!session.activeTurn && !firstUnsettledQueuedTurn()) {

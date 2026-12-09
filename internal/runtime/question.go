@@ -181,9 +181,27 @@ func (c *ChatRuntime) onQuestionRequest(as *agentState, req *IncomingRequest) {
 	var head struct {
 		Mode      string  `json:"mode"`
 		SessionID *string `json:"sessionId"`
+		Meta      struct {
+			Codex struct {
+				Delivery string `json:"delivery"`
+			} `json:"codex"`
+		} `json:"_meta"`
 	}
 	if err := json.Unmarshal(req.Params, &head); err != nil {
 		c.declineUnrenderable(as, activityScope{}, req, "malformed params")
+		return
+	}
+	if head.Meta.Codex.Delivery == "async" {
+		// Codex turns a decline or cancel of an async question into model
+		// feedback that can steer running work; only an RPC error leaves the
+		// conversation untouched (TS-04.R119).
+		scope := activityScope{}
+		if head.SessionID != nil {
+			scope, _ = as.scopeFor(*head.SessionID)
+		}
+		slog.Info("runtime: async question refused", "agent", as.agentID, "reason", "unsupported_async_delivery")
+		_ = req.RespondError(-32602, "Chuck does not support async questions")
+		c.noteQuestionNotShown(as, scope)
 		return
 	}
 	if head.Mode != "form" || head.SessionID == nil {
@@ -255,6 +273,12 @@ func (c *ChatRuntime) onQuestionRequest(as *agentState, req *IncomingRequest) {
 func (c *ChatRuntime) declineUnrenderable(as *agentState, scope activityScope, req *IncomingRequest, reason string) {
 	slog.Info("runtime: unrenderable question declined", "agent", as.agentID, "reason", reason)
 	_ = req.Respond(elicitationAction("decline"))
+	c.noteQuestionNotShown(as, scope)
+}
+
+// noteQuestionNotShown records the one notice standing in for a question Chuck
+// did not hold.
+func (c *ChatRuntime) noteQuestionNotShown(as *agentState, scope activityScope) {
 	c.emitIn(as, scope, EvNotice, NoticeData{Severity: "info", Title: "Question not shown",
 		Description: "This agent asked for input Chuck cannot display."})
 }

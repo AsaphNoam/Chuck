@@ -7,8 +7,8 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@agentclientprotocol/claude-agent-acp": "0.85.1",
-    "@agentclientprotocol/codex-acp": "2.1.1",
-    "@openai/codex": "0.159.3"
+    "@agentclientprotocol/claude-agent-acp": "0.115.1",
+    "@agentclientprotocol/codex-acp": "2.13.0",
+    "@openai/codex": "0.172.0"
   }
 }

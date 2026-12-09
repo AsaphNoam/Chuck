@@ -10,6 +10,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"hash"
 	"log/slog"
+	"slices"
 	"time"
 )
 
@@ -91,9 +92,8 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 		c.deleteForkedSession(as, body.SessionID)
 		return "", nil, &ForkRefusal{Reason: ForkReasonIncompleteTurn}
 	}
-	// Pinned claude-agent-acp 0.85.1 forks only the SDK persistence and never
-	// registers the new session, ignoring MCP/directories; open it through the
-	// supported load path with this generation's registrations before any
+	// Claude ACP's fork is reopened through the supported load path with this
+	// generation's MCP/directory registrations before any
 	// configuration or prompt (TS-04.R101). A fork point also needs the fork's
 	// own replay, which Codex's fork does not send, so it loads too.
 	if forkOpensByLoad(spec.BackendType) || point != nil {
@@ -258,17 +258,18 @@ type ForkPoint struct {
 
 // forkPointAdapters is Chuck's verified fork-point list: adapter identities
 // shown to honour `_meta.jetbrains.air.fork` (TS-04.R110). Extend only with a
-// recorded receipt.
-var forkPointAdapters = map[string]string{
-	"@agentclientprotocol/claude-agent-acp": "0.85.1",
-	"@agentclientprotocol/codex-acp":        "2.1.1",
+// recorded receipt. Earlier verified versions stay listed so points recorded
+// before a managed refresh keep their source identity; the current peer must
+// itself be listed and the fork's replay still proves the turn (TS-04.R122).
+var forkPointAdapters = map[string][]string{
+	"@agentclientprotocol/claude-agent-acp": {"0.85.1", "0.115.1"},
+	"@agentclientprotocol/codex-acp":        {"2.1.1", "2.13.0"},
 }
 
 // ForkPointAdapterVerified reports whether an initialize identity may receive
-// a fork point.
+// a fork point, or a recorded point's identity may be offered for forking.
 func ForkPointAdapterVerified(name, version string) bool {
-	v, ok := forkPointAdapters[name]
-	return ok && v == version
+	return slices.Contains(forkPointAdapters[name], version)
 }
 
 // Fork refusal reasons (TS-03.R86), shown as the action's description.

@@ -211,6 +211,11 @@ func TestForkAffordanceReasons(t *testing.T) {
 		want string
 	}{
 		{"verified codex", runtime.Event{Type: runtime.EvTurnEnd, Data: ended, ForkPoint: codex}, ""},
+		// TS-04.R122: a point recorded before the managed refresh keeps its
+		// source identity, and one recorded by the refreshed adapter is offered.
+		{"refreshed codex", runtime.Event{Type: runtime.EvTurnEnd, Data: ended, ForkPoint: point("s1", "@agentclientprotocol/codex-acp", "2.13.0")}, ""},
+		{"pre-refresh claude", runtime.Event{Type: runtime.EvTurnEnd, Data: ended, ForkPoint: point("s1", "@agentclientprotocol/claude-agent-acp", "0.85.1")}, ""},
+		{"refreshed claude", runtime.Event{Type: runtime.EvTurnEnd, Data: ended, ForkPoint: point("s1", "@agentclientprotocol/claude-agent-acp", "0.115.1")}, ""},
 		{"cancelled turn", runtime.Event{Type: runtime.EvTurnEnd, Data: json.RawMessage(`{"stop_reason":"cancelled"}`), ForkPoint: codex}, runtime.ForkReasonNotTurnBoundary},
 		{"quota refusal with legacy completion reason", runtime.Event{Type: runtime.EvTurnEnd, Data: json.RawMessage(`{"stop_reason":"end_turn","quota":{"failure_id":"f1","revision":1}}`), ForkPoint: codex}, runtime.ForkReasonNotTurnBoundary},
 		{"switched session", runtime.Event{Type: runtime.EvTurnEnd, Data: ended, ForkPoint: point("s0", "@agentclientprotocol/codex-acp", "2.1.1")}, runtime.ForkReasonOtherSession},

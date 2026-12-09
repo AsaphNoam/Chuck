@@ -1,6 +1,6 @@
---- a/node_modules/@agentclientprotocol/claude-agent-acp/dist/acp-agent.js
-+++ b/node_modules/@agentclientprotocol/claude-agent-acp/dist/acp-agent.js
-@@ -1395,7 +1395,7 @@
+--- a/node_modules/@agentclientprotocol/claude-agent-acp/dist/v1/acp-agent.js
++++ b/node_modules/@agentclientprotocol/claude-agent-acp/dist/v1/acp-agent.js
+@@ -667,7 +667,7 @@
                  steering: {
                      supported: true,
                  },
@@ -9,18 +9,36 @@
              },
          };
      }
+@@ -793,7 +793,8 @@
+         // Reject a bad `cwd` or prompt before copying the transcript.
+         await this.validateCwd(params.cwd, params.additionalDirectories);
+         clientSystemPrompt(params.systemPrompt);
+-        const { sessionId } = await forkSession(params, {
++        // Chuck: `_meta` carries the complete-turn proof (see fork-session.js).
++        const { sessionId, _meta: forkMeta } = await forkSession(params, {
+             liveMessageIdToUuid: this.sessions[params.sessionId]?.messageIdToUuid,
+             logger: this.logger,
+             messageIdForGrouping,
+@@ -811,7 +812,7 @@
+                 _meta: params._meta,
+             }), initial);
+             this.afterSetupResponse(sessionId, params.mcpServers ?? []);
+-            return { sessionId, modes, configOptions };
++            return { sessionId, modes, configOptions, ...(forkMeta ? { _meta: forkMeta } : {}) };
+         });
+     }
+     /** Runs `fork`, the handler of a `session/fork` request of `sourceId`,
 --- a/node_modules/@agentclientprotocol/claude-agent-acp/dist/fork-session.js
 +++ b/node_modules/@agentclientprotocol/claude-agent-acp/dist/fork-session.js
-@@ -134,10 +134,121 @@
+@@ -175,9 +175,124 @@
      if (!messageUuid && !fullHistoryUuid) {
          throw RequestError.invalidParams({ messageId: point.messageId }, `Fork point message ${point.messageId} was not found in session ${params.sessionId}`);
      }
 +    const resolvedUuid = messageUuid ?? fullHistoryUuid;
 +    // Chuck (TS-04.R113): cut at the turn's last transcript entry only when the whole turn is provable.
-+    const turnEnd = chuckCompleteTurnEnd(await loadFullSessionHistory(params.sessionId, params.cwd), resolvedUuid, candidateIds, dependencies.messageIdForGrouping);
++    const turnEnd = chuckCompleteTurnEnd(await withoutRewoundBranch(params.sessionId, await loadFullSessionHistory(params.sessionId)), resolvedUuid, candidateIds, dependencies.messageIdForGrouping);
 +    timing.phase("chuck-turn-end", ` complete=${turnEnd !== undefined}`);
      const forked = await forkClaudeSession(params.sessionId, {
-         dir: params.cwd,
 -        upToMessageId: messageUuid ?? fullHistoryUuid,
 +        upToMessageId: turnEnd ?? resolvedUuid,
      });
@@ -33,26 +51,30 @@
 +        _meta: { chuck: { completeTurn: { version: 1, sourceMessageId: point.messageId, complete: true } } },
 +    };
  }
-+// Chuck: attachment types the pinned Claude Code (2.1.286) --resume-drops-turn validator attributes to a turn.
++// Chuck: attachment types the pinned Claude Code (2.1.337) --resume-drops-turn validator attributes to a turn.
 +const CHUCK_TURN_FURNITURE = new Set([
-+    "agent_listing_delta", "agent_mention", "at_mention_reference", "peer_mention", "already_read_file", "async_hook_response_batch",
-+    "attention_budget", "auto_mode", "auto_mode_exit", "budget_usd", "command_permissions", "compact_file_reference",
-+    "context_efficiency", "cowork_memory_context", "account_memory_recall", "critical_system_reminder", "date_change", "thread_state",
-+    "prefix_delta", "deferred_tools_delta", "diagnostics", "directory", "dynamic_skill", "edited_image_file",
-+    "edited_text_file", "file", "goal_status", "hook_additional_context", "hook_blocking_error", "hook_cancelled",
-+    "hook_deferred_tool", "hook_error_during_execution", "hook_non_blocking_error", "hook_permission_decision", "hook_plugin_listing", "hook_stopped_continuation",
-+    "hook_success", "hook_system_message", "invoked_skills", "max_turns_reached", "mcp_instructions_delta", "mcp_dropped_tools_delta",
-+    "inlined_image_paths", "tool_hosts_notice", "tool_hosts_correction", "tool_host_result_lines", "mcp_resource", "memory_update",
-+    "nested_memory", "opened_file_in_ide", "output_style", "output_token_usage", "pdf_reference", "plan_file_reference",
-+    "plan_mode", "plan_mode_exit", "plan_mode_reentry", "proactivity", "read_truncation_notice", "sandbox_instructions",
-+    "artifact_opening_prefetch", "environment", "model", "output_style_instructions", "language", "session_context",
-+    "coordinator_context", "context_sections", "date", "instructions", "prompt_snapshot", "prompt_render_point",
-+    "thinking_stripped", "advisor_stripped", "thinking_drop", "credential_org", "deferred_tools_record", "bash_output_audience_note",
-+    "unknown_command_fallback", "relevant_memories", "selected_lines_in_diff", "selected_lines_in_ide", "silent_turn_reminder", "skill_listing",
++    "agent_listing_delta", "agent_mention", "at_mention_reference", "peer_mention", "skill_mention", "already_read_file",
++    "async_hook_response_batch", "attention_budget", "auto_mode", "auto_mode_exit", "budget_usd", "command_permissions",
++    "compact_file_reference", "context_efficiency", "cowork_memory_context", "account_memory_recall", "critical_system_reminder", "date_change",
++    "thread_state", "routine_fire", "widget_context_hint", "prefix_delta", "deferred_tools_delta", "diagnostics",
++    "directory", "dynamic_skill", "edited_image_file", "edited_text_file", "file", "goal_status",
++    "goals", "hook_additional_context", "hook_blocking_error", "hook_cancelled", "hook_deferred_tool", "hook_error_during_execution",
++    "hook_non_blocking_error", "hook_permission_decision", "hook_plugin_listing", "plugin_rules", "hook_stopped_continuation", "hook_success",
++    "hook_system_message", "invoked_skills", "max_turns_reached", "mcp_instructions_delta", "mcp_dropped_tools_delta", "linked_plugin_tools_note",
++    "inlined_image_paths", "attached_file_names", "tool_hosts_notice", "claude_app_notice", "web_fetch_scope_notice", "agent_ask_notice",
++    "tool_hosts_correction", "tool_host_result_lines", "mcp_resource", "memory_update", "nested_memory", "withheld_memory",
++    "opened_file_in_ide", "output_style", "output_token_usage", "pdf_reference", "plan_file_reference", "plan_mode",
++    "plan_mode_exit", "plan_mode_reentry", "proactivity", "first_week", "read_truncation_notice", "sandbox_instructions",
++    "auto_mode_rules", "artifact_opening_prefetch", "environment", "model", "output_style_instructions", "language",
++    "session_context", "coordinator_context", "context_sections", "project_doc_reads", "message_pdf_reads", "whole_texts_withdrawn",
++    "blocked_prompts_withdrawn", "date", "instructions", "prompt_snapshot", "prompt_render_point", "thinking_stripped",
++    "advisor_stripped", "thinking_drop", "tool_results_cut", "credential_org", "tool_offer_record", "attachment_answer",
++    "projects_thread_ask", "projects_instructions", "deferred_tools_record", "bash_output_audience_note", "unknown_command_fallback", "relevant_memories",
++    "selected_lines_in_diff", "selected_lines_in_ide", "silent_turn_reminder", "elapsed_time_reminder", "output_limit_note", "skill_listing",
 +    "structured_output", "task_reminder", "team_context", "teammate_shutdown_batch", "todo_reminder", "token_usage",
 +    "tool_search_usage_reminder", "total_tokens_reminder", "batching_reminder", "batching_reminder_sent", "secondary_reminder", "secondary_reminder_sent",
-+    "ultra_effort_enter", "ultra_effort_exit", "ultrathink_effort", "workflow_keyword_request", "workflow_size_guideline_change", "remote_session_change",
-+    "advisor_tool",
++    "progress_reminder_sent", "prompt_as_file", "ultra_effort_enter", "ultra_effort_exit", "ultrathink_effort", "repl_mcp_needs_auth",
++    "repl_mcp_servers", "workflow_keyword_request", "workflow_size_guideline_change", "remote_session_change", "advisor_tool",
 +]);
 +const CHUCK_INTERRUPT_MARKERS = new Set(["[Request interrupted by user]", "[Request interrupted by user for tool use]"]);
 +function chuckHumanOrigin(entry) {

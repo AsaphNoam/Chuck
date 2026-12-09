@@ -31,6 +31,9 @@ func TestNegotiateCapabilitiesIsBilateral(t *testing.T) {
 		{"malformed AIR list", `{"_meta":{"jetbrains":{"air":{"version":1,"capabilities":"asyncTasks"}}}}`, all, SessionCapabilities{}},
 		{"async only", `{"_meta":{"jetbrains":{"air":{"version":1,"capabilities":["asyncTasks"]}}}}`, all,
 			SessionCapabilities{BackgroundTasks: true, BackgroundTaskStop: true}},
+		// TS-04.R119: standard subagents alone do not name the legacy child route.
+		{"subagents without the AIR route", `{"agentCapabilities":{"sessionCapabilities":{"subagents":{}}},"_meta":{"jetbrains":{"air":{"version":1,"capabilities":["asyncTasks"]}}}}`, all,
+			SessionCapabilities{BackgroundTasks: true, BackgroundTaskStop: true}},
 		{"session failure requires offer", `{"_meta":{"jetbrains":{"air":{"version":1,"capabilities":["sessionFailure"]}}}}`, clientOffer{}, SessionCapabilities{}},
 	}
 	for _, tc := range cases {
@@ -51,7 +54,7 @@ func TestClientCapabilitiesOfferOnlyImplementedSurfaces(t *testing.T) {
 		t.Fatalf("empty offer = %s", got)
 	}
 	got, _ := json.Marshal(clientCapabilitiesFor(clientOffer{Subagents: true, AsyncTasks: true, FileChangeReports: true, SessionFailure: true}))
-	want := `{"_meta":{"jetbrains":{"air":{"capabilities":["asyncTasks","agentFileChangeReport","sessionFailure"],"version":1}}},"session":{"notices":{}},"subagents":{}}`
+	want := `{"_meta":{"jetbrains":{"air":{"capabilities":["nativeSubagentSessions","asyncTasks","agentFileChangeReport","sessionFailure"],"version":1}}},"session":{"notices":{}},"subagents":{}}`
 	if string(got) != want {
 		t.Fatalf("full offer = %s, want %s", got, want)
 	}

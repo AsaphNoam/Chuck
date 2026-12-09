@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const runtime = path.resolve(process.argv[2] ?? path.dirname(fileURLToPath(import.meta.url)));
-const source = await readFile(path.join(runtime, "node_modules/@agentclientprotocol/claude-agent-acp/dist/acp-agent.js"), "utf8");
+const source = await readFile(path.join(runtime, "node_modules/@agentclientprotocol/claude-agent-acp/dist/v1/acp-agent.js"), "utf8");
 const autonomous = source.indexOf("if (isAutonomousResult) {", source.indexOf('case "result": {'));
 assert.ok(autonomous > 0, "reviewed autonomous result branch exists");
 const start = source.lastIndexOf("if (session.cancelled) {", autonomous);
@@ -54,6 +54,11 @@ async function run(overrides = {}) {
         failActiveWithSessionFailure: async (kind, error, title) => {
             calls.push({ kind, error, title });
         },
+        // 0.115.1: the cancelled guard before the autonomous branch uses these.
+        isAbortedResult: () => false,
+        settleActive: async () => { calls.push({ kind: "cancel-settle" }); },
+        cancelledOutcome: () => ({ stopReason: "cancelled" }),
+        stopReason: "end_turn",
         internalErrorForClient: (data, message) => ({ data, message }),
         errorKindData: (errorKind) => ({ errorKind }),
         ...overrides,
@@ -68,6 +73,9 @@ assert.deepEqual((await run({ cycleRootUsageLimit: undefined })).map(({ kind }) 
     "child-only or ordinary error cannot supply root quota evidence");
 assert.deepEqual((await run({ message: { origin: { kind: "peer-message" }, is_error: true, num_turns: 1 } })).map(({ kind }) => kind), ["deferred-success"],
     "unrelated autonomous origin cannot fail held user work");
+// 0.115.1: an aborted result owed by a stopped autonomous turn has no origin; it must not throw.
+assert.deepEqual((await run({ message: { is_error: true, num_turns: 1 } })).map(({ kind }) => kind), ["deferred-success"],
+    "origin-less autonomous result cannot supply quota evidence and does not throw");
 assert.deepEqual((await run({ session: { activeTurn: null, cancelled: false } })).map(({ kind }) => kind), ["deferred-success"],
     "no held turn cannot attach quota to another prompt");
 assert.deepEqual((await run({ session: { activeTurn: {}, cancelled: false } })).map(({ kind }) => kind), ["deferred-success"],

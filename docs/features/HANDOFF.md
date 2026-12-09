@@ -49,14 +49,16 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 ## Active change
 
 - **ACP adapter refresh (started 2026-12-09):** [Refresh ACP adapters and upstream delivery](../ready-changes/refresh-acp-adapters-and-upstream-delivery.md),
-  FS-09.R89–R91/A57–A59, TS-04.R119–R122, TS-06.R37. **Slice 1 done:** R122 dispositions are in
-  [the patch disposition plan](../plans/acp-refresh-patch-dispositions.md): Codex steering patch
-  removed (upstream equivalent), the other six rebased. Scratch rebased patches and adapted tests
-  are in the project resources `acp-refresh/` directory, not yet reviewed into the repo.
-  **Next (slice 2):** bring the patches/tests into `scripts/release`, bump package/lock (Codex CLI
-  0.172.0), re-pin assembly hashes, Go artifact constants and multi-version fork identities, add
-  the R120 steering contract, and assemble once against the staged runtime. Slice 3 adapts
-  delivery seams; slice 4 runs checks and bounded provider runs. No product change yet.
+  FS-09.R89–R91/A57–A59, TS-04.R119–R122, TS-06.R37. **Slices 1–2 done:** R122 dispositions and
+  staged-assembly evidence are in [the patch disposition plan](../plans/acp-refresh-patch-dispositions.md).
+  The managed stack now pins Claude ACP 0.115.1, Codex ACP 2.13.0 and Codex 0.172.0 with six
+  rebased patches (Codex steering patch removed for upstream), multi-version fork identities, the
+  refreshed Codex steering artifact hash, the R119 async-question `-32602` refusal and the
+  `nativeSubagentSessions` offer/requirement. **Next (slice 3):** R121 initial `configOptions` on
+  new/load/fork with confirmed-value skip; Codex fresh-session `systemPrompt` append for the
+  verified managed artifact (overlay kept for PATH and restore); recognize the Claude adapter's
+  outdated-executable startup error as `provider_incompatible` (2.1.328). Slice 4: completion
+  checks, spec statuses, then credentialed A57–A59 runs (owed; not available to agents).
 
 CI-QPAUSE-1 needs `/investigate-bug`. ARCH-POST027-1 blocks the next release. The Codex
 `default_mode_request_user_input` precondition and credentialed question checks remain

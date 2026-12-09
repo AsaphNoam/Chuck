@@ -8,16 +8,16 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const runtime = path.resolve(process.argv[2] ?? path.dirname(fileURLToPath(import.meta.url)));
-const dist = path.join(runtime, "node_modules/@agentclientprotocol/claude-agent-acp/dist/acp-agent.js");
+const dist = path.join(runtime, "node_modules/@agentclientprotocol/claude-agent-acp/dist/v1/acp-agent.js");
 const source = await readFile(dist, "utf8");
 assert.ok(source.includes('.onRequest(CHUCK_QUOTA_READ_METHOD, { parse: parseChuckQuotaReadRequest }, (ctx) => agent.chuckQuotaRead(ctx.params))'),
     "quota request is registered with a params parser");
 assert.ok(source.includes('const CHUCK_QUOTA_READ_METHOD = "_chuck/quota/read";'), "request method name");
 const { ClaudeAcpAgent } = await import(pathToFileURL(dist));
 
-const agent = Object.create(ClaudeAcpAgent.prototype);
-agent.probeCliAuthStatus = async () => {};
-agent.logger = { log() {}, error() {} };
+// 0.115.1: initialize needs the real constructor's collaborators; stub only the CLI auth probe.
+const agent = new ClaudeAcpAgent({ sessionUpdate: async () => {} }, { log() {}, error() {} });
+agent.authStatus.probe = async () => {};
 const init = await agent.initialize({ protocolVersion: 1, clientCapabilities: {} });
 assert.deepEqual(init._meta.chuck, { quotaRead: { version: 1 } }, "initialize advertises quotaRead v1");
 assert.deepEqual(init._meta.steering, { supported: true }, "existing _meta keys are kept");

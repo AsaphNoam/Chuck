@@ -15,12 +15,17 @@ SDK 2.12.x; Claude on Agent SDK 0.3.337; Codex ACP on `@openai/codex ^0.172.0`.
 | Claude background quota | **Rebase.** | The autonomous-result branch still settles a held turn as success without converting a root usage-limit result. The rebase guards `message.origin?.kind`: 0.115.1 can deliver an origin-less aborted result there. |
 | Claude quota read | **Rebase.** | Upstream has only the `/usage` text presenter and per-turn token `_meta.quota`; no typed paired-window read. SDK 0.3.337 keeps the usage call and `skipBehaviors`; windows add `utilization_precise` (ignored by the Go decoder unless needed). |
 | Codex quota read | **Rebase.** | No upstream account rate-limit passthrough. The route now resolves its agent through `getAgent(ctx.params)` like neighbouring session routes. |
-| Claude complete-turn fork | **Rebase, plus one hunk.** | `unstable_forkSession` now opens the fork itself and returns only `{sessionId, modes, configOptions}`; an added hunk carries `_meta.chuck.completeTurn` through. `forkClaudeSession` no longer takes `dir`; the rebased proof loads history without it and filters rewound branches. The 103-entry attachment allowlist is unchanged from CLI 2.1.286; a mismatch fails closed (no proof, Edit refused), and re-derivation for the bundled CLI stays owed. |
+| Claude complete-turn fork | **Rebase, plus one hunk.** | `unstable_forkSession` now opens the fork itself and returns only `{sessionId, modes, configOptions}`; an added hunk carries `_meta.chuck.completeTurn` through. `forkClaudeSession` no longer takes `dir`; the rebased proof loads history without it and filters rewound branches. The turn-attachment allowlist is re-derived from the bundled CLI 2.1.337 validator set (131 types, a strict superset of 2.1.286's 103); an unknown type still fails closed. |
 | Codex complete-turn fork | **Rebase.** | Upstream's cursor fork carries no complete-turn proof; `readAirForkPoint` is unchanged apart from an import alias. Proof remains on the v1 fork response only. |
 | Claude absorbed prompt | **Rebase.** | Echo-less and unstamped absorbed prompts still never settle on the unpatched target. New upstream behaviour settles results stamped with `user_message_uuids` natively; the regression fixture splits stamped (native) from unstamped (patched). Whether the bundled CLI stamps the original incident remains a live receipt. |
 
-Retained patches apply in the order above per adapter with `patch --fuzz=0`. Adapted behavioural
-tests pass on scratch trees; staged-runtime assembly evidence belongs to slice 2.
+Retained patches apply in the order above per adapter with `patch --fuzz=0`. Slice 2 assembled
+the staged darwin-arm64 runtime (`scripts/release/assemble.sh`, Node 22.22.0 archive at its pinned
+hash): every pinned stage hash matched, all retained contract tests plus the new
+`test-codex-steering-contract.mjs` (idle, running, starting, completion race, stale running turn,
+cancel/compact/review, refused running steer) and `test-codex-async-question-contract.mjs` passed
+against the final artifacts, one Codex package resolved, and both bundled providers ran (Claude
+Code 2.1.337, Codex 0.172.0).
 
 ## Other target findings used by later slices
 

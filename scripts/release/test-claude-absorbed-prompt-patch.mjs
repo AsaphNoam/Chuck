@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const runtime = path.resolve(process.argv[2] ?? path.dirname(fileURLToPath(import.meta.url)));
 const dist = path.join(runtime, "node_modules/@agentclientprotocol/claude-agent-acp/dist");
-const { ClaudeAcpAgent } = await import(pathToFileURL(path.join(dist, "acp-agent.js")));
+const { ClaudeAcpAgent } = await import(pathToFileURL(path.join(dist, "v1/acp-agent.js")));
 
 const sessionId = "absorbed-prompt-contract";
 const lifecycle = (uuid, state) => ({ type: "command_lifecycle", command_uuid: uuid, state });
@@ -35,7 +35,7 @@ const answer = {
 // Runs `frames` through runConsumer with one Turn per uuid queued in order and
 // returns each turn's outcome once the stream has drained.
 async function run(uuids, frames, prepare = () => {}) {
-    const agent = new ClaudeAcpAgent({ sessionUpdate: async () => {} }, { log() {}, error() {} });
+    const agent = new ClaudeAcpAgent({ sessionUpdate: async () => {} }, { log() {}, error: (...a) => { if (process.env.DEBUG_FRAMES) console.error(...a); } });
     agent.maybeUpdateSessionTitle = async () => {};
     agent.closeQueryStream = () => {};
     const outcomes = {};
@@ -43,6 +43,8 @@ async function run(uuids, frames, prepare = () => {}) {
         outcomes[promptUuid] = "pending";
         return {
             promptUuid, settled: false, isLocalOnlyCommand: false,
+            // 0.115.1: turns report lifecycle through a per-turn event sink.
+            events: new Proxy({}, { get: () => () => {} }),
             resolve: (value) => { outcomes[promptUuid] = value; },
             reject: (error) => { outcomes[promptUuid] = `rejected: ${error.message}`; },
         };
@@ -76,8 +78,10 @@ async function run(uuids, frames, prepare = () => {}) {
 // and without its replay echo activating it first.
 for (const [name, frames] of Object.entries({
     "echo-less": [lifecycle("absorbed", "started"), result(autonomous), lifecycle("absorbed", "completed"), idle],
+    // 0.115.1: a result stamped with `user_message_uuids` now answers the prompt natively
+    // (answersPendingPrompt), so the unstamped result is the case this patch still owns.
     "echoed": [lifecycle("absorbed", "started"), echo("absorbed"), answer,
-        result({ ...autonomous, user_message_uuids: ["absorbed"] }), lifecycle("absorbed", "completed"), idle],
+        result(autonomous), lifecycle("absorbed", "completed"), idle],
     "echo before started": [echo("absorbed"), lifecycle("absorbed", "started"), answer,
         result(autonomous), lifecycle("absorbed", "completed"), idle],
 })) {
@@ -85,6 +89,17 @@ for (const [name, frames] of Object.entries({
     assert.equal(outcomes.absorbed.stopReason, "end_turn", `${name}: absorbed prompt settles at its completed frame`);
     assert.equal(outcomes.absorbed.usage.totalTokens, 0, `${name}: autonomous cost is not attributed to the prompt`);
     assert.deepEqual(queued, [], `${name}: absorbed prompt leaves the queue`);
+}
+
+// Upstream (0.115.1) settles a folded prompt itself when the CLI stamps the
+// result with user_message_uuids: its own result, its own usage, no double settle.
+{
+    const { outcomes, queued } = await run(["absorbed"], [
+        lifecycle("absorbed", "started"), echo("absorbed"), answer,
+        result({ ...autonomous, user_message_uuids: ["absorbed"] }), lifecycle("absorbed", "completed"), idle]);
+    assert.equal(outcomes.absorbed.stopReason, "end_turn", "stamped result settles the absorbed prompt");
+    assert.equal(outcomes.absorbed.usage.totalTokens, 8, "stamped result carries the prompt's own usage");
+    assert.deepEqual(queued, []);
 }
 
 // A turn held open for its background subagent keeps its hold through its own

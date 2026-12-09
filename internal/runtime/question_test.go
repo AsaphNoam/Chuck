@@ -561,6 +561,42 @@ func TestUnrenderableQuestionDeclinedWithOneNotice(t *testing.T) {
 	}
 }
 
+// TS-04.R119: Codex ACP 2.13.0 sends async questions through the ordinary form
+// capability. A decline or cancel would become model feedback, so even a
+// renderable async form gets a -32602 error, one notice, and no card or waiter.
+func TestAsyncQuestionRefusedWithError(t *testing.T) {
+	asyncAsk := `{"sessionId":"s","mode":"form","message":"Codex keeps working while you answer. Your answer continues the conversation.",
+"requestedSchema":{"type":"object","properties":{"pick":{"type":"string","title":"Which branch?","oneOf":[{"const":"main","title":"main"}]}}},
+"_meta":{"codex":{"delivery":"async"}}}`
+	r := startQuestionAgent(t, "question", false, "FAKEACP_QUESTION="+asyncAsk)
+	if err := r.c.SendPrompt(context.Background(), r.h.AgentID, "ask me"); err != nil {
+		t.Fatal(err)
+	}
+	notices := 0
+	for _, ev := range drainTurn(t, r.ch) {
+		switch ev.Type {
+		case EvQuestionRequest:
+			t.Fatal("async question projected")
+		case EvNotice:
+			var n NoticeData
+			_ = json.Unmarshal(ev.Data, &n)
+			if n.Title != "Question not shown" {
+				t.Fatalf("notice = %+v", n)
+			}
+			notices++
+		}
+	}
+	if notices != 1 {
+		t.Fatalf("notices = %d, want 1", notices)
+	}
+	if got := r.replies(t, 1); got[0] != `{"error":{"code":-32602,"message":"Chuck does not support async questions"},"result":null}` {
+		t.Fatalf("peer reply = %s", got[0])
+	}
+	if pending := r.c.PendingQuestions(r.h.AgentID); len(pending) != 0 {
+		t.Fatalf("pending questions = %+v", pending)
+	}
+}
+
 // A URL-mode request is declined with no card and no notice.
 func TestURLElicitationDeclinedSilently(t *testing.T) {
 	r := startQuestionAgent(t, "question", false,

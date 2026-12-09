@@ -14,6 +14,7 @@ const (
 	airAsyncTasks        = "asyncTasks"
 	airFileChangeReports = "agentFileChangeReport"
 	airSessionFailure    = "sessionFailure"
+	airNativeSubagents   = "nativeSubagentSessions"
 	maxAirCapabilities   = 32
 )
 
@@ -45,6 +46,9 @@ func clientCapabilitiesFor(o clientOffer) map[string]any {
 		caps["elicitation"] = map[string]any{"form": map[string]any{}}
 	}
 	var air []string
+	if o.Subagents {
+		air = append(air, airNativeSubagents)
+	}
 	if o.AsyncTasks {
 		air = append(air, airAsyncTasks)
 	}
@@ -95,10 +99,13 @@ func negotiateCapabilities(initRes json.RawMessage, o clientOffer) SessionCapabi
 	asyncTasks := o.AsyncTasks && air[airAsyncTasks]
 	imageInput = body.AgentCapabilities.PromptCapabilities.Image
 	fork = isObject(session["fork"])
+	// Native children keep the legacy subagent_spawned/subagent_state_update
+	// route the runtime renders; both sides must name it (TS-04.R63/R119).
+	subagents := o.Subagents && isObject(session["subagents"]) && air[airNativeSubagents]
 	return SessionCapabilities{
 		ImageInput:         &imageInput,
 		Fork:               &fork,
-		Subagents:          o.Subagents && isObject(session["subagents"]),
+		Subagents:          subagents,
 		BackgroundTasks:    asyncTasks,
 		BackgroundTaskStop: asyncTasks,
 		FileChangeReports:  o.FileChangeReports && air[airFileChangeReports],
