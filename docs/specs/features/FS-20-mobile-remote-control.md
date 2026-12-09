@@ -554,6 +554,16 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   files. This extends R37/R56 and TS-13.R22 without adding tracked-file entries or project
   resource browsing on the phone. Saved viewer tabs recheck access on open and reload.
 
+- **R66 (implemented 2026-12-09) — Project pages show active providers' quota.** The project
+  screen heading shows a compact quota summary to the right of the eyebrow and title. It lists one
+  entry per backend that has a running agent anywhere on the Mac, because subscription quota is
+  not scoped to a project. Each entry names the backend and shows a 5-hour and a Weekly line in
+  R64's notched, coloured style, each followed by its remaining percentage. Where several running
+  agents share a backend, the most recently checked snapshot is shown. A window with no known
+  percentage is left out, and a backend with neither window known is left out, so the heading is
+  unchanged when nothing is known. Stale values follow R64. Showing the summary starts no runtime
+  and no read (FS-09.R83).
+
 ## 5. Acceptance criteria
 
 - **A1 (planned)** (R1–R4, R29) — Turning remote control on joins the tailnet, shows each connection
@@ -796,6 +806,10 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   the project. Verify a read-only preview, unchanged tracking, and refusal for another project's
   resource, traversal, symlinks and requests without a valid pairing. Existing tracked-file
   preview and the desktop project resource browser continue to work.
+- **A38** (R66) — Open a phone project screen while Claude and Codex agents run, one of them in
+  another project. Both backends appear at the heading's top right with 5-hour and Weekly lines and
+  percentages; a Weekly-only backend shows one line; stopped-only and unknown backends are absent.
+  *Verify:* `ProjectScreen` tests and a rendered check at 360 px.
 
 ## 6. Deviations & open decisions
 

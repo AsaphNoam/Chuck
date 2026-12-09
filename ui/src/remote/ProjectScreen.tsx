@@ -15,6 +15,7 @@ import { personaLabel } from "../lib/personas";
 import { countNoun } from "../lib/agentStateCounts";
 import { AgentActions, AgentPress } from "./AgentActions";
 import { NewAgentForm } from "./NewAgentForm";
+import { ProjectQuota } from "./ProjectQuota";
 import { usePhoneGroupChoices } from "./groupChoices";
 import type { PipelineStartRequest } from "../schemas/pipeline";
 import { focusStartDiagnostic, startDiagnosticText } from "../features/pipelines/startDiagnostics";
@@ -118,7 +119,7 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
   const runs = (home.data?.active_runs ?? []).filter((run) => run.project === projectID);
   const roleLabel = (id: string) => roleCatalog.data?.[id] ? personaLabel(id, roleCatalog.data[id]) : id;
   return <div className="phone-project">
-    <header className="phone-page-heading"><span className="phone-eyebrow">Project</span><h1>{project.title}</h1><p>{countNoun(project.agents.length, "agent")} · {project.stateSummary}</p></header>
+    <header className="phone-page-heading phone-project-heading"><span className="phone-eyebrow">Project</span><h1>{project.title}</h1><ProjectQuota agents={Object.values(agents)} /><p>{countNoun(project.agents.length, "agent")} · {project.stateSummary}</p></header>
     <div className="phone-actions"><button type="button" className="ad-button-primary" onClick={() => { setNewGroup(""); setForm("agent"); }}><PhoneIcon name="plus" size={16} />New agent</button><button type="button" onClick={() => setForm("pipeline")}><PhoneIcon name="pipeline" size={16} />Start pipeline</button></div>
     {form && <PhoneSheet title={form === "agent" ? "New agent" : "Start pipeline"} centered={form === "agent"} onClose={() => setForm(null)}>{form === "agent" ? <NewAgentForm project={projectID} initialGroup={newGroup} onClose={() => setForm(null)} /> : <StartPipeline project={projectID} onClose={() => setForm(null)} />}</PhoneSheet>}
     {groupActions.feedback}

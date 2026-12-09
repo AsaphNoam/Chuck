@@ -425,3 +425,38 @@ describe("ProjectScreen groups", () => {
     expect(screen.getByRole("status", { name: "Group action result" })).toBeInTheDocument();
   });
 });
+
+// FS-20.A38 — the heading shows running backends' quota across projects.
+describe("ProjectScreen quota summary", () => {
+  const quota = (five?: number, week?: number, checked = "2026-12-09T10:00:00Z"): AgentState["subscription_quota"] => ({
+    provider: "claude", availability: "complete", checked_at: checked,
+    windows: { five_hour: five === undefined ? {} : { used_percent: five }, weekly: week === undefined ? {} : { used_percent: week } },
+  });
+  const withQuota = (id: string, backend: string, running: boolean, q: AgentState["subscription_quota"], project = "app"): AgentState =>
+    ({ ...phoneAgent(id, undefined, running), backend, project, subscription_quota: q });
+
+  it("lists each running backend once with its known windows", async () => {
+    useConnection.setState({ agents: {
+      a: withQuota("a", "claude", true, quota(30, 60, "2026-12-09T09:00:00Z")),
+      b: withQuota("b", "claude", true, quota(40, 70, "2026-12-09T11:00:00Z"), "other"),
+      c: withQuota("c", "codex", true, quota(undefined, 15)),
+      d: withQuota("d", "gemini", false, quota(10, 10)),
+      e: withQuota("e", "unknown", true, quota()),
+    } });
+    renderScreen();
+    const summary = await screen.findByRole("list", { name: "Subscription quota" });
+    const entries = within(summary).getAllByRole("listitem");
+    expect(entries.map((item) => item.querySelector(".phone-project-quota-name")?.textContent)).toEqual(["claude", "codex"]);
+    expect(within(entries[0]).getByRole("meter", { name: "claude 5-hour quota 60% left" })).toBeInTheDocument();
+    expect(within(entries[0]).getByRole("meter", { name: "claude Weekly quota 30% left" })).toBeInTheDocument();
+    expect(within(entries[1]).getAllByRole("meter").map((meter) => meter.getAttribute("aria-label"))).toEqual(["codex Weekly quota 85% left"]);
+    expect(entries[1]).toHaveTextContent("85%");
+  });
+
+  it("is absent when no running backend has a known window", async () => {
+    useConnection.setState({ agents: { a: withQuota("a", "claude", false, quota(30, 60)) } });
+    renderScreen();
+    await screen.findByRole("button", { name: "New agent" });
+    expect(screen.queryByRole("list", { name: "Subscription quota" })).toBeNull();
+  });
+});

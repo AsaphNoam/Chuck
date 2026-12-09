@@ -84,6 +84,16 @@ None.
 
 ## Review queue
 
+### Phone project heading quota summary
+
+- **Scope** — FS-20.R66/A38: the phone project heading lists each backend with a running agent
+  (any project) at its top right, with R64-style 5-hour and Weekly lines and percentages.
+  `ProjectQuota.tsx`; `QuotaHpBar` gains a single-window mode.
+- **Verification** — `ProjectScreen`/`AgentScreen` tests, `make check-specs`, `npm run build`
+  passed. Full `npm test` had one failure in `MessageEdit.test.tsx` from the uncommitted rewind
+  Edit work, outside this change. Rendered at 360 px light with a scratch harness; dark and
+  paired-device checks owed.
+
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based page in `website/`, revised into a conversation

@@ -27,9 +27,9 @@ function known(used?: number): used is number {
  * shown window's reset has passed before the next read — stays visibly last
  * observed (FS-09.R80/R83).
  */
-export function QuotaHpBar({ value }: { value?: SubscriptionQuota }) {
-  const fiveHour = value?.windows.five_hour;
-  const weekly = value?.windows.weekly;
+export function QuotaHpBar({ value, only, label }: { value?: SubscriptionQuota; only?: "five_hour" | "weekly"; label?: string }) {
+  const fiveHour = only === "weekly" ? undefined : value?.windows.five_hour;
+  const weekly = only === "five_hour" ? undefined : value?.windows.weekly;
   const shown = known(fiveHour?.used_percent) ? { label: "5-hour", window: fiveHour } : known(weekly?.used_percent) ? { label: "Weekly", window: weekly } : undefined;
   const used = shown?.window?.used_percent;
   const resetAt = instant(shown?.window?.reset_at);
@@ -47,7 +47,7 @@ export function QuotaHpBar({ value }: { value?: SubscriptionQuota }) {
   const level = left <= CRITICAL_LEFT ? "critical" : left <= LOW_LEFT ? "low" : "ok";
   const failed = value?.reason_code === "read_failed" || value?.reason_code === "read_timeout";
   const stale = failed || (resetAt !== undefined && resetAt <= Date.now());
-  const name = `${shown.label} quota ${Math.round(left)}% left${stale ? " at last check, not current" : ""}`;
+  const name = `${label ? `${label} ` : ""}${shown.label} quota ${Math.round(left)}% left${stale ? " at last check, not current" : ""}`;
   return (
     <div
       className="phone-quota-hp"
