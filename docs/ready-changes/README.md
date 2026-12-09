@@ -57,8 +57,8 @@ None.
 ## Changes in progress
 
 - [`refresh-acp-adapters-and-upstream-delivery.md`](refresh-acp-adapters-and-upstream-delivery.md)
-  — refresh packaged Claude/Codex adapters on ACP v1, retire equivalent patches and preserve
-  existing chat, settings and lifecycle contracts. Seven larger capabilities remain ideas.
+  — awaiting review: packaged Claude ACP 0.115.1 / Codex ACP 2.13.0 on ACP v1; credentialed
+  acceptance owed. Seven larger capabilities remain ideas.
 
 - [`answer-agent-questions.md`](answer-agent-questions.md) — answer or skip Claude and Codex
   questions on desktop, phone and the CLI. A question is skipped after five minutes.

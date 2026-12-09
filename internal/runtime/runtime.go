@@ -96,6 +96,11 @@ type LaunchSpec struct {
 	// nativeInstructions identifies the native Codex instruction text merged
 	// ahead of the Chuck layers at process start (nil when none was sent).
 	nativeInstructions *ManifestLayer
+	// codexAppend delivers the composed Chuck prompt as session/new's standard
+	// `systemPrompt` append instead of the CODEX_CONFIG overlay: chosen before
+	// spawning for a fresh start on the verified managed Codex artifact
+	// (TS-04.R121).
+	codexAppend bool
 	// Fork, when set, makes Start open a native fork of another agent's
 	// provider session instead of a fresh one (FS-01.R36, TS-04.R65). It is
 	// one-shot launch input and never persisted as configuration (INV §3).

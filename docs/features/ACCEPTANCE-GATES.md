@@ -14,6 +14,20 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   and Stop cleanup of both processes. Unattended Chuck-action settlement stays gated (TS-04.R117):
   no 1.5.20 permission frame proves origin.
 
+- **ACP adapter refresh (FS-09.A57–A59, TS-06.R37, TS-04.R119–R122):** credentialed runs on the
+  packaged Claude ACP 0.115.1 / Codex ACP 2.13.0 stack (Claude Code 2.1.337, Codex 0.172.0)
+  with each Bundle and one current Installed CLI, recording versions, platform, auth mode and
+  patch artifacts. Combine persona/workspace, launch/resume, required settings (initial
+  `configOptions` readback, refused model, Fast fallback), Codex fresh-session `systemPrompt`
+  append, permission, question (Codex async form refused with no feedback turn), scoped
+  coordination and Steer (idle `promptRequired`, running `injected`). Capture live and replay
+  native-child events on the legacy AIR route, one retained-context Edit/Fork per provider
+  (turn ending in tool output), one quota read per provider, the Claude absorbed-prompt
+  settlement, an outdated Installed Claude Code (< 2.1.328) refusal → repair → retry, and an
+  upgraded home with customized backends and a pre-refresh fork point. 2026-12-09 evidence is
+  automated only: staged assembly contracts, captured initialize fixtures and fake-runtime tests;
+  a real Codex `session/new` probe needs sign-in.
+
 - **Agent questions (FS-03.A101, FS-20.A35 device part):** with the pinned, unpatched adapters
   (claude-agent-acp 0.85.1, codex-acp 2.1.1), have Claude ask through `AskUserQuestion` and Codex
   through `request_user_input` in Plan mode. Answer one, skip one and let one time out, and

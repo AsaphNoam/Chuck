@@ -450,7 +450,7 @@ Configuration-source federation for Claude/Codex is FS-08.
 
 ### Managed ACP refresh
 
-- **R89** `(planned)` — Refresh Chuck's packaged Claude and Codex adapters without changing
+- **R89** `(implemented 2026-12-09; credentialed acceptance owed under A57–A59)` — Refresh Chuck's packaged Claude and Codex adapters without changing
   the operator's configured backends, models, defaults or Installed/Bundle selection. New
   processes use the refreshed managed stack; already running work is not restarted by the
   refresh. Existing desktop, phone and operator-CLI chat behavior remains available: streaming,
@@ -458,7 +458,7 @@ Configuration-source federation for Claude/Codex is FS-08.
   explicit Steer, subscription quota, background work, native subagents and message Edit/Fork.
   Existing gates still require their own evidence; an adapter release does not establish
   provider acceptance. Other backends and Claude terminal keep their existing contracts.
-- **R90** `(planned)` — Simpler upstream delivery may replace Chuck-specific delivery only
+- **R90** `(implemented 2026-12-09; credentialed acceptance owed under A58)` — Simpler upstream delivery may replace Chuck-specific delivery only
   while preserving the selected persona, awareness, native instructions, workspace, model,
   effort and Fast settings on every affected start or continuation. Explicit unsupported or
   refused required model/effort selections fail through the existing bounded recovery path
@@ -469,7 +469,7 @@ Configuration-source federation for Claude/Codex is FS-08.
   effective at the point Chuck promises, rather than silently waiting for a later compaction.
   This qualifies the delivery timing in R40 and the Codex startup description in §3 when
   shipped, without weakening their fail-before-prompt behavior or R78–R79.
-- **R91** `(planned)` — The refreshed stack preserves Chuck's existing ownership of accepted
+- **R91** `(implemented 2026-12-09; credentialed acceptance owed under A57/A59)` — The refreshed stack preserves Chuck's existing ownership of accepted
   input, tasks, pipeline stages, quota continuation and conversation history. Idle Steer must
   not consume input before the host can admit its ordinary turn. Stop, cancel, provider exit
   and restart retain the existing settlement and recovery behavior; late background output
@@ -1077,3 +1077,5 @@ Configuration-source federation for Claude/Codex is FS-08.
   (`ImportConfiguredModels`, shared `addModels`) driven from
   `internal/server/config_sources.go` (`persistBinding`); pinned by
   `internal/config/backendcreate_test.go` and `internal/server/backend_create_test.go`.
+- **Managed ACP refresh (R89–R91/A57–A59):** implemented through TS-04.R119–R122 and TS-06.R37
+  (see their traceability); credentialed A57–A59 runs remain in `docs/features/ACCEPTANCE-GATES.md`.

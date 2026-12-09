@@ -1,7 +1,9 @@
 package runtime
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -9,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/AsaphNoam/Chuck/internal/backend"
+	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 )
 
 // FS-09.R32/A17, TS-04.R14: Codex request capture proves that the overlay's
@@ -184,5 +187,110 @@ func TestCodexOverlayRootMarkersPreserveAncestorInstructions(t *testing.T) {
 	}
 	if got, _ := codexOverlayInstructions(t, env); got != "ANCESTOR_SENTINEL\n\nChuck persona" {
 		t.Fatalf("developer_instructions = %q", got)
+	}
+}
+
+// TS-04.R121, FS-09.R90 — a fresh start on the verified managed Codex artifact
+// sends the composed Chuck prompt once as a standard systemPrompt append and
+// leaves CODEX_CONFIG's instruction baseline untouched; the adapter appends to
+// that baseline itself. A peer without the advertisement fails before any
+// session exists, and a restore keeps the overlay.
+func TestCodexManagedFreshStartAppendsSystemPrompt(t *testing.T) {
+	const prompt = "Chuck project and persona guidance."
+	setup := func(t *testing.T, env ...string) (*ChatRuntime, LaunchSpec, string) {
+		c, spec := newChatTest(t, "stream_text")
+		c.managedCodexProof = func(backend.BackendAdapter) bool { return true }
+		spec.BackendType, spec.ModelID, spec.SystemPrompt = "codex-acp", "gpt-5.4-mini", prompt
+		dump := filepath.Join(t.TempDir(), "new.json")
+		spec.Env = append(spec.Env, append([]string{"CODEX_HOME=" + t.TempDir(), "FAKEACP_NEW_RAW_DUMP=" + dump,
+			`CODEX_CONFIG={"developer_instructions":"User baseline.","model_reasoning_summary":"auto"}`}, env...)...)
+		return c, spec, dump
+	}
+
+	t.Run("fresh start appends once", func(t *testing.T) {
+		c, spec, dump := setup(t, "FAKEACP_SYSTEM_PROMPT_CAP=1")
+		h, err := c.Start(context.Background(), spec)
+		if err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		t.Cleanup(func() { c.Stop(context.Background(), h.AgentID) })
+		raw, err := os.ReadFile(dump)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var params struct {
+			SystemPrompt json.RawMessage `json:"systemPrompt"`
+		}
+		_ = json.Unmarshal(raw, &params)
+		want := `{"content":[{"text":"` + prompt + `","type":"text"}],"mode":"append"}`
+		if string(params.SystemPrompt) != want {
+			t.Fatalf("session/new systemPrompt = %s, want %s", params.SystemPrompt, want)
+		}
+		overlay, _ := os.ReadFile(dump + ".codex_config")
+		if string(overlay) != `{"developer_instructions":"User baseline.","model_reasoning_summary":"auto"}` {
+			t.Fatalf("CODEX_CONFIG = %s, want the user's overlay unchanged", overlay)
+		}
+	})
+
+	t.Run("missing advertisement fails before session setup", func(t *testing.T) {
+		c, spec, dump := setup(t)
+		if _, err := c.Start(context.Background(), spec); err == nil || !strings.Contains(err.Error(), "system prompt delivery") {
+			t.Fatalf("Start error = %v, want a missing system prompt delivery failure", err)
+		}
+		if _, err := os.Stat(dump); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("session/new ran without the advertised delivery")
+		}
+	})
+
+	t.Run("restore keeps the overlay", func(t *testing.T) {
+		c, spec, _ := setup(t, "FAKEACP_SYSTEM_PROMPT_CAP=1")
+		loadDump := filepath.Join(t.TempDir(), "load.json")
+		spec.Env = append(spec.Env, "FAKEACP_LOAD_DUMP="+loadDump)
+		spec.LastSessionID = "prior-session-id"
+		h, err := c.Resume(context.Background(), spec, "prior-session-id")
+		if err != nil {
+			t.Fatalf("Resume: %v", err)
+		}
+		t.Cleanup(func() { c.Stop(context.Background(), h.AgentID) })
+		if raw, _ := os.ReadFile(loadDump); strings.Contains(string(raw), "systemPrompt") {
+			t.Fatalf("session/load carried systemPrompt: %s", raw)
+		}
+		overlay, _ := os.ReadFile(loadDump + ".codex_config")
+		if got, _ := codexOverlayInstructions(t, []string{"CODEX_CONFIG=" + string(overlay)}); got != "User baseline.\n\n"+spec.StartSystemPrompt() {
+			t.Fatalf("restored developer_instructions = %q", got)
+		}
+	})
+}
+
+// TS-04.R121 — only a fresh start with Chuck text on the verified managed Codex
+// artifact takes the append route; everything else keeps the overlay.
+func TestCodexAppendDeliveryChoice(t *testing.T) {
+	codex, _ := backend.For("codex-acp")
+	claude, _ := backend.For("claude-acp")
+	fresh := LaunchSpec{BackendType: "codex-acp", SystemPrompt: "Chuck."}
+	resume, fork, empty := fresh, fresh, fresh
+	resume.LastSessionID = "s0"
+	fork.Fork = &ForkPlan{SourceSessionID: "s0"}
+	empty.SystemPrompt = ""
+	verified := NewChatRuntime(nil)
+	verified.managedCodexProof = func(backend.BackendAdapter) bool { return true }
+	t.Setenv(providerexec.RuntimeRootEnv, t.TempDir()) // no managed entrypoint: unverified
+	for _, tc := range []struct {
+		name string
+		c    *ChatRuntime
+		ad   backend.BackendAdapter
+		spec LaunchSpec
+		want bool
+	}{
+		{"verified fresh start", verified, codex, fresh, true},
+		{"restore", verified, codex, resume, false},
+		{"fork", verified, codex, fork, false},
+		{"no Chuck text", verified, codex, empty, false},
+		{"other adapter", verified, claude, fresh, false},
+		{"unverified managed artifact", NewChatRuntime(nil), codex, fresh, false},
+	} {
+		if got := tc.c.codexAppendDelivery(tc.ad, tc.spec); got != tc.want {
+			t.Errorf("%s: append = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

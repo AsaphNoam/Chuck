@@ -257,7 +257,8 @@ user CLI releases, historical support matrix, speculative minimum/maximum allowl
 layer. If the audit reveals a genuine incompatibility needing a larger framework, stop and report
 that specific blocker for a scope decision; do not expand this unit or silently waive correctness.
 
-**R32 `(planned)` — The 2026-10 bundle refresh is reproducible and provider-verified.** Release
+**R32 `(planned)` — The 2026-10 bundle refresh is reproducible and provider-verified.** (Pins and
+patch sequence superseded 2026-12-09 by R37; integrity obligations and outstanding receipts remain.) Release
 inputs pin `@agentclientprotocol/claude-agent-acp` exactly at `0.85.1`,
 `@agentclientprotocol/codex-acp` exactly at `2.1.1` and direct `@openai/codex` exactly at `0.159.3`
 (TS-04.R79); `go.mod` pins `github.com/modelcontextprotocol/go-sdk` at `v1.8.0` (TS-04.R83).
@@ -371,7 +372,7 @@ ancestry, evidence and post-review commit check applies. ARCH-POST027-1 stays op
 recorded as fixed or verified. TS-04.R117's signed-in FS-09.A56 pre-ship proof remains owed. Later
 releases use the normal gate.
 
-**R37 (planned) — The December ACP refresh has reproducible inputs and bounded parity gates.**
+**R37 (implemented 2026-12-09; R31-capped credentialed runs owed) — The December ACP refresh has reproducible inputs and bounded parity gates.**
 For FS-09.R89–R91/A57–A59 and TS-04.R119–R122, pin Claude ACP `0.115.1`, Codex ACP `2.13.0`
 and direct Codex `0.172.0`. Resolve one compatible Codex installation, not a second transitive
 provider. Claude's target depends on Agent SDK `0.3.337` and ACP SDK `2.12.1`; Codex accepts

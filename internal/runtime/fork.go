@@ -57,7 +57,7 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 		return "", nil, ErrForkUnavailable
 	}
 	point := spec.Fork.ForkPoint
-	params := sessionForkParams(spec, spec.Fork.SourceSessionID)
+	params := withInitialConfig(sessionForkParams(spec, spec.Fork.SourceSessionID), initialConfigEntries(as, spec))
 	if point != nil {
 		if !ForkPointAdapterVerified(as.adapterInfo.Name, as.adapterInfo.Version) {
 			return "", nil, &ForkRefusal{Reason: ForkReasonUnverifiedAdapter}
@@ -101,7 +101,7 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 		as.loadReplay = true
 		as.replayMsg.reset()
 		as.mu.Unlock()
-		loaded, err := c.startupCall(ctx, as.transport, "session/load", sessionLoadParams(spec, body.SessionID))
+		loaded, err := c.startupCall(ctx, as.transport, "session/load", withInitialConfig(sessionLoadParams(spec, body.SessionID), initialConfigEntries(as, spec)))
 		as.mu.Lock()
 		as.loadReplay = false
 		as.mu.Unlock()

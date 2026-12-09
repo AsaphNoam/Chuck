@@ -48,19 +48,7 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 
 ## Active change
 
-- **ACP adapter refresh (started 2026-12-09):** [Refresh ACP adapters and upstream delivery](../ready-changes/refresh-acp-adapters-and-upstream-delivery.md),
-  FS-09.R89–R91/A57–A59, TS-04.R119–R122, TS-06.R37. **Slices 1–2 done:** R122 dispositions and
-  staged-assembly evidence are in [the patch disposition plan](../plans/acp-refresh-patch-dispositions.md).
-  The managed stack now pins Claude ACP 0.115.1, Codex ACP 2.13.0 and Codex 0.172.0 with six
-  rebased patches (Codex steering patch removed for upstream), multi-version fork identities, the
-  refreshed Codex steering artifact hash, the R119 async-question `-32602` refusal and the
-  `nativeSubagentSessions` offer/requirement. **Next (slice 3):** R121 initial `configOptions` on
-  new/load/fork with confirmed-value skip; Codex fresh-session `systemPrompt` append for the
-  verified managed artifact (overlay kept for PATH and restore); recognize the Claude adapter's
-  outdated-executable startup error as `provider_incompatible` (2.1.328). Slice 4: completion
-  checks, spec statuses, then credentialed A57–A59 runs (owed; not available to agents).
-
-CI-QPAUSE-1 needs `/investigate-bug`. ARCH-POST027-1 blocks the next release. The Codex
+None. CI-QPAUSE-1 needs `/investigate-bug`. ARCH-POST027-1 blocks the next release. The Codex
 `default_mode_request_user_input` precondition and credentialed question checks remain
 in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
@@ -95,6 +83,26 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Refresh ACP adapters and upstream delivery
+
+- **Scope** — [ready change](../ready-changes/refresh-acp-adapters-and-upstream-delivery.md),
+  commits `ece63832..HEAD` on main. FS-09.R89–R91, TS-04.R119–R122 and TS-06.R37. Managed stack is now
+  Claude ACP 0.115.1, Codex ACP 2.13.0 and Codex 0.172.0. The Codex steering patch is dropped for
+  upstream, and six patches are rebased ([dispositions](../plans/acp-refresh-patch-dispositions.md)).
+  Also: async Codex questions get `-32602`; `nativeSubagentSessions` is offered and required;
+  initial `configOptions` skip only confirmed values; fresh managed Codex starts use the `systemPrompt`
+  append (restore, fork and PATH keep the overlay); fork points recorded on pre-refresh adapters stay
+  verified; Claude Code older than 2.1.328 is `provider_incompatible`.
+- **Verification** — staged `scripts/release/assemble.sh` passed every pinned stage hash and contract
+  test. Captured real-adapter initialize fixtures negotiate every surface. Final `make test`, `make build`
+  and focused `-race` results are in the closing commit.
+- **Review focus** — the confirmed-value skip in `applySessionConfig`, and the CODEX_CONFIG baseline
+  on the append route. The R121 adapters skip refused entries; check that the Fast fallback and
+  required-model refusal are preserved.
+- **Owed** — credentialed A57–A59 runs ([ACCEPTANCE-GATES](ACCEPTANCE-GATES.md)). These include live
+  child-event capture, Steer, quota read and Edit/Fork. A real Codex `session/new` probe needs
+  sign-in.
 
 ### Chuck standalone product website
 

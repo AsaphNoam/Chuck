@@ -88,6 +88,9 @@ type ChatRuntime struct {
 	// steerProof overrides the Steer artifact proof (tests); nil uses the
 	// managed-runtime check.
 	steerProof func(backend.BackendAdapter) bool
+	// managedCodexProof overrides the verified managed Codex artifact check
+	// that selects append delivery (tests); nil hashes the managed entrypoint.
+	managedCodexProof func(backend.BackendAdapter) bool
 	// afterPromptCall runs in the prompt goroutine once session/prompt has
 	// returned and before its result is settled (tests hold the schedule here).
 	afterPromptCall func()
@@ -266,6 +269,9 @@ type agentState struct {
 	backendID  string
 	quotaRead  bool
 	quotaScope string
+	// initialOptions is the peer's initial-settings advertisement
+	// (TS-04.R121), written once during startup like adapterInfo.
+	initialOptions bool
 	// replayMsg fingerprints the last replayed agent message for fork points (TS-04.R110).
 	replayMsg messageTracker
 	cmd       *exec.Cmd
@@ -476,6 +482,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	if err != nil {
 		return nil, err
 	}
+	spec.codexAppend = c.codexAppendDelivery(ad, spec)
 
 	cmd, err := c.spawnCmd(ad, spec)
 	if err != nil {
@@ -564,6 +571,12 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		as.shutdown()
 		return nil, err
 	}
+	if spec.codexAppend && !advertisesSystemPrompt(initRes) {
+		// The prompt was withheld from CODEX_CONFIG for this route, so a peer
+		// that cannot take it fails before any session exists (TS-04.R121).
+		as.shutdown()
+		return nil, fmt.Errorf("runtime: Codex initialize: the managed adapter did not advertise system prompt delivery; reinstall Chuck, then retry")
+	}
 	c.readAdapterIdentity(as, ad, initRes)
 	as.setCapabilities(negotiateCapabilities(initRes, offered))
 	var sess struct {
@@ -579,13 +592,13 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 			return nil, err
 		}
 		if err != nil {
-			return nil, c.startupFailure(as, spec.BackendType, "session/fork", err)
+			return nil, c.setupFailure(as, spec, "session/fork", err)
 		}
 		sess.SessionID, newRes = sid, res
 	} else {
-		res, err := c.startupCall(ctx, as.transport, "session/new", sessionNewParams(spec))
+		res, err := c.startupCall(ctx, as.transport, "session/new", withInitialConfig(sessionNewParams(spec), initialConfigEntries(as, spec)))
 		if err != nil {
-			return nil, c.startupFailure(as, spec.BackendType, "session/new", err)
+			return nil, c.setupFailure(as, spec, "session/new", err)
 		}
 		if err := json.Unmarshal(res, &sess); err != nil || sess.SessionID == "" {
 			as.shutdown()
@@ -611,7 +624,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	if modes, ok := decodeSessionModes(newRes); ok {
 		as.setModes(modes)
 	}
-	applied, err := applySessionConfig(ctx, c.startupTimeout(), as.transport, ad, spec, sess.SessionID, configOptions)
+	applied, err := applySessionConfig(ctx, c.startupTimeout(), as.transport, ad, spec, sess.SessionID, configOptions, initialConfigEntries(as, spec))
 	if err != nil {
 		failForked()
 		return nil, err
@@ -1958,7 +1971,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 			return nil, err
 		}
 		if err != nil {
-			return nil, c.startupFailure(as, spec.BackendType, "session/fork", err)
+			return nil, c.setupFailure(as, spec, "session/fork", err)
 		}
 		loaded, resolvedSessionID = true, sid
 		configOptions.replace(decodeSessionConfigOptions(res))
@@ -1966,7 +1979,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 			as.setModes(modes)
 		}
 	} else if sessionID != "" {
-		loadRes, loadErr := c.startupCall(ctx, as.transport, "session/load", sessionLoadParams(spec, sessionID))
+		loadRes, loadErr := c.startupCall(ctx, as.transport, "session/load", withInitialConfig(sessionLoadParams(spec, sessionID), initialConfigEntries(as, spec)))
 		switch {
 		case loadErr == nil:
 			// A successful session/load restored the requested session, so the
@@ -2018,9 +2031,9 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		as.mu.Lock()
 		as.context = contextReading{}
 		as.mu.Unlock()
-		newRes, err := c.startupCall(ctx, as.transport, "session/new", sessionNewParams(spec))
+		newRes, err := c.startupCall(ctx, as.transport, "session/new", withInitialConfig(sessionNewParams(spec), initialConfigEntries(as, spec)))
 		if err != nil {
-			return nil, c.startupFailure(as, spec.BackendType, "session/new", err)
+			return nil, c.setupFailure(as, spec, "session/new", err)
 		}
 		var sess struct {
 			SessionID string `json:"sessionId"`
@@ -2038,7 +2051,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	as.mu.Lock()
 	as.sessionID = resolvedSessionID
 	as.mu.Unlock()
-	applied, err := applySessionConfig(ctx, c.startupTimeout(), as.transport, ad, spec, resolvedSessionID, configOptions)
+	applied, err := applySessionConfig(ctx, c.startupTimeout(), as.transport, ad, spec, resolvedSessionID, configOptions, initialConfigEntries(as, spec))
 	if err != nil {
 		as.shutdown()
 		return nil, err
@@ -3458,6 +3471,10 @@ func codexLaunchOverlay(env []string, spec LaunchSpec) ([]string, string, error)
 			return nil, "", fmt.Errorf("runtime: read native Codex developer instructions: %w", err)
 		}
 	}
+	if spec.codexAppend {
+		// The adapter appends the prompt to this same baseline itself.
+		return env, native, nil
+	}
 	if native != "" {
 		prompt = native + "\n\n" + prompt
 	}
@@ -3490,6 +3507,33 @@ func (c *ChatRuntime) steerArtifactVerified(ad backend.BackendAdapter, artifact 
 	return backend.SteerDigestVerified(ad, artifact)
 }
 
+// codexAppendDelivery chooses, before spawning, whether a start delivers the
+// Chuck prompt through Codex's standard systemPrompt append. Only a fresh
+// session on the verified managed artifact does; PATH adapters, restores and
+// forks keep the CODEX_CONFIG overlay (TS-04.R121, R65/R101).
+func (c *ChatRuntime) codexAppendDelivery(ad backend.BackendAdapter, spec LaunchSpec) bool {
+	if ad.Type() != "codex-acp" || spec.Purpose() != PurposeFresh || spec.StartSystemPrompt() == "" {
+		return false
+	}
+	if c.managedCodexProof != nil {
+		return c.managedCodexProof(ad)
+	}
+	if c.command != "" {
+		return false
+	}
+	return backend.ManagedArtifactDigest(ad, os.Getenv(providerexec.RuntimeRootEnv)) == backend.CodexACPPatchedSHA256
+}
+
+// advertisesSystemPrompt reads agentCapabilities.sessionCapabilities.systemPrompt.
+func advertisesSystemPrompt(initRes json.RawMessage) bool {
+	var body struct {
+		AgentCapabilities struct {
+			SessionCapabilities map[string]json.RawMessage `json:"sessionCapabilities"`
+		} `json:"agentCapabilities"`
+	}
+	return json.Unmarshal(initRes, &body) == nil && isObject(body.AgentCapabilities.SessionCapabilities["systemPrompt"])
+}
+
 // adapterArtifact is the managed adapter entrypoint digest this start runs
 // ("" for a PATH adapter or a test-double command: unknown).
 func (c *ChatRuntime) adapterArtifact(ad backend.BackendAdapter) string {
@@ -3507,6 +3551,7 @@ func (c *ChatRuntime) readAdapterIdentity(as *agentState, ad backend.BackendAdap
 	as.adapterInfo.Artifact = artifact
 	// Written once before the agent is registered, like adapterInfo.
 	as.quotaRead = decodeQuotaReadSupport(initRes)
+	as.initialOptions = decodeInitialOptionsSupport(initRes)
 	as.quotaScope = c.bindQuotaScope(as.agentID, as.backendID, ad.Type(), as.quotaSelection.Routing)
 }
 
@@ -3775,6 +3820,17 @@ func (c *ChatRuntime) startupTimeout() time.Duration {
 	return c.startupCallTimeout
 }
 
+// setupFailure is startupFailure for a session-setup call that knows its launch:
+// a recognized provider-version incompatibility keeps its typed error and the
+// selected source's repair rather than generic setup guidance (TS-04.R76).
+func (c *ChatRuntime) setupFailure(as *agentState, spec LaunchSpec, stage string, cause error) error {
+	if tooOld := claudeVersionTooOld(cause); tooOld != nil && spec.BackendType == "claude-acp" {
+		as.shutdown()
+		return fmt.Errorf("runtime: Claude %s: %w", stage, withProviderGuidance(tooOld, spec))
+	}
+	return c.startupFailure(as, spec.BackendType, stage, cause)
+}
+
 // startupFailure terminates the not-yet-registered child and turns transport
 // EOF/timeout plus captured stderr into a bounded, non-secret recovery message.
 // Raw provider stderr must not cross the API boundary (TS-04.R12/R22).
@@ -3972,9 +4028,13 @@ func sessionNewParams(spec LaunchSpec) map[string]any {
 		"mcpServers":            mcp,
 		"additionalDirectories": spec.StartAddDirs(),
 	}
-	// codex-acp ignores generic ACP systemPrompt. Its prompt is supplied via the
-	// CODEX_CONFIG developer_instructions overlay in spawnCmd.
-	if spec.BackendType != "codex-acp" {
+	// Codex takes only a standard text append; otherwise its prompt is supplied
+	// through the CODEX_CONFIG developer_instructions overlay (TS-04.R121).
+	switch {
+	case spec.codexAppend:
+		params["systemPrompt"] = map[string]any{"mode": "append",
+			"content": []map[string]any{{"type": "text", "text": spec.StartSystemPrompt()}}}
+	case spec.BackendType != "codex-acp":
 		params["systemPrompt"] = spec.StartSystemPrompt()
 	}
 	if model := deliveredModelID(spec); model != "" {
@@ -4100,15 +4160,39 @@ var claudeVersionTooOldPattern = regexp.MustCompile(`Claude Code ([0-9][0-9A-Za-
 // versions are reported; withProviderGuidance adds the selected source and its
 // repair where the selection is known (INV §8).
 type ProviderTooOldError struct {
+	// Have is the selected provider's reported version, or empty when the
+	// provider did not say.
 	Have, Need string
 	// Source is the selected provider source (LaunchSpec.ProviderSource), or
 	// empty when the selection is unknown.
 	Source string
+	// Adapter marks a provider too old for the managed adapter itself rather
+	// than for one model (TS-06.R37).
+	Adapter bool
 }
 
 func (e *ProviderTooOldError) Error() string {
+	if e.Adapter {
+		have := ""
+		if e.Have != "" {
+			have = " (" + e.Have + ")"
+		}
+		return fmt.Sprintf("the selected Claude Code%s is too old for Chuck's Claude adapter, which needs Claude Code %s or newer", have, e.Need)
+	}
 	return fmt.Sprintf("the selected Claude Code is %s, and this model needs Claude Code %s or newer", e.Have, e.Need)
 }
+
+// claudeAdapterMinimum is the oldest selected Claude Code that the managed
+// Claude ACP 0.115.1 can start: it sends session settings and MCP servers over
+// stdin (TS-06.R37).
+const claudeAdapterMinimum = "2.1.328"
+
+// claudeOutdatedCLIPattern matches the adapter's own outdated-executable
+// refusal and the provider text it forwards in data.details.
+var (
+	claudeOutdatedCLIPattern     = regexp.MustCompile(`is too old: it cannot take a session's MCP servers and settings over stdin|is too old to read MCP servers|unknown option '--initialize-fields`)
+	claudeOutdatedVersionPattern = regexp.MustCompile(`This Claude Code \(version ([0-9][0-9A-Za-z.+-]{0,31})\) is too old`)
+)
 
 func (e *ProviderTooOldError) Unwrap() error { return ErrProviderIncompatible }
 
@@ -4152,7 +4236,17 @@ func modelPolicyRefusal(err error) string {
 // else in the provider data stays unreported.
 func claudeVersionTooOld(err error) *ProviderTooOldError {
 	var rpcErr *rpcError
-	if !errors.As(err, &rpcErr) || !strings.Contains(string(rpcErr.Data), "claude_code_version_too_old") {
+	if !errors.As(err, &rpcErr) {
+		return nil
+	}
+	if claudeOutdatedCLIPattern.MatchString(rpcErr.Message) || claudeOutdatedCLIPattern.Match(rpcErr.Data) {
+		have := ""
+		if m := claudeOutdatedVersionPattern.FindSubmatch(rpcErr.Data); m != nil {
+			have = string(m[1])
+		}
+		return &ProviderTooOldError{Have: have, Need: claudeAdapterMinimum, Adapter: true}
+	}
+	if !strings.Contains(string(rpcErr.Data), "claude_code_version_too_old") {
 		return nil
 	}
 	m := claudeVersionTooOldPattern.FindStringSubmatch(string(rpcErr.Data))
@@ -4498,7 +4592,7 @@ func (spec *LaunchSpec) recordAppliedFast(fast bool) {
 // and recomputes fast capability, so either applied first is silently discarded.
 // Each call carries the startup bound so a peer that never answers cannot hold
 // the candidate process and its registration open (TS-04.R22/R116).
-func applySessionConfig(ctx context.Context, bound time.Duration, transport *Transport, ad backend.BackendAdapter, spec LaunchSpec, sessionID string, advertised sessionConfigAdvertisement) (sessionConfigResult, error) {
+func applySessionConfig(ctx context.Context, bound time.Duration, transport *Transport, ad backend.BackendAdapter, spec LaunchSpec, sessionID string, advertised sessionConfigAdvertisement, initial []map[string]string) (sessionConfigResult, error) {
 	bounded := func(apply func(context.Context) error) error {
 		callCtx, cancel := context.WithTimeout(ctx, bound)
 		defer cancel()
@@ -4506,7 +4600,10 @@ func applySessionConfig(ctx context.Context, bound time.Duration, transport *Tra
 	}
 	modelID, effortID, fastID := ad.SessionConfigIDs()
 	caller := settingCaller{agentID: spec.Agent.AgentID, backendType: spec.BackendType, starting: true}
-	if (spec.BackendType == "codex-acp" || spec.BackendType == "claude-acp") && spec.ModelID != "" {
+	// An initial value the setup response confirms needs no second call; any
+	// other takes the bounded configure/readback path below (TS-04.R121).
+	confirmed := func(id, value string) bool { return initialConfirmed(initial, advertised, id, value) }
+	if (spec.BackendType == "codex-acp" || spec.BackendType == "claude-acp") && spec.ModelID != "" && !confirmed(modelID, spec.ModelID) {
 		if err := bounded(func(ctx context.Context) error {
 			return applyRequiredOption(ctx, caller, transport, sessionID, modelID, spec.ModelID, advertised, spec.BackendType == "claude-acp")
 		}); err != nil {
@@ -4521,7 +4618,7 @@ func applySessionConfig(ctx context.Context, bound time.Duration, transport *Tra
 		}
 	}
 	if spec.Effort != "" {
-		if mode, _ := ad.EffortDelivery(spec.Agent.Interface); mode == backend.EffortPostSession {
+		if mode, _ := ad.EffortDelivery(spec.Agent.Interface); mode == backend.EffortPostSession && !confirmed(effortID, spec.Effort) {
 			if err := bounded(func(ctx context.Context) error {
 				return applyRequiredOption(ctx, caller, transport, sessionID, effortID, spec.Effort, advertised, false)
 			}); err != nil {
@@ -4542,9 +4639,12 @@ func applySessionConfig(ctx context.Context, bound time.Duration, transport *Tra
 	// speed boost leaves the agent cheaper and slower, which is not worth killing
 	// a working launch over. The agent records fast mode off and the header says why.
 	out.FastSent = "on"
-	err := bounded(func(ctx context.Context) error {
-		return setConfigOption(ctx, caller, transport, sessionID, fastID, "on", advertised, false)
-	})
+	var err error
+	if !confirmed(fastID, "on") {
+		err = bounded(func(ctx context.Context) error {
+			return setConfigOption(ctx, caller, transport, sessionID, fastID, "on", advertised, false)
+		})
+	}
 	logFastSetting(spec.Agent.AgentID, "session_start", out.FastSent, advertised, fastID, err)
 	out.Fast = err == nil
 	return out, nil

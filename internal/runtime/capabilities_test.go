@@ -93,3 +93,33 @@ func TestStartNegotiatesCapabilitiesFromInitialize(t *testing.T) {
 		t.Fatalf("session capabilities = %+v, want %+v", got, want)
 	}
 }
+
+// TS-04.R119–R122, TS-06.R37 — the initialize responses of the staged managed
+// adapters (captured 2026-12-09 from the assembled darwin-arm64 runtime with
+// Chuck's own offer) enable every surface the runtime relies on, through the
+// same decoders a live handshake uses.
+func TestRefreshedManagedAdaptersNegotiateExistingSurfaces(t *testing.T) {
+	for _, file := range []string{"claude-agent-acp-0.115.1.json", "codex-acp-2.13.0.json"} {
+		t.Run(file, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join("testdata", "acp-init", file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			init := json.RawMessage(raw)
+			if err := checkACPVersion(init); err != nil {
+				t.Fatalf("protocol: %v", err)
+			}
+			caps := negotiateCapabilities(init, offered)
+			if !caps.Subagents || !caps.BackgroundTasks || !caps.FileChangeReports || !caps.SessionFailure || !caps.CompleteTurnFork || caps.Fork == nil || !*caps.Fork {
+				t.Fatalf("negotiated %+v", caps)
+			}
+			if !decodeSteeringSupport(init) || !decodeQuotaReadSupport(init) || !decodeInitialOptionsSupport(init) || !advertisesSystemPrompt(init) {
+				t.Fatal("steering, quota read, initial options or system prompt not advertised")
+			}
+			id := decodeAdapterIdentity(init)
+			if !ForkPointAdapterVerified(id.Name, id.Version) {
+				t.Fatalf("adapter %s %s is not a verified fork-point identity", id.Name, id.Version)
+			}
+		})
+	}
+}

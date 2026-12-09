@@ -1099,6 +1099,112 @@ func TestCodexSessionConfigurationIsOrderedAndFastIsApplied(t *testing.T) {
 	}
 }
 
+// configCallIDs is the configId of each logged session/set_config_option call.
+func configCallIDs(t *testing.T, logPath string) []string {
+	t.Helper()
+	raw, err := os.ReadFile(logPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var call struct {
+			ConfigID string `json:"configId"`
+		}
+		if err := json.Unmarshal([]byte(line), &call); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, call.ConfigID)
+	}
+	return ids
+}
+
+// TS-04.R121, FS-09.R90 — a peer advertising initial options receives model,
+// effort and Fast on the setup request in that order. Values its response
+// confirms need no post-session call; a skipped value still takes the bounded
+// configure/readback path; a refused Fast keeps its normal-speed fallback; a
+// peer without the advertisement gets no configOptions at all.
+func TestInitialSessionOptionsSkipOnlyConfirmedValues(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		env         []string
+		wantInitial string
+		wantCalls   string
+		wantFast    bool
+	}{
+		{"all confirmed", []string{"FAKEACP_INITIAL_OPTIONS=1"},
+			`[{"configId":"model","value":"gpt-5.4-mini"},{"configId":"reasoning_effort","value":"high"},{"configId":"fast-mode","value":"on"}]`, "", true},
+		{"skipped model is configured after setup", []string{"FAKEACP_INITIAL_OPTIONS=1", "FAKEACP_INITIAL_SKIP=model"},
+			`[{"configId":"model","value":"gpt-5.4-mini"},{"configId":"reasoning_effort","value":"high"},{"configId":"fast-mode","value":"on"}]`, "model", true},
+		{"refused fast falls back to normal speed", []string{"FAKEACP_INITIAL_OPTIONS=1", "FAKEACP_INITIAL_SKIP=fast-mode", "FAKEACP_CONFIG_REJECT_DATA={}"},
+			`[{"configId":"model","value":"gpt-5.4-mini"},{"configId":"reasoning_effort","value":"high"},{"configId":"fast-mode","value":"on"}]`, "fast-mode", false},
+		{"no advertisement", nil, "null", "model,reasoning_effort,fast-mode", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, spec := newChatTest(t, "stream_text")
+			spec.BackendType = "codex-acp"
+			spec.ModelID = "gpt-5.4-mini"
+			spec.Effort = "high"
+			spec.Fast = true
+			dir := t.TempDir()
+			initialLog, configLog := filepath.Join(dir, "initial.ndjson"), filepath.Join(dir, "config.ndjson")
+			spec.Env = append(spec.Env, append([]string{"FAKEACP_FAST_OPTION=fast-mode",
+				"FAKEACP_INITIAL_LOG=" + initialLog, "FAKEACP_CONFIG_LOG=" + configLog}, tc.env...)...)
+			h, err := c.Start(context.Background(), spec)
+			if err != nil {
+				t.Fatalf("Start: %v", err)
+			}
+			t.Cleanup(func() { c.Stop(context.Background(), h.AgentID) })
+			raw, _ := os.ReadFile(initialLog)
+			if got := strings.TrimSpace(string(raw)); got != tc.wantInitial {
+				t.Fatalf("setup configOptions = %s, want %s", got, tc.wantInitial)
+			}
+			if got := strings.Join(configCallIDs(t, configLog), ","); got != tc.wantCalls {
+				t.Fatalf("post-session configuration = %q, want %q", got, tc.wantCalls)
+			}
+			if h.Fast != tc.wantFast {
+				t.Fatalf("fast applied = %v, want %v", h.Fast, tc.wantFast)
+			}
+		})
+	}
+}
+
+// TS-04.R121 — native resume carries the same initial settings on session/load.
+func TestInitialSessionOptionsOnResume(t *testing.T) {
+	c, spec := newChatTest(t, "stream_text")
+	spec.BackendType = "codex-acp"
+	spec.ModelID = "gpt-5.4-mini"
+	dir := t.TempDir()
+	initialLog, configLog := filepath.Join(dir, "initial.ndjson"), filepath.Join(dir, "config.ndjson")
+	spec.Env = append(spec.Env, "FAKEACP_INITIAL_OPTIONS=1", "FAKEACP_INITIAL_LOG="+initialLog, "FAKEACP_CONFIG_LOG="+configLog)
+	h, err := c.Resume(context.Background(), spec, "prior-session-id")
+	if err != nil {
+		t.Fatalf("Resume: %v", err)
+	}
+	t.Cleanup(func() { c.Stop(context.Background(), h.AgentID) })
+	raw, _ := os.ReadFile(initialLog)
+	if got := strings.TrimSpace(string(raw)); got != `[{"configId":"model","value":"gpt-5.4-mini"}]` {
+		t.Fatalf("session/load configOptions = %s", got)
+	}
+	if calls := configCallIDs(t, configLog); len(calls) != 0 {
+		t.Fatalf("confirmed resume still configured %v", calls)
+	}
+}
+
+// TS-04.R121 — a required model the peer skipped at setup and then refuses
+// still fails before any prompt, exactly as without initial options.
+func TestInitialSessionOptionsKeepRequiredModelFailClosed(t *testing.T) {
+	c, spec := newChatTest(t, "stream_text")
+	spec.ModelID = "claude-opus-5-5"
+	spec.Env = append(spec.Env, "FAKEACP_INITIAL_OPTIONS=1", "FAKEACP_INITIAL_SKIP=model", `FAKEACP_MODEL_REJECT_DATA={"details":"secret_marker"}`)
+	if _, err := c.Start(context.Background(), spec); !errors.Is(err, ErrSettingRejected) {
+		t.Fatalf("Start error = %v, want ErrSettingRejected", err)
+	}
+}
+
 func TestSetSessionConfigAppliesWithoutRestartingTheChatRuntime(t *testing.T) {
 	c, spec := newChatTest(t, "stream_text")
 	spec.BackendType = "codex-acp"
@@ -1291,6 +1397,45 @@ func TestResumeProviderIncompatibilityDoesNotReplaceTheSession(t *testing.T) {
 	}
 	if _, statErr := os.Stat(newDump); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatal("session/new replaced the conversation after a provider incompatibility")
+	}
+}
+
+// TS-06.R37, TS-04.R76 — Claude ACP 0.115.1 refuses a selected Claude Code
+// older than 2.1.328 at session setup (claude-cli.js outdatedCliError). The
+// start is a typed incompatibility naming the evidenced minimum and the
+// selected source's repair, without the executable path or provider text.
+func TestOutdatedClaudeExecutableIsIncompatible(t *testing.T) {
+	const adapterMessage = "The Claude Code that CLAUDE_CODE_EXECUTABLE names (/Users/me/old/claude) is too old: it cannot take a session's MCP servers and settings over stdin. Update it to 2.1.328 or newer, or unset CLAUDE_CODE_EXECUTABLE to use the Claude Code that comes with the adapter."
+	for _, tc := range []struct {
+		name, details, have string
+	}{
+		{"mcp over stdin", "This Claude Code (version 2.1.323) is too old to read MCP servers over stdin, update it", "2.1.323"},
+		{"settings over stdin", "error: unknown option '--initialize-fields=settings'", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, spec := newChatTest(t, "stream_text")
+			data, _ := json.Marshal(map[string]string{"details": tc.details})
+			spec.ProviderSource, spec.ProviderExecutable = "detected", "/Users/me/old/claude"
+			spec.Env = append(spec.Env, "FAKEACP_NEW_REJECT_DATA="+string(data), "FAKEACP_REJECT_MESSAGE="+adapterMessage)
+
+			_, err := c.Start(context.Background(), spec)
+			var tooOld *ProviderTooOldError
+			if !errors.As(err, &tooOld) || !errors.Is(err, ErrProviderIncompatible) {
+				t.Fatalf("Start error = %v, want a typed provider incompatibility", err)
+			}
+			if tooOld.Need != "2.1.328" || tooOld.Have != tc.have || tooOld.Source != "detected" {
+				t.Fatalf("incompatibility = %+v", tooOld)
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, "Claude Code 2.1.328 or newer") || !strings.Contains(msg, "update the Claude Code at /Users/me/old/claude") {
+				t.Fatalf("error %q lacks the minimum or the source repair", msg)
+			}
+			for _, leaked := range []string{"stdin", "initialize-fields", "CLAUDE_CODE_EXECUTABLE"} {
+				if strings.Contains(msg, leaked) {
+					t.Errorf("error %q leaks %q", msg, leaked)
+				}
+			}
+		})
 	}
 }
 

@@ -247,6 +247,28 @@ func handle(msg *rpcMessage) {
 			}}}
 			res["_meta"] = meta
 		}
+		// FAKEACP_INITIAL_OPTIONS advertises the session-options RFD the
+		// refreshed adapters serve: `configOptions` on setup requests (TS-04.R121).
+		if os.Getenv("FAKEACP_INITIAL_OPTIONS") != "" {
+			caps := res["agentCapabilities"].(map[string]any)
+			session, _ := caps["sessionCapabilities"].(map[string]any)
+			if session == nil {
+				session = map[string]any{}
+				caps["sessionCapabilities"] = session
+			}
+			session["options"] = map[string]any{}
+		}
+		// FAKEACP_SYSTEM_PROMPT_CAP advertises Codex ACP 2.13.0's standard
+		// text-append systemPrompt (TS-04.R121).
+		if os.Getenv("FAKEACP_SYSTEM_PROMPT_CAP") != "" {
+			caps := res["agentCapabilities"].(map[string]any)
+			session, _ := caps["sessionCapabilities"].(map[string]any)
+			if session == nil {
+				session = map[string]any{}
+				caps["sessionCapabilities"] = session
+			}
+			session["systemPrompt"] = map[string]any{}
+		}
 		// FAKEACP_AGENT_NAME/VERSION report an adapter identity, e.g. a
 		// verified fork-point adapter (TS-04.R110).
 		if name := os.Getenv("FAKEACP_AGENT_NAME"); name != "" {
@@ -334,8 +356,15 @@ func handle(msg *rpcMessage) {
 			respondErr(*msg.ID, -32000, "Authentication required")
 			return
 		}
+		// FAKEACP_NEW_REJECT_DATA fails session/new with provider data, as the
+		// Claude adapter's outdated-executable refusal does.
+		if data := os.Getenv("FAKEACP_NEW_REJECT_DATA"); data != "" {
+			writeMessage(rpcMessage{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{Code: -32603, Message: rejectMessage(), Data: json.RawMessage(data)}})
+			return
+		}
 		emitAvailableCommands()
 		initConfigOptions()
+		applyInitialOptions(msg.Params)
 		if os.Getenv("FAKEACP_LEGACY_MODES") != "" {
 			rows := []map[string]any{}
 			for _, id := range fakeModes() {
@@ -357,6 +386,7 @@ func handle(msg *rpcMessage) {
 		// fresh MCP registration is carried on the load path (not just new).
 		if dump := os.Getenv("FAKEACP_LOAD_DUMP"); dump != "" {
 			_ = os.WriteFile(dump, decodeSessionRequest(msg.Params, loadSessionMembers), 0o600)
+			_ = os.WriteFile(dump+".codex_config", []byte(os.Getenv("CODEX_CONFIG")), 0o600)
 		}
 		// FAKEACP_LOAD_REJECT_DATA fails session/load the way the Claude adapter
 		// reports a provider error: a bare `Internal error` with provider data.
@@ -367,6 +397,7 @@ func handle(msg *rpcMessage) {
 			return
 		}
 		initConfigOptions()
+		applyInitialOptions(msg.Params)
 		if sessionNotFound(msg.Params) {
 			// Loading the unregistered fork registers it, without replaying
 			// history the caller already copied.
@@ -499,6 +530,7 @@ func handle(msg *rpcMessage) {
 			return
 		}
 		initConfigOptions()
+		applyInitialOptions(msg.Params)
 		// A fork point cuts the fork after the named message's turn; the
 		// replay then shows the cut history (FAKEACP_FORK_META_DUMP records
 		// the request's _meta, FAKEACP_FORK_WRONG_CUT replays one turn short).
@@ -810,6 +842,35 @@ func initConfigOptions() {
 	add(os.Getenv("FAKEACP_FAST_OPTION"), "off")
 	if modes := fakeModes(); len(modes) > 0 && os.Getenv("FAKEACP_LEGACY_MODES") == "" {
 		add("mode", modes[0])
+	}
+}
+
+// applyInitialOptions applies a setup request's `configOptions` in order the
+// way both refreshed adapters do: an unknown id, or one named in
+// FAKEACP_INITIAL_SKIP (a refused value), is skipped and keeps its value. Each
+// request's entries are appended as one line to FAKEACP_INITIAL_LOG.
+func applyInitialOptions(params json.RawMessage) {
+	var req struct {
+		ConfigOptions []struct {
+			ConfigID string `json:"configId"`
+			Value    string `json:"value"`
+		} `json:"configOptions"`
+	}
+	_ = json.Unmarshal(params, &req)
+	if logPath := os.Getenv("FAKEACP_INITIAL_LOG"); logPath != "" {
+		line, _ := json.Marshal(req.ConfigOptions)
+		if f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+			_, _ = f.Write(append(line, '\n'))
+			_ = f.Close()
+		}
+	}
+	skip := strings.Split(os.Getenv("FAKEACP_INITIAL_SKIP"), ",")
+	configMu.Lock()
+	defer configMu.Unlock()
+	for _, e := range req.ConfigOptions {
+		if _, ok := configValues[e.ConfigID]; ok && !slices.Contains(skip, e.ConfigID) {
+			configValues[e.ConfigID] = e.Value
+		}
 	}
 }
 

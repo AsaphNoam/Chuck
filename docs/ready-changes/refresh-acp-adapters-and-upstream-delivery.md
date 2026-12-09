@@ -1,6 +1,6 @@
 # Refresh ACP adapters and upstream delivery
 
-**State:** In progress
+**State:** Awaiting review
 **Why:** Operator requested an ACP/wishlist assessment on 2026-12-08, invoked `/design-feature`
 and confirmed the compatibility-first scope. Larger capabilities are separate ideas.
 **Relevant requirements:** FS-09.R89–R91/A57–A59; TS-04.R119–R122, qualified R62/R69/R79/

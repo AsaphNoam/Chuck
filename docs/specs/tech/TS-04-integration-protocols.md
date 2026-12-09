@@ -731,7 +731,8 @@ while separating addressability from current wake eligibility. No new tool or pr
 required. All send paths use the same state helper; ordinary best-effort FYIs use `wake: false`.
 
 **R79 — The managed adapter baseline moves to Claude ACP 0.85.1 and Codex ACP 2.1.1.**
-(shipped 2026-10-06) This supersedes R61's version numbers; R61's patch rule carries forward. Claude uses
+(shipped 2026-10-06; version pins and the Codex steering patch superseded 2026-12-09 by R119–R122)
+This supersedes R61's version numbers; R61's patch rule carries forward. Claude uses
 `@agentclientprotocol/claude-agent-acp` 0.85.1 over the Claude Agent SDK version that release
 requires (0.3.286 or later); Codex uses `@agentclientprotocol/codex-acp` 2.1.1 with a direct
 `@openai/codex` 0.159.3, the newest release inside the adapter's declared `^0.159.1` range (Codex
@@ -2031,7 +2032,7 @@ both pinned adapters with no patch (INV §2/§5/§8/§15/§16/§18/§19/§22/§2
 
 ### Managed ACP refresh without a product protocol migration
 
-**R119 (planned) — Refresh one managed stack while retaining ACP v1 and existing owners.**
+**R119 (implemented 2026-12-09; live child-event capture owed under FS-09.A57) — Refresh one managed stack while retaining ACP v1 and existing owners.**
 For FS-09.R89–R91, move the packaged baseline to Claude ACP 0.115.1 and Codex ACP 2.13.0
 under TS-06.R37. This supersedes R79's version pins when shipped. Keep initialize protocol
 version 1, the shared Transport, LaunchSpec/start preparation, generation-scoped registration,
@@ -2060,7 +2061,7 @@ turn is created; ordinary blocking forms still pass the existing gate unchanged.
 does not honor this error without side effects, a minimal reviewed adapter guard must suppress
 async conversion before exposure; unchanged ownership is a shipping gate, not a waived promise.
 
-**R120 (planned) — Upstream idle steering replaces the Codex patch, not host admission.**
+**R120 (implemented 2026-12-09; live Steer receipts owed under FS-09.A57) — Upstream idle steering replaces the Codex patch, not host admission.**
 Keep `_session/steering` and `_meta.steering.idleBehavior:"promptRequired"`. Target Codex's
 upstream no-consumption implementation replaces the version-locked steering patch only after a
 real-adapter contract covers idle, running, completion-race and plan-approval cases. The general
@@ -2076,7 +2077,7 @@ prompt retry, detached adapter-owned turn, duplicate usage settlement or reinter
 Send as Steer is introduced. Transport failure after dispatch remains uncertain delivery under
 the existing receipt contract; absence of a response never means safe-to-resend.
 
-**R121 (planned) — Session setup shares verified initial settings and additive instructions.**
+**R121 (implemented 2026-12-09; credentialed persona/settings receipts owed under FS-09.A58) — Session setup shares verified initial settings and additive instructions.**
 For peers advertising `sessionCapabilities.options`, send initial `configOptions` on
 new/load/fork using the existing adapter-declared ids and selected values, model before effort
 before Fast. Do not call `session/options` in this refresh: Claude's preview can create a query
@@ -2116,7 +2117,7 @@ route unless equivalent standard append delivery is proven for all affected purp
 qualifies R18/R19/R47/R69's delivery mechanisms when shipped, not their settings, prompt ownership
 or native-instruction guarantees.
 
-**R122 (planned) — Rebase necessary patches and preserve fork and settlement evidence.**
+**R122 (implemented 2026-12-09; live quota/Edit receipts owed under FS-09.A57/A59) — Rebase necessary patches and preserve fork and settlement evidence.**
 Audit each existing patch against the exact target source and retain one recorded disposition:
 
 | Patch | Default disposition for this refresh | Removal evidence |
@@ -2368,3 +2369,12 @@ durable/public contract. FS-01.A34 verifies these callbacks at the actual ACP fr
   `TestTerminalDriverUnavailableRejected`.
 - Planned shared-skill discovery and provider-neutral path delivery: TS-11.R1–R5; planned local
   tool-description cleanup with unchanged schemas/results: TS-11.R7.
+- Managed ACP refresh (R119–R122): `scripts/release/assemble.sh` with the rebased
+  `scripts/release/patches/*` and their `test-*.mjs` contracts, including
+  `test-codex-steering-contract.mjs` (R120) and `test-codex-async-question-contract.mjs` (R119);
+  `internal/runtime/initial_config.go` and `codexAppendDelivery` in `chat.go` (R121);
+  `nativeSubagentSessions` in `capabilities.go`, the async refusal in `question.go`, multi-version
+  `forkPointAdapters` in `fork.go` (R122). Anchors: `TestRefreshedManagedAdaptersNegotiateExistingSurfaces`
+  (captured `testdata/acp-init` fixtures), `TestInitialSessionOptionsSkipOnlyConfirmedValues`,
+  `TestCodexManagedFreshStartAppendsSystemPrompt`, `TestAsyncQuestionRefusedWithError`,
+  `TestOutdatedClaudeExecutableIsIncompatible`, `TestForkAffordanceReasons`.
