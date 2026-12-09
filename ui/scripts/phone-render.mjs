@@ -8,6 +8,8 @@
 // transcript.json is a transcript window ({events, has_more}) for agent "a1";
 // without one (or with ""), a streamed reply plus a tool call is shown. The
 // screenshot defaults to the system temp directory.
+// Pass --markdown-overflow-check with an empty fixture path to check wide Markdown.
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +22,7 @@ const detailsCheck = process.argv.includes("--details-check");
 const spinnerCheck = process.argv.includes("--spinner-check");
 const parityCheck = process.argv.includes("--parity-check");
 const scrollCheck = process.argv.includes("--scroll-check");
+const markdownOverflowCheck = process.argv.includes("--markdown-overflow-check");
 const refreshCheck = process.argv.includes("--refresh-check");
 const inputCheck = process.argv.includes("--input-check");
 const recoveryCheck = process.argv.includes("--recovery-check");
@@ -46,6 +49,22 @@ const agent = {
   subscription_quota: detailsCheck ? { provider: "claude", availability: "complete", checked_at: "2026-12-01T10:00:00Z", windows: { five_hour: { used_percent: 38, reset_at: new Date(Date.now() + 2 * 3600_000).toISOString(), observed_at: "2026-12-01T10:00:00Z" }, weekly: { used_percent: 12, observed_at: "2026-12-01T10:00:00Z" } } } : undefined,
 };
 const event = (seq, type, data) => ({ agent_id: "a1", seq, type, ts: "", data });
+const wideMarkdown = [
+  "| Provider | Normal continuation | Rewind, next turn | Clone, first turn | Clone, second turn |",
+  "| --- | --- | --- | --- | --- |",
+  "| Claude | 100% | 98% | 98% | 97% |",
+  "",
+  "This paragraph stays in place while the table above it scrolls.",
+  "",
+  "```text",
+  "long command ".repeat(20).trimEnd(),
+  "```",
+  "",
+  "```mermaid",
+  "flowchart LR",
+  "  A[Start] --> B[Continue] --> C[Finish]",
+  "```",
+].join("\n");
 const words = "Done. **All tests** pass now, and the build is `green` again after the fix.".split(/(?<= )/);
 const history = historyCheck || scrollCheck || recoveryCheck || refreshCheck ? Array.from({ length: 1500 }, (_, index) => event(index + 1, "user_text", { text: `History ${index + 1}` })) : null;
 const transcript = fixturePath
@@ -53,7 +72,10 @@ const transcript = fixturePath
   : {
       agent_id: "a1",
       has_more: false,
-      events: [
+      events: markdownOverflowCheck ? [
+        event(1, "assistant_text", { text: wideMarkdown }),
+        event(2, "turn_end", { stop_reason: "end_turn" }),
+      ] : [
         event(1, "user_text", { text: "Run the tests and tell me the status." }),
         event(2, "tool_call", { tool_call_id: "t1", name: "Bash", args: { command: "make test" } }),
         event(3, "tool_result", { tool_call_id: "t1", output: "ok  github.com/AsaphNoam/Chuck/internal/server" }),
@@ -377,6 +399,42 @@ try {
     console.log(`recovery: healthy stream kept, row ${after.key} within ${Math.abs(after.top - before.top)}px, text and attachment kept, outage retried once after 5s`);
   }
   if (await page.locator('[data-slot="running-indicator"], [data-slot="task-list"]').count()) throw new Error("Phone must not show desktop background-work controls (FS-03.R107)");
+  if (markdownOverflowCheck) {
+    const conversation = page.getByRole("list", { name: "Conversation" });
+    const message = conversation.getByRole("listitem").filter({ has: page.getByRole("table") });
+    await message.locator(".mermaid-diagram-figure svg").waitFor();
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const geometry = await message.evaluate((row) => {
+        const prose = row.querySelector("p");
+        const table = row.querySelector(".markdown-table");
+        const code = row.querySelector("pre");
+        const diagram = row.querySelector(".mermaid-diagram-figure");
+        const page = document.documentElement;
+        const initialLeft = prose.getBoundingClientRect().left;
+        row.scrollLeft = 100;
+        table.scrollLeft = 100;
+        code.scrollLeft = 100;
+        return {
+          pageOverflow: page.scrollWidth - page.clientWidth,
+          rowOverflow: row.scrollWidth - row.clientWidth,
+          rowScroll: row.scrollLeft,
+          proseShift: prose.getBoundingClientRect().left - initialLeft,
+          tableScroll: table.scrollLeft,
+          codeScroll: code.scrollLeft,
+          diagramOverflow: diagram.scrollWidth - diagram.clientWidth,
+        };
+      });
+      assert.equal(geometry.pageOverflow, 0, `${width}px page overflow`);
+      assert.equal(geometry.rowOverflow, 0, `${width}px message overflow`);
+      assert.equal(geometry.rowScroll, 0, `${width}px whole-message scroll`);
+      assert.equal(geometry.proseShift, 0, `${width}px prose moved while scrolling`);
+      assert.ok(geometry.tableScroll > 0, `${width}px table must scroll locally`);
+      assert.ok(geometry.codeScroll > 0, `${width}px code must scroll locally`);
+      assert.equal(geometry.diagramOverflow, 0, `${width}px diagram should fit in its frame`);
+    }
+    console.log("Markdown overflow: table and code scroll inside the message at 320px and 390px");
+  }
   if (!inputCheck) await page.screenshot({ path: out, fullPage: !historyCheck && !scrollCheck && !recoveryCheck && !refreshCheck });
   if (shown && refreshCheck) {
     const touch = await context.newCDPSession(page);

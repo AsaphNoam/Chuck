@@ -106,6 +106,7 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 /* FS-20.R13: older history is shown on request; a quiet centered link above the conversation. */
 .phone-view-more { align-self: center; background: transparent; border: 0; color: var(--ad-state-done); font-size: var(--ad-size-compact); justify-self: center; min-height: 44px; padding: 0 var(--ad-space-3); }
 .phone-message { min-width: 0; overflow-x: auto; }
+.phone-message:has(> .phone-annotatable > .assistant-message) { overflow-x: visible; }
 .phone-transcript > [data-ui="turn-activity"] { display: contents; }
 .phone-transcript .turn-activity-toggle, .phone-transcript .turn-outcome { margin: 0; }
 .phone-transcript .turn-activity-content { display: grid; gap: var(--ad-space-3); margin: 0; min-width: 0; }
@@ -287,6 +288,7 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-annotate-send, .phone-annotate-steer { min-height: 44px; }
 /* A quiet per-event action: muted text, but a full-height touch target. */
 .phone-annotatable { display: grid; min-width: 0; }
+.phone-annotatable:has(> .assistant-message) { grid-template-columns: minmax(0, 1fr); }
 .phone-annotate-event { justify-self: end; min-height: 44px; border: 0; background: transparent; color: var(--ad-text-muted); font-size: 0.75rem; padding: 0 var(--ad-space-2); }
 .phone-message .annotation-card { min-width: 0; overflow-wrap: anywhere; }
 .phone-message .annotation-card header { flex-wrap: wrap; }
