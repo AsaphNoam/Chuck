@@ -555,14 +555,16 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   resource browsing on the phone. Saved viewer tabs recheck access on open and reload.
 
 - **R66 (implemented 2026-12-09) — Project pages show active providers' quota.** The project
-  screen heading shows a compact quota summary to the right of the eyebrow and title. It lists one
-  entry per backend that has a running agent anywhere on the Mac, because subscription quota is
-  not scoped to a project. Each entry names the backend and shows a 5-hour and a Weekly line in
-  R64's notched, coloured style, each followed by its remaining percentage. Where several running
-  agents share a backend, the most recently checked snapshot is shown. A window with no known
-  percentage is left out, and a backend with neither window known is left out, so the heading is
-  unchanged when nothing is known. Stale values follow R64. Showing the summary starts no runtime
-  and no read (FS-09.R83).
+  screen heading shows compact quota rings to the right of the eyebrow and title. It shows one
+  ring pair per backend that has a running agent anywhere on the Mac, because subscription quota
+  is not scoped to a project, with the backend's name beneath. The outer ring is the 5-hour
+  window and the inner ring the Weekly window. Each ring is divided into four equal segments that
+  fill clockwise from the top to the share remaining, coloured as in R64, with no visible
+  percentage. Each ring's accessible name gives the backend, window and share left. Where several
+  running agents share a backend, the most recently checked snapshot is shown. A window with no
+  known percentage has no ring, and a backend with neither window known is left out, so the
+  heading is unchanged when nothing is known. Stale values follow R64. Showing the rings starts no
+  runtime and no read (FS-09.R83).
 
 ## 5. Acceptance criteria
 
@@ -807,8 +809,9 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   resource, traversal, symlinks and requests without a valid pairing. Existing tracked-file
   preview and the desktop project resource browser continue to work.
 - **A38** (R66) — Open a phone project screen while Claude and Codex agents run, one of them in
-  another project. Both backends appear at the heading's top right with 5-hour and Weekly lines and
-  percentages; a Weekly-only backend shows one line; stopped-only and unknown backends are absent.
+  another project. Both backends appear at the heading's top right as concentric four-segment
+  rings, 5-hour outside and Weekly inside. A Weekly-only backend shows only the inner ring;
+  stopped-only and unknown backends are absent.
   *Verify:* `ProjectScreen` tests and a rendered check at 360 px.
 
 ## 6. Deviations & open decisions

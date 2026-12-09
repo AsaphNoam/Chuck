@@ -446,11 +446,13 @@ describe("ProjectScreen quota summary", () => {
     renderScreen();
     const summary = await screen.findByRole("list", { name: "Subscription quota" });
     const entries = within(summary).getAllByRole("listitem");
-    expect(entries.map((item) => item.querySelector(".phone-project-quota-name")?.textContent)).toEqual(["claude", "codex"]);
-    expect(within(entries[0]).getByRole("meter", { name: "claude 5-hour quota 60% left" })).toBeInTheDocument();
-    expect(within(entries[0]).getByRole("meter", { name: "claude Weekly quota 30% left" })).toBeInTheDocument();
+    expect(entries.map((item) => item.textContent)).toEqual(["claude", "codex"]);
+    // Outer 5-hour ring first, then the inner Weekly ring; four segments each.
+    expect(within(entries[0]).getAllByRole("meter").map((meter) => meter.getAttribute("aria-label"))).toEqual(["claude 5-hour quota 60% left", "claude Weekly quota 30% left"]);
+    expect(within(entries[0]).getAllByRole("meter")[0].querySelectorAll(".phone-quota-ring-track")).toHaveLength(4);
+    // 60% left fills two full quarters and part of a third.
+    expect(within(entries[0]).getAllByRole("meter")[0].querySelectorAll(".phone-quota-ring-fill")).toHaveLength(3);
     expect(within(entries[1]).getAllByRole("meter").map((meter) => meter.getAttribute("aria-label"))).toEqual(["codex Weekly quota 85% left"]);
-    expect(entries[1]).toHaveTextContent("85%");
   });
 
   it("is absent when no running backend has a known window", async () => {

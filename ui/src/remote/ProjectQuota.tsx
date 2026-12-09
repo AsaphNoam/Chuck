@@ -1,14 +1,14 @@
 import type { AgentState, SubscriptionQuota } from "../api/types";
-import { QuotaHpBar } from "./QuotaHpBar";
+import { QUOTA_WINDOW_LABEL, quotaWindowView, useQuotaResetWake, type QuotaWindowKey, type QuotaWindowView } from "./QuotaHpBar";
 
-const WINDOWS = [
-  { key: "five_hour", label: "5h" },
-  { key: "weekly", label: "Wk" },
-] as const;
-
-function knownLeft(used?: number): number | undefined {
-  return used !== undefined && Number.isFinite(used) ? Math.round(Math.min(100, Math.max(0, 100 - used))) : undefined;
-}
+/** Outer ring 5-hour, inner ring Weekly (FS-20.R66). */
+const RINGS: { key: QuotaWindowKey; radius: number }[] = [
+  { key: "five_hour", radius: 19 },
+  { key: "weekly", radius: 12 },
+];
+const SIZE = 48;
+const SEGMENTS = 4;
+const GAP_DEGREES = 14;
 
 /**
  * One snapshot per backend with a running agent, the most recently checked
@@ -20,7 +20,7 @@ export function activeProviderQuotas(agents: Iterable<AgentState>): { backend: s
   for (const agent of agents) {
     const quota = agent.subscription_quota;
     if (!agent.running || !quota) continue;
-    if (WINDOWS.every(({ key }) => knownLeft(quota.windows[key].used_percent) === undefined)) continue;
+    if (RINGS.every(({ key }) => !quotaWindowView(quota, key))) continue;
     const previous = byBackend.get(agent.backend);
     const checked = quota.checked_at ? Date.parse(quota.checked_at) : 0;
     const previousChecked = previous?.checked_at ? Date.parse(previous.checked_at) : 0;
@@ -29,28 +29,64 @@ export function activeProviderQuotas(agents: Iterable<AgentState>): { backend: s
   return [...byBackend].sort(([a], [b]) => a.localeCompare(b)).map(([backend, quota]) => ({ backend, quota }));
 }
 
-/** The project heading's active-provider quota summary (FS-20.R66). */
+/** A clockwise arc from the top, in degrees. */
+function arc(radius: number, from: number, to: number): string {
+  const point = (deg: number) => {
+    const rad = ((deg - 90) * Math.PI) / 180;
+    return `${(SIZE / 2 + radius * Math.cos(rad)).toFixed(3)} ${(SIZE / 2 + radius * Math.sin(rad)).toFixed(3)}`;
+  };
+  return `M ${point(from)} A ${radius} ${radius} 0 0 1 ${point(to)}`;
+}
+
+/** One ring of four quarter segments, filled clockwise to the share left. */
+function Ring({ backend, windowKey, radius, view }: { backend: string; windowKey: QuotaWindowKey; radius: number; view: QuotaWindowView }) {
+  const span = 360 / SEGMENTS - GAP_DEGREES;
+  const left = Math.round(view.left);
+  return (
+    <g
+      className="phone-quota-ring"
+      data-level={view.level}
+      data-stale={view.stale ? "true" : undefined}
+      role="meter"
+      aria-label={`${backend} ${QUOTA_WINDOW_LABEL[windowKey]} quota ${left}% left${view.stale ? " at last check, not current" : ""}`}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={left}
+    >
+      {Array.from({ length: SEGMENTS }, (_, i) => {
+        const start = i * (360 / SEGMENTS) + GAP_DEGREES / 2;
+        const share = Math.min(1, Math.max(0, (view.left - i * (100 / SEGMENTS)) / (100 / SEGMENTS)));
+        return (
+          <g key={i}>
+            <path className="phone-quota-ring-track" d={arc(radius, start, start + span)} />
+            {share > 0 && <path className="phone-quota-ring-fill" d={arc(radius, start, start + span * share)} />}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function ProviderRings({ backend, quota }: { backend: string; quota: SubscriptionQuota }) {
+  const views = RINGS.map((ring) => ({ ...ring, view: quotaWindowView(quota, ring.key) }));
+  useQuotaResetWake(views.map(({ view }) => view?.resetAt));
+  return (
+    <li>
+      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE} height={SIZE}>
+        {views.map(({ key, radius, view }) => view && <Ring key={key} backend={backend} windowKey={key} radius={radius} view={view} />)}
+      </svg>
+      <span className="phone-project-quota-name">{backend}</span>
+    </li>
+  );
+}
+
+/** The project heading's active-provider quota rings (FS-20.R66). */
 export function ProjectQuota({ agents }: { agents: Iterable<AgentState> }) {
   const entries = activeProviderQuotas(agents);
   if (entries.length === 0) return null;
   return (
     <ul className="phone-project-quota" aria-label="Subscription quota">
-      {entries.map(({ backend, quota }) => (
-        <li key={backend}>
-          <span className="phone-project-quota-name">{backend}</span>
-          {WINDOWS.map(({ key, label }) => {
-            const left = knownLeft(quota.windows[key].used_percent);
-            if (left === undefined) return null;
-            return (
-              <span className="phone-project-quota-window" key={key}>
-                <span aria-hidden="true">{label}</span>
-                <QuotaHpBar value={quota} only={key} label={backend} />
-                <span aria-hidden="true">{left}%</span>
-              </span>
-            );
-          })}
-        </li>
-      ))}
+      {entries.map(({ backend, quota }) => <ProviderRings key={backend} backend={backend} quota={quota} />)}
     </ul>
   );
 }

@@ -86,13 +86,11 @@ None.
 
 ### Phone project heading quota summary
 
-- **Scope** — FS-20.R66/A38: the phone project heading lists each backend with a running agent
-  (any project) at its top right, with R64-style 5-hour and Weekly lines and percentages.
-  `ProjectQuota.tsx`; `QuotaHpBar` gains a single-window mode.
-- **Verification** — `ProjectScreen`/`AgentScreen` tests, `make check-specs`, `npm run build`
-  passed. Full `npm test` had one failure in `MessageEdit.test.tsx` from the uncommitted rewind
-  Edit work, outside this change. Rendered at 360 px light with a scratch harness; dark and
-  paired-device checks owed.
+- **Scope** — FS-20.R66/A38: the phone project heading shows, at its top right, concentric
+  four-segment quota rings (5-hour outside, Weekly inside) for each backend with a running agent
+  in any project. `ProjectQuota.tsx`; level/stale/reset-wake logic is shared from `QuotaHpBar`.
+- **Verification** — `vitest src/remote` (210), `make check-specs`, `npm run build` passed.
+  Rendered at 360 px in light and Boring Night with a scratch harness. Paired-device check owed.
 
 ### Desktop annotation send shortcut
 
