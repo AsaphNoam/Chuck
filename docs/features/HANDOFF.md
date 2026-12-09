@@ -124,15 +124,6 @@ None.
   `website-arrival-progress-check.cjs`, `website-arrival-progress-results.json`, and
   `moment-progress-*.png`.
 
-### Mobile chat Resume and model switch label
-
-- **Scope** — FS-20.R43/A15. Stopped phone chats show a full-width Resume action below the
-  transcript, with refusals beside it. The in-chat model button shows only the model name.
-- **Verification** — `make check-specs`, the full UI suite, and `make embed` pass. Chromium at
-  360/390/430px verified the button width and touch target, refusal and retry, composer return,
-  and opening the runtime sheet with the model-only label. The browser used stubbed APIs.
-  Screenshots are in the shared project resources under `mobile-chat-resume/`.
-
 ### Proposal card actions and delegated agent names
 
 - **Scope** — FS-14.R51/A28 revised: proposal cards no longer render or expand the payload. Their

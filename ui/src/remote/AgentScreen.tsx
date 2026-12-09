@@ -840,6 +840,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const placePath = `/agent/${agentId}`;
   const initialPlace = useRef(recallPlace(placePath));
   const placeRestored = useRef(false);
+  const running = agent?.running;
+  const stoppedChatError = !running && chat ? error : null;
   useLayoutEffect(() => {
     if (placeRestored.current || !transcript.data || transcript.isPlaceholderData || !listRef.current) return;
     placeRestored.current = true;
@@ -862,6 +864,14 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     const shift = row ? row.getBoundingClientRect().top - place.offset : 0;
     if (shift) window.scrollTo(0, window.scrollY + shift);
   }, [rows, placePath]);
+
+  // A refusal or the returning composer can grow the chat tail without changing
+  // the transcript. Keep that tail visible when the reader was at the newest.
+  useLayoutEffect(() => {
+    if (!listRef.current || !placeRestored.current || (!running && !stoppedChatError)) return;
+    const place = recallPlace(placePath);
+    if (!place || "newest" in place) window.scrollTo(0, document.documentElement.scrollHeight);
+  }, [placePath, running, stoppedChatError]);
 
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   // A live reply can push the newest message off screen without a scroll event.
