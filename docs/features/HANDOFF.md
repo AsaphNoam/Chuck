@@ -116,6 +116,13 @@ None.
   in `website/README.md`. The UI is labeled a recreated walkthrough with an example project.
   Show complete steps, reduced-motion preferences, a linear transcript, and keyboard step
   controls provide alternatives to scroll animation. Unused screenshot copies were removed.
+- **Presentation follow-up** — new bubbles fade in once over 240 ms, retaining their arrival
+  time through streaming updates. Reduced motion and complete steps show them immediately.
+  Progress now resets for each narrated moment and sits below its caption in the text column.
+  Chromium verified fade continuity, static history, moment reset and placement, and reduced
+  motion at 1440×1000, 390×844 and 320×568. Shared evidence:
+  `website-arrival-progress-check.cjs`, `website-arrival-progress-results.json`, and
+  `moment-progress-*.png`.
 
 ### Mobile chat Resume and model switch label
 

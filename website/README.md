@@ -23,4 +23,6 @@ The six chapters follow one error-tracker project inside a sticky Chuck interfac
 
 Scroll position controls actual DOM text and state: drafts, sent messages, streamed replies, selection, sidebar fields, runtime menu, and permission state. Scrolling backward reverses the same sequence. There are no decorative looping animations. The interface controls inside the demo are part of the replay; the page's chapter navigation and Back/Next moment buttons control the presentation.
 
+New message bubbles fade in over 240 ms when they arrive. Their arrival time persists through streamed text updates, so existing history stays visible without repeated fades. Reduced motion and Show complete steps disable these fades. The progress bar beneath the current moment's caption shows progress through that moment and resets at the next caption.
+
 Use the six chapter buttons to jump directly, or Back/Next moment to step through using the keyboard. Show complete steps and OS reduced-motion preferences show settled chapter states. A full linear transcript is available below the walkthrough. The install control copies commands only; it never executes them.

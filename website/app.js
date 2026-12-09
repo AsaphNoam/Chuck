@@ -41,13 +41,15 @@ let progress = 0;
 let scheduled = false;
 let lastHTML = '';
 let lastRoomSpeaker = '';
+const arrivalTimes = new Map();
+const arrivalDuration = 240;
 
 function typed(text, value) {
   return escape(text.slice(0, Math.round(text.length * clamp(value)))).replaceAll('\n', '<br>');
 }
 function message(name, text, value = 1, kind = '', note = '') {
   if (value <= 0) return '';
-  return `<article class="message ${kind}"><div class="message-label"><b>${escape(name)}</b><span>${escape(note || 'just now')}</span></div><div class="message-body">${typed(text, value)}${value < 1 ? '<span class="typing-caret"></span>' : ''}</div></article>`;
+  return `<article class="message ${kind}" data-message-key="${escape(name+':'+text)}"><div class="message-label"><b>${escape(name)}</b><span>${escape(note || 'just now')}</span></div><div class="message-body">${typed(text, value)}${value < 1 ? '<span class="typing-caret"></span>' : ''}</div></article>`;
 }
 function event(text) { return `<div class="tool-event"><span>✓</span>${text}</div>`; }
 function composer(text = '', value = 1, ready = false) {
@@ -95,13 +97,13 @@ function pipeline(p) {
 function annotation(p) {
   if(p>=.77) {
     let messages=event('Annotation from you · <b>Ingest API implementer, Event 75</b>');
-    messages+=`<article class="message user"><div class="message-label"><b>You</b><span>Annotation with source context</span></div><div class="message-body"><blockquote class="annotation-quote">${copy.risky}</blockquote><p>${copy.instruction}</p></div></article>`;
+    messages+=`<article class="message user" data-message-key="annotation-received"><div class="message-label"><b>You</b><span>Annotation with source context</span></div><div class="message-body"><blockquote class="annotation-quote">${copy.risky}</blockquote><p>${copy.instruction}</p></div></article>`;
     messages+=message('Code reviewer',copy.review,between(p,.8,.94));
     if(p>.95) messages+=event('Mail to <b>Ingest API implementer</b> · redact before persistence and add a storage regression test.');
     return agentView({name:'Code reviewer',messages,status:p<.94?'Busy':'Idle'});
   }
   let messages=message('Ingest API implementer',copy.implementation,between(p,.01,.1));
-  if(p>.1) messages+=`<article class="message"><div class="message-label"><b>Ingest API implementer</b><span>Event 75</span></div><div class="message-body"><span class="selected-text" style="--selection:${between(p,.17,.26)*100}%">${copy.risky}</span></div></article>`;
+  if(p>.1) messages+=`<article class="message" data-message-key="raw-header-report"><div class="message-label"><b>Ingest API implementer</b><span>Event 75</span></div><div class="message-body"><span class="selected-text" style="--selection:${between(p,.17,.26)*100}%">${copy.risky}</span></div></article>`;
   if(p>.26&&p<.33) messages+='<div class="selection-menu">Annotate</div>';
   const sidebar=p>.33?`<aside class="annotation-panel"><h4>Pending annotations <span>1 / 20</span></h4><blockquote class="annotation-quote">${copy.risky}</blockquote><div><span class="field-label">Instruction</span><div class="annotation-input">${typed(copy.instruction,between(p,.39,.53))}${p<.53?'<span class="typing-caret"></span>':''}</div></div><div class="recipient-options"><span>${p>.56?'○':'◉'} Current agent</span><span>${p>.56?'◉':'○'} Another agent</span></div>${p>.56?'<div class="recipient-select">Code reviewer &nbsp; ⌄</div>':''}<div class="checkbox-row">☑ Include in current agent’s transcript</div><div class="annotation-send ${p>.7?'sent':''}">${p>.7?'✓ Annotation sent':'Send annotations'}</div>${p>.7?'<div class="mail-receipt">Quote and instruction delivered to Code reviewer.</div>':''}</aside>`:'';
   return agentView({name:'Ingest API implementer',messages,sidebar});
@@ -116,7 +118,7 @@ function modelSwitch(p) {
 }
 function phone(p) {
   const approved=p>.61;
-  return `<div class="phone-view"><div class="desktop-notice"><span class="avatar">T</span><h3>${approved?'Back to work.':'Waiting on you.'}</h3><p>${approved?'Your approval reaches the same agent on your Mac. The conversation keeps going.':'Tracer lead has a deploy permission request. Open Chuck on your paired phone to review it.'}</p><div class="mail-receipt">${approved?'✓ Permission approved on paired phone':'Tailscale connected · paired phone only'}</div></div><div class="phone-frame"><div class="phone-status"><span>9:41</span><span class="phone-island"></span><span>▰</span></div><div class="phone-header"><span class="brand"><img src="mark.svg" width="20" height="20" alt="">Chuck</span><span>TAILNET</span></div><div class="phone-content"><div class="phone-agent"><span class="avatar">T</span><b>Tracer lead</b></div><p class="phone-message">${typed(copy.deploy,between(p,.01,.25))}</p>${p>.28?`<div class="permission-card"><strong>${approved?'✓ Permission approved':'Permission requested'}</strong><code>./scripts/deploy-staging.sh</code><p>Deploy the error tracker to staging.</p><div class="approve-button">${approved?'Approved':'Allow once'}</div></div>`:''}${p>.72?`<p class="phone-success">${typed(copy.deployed,between(p,.72,.98))}</p>`:''}</div><div class="phone-homebar"></div></div></div>`;
+  return `<div class="phone-view"><div class="desktop-notice"><span class="avatar">T</span><h3>${approved?'Back to work.':'Waiting on you.'}</h3><p>${approved?'Your approval reaches the same agent on your Mac. The conversation keeps going.':'Tracer lead has a deploy permission request. Open Chuck on your paired phone to review it.'}</p><div class="mail-receipt">${approved?'✓ Permission approved on paired phone':'Tailscale connected · paired phone only'}</div></div><div class="phone-frame"><div class="phone-status"><span>9:41</span><span class="phone-island"></span><span>▰</span></div><div class="phone-header"><span class="brand"><img src="mark.svg" width="20" height="20" alt="">Chuck</span><span>TAILNET</span></div><div class="phone-content"><div class="phone-agent"><span class="avatar">T</span><b>Tracer lead</b></div><p class="phone-message" ${p>.01?'data-message-key="phone-request"':''}>${typed(copy.deploy,between(p,.01,.25))}</p>${p>.28?`<div class="permission-card"><strong>${approved?'✓ Permission approved':'Permission requested'}</strong><code>./scripts/deploy-staging.sh</code><p>Deploy the error tracker to staging.</p><div class="approve-button">${approved?'Approved':'Allow once'}</div></div>`:''}${p>.72?`<p class="phone-success" data-message-key="phone-result">${typed(copy.deployed,between(p,.72,.98))}</p>`:''}</div><div class="phone-homebar"></div></div></div>`;
 }
 const renderers=[conversation,thinkTank,pipeline,annotation,modelSwitch,phone];
 function pointAt(selector, fraction=.5, offset=0) {
@@ -129,6 +131,27 @@ function pointAt(selector, fraction=.5, offset=0) {
   pointer.style.left=`${bounds.left-shell.left+bounds.width*fraction+offset}px`;
   pointer.style.top=`${bounds.top-shell.top+bounds.height*.65}px`;
 }
+function fadeMessageArrivals(previousKeys, allowNew) {
+  const now = document.timeline.currentTime;
+  const visibleKeys = new Set();
+  $('#demo-screen').querySelectorAll('[data-message-key]').forEach(bubble => {
+    const key = bubble.dataset.messageKey;
+    visibleKeys.add(key);
+    if(allowNew && !previousKeys.has(key)) arrivalTimes.set(key, now);
+    const started = arrivalTimes.get(key);
+    if(started === undefined || now - started >= arrivalDuration) {
+      arrivalTimes.delete(key);
+      return;
+    }
+    // Text streaming replaces the markup. Keep the original arrival time so
+    // updating a message never restarts its fade or fades the history again.
+    const animation = bubble.animate([{opacity:0}, {opacity:1}], {
+      duration:arrivalDuration, easing:'ease-out'
+    });
+    animation.startTime = started;
+  });
+  for(const key of arrivalTimes.keys()) if(!visibleKeys.has(key)) arrivalTimes.delete(key);
+}
 function render() {
   scheduled=false;
   let chapter=0;
@@ -138,6 +161,8 @@ function render() {
     if(bounds.top<=1) {chapter=index;p=clamp(-bounds.top/bounds.height);}
   });
   const changed=chapter!==current;
+  const advancing=!changed && p>=progress;
+  if(changed || !advancing || complete || reducedMotion.matches) arrivalTimes.clear();
   current=chapter;
   progress=p;
   const visualP=complete?1:p;
@@ -152,15 +177,21 @@ function render() {
     const nav=$('.chapter-nav');
     nav.scrollLeft=Math.max(0,selected.offsetLeft-nav.offsetLeft-20);
   }
-  const moment=[...info.moments].reverse().find(([threshold])=>visualP>=threshold);
+  const momentIndex=info.moments.findLastIndex(([threshold])=>visualP>=threshold);
+  const moment=info.moments[momentIndex];
+  const momentEnd=info.moments[momentIndex+1]?.[0] ?? 1;
+  const momentProgress=between(visualP,moment[0],momentEnd);
   $('#moment-caption').textContent=moment[1];
+  $('#moment-progress').style.width=`${momentProgress*100}%`;
+  $('.moment-progress').setAttribute('aria-valuenow',String(Math.round(momentProgress*100)));
   $('#moment-count').textContent=`${String(chapter+1).padStart(2,'0')} / 06`;
   $('#app-location').textContent=chapter===3&&visualP>=.77?'Code reviewer':info.location;
-  $('#tour-progress').style.width=`${(chapter+p)/chapters.length*100}%`;
   const html=renderers[chapter](visualP);
   if(html!==lastHTML) {
+    const previousKeys=new Set([...$('#demo-screen').querySelectorAll('[data-message-key]')].map(bubble=>bubble.dataset.messageKey));
     $('#demo-screen').innerHTML=html;
     lastHTML=html;
+    fadeMessageArrivals(previousKeys,advancing && !complete && !reducedMotion.matches);
     $('#demo-screen').querySelectorAll('.messages, .phone-content').forEach(pane=>pane.scrollTop=pane.scrollHeight);
     if(chapter===3&&visualP>.55) {
       const panel=$('.annotation-panel');
@@ -202,6 +233,10 @@ $('#previous-moment').addEventListener('click',()=>{
 });
 function setComplete(value) {
   complete=value;
+  if(complete) {
+    arrivalTimes.clear();
+    $('#demo-screen').getAnimations({subtree:true}).forEach(animation=>animation.cancel());
+  }
   $('#motion-toggle').setAttribute('aria-pressed',String(complete));
   $('#motion-toggle').textContent=complete?'Show scroll animation':'Show complete steps';
   requestRender();
