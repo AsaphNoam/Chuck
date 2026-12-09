@@ -1265,8 +1265,8 @@ describe("AgentScreen", () => {
     await waitFor(() => expect(configs).toEqual([{ effort: "high" }, { effort: "low" }]));
   });
 
-  // FS-20.A36 — the quota line sits between model and effort, without text, and falls back to Weekly.
-  it("shows the 5-hour share left as a text-free bar between model and effort", async () => {
+  // FS-20.A36 — the quota line and its reset countdown sit between model and effort, and fall back to Weekly.
+  it("shows the 5-hour share left as a hairline with its reset countdown between model and effort", async () => {
     server.use(
       http.get("/api/remote/runtime-options", () => HttpResponse.json({ backends: [{ id: "claude", name: "Claude", default: true, default_model: "m", models: [
         { id: "m", name: "M", efforts: ["low", "high"], default_effort: "low", fast: false },
@@ -1282,10 +1282,12 @@ describe("AgentScreen", () => {
     const bar = screen.getByRole("meter", { name: "5-hour quota 15% left" });
     expect(bar).toHaveAttribute("data-level", "low");
     expect(bar.textContent).toBe("");
-    const row = bar.parentElement!;
-    const order = Array.from(row.children);
-    expect(order.indexOf(screen.getByRole("button", { name: /^Switch model/ }))).toBeLessThan(order.indexOf(bar));
-    expect(order.indexOf(bar)).toBeLessThan(order.indexOf(effort));
+    const group = bar.parentElement!;
+    const order = Array.from(group.parentElement!.children);
+    expect(order.indexOf(screen.getByRole("button", { name: /^Switch model/ }))).toBeLessThan(order.indexOf(group));
+    expect(order.indexOf(group)).toBeLessThan(order.indexOf(effort));
+    // The countdown follows the line; this reset is far ahead, so days and hours.
+    expect(group.querySelector(".phone-quota-hp-reset")?.textContent).toMatch(/^Resets in \d+d \d+h$/);
     act(() => useConnection.setState({ agents: { a1: { ...agent, state: "idle", backend: "claude", model: "m", subscription_quota: quota(95) } } }));
     expect(screen.getByRole("meter", { name: "5-hour quota 5% left" })).toHaveAttribute("data-level", "critical");
     // An unknown 5-hour value falls back to the Weekly window (weekly 10% used here).
@@ -1317,7 +1319,7 @@ describe("AgentScreen", () => {
     const current = await screen.findByRole("meter", { name: "5-hour quota 62% left" });
     expect(current).not.toHaveAttribute("data-stale");
     // Without an effort control the bar is the row's last item and takes the remaining width.
-    expect(current.parentElement!.lastElementChild).toBe(current);
+    expect(current.parentElement!.parentElement!.lastElementChild).toBe(current.parentElement);
     for (const reason of ["read_failed", "read_timeout"] as const) {
       show(quota(38, later, reason));
       expect(screen.getByRole("meter", { name: "5-hour quota 62% left at last check, not current" })).toHaveAttribute("data-stale", "true");
@@ -1329,9 +1331,14 @@ describe("AgentScreen", () => {
     try {
       const reset = new Date(Date.now() + 60_000).toISOString();
       show(quota(90, reset));
-      expect(screen.getByRole("meter", { name: "5-hour quota 10% left" })).not.toHaveAttribute("data-stale");
+      const fresh = screen.getByRole("meter", { name: "5-hour quota 10% left" });
+      expect(fresh).not.toHaveAttribute("data-stale");
+      expect(fresh.parentElement!.querySelector(".phone-quota-hp-reset")?.textContent).toBe("Resets in 1m");
       act(() => vi.advanceTimersByTime(60_001));
-      expect(screen.getByRole("meter", { name: "5-hour quota 10% left at last check, not current" })).toHaveAttribute("data-stale", "true");
+      const stale = screen.getByRole("meter", { name: "5-hour quota 10% left at last check, not current" });
+      expect(stale).toHaveAttribute("data-stale", "true");
+      // A passed reset has no countdown.
+      expect(stale.parentElement!.querySelector(".phone-quota-hp-reset")).toBeNull();
       show(quota(3, later));
       expect(screen.getByRole("meter", { name: "5-hour quota 97% left" })).not.toHaveAttribute("data-stale");
     } finally {

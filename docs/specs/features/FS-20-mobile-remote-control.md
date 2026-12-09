@@ -525,17 +525,20 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
 - **R64 — A quota bar sits between model and effort.** On a running chat agent whose
   subscription view (FS-09.R80) has a known 5-hour used percentage, the runtime row above the
   composer (R43) shows a hairline between the model and effort buttons, divided into four quarters
-  by small gaps, in R66's style (amended 2026-12-09). When the 5-hour percentage is unknown but the Weekly one is known,
-  the same line shows the Weekly window instead. Its fill is the share remaining (100 minus used).
-  It is the secondary text colour over a faint track with plenty left, amber when low and red when
-  nearly empty. A nearly empty line keeps a red track even at zero. The line carries no visible percentage, time or window name. Its
-  accessible name names the window shown and states the share left. A retained value that is no
-  longer current keeps a dimmed fill over a dotted track, and its accessible name says it
-  is not current (FS-09.R80). A value is not current when the last read failed or timed out, or
-  when the shown window's reset has passed before the next read. With neither window known, or for
-  an agent without a subscription view, the line is absent and the row is unchanged. When the
-  effort button is absent, the line takes the remaining width. The Subscription quota disclosure
-  keeps the detailed values.
+  by small gaps in R66's style, followed by the time until that window resets (amended
+  2026-12-09). When the 5-hour percentage is unknown but the Weekly one is known, the line and
+  countdown show the Weekly window instead. The fill is the share remaining (100 minus used), in
+  the secondary text colour over a faint track with plenty left, amber when low and red when
+  nearly empty. A nearly empty line keeps a red track even at zero. The countdown uses R66's
+  format in a fixed-width slot, so the line's length stays steady, and is absent when the shown
+  window has no future reset. No percentage or window name is visible. The line's accessible name
+  names the window shown and states the share left, and the countdown reads as "Resets in …". A
+  retained value that is no longer current keeps a dimmed fill over a dotted track, and its
+  accessible name says it is not current (FS-09.R80). A value is not current when the last read
+  failed or timed out, or when the shown window's reset has passed before the next read. With
+  neither window known, or for an agent without a subscription view, the line is absent and the
+  row is unchanged. When the effort button is absent, the line takes the remaining width. The
+  Subscription quota disclosure keeps the detailed values.
 
 - **R63 (implemented 2026-12-02) — Answer agent questions from the phone.** A pending agent question
   (FS-03.R124–R129) appears in Needs you as a question. It opens as a card that shows the agent,
@@ -791,12 +794,13 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   the chosen choice only, and a late archive reply after Back leaving the phone on Home. *Verify:* focused phone tests and a rendered phone-width journey.
 
 - **A36** (R64) — On a phone-width agent screen, a running chat agent with a known 5-hour
-  value shows the hairline between model and effort. It is divided into quarters, filled to the
-  remaining share, and has no text. With the 5-hour value unknown and the Weekly one known, it shows
-  the Weekly share, and its accessible name says Weekly. The colour changes to amber and red at the
-  low and nearly-empty thresholds in every appearance, and an empty line stays visibly red. A
-  failed or timed-out read, or a passed reset of the shown window, marks the retained value not
-  current until the next successful read. Without an effort button the line fills the row. It is
+  value shows the hairline between model and effort, divided into quarters and filled to the
+  remaining share, with the reset countdown after it and no percentage. With the 5-hour value
+  unknown and the Weekly one known, it shows the Weekly share, and its accessible name says
+  Weekly. The colour changes to amber and red at the low and nearly-empty thresholds in every
+  appearance, and an empty line stays visibly red. A failed or timed-out read, or a passed reset of
+  the shown window, marks the retained value not current until the next successful read, and a
+  passed reset removes the countdown. Without an effort button the line fills the row. It is
   absent when neither window is known or there is no subscription view.
   *Verify:* `AgentScreen` tests and a rendered check at 360 px across all four appearances.
 

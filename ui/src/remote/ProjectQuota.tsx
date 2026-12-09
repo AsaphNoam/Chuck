@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
 import type { AgentState, SubscriptionQuota } from "../api/types";
-import { QUOTA_WINDOW_LABEL, quotaWindowView, useQuotaResetWake, type QuotaWindowKey, type QuotaWindowView } from "./QuotaHpBar";
+import { QUOTA_WINDOW_LABEL, quotaWindowView, ResetCountdown, useQuotaResetWake, type QuotaWindowKey, type QuotaWindowView } from "./QuotaHpBar";
 
 /** Outer ring 5-hour, inner ring Weekly (FS-20.R66); gaps in degrees. */
 const RINGS: { key: QuotaWindowKey; radius: number; gap: number }[] = [
@@ -9,7 +8,6 @@ const RINGS: { key: QuotaWindowKey; radius: number; gap: number }[] = [
 ];
 const SIZE = 40;
 const SEGMENTS = 4;
-const MINUTE_MS = 60_000;
 
 /**
  * One snapshot per backend with a running agent, the most recently checked
@@ -28,17 +26,6 @@ export function activeProviderQuotas(agents: Iterable<AgentState>): { backend: s
     if (!previous || checked > previousChecked) byBackend.set(agent.backend, quota);
   }
   return [...byBackend].sort(([a], [b]) => a.localeCompare(b)).map(([backend, quota]) => ({ backend, quota }));
-}
-
-/** Time until a reset as its two largest units: `3d 5h`, `2h 14m` or `45m`, rounded up to the minute. */
-export function formatResetCountdown(ms: number): string {
-  const minutes = Math.max(1, Math.ceil(ms / MINUTE_MS));
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor((minutes % 1440) / 60);
-  const mins = minutes % 60;
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${mins}m`;
-  return `${mins}m`;
 }
 
 /** A clockwise arc from the top, in degrees. */
@@ -80,16 +67,6 @@ function Ring({ backend, windowKey, radius, gap, view }: { backend: string; wind
   );
 }
 
-/** Re-render every minute while a countdown is shown. */
-function useMinuteTick(active: boolean) {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => setTick((n) => n + 1), MINUTE_MS);
-    return () => clearInterval(timer);
-  }, [active]);
-}
-
 function ProviderRings({ backend, quota }: { backend: string; quota: SubscriptionQuota }) {
   const views = RINGS.map((ring) => ({ ...ring, view: quotaWindowView(quota, ring.key) }));
   useQuotaResetWake(views.map(({ view }) => view?.resetAt));
@@ -99,19 +76,13 @@ function ProviderRings({ backend, quota }: { backend: string; quota: Subscriptio
     const at = view?.resetAt;
     return at !== undefined && at > now && (soonest === undefined || at < soonest) ? at : soonest;
   }, undefined);
-  useMinuteTick(nextReset !== undefined);
   return (
     <li>
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE} height={SIZE}>
         {views.map(({ key, radius, gap, view }) => view && <Ring key={key} backend={backend} windowKey={key} radius={radius} gap={gap} view={view} />)}
       </svg>
       <span className="phone-project-quota-name">{backend}</span>
-      {nextReset !== undefined && (
-        <span className="phone-project-quota-reset">
-          <span className="ad-visually-hidden">Resets in </span>
-          {formatResetCountdown(nextReset - now)}
-        </span>
-      )}
+      <ResetCountdown at={nextReset} className="phone-project-quota-reset" />
     </li>
   );
 }
