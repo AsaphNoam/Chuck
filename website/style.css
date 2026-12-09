@@ -80,7 +80,7 @@ h2 { font-family: var(--display); font-size: clamp(35px, 3.4vw, 52px); line-heig
 #app-location { color: var(--ink); font-weight: 600; }
 .demo-badge { font-size: 10px; margin-left: auto; color: #4b635b; }
 .demo-screen { display: flex; flex: 1; min-height: 0; margin: 0 14px 14px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: white; }
-.demo-caption { display: flex; justify-content: space-between; gap: 10px; padding: 12px 2px 0; font-size: 10px; color: var(--muted); }
+.demo-caption { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 2px 0; font-size: 10px; color: var(--muted); }
 .chapter-space { height: 185vh; position: relative; pointer-events: none; }
 .chapter-space[data-space="3"] { height: 250vh; }
 .chapter-space[data-space="0"] { margin-top: -100svh; }
@@ -479,4 +479,58 @@ footer nav { display: flex; gap: 25px; font-size: 12px; }
   .phone-content .message-label { font-size: 8px; }
   .phone-content .message-body { padding: 8px; }
   .phone-content .composer { margin-bottom: 6px; padding: 8px; }
+}
+
+/* On phones, give the conversation the space occupied by desktop navigation
+   and the decorative phone frame. The desktop presentation stays intact. */
+@media (max-width: 600px) {
+  .walkthrough-sticky { padding-inline: 12px; }
+  .tour-toolbar .eyebrow { display: none; }
+  .tour-toolbar { justify-content: flex-end; }
+  .tour-toolbar button { font-size: 12px; }
+  .chapter-nav { gap: 22px; }
+  .chapter-nav button { font-size: 13px; }
+  .story-layout { gap: 12px; padding-top: 14px; }
+  .narration h2 { font-size: 22px; line-height: 1.2; letter-spacing: -.035em; }
+  .moment p { font-size: 13px; line-height: 1.5; }
+  .story-controls button { font-size: 12px; padding: 9px 10px; }
+  .app-nav { padding: 10px 14px; }
+  .app-nav>div, .app-breadcrumb, .agent-tabs, .transcript-tabs, .agent-heading p { display: none; }
+  .demo-screen { margin: 0; border: 0; border-radius: 0; }
+  .agent-heading { padding: 14px; }
+  .agent-heading h3 { font-size: 17px; }
+  .runtime { padding: 10px 14px; gap: 8px; font-size: 11px; flex-wrap: wrap; }
+  .messages { padding: 18px 14px 12px; }
+  .message { font-size: 14px; line-height: 1.7; margin-bottom: 18px; }
+  .message-label { font-size: 10px; margin-bottom: 8px; }
+  .message-body { padding: 14px; }
+  .message.user { margin-left: 5%; }
+  .composer { margin: 0 14px 14px; padding: 14px; }
+  .composer-text { font-size: 13px; }
+  .room .message-body { font-size: 14px; padding: 14px; }
+  .room-header { padding: 14px; }
+  .annotation-panel { inset: 44px 0 0 auto; width: 94%; border-radius: 8px 0 0 0; padding: 16px; gap: 14px; }
+  .annotation-quote { font-size: 13px; padding: 12px; }
+  .annotation-input, .recipient-select { font-size: 14px; padding: 12px; }
+  .annotation-send { font-size: 13px; padding: 12px; }
+  .pipeline-overview-title { display: block; }
+  .pipeline-position { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-left: 0; border-top: 1px solid var(--line); padding: 12px 0 0; margin-top: 12px; }
+  .pipeline-overview-title p { font-size: 13px; }
+  .pipeline-task-header b { font-size: 14px; }
+  .app-shell:has(.phone-view) .app-nav { display: none; }
+  .phone-view { padding: 0; }
+  .phone-frame { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
+  .phone-status, .phone-homebar { display: none; }
+  .phone-header, .phone-agent { padding: 14px; }
+  .phone-agent { margin: 0; font-size: 14px; }
+  .phone-content { padding: 0; }
+  .phone-content .messages { padding: 18px 14px 12px; }
+  .phone-content .message { font-size: 14px; line-height: 1.7; margin-bottom: 18px; }
+  .phone-content .message-label { font-size: 11px; }
+  .phone-content .message-body { padding: 14px; }
+  .phone-content .composer { margin: 0 14px 14px; padding: 14px; }
+  .phone-content .composer-text { font-size: 13px; }
+  .phone-content .composer-footer { font-size: 11px; }
+  .more>div>p, .capabilities p, .local-section p { font-size: 16px; }
+  .capabilities article { padding-block: 28px; }
 }
