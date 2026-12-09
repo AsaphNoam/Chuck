@@ -371,6 +371,48 @@ ancestry, evidence and post-review commit check applies. ARCH-POST027-1 stays op
 recorded as fixed or verified. TS-04.R117's signed-in FS-09.A56 pre-ship proof remains owed. Later
 releases use the normal gate.
 
+**R37 (planned) — The December ACP refresh has reproducible inputs and bounded parity gates.**
+For FS-09.R89–R91/A57–A59 and TS-04.R119–R122, pin Claude ACP `0.115.1`, Codex ACP `2.13.0`
+and direct Codex `0.172.0`. Resolve one compatible Codex installation, not a second transitive
+provider. Claude's target depends on Agent SDK `0.3.337` and ACP SDK `2.12.1`; Codex accepts
+ACP SDK `~2.12.0`. The checked lock must resolve those exact SDK versions (deduplicated ACP
+`2.12.1`). Retain private Node `22.22.0` and its existing archive integrity unless a demonstrated
+dependency incompatibility requires a separately documented pin change. Keep wire protocol v1.
+This supersedes R32's adapter/provider pins and exact patch sequence when shipped, not its
+integrity obligations or outstanding receipts; the MCP Go SDK is outside this bump.
+
+Update the package/lock, assembly, retained version-named patches, exact input/intermediate/final
+SHA-256s, manifest/component versions, layout and installer/wrapper/archive fixtures, runtime
+artifact constants, source-setup and release documentation together. Claude now distributes
+multiple modules: its v1 implementation is `dist/v1/acp-agent.js`, while fork helpers remain
+separate. Integrity and tests cover every modified file, not only the entrypoint. Retained
+patches apply with zero fuzz. Remove obsolete patch application
+and associated patch-only assertions only when R122's unpatched-upstream regression passes;
+keep the behavioral regression. Assembly runs each retained contract against the staged final
+runtime and verifies the reported component version matches its actual patch set. No hash or
+receipt is invented at design time.
+
+The newer Claude adapter sends session settings/MCP over stdin and documents Claude Code
+`2.1.328` as the minimum for an explicitly selected executable. Reuse source-aware readiness and
+runtime refusal under TS-04.R72/R76/R77, reporting this evidenced requirement for that adapter;
+unknown version alone remains unknown and an explicitly old provider is not treated as a login
+failure. Test essential rejection before prompt dispatch, source repair and explicit retry.
+Audit the exact Codex app-server assumptions against bundled `0.172.0` and the chosen current
+installed CLI rather than declaring the npm dependency range a global installed-version gate.
+
+Keep R31's cap: both providers, each Bundle and one current Installed CLI, with versions,
+platform, auth mode and exact patch artifacts recorded; coinciding versions need no historical
+download. Combine persona/workspace, launch/resume, required settings, permission, question,
+scoped coordination and Steer checks in those bounded journeys. A57–A59's full failure/race and
+Edit/Fork matrix uses focused real-adapter/native-fixture contracts plus existing automated
+regressions; it does not multiply live-provider combinations. Include one credentialed retained-
+context Edit/Fork check per provider and one bounded quota read per provider, reusing any
+matching gate receipt. Clearly retain every unavailable live/device check in ACCEPTANCE-GATES.
+Refresh the fake peer from independent target captures, including legacy subagents, questions,
+notices, config rebuilds, failures and background work; do not author both sides from the mapper.
+Run ordinary Go/build closure and relevant focused race/assembly checks once at implementation
+closure. No product UI change or screenshot matrix is introduced by this compatibility refresh.
+
 ## 3. Interfaces & data shapes
 
 The canonical commands are below; select the applicable ones through R5 and workflow §2 rather

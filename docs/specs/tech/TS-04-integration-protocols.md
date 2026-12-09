@@ -2029,6 +2029,123 @@ schema is declined with exactly one notice, that secret values are absent from t
 and projection, and that the quota check refuses the method. The credentialed FS-03.A101 run uses
 both pinned adapters with no patch (INV §2/§5/§8/§15/§16/§18/§19/§22/§23).
 
+### Managed ACP refresh without a product protocol migration
+
+**R119 (planned) — Refresh one managed stack while retaining ACP v1 and existing owners.**
+For FS-09.R89–R91, move the packaged baseline to Claude ACP 0.115.1 and Codex ACP 2.13.0
+under TS-06.R37. This supersedes R79's version pins when shipped. Keep initialize protocol
+version 1, the shared Transport, LaunchSpec/start preparation, generation-scoped registration,
+question/permission gate, normalized events, journal and typed turn settlement. No alternative
+runtime, provider client, credential path, history store or background compatibility service is
+introduced. Existing HTTP MCP authority and ordinary approvals remain R6–R7/R41–R43; do not
+offer MCP-over-ACP, cursor/rewind, async questions or v2 merely because the adapter supports them.
+
+Preserve R63's legacy child event contract by explicitly offering
+`nativeSubagentSessions` in the existing AIR v1 capability list alongside the current subagent
+offer, and require its matching peer advertisement before enabling that route. Both target
+adapters document this legacy route; it remains `subagent_spawned`/`subagent_state_update`, not
+standard `subagent_update`/`session_message`. This amends R62's offered list only for the already
+implemented native-child feature. Capture live/replay child events and their request scopes
+against the target adapters before shipping. Preserve root/child permission routing, bounded
+activity maps, terminal states and async-task root-session Stop. A changed capability shape must
+not silently flatten or drop previously supported child traffic. R118's existing blocking form
+question lifecycle remains. Target Codex enables async questions with the same form capability;
+there is no separate opt-in. Before R118's admission/ignored-metadata handling, recognize
+`_meta.codex.delivery:"async"` and return a bounded JSON-RPC `-32602` unsupported-async error,
+log the typed reason and emit the existing **Question not shown** notice without a card or
+pending waiter. This is an explicit exception to R118's ignored metadata for rejection only.
+Do not return form `decline` or `cancel`: the adapter turns those responses into model feedback
+and can steer running work. Real-adapter rejection tests must prove no reply, steer or idle
+turn is created; ordinary blocking forms still pass the existing gate unchanged. If the target
+does not honor this error without side effects, a minimal reviewed adapter guard must suppress
+async conversion before exposure; unchanged ownership is a shipping gate, not a waived promise.
+
+**R120 (planned) — Upstream idle steering replaces the Codex patch, not host admission.**
+Keep `_session/steering` and `_meta.steering.idleBehavior:"promptRequired"`. Target Codex's
+upstream no-consumption implementation replaces the version-locked steering patch only after a
+real-adapter contract covers idle, running, completion-race and plan-approval cases. The general
+`_meta.steering.supported` flag does not prove this optional behavior. Rebind the existing
+managed-artifact verification to the refreshed final artifact and keep source/PATH adapters
+conservatively unavailable where this behavior lacks proof; no frontend version table or new
+compatibility registry. Required native-provider feature checks remain R77.
+
+`injected` keeps the acknowledged input with its executing turn. `promptRequired` leaves it
+host-owned: the existing admission path waits for the original prompt/permission lifecycle to
+release its slot before issuing the ordinary prompt with that same receipt. No speculative
+prompt retry, detached adapter-owned turn, duplicate usage settlement or reinterpretation of
+Send as Steer is introduced. Transport failure after dispatch remains uncertain delivery under
+the existing receipt contract; absence of a response never means safe-to-resend.
+
+**R121 (planned) — Session setup shares verified initial settings and additive instructions.**
+For peers advertising `sessionCapabilities.options`, send initial `configOptions` on
+new/load/fork using the existing adapter-declared ids and selected values, model before effort
+before Fast. Do not call `session/options` in this refresh: Claude's preview can create a query
+and run SessionStart hooks, so it is not a side-effect-free setup read. No preview UI, mutable
+catalog discovery or new persisted configuration is added. Initial option entries
+use ACP v1 `configId` and string selection values; do not offer boolean config options unless
+their end-to-end delivery is implemented. The target adapters may skip stale/refused initial
+values. Normalize the setup response through the existing advertisement/readback machinery;
+only confirmed values skip their existing post-session configuration. Missing or mismatched
+values take the existing bounded configure/readback/refusal path before prompt admission.
+Required model/effort settings retain fail-before-prompt behavior; unavailable/refused Fast
+retains R45 and FS-09.R55/R57's normal-speed fallback with Fast recorded off. Live changes use the existing
+`session/set_config_option` path. Peers without initial-option support retain that path without
+an unsupported request. All new startup calls share ordinary cancellation and timeout bounds.
+
+Codex's advertised standard experimental `systemPrompt` supports text append only. For a fresh
+session using the verified managed target, compose `LaunchSpec.StartSystemPrompt()` once as
+`systemPrompt:{mode:"append",content:[{type:"text",text:composedText}]}`, preserving native
+instructions and the user's existing developer instructions. Do not also place that same Chuck
+text in `CODEX_CONFIG.developer_instructions`. Keep unrelated CODEX_CONFIG keys and the original
+user developer-instruction baseline. Choose this delivery before spawning from the existing
+preparation purpose and verified managed identity, then require initialize to advertise
+`sessionCapabilities.systemPrompt` before sending it. A missing required advertisement fails
+before session setup; no post-dispatch route fallback occurs. Source/PATH starts retain the
+existing overlay, and restored managed sessions also retain it in this refresh. One shared
+delivery choice covers new/load/fork and process setup, including wake and task/pipeline starts.
+R65/R101's inherited Codex fork context gains no new primer. A process restart resends the
+appropriate frozen execution contract once.
+
+Upstream changed instructions on a persisted session/fork become model-visible at the next
+compaction and may reject busy sessions. Before replacing the current overlay on restore,
+prove parity with the existing R69/R101 prompt-snapshot contract, including awareness and
+task guidance; that replacement is deferred here. Never retry an uncertain setup using another
+delivery route. Do not force compaction, rewrite history, duplicate appended text or report immediate
+instruction effectiveness from a setup acknowledgement. Claude keeps R69's native-preset append
+route unless equivalent standard append delivery is proven for all affected purposes. This
+qualifies R18/R19/R47/R69's delivery mechanisms when shipped, not their settings, prompt ownership
+or native-instruction guarantees.
+
+**R122 (planned) — Rebase necessary patches and preserve fork and settlement evidence.**
+Audit each existing patch against the exact target source and retain one recorded disposition:
+
+| Patch | Default disposition for this refresh | Removal evidence |
+|---|---|---|
+| Codex idle-safe steering | Replace with upstream under R120 | Same no-consumption contract and race checks |
+| Claude background quota | Rebase unless upstream preserves the same held/background refusal | Run the existing background-quota regression against unpatched target and native boundary |
+| Claude/Codex quota read | Rebase both R109 passthroughs | A proven equivalent typed read; token usage is insufficient |
+| Claude/Codex complete-turn fork | Rebase both R113 proofs | Equivalent complete retained native boundary and exact source identity; cursor presence is insufficient |
+| Claude absorbed prompt | Rebase unless upstream settles the same command UUID | Existing absorbed/active/held/steered/cancelled fixtures against unpatched target |
+
+Preserve each patch's privacy reduction, negotiated advertisement and lifecycle effect. R109
+must recheck the Claude experimental SDK usage call and Codex account read with the new native
+providers; no raw plan/account/credential data is exposed. Any changed native payload is decoded
+at the existing boundary with independently captured fixtures. R113 still requires exact private
+complete-turn proof and the fork's replay fingerprint. Reverify R110's message-id/fingerprint
+metadata on the target versions before updating the existing verified-identity list. Read old
+stored fork points from the pre-refresh verified identities without changing their recorded
+source identity; separately verify the target peer can resolve them. A target-version allowlist
+alone does not make an older point compatible. Unprovable points fail before replacement.
+
+Keep Claude's fork-open/load path and Codex's proof replay load unless target evidence proves a
+redundant open can be omitted while retaining this generation's MCP/directory registration,
+settings and complete replay verification. No cursor recording or in-place rewind is added.
+Existing source context remains authoritative until the isolated Edit candidate is verified and
+the current lifecycle claim commits it; failure deletes only the candidate best-effort. A patch
+that cannot be rebased or proven redundant blocks shipping this refresh rather than disabling
+an existing managed-stack feature. Keep correlated bounded diagnostics and original unresolved
+provider gates; no synthetic check closes a credentialed gate.
+
 ## 3. Interfaces & data shapes
 
 R97's internal check operation accepts a sanitized frozen provider selection (backend type,

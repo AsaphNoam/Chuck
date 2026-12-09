@@ -448,6 +448,38 @@ Configuration-source federation for Claude/Codex is FS-08.
   chat with personal sign-in and Gemini models. Terminal mode, bundled installation, provider
   federation and subscription-quota reporting fall outside this scope.
 
+### Managed ACP refresh
+
+- **R89** `(planned)` — Refresh Chuck's packaged Claude and Codex adapters without changing
+  the operator's configured backends, models, defaults or Installed/Bundle selection. New
+  processes use the refreshed managed stack; already running work is not restarted by the
+  refresh. Existing desktop, phone and operator-CLI chat behavior remains available: streaming,
+  attachments, ordinary permissions and agent questions, coordination actions, queued Send,
+  explicit Steer, subscription quota, background work, native subagents and message Edit/Fork.
+  Existing gates still require their own evidence; an adapter release does not establish
+  provider acceptance. Other backends and Claude terminal keep their existing contracts.
+- **R90** `(planned)` — Simpler upstream delivery may replace Chuck-specific delivery only
+  while preserving the selected persona, awareness, native instructions, workspace, model,
+  effort and Fast settings on every affected start or continuation. Explicit unsupported or
+  refused required model/effort selections fail through the existing bounded recovery path
+  before submitted work executes. Unavailable or refused Fast keeps R55/R57's normal-speed
+  fallback and records Fast off; it does not become a launch failure. Missing effective-setting
+  evidence keeps its existing Unconfirmed treatment.
+  A saved request is not displayed as the effective selection. Instruction changes must be
+  effective at the point Chuck promises, rather than silently waiting for a later compaction.
+  This qualifies the delivery timing in R40 and the Codex startup description in §3 when
+  shipped, without weakening their fail-before-prompt behavior or R78–R79.
+- **R91** `(planned)` — The refreshed stack preserves Chuck's existing ownership of accepted
+  input, tasks, pipeline stages, quota continuation and conversation history. Idle Steer must
+  not consume input before the host can admit its ordinary turn. Stop, cancel, provider exit
+  and restart retain the existing settlement and recovery behavior; late background output
+  cannot complete a different turn. Resume preserves native identity and shows historical
+  events once. Edit/Fork retains every required complete native turn, including trailing tool
+  results, and Edit retains its existing guarded replacement behavior. The refresh introduces
+  no catalog or Chuck-history migration and no native-history rewrite for compatibility.
+  Incompatible Installed/Bundle providers use R77's explicit repair and retry paths, preserving
+  saved work and the chosen source instead of substituting a provider or fresh session.
+
 ## 3. States & transitions
 
 - **R20** — Saving Settings transitions the submitted catalog through validation → deterministic
@@ -905,6 +937,30 @@ Configuration-source federation for Claude/Codex is FS-08.
   retain their identity, and replay adds no duplicate history. Exercise a task or pipeline launch
   and the missing-binary, signed-out and refused-model recovery paths. Verify through native-provider
   acceptance and focused UI/API tests against [TS-04.R115–R117](../tech/TS-04-integration-protocols.md).
+
+- **A57** `(planned)` (R89–R91) — With each refreshed packaged Claude and Codex adapter, run
+  the existing launch, prompt, stream, permission allow/deny, question, scoped coordination,
+  attachment, queued Send, Steer, quota and background/subagent journeys. Exercise Stop/resume,
+  process failure and dashboard restart; verify input receipts, native identity, single-copy
+  history, child activity and task/pipeline results. Recheck the affected automated contracts
+  and record bounded credentialed runs with both the bundled provider and one current
+  supported installed provider. Keep previously owed provider/device gates distinct from
+  new evidence; do not count synthetic adapter output as credentialed proof.
+- **A58** `(planned)` (R90–R91) — For each replaced delivery mechanism, verify the same
+  effective settings, persona and workspace on fresh launch, native resume, clone/fork,
+  backend switch, wake and task/pipeline start where applicable. Inspect the selected model,
+  effort and Fast values before a prompt. Test refused and omitted setting readback, changed
+  resume instructions, and instruction delivery across adapter restart. Race idle Steer with
+  turn completion and verify exactly one acknowledged input owner. Exercise a prompt absorbed
+  into background follow-up work and confirm it settles once. Verification combines focused
+  deterministic real-adapter contracts with credentialed persona/settings checks.
+- **A59** `(planned)` (R89, R91) — Upgrade a home with customized backends, an existing native
+  conversation and recoverable input. Verify preserved choices and history, then exercise
+  current-conversation Edit and chosen-message Fork, retaining a turn ending in tool output
+  and editing the replacement again. Refuse an incompatible installed executable or failed
+  native resume without replacing the conversation or replaying the input. Verify explicit
+  source repair followed by retry and confirm unrelated backends remain usable. Use focused
+  storage/runtime regressions, real-adapter boundary checks and bounded native-provider runs.
 
 ## 6. Deviations & open decisions
 

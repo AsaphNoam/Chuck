@@ -5,6 +5,39 @@ work. The specifications describe the product today; this file does not.
 
 ## New ideas
 
+- **ACP cursor-based Edit and Fork.** Evaluate the adapters' cursor forks and AIR
+  `_session/rewind` against Chuck's complete-turn retention, first-message Edit and guarded
+  replacement contracts. Do not replace complete-turn proof with a visible-text boundary.
+  [Claude contract](https://github.com/agentclientprotocol/claude-agent-acp/pull/1704) ·
+  [Codex contract](https://github.com/agentclientprotocol/codex-acp/pull/801).
+- **Standard ACP subagent sessions.** Migrate the older AIR child-event contract to standard
+  `subagent_update` and inter-session messages, including replay, reused child sessions, unknown
+  state and targeted cancellation. Preserve Chuck's durable task ownership and normalized chat.
+  The adapter refresh preserves the legacy route first.
+  [Contracts](https://github.com/agentclientprotocol/codex-acp/blob/v2.13.0/docs/subagent-sessions.md).
+- **Serve coordination tools over ACP.** Evaluate MCP-over-ACP for the existing scoped tools,
+  including generation authentication, discovery, request attribution and teardown. This retains
+  MCP and an adapter-managed HTTP bridge; it is a different goal from the paused direct-action
+  migration and must not silently unblock it.
+  [Transport](https://github.com/agentclientprotocol/codex-acp/blob/v2.13.0/docs/mcp-over-acp.md).
+- **Read-only native session browsing.** Use `_session/read` and incremental replay cursors to
+  inspect or follow native conversations without taking their writer ownership. Define source
+  identity, access, freshness and the boundary with Chuck's archive before adding import/resume.
+  [Read contract](https://github.com/agentclientprotocol/codex-acp/blob/v2.13.0/docs/session-read.md).
+- **Asynchronous agent questions.** Evaluate Codex's questions that remain open while work
+  continues. Define answer ownership when it steers active work or starts idle work, timeout,
+  Stop, late answers and desktop/phone/CLI parity before changing the current blocking form flow.
+  [Async contract](https://github.com/agentclientprotocol/codex-acp/blob/v2.13.0/docs/async-questions.md).
+- **Adapter-backed model discovery.** Evaluate Claude `_providers/models` and per-model effort
+  metadata against the existing add-only catalog refresh. Preserve account/source provenance,
+  manual selectors and requested-versus-effective settings; avoid a second model registry.
+  [Claude discovery](https://github.com/agentclientprotocol/claude-agent-acp/pull/1746).
+- **ACP v2 migration.** Revisit the Preview protocol for prompt insertion receipts and
+  idempotency, explicit foreground/background state, replay completion, compaction and terminal
+  cancellation. Define how these join Chuck's receipts and lifecycle before negotiating v2;
+  an SDK 2.x dependency does not itself select wire protocol 2.
+  [Protocol migration](https://github.com/agentclientprotocol/agent-client-protocol/blob/main/docs/protocol/v2/migration.mdx).
+
 - **One declared rule for setup completion and the default project.** FIRST-CHAT-INVENTORY-1
   (2026-11-24), following `2997aadb`, `04305b5d` and the FIRST-CHAT-DEFAULT-1 repair. Writers of
   `config.onboarding_complete` / `config.default_project`: `PUT /api/config`
