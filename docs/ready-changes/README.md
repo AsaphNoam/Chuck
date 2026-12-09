@@ -52,11 +52,13 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
+None.
+
+## Changes in progress
+
 - [`refresh-acp-adapters-and-upstream-delivery.md`](refresh-acp-adapters-and-upstream-delivery.md)
   — refresh packaged Claude/Codex adapters on ACP v1, retire equivalent patches and preserve
   existing chat, settings and lifecycle contracts. Seven larger capabilities remain ideas.
-
-## Changes in progress
 
 - [`answer-agent-questions.md`](answer-agent-questions.md) — answer or skip Claude and Codex
   questions on desktop, phone and the CLI. A question is skipped after five minutes.

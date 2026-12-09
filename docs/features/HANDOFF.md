@@ -16,11 +16,6 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 
 ## Current position
 
-- **ACP refresh design (2026-12-09):** [Refresh ACP adapters and upstream delivery](../ready-changes/refresh-acp-adapters-and-upstream-delivery.md)
-  is **Waiting to start**: FS-09.R89–R91/A57–A59, TS-04.R119–R122 and TS-06.R37. The operator
-  confirmed the compatibility-first scope; independent lifecycle design review has no open
-  blockers. Seven larger ACP capabilities are recorded as new ideas. Adapter/runtime and
-  credentialed acceptance remain implementation work; no product or dependency change yet.
 - **Release:** [v0.28.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.28.0) published
   on 2026-12-03 at `9ca49a5d` ([notes](../archive/state/RELEASE-v0.28.0-notes.md)), with
   ARCH-POST027-1 open under the operator exception.
@@ -53,7 +48,17 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 
 ## Active change
 
-None. CI-QPAUSE-1 needs `/investigate-bug`. ARCH-POST027-1 blocks the next release. The Codex
+- **ACP adapter refresh (started 2026-12-09):** [Refresh ACP adapters and upstream delivery](../ready-changes/refresh-acp-adapters-and-upstream-delivery.md),
+  FS-09.R89–R91/A57–A59, TS-04.R119–R122, TS-06.R37. **Slice 1 done:** R122 dispositions are in
+  [the patch disposition plan](../plans/acp-refresh-patch-dispositions.md): Codex steering patch
+  removed (upstream equivalent), the other six rebased. Scratch rebased patches and adapted tests
+  are in the project resources `acp-refresh/` directory, not yet reviewed into the repo.
+  **Next (slice 2):** bring the patches/tests into `scripts/release`, bump package/lock (Codex CLI
+  0.172.0), re-pin assembly hashes, Go artifact constants and multi-version fork identities, add
+  the R120 steering contract, and assemble once against the staged runtime. Slice 3 adapts
+  delivery seams; slice 4 runs checks and bounded provider runs. No product change yet.
+
+CI-QPAUSE-1 needs `/investigate-bug`. ARCH-POST027-1 blocks the next release. The Codex
 `default_mode_request_user_input` precondition and credentialed question checks remain
 in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
