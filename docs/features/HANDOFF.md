@@ -84,26 +84,6 @@ None.
 
 ## Review queue
 
-### Refresh ACP adapters and upstream delivery
-
-- **Scope** — [ready change](../ready-changes/refresh-acp-adapters-and-upstream-delivery.md),
-  commits `ece63832..HEAD` on main. FS-09.R89–R91, TS-04.R119–R122 and TS-06.R37. Managed stack is now
-  Claude ACP 0.115.1, Codex ACP 2.13.0 and Codex 0.172.0. The Codex steering patch is dropped for
-  upstream, and six patches are rebased ([dispositions](../plans/acp-refresh-patch-dispositions.md)).
-  Also: async Codex questions get `-32602`; `nativeSubagentSessions` is offered and required;
-  initial `configOptions` skip only confirmed values; fresh managed Codex starts use the `systemPrompt`
-  append (restore, fork and PATH keep the overlay); fork points recorded on pre-refresh adapters stay
-  verified; Claude Code older than 2.1.328 is `provider_incompatible`.
-- **Verification** — staged `scripts/release/assemble.sh` passed every pinned stage hash and contract
-  test. Captured real-adapter initialize fixtures negotiate every surface. Final `make test`, `make build`
-  and focused `-race` results are in the closing commit.
-- **Review focus** — the confirmed-value skip in `applySessionConfig`, and the CODEX_CONFIG baseline
-  on the append route. The R121 adapters skip refused entries; check that the Fast fallback and
-  required-model refusal are preserved.
-- **Owed** — credentialed A57–A59 runs ([ACCEPTANCE-GATES](ACCEPTANCE-GATES.md)). These include live
-  child-event capture, Steer, quota read and Edit/Fork. A real Codex `session/new` probe needs
-  sign-in.
-
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based marketing page in `website/`; all README
@@ -322,6 +302,57 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Refresh ACP adapters and upstream delivery (`ece63832^..573737f8`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Reviewed the [ready change](../ready-changes/refresh-acp-adapters-and-upstream-delivery.md)
+against FS-09.R89–R91, TS-04.R119–R122 and TS-06.R37. Independently reapplied all six patches
+to pristine target packages with zero fuzz and verified the pinned hashes and each patch contract.
+Final Codex steering and async refusal contracts, focused Go tests and the Codex append baseline
+checks passed. The independent full Go run hit sandbox loopback bind failures. The work commit
+records passing full suites and build. Credentialed A57–A59 checks remain in
+[ACCEPTANCE-GATES](ACCEPTANCE-GATES.md).
+
+- **Must fix** **ACP-REFRESH-CLAUDE-FORK-CLEANUP-1** (medium) —
+  `scripts/release/patches/claude-acp-0.115.1-complete-turn-fork.patch:18` preserves the new
+  adapter's copy-then-open sequence. When opening the copy fails, such as after selecting an
+  outdated Claude executable, the fork RPC rejects before returning the candidate ID.
+  `internal/runtime/fork.go:75` cannot clean a copy it cannot identify. The staged adapter
+  and real SDK left a nonempty copied transcript after an injected startup refusal.
+  Give the adapter's copy owner best-effort cleanup on failed opening and assert the source
+  survives and the candidate is deleted. The existing fake covers failure in the later
+  `session/load` only (TS-04.R122, FS-09.R91, INV §§4/15/17).
+- **Must fix** **ACP-REFRESH-CLAUDE-FORK-OPEN-1** (medium) —
+  `internal/runtime/fork.go:38` and `:104` send different startup inputs on a managed Claude
+  Clone or Edit. Claude ACP 0.115.1 starts the query inside `session/fork`; the subsequent
+  load adds the source persona and Claude options under `_meta`, so the adapter tears down
+  and starts a second query. Executing the staged adapter's fingerprint function on the two
+  parameter shapes confirmed they differ even with empty added directories. SessionStart
+  hooks can run twice and the first query starts without the source execution instructions.
+  Use the same effective Claude startup inputs across fork and replay load where the adapter
+  opens on fork, retaining replay and older copy-only peer support. Check a single native
+  startup with the source instructions, MCP registration and required settings alongside the
+  replay proof (FS-09.R90, TS-04.R101/R121/R122, INV §§2/10/12).
+- **Must fix** **ACP-REFRESH-CODEX-FORK-CONFIG-1** (medium) —
+  `internal/runtime/fork.go:104` and `:112` discard the newer configuration response from
+  Codex's mandatory fork-point replay load. `applySessionConfig` then treats the earlier
+  fork response as confirmation and skips the model, effort or Fast setter even if load
+  reported a different effective value. A temporary ACP fixture confirmed the requested model
+  on fork, reported a different model on load and refused the setter. Chuck admitted the
+  candidate. Returning the load response in a temporary overlay made admission fail closed.
+  Use the final setup response for settings while preserving the fork's proof and identity.
+  Cover a refused required model and Fast fallback on this path
+  (FS-09.R90, TS-04.R121, INV §§1/20/24).
+- **Worth fixing** **ACP-REFRESH-QUESTION-META-1** (trivial/easy) —
+  `internal/runtime/question.go:184` decodes optional request metadata with a typed
+  `delivery` field. A temporary ACP fixture confirmed that a blocking form with
+  `delivery:false` now declines as malformed. Read the async marker independently so the
+  exact string `"async"` still gets `-32602` and other metadata is ignored
+  (TS-04.R118/R119, INV §11).
+- **Worth fixing** **ACP-REFRESH-PATCH-WHITESPACE-1** (trivial/easy) —
+  `scripts/release/patches/codex-acp-2.13.0-quota-read.patch:12` makes the committed range
+  fail `git diff --check`. Regenerate the hunk without the blank context line and recheck
+  zero-fuzz application and the final digest (no invariant class).
 
 ### Phone chat View more with read-ahead history (`6b7a099d`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
