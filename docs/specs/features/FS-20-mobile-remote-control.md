@@ -105,7 +105,8 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
   before that read finishes shows a loading status and then the window. A background read that
   fails is retried on the next selection. One older or gap-recovery read runs at a time. Showing a
   window preserves the visible message position; an exhausted history stops fetching and removes
-  the control, while a failed selection states the error and retries on the next selection. Live
+  the control. A window the retention bound would discard entirely is not counted or read again;
+  the phone states that earlier messages are outside its retained history. A failed selection states the error and retries on the next selection. Live
   refreshes preserve contiguous loaded history and recover intervening pages
   without duplicates; recovery is limited to three reads, after which the phone visibly states
   that it returned to the latest window instead of showing a gap. Changing agents clears retained

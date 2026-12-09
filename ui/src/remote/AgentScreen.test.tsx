@@ -1047,6 +1047,28 @@ describe("AgentScreen", () => {
     waiting.forEach((release) => release());
   });
 
+  it("reports the retained limit when a shown window would be trimmed away entirely", async () => {
+    // Two events fill the retained byte budget, so the second older window
+    // cannot be kept; the phone must not re-read and count it (FS-20.R13).
+    const big = "x".repeat(2_200_000);
+    const history = Array.from({ length: 8 }, (_, index) => ({
+      agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `${index + 1}:${big}` },
+    }));
+    serveHistory(history, 2);
+    renderScreen();
+    await screen.findByText(/^8:/);
+    fireEvent.click(await screen.findByRole("button", { name: "View more" }));
+    await screen.findByText(/^6:/);
+    await waitFor(() => expect(reads).toContain("?limit=1500&before_seq=6"));
+    fireEvent.click(screen.getByRole("button", { name: "View more" }));
+    await screen.findByText("Earlier messages are outside the phone's retained history.");
+    expect(screen.queryByRole("button", { name: "View more" })).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(reads.filter((read) => read === "?limit=1500&before_seq=6")).toHaveLength(1);
+    expect(screen.queryByText(/^5:/)).toBeNull();
+    expect(screen.getByText(/^6:/)).toBeInTheDocument();
+  });
+
   it("bounds retained older payload bytes while keeping the adjoining live edge", async () => {
     live = { agent_id: "a1", events: [{ agent_id: "a1", seq: 1401, type: "user_text", ts: "", data: { text: "Live edge" } }], has_more: true, pending_permission: null, latest_assistant: "" };
     earlierPage = { agent_id: "a1", events: Array.from({ length: 1400 }, (_, index) => ({

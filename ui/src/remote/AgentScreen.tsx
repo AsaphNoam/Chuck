@@ -800,14 +800,21 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     }
     scrollAnchor.current = { height: document.documentElement.scrollHeight, top: window.scrollY };
     // A recovered bridge to the live window stays recovered (FS-20.R13).
-    setEarlier((prev) => ({
-      ...prev,
-      anchor: prev?.anchor ?? bank.anchor,
-      revision: bank.revision,
-      events: retainEarlier([...bank.page.events, ...(prev?.events ?? []), ...(prev ? [] : bank.edge)]),
-      pages: (prev?.pages ?? 0) + 1,
-      hasMore: bank.page.has_more,
-    }));
+    setEarlier((prev) => {
+      const events = retainEarlier([...bank.page.events, ...(prev?.events ?? []), ...(prev ? [] : bank.edge)]);
+      // A window that retention trims away entirely reaches the retained limit
+      // instead of being read again.
+      const pageEnd = bank.page.events[bank.page.events.length - 1]?.seq;
+      const trimmed = pageEnd !== undefined && (events[0]?.seq ?? Infinity) > pageEnd;
+      return {
+        ...prev,
+        anchor: prev?.anchor ?? bank.anchor,
+        revision: bank.revision,
+        events,
+        pages: trimmed ? EARLIER_PAGES : (prev?.pages ?? 0) + 1,
+        hasMore: trimmed || bank.page.has_more,
+      };
+    });
     setBank(null);
     setWantEarlier(false);
     setError(null);

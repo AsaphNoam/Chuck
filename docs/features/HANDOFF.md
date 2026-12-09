@@ -303,20 +303,6 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Phone chat View more with read-ahead history (`6b7a099d`) — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-PHONE-HISTORY-REBASE-1, -RECOVER-1, -FLIGHT-1, -RETRY-1 and -CAP-TEST-1 are fixed (see the
-repair commit). The independent fix check raised one adjacent finding, which was reasoned but
-not run. Physical paired-phone verification is in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-
-- **Worth fixing** **PHONE-HISTORY-TRIM-1** (trivial/easy, unconfirmed) — `AgentScreen.tsx`
-  reveal with `retainEarlier`: one older window shown plus a recovered bridge of ~3,000 events
-  fills the 4,500-event retention. Each **View more** then counts a page that trimming drops
-  entirely. The same window is read again, and after three selections the phone reports the
-  retained limit without showing anything. Behavior predates the fix; preserving recovery state
-  makes it reachable. Confirm at the wire boundary (~6,000 events), then treat a reveal that
-  retains none of its page as reaching the retained limit (FS-20.R13; INV §24).
-
 ### UR-2026-12-07 — end-to-end usability review of `81db4f30` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Steps, evidence and unexercised journeys are in the
