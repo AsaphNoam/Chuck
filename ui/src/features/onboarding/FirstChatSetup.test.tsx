@@ -60,7 +60,8 @@ describe("first chat setup", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Use Chuck bundle" }));
     await waitFor(() => expect(screen.getByRole("option", { name: "Claude" })).toBeEnabled());
     expect(requests[2]).toEqual({ id: "claude", body: { backend: { ...catalog.backends.claude, provider_mode: "bundled" } } });
-    expect(screen.getByLabelText("Provider")).toHaveValue("codex");
+    // The repaired configured default replaces the automatic Codex preselection (FS-04.R62).
+    expect(screen.getByLabelText("Provider")).toHaveValue("claude");
     expect(screen.getByLabelText("Project folder")).toHaveValue("/tmp/work");
   });
 
@@ -88,7 +89,9 @@ describe("first chat setup", () => {
     expect(screen.queryByText("Sign in to continue.")).not.toBeInTheDocument();
     expect(screen.queryByText("chuck auth codex")).not.toBeInTheDocument();
   });
-  it("checks independently and keeps a ready selection when the default finishes later", async () => {
+  // UR1207-FIRSTCHAT-2: an automatic preselection yields to the configured default once it is
+  // ready; the folder the person typed is untouched.
+  it("checks independently and moves an automatic preselection to the default when it finishes later", async () => {
     let finishClaude!: () => void;
     const claudeBarrier = new Promise<void>((resolve) => { finishClaude = resolve; });
     const checked: string[] = [];
@@ -104,9 +107,55 @@ describe("first chat setup", () => {
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "/tmp/work" } });
     expect(screen.getByRole("button", { name: "Start chat" })).toBeEnabled();
     finishClaude();
+    await waitFor(() => expect(screen.getByLabelText("Provider")).toHaveValue("claude"));
+    expect(screen.getByLabelText("Project folder")).toHaveValue("/tmp/work");
+  });
+
+  it("keeps a provider the person chose when the default is checked again", async () => {
+    const checked: string[] = [];
+    server.use(http.post("/api/backends/:id/refresh-provider", ({ params }) => { checked.push(String(params.id)); return HttpResponse.json(ready); }));
+    show();
+    await waitFor(() => expect(screen.getByRole("option", { name: "Codex" })).toBeEnabled());
+    expect(screen.getByLabelText("Provider")).toHaveValue("claude");
+    fireEvent.click(screen.getByText("Advanced"));
+    fireEvent.click(screen.getByRole("link", { name: "Open backend settings in a new tab" }));
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "codex" } });
+    fireEvent.focus(window);
+    await waitFor(() => expect(checked.filter((id) => id === "claude")).toHaveLength(2));
     await waitFor(() => expect(screen.getByRole("option", { name: "Claude" })).toBeEnabled());
     expect(screen.getByLabelText("Provider")).toHaveValue("codex");
-    expect(screen.getByLabelText("Project folder")).toHaveValue("/tmp/work");
+  });
+
+  // UR1207-FIRSTCHAT-1 (FS-04.R64): an unusable folder is refused before any project exists, and
+  // the person can correct it in place and start once.
+  it("refuses an unusable folder without creating a project and starts after correction", async () => {
+    const bodies: Array<{ cwd?: string; require_cwd?: boolean }> = [];
+    let launches = 0;
+    server.use(
+      http.post("/api/backends/:id/refresh-provider", () => HttpResponse.json(ready)),
+      http.post("/api/projects", async ({ request }) => {
+        const body = await request.json() as { cwd?: string; require_cwd?: boolean };
+        bodies.push(body);
+        if (body.cwd === "relative/dir") return HttpResponse.json({ errors: [{ field: "cwd", code: "cwd_unusable", message: "Choose an existing folder by its full path, such as ~/Projects/my-app." }] }, { status: 400 });
+        return HttpResponse.json({ project: "work" });
+      }),
+      http.post("/api/sessions", () => { launches++; return HttpResponse.json({ agent: { agent_id: "first", name: "First" } }); }),
+      http.put("/api/config", () => HttpResponse.json({})),
+    );
+    const onComplete = show();
+    await waitFor(() => expect(screen.getByLabelText("Provider")).toHaveValue("claude"));
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "relative/dir" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start chat" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Chuck can't use that folder.");
+    expect(launches).toBe(0);
+    const field = screen.getByLabelText("Project folder");
+    expect(field).toBeEnabled();
+    expect(field).toHaveValue("relative/dir");
+    fireEvent.change(field, { target: { value: "/tmp/work" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start chat" }));
+    await waitFor(() => expect(onComplete).toHaveBeenCalledWith("first"));
+    expect(bodies.map((body) => [body.cwd, body.require_cwd])).toEqual([["relative/dir", true], ["/tmp/work", true]]);
+    expect(launches).toBe(1);
   });
 
   it("retries only completion after a confirmed launch and keeps the exact chat link", async () => {

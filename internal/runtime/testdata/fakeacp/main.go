@@ -710,6 +710,11 @@ func handle(msg *rpcMessage) {
 			if m := os.Getenv("FAKEACP_PROMPT_REJECT_MESSAGE"); m != "" {
 				message = m
 			}
+			// FAKEACP_PROMPT_REJECT_AFTER_OUTPUT streams a reply chunk before the
+			// error, as a provider that fails mid-turn does.
+			if os.Getenv("FAKEACP_PROMPT_REJECT_AFTER_OUTPUT") != "" {
+				emitChunk("working")
+			}
 			writeMessage(rpcMessage{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{Code: -32603, Message: message, Data: json.RawMessage(data)}})
 			return
 		}
@@ -1215,7 +1220,10 @@ func runScenario(name string) string {
 		// session/cancel — the two ways a turn ends while a follow-up is held
 		// (FS-03.R49). Once the hold file exists every later turn runs straight
 		// through, which is what lets the released message run as the next turn.
-		emitChunk("working")
+		// FAKEACP_HOLD_SILENT holds without output: a prompt the provider never answered.
+		if os.Getenv("FAKEACP_HOLD_SILENT") == "" {
+			emitChunk("working")
+		}
 		hold := os.Getenv("FAKEACP_HOLD_FILE")
 		for {
 			if hold != "" {

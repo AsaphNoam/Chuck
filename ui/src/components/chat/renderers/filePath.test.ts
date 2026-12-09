@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyFileLink, resolveFromFile } from "./filePath";
+import { classifyFileLink, classifyMarkdownLink, resolveFromFile } from "./filePath";
 
 describe("classifyFileLink", () => {
   // BR-6: a bare file name with a line suffix matches the URL-scheme grammar (`README.md:` reads
@@ -27,6 +27,20 @@ describe("classifyFileLink", () => {
     expect(classifyFileLink("file://localhost.evil/x.md")).toBeNull();
     expect(classifyFileLink("file://user@localhost/x.md")).toBeNull();
     expect(classifyFileLink("file:///repo/bad%zz.md")).toBeNull();
+  });
+
+  // UR1207-LINK-SPACE-1: a Markdown destination is a URL reference, so its
+  // percent-escapes name the file's real characters.
+  it("decodes a Markdown destination exactly once", () => {
+    expect(classifyMarkdownLink("src/deep/nest/notes%20file.txt")).toEqual({ path: "src/deep/nest/notes file.txt" });
+    expect(classifyMarkdownLink("/repo/my%20notes.md:4")).toEqual({ path: "/repo/my notes.md", line: 4 });
+    expect(classifyMarkdownLink("100%25done.md")).toEqual({ path: "100%done.md" });
+    expect(classifyMarkdownLink("a%23b.md#heading")).toEqual({ path: "a#b.md" });
+    expect(classifyMarkdownLink("bad%zz.md")).toEqual({ path: "bad%zz.md" });
+    expect(classifyMarkdownLink("file:///repo/100%2525.md")).toEqual({ path: "/repo/100%25.md" });
+    expect(classifyMarkdownLink("https://example.com/a%20b")).toBeNull();
+    // A plain path from a file list or tab is not a URL and keeps its characters.
+    expect(classifyFileLink("notes%20file.txt")).toEqual({ path: "notes%20file.txt" });
   });
 });
 

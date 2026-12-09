@@ -12,6 +12,7 @@ import { PhoneSheet } from "./PhoneSheet";
 import { useGroupActions } from "../components/groups/GroupActions";
 import { groupAgents } from "../lib/groups";
 import { personaLabel } from "../lib/personas";
+import { countNoun } from "../lib/agentStateCounts";
 import { AgentActions, AgentPress } from "./AgentActions";
 import { NewAgentForm } from "./NewAgentForm";
 import { usePhoneGroupChoices } from "./groupChoices";
@@ -117,16 +118,16 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
   const runs = (home.data?.active_runs ?? []).filter((run) => run.project === projectID);
   const roleLabel = (id: string) => roleCatalog.data?.[id] ? personaLabel(id, roleCatalog.data[id]) : id;
   return <div className="phone-project">
-    <header className="phone-page-heading"><span className="phone-eyebrow">Project</span><h1>{project.title}</h1><p>{project.agents.length} agents · {project.stateSummary}</p></header>
+    <header className="phone-page-heading"><span className="phone-eyebrow">Project</span><h1>{project.title}</h1><p>{countNoun(project.agents.length, "agent")} · {project.stateSummary}</p></header>
     <div className="phone-actions"><button type="button" className="ad-button-primary" onClick={() => { setNewGroup(""); setForm("agent"); }}><PhoneIcon name="plus" size={16} />New agent</button><button type="button" onClick={() => setForm("pipeline")}><PhoneIcon name="pipeline" size={16} />Start pipeline</button></div>
     {form && <PhoneSheet title={form === "agent" ? "New agent" : "Start pipeline"} centered={form === "agent"} onClose={() => setForm(null)}>{form === "agent" ? <NewAgentForm project={projectID} initialGroup={newGroup} onClose={() => setForm(null)} /> : <StartPipeline project={projectID} onClose={() => setForm(null)} />}</PhoneSheet>}
     {groupActions.feedback}
     {actionAgent && <AgentActions agentId={actionAgent} onClose={() => setActionAgent(null)} />}
-    {runs.length > 0 && <section className="phone-section" aria-label="Active runs"><div className="phone-section-title"><h2>Active pipelines</h2><span className="phone-count">{runs.length} runs</span></div><ul className="phone-list">{runs.map((run) => <li key={run.id}><button className="phone-row phone-run-card" type="button" onClick={() => navigate(`/run/${encodeURIComponent(run.id)}`)}><span className="phone-attention-meta"><span><PhoneIcon name="pipeline" size={16} />Pipeline</span><PhoneIcon name="arrow" size={17} /></span><span className="phone-row-title">{run.title}</span><span className="phone-row-reason">{run.reason}</span>{run.stage_number && run.stage_count ? <span className="phone-row-meta">Stage {run.stage_number} of {run.stage_count}</span> : null}</button></li>)}</ul></section>}
+    {runs.length > 0 && <section className="phone-section" aria-label="Active runs"><div className="phone-section-title"><h2>Active pipelines</h2><span className="phone-count">{countNoun(runs.length, "run")}</span></div><ul className="phone-list">{runs.map((run) => <li key={run.id}><button className="phone-row phone-run-card" type="button" onClick={() => navigate(`/run/${encodeURIComponent(run.id)}`)}><span className="phone-attention-meta"><span><PhoneIcon name="pipeline" size={16} />Pipeline</span><PhoneIcon name="arrow" size={17} /></span><span className="phone-row-title">{run.title}</span><span className="phone-row-reason">{run.reason}</span>{run.stage_number && run.stage_count ? <span className="phone-row-meta">Stage {run.stage_number} of {run.stage_count}</span> : null}</button></li>)}</ul></section>}
     <section className="phone-section" aria-label="Agents">
       <div className="phone-section-title">
         <h2>Agents</h2>
-        <span className="phone-count">{project.agents.length} agents</span>
+        <span className="phone-count">{countNoun(project.agents.length, "agent")}</span>
       </div>
       {project.agents.length === 0 ? <p className="phone-empty">No agents yet.</p> : <div className="phone-agent-groups">
         {groups.map((group) => {
@@ -138,7 +139,7 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
                 <PhoneIcon name="down" size={18} />
                 <span className="phone-agent-group-label">
                   <strong>{group.label}</strong>
-                  <span>{group.agents.length} agents · {running} running</span>
+                  <span>{countNoun(group.agents.length, "agent")} · {running} running</span>
                 </span>
               </button>
               <button type="button" className="phone-group-new" aria-label={`New agent in ${group.label}`} title={`New agent in ${group.label}`} disabled={offline} onClick={() => { setNewGroup(group.key === "_ungrouped" ? "" : group.key); setForm("agent"); }}>

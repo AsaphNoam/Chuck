@@ -156,7 +156,8 @@ export function useProjects() {
 export function useCreateProject() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (data: ProjectResponse) =>
+    // require_cwd refuses an unusable folder before creating anything (FS-04.R64).
+    mutationFn: (data: ProjectResponse & { require_cwd?: boolean }) =>
       json<ProjectResponse>("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

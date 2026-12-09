@@ -18,6 +18,7 @@ import { useProjects, useRoles } from "../../api/config";
 import { projectTitle as projectTitleFor } from "../../lib/labels";
 import { ProjectChatSearch } from "../../features/dashboard/ProjectChatSearch";
 import { personaIdentityLabel } from "../../lib/personas";
+import { agentStateSummary, countNoun } from "../../lib/agentStateCounts";
 import { useTasks } from "../../api/tasks";
 import { useSchedules } from "../../api/schedules";
 import { scheduleNeedsAttention } from "../../schemas/schedule";
@@ -400,8 +401,8 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
                       {collapsed ? ">" : "v"}
                     </button>
                     <strong>{group.label}</strong>
-                    <span data-slot="summary">{group.agents.length} agents</span>
-                    <span data-slot="summary">{summary(group.agents)}</span>
+                    <span data-slot="summary">{countNoun(group.agents.length, "agent")}</span>
+                    <span data-slot="summary">{agentStateSummary(group.agents)}</span>
                     {projectID && group.agents.length > 0 && (
                       <>
                         <button type="button" className="group-release ad-button-danger" disabled={groupActions.pending || !group.agents.some((agent) => agent.running)} onClick={() => groupActions.open("stop", group, group.agents)}>Stop group</button>
@@ -472,15 +473,6 @@ export function mergeScopedOrder(globalIDs: string[], scopedIDs: string[], reord
 function GroupDropSection({ group, disabled, children }: { group: string; disabled: boolean; children: React.ReactNode }) {
   const { setNodeRef } = useDroppable({ id: `group:${group}`, disabled });
   return <div ref={setNodeRef}>{children}</div>;
-}
-
-function summary(agents: AgentState[]) {
-  const counts = agents.reduce<Record<string, number>>((acc, agent) => {
-    const state = agent.running ? agent.state : "stopped";
-    acc[state] = (acc[state] ?? 0) + 1;
-    return acc;
-  }, {});
-  return Object.entries(counts).map(([state, count]) => `${count} ${state === "waiting_input" ? "waiting" : state}`).join(" · ");
 }
 
 function LiveAgentCard(props: Omit<ComponentProps<typeof AgentCard>, "lastLine">) {

@@ -384,7 +384,11 @@ type currentTurn struct {
 	quotaContinuation bool
 	// liveMsg fingerprints the last root-turn agent message for fork points (TS-04.R110).
 	liveMsg messageTracker
-	turnSeq int64
+	// answeredTurnID is the latest begun turn for which the provider produced output or a
+	// request: proof it consumed that turn's prompt, so a later failed prompt call does not
+	// make the input look undelivered (FS-03.R100, UR1207-RECOVER-1). Guarded by mu.
+	answeredTurnID string
+	turnSeq        int64
 	// execTurnID is the turn actually executing, distinct from turnSeq, which
 	// a held/Steer successor reservation advances before the old turn's
 	// terminal emission. Events carry it so a consumer never infers ownership
@@ -1441,8 +1445,17 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		}
 		inputIDs := []string{prompt.requestID, carried.RequestID}
 		if err != nil {
+			// When the provider exits or the agent stops mid-call, output or a request in this
+			// turn proves the prompt was consumed: the receipt stays submitted and no resend is
+			// offered (FS-03.R100). An error response, including a quota refusal, keeps the input
+			// uncertain and offered (FS-01.R42).
+			delivery, reason := "unknown", "provider_error"
+			exited := errors.Is(err, errTransportClosed) || as.isStopped()
+			if exited && as.turnAnswered(turnID) {
+				delivery, reason = "submitted", "provider_output"
+			}
 			for _, requestID := range inputIDs {
-				_ = c.messageTransitionReason(as.agentID, requestID, "unknown", "prompt", "provider_error")
+				_ = c.messageTransitionReason(as.agentID, requestID, delivery, "prompt", reason)
 			}
 			if errors.Is(err, errTransportClosed) || as.isStopped() {
 				return
@@ -2517,11 +2530,39 @@ func (c *ChatRuntime) onNotification(as *agentState, method string, params json.
 	case kind == "agent_message_chunk" && as.turn.turnActive && as.turn.execTurnID != "":
 		as.turn.liveMsg.observe(params)
 	}
+	if !replay && providerOutputUpdate(kind) {
+		as.markTurnAnsweredLocked()
+	}
 	as.mu.Unlock()
 	if replay {
 		return
 	}
 	c.mapScoped(as, activityScope{}, kind, params)
+}
+
+// providerOutputUpdate reports whether a root session/update is the agent's own work on the
+// prompt, as opposed to session state the provider may publish without reading it.
+func providerOutputUpdate(kind string) bool {
+	switch kind {
+	case "agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan":
+		return true
+	}
+	return false
+}
+
+// markTurnAnsweredLocked records that the provider acted on the begun turn's prompt. Caller
+// holds mu.
+func (as *agentState) markTurnAnsweredLocked() {
+	if as.turn.turnActive && as.turn.execTurnID != "" && as.turn.execTurnID == as.turn.begunTurnID {
+		as.turn.answeredTurnID = as.turn.execTurnID
+	}
+}
+
+// turnAnswered reports whether the provider produced output or a request for turnID.
+func (as *agentState) turnAnswered(turnID string) bool {
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	return turnID != "" && as.turn.answeredTurnID == turnID
 }
 
 // onChildNotification maps a frame addressed to a child session. Announcements

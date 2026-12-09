@@ -114,8 +114,43 @@ func newOperatorAgentCmd() *cobra.Command {
 	return parent
 }
 
+// agentOperationSummaries gives each generated operation the one-line summary that
+// `chuck agent --help` lists (FS-22.R1); TestAgentHelpSummariesAreSpecific requires one.
+var agentOperationSummaries = map[string]string{
+	"list":                 "List agents with their state",
+	"show":                 "Show one agent's details",
+	"held":                 "Show the held or recovered message",
+	"files":                "List files the agent edited, with diff references",
+	"commands":             "List shell commands the agent ran",
+	"available-commands":   "List the provider's advertised commands",
+	"modes":                "List permission modes and the current one",
+	"messages":             "Read the agent's inbox messages",
+	"think-tank-results":   "Read Think Tank results delivered to the agent",
+	"launch":               "Create and start a new agent",
+	"resume":               "Resume a stopped agent",
+	"stop":                 "Stop a running agent",
+	"clone":                "Fork an agent into a new one at its latest turn",
+	"archive":              "Archive an agent",
+	"restore":              "Restore an archived agent",
+	"mode":                 "Set the agent's permission mode",
+	"rename":               "Rename an agent",
+	"identity":             "Set an agent's name or group",
+	"switch-runtime":       "Move the conversation to another runtime",
+	"session-config":       "Change effort or fast mode",
+	"cancel":               "Cancel the current turn or a quota continuation",
+	"approve":              "Approve a pending tool call",
+	"deny":                 "Deny a pending tool call",
+	"background-task-stop": "Stop a native background task",
+	"send":                 "Send a message to the agent",
+	"steer":                "Steer the current turn",
+	"withdraw":             "Withdraw a held or recovered message",
+	"annotate":             "Send annotations to an agent",
+	"file-search":          "Search workspace filenames",
+	"file":                 "Read a workspace file",
+}
+
 func agentOperation(use, method, suffix string, nargs int, text, yes bool, required []string) *cobra.Command {
-	cmd := &cobra.Command{Use: use, Short: strings.Split(use, " ")[0] + " conversation state", Args: cobra.ExactArgs(nargs)}
+	cmd := &cobra.Command{Use: use, Short: agentOperationSummaries[strings.Split(use, " ")[0]], Args: cobra.ExactArgs(nargs)}
 	addOperatorFlags(cmd)
 	if text {
 		addOperatorTextFlags(cmd)

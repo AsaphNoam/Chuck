@@ -50,7 +50,9 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
   always rely on server derivation. A derived id is immutable exactly like a supplied one (R3).
 - **R7.** `title` is required (≤ 120), `cwd` is required, and each color channel must be 0–255. A
   `cwd` that does not exist on disk is a **non-blocking warning** (`cwd_not_found`), returned
-  alongside a successful save — not a validation error.
+  alongside a successful save — not a validation error. A `POST /api/projects` body with
+  `require_cwd: true` instead refuses a missing, non-directory or relative `cwd` with a `400`
+  `cwd_unusable` field error before writing anything; the first-chat form sends it (R64).
 - **R35.** A project additionally has an `archived` boolean, defaulting to `false` when
   absent from a newly created or existing hand-edited project file. Setting it to `true` preserves
   the project's immutable id, workspace configuration, resources, and every agent/session record;
@@ -452,8 +454,9 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
   each provider's outcome as it arrives. As soon as a provider is ready, the person can proceed
   to their first chat, even while the other provider is checking or needs repair. The chat uses
   the configured default if it is ready and known when the form opens, otherwise it preselects a
-  known-ready provider. The person can select either ready provider, and a late result never
-  replaces the selection. Discovery creates no extra backend and requires no settings save.
+  known-ready provider. The person can select either ready provider. A late result never replaces
+  a provider the person selected. When the configured default becomes ready after the form
+  preselected another provider automatically, the default replaces that preselection. Discovery creates no extra backend and requires no settings save.
   Launch sends the chosen backend explicitly. Completing the first chat setup makes that
   provider the default for new agents if the catalog still has its original seeded default
   and no user-selected default. The form says when the selection will become the default.
@@ -476,7 +479,9 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
 - **R64** `(implemented 2026-11-24)` — With a ready backend, show one **Start chat** form with the selected
   provider and project. Use a configured, launchable project when available, otherwise ask the
   person to pick a folder before starting. An unusable seeded path does not qualify as a ready
-  project. Opening the form creates no project or chat. The person's explicit **Start chat**
+  project. Opening the form creates no project or chat. A new project's folder must be an existing
+  directory named by an absolute or `~/` path. Otherwise **Start chat** explains the problem,
+  creates nothing and leaves the folder editable. The person's explicit **Start chat**
   creates the selected project when needed and opens the new chat using the ordinary launch
   defaults. Preserve the folder and provider on failure, and resume from the last successful
   step without duplicating the project or chat. If a launch response is lost, explain how to

@@ -47,6 +47,22 @@ export function classifyFileLink(href: string | undefined): FileLink | null {
   return line > 0 ? { path, line } : { path };
 }
 
+// classifyMarkdownLink classifies a rendered Markdown destination. That destination
+// is a URL reference, so `notes%20file.txt` names `notes file.txt`; the Markdown
+// parser itself writes a literal space or stray `%` this way. A `file:` URL is
+// already decoded, and a sequence that is not valid percent-encoding stays as
+// written. Plain paths from file lists and tabs use classifyFileLink, which never
+// decodes, so a name that really contains `%20` keeps it.
+export function classifyMarkdownLink(href: string | undefined): FileLink | null {
+  const link = classifyFileLink(href);
+  if (!link || /^file:/i.test((href ?? "").trim())) return link;
+  try {
+    return { ...link, path: decodeURIComponent(link.path) };
+  } catch {
+    return link;
+  }
+}
+
 // fromFileURL turns `file:///a/b.go` or `file://localhost/a/b.go` into `/a/b.go`,
 // decoding percent-escapes. Only an empty or `localhost` authority names this
 // machine; any other host, or a malformed URL, yields "" and stays a plain link.

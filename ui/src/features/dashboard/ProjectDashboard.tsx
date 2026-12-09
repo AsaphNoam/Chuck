@@ -19,25 +19,9 @@ import { ProjectFilesDialog } from "./ProjectFilesDialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProjectResponse } from "../../schemas/project";
 import type { MouseEvent } from "react";
-import type { AgentState, AgentStatus } from "../../api/types";
 import { deriveDashboardProjects } from "./projectDashboardData";
+import { agentStateCounts } from "../../lib/agentStateCounts";
 
-const STATE_ORDER: { state: AgentStatus; label: string }[] = [
-  { state: "waiting_input", label: "waiting" }, { state: "error", label: "error" }, { state: "busy", label: "busy" },
-  { state: "idle", label: "idle" }, { state: "done", label: "done" }, { state: "unknown", label: "unknown" },
-];
-
-/** Running agents by state, attention first; a stopped agent counts as stopped
- * rather than under its last state, matching its grayed agent card (FS-02.R6). */
-function projectStateCounts(agents: AgentState[]): { state: AgentStatus | "stopped"; label: string; count: number }[] {
-  const running = agents.filter((agent) => agent.running);
-  const counts: { state: AgentStatus | "stopped"; label: string; count: number }[] = STATE_ORDER
-    .map(({ state, label }) => ({ state, label, count: running.filter((agent) => agent.state === state).length }))
-    .filter(({ count }) => count > 0);
-  const stopped = agents.length - running.length;
-  if (stopped > 0) counts.push({ state: "stopped", label: "stopped", count: stopped });
-  return counts;
-}
 
 type ProjectEdit ={ id: string; project: Omit<ProjectResponse, "project"> };
 type ProjectMenu = { id: string; x: number; y: number };
@@ -147,7 +131,7 @@ export function ProjectDashboard() {
             <ul className="project-card-states" aria-label="Agent states">
               {project.unavailable ? <li>Project unavailable</li>
                 : project.agents.length === 0 ? <li>No agents</li>
-                  : projectStateCounts(project.agents).map(({ state, label, count }) => <li key={state} className={`project-state-${state}`}>{count} {label}</li>)}
+                  : agentStateCounts(project.agents).map(({ state, label, count }) => <li key={state} className={`project-state-${state}`}>{count} {label}</li>)}
             </ul>
             <div className="project-card-footer">
               <span>{project.agents.length} {project.agents.length === 1 ? "agent" : "agents"}</span>

@@ -111,7 +111,10 @@ request as today.
 
 **R18.** Agents carrying a non-empty `group` label are rendered under a collapsible group section;
 agents with no group fall under a trailing "Ungrouped" section (which sorts last). A group header
-shows the group label, member count, and a per-state count summary.
+shows the group label, member count, and a per-state count summary. This summary, R30's project
+summary and the phone's project summaries share one rule: readable state words (`waiting`, not
+`waiting_input`) with attention first, and a stopped agent counted as `stopped` rather than
+under its last state. Counts on desktop and phone use a singular noun for one (`1 agent`).
 
 **R19.** A group section's collapsed/expanded state is toggled from its header and is persisted per
 group in `layout.json` (`groups.<name>.collapsed`).

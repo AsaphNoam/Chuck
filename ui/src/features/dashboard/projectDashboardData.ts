@@ -1,5 +1,6 @@
 import type { AgentState } from "../../api/types";
 import { UNAVAILABLE_PROJECT } from "../../lib/labels";
+import { agentStateSummary } from "../../lib/agentStateCounts";
 type DashboardProjectConfig = { title: string; color: [number, number, number]; archived?: boolean };
 
 export type DashboardProject = {
@@ -26,8 +27,7 @@ export function deriveDashboardProjects(
     .map((id) => ({ id, title: UNAVAILABLE_PROJECT, unavailable: true }));
   return [...active, ...missing].map((project) => {
     const projectAgents = orderProjectAgents(Object.values(agents).filter((agent) => agent.project === project.id && !agent.archived));
-    const counts = projectAgents.reduce<Record<string, number>>((current, agent) => ({ ...current, [agent.state]: (current[agent.state] ?? 0) + 1 }), {});
-    return { ...project, agents: projectAgents, stateSummary: Object.entries(counts).map(([state, count]) => `${count} ${state}`).join(" · ") || "No agents" };
+    return { ...project, agents: projectAgents, stateSummary: agentStateSummary(projectAgents) || "No agents" };
   });
 }
 

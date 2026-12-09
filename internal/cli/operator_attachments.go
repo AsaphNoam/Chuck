@@ -201,7 +201,11 @@ func newAgentDownloadCmd(image bool) *cobra.Command {
 		use = "image <id>"
 		nargs = 1
 	}
-	c := &cobra.Command{Use: use, Short: "Save explicitly selected image or attachment bytes", Args: cobra.ExactArgs(nargs)}
+	short := "Save a sent attachment's bytes to a file"
+	if image {
+		short = "Save a local image the agent showed to a file"
+	}
+	c := &cobra.Command{Use: use, Short: short, Args: cobra.ExactArgs(nargs)}
 	addOperatorFlags(c)
 	c.Flags().String("output", "", "destination file; never writes bytes to the terminal")
 	c.Flags().Bool("overwrite", false, "replace an existing destination")

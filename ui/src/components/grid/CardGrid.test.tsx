@@ -1068,7 +1068,7 @@ describe("CardGrid", () => {
     // every named stage section offers project-scoped Stop group.
     const review = headers()[0];
     expect([...review.querySelectorAll('[data-slot="summary"]')].map((n) => n.textContent))
-      .toEqual(["2 agents", "1 idle · 1 busy"]);
+      .toEqual(["2 agents", "1 busy · 1 idle"]);
     expect(headers().slice(0, 2).every((h) => h.querySelector(".group-release"))).toBe(true);
     expect(within(headers()[2]).getByRole("button", { name: "Stop group" })).toBeEnabled();
     expect(within(headers()[2]).getByRole("button", { name: "Archive group" })).toBeEnabled();

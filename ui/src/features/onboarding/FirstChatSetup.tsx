@@ -29,6 +29,9 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
   const savedCatalog = useRef(catalog);
   savedCatalog.current = catalog;
   const [backend, setBackend] = useState("");
+  // Only the person's own choice is kept against a late result; an automatic preselection
+  // yields to the configured default once it is ready (FS-04.R62).
+  const backendChosen = useRef(false);
   const [project, setProject] = useState("");
   const projectChosen = useRef(false);
   const [folder, setFolder] = useState("");
@@ -97,11 +100,13 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
 
   const ready = useCallback((id: string) => !!catalog?.backends[id] && checks[id]?.identity === readinessIdentity(catalog.backends[id]) && !checks[id]?.pending && checks[id]?.result?.runtime?.state === "available" && checks[id]?.result?.credentials?.status === "ok" && !checks[id]?.result?.check_error, [checks, catalog]);
   useEffect(() => {
-    if (backend || !catalog) return;
+    if (!catalog || backendChosen.current || pending || launched) return;
     const defaultId = Object.keys(catalog.backends).find((id) => catalog.backends[id].default);
-    const selected = defaultId && ready(defaultId) ? defaultId : ["claude", "codex"].find(ready);
+    if (defaultId && defaultId !== backend && ready(defaultId)) { setBackend(defaultId); return; }
+    if (backend) return;
+    const selected = ["claude", "codex"].find(ready);
     if (selected) setBackend(selected);
-  }, [ready, catalog, backend]);
+  }, [ready, catalog, backend, pending, launched]);
   useEffect(() => {
     if (!projectChosen.current && eligible.length) {
       projectChosen.current = true;
@@ -127,7 +132,7 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
       if (!projectId) {
         const cwd = folder.trim();
         const title = cwd.replace(/\/+$/, "").split("/").pop() || "My project";
-        const result = await create.mutateAsync({ project: "", title, cwd, color: [...DEFAULT_PROJECT_COLOR] as [number, number, number], add_dirs: [], context_prompt: "", base_branch: "", setup_command: "", resource_dir: "" });
+        const result = await create.mutateAsync({ project: "", title, cwd, color: [...DEFAULT_PROJECT_COLOR] as [number, number, number], add_dirs: [], context_prompt: "", base_branch: "", setup_command: "", resource_dir: "", require_cwd: true });
         setCreatedProject(result.project);
         projectId = result.project;
         if (result.warnings?.some((warning) => warning.code === "cwd_not_found")) {
@@ -146,7 +151,10 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
       const typed = failure as { body?: { error?: { code?: string }; code?: string }; code?: string };
       if (isProviderSetupErrorCode(typed.body?.error?.code ?? typed.body?.code ?? typed.code)) setLaunchRepair(backend);
       const status = (failure as { status?: number }).status;
-      if (phase !== "complete" && (!status || status >= 500)) {
+      const fieldErrors = (failure as { body?: { errors?: Array<{ code?: string; message?: string }> } }).body?.errors;
+      const unusableFolder = fieldErrors?.find((fieldError) => fieldError.code === "cwd_unusable");
+      if (unusableFolder) setError(`Chuck can't use that folder. ${unusableFolder.message ?? ""}`.trim());
+      else if (phase !== "complete" && (!status || status >= 500)) {
         setUncertain(true);
         void projectsQuery.refetch();
         if (phase === "launch") void getCurrentSessions().then(setRecoveryChats).catch((readFailure) => setError(`The chat launch outcome is unknown, and current chats could not be loaded: ${configErrorMessage(readFailure)}. Use Set up later to inspect your chats before starting another.`));
@@ -196,7 +204,7 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
               </div>;
             })}
           </div>
-          <div className="form-field"><label htmlFor="first-chat-provider">Provider</label><select id="first-chat-provider" value={backend} onChange={(event) => setBackend(event.target.value)} disabled={pending || !!launched}>
+          <div className="form-field"><label htmlFor="first-chat-provider">Provider</label><select id="first-chat-provider" value={backend} onChange={(event) => { backendChosen.current = true; setBackend(event.target.value); }} disabled={pending || !!launched}>
             {!backend && <option value="">Waiting for a ready provider</option>}
             {["claude", "codex"].filter((id) => ready(id) || id === backend).map((id) => <option key={id} value={id} disabled={!ready(id)}>{catalog?.backends[id]?.name || id}</option>)}
           </select><p className="form-hint">Your selected provider becomes the default for new agents if the original default is unchanged.</p></div>

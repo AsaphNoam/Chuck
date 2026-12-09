@@ -347,6 +347,7 @@ func (as *agentState) addPendingLocked(id string, p *pendingPerm) {
 	as.turn.pendingSeq++
 	p.seq = as.turn.pendingSeq
 	as.turn.pending[id] = p
+	as.markTurnAnsweredLocked()
 }
 
 // pendingIDsLocked lists held entries; question filters by kind when non-nil.

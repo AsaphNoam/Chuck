@@ -8,6 +8,7 @@ import { deriveDashboardProjects } from "../features/dashboard/projectDashboardD
 import { PhoneIcon } from "./PhoneIcon";
 import { VisuallyHidden } from "../components/ui";
 import { projectTitle } from "../lib/labels";
+import { countNoun } from "../lib/agentStateCounts";
 import { pipelineAttentionText } from "../features/pipelines/pipelineLabels";
 const DEBOUNCE_MS = 400;
 
@@ -53,7 +54,7 @@ function Row({ item }: { item: AttentionItem }) {
 function Section({ title, items, empty }: { title: string; items: AttentionItem[]; empty: string }) {
   return (
     <section className="phone-section" aria-label={title}>
-      <div className="phone-section-title"><h2>{title}</h2><span className="phone-count">{items.length} items</span></div>
+      <div className="phone-section-title"><h2>{title}</h2><span className="phone-count">{countNoun(items.length, "item")}</span></div>
       {items.length === 0 ? <p className="phone-empty">{empty}</p> : <ul className="phone-list phone-attention-list">{items.map((item) => <Row key={`${item.kind}:${item.id}`} item={item} />)}</ul>}
     </section>
   );
@@ -88,5 +89,5 @@ function Projects() {
   const projects = usePhoneProjects();
   if (!projects.data) return <p className="phone-empty">Loading projects…</p>;
   const entries = deriveDashboardProjects(projects.data, agents);
-  return <section className="phone-section" aria-label="Projects"><div className="phone-section-title"><h2>Projects</h2><span className="phone-count">{entries.filter((project) => !project.unavailable).length} active</span></div><ul className="phone-list phone-project-list">{entries.map((project) => <li key={project.id}><button type="button" className={`phone-row phone-project-row${project.unavailable ? " phone-project-unavailable" : ""}`} onClick={() => navigate(`/project/${encodeURIComponent(project.id)}`)}><span className="phone-project-mark" style={project.color ? { "--ad-project-accent": `rgb(${project.color.join(",")})` } as CSSProperties : undefined}><PhoneIcon name="folder" /></span><span className="phone-row-text"><span className="phone-row-title">{project.title}</span><span className="phone-row-reason">{project.unavailable ? "Project unavailable" : `${project.agents.length} agents · ${project.stateSummary}`}</span></span><span className="phone-project-count">{project.agents.length}</span><PhoneIcon name="arrow" size={16} /></button></li>)}</ul>{entries.length === 0 && <p className="phone-empty">No active projects. Configure a project on your Mac.</p>}</section>;
+  return <section className="phone-section" aria-label="Projects"><div className="phone-section-title"><h2>Projects</h2><span className="phone-count">{entries.filter((project) => !project.unavailable).length} active</span></div><ul className="phone-list phone-project-list">{entries.map((project) => <li key={project.id}><button type="button" className={`phone-row phone-project-row${project.unavailable ? " phone-project-unavailable" : ""}`} onClick={() => navigate(`/project/${encodeURIComponent(project.id)}`)}><span className="phone-project-mark" style={project.color ? { "--ad-project-accent": `rgb(${project.color.join(",")})` } as CSSProperties : undefined}><PhoneIcon name="folder" /></span><span className="phone-row-text"><span className="phone-row-title">{project.title}</span><span className="phone-row-reason">{project.unavailable ? "Project unavailable" : `${countNoun(project.agents.length, "agent")} · ${project.stateSummary}`}</span></span><span className="phone-project-count">{project.agents.length}</span><PhoneIcon name="arrow" size={16} /></button></li>)}</ul>{entries.length === 0 && <p className="phone-empty">No active projects. Configure a project on your Mac.</p>}</section>;
 }

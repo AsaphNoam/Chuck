@@ -219,3 +219,19 @@ func TestOperatorMultipartAndOwnedDownload(t *testing.T) {
 		t.Fatal("overwrite allowed")
 	}
 }
+
+// UR1207-CLI-HELP-1 (FS-22.R1): `chuck agent --help` names what each subcommand
+// does, so no listed summary is empty or the shared placeholder.
+func TestAgentHelpSummariesAreSpecific(t *testing.T) {
+	seen := map[string]string{}
+	for _, cmd := range newOperatorAgentCmd().Commands() {
+		short := strings.TrimSpace(cmd.Short)
+		if short == "" || strings.HasSuffix(short, "conversation state") {
+			t.Errorf("agent %s has no specific summary: %q", cmd.Name(), cmd.Short)
+		}
+		if other, dup := seen[short]; dup {
+			t.Errorf("agent %s and %s share the summary %q", cmd.Name(), other, short)
+		}
+		seen[short] = cmd.Name()
+	}
+}

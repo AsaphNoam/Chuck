@@ -207,3 +207,45 @@ func TestProjectResponsesExposePathNotContents(t *testing.T) {
 		t.Fatalf("resource contents leaked into project listing: %s", body)
 	}
 }
+
+// UR1207-FIRSTCHAT-1 (FS-04.R64): a first-chat create with require_cwd refuses a relative,
+// missing or non-directory folder before writing anything; an existing absolute folder and a
+// plain create keep R7's behavior.
+func TestProjectCreateRequireCwdRefusesUnusableFolder(t *testing.T) {
+	srv := testServer(t, true)
+	ts := httptest.NewServer(srv.routes())
+	t.Cleanup(ts.Close)
+
+	file := filepath.Join(t.TempDir(), "file.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A relative path that exists under the test process's working directory still fails.
+	for _, cwd := range []string{"relative/dir", ".", filepath.Join(t.TempDir(), "missing"), file} {
+		resp, body := post(t, ts.URL+"/api/projects", map[string]any{
+			"title": "Refused", "cwd": cwd, "color": []int{1, 2, 3}, "require_cwd": true,
+		})
+		if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), "cwd_unusable") {
+			t.Fatalf("cwd %q: status %d body %s, want 400 cwd_unusable", cwd, resp.StatusCode, body)
+		}
+	}
+	projects, err := srv.configStore.ListProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, p := range projects {
+		if p.Title == "Refused" {
+			t.Fatalf("refused create wrote project %q: %+v", id, p)
+		}
+	}
+	if resp, body := post(t, ts.URL+"/api/projects", map[string]any{
+		"title": "Usable", "cwd": t.TempDir(), "color": []int{1, 2, 3}, "require_cwd": true,
+	}); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("usable folder: status %d body %s", resp.StatusCode, body)
+	}
+	if resp, body := post(t, ts.URL+"/api/projects", map[string]any{
+		"title": "Later", "cwd": "relative/dir", "color": []int{1, 2, 3},
+	}); resp.StatusCode != http.StatusCreated || !strings.Contains(string(body), "cwd_not_found") {
+		t.Fatalf("plain create: status %d body %s, want 201 with cwd_not_found", resp.StatusCode, body)
+	}
+}

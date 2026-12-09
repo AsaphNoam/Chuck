@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 import type { Element } from "hast";
 import { CodeBlock } from "./CodeBlock";
 import { MermaidDiagram } from "./MermaidDiagram";
-import { classifyFileLink, resolveFromFile, type FileLink } from "./filePath";
+import { classifyFileLink, classifyMarkdownLink, resolveFromFile, type FileLink } from "./filePath";
 import { PointerContextMenu, type PointerMenuState } from "../../ui/PointerContextMenu";
 import { offerWebLink, webLinkActions } from "../../../lib/linkActions";
 import { useRevealInFinder } from "../../../lib/revealInFinder";
@@ -145,7 +145,7 @@ export function SanitizedMarkdown({ text, onOpenFile, agentId, sourcePath, onOpe
       return <div className="markdown-table"><table {...rest} /></div>;
     },
     img({ src, alt }) {
-      const local = classifyFileLink(src);
+      const local = classifyMarkdownLink(src);
       if (local && agentRef.current) return <LocalImage agentId={agentRef.current} path={local.path} alt={alt ?? local.path} />;
       return <span className="markdown-image-placeholder">Image: {alt || "external image not loaded"}</span>;
     },
@@ -155,7 +155,7 @@ export function SanitizedMarkdown({ text, onOpenFile, agentId, sourcePath, onOpe
     // and rejected URLs keep plain anchor behavior.
     a({ href, children, node, ...rest }) {
       void node;
-      const classified = classifyFileLink(href);
+      const classified = classifyMarkdownLink(href);
       const link = classified && sourcePathRef.current
         ? { ...classified, path: resolveFromFile(sourcePathRef.current, classified.path) }
         : classified;

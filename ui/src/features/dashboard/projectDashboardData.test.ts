@@ -11,7 +11,8 @@ describe("deriveDashboardProjects", () => {
     const entries = deriveDashboardProjects(projects, { stopped: agent("stopped", "alpha", false, "done"), live: agent("live", "alpha", true, "busy"), missing: agent("missing", "gone", true) });
     expect(entries.map((entry) => entry.id)).toEqual(["alpha", "gone"]);
     expect(entries[0].agents.map((entry) => entry.agent_id)).toEqual(["live", "stopped"]);
-    expect(entries[0].stateSummary).toBe("1 busy · 1 done");
+    // UR1207-COUNTS-1: a stopped agent counts as stopped, as its card reads.
+    expect(entries[0].stateSummary).toBe("1 busy · 1 stopped");
     expect(entries[1]).toMatchObject({ unavailable: true, title: "Unavailable project" });
   });
 });

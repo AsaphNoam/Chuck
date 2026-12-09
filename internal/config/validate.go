@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -159,6 +160,14 @@ func ValidateProject(slug string, p Project, checkSlug bool) (errs *ValidationEr
 		}
 	}
 	return nil, warnings
+}
+
+// UsableProjectFolder reports whether cwd names an existing directory by an absolute or
+// home-relative path. A relative path depends on the server's own working directory, so it never
+// qualifies (FS-04.R64).
+func UsableProjectFolder(cwd string) bool {
+	expanded, err := ExpandTilde(strings.TrimSpace(cwd))
+	return err == nil && filepath.IsAbs(expanded) && isDirExist(expanded)
 }
 
 // isDirExist reports whether path exists and is a directory.

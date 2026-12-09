@@ -261,6 +261,9 @@ type projectCreateBody struct {
 	Archived      bool     `json:"archived"`
 	BaseBranch    string   `json:"base_branch"`
 	SetupCommand  string   `json:"setup_command"`
+	// RequireCwd refuses a folder that is not an existing absolute directory before anything is
+	// created, instead of R7's non-blocking warning. The first-chat form sets it (FS-04.R64).
+	RequireCwd bool `json:"require_cwd"`
 }
 
 func (b projectCreateBody) toProject() config.Project {
@@ -390,6 +393,9 @@ func (s *Server) handlePostProject(w http.ResponseWriter, r *http.Request) {
 		checkSlug = false
 	}
 	ve, warnings := config.ValidateProject(id, proj, checkSlug)
+	if ve == nil && body.RequireCwd && !config.UsableProjectFolder(proj.Cwd) {
+		ve = &config.ValidationErrors{Errors: []config.FieldError{{Field: "cwd", Code: "cwd_unusable", Message: "Choose an existing folder by its full path, such as ~/Projects/my-app."}}}
+	}
 	if ve != nil {
 		writeValidationError(w, ve)
 		return

@@ -474,7 +474,9 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   Markdown, a link whose target is a local filesystem path — relative
   (`internal/state/messages.go`), absolute, or `file://`, optionally suffixed `:line`,
   `:line:col`, or a `:start-end` range cited by its start line — opens that file in Chuck's file
-  viewer (R52) instead of navigating the browser.
+  viewer (R52) instead of navigating the browser. A Markdown link destination is a URL reference,
+  so its percent-escapes are decoded once: `notes%20file.txt` opens `notes file.txt`. An invalid
+  escape stays as written, and a path from a file list or tab is never decoded.
   Today such a link is an ordinary relative anchor, so activating it leaves the agent screen, fails
   to resolve as an application route, and lands on the dashboard after a full reload, losing the
   reader's place in the conversation; that is the defect this closes. `http`, `https`, and `mailto`
@@ -848,7 +850,11 @@ the restored draft is saved durably; failed response or draft persistence retain
 Attachment recovery and unrelated receipts remain available. Successful Steer reconciles recovery
 with its authoritative receipt; an older in-flight snapshot cannot revive its recovery offer.
 Unknown consumption remains labelled uncertain; restoring it creates a new deliberate Send,
-never another Steer or an automatically runnable hold. Legacy requests receive recovery identity
+never another Steer or an automatically runnable hold. Provider output in the prompt's own turn
+(a reply, thought, tool call or plan, or a permission request or question awaiting the person)
+establishes consumption. If the provider exits or the agent stops or restarts before that turn's
+prompt call returns, its input stays delivered and no recovery offer invites a repeat. A provider
+error response, including a quota refusal (FS-01.R42), keeps the input uncertain. Legacy requests receive recovery identity
 when accepted by HTTP but an id-less repeat is still a new command.
 Send recovered message and Dismiss act on the exact offer shown. A newer offer can hide an
 older one without settling it. Confirmed settlement releases the matching browser retry and
