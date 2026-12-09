@@ -1,6 +1,6 @@
 # TS-02 — Data & persistence
 
-**Status:** Current
+**Status:** Partial
 **Code:** `internal/config`, `internal/state`, `internal/transcript`, `internal/index`, `internal/archive`, `internal/configsource`, `internal/contextref`
 **Absorbed:** exact source mapping in the [phase archive manifest](../../archive/phases/README.md)
 
@@ -1125,6 +1125,19 @@ failed append still answers the peer with the person's choice, because withholdi
 leave the agent paused with no legal move. The failure is reported through TS-03.R73's
 non-transcript surface, and the journal then shows the question as **Cancelled** even though the
 agent received the answer (INV §15/§18/§22).
+
+**R72 (planned) — Turn cursors and the rewinding edit phase are additive records.** For
+TS-04.R126–R128, store at most one cursor per root turn, keyed by agent and the turn's
+transcript sequence. Store the opaque cursor id (at most 256 bytes), fork/rewind flags and
+native session id, and never transcript content. Replacing a turn's cursor is an
+idempotent upsert of the latest one. A cursor whose turn lies in a superseded revision range is
+retained but never selected. Delete cursors with the conversation. Extend R69's edit phases with
+`rewinding` between preparing and committing and record the sent cursor in the transition.
+Recovery resolves `rewinding` only through TS-04.R127's read-back, never by inferring an abort or
+commit.
+For a rewind edit the old and candidate native session selections are equal. Use a
+forward-only additive migration: existing turns have no cursor, and existing records keep
+their phases.
 
 ## 3. Interfaces & data shapes
 

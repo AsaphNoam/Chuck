@@ -5,11 +5,6 @@ work. The specifications describe the product today; this file does not.
 
 ## New ideas
 
-- **ACP cursor-based Edit and Fork.** Evaluate the adapters' cursor forks and AIR
-  `_session/rewind` against Chuck's complete-turn retention, first-message Edit and guarded
-  replacement contracts. Do not replace complete-turn proof with a visible-text boundary.
-  [Claude contract](https://github.com/agentclientprotocol/claude-agent-acp/pull/1704) ·
-  [Codex contract](https://github.com/agentclientprotocol/codex-acp/pull/801).
 - **Standard ACP subagent sessions.** Migrate the older AIR child-event contract to standard
   `subagent_update` and inter-session messages, including replay, reused child sessions, unknown
   state and targeted cancellation. Preserve Chuck's durable task ownership and normalized chat.
@@ -582,6 +577,13 @@ capability; it is not by itself authority to remove the fallback or ship the def
   a subscription-quota read or a fork point, recheck whether TS-04.R109's two quota patches and
   R110's `_meta.jetbrains.air.fork` use can be dropped. Other vendor extensions still need the
   operator's explicit approval.
+- **Codex persistent-fork cache affinity.** A persistent Codex fork's first turn misses the
+  conversation cache (21% cached, measured 2026-12-09 on Codex ACP 2.13.0 / Codex 0.172.0), then
+  recovers. The new thread id changes `prompt_cache_key` and the routing `session-id` header,
+  and `thread/fork` has no inheritance option through Codex 0.175.0 (TS-04.R129). Recheck when
+  `thread/fork` exposes cache inheritance or a prompt cache key
+  ([#21796](https://github.com/openai/codex/issues/21796),
+  [#44716](https://github.com/openai/codex/issues/44716)).
 - **Steering.** The pinned Claude 0.85.1 and Codex 2.1.1 adapters advertise
   `_session/steering`, and Chuck uses it. Codex 2.1.1 still starts a detached turn when a steer
   arrives idle and ignores Chuck's `promptRequired` metadata, so the packaged steering patch

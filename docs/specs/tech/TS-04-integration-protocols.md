@@ -2152,6 +2152,96 @@ that cannot be rebased or proven redundant blocks shipping this refresh rather t
 an existing managed-stack feature. Keep correlated bounded diagnostics and original unresolved
 provider gates; no synthetic check closes a credentialed gate.
 
+### Native rewind Edit and cursor fork
+
+Both pinned adapters (Claude ACP 0.115.1 and Codex ACP 2.13.0, first shipped in 0.112.0 and
+2.12.0) implement ACP's unstable session cursors and the AIR `_session/rewind` method. Claude
+rewinds with the Agent SDK's `resumeSessionAt` and records the cut in a per-session
+`rewind.json`. Codex rewinds with app-server `thread/revert`, which writes and selects a new
+rollout. Each keeps the provider session id, cuts only at whole turns and persists the cut across
+restart. Neither rewinds files. The operator approved this AIR method for Edit and cursor forks
+for Fork from here on 2026-12-09. The research and measurements are retained in the project's
+shared resources under `research/`. These requirements qualify R110, R113 and R122, and
+TS-01.R51's candidate replacement, Stop and Cancel clauses for later-turn Edit, when shipped.
+They do not change Clone.
+
+**R126 (planned) — Record a provider conversation point for each root turn.** Offer the v1
+`clientCapabilities.session.cursors` capability and add `sessionRewind` to the existing
+`_meta.jetbrains.air` client capability list. Normalize the peer's advertised AIR
+`sessionRewind` into the stored runtime capabilities, defaulting to unsupported. Never infer
+it from backend type or version (INV §11/§12). Retain the first `cursor_update` received on the
+current native session after Chuck sends a root prompt and before that turn ends, attributing
+it to that root turn by launch generation. A second, different cursor in the same turn, such
+as one for another client's message, voids the turn's point. Store the opaque `cursorId`, its
+`fork` and `rewind` capability flags and the native session id. Persist it before the turn's
+end event is published. Ignore cursors from load replay, other sessions and subagent sessions;
+never synthesize a cursor. The cursor stays valid across Stop, restart and resume of the same
+native session, because both adapters resolve it from stored history. A cursor names the
+boundary before its own turn, so the first turn has none, and Claude marks none for a message
+beginning with `/`. A turn
+whose cursor is superseded by a committed revision is never offered as a point. Provider ids
+stay inside `internal/runtime` and the record described by TS-02.R72; callers name a Chuck
+transcript sequence.
+
+**R127 (planned) — Later-turn Edit rewinds the current session through one durable decision.**
+For FS-01.R63, keep TS-01.R51's lifecycle claim, idle-turn reservation, preconditions and
+receipt ownership, and replace R113's later-turn fork candidate. The selected turn must be the
+latest active root turn, its R126 cursor must carry `rewind` and name the current native session,
+and the runtime must advertise `sessionRewind`. A stopped chat first resumes through
+the ordinary start path under the edit reservation. Persist `rewinding` with the cursor before
+sending `_session/rewind {sessionId, cursorId}` (INV §15). Then classify the outcome:
+
+| Rewind outcome | Next state | Observable result |
+|---|---|---|
+| `{rewound:true}` | TS-02.R69 committing, then committed and dispatched under the same request id | Revised turn in the same provider session |
+| `{rewound:false, reason}`, or error -32601/-32602/-32002 | Aborted; nothing changed | FS-01.R63 reason; Edit again and Discard |
+| Any other error, timeout, transport loss or runtime exit | `rewinding` remains; admission held for this agent | Editing-in-progress status until read-back |
+
+Map `busy` and `backgroundWork` to the existing what-must-settle reason, `beforeCompaction` and
+`clearedContext` to the compaction reason, -32601 to unsupported runtime, -32602 to a stale
+point, and other refusals to provider refusal. Read-back tears down the uncertain generation
+and resumes through the ordinary `session/load` replay, deciding by where the replay ends. If
+it ends at the selected turn's recorded final agent-message fingerprint, abort as refused. If
+it ends at the preceding active turn's fingerprint and does not announce the selected turn's
+cursor, commit and continue under TS-02.R69's committed recovery. Any other ending keeps
+`rewinding` with an actionable unresolved-history reason. A failed load also keeps `rewinding`
+and the ordinary resume failure. While `rewinding`, Clone, Fork, Edit, switch runtime and all
+input admission are unavailable with the editing-in-progress reason. Resume retries read-back,
+and Archive and Delete remain available. Startup reads back only agents that were running;
+a stopped agent reads back on its next resume. A response or replay from a replaced
+generation decides nothing (INV §23). Stop during `rewinding` stops the runtime and leaves
+read-back to the next resume; Cancel cannot withdraw a sent rewind. These replace TS-01.R51's
+pre-decision Stop/Cancel abort for a sent rewind. No candidate runtime replaces the source; the
+current generation stays the owner. The rewind itself starts no inference, so it is not
+quota-held.
+Once the provider recalls the earlier context and the revised message, and excludes the
+replaced reply, under FS-01.A45, retire R113's later-turn fork path, the private
+`completeTurnForkVersion` advertisement and both complete-turn fork patches under R122.
+First-turn Edit keeps R113's fresh-context path. Edit stays unavailable on runtimes without
+`sessionRewind`; there is no fork fallback.
+
+**R128 (planned) — Fork from here forks at the following turn's cursor.** For FS-01.R64,
+message Fork at completed turn K sends standard `session/fork` with `cursorId` set to the R126
+cursor of the next active root turn in the current native session, when that cursor carries
+`fork`. Fork at the latest completed turn sends R65's plain fork. Retain R110's replay
+fingerprint proof: the fork's replay must end at turn K's recorded final agent message, or
+the target is deleted and the fork fails. Turn K therefore needs a recorded final agent-message
+fingerprint. No adapter identity or version allowlist applies to the cursor route. A turn without a following cursor uses R110's recorded fork point only when
+R110's existing identity gate accepts it; otherwise the action is unavailable with a reason.
+Do not combine `cursorId` with `_meta.jetbrains.air.fork`. Clone is unchanged.
+
+**R129 (planned) — Persistent forks accept the measured provider cache behavior.** Measured on
+2026-12-09 against the pinned adapters with a warm 63–80k-token context, rewind's next turn
+read 93–99.8% from cache on both providers. A persistent Claude fork's first turn read 98%.
+A persistent Codex fork's first turn read 21%, only the shared instruction prefix, and recovered
+on its second turn. Codex 0.172.0 derives `prompt_cache_key` and the routing `session-id` header
+from the new thread id, and `thread/fork` exposes no inheritance option. Ephemeral and prediction
+forks cannot be resumed and do not satisfy Chuck's frozen start. Chuck therefore adds no cache
+override, header rewrite, patched Codex binary or Claude scratchpad override. FS-01.A45/A46
+receipts record the cached-input share. A Claude fork regression, the known upstream session-id
+system-prompt risk, is a finding at the next adapter refresh. Recheck the Codex limitation when
+`thread/fork` exposes cache inheritance; the ACP Wait-list tracks it.
+
 ## 3. Interfaces & data shapes
 
 R97's internal check operation accepts a sanitized frozen provider selection (backend type,

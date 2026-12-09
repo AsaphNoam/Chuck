@@ -230,6 +230,42 @@ orphaned processes.
   briefly shows a copied state, also announced accessibly. Clipboard failure reports an
   actionable error. Copy remains available independently of Edit or Fork availability.
 
+- **R63 (planned) — Edit rewinds the current provider conversation in place.** Changes how
+  R61 replaces a later message; R61's affordance, editor, wording, preconditions and recovery
+  offers are unchanged. Instead of preparing a replacement copy of the conversation, Edit asks
+  the provider to rewind the agent's existing conversation to just before the selected message,
+  then sends the revised message as the next turn of that same conversation. The provider
+  conversation keeps its identity, so the revised turn reuses the provider's cached context
+  rather than reprocessing the whole conversation.
+  Edit on a later message is available only when the runtime reports in-place rewind support
+  and Chuck holds the provider's rewind point for the selected message. Otherwise Edit explains
+  the reason: the runtime cannot rewind (update the adapter), the provider marked no rewind
+  point for this message (for example, one sent before Chuck recorded rewind points), or the
+  provider cannot rewind past a context compaction or a cleared context. In each case **Fork
+  from here** on the preceding reply remains available under R60 when its own conditions hold.
+  The first sent message keeps R61's original-starting-context path.
+  The edit commits when the provider confirms the rewind. A rewind the provider refuses or
+  rejects changes nothing and keeps the edited text recoverable with R61's **Edit again** and
+  **Discard**. If Chuck loses the provider's answer, for example because the runtime exits,
+  the conversation shows that editing is in progress. Chuck then reads the conversation back
+  from the provider when the agent next runs, before accepting input or Clone, Fork, Edit or
+  switch runtime. A rewind that took effect continues as a committed edit under R61's recovery
+  rules. Otherwise the original conversation is intact and Chuck offers **Edit again**. If the
+  provider cannot load the conversation or its history matches neither outcome, the
+  conversation explains this. Resume retries the read-back, and Archive and Delete remain
+  available. Tool actions and file changes are not rewound, as R61 already states.
+
+- **R64 (planned) — Fork from here works with any runtime that reports conversation points.**
+  Changes when R60's **Fork from here** is available, not what it creates. Fork from here on
+  any completed turn is available when the runtime reports native fork support and Chuck holds
+  the provider's conversation point for the turn that followed it. Fork from here on the latest
+  completed turn needs only R36's Clone conditions. This no longer depends on Chuck having
+  verified that adapter's version, but the turn's final reply must carry a provider message
+  identity so Chuck can prove where the fork ends. A turn recorded before conversation points shipped keeps its
+  existing fork route where Chuck holds one. Otherwise Fork explains that the point was not
+  recorded and that cloning the latest turn remains possible. The new agent, its copied history,
+  the confirmation and the navigation are unchanged.
+
 ### Resume
 
 - **R10** — **Resume from archive** (`POST /api/sessions/{id}/resume`) restores an inactive agent's
@@ -918,6 +954,29 @@ restart writes R20's outcome. Real driver/provider receipts are required by FS-0
   including line breaks. Observe copied feedback. Deny clipboard access and verify a visible
   error, then copy from a message whose Edit or Fork action is unavailable. *Verify by*
   focused component checks and the rendered message-action journey.
+
+- **A45 (planned)** (R63) — Against a rewind-capable fake session and both packaged adapters,
+  edit the latest message of a three-turn chat. Verify the provider conversation identity is
+  unchanged, the provider recalls an earlier fact and the revised message and not the replaced
+  one, and A43's identity, retention and duplicate-send checks still hold. Refuse the rewind for
+  each provider reason and verify nothing changed and Edit again is offered. Lose the rewind
+  answer by exiting the runtime before and after the provider applies it. Verify recovery shows
+  the correct conversation, sends at most once, and blocks Clone, Fork, Edit and switch runtime
+  until read-back finishes. Fail the read-back load and verify the explanation, Resume retry,
+  Archive and Delete. Edit after Stop and after a dashboard restart. With a runtime lacking
+  rewind support, and with a Claude message starting with `/`, verify the explanation and
+  whether Fork from here is available. Record the revised turn's cached-input share in each packaged receipt.
+  *Verify by* runtime fault-injection checks, a rendered desktop journey, and bounded packaged
+  Claude/Codex receipts.
+
+- **A46 (planned)** (R36, R64) — With an unverified-version fake runtime that reports fork and
+  conversation points, Fork from here on the middle of three turns creates R58's agent whose
+  provider context and copied history end at that turn. Fork the latest turn, a turn whose
+  following point is missing, and a turn recorded under the earlier fork route, and verify each
+  outcome or explanation. Against both packaged adapters, record the first-turn cached-input
+  share of a Clone and of a Fork from here started within the provider cache lifetime. A Claude
+  share below 90% is a finding. *Verify by* runtime and API checks
+  and bounded packaged Claude/Codex receipts.
 
 ## 6. Deviations & open decisions
 

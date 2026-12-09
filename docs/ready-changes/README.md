@@ -52,7 +52,8 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-None.
+- [`native-rewind-edit-and-cursor-fork.md`](native-rewind-edit-and-cursor-fork.md) — Edit rewinds
+  the same provider conversation and keeps its cache; Fork from here uses standard cursor forks.
 
 ## Changes in progress
 
