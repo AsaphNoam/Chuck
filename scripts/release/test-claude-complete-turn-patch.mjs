@@ -4,7 +4,7 @@
 // pinned Claude Agent SDK's real fork over fixture transcripts in a private
 // CLAUDE_CONFIG_DIR; it does not start Claude Code or call a provider.
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -84,6 +84,16 @@ try {
     assert.deepEqual(await forkedFrom(wire.sessionId), keptIds, "session/fork cut keeps the complete turn");
     const plain = await agent.unstable_forkSession({ sessionId: endTurn.sessionId, cwd, mcpServers: [] });
     assert.equal(plain._meta, undefined, "plain session/fork carries no proof");
+
+    // A failed opening (e.g. an outdated Claude executable refusing startup) never returns
+    // the copy's id to the client, so the adapter deletes the copy and keeps the source.
+    const transcripts = async () => (await readdir(projectDir)).filter((name) => name.endsWith(".jsonl")).sort();
+    const beforeFailure = await transcripts();
+    agent.getOrCreateSession = async () => { throw new Error("startup refused"); };
+    await assert.rejects(agent.unstable_forkSession({ sessionId: endTurn.sessionId, cwd, mcpServers: [], _meta: forkPoint("msg_1") }),
+        /startup refused/, "a failed opening still rejects session/fork with its cause");
+    assert.deepEqual(await transcripts(), beforeFailure, "the failed fork's copy is deleted and the source survives");
+    assert.ok(beforeFailure.includes(`${endTurn.sessionId}.jsonl`), "source transcript is kept");
 
     // Absorbed queued content inside the turn: attribution is ambiguous, so the
     // fork keeps R110's cut at the resolved message and carries no proof.

@@ -2,7 +2,10 @@ package runtime
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,5 +108,109 @@ func TestCodexForkProcessCarriesNoNewInstructions(t *testing.T) {
 	}
 	if got := run(false); !strings.Contains(got, "SYSTEM_SENTINEL") || !strings.Contains(got, "NATIVE_SENTINEL") {
 		t.Fatalf("fresh CODEX_CONFIG = %s, want native then Chuck guidance", got)
+	}
+}
+
+// claudeStartupInputs mirrors Claude ACP 0.115.1's computeSessionFingerprint
+// over the members Chuck sends: equal inputs reuse the query a session/fork
+// started; any difference makes session/load start a second one.
+func claudeStartupInputs(t *testing.T, raw []byte) string {
+	t.Helper()
+	var p struct {
+		Cwd                   string           `json:"cwd"`
+		MCPServers            []map[string]any `json:"mcpServers"`
+		AdditionalDirectories []string         `json:"additionalDirectories"`
+		SystemPrompt          any              `json:"systemPrompt"`
+		Meta                  struct {
+			SystemPrompt    any      `json:"systemPrompt"`
+			AdditionalRoots []string `json:"additionalRoots"`
+			ClaudeCode      struct {
+				Options map[string]any `json:"options"`
+			} `json:"claudeCode"`
+		} `json:"_meta"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		t.Fatalf("decode %s: %v", raw, err)
+	}
+	dirs := p.AdditionalDirectories
+	if dirs == nil {
+		dirs = p.Meta.AdditionalRoots
+	}
+	options := map[string]any{}
+	for k, v := range p.Meta.ClaudeCode.Options {
+		if k != "resume" { // per-call attach control, excluded by the adapter
+			options[k] = v
+		}
+	}
+	out, _ := json.Marshal(map[string]any{"cwd": p.Cwd, "mcpServers": p.MCPServers, "additionalDirectories": dirs,
+		"systemPrompt": p.Meta.SystemPrompt, "clientSystemPrompt": p.SystemPrompt, "options": options})
+	return string(out)
+}
+
+// FS-09.R90, TS-04.R101/R122 (ACP-REFRESH-CLAUDE-FORK-OPEN-1): Claude ACP
+// 0.115.1 starts the fork's query inside session/fork, so the fork carries the
+// source instructions, MCP registration and settings the replay load sends,
+// and the load reuses that query instead of starting a second one.
+func TestClaudeForkStartsOnceWithTheLoadStartupInputs(t *testing.T) {
+	for _, point := range []bool{false, true} {
+		c, spec, dir := forkSpec(t, "FAKEACP_CAPS=1",
+			"FAKEACP_AGENT_NAME=@agentclientprotocol/claude-agent-acp", "FAKEACP_AGENT_VERSION=0.115.1")
+		loadDump := filepath.Join(dir, "load.json")
+		spec.Env = append(spec.Env, "FAKEACP_LOAD_DUMP="+loadDump)
+		spec.SystemPrompt = "FROZEN_PERSONA_SENTINEL"
+		spec.ModelID = "claude-opus-5-5"
+		spec.AddDirs = []string{dir}
+		spec.MCPServers = []MCPServerSpec{{Name: "chuck", URL: "http://127.0.0.1:1/mcp"}}
+		if point {
+			sum := sha256.Sum256([]byte("reply 2"))
+			spec.Fork.ForkPoint = &ForkPoint{SessionID: "src-native", MessageID: "msg-2", Fingerprint: "sha256:" + hex.EncodeToString(sum[:])}
+		}
+		h, err := c.Start(context.Background(), spec)
+		if err != nil {
+			t.Fatalf("Start(point=%t): %v", point, err)
+		}
+		_ = c.Stop(context.Background(), h.AgentID)
+		fork, _ := os.ReadFile(filepath.Join(dir, "fork.json"))
+		load, _ := os.ReadFile(loadDump)
+		if got, want := claudeStartupInputs(t, fork), claudeStartupInputs(t, load); got != want {
+			t.Fatalf("point=%t: fork startup inputs differ from load\nfork %s\nload %s", point, got, want)
+		}
+		for _, text := range []string{"FROZEN_PERSONA_SENTINEL", `"chuck"`, "claude-opus-5-5"} {
+			if !strings.Contains(string(fork), text) {
+				t.Fatalf("point=%t: session/fork omits %s: %s", point, text, fork)
+			}
+		}
+		if point && !strings.Contains(string(fork), `"messageId":"msg-2"`) {
+			t.Fatalf("fork point dropped from _meta: %s", fork)
+		}
+	}
+}
+
+// FS-09.R90, TS-04.R121 (ACP-REFRESH-CODEX-FORK-CONFIG-1): a Codex fork point
+// replays through session/load, whose response supersedes the fork's. A
+// required model the load reports otherwise is set again and, refused, fails
+// the clone; a refused Fast falls back to normal speed.
+func TestCodexForkPointSettingsFollowTheReplayLoad(t *testing.T) {
+	sum := sha256.Sum256([]byte("reply 2"))
+	point := &ForkPoint{SessionID: "src-native", MessageID: "msg-2", Fingerprint: "sha256:" + hex.EncodeToString(sum[:])}
+	start := func(env ...string) (*ChatRuntime, LaunchSpec) {
+		c, spec, _ := forkSpec(t, append([]string{"FAKEACP_CAPS=1", "FAKEACP_INITIAL_OPTIONS=1", "FAKEACP_FAST_OPTION=fast-mode",
+			"FAKEACP_AGENT_NAME=@agentclientprotocol/codex-acp", "FAKEACP_AGENT_VERSION=2.13.0"}, env...)...)
+		spec.BackendType, spec.ModelID, spec.Fast = "codex-acp", "gpt-5.4-mini", true
+		spec.Fork.ForkPoint = point
+		return c, spec
+	}
+	c, spec := start("FAKEACP_LOAD_INITIAL_SKIP=model", `FAKEACP_MODEL_REJECT_DATA={"details":"refused"}`)
+	if _, err := c.Start(context.Background(), spec); !errors.Is(err, ErrSettingRejected) {
+		t.Fatalf("clone with a refused required model: err = %v, want ErrSettingRejected", err)
+	}
+	c, spec = start("FAKEACP_LOAD_INITIAL_SKIP=fast-mode", "FAKEACP_CONFIG_REJECT_DATA={}")
+	h, err := c.Start(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("clone with a refused Fast: %v", err)
+	}
+	t.Cleanup(func() { _ = c.Stop(context.Background(), h.AgentID) })
+	if h.Fast {
+		t.Fatal("clone reports Fast although the load reported it off and the setter was refused")
 	}
 }

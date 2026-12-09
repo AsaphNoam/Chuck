@@ -110,7 +110,8 @@ func TestForkLaunchCopiesHistoryThroughTheBoundary(t *testing.T) {
 	var params map[string]any
 	raw, _ := os.ReadFile(filepath.Join(dir, "fork.json"))
 	_ = json.Unmarshal(raw, &params)
-	if params["sessionId"] != "src-native" || params["cwd"] != spec.Cwd || params["_meta"] != nil {
+	// Claude's fork carries the load's startup `_meta`, never a resume of the source (TS-04.R65).
+	if params["sessionId"] != "src-native" || params["cwd"] != spec.Cwd || params["_meta"] == nil || bytes.Contains(raw, []byte(`"resume"`)) {
 		t.Fatalf("fork params = %s", raw)
 	}
 	evs := w.events

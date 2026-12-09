@@ -176,22 +176,32 @@ func newQuestionID() (string, error) {
 
 func elicitationAction(action string) map[string]any { return map[string]any{"action": action} }
 
+// asyncDelivery reports Codex's exact async marker, `_meta.codex.delivery:
+// "async"`. Optional metadata of any other shape is ignored (TS-04.R119).
+func asyncDelivery(meta json.RawMessage) bool {
+	var m struct {
+		Codex json.RawMessage `json:"codex"`
+	}
+	var codex struct {
+		Delivery json.RawMessage `json:"delivery"`
+	}
+	var delivery string
+	return json.Unmarshal(meta, &m) == nil && json.Unmarshal(m.Codex, &codex) == nil &&
+		json.Unmarshal(codex.Delivery, &delivery) == nil && delivery == "async"
+}
+
 // onQuestionRequest admits, holds or declines one elicitation/create.
 func (c *ChatRuntime) onQuestionRequest(as *agentState, req *IncomingRequest) {
 	var head struct {
-		Mode      string  `json:"mode"`
-		SessionID *string `json:"sessionId"`
-		Meta      struct {
-			Codex struct {
-				Delivery string `json:"delivery"`
-			} `json:"codex"`
-		} `json:"_meta"`
+		Mode      string          `json:"mode"`
+		SessionID *string         `json:"sessionId"`
+		Meta      json.RawMessage `json:"_meta"`
 	}
 	if err := json.Unmarshal(req.Params, &head); err != nil {
 		c.declineUnrenderable(as, activityScope{}, req, "malformed params")
 		return
 	}
-	if head.Meta.Codex.Delivery == "async" {
+	if asyncDelivery(head.Meta) {
 		// Codex turns a decline or cancel of an async question into model
 		// feedback that can steer running work; only an RPC error leaves the
 		// conversation untouched (TS-04.R119).

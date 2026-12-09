@@ -1,6 +1,6 @@
 --- a/node_modules/@agentclientprotocol/claude-agent-acp/dist/v1/acp-agent.js
 +++ b/node_modules/@agentclientprotocol/claude-agent-acp/dist/v1/acp-agent.js
-@@ -3383,6 +3383,30 @@
+@@ -3387,6 +3387,30 @@
                              const queued = findUnsettledTurn(frame.command_uuid);
                              if (queued) {
                                  queued.commandFinished = frame.state;

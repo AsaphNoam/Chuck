@@ -1,16 +1,12 @@
 --- a/node_modules/@agentclientprotocol/codex-acp/dist/index.js
 +++ b/node_modules/@agentclientprotocol/codex-acp/dist/index.js
-@@ -50329,8 +50329,9 @@
- // src/AcpExtensions.ts
- var LEGACY_SET_SESSION_MODEL_METHOD = "session/set_model";
+@@ -50331,4 +50331,5 @@
  var SESSION_STEERING_METHOD = "_session/steering";
 +var CHUCK_QUOTA_READ_METHOD = "_chuck/quota/read";
  function isExtMethodRequest(request) {
 -  return request.method === "authentication/status" || request.method === "authentication/logout" || request.method === LEGACY_SET_SESSION_MODEL_METHOD || request.method === GOAL_CONTROL_METHOD || request.method === LEGACY_GOAL_CONTROL_METHOD || request.method === SESSION_STEERING_METHOD || request.method === SESSION_READ_METHOD || request.method === ASYNC_TASK_STOP_METHOD || request.method === SESSION_REWIND_METHOD;
 +  return request.method === CHUCK_QUOTA_READ_METHOD || request.method === "authentication/status" || request.method === "authentication/logout" || request.method === LEGACY_SET_SESSION_MODEL_METHOD || request.method === GOAL_CONTROL_METHOD || request.method === LEGACY_GOAL_CONTROL_METHOD || request.method === SESSION_STEERING_METHOD || request.method === SESSION_READ_METHOD || request.method === ASYNC_TASK_STOP_METHOD || request.method === SESSION_REWIND_METHOD;
  }
- 
- // src/tool-calls/reporters/PlanReviewReporter.ts
 @@ -54231,6 +54232,7 @@
        steering: {
          supported: true

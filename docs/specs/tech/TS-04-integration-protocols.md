@@ -919,8 +919,9 @@ verification, and exposes neither provider ids nor fork request members above `i
 Where the provider persists instructions in the conversation (Codex), fork sends no new
 system-prompt overlay or primer because the provider conversation already contains the source
 context. Claude sets its system prompt per process and keeps none in the conversation, so its fork
-load sends exactly what the source's own resume would: the frozen persona, the source's bridge and
-this process's runtime guidance (R101). Load/fork replay accepts every paginated chronological page, rejects cyclic or
+and the fork's load send exactly what the source's own resume would: the frozen persona, the source's bridge and
+this process's runtime guidance (R101). Both carry the same startup inputs, so an adapter that
+opens the fork inside `session/fork` reuses that query on load instead of starting another. Load/fork replay accepts every paginated chronological page, rejects cyclic or
 unbounded cursor traversal, and de-duplicates updates before they reach the clone transcript. A
 post-fork local failure invokes standard `session/delete` best-effort on the target before process
 teardown; no native app-server method is called directly (INV §2/§12/§15).
@@ -1621,12 +1622,13 @@ bridge and runtime suffix; native fork on a provider that persists instructions 
 layers, retaining the source contract and installing only required generation-scoped
 directories/MCP. A Claude fork load carries the source's resume layers, since pinned
 `claude-agent-acp` defaults to the bare preset without `_meta.systemPrompt` (decided 2026-10-20).
-Pinned Claude fork returns an ID without registering it, so fork must then load that ID with the
-supported new generation's MCP/directories before configuration or first prompt, with compensating
-delete on failure. Codex fork process config must not replace inherited instructions.
+A Claude fork is then loaded with the supported new generation's MCP/directories before
+configuration or first prompt, with compensating delete on failure; older peers return an
+unregistered ID that only this load opens. Codex fork process config must not replace inherited
+instructions.
 *Implementation (fork only):* `LaunchSpec.Purpose()` derives fresh/resume/fork; `codexLaunchEnv`
-leaves a fork's overlay untouched; `openFork` loads a Claude fork's id with `sessionLoadParams`
-(deleting it on failure). A clone freezes its source's persona, contract and launch object.
+leaves a fork's overlay untouched; `openFork` sends a Claude fork `claudeSessionMeta` without
+`resume`, then loads its id with `sessionLoadParams` (deleting it on failure). A clone freezes its source's persona, contract and launch object.
 
 Quota checks keep R97's authentication home, routing, no-work, bounded lifetime and named archival
 rules. Project every effective config layer/overlay into proven routing/auth/model settings and
@@ -2085,7 +2087,8 @@ and run SessionStart hooks, so it is not a side-effect-free setup read. No previ
 catalog discovery or new persisted configuration is added. Initial option entries
 use ACP v1 `configId` and string selection values; do not offer boolean config options unless
 their end-to-end delivery is implemented. The target adapters may skip stale/refused initial
-values. Normalize the setup response through the existing advertisement/readback machinery;
+values. Normalize the final setup response through the existing advertisement/readback machinery;
+when a fork is followed by its replay load, the load's response supersedes the fork's;
 only confirmed values skip their existing post-session configuration. Missing or mismatched
 values take the existing bounded configure/readback/refusal path before prompt admission.
 Required model/effort settings retain fail-before-prompt behavior; unavailable/refused Fast
@@ -2132,7 +2135,9 @@ Preserve each patch's privacy reduction, negotiated advertisement and lifecycle 
 must recheck the Claude experimental SDK usage call and Codex account read with the new native
 providers; no raw plan/account/credential data is exposed. Any changed native payload is decoded
 at the existing boundary with independently captured fixtures. R113 still requires exact private
-complete-turn proof and the fork's replay fingerprint. Reverify R110's message-id/fingerprint
+complete-turn proof and the fork's replay fingerprint. Where the target adapter opens the fork
+inside `session/fork`, a failed opening never returns the copy's id, so the Claude complete-turn
+patch deletes that copy best-effort before rejecting. Reverify R110's message-id/fingerprint
 metadata on the target versions before updating the existing verified-identity list. Read old
 stored fork points from the pre-refresh verified identities without changing their recorded
 source identity; separately verify the target peer can resolve them. A target-version allowlist

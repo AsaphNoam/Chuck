@@ -597,6 +597,26 @@ func TestAsyncQuestionRefusedWithError(t *testing.T) {
 	}
 }
 
+// TS-04.R118/R119: only the exact async marker is refused; other optional
+// metadata shapes leave a blocking form renderable.
+func TestQuestionMetadataOtherThanAsyncIsIgnored(t *testing.T) {
+	for _, meta := range []string{`{"codex":{"delivery":false}}`, `{"codex":{"delivery":"sync"}}`, `{"codex":"x"}`, `"x"`, `null`} {
+		t.Run(meta, func(t *testing.T) {
+			ask := `{"sessionId":"s","mode":"form","message":"m",
+"requestedSchema":{"type":"object","properties":{"pick":{"type":"string","title":"Which branch?","oneOf":[{"const":"main","title":"main"}]}}},
+"_meta":` + meta + `}`
+			r := startQuestionAgent(t, "question", false, "FAKEACP_QUESTION="+ask)
+			if err := r.c.SendPrompt(context.Background(), r.h.AgentID, "ask me"); err != nil {
+				t.Fatal(err)
+			}
+			waitForEvent(t, r.ch, EvQuestionRequest)
+			if pending := r.c.PendingQuestions(r.h.AgentID); len(pending) != 1 {
+				t.Fatalf("pending questions = %+v", pending)
+			}
+		})
+	}
+}
+
 // A URL-mode request is declined with no card and no notice.
 func TestURLElicitationDeclinedSilently(t *testing.T) {
 	r := startQuestionAgent(t, "question", false,

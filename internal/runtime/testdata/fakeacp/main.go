@@ -397,7 +397,9 @@ func handle(msg *rpcMessage) {
 			return
 		}
 		initConfigOptions()
-		applyInitialOptions(msg.Params)
+		// FAKEACP_LOAD_INITIAL_SKIP refuses these ids on session/load only, so a
+		// fork's replay load can report values its fork response confirmed.
+		applyInitialOptions(msg.Params, os.Getenv("FAKEACP_LOAD_INITIAL_SKIP"))
 		if sessionNotFound(msg.Params) {
 			// Loading the unregistered fork registers it, without replaying
 			// history the caller already copied.
@@ -849,7 +851,7 @@ func initConfigOptions() {
 // way both refreshed adapters do: an unknown id, or one named in
 // FAKEACP_INITIAL_SKIP (a refused value), is skipped and keeps its value. Each
 // request's entries are appended as one line to FAKEACP_INITIAL_LOG.
-func applyInitialOptions(params json.RawMessage) {
+func applyInitialOptions(params json.RawMessage, extraSkip ...string) {
 	var req struct {
 		ConfigOptions []struct {
 			ConfigID string `json:"configId"`
@@ -864,7 +866,7 @@ func applyInitialOptions(params json.RawMessage) {
 			_ = f.Close()
 		}
 	}
-	skip := strings.Split(os.Getenv("FAKEACP_INITIAL_SKIP"), ",")
+	skip := strings.Split(strings.Join(append([]string{os.Getenv("FAKEACP_INITIAL_SKIP")}, extraSkip...), ","), ",")
 	configMu.Lock()
 	defer configMu.Unlock()
 	for _, e := range req.ConfigOptions {

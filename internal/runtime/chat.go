@@ -3996,6 +3996,27 @@ func claudeSystemPrompt(spec LaunchSpec) map[string]any {
 	}
 }
 
+// claudeSessionMeta is the Claude adapter's startup `_meta` for session/new,
+// session/load and session/fork. A non-empty resume attaches the stored
+// conversation; the adapter excludes it from the startup inputs it compares.
+func claudeSessionMeta(spec LaunchSpec, resume string) map[string]any {
+	options := map[string]any{"additionalDirectories": spec.StartAddDirs()}
+	if resume != "" {
+		options["resume"] = resume
+	}
+	// An empty ModelID means "inherit native resolution" (federation §2.3):
+	// omit the model flag so the CLI resolves its own configured model rather
+	// than being overridden by a Chuck default. A non-empty id is either an
+	// explicit launch choice or a source override, and is passed through.
+	if spec.ModelID != "" {
+		options["model"] = spec.ModelID
+	}
+	return map[string]any{
+		"systemPrompt": claudeSystemPrompt(spec),
+		"claudeCode":   map[string]any{"options": options},
+	}
+}
+
 // sessionNewParams builds the session/new params from the launch spec (§4.1).
 func sessionNewParams(spec LaunchSpec) map[string]any {
 	mcp := make([]map[string]any, 0, len(spec.MCPServers))
@@ -4003,22 +4024,7 @@ func sessionNewParams(spec LaunchSpec) map[string]any {
 		mcp = append(mcp, mcpServerParam(m))
 	}
 	if spec.BackendType == "claude-acp" {
-		options := map[string]any{"additionalDirectories": spec.StartAddDirs()}
-		// An empty ModelID means "inherit native resolution" (federation §2.3):
-		// omit the model flag so the CLI resolves its own configured model rather
-		// than being overridden by a Chuck default. A non-empty id is either an
-		// explicit launch choice or a source override, and is passed through.
-		if spec.ModelID != "" {
-			options["model"] = spec.ModelID
-		}
-		return map[string]any{
-			"cwd":        spec.Cwd,
-			"mcpServers": mcp,
-			"_meta": map[string]any{
-				"systemPrompt": claudeSystemPrompt(spec),
-				"claudeCode":   map[string]any{"options": options},
-			},
-		}
+		return map[string]any{"cwd": spec.Cwd, "mcpServers": mcp, "_meta": claudeSessionMeta(spec, "")}
 	}
 	if spec.BackendType == antigravityBackendType {
 		return antigravitySessionParams(spec, mcp, "")
@@ -4055,19 +4061,7 @@ func sessionLoadParams(spec LaunchSpec, sessionID string) map[string]any {
 		mcp = append(mcp, mcpServerParam(m))
 	}
 	if spec.BackendType == "claude-acp" {
-		options := map[string]any{"resume": sessionID, "additionalDirectories": spec.StartAddDirs()}
-		if spec.ModelID != "" { // inherit native model when empty (§2.3); see sessionNewParams.
-			options["model"] = spec.ModelID
-		}
-		return map[string]any{
-			"sessionId":  sessionID,
-			"cwd":        spec.Cwd,
-			"mcpServers": mcp,
-			"_meta": map[string]any{
-				"systemPrompt": claudeSystemPrompt(spec),
-				"claudeCode":   map[string]any{"options": options},
-			},
-		}
+		return map[string]any{"sessionId": sessionID, "cwd": spec.Cwd, "mcpServers": mcp, "_meta": claudeSessionMeta(spec, sessionID)}
 	}
 	if spec.BackendType == antigravityBackendType {
 		return antigravitySessionParams(spec, mcp, sessionID)

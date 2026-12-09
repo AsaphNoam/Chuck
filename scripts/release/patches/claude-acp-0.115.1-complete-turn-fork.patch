@@ -19,12 +19,16 @@
              liveMessageIdToUuid: this.sessions[params.sessionId]?.messageIdToUuid,
              logger: this.logger,
              messageIdForGrouping,
-@@ -811,7 +812,7 @@
+@@ -811,7 +812,11 @@
                  _meta: params._meta,
              }), initial);
              this.afterSetupResponse(sessionId, params.mcpServers ?? []);
 -            return { sessionId, modes, configOptions };
 +            return { sessionId, modes, configOptions, ...(forkMeta ? { _meta: forkMeta } : {}) };
++        }).catch(async (error) => {
++            // Chuck: a failed opening never returns the copy's id, so delete the copy here.
++            await this.deleteSession({ sessionId }).catch((cleanup) => this.logger.error(`Failed to delete fork ${sessionId} after its opening failed: ${cleanup}`));
++            throw error;
          });
      }
      /** Runs `fork`, the handler of a `session/fork` request of `sourceId`,

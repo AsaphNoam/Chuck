@@ -10,15 +10,17 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"hash"
 	"log/slog"
+	"maps"
 	"slices"
 	"time"
 )
 
 // Native fork (FS-01.R36, TS-04.R65). Clone launches a fresh adapter process
 // that forks the source's provider session through standard ACP session/fork;
-// the provider conversation already holds the source context, so no system
-// prompt or primer is sent. Replayed history is dropped like session/load's:
-// Chuck's own durable copy of the source transcript is the clone's record.
+// the provider conversation already holds the source context, so Codex gets no
+// new instructions; Claude gets its resume layers as on load (TS-04.R101).
+// Replayed history is dropped like session/load's: Chuck's own durable copy of
+// the source transcript is the clone's record.
 
 // EvForkBoundary marks where a clone's copied history ends and its own begins.
 const EvForkBoundary = "fork_boundary"
@@ -35,10 +37,17 @@ var ErrForkUnavailable = errors.New("runtime: this agent's runtime cannot fork i
 
 const forkDeleteTimeout = 5 * time.Second
 
+// sessionForkParams builds session/fork's params. Claude ACP 0.115.1 starts
+// the fork's query inside session/fork, so it receives the same startup inputs
+// as the replay load that follows; the adapter then reuses that query instead
+// of starting a second one (TS-04.R101/R122). Copy-only peers ignore them.
 func sessionForkParams(spec LaunchSpec, sourceSessionID string) map[string]any {
 	mcp := make([]map[string]any, 0, len(spec.MCPServers))
 	for _, m := range spec.MCPServers {
 		mcp = append(mcp, mcpServerParam(m))
+	}
+	if spec.BackendType == "claude-acp" {
+		return map[string]any{"sessionId": sourceSessionID, "cwd": spec.Cwd, "mcpServers": mcp, "_meta": claudeSessionMeta(spec, "")}
 	}
 	return map[string]any{
 		"sessionId":             sourceSessionID,
@@ -62,7 +71,12 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 		if !ForkPointAdapterVerified(as.adapterInfo.Name, as.adapterInfo.Version) {
 			return "", nil, &ForkRefusal{Reason: ForkReasonUnverifiedAdapter}
 		}
-		params["_meta"] = forkMeta(point)
+		meta, _ := params["_meta"].(map[string]any)
+		if meta == nil {
+			meta = map[string]any{}
+		}
+		maps.Copy(meta, forkMeta(point))
+		params["_meta"] = meta
 	}
 	as.mu.Lock()
 	as.loadReplay = true
@@ -109,9 +123,10 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 			c.deleteForkedSession(as, body.SessionID)
 			return "", nil, fmt.Errorf("runtime: open forked session: %w", err)
 		}
-		if forkOpensByLoad(spec.BackendType) {
-			res = loaded
-		}
+		// Settings follow the final setup response: the load's effective
+		// model, effort and Fast supersede the fork's (TS-04.R121). Identity
+		// and the complete-turn proof stay the fork's.
+		res = loaded
 	}
 	if point != nil {
 		as.mu.Lock()
