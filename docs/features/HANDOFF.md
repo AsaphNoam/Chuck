@@ -89,23 +89,6 @@ None.
 
 ## Review queue
 
-### Phone chat View more with read-ahead history
-
-- **Scope** — human request; FS-20.R13 and TS-13.R18. Phone history windows double to 1,500
-  events / ~2 MiB (server clamp and default raised to match). Upward-scroll auto-loading is
-  replaced by a **View more** control above the conversation. The next older window is read in
-  the background and kept unshown, so View more shows it with no network wait and starts the
-  next read. A failed background read stays quiet until the next View more. Retention doubles to
-  6,000 events / ~8 MiB. Revision, agent change and rebase discard the prefetched window with the
-  older pages. Gap recovery is unchanged, and View more retries a failed gap read.
-- **Verification** — `make check-specs`, all UI tests, both Go suites, `make dist` and
-  `git diff --check` (see commit). A Chromium capture at 390px used the working tree's Vite
-  server with stubbed APIs. It confirmed the read-ahead request before the click and no transcript
-  read on click, and showed the viewport stays anchored. Screenshots and the script are under
-  `phone-view-more-2026-12-08/` in shared project resources. A physical phone check is owed.
-- **Review focus** — prefetch/gap single-flight interplay in `ui/src/remote/AgentScreen.tsx`
-  and the doubled jsdom render cost (two paging tests now carry liveness bounds).
-
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based marketing page in `website/`; all README
@@ -324,6 +307,44 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Phone chat View more with read-ahead history (`6b7a099d`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Reviewed FS-20.R13 and TS-13.R18. The 95 focused UI tests and four targeted Go transcript tests
+in each build variant passed. Independent 390px Chromium inspection used the production UI with
+stubbed APIs. A ready page appeared on selection and the anchor moved by 0.25 CSS px. The
+selection also triggered the expected live-window refetch from the page's anchor. Screenshots,
+request traces and the component probes are under `phone-view-more-review-6b7a099d/` in shared
+project resources. Physical paired-phone verification remains owed.
+
+- **Must fix** **PHONE-HISTORY-REBASE-1** (medium) — `AgentScreen.tsx:876` drops the shown pages
+  after three unsuccessful gap reads while retaining their prefetched page. After the fallback
+  message, the next **View more** uses the abandoned anchor and replays the same failed recovery.
+  Chromium reproduced this after a jump from 4,500 to 11,000 events. Reset the prefetched page
+  with the shown history and verify the next read uses the latest window's edge (TS-13.R18;
+  INV §§1/24).
+- **Must fix** **PHONE-HISTORY-RECOVER-1** (medium) — `AgentScreen.tsx:794` replaces the older-page
+  state when revealing a prefetched page and drops the successful gap recovery's cursor and read
+  count. The next **View more** hides the latest tail and requests a gap read it already completed.
+  Chromium injected a transient failure in that redundant read and the latest tail stayed hidden.
+  Preserve recovery state for the retained bridge and assert that revealing the older page keeps
+  the recovered tail visible without another bridge request (FS-20.R13; INV §§1/24).
+- **Must fix** **PHONE-HISTORY-FLIGHT-1** (medium) — `AgentScreen.tsx:778` starts a prefetch on a
+  cached remount before the agent reset at line 928 invalidates it and clears the in-flight claim.
+  A second prefetch then starts while the first is still pending. A controlled cache-mount probe
+  held the older responses and observed two simultaneous requests. Establish the agent/revision
+  lifecycle before claiming a read and verify the remount keeps one older read in flight
+  (FS-20.R13, TS-13.R18; INV §§1/5/16).
+- **Must fix** **PHONE-HISTORY-RETRY-1** (trivial/easy) — `AgentScreen.tsx:780` suppresses a failed
+  prefetch only for its original cursor. A single new event advanced the live edge from 1,511 to
+  1,512 and triggered another read without a selection in Chromium. Keep failure suppression
+  through same-revision live advances until **View more** is selected (FS-20.R13; INV §§16/24).
+- **Worth fixing** **PHONE-HISTORY-CAP-TEST-1** (trivial/easy) — The three-window test at
+  `AgentScreen.test.tsx:929` selects **View more** twice and checks that window three is still
+  hidden. It can pass when the third selection or its cap is broken. Exercise all three
+  selections with another page still available on the server, and assert no fourth older
+  request and no remaining control. Use small independently defined windows for the interaction
+  and keep the actual size checks at the wire boundary (FS-20.R13, TS-06.R35; INV §17).
 
 ### UR-2026-12-07 — end-to-end usability review of `81db4f30` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
