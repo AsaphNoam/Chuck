@@ -303,43 +303,19 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Phone chat View more with read-ahead history (`6b7a099d`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Phone chat View more with read-ahead history (`6b7a099d`) — **Fix model:** trivial/easy — cheapest advertised capable model.
 
-Reviewed FS-20.R13 and TS-13.R18. The 95 focused UI tests and four targeted Go transcript tests
-in each build variant passed. Independent 390px Chromium inspection used the production UI with
-stubbed APIs. A ready page appeared on selection and the anchor moved by 0.25 CSS px. The
-selection also triggered the expected live-window refetch from the page's anchor. Screenshots,
-request traces and the component probes are under `phone-view-more-review-6b7a099d/` in shared
-project resources. Physical paired-phone verification remains owed.
+PHONE-HISTORY-REBASE-1, -RECOVER-1, -FLIGHT-1, -RETRY-1 and -CAP-TEST-1 are fixed (see the
+repair commit). The independent fix check raised one adjacent finding, which was reasoned but
+not run. Physical paired-phone verification is in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
-- **Must fix** **PHONE-HISTORY-REBASE-1** (medium) — `AgentScreen.tsx:876` drops the shown pages
-  after three unsuccessful gap reads while retaining their prefetched page. After the fallback
-  message, the next **View more** uses the abandoned anchor and replays the same failed recovery.
-  Chromium reproduced this after a jump from 4,500 to 11,000 events. Reset the prefetched page
-  with the shown history and verify the next read uses the latest window's edge (TS-13.R18;
-  INV §§1/24).
-- **Must fix** **PHONE-HISTORY-RECOVER-1** (medium) — `AgentScreen.tsx:794` replaces the older-page
-  state when revealing a prefetched page and drops the successful gap recovery's cursor and read
-  count. The next **View more** hides the latest tail and requests a gap read it already completed.
-  Chromium injected a transient failure in that redundant read and the latest tail stayed hidden.
-  Preserve recovery state for the retained bridge and assert that revealing the older page keeps
-  the recovered tail visible without another bridge request (FS-20.R13; INV §§1/24).
-- **Must fix** **PHONE-HISTORY-FLIGHT-1** (medium) — `AgentScreen.tsx:778` starts a prefetch on a
-  cached remount before the agent reset at line 928 invalidates it and clears the in-flight claim.
-  A second prefetch then starts while the first is still pending. A controlled cache-mount probe
-  held the older responses and observed two simultaneous requests. Establish the agent/revision
-  lifecycle before claiming a read and verify the remount keeps one older read in flight
-  (FS-20.R13, TS-13.R18; INV §§1/5/16).
-- **Must fix** **PHONE-HISTORY-RETRY-1** (trivial/easy) — `AgentScreen.tsx:780` suppresses a failed
-  prefetch only for its original cursor. A single new event advanced the live edge from 1,511 to
-  1,512 and triggered another read without a selection in Chromium. Keep failure suppression
-  through same-revision live advances until **View more** is selected (FS-20.R13; INV §§16/24).
-- **Worth fixing** **PHONE-HISTORY-CAP-TEST-1** (trivial/easy) — The three-window test at
-  `AgentScreen.test.tsx:929` selects **View more** twice and checks that window three is still
-  hidden. It can pass when the third selection or its cap is broken. Exercise all three
-  selections with another page still available on the server, and assert no fourth older
-  request and no remaining control. Use small independently defined windows for the interaction
-  and keep the actual size checks at the wire boundary (FS-20.R13, TS-06.R35; INV §17).
+- **Worth fixing** **PHONE-HISTORY-TRIM-1** (trivial/easy, unconfirmed) — `AgentScreen.tsx`
+  reveal with `retainEarlier`: one older window shown plus a recovered bridge of ~3,000 events
+  fills the 4,500-event retention. Each **View more** then counts a page that trimming drops
+  entirely. The same window is read again, and after three selections the phone reports the
+  retained limit without showing anything. Behavior predates the fix; preserving recovery state
+  makes it reachable. Confirm at the wire boundary (~6,000 events), then treat a reveal that
+  retains none of its page as reaching the retained limit (FS-20.R13; INV §24).
 
 ### UR-2026-12-07 — end-to-end usability review of `81db4f30` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

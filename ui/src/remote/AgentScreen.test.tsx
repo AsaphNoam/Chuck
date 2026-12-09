@@ -120,6 +120,26 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
+const questions = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => ({
+  agent_id: "a1", seq: from + index, type: "user_text", ts: "", data: { text: `Q ${from + index}` },
+}));
+
+// Serves `history` in windows of `size` events, independent of the requested limit.
+function historyWindow(history: { seq: number }[], url: URL, size: number) {
+  const before = Number(url.searchParams.get("before_seq"));
+  const since = Number(url.searchParams.get("since_seq"));
+  const eligible = history.filter((event) => (!before || event.seq < before) && event.seq > since);
+  return { agent_id: "a1", events: eligible.slice(-size), has_more: eligible.length > size, pending_permission: null, latest_assistant: "" };
+}
+
+function serveHistory(history: { seq: number }[], size: number) {
+  server.use(http.get("/api/sessions/a1/transcript", ({ request }) => {
+    const url = new URL(request.url);
+    reads.push(url.search);
+    return HttpResponse.json(historyWindow(history, url, size));
+  }));
+}
+
 function renderScreen() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -892,6 +912,12 @@ describe("AgentScreen", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(attempt).toBe(1);
     expect(screen.queryByText("read-ahead failed")).toBeNull();
+    // A full live window slides past its edge without retrying it either.
+    live = { ...live, events: [{ agent_id: "a1", seq: 152, type: "user_text", ts: "", data: { text: "Live follow-up" } }] };
+    act(() => useConnection.setState({ transcriptRev: { a1: 152 } }));
+    await screen.findByText("Live follow-up");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(attempt).toBe(1);
     live = { ...live, has_more: false };
     fireEvent.click(screen.getByRole("button", { name: "View more" }));
     expect(await screen.findByText("Loading earlier messages…")).toBeInTheDocument();
@@ -926,32 +952,100 @@ describe("AgentScreen", () => {
     // Rendering 3,000 rows is slow in jsdom under a loaded run; the bound is liveness.
   }, 30_000);
 
-  it("shows three older windows on repeated View more without duplicate events", async () => {
-    const history = Array.from({ length: 4501 }, (_, index) => ({
-      agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `Paged question ${index + 1}` },
-    }));
-    server.use(http.get("/api/sessions/a1/transcript", ({ request }) => {
-      const url = new URL(request.url);
-      reads.push(url.search);
-      const before = Number(url.searchParams.get("before_seq"));
-      const since = Number(url.searchParams.get("since_seq"));
-      const eligible = history.filter((event) => (!before || event.seq < before) && event.seq > since);
-      return HttpResponse.json({ agent_id: "a1", events: eligible.slice(-1500), has_more: eligible.length > 1500, pending_permission: null, latest_assistant: "" });
-    }));
+  it("shows at most three older windows on View more without duplicate events", async () => {
+    // Windows of two events stand in for full ones; the wire limit stays 1,500.
+    const history = questions(1, 9);
+    serveHistory(history, 2);
     renderScreen();
-    await screen.findByText("Paged question 3002");
-    for (const expected of ["Paged question 1502", "Paged question 2"]) {
-      // Each shown window starts reading the next one ahead.
-      await waitFor(() => expect(reads.filter((read) => read.includes("before_seq")).length).toBeGreaterThan(expected === "Paged question 2" ? 1 : 0));
+    await screen.findByText("Q 9");
+    for (const expected of ["Q 6", "Q 4", "Q 2"]) {
       fireEvent.click(await screen.findByRole("button", { name: "View more" }));
       await screen.findByText(expected);
     }
-    expect(screen.getAllByText("Paged question 3002")).toHaveLength(1);
-    // The remaining event is read ahead but stays unshown until asked for.
-    await waitFor(() => expect(reads.filter((read) => read.includes("before_seq"))).toEqual(["?limit=1500&before_seq=3002", "?limit=1500&before_seq=1502", "?limit=1500&before_seq=2"]));
-    expect(screen.queryByText("Paged question 1")).toBeNull();
-    // Rendering 4,500 rows takes several seconds in jsdom; the bound is liveness.
-  }, 30_000);
+    // The server still has Q 1, but the phone keeps three older windows.
+    expect(screen.queryByRole("button", { name: "View more" })).toBeNull();
+    expect(screen.getByText("Earlier messages are outside the phone's retained history.")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(reads.filter((read) => read.includes("before_seq"))).toEqual(["?limit=1500&before_seq=8", "?limit=1500&before_seq=6", "?limit=1500&before_seq=4"]);
+    expect(screen.queryByText("Q 1")).toBeNull();
+    for (let seq = 2; seq <= 9; seq++) expect(screen.getAllByText(`Q ${seq}`)).toHaveLength(1);
+  });
+
+  it("restarts read-ahead from the latest window after new activity exceeds retained history", async () => {
+    const history = questions(1, 6);
+    serveHistory(history, 2);
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "View more" }));
+    await screen.findByText("Q 3");
+    // The next window (Q 1–2) is read ahead against the shown history.
+    await waitFor(() => expect(reads).toContain("?limit=1500&before_seq=3"));
+    history.push(...questions(7, 20));
+    act(() => useConnection.setState({ transcriptRev: { a1: 20 } }));
+    await screen.findByText("New activity exceeded the phone's retained history. The phone returned to the latest messages.");
+    await screen.findByText("Q 20");
+    // The abandoned read-ahead window is gone; the next one adjoins the latest edge.
+    await waitFor(() => expect(reads.at(-1)).toBe("?limit=1500&before_seq=19"));
+    fireEvent.click(screen.getByRole("button", { name: "View more" }));
+    await screen.findByText("Q 17");
+    expect(screen.queryByText("Q 1")).toBeNull();
+    expect(screen.queryByText("Q 5")).toBeNull();
+  });
+
+  it("keeps a recovered live tail visible when the next older window is shown", async () => {
+    const history = questions(1, 8);
+    serveHistory(history, 2);
+    renderScreen();
+    fireEvent.click(await screen.findByRole("button", { name: "View more" }));
+    await screen.findByText("Q 5");
+    await waitFor(() => expect(reads).toContain("?limit=1500&before_seq=5"));
+    history.push(...questions(9, 12));
+    act(() => useConnection.setState({ transcriptRev: { a1: 12 } }));
+    // The gap between the shown history and the new live window is recovered.
+    await screen.findByText("Q 12");
+    // Q 8 returns only once the bridge reaches the shown history.
+    await waitFor(() => {
+      expect(reads).toContain("?limit=1500&before_seq=9");
+      expect(screen.getByText("Q 8")).toBeInTheDocument();
+    });
+    const settled = reads.length;
+    fireEvent.click(screen.getByRole("button", { name: "View more" }));
+    await screen.findByText("Q 3");
+    await waitFor(() => expect(reads).toContain("?limit=1500&before_seq=3"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Only the next read-ahead follows; the bridge is not read again.
+    expect(reads.slice(settled)).toEqual(["?limit=1500&before_seq=3"]);
+    for (let seq = 3; seq <= 12; seq++) expect(screen.getAllByText(`Q ${seq}`)).toHaveLength(1);
+  });
+
+  it("keeps one read-ahead in flight when a cached chat is reopened", async () => {
+    const history = questions(1, 6);
+    let hold = false;
+    let open = 0;
+    let peak = 0;
+    const waiting: (() => void)[] = [];
+    server.use(http.get("/api/sessions/a1/transcript", async ({ request }) => {
+      const url = new URL(request.url);
+      reads.push(url.search);
+      if (url.searchParams.has("before_seq") && hold) {
+        peak = Math.max(peak, ++open);
+        await new Promise<void>((resolve) => waiting.push(resolve));
+        open--;
+      }
+      return HttpResponse.json(historyWindow(history, url, 2));
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(<QueryClientProvider client={client}><AgentScreen agentId="a1" /></QueryClientProvider>);
+    await screen.findByText("Q 6");
+    await waitFor(() => expect(reads).toContain("?limit=1500&before_seq=5"));
+    view.unmount();
+    hold = true;
+    render(<QueryClientProvider client={client}><AgentScreen agentId="a1" /></QueryClientProvider>);
+    await screen.findByText("Q 6");
+    await waitFor(() => expect(peak).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(peak).toBe(1);
+    waiting.forEach((release) => release());
+  });
 
   it("bounds retained older payload bytes while keeping the adjoining live edge", async () => {
     live = { agent_id: "a1", events: [{ agent_id: "a1", seq: 1401, type: "user_text", ts: "", data: { text: "Live edge" } }], has_more: true, pending_permission: null, latest_assistant: "" };

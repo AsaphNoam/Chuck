@@ -641,8 +641,9 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const [bankSettled, setBankSettled] = useState(0);
   const [gapRetry, setGapRetry] = useState(0);
   const loadingEarlierRef = useRef(false);
-  // A background read that failed waits for the next View more.
-  const bankFailed = useRef<number | null>(null);
+  // A background read that failed waits for the next View more, even when new
+  // live events move the window's edge meanwhile.
+  const bankFailed = useRef(false);
   const scrollAnchor = useRef<{ height: number; top: number } | null>(null);
   const generation = useRef(0);
   // A revised conversation drops older windows and any read still in flight,
@@ -652,12 +653,19 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     setEarlier(null);
     setBank(null);
     setWantEarlier(false);
-    bankFailed.current = null;
+    bankFailed.current = false;
     setGapRetry(0);
     setLoadingEarlier(false);
     loadingEarlierRef.current = false;
     scrollAnchor.current = null;
   };
+  // Another agent's history is reset before any effect of this render can claim
+  // an older read, so a cached remount keeps its single read in flight.
+  const historyAgent = useRef(agentId);
+  if (historyAgent.current !== agentId) {
+    historyAgent.current = agentId;
+    dropEarlier();
+  }
 
   const transcript = useQuery({
     queryKey: ["transcript", agentId, rev, earlier?.anchor, epoch],
@@ -756,12 +764,12 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         refresh();
         return;
       }
-      bankFailed.current = null;
+      bankFailed.current = false;
       setBank({ before, anchor, edge, revision, page });
     } catch (err) {
       if (requestGeneration !== generation.current) return;
       failed = true;
-      bankFailed.current = before;
+      bankFailed.current = true;
       // Only a read the person asked for reports its failure.
       if (wantEarlierRef.current) setError(errorText(err));
       setWantEarlier(false);
@@ -777,7 +785,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   // Keep the next older window read ahead while another can still be shown.
   useEffect(() => {
     if (!chat || !transcript.data || transcript.isPlaceholderData || staleEarlier || gap || bank || loadingEarlierRef.current || !canShowEarlier) return;
-    if (!wantEarlier && bankFailed.current === nextBefore) return;
+    if (!wantEarlier && bankFailed.current) return;
     void readEarlier();
   });
 
@@ -791,7 +799,9 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       return;
     }
     scrollAnchor.current = { height: document.documentElement.scrollHeight, top: window.scrollY };
+    // A recovered bridge to the live window stays recovered (FS-20.R13).
     setEarlier((prev) => ({
+      ...prev,
       anchor: prev?.anchor ?? bank.anchor,
       revision: bank.revision,
       events: retainEarlier([...bank.page.events, ...(prev?.events ?? []), ...(prev ? [] : bank.edge)]),
@@ -874,7 +884,9 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       return;
     }
     if ((earlier.recoveryPages ?? 0) >= EARLIER_PAGES) {
-      setEarlier(null);
+      // The read-ahead window adjoined the dropped history; the next one starts
+      // from the latest window's edge.
+      dropEarlier();
       setError("New activity exceeded the phone's retained history. The phone returned to the latest messages.");
       return;
     }
@@ -926,16 +938,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   }, [staleEarlier]);
 
   useEffect(() => {
-    generation.current++;
-    setEarlier(null);
-    setBank(null);
-    setWantEarlier(false);
-    bankFailed.current = null;
-    setGapRetry(0);
-    setLoadingEarlier(false);
     setError(null);
-    loadingEarlierRef.current = false;
-    scrollAnchor.current = null;
     setTrayOpen(false);
     setFocusNewest(0);
   }, [agentId]);
