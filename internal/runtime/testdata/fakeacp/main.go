@@ -73,7 +73,7 @@ func currentSession() string {
 var (
 	newSessionMembers  = []string{"cwd", "additionalDirectories", "mcpServers", "_meta"}
 	loadSessionMembers = []string{"sessionId", "cwd", "additionalDirectories", "mcpServers", "_meta"}
-	forkSessionMembers = []string{"sessionId", "cwd", "additionalDirectories", "mcpServers", "_meta"}
+	forkSessionMembers = []string{"sessionId", "cwd", "additionalDirectories", "mcpServers", "cursorId", "_meta"}
 )
 
 func decodeSessionRequest(raw json.RawMessage, members []string) []byte {
@@ -205,10 +205,24 @@ func handle(msg *rpcMessage) {
 			ClientCapabilities struct {
 				Session struct {
 					Notices json.RawMessage `json:"notices"`
+					Cursors json.RawMessage `json:"cursors"`
 				} `json:"session"`
+				Meta struct {
+					JetBrains struct {
+						Air struct {
+							Capabilities []string `json:"capabilities"`
+						} `json:"air"`
+					} `json:"jetbrains"`
+				} `json:"_meta"`
 			} `json:"clientCapabilities"`
 		}
 		_ = json.Unmarshal(msg.Params, &initParams)
+		// FAKEACP_CURSORS announces session cursors to a v1 client that
+		// declared session.cursors; FAKEACP_REWIND adds the AIR rewind for a
+		// client that declared sessionRewind (both pinned adapters' gating).
+		cursorDecl := bytes.TrimSpace(initParams.ClientCapabilities.Session.Cursors)
+		cursorsOffered.Store(os.Getenv("FAKEACP_CURSORS") != "" && len(cursorDecl) > 0 && cursorDecl[0] == '{')
+		rewindOffered.Store(os.Getenv("FAKEACP_REWIND") != "" && slices.Contains(initParams.ClientCapabilities.Meta.JetBrains.Air.Capabilities, "sessionRewind"))
 		notices := bytes.TrimSpace(initParams.ClientCapabilities.Session.Notices)
 		noticesOffered.Store(len(notices) > 0 && notices[0] == '{' && os.Getenv("FAKEACP_NO_NOTICES") == "")
 		ver := 1
@@ -242,9 +256,13 @@ func handle(msg *rpcMessage) {
 			if meta == nil {
 				meta = map[string]any{}
 			}
-			meta["jetbrains"] = map[string]any{"air": map[string]any{"version": 1, "capabilities": []string{
+			air := []string{
 				"sessionFailure", "diffPatch", "agentFileChangeReport", "nativeSubagentSessions", "asyncTasks", "recommendedValue", "rawInputRendering", "planContentDelta",
-			}}}
+			}
+			if rewindOffered.Load() {
+				air = append(air, "sessionRewind")
+			}
+			meta["jetbrains"] = map[string]any{"air": map[string]any{"version": 1, "capabilities": air}}
 			res["_meta"] = meta
 		}
 		// FAKEACP_INITIAL_OPTIONS advertises the session-options RFD the
@@ -413,6 +431,11 @@ func handle(msg *rpcMessage) {
 		// conversation as session/update frames before it answers session/load.
 		if forkCut.Load() > 0 {
 			emitCutHistory()
+		} else if turns, ok := storedTurns(); ok {
+			turnCount.Store(turns)
+			forkCut.Store(turns)
+			emitCutHistory()
+			forkCut.Store(0)
 		} else {
 			emitLoadHistory()
 		}
@@ -537,13 +560,27 @@ func handle(msg *rpcMessage) {
 		// replay then shows the cut history (FAKEACP_FORK_META_DUMP records
 		// the request's _meta, FAKEACP_FORK_WRONG_CUT replays one turn short).
 		var forkReq struct {
-			Meta json.RawMessage `json:"_meta"`
+			Meta     json.RawMessage `json:"_meta"`
+			CursorID string          `json:"cursorId"`
 		}
 		_ = json.Unmarshal(msg.Params, &forkReq)
 		if dump := os.Getenv("FAKEACP_FORK_META_DUMP"); dump != "" {
 			_ = os.WriteFile(dump, forkReq.Meta, 0o600)
 		}
+		if dump := os.Getenv("FAKEACP_FORK_CURSOR_DUMP"); dump != "" {
+			_ = os.WriteFile(dump, []byte(forkReq.CursorID), 0o600)
+		}
 		forkCut.Store(forkCutOf(forkReq.Meta))
+		if forkReq.CursorID != "" {
+			// A cursor fork holds every turn before the cursor's turn; a
+			// cursor together with a fork point is invalid.
+			k, ok := cursorTurn(forkReq.CursorID)
+			if !ok || forkCut.Load() > 0 {
+				respondErr(*msg.ID, -32602, "invalid cursor")
+				return
+			}
+			forkCut.Store(k - 1)
+		}
 		if forkCut.Load() > 0 {
 			emitCutHistory()
 		} else {
@@ -566,6 +603,58 @@ func handle(msg *rpcMessage) {
 			forkRes["_meta"] = map[string]any{"chuck": map[string]any{"completeTurn": map[string]any{"version": 1, "sourceMessageId": source, "complete": true}}}
 		}
 		respond(*msg.ID, forkRes)
+	case "_session/rewind":
+		var p struct {
+			SessionID string `json:"sessionId"`
+			CursorID  string `json:"cursorId"`
+		}
+		_ = json.Unmarshal(msg.Params, &p)
+		if logPath := os.Getenv("FAKEACP_REWIND_LOG"); logPath != "" {
+			if f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+				_, _ = f.Write(append(bytes.ReplaceAll(msg.Params, []byte("\n"), []byte(" ")), '\n'))
+				_ = f.Close()
+			}
+		}
+		if !rewindOffered.Load() {
+			respondErr(*msg.ID, -32601, "method not found: "+msg.Method)
+			return
+		}
+		k, ok := cursorTurn(p.CursorID)
+		if !ok || k > turnCount.Load() || p.SessionID != currentSession() {
+			respondErr(*msg.ID, -32602, "invalid cursor")
+			return
+		}
+		apply := func() {
+			turnCount.Store(k - 1)
+			storeTurns(k - 1)
+		}
+		// FAKEACP_REWIND_OUTCOME: "" applies; refuse:<reason>, error:<code>,
+		// exit-before and exit-after inject each answer the client classifies.
+		switch outcome := os.Getenv("FAKEACP_REWIND_OUTCOME"); {
+		case outcome == "":
+			apply()
+			respond(*msg.ID, map[string]any{"rewound": true})
+		case strings.HasPrefix(outcome, "refuse:"):
+			respond(*msg.ID, map[string]any{"rewound": false, "reason": strings.TrimPrefix(outcome, "refuse:")})
+		case strings.HasPrefix(outcome, "error:"):
+			code, _ := strconv.Atoi(strings.TrimPrefix(outcome, "error:"))
+			respondErr(*msg.ID, code, "rewind failed")
+		case outcome == "exit-before":
+			os.Exit(1)
+		case outcome == "exit-after":
+			apply()
+			os.Exit(1)
+		case outcome == "hang":
+			// Never answers: the client's Stop or timeout decides.
+		case strings.HasPrefix(outcome, "delay:"):
+			ms, _ := strconv.Atoi(strings.TrimPrefix(outcome, "delay:"))
+			id := *msg.ID
+			go func() {
+				time.Sleep(time.Duration(ms) * time.Millisecond)
+				apply()
+				respond(id, map[string]any{"rewound": true})
+			}()
+		}
 	case "session/delete":
 		if logPath := os.Getenv("FAKEACP_DELETE_LOG"); logPath != "" {
 			_ = os.WriteFile(logPath, msg.Params, 0o600)
@@ -691,6 +780,9 @@ func handle(msg *rpcMessage) {
 			Prompt []struct {
 				Text string `json:"text"`
 			} `json:"prompt"`
+		}
+		if json.Unmarshal(msg.Params, &renameParams) == nil && len(renameParams.Prompt) > 0 {
+			lastPrompt.Store(renameParams.Prompt[0].Text)
 		}
 		if json.Unmarshal(msg.Params, &renameParams) == nil && len(renameParams.Prompt) == 1 && strings.HasPrefix(renameParams.Prompt[0].Text, "/rename ") {
 			if os.Getenv("FAKEACP_RENAME_SILENT") == "" {
@@ -970,6 +1062,12 @@ func runScenario(name string) string {
 		// messageId "msg-N", the identity fork points record (TS-04.R110).
 		// FAKEACP_FIRST_TURN_NO_ID streams turn 1 without one.
 		n := turnCount.Add(1)
+		storeTurns(n)
+		// Like both pinned adapters, a live v1 cursor names the position
+		// before this turn; the first turn and a `/` message get none.
+		if text, _ := lastPrompt.Load().(string); cursorsOffered.Load() && n >= 2 && !strings.HasPrefix(text, "/") {
+			emitUpdate(cursorUpdate(n))
+		}
 		update := map[string]any{
 			"sessionUpdate": "agent_message_chunk", "messageId": "msg-" + strconv.FormatInt(n, 10),
 			"content": map[string]any{"type": "text", "text": "reply " + strconv.FormatInt(n, 10)},
@@ -1634,6 +1732,50 @@ func forkCutOf(meta json.RawMessage) int64 {
 }
 
 // emitCutHistory replays numbered turns 1..cut as person and agent messages.
+// cursorsOffered and rewindOffered record the client's session.cursors and
+// sessionRewind declarations (FAKEACP_CURSORS / FAKEACP_REWIND); lastPrompt
+// is the latest prompt's first text block.
+var (
+	cursorsOffered, rewindOffered atomic.Bool
+	lastPrompt                    atomic.Value
+)
+
+// cursorUpdate is the cursor before numbered turn n, `before:turn-n`.
+func cursorUpdate(n int64) map[string]any {
+	caps := map[string]any{"fork": map[string]any{}}
+	if rewindOffered.Load() {
+		caps["rewind"] = map[string]any{}
+	}
+	return map[string]any{"sessionUpdate": "cursor_update", "cursorId": "before:turn-" + strconv.FormatInt(n, 10), "capabilities": caps}
+}
+
+// cursorTurn reads `before:turn-K` as K; the first turn has no cursor.
+func cursorTurn(id string) (int64, bool) {
+	k, err := strconv.ParseInt(strings.TrimPrefix(id, "before:turn-"), 10, 64)
+	return k, err == nil && strings.HasPrefix(id, "before:turn-") && k >= 2
+}
+
+// FAKEACP_STATE_FILE persists the numbered conversation's turn count across
+// adapter restarts, as a provider's stored history does.
+func storeTurns(n int64) {
+	if path := os.Getenv("FAKEACP_STATE_FILE"); path != "" {
+		_ = os.WriteFile(path, []byte(strconv.FormatInt(n, 10)), 0o600)
+	}
+}
+
+func storedTurns() (int64, bool) {
+	path := os.Getenv("FAKEACP_STATE_FILE")
+	if path == "" {
+		return 0, false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64)
+	return n, err == nil && n > 0
+}
+
 func emitCutHistory() {
 	cut := forkCut.Load()
 	if os.Getenv("FAKEACP_FORK_WRONG_CUT") != "" {
@@ -1642,6 +1784,9 @@ func emitCutHistory() {
 	for i := int64(1); i <= cut; i++ {
 		n := strconv.FormatInt(i, 10)
 		emitUpdate(map[string]any{"sessionUpdate": "user_message_chunk", "content": map[string]any{"type": "text", "text": "prompt " + n}})
+		if cursorsOffered.Load() && i >= 2 {
+			emitUpdate(cursorUpdate(i))
+		}
 		emitUpdate(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg-" + n,
 			"content": map[string]any{"type": "text", "text": "reply " + n}})
 	}

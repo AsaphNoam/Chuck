@@ -3,6 +3,10 @@ import type { AgentState, TranscriptEvent } from "../../api/types";
 /** The server's turn-end fork affordance (TS-03.R86). */
 export type ForkAffordance = { available: boolean; reason?: string };
 
+/** The server's provider point before a root turn (TS-04.R126): a fork there
+ * ends at the previous turn; a rewind there replaces the turn's message. */
+export type PointAffordance = { fork: ForkAffordance; rewind: ForkAffordance };
+
 /** Fork from here: clones the conversation at a completed turn. */
 export type ForkAction = {
   label: "Fork from here";
@@ -20,6 +24,9 @@ export type EditAgent = Pick<AgentState, "edit" | "runtime_capabilities">;
 const INJECTED_MESSAGE = "This message was sent while the agent was working; edit the message that began that turn.";
 const LATER_TURN = "The agent took another turn after this message, so editing it would hide that turn.";
 const UNFINISHED_TURN ="This turn is still running; Fork is available once it completes.";
+const NO_REWIND = "This agent's runtime cannot rewind its conversation; update the adapter to edit later messages. Fork from here on the previous reply instead.";
+const SLASH_MESSAGE = "The provider marks no rewind point for a message that starts with /. Fork from here on the previous reply instead.";
+const NO_POINT_INFO = "This turn has no conversation point information yet.";
 
 function isRoot(event: TranscriptEvent) {
   return !event.activity_id;
@@ -36,7 +43,8 @@ function isRootKind(event: TranscriptEvent, type: string) {
 /**
  * editActionFor offers Edit only on the latest root person message (FS-01.R61).
  * Structure is located here; live availability comes from the agent's server
- * `edit` gate and the previous turn end's fork marker.
+ * `edit` gate and, for a later message, its own turn's rewind point
+ * (FS-01.R63).
  */
 export function editActionFor(events: TranscriptEvent[], event: TranscriptEvent, agent?: EditAgent): EditAction | null {
   if (!isRootKind(event, "user_text")) return null;
@@ -48,15 +56,15 @@ export function editActionFor(events: TranscriptEvent[], event: TranscriptEvent,
   const previous = [...events].reverse().find((item) => isRootKind(item, "turn_end") && (item.seq as number) < seq);
   const floor = (previous?.seq as number | undefined) ?? 0;
   if (events.some((item) => isRootKind(item, "user_text") && (item.seq as number) > floor && (item.seq as number) < seq)) return no(INJECTED_MESSAGE);
-  const endsAfter = events.filter((item) => isRootKind(item, "turn_end") && (item.seq as number) > seq).length;
-  if (endsAfter === 0) return no("Wait for this turn to finish.");
-  if (endsAfter > 1) return no(LATER_TURN);
+  const endsAfter = events.filter((item) => isRootKind(item, "turn_end") && (item.seq as number) > seq);
+  if (endsAfter.length === 0) return no("Wait for this turn to finish.");
+  if (endsAfter.length > 1) return no(LATER_TURN);
   if (events.some((item) => isRootKind(item, "user_text") && (item.seq as number) < seq)) {
-    const fork = previous?.fork as ForkAffordance | undefined;
-    if (!fork) return no("This turn has no fork information yet.");
-    if (!fork.available) return no(fork.reason);
-    if (agent.runtime_capabilities?.complete_turn_fork !== true) {
-      return no("This agent's adapter cannot prove a complete earlier turn; update to the supported package to edit later messages.");
+    if (agent.runtime_capabilities?.session_rewind !== true) return no(NO_REWIND);
+    const point = endsAfter[0].point as PointAffordance | undefined;
+    if (!point) return no(NO_POINT_INFO);
+    if (!point.rewind.available) {
+      return no(String(event.text ?? "").trimStart().startsWith("/") ? SLASH_MESSAGE : point.rewind.reason);
     }
   }
   return { seq, available: true };
@@ -65,19 +73,27 @@ export function editActionFor(events: TranscriptEvent[], event: TranscriptEvent,
 /**
  * forkThroughTurn resolves Fork from here for any root text message: the
  * clone ends at the completed root turn containing it (FS-01.R60). The
- * server's turn-end `fork` marker and the agent's clone affordance decide
- * availability (TS-03.R86); the client only locates the turn.
+ * latest turn forks plainly; an earlier one at the next turn's provider
+ * point, or else at its own recorded fork point (FS-01.R64). The server's
+ * markers and the agent's clone affordance decide availability (TS-03.R86);
+ * the client only locates the turns.
  */
 export function forkThroughTurn(events: TranscriptEvent[], event: TranscriptEvent, clone?: ForkAffordance): ForkAction | null {
   if (!isRoot(event) || typeof event.seq !== "number") return null;
   const seq = event.seq;
-  const turnEnd = events.find((item) => isRoot(item) && kind(item) === "turn_end" && typeof item.seq === "number" && item.seq > seq);
+  const turnEnd = events.find((item) => isRootKind(item, "turn_end") && (item.seq as number) > seq);
   const action: ForkAction = { label: "Fork from here", available: false, throughSeq: turnEnd?.seq as number | undefined };
   if (!turnEnd) return { ...action, reason: UNFINISHED_TURN };
   if (clone && !clone.available) return { ...action, reason: clone.reason };
+  const boundary = turnEnd.seq as number;
+  const next = events.find((item) => isRootKind(item, "user_text") && (item.seq as number) > boundary);
+  if (!next) return { ...action, available: true };
+  const nextEnd = events.find((item) => isRootKind(item, "turn_end") && (item.seq as number) > (next.seq as number));
+  const point = nextEnd?.point as PointAffordance | undefined;
+  if (point?.fork.available) return { ...action, available: true };
   const fork = turnEnd.fork as ForkAffordance | undefined;
-  if (!fork) return { ...action, reason: "This turn has no fork information yet." };
-  return fork.available ? { ...action, available: true } : { ...action, reason: fork.reason };
+  if (fork?.available) return { ...action, available: true };
+  return { ...action, reason: point?.fork.reason ?? fork?.reason ?? "This turn has no fork information yet." };
 }
 
 /** One shared message action, driving both the hover row and the context menu (TS-08.R171). */

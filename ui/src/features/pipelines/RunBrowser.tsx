@@ -120,6 +120,12 @@ export function RunDetail({ runID, onDeleted }: { runID: string; onDeleted: () =
   const terminal = run.state === "completed" || run.state === "stopped";
   const nextStage = !terminal && stage ? stages[stageIndex + 1] : undefined;
   const busy = continueRun.isPending || retryRun.isPending || replaceOwner.isPending || repairCleanup.isPending || stopRun.isPending || deleteRun.isPending;
+  const attention = pipelineAttentionText(run.attention_reason, stageTitles);
+  const outputLimit = currentTask?.room && run.pending_action === "accept_room_output"
+    ? /: the synthesis exceeds (\d+) characters$/.exec(run.attention_reason)?.[1] : undefined;
+  const rationale = canContinue ? data.controls.continue.reason
+    : canRetry ? currentTask?.room ? data.controls.retry.reason : "Retry starts a fresh agent with bounded summaries of prior attempts."
+    : "";
 
   const control = (action: "continue" | "retry" | "stop") => {
     setError(null);
@@ -134,18 +140,18 @@ export function RunDetail({ runID, onDeleted }: { runID: string; onDeleted: () =
     <article className={detail.isFetching ? "pipeline-run-page pipeline-updating" : "pipeline-run-page"} data-ui="pipeline-run">
       <Link className="pipeline-back-link" to="/pipelines/runs">← All runs</Link>
       <section className="pipeline-run-hero" data-slot="live">
-        <div className="pipeline-run-kicker"><span className={`pipeline-state pipeline-state-${run.state}`}>{run.final_outcome || run.state}</span></div>
-        <div className="pipeline-run-title"><div><h2>{run.display_name || data.template.title}</h2><p>{run.goal}</p></div><div className="pipeline-live-stage"><small>{terminal ? "Final position" : "Current stage"}</small><strong>{stageTitles.get(run.current_stage_id) ?? (run.current_stage_id ? "Stage unavailable" : "Complete")}</strong>{stage && <span>Stage {stageIndex + 1} of {stages.length}</span>}{nextStage && <span>Usual next: {stageTitles.get(nextStage.id)}</span>}{!terminal && <span>Automatic recovery {run.recovery_rounds_used} of {run.recovery_limit}</span>}</div></div>
-        <p className="pipeline-run-context">{projectTitle(projects.data, run.project)} · {data.template.title}</p>
+        <div className="pipeline-run-title"><div><div className="pipeline-run-identity"><h2>{run.display_name || data.template.title}</h2><span className={`pipeline-state pipeline-state-${run.state}`}>{run.final_outcome || run.state}</span></div><p>{run.goal}</p><p className="pipeline-run-context">{projectTitle(projects.data, run.project)} · {data.template.title}</p></div><div className="pipeline-live-stage"><small>{terminal ? "Final position" : "Current stage"}</small><strong>{stageTitles.get(run.current_stage_id) ?? (run.current_stage_id ? "Stage unavailable" : "Complete")}</strong>{stage && <span>Stage {stageIndex + 1} of {stages.length}</span>}{nextStage && <span>Usual next: {stageTitles.get(nextStage.id)}</span>}{!terminal && <span>Automatic recovery {run.recovery_rounds_used} of {run.recovery_limit}</span>}</div></div>
         {data.workspace && <RunWorkspace workspace={data.workspace} terminal={terminal} onRemove={() => setRemoveOpen(true)} />}
         {removeOpen && data.workspace && <WorkspaceRemoveDialog workspaceID={data.workspace.workspace_id} onClose={() => setRemoveOpen(false)} />}
-        {currentTask?.room && <div className="pipeline-owner-strip"><div><small>Think Tank stage</small><strong>{roomPhaseLabel(currentTask)}</strong><span>{currentTask.attention_reason || "The judge's published synthesis becomes this stage's output."}</span></div></div>}
+        {currentTask?.room && (!run.attention_reason || currentTask.attention_reason !== run.attention_reason) && <div className="pipeline-owner-strip"><div><small>Think Tank stage</small><strong>{roomPhaseLabel(currentTask)}</strong><span>{currentTask.attention_reason || "The judge's published synthesis becomes this stage's output."}</span></div></div>}
         {currentTask && !currentTask.room && <div className="pipeline-owner-strip"><div><small>Standing owner</small><strong>{pipelineAgentLabel(currentTask.standing_owner, "Starting")}</strong><span>{humanize(currentTask.standing_owner.state || currentTask.state)}</span></div>{currentTask.coordinator && <div><small>Stage coordinator</small><strong>{pipelineAgentLabel(currentTask.coordinator, "Starting")}</strong><span>{currentTask.coordinator.report_summary ? "Reports to standing owner" : humanize(currentTask.coordinator.state || "assigned")}</span></div>}</div>}
-        {run.attention_reason && <div className="pipeline-warning"><strong>Needs attention</strong><p>{humanize(pipelineAttentionText(run.attention_reason, stageTitles))}</p>{run.pause_question && <p><strong>Question:</strong> {run.pause_question}</p>}{recovered && <p>{recoveredCause}, so its chat can no longer report against this run.{recoveredRoutes && ` ${recoveredRoutes}.`}</p>}</div>}
+        <section className={run.attention_reason ? "pipeline-recovery" : "pipeline-run-controls"} aria-label={run.attention_reason ? "Run needs attention" : "Run controls"}>
+        {run.attention_reason && <><p className="pipeline-recovery-label">Needs attention</p><h3>{outputLimit ? "Synthesis exceeds the output limit" : humanize(attention)}</h3>{outputLimit ? <p>The output for {stageTitles.get(run.current_stage_id) || "this stage"} has a {Number(outputLimit).toLocaleString("en-US")}-character limit. {rationale}</p> : rationale && <p>{rationale}</p>}{run.pause_question && <p><strong>Question:</strong> {run.pause_question}</p>}{recovered && <p>{recoveredCause}, so its chat can no longer report against this run.{recoveredRoutes && ` ${recoveredRoutes}.`}</p>}</>}
+        {continuationOffered && <label className="form-field pipeline-continuation"><span>{continuationRequired ? "Your answer" : "Instructions (optional)"}</span><AutoGrowTextarea rows={3} value={continuation} onChange={(event) => setContinuation(event.target.value)} /></label>}
         <div className="pipeline-run-actions" data-slot="actions">
-          {canContinue && <div className="pipeline-action-choice"><button type="button" className="ad-button-primary" disabled={busy || (continuationRequired && !continuation.trim())} onClick={() => control("continue")}>{continueMode === "approve" ? "Approve" : continueMode === "answer" ? "Send answer" : "Resume run"}</button><small>{continuationRequired && !continuation.trim() ? "Write your answer to the run's question first." : data.controls.continue.reason}</small></div>}
-          {canRetry && currentTask?.room && <div className="pipeline-action-choice"><button type="button" disabled={busy} onClick={() => control("retry")}>Retry output acceptance</button><small>{data.controls.retry.reason}</small></div>}
-          {canRetry && !currentTask?.room && <div className="pipeline-action-choice"><button type="button" className={canContinue ? undefined : "ad-button-primary"} disabled={busy} onClick={() => control("retry")}>Retry stage</button><small>Retry starts a fresh agent with bounded summaries of prior attempts.</small></div>}
+          {canContinue && <div className="pipeline-action-choice"><button type="button" className="ad-button-primary" disabled={busy || (continuationRequired && !continuation.trim())} onClick={() => control("continue")}>{continueMode === "approve" ? "Approve" : continueMode === "answer" ? "Send answer" : "Resume run"}</button>{continuationRequired && !continuation.trim() ? <small>Write your answer to the run's question first.</small> : !run.attention_reason && <small>{data.controls.continue.reason}</small>}</div>}
+          {canRetry && currentTask?.room && <div className="pipeline-action-choice"><button type="button" className={canContinue ? undefined : "ad-button-primary"} disabled={busy} onClick={() => control("retry")}>Retry output acceptance</button>{canContinue && <small>{data.controls.retry.reason}</small>}</div>}
+          {canRetry && !currentTask?.room && <div className="pipeline-action-choice"><button type="button" className={canContinue ? undefined : "ad-button-primary"} disabled={busy} onClick={() => control("retry")}>Retry stage</button>{(canContinue || !run.attention_reason) && <small>Retry starts a fresh agent with bounded summaries of prior attempts.</small>}</div>}
           {data.controls.replace.eligible && <div className="pipeline-action-choice"><button type="button" disabled={busy || !orchestratorRuntime.backend || !orchestratorRuntime.model} onClick={() => replaceOwner.mutate({ id: run.run_id, revision: run.revision, orchestrator: orchestratorRuntime }, { onError: (reason) => setError(messageOf(reason)) })}>Replace standing owner</button><small>{data.controls.replace.reason || "Cancels the unfinished assignment and retains stage work for the replacement."}</small></div>}
           {data.controls.repair_cleanup.eligible && <div className="pipeline-action-choice"><button type="button" disabled={busy} onClick={() => repairCleanup.mutate({ id: run.run_id, revision: run.revision }, { onError: (reason) => setError(messageOf(reason)) })}>Repair cleanup</button><small>{data.controls.repair_cleanup.reason || "Retries only the recorded cleanup work."}</small></div>}
           {currentTask?.room && <Link className="pipeline-link-button" to={`/think-tank/${currentTask.room.room_id}`}>Open Think Tank</Link>}
@@ -153,14 +159,14 @@ export function RunDetail({ runID, onDeleted }: { runID: string; onDeleted: () =
           {!terminal && data.controls.stop.eligible && <button type="button" className="btn-danger" disabled={busy} onClick={() => setConfirming("stop")}>Stop run</button>}
           {terminal && <button type="button" className="btn-danger" disabled={busy} onClick={() => setConfirming("delete")}>Delete run record</button>}
         </div>
+        {error && <p className="form-error">{error}</p>}
+        </section>
         <ConfirmDialog open={confirming === "stop"} title="Stop this run?" confirmLabel="Stop run" destructive onCancel={() => setConfirming(null)} onConfirm={() => { setConfirming(null); control("stop"); }}>
           <p>Stopping cancels the current stage and all of its unfinished work, including delegated agents. Completed results stay on this page. A stopped run cannot be resumed.</p>
         </ConfirmDialog>
         <ConfirmDialog open={confirming === "delete"} title="Delete this run record?" confirmLabel="Delete run record" destructive onCancel={() => setConfirming(null)} onConfirm={() => { setConfirming(null); deleteRun.mutate(run.run_id, { onSuccess: onDeleted, onError: (reason) => setError(messageOf(reason)) }); }}>
           <p>The run's page, timeline and results are removed. Its agents, transcripts and tasks are kept.</p>
         </ConfirmDialog>
-        {continuationOffered && <label className="form-field pipeline-continuation"><span>{continuationRequired ? "Your answer" : "Instructions (optional)"}</span><AutoGrowTextarea rows={3} value={continuation} onChange={(event) => setContinuation(event.target.value)} /></label>}
-        {error && <p className="form-error">{error}</p>}
       </section>
 
       <section className="pipeline-timeline" data-slot="timeline">

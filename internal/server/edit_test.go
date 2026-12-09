@@ -60,12 +60,48 @@ func promptTexts(events []runtime.Event) []string {
 	return out
 }
 
-// FS-01.A43 against the fake: editing the third message keeps the first two
-// turns in provider and Chuck history, replaces the third turn under the same
-// agent, retains the superseded bytes, and is idempotent by request id.
+// rewindServer is forkServer against a fake that records a cursor for each
+// later turn and rewinds in place (TS-04.R126/R127). Its stored conversation
+// survives adapter restarts, so a load replays exactly what the provider holds.
+// It returns the rewind request log.
+func rewindServer(t *testing.T, env map[string]string) (*Server, string, string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	log := filepath.Join(dir, "rewind.log")
+	all := map[string]string{"FAKEACP_CURSORS": "1", "FAKEACP_REWIND": "1", "FAKEACP_LOAD_EMPTY": "1",
+		"FAKEACP_STATE_FILE": filepath.Join(dir, "turns"), "FAKEACP_REWIND_LOG": log}
+	for k, v := range env {
+		all[k] = v
+	}
+	srv, base, id, _ := forkServer(t, all)
+	return srv, base, id, log
+}
+
+// rewindLog returns the cursor of each rewind the fake received.
+func rewindLog(t *testing.T, path string) []string {
+	t.Helper()
+	raw, _ := os.ReadFile(path)
+	var out []string
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var p struct {
+			CursorID string `json:"cursorId"`
+		}
+		if json.Unmarshal([]byte(line), &p) == nil {
+			out = append(out, p.CursorID)
+		}
+	}
+	return out
+}
+
+// FS-01.A43/A45 against the fake: editing the third message rewinds the same
+// provider session before that turn, keeps the first two turns in provider and
+// Chuck history, replaces the third turn under the same agent, retains the
+// superseded bytes, and is idempotent by request id.
 func TestEditLastReplacesTheLatestTurnInPlace(t *testing.T) {
-	srv, base, id, metaDump := forkServer(t, map[string]string{"FAKEACP_COMPLETE_TURN": "1"})
+	srv, base, id, rewinds := rewindServer(t, nil)
+	original, _ := srv.stateStore.ReadSession(id)
 	before := readTranscriptAPI(t, base, id)
+
 	latest, text := lastRootPrompt(t, before)
 	if text != "third" {
 		t.Fatalf("latest message = %q", text)
@@ -85,9 +121,11 @@ func TestEditLastReplacesTheLatestTurnInPlace(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	waitTurnReleased(t, srv, id)
-	meta, _ := os.ReadFile(metaDump)
-	if !strings.Contains(string(meta), `"messageId":"msg-2"`) {
-		t.Fatalf("edit did not fork after turn 2: %s", meta)
+	if got := rewindLog(t, rewinds); len(got) != 1 || got[0] != "before:turn-3" {
+		t.Fatalf("rewinds = %v, want one before turn 3", got)
+	}
+	if snap, _ := srv.stateStore.ReadSession(id); snap.LastSessionID != original.LastSessionID {
+		t.Fatalf("provider session = %q, want unchanged %q", snap.LastSessionID, original.LastSessionID)
 	}
 	active := readTranscriptAPI(t, base, id)
 	if got := promptTexts(active); strings.Join(got, "|") != "first|second|third, revised" && strings.Join(got[1:], "|") != "second|third, revised" {
@@ -141,52 +179,96 @@ func TestEditLastReplacesTheLatestTurnInPlace(t *testing.T) {
 	}
 }
 
-// An adapter without the complete-turn proof cannot edit a later message, and
-// the refusal changes nothing (TS-04.R113).
-func TestEditLastRefusesWithoutCompleteTurnProof(t *testing.T) {
-	srv, base, id, _ := forkServer(t, nil)
-	latest, _ := lastRootPrompt(t, readTranscriptAPI(t, base, id))
-	resp, raw := post(t, base+"/api/sessions/"+id+"/edit-last", map[string]any{"request_id": "edit-1", "message_seq": latest.Seq, "expected_revision": 0, "text": "x"})
-	if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(string(raw), editReasonNoProof) {
-		t.Fatalf("edit = %d %s", resp.StatusCode, raw)
-	}
-	if _, err := srv.stateStore.ReadEdit(id, "edit-1"); err == nil {
-		t.Fatal("a refused edit left a record")
+// A later message cannot be edited without the runtime's rewind support or
+// the message's own rewind point, and each refusal changes nothing
+// (FS-01.R63, TS-04.R127). There is no fork fallback.
+func TestEditLastRefusesWithoutRewind(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		env    map[string]string
+		reason string
+	}{
+		{"runtime without rewind", map[string]string{"FAKEACP_COMPLETE_TURN": "1"}, editReasonNoRewind},
+		{"no rewind point", map[string]string{"FAKEACP_REWIND": "1"}, editReasonNoRewindPoint},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, base, id, _ := forkServer(t, tc.env)
+			latest, _ := lastRootPrompt(t, readTranscriptAPI(t, base, id))
+			resp, raw := post(t, base+"/api/sessions/"+id+"/edit-last", map[string]any{"request_id": "edit-1", "message_seq": latest.Seq, "expected_revision": 0, "text": "x"})
+			if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(string(raw), tc.reason) {
+				t.Fatalf("edit = %d %s", resp.StatusCode, raw)
+			}
+			if _, err := srv.stateStore.ReadEdit(id, "edit-1"); err == nil {
+				t.Fatal("a refused edit left a record")
+			}
+			// The transcript says the same before anyone tries.
+			ends := rootTurnEnds(readTranscriptAPI(t, base, id))
+			if p := ends[len(ends)-1].Point; p == nil || p.Rewind.Available || p.Rewind.Reason != tc.reason {
+				t.Fatalf("latest turn point = %+v", p)
+			}
+		})
 	}
 }
 
-// A candidate whose proof does not match aborts before the decision: the
-// original conversation and provider session stay active and running.
-func TestEditLastAbortRestoresTheOriginal(t *testing.T) {
-	srv, base, id, _ := forkServer(t, map[string]string{"FAKEACP_COMPLETE_TURN": "1", "FAKEACP_COMPLETE_TURN_WRONG": "1"})
-	before := readTranscriptAPI(t, base, id)
-	snap, _ := srv.stateStore.ReadSession(id)
-	latest, _ := lastRootPrompt(t, before)
-	resp, raw := post(t, base+"/api/sessions/"+id+"/edit-last", map[string]any{"request_id": "edit-1", "message_seq": latest.Seq, "expected_revision": 0, "text": "x"})
-	if resp.StatusCode != http.StatusAccepted {
+// A message that starts with / gets no rewind point from the provider, and
+// Edit says so (FS-01.A45).
+func TestEditLastExplainsSlashMessage(t *testing.T) {
+	srv, base, id, _ := rewindServer(t, nil)
+	if resp, body := post(t, base+"/api/sessions/"+id+"/prompt", map[string]string{"text": "/review"}); resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("prompt = %d %s", resp.StatusCode, body)
+	}
+	waitStatus(t, srv, id, "idle")
+	for deadline := time.Now().Add(5 * time.Second); len(rootTurnEnds(readEvents(t, srv, id))) < 4; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("slash turn did not finish")
+		}
+	}
+	waitTurnReleased(t, srv, id)
+	latest, _ := lastRootPrompt(t, readTranscriptAPI(t, base, id))
+	resp, raw := post(t, base+"/api/sessions/"+id+"/edit-last", map[string]any{"request_id": "edit-1", "message_seq": latest.Seq, "expected_revision": 0, "text": "/review again"})
+	if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(string(raw), editReasonSlashMessage) {
 		t.Fatalf("edit = %d %s", resp.StatusCode, raw)
 	}
-	rec := waitEdit(t, srv, id, "edit-1", settled)
-	if rec.Phase != state.EditAborted || !strings.Contains(rec.Reason, "Nothing was changed") {
-		t.Fatalf("edit = %+v", rec)
-	}
-	after, _ := srv.stateStore.ReadSession(id)
-	// The original session was reloaded (the fake echoes a load id); the
-	// refused candidate fork never became the selection.
-	if after.LastSessionID == "fake-fork-1" || after.LastSessionID == "" || snap.LastSessionID == "" {
-		t.Fatalf("session = %q after abort (original %q)", after.LastSessionID, snap.LastSessionID)
-	}
-	if rec.CandidateSession != "" {
-		t.Fatalf("aborted edit recorded a candidate: %+v", rec)
-	}
-	if got := promptTexts(readTranscriptAPI(t, base, id)); got[len(got)-1] != "third" {
-		t.Fatalf("prompts after abort = %v", got)
-	}
-	if !srv.registry.Owns(id) {
-		t.Fatal("original runtime was not restarted")
-	}
-	if rev, _ := srv.stateStore.HistoryRevision(id); rev != 0 {
-		t.Fatalf("revision = %d", rev)
+}
+
+// A rewind the provider refuses or rejects changes nothing: the edit aborts
+// with the mapped reason, and the provider session keeps running (FS-01.A45).
+func TestEditLastRewindRefusalRestoresTheOriginal(t *testing.T) {
+	for _, tc := range []struct{ outcome, reason string }{
+		{"refuse:busy", state.EditReasonBackground},
+		{"refuse:backgroundWork", state.EditReasonBackground},
+		{"refuse:beforeCompaction", editReasonCompaction},
+		{"refuse:clearedContext", editReasonCompaction},
+		{"refuse:providerRefused", editReasonRefused},
+		{"error:-32602", editReasonStalePoint},
+		{"error:-32601", editReasonNoRewind},
+		{"error:-32002", editReasonRefused},
+	} {
+		t.Run(tc.outcome, func(t *testing.T) {
+			srv, base, id, _ := rewindServer(t, map[string]string{"FAKEACP_REWIND_OUTCOME": tc.outcome})
+			snap, _ := srv.stateStore.ReadSession(id)
+			postEdit(t, base, id)
+			rec := waitEdit(t, srv, id, "edit-1", settled)
+			if rec.Phase != state.EditAborted || !strings.Contains(rec.Reason, "Nothing was changed") || !strings.Contains(rec.Reason, tc.reason) {
+				t.Fatalf("edit = %+v", rec)
+			}
+			if after, _ := srv.stateStore.ReadSession(id); after.LastSessionID != snap.LastSessionID {
+				t.Fatalf("session = %q after abort (original %q)", after.LastSessionID, snap.LastSessionID)
+			}
+			if got := promptTexts(readTranscriptAPI(t, base, id)); got[len(got)-1] != "third" {
+				t.Fatalf("prompts after abort = %v", got)
+			}
+			if !srv.registry.Owns(id) {
+				t.Fatal("the original runtime stopped")
+			}
+			if rev, _ := srv.stateStore.HistoryRevision(id); rev != 0 {
+				t.Fatalf("revision = %d", rev)
+			}
+			// Edit again is offered from the snapshot.
+			if offer, _ := srv.stateStore.EditRecovery(id); offer == nil || offer.Text != "third, revised" {
+				t.Fatalf("recovery = %+v", offer)
+			}
+		})
 	}
 }
 
@@ -404,17 +486,14 @@ func TestEditLastRefusesWhenALaterTurnFollowed(t *testing.T) {
 	}
 }
 
-// EDIT-REVIEW-1 (FS-01.A43, TS-04.R113): after an Edit the kept turn's fork
-// point still names the original native session. The committed edit's
-// lineage relates it to the replacement, so the replacement message can be
-// edited again, forking at the same kept turn of the original session.
-func TestEditLastTwiceForksTheKeptTurnAgain(t *testing.T) {
-	srv, base, id, metaDump := forkServer(t, map[string]string{"FAKEACP_COMPLETE_TURN": "1"})
+// EDIT-REVIEW-1 (FS-01.A43/A45): the revised turn records its own rewind
+// point, so the replacement can be edited again in the same provider session.
+func TestEditLastTwiceRewindsTheRevisedTurn(t *testing.T) {
+	srv, base, id, rewinds := rewindServer(t, nil)
 	original, _ := srv.stateStore.ReadSession(id)
 	edit := func(requestID, text string, revision int64) {
 		t.Helper()
 		latest, _ := lastRootPrompt(t, readTranscriptAPI(t, base, id))
-		_ = os.Remove(metaDump)
 		body := map[string]any{"request_id": requestID, "message_seq": latest.Seq, "expected_revision": revision - 1, "text": text}
 		if resp, raw := post(t, base+"/api/sessions/"+id+"/edit-last", body); resp.StatusCode != http.StatusAccepted {
 			t.Fatalf("%s = %d %s", requestID, resp.StatusCode, raw)
@@ -435,17 +514,17 @@ func TestEditLastTwiceForksTheKeptTurnAgain(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 		waitTurnReleased(t, srv, id)
-		if meta, _ := os.ReadFile(metaDump); !strings.Contains(string(meta), `"messageId":"msg-2"`) {
-			t.Fatalf("%s did not fork after turn 2: %s", requestID, meta)
-		}
 	}
 	edit("edit-1", "third, revised", 1)
-	// The kept second turn's affordance stays available after the first Edit.
-	if kept := rootTurnEnds(readTranscriptAPI(t, base, id))[1]; kept.Fork == nil || !kept.Fork.Available {
-		t.Fatalf("kept turn end %d after edit: %+v", kept.Seq, kept.Fork)
+	ends := rootTurnEnds(readTranscriptAPI(t, base, id))
+	if p := ends[2].Point; p == nil || !p.Rewind.Available {
+		t.Fatalf("revised turn point = %+v", p)
 	}
 	edit("edit-2", "third, revised again", 2)
-	if lineage, _ := srv.stateStore.EditLineage(id); len(lineage) != 2 || lineage[1].OldSession != original.LastSessionID {
-		t.Fatalf("lineage = %+v, want two edits from %s", lineage, original.LastSessionID)
+	if got := rewindLog(t, rewinds); strings.Join(got, ",") != "before:turn-3,before:turn-3" {
+		t.Fatalf("rewinds = %v", got)
+	}
+	if snap, _ := srv.stateStore.ReadSession(id); snap.LastSessionID != original.LastSessionID {
+		t.Fatalf("session = %q, want %q", snap.LastSessionID, original.LastSessionID)
 	}
 }

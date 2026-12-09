@@ -193,6 +193,10 @@ func (s *Server) handleEditLast(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, s.editResultFor(accepted, false))
 	go func() {
 		defer release()
+		if plan.rewind != nil {
+			s.runRewindEdit(ctx, ctl, agent, snap, accepted, plan, msg)
+			return
+		}
 		s.runEdit(ctx, ctl, agent, snap, accepted, plan, msg)
 	}()
 }
@@ -203,8 +207,11 @@ type editControl struct {
 	mu      sync.Mutex
 	cancel  context.CancelFunc
 	decided bool
-	stop    bool
-	done    chan struct{}
+	// sent: a rewind left Chuck; Cancel cannot withdraw it and Stop leaves
+	// it to read-back (TS-04.R127).
+	sent bool
+	stop bool
+	done chan struct{}
 }
 
 // editInterrupt is how a lifecycle action reaches a running Edit.
@@ -233,6 +240,16 @@ func (c *editControl) interrupt(mode editInterrupt) bool {
 			c.stop = true
 		}
 		return false
+	}
+	// A sent rewind is never aborted: Stop leaves it to read-back and reports
+	// that it arrived before the decision; Cancel cannot withdraw it.
+	if c.sent {
+		if mode == editCancel {
+			return false
+		}
+		c.stop = true
+		c.cancel()
+		return true
 	}
 	if mode != editCancel {
 		c.stop = true
@@ -273,6 +290,8 @@ func (s *Server) interruptEdit(ctx context.Context, id string, mode editInterrup
 type editPlan struct {
 	from, through int64
 	fork          *runtime.ForkPlan
+	// rewind is a later message's own turn cursor (TS-04.R127).
+	rewind *state.TurnCursor
 	// primer is the first-message candidate's startup bridge: the one the
 	// message was sent under, never a later switch's rebuilt bridge.
 	primer string
@@ -411,14 +430,13 @@ func (s *Server) validateEdit(agent state.Agent, req editRequest) (editPlan, run
 		}
 		plan.primer = primer
 	} else {
-		if aff := forkAffordance(*previousEnd, s.forkSessionsFor(id, snap.LastSessionID)); !aff.Available {
-			return none, runtime.Message{}, snap, editUnavailable(aff.Reason)
+		// A later message rewinds the current provider session in place at
+		// its own turn's cursor; there is no fork fallback (TS-04.R127).
+		cursor, ae := s.rewindPoint(id, snap, latest.Seq, original.Text)
+		if ae != nil {
+			return none, runtime.Message{}, snap, ae
 		}
-		if !snap.RuntimeCapabilities.CompleteTurnFork {
-			return none, runtime.Message{}, snap, editUnavailable(editReasonNoProof)
-		}
-		plan.fork = &runtime.ForkPlan{InPlace: true, SourceAgentID: id, SourceSessionID: forkSource(previousEnd.ForkPoint, snap.LastSessionID),
-			SourceSeq: previousEnd.Seq, ForkPoint: previousEnd.ForkPoint, HistoryPrimer: snap.HistoryPrimer}
+		plan.rewind = &cursor
 	}
 	// The kept attachments must still be retained intact, under Send's own
 	// bounds, before anything is accepted (TS-03.R90).
@@ -624,7 +642,7 @@ func (s *Server) completeEditRevision(id, requestID string) error {
 		// PublishStaged cannot journal the selected session; record it from
 		// the snapshot instead, as a switch rollback does. A retry may repeat
 		// this record, which only restates the same selection.
-		if _, live := s.registry.StagedSession(id); !live && rec.CandidateSession != "" {
+		if _, live := s.registry.StagedSession(id); !live && rec.CandidateSession != "" && rec.CandidateSession != rec.OldSession {
 			agent, err := s.stateStore.ReadAgent(id)
 			if err != nil {
 				return err
@@ -786,6 +804,10 @@ func (s *Server) recoverEdit(rec state.EditTransition) {
 		if err := s.stateStore.AbortEdit(id, rec.RequestID, "Nothing was changed: Chuck restarted while preparing the edit."); err != nil {
 			s.log.Error("abort interrupted edit", "agent", id, "err", err)
 		}
+	case state.EditRewinding:
+		// Only read-back resolves a sent rewind; it runs when the agent next
+		// starts, never by inference here (TS-02.R72).
+		_ = s.stateStore.SetEditReason(id, rec.RequestID, editReasonRewindUnconfirmed)
 	case state.EditCommitting:
 		if err := s.completeEditRevision(id, rec.RequestID); err != nil {
 			s.log.Error("complete interrupted edit", "agent", id, "err", err)

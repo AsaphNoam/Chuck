@@ -230,7 +230,7 @@ orphaned processes.
   briefly shows a copied state, also announced accessibly. Clipboard failure reports an
   actionable error. Copy remains available independently of Edit or Fork availability.
 
-- **R63 (planned) — Edit rewinds the current provider conversation in place.** Changes how
+- **R63 (implemented 2026-12-09; packaged live receipts owed) — Edit rewinds the current provider conversation in place.** Changes how
   R61 replaces a later message; R61's affordance, editor, wording, preconditions and recovery
   offers are unchanged. Instead of preparing a replacement copy of the conversation, Edit asks
   the provider to rewind the agent's existing conversation to just before the selected message,
@@ -255,7 +255,7 @@ orphaned processes.
   conversation explains this. Resume retries the read-back, and Archive and Delete remain
   available. Tool actions and file changes are not rewound, as R61 already states.
 
-- **R64 (planned) — Fork from here works with any runtime that reports conversation points.**
+- **R64 (implemented 2026-12-09; packaged live receipts owed) — Fork from here works with any runtime that reports conversation points.**
   Changes when R60's **Fork from here** is available, not what it creates. Fork from here on
   any completed turn is available when the runtime reports native fork support and Chuck holds
   the provider's conversation point for the turn that followed it. Fork from here on the latest
@@ -955,7 +955,7 @@ restart writes R20's outcome. Real driver/provider receipts are required by FS-0
   error, then copy from a message whose Edit or Fork action is unavailable. *Verify by*
   focused component checks and the rendered message-action journey.
 
-- **A45 (planned)** (R63) — Against a rewind-capable fake session and both packaged adapters,
+- **A45 (fake-provider evidence 2026-12-09; rendered journey and packaged Claude/Codex receipts owed)** (R63) — Against a rewind-capable fake session and both packaged adapters,
   edit the latest message of a three-turn chat. Verify the provider conversation identity is
   unchanged, the provider recalls an earlier fact and the revised message and not the replaced
   one, and A43's identity, retention and duplicate-send checks still hold. Refuse the rewind for
@@ -969,7 +969,7 @@ restart writes R20's outcome. Real driver/provider receipts are required by FS-0
   *Verify by* runtime fault-injection checks, a rendered desktop journey, and bounded packaged
   Claude/Codex receipts.
 
-- **A46 (planned)** (R36, R64) — With an unverified-version fake runtime that reports fork and
+- **A46 (fake-provider evidence 2026-12-09; packaged Claude/Codex receipts owed)** (R36, R64) — With an unverified-version fake runtime that reports fork and
   conversation points, Fork from here on the middle of three turns creates R58's agent whose
   provider context and copied history end at that turn. Fork the latest turn, a turn whose
   following point is missing, and a turn recorded under the earlier fork route, and verify each
@@ -1081,6 +1081,13 @@ restart writes R20's outcome. Real driver/provider receipts are required by FS-0
 - Crash/reconcile/done-vs-error: `internal/runtime/chat.go` (`onTransportClosed`),
   `internal/runtime/terminal/terminal.go` (`startWatcher`, `setDone`), `internal/runtime/reconcile.go`
   (`ReconcileStale`).
+- Rewind Edit and cursor Fork from here (R63/R64, A45/A46): cursor capture and the rewind call in
+  `internal/runtime/cursor.go`; the cursor fork in `internal/runtime/fork.go`; records in
+  `internal/state/turn_cursors.go` and `internal/state/edits.go`; the transition, read-back and
+  gates in `internal/server/edit_rewind.go`, `edit.go`, `clone.go` and `fork_point.go`; client
+  eligibility in `ui/src/components/chat/forkActions.ts`. Fake-provider evidence:
+  `internal/server/edit_rewind_test.go`, `edit_test.go`, `edit_interrupt_test.go`,
+  `internal/runtime/cursor_test.go`, `internal/state/turn_cursors_test.go`.
 - Missing-FTS5 write degradation: `internal/index/indexer.go` (`ftsWritesAvailable`, metadata and
   turn-document write boundaries).
 - Bug classes guarded: INV §2 (identity across resume/switch), §4 (orphan reaping / liveness), §6

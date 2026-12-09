@@ -670,6 +670,10 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   This presentation supersedes R23 and R37's requirement to display the complete
   named-value projection and setup on the run page, R44's secondary-rail placement, and R56's
   finished-run default expansion. Stage-local outputs remain available under R56.
+  A run needing attention groups its reason, relevant recovery rationale, question/input when
+  needed, and eligible actions in one decision panel. The main eligible recovery action has
+  visual priority; room/agent navigation and Stop remain secondary. A paused Think Tank's
+  duplicate owner-strip warning is omitted while its room detail remains in the stage entry.
 
 - **R80 (shipped 2026-09-26) — Run setup accepts configured runtime defaults without a runtime-editing step.**
   The start dialog uses Setup → Review. Setup collects its existing project/template/name/goal/input

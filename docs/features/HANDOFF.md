@@ -48,7 +48,8 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 
 ## Active change
 
-None. CI-QPAUSE-1 needs `/investigate-bug`. ARCH-POST027-1 blocks the next release. The Codex
+None beyond review: native rewind Edit and cursor Fork from here awaits `/review`; its slice 4
+waits on credentialed receipts. CI-QPAUSE-1 needs `/investigate-bug`. ARCH-POST027-1 blocks the next release. The Codex
 `default_mode_request_user_input` precondition and credentialed question checks remain
 in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
@@ -83,6 +84,23 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Native rewind Edit and cursor Fork from here
+
+- **Scope** — [ready change](../ready-changes/native-rewind-edit-and-cursor-fork.md) slices 1–3:
+  FS-01.R63/R64, TS-04.R126–R128, TS-02.R72 (migration 85), with as-built notes in TS-03.R91
+  and TS-04.R127/R128. Later-turn Edit sends `_session/rewind` on the same provider session,
+  persisting `rewinding` first; a lost answer reads back through `session/load` replay, in the
+  worker or on the next resume. Fork from here forks the latest turn plainly and earlier turns
+  at the next turn's cursor, then at the legacy fork point. While rewinding, Clone, switch and
+  input refuse, and the transcript shows editing in progress. An approved peer Stop after a
+  rewind's decision is stale.
+- **Verification** — full `make test` passed; UI `npm test` passed (140 files, 1558 tests);
+  `make dist`, `make check-specs` and `git diff --check` passed. Rewind-edit renders passed for
+  core, sky-grove and studio.
+- **Owed** — slice 4 (packaged receipts with cache shares, then retirement of the R113 later-turn
+  path and the complete-turn patches) is in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). No
+  rendered screenshot was captured.
 
 ### Phone project heading quota summary
 

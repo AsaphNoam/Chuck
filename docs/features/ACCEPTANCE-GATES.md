@@ -96,6 +96,17 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   including a kept turn that ended in a tool result; a second Edit of the replacement, forking
   the kept turn from the original native session; first-message Edit from fresh context; the
   rendered desktop editor journey. Fake-provider, adapter-contract and component evidence only so far.
+- **Rewind Edit and cursor Fork from here (FS-01.A45/A46, TS-04.R126–R129):** on packaged
+  Claude ACP 0.115.1 and Codex ACP 2.13.0, edit the latest message of a three-turn chat and
+  confirm the provider session id is unchanged, the provider recalls an earlier fact and the
+  revised message but not the replaced reply, and the revised turn's cached-input share. Refuse a
+  rewind for each provider reason; exit the adapter before and after it applies a rewind; Edit
+  after Stop and after a dashboard restart; a Claude message starting with `/`. Fork from here on
+  the middle turn of an unverified-version runtime, and record the first-turn cached-input share
+  of a Clone and of a Fork from here (Claude below 90% is a finding). Render the desktop Edit
+  journey, the editing-in-progress notice and the new reasons. After these pass, retire the R113
+  later-turn fork-candidate path, the `completeTurnForkVersion` advertisement and both
+  complete-turn fork patches (TS-04.R127). Fake-provider evidence only so far.
 - **Fork from a message (FS-01.A40):** one bounded credentialed fork each on packaged Claude and
   Codex proving the new provider context ends at the chosen turn; Codex must also accept the
   proof-only `session/load` of its fork. Rendered 2026-11-12 in the same run at 1280px in Core:

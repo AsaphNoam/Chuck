@@ -117,7 +117,12 @@ Requirements are user-observable.
   navigation. Result badges label live sessions Running, resumable stopped sessions Stopped, and
   archived sessions Archived. Stopped and Archived use a neutral tone. Its visual structure
   makes search primary and results scannable without presenting Archive as a metaphorical catalog,
-  library, timeline, or other themed concept.
+  library, timeline, or other themed concept. Search scope is muted supporting prose; project
+  headings compose title, lifecycle and archived-agent count with a trailing restore action.
+  Snippets are readable prose clamped to two lines with subtle case-insensitive literal query-term
+  highlights rendered as text, never interpreted HTML. These cues do not change server search
+  semantics or imply that every indexed match appears in the excerpt; only server-supplied
+  ellipses are shown.
 - **R17** — Settings keeps its current Roles, Projects, Backends, and Notifications
   sections and all existing editor behavior. Navigation, section headers, list items, forms, backend
   and model groups, configuration-source panels, environment rows, save feedback, and destructive

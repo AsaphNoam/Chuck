@@ -75,6 +75,13 @@ type Event struct {
 	// Fork is the server-computed turn-end fork affordance on transcript reads
 	// and live turn_end events (TS-03.R86); absent elsewhere.
 	Fork *ForkAffordance `json:"fork,omitempty"`
+	// TurnStartSeq is a root turn_end's person message sequence, the key of
+	// the turn's provider cursor (TS-04.R126, TS-02.R72). Like ForkPoint it is
+	// persisted only by the transcript writer and never serialized to clients.
+	TurnStartSeq int64 `json:"-"`
+	// Point is the server-computed affordance of the provider conversation
+	// point before this root turn (TS-04.R127/R128); absent elsewhere.
+	Point *PointAffordance `json:"point,omitempty"`
 	// Outcome is the server-decoded ending of a root turn_end (TurnOutcome.Label)
 	// on transcript reads and live events, so every client surface shows the
 	// decoder's interpretation. Never stored; stop_reason stays the stored label.
@@ -85,6 +92,14 @@ type Event struct {
 type ForkAffordance struct {
 	Available bool   `json:"available"`
 	Reason    string `json:"reason,omitempty"`
+}
+
+// PointAffordance says what the provider point before a root turn allows:
+// forking the conversation there, ending at the previous turn, and rewinding
+// the turn's message in place.
+type PointAffordance struct {
+	Fork   ForkAffordance `json:"fork"`
+	Rewind ForkAffordance `json:"rewind"`
 }
 
 // AssistantTextData — a streamed markdown delta. NOT cumulative; the client

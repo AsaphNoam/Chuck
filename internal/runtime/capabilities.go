@@ -15,6 +15,7 @@ const (
 	airFileChangeReports = "agentFileChangeReport"
 	airSessionFailure    = "sessionFailure"
 	airNativeSubagents   = "nativeSubagentSessions"
+	airSessionRewind     = "sessionRewind"
 	maxAirCapabilities   = 32
 )
 
@@ -28,17 +29,24 @@ type clientOffer struct {
 	SessionFailure    bool
 	// Questions offers form elicitation only, never URL mode (TS-04.R118).
 	Questions bool
+	// Cursors offers standard session cursors and the AIR in-place rewind
+	// that consumes them (TS-04.R126).
+	Cursors bool
 }
 
 // offered is what this build implements for a chat session. The isolated
 // quota check builds its own narrower offer.
-var offered = clientOffer{Subagents: true, AsyncTasks: true, FileChangeReports: true, SessionFailure: true, Questions: true}
+var offered = clientOffer{Subagents: true, AsyncTasks: true, FileChangeReports: true, SessionFailure: true, Questions: true, Cursors: true}
 
 // clientCapabilitiesFor builds the initialize `clientCapabilities` object.
 func clientCapabilitiesFor(o clientOffer) map[string]any {
 	// Notices are offered unconditionally: Chuck always renders them, and an
 	// adapter without the capability keeps its message-text fallback (TS-04.R80).
-	caps := map[string]any{"session": map[string]any{"notices": map[string]any{}}}
+	session := map[string]any{"notices": map[string]any{}}
+	if o.Cursors {
+		session["cursors"] = map[string]any{}
+	}
+	caps := map[string]any{"session": session}
 	if o.Subagents {
 		caps["subagents"] = map[string]any{}
 	}
@@ -57,6 +65,9 @@ func clientCapabilitiesFor(o clientOffer) map[string]any {
 	}
 	if o.SessionFailure {
 		air = append(air, airSessionFailure)
+	}
+	if o.Cursors {
+		air = append(air, airSessionRewind)
 	}
 	if len(air) > 0 {
 		caps["_meta"] = map[string]any{"jetbrains": map[string]any{"air": map[string]any{
@@ -112,6 +123,8 @@ func negotiateCapabilities(initRes json.RawMessage, o clientOffer) SessionCapabi
 		SessionFailure:     o.SessionFailure && air[airSessionFailure],
 		// The packaged adapter's private complete-turn proof (TS-04.R113).
 		CompleteTurnFork: isObject(session["fork"]) && body.Meta.Chuck.CompleteTurnForkVersion == completeTurnVersion,
+		// Only the peer's own advertisement, never backend or version (INV §11/§12).
+		SessionRewind: o.Cursors && air[airSessionRewind],
 	}
 }
 

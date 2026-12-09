@@ -93,7 +93,7 @@ export function answerQuestion(agentId: string, body: { question_id: string; act
 export interface EditResult {
   agent_id: string;
   request_id: string;
-  phase: "preparing" | "committing" | "committed" | "aborted";
+  phase: "preparing" | "rewinding" | "committing" | "committed" | "aborted";
   revision: number;
   delivery: "pending" | "sent" | "held" | "released" | "failed" | "unknown";
   active: "original" | "revised";

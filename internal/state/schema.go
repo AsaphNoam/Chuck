@@ -1040,6 +1040,53 @@ UPDATE edit_transitions SET acknowledged = 1 WHERE phase = 'aborted';`,
  WHERE strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) IS NOT NULL
    AND updated_at <> strftime('%Y-%m-%dT%H:%M:%fZ', updated_at);`,
 	},
+	{
+		// Turn cursors and the rewinding edit phase (TS-02.R72). Additive:
+		// existing turns have no cursor and existing edits keep their phases.
+		// SQLite cannot widen a CHECK in place, so the edit table is copied
+		// into the widened definition.
+		version: 85,
+		sql: `CREATE TABLE turn_cursors (
+ agent_id TEXT NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
+ prompt_seq INTEGER NOT NULL CHECK(prompt_seq > 0),
+ cursor_id TEXT NOT NULL CHECK(length(CAST(cursor_id AS BLOB)) BETWEEN 1 AND 256),
+ fork INTEGER NOT NULL DEFAULT 0 CHECK(fork IN (0,1)),
+ rewind INTEGER NOT NULL DEFAULT 0 CHECK(rewind IN (0,1)),
+ session_id TEXT NOT NULL,
+ updated_at TEXT NOT NULL,
+ PRIMARY KEY(agent_id,prompt_seq)
+);
+CREATE TABLE edit_transitions_v85 (
+ agent_id TEXT NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
+ request_id TEXT NOT NULL,
+ payload_hash TEXT NOT NULL,
+ message_json TEXT NOT NULL CHECK(length(CAST(message_json AS BLOB)) <= 65536),
+ message_seq INTEGER NOT NULL,
+ expected_revision INTEGER NOT NULL,
+ revision INTEGER NOT NULL DEFAULT 0,
+ replaces_from INTEGER NOT NULL DEFAULT 0,
+ replaces_through INTEGER NOT NULL DEFAULT 0,
+ old_session TEXT NOT NULL DEFAULT '',
+ candidate_session TEXT NOT NULL DEFAULT '',
+ phase TEXT NOT NULL CHECK(phase IN ('preparing','rewinding','committing','committed','aborted')),
+ dispatched INTEGER NOT NULL DEFAULT 0 CHECK(dispatched IN (0,1)),
+ reason TEXT NOT NULL DEFAULT '' CHECK(length(reason) <= 1024),
+ created_at TEXT NOT NULL,
+ updated_at TEXT NOT NULL,
+ acknowledged INTEGER NOT NULL DEFAULT 0 CHECK(acknowledged IN (0,1)),
+ rewind_cursor TEXT NOT NULL DEFAULT '' CHECK(length(CAST(rewind_cursor AS BLOB)) <= 256),
+ PRIMARY KEY(agent_id,request_id)
+);
+INSERT INTO edit_transitions_v85 (agent_id, request_id, payload_hash, message_json, message_seq, expected_revision, revision,
+ replaces_from, replaces_through, old_session, candidate_session, phase, dispatched, reason, created_at, updated_at, acknowledged)
+ SELECT agent_id, request_id, payload_hash, message_json, message_seq, expected_revision, revision,
+ replaces_from, replaces_through, old_session, candidate_session, phase, dispatched, reason, created_at, updated_at, acknowledged
+ FROM edit_transitions;
+DROP TABLE edit_transitions;
+ALTER TABLE edit_transitions_v85 RENAME TO edit_transitions;
+CREATE UNIQUE INDEX idx_edit_transitions_open ON edit_transitions(agent_id)
+ WHERE phase IN ('preparing','rewinding','committing') OR (phase = 'committed' AND dispatched = 0);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

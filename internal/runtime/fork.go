@@ -59,15 +59,23 @@ func sessionForkParams(spec LaunchSpec, sourceSessionID string) map[string]any {
 
 // openFork forks the plan's source session and returns the new provider
 // session id and its response. Only a non-empty returned id is trusted. A plan
-// with a fork point sends it only to a verified adapter, then requires the
-// fork's own replay to end at that turn's message (TS-04.R110).
+// with a fork point sends it only to a verified adapter, or forks at the next
+// turn's standard cursor, then requires the fork's own replay to end at that
+// turn's message (TS-04.R110/R128).
 func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchSpec) (string, json.RawMessage, error) {
 	if !as.capabilities().CanFork() {
 		return "", nil, ErrForkUnavailable
 	}
 	point := spec.Fork.ForkPoint
 	params := withInitialConfig(sessionForkParams(spec, spec.Fork.SourceSessionID), initialConfigEntries(as, spec))
-	if point != nil {
+	switch {
+	case spec.Fork.CursorID != "":
+		// A standard cursor fork needs no adapter identity (TS-04.R128).
+		if point == nil || point.Fingerprint == "" {
+			return "", nil, &ForkRefusal{Reason: ForkReasonNoReplyIdentity}
+		}
+		params["cursorId"] = spec.Fork.CursorID
+	case point != nil:
 		if !ForkPointAdapterVerified(as.adapterInfo.Name, as.adapterInfo.Version) {
 			return "", nil, &ForkRefusal{Reason: ForkReasonUnverifiedAdapter}
 		}
@@ -223,9 +231,16 @@ func (c *ChatRuntime) writeForkPrefix(as *agentState, plan *ForkPlan) error {
 		ev.Generation = as.generation
 		// A copied turn end belongs to the source's native session (TS-02.R65);
 		// it keeps only a marker so Edit/Fork from here can say why.
-		ev.ForkPoint, ev.Fork = nil, nil
+		orig := ev.ForkPoint
+		ev.ForkPoint, ev.Fork, ev.TurnStartSeq, ev.Point = nil, nil, 0, nil
 		if ev.Type == EvTurnEnd && ev.ActivityID == "" {
-			ev.ForkPoint = &ForkPoint{Copied: true}
+			// The reply fingerprint is content proof, not identity: a cursor
+			// fork ending at the copied turn still proves its replay (TS-04.R128).
+			copied := &ForkPoint{Copied: true}
+			if orig != nil {
+				copied.Fingerprint = orig.Fingerprint
+			}
+			ev.ForkPoint = copied
 		}
 		// Clone history is persisted, not replayed as live activity.
 		obs := as.journal.Commit(CommitRequest{Event: ev, Committed: as.recordCommitted, Unpublished: true})
@@ -297,6 +312,11 @@ const (
 	ForkReasonNotTurnBoundary   = "Forking needs a completed turn."
 	ForkReasonProofFailed       = "The provider's fork did not end at the chosen turn, so no agent was created."
 	ForkReasonIncompleteTurn    = "This agent's adapter could not prove it kept the complete earlier turn; update to the supported package to edit later messages."
+	// ForkReasonNoCursor: no conversation point follows this turn (TS-04.R128).
+	ForkReasonNoCursor = "The provider did not record a conversation point after this turn, for example because it was sent before Chuck recorded them. Fork from the latest turn instead."
+	// ForkReasonNoReplyIdentity: the turn's final reply has no provider
+	// message identity, so the fork's end cannot be proved.
+	ForkReasonNoReplyIdentity = "This turn's final reply has no provider message identity, so Chuck cannot prove where a fork would end. Fork from the latest turn instead."
 )
 
 // messageTracker fingerprints the latest agent message by its standard ACP

@@ -24,6 +24,8 @@ export interface RuntimeCapabilities {
   image_input?: boolean;
   /** The adapter can prove a turn is complete before a later Edit (FS-01.R61). */
   complete_turn_fork?: boolean;
+  /** The runtime can rewind its conversation in place for a later Edit (FS-01.R63). */
+  session_rewind?: boolean;
 }
 
 export interface AttachmentCapabilities {

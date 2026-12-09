@@ -294,6 +294,13 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
           {busy && <WorkingIndicator tool={currentToolLabel(events)} />}
           {held !== undefined && <HeldMessage agentId={agentId} text={held} attachments={heldAttachments} />}
           <QueuedInput agentId={agentId} queued={queuedInput} />
+          {forkActionsEnabled && editAgent?.edit_operation?.phase === "rewinding" && editingSeq === null && (
+            // A sent rewind awaiting the provider's answer or read-back (FS-01.R63).
+            <div className="transcript-held" data-ui="transcript" data-variant="held" role="status">
+              <p className="transcript-held-label">Editing in progress</p>
+              <p className="transcript-held-text">{editAgent.edit_operation.reason || "Chuck is confirming the conversation with the provider."}</p>
+            </div>
+          )}
           {editRecovery && editingSeq === null && (
             <EditRecoveryNotice
               key={editRecovery.request_id}

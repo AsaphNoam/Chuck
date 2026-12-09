@@ -624,6 +624,10 @@ WHERE a.agent_id = ?`, agentID)
 	}
 	if err == nil {
 		out.EditOperation = &EditOperation{RequestID: open.RequestID, Phase: open.Phase, Reason: open.Reason}
+		// A sent rewind blocks Clone and Fork from here until read-back (TS-04.R127).
+		if open.Phase == EditRewinding {
+			out.Clone = CloneAffordance{Reason: EditReasonRewinding}
+		}
 	}
 	out.Edit = EditAvailability(out, nativeSession.String, out.EditOperation != nil)
 	if out.EditRecovery, err = m.store.EditRecovery(agentID); err != nil {

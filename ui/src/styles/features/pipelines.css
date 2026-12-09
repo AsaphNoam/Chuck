@@ -356,7 +356,17 @@
 
 .pipeline-run-kicker { align-items: center; display: flex; gap: var(--ad-space-3); justify-content: space-between; }
 .pipeline-run-kicker code { color: var(--ad-text-muted); font-size: 0.75rem; }
-.pipeline-run-title { align-items: end; display: grid; gap: var(--ad-space-6); grid-template-columns: minmax(0, 2fr) minmax(180px, 0.8fr); }
+.pipeline-run-title { align-items: start; display: grid; gap: var(--ad-space-6); grid-template-columns: minmax(0, 2fr) minmax(180px, 0.8fr); }
+.pipeline-run-identity { align-items: center; display: flex; flex-wrap: wrap; gap: var(--ad-space-3); }
+.pipeline-run-controls { display: grid; gap: var(--ad-space-3); }
+.pipeline-recovery { background: color-mix(in srgb, var(--ad-state-busy) 7%, var(--ad-surface-panel)); border: var(--ad-border-thin) solid color-mix(in srgb, var(--ad-state-busy) 28%, var(--ad-border-default)); border-inline-start: var(--ad-border-thick) solid var(--ad-state-busy); border-radius: var(--ad-radius-medium); display: grid; gap: var(--ad-space-2); padding: var(--ad-space-4); }
+.pipeline-recovery-label { align-items: center; display: flex; gap: var(--ad-space-2); font-size: var(--ad-size-compact); font-weight: 600; }
+.pipeline-recovery-label::before { background: var(--ad-state-busy); border-radius: var(--ad-radius-round); content: ""; height: var(--ad-space-1); width: var(--ad-space-1); }
+.pipeline-recovery h3 { font-size: 1.1rem; line-height: 1.3; overflow-wrap: anywhere; }
+.pipeline-recovery > p:not(.pipeline-recovery-label):not(.form-error) { color: var(--ad-text-secondary); max-inline-size: 78ch; overflow-wrap: anywhere; }
+.pipeline-recovery .pipeline-run-actions { gap: var(--ad-space-4); margin-block-start: var(--ad-space-2); }
+.pipeline-recovery .ad-button-primary { background: color-mix(in srgb, var(--ad-highlight) 78%, var(--ad-surface-panel)); border-color: var(--ad-border-strong); color: var(--ad-text-primary); }
+.pipeline-recovery .pipeline-run-actions > .btn-danger { margin-inline-start: auto; }
 .pipeline-run-title h2 { color: var(--ad-text-primary); font-size: 1.5rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .pipeline-run-title p { color: var(--ad-text-muted); font-size: 0.875rem; line-height: 1.6; margin-top: var(--ad-space-2); max-width: 800px; }
 .pipeline-live-stage { border-left: var(--ad-border-thin) solid var(--ad-border-default); display: grid; gap: var(--ad-space-1); padding-left: var(--ad-space-4); }

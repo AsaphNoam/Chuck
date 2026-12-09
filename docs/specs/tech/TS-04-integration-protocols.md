@@ -2165,7 +2165,7 @@ shared resources under `research/`. These requirements qualify R110, R113 and R1
 TS-01.R51's candidate replacement, Stop and Cancel clauses for later-turn Edit, when shipped.
 They do not change Clone.
 
-**R126 (planned) — Record a provider conversation point for each root turn.** Offer the v1
+**R126 (implemented 2026-12-09) — Record a provider conversation point for each root turn.** Offer the v1
 `clientCapabilities.session.cursors` capability and add `sessionRewind` to the existing
 `_meta.jetbrains.air` client capability list. Normalize the peer's advertised AIR
 `sessionRewind` into the stored runtime capabilities, defaulting to unsupported. Never infer
@@ -2183,7 +2183,7 @@ whose cursor is superseded by a committed revision is never offered as a point. 
 stay inside `internal/runtime` and the record described by TS-02.R72; callers name a Chuck
 transcript sequence.
 
-**R127 (planned) — Later-turn Edit rewinds the current session through one durable decision.**
+**R127 (implemented 2026-12-09; retirement of the R113 later-turn path awaits FS-01.A45 receipts) — Later-turn Edit rewinds the current session through one durable decision.**
 For FS-01.R63, keep TS-01.R51's lifecycle claim, idle-turn reservation, preconditions and
 receipt ownership, and replace R113's later-turn fork candidate. The selected turn must be the
 latest active root turn, its R126 cursor must carry `rewind` and name the current native session,
@@ -2219,8 +2219,14 @@ replaced reply, under FS-01.A45, retire R113's later-turn fork path, the private
 `completeTurnForkVersion` advertisement and both complete-turn fork patches under R122.
 First-turn Edit keeps R113's fresh-context path. Edit stays unavailable on runtimes without
 `sessionRewind`; there is no fork fallback.
+*As built 2026-12-09:* `busy` maps to the agent-busy reason and `backgroundWork` to the
+background-work reason; the cursor is read by the selected message's sequence. A committed
+read-back during the edit dispatches the replacement; one during a later resume releases it
+under TS-02.R69. An unresolved read-back stops the agent again and fails the resume with the
+reason. An approved peer Stop after the decision is stale, as for a replaced generation, even
+though the rewind kept the process.
 
-**R128 (planned) — Fork from here forks at the following turn's cursor.** For FS-01.R64,
+**R128 (implemented 2026-12-09) — Fork from here forks at the following turn's cursor.** For FS-01.R64,
 message Fork at completed turn K sends standard `session/fork` with `cursorId` set to the R126
 cursor of the next active root turn in the current native session, when that cursor carries
 `fork`. Fork at the latest completed turn sends R65's plain fork. Retain R110's replay
@@ -2229,8 +2235,10 @@ the target is deleted and the fork fails. Turn K therefore needs a recorded fina
 fingerprint. No adapter identity or version allowlist applies to the cursor route. A turn without a following cursor uses R110's recorded fork point only when
 R110's existing identity gate accepts it; otherwise the action is unavailable with a reason.
 Do not combine `cursorId` with `_meta.jetbrains.air.fork`. Clone is unchanged.
+*As built 2026-12-09:* a turn end copied into a clone keeps its reply fingerprint, never its
+provider identity, so a cursor fork ending at a copied turn can still be proved.
 
-**R129 (planned) — Persistent forks accept the measured provider cache behavior.** Measured on
+**R129 (implemented 2026-12-09; cache shares recorded by FS-01.A45/A46 receipts) — Persistent forks accept the measured provider cache behavior.** Measured on
 2026-12-09 against the pinned adapters with a warm 63–80k-token context, rewind's next turn
 read 93–99.8% from cache on both providers. A persistent Claude fork's first turn read 98%.
 A persistent Codex fork's first turn read 21%, only the shared instruction prefix, and recovered

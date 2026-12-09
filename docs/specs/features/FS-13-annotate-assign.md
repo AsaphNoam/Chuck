@@ -215,7 +215,9 @@ identity and authority; no common receipt grants broader target/source access.
 - **R28 — Phone selection supports the existing agent-session sources.** On a
   chat-interface agent's phone screen, a touch-accessible **Annotate** action captures highlighted
   text within one eligible transcript event, or the whole event when that event has no highlighted
-  text. The same event eligibility and derived event anchor as R1/R19 apply. This supersedes
+  text. In user and assistant text bubbles, the action is a quiet pencil icon inside the
+  bottom-right corner with an accessible name and a 44×44px touch target. The same event
+  eligibility and derived event anchor as R1/R19 apply. This supersedes
   R1/R19's right-click-only entry on the phone; desktop entry is unchanged. Native text selection,
   ordinary link taps, and transcript scrolling remain usable. Existing diff-line selection keeps
   its current interaction. A selection in the phone's loaded tracked-file text captures the shown

@@ -130,7 +130,9 @@ func TestForkFromHereAndEditEndAtTheChosenTurn(t *testing.T) {
 		if ev.Seq > ends[1].Seq && ev.Type != runtime.EvForkBoundary && ev.Type != runtime.EvSessionMeta {
 			t.Fatalf("fork copied past the chosen turn: %+v", ev)
 		}
-		if ev.ForkPoint != nil && *ev.ForkPoint != (runtime.ForkPoint{Copied: true}) {
+		// A copied turn keeps only its marker and reply fingerprint, never
+		// the source's provider identity.
+		if fp := ev.ForkPoint; fp != nil && (!fp.Copied || fp.SessionID != "" || fp.MessageID != "" || fp.AdapterName != "") {
 			t.Fatalf("copied event keeps the source's fork point: %+v", ev)
 		}
 	}
@@ -176,7 +178,9 @@ func TestForkRefusalsLeaveNoPartialAgent(t *testing.T) {
 		want   int
 		reason string
 	}{
-		{"no fork point", map[string]int64{"through_seq": ends[0].Seq}, http.StatusUnprocessableEntity, runtime.ForkReasonNoForkPoint},
+		// A turn with neither a following cursor nor a legacy point says the
+		// point was not recorded and the latest turn can still be forked.
+		{"no fork point", map[string]int64{"through_seq": ends[0].Seq}, http.StatusUnprocessableEntity, runtime.ForkReasonNoCursor},
 		{"not a turn end", map[string]int64{"through_seq": ends[1].Seq - 1}, http.StatusUnprocessableEntity, ""},
 		{"compose without boundary", map[string]int64{"compose_from_seq": 3}, http.StatusUnprocessableEntity, ""},
 		// Any message but the one that began the next turn, such as one sent

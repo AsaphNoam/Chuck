@@ -60,11 +60,11 @@ func countSessionMeta(t *testing.T, srv *Server, id string) int {
 	return n
 }
 
-// EDIT-2 (TS-01.R51): a prepared candidate publishes no session selection,
-// session_meta or running session id before the decision; commit publishes
-// them.
-func TestEditCandidateStaysUnpublishedUntilDecision(t *testing.T) {
-	srv, base, id, _ := forkServer(t, map[string]string{"FAKEACP_COMPLETE_TURN": "1"})
+// EDIT-2 (TS-01.R51, TS-04.R127): a rewind Edit stages nothing. Before and
+// after the decision the agent keeps its provider session, running session
+// id and session_meta; only the history revision changes.
+func TestRewindEditKeepsTheProviderSession(t *testing.T) {
+	srv, base, id, _ := rewindServer(t, nil)
 	original, _ := srv.stateStore.ReadSession(id)
 	metas := countSessionMeta(t, srv, id)
 	reached, release := holdEditAtDecision(t, id)
@@ -73,23 +73,17 @@ func TestEditCandidateStaysUnpublishedUntilDecision(t *testing.T) {
 		t.Fatalf("edit = %d %s", resp.StatusCode, raw)
 	}
 	waitReached(t, reached)
-	if snap, _ := srv.stateStore.ReadSession(id); snap.LastSessionID != original.LastSessionID {
-		t.Fatalf("candidate selected before decision: %q (original %q)", snap.LastSessionID, original.LastSessionID)
-	}
-	if row, err := srv.stateStore.ReadRunning(id); err != nil || row.SessionID != "" {
-		t.Fatalf("staged running row = %+v %v", row, err)
-	}
-	if got := countSessionMeta(t, srv, id); got != metas {
-		t.Fatalf("session_meta published before decision: %d -> %d", metas, got)
+	if rec, _ := srv.stateStore.ReadEdit(id, "edit-1"); rec.Phase != state.EditPreparing {
+		t.Fatalf("edit before the rewind = %+v", rec)
 	}
 	close(release)
-	if rec := waitEdit(t, srv, id, "edit-1", settled); rec.Phase != state.EditCommitted {
+	if rec := waitEdit(t, srv, id, "edit-1", settled); rec.Phase != state.EditCommitted || rec.CandidateSession != original.LastSessionID || rec.RewindCursor != "before:turn-3" {
 		t.Fatalf("edit = %+v", rec)
 	}
 	snap, _ := srv.stateStore.ReadSession(id)
 	row, _ := srv.stateStore.ReadRunning(id)
-	if snap.LastSessionID != "fake-fork-1" || row.SessionID != "fake-fork-1" || countSessionMeta(t, srv, id) != metas+1 {
-		t.Fatalf("after commit: session %q running %q metas %d", snap.LastSessionID, row.SessionID, countSessionMeta(t, srv, id))
+	if snap.LastSessionID != original.LastSessionID || row.SessionID != original.LastSessionID || countSessionMeta(t, srv, id) != metas {
+		t.Fatalf("after commit: session %q running %q metas %d (original %q, %d)", snap.LastSessionID, row.SessionID, countSessionMeta(t, srv, id), original.LastSessionID, metas)
 	}
 }
 
@@ -106,7 +100,7 @@ func TestEditStopAndCancelAbortPreparation(t *testing.T) {
 		{"cancel", "/cancel", map[string]string{"target": "turn"}, http.StatusAccepted, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv, base, id, _ := forkServer(t, map[string]string{"FAKEACP_COMPLETE_TURN": "1"})
+			srv, base, id, _ := rewindServer(t, nil)
 			original, _ := srv.stateStore.ReadSession(id)
 			reached, _ := holdEditAtDecision(t, id)
 			latest, _ := lastRootPrompt(t, readTranscriptAPI(t, base, id))
@@ -124,10 +118,8 @@ func TestEditStopAndCancelAbortPreparation(t *testing.T) {
 			if got := srv.registry.Owns(id); got != tc.running {
 				t.Fatalf("running = %v, want %v", got, tc.running)
 			}
-			// The source session is kept; a restarted source reloads it, and the
-			// fake echoes its own load id. The candidate fork never wins.
-			if snap, _ := srv.stateStore.ReadSession(id); snap.LastSessionID == "fake-fork-1" || snap.LastSessionID == "" ||
-				!tc.running && snap.LastSessionID != original.LastSessionID {
+			// The provider session is kept and nothing was rewound.
+			if snap, _ := srv.stateStore.ReadSession(id); snap.LastSessionID != original.LastSessionID {
 				t.Fatalf("session = %q (original %q)", snap.LastSessionID, original.LastSessionID)
 			}
 			if rev, _ := srv.stateStore.HistoryRevision(id); rev != 0 {
@@ -294,7 +286,7 @@ func TestEditStopAndCancelAfterDecision(t *testing.T) {
 		{"cancel", "/cancel", map[string]string{"target": "turn"}, http.StatusAccepted, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv, base, id, _ := forkServer(t, map[string]string{"FAKEACP_COMPLETE_TURN": "1"})
+			srv, base, id, _ := rewindServer(t, nil)
 			reached, release := holdEditAfterDecision(t, id)
 			postEdit(t, base, id)
 			waitReached(t, reached)
@@ -311,7 +303,7 @@ func TestEditStopAndCancelAfterDecision(t *testing.T) {
 			if got := srv.registry.Owns(id); got != tc.running {
 				t.Fatalf("running = %v, want %v", got, tc.running)
 			}
-			if snap, _ := srv.stateStore.ReadSession(id); snap.LastSessionID != "fake-fork-1" {
+			if snap, _ := srv.stateStore.ReadSession(id); snap.LastSessionID != "fake-sess-1" {
 				t.Fatalf("session = %q", snap.LastSessionID)
 			}
 			if rev, _ := srv.stateStore.HistoryRevision(id); rev != 1 {
@@ -326,13 +318,17 @@ func TestEditStopAndCancelAfterDecision(t *testing.T) {
 func TestGroupAndPeerStopReachPreparingEdit(t *testing.T) {
 	for _, via := range []string{"group", "peer"} {
 		t.Run(via, func(t *testing.T) {
-			srv, base, id, _ := forkServer(t, map[string]string{"FAKEACP_COMPLETE_TURN": "1"})
+			srv, base, id, _ := rewindServer(t, nil)
 			agent, err := srv.stateStore.ReadAgent(id)
 			if err != nil {
 				t.Fatal(err)
 			}
 			agent.Group = "editing"
 			if err := srv.stateStore.WriteAgent(agent); err != nil {
+				t.Fatal(err)
+			}
+			exec, _, err := srv.peerExecution(id)
+			if err != nil {
 				t.Fatal(err)
 			}
 			reached, _ := holdEditAtDecision(t, id)
@@ -343,7 +339,9 @@ func TestGroupAndPeerStopReachPreparingEdit(t *testing.T) {
 					t.Fatalf("group stop = %d %s", resp.StatusCode, raw)
 				}
 			} else if got := srv.executePeerStop(context.Background(), "peer-1", state.Agent{AgentID: "a_requester"},
-				state.HistoryAgent{AgentID: id}, peerExecution{}); got.Outcome != "already_stopped" {
+				state.HistoryAgent{AgentID: id}, exec); got.Outcome != "stopped" && got.Effect != "stopped" {
+				// The rewind kept the approved run, so the approval stops it;
+				// the absent requester only loses its completion notice.
 				t.Fatalf("peer stop = %+v", got)
 			}
 			if rec, _ := srv.stateStore.ReadEdit(id, "edit-1"); rec.Phase != state.EditAborted {
@@ -359,7 +357,7 @@ func TestGroupAndPeerStopReachPreparingEdit(t *testing.T) {
 // EDIT-EDGE-3 (TS-01.R51): after the decision, an approved peer Stop waits
 // for the edit and does not stop the revised run it was not approved for.
 func TestPeerStopAfterEditDecisionIsStale(t *testing.T) {
-	srv, base, id, _ := forkServer(t, map[string]string{"FAKEACP_COMPLETE_TURN": "1"})
+	srv, base, id, _ := rewindServer(t, nil)
 	before, _, err := srv.peerExecution(id)
 	if err != nil {
 		t.Fatal(err)
@@ -383,10 +381,11 @@ func TestPeerStopAfterEditDecisionIsStale(t *testing.T) {
 	}
 }
 
-// EDIT-EDGE-1 (TS-01.R51, TS-02.R69): a candidate that cannot publish after
-// the commit is stopped, and its undispatched replacement goes to recovery.
-func TestEditFailedPublishStopsCandidateAndReleasesReplacement(t *testing.T) {
-	srv, base, id, _ := forkServer(t, map[string]string{"FAKEACP_COMPLETE_TURN": "1"})
+// EDIT-EDGE-1 (TS-01.R51, TS-02.R69): a committed rewind whose revision cannot
+// publish keeps its provider session running and offers the undispatched
+// replacement back for recovery.
+func TestEditFailedPublishReleasesReplacement(t *testing.T) {
+	srv, base, id, _ := rewindServer(t, nil)
 	editBeforePublish = func(agentID string) error {
 		if agentID == id {
 			return errors.New("injected publish failure")
@@ -406,13 +405,13 @@ func TestEditFailedPublishStopsCandidateAndReleasesReplacement(t *testing.T) {
 	if receipt, err := srv.stateStore.AttachmentReceipt(id, "edit-1"); err != nil || receipt.Delivery != "released" {
 		t.Fatalf("receipt = %+v %v", receipt, err)
 	}
-	if srv.registry.Owns(id) {
-		t.Fatal("unpublished candidate still running")
+	if !srv.registry.Owns(id) {
+		t.Fatal("the rewound session was stopped")
 	}
-	if rec, _ := srv.stateStore.ReadEdit(id, "edit-1"); rec.Reason != editReasonNotStarted {
+	if rec, _ := srv.stateStore.ReadEdit(id, "edit-1"); rec.Reason != editReasonNotSent {
 		t.Fatalf("reason = %q", rec.Reason)
 	}
-	if snap, _ := srv.stateStore.ReadSession(id); snap.LastSessionID != "fake-fork-1" {
+	if snap, _ := srv.stateStore.ReadSession(id); snap.LastSessionID != "fake-sess-1" {
 		t.Fatalf("session = %q", snap.LastSessionID)
 	}
 }

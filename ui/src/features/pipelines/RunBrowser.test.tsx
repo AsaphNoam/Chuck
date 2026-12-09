@@ -39,6 +39,24 @@ it("renders only durable stage-task provenance", async () => {
   expect(screen.getByText("1 task")).toBeInTheDocument();
 });
 
+it("groups output recovery with its retry, room route and stop while retaining the server rationale", async () => {
+  const attention = "output acceptance failed: output decision: the synthesis exceeds 64000 characters";
+  server.use(http.get("/api/pipeline-runs/run_1", () => HttpResponse.json({
+    ...detail,
+    run: { ...run, state: "paused", pending_action: "accept_room_output", attention_reason: attention },
+    stage_tasks: [{ ...stageTask, state: "interrupted", attention_reason: attention, execution_kind: "think_tank", room: { room_id: "room_1", run_id: "run_1", stage_id: "work", phase: "ended", judge_status: "completed", source_entry_seq: 0 } }],
+    controls: { ...controls, retry: { eligible: true, reason: "Retry checks the same published synthesis again." } },
+  })));
+  renderRun();
+  const panel = await screen.findByRole("region", { name: "Run needs attention" });
+  expect(within(panel).getByRole("heading", { name: "Synthesis exceeds the output limit" })).toBeInTheDocument();
+  expect(within(panel).getByText(/64,000-character limit\. Retry checks the same published synthesis again\./)).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "Retry output acceptance" })).toBeEnabled();
+  expect(within(panel).getByRole("link", { name: "Open Think Tank" })).toHaveAttribute("href", "/think-tank/room_1");
+  fireEvent.click(within(panel).getByRole("button", { name: "Stop run" }));
+  expect(await screen.findByRole("dialog", { name: "Stop this run?" })).toBeInTheDocument();
+});
+
 // FS-14.R79/A46: position, next stage and attempt titles come from the frozen
 // template; no setup or value panel competes with the timeline.
 const threeStages = { ...template, stages: [

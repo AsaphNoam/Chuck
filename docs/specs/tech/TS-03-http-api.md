@@ -1513,6 +1513,15 @@ could not stay current on live events without republishing earlier messages.
 The clone route's existing through_seq behavior remains R86. Legacy compose_from_seq remains
 compatible as the old clone-and-compose API; the new UI never routes current-conversation Edit
 through it.
+*As built 2026-12-09 (FS-01.R63/R64, TS-04.R126–R128):* each root turn_end also carries
+`point: {fork, rewind}`, each `{available, reason?}`, for the provider point before that turn,
+and agent snapshots carry `runtime_capabilities.session_rewind`. A later message's Edit reads
+its own turn's `point.rewind` instead of the previous turn's `fork` marker and the complete-turn
+capability. Fork from here on the latest completed turn needs only the clone affordance; an
+earlier turn reads the next turn's `point.fork`, then its own `fork` marker. through_seq follows
+the same order, and its refusals add the not-recorded and no-reply-identity reasons. The edit
+phase may be `rewinding`; while it is, Clone, switch runtime and input refuse with the
+editing-in-progress reason, and the clone affordance carries it.
 
 Agent/session snapshots carry the current history_revision and any nonterminal edit's
 request id, phase and bounded reason. A committed conversation_revision event invalidates

@@ -52,10 +52,13 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-- [`native-rewind-edit-and-cursor-fork.md`](native-rewind-edit-and-cursor-fork.md) — Edit rewinds
-  the same provider conversation and keeps its cache; Fork from here uses standard cursor forks.
+None.
 
 ## Changes in progress
+
+- [`native-rewind-edit-and-cursor-fork.md`](native-rewind-edit-and-cursor-fork.md) — awaiting
+  review: Edit rewinds the same provider conversation; Fork from here uses standard cursor
+  forks. Packaged receipts and retirement of the complete-turn fork path remain.
 
 - [`refresh-acp-adapters-and-upstream-delivery.md`](refresh-acp-adapters-and-upstream-delivery.md)
   — awaiting review: packaged Claude ACP 0.115.1 / Codex ACP 2.13.0 on ACP v1; credentialed

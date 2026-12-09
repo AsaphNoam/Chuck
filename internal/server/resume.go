@@ -360,6 +360,11 @@ func (s *Server) resumeSessionWithHooksAndNotice(ctx context.Context, id string,
 	}, nil); ae != nil {
 		return ae
 	}
+	// A sent rewind whose answer was lost is read back before any input,
+	// Clone, Fork, Edit or switch reaches the conversation (TS-04.R127).
+	if ae := s.readBackRewindOnStart(ctx, id); ae != nil {
+		return ae
+	}
 	if after != nil {
 		if err := after(); err != nil {
 			// Registry.Resume already created the process, running row, hook token,

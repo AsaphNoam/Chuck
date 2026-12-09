@@ -1,0 +1,346 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
+)
+
+// Later-turn Edit rewinds the agent's current provider session in place
+// (FS-01.R63, TS-04.R127). The source generation stays the owner; nothing is
+// staged. A sent rewind is resolved by the provider's answer or, when that is
+// lost, by reading the conversation back through the ordinary load replay.
+
+// Rewinding edit reasons (FS-01.R63).
+const (
+	editReasonRewindUnconfirmed = "Chuck could not confirm whether the provider applied this edit. Resume the agent to check the conversation; Archive and Delete remain available."
+	editReasonRewindUnresolved  = "The provider's conversation matches neither the original nor the edited history. Resume the agent to check again; Archive and Delete remain available."
+	editReasonRewindStopped     = "The agent was stopped while the provider was applying the edit. Resume the agent to check the conversation."
+	editReasonRewindApplied     = "the provider kept the original conversation."
+	editReasonNotSent           = "The edit was saved, but your replacement could not be sent. Send it again to continue."
+)
+
+// rewindingGate refuses Clone, Fork from here and switch runtime while a sent
+// rewind is unresolved (TS-04.R127).
+func (s *Server) rewindingGate(id string) *runtime.APIError {
+	rec, err := s.stateStore.OpenEdit(id)
+	if err == nil && rec.Phase == state.EditRewinding {
+		return apiError(runtime.CodeTransitionInProgress, state.EditReasonRewinding)
+	}
+	if err != nil && !errors.Is(err, state.ErrNotFound) {
+		return apiError(runtime.CodeInternal, "read edit")
+	}
+	return nil
+}
+
+// rewindPoint returns the selected message's own turn cursor when the
+// runtime and the provider can rewind there, or the reason they cannot.
+func (s *Server) rewindPoint(id string, snap state.SessionSnapshot, messageSeq int64, text string) (state.TurnCursor, *runtime.APIError) {
+	if !snap.RuntimeCapabilities.SessionRewind {
+		return state.TurnCursor{}, editUnavailable(editReasonNoRewind)
+	}
+	cursor, err := s.stateStore.ActiveTurnCursor(id, messageSeq)
+	switch {
+	case errors.Is(err, state.ErrNotFound) && strings.HasPrefix(strings.TrimSpace(text), "/"):
+		return state.TurnCursor{}, editUnavailable(editReasonSlashMessage)
+	case errors.Is(err, state.ErrNotFound):
+		return state.TurnCursor{}, editUnavailable(editReasonNoRewindPoint)
+	case err != nil:
+		return state.TurnCursor{}, apiError(runtime.CodeInternal, "read rewind point")
+	case cursor.SessionID != snap.LastSessionID:
+		return state.TurnCursor{}, editUnavailable(editReasonOtherSession)
+	case !cursor.Rewind:
+		return state.TurnCursor{}, editUnavailable(editReasonNoRewindPoint)
+	}
+	return cursor, nil
+}
+
+// rewindRefusalReason maps a definite provider refusal (TS-04.R127).
+func rewindRefusalReason(kind string) string {
+	switch kind {
+	case runtime.RewindReasonBusy:
+		return state.EditReasonBackground
+	case runtime.RewindReasonCompaction:
+		return editReasonCompaction
+	case runtime.RewindReasonUnsupported:
+		return editReasonNoRewind
+	case runtime.RewindReasonStalePoint:
+		return editReasonStalePoint
+	}
+	return editReasonRefused
+}
+
+// runRewindEdit sends the durable rewind and dispatches the replacement on
+// the same provider session once the provider confirms it.
+func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent state.Agent, snap state.SessionSnapshot, rec state.EditTransition, plan editPlan, msg runtime.Message) {
+	id, requestID := agent.AgentID, rec.RequestID
+	wasRunning := s.registry.Owns(id)
+	// abort ends the edit before or after a definite refusal, restoring the
+	// agent's prior stopped condition when Edit started it.
+	abort := func(reason string) {
+		ctl.mu.Lock()
+		stopped := ctl.stop
+		ctl.mu.Unlock()
+		switch {
+		case stopped:
+			reason = "the agent was stopped before the edit was applied."
+		case errors.Is(ctx.Err(), context.Canceled):
+			reason = "the edit was cancelled before it was applied."
+		}
+		s.log.Warn("rewind edit aborted", "agent", id, "request_id", requestID, "reason", clipDetail(reason))
+		if !wasRunning && !stopped {
+			s.stopEditRuntime(id)
+		}
+		if err := s.stateStore.AbortEdit(id, requestID, "Nothing was changed: "+reason); err != nil {
+			s.log.Error("abort edit", "agent", id, "request_id", requestID, "err", err)
+		}
+		s.touchState(id)
+	}
+	// A stopped chat first resumes its own session under the reservation.
+	if !wasRunning {
+		if err := s.startEditRuntime(ctx, agent, snap); err != nil {
+			abort(err.Error())
+			return
+		}
+	}
+	if editBeforeDecision != nil {
+		editBeforeDecision(ctx, id)
+	}
+	// Persist rewinding before the rewind leaves Chuck (INV §15); from here
+	// Cancel cannot withdraw it and only the answer or read-back decides.
+	ctl.mu.Lock()
+	if ctx.Err() != nil {
+		ctl.mu.Unlock()
+		abort(ctx.Err().Error())
+		return
+	}
+	if err := s.stateStore.BeginRewind(id, requestID, plan.rewind.CursorID, plan.from, plan.through); err != nil {
+		ctl.mu.Unlock()
+		abort("record the rewind: " + err.Error())
+		return
+	}
+	ctl.sent = true
+	ctl.mu.Unlock()
+	s.log.Info("edit rewinding", "agent", id, "request_id", requestID)
+	s.touchState(id)
+	result, err := s.registry.Chat().Rewind(ctx, id, plan.rewind.SessionID, plan.rewind.CursorID)
+	if err != nil {
+		// Nothing was sent: the live generation cannot rewind this session.
+		reason := editReasonRefused
+		if errors.Is(err, runtime.ErrRewindUnavailable) {
+			reason = editReasonNoRewind
+		}
+		abort(reason)
+		return
+	}
+	switch result.Outcome {
+	case runtime.RewindRefused:
+		abort(rewindRefusalReason(result.Reason))
+		return
+	case runtime.RewindUnknown:
+		s.log.Warn("rewind answer unknown", "agent", id, "request_id", requestID, "detail", result.Detail)
+		ctl.mu.Lock()
+		stopped := ctl.stop
+		ctl.mu.Unlock()
+		if stopped {
+			_ = s.stateStore.SetEditReason(id, requestID, editReasonRewindStopped)
+			s.touchState(id)
+			return
+		}
+		readCtx, cancel := context.WithTimeout(context.Background(), editStartTimeout)
+		defer cancel()
+		s.stopEditRuntime(id)
+		if err := s.startEditRuntime(readCtx, agent, snap); err != nil {
+			_ = s.stateStore.SetEditReason(id, requestID, editReasonRewindUnconfirmed)
+			s.touchState(id)
+			return
+		}
+		switch s.decideRewindFromReplay(id, requestID) {
+		case state.EditCommitted:
+		case state.EditAborted:
+			if !wasRunning {
+				s.stopEditRuntime(id)
+			}
+			return
+		default:
+			s.stopEditRuntime(id)
+			return
+		}
+	default:
+		ctl.mu.Lock()
+		revision, err := s.stateStore.DecideEdit(id, requestID, plan.from, plan.through, plan.rewind.SessionID)
+		ctl.decided = err == nil
+		ctl.mu.Unlock()
+		if err != nil {
+			// The provider already rewound; read-back on the next start decides.
+			s.log.Error("record rewind decision", "agent", id, "request_id", requestID, "err", err)
+			_ = s.stateStore.SetEditReason(id, requestID, editReasonRewindUnconfirmed)
+			s.stopEditRuntime(id)
+			s.touchState(id)
+			return
+		}
+		s.log.Info("edit committing", "agent", id, "request_id", requestID, "revision", revision)
+	}
+	ctl.mu.Lock()
+	ctl.decided = true
+	ctl.mu.Unlock()
+	if editAfterDecision != nil {
+		editAfterDecision(id)
+	}
+	if err := s.completeEditRevision(id, requestID); err != nil {
+		// Complete the decision as a restart would and offer the undispatched
+		// replacement back (TS-02.R69); the provider session stays running.
+		s.log.Error("complete edit revision", "agent", id, "request_id", requestID, "err", err)
+		if rec, err := s.stateStore.ReadEdit(id, requestID); err == nil {
+			s.recoverEdit(rec)
+			if done, err := s.stateStore.ReadEdit(id, requestID); err == nil && done.Phase == state.EditCommitted && done.Reason == "" {
+				_ = s.stateStore.SetEditReason(id, requestID, editReasonNotSent)
+			}
+		}
+		s.touchState(id)
+		return
+	}
+	ctl.mu.Lock()
+	stopped := ctl.stop
+	ctl.mu.Unlock()
+	if stopped {
+		if rec, err := s.stateStore.ReadEdit(id, requestID); err == nil {
+			s.releaseUndispatchedEdit(rec)
+		}
+		s.touchState(id)
+		return
+	}
+	s.dispatchEdit(ctx, id, requestID, msg)
+}
+
+// startEditRuntime starts the agent's own stored session through the ordinary
+// start path; the caller holds the lifecycle claim and the edit reservation.
+func (s *Server) startEditRuntime(ctx context.Context, agent state.Agent, snap state.SessionSnapshot) error {
+	id := agent.AgentID
+	if ae := s.acquireAgentStart(agent.Project, id); ae != nil {
+		return errors.New(ae.Message)
+	}
+	defer s.releaseAgentStart(agent.Project, id)
+	ae, stopErr := s.startRuntimeClaimed(ctx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
+		return s.composeSwitchSpecFrom(ctx, agent, snap.LastSessionID, snap, nil)
+	}, nil)
+	if stopErr != nil {
+		return stopErr
+	}
+	if ae != nil {
+		return errors.New(ae.Message)
+	}
+	return nil
+}
+
+// stopEditRuntime stops and tears down the agent's runtime, best-effort.
+func (s *Server) stopEditRuntime(id string) {
+	ctx, cancel := context.WithTimeout(context.Background(), editStartTimeout)
+	defer cancel()
+	if err := s.registry.Stop(ctx, id); err != nil && !errors.Is(err, runtime.ErrNoHandle) {
+		s.log.Error("stop edit runtime", "agent", id, "err", err)
+	}
+	s.teardownAgentRegistration(id)
+}
+
+// decideRewindFromReplay resolves a rewinding edit from the running
+// generation's load replay (TS-04.R127): ending at the selected turn's reply
+// aborts it; ending at the preceding turn's reply without the selected turn's
+// cursor commits it; anything else stays rewinding with an actionable reason.
+// It returns the resulting phase.
+func (s *Server) decideRewindFromReplay(id, requestID string) string {
+	rec, err := s.stateStore.ReadEdit(id, requestID)
+	if err != nil || rec.Phase != state.EditRewinding {
+		return rec.Phase
+	}
+	unresolved := func() string {
+		_ = s.stateStore.SetEditReason(id, requestID, editReasonRewindUnresolved)
+		s.touchState(id)
+		return state.EditRewinding
+	}
+	end, err := s.registry.Chat().ReplayEnd(id)
+	if err != nil || !end.Loaded {
+		return unresolved()
+	}
+	selected, previous := rewindFingerprints(s.configStore.Home(), id, rec.MessageSeq)
+	switch {
+	case previous != "" && end.Fingerprint == previous && !end.Cursors[rec.RewindCursor]:
+		revision, err := s.stateStore.DecideEdit(id, requestID, rec.ReplacesFrom, rec.ReplacesThrough, rec.OldSession)
+		if err != nil {
+			s.log.Error("record read-back decision", "agent", id, "request_id", requestID, "err", err)
+			return unresolved()
+		}
+		s.log.Info("edit committing after read-back", "agent", id, "request_id", requestID, "revision", revision)
+		return state.EditCommitted
+	case selected != "" && end.Fingerprint == selected:
+		if err := s.stateStore.AbortEdit(id, requestID, "Nothing was changed: "+editReasonRewindApplied); err != nil {
+			s.log.Error("abort read-back edit", "agent", id, "err", err)
+		}
+		s.touchState(id)
+		return state.EditAborted
+	}
+	return unresolved()
+}
+
+// rewindFingerprints returns the recorded final reply fingerprints of the
+// turn begun at messageSeq and of the active root turn before it.
+func rewindFingerprints(home, id string, messageSeq int64) (selected, previous string) {
+	events, err := transcript.ReadFile(home, id, transcript.ReadOptions{})
+	if err != nil {
+		return "", ""
+	}
+	for _, ev := range events {
+		if ev.ActivityID != "" || ev.Type != runtime.EvTurnEnd || ev.ForkPoint == nil {
+			continue
+		}
+		switch {
+		case ev.Seq < messageSeq:
+			previous = ev.ForkPoint.Fingerprint
+		case selected == "":
+			selected = ev.ForkPoint.Fingerprint
+		}
+	}
+	return selected, previous
+}
+
+// readBackRewindOnStart resolves a rewinding edit after an ordinary resume
+// started the agent's session (TS-04.R127). A commit continues under
+// TS-02.R69's committed recovery; an unresolved history stops the agent
+// again so Resume retries. The caller holds the lifecycle claim.
+func (s *Server) readBackRewindOnStart(ctx context.Context, id string) *runtime.APIError {
+	rec, err := s.stateStore.OpenEdit(id)
+	if errors.Is(err, state.ErrNotFound) || err == nil && rec.Phase != state.EditRewinding {
+		return nil
+	}
+	if err != nil {
+		return apiError(runtime.CodeInternal, "read edit")
+	}
+	chat := s.registry.Chat()
+	if err := chat.ReserveEdit(id, rec.RequestID); err != nil {
+		s.stopEditRuntime(id)
+		return apiError(runtime.CodeTransitionInProgress, editReasonRewindUnconfirmed)
+	}
+	defer chat.ReleaseEdit(id, rec.RequestID)
+	switch s.decideRewindFromReplay(id, rec.RequestID) {
+	case state.EditCommitted:
+		if err := s.completeEditRevision(id, rec.RequestID); err != nil {
+			s.log.Error("complete read-back edit", "agent", id, "err", err)
+			_ = s.stateStore.SetEditReason(id, rec.RequestID, editReasonUnrepaired)
+			return nil
+		}
+		if done, err := s.stateStore.ReadEdit(id, rec.RequestID); err == nil {
+			s.releaseUndispatchedEdit(done)
+		}
+		s.touchState(id)
+	case state.EditRewinding:
+		if ae := s.stopAgentClaimed(ctx, id); ae != nil {
+			s.log.Warn("stop unresolved rewind", "agent", id, "err", ae.Message)
+		}
+		return apiError(runtime.CodeTransitionInProgress, editReasonRewindUnresolved)
+	}
+	return nil
+}

@@ -207,7 +207,7 @@ describe("ArchivePage", () => {
     const input = screen.getByRole("searchbox");
     fireEvent.change(input, { target: { value: "noresult" } });
     await screen.findByText(/No results for/);
-    expect(screen.getByText(/does not combine text across turns/)).toBeInTheDocument();
+    expect(screen.getByText(/All terms must match within a single metadata record, transcript turn, or annotation/)).toBeInTheDocument();
     expect(input).toHaveAttribute("aria-describedby", "archive-search-scope");
   });
 
@@ -215,7 +215,24 @@ describe("ArchivePage", () => {
     renderArchive();
     const input = screen.getByRole("searchbox");
     fireEvent.change(input, { target: { value: "snippet test" } });
-    await screen.findByText(/a snippet here/);
+    const mark = await screen.findByText("snippet", { selector: "mark" });
+    expect(mark.closest(".archive-snippet")).toHaveTextContent("a snippet here");
+    expect(mark.closest(".archive-snippet")?.textContent).toBe("a snippet here");
+  });
+
+  it("highlights literal terms and quoted phrases safely while preserving snippet text", async () => {
+    const snippet = 'CACHE [x] <img src=x onerror=alert(1)> exact phrase';
+    server.use(http.get("/api/archive/projects/:project", () => HttpResponse.json({
+      search_mode: "full_text", total: 1, limit: 50, offset: 0,
+      results: [{ ...mockActive, snippet, matched_in: ["transcript"] }],
+    })));
+    const { container } = renderArchive();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: 'cache [x] "exact phrase"' } });
+    await waitFor(() => expect(container.querySelectorAll(".archive-snippet mark")).toHaveLength(6));
+    const excerpt = container.querySelector(".archive-snippet")!;
+    expect(excerpt.textContent).toBe(snippet);
+    expect(Array.from(excerpt.querySelectorAll("mark"), (mark) => mark.textContent)).toEqual(["CACHE", "[x]", "exact phrase"]);
+    expect(excerpt.querySelector("img")).toBeNull();
   });
 
   it("shows matched_in metadata tag", async () => {

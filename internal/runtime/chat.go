@@ -274,11 +274,16 @@ type agentState struct {
 	initialOptions bool
 	// replayMsg fingerprints the last replayed agent message for fork points (TS-04.R110).
 	replayMsg messageTracker
-	cmd       *exec.Cmd
-	pgid      int
-	sessionID string
-	transport *Transport
-	adapter   backend.BackendAdapter
+	// replayCursors, replayEnd and replayLoaded summarize this generation's
+	// resume load replay for rewind read-back (TS-04.R127); guarded by mu.
+	replayCursors map[string]bool
+	replayEnd     string
+	replayLoaded  bool
+	cmd           *exec.Cmd
+	pgid          int
+	sessionID     string
+	transport     *Transport
+	adapter       backend.BackendAdapter
 	// configOptions is the live session's configuration advertisement, kept
 	// current by every set_config_option response because a model change rebuilds
 	// it (TS-04.R46). Guarded by mu, like every other live session field.
@@ -384,6 +389,12 @@ type currentTurn struct {
 	quotaContinuation bool
 	// liveMsg fingerprints the last root-turn agent message for fork points (TS-04.R110).
 	liveMsg messageTracker
+	// promptSeq is the executing root turn's person message sequence, and
+	// cursor the first provider cursor announced for it (TS-04.R126); a second,
+	// different cursor voids the turn's point.
+	promptSeq  int64
+	cursor     *liveCursor
+	cursorVoid bool
 	// answeredTurnID is the latest begun turn for which the provider produced output or a
 	// request: proof it consumed that turn's prompt, so a later failed prompt call does not
 	// make the input look undelivered (FS-03.R100, UR1207-RECOVER-1). Guarded by mu.
@@ -1299,9 +1310,11 @@ func (c *ChatRuntime) prepareMessageTurn(as *agentState, message Message, turnID
 	if !as.canStartTurn(turnID) {
 		return turnPrompt{deliveryKey: deliveryKey}, ErrNoHandle
 	}
-	if c.emit(as, EvUserPrompt, message.promptData()).Seq == 0 {
+	recorded := c.emit(as, EvUserPrompt, message.promptData())
+	if recorded.Seq == 0 {
 		return turnPrompt{deliveryKey: deliveryKey}, fmt.Errorf("runtime: could not retain the accepted message")
 	}
+	as.beginTurnCursor(recorded.Seq)
 	if err := c.messageTransitionReason(as.agentID, message.RequestID, "submitted", "prompt", "provider_submission"); err != nil {
 		return turnPrompt{deliveryKey: deliveryKey}, fmt.Errorf("%w: delivery receipt unavailable", ErrMessageAccepted)
 	}
@@ -2033,6 +2046,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	as.mu.Lock()
 	as.loadReplay = false
 	dropped := as.loadReplayDropped
+	as.replayLoaded, as.replayEnd = loaded, as.replayMsg.fingerprint()
 	as.mu.Unlock()
 	if dropped > 0 {
 		slog.Info("runtime: suppressed provider history replay on resume",
@@ -2529,12 +2543,17 @@ func (c *ChatRuntime) onNotification(as *agentState, method string, params json.
 		as.replayMsg.reset()
 	case kind == "agent_message_chunk" && as.turn.turnActive && as.turn.execTurnID != "":
 		as.turn.liveMsg.observe(params)
+	case kind == "cursor_update" && replay:
+		as.observeReplayCursorLocked(params)
+	case kind == "cursor_update":
+		as.observeCursorLocked(sessionID, params)
 	}
 	if !replay && providerOutputUpdate(kind) {
 		as.markTurnAnsweredLocked()
 	}
 	as.mu.Unlock()
-	if replay {
+	// A cursor is a conversation point, not transcript content (TS-04.R126).
+	if replay || kind == "cursor_update" {
 		return
 	}
 	c.mapScoped(as, activityScope{}, kind, params)
@@ -2572,7 +2591,8 @@ func (c *ChatRuntime) onChildNotification(as *agentState, scope activityScope, k
 	as.mu.Lock()
 	replay := as.loadReplay
 	as.mu.Unlock()
-	if replay {
+	// A child session's cursor is never the root conversation's point.
+	if replay || kind == "cursor_update" {
 		return
 	}
 	if isSubagentUpdate(kind) && c.onSubagentUpdate(as, params) {
@@ -2837,8 +2857,19 @@ func (c *ChatRuntime) emitChecked(as *agentState, scope activityScope, typ strin
 		}
 		as.turn.liveMsg.reset()
 	}
+	var cursor *state.TurnCursor
+	if typ == EvTurnEnd && scope.ActivityID == "" {
+		ev.TurnStartSeq = as.turn.promptSeq
+		cursor = as.takeTurnCursorLocked()
+	}
 	ctx := as.ctx
 	as.mu.Unlock()
+	// The turn's cursor is durable before its end is published (TS-04.R126).
+	if cursor != nil {
+		if err := c.store.UpsertTurnCursor(*cursor); err != nil {
+			slog.Warn("runtime: record turn cursor", "agent", as.agentID, "err", err)
+		}
+	}
 	control := as.journal.controlQueue(c.deliverControl)
 	if ctx == nil {
 		ctx = context.Background()

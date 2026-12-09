@@ -22,12 +22,14 @@
 
 .archive-search {
   align-items: center;
-  background: var(--ad-surface-subtle);
-  border: var(--ad-border-thin) solid var(--ad-border-default);
-  border-radius: var(--ad-radius-large);
   display: flex;
   gap: var(--ad-space-3);
-  padding: var(--ad-space-3);
+}
+
+.archive-search-scope {
+  color: var(--ad-text-muted);
+  font: 400 var(--ad-size-compact)/1.55 var(--ad-font-text);
+  margin: calc(-1 * var(--ad-space-2)) 0 0;
 }
 
 .archive-search input {
@@ -38,7 +40,7 @@
 }
 
 .archive-count {
-  color: var(--ad-text-primary);
+  color: var(--ad-text-muted);
   font-family: var(--ad-font-text);
   font-size: var(--ad-size-compact);
   white-space: nowrap;
@@ -49,7 +51,7 @@
   display: grid;
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: var(--ad-space-2) 0 0;
 }
 
 .archive-row {
@@ -115,15 +117,25 @@
 }
 
 .archive-snippet {
-  background: var(--ad-technical-surface);
-  border-left: var(--ad-space-1) solid var(--ad-action-secondary);
-  color: var(--ad-technical-text);
+  color: var(--ad-text-primary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-family: var(--ad-font-text);
   font-size: var(--ad-size-body);
   overflow: hidden;
-  padding: var(--ad-space-2) var(--ad-space-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-inline-size: 84ch;
+  margin: var(--ad-space-1) 0;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.archive-snippet mark {
+  background: color-mix(in srgb, var(--ad-surface-emphasis) 75%, transparent);
+  border-radius: var(--ad-radius-small);
+  color: inherit;
+  padding-inline: calc(var(--ad-space-1) / 2);
+  box-decoration-break: clone;
 }
 
 .archive-match-tags {
@@ -137,8 +149,8 @@
   border-radius: var(--ad-radius-round);
   font-family: var(--ad-font-text);
   font-size: var(--ad-size-compact);
-  padding: var(--ad-space-1) var(--ad-space-2);
-  text-transform: uppercase;
+  padding: 0 var(--ad-space-2);
+  line-height: 1.5;
 }
 
 .archive-updated {
@@ -158,5 +170,8 @@
 }
 
 .archive-project-group { display: grid; gap: var(--ad-space-2); }
-.archive-project-group > h2 { display: flex; justify-content: space-between; gap: var(--ad-space-2); font-size: 1rem; }
+.archive-project-group + .archive-project-group { margin-block-start: var(--ad-space-4); }
+.archive-project-group > h2 { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ad-space-3); font-size: 1rem; }
+.archive-project-group > h2 > small { font-size: var(--ad-size-compact); font-weight: 400; color: var(--ad-text-muted); }
+.archive-project-group > h2 > button { margin-inline-start: auto; }
 }

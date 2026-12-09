@@ -115,6 +115,9 @@ type RuntimeCapabilities struct {
 	// CompleteTurnFork is the packaged adapter's private complete-turn fork
 	// proof (TS-04.R113); legacy snapshots default to false.
 	CompleteTurnFork bool `json:"complete_turn_fork"`
+	// SessionRewind is the peer's AIR in-place rewind advertisement
+	// (TS-04.R126/R127); legacy snapshots default to false.
+	SessionRewind bool `json:"session_rewind"`
 }
 
 // AttachmentCapabilities is the same bounded input affordance on session reads

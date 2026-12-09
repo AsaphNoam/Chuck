@@ -242,22 +242,23 @@ async function runStates(browser, skin, width) {
   const expectations = {
     pr_discussion: { phase: "Discussion", button: null },
     pr_accepting: { phase: "Accepting judge output", button: null },
-    pr_held: { phase: "Needs room recovery", button: "Retry output acceptance" },
+    pr_held: { phase: "Synthesis exceeds the output limit", inRecovery: true, button: "Retry output acceptance" },
     pr_room_failed: { phase: "Needs room recovery", button: null },
-    pr_gate: { phase: "Judge synthesis accepted", button: "Approve and continue" },
+    pr_gate: { phase: "Judge synthesis accepted", button: "Approve" },
   };
   for (const [id, want] of Object.entries(expectations)) {
     const { context, page, errors } = await newPage(browser, skin, width);
     await page.goto(`${BASE}/pipelines/runs/${id}`);
-    const strip = page.locator(".pipeline-owner-strip").first();
-    const shown = await strip.waitFor({ timeout: 8000 }).then(() => true, () => false);
-    const text = shown ? await strip.innerText() : "";
-    record(`${label} ${id}: phase reads "${want.phase}"`, text.includes("Think Tank stage") && text.includes(want.phase), text.replace(/\s+/g, " "));
+    const recovery = page.getByRole("region", { name: "Run needs attention" });
+    const status = want.inRecovery ? recovery : page.locator(".pipeline-owner-strip").first();
+    const shown = await status.waitFor({ timeout: 8000 }).then(() => true, () => false);
+    const text = shown ? await status.innerText() : "";
+    record(`${label} ${id}: stage reads "${want.phase}"`, text.includes(want.phase) && (want.inRecovery || text.includes("Think Tank stage")), text.replace(/\s+/g, " "));
     // Let the refetch fade and entrance motion settle before measuring/shooting.
     await page.locator(".pipeline-run-page:not(.pipeline-updating)").waitFor({ timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(800);
     if (shown) {
-      const phaseRatio = await contrast(strip.locator("strong").first());
+      const phaseRatio = await contrast(status.locator(want.inRecovery ? "h3" : "strong").first());
       record(`${label} ${id}: phase text contrast ≥ 4.5`, phaseRatio >= 4.5, phaseRatio);
     }
     record(`${label} ${id}: Open Think Tank link`, await page.getByRole("link", { name: "Open Think Tank", exact: true }).count() === 1);
@@ -275,7 +276,7 @@ async function runStates(browser, skin, width) {
       record(`${label} ${id}: names synthesis source and completion meaning`, /judge's synthesis \(room entry 7\)/.test(body) && /not that participants agreed/.test(body), body.replace(/\s+/g, " ").slice(0, 200));
     }
     if (id === "pr_held" || id === "pr_room_failed") {
-      const ratio = await contrast(page.locator(".pipeline-warning p").first());
+      const ratio = await contrast(recovery.getByRole("heading").first());
       record(`${label} ${id}: attention text contrast ≥ 4.5`, ratio >= 4.5, ratio);
     }
     await page.screenshot({ path: join(OUT_DIR, `run-${id}-${label}.png`), fullPage: true });

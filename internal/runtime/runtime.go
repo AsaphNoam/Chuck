@@ -144,6 +144,10 @@ type ForkPlan struct {
 	// ForkPoint ends the fork at a chosen turn (TS-04.R110); nil forks at the
 	// source's latest turn, as plain Clone does.
 	ForkPoint *ForkPoint
+	// CursorID forks at the provider cursor of the turn after ForkPoint's
+	// (TS-04.R128). ForkPoint then only proves the replay's end; it is never
+	// sent with a cursor.
+	CursorID string
 	// InPlace prepares last-message Edit's replacement session for the same
 	// agent (TS-04.R113): no transcript prefix or lineage is written, a failure
 	// never discards the agent's existing transcript, and a fork point also

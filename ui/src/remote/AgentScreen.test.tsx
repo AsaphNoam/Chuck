@@ -1710,6 +1710,8 @@ describe("AgentScreen annotation capture", () => {
     selectRange(reply, 7, reply, 22);
     const replyRow = reply.parentElement!.closest<HTMLElement>(".phone-annotatable")!;
     const replyAction = within(replyRow).getByRole("button", { name: "Annotate" });
+    expect(replyAction.closest(".assistant-message")).toBeInTheDocument();
+    expect(replyAction).not.toHaveTextContent("Annotate");
     fireEvent.pointerDown(replyAction);
     fireEvent.click(replyAction);
     expect(useAnnotationStore.getState().bySource.a1).toEqual([{ seq: 2, excerpt: "remove the dist", instruction: "" }]);
@@ -1719,7 +1721,9 @@ describe("AgentScreen annotation capture", () => {
     // Text spanning two events is not a selected excerpt; the action takes its whole event.
     selectRange(reply, 0, textNodeWith("Clean the build"), 5);
     const userRow = textNodeWith("Clean the build").parentElement!.closest<HTMLElement>(".phone-annotatable")!;
-    fireEvent.click(within(userRow).getByRole("button", { name: "Annotate" }));
+    const userAction = within(userRow).getByRole("button", { name: "Annotate" });
+    expect(userAction.closest(".phone-user")).toBeInTheDocument();
+    fireEvent.click(userAction);
     expect(useAnnotationStore.getState().bySource.a1?.[1]).toEqual({ seq: 1, excerpt: "Clean the build", instruction: "" });
   });
 

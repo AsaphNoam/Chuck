@@ -156,3 +156,31 @@ it("keeps a wire turn end's fork affordance through normalization", async () => 
   const event = normalizeEvent({ type: "turn_end", seq: 3, data: { stop_reason: "end_turn" }, fork: { available: false, reason: "No fork point." } });
   expect(event).toMatchObject({ kind: "turn_end", stop_reason: "end_turn", fork: { available: false, reason: "No fork point." } });
 });
+
+describe("Fork from here at provider points (FS-01.R64)", () => {
+  const noCursor = "The provider did not record a conversation point after this turn, for example because it was sent before Chuck recorded them. Fork from the latest turn instead.";
+  const at = (list: TranscriptEvent[], seq: number) => forkThroughTurn(list, list.find((event) => event.seq === seq)!, ok);
+
+  it("forks the latest turn plainly, whatever its own marker says", () => {
+    const list = events.map((event) => event.seq === 10 ? { ...event, fork: { available: false, reason: "unverified" } } : event);
+    expect(at(list, 9)).toEqual({ label: "Fork from here", available: true, throughSeq: 10 });
+  });
+
+  it("forks an earlier turn at the next turn's provider point", () => {
+    const list = events.map((event) => event.seq === 7 ? { ...event, point: { fork: ok, rewind: ok } } : event);
+    expect(at(list, 2)).toEqual({ label: "Fork from here", available: true, throughSeq: 3 });
+  });
+
+  it("falls back to the turn's recorded fork point, then explains the missing point", () => {
+    const missing = { fork: { available: false, reason: noCursor }, rewind: { available: false, reason: "x" } };
+    const list = events.map((event) => event.kind === "turn_end" ? { ...event, point: missing } : event);
+    expect(at(list, 6)).toEqual({ label: "Fork from here", available: true, throughSeq: 7 });
+    expect(at(list, 2)).toEqual({ label: "Fork from here", available: false, throughSeq: 3, reason: noCursor });
+  });
+});
+
+it("keeps a wire turn end's provider point through normalization", async () => {
+  const { normalizeEvent } = await import("../../store/transcriptStore");
+  const point = { fork: { available: true }, rewind: { available: false, reason: "No point." } };
+  expect(normalizeEvent({ type: "turn_end", seq: 3, data: { stop_reason: "end_turn" }, point })).toMatchObject({ kind: "turn_end", point });
+});

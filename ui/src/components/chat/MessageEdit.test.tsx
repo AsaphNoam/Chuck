@@ -24,16 +24,18 @@ afterEach(() => {
 });
 
 const ok = { available: true };
+const point = { fork: ok, rewind: ok };
+const noPoint = "The provider marked no rewind point for this message, for example because it was sent before Chuck recorded rewind points. Fork from here on the previous reply instead.";
 const events: TranscriptEvent[] = [
   { kind: "user_text", seq: 1, text: "first" },
   { kind: "assistant_text", seq: 2, text: "reply one" },
   { kind: "turn_end", seq: 3, stop_reason: "end_turn", fork: ok },
   { kind: "user_text", seq: 4, text: "second" },
   { kind: "assistant_text", seq: 5, text: "reply two" },
-  { kind: "turn_end", seq: 6, stop_reason: "end_turn", fork: ok },
+  { kind: "turn_end", seq: 6, stop_reason: "end_turn", fork: ok, point },
 ];
 const agent = (extra: Partial<AgentState> = {}) => ({
-  agent_id: "a1", clone: ok, history_revision: 3, edit: ok, runtime_capabilities: { complete_turn_fork: true }, ...extra,
+  agent_id: "a1", clone: ok, history_revision: 3, edit: ok, runtime_capabilities: { session_rewind: true }, ...extra,
 }) as unknown as AgentState;
 
 function renderChat(transcript = events, state = agent()) {
@@ -94,8 +96,9 @@ describe("Edit eligibility (FS-01.R61)", () => {
     ["a message sent while working", [...events.slice(0, 3), { kind: "user_text", seq: 4, text: "a" }, { kind: "user_text", seq: 5, text: "b" }, { kind: "turn_end", seq: 6, fork: ok }], {}, "This message was sent while the agent was working; edit the message that began that turn."],
     ["an unfinished turn", events.slice(0, 5), {}, "Wait for this turn to finish."],
     ["a later turn the agent started", [...events, { kind: "assistant_text", seq: 7, text: "mail arrived" }, { kind: "turn_end", seq: 8, fork: ok }], {}, "The agent took another turn after this message, so editing it would hide that turn."],
-    ["an earlier turn that cannot fork", [{ ...events[0] }, events[1], { kind: "turn_end", seq: 3, fork: { available: false, reason: "No fork point." } }, ...events.slice(3)], {}, "No fork point."],
-    ["an adapter that cannot prove completeness", events, { runtime_capabilities: { complete_turn_fork: false } as never }, "This agent's adapter cannot prove a complete earlier turn; update to the supported package to edit later messages."],
+    ["a message without a rewind point", [...events.slice(0, 5), { kind: "turn_end", seq: 6, fork: ok, point: { fork: ok, rewind: { available: false, reason: noPoint } } }], {}, noPoint],
+    ["a message that starts with /", [...events.slice(0, 3), { kind: "user_text", seq: 4, text: "/review" }, events[4], { kind: "turn_end", seq: 6, fork: ok, point: { fork: ok, rewind: { available: false, reason: noPoint } } }], {}, "The provider marks no rewind point for a message that starts with /. Fork from here on the previous reply instead."],
+    ["a runtime that cannot rewind", events, { runtime_capabilities: { complete_turn_fork: true } as never }, "This agent's runtime cannot rewind its conversation; update the adapter to edit later messages. Fork from here on the previous reply instead."],
   ];
   it.each(cases)("explains %s without opening an editor", (_name, list, extra, reason) => {
     const { container } = renderChat(list, agent(extra));
@@ -107,7 +110,12 @@ describe("Edit eligibility (FS-01.R61)", () => {
     expect(screen.queryByRole("textbox", { name: "Edit message" })).toBeNull();
   });
 
-  it("needs neither fork marker nor capability for the first message", () => {
+  it("ignores the previous turn's fork marker for a later message (FS-01.R63)", () => {
+    const list = [events[0], events[1], { kind: "turn_end", seq: 3, fork: { available: false, reason: "No fork point." } }, ...events.slice(3)];
+    expect(editActionFor(list, list[3], agent())).toEqual({ seq: 4, available: true });
+  });
+
+  it("needs neither rewind point nor capability for the first message", () => {
     const first = events.slice(0, 3);
     expect(editActionFor(first, first[0], agent({ runtime_capabilities: undefined }))).toEqual({ seq: 1, available: true });
   });
@@ -273,5 +281,13 @@ describe("Edit recovery after a reload (FS-01.R61)", () => {
     expect(screen.queryByRole("button", { name: "Edit again" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     await waitFor(() => expect(ack).toHaveBeenCalledWith("a1", "lost"));
+  });
+});
+
+describe("rewinding edit (FS-01.R63)", () => {
+  it("shows that editing is in progress, with the server's reason, until read-back", () => {
+    const reason = "Chuck could not confirm whether the provider applied this edit. Resume the agent to check the conversation; Archive and Delete remain available.";
+    renderChat(events, agent({ edit: { available: false, reason: "An edit is already in progress." }, edit_operation: { request_id: "r", phase: "rewinding", reason } }));
+    expect(screen.getByRole("status")).toHaveTextContent(`Editing in progress${reason}`);
   });
 });

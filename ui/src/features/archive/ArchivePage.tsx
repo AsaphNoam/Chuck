@@ -28,7 +28,18 @@ function StateBadge({ active, archived }: { active: boolean; archived: boolean }
   );
 }
 
-function ArchiveRow({ result, onClick }: { result: ArchiveResult; onClick: () => void }) {
+function highlightedSnippet(snippet: string, query: string) {
+  // Literal visual cues only: the server remains authoritative for FTS matches.
+  const terms = Array.from(query.matchAll(/"([^"]*)"|(\S+)/gu), (match) => match[1] ?? match[2])
+    .filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!terms.length) return snippet;
+  const pattern = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return snippet.split(new RegExp(`(${pattern})`, "giu")).map((part, index) => (
+    index % 2 ? <mark key={index}>{part}</mark> : part
+  ));
+}
+
+function ArchiveRow({ result, query, onClick }: { result: ArchiveResult; query: string; onClick: () => void }) {
   const { data: roles } = useRoles();
   const { data: projects } = useProjects();
   const project = projectTitle(projects, result.project);
@@ -43,7 +54,7 @@ function ArchiveRow({ result, onClick }: { result: ArchiveResult; onClick: () =>
         <span>{[result.backend, result.model, result.effort, result.fast ? "Fast mode" : "Normal speed"].filter(Boolean).join(" · ")}</span>
       </div>
       {result.snippet && (
-        <p className="archive-snippet" data-slot="snippet">…{result.snippet}…</p>
+        <p className="archive-snippet" data-slot="snippet">{highlightedSnippet(result.snippet, query)}</p>
       )}
       {result.matched_in && result.matched_in.length > 0 && (
         <div className="archive-match-tags" data-slot="tags">
@@ -159,9 +170,9 @@ export function ArchivePage() {
         {/* total counts project groups; each group loads its own agent rows. */}
         {total > 0 && <span className="archive-count">{total} {debouncedQ ? "matching " : ""}project{total !== 1 ? "s" : ""}</span>}
       </div>
-      <p className="form-info" id="archive-search-scope">
+      <p className="archive-search-scope" id="archive-search-scope">
         {searchMode === "full_text"
-          ? "All terms must match within one metadata record, transcript turn, or annotation; search does not combine text across turns."
+          ? "All terms must match within a single metadata record, transcript turn, or annotation."
           : searchMode === "metadata"
             ? "This build searches session metadata only; transcript text and snippets are unavailable."
             : "Loading search capabilities…"}
@@ -264,10 +275,10 @@ function ArchiveProjectRows({
   return (
     <li className="archive-project-group">
       <h2>
-        {group.title} <small>{group.project_status} · {group.archived_agent_count} archived</small>
+        {group.title} <small>{group.project_status === "archived" ? "Archived project" : "Active project"} · {group.archived_agent_count} archived agent{group.archived_agent_count !== 1 ? "s" : ""}</small>
         {group.project_status === "archived" && <button type="button" disabled={restoring} onClick={onRestore}>{restoring ? "Restoring…" : "Restore project"}</button>}
       </h2>
-      <ul>{results.map((result) => <ArchiveRow key={result.agent_id} result={result} onClick={() => onClick(result)} />)}</ul>
+      <ul>{results.map((result) => <ArchiveRow key={result.agent_id} result={result} query={query} onClick={() => onClick(result)} />)}</ul>
       {error && (
         <div className="form-error" role="alert">
           <p>Could not load this project's archived agents.</p>

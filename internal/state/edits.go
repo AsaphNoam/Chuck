@@ -11,7 +11,10 @@ import (
 
 // Edit transition phases (TS-02.R69).
 const (
-	EditPreparing  = "preparing"
+	EditPreparing = "preparing"
+	// EditRewinding: the rewind was sent and its answer is pending or lost;
+	// only TS-04.R127's read-back resolves it (TS-02.R72).
+	EditRewinding  = "rewinding"
 	EditCommitting = "committing"
 	EditCommitted  = "committed"
 	EditAborted    = "aborted"
@@ -44,11 +47,13 @@ type EditTransition struct {
 	ReplacesThrough  int64
 	OldSession       string
 	CandidateSession string
-	Phase            string
-	Dispatched       bool
-	Reason           string
-	CreatedAt        string
-	UpdatedAt        string
+	// RewindCursor is the provider cursor a rewind edit sent (TS-02.R72).
+	RewindCursor string
+	Phase        string
+	Dispatched   bool
+	Reason       string
+	CreatedAt    string
+	UpdatedAt    string
 }
 
 // EditOperation is the snapshot's view of an edit that still owns input.
@@ -109,7 +114,9 @@ const (
 	EditReasonTask       = "A task is assigned to this agent; finish or release it before editing."
 	EditReasonQuota      = "A quota continuation is pending; cancel it or let it run before editing."
 	EditReasonEditing    = "An edit is already in progress."
-	EditReasonNoFork     = "This agent's runtime cannot prepare an edited conversation."
+	// EditReasonRewinding: a sent rewind is unresolved (TS-04.R127).
+	EditReasonRewinding = "An edit is in progress; Chuck is confirming the conversation with the provider."
+	EditReasonNoFork    = "This agent's runtime cannot prepare an edited conversation."
 	// EditReasonForkUnknown: the snapshot holds no fork report at all (INV §20).
 	EditReasonForkUnknown = "This agent's runtime has not reported whether it can prepare an edited conversation. Resume the agent so Chuck can check."
 	EditReasonNoSession   = "This conversation has no provider session to edit."
@@ -143,16 +150,16 @@ func EditAvailability(a AgentState, nativeSessionID string, open bool) CloneAffo
 
 // Open reports whether the record still owns its agent's input.
 func (e EditTransition) Open() bool {
-	return e.Phase == EditPreparing || e.Phase == EditCommitting || e.Phase == EditCommitted && !e.Dispatched
+	return e.Phase == EditPreparing || e.Phase == EditRewinding || e.Phase == EditCommitting || e.Phase == EditCommitted && !e.Dispatched
 }
 
 const editColumns = `agent_id, request_id, payload_hash, message_json, message_seq, expected_revision, revision,
-replaces_from, replaces_through, old_session, candidate_session, phase, dispatched, reason, created_at, updated_at`
+replaces_from, replaces_through, old_session, candidate_session, rewind_cursor, phase, dispatched, reason, created_at, updated_at`
 
 func scanEdit(row interface{ Scan(...any) error }) (EditTransition, error) {
 	var e EditTransition
 	err := row.Scan(&e.AgentID, &e.RequestID, &e.PayloadHash, &e.MessageJSON, &e.MessageSeq, &e.ExpectedRevision, &e.Revision,
-		&e.ReplacesFrom, &e.ReplacesThrough, &e.OldSession, &e.CandidateSession, &e.Phase, &e.Dispatched, &e.Reason, &e.CreatedAt, &e.UpdatedAt)
+		&e.ReplacesFrom, &e.ReplacesThrough, &e.OldSession, &e.CandidateSession, &e.RewindCursor, &e.Phase, &e.Dispatched, &e.Reason, &e.CreatedAt, &e.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return EditTransition{}, ErrNotFound
 	}
@@ -162,7 +169,7 @@ func scanEdit(row interface{ Scan(...any) error }) (EditTransition, error) {
 // CreateEdit durably accepts an edit in the preparing phase.
 func (s *Store) CreateEdit(e EditTransition) error {
 	now := nowUTC()
-	_, err := s.db.Exec(`INSERT INTO edit_transitions (`+editColumns+`) VALUES (?,?,?,?,?,?,0,0,0,?,'',?,0,'',?,?)`,
+	_, err := s.db.Exec(`INSERT INTO edit_transitions (`+editColumns+`) VALUES (?,?,?,?,?,?,0,0,0,?,'','',?,0,'',?,?)`,
 		e.AgentID, e.RequestID, e.PayloadHash, e.MessageJSON, e.MessageSeq, e.ExpectedRevision, e.OldSession, EditPreparing, now, now)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 		if _, readErr := s.ReadEdit(e.AgentID, e.RequestID); readErr == nil {
@@ -184,13 +191,13 @@ func (s *Store) ReadEdit(agentID, requestID string) (EditTransition, error) {
 // OpenEdit returns the agent's edit that still owns its input, if any.
 func (s *Store) OpenEdit(agentID string) (EditTransition, error) {
 	return scanEdit(s.db.QueryRow(`SELECT `+editColumns+` FROM edit_transitions WHERE agent_id=? AND
-(phase IN ('preparing','committing') OR (phase='committed' AND dispatched=0))`, agentID))
+(phase IN ('preparing','rewinding','committing') OR (phase='committed' AND dispatched=0))`, agentID))
 }
 
 // OpenEdits lists every edit startup recovery must examine.
 func (s *Store) OpenEdits() ([]EditTransition, error) {
 	rows, err := s.db.Query(`SELECT ` + editColumns + ` FROM edit_transitions WHERE
-phase IN ('preparing','committing') OR (phase='committed' AND dispatched=0) ORDER BY created_at`)
+phase IN ('preparing','rewinding','committing') OR (phase='committed' AND dispatched=0) ORDER BY created_at`)
 	if err != nil {
 		return nil, fmt.Errorf("state: read open edits: %w", err)
 	}
@@ -244,8 +251,9 @@ func (s *Store) HistoryRevision(agentID string) (int64, error) {
 }
 
 // DecideEdit records the irreversible committing decision with its revision,
-// superseded range and candidate selection, only from preparing. The
-// revision is allocated in the same transaction.
+// superseded range and candidate selection, only from preparing or, for a
+// rewind the provider confirmed, rewinding. The revision is allocated in the
+// same transaction.
 func (s *Store) DecideEdit(agentID, requestID string, from, through int64, candidate string) (int64, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -257,7 +265,7 @@ func (s *Store) DecideEdit(agentID, requestID string, from, through int64, candi
 		return 0, fmt.Errorf("state: allocate revision: %w", err)
 	}
 	res, err := tx.Exec(`UPDATE edit_transitions SET phase='committing', revision=?, replaces_from=?, replaces_through=?,
-candidate_session=?, reason='', updated_at=? WHERE agent_id=? AND request_id=? AND phase='preparing'`,
+candidate_session=?, reason='', updated_at=? WHERE agent_id=? AND request_id=? AND phase IN ('preparing','rewinding')`,
 		rev, from, through, candidate, nowUTC(), agentID, requestID)
 	if err != nil {
 		return 0, fmt.Errorf("state: decide edit: %w", err)
@@ -328,9 +336,23 @@ func (s *Store) DispatchEdit(r AttachmentReceipt, delivery string) error {
 // editDispatchFault is a test seam between the two writes of DispatchEdit.
 var editDispatchFault func() error
 
-// AbortEdit ends a preparing edit; the original conversation stays active.
+// AbortEdit ends a preparing edit, or a rewinding one whose rewind the
+// provider refused or read-back showed unapplied; the original conversation
+// stays active.
 func (s *Store) AbortEdit(agentID, requestID, reason string) error {
-	return s.editUpdate(`phase='aborted', reason=`+sqlQuote(clipReason(reason)), `phase='preparing'`, agentID, requestID)
+	return s.editUpdate(`phase='aborted', reason=`+sqlQuote(clipReason(reason)), `phase IN ('preparing','rewinding')`, agentID, requestID)
+}
+
+// BeginRewind durably records that the rewind to cursor is about to be sent,
+// before it is sent (TS-04.R127, INV §15). Only a preparing edit moves.
+// The superseded range is recorded now, so read-back commits the range the
+// edit validated rather than a later tail.
+func (s *Store) BeginRewind(agentID, requestID, cursor string, from, through int64) error {
+	if cursor == "" || len(cursor) > MaxCursorBytes || from <= 0 || through < from {
+		return ErrEditConflict
+	}
+	return s.editUpdate(fmt.Sprintf(`phase='rewinding', rewind_cursor=%s, replaces_from=%d, replaces_through=%d, reason=''`,
+		sqlQuote(cursor), from, through), `phase='preparing'`, agentID, requestID)
 }
 
 // SetEditReason records a bounded attention reason without changing phase.

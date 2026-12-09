@@ -248,7 +248,7 @@ function PhoneAnnotationRow({ event }: { event: TranscriptEvent }) {
   return <AnnotationCard event={event} recipientName={recipientName} />;
 }
 
-function EventRow({ agentId, event, result, onAnnotate, onOpenFile }: { agentId: string; event: TranscriptEvent; result?: TranscriptEvent; onAnnotate: (draft: AnnotationDraft) => void; onOpenFile: (link: FileLink) => void }) {
+function EventRow({ agentId, event, result, onAnnotate, onOpenFile, messageAction }: { agentId: string; event: TranscriptEvent; result?: TranscriptEvent; onAnnotate: (draft: AnnotationDraft) => void; onOpenFile: (link: FileLink) => void; messageAction?: ReactNode }) {
   switch (event.kind) {
     case "user_text":
       return (
@@ -256,10 +256,11 @@ function EventRow({ agentId, event, result, onAnnotate, onOpenFile }: { agentId:
           {String(event.text ?? "")}
           <MessageAttachments agentId={agentId} attachments={event.attachments ?? []} />
           {event.steer_pending ? <div><small>Steer delivery unconfirmed</small></div> : null}
+          {messageAction}
         </div>
       );
     case "assistant_text":
-      return <AssistantText event={event} agentId={agentId} onOpenFile={onOpenFile} />;
+      return <AssistantText event={event} agentId={agentId} onOpenFile={onOpenFile} messageAction={messageAction} />;
     case "assistant_image":
       return <div className="assistant-message"><AssistantImageRow agentId={agentId} attachment={event.attachment} path={typeof event.path === "string" ? event.path : undefined} name={typeof event.name === "string" ? event.name : undefined} error={typeof event.error === "string" ? event.error : undefined} /></div>;
     case "tool_call":
@@ -305,26 +306,33 @@ function phoneDrawnSource(event: TranscriptEvent) {
 function AnnotatableEvent({ agentId, event, result, onAnnotate, onOpenFile }: { agentId: string; event: TranscriptEvent; result?: TranscriptEvent; onAnnotate: (draft: AnnotationDraft) => void; onOpenFile: (link: FileLink) => void }) {
   const host = useAnnotationSource(event.seq);
   const pressed = useRef<string | null | undefined>(undefined);
-  const row = <EventRow agentId={agentId} event={event} result={result} onAnnotate={onAnnotate} onOpenFile={onOpenFile} />;
-  if (!phoneAnnotationSource(event)) return phoneDrawnSource(event) ? <div ref={host}>{row}</div> : row;
+  const annotatable = phoneAnnotationSource(event);
+  const inBubble = event.kind === "user_text" || event.kind === "assistant_text";
   const selected = () => (host.current ? selectionWithin(host.current) : null);
+  const action = annotatable ? (
+    <button
+      type="button"
+      className={inBubble ? "phone-annotate-event phone-annotate-icon" : "phone-annotate-event"}
+      aria-label={inBubble ? "Annotate" : undefined}
+      onPointerDown={() => { pressed.current = selected(); }}
+      onPointerCancel={() => { pressed.current = undefined; }}
+      onClick={(click) => {
+        const text = pressed.current !== undefined ? pressed.current : selected();
+        pressed.current = undefined;
+        // A tap does not focus a button on phones; the tray returns focus here.
+        click.currentTarget.focus({ preventScroll: true });
+        onAnnotate(eventDraft(event, text));
+      }}
+    >
+      {inBubble ? <PhoneIcon name="annotate" size={14} /> : "Annotate"}
+    </button>
+  ) : null;
+  const row = <EventRow agentId={agentId} event={event} result={result} onAnnotate={onAnnotate} onOpenFile={onOpenFile} messageAction={inBubble ? action : null} />;
+  if (!annotatable) return phoneDrawnSource(event) ? <div ref={host}>{row}</div> : row;
   return (
     <div ref={host} className="phone-annotatable">
       {row}
-      <button
-        type="button"
-        className="phone-annotate-event"
-        onPointerDown={() => { pressed.current = selected(); }}
-        onClick={(click) => {
-          const text = pressed.current !== undefined ? pressed.current : selected();
-          pressed.current = undefined;
-          // A tap does not focus a button on phones; the tray returns focus here.
-          click.currentTarget.focus();
-          onAnnotate(eventDraft(event, text));
-        }}
-      >
-        Annotate
-      </button>
+      {!inBubble && action}
     </div>
   );
 }

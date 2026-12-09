@@ -118,8 +118,8 @@ func (w *Writer) appendLocked(ev runtime.Event) error {
 	if w.f == nil {
 		return fmt.Errorf("transcript: writer is closed")
 	}
-	ev.Fork, ev.Outcome = nil, ""
-	b, err := json.Marshal(record{Event: ev, ForkPoint: ev.ForkPoint})
+	ev.Fork, ev.Point, ev.Outcome = nil, nil, ""
+	b, err := json.Marshal(record{Event: ev, ForkPoint: ev.ForkPoint, TurnStartSeq: ev.TurnStartSeq})
 	if err != nil {
 		return fmt.Errorf("transcript: marshal event: %w", err)
 	}
@@ -259,6 +259,8 @@ func completeLengthObserved(f *os.File, size int64, observe func([]byte) error) 
 type record struct {
 	runtime.Event
 	ForkPoint *runtime.ForkPoint `json:"fork_point,omitempty"`
+	// TurnStartSeq keys a root turn_end to its turn's cursor (TS-02.R72).
+	TurnStartSeq int64 `json:"turn_start_seq,omitempty"`
 }
 
 func decodeRecord(line []byte) (runtime.Event, bool) {
@@ -266,7 +268,7 @@ func decodeRecord(line []byte) (runtime.Event, bool) {
 	if json.Unmarshal(line, &r) != nil {
 		return runtime.Event{}, false
 	}
-	r.Event.ForkPoint = r.ForkPoint
-	r.Event.Fork, r.Event.Outcome = nil, "" // server read projections, never stored
+	r.Event.ForkPoint, r.Event.TurnStartSeq = r.ForkPoint, r.TurnStartSeq
+	r.Event.Fork, r.Event.Point, r.Event.Outcome = nil, nil, "" // server read projections, never stored
 	return r.Event, true
 }

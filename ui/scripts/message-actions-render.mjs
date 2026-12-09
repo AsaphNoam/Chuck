@@ -30,13 +30,13 @@ const TRANSCRIPT = [
   event(3, "turn_end", { stop_reason: "end_turn" }, { fork: { available: false, reason: "This turn was copied from another agent." } }),
   event(4, "user_text", { text: LONG }),
   event(5, "assistant_text", { text: MARKDOWN }),
-  event(6, "turn_end", { stop_reason: "end_turn" }, { fork: { available: true } }),
+  event(6, "turn_end", { stop_reason: "end_turn" }, { fork: { available: true }, point: { fork: { available: false, reason: "The provider did not record a conversation point after this turn." }, rewind: { available: true } } }),
 ];
 const AGENT = {
   agent_id: "a1", name: "Message actions", role: "implementer", project: "demo", backend: "claude", model: "m",
   fast: false, fast_available: false, steering_available: true, interface: "chat", created_at: AT, running: true,
   state: "idle", detail: "", context_pct: 0, updated_at: 0, archived: false, clone: { available: true },
-  history_revision: 0, edit: { available: true }, runtime_capabilities: { fork: true, complete_turn_fork: true },
+  history_revision: 0, edit: { available: true }, runtime_capabilities: { fork: true, session_rewind: true },
 };
 
 const checks = [];
@@ -163,9 +163,8 @@ try {
       record(`${label}: no page errors`, errors.length === 0, errors.join(" | "));
       await context.close();
       // The inline editor opens in place with the message text and its
-      // explanation when the previous turn is forkable.
-      const editable = TRANSCRIPT.map((ev) => (ev.seq === 3 ? { ...ev, fork: { available: true } } : ev));
-      const edit = await open(browser, skin, width, "/agent/a1", editable);
+      // explanation when the message's own turn can be rewound (FS-01.R63).
+      const edit = await open(browser, skin, width, "/agent/a1");
       const opener = edit.page.locator('[data-seq="4"]').getByRole("button", { name: "Edit" });
       await edit.page.locator('[data-seq="4"]').hover();
       await opener.click();

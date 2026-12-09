@@ -62,6 +62,9 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 		return cloneResponse{}, apiError(runtime.CodeTransitionInProgress, "another lifecycle change is in progress for this agent")
 	}
 	defer s.releaseLifecycle(sourceID)
+	if ae := s.rewindingGate(sourceID); ae != nil {
+		return cloneResponse{}, ae
+	}
 
 	snap, err := s.stateStore.ReadSession(sourceID)
 	if err != nil && !errors.Is(err, state.ErrNotFound) {
@@ -96,17 +99,14 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 	}
 	composeText := ""
 	if req.ThroughSeq != 0 {
-		// A chosen turn forks at its stored provider point (TS-04.R110).
-		if aff := forkAffordance(boundary, s.forkSessionsFor(sourceID, snap.LastSessionID)); !aff.Available {
-			return cloneResponse{}, cloneUnavailable(aff.Reason)
+		after, err := transcript.ReadFile(s.configStore.Home(), sourceID, transcript.ReadOptions{SinceSeq: boundary.Seq})
+		if err != nil {
+			return cloneResponse{}, apiError(runtime.CodeInternal, "read source transcript")
 		}
-		plan.ForkPoint = boundary.ForkPoint
-		plan.SourceSessionID = forkSource(boundary.ForkPoint, snap.LastSessionID)
+		if ae := s.planTurnFork(sourceID, snap, boundary, after, plan); ae != nil {
+			return cloneResponse{}, ae
+		}
 		if req.ComposeFromSeq != 0 {
-			after, err := transcript.ReadFile(s.configStore.Home(), sourceID, transcript.ReadOptions{SinceSeq: boundary.Seq})
-			if err != nil {
-				return cloneResponse{}, apiError(runtime.CodeInternal, "read source transcript")
-			}
 			text, ok := composeTextAfter(after, boundary.Seq, req.ComposeFromSeq)
 			if !ok {
 				return cloneResponse{}, cloneUnavailable(runtime.ForkReasonInjectedMessage)
@@ -124,6 +124,39 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 	}
 	return cloneResponse{sessionResponse: resp, HistoryHandoff: "native_fork", ForkedFromAgentID: sourceID,
 		ForkedFromSeq: boundary.Seq, ComposeText: composeText}, nil
+}
+
+// planTurnFork chooses how Fork from here ends at a completed turn
+// (TS-04.R128): the latest turn forks plainly, an earlier one at the next
+// turn's standard cursor, and a turn recorded before cursors at its R110 fork
+// point when that point's identity gate accepts it. The fork's replay must
+// still end at the boundary's recorded reply.
+func (s *Server) planTurnFork(sourceID string, snap state.SessionSnapshot, boundary runtime.Event, after []runtime.Event, plan *runtime.ForkPlan) *runtime.APIError {
+	next, ok := nextRootPrompt(after, boundary.Seq)
+	if !ok {
+		return nil
+	}
+	cursor, err := s.stateStore.ActiveTurnCursor(sourceID, next.Seq)
+	if err != nil && !errors.Is(err, state.ErrNotFound) {
+		return apiError(runtime.CodeInternal, "read conversation point")
+	}
+	if err == nil && cursor.Fork && cursor.SessionID == snap.LastSessionID {
+		if boundary.ForkPoint == nil || boundary.ForkPoint.Fingerprint == "" {
+			return cloneUnavailable(runtime.ForkReasonNoReplyIdentity)
+		}
+		plan.ForkPoint, plan.CursorID, plan.SourceSessionID = boundary.ForkPoint, cursor.CursorID, snap.LastSessionID
+		return nil
+	}
+	if aff := forkAffordance(boundary, s.forkSessionsFor(sourceID, snap.LastSessionID)); !aff.Available {
+		reason := aff.Reason
+		if reason == runtime.ForkReasonNoForkPoint || reason == runtime.ForkReasonUnverifiedAdapter {
+			reason = runtime.ForkReasonNoCursor
+		}
+		return cloneUnavailable(reason)
+	}
+	plan.ForkPoint = boundary.ForkPoint
+	plan.SourceSessionID = forkSource(boundary.ForkPoint, snap.LastSessionID)
+	return nil
 }
 
 // cloneName names a clone after its source, shortening the source name so the
