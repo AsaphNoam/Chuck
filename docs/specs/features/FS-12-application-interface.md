@@ -484,6 +484,8 @@ Requirements are user-observable.
   destructive End discussion and Delete. Source counts distinguish loading and unavailable reads
   from a successful zero; each source dialog surfaces read failure with its own Retry action.
   Dismissing the dialog restores keyboard focus to its Files or Commands opener.
+  The Files row context menu stays within the viewport. Escape closes the menu before it
+  closes the dialog.
   A context row follows: a state chip (Running, Waiting,
   Needs attention, Paused, Ended — colored by its tone with a dot), "Phase …", a rule,
   "Independent openings On/Off", "Final synthesis On/Off" and, for a pipeline room, its run link
@@ -877,7 +879,8 @@ Requirements are user-observable.
   participant, a long title and goal, and a pipeline room. Breadcrumb, header, context row, goal
   card, discussion, current-action band, composer and participant column match the study's
   hierarchy and spacing without horizontal overflow; Files/Commands dialogs open the file viewer;
-  mentions, annotations, Raise turn limit, retries and Delete still work.
+  the Files row context menu is clickable and Escape closes it before the dialog; mentions,
+  annotations, Raise turn limit, retries and Delete still work.
   *Verify:* focused component tests plus the working tree's real-browser comparison.
 
 - **A37** (R65) — Compare the rendered study with real fake-backend agent cards at 1024px and

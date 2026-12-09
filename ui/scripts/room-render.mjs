@@ -8,7 +8,9 @@
 // state is "live" (default: a speaker mid-turn with a pending approval and a
 // queued message), "ended" (operator ended, judge synthesis complete), "openings"
 // (hidden concurrent openings), "project"
-// (room discovery cards), or "matrix" (the development presentation matrix).
+// (room discovery cards), "interaction" (Files menu and tray at short desktop height),
+// or "matrix" (the development presentation matrix).
+import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +25,8 @@ const member = (agent_id, name, project, order, limit, completed, extra = {}) =>
   agent_id, name, project, role: "participant", order, limit, completed, may_leave: true, state: "active",
   setup_state: "ready", exists: true, running: true, agent_status: "idle", ...extra,
 });
-const live = state === "live";
+const interaction = state === "interaction";
+const live = state === "live" || interaction;
 const room = {
   version: 1, room_id: "tt_demo", title: "Session cache invalidation", goal: "Choose the cache invalidation strategy for the session store, including how stale reads are bounded under failover.",
   origin_project: "alpha", phase: live ? "discussion" : "ended", control: "running", hold: "",
@@ -59,6 +62,8 @@ const entries = [
   entry(5, "reply", "a_bea", "Bea", "beta", "Material objection: TTL alone does not bound staleness after a regional failover, because the replica can serve values written before the partition."),
   ...(live ? [] : [entry(6, "synthesis", "a_judge", "Judge", "alpha", "## Synthesis\n\nVersioned keys are preferred. **Unresolved:** Ari still argues TTL is simpler to operate.")]),
 ];
+const sources = [{ source_id: "a_ari", agent_id: "a_ari", agent_name: "Ari", project: "alpha", attempt_ids: ["tta_1"] }];
+const files = [{ last_seq: 1, path: "docs/notes.md", attempt_id: "tta_1", agent_id: "a_ari", agent_name: "Ari", project: "alpha", source_id: "a_ari" }];
 const ev = (seq, attempt, agent_id, agent_name, type, data) => ({
   version: 1, room_id: "tt_demo", seq, attempt_id: attempt, agent_id, agent_name, project: "beta", source_seq: seq,
   event: { type, seq, ts: at, activity_id: "", parent_activity_id: "", data }, created_at: at,
@@ -118,10 +123,13 @@ await server.listen();
 const browser = await chromium.launch();
 let failed = false;
 try {
-  for (const skin of ["", "sky-grove", "studio"]) {
+  for (const skin of ["", "sky-grove", "studio", ...(interaction ? ["boring-night"] : [])]) {
     for (const width of (process.env.ROOM_WIDTHS ?? "1024,1440").split(",").map(Number)) {
-      const context = await browser.newContext({ viewport: { width, height: 1100 } });
+      const context = await browser.newContext({ viewport: { width, height: interaction ? 720 : 1100 } });
+      if (interaction) await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       await context.addInitScript((hydrated) => {
+        // Stub the controller's event-source fallback within the isolated browser.
+        delete window.SharedWorker;
         window.EventSource = class extends EventTarget {
           constructor() {
             super();
@@ -137,6 +145,8 @@ try {
         const path = new URL(route.request().url()).pathname;
         if (path === "/api/think-tanks") return route.fulfill({ json: { version: 1, rooms: cards, clipped: false } });
         if (path === "/api/think-tanks/tt_demo") return route.fulfill({ json: room });
+        if (path === "/api/think-tanks/tt_demo/files") return route.fulfill({ json: { version: 1, files, sources } });
+        if (path === "/api/think-tanks/tt_demo/commands") return route.fulfill({ json: { version: 1, commands: [], sources } });
         if (path.startsWith("/api/think-tanks/tt_demo/sources/")) {
           const content = "# Shared reader\n\nRoom text with `internal/server/a/very/long/path/that/must/wrap/inside/the/room/viewer/handler.go` and a table:\n\n| Column | Value |\n|---|---|\n| alpha | " + "wide-".repeat(30) + " |\n\n```go\nfunc Example() { log.Printf(\"" + "long line ".repeat(20) + "\") }\n```\n";
           return route.fulfill({ json: { agent_id: "a_ari", path: "docs/notes.md", size: content.length, mod_time: at, line_count: content.split("\n").length, content, truncated: false, language: "markdown" } });
@@ -173,6 +183,7 @@ try {
       if (matrix && shown) await page.getByLabel("Fixture appearance").selectOption(skin || "core");
       await page.waitForTimeout(600);
       const out = join(outDir, `room-${state}-${skin || "core"}-${width}.png`);
+      if (interaction) await checkInteraction(page, out.slice(0, -4));
       await page.screenshot({ path: out, fullPage: true });
       console.log(`wrote ${out}`);
       if (!shown) {
@@ -187,3 +198,44 @@ try {
   await server.close();
 }
 if (failed) process.exitCode = 1;
+
+async function checkInteraction(page, capturePath) {
+  const filesButton = page.getByRole("button", { name: "Files 1" });
+  await filesButton.click();
+  const dialog = page.getByRole("dialog", { name: "Files" });
+  const path = dialog.getByText("docs/notes.md", { exact: true });
+  const copy = dialog.getByRole("button", { name: "Copy path" });
+  await path.click({ button: "right" });
+  await copy.waitFor();
+  await page.screenshot({ path: `${capturePath}-file-menu.png`, animations: "disabled" });
+  await copy.click({ timeout: 3000 });
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "docs/notes.md");
+  await path.click({ button: "right" });
+  await page.keyboard.press("Escape");
+  await copy.waitFor({ state: "hidden" });
+  assert.equal(await dialog.isVisible(), true);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await filesButton.evaluate((button) => button === document.activeElement), true);
+
+  await filesButton.click();
+  await dialog.getByRole("button", { name: "docs/notes.md" }).click();
+  await page.locator(".file-viewer-rendered").waitFor();
+  await page.getByText("Write-through with TTL.", { exact: true }).click({ button: "right" });
+  await page.getByRole("button", { name: "Annotate whole entry" }).click();
+  const tray = page.getByRole("complementary", { name: "Pending room annotations" });
+  const instruction = tray.getByRole("textbox", { name: "Instruction", exact: true });
+  await instruction.fill("Compare freshness guarantees.");
+  await tray.getByRole("radio", { name: "New agent" }).check();
+  await tray.getByRole("button", { name: "Collapse pending annotations" }).press("Enter");
+  const expand = tray.getByRole("button", { name: "Expand pending annotations" });
+  assert.equal(await expand.evaluate((button) => button === document.activeElement), true);
+  assert.equal(await instruction.isVisible(), false);
+  for (const name of ["Files 1", "Commands 0", "Save setup", "Pause", "End discussion"]) {
+    await page.getByRole("button", { name, exact: true }).click({ trial: true });
+  }
+  await page.screenshot({ path: `${capturePath}-tray-collapsed.png` });
+  await expand.press("Enter");
+  assert.equal(await instruction.inputValue(), "Compare freshness guarantees.");
+  assert.equal(await tray.getByRole("radio", { name: "New agent" }).isChecked(), true);
+}

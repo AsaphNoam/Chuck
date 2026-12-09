@@ -24,6 +24,8 @@ export function RoomAnnotationTray({ room }: { room: ThinkTankDetail }) {
   const remove = useAnnotationStore((state) => state.remove);
   const discard = useAnnotationStore((state) => state.discard);
   const setOverall = useAnnotationStore((state) => state.setOverall);
+  const collapsed = useAnnotationStore((state) => state.collapsedBySource[sourceId] ?? false);
+  const setCollapsed = useAnnotationStore((state) => state.setCollapsed);
   const agents = useAgentStore((state) => state.agents);
   const ended = room.phase === "ended";
   const [target, setTarget] = useState<"room" | "agent" | "new">(ended ? "agent" : "room");
@@ -76,14 +78,23 @@ export function RoomAnnotationTray({ room }: { room: ThinkTankDetail }) {
   };
 
   return (
-    <aside className="annotation-tray" data-ui="annotation-tray" data-state="expanded" aria-label="Pending room annotations">
+    <aside className="annotation-tray" data-ui="annotation-tray" data-state={collapsed ? "collapsed" : "expanded"} aria-label="Pending room annotations">
       <header className="annotation-tray-header">
         <div><strong className="annotation-tray-title">Pending annotations</strong><span>{drafts.length}/20</span></div>
         <div>
-          <button type="button" className="annotation-tray-discard ad-button-danger" onClick={() => discard(sourceId)} disabled={send.isPending}>Discard all</button>
+          <button
+            type="button"
+            className="annotation-tray-collapse ad-button-icon"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand pending annotations" : "Collapse pending annotations"}
+            onClick={() => setCollapsed(sourceId, !collapsed)}
+          >
+            {collapsed ? "‹" : "›"}
+          </button>
+          {!collapsed && <button type="button" className="annotation-tray-discard ad-button-danger" onClick={() => discard(sourceId)} disabled={send.isPending}>Discard all</button>}
         </div>
       </header>
-      <div className="annotation-tray-body">
+      <div className="annotation-tray-body" hidden={collapsed}>
         <ol className="annotation-drafts">
           {drafts.map((draft, index) => (
             <li className="annotation-draft" key={`${draft.room_anchor}-${draft.seq ?? draft.path}-${index}`}>
@@ -101,7 +112,7 @@ export function RoomAnnotationTray({ room }: { room: ThinkTankDetail }) {
           <AutoGrowTextarea value={overall} maxLength={2000} onChange={(event) => setOverall(sourceId, event.target.value)} disabled={send.isPending} />
         </label>
       </div>
-      <footer className="annotation-tray-footer">
+      <footer className="annotation-tray-footer" hidden={collapsed}>
         <div className="annotation-targets">
           <label title={ended ? "The discussion has ended, so the room takes no new input." : "Shared with every participant between turns"}>
             <input type="radio" checked={effectiveTarget === "room"} disabled={ended || send.isPending} onChange={() => setTarget("room")} /> Room

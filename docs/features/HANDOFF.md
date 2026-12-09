@@ -84,6 +84,17 @@ None.
 
 ## Review queue
 
+### Think Tank file menu and annotation tray
+
+- **Scope** — FS-12.R64/A36, FS-21.R30/A20 and TS-08.R115. The Files context menu
+  uses viewport coordinates inside its dialog. The room tray can collapse while keeping its
+  pending annotations and destination available to restore.
+- **Verification** — Spec checks, 1,535 UI tests, production UI build and isolated embed
+  passed. `ui/scripts/room-render.mjs` interaction mode verified Copy path, nested Escape,
+  dialog focus return, and collapse/reopen with the reader docked. Chromium covered all four
+  appearances at 1024×720 and 1440×720 with stubbed APIs. Captures are in shared project
+  resources under `think-tank-interaction-fixes/`.
+
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based marketing page in `website/`; all README

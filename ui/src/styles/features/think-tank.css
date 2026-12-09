@@ -45,6 +45,15 @@
   max-width: none;
 }
 
+.think-tank-workspace > .annotation-tray[data-state="collapsed"] {
+  padding: var(--ad-space-2) var(--ad-space-3);
+  width: auto;
+}
+
+.think-tank-workspace .annotation-tray-collapse {
+  display: block;
+}
+
 /* Think Tank room in the Figma think-tank composition (FS-12.R64, TS-08.R115).
    Reading order: breadcrumb, header and context, the goal card, then the
    attributed discussion on the page canvas, the current action and the
@@ -982,9 +991,13 @@ a.think-tank-author:hover {
   margin: 0;
 }
 
-/* Files and Commands dialog: one ruled row per participant source. */
+/* Keep the centered sources dialog out of the viewport-fixed menu's
+   coordinate space, as with Project Files and Focus file. */
 .dialog-content.think-tank-sources {
-  width: min(720px, calc(100vw - var(--ad-space-8)));
+  height: fit-content;
+  inset: 0;
+  margin: auto;
+  transform: none;
 }
 
 .think-tank-sources .think-tank-eyebrow {

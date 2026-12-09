@@ -1337,8 +1337,10 @@ R146 replaces the tail task-list slot with a composer-side running indicator.
   `discussion`/`entry`/`activity`/`status`/`participants`/`files`/`commands`/`composer`/
   `turn-limit` slots, entry `data-variant` and `data-speaker-slot`; new parts use implementation
   classes. `PageHeader` and `Badge` leave the room page; Files/Commands become one Radix dialog
-  built like `ConfirmDialog`. The composer keeps R97's `composer` construction and adds the agent
-  page's `composer-toolbar`/`composer-references` markup with the same caret insert. Model and
+  built like `ConfirmDialog`, centered without a transform so the nested file menu can use
+  viewport coordinates inside the dialog. The room tray uses the shared annotation store's
+  collapsed flag with the room source key. The composer keeps R97's `composer` construction and
+  adds the agent page's `composer-toolbar`/`composer-references` markup with the same caret insert. Model and
   effort come from the existing agent store and are omitted when the agent is not live. Icons
   join `components/ui/icons.tsx`. Colors map onto semantic tokens: speaker tints from R99's
   palette mixed into `--ad-surface-raised`, the user bubble from `--ad-action-secondary`, state

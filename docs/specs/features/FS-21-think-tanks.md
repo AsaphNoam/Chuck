@@ -159,6 +159,8 @@ each participant keeps its own ordinary provider session. TS-14 owns the archite
   ordinary launch configuration and cancellation/failure behavior. After discussion ends, the
   selected-agent and New task destinations remain available; Room delivery is unavailable and
   does not reopen completed discussion. FS-13.R27 governs these room-source destinations.
+  The tray can collapse to its pending count so the room controls are reachable with the
+  file reader open. Expanding it restores the same draft and destination.
 - **R31** — When optional synthesis is enabled, its judge is a fresh normal agent,
   configured through ordinary agent launch settings and launched only after participant discussion
   ends. It begins with its own fresh conversation, reads the completed room artifact, and produces
@@ -544,6 +546,8 @@ completion; R37 defines partial opening publication and pending input on End.
   the normal New Agent flow and starts a new agent whose initial work is the delivered annotations.
   Cancel creation or refuse delivery and preserve drafts. After room completion, Room delivery is
   unavailable while selected-agent/New task follow-up still works and records its source annotation.
+  At the desktop floor with the reader open, collapse the tray, reach the room controls,
+  then expand it and verify that draft text and destination are still present.
   *Verified by:* room/annotation/launch integration tests and a rendered three-destination journey.
 - **A21** (R2, R13, R31) — Configure optional judge synthesis and complete participant
   discussion. Observe no judge launch during discussion; afterward a distinct fresh normal agent
