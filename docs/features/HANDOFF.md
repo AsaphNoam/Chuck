@@ -284,6 +284,27 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
+### PHONE-MARKDOWN-OVERFLOW-1 — whole phone message pans with wide Markdown (2026-12-09) — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+- **Must fix** **PHONE-MARKDOWN-OVERFLOW-1** — Confirmed in current source. The supplied 4.9s Android Chrome recording
+  shows a wide assistant Markdown table and the prose below it moving sideways together.
+  The recording does not expose the Chuck build or console logs. The phone's
+  `.phone-annotatable` grid uses an implicit auto column that expands to the table's minimum
+  width. `.phone-message` has `overflow-x: auto`, so the expanded column pans as a whole even
+  though the shared `.markdown-table` wrapper already scrolls (FS-03.R79, TS-08.R108, INV §13).
+  In the real phone route at 412px with stubbed API data, a five-column
+  table and ordinary prose made a 368px row expose 695px of scroll width. Panning the row 180px
+  moved the prose 180px. A browser-only override bounded the annotation grid column with
+  `minmax(0, 1fr)`; row overflow disappeared and the table panned 180px with the prose stationary.
+  The same override contained a long code fence and a rendered Mermaid diagram. Removing the
+  row-level scroll also passed these fixtures. The shared project resources contain the
+  `phone-markdown-overflow.mjs` probe and the `phone-markdown-table.json` and
+  `phone-markdown-overflow.json` measurements.
+  Bound the phone annotation grid column and keep horizontal scrolling on the wide
+  block's own wrapper. Check that the page and message stay within the viewport, the table and
+  long code scroll independently, and diagrams and annotation controls remain reachable.
+  Repeat the swipe on a paired Android phone for device acceptance.
+
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** **SKILL-PICK-IME-1** — The Android Chrome recording reproduces text corruption
