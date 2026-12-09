@@ -97,17 +97,25 @@ None.
 
 ### Chuck standalone product website
 
-- **Scope** — human-requested README-based marketing page in `website/`; all README
-  capabilities, six scroll-driven screenshot demonstrations, mobile presentation, reduced
-  motion/pause controls, install command copying, and installation/update/privacy guidance.
-  This is a standalone static site; the dashboard and application contracts are unchanged.
+- **Scope** — human-requested README-based page in `website/`, revised into a conversation
+  walkthrough in Chuck's light blue/white/green UI. Scrolling types composer drafts, sends
+  user messages, streams replies and Think Tank turns through a verdict, selects a transcript
+  sentence, composes/routes an annotation, and opens the reviewer's response. The same example
+  project continues through pipelines, a live backend switch, and paired-phone permission.
+  All README capabilities and installation/update/privacy guidance remain covered. This is a
+  standalone static site; the dashboard and application contracts are unchanged.
 - **Verification** — `make check-specs`, `node --check website/app.js`, and `git diff --check`
-  passed. Isolated Chromium checked six chapters, loaded images, overflow, command copying,
-  disclosure controls and reduced-motion state at 1440, 768, 390 and 320px; no page errors.
-  Independent rendered critique checked desktop and phone screenshots. Evidence and the
-  browser harness are in shared project resources as `website-*.png` and `website-check.cjs`.
+  passed. Chromium asserted draft/sent/streamed states, sequential debate/judge, annotation
+  selection/input/recipient/send/reviewer states, backend menu/continuation, phone approval,
+  chapter/Next controls, reduced motion, full transcript, copying and overflow at 1440×1000,
+  1024×768, 390×844 and 320×568; no page errors. Independent rendered critique inspected desktop
+  and phone views. Shared resources retain `conversation-*.png`,
+  `conversation-website-check.cjs`, `conversation-website-results.json`, and the browser
+  recording `chuck-conversation-walkthrough.mp4`.
 - **Delivery** — local static source only; hosting was not selected. Run instructions are
-  in `website/README.md`. Screenshot overlays are labeled illustrative demonstrations.
+  in `website/README.md`. The UI is labeled a recreated walkthrough with an example project.
+  Show complete steps, reduced-motion preferences, a linear transcript, and keyboard step
+  controls provide alternatives to scroll animation. Unused screenshot copies were removed.
 
 ### Project shared-resource links on paired phones
 
