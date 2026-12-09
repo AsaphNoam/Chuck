@@ -6,6 +6,7 @@ import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { PipelineTemplate } from "../../schemas/pipeline";
+import { asPipelineProposal } from "./proposalSummary";
 import { TemplateEditor } from "./TemplateEditor";
 
 const stages = Array.from({ length: 32 }, (_, index) => ({
@@ -23,6 +24,21 @@ afterEach(() => { cleanup(); server.resetHandlers(); });
 afterAll(() => server.close());
 
 describe("TemplateEditor focused workspace", () => {
+  it("displays the listed save payload without adding form defaults", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
+    const listed = {
+      proposal_id: "pp_save", digest: "digest-save", created_at: "2026-09-26T00:00:00Z", kind: "save_template",
+      payload: { id: "maximum", template },
+    };
+    const proposal = asPipelineProposal(listed);
+    if (proposal?.kind !== "save_template") throw new Error("Expected a save proposal");
+    render(<QueryClientProvider client={client}><MemoryRouter><TemplateEditor seed={{ ...proposal.payload, proposal }} /></MemoryRouter></QueryClientProvider>);
+
+    const disclosure = await screen.findByText("Exact Chucky proposal");
+    fireEvent.click(disclosure);
+    expect(JSON.parse(disclosure.parentElement!.querySelector("pre")!.textContent!)).toEqual(listed.payload);
+  });
+
   // FS-14.A20: a maximum-shape template mounts one selected stage form rather
   // than 32 full forms, while local edits survive stage navigation.
   it("edits one selected stage at a time and preserves its unsaved draft", async () => {

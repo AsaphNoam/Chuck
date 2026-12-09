@@ -318,7 +318,7 @@ export function TemplateEditor({ seed, proposalUpdatesExisting = false, savedNot
       </ul>}
       {notice && <p className="form-info" role="status">{notice}</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      {proposal && <details className="pipeline-disclosure"><summary>Exact Chucky proposal</summary><pre className="pipeline-proposal-payload">{JSON.stringify(proposal.payload, null, 2)}</pre></details>}
+      {proposal && <details className="pipeline-disclosure"><summary>Exact Chucky proposal</summary><pre className="pipeline-proposal-payload">{JSON.stringify(proposal.canonicalPayload, null, 2)}</pre></details>}
       <div className="form-actions pipeline-editor-actions" data-slot="actions">
         {exists && !proposal && <button type="button" className="btn-danger" disabled={Boolean(busy) || remove.isPending} onClick={deleteDraft}>Delete</button>}
         <button type="button" disabled={Boolean(busy) || remove.isPending} onClick={() => void validate()}>{busy === "validate" ? "Validating…" : "Validate"}</button>

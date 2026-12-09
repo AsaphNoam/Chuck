@@ -113,19 +113,6 @@ None.
   `website-arrival-progress-check.cjs`, `website-arrival-progress-results.json`, and
   `moment-progress-*.png`.
 
-### Proposal card actions and delegated agent names
-
-- **Scope** — FS-14.R51/A28 revised: proposal cards no longer render or expand the payload. Their
-  primary actions are **Review proposal** (renamed from "Review exact Save/Start proposal"), which
-  opens the approval surface that still shows the exact payload, and **Reject**, which now uses the
-  primary outline in the destructive tone. FS-14.R39 restoration: delegated Stage work cards now say
-  "assigned to {agent}". The run-detail work wire gains `agent_name` from the agent snapshot, and
-  the card follows a live rename.
-- **Verification** — `make test` (both Go variants), `make dist`, `make check-specs` and the full
-  UI suite (1528 passed) pass. Chromium at 1280px with
-  stubbed APIs checked the Templates proposal card and run-page Stage work cards. Screenshots and
-  the capture script are under `proposal-card-agent-name-2026-12-05/`.
-
 ## Confirmed investigations
 
 ### PHONE-SCREENSHOT-LINK-1 — local screenshot links refused on phone (2026-12-05)

@@ -23,7 +23,8 @@ export interface ProposalSummaryField {
 // rather than disappearing (FS-14.R51).
 export function asPipelineProposal(entry: PipelineListedProposal): PipelineProposal | null {
   const parsed = pipelineProposalSchema.safeParse(entry);
-  return parsed.success ? parsed.data : null;
+  // Form schemas apply defaults. The exact review uses the payload as received.
+  return parsed.success ? { ...parsed.data, canonicalPayload: entry.payload } : null;
 }
 
 // describeWorkspace states the run's checkout choice for review and proposal

@@ -437,7 +437,7 @@ export function RunStartForm({
         </>}
       </div>}
 
-      {proposal && (!stepMode || step === 1) && <details className="pipeline-disclosure"><summary>Exact proposal details</summary><pre className="pipeline-proposal-payload">{JSON.stringify(proposal.payload, null, 2)}</pre></details>}
+      {proposal && <details className="pipeline-disclosure"><summary>Exact proposal details</summary><pre className="pipeline-proposal-payload">{JSON.stringify(proposal.canonicalPayload, null, 2)}</pre></details>}
       {conflicts.length > 0 && <div className="pipeline-warning">
         <strong>Shared project workspace</strong>
         <p>These active agents or runs use the same project directory. Chuck does not isolate their filesystem changes.</p>

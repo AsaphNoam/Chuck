@@ -379,6 +379,6 @@ export type PipelineRunSummary = z.infer<typeof pipelineRunSummarySchema>;
 export type PipelineWorkspaceConflict = z.infer<typeof pipelineWorkspaceConflictSchema>;
 export type PipelineStartResponse = z.infer<typeof pipelineStartResponseSchema>;
 export type PipelineUpdate = z.infer<typeof pipelineUpdateSchema>;
-export type PipelineProposal = z.infer<typeof pipelineProposalSchema>;
+export type PipelineProposal = z.infer<typeof pipelineProposalSchema> & { canonicalPayload: unknown };
 export type PipelineListedProposal = z.infer<typeof pipelineListedProposalSchema>;
 export type PipelineProposalCollections = z.infer<typeof pipelineProposalCollectionsSchema>;

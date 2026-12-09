@@ -443,15 +443,15 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   proposal, and how long it has been pending — or, for a declined record, when it was declined.
   A start proposal's durable payload names its template by id alone, so its summary resolves the
   title from that template as it stands now: a renamed template summarizes under its current name,
-  and a proposal whose template has since been deleted summarizes with the template id and says the
-  template is gone rather than dropping the line or hiding the offer. The payload a person reviews
+  and a proposal whose template has since been deleted says the template is gone rather than
+  dropping the line or hiding the offer (FS-02.R69). The payload a person reviews
   is unchanged either way. Those values are bounded so that no single draft can
   push the template library or run ledger off the surface. The card itself never renders the
   payload. Its primary actions are **Review proposal**, which opens the approval surface showing the
   exact canonical payload unchanged, and **Reject**; the summary is a way to find the right offer,
-  never a substitute for the exact payload an approval acts on. A proposal whose payload cannot be
-  summarized still lists honestly with its kind and proposal id instead of disappearing or failing
-  the surface, with **Review proposal** disabled.
+  never a substitute for the exact payload an approval acts on. Exact details remain readable when
+  a missing template blocks Start. A proposal whose payload cannot be summarized still lists
+  with its kind and a fallback message, with **Review proposal** disabled.
 
 - **R57** — An approval that commits always beats a Reject; Reject
   withdraws the offer, never the mutation. Declining is a claim on the offer, not on its content
@@ -1214,9 +1214,10 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   with their own fields, a declined record showing its decline time where a pending one shows its
   age, and a record at the largest size the limits module admits still leaves the template library
   and run ledger as the surface's first content. A `start_run` summary names its template's current
-  title, follows a rename, and names the template id and says the template is gone once that template
-  is deleted. A proposal whose payload cannot be summarized still lists with its
-  kind and proposal id. — `ui/src/features/pipelines/ChuckyBuilder.test.tsx`; J14.
+  title and follows a rename. Once that template is deleted, the summary says the template is gone
+  and **Review proposal** still makes the exact details readable. A proposal whose payload cannot
+  be summarized still lists with its kind and a fallback message.
+  — `ui/src/features/pipelines/ChuckyBuilder.test.tsx`, `RunStartForm.test.tsx`; J14.
 
 - **A29** (R53) — A rendered assignment states that the boundary is the
   accepted result, that a refused call records nothing and leaves the attempt still owing one, and

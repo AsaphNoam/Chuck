@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { asPipelineProposal } from "./proposalSummary";
 import { RunStartForm } from "./RunStartForm";
 
 const template = {
@@ -256,7 +257,7 @@ describe("RunStartForm", () => {
 
   it("keeps proposal runtimes exact while customizing is toggled and the catalog refreshes", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
-    const proposal = {
+    const listed = {
       proposal_id: "proposal-1", digest: "digest-1", created_at: "2026-09-26T00:00:00Z", kind: "start_run" as const,
       payload: {
         request_id: "proposal-request", template_id: "delivery", display_name: "Proposed run", project: "app", goal: "Ship it", inputs: {},
@@ -268,6 +269,8 @@ describe("RunStartForm", () => {
         think_tank_assignments: {},
       },
     };
+    const proposal = asPipelineProposal(listed);
+    if (proposal?.kind !== "start_run") throw new Error("Expected a start proposal");
     render(<QueryClientProvider client={client}><RunStartForm stepMode proposal={proposal} onCancel={() => {}} onStarted={() => {}} /></QueryClientProvider>);
 
     expect(await screen.findByText("Proposal selections")).toBeInTheDocument();
@@ -297,5 +300,26 @@ describe("RunStartForm", () => {
     expect(details).toHaveAttribute("open");
     fireEvent.click(screen.getByRole("button", { name: "Confirm and start exact proposal" }));
     await waitFor(() => expect(starts).toEqual([{ ...proposal.payload, acknowledge_shared_workspace: false }]));
+  });
+
+  it("shows the canonical start payload when a removed template prevents advancing", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
+    const listed = {
+      proposal_id: "pp_removed", digest: "digest-removed", created_at: "2026-09-26T00:00:00Z", kind: "start_run",
+      payload: {
+        request_id: "pp_removed", template_id: "removed", display_name: "Proposed run", project: "app",
+        goal: "Ship it", inputs: {}, orchestrator: { backend: "alternate", model: "opus" }, dedicated_assignments: {},
+      },
+    };
+    const proposal = asPipelineProposal(listed);
+    if (proposal?.kind !== "start_run") throw new Error("Expected a start proposal");
+    render(<QueryClientProvider client={client}><RunStartForm stepMode proposal={proposal} onCancel={() => {}} onStarted={() => {}} /></QueryClientProvider>);
+
+    await screen.findByRole("option", { name: "Delivery" });
+    expect(screen.getByRole("button", { name: "Review" })).toBeDisabled();
+    const disclosure = screen.getByText("Exact proposal details");
+    fireEvent.click(disclosure);
+    expect(JSON.parse(disclosure.parentElement!.querySelector("pre")!.textContent!)).toEqual(listed.payload);
+    expect(starts).toHaveLength(0);
   });
 });

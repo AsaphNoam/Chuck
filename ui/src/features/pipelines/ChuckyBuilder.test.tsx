@@ -189,7 +189,7 @@ describe("ChuckyBuilder persisted session", () => {
     expect(screen.getAllByRole("button", { name: "Review proposal" })).toHaveLength(1);
     expect(saveCalls).toBe(0);
     fireEvent.click(review);
-    expect(reviewed).toEqual([templateProposal]);
+    expect(reviewed).toEqual([{ ...templateProposal, canonicalPayload: templateProposal.payload }]);
     expect(saveCalls).toBe(0);
   });
 
@@ -269,7 +269,7 @@ describe("ChuckyBuilder proposal collapse", () => {
     // actions and Review hands the exact proposal to the approval surface.
     expect(screen.queryByRole("button", { name: /exact payload/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Review proposal" })).toHaveClass("ad-button-primary");
-    expect(screen.getByRole("button", { name: "Reject" })).toHaveClass("ad-button-danger");
+    expect(screen.getByRole("button", { name: "Reject" })).toHaveClass("ad-button-primary", "ad-button-danger");
   });
 
   it("summarizes each of the pending and declined × save and start cases", async () => {
