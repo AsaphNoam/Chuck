@@ -244,6 +244,15 @@ function jump(chapter,p=0) {
   window.scrollTo({top:window.scrollY+bounds.top+bounds.height*p,behavior:'instant'});
   requestRender();
 }
+document.querySelectorAll('a[href="#install"]').forEach(link=>link.addEventListener('click',event=>{
+  if(event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const destination=$('#install');
+  if(location.hash!=='#install') history.pushState(null,'','#install');
+  destination.tabIndex=-1;
+  destination.focus({preventScroll:true});
+  destination.scrollIntoView({behavior:'instant'});
+}));
 navButtons.forEach((button,index)=>button.addEventListener('click',()=>jump(index,.005)));
 $('#next-moment').addEventListener('click',()=>{
   const next=chapters[current].moments.find(([threshold])=>threshold>progress+.025);
