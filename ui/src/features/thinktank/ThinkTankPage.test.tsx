@@ -71,6 +71,35 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe("ThinkTankPage", () => {
+  // FS-21.A20: refusal during collapse is visible and preserves the tray.
+  it("reports a refused send while the annotation tray is collapsed and keeps the draft", async () => {
+    let refuse!: () => void;
+    const pending = new Promise<void>((resolve) => { refuse = resolve; });
+    const message = "The discussion has ended.";
+    server.use(http.post("/api/think-tanks/tt_fixture/annotations", async () => {
+      await pending;
+      return HttpResponse.json({ error: { code: "conflict", message } }, { status: 409 });
+    }));
+    renderRoom();
+    fireEvent.contextMenu(await screen.findByText("LRU"));
+    fireEvent.click(await screen.findByRole("button", { name: "Annotate whole entry" }));
+    const tray = within(screen.getByRole("complementary", { name: "Pending room annotations" }));
+    fireEvent.change(tray.getByRole("textbox", { name: "Instruction", exact: true }), { target: { value: "Compare eviction policies." } });
+    try {
+      fireEvent.click(tray.getByRole("button", { name: "Send to room" }));
+      await tray.findByRole("button", { name: "Sending…" });
+      fireEvent.click(tray.getByRole("button", { name: "Collapse pending annotations" }));
+    } finally {
+      refuse();
+    }
+    expect(await tray.findByRole("alert")).toHaveTextContent(message);
+    expect(tray.queryByRole("textbox", { name: "Instruction", exact: true })).toBeNull();
+    fireEvent.click(tray.getByRole("button", { name: "Expand pending annotations" }));
+    expect(tray.getByRole("alert")).toHaveTextContent(message);
+    expect(tray.getByRole("textbox", { name: "Instruction", exact: true })).toHaveValue("Compare eviction policies.");
+    expect(tray.getByRole("radio", { name: "Room", exact: true })).toBeChecked();
+  });
+
   // FS-21.A42: equal relative paths from two participants stay two tabs, each
   // read through its own retained source and restored after a reload.
   it("keeps source-qualified file tabs and restores them after reload", async () => {

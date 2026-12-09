@@ -46,8 +46,13 @@
 }
 
 .think-tank-workspace > .annotation-tray[data-state="collapsed"] {
+  max-width: min(420px, calc(100% - var(--ad-space-8)));
   padding: var(--ad-space-2) var(--ad-space-3);
   width: auto;
+}
+
+.think-tank-workspace .annotation-error {
+  overflow-wrap: anywhere;
 }
 
 .think-tank-workspace .annotation-tray-collapse {

@@ -112,6 +112,7 @@ export function RoomAnnotationTray({ room }: { room: ThinkTankDetail }) {
           <AutoGrowTextarea value={overall} maxLength={2000} onChange={(event) => setOverall(sourceId, event.target.value)} disabled={send.isPending} />
         </label>
       </div>
+      {error && <p className="annotation-error" role="alert">{error}</p>}
       <footer className="annotation-tray-footer" hidden={collapsed}>
         <div className="annotation-targets">
           <label title={ended ? "The discussion has ended, so the room takes no new input." : "Shared with every participant between turns"}>
@@ -127,7 +128,6 @@ export function RoomAnnotationTray({ room }: { room: ThinkTankDetail }) {
             </select>
           )}
         </div>
-        {error && <p className="annotation-error" role="alert">{error}</p>}
         <button type="button" className="annotation-send ad-button-primary" onClick={submit} disabled={send.isPending}>
           {send.isPending ? "Sending…" : effectiveTarget === "new" ? "Continue to launch" : effectiveTarget === "room" ? "Send to room" : "Send annotations"}
         </button>
