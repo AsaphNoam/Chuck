@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#edf6f8">
+  <meta name="description" content="Got a task? Chuck some agents at it. Give Claude Code, Codex, and Antigravity a shared workspace to plan, build, review, and keep work moving without you acting as their messenger.">
+  <title>Chuck — Got a task? Chuck some agents at it.</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#walkthrough">Skip to the walkthrough</a>
+  <header class="site-nav">
+    <a class="brand" href="#" aria-label="Chuck home"><img src="mark.svg" width="28" height="28" alt="">Chuck</a>
+    <nav aria-label="Main navigation"><a href="#walkthrough">See it in action</a><a href="https://github.com/AsaphNoam/Chuck">GitHub</a><a class="button" href="#install">Get Chuck</a></nav>
+  </header>
+  <main>
+    <section class="hero">
+      <span class="eyebrow">Claude Code + Codex + Antigravity. One place to work.</span>
+      <h1>Got a task?<br><em>Chuck some agents at it.</em></h1>
+      <div class="hero-bottom"><div class="hero-copy"><p>Your coding agents can write code, review changes, and solve difficult problems. They should probably be able to talk to each other, too.</p><p>Chuck gives them a shared workspace to plan, build, review, and keep work moving without you acting as their messenger.</p></div><a class="start-link" href="#walkthrough">See Chuck in action <span aria-hidden="true">↓</span></a></div>
+      <div class="hero-teaser" aria-hidden="true"><span class="avatar">C</span><div><b>Chucky</b><p>What are we building today?</p></div><span class="teaser-meta">Your project starts here.</span></div>
+    </section>
+    <section id="walkthrough" class="walkthrough" aria-label="Scroll-controlled Chuck walkthrough">
+      <div class="walkthrough-sticky">
+        <div class="tour-toolbar"><span class="eyebrow">One feature, from idea to implementation.</span><button id="motion-toggle" type="button" aria-pressed="false">Show complete steps</button></div>
+        <nav class="chapter-nav" aria-label="Walkthrough chapters">
+          <button type="button" data-chapter="0" aria-current="step">The conversation</button>
+          <button type="button" data-chapter="1">Think Tank</button>
+          <button type="button" data-chapter="2">Pipelines</button>
+          <button type="button" data-chapter="3">Annotations</button>
+          <button type="button" data-chapter="4">Switch models</button>
+          <button type="button" data-chapter="5">On your phone</button>
+        </nav>
+        <div class="story-layout">
+          <aside class="narration"><span id="chapter-kicker" class="eyebrow">The conversation</span><h2 id="chapter-title">Tell Chuck what you need.</h2><p id="chapter-description">Start with a feature, a bug, or an idea that still needs some work. Chucky helps turn it into a plan and brings in the agents who can help.</p><div class="moment"><p id="moment-caption">Start with an error tracker.</p><div class="moment-progress" role="progressbar" aria-label="Current moment progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="moment-progress"></span></div></div><div class="story-controls"><button id="previous-moment" type="button" aria-label="Previous moment">Back</button><button id="next-moment" type="button">Next moment</button></div><span class="scroll-hint">Scroll down to continue</span></aside>
+          <div class="demo-container">
+            <div class="app-shell" id="app-shell" aria-label="Recreated Chuck interface with example conversations">
+              <div class="app-nav"><span class="brand"><img src="mark.svg" width="21" height="21" alt="">Chuck</span><div><span>Dashboard</span><span>Tasks</span><span id="app-nav-pipelines">Pipelines</span><span>Archive</span><span>Settings</span></div><span class="local-link">● LOCAL LINK</span></div>
+              <div class="app-breadcrumb"><span>Error tracker</span><span class="breadcrumb-slash">/</span><span id="app-location">Chucky</span><span class="demo-badge">Example project</span></div>
+              <div id="demo-screen" class="demo-screen"></div>
+              <div id="demo-pointer" class="demo-pointer" aria-hidden="true"><svg viewBox="0 0 24 28"><path d="M2 2v22l6-6 5 9 4-2-5-9h9z"/></svg></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="chapter-space" data-space="0" id="conversation" aria-hidden="true"></div>
+      <div class="chapter-space" data-space="1" id="think-tank" aria-hidden="true"></div>
+      <div class="chapter-space" data-space="2" id="pipelines" aria-hidden="true"></div>
+      <div class="chapter-space" data-space="3" id="annotations" aria-hidden="true"></div>
+      <div class="chapter-space" data-space="4" id="model-switching" aria-hidden="true"></div>
+      <div class="chapter-space" data-space="5" id="phone" aria-hidden="true"></div>
+    </section>
+    <noscript><p class="no-script">Enable JavaScript to watch the conversations unfold. The feature overview and installation instructions are below.</p></noscript>
+    <section class="more" aria-labelledby="more-title"><div><span class="eyebrow">More than another chat window</span><h2 id="more-title">Keep the work moving.<br>Keep your bearings.</h2><p>Persistent agents, live status, searchable conversations, and the tools you need to manage a growing project.</p><p>Even when you can't remember why you built something that way two weeks ago.</p></div><div class="capabilities"><article><span class="capability-icon" aria-hidden="true">⌕</span><h3>Find out why</h3><p>Agents keep their conversation history. Search previous work, revisit decisions, and recover the context behind a change.</p></article><article><span class="capability-icon" aria-hidden="true">☷</span><h3>Open Items Board</h3><p><strong>Keep track of the loose ends.</strong></p><p>Questions, suggestions, and follow-ups come up while agents work. Collect them in one board and come back to them when you're ready.</p><p>Because "I'll remember to check that later" isn't a particularly reliable workflow.</p></article><article><span class="capability-icon" aria-hidden="true">⑂</span><h3>Work in parallel</h3><p>Give agents separate Git worktrees so they can work on different tasks without getting in each other's way.</p></article><article><span class="capability-icon" aria-hidden="true">&gt;_</span><h3>Your terminal is still welcome</h3><p>Use Claude Code in an embedded terminal or control Chuck from the CLI. The dashboard isn't mandatory.</p></article></div></section>
+    <section class="transcript-section"><details id="full-transcript"><summary>Read the walkthrough as a transcript</summary><div id="transcript-content"></div></details></section>
+    <section class="local-section"><span class="eyebrow">Local by design</span><h2>Your machine.<br>Your agents.<br>Your rules.</h2><div><p>Chuck runs on your Mac. No Chuck account, no hosted control plane, no telemetry.</p><p>Configuration is plain JSON, state lives in a local SQLite database, and the dashboard listens on <code>127.0.0.1</code>.</p><p>Want access from your phone? Connect through your own Tailscale network. Only explicitly paired devices can reach Chuck.</p></div></section>
+    <section class="install" id="install"><span class="eyebrow">Ready to give it something to do?</span><h2>Install Chuck.<br>Give your agents a job.</h2><p>Chuck runs on Apple Silicon Macs and works with your existing Claude Code, Codex, and Google Antigravity CLI installations.</p><div class="terminal"><div><span>Install Chuck</span><button type="button" id="copy-install">Copy install commands</button></div><pre><code id="install-command">curl -fsSLo install.sh https://github.com/AsaphNoam/Chuck/releases/latest/download/install.sh
+bash install.sh</code></pre><p id="copy-status" role="status"></p></div><p class="install-note">The installer checks the published SHA-256 manifest and opens the dashboard for setup. Chuck never asks for your provider credentials.</p><p class="permission-note"><strong>Important:</strong> New installs allow agents to run without permission prompts. You can adjust permissions in <strong>Settings → Roles → Default permissions</strong> or configure them per persona.</p><details><summary>Installation and updates</summary><p>Install and sign in to the provider you want to use. For Antigravity, add your installed, signed-in Google Antigravity CLI (<code>agy</code>) in <strong>Settings → Backends</strong>.</p><p>Release builds are not code-signed or notarized. macOS may ask you to approve an unidentified developer. Never bypass Gatekeeper or enter an administrator password for Chuck. Checksums catch corruption; without signing, they cannot prove authenticity.</p><p>Use <code>chuck update --check</code> to check, <code>chuck update</code> to update with confirmation, and <code>chuck update --rollback</code> to restore the previous release.</p><p>Chuck uses your installed Claude Code and Codex by default. Updating those tools gives you new models at the next agent start. You can pin a bundled backend in Settings → Backends. Chuck updates and rollback only affect Chuck itself.</p><p>To sign in or start manually: <code>chuck auth claude</code> (or <code>chuck auth codex</code>), then <code>chuck dashboard start --detach</code> and <code>chuck dashboard open</code>.</p></details><div class="install-links"><a href="https://github.com/AsaphNoam/Chuck/releases/latest">Latest release</a><a href="https://github.com/AsaphNoam/Chuck/blob/main/docs/development.md">Build from source</a></div></section>
+  </main>
+  <footer><a class="brand" href="#"><img src="mark.svg" alt="" width="24" height="24">Chuck</a><p>Open source, built by one developer who got tired of being the messenger.</p><nav aria-label="Resources"><a href="https://github.com/AsaphNoam/Chuck">GitHub</a><a href="https://github.com/AsaphNoam/Chuck/blob/main/docs/operator-cli.md">CLI</a><a href="https://github.com/AsaphNoam/Chuck/blob/main/architecture-flow.md">Architecture</a><a href="https://github.com/AsaphNoam/Chuck/issues">Report an issue</a></nav></footer>
+</body>
+</html>
