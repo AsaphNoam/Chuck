@@ -3,6 +3,7 @@ package runtime
 import (
 	"bufio"
 	"errors"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -19,13 +20,20 @@ func spawnGroup(t *testing.T, script string) (*exec.Cmd, *bufio.Reader) {
 	t.Helper()
 	cmd := exec.Command("/bin/sh", "-c", script)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	out, err := cmd.StdoutPipe()
+	// An os.Pipe, not StdoutPipe: Wait below runs concurrently and would close a
+	// StdoutPipe as soon as the short-lived leader exits, before the test reads
+	// the line it printed ("read |0: file already closed").
+	out, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = out.Close() })
+	cmd.Stdout = w
 	if err := cmd.Start(); err != nil {
+		_ = w.Close()
 		t.Fatalf("spawn: %v", err)
 	}
+	_ = w.Close()
 	pid := cmd.Process.Pid
 	done := make(chan struct{})
 	go func() { _ = cmd.Wait(); close(done) }()
