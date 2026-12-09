@@ -207,7 +207,6 @@ function render() {
   $('#moment-caption').textContent=moment[1];
   $('#moment-progress').style.width=`${momentProgress*100}%`;
   $('.moment-progress').setAttribute('aria-valuenow',String(Math.round(momentProgress*100)));
-  $('#moment-count').textContent=`${String(chapter+1).padStart(2,'0')} / 06`;
   $('#app-location').textContent=chapter===3&&visualP>=.77?'Code reviewer':info.location;
   const html=renderers[chapter](visualP);
   if(html!==lastHTML) {

@@ -29,6 +29,6 @@ Scroll position controls actual DOM text and state: drafts, sent messages, strea
 
 New message bubbles fade in over 240 ms when they arrive. Their arrival time persists through streamed text updates, so existing history stays visible without repeated fades. Reduced motion and Show complete steps disable these fades. The progress bar beneath the current moment's caption shows progress through that moment and resets at the next caption.
 
-At widths up to 600px, the walkthrough hides redundant desktop navigation, uses wider conversation and annotation surfaces, and increases message text and spacing. The phone chapter fills the demo surface instead of adding a nested device frame. These overrides leave the desktop layout unchanged. The footer under the demo shows only the chapter count.
+At widths up to 600px, the walkthrough hides redundant desktop navigation, uses wider conversation and annotation surfaces, and increases message text and spacing. The phone chapter fills the demo surface instead of adding a nested device frame. These overrides leave the desktop layout unchanged. There is no caption or chapter count below the demo.
 
 Use the six chapter buttons to jump directly, or Back/Next moment to step through using the keyboard. Show complete steps and OS reduced-motion preferences show settled chapter states. A full linear transcript is available below the walkthrough. The install control copies commands only; it never executes them.
