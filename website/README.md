@@ -12,6 +12,8 @@ The walkthrough recreates Chuck's light UI as HTML, using the README screenshots
 
 The page covers every README capability: named agents with live status and streaming chat, Chucky, reusable goal-based pipelines, Think Tank verdicts, live backend/model switching with retained history, contextual annotations and agent handoffs, paired-phone access, session search/resume, worktrees, embedded Claude Code terminal, CLI control, installation, updates/rollback, and local safety/privacy boundaries. Resource links point to the existing project documentation.
 
+The marketing copy follows the human-authored “Got a task? Chuck some agents at it.” draft. Open Items Board is explicitly labeled Coming soon; it is not part of the working demo. Installation details retain the provider sign-in prerequisite and unsigned-release guidance.
+
 The six chapters follow one error-tracker project inside a sticky Chuck interface:
 
 1. A user prompt types into the composer, is sent, and gets a streamed plan from Chucky. The user gives the plan a go-ahead.
