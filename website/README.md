@@ -14,6 +14,8 @@ The page covers every README capability: named agents with live status and strea
 
 The marketing copy follows the human-authored “Got a task? Chuck some agents at it.” draft. Open Items Board is listed with the other capabilities. Installation details retain the provider sign-in prerequisite and unsigned-release guidance. The mark matches the current Chuck icon: three solid blocks and a tilted outlined square.
 
+Provider copy includes Claude Code, Codex, and Google Antigravity CLI. The example Think Tank includes an Antigravity participant, and the runtime menu lists all three. Antigravity uses the operator's installed, signed-in `agy`, added in Settings → Backends; it is not bundled. The model-switch example remains a Claude-to-Codex handoff.
+
 The six chapters follow one error-tracker project inside a sticky Chuck interface:
 
 1. A user prompt types into the composer, is sent, and gets a streamed plan from Chucky. The user gives the plan a go-ahead.
