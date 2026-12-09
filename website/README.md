@@ -12,18 +12,18 @@ The walkthrough recreates Chuck's light UI as HTML, using the README screenshots
 
 The page covers every README capability: named agents with live status and streaming chat, Chucky, reusable goal-based pipelines, Think Tank verdicts, live backend/model switching with retained history, contextual annotations and agent handoffs, paired-phone access, session search/resume, worktrees, embedded Claude Code terminal, CLI control, installation, updates/rollback, and local safety/privacy boundaries. Resource links point to the existing project documentation.
 
-The marketing copy follows the human-authored “Got a task? Chuck some agents at it.” draft. Open Items Board is explicitly labeled Coming soon; it is not part of the working demo. Installation details retain the provider sign-in prerequisite and unsigned-release guidance.
+The marketing copy follows the human-authored “Got a task? Chuck some agents at it.” draft. Open Items Board is listed with the other capabilities. Installation details retain the provider sign-in prerequisite and unsigned-release guidance. The mark matches the current Chuck icon: three solid blocks and a tilted outlined square.
 
 The six chapters follow one error-tracker project inside a sticky Chuck interface:
 
 1. A user prompt types into the composer, is sent, and gets a streamed plan from Chucky. The user gives the plan a go-ahead.
 2. Think Tank participants contribute competing proposals and rebuttals. A judge writes the final synthesis.
-3. A pipeline carries the goal through design, implementation, review, and a deploy approval gate.
+3. A pipeline carries the goal through design, implementation, review, and handoff. Its Runs/Workspaces/Templates navigation, run overview, project checkout, standing owner, and numbered Durable stage work timeline follow the current pipeline UI.
 4. An implementer reports a raw-header storage mistake. A sentence is selected, annotated, and sent with its context to the code reviewer; the reviewer's conversation receives the quote and responds.
 5. A quota limit leads to a backend switch from Claude to Codex. The next instruction and reply use the same conversation history.
-6. A paired phone receives a permission request. After approval, the agent reports a successful staging deploy.
+6. A paired phone shows the dashboard agent's conversation. A release-breakdown instruction types into the composer, is sent, and receives a streamed reply.
 
-Scroll position controls actual DOM text and state: drafts, sent messages, streamed replies, selection, sidebar fields, runtime menu, and permission state. Scrolling backward reverses the same sequence. There are no decorative looping animations. The interface controls inside the demo are part of the replay; the page's chapter navigation and Back/Next moment buttons control the presentation.
+Scroll position controls actual DOM text and state: drafts, sent messages, streamed replies, selection, sidebar fields, runtime menu, and pipeline stages. Scrolling backward reverses the same sequence. There are no decorative looping animations. The interface controls inside the demo are part of the replay; the page's chapter navigation and Back/Next moment buttons control the presentation.
 
 New message bubbles fade in over 240 ms when they arrive. Their arrival time persists through streamed text updates, so existing history stays visible without repeated fades. Reduced motion and Show complete steps disable these fades. The progress bar beneath the current moment's caption shows progress through that moment and resets at the next caption.
 

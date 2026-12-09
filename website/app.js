@@ -21,16 +21,17 @@ const copy = {
   followup: 'Agreed. I’ll redact at ingest, before the event reaches storage, and add the regression test.',
   resume: 'Continue the header-redaction fix and verify the stored event contains no credentials.',
   resumed: 'Picking up from the same conversation. Redaction now runs before persistence. The regression test covers Authorization and Cookie; all 42 tests pass.',
-  deploy: 'The review is complete. I’m ready to deploy the error tracker to staging. May I run the deploy command?',
-  deployed: 'Staging deploy complete. The health check passed. Your error tracker is ready to try.'
+  phoneCheck: 'The issue list and trends are ready. What would you like to add?',
+  phoneInstruction: 'Add a breakdown by release so I can see which version introduced each spike.',
+  phoneReply: 'I’ll add a release filter above the trend chart and group the counts by version. The existing issue list stays in place.'
 };
 const chapters = [
   {title:"Tell Chuck what you need.", kicker:"The conversation", description:"Start with a feature, a bug, or an idea that still needs some work. Chucky helps turn it into a plan and brings in the agents who can help.", location:'Chucky', moments:[[0,'Start with an error tracker.'],[.23,'Send it. The conversation begins.'],[.39,'Chucky proposes a team, right in the chat.'],[.68,'Give the plan a go-ahead.'],[.86,'The agents get their assignments.']]},
   {title:"Give your ideas someone to argue with.", kicker:"Think Tank", description:"Let agents challenge assumptions, compare approaches, and work through decisions together.\n\nSometimes the best thing an agent can do is tell another agent why its brilliant idea is terrible.", location:'Think Tank / Storage design', moments:[[0,'The storage architect makes the first proposal.'],[.19,'The ingest skeptic pushes back on sensitive data.'],[.38,'The query reviewer challenges the read path.'],[.57,'The architect revises the proposal.'],[.77,'The judge turns the discussion into a decision.']]},
-  {title:"Stop being the delivery boy.", kicker:"Pipelines", description:"Planning, implementation, review, fixes. Most of your development process follows a familiar pattern.\n\nSet it up once and let agents handle the handoffs. Step in when a decision actually needs you.", location:'Pipelines / Tracer v1', moments:[[0,'The design verdict becomes the implementation brief.'],[.25,'The implementers work in parallel.'],[.52,'The reviewer checks the result.'],[.78,'The run waits for its final deploy decision.']]},
+  {title:"Stop being the delivery boy.", kicker:"Pipelines", description:"Planning, implementation, review, fixes. Most of your development process follows a familiar pattern.\n\nSet it up once and let agents handle the handoffs. Step in when a decision actually needs you.", location:'Pipelines / Tracer v1', moments:[[0,'The design verdict becomes the implementation brief.'],[.25,'The implementers work in parallel.'],[.52,'The reviewer checks the result.'],[.78,'The standing owner prepares the final handoff.']]},
   {title:"Point at the problem.", kicker:"Annotations", description:"See something wrong? Leave feedback directly on the relevant change. Your agent gets the context and can get back to work.\n\nNo need to write an essay explaining which line you're talking about.", location:'Ingest API implementer', moments:[[0,'The implementer reports back. One sentence stands out.'],[.17,'Select the sentence about raw request headers.'],[.29,'Choose Annotate to attach your direction.'],[.39,'Type the instruction beside the selected quote.'],[.55,'Choose Another agent, then Code reviewer.'],[.65,'Send the annotation with its source context.'],[.77,'Open the reviewer’s conversation. The quote arrives with your instruction.'],[.9,'The reviewer identifies the leak and sends a concrete fix.']]},
   {title:"Use the right agent for the job.", kicker:"Switch models", description:"Claude Code and Codex have different strengths. Use them together, switch models when it makes sense, and keep your options open.\n\nYou don't have to pick one favorite child.", location:'Ingest API implementer', moments:[[0,'A quota limit interrupts the implementation.'],[.2,'Open the Backend menu.'],[.38,'Switch from Claude to Codex.'],[.52,'Send the next instruction in the same conversation.'],[.72,'Codex picks up the fix with the history intact.']]},
-  {title:"Your agents don't need you at your desk.", kicker:"On your phone", description:"Start a task, check progress, answer a question, or review work from your phone.\n\nYour agents keep working. You get on with your day.", location:'Paired phone / Error tracker', moments:[[0,'The agent asks for permission to deploy.'],[.28,'The request is available on your paired phone.'],[.52,'Review the command, then approve it.'],[.7,'The agent continues and reports the result.']]}
+  {title:"Your agents don't need you at your desk.", kicker:"On your phone", description:"Start a task, check progress, answer a question, or review work from your phone.\n\nYour agents keep working. You get on with your day.", location:'Paired phone / Error tracker', moments:[[0,'Check in on the dashboard agent.'],[.27,'Type your next instruction from your phone.'],[.47,'Send it to the same conversation.'],[.59,'Your agent keeps working and replies.']]}
 ];
 const spaces = [...document.querySelectorAll('[data-space]')];
 const navButtons = [...document.querySelectorAll('[data-chapter]')];
@@ -85,14 +86,33 @@ function thinkTank(p) {
   return `<div class="room"><div class="room-header"><div class="room-title"><h3>Storage design</h3><span>${p>.98?'Synthesis complete':'Think Tank · in progress'}</span></div><div class="room-goal"><b>Room goal</b> Choose storage and query shape for Tracer. Keep ingest fast and make the busiest issues easy to find.</div></div><div class="room-columns"><div class="messages">${roomTurns.map(turn=>message(turn.name,turn.text,between(p,turn.start,turn.end),turn.kind,turn.kind==='judge'?'Final synthesis':'Shared with the room')).join('')}${p>.98?'<div class="room-finish">✓ Participants reached their turn limits. Synthesis complete.</div>':''}</div><aside class="participants"><h4>Participants</h4>${[['Storage architect','Claude · opus'],['Ingest skeptic','Codex · gpt-6.1'],['Query perf reviewer','Codex · gpt-6.1'],['Judge','Claude · opus']].map(([name,model])=>`<div class="participant"><b>${name}</b><span>${model}<br>${name===lastRoomSpeaker||name==='Judge'&&lastRoomSpeaker==='Design · judge'?'● Writing…':'Shared room context'}</span></div>`).join('')}</aside></div></div>`;
 }
 function pipeline(p) {
-  const names = ['Design','Implement','Review','Ship'];
-  const owners = ['Think Tank + judge','API + UI implementers','Code reviewer','Tracer lead'];
-  const stage = Math.min(3,Math.floor(p*4));
-  const texts = ['Design verdict recorded. Postgres behind EventStore, hourly rollups, and a 64 KB ingest cap. Ready for implementation.', 'API and dashboard work are underway. The implementers have the design verdict and their standing instructions.', 'The first implementation is ready. Review the storage boundary, privacy behavior, and the new regression tests.', 'Review in progress. A deploy permission will be requested before staging is changed.'];
-  let messages=event(`Stage handoff · <b>${stage===0?'Design brief':names[stage-1]+' → '+names[stage]}</b>`);
-  messages+=message(stage===0?'Design · judge':stage===1?'Ingest API implementer':stage===2?'Code reviewer':'Tracer lead',texts[stage],between(p,stage*.25+.015,stage*.25+.19));
-  if(stage===1&&p>.44) messages+=event('Ingest API is done — 41 tests pass.');
-  return `<div class="pipeline-view"><div class="pipeline-title"><h3>Tracer v1</h3><span>${stage===3?'Waiting for approval':'Run in progress'}</span></div><p class="pipeline-goal">Build a self-hosted error tracker: ingest events, group issues, and show trends.</p><div class="pipeline-meta"><span>TEMPLATE &nbsp; Build a dev tool</span><span>STANDING OWNER &nbsp; Tracer lead</span><span>4 reusable stages</span></div><div class="pipeline-body"><div class="pipeline-stages">${names.map((name,i)=>`<div class="pipeline-step ${i<stage?'done':i===stage?'running':''}"><span class="step-dot">${i<stage?'✓':i===stage?'●':'○'}</span><div><b>${name}</b><small>${owners[i]}</small></div></div>`).join('')}</div><div class="pipeline-stream"><div class="pipeline-owner">${names[stage]} · Stage ${stage+1} of 4</div><div class="messages">${messages}</div></div></div></div>`;
+  const names=['Design','Implement','Review','Ship'];
+  const owners=['Design · judge','Ingest API implementer','Code reviewer','Tracer lead'];
+  const stage=Math.min(3,Math.floor(p*4));
+  const texts=[
+    'Design verdict recorded. Postgres behind EventStore, hourly rollups, and a 64 KB ingest cap.',
+    'The API and dashboard implementers have the design verdict. Event intake is ready; the issue list and trends are taking shape.',
+    'Checking the storage boundary, privacy behavior, and regression tests. The implementation is ready for review.',
+    'The review is complete. Preparing the final handoff with the implementation, test results, and setup instructions.'
+  ];
+  const reply=message(owners[stage],texts[stage],between(p,stage*.25+.015,stage*.25+.19));
+  return `<div class="pipeline-view">
+    <div class="pipeline-page-heading"><span class="pipeline-flow-icon" aria-hidden="true">⑂</span><div><span>Sequential orchestration</span><h3>Pipelines</h3></div></div>
+    <div class="pipeline-destinations"><b>Runs</b><span>Workspaces</span><span>Templates</span><small>One stage at a time</small></div>
+    <div class="pipeline-detail-scroll">
+      <div class="pipeline-back">‹ All runs</div>
+      <section class="pipeline-overview">
+        <span class="run-state">RUNNING</span>
+        <div class="pipeline-overview-title"><div><h3>Tracer v1</h3><p>Build a self-hosted error tracker: ingest events, group issues, and show trends.</p></div><div class="pipeline-position"><small>CURRENT STAGE</small><b>${names[stage]}</b><small>STAGE ${stage+1} OF 4</small>${stage<3?`<small>USUAL NEXT: ${names[stage+1].toUpperCase()}</small>`:''}</div></div>
+        <div class="pipeline-project">Error tracker · Build a dev tool</div>
+        <div class="pipeline-checkout"><b>Project checkout</b><span>READY</span><code>/Projects/tracer</code></div>
+        <div class="pipeline-standing-owner"><small>Standing owner</small><b>${owners[stage]}</b><span>busy</span></div>
+        <div class="pipeline-actions"><span>Open agent</span><span>Stop run</span></div>
+      </section>
+      <div class="pipeline-timeline-heading"><div><span>Durable stage work</span><h4>${stage+1} task${stage?'s':''}</h4></div><small>Oldest → newest</small></div>
+      <div class="pipeline-timeline">${names.slice(0,stage+1).map((name,i)=>`<section class="pipeline-step ${i<stage?'done':'running'}"><span class="step-dot">${i+1}</span><div class="pipeline-task-header"><div><b>${name}</b><small>${owners[i]} · step ${i+1} · attempt 1</small></div><span class="task-state">${i<stage?'SUCCESS':'RUNNING'}</span><span>⌄</span></div>${i===stage?`<div class="pipeline-task-detail"><div class="pipeline-task-note">The standing owner is working on this stage.</div><h5>STAGE WORK</h5><div class="pipeline-work-agent"><b>● ${owners[i]}</b><small>Stage agent · busy</small></div><div class="messages">${reply}</div></div>`:''}</section>`).join('')}</div>
+    </div>
+  </div>`;
 }
 function annotation(p) {
   if(p>=.77) {
@@ -117,8 +137,11 @@ function modelSwitch(p) {
   return agentView({name:'Ingest API implementer',messages,quota:!switched,backend:switched?'Codex':'Claude',model:switched?'GPT-6.1':'Claude Opus',menu:p>.23&&p<.41,targeted:p>.17&&p<.44,status:p>.74&&p<.98?'Busy':'Idle',input:p>.49&&p<.69?copy.resume:'',inputProgress:between(p,.49,.65),ready:p>.65&&p<.69});
 }
 function phone(p) {
-  const approved=p>.61;
-  return `<div class="phone-view"><div class="desktop-notice"><span class="avatar">T</span><h3>${approved?'Back to work.':'Waiting on you.'}</h3><p>${approved?'Your approval reaches the same agent on your Mac. The conversation keeps going.':'Tracer lead has a deploy permission request. Open Chuck on your paired phone to review it.'}</p><div class="mail-receipt">${approved?'✓ Permission approved on paired phone':'Tailscale connected · paired phone only'}</div></div><div class="phone-frame"><div class="phone-status"><span>9:41</span><span class="phone-island"></span><span>▰</span></div><div class="phone-header"><span class="brand"><img src="mark.svg" width="20" height="20" alt="">Chuck</span><span>TAILNET</span></div><div class="phone-content"><div class="phone-agent"><span class="avatar">T</span><b>Tracer lead</b></div><p class="phone-message" ${p>.01?'data-message-key="phone-request"':''}>${typed(copy.deploy,between(p,.01,.25))}</p>${p>.28?`<div class="permission-card"><strong>${approved?'✓ Permission approved':'Permission requested'}</strong><code>./scripts/deploy-staging.sh</code><p>Deploy the error tracker to staging.</p><div class="approve-button">${approved?'Approved':'Allow once'}</div></div>`:''}${p>.72?`<p class="phone-success" data-message-key="phone-result">${typed(copy.deployed,between(p,.72,.98))}</p>`:''}</div><div class="phone-homebar"></div></div></div>`;
+  const sent=p>.47;
+  let messages=message('Dashboard UI implementer',copy.phoneCheck,between(p,.02,.23));
+  if(sent) messages+=message('You',copy.phoneInstruction,1,'user');
+  messages+=message('Dashboard UI implementer',copy.phoneReply,between(p,.59,.96));
+  return `<div class="phone-view"><div class="desktop-notice"><span class="avatar">D</span><h3>Same agent.<br>Still your conversation.</h3><p>Check in on the dashboard, give it a direction, and read the reply. All from your paired phone.</p><div class="mail-receipt">Tailscale connected · Error tracker</div></div><div class="phone-frame"><div class="phone-status"><span>9:41</span><span class="phone-island"></span><span>▰</span></div><div class="phone-header"><span>‹ Error tracker</span><img src="mark.svg" width="23" height="23" alt="Chuck"></div><div class="phone-agent"><span class="avatar">D</span><div><b>Dashboard UI implementer</b><small>Codex · GPT-6.1 <span>● ${p>.59&&p<.96?'Busy':'Idle'}</span></small></div></div><div class="phone-content"><div class="messages">${messages}</div>${composer(p>.27&&!sent?copy.phoneInstruction:'',between(p,.27,.43),p>.43&&!sent)}</div><div class="phone-homebar"></div></div></div>`;
 }
 const renderers=[conversation,thinkTank,pipeline,annotation,modelSwitch,phone];
 function pointAt(selector, fraction=.5, offset=0) {
@@ -193,6 +216,8 @@ function render() {
     lastHTML=html;
     fadeMessageArrivals(previousKeys,advancing && !complete && !reducedMotion.matches);
     $('#demo-screen').querySelectorAll('.messages, .phone-content').forEach(pane=>pane.scrollTop=pane.scrollHeight);
+    const timeline=$('.pipeline-detail-scroll');
+    if(timeline) timeline.scrollTop=Math.max(0,timeline.scrollHeight-timeline.clientHeight)*between(visualP,.08,.20);
     if(chapter===3&&visualP>.55) {
       const panel=$('.annotation-panel');
       if(panel) panel.scrollTop=panel.scrollHeight;
@@ -209,7 +234,7 @@ function render() {
   else if(chapter===4&&p>.17&&p<.23) pointAt('.runtime-value');
   else if(chapter===4&&p>.25&&p<.42) pointAt('.model-menu .chosen');
   else if(chapter===4&&p>.65&&p<.7) pointAt('.composer-send');
-  else if(chapter===5&&p>.49&&p<.65) pointAt('.approve-button');
+  else if(chapter===5&&p>.43&&p<.49) pointAt('.phone-frame .composer-send');
   else $('#demo-pointer').style.display='none';
 }
 function requestRender() { if(!scheduled) {scheduled=true;requestAnimationFrame(render);} }
@@ -251,10 +276,10 @@ setComplete(complete);
 const transcript=[
   ['The conversation',[['You',copy.prompt],['Chucky',copy.plan],['You',copy.approve],['Chucky',copy.roomReady]]],
   ['Think Tank',roomTurns.map(turn=>[turn.name,turn.text])],
-  ['The pipeline',[['Tracer lead','Design, implement, review, ship. The same goal and standing instructions pass between stages. The run waits for deployment approval.']]],
+  ['The pipeline',[['Tracer lead','Design, implement, review, ship. The same goal and standing instructions pass between stages. The run carries its goal through to a final handoff.']]],
   ['The annotation',[['Ingest API implementer',copy.implementation+' '+copy.risky],['You → Code reviewer',`Selected quote: “${copy.risky}” Instruction: ${copy.instruction}`],['Code reviewer',copy.review]]],
   ['Switch models',[['Ingest API implementer',copy.followup],['Runtime','Quota reached. Switch Backend from Claude to Codex; retain the transcript.'],['You',copy.resume],['Ingest API implementer · Codex',copy.resumed]]],
-  ['On your phone',[['Tracer lead',copy.deploy],['You','Review ./scripts/deploy-staging.sh on your paired phone and choose Allow once.'],['Tracer lead',copy.deployed]]]
+  ['On your phone',[['Dashboard UI implementer',copy.phoneCheck],['You',copy.phoneInstruction],['Dashboard UI implementer',copy.phoneReply]]]
 ];
 $('#transcript-content').innerHTML=transcript.map(([title,messages])=>`<h3>${title}</h3>${messages.map(([name,text])=>`<p><b>${escape(name)}</b><br>${escape(text).replaceAll('\n','<br>')}</p>`).join('')}`).join('');
 $('#copy-install').addEventListener('click',async()=>{
