@@ -32,14 +32,13 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-project-heading > h1 { grid-column: 1; grid-row: 2; }
 .phone-project-heading > p { grid-column: 1 / -1; }
 .phone-project-quota { align-self: start; display: flex; flex-wrap: wrap; gap: var(--ad-space-3); grid-column: 2; grid-row: 1 / span 2; justify-content: end; list-style: none; margin: 0; max-width: 10rem; padding: 0; }
-.phone-project-quota li { display: grid; gap: var(--ad-space-1); justify-items: center; width: 3rem; }
-.phone-project-quota-name { color: var(--ad-text-muted); font-size: var(--ad-size-compact); font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.phone-quota-ring path { fill: none; stroke-linecap: butt; stroke-width: 5; }
-.phone-quota-ring-track { stroke: color-mix(in srgb, var(--ad-state-done) 14%, var(--ad-surface-raised)); }
-.phone-quota-ring-fill { stroke: var(--ad-state-done); }
-.phone-quota-ring[data-level="low"] .phone-quota-ring-track { stroke: color-mix(in srgb, var(--ad-state-caution) 16%, var(--ad-surface-raised)); }
+.phone-project-quota li { display: grid; gap: calc(var(--ad-space-1) / 2); justify-items: center; min-width: 2.5rem; }
+.phone-project-quota-name { color: var(--ad-text-muted); font-size: var(--ad-size-compact); max-width: 4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-project-quota-reset { color: var(--ad-text-muted); font-family: var(--ad-font-mono); font-size: 0.6875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.phone-quota-ring path { fill: none; stroke-linecap: butt; stroke-width: 1.75; }
+.phone-quota-ring-track { stroke: color-mix(in srgb, var(--ad-text-muted) 22%, transparent); }
+.phone-quota-ring-fill { stroke: var(--ad-text-secondary); }
 .phone-quota-ring[data-level="low"] .phone-quota-ring-fill { stroke: var(--ad-state-caution); }
-.phone-quota-ring[data-level="critical"] .phone-quota-ring-track { stroke: color-mix(in srgb, var(--ad-state-error) 50%, var(--ad-surface-raised)); }
 .phone-quota-ring[data-level="critical"] .phone-quota-ring-fill { stroke: var(--ad-state-error); }
 .phone-quota-ring[data-stale="true"] .phone-quota-ring-fill { opacity: 0.4; }
 .phone-eyebrow { color: var(--ad-text-muted); font-family: var(--ad-font-text); font-size: var(--ad-size-compact); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }

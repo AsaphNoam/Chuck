@@ -446,13 +446,27 @@ describe("ProjectScreen quota summary", () => {
     renderScreen();
     const summary = await screen.findByRole("list", { name: "Subscription quota" });
     const entries = within(summary).getAllByRole("listitem");
-    expect(entries.map((item) => item.textContent)).toEqual(["claude", "codex"]);
+    expect(entries.map((item) => item.querySelector(".phone-project-quota-name")?.textContent)).toEqual(["claude", "codex"]);
     // Outer 5-hour ring first, then the inner Weekly ring; four segments each.
     expect(within(entries[0]).getAllByRole("meter").map((meter) => meter.getAttribute("aria-label"))).toEqual(["claude 5-hour quota 60% left", "claude Weekly quota 30% left"]);
-    expect(within(entries[0]).getAllByRole("meter")[0].querySelectorAll(".phone-quota-ring-track")).toHaveLength(4);
-    // 60% left fills two full quarters and part of a third.
+    // 60% left fills two full quarters and part of a third; the faint track covers the rest.
     expect(within(entries[0]).getAllByRole("meter")[0].querySelectorAll(".phone-quota-ring-fill")).toHaveLength(3);
+    expect(within(entries[0]).getAllByRole("meter")[0].querySelectorAll(".phone-quota-ring-track")).toHaveLength(2);
     expect(within(entries[1]).getAllByRole("meter").map((meter) => meter.getAttribute("aria-label"))).toEqual(["codex Weekly quota 85% left"]);
+  });
+
+  it("counts down to the nearer future reset of the two windows", async () => {
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    const hour = 3_600_000;
+    useConnection.setState({ agents: {
+      a: withQuota("a", "claude", true, { provider: "claude", availability: "complete", windows: { five_hour: { used_percent: 20, reset_at: at(2 * hour + 13.5 * 60_000) }, weekly: { used_percent: 40, reset_at: at(80 * hour) } } }),
+      b: withQuota("b", "codex", true, { provider: "codex", availability: "complete", windows: { five_hour: { used_percent: 20, reset_at: at(-hour) }, weekly: { used_percent: 40, reset_at: at(77.5 * hour) } } }),
+      c: withQuota("c", "other", true, quota(10, 10)),
+    } });
+    renderScreen();
+    const entries = within(await screen.findByRole("list", { name: "Subscription quota" })).getAllByRole("listitem");
+    expect(entries.map((item) => item.querySelector(".phone-project-quota-reset")?.textContent ?? null))
+      .toEqual(["Resets in 2h 14m", "Resets in 3d 5h", null]);
   });
 
   it("is absent when no running backend has a known window", async () => {

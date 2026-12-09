@@ -87,9 +87,10 @@ None.
 ### Phone project heading quota summary
 
 - **Scope** — FS-20.R66/A38: the phone project heading shows, at its top right, concentric
-  four-segment quota rings (5-hour outside, Weekly inside) for each backend with a running agent
-  in any project. `ProjectQuota.tsx`; level/stale/reset-wake logic is shared from `QuotaHpBar`.
-- **Verification** — `vitest src/remote` (210), `make check-specs`, `npm run build` passed.
+  hairline quota rings in four quarters (5-hour outside, Weekly inside, faint track) with the
+  nearer reset's countdown, for each backend with a running agent in any project.
+  `ProjectQuota.tsx`; level/stale/reset-wake logic is shared from `QuotaHpBar`.
+- **Verification** — `vitest src/remote` (211), `make check-specs`, `npm run build` passed.
   Rendered at 360 px in light and Boring Night with a scratch harness. Paired-device check owed.
 
 ### Desktop annotation send shortcut
