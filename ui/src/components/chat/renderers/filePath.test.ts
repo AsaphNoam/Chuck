@@ -29,6 +29,17 @@ describe("classifyFileLink", () => {
     expect(classifyFileLink("file:///repo/bad%zz.md")).toBeNull();
   });
 
+  // PHONE-SCREENSHOT-LINK-3: the URL's own query and fragment are removed before
+  // decoding, so an encoded `#` or `?` stays in the file's name.
+  it("keeps encoded delimiters in a file URL's name", () => {
+    expect(classifyFileLink("file:///res/shot%231.png")).toEqual({ path: "/res/shot#1.png" });
+    expect(classifyFileLink("file:///res/what%3F.png")).toEqual({ path: "/res/what?.png" });
+    expect(classifyFileLink("file:///res/shot%231.png#frag")).toEqual({ path: "/res/shot#1.png" });
+    expect(classifyFileLink("file:///res/a.go?x=1:3")).toEqual({ path: "/res/a.go" });
+    expect(classifyFileLink("file:///res/a%23b.go:12")).toEqual({ path: "/res/a#b.go", line: 12 });
+    expect(classifyMarkdownLink("file:///res/shot%231.png")).toEqual({ path: "/res/shot#1.png" });
+  });
+
   // UR1207-LINK-SPACE-1: a Markdown destination is a URL reference, so its
   // percent-escapes name the file's real characters.
   it("decodes a Markdown destination exactly once", () => {

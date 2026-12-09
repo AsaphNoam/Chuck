@@ -339,6 +339,7 @@ describe("file links in assistant Markdown", () => {
       ["See [messages](internal/state/messages.go).", { path: "internal/state/messages.go" }],
       ["See [messages](/Users/me/app/main.go).", { path: "/Users/me/app/main.go" }],
       ["See [messages](file:///Users/me/app/main.go).", { path: "/Users/me/app/main.go" }],
+      ["See [messages](file:///Users/me/app/shot%231.png).", { path: "/Users/me/app/shot#1.png" }],
     ] as const) {
       const onOpenFile = renderText(markdown);
       const trigger = screen.getByRole("button", { name: "messages" });

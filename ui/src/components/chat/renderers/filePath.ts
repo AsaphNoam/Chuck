@@ -31,13 +31,15 @@ export function classifyFileLink(href: string | undefined): FileLink | null {
   const scheme = SCHEME.exec(target);
   if (scheme && !LINE_ONLY.test(target.slice(scheme[0].length))) {
     if (!/^file:/i.test(target)) return null;
+    // fromFileURL drops the URL's own query and fragment before decoding, so an
+    // encoded `%23` or `%3F` stays part of the file's name.
     target = fromFileURL(target);
     if (!target) return null;
+  } else {
+    // A query string or fragment on a local path is not part of the file's name.
+    target = target.split(/[?#]/, 1)[0];
+    if (!target) return null;
   }
-
-  // A query string or fragment on a local path is not part of the file's name.
-  target = target.split(/[?#]/, 1)[0];
-  if (!target) return null;
 
   const match = LINE_SUFFIX.exec(target);
   if (!match) return { path: target };
@@ -64,7 +66,7 @@ export function classifyMarkdownLink(href: string | undefined): FileLink | null 
 }
 
 // fromFileURL turns `file:///a/b.go` or `file://localhost/a/b.go` into `/a/b.go`,
-// decoding percent-escapes. Only an empty or `localhost` authority names this
+// removing the raw query and fragment before decoding percent-escapes. Only an empty or `localhost` authority names this
 // machine; any other host, or a malformed URL, yields "" and stays a plain link.
 function fromFileURL(url: string): string {
   let path = url.replace(/^file:/i, "");
@@ -73,6 +75,7 @@ function fromFileURL(url: string): string {
     if (!authority || !/^(localhost)?$/i.test(authority[1])) return "";
     path = path.slice(authority[0].length);
   }
+  path = path.split(/[?#]/, 1)[0];
   try {
     return decodeURIComponent(path);
   } catch {

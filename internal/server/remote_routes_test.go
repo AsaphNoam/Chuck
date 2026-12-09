@@ -288,6 +288,44 @@ func TestRemoteConversationSharedResourceRead(t *testing.T) {
 			t.Fatalf("unpaired %s: %d %s", endpoint, rec.Code, rec.Body)
 		}
 	}
+
+	// PHONE-SCREENSHOT-LINK-2: a tracked spelling that the filesystem resolves
+	// into the namespace — through a symlinked ancestor or, on a case-insensitive
+	// volume, a case alias — is held to the resource policy, not the tracked reader.
+	if err := os.Symlink(s.configStore.ProjectResourcesRoot(), filepath.Join(checkout, "res-link")); err != nil {
+		t.Fatal(err)
+	}
+	track := func(path string) {
+		t.Helper()
+		if _, err := s.stateStore.DB().Exec(`INSERT INTO tracked_files(agent_id, path, abs_path, first_seq, last_seq, first_ts, last_ts) VALUES (?, ?, ?, 1, 1, ?, ?)`, "a_first", path, path, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	aliases := []string{filepath.Join(checkout, "res-link", "other-app", "private.png"), "res-link/other-app/private.png"}
+	if upper := strings.ToUpper(otherShot); upper != otherShot {
+		if _, err := os.Stat(upper); err == nil {
+			aliases = append(aliases, upper)
+		}
+	}
+	for _, alias := range aliases {
+		track(alias)
+		for _, endpoint := range []string{"file", "image"} {
+			rec := read("a_first", endpoint, alias, token)
+			if rec.Code != http.StatusNotFound || errorCode(t, rec) != codeRemoteFileNotTracked || bytes.Contains(rec.Body.Bytes(), []byte(base64.StdEncoding.EncodeToString(pngBytes.Bytes()))) || bytes.Contains(rec.Body.Bytes(), pngBytes.Bytes()) {
+				t.Fatalf("%s admitted tracked alias %q: %d %s", endpoint, alias, rec.Code, rec.Body)
+			}
+		}
+	}
+	ownAlias := filepath.Join(checkout, "res-link", "my-app", "phone stopped.png")
+	track(ownAlias)
+	rec := read("a_first", "file", ownAlias, token)
+	var got fileContent
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || got.Image == nil || got.Editable || got.EditRefusal != resourceReadOnly {
+		t.Fatalf("own-project tracked alias should open read-only as a resource: %d %s", rec.Code, rec.Body)
+	}
 }
 
 func TestRemoteAppearanceOnlyConfigWrite(t *testing.T) {

@@ -243,13 +243,16 @@ the installed app on iOS.
   `remote_file_not_tracked` without reading, while loopback reads keep FS-03.R64's link-following
   behaviour. Directory symlinks above the tracked file (for example `/var` → `/private/var`) still
   resolve. All other refusals, the chat-interface gate, size limit, UTF-8 check, and response shape
-  stay those of TS-03.R48/TS-05.R24. The filter reads only the tracked-path index, never the
-  filesystem, before deciding; it adds no durable access record (FS-20.R37).
+  stay those of TS-03.R48/TS-05.R24. The filter admits by the tracked-path index and adds no
+  durable access record (FS-20.R37).
   FS-20.R65 adds project resources to both conversation file and local-image reads. For an
   absolute request in the shared resource namespace, derive the project from the agent record,
   require its canonical shared folder prefix and a clean root-relative remainder, and open
   through TS-05.R30. Apply this rule before consulting `tracked_files`; a failed resource read
-  never falls through to the tracked reader. Use the existing read-only snapshot and image
+  never falls through to the tracked reader. A tracked path whose resolved parent lies under the
+  resource namespace by directory identity (a case alias or symlinked ancestor) follows the same
+  rule: its own project opens read-only through TS-05.R30, and any other refuses as
+  `remote_file_not_tracked`. Use the existing read-only snapshot and image
   response formats and bounds. The project browser routes stay desktop-only.
 - **R23 (shipped 2026-10-02) — Runtime options carry the desktop defaults.** R15's projection adds
   `default` (true on the one backend the launch resolver treats as default, FS-01.R5) and

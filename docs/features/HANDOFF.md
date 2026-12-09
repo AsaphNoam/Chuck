@@ -310,33 +310,6 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Project shared-resource links on paired phones — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Reviewed `cb8420fe` and checked its integration at `c31f1d79` against FS-20.R65/A37,
-TS-13.R22 and TS-05.R30 (PHONE-SCREENSHOT-LINK-1).
-
-Focused paired-route, tracked-file, project-resource and image checks passed in both Go variants.
-At 390 px the embedded phone UI used an isolated authenticated HTTPS remote mux with fixture
-device identity. From two chats, absolute links, ordinary `file://` links and inline activation
-returned the exact original `phone-stopped.png` bytes. The preview was read-only and tracking
-stayed empty. Screenshots are in shared resources under `shared-resource-link-review-2026-12-09/`.
-Physical paired-device FS-20.A37 remains owed.
-
-- **Must fix** **PHONE-SCREENSHOT-LINK-2** — `remoteConversationFileFilter` classifies the
-  resource namespace by textual prefix before the tracked reader resolves the filesystem target
-  (`internal/server/remote_routes.go:550`, `internal/server/fileread.go:148`). On a case-insensitive
-  Mac volume, an indexed alias can name a file inside the shared-resource namespace without matching
-  its prefix. The ordinary tracked reader then governs the read, skipping the owning-project check
-  and the descriptor-scoped resource opener. Absolute paths are indexed with their spelling intact.
-  The existing case-variant file test establishes the filesystem behavior. The new paired-route test
-  covers canonical spellings. Enforce the resource policy at the filesystem authority boundary while
-  preserving ordinary tracked reads (FS-20.R65/A37, TS-13.R22, TS-05.R30, INV §§14/17).
-- **Must fix** **PHONE-SCREENSHOT-LINK-3** — `classifyFileLink` strips URL delimiters after
-  `fromFileURL` decodes the pathname (`ui/src/components/chat/renderers/filePath.ts:32–39`). A
-  generated `file://` URL for a shared screenshot whose filename contains `#` is sent with a
-  truncated path. The authenticated Chromium journey received HTTP 404. Parse the raw query and
-  fragment before decoding the pathname and verify the exact filename reaches the reader
-  (FS-20.R65, INV §10).
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** **SKILL-PICK-IME-1** — The Android Chrome recording reproduces text corruption

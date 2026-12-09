@@ -219,6 +219,11 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   holds. Component tests and stubbed 390px Chromium (shared resources
   `phone-view-more-review-6b7a099d/`) pass.
 
+- **FS-20.A37 — phone shared-resource links:** on a paired phone, open a linked and an inline
+  untracked PNG in the project's shared folder from two chats, including a filename with `#`, and
+  confirm a read-only preview and refusal for another project's resource. Paired-route tests and
+  authenticated 390 px Chromium (shared resources `shared-resource-link-review-2026-12-09/`) pass.
+
 - **FS-20.A36 — phone quota line:** `AgentScreen` tests and 360 px Chromium checks passed.
   With stubbed snapshots, Core, Sky & Grove, Studio and Boring Night showed the Weekly fallback,
   amber and red states, an empty red track and visible staleness at zero

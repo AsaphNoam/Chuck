@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -540,11 +541,21 @@ type remoteFileRead struct {
 }
 
 // remoteConversationFileFilter admits project resource links by the agent's
-// project and other links by their exact tracked spelling. The readers perform
-// filesystem checks after this boundary.
+// project and other links by their exact tracked spelling. A tracked path that
+// the filesystem resolves into the shared-resource namespace — through a case
+// alias or a symlinked ancestor — is held to the resource policy as well
+// (TS-13.R22, TS-05.R30). The readers perform filesystem checks after this boundary.
 func (s *Server) remoteConversationFileFilter(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, path := r.PathValue("id"), r.URL.Query().Get("path")
+		refuseResource := func() {
+			s.log.Warn("remote resource read refused", "agent_id", id, "code", codeRemoteFileNotTracked)
+			writeRemoteError(w, http.StatusNotFound, codeRemoteFileNotTracked, "that file is outside this project's shared folder")
+		}
+		serveResource := func(project, rel string) {
+			read := remoteFileRead{project: project, resourcePath: rel}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteFileReadKey{}, read)))
+		}
 		parent := filepath.ToSlash(s.configStore.ProjectResourcesRoot()) + "/"
 		if strings.HasPrefix(path, parent) || strings.HasPrefix(filepath.ToSlash(filepath.Clean(path)), parent) {
 			agent, err := s.stateStore.ReadAgent(id)
@@ -556,12 +567,10 @@ func (s *Server) remoteConversationFileFilter(next http.Handler) http.Handler {
 			root, rootErr := s.configStore.ProjectResourcesPath(agent.Project)
 			rel, ownProject := strings.CutPrefix(path, filepath.ToSlash(root)+"/")
 			if err != nil || rootErr != nil || !ownProject {
-				s.log.Warn("remote resource read refused", "agent_id", id, "code", codeRemoteFileNotTracked)
-				writeRemoteError(w, http.StatusNotFound, codeRemoteFileNotTracked, "that file is outside this project's shared folder")
+				refuseResource()
 				return
 			}
-			read := remoteFileRead{project: agent.Project, resourcePath: rel}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteFileReadKey{}, read)))
+			serveResource(agent.Project, rel)
 			return
 		}
 		var found int
@@ -575,8 +584,68 @@ func (s *Server) remoteConversationFileFilter(next http.Handler) http.Handler {
 			writeRemoteError(w, http.StatusInternalServerError, "internal", "internal error")
 			return
 		}
+		agent, agentErr := s.stateStore.ReadAgent(id)
+		snap, snapErr := s.stateStore.ReadSession(id)
+		if agentErr != nil || snapErr != nil {
+			// The tracked row exists, so the conversation should too; the handler
+			// reports a missing row, and a storage fault must not admit the read.
+			if (agentErr != nil && !errors.Is(agentErr, state.ErrNotFound)) || (snapErr != nil && !errors.Is(snapErr, state.ErrNotFound)) {
+				s.log.Error("remote: tracked file conversation", "agent_err", agentErr, "session_err", snapErr)
+				writeRemoteError(w, http.StatusInternalServerError, "internal", "internal error")
+				return
+			}
+		} else if resolved, _, ae := resolveFileReadPath(snap.Cwd, path); ae == nil {
+			if leaf, rel, inside := sharedResourceTarget(s.configStore.ProjectResourcesRoot(), resolved); inside {
+				own, ownErr := s.configStore.ProjectResourcesPath(agent.Project)
+				if ownErr != nil || rel == "" || !sameDirectory(leaf, own) {
+					refuseResource()
+					return
+				}
+				serveResource(agent.Project, rel)
+				return
+			}
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteFileReadKey{}, remoteFileRead{})))
 	})
+}
+
+// sharedResourceTarget reports whether path names an entry inside the
+// project-resources namespace as the filesystem resolves it, not as it is
+// spelled. It resolves the parent's symlinks and compares directory identity,
+// so a case alias on a case-insensitive volume or a symlinked ancestor is still
+// recognised. leaf is the project directory reached through the path and rel the
+// slash-separated entry beneath it; rel is empty when the path names no entry
+// inside a project directory.
+func sharedResourceTarget(resourcesRoot, path string) (leaf, rel string, inside bool) {
+	rootInfo, err := os.Stat(resourcesRoot)
+	if err != nil {
+		return "", "", false
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return "", "", false
+	}
+	below := []string{filepath.Base(path)}
+	for {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(info, rootInfo) {
+			if len(below) < 2 {
+				return dir, "", true
+			}
+			return filepath.Join(dir, below[0]), strings.Join(below[1:], "/"), true
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return "", "", false
+		}
+		below = append([]string{filepath.Base(dir)}, below...)
+		dir = up
+	}
+}
+
+func sameDirectory(a, b string) bool {
+	ai, aErr := os.Lstat(a)
+	bi, bErr := os.Lstat(b)
+	return aErr == nil && bErr == nil && ai.IsDir() && bi.IsDir() && os.SameFile(ai, bi)
 }
 
 func remoteNoFollowFileRead(ctx context.Context) bool {
