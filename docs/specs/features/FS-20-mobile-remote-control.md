@@ -524,13 +524,13 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
 
 - **R64 — A quota bar sits between model and effort.** On a running chat agent whose
   subscription view (FS-09.R80) has a known 5-hour used percentage, the runtime row above the
-  composer (R43) shows a thin, rounded line between the model and effort buttons. Notches cut
-  through the line every 20%. When the 5-hour percentage is unknown but the Weekly one is known,
+  composer (R43) shows a hairline between the model and effort buttons, divided into four quarters
+  by small gaps, in R66's style (amended 2026-12-09). When the 5-hour percentage is unknown but the Weekly one is known,
   the same line shows the Weekly window instead. Its fill is the share remaining (100 minus used).
-  It is green with plenty left, amber when low and red when nearly empty. A nearly empty line
-  keeps a red track even at zero. The line carries no visible percentage, time or window name. Its
+  It is the secondary text colour over a faint track with plenty left, amber when low and red when
+  nearly empty. A nearly empty line keeps a red track even at zero. The line carries no visible percentage, time or window name. Its
   accessible name names the window shown and states the share left. A retained value that is no
-  longer current keeps its fill under a text-free stale treatment, and its accessible name says it
+  longer current keeps a dimmed fill over a dotted track, and its accessible name says it
   is not current (FS-09.R80). A value is not current when the last read failed or timed out, or
   when the shown window's reset has passed before the next read. With neither window known, or for
   an agent without a subscription view, the line is absent and the row is unchanged. When the
@@ -791,7 +791,7 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   the chosen choice only, and a late archive reply after Back leaving the phone on Home. *Verify:* focused phone tests and a rendered phone-width journey.
 
 - **A36** (R64) — On a phone-width agent screen, a running chat agent with a known 5-hour
-  value shows the thin line between model and effort. It is notched every 20%, filled to the
+  value shows the hairline between model and effort. It is divided into quarters, filled to the
   remaining share, and has no text. With the 5-hour value unknown and the Weekly one known, it shows
   the Weekly share, and its accessible name says Weekly. The colour changes to amber and red at the
   low and nearly-empty thresholds in every appearance, and an empty line stays visibly red. A
