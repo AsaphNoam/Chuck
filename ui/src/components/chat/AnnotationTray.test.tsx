@@ -61,6 +61,23 @@ function agentStylesheet() {
 }
 
 describe("AnnotationTray", () => {
+  it.each(["Instruction", "Overall instruction (optional)"])("sends with Command+Enter from %s", async (label) => {
+    seedTray(1);
+    const submitted = vi.fn();
+    server.use(http.post("/api/sessions/source/annotations", async ({ request }) => {
+      submitted(await request.json());
+      return HttpResponse.json({ accepted: true, seq: 4 }, { status: 202 });
+    }));
+    renderTray();
+    const instruction = screen.getByRole("textbox", { name: label, exact: true });
+    instruction.focus();
+    expect(fireEvent.keyDown(instruction, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(instruction, { key: "Enter", metaKey: true, isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(instruction, { key: "Enter", metaKey: true })).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Pending annotations" })).toBeNull());
+    expect(submitted).toHaveBeenCalledTimes(1);
+  });
+
   it("offers the recording checkbox only for assignments and names a zero-sequence destination", async () => {
     seedTray(1);
     useAgentStore.setState({ agents: { source: sourceAgent, peer: { ...sourceAgent, agent_id: "peer", name: "Peer" } } });

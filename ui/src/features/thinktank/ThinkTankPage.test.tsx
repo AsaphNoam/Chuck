@@ -86,7 +86,7 @@ describe("ThinkTankPage", () => {
     const tray = within(screen.getByRole("complementary", { name: "Pending room annotations" }));
     fireEvent.change(tray.getByRole("textbox", { name: "Instruction", exact: true }), { target: { value: "Compare eviction policies." } });
     try {
-      fireEvent.click(tray.getByRole("button", { name: "Send to room" }));
+      fireEvent.keyDown(tray.getByRole("textbox", { name: "Instruction", exact: true }), { key: "Enter", metaKey: true });
       await tray.findByRole("button", { name: "Sending…" });
       fireEvent.click(tray.getByRole("button", { name: "Collapse pending annotations" }));
     } finally {

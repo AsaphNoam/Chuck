@@ -305,6 +305,10 @@ identity and authority; no common receipt grants broader target/source access.
   to locate the passage when it matches uniquely in the source row, otherwise focus and show the row.
   File snapshots and sources outside the loaded conversation keep a plain excerpt.
 
+- **R39 — Send annotations from the keyboard.** In a desktop chat, file reader, or Think
+  Tank annotation tray, Command+Enter in an individual or overall instruction activates
+  the primary action when available. Enter alone continues to insert a newline.
+
 ## 5. Acceptance criteria
 
 Each acceptance item names its delivered verification.
@@ -457,6 +461,11 @@ authorization; use real handler/receipt paths rather than a mock that deduplicat
   scrolls to the passage. `TranscriptView.test.tsx` and `AgentScreen.test.tsx` cover
   source resolution from retained events. A rendered Chrome fixture verified passage
   geometry, diff lines, and tool disclosure on desktop and at a phone viewport.
+
+- **A29** (R39) — Command+Enter sends from both instruction fields in the desktop tray.
+  Plain Enter and composition remain available for editing. In a Think Tank, the shortcut
+  follows the room send path and preserves drafts on refusal. Covered by `AnnotationTray.test.tsx`
+  and `ThinkTankPage.test.tsx`.
 
 ## 6. Deviations & open decisions
 

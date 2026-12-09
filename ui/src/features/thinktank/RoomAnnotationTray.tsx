@@ -10,6 +10,7 @@ import type { ThinkTankDetail } from "../../schemas/thinkTank";
 import { roomAnnotationSource } from "./roomText";
 import { useRoles } from "../../api/config";
 import { personaIdentityLabel } from "../../lib/personas";
+import { handleAnnotationShortcut } from "../../components/chat/annotationShortcut";
 
 /** RoomAnnotationTray is the familiar tray with the room's three destinations:
  *  Room (shared input between turns), a selected agent, or New agent through the
@@ -94,7 +95,7 @@ export function RoomAnnotationTray({ room }: { room: ThinkTankDetail }) {
           {!collapsed && <button type="button" className="annotation-tray-discard ad-button-danger" onClick={() => discard(sourceId)} disabled={send.isPending}>Discard all</button>}
         </div>
       </header>
-      <div className="annotation-tray-body" hidden={collapsed}>
+      <div className="annotation-tray-body" hidden={collapsed} onKeyDown={(event) => handleAnnotationShortcut(event, send.isPending, submit)}>
         <ol className="annotation-drafts">
           {drafts.map((draft, index) => (
             <li className="annotation-draft" key={`${draft.room_anchor}-${draft.seq ?? draft.path}-${index}`}>

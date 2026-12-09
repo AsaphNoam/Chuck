@@ -12,6 +12,7 @@ import { useProjects, useRoles } from "../../api/config";
 import { projectTitle } from "../../lib/labels";
 import { personaIdentityLabel } from "../../lib/personas";
 import { useAnnotationDelivery, type AnnotationDelivery } from "./annotationDelivery";
+import { handleAnnotationShortcut } from "./annotationShortcut";
 
 export type { AnnotationDelivery } from "./annotationDelivery";
 
@@ -65,7 +66,7 @@ export function AnnotationTrayView({ delivery }: { delivery: AnnotationDelivery 
           <button type="button" className="annotation-tray-discard ad-button-danger" onClick={() => discard(sourceId)} disabled={sending}>Discard all</button>
         </div>
       </header>
-      <div className="annotation-tray-body">
+      <div className="annotation-tray-body" onKeyDown={(event) => handleAnnotationShortcut(event, sending, () => void send())}>
         <ol className="annotation-drafts">
           {drafts.map((draft, index) => <AnnotationDraftRow key={`${draft.seq}-${index}`} draft={draft} index={index} sourceId={sourceId} onRemove={remove} onUpdate={updateInstruction} disabled={sending} />)}
         </ol>
