@@ -2762,6 +2762,8 @@ a.agent-mini-card:focus-visible {
 }
 
 .thinking-text {
+  font-family: var(--ad-font-text);
+  font-size: var(--ad-size-body);
   margin: var(--ad-space-2) 0 0;
   white-space: pre-wrap;
 }

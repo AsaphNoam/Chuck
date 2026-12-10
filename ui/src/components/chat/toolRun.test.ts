@@ -5,6 +5,28 @@ import { groupTranscriptRows } from "./toolRun";
 const event = (seq: number, kind: string, data: Record<string, unknown>) => ({ seq, kind, type: kind, ...data }) as TranscriptEvent;
 
 describe("groupTranscriptRows", () => {
+  // FS-03.A104: reasoning must not fragment the same uninterrupted activity.
+  it("groups interleaved thoughts and tools while preserving message, child and permission boundaries", () => {
+    const events = [
+      event(1, "reasoning", { text: "first" }),
+      event(2, "tool_call", { tool_call_id: "t1", name: "Read" }),
+      event(3, "tool_result", { tool_call_id: "t1", status: "completed" }),
+      event(4, "reasoning", { text: "second" }),
+      event(5, "tool_call", { tool_call_id: "t2", name: "Edit" }),
+      event(6, "assistant_text", { text: "Progress" }),
+      event(7, "reasoning", { text: "third" }),
+      event(8, "reasoning", { text: "fourth" }),
+      event(9, "activity", { node: { id: "child" } }),
+      event(10, "tool_call", { tool_call_id: "t3", name: "Bash" }),
+      event(11, "permission_request", { tool_call_id: "t3" }),
+      event(12, "reasoning", { text: "waiting" }),
+    ];
+    const rows = groupTranscriptRows(events);
+    expect(rows.map((row) => row.kind)).toEqual(["tool-run", "event", "tool-run", "event", "tool-run", "event", "event"]);
+    expect(rows.flatMap((row) => row.kind === "tool-run" ? row.events : [row.event])).toEqual(events);
+    expect(rows[0].kind === "tool-run" && rows[0].events.map((item) => item.seq)).toEqual([1, 2, 3, 4, 5]);
+  });
+
   // FS-03.A11: a permission-gated call's answered request no longer splits its run.
   it("keeps an approved tool's result inside its run when the permission sits between them", () => {
     const rows = groupTranscriptRows([

@@ -110,6 +110,23 @@ None.
 
 ## Review queue
 
+### Consecutive chat thinking and tool consolidation
+
+- **Scope** — FS-03.R136/A104 and TS-08.R184. The shared desktop/dashboard/phone grouping
+  renders uninterrupted thought/tool sequences under one control, preserves chronological
+  details and per-call results, and retains collapse while activity grows. Standalone thinking,
+  assistant messages, child attribution and actionable permissions keep their existing boundaries.
+  Ephemeral choices reset with the runtime generation; completed turns still start closed.
+- **Verification** — `make check-specs`, full UI suite (141 files; 1,583 passed, one existing
+  skipped BUG-PHONE-JITTER-1 reproduction), production build, presentation/style checks and
+  `git diff --check` passed. Working-tree Chromium desktop (1440 px) and phone (390 px) fixtures
+  passed disclosure, chronology, collapse-on-append, keyboard reopen and overflow checks.
+  Shared resources: `chat-consolidation-browser.mjs` and `chat-consolidation/` screenshots/results.
+  Browser evidence uses fixture API/reasoning data; live providers and physical phones were not
+  exercised. Unrelated follow-up/sidecar edits and their dirty embedded bundle remain uncommitted.
+- **Next** — `/review` this unit. BUG-PHONE-JITTER-1 remains independently open below; grouping
+  does not repair its sliding-window history recovery cause.
+
 ### Floating phone annotation pencil
 
 - **Scope** — FS-13.R28/A19 and TS-08.R133. Selecting text inside one eligible phone

@@ -398,7 +398,8 @@ describe("phone conversation turns", () => {
 
   // TS-08.R102 (QT-05) — when a long turn pushes its opening boundary out of the
   // 150-event window, its thoughts and their collapse choice keep their turn: the
-  // collapsed span stays collapsed, and a later span keeps its own open state.
+  // consolidated sequence stays collapsed when a later adjacent span joins it
+  // (FS-03.A104 supersedes independent choices inside that sequence).
   it("keeps a live turn's identity as the window slides past its boundary", async () => {
     window_ = [wire(9, "assistant_text", { delta: "Earlier answer" }), wire(10, "turn_end", { stop_reason: "end_turn" }), wire(11, "user_text", { text: "Long job" })];
     let hasMore = true;
@@ -424,9 +425,13 @@ describe("phone conversation turns", () => {
     act(() => stream.emit("new_message", { agent_id: "a1", data: { seq: 160 } }));
     await screen.findByRole("button", { name: /Ran 149 tools/ });
     act(() => stream.emit("runtime_activity", thinking("r2", "Second idea")));
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /Thinking/ })).toHaveLength(2));
-    expect(screen.getAllByRole("button", { name: /Thinking/ }).map((button) => button.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /Thinking/ })).toHaveLength(1));
+    const consolidated = screen.getByRole("button", { name: "Thinking · Ran 149 tools" });
+    expect(consolidated).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText("First idea")).toBeNull();
+    expect(screen.queryByText("Second idea")).toBeNull();
+    fireEvent.click(consolidated);
+    expect(screen.getByText("First idea")).toBeInTheDocument();
     expect(screen.getByText("Second idea")).toBeInTheDocument();
   });
 

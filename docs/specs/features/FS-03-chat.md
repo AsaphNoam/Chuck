@@ -1133,6 +1133,20 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   the isolated quota check (FS-01) neither offer nor receive questions. Switching an agent's
   collaboration mode (Codex Plan mode, for example) is outside this change.
 
+### 2.17 Consecutive chat activity
+
+- **R136 — Consolidate consecutive thoughts and tools.** Desktop, dashboard and phone chat
+  show each uninterrupted sequence of thoughts, tool calls/results and their joined resolved
+  permission or outgoing mail records under one disclosure. Thoughts alone read **Thinking**;
+  mixed activity reads **Thinking · Ran _n_ tools**; tools alone retain R26's **Ran _n_ tools**.
+  Opening it shows thoughts and call lines in their original order without nested Thinking
+  controls. Assistant/user messages, native-child boundaries, and unanswered permissions remain
+  outside the sequence. A sequence containing thoughts starts open while its scope is running;
+  a manual collapse holds as more thoughts or tools join that sequence. Completed activity starts
+  closed under R74–R75. This supersedes R26's rule that a thought ends a tool run and R73's
+  separate choice per span only for adjacent spans in one sequence. Reasoning retention,
+  annotation targets and durable event ordering remain unchanged.
+
 ## 3. States & transitions
 
 - **Open/reload:** panel fetches durable events → normalizes/folds them → subscribes to live SSE
@@ -2050,6 +2064,13 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   question-card UI tests, a rendered desktop and phone check, and a credentialed provider gate in
   ACCEPTANCE-GATES.md.
 
+
+- **A104** (R136) — Interleave two thought spans and two tool calls without a message between
+  them. Desktop and phone show one disclosure and retain the chronological detail and tool
+  outcomes when opened. Collapse it, append another span/call, and verify it stays collapsed
+  with its count updated. Assistant text and an unanswered permission split the sequence;
+  child activity stays attributed and completed turns still start closed. Verify with shared
+  projection/component tests and a rendered desktop/phone journey.
 
 ## 6. Deviations & open decisions
 

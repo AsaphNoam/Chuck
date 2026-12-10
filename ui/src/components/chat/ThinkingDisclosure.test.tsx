@@ -33,6 +33,55 @@ function view(events: TranscriptEvent[]) {
 const thinking = () => screen.getAllByRole("button", { name: /Thinking/ });
 
 describe("live reasoning (FS-03.A39, A54)", () => {
+  it("keeps an explicit tool-run collapse when thoughts join and resets it for a new runtime generation", () => {
+    render(view([
+      { kind: "user_text", seq: 1, text: "Go" },
+      { kind: "tool_call", seq: 2, tool_call_id: "t1", name: "Read" },
+    ]));
+    const tools = screen.getByRole("button", { name: "Ran 1 tool" });
+    fireEvent.click(tools);
+    fireEvent.click(tools);
+    const { append } = useReasoningStore.getState();
+    act(() => append(delta("r1", "first generation"), 2, "start"));
+    expect(screen.getByRole("button", { name: "Thinking · Ran 1 tool" })).toHaveAttribute("aria-expanded", "false");
+    act(() => append(delta("r1", "fresh generation", "g2"), 2, "start"));
+    expect(screen.getByRole("button", { name: "Thinking · Ran 1 tool" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("fresh generation")).toBeInTheDocument();
+    expect(screen.queryByText("first generation")).toBeNull();
+  });
+
+  // FS-03.A104: one control, chronological detail, stable collapse on append.
+  it("consolidates consecutive thought/tool activity and keeps its collapse choice as it grows", () => {
+    const { append } = useReasoningStore.getState();
+    const events: TranscriptEvent[] = [
+      { kind: "user_text", seq: 1, text: "Go" },
+      { kind: "tool_call", seq: 2, tool_call_id: "t1", name: "read", title: "Read file '/repo/a.ts'" },
+      { kind: "tool_result", seq: 3, tool_call_id: "t1", status: "completed" },
+      { kind: "tool_call", seq: 4, tool_call_id: "t2", name: "execute", args: { command: "npm test" } },
+    ];
+    append(delta("r1", "Read the source first."), 1, "start");
+    append(delta("r2", "Now verify it."), 3, "start");
+    const { rerender, container } = render(view(events));
+    const toggle = screen.getByRole("button", { name: "Thinking · Ran 2 tools" });
+    expect(thinking()).toHaveLength(1);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const detail = container.querySelector(".tool-run-content")!;
+    expect(detail.textContent).toMatch(/Read the source first\..*Read file a.ts.*Now verify it\..*Ran npm/);
+    fireEvent.click(toggle);
+    act(() => append(delta("r3", "One more check."), 4, "start"));
+    const grown = [...events, { kind: "tool_call", seq: 5, tool_call_id: "t3", name: "read", title: "Read file '/repo/b.ts'" }];
+    rerender(view(grown));
+    expect(screen.getByRole("button", { name: "Thinking · Ran 3 tools" })).toBe(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("One more check.")).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByText("One more check.")).toBeInTheDocument();
+    rerender(view([...grown, { kind: "turn_end", seq: 6, stop_reason: "end_turn" }]));
+    expect(screen.queryByRole("button", { name: /Thinking/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Show activity/ }));
+    expect(screen.getByRole("button", { name: "Thinking · Ran 3 tools" })).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("starts open at its chronological slot and streams in place", () => {
     const { append } = useReasoningStore.getState();
     append(delta("r1", "Consider "), 1, "start");

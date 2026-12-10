@@ -1,11 +1,13 @@
 import { useContext, useEffect, useState, type ReactNode } from "react";
-import { RevealTaskContext } from "./TurnList";
+import { RevealTaskContext, useThoughtScope } from "./TurnList";
 import type { TranscriptEvent } from "../../api/types";
 import { resultsByCall } from "./toolLine";
 import { isOutgoingMail, mailOf } from "./renderers/MailDetail";
+import { InlineThinkingContext } from "./renderers/ThinkingDisclosure";
+import { thoughtScope, useReasoningStore } from "../../store/reasoningStore";
 
-// Consecutive tool calls and their results fold into one collapsed "Ran N
-// tools" row. The desktop transcript and the phone conversation share this
+// Consecutive thoughts, tool calls and their results share one disclosure
+// (FS-03.R136). The desktop transcript and the phone conversation share this
 // grouping. A result never renders a row: each call's line folds it in by
 // tool_call_id (FS-20.R13, FS-03.R108, INV §2).
 
@@ -18,15 +20,15 @@ export function groupTranscriptRows(events: TranscriptEvent[], results = results
   const rows: TranscriptRow[] = [];
   for (let index = 0; index < events.length;) {
     const event = events[index];
-    if (!isToolEvent(event) && !isOutgoingMail(event)) {
+    if (!isRunEvent(event)) {
       rows.push({ kind: "event", event });
       index++;
       continue;
     }
     const run: TranscriptEvent[] = [];
-    while (index < events.length && (isToolEvent(events[index]) || isOutgoingMail(events[index]) || isResolvedPermissionFor(run, events[index]))) run.push(events[index++]);
+    while (index < events.length && (isRunEvent(events[index]) || isResolvedPermissionFor(run, events[index]))) run.push(events[index++]);
     const attached = attachMail(run);
-    if (attached.some((item) => kindOf(item) === "tool_call" || kindOf(item) === "notice")) rows.push({ kind: "tool-run", events: attached, results });
+    if (attached.some((item) => kindOf(item) === "tool_call" || kindOf(item) === "notice") || attached.filter((item) => kindOf(item) === "reasoning").length > 1) rows.push({ kind: "tool-run", events: attached, results });
     else attached.filter((item) => kindOf(item) !== "tool_result").forEach((item) => rows.push({ kind: "event", event: item }));
   }
   return rows;
@@ -79,20 +81,42 @@ function messagingTool(call: TranscriptEvent) {
 }
 
 export function ToolRun({ events, results, renderEvent }: { events: TranscriptEvent[]; results: Map<string, TranscriptEvent>; renderEvent: (event: TranscriptEvent, index: number, result?: TranscriptEvent) => ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const scope = useThoughtScope();
+  const thought = events.find((event) => kindOf(event) === "reasoning");
+  const liveThought = Boolean(scope?.live && thought);
+  const choice = scope && thought ? thoughtScope(scope.turnKey, thought.activity_id, thought.message_id) : "";
+  const collapsed = useReasoningStore((state) => scope ? state.byAgent[scope.agentId]?.collapsed.includes(choice) : false);
+  const setCollapsed = useReasoningStore((state) => state.setCollapsed);
+  const [local, setLocal] = useState<boolean | undefined>();
+  const open = local ?? (liveThought && !collapsed);
+  const setOpen = (value: boolean) => {
+    if (liveThought && scope) setCollapsed(scope.agentId, choice, !value);
+    else setLocal(value);
+  };
+  // When thoughts first join a tool run, transfer any explicit tool choice to
+  // the existing ephemeral store. Reconnect then clears live choices as usual.
+  useEffect(() => {
+    if (liveThought && scope && local !== undefined) {
+      setCollapsed(scope.agentId, choice, !local);
+      setLocal(undefined);
+    }
+  }, [liveThought, scope?.agentId, choice, local, setCollapsed]);
   const reveal = useContext(RevealTaskContext);
   useEffect(() => { if (reveal !== undefined && events.some((event) => event.seq === reveal.seq)) setOpen(true); }, [reveal]);
   const count = events.filter((event) => kindOf(event) === "tool_call").length;
   // A run holding only unmatched mail records has no calls to count.
-  const label = count === 0 ? "Chuck mail" : `Ran ${count} tool${count === 1 ? "" : "s"}`;
+  const tools = count === 0 ? "Chuck mail" : `Ran ${count} tool${count === 1 ? "" : "s"}`;
+  const label = thought ? (count === 0 && !events.some(isOutgoingMail) ? "Thinking" : `Thinking · ${tools}`) : tools;
   return (
     <section className="tool-run" data-ui="tool-run" data-state={open ? "expanded" : "collapsed"}>
-      <button type="button" className="tool-toggle" data-slot="trigger" aria-label={label} aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <button type="button" className="tool-toggle" data-slot="trigger" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? "▾" : "▸"} {label}
       </button>
       {open && (
         <div className="tool-run-content" data-slot="content">
-          {events.filter((event) => kindOf(event) !== "tool_result").map((event, index) => renderEvent(event, index, results.get(String(event.tool_call_id ?? ""))))}
+          <InlineThinkingContext.Provider value={true}>
+            {events.filter((event) => kindOf(event) !== "tool_result").map((event, index) => renderEvent(event, index, results.get(String(event.tool_call_id ?? ""))))}
+          </InlineThinkingContext.Provider>
         </div>
       )}
     </section>
@@ -106,6 +130,10 @@ export function kindOf(event: TranscriptEvent) {
 function isToolEvent(event: TranscriptEvent) {
   const kind = kindOf(event);
   return kind === "tool_call" || kind === "tool_result";
+}
+
+function isRunEvent(event: TranscriptEvent) {
+  return isToolEvent(event) || kindOf(event) === "reasoning" || isOutgoingMail(event);
 }
 
 // A permission-gated call records its request between the call and its result.
