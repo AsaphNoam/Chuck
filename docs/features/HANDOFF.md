@@ -59,6 +59,9 @@ is in progress.
 - **Post-start design review (2026-12-10).** SIDECAR-DESIGN-1–3 below are open. The
   Codex route's isolation premise and cleanup ownership need repair before acceptance;
   the earlier design sign-off does not close these findings.
+- **Follow-ups design review (2026-12-11).** FOLLOWUP-DESIGN-1–3 below are open for
+  FS-23/TS-16. Close Revisit recovery and payload admission and make retained collections
+  discoverable before accepting the desktop slice.
 - **Done.** Runtime sidecar routes (TS-15): the Claude native fork, live-verified 2026-12-10;
   the same-model fresh route on both providers; fallback; and opt-in probes in
   `internal/runtime/sidecar_live_test.go`.
@@ -461,6 +464,55 @@ admission, live provider/cache evidence and documented desktop Revisit deviation
 already open implementation gates, not additional design findings. `/fix` this unit before
 acceptance; the design review is complete with these findings open. No redesign of the
 consumer/runtime separation or retained-item model is requested.
+
+#### Follow-ups post-start design review (2026-12-11)
+
+Independent FS-23/TS-16 review at `ec5d5c97`, with concurrent desktop code inspected to
+verify the available seams. The findings below extend the same originating review unit.
+
+- **Must fix** **FOLLOWUP-DESIGN-1 — A durable Revisit receipt needs a recoverable operator command.**
+  TS-16.R11 defines a caller request ID and a server-side launch reservation, but leaves
+  recovery from a lost response and composer reload without an owner. After New agent
+  launches and the response is lost, reopening Revisit can submit a fresh ID for the
+  same intent and launch again. The current `FollowUpRevisitDialog` keeps both the
+  request and launched ID in refs. The existing annotation tray persists its command
+  and submitted batch in `annotationStore.ts`. Specify how the reopened UI finds and
+  reconciles the original receipt before allowing another launch or delivery for that
+  command. Recovery must distinguish a reserved identity from a confirmed launch:
+  `launchAgent` writes the agent row before the runtime handshake, and the task launcher
+  already passes both reserved ID and generation. Check by dropping the response after
+  launch, reloading both browser and server, and reopening the flow. Show the same
+  recipient and delivery outcome, or an explicit uncertain state, without a second
+  launch or send. FS-23.R5/A4, TS-16.R11/R12; INV §5/§15/§18/§19/§23.
+- **Must fix** **FOLLOWUP-DESIGN-2 — Valid items can exceed the Revisit delivery budget.**
+  TS-16.R10/R11 freeze a multi-item payload but define no shared admission or representation
+  at the delivery boundary. A single valid 8,000-byte description
+  (`internal/server/follow_ups.go`) already consumes the annotation mail budget
+  (`maxAnnotationMailBytes`, `internal/server/sessions.go`) before its title or links.
+  The annotation formatter clips excerpts only and refuses oversized instructions and
+  anchors. An operator following the normal Another agent or New agent flow could be
+  refused for a saved item or silently receive a reduced payload if the formatter is
+  reused literally. Specify a bounded delivery representation with access to full
+  authorized evidence, and check aggregate size and count before launch or delivery.
+  Exercise maximum-sized valid items and optional instructions against the actual peer
+  transport, including a visible, editable refusal for a selection over the limit.
+  FS-23.R5/A4, TS-16.R10–R12; INV §8/§15/§16/§19.
+- **Must fix** **FOLLOWUP-DESIGN-3 — Removing a project makes its retained collection undiscoverable.**
+  TS-16.R4 requires an explicit opaque collection ID once the definition is gone.
+  The operator can list using an already known ID, but the design provides no route to
+  recover that ID. The current desktop query uses the active project slug
+  (`ui/src/api/followUps.ts`), and `chuck follow-up list` requires a project or collection.
+  The service's removed-definition error points to a retained collection without a
+  discovery seam. An operator returning after project removal or slug reuse can no
+  longer find their captures from the ordinary project view or CLI without a previously
+  saved ID. Define an operator-only retained-history entry point with distinguishable
+  collection identities. Reuse retained archive navigation where it fits. Check by
+  removing and recreating a definition with the same slug, then finding and reopening an
+  old follow-up from a fresh operator session with no saved IDs while keeping agents
+  scoped to their own incarnation. FS-23.R1/R6/R7, TS-16.R1/R4/R12; INV §8/§10/§23.
+
+Review limits: static design and code inspection. Desktop journeys and provider acceptance
+remain open. Route these findings with the existing sidecar unit.
 
 ### BUG-PHONE-JITTER-1 — phone chat flickers while a long turn runs (2026-12-10) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
