@@ -54,11 +54,29 @@ desktop Edit journey in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). CI-QPAUSE-1 
 `default_mode_request_user_input` precondition and credentialed question checks remain
 in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
+[Follow-ups and contextual sidecars](../ready-changes/follow-ups-and-contextual-sidecars.md)
+is in progress, on slice 1. Slice 1a (2026-12-10) added the runtime fresh route,
+`ChatRuntime.RunSidecar` in `internal/runtime/sidecar.go`, with fake-adapter contract tests.
+It shares the quota check's isolated process start. Pinned-adapter inspection found no native
+route (TS-15 §5); the operator approved building both (Resolved decisions).
+Next: slice 1b, the server-side admission and restricted reads. That covers freezing the origin
+revision and transcript head (R1/R6), and an attempt-token-bound read-only MCP surface for
+search and turn reads built on `contextref.ReadPeerTranscript` (R4/R5). It must allow-list
+exactly those tool calls in `sidecarSink`, which today fails every tool call. Then slice 1c:
+the credentialed warm Claude/Codex probes (authorized), the Claude pass-through route and the
+codex-acp ephemeral-fork patch. Slices 2–4 follow
+the ready-change file.
+
 ## Decisions needing input
 
 None.
 
 ## Resolved decisions
+
+- Native sidecar routes (FS-24.R2), approved 2026-12-10: a new codex-acp patch exposing an
+  ephemeral `thread/fork`, and Claude's `_meta.claudeCode.options` `resume`+`forkSession`
+  with `persistSession:false`. Each must be verified live and fall back to the fresh
+  same-model route. The operator also authorized credentialed sidecar probes and gates.
 
 - Follow-up capture opens the interactive **Follow-ups** menu. Revisit uses the annotation
   destinations **Source agent**, **Another agent** and **New agent**. Contextual formulation
@@ -314,7 +332,7 @@ specs, live user state or unrelated dirty files changed.
   chat. Suggested repair: when a recovered live window slides, keep showing the previous live
   events and append the slid-over span to the bridge. Do not discard the bridge and tail and then
   re-read them. Also check the repair against the three-read recovery limit, which a long turn
-  would otherwise exhaust.
+  would otherwise exhaust. INV §1/§8.
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

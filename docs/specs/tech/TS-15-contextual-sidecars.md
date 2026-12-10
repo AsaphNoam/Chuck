@@ -1,7 +1,7 @@
 # TS-15 — Contextual sidecars
 
 **Status:** Partial
-**Code:** Planned: `internal/server/`, `internal/runtime/`, `internal/contextref/`, `internal/transcript/`
+**Code:** `internal/runtime/sidecar.go`; planned: `internal/server/`, `internal/contextref/`, `internal/transcript/`
 **Absorbed:** —
 
 ## 1. Scope
@@ -9,7 +9,8 @@
 FS-24's bounded consumer-owned operation over an originating conversation's latest usable
 context. FS-23 follow-up formulation is the first consumer. This is an internal execution
 capability, separate from FS-01's persistent operator fork and ordinary agent activation.
-All requirements below are planned; no contextual sidecar route has shipped.
+All requirements below are planned; no consumer uses a sidecar yet. The runtime fresh route
+exists without retrieval or admission (§5).
 
 ## 2. Design & constraints
 
@@ -159,6 +160,23 @@ publication authority. Shared runtime changes cover all implementations and both
 - Native route feasibility is an implementation gate, not an approved assumption. FS-24's
   provider findings identify pinned native/adapter leads; neither parent-private Claude launch
   nor cache-preserving Codex same-app-server access is established by current Chuck code.
+- Pinned-adapter inspection (2026-12-10) found no client-reachable native route. Packaged
+  Codex ACP 2.13.0 runs `codex app-server`, but its only `thread/fork` call is the persistent
+  ACP `session/fork`. It never sets `ephemeral` or prediction mode, and its ext methods offer no
+  app-server passthrough. Packaged Claude ACP 0.115.1 has no side-question control, and its
+  `session/fork` is a persistent file copy. Spreading `_meta.claudeCode.options` could carry SDK
+  `resume`/`forkSession`, but its interaction with the adapter's own session ID is unproven.
+  The operator approved both on 2026-12-10: a codex-acp patch exposing an ephemeral fork, and
+  the Claude `resume`/`forkSession` pass-through. Each needs live verification and keeps this
+  fresh route as fallback. Until a native route is verified, `SidecarRoutes` reports native
+  unavailable and every attempt uses the fresh route.
+- The runtime fresh route (`internal/runtime/sidecar.go`) reuses the quota check's isolated
+  process. Claude gets a non-persistent session with no built-in tools, settings layers or MCP.
+  Codex has no tool allowlist; its `CODEX_CONFIG` overlay sets a read-only sandbox, `never`
+  approval and disabled web search. It also disables every pinned default-on tool feature.
+  On both, any tool call or permission request fails the attempt as `isolation_violated`. Initial bounds are
+  128 KiB input, 16 KiB output and three minutes. Retrieval tools, admission, consumer wiring
+  and live provider evidence remain planned.
 - Fresh contextual fallback is required when native isolation cannot satisfy R3–R4. It may
   lose prefix reuse; cache efficiency cannot weaken isolation or latest-context correctness.
 - Exact aggregate retrieval/output limits and timeout values must be selected and tested during

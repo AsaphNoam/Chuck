@@ -49,7 +49,10 @@ func TestConversationPromptCallSites(t *testing.T) {
 			})
 		}
 	}
-	want := map[string]int{"chat.go:beginTurn": 1, "chat.go:nameCodexSession": 1, "quota_check.go:driveQuotaCheck": 2}
+	// Quota checks and sidecars prompt only their own isolated temporary
+	// session (TS-04.R97, TS-15.R7), never a registered conversation.
+	want := map[string]int{"chat.go:beginTurn": 1, "chat.go:nameCodexSession": 1, "quota_check.go:driveQuotaCheck": 2,
+		"sidecar.go:driveSidecar": 2}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("provider prompt call sites = %v, want %v", got, want)
 	}

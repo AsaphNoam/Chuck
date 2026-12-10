@@ -1,6 +1,6 @@
 # Follow-ups and contextual sidecars
 
-**State:** Waiting to start
+**State:** In progress
 
 **Why:** Operator-requested follow-ups for questions and ideas encountered during a chat.
 The agreed capture menu and revisit destinations follow the annotation interaction.

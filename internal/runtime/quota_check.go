@@ -197,6 +197,24 @@ func (c *ChatRuntime) RunQuotaCheck(ctx context.Context, spec QuotaCheckSpec) Qu
 var errQuotaCheckUnsupported = errors.New("runtime: quota check isolation unsupported")
 
 func (c *ChatRuntime) startQuotaCheckProcess(ad backend.BackendAdapter, spec QuotaCheckSpec, cwd string, probe *quotaCheckProbe) (*agentState, error) {
+	return c.startIsolatedProcess(ad, spec, cwd, withCodexCheckIsolation, probe.onNotification, func(req *IncomingRequest) {
+		// No permission, elicitation, file or terminal authority is offered.
+		if req.Method == "session/request_permission" {
+			_ = req.Respond(map[string]any{"outcome": map[string]any{"outcome": "cancelled"}})
+			probe.mu.Lock()
+			probe.tool = true
+			probe.mu.Unlock()
+			return
+		}
+		_ = req.RespondError(-32601, "not supported by a Chuck quota check")
+	})
+}
+
+// startIsolatedProcess starts one short-lived adapter process for an isolated
+// operation (quota check or contextual sidecar) in cwd. isolate rewrites the
+// Codex environment before start; the handlers own every inbound frame.
+func (c *ChatRuntime) startIsolatedProcess(ad backend.BackendAdapter, spec QuotaCheckSpec, cwd string, isolate func([]string) ([]string, error),
+	onNotification func(string, json.RawMessage), onRequest func(*IncomingRequest)) (*agentState, error) {
 	cmd, err := c.spawnCmd(ad, LaunchSpec{BackendType: spec.BackendType, ModelID: spec.ModelID, Cwd: cwd, Env: spec.Env})
 	if err != nil {
 		return nil, err
@@ -213,7 +231,7 @@ func (c *ChatRuntime) startQuotaCheckProcess(ad backend.BackendAdapter, spec Quo
 	start := cmd.Start
 	if spec.BackendType == "codex-acp" {
 		start = func() error {
-			env, err := withCodexCheckIsolation(cmd.Env)
+			env, err := isolate(cmd.Env)
 			if err != nil {
 				return err
 			}
@@ -233,17 +251,7 @@ func (c *ChatRuntime) startQuotaCheckProcess(ad backend.BackendAdapter, spec Quo
 	actx, acancel := context.WithCancel(context.Background())
 	as := &agentState{cmd: cmd, pgid: cmd.Process.Pid, stdin: stdin, ctx: actx, cancel: acancel, adapter: ad, stderrDone: make(chan struct{})}
 	close(as.stderrDone)
-	as.transport = NewTransport(stdin, probe.onNotification, func(req *IncomingRequest) {
-		// No permission, elicitation, file or terminal authority is offered.
-		if req.Method == "session/request_permission" {
-			_ = req.Respond(map[string]any{"outcome": map[string]any{"outcome": "cancelled"}})
-			probe.mu.Lock()
-			probe.tool = true
-			probe.mu.Unlock()
-			return
-		}
-		_ = req.RespondError(-32601, "not supported by a Chuck quota check")
-	})
+	as.transport = NewTransport(stdin, onNotification, onRequest)
 	go func() { _ = as.transport.Run(stdout) }()
 	return as, nil
 }

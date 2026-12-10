@@ -52,10 +52,13 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-- [Follow-ups and contextual sidecars](follow-ups-and-contextual-sidecars.md) — capture,
-  manage and revisit project follow-ups, with isolated contextual generation on Claude and Codex.
+None.
 
 ## Changes in progress
+
+- [`follow-ups-and-contextual-sidecars.md`](follow-ups-and-contextual-sidecars.md) — slice 1:
+  runtime fresh sidecar route landed; admission and restricted reads next. Native Claude and
+  Codex routes approved 2026-12-10, with fresh fallback.
 
 - [`native-rewind-edit-and-cursor-fork.md`](native-rewind-edit-and-cursor-fork.md) — awaiting
   review: Edit rewinds the same provider conversation; Fork from here uses standard cursor

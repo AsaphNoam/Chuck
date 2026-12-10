@@ -1,0 +1,419 @@
+package runtime
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+// Contextual sidecars (TS-15): one bounded, consumer-owned operation over a
+// conversation's selected context. The runtime owns only the temporary
+// provider execution; admission, context selection and publication belong to
+// the server and its consumer.
+//
+// Route availability on the pinned adapters (2026-12-10): neither packaged
+// adapter lets a client request a private native fork. Codex ACP 2.13.0 sends
+// thread/fork only as a persistent fork and never sets ephemeral or prediction
+// mode; Claude ACP 0.115.1 has no side-question control and its session/fork is
+// persistent. Every attempt therefore runs the fresh route: a temporary
+// context on the same provider/model with the consumer's evidence (R2).
+
+const (
+	SidecarRouteFresh = "fresh"
+
+	// SidecarDefaultTimeout bounds one attempt's provider execution (R5).
+	SidecarDefaultTimeout = 3 * time.Minute
+	// SidecarMaxInputBytes bounds the composed instructions and evidence.
+	SidecarMaxInputBytes = 128 * 1024
+	// SidecarMaxOutputBytes bounds the collected reply.
+	SidecarMaxOutputBytes = 16 * 1024
+	sidecarName           = "Chuck sidecar"
+)
+
+// SidecarStatus is the typed terminal outcome of one attempt (R7).
+type SidecarStatus string
+
+const (
+	SidecarSucceeded   SidecarStatus = "succeeded"
+	SidecarUnavailable SidecarStatus = "unavailable" // no isolated same-selection route
+	SidecarQuota       SidecarStatus = "quota"
+	SidecarFailed      SidecarStatus = "provider_failed"
+	SidecarTimeout     SidecarStatus = "timeout"
+	SidecarCancelled   SidecarStatus = "cancelled"
+	// SidecarIsolation means the provider attempted a tool or permission the
+	// read-only surface does not offer; the result is discarded (R4).
+	SidecarIsolation SidecarStatus = "isolation_violated"
+	// SidecarCleanupFailed means a provider reply arrived but owned temporary
+	// execution could not be shown disposed (R8).
+	SidecarCleanupFailed SidecarStatus = "cleanup_failed"
+)
+
+// SidecarSpec is one attempt. Selection is the frozen effective provider/model
+// of the originating conversation, sanitized like a quota check's: no hooks,
+// coordination, instructions or MCP. Instructions and Input are composed by the
+// consumer; the runtime adds nothing ambient.
+type SidecarSpec struct {
+	Consumer     string
+	AttemptID    string
+	Selection    QuotaCheckSpec
+	Instructions string
+	Input        string
+	Timeout      time.Duration // 0 selects SidecarDefaultTimeout
+}
+
+// SidecarUsage is provider-reported token accounting. Absent telemetry stays
+// nil; it is never inferred (R7).
+type SidecarUsage struct {
+	InputTokens       int `json:"input_tokens"`
+	OutputTokens      int `json:"output_tokens"`
+	CachedReadTokens  int `json:"cached_read_tokens"`
+	CachedWriteTokens int `json:"cached_write_tokens"`
+}
+
+// SidecarOutcome is delivered only to the requesting consumer. A succeeded
+// outcome still needs exact-attempt admission and consumer validation before
+// anything is published (R7, R9).
+type SidecarOutcome struct {
+	Consumer  string        `json:"consumer"`
+	AttemptID string        `json:"attempt_id"`
+	Status    SidecarStatus `json:"status"`
+	Reason    string        `json:"reason,omitempty"`
+	Text      string        `json:"text,omitempty"`
+	Clipped   bool          `json:"clipped,omitempty"`
+	Route     string        `json:"route"`
+	Backend   string        `json:"backend"`
+	ModelID   string        `json:"model_id,omitempty"`
+	Usage     *SidecarUsage `json:"usage,omitempty"`
+	// SessionID is private operational data for cleanup reconciliation; it
+	// stays out of consumer and public projections (R9).
+	SessionID string `json:"-"`
+	Cleaned   bool   `json:"cleaned"`
+}
+
+// SidecarRoutes reports the isolated routes the pinned adapter for backendType
+// can run. Native isolation is unavailable on every pinned adapter.
+func SidecarRoutes(backendType string) (native, fresh bool) {
+	return false, backendType == "claude-acp" || backendType == "codex-acp"
+}
+
+// codexSidecarDisabledFeatures turns off every capability the pinned Codex
+// enables by default beyond plain replies: shell and exec, browser, computer,
+// apps, plugins, skills, memories, subagents, images and tool suggestions.
+// Codex has no tool allowlist, so the sink also fails any tool call (R4).
+var codexSidecarDisabledFeatures = []string{"apps", "browser_use", "browser_use_external", "browser_annotation_api",
+	"code_mode_host", "computer_use", "goals", "hooks", "image_generation", "in_app_browser", "in_app_local_automation",
+	"memories", "multi_agent", "plugins", "remote_plugin", "shell_snapshot", "shell_tool", "skill_mcp_dependency_install",
+	"skill_search", "sleep_tool", "tool_suggest", "unified_exec", "view_image", "workspace_dependencies"}
+
+// withCodexSidecarIsolation extends the quota check's instruction and MCP
+// isolation with a read-only sandbox, no approval escalation, no web search
+// and every default-on tool feature disabled.
+func withCodexSidecarIsolation(env []string) ([]string, error) {
+	env, err := withCodexCheckIsolation(env)
+	if err != nil {
+		return nil, err
+	}
+	overlay := map[string]any{}
+	if json.Unmarshal([]byte(envValue(env, "CODEX_CONFIG")), &overlay) != nil {
+		return nil, errQuotaCheckUnsupported
+	}
+	overlay["sandbox_mode"] = "read-only"
+	overlay["approval_policy"] = "never"
+	overlay["web_search"] = "disabled"
+	for _, name := range codexSidecarDisabledFeatures {
+		overlay["features."+name] = false
+	}
+	encoded, err := json.Marshal(overlay)
+	if err != nil {
+		return nil, err
+	}
+	return append(stripEnv(env, "CODEX_CONFIG"), "CODEX_CONFIG="+string(encoded)), nil
+}
+
+// sidecarSink is the attempt-private collector. It never reaches a transcript,
+// event bus, registry or parent session (R7).
+type sidecarSink struct {
+	mu        sync.Mutex
+	sessionID string
+	reply     strings.Builder
+	clipped   bool
+	tool      bool
+	titled    bool
+	failure   *SessionFailureRecord
+	rateLimit rateLimitEvidence
+}
+
+func (s *sidecarSink) onNotification(method string, params json.RawMessage) {
+	if method != "session/update" {
+		return
+	}
+	sessionID, kind := peekSessionUpdate(params)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sessionID != s.sessionID || s.sessionID == "" {
+		return
+	}
+	if failure, ok := decodeSessionFailureRecord(params); ok {
+		if s.failure == nil || failure.ID == s.failure.ID && failure.Revision > s.failure.Revision || failure.Quota && !s.failure.Quota {
+			s.failure = &failure
+		}
+		return
+	}
+	switch kind {
+	case "usage_update":
+		s.rateLimit.observe(params)
+	case "session_info_update":
+		var su struct {
+			Update struct {
+				Title *string `json:"title"`
+			} `json:"update"`
+		}
+		if json.Unmarshal(params, &su) == nil && su.Update.Title != nil && *su.Update.Title == sidecarName {
+			s.titled = true
+		}
+	case "agent_message_chunk":
+		var su struct {
+			Update struct {
+				Content struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+				} `json:"content"`
+			} `json:"update"`
+		}
+		if json.Unmarshal(params, &su) != nil || su.Update.Content.Type != "text" {
+			return
+		}
+		text := su.Update.Content.Text
+		if room := SidecarMaxOutputBytes - s.reply.Len(); len(text) > room {
+			for room > 0 && !utf8.RuneStart(text[room]) {
+				room--
+			}
+			text, s.clipped = text[:room], true
+		}
+		s.reply.WriteString(text)
+	case "tool_call", "tool_call_update":
+		s.tool = true
+	}
+}
+
+func (s *sidecarSink) onRequest(req *IncomingRequest) {
+	// No permission, elicitation, file or terminal authority is offered.
+	if req.Method == "session/request_permission" {
+		_ = req.Respond(map[string]any{"outcome": map[string]any{"outcome": "cancelled"}})
+		s.mu.Lock()
+		s.tool = true
+		s.mu.Unlock()
+		return
+	}
+	_ = req.RespondError(-32601, "not supported by a Chuck sidecar")
+}
+
+func (s *sidecarSink) toolAttempted() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tool
+}
+
+// RunSidecar performs one attempt on the fresh route. It never touches a
+// registered agent, transcript, event sink, prompt queue or parent session,
+// and it disposes every temporary resource it created before returning.
+func (c *ChatRuntime) RunSidecar(ctx context.Context, spec SidecarSpec) SidecarOutcome {
+	out := SidecarOutcome{Consumer: spec.Consumer, AttemptID: spec.AttemptID, Route: SidecarRouteFresh,
+		Backend: spec.Selection.BackendType, ModelID: spec.Selection.ModelID, Cleaned: true}
+	fail := func(status SidecarStatus, reason string) SidecarOutcome {
+		out.Status, out.Reason = status, reason
+		return out
+	}
+	if _, fresh := SidecarRoutes(spec.Selection.BackendType); !fresh || spec.Selection.OnSessionCreated == nil {
+		return fail(SidecarUnavailable, "This provider has no isolated sidecar route.")
+	}
+	if strings.TrimSpace(spec.Instructions) == "" || len(spec.Instructions)+len(spec.Input) > SidecarMaxInputBytes {
+		return fail(SidecarFailed, "The operation input is empty or exceeds its bound.")
+	}
+	if err := ctx.Err(); err != nil {
+		return fail(SidecarCancelled, "The operation was cancelled before it started.")
+	}
+	ad, err := c.adapterFor(spec.Selection.BackendType)
+	if err != nil {
+		return fail(SidecarUnavailable, "The provider adapter is not available.")
+	}
+	cwd, err := os.MkdirTemp("", "chuck-sidecar-")
+	if err != nil {
+		return fail(SidecarFailed, "Chuck could not create the temporary workspace.")
+	}
+	timeout := spec.Timeout
+	if timeout <= 0 {
+		timeout = SidecarDefaultTimeout
+	}
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	sink := &sidecarSink{}
+	isolate := withCodexSidecarIsolation
+	as, err := c.startIsolatedProcess(ad, spec.Selection, cwd, isolate, sink.onNotification, sink.onRequest)
+	if err != nil {
+		out.Cleaned = os.RemoveAll(cwd) == nil
+		if errors.Is(err, errQuotaCheckUnsupported) {
+			return fail(SidecarUnavailable, "The provider configuration cannot be isolated for a sidecar.")
+		}
+		return fail(SidecarFailed, "The provider adapter could not start.")
+	}
+	driven := c.driveSidecar(runCtx, as, spec, cwd, sink)
+	driven.Consumer, driven.AttemptID, driven.Route, driven.Backend = out.Consumer, out.AttemptID, out.Route, out.Backend
+	if driven.ModelID == "" {
+		driven.ModelID = out.ModelID
+	}
+	if driven.Status == SidecarTimeout && ctx.Err() != nil && !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		driven.Status, driven.Reason = SidecarCancelled, "The operation was cancelled."
+	}
+	if driven.SessionID != "" && runCtx.Err() != nil {
+		// Stop the provider turn before disposal; disposal still bounds itself.
+		_ = as.transport.Notify("session/cancel", map[string]any{"sessionId": driven.SessionID})
+	}
+	driven.Cleaned = c.disposeQuotaCheck(as, spec.Selection.BackendType, driven.SessionID, cwd)
+	if driven.Status == SidecarSucceeded && !driven.Cleaned {
+		driven.Status, driven.Reason = SidecarCleanupFailed, "Chuck could not confirm the temporary session was disposed."
+	}
+	if driven.Status != SidecarSucceeded {
+		driven.Text, driven.Clipped = "", false
+	}
+	return driven
+}
+
+func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec SidecarSpec, cwd string, sink *sidecarSink) SidecarOutcome {
+	sel := spec.Selection
+	var out SidecarOutcome
+	fail := func(status SidecarStatus, reason string) SidecarOutcome {
+		out.Status, out.Reason = status, reason
+		return out
+	}
+	callFailed := func(err error) SidecarOutcome {
+		if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
+			return fail(SidecarTimeout, "The provider did not finish within the operation's time bound.")
+		}
+		return fail(SidecarFailed, "The provider adapter refused the operation.")
+	}
+	initRes, err := as.transport.Call(ctx, "initialize", map[string]any{
+		"protocolVersion": 1, "clientCapabilities": clientCapabilitiesFor(clientOffer{SessionFailure: true}),
+	})
+	if err != nil {
+		return callFailed(err)
+	}
+	if checkACPVersion(initRes) != nil || !negotiateCapabilities(initRes, clientOffer{SessionFailure: true}).SessionFailure ||
+		!advertisesSessionLifecycle(initRes, sel.BackendType) {
+		return fail(SidecarUnavailable, "The provider adapter cannot dispose a temporary session.")
+	}
+	params := map[string]any{"cwd": cwd, "mcpServers": []any{}}
+	if sel.BackendType == "claude-acp" {
+		// No built-in tools, filesystem settings, hooks, plugins or MCP; only the
+		// frozen routing keys select the same account and model (R4).
+		options := map[string]any{"persistSession": false, "tools": []any{}, "strictMcpConfig": true, "settingSources": []any{}}
+		if sel.Routing == quotaRoutingUnsupported {
+			return fail(SidecarUnavailable, "The provider routing cannot be reproduced in isolation.")
+		}
+		if sel.Routing != "" {
+			var routing map[string]any
+			if json.Unmarshal([]byte(sel.Routing), &routing) != nil {
+				return fail(SidecarUnavailable, "The provider routing cannot be reproduced in isolation.")
+			}
+			options["settings"] = routing
+		}
+		if sel.ModelID != "" {
+			options["model"] = sel.ModelID
+		}
+		params["_meta"] = map[string]any{"claudeCode": map[string]any{"options": options}}
+	}
+	newRes, err := as.transport.Call(ctx, "session/new", params)
+	if err != nil {
+		return callFailed(err)
+	}
+	var sess struct {
+		SessionID string `json:"sessionId"`
+	}
+	if json.Unmarshal(newRes, &sess) != nil || sess.SessionID == "" || len(sess.SessionID) > 256 {
+		return fail(SidecarFailed, "The provider returned no temporary session.")
+	}
+	out.SessionID = sess.SessionID
+	if err := sel.OnSessionCreated(sess.SessionID); err != nil {
+		return fail(SidecarFailed, "Chuck could not record the temporary session.")
+	}
+	sink.mu.Lock()
+	sink.sessionID = sess.SessionID
+	sink.mu.Unlock()
+	launch := LaunchSpec{BackendType: sel.BackendType, ModelID: sel.ModelID, Effort: sel.Effort, Fast: sel.Fast}
+	launch.Agent.Interface = "chat"
+	launch.Agent.AgentID = "sidecar"
+	applied, err := applySessionConfig(ctx, c.startupTimeout(), as.transport, as.adapter, launch, sess.SessionID, decodeSessionConfigOptions(newRes), nil)
+	if err != nil || sel.Fast && !applied.Fast {
+		// Another model or tier would not be the originating selection (R2).
+		return fail(SidecarUnavailable, "The provider did not accept the originating model selection.")
+	}
+	if sel.BackendType == "codex-acp" {
+		// An explicit name suppresses Codex's automatic title-model turn.
+		if _, err := as.transport.Call(ctx, "session/prompt", map[string]any{"sessionId": sess.SessionID,
+			"prompt": []map[string]any{{"type": "text", "text": "/rename " + sidecarName}}}); err != nil {
+			return callFailed(err)
+		}
+		var titled bool
+		for deadline := time.Now().Add(2 * time.Second); !titled && !sink.toolAttempted() && time.Now().Before(deadline) && ctx.Err() == nil; {
+			time.Sleep(20 * time.Millisecond)
+			sink.mu.Lock()
+			titled = sink.titled
+			sink.mu.Unlock()
+		}
+		sink.mu.Lock()
+		sink.reply.Reset()
+		sink.clipped = false
+		sink.mu.Unlock()
+		if sink.toolAttempted() {
+			return fail(SidecarIsolation, "The provider attempted a tool the sidecar does not offer.")
+		}
+		if !titled {
+			return fail(SidecarUnavailable, "The provider did not confirm the temporary session name.")
+		}
+	}
+	prompt := spec.Instructions
+	if spec.Input != "" {
+		prompt += "\n\n" + spec.Input
+	}
+	res, err := as.transport.Call(ctx, "session/prompt", map[string]any{"sessionId": sess.SessionID,
+		"prompt": []map[string]any{{"type": "text", "text": prompt}}})
+	if err != nil && ctx.Err() != nil {
+		return fail(SidecarTimeout, "The provider did not finish within the operation's time bound.")
+	}
+	var result acpPromptResult
+	if err == nil && json.Unmarshal(res, &result) == nil && result.Usage != nil {
+		out.Usage = &SidecarUsage{InputTokens: result.Usage.InputTokens, OutputTokens: result.Usage.OutputTokens,
+			CachedReadTokens: result.Usage.CachedReadTokens, CachedWriteTokens: result.Usage.CachedWriteTokens}
+	}
+	resultFailure, hasResultFailure := decodeSessionFailureRecord(res)
+	provider := promptOutcome(res)
+	sink.mu.Lock()
+	defer sink.mu.Unlock()
+	if sink.tool {
+		return fail(SidecarIsolation, "The provider attempted a tool the sidecar does not offer.")
+	}
+	failure := sink.failure
+	if hasResultFailure && (failure == nil || resultFailure.ID == failure.ID && resultFailure.Revision >= failure.Revision || resultFailure.Quota && !failure.Quota) {
+		failure = &resultFailure
+	}
+	if err == nil && recoveredByTerminalSuccess(provider, hasResultFailure) {
+		failure = nil
+	}
+	if rpcQuotaRefusal(sel.BackendType, err) || failure != nil && failure.Quota {
+		return fail(SidecarQuota, "The provider's usage limit refused the operation.")
+	}
+	if err != nil || failure != nil || provider != TurnCompleted {
+		return fail(SidecarFailed, "The provider did not complete the operation.")
+	}
+	text := strings.TrimSpace(sink.reply.String())
+	if text == "" {
+		return fail(SidecarFailed, "The provider returned no result.")
+	}
+	out.Status, out.Text, out.Clipped = SidecarSucceeded, text, sink.clipped
+	return out
+}
