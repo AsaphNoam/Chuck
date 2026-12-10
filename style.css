@@ -61,10 +61,9 @@ h1 em { color: var(--green); font-style: normal; }
 h2 { font-family: var(--display); font-size: clamp(35px, 3.4vw, 52px); line-height: 1.08; letter-spacing: -.055em; font-weight: 500; }
 .narration h2 { font-size: clamp(28px, 2.65vw, 42px); margin-top: 20px; }
 .narration>p { font-size: 15px; line-height: 1.7; color: var(--muted); margin-top: 20px; white-space: pre-line; }
-.moment { margin-top: 35px; min-height: 90px; }
-.moment-progress { height: 2px; background: #d6e5e7; margin-top: 20px; }
+.moment { margin-top: 35px; }
+.moment-progress { height: 2px; background: #d6e5e7; }
 .moment-progress span { display: block; width: 0; height: 100%; background: var(--green); }
-.moment p { font-size: 14px; line-height: 1.6; color: var(--green); }
 .story-controls { display: flex; gap: 8px; margin-top: 12px; }
 .story-controls button { background: white; border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; font-size: 12px; }
 .story-controls button:hover { border-color: var(--green); }
@@ -166,10 +165,6 @@ h2 { font-family: var(--display); font-size: clamp(35px, 3.4vw, 52px); line-heig
 .pipeline-page-heading>div>span { font-size: 9px; color: var(--green); text-transform: uppercase; letter-spacing: 1px; }
 .pipeline-page-heading h3 { font-size: 25px; letter-spacing: -1px; margin-top: 3px; }
 .pipeline-flow-icon { padding: 8px 12px; border: 1px solid var(--line); background: white; border-radius: 8px; font-size: 25px; color: var(--green); }
-.pipeline-destinations { display: flex; align-items: center; gap: 25px; border-bottom: 1px solid var(--line); font-size: 12px; flex-shrink: 0; }
-.pipeline-destinations>b { padding-bottom: 12px; border-bottom: 2px solid var(--green); }
-.pipeline-destinations>span { padding-bottom: 12px; color: var(--muted); }
-.pipeline-destinations>small { margin-left: auto; padding-bottom: 12px; font-size: 10px; color: var(--muted); }
 .pipeline-detail-scroll { overflow: hidden; min-height: 0; flex: 1; padding: 0 1px 10px; }
 .pipeline-back { font-size: 11px; color: var(--green); padding: 15px 0; }
 .pipeline-overview { border: 1px solid var(--line); border-radius: 8px; background: white; padding: 18px; }
@@ -323,9 +318,7 @@ footer nav { display: flex; gap: 25px; font-size: 12px; }
   .narration>p { grid-column: 1 / -1; grid-row: 2; font-size: 13px; line-height: 1.5; margin-top: 8px; }
   .narration h2 { font-size: 25px; margin: 0; grid-column: 1 / -1; }
   .narration h2 br { display: none; }
-  .moment { margin-top: 8px; min-height: 34px; grid-column: 1; grid-row: 3; padding-right: 12px; }
-  .moment-progress { margin-top: 10px; }
-  .moment p { font-size: 12px; line-height: 1.5; }
+  .moment { margin-top: 8px; grid-column: 1; grid-row: 3; padding-right: 12px; align-self: center; }
   .story-controls { grid-column: 2; grid-row: 3; align-self: center; margin: 0; }
   .story-controls button { font-size: 10px; padding: 8px; }
   #previous-moment { display: none; }
@@ -408,14 +401,13 @@ footer nav { display: flex; gap: 25px; font-size: 12px; }
   .phone-frame { height: 380px; }
   .phone-agent { margin-bottom: 10px; }
   .narration>p { font-size: 14px; line-height: 1.6; }
-  .narration .moment { margin-top: 22px; min-height: 70px; }
+  .narration .moment { margin-top: 22px; }
 }
 @media (max-height: 700px) and (max-width: 800px) {
   .walkthrough-sticky { padding-top: 8px; }
   .tour-toolbar { display: none; }
   .story-layout { padding-top: 10px; gap: 10px; }
   .narration h2 { font-size: 21px; }
-  .moment { min-height: 30px; }
   .agent-tabs { display: none; }
   .agent-heading { padding-block: 8px; }
   .agent-heading p { display: none; }
@@ -459,9 +451,7 @@ footer nav { display: flex; gap: 25px; font-size: 12px; }
   .pipeline-page-heading h3 { font-size: 21px; }
   .pipeline-flow-icon { font-size: 20px; padding: 5px 9px; }
   .pipeline-page-heading>div>span { font-size: 8px; }
-  .pipeline-destinations { gap: 18px; font-size: 11px; }
-  .pipeline-destinations>small { display: none; }
-  .pipeline-overview { padding: 12px; }
+      .pipeline-overview { padding: 12px; }
   .pipeline-overview-title { gap: 12px; }
   .pipeline-overview-title h3 { font-size: 20px; }
   .pipeline-position { min-width: 85px; padding-left: 10px; }
@@ -491,7 +481,6 @@ footer nav { display: flex; gap: 25px; font-size: 12px; }
   .chapter-nav button { font-size: 13px; }
   .story-layout { gap: 12px; padding-top: 14px; }
   .narration h2 { font-size: 22px; line-height: 1.2; letter-spacing: -.035em; }
-  .moment p { font-size: 13px; line-height: 1.5; }
   .story-controls button { font-size: 12px; padding: 9px 10px; }
   .app-nav { padding: 10px 14px; }
   .app-nav>div, .app-breadcrumb, .agent-tabs, .transcript-tabs, .agent-heading p { display: none; }
@@ -516,6 +505,18 @@ footer nav { display: flex; gap: 25px; font-size: 12px; }
   .pipeline-position { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-left: 0; border-top: 1px solid var(--line); padding: 12px 0 0; margin-top: 12px; }
   .pipeline-overview-title p { font-size: 13px; }
   .pipeline-task-header b { font-size: 14px; }
+  .pipeline-back, .pipeline-project, .pipeline-checkout, .pipeline-standing-owner, .pipeline-actions,
+  .pipeline-overview-title p, .pipeline-position small, .pipeline-timeline-heading small,
+  .pipeline-task-note, .pipeline-task-detail h5, .pipeline-work-agent { display: none; }
+  .pipeline-page-heading, .app-shell:has(.pipeline-view) .app-nav { display: none; }
+  .pipeline-step.done .pipeline-task-header { padding-block: 8px; }
+  .pipeline-step.done .step-dot { margin-top: -2px; }
+  .pipeline-task-detail .message { font-size: 13px; line-height: 1.55; }
+  .pipeline-overview { padding: 12px; }
+  .pipeline-overview-title { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+  .pipeline-position { border: 0; padding: 0; margin: 0; }
+  .pipeline-timeline-heading { margin: 12px 0 8px; }
+  .pipeline-task-detail .messages { padding-top: 0; }
   .app-shell:has(.phone-view) .app-nav { display: none; }
   .phone-view { padding: 12px; }
   .phone-frame { height: 100%; width: auto; max-width: 100%; aspect-ratio: 9 / 17; max-height: 560px; }
