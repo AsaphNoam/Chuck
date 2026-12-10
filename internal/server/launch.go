@@ -166,6 +166,11 @@ func (s *Server) launchAgent(ctx context.Context, req launchRequest, options lau
 	if ae != nil {
 		return sessionResponse{}, ae
 	}
+	// Bound only once the launch stands: a rolled-back identity, which a
+	// reserved id may later reuse, never keeps a project incarnation.
+	if agent, err := s.stateStore.ReadAgent(id); err == nil {
+		s.bindFollowUpOriginAtLaunch(agent)
+	}
 
 	// Runtime inserted running + status rows during Start.
 	resp := s.readSession(id)

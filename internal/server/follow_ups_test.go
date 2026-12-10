@@ -233,3 +233,152 @@ func TestFollowUpAgentToolsFinishedItemsAndConflict(t *testing.T) {
 		t.Fatalf("list = %+v %v", page, err)
 	}
 }
+
+// SIDECAR-DESIGN-2 (TS-15.R8): an owed disposal outlives the formulation that
+// created it. A Codex session recorded before the item was superseded is
+// deleted with the Codex backend that created it, after the origin moved to
+// another provider; a disposal that cannot run stays owed and visible.
+func TestSidecarCleanupUsesCreatingBackendAndStaysOwed(t *testing.T) {
+	deleted := filepath.Join(t.TempDir(), "delete.json")
+	// A Codex home with native instructions, which a sidecar keeps; its
+	// disposal must not be refused for them as a quota check's would be.
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".codex"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".codex", "AGENTS.md"), []byte("Prefer small diffs.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv, h, agentID, _ := followUpServer(t, map[string]string{"FAKEACP_DELETE_LOG": deleted, "HOME": home})
+	_, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "cap-1", "origin_agent_id": agentID, "input": "rough"})
+	f := decodeFollowUp(t, body)
+	waitFollowUp(t, srv, f.ItemID, func(f state.FollowUp) bool { return f.Generation.State == "completed" })
+	// The creating attempt crashed after an edit superseded it: only the
+	// cleanup row remains, and the origin agent now runs Claude.
+	if a, _ := srv.stateStore.ReadAgent(agentID); a.Backend != "claude" {
+		t.Fatalf("origin backend = %q", a.Backend)
+	}
+	owed := []state.SidecarCleanup{
+		{Attempt: "att_codex", Consumer: "follow-up", OwnerID: f.ItemID, Session: "sess_codex_1", BackendType: "codex-acp", BackendID: "codex", ModelKey: "gpt-5.5", SourceCwd: t.TempDir()},
+		{Attempt: "att_gone", Consumer: "follow-up", OwnerID: f.ItemID, Session: "sess_gone_1", BackendType: "codex-acp", BackendID: "removed", ModelKey: "m"},
+		// A Claude session was never persisted: nothing stays owed even after
+		// its backend was removed.
+		{Attempt: "att_claude", Consumer: "follow-up", OwnerID: f.ItemID, Session: "sess_claude_1", BackendType: "claude-acp", BackendID: "removed", ModelKey: "m"},
+	}
+	for _, c := range owed {
+		if err := srv.stateStore.RecordSidecarCleanup(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for restart := 0; restart < 2; restart++ {
+		if _, err := srv.stateStore.InterruptFollowUpGenerations(); err != nil {
+			t.Fatal(err)
+		}
+		srv.reconcileSidecarCleanups(context.Background())
+	}
+	if raw, _ := os.ReadFile(deleted); !strings.Contains(string(raw), "sess_codex_1") {
+		left, _ := srv.stateStore.PendingSidecarCleanups()
+		t.Fatalf("the Codex session was not deleted with its own backend: %s %+v", raw, left)
+	}
+	left, err := srv.stateStore.PendingSidecarCleanups()
+	if err != nil || len(left) != 1 || left[0].Attempt != "att_gone" || left[0].Tries != 1 || left[0].LastError == "" {
+		t.Fatalf("owed after reconcile = %+v %v", left, err)
+	}
+	// Resolving the item does not drop the owed disposal.
+	code, body := sendJSON(t, h, http.MethodPatch, "/api/follow-ups/"+f.ItemID, map[string]any{"request_id": "r1", "expected_revision": f.Revision + 1, "status": "resolved"})
+	if code != http.StatusOK {
+		t.Fatalf("resolve = %d %s", code, body)
+	}
+	code, body = sendJSON(t, h, http.MethodGet, "/api/follow-ups?project=fuproj", nil)
+	if code != http.StatusOK || !strings.Contains(string(body), `"cleanup_owed":1`) {
+		t.Fatalf("owed disposal not visible: %d %s", code, body)
+	}
+}
+
+// SIDECAR-DESIGN-2 (TS-15.R8): a formulation records its session as owed,
+// with the creating backend, while it runs, and clears it once the attempt
+// confirms disposal.
+func TestSidecarCleanupRecordedWhileRunningAndClearedOnDisposal(t *testing.T) {
+	hold := filepath.Join(t.TempDir(), "release")
+	srv, h, agentID, _ := followUpServer(t, map[string]string{"FAKEACP_FOLLOW_UP_HOLD": hold})
+	_, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "cap-1", "origin_agent_id": agentID, "input": "rough"})
+	f := decodeFollowUp(t, body)
+	running := waitFollowUp(t, srv, f.ItemID, func(f state.FollowUp) bool { return f.Generation.State == "running" && f.Generation.Session != "" })
+	owed, err := srv.stateStore.PendingSidecarCleanups()
+	if err != nil || len(owed) != 1 || owed[0].Attempt != running.Generation.Attempt || owed[0].Session != running.Generation.Session ||
+		owed[0].BackendID != "claude" || owed[0].BackendType != "claude-acp" || owed[0].OwnerID != f.ItemID {
+		t.Fatalf("owed while running = %+v %v", owed, err)
+	}
+	// The reconciler leaves a running attempt's disposal to that attempt.
+	srv.reconcileSidecarCleanups(context.Background())
+	if again, _ := srv.stateStore.PendingSidecarCleanups(); len(again) != 1 || again[0].Tries != 0 {
+		t.Fatalf("reconcile touched a running attempt: %+v", again)
+	}
+	_ = os.WriteFile(hold, []byte("go"), 0o600)
+	waitFollowUp(t, srv, f.ItemID, func(f state.FollowUp) bool { return f.Generation.State == "completed" })
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		left, _ := srv.stateStore.PendingSidecarCleanups()
+		if len(left) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("disposed attempt still owed: %+v", left)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// SIDECAR-DESIGN-3 (TS-16.R1): an agent launched into a recreated project
+// before any follow-up access belongs to the new incarnation, and an old
+// origin still cannot acquire it.
+func TestFollowUpReplacementAgentJoinsNewCollection(t *testing.T) {
+	srv, h, oldAgent, _ := followUpServer(t, nil)
+	_, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "cap-1", "origin_agent_id": oldAgent, "input": "old"})
+	old := decodeFollowUp(t, body)
+	if err := srv.configStore.DeleteProject("fuproj"); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.configStore.WriteProject("fuproj", config.Project{Title: "Recreated", Cwd: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	resp, body := postJSONHandler(t, h, "/api/sessions", map[string]any{"role": "furole", "project": "fuproj"})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("launch = %d %s", resp.StatusCode, body)
+	}
+	var launched sessionResponse
+	if err := json.Unmarshal(body, &launched); err != nil {
+		t.Fatal(err)
+	}
+	newAgent := launched.Agent.AgentID
+	waitStatus(t, srv, newAgent, "idle")
+	// Creation precedes the first follow-up access by more than the stored
+	// timestamps' one-second resolution.
+	created, err := srv.stateStore.ReadAgent(newAgent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created.CreatedAt = created.CreatedAt.Add(-5 * time.Second)
+	if err := srv.stateStore.WriteAgent(created); err != nil {
+		t.Fatal(err)
+	}
+	// The new agent's first follow-up request succeeds in the new collection.
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "cap-2", "origin_agent_id": newAgent, "input": "new"})
+	if code != http.StatusCreated && code != http.StatusOK {
+		t.Fatalf("replacement capture = %d %s", code, body)
+	}
+	fresh := decodeFollowUp(t, body)
+	if fresh.CollectionID == old.CollectionID {
+		t.Fatalf("replacement joined the retained collection %s", old.CollectionID)
+	}
+	if c, err := srv.followUpCollectionForAgent(newAgent); err != nil || c.CollectionID != fresh.CollectionID {
+		t.Fatalf("replacement binding = %+v %v", c, err)
+	}
+	// The old origin stays bound to its retained collection.
+	if c, err := srv.followUpCollectionForAgent(oldAgent); err != nil || c.CollectionID != old.CollectionID {
+		t.Fatalf("old origin binding = %+v %v", c, err)
+	}
+	if _, _, err := srv.followUpItem(followUpCaller{AgentID: oldAgent}, fresh.ItemID); err == nil {
+		t.Fatal("an old origin read the new incarnation's item")
+	}
+}

@@ -124,10 +124,30 @@ func (s *Server) activeFollowUpCollection(project string) (state.FollowUpCollect
 	return s.stateStore.EnsureFollowUpCollection(project, proj.FollowUpToken, proj.Title)
 }
 
-// followUpCollectionForAgent resolves the collection an agent belongs to and
-// binds it on first use. An agent launched before the active collection was
-// created joins it only when its slug never had another collection; otherwise
-// slug equality alone confers nothing (TS-16.R1).
+// bindFollowUpOriginAtLaunch records a new agent's project incarnation when
+// it is created, so membership never depends on when its first follow-up
+// request arrives (TS-16.R1, SIDECAR-DESIGN-3). Without a project definition
+// there is nothing to join; a failure leaves the conservative lazy rule.
+func (s *Server) bindFollowUpOriginAtLaunch(agent state.Agent) {
+	if agent.Project == "" {
+		return
+	}
+	active, err := s.activeFollowUpCollection(agent.Project)
+	if errors.Is(err, errFollowUpProjectGone) {
+		return
+	}
+	if err == nil {
+		_, err = s.stateStore.BindFollowUpOrigin(agent.AgentID, active.CollectionID)
+	}
+	if err != nil {
+		s.log.Warn("follow-ups: record new agent's project incarnation", "agent", agent.AgentID, "err", err)
+	}
+}
+
+// followUpCollectionForAgent resolves the collection an agent belongs to.
+// Agents are bound at launch; an unbound one predates that binding and joins
+// the active collection only when its slug never had another collection, so
+// slug equality alone confers nothing on a legacy origin (TS-16.R1).
 func (s *Server) followUpCollectionForAgent(agentID string) (state.FollowUpCollection, error) {
 	if id, err := s.stateStore.FollowUpOrigin(agentID); err == nil {
 		return s.stateStore.FollowUpCollection(id)
@@ -406,6 +426,10 @@ func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, sta
 	if err != nil {
 		return nil, err
 	}
+	owed, err := s.stateStore.FollowUpCleanupsOwed(c.CollectionID)
+	if err != nil {
+		return nil, err
+	}
 	total := 0
 	for _, n := range counts {
 		total += n
@@ -415,6 +439,10 @@ func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, sta
 		next = items[len(items)-1].ItemID
 	}
 	resp := map[string]any{"collection": c, "items": items, "open_counts": counts, "open_total": total}
+	if owed > 0 {
+		// Temporary provider sessions not yet shown disposed (TS-15.R8).
+		resp["cleanup_owed"] = owed
+	}
 	if next != "" {
 		resp["next_after"] = next
 	}
@@ -427,19 +455,16 @@ func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, sta
 // dispatches pending formulations under host and per-origin bounds.
 func (s *Server) startFollowUpWorker(ctx context.Context) {
 	rt := s.followUps()
-	if sessions, err := s.stateStore.InterruptFollowUpGenerations(); err != nil {
+	// Owed disposals live in sidecar_cleanups, independent of formulation
+	// state, so fencing here only settles the items (SIDECAR-DESIGN-2).
+	if _, err := s.stateStore.InterruptFollowUpGenerations(); err != nil {
 		s.log.Error("follow-ups: fence interrupted formulations", "err", err)
-	} else {
-		for itemID, session := range sessions {
-			if session != "" {
-				go s.cleanupFollowUpSession(ctx, itemID, session)
-			}
-		}
 	}
 	go func() {
 		ticker := time.NewTicker(followUpWorkerInterval)
 		defer ticker.Stop()
 		for {
+			s.reconcileSidecarCleanups(ctx)
 			s.dispatchFollowUpGenerations(ctx)
 			select {
 			case <-ctx.Done():
@@ -456,20 +481,77 @@ func (s *Server) startFollowUpWorker(ctx context.Context) {
 	}()
 }
 
-// cleanupFollowUpSession reconciles a fenced attempt's temporary provider
-// session. Claude sessions are non-persistent; Codex sessions are deleted.
-func (s *Server) cleanupFollowUpSession(ctx context.Context, itemID, session string) {
-	f, err := s.stateStore.ReadFollowUp(itemID)
+// sidecarCleanupRetry spaces repeated disposal attempts for one session.
+const sidecarCleanupRetry = 5 * time.Minute
+
+// reconcileSidecarCleanups disposes owed temporary sessions with the backend
+// configuration that created them, never the origin's current selection. A
+// failure stays owed and visible; a row whose attempt is still running is left
+// to that attempt (TS-15.R8, SIDECAR-DESIGN-2).
+func (s *Server) reconcileSidecarCleanups(ctx context.Context) {
+	owed, err := s.stateStore.PendingSidecarCleanups()
 	if err != nil {
+		s.log.Error("sidecar: list owed cleanups", "err", err)
 		return
 	}
-	spec, err := s.quotaCheckSpec(f.OriginAgentID)
+	rt := s.followUps()
+	for _, c := range owed {
+		if ctx.Err() != nil {
+			return
+		}
+		rt.mu.Lock()
+		_, running := rt.running[c.Attempt]
+		rt.mu.Unlock()
+		if running || !c.LastTriedAt.IsZero() && time.Since(c.LastTriedAt) < sidecarCleanupRetry {
+			continue
+		}
+		spec, err := s.sidecarCleanupSpec(c)
+		if err == nil {
+			err = s.registry.CleanupSidecarSession(ctx, spec, c.Session)
+		}
+		if err != nil {
+			s.log.Warn("sidecar: temporary session cleanup failed; it stays owed", "attempt", c.Attempt, "backend", c.BackendType, "err", err)
+			_ = s.stateStore.FailSidecarCleanup(c.Attempt, c.Session, err.Error())
+			continue
+		}
+		if err := s.stateStore.ResolveSidecarCleanup(c.Attempt, c.Session); err != nil {
+			s.log.Error("sidecar: settle cleanup", "attempt", c.Attempt, "err", err)
+		}
+	}
+}
+
+// sidecarCleanupSpec rebuilds the creating backend's environment from config.
+// A backend that was removed or changed provider type cannot dispose the
+// session; the disposal stays owed rather than succeeding on another provider.
+func (s *Server) sidecarCleanupSpec(c state.SidecarCleanup) (runtime.QuotaCheckSpec, error) {
+	if c.BackendType == "claude-acp" {
+		// Claude sidecar sessions are never persisted; nothing needs config.
+		return runtime.QuotaCheckSpec{BackendType: c.BackendType}, nil
+	}
+	backends, err := s.readBackendsOrDefault()
 	if err != nil {
-		return
+		return runtime.QuotaCheckSpec{}, err
 	}
-	if err := s.registry.CleanupQuotaCheckSession(ctx, spec, session); err != nil {
-		s.log.Warn("follow-ups: interrupted formulation cleanup", "item", itemID, "err", err)
+	be, ok := backends.Backends[c.BackendID]
+	if !ok || be.Type != c.BackendType {
+		return runtime.QuotaCheckSpec{}, fmt.Errorf("backend %q no longer provides %s", c.BackendID, c.BackendType)
 	}
+	// Deleting a session runs no model; a removed model key falls back to
+	// the backend's default for its provider environment.
+	model, ok := be.Models[c.ModelKey]
+	if !ok {
+		model, ok = be.Models[be.DefaultModel]
+	}
+	if !ok {
+		return runtime.QuotaCheckSpec{}, fmt.Errorf("backend %q has no model to rebuild its environment", c.BackendID)
+	}
+	providerEnv, _, ae := providerLaunchLayer(be, model)
+	if ae != nil {
+		return runtime.QuotaCheckSpec{}, ae
+	}
+	env := s.quotaCheckEnv(be, model, providerEnv)
+	return runtime.QuotaCheckSpec{BackendType: be.Type, Env: env, SourceCwd: c.SourceCwd,
+		Routing: runtime.QuotaCheckRouting(be.Type, env, c.SourceCwd)}, nil
 }
 
 func (s *Server) dispatchFollowUpGenerations(ctx context.Context) {
@@ -644,11 +726,33 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 		finish(state.FollowUpGenerationResult{Error: "The originating conversation is unavailable."})
 		return
 	}
+	agent, err := s.stateStore.ReadAgent(f.OriginAgentID)
+	if err != nil {
+		finish(state.FollowUpGenerationResult{Error: "The originating conversation is unavailable."})
+		return
+	}
+	// The cleanup record names the agent's configured backend; it must be the
+	// provider the frozen selection runs, or disposal could not reach it.
+	if backends, err := s.readBackendsOrDefault(); err != nil || backends.Backends[agent.Backend].Type != sel.BackendType {
+		finish(state.FollowUpGenerationResult{Error: "The originating chat's provider changed while formulating. Retry to use its current provider."})
+		return
+	}
 	sel.OnSessionCreated = func(session string) error {
+		// The owed disposal, with the creating backend, is durable before the
+		// consumer records the session; supersession cannot drop it.
+		if err := s.stateStore.RecordSidecarCleanup(state.SidecarCleanup{Attempt: attempt, Consumer: "follow-up", OwnerID: f.ItemID,
+			Session: session, BackendType: sel.BackendType, BackendID: agent.Backend, ModelKey: agent.Model, SourceCwd: sel.SourceCwd}); err != nil {
+			return err
+		}
 		return s.stateStore.RecordFollowUpGenerationSession(f.ItemID, attempt, session)
 	}
 	out := s.registry.RunSidecar(ctx, runtime.SidecarSpec{Consumer: "follow-up", AttemptID: attempt, Selection: sel,
 		Origin: origin, Instructions: followUpInstructions, Input: s.followUpInput(ctx, f, snap)})
+	if out.Cleaned {
+		if err := s.stateStore.ResolveSidecarAttempt(attempt); err != nil {
+			s.log.Error("follow-ups: settle formulation cleanup", "item", f.ItemID, "err", err)
+		}
+	}
 	route := out.Route
 	if out.Status != runtime.SidecarSucceeded {
 		finish(state.FollowUpGenerationResult{Route: route, Error: out.Reason})

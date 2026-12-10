@@ -129,10 +129,19 @@ var codexSidecarDisabledFeatures = []string{"apps", "browser_use", "browser_use_
 	"memories", "multi_agent", "plugins", "remote_plugin", "shell_snapshot", "shell_tool", "skill_mcp_dependency_install",
 	"skill_search", "sleep_tool", "tool_suggest", "unified_exec", "view_image", "workspace_dependencies"}
 
+// codexSidecarMode is Codex ACP's read-only agent mode. The adapter sends its
+// mode's sandbox and approval policy with every prompt, overriding the config
+// overlay, so the mode itself must be read-only: its read-only sandbox has no
+// writable root, and every edit asks for approval, which the sink refuses.
+// The default "agent" mode would auto-approve apply_patch inside temporary
+// directories before the sink could discard the answer (SIDECAR-DESIGN-1).
+const codexSidecarMode = "read-only"
+
 // withCodexSidecarIsolation extends the quota check's MCP isolation with a
 // read-only sandbox, no approval escalation, no web search and every
-// default-on tool feature disabled. It keeps the user's native instruction
-// files, which the parent conversation also sees.
+// default-on tool feature disabled, and starts the adapter in its read-only
+// mode. It keeps the user's native instruction files, which the parent
+// conversation also sees.
 func withCodexSidecarIsolation(env []string) ([]string, error) {
 	env, err := withCodexIsolation(env, true)
 	if err != nil {
@@ -152,7 +161,8 @@ func withCodexSidecarIsolation(env []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(stripEnv(env, "CODEX_CONFIG"), "CODEX_CONFIG="+string(encoded)), nil
+	env = append(stripEnv(stripEnv(env, "CODEX_CONFIG"), "INITIAL_AGENT_MODE"), "CODEX_CONFIG="+string(encoded))
+	return append(env, "INITIAL_AGENT_MODE="+codexSidecarMode), nil
 }
 
 // sidecarSink is the attempt-private collector. It never reaches a transcript,
@@ -390,6 +400,18 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 	if err := sel.OnSessionCreated(sess.SessionID); err != nil {
 		return fail(SidecarFailed, "Chuck could not record the temporary session.")
 	}
+	if sel.BackendType == "codex-acp" {
+		// Admission requires the adapter to confirm the read-only mode whose
+		// policy it will send with each prompt; otherwise no prompt is sent.
+		var modes struct {
+			Modes *struct {
+				CurrentModeID string `json:"currentModeId"`
+			} `json:"modes"`
+		}
+		if json.Unmarshal(newRes, &modes) != nil || modes.Modes == nil || modes.Modes.CurrentModeID != codexSidecarMode {
+			return fail(SidecarUnavailable, "The provider did not confirm a read-only session, so the operation was not started.")
+		}
+	}
 	sink.mu.Lock()
 	sink.sessionID = sess.SessionID
 	sink.mu.Unlock()
@@ -465,6 +487,16 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 	}
 	out.Status, out.Text, out.Clipped = SidecarSucceeded, text, sink.clipped
 	return out
+}
+
+// CleanupSidecarSession disposes a temporary sidecar session left by an
+// earlier process, under the same isolation the sidecar ran with: unlike a
+// quota check, native instruction files do not block it (TS-15.R8).
+func (r *Registry) CleanupSidecarSession(ctx context.Context, spec QuotaCheckSpec, sessionID string) error {
+	if r == nil || r.chat == nil {
+		return errQuotaCheckUnsupported
+	}
+	return r.chat.cleanupIsolatedSession(ctx, spec, sessionID, withCodexSidecarIsolation)
 }
 
 // RunSidecar runs one contextual sidecar attempt on the chat runtime.

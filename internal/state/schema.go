@@ -1159,6 +1159,30 @@ CREATE TABLE follow_up_receipts (
  PRIMARY KEY(caller, collection_id, op, request_id)
 );`,
 	},
+	{
+		// Sidecar cleanup ownership (TS-15.R8, SIDECAR-DESIGN-2): one row per
+		// provider session an attempt created (a native try and its fresh
+		// fallback are two), holding the backend that
+		// created it, until disposal is confirmed. It is independent of the
+		// consumer's formulation state, so edits, resolves, retries and
+		// restarts never drop an owed disposal.
+		version: 87,
+		sql: `CREATE TABLE sidecar_cleanups (
+ attempt TEXT NOT NULL CHECK(length(CAST(attempt AS BLOB)) BETWEEN 1 AND 128),
+ consumer TEXT NOT NULL,
+ owner_id TEXT NOT NULL,
+ session TEXT NOT NULL CHECK(length(CAST(session AS BLOB)) BETWEEN 1 AND 256),
+ backend_type TEXT NOT NULL CHECK(backend_type IN ('claude-acp','codex-acp')),
+ backend_id TEXT NOT NULL,
+ model_key TEXT NOT NULL,
+ source_cwd TEXT NOT NULL DEFAULT '',
+ tries INTEGER NOT NULL DEFAULT 0,
+ last_error TEXT NOT NULL DEFAULT '',
+ last_tried_at TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL,
+ PRIMARY KEY(attempt, session)
+);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

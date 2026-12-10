@@ -397,6 +397,17 @@ func handle(msg *rpcMessage) {
 			respond(*msg.ID, map[string]any{"sessionId": sessionID, "configOptions": fakeConfigOptions(), "modes": map[string]any{"currentModeId": fakeModes()[0], "availableModes": rows}})
 			return
 		}
+		// Codex ACP reports the mode chosen by INITIAL_AGENT_MODE; the default is
+		// its workspace-write "agent" mode. FAKEACP_IGNORE_INITIAL_MODE models
+		// an adapter that ignores the requested mode.
+		if mode := os.Getenv("INITIAL_AGENT_MODE"); mode != "" {
+			if os.Getenv("FAKEACP_IGNORE_INITIAL_MODE") != "" {
+				mode = "agent"
+			}
+			respond(*msg.ID, map[string]any{"sessionId": sessionID, "configOptions": fakeConfigOptions(),
+				"modes": map[string]any{"currentModeId": mode, "availableModes": []map[string]any{{"id": "read-only", "name": "Read-only"}, {"id": "agent", "name": "Auto review"}}}})
+			return
+		}
 		respond(*msg.ID, map[string]any{"sessionId": sessionID, "configOptions": fakeConfigOptions()})
 	case "session/set_mode":
 		// Legacy ACP acknowledges with an empty result, optionally announcing

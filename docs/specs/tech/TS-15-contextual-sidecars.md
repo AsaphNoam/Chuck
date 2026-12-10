@@ -1,7 +1,7 @@
 # TS-15 — Contextual sidecars
 
 **Status:** Partial
-**Code:** `internal/runtime/sidecar.go`, `internal/server/follow_ups.go`; planned: `internal/contextref/` retrieval tools
+**Code:** `internal/runtime/sidecar.go`, `internal/server/follow_ups.go`, `internal/state/sidecar_cleanups.go`; planned: `internal/contextref/` retrieval tools
 **Absorbed:** —
 
 ## 1. Scope
@@ -187,9 +187,24 @@ publication authority. Shared runtime changes cover all implementations and both
   process. Claude gets a non-persistent session with no built-in tools, settings layers or MCP.
   Codex has no tool allowlist; its `CODEX_CONFIG` overlay sets a read-only sandbox, `never`
   approval and disabled web search. It also disables every pinned default-on tool feature.
+  Codex ACP sends its mode's sandbox and approval policy with every prompt, overriding that
+  overlay. Its default mode would auto-approve `apply_patch` in writable temporary paths. The
+  sidecar therefore starts the adapter with `INITIAL_AGENT_MODE=read-only`. No prompt is
+  sent unless `session/new` confirms that mode; any edit then needs approval, which the sink
+  refuses before it takes effect.
   On both, any tool call or permission request fails the attempt as `isolation_violated`. Initial bounds are
   128 KiB input, 16 KiB output and three minutes. Retrieval tools, admission, consumer wiring
   and live provider evidence remain planned.
+- R8 cleanup ownership: each provider session an attempt creates is recorded in
+  `sidecar_cleanups`, with the creating backend ID, model key and provider type, before the
+  consumer learns of it. The record is independent of the consumer's state, so edits, resolves,
+  retries and restarts never drop it. It clears when the attempt confirms disposal; otherwise
+  the server worker retries it every five minutes. The retry uses that backend's configuration
+  and the sidecar's isolation, never the origin's current selection. A removed or retyped backend
+  keeps the disposal owed. Claude rows clear without config, because those sessions are never
+  persisted. Disposal rebuilds the environment from current config, so it relies on the backend's
+  Codex home staying the one that created the session. Follow-up lists report owed disposals as
+  `cleanup_owed`.
 - Fresh contextual fallback is required when native isolation cannot satisfy R3–R4. It may
   lose prefix reuse; cache efficiency cannot weaken isolation or latest-context correctness.
 - Exact aggregate retrieval/output limits and timeout values must be selected and tested during

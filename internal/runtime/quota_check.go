@@ -436,6 +436,12 @@ func (c *ChatRuntime) disposeQuotaCheck(as *agentState, backendType, sessionID, 
 // loading or prompting it. Claude probes are non-persistent: once their owning
 // process is gone nothing remains to dispose.
 func (c *ChatRuntime) CleanupQuotaCheckSession(ctx context.Context, spec QuotaCheckSpec, sessionID string) error {
+	return c.cleanupIsolatedSession(ctx, spec, sessionID, withCodexCheckIsolation)
+}
+
+// cleanupIsolatedSession deletes one temporary Codex session from a fresh
+// adapter process started with isolate; Claude sessions are non-persistent.
+func (c *ChatRuntime) cleanupIsolatedSession(ctx context.Context, spec QuotaCheckSpec, sessionID string, isolate func([]string) ([]string, error)) error {
 	if spec.BackendType == "claude-acp" {
 		return nil
 	}
@@ -450,7 +456,10 @@ func (c *ChatRuntime) CleanupQuotaCheckSession(ctx context.Context, spec QuotaCh
 	if err != nil {
 		return err
 	}
-	as, err := c.startQuotaCheckProcess(ad, spec, cwd, &quotaCheckProbe{})
+	probe := &quotaCheckProbe{}
+	as, err := c.startIsolatedProcess(ad, spec, cwd, isolate, probe.onNotification, func(req *IncomingRequest) {
+		_ = req.RespondError(-32601, "not supported during cleanup")
+	})
 	if err != nil {
 		_ = os.RemoveAll(cwd)
 		return err

@@ -270,3 +270,40 @@ func TestSidecarCodexKeepsNativeInstructionFile(t *testing.T) {
 		t.Fatalf("CODEX_CONFIG = %s", overlay)
 	}
 }
+
+// SIDECAR-DESIGN-1 (TS-15.R4): Codex ACP sends its mode's sandbox and
+// approval policy with every prompt, overriding the config overlay. The
+// sidecar starts the adapter in read-only mode and sends no prompt unless the
+// adapter confirms that mode.
+func TestSidecarCodexRequiresConfirmedReadOnlyMode(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	spec, _ := h.sidecar("codex-acp", "FAKEACP_IGNORE_INITIAL_MODE=1")
+	spec.Selection.ModelID = ""
+	out := h.c.RunSidecar(context.Background(), spec)
+	if out.Status != SidecarUnavailable || out.Text != "" {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if prompts, _ := os.ReadFile(h.prompts); strings.TrimSpace(string(prompts)) != "" {
+		t.Fatalf("a prompt reached an unconfirmed session: %q", prompts)
+	}
+	h.assertDisposed(t, h.newDump, out, h.delLog)
+}
+
+// TS-15.R4: in read-only mode every Codex edit asks for approval; the sink
+// refuses it before it happens, so no file changes and the answer is
+// discarded. (The mode itself is guarded by the confirmed-mode test above.)
+func TestSidecarCodexRefusesPatchBeforeEffect(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	sentinel := filepath.Join(h.dir, "patched")
+	spec, _ := h.sidecar("codex-acp", "FAKEACP_SCENARIO=permission", "FAKEACP_PERMISSION_TITLE=Apply patch to /tmp/notes.txt",
+		"FAKEACP_SENTINEL="+sentinel)
+	spec.Selection.ModelID = ""
+	out := h.c.RunSidecar(context.Background(), spec)
+	if out.Status != SidecarIsolation || out.Text != "" {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if _, err := os.Stat(sentinel); !os.IsNotExist(err) {
+		t.Fatalf("the refused edit took effect: %v", err)
+	}
+	h.assertDisposed(t, h.newDump, out, h.delLog)
+}

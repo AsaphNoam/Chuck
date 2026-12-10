@@ -56,9 +56,6 @@ in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 [Follow-ups and contextual sidecars](../ready-changes/follow-ups-and-contextual-sidecars.md)
 is in progress.
-- **Post-start design review (2026-12-10).** SIDECAR-DESIGN-1–3 below are open. The
-  Codex route's isolation premise and cleanup ownership need repair before acceptance;
-  the earlier design sign-off does not close these findings.
 - **Follow-ups design review (2026-12-11).** FOLLOWUP-DESIGN-1–3 below are open for
   FS-23/TS-16. Close Revisit recovery and payload admission and make retained collections
   discoverable before accepting the desktop slice.
@@ -100,6 +97,11 @@ None.
 
 ## Design consistency notes
 
+- Sidecar post-start review (2026-12-10): FS-24's Claude provider paragraph and TS-15 §5's
+  opening feasibility language predate the private Claude fork receipt later in TS-15.
+  Reconcile those statements when updating the implementation specifications. This is a
+  page-only note; the tool-bearing warm-parent/cache and retrieval acceptance gates remain owed.
+
 - Annotations sidebar Figma Make refresh (2026-12-10): desktop `AnnotationTray` now uses
   source cards, an overall-instruction disclosure, segmented recipients and transcript switches.
   Styling is isolated in `annotation-drawer.css`; agent chat and room annotations keep their
@@ -116,11 +118,6 @@ None.
   `AnnotationDelivery.test.tsx:165` because it expects an Annotate button on an assistant
   bubble; the current phone implementation deliberately excludes bubble rows from that button.
   Style/spec checks and embedded build passed. Theme screenshots: `annotations-evidence/theme-*.png`.
-
-- Sidecar post-start review (2026-12-10): FS-24's Claude provider paragraph and TS-15 §5's
-  opening feasibility language predate the private Claude fork receipt later in TS-15.
-  Reconcile those statements when updating the implementation specifications. This is a
-  page-only note; the tool-bearing warm-parent/cache and retrieval acceptance gates remain owed.
 
 - Desktop and phone share compact, menu, reading/form, and input text sizes (TS-08.R11).
   Annotation labels and prose use the reading family, source references retain mono, and the
@@ -409,54 +406,9 @@ FS-24/TS-15 and the FS-23/TS-16 consumer lifecycle, at `02f769b3` plus the concu
 retrieval work. Product code, specifications and the change file were kept read-only.
 Independent runtime and consumer reviews were integrated and their findings checked locally.
 
-- **Must fix** **SIDECAR-DESIGN-1 — The Codex isolation strategy is overridden before execution.**
-  TS-15 §5 relies on `CODEX_CONFIG` read-only/never plus disabled features
-  (`internal/runtime/sidecar.go`, `withCodexSidecarIsolation`). In the ordinary configuration
-  without a matching custom permission profile or explicit initial mode, packaged Codex ACP
-  2.13.0 instead chooses its default Agent mode. Each prompt explicitly sends that mode's
-  workspace-write sandbox, on-request approvals and auto reviewer, overriding the overlay.
-  Codex 0.172.0 independently offers `apply_patch` for supporting models even with shell tools
-  disabled, and auto-approves patches within writable paths, including temporary directories.
-  A formulation can therefore modify unrelated temporary files before the private sink rejects
-  the answer as `isolation_violated`. Discarding a result does not prevent the effect.
-  Verified against staged adapter SHA-256
-  `8e2fa1704986953eb8f8175f16f86df188ac653a5af47c2284db498d3b8d7f1a`, matching
-  `scripts/release/assemble.sh`; adapter `dist/index.js:44042`, `:44142`, `:46135`, `:56784`.
-  Upstream `rust-v0.172.0`: `core/src/tools/spec_plan.rs:1483`, `core/src/safety.rs:106`,
-  `core/src/apply_patch.rs:30`. Enforce and verify the effective restriction before any
-  model turn; refuse admission when tool effects cannot be prevented. Distinguishing check:
-  assert the actual `turn/start` policy and attempt a controlled forbidden patch against a
-  protocol/provider harness; no file may change. No live exploit was run.
-  FS-24.R3, TS-15.R3/R4/R10; INV §12/§14/§17/§20.
-- **Must fix** **SIDECAR-DESIGN-2 — Cleanup loses its original owner before disposal is confirmed.**
-  `internal/state/follow_ups.go` retains only the current `gen_session`; supersession moves
-  the item out of `running` (`MutateFollowUp`), startup scans only `running`
-  (`InterruptFollowUpGenerations`), and retry clears the old handle. A crash after an edit
-  or resolve but before disposal leaves an owned child outside restart reconciliation.
-  Cleanup also calls `quotaCheckSpec` for the parent's current selection
-  (`internal/server/follow_ups.go:461`). After a Codex-to-Claude switch,
-  `CleanupQuotaCheckSession` returns success for Claude without deleting the old Codex session.
-  Failed cleanup only logs, and the next restart skips the already-interrupted attempt.
-  Retain attempt-scoped cleanup identity and the frozen backend/routing independently of
-  formulation state until disposal is acknowledged; retries must preserve unresolved cleanup.
-  This needs bounded cleanup accounting, not another job engine. Distinguishing check: record
-  a Codex child, supersede and crash before disposal, change the parent provider, then restart
-  twice and retry. The original child must be disposed with its original authority, or remain
-  visibly owed. This is an implementation/ownership gap against the existing design contract.
-  FS-24.R3/A2, TS-15.R8/R9, TS-16.R7/R8; INV §4/§9/§23.
-- **Must fix** **SIDECAR-DESIGN-3 — Lazy collection identity rejects valid replacement-project agents.**
-  TS-16.R1 creates the collection at first use and treats an unbound agent predating it as
-  ambiguous when the slug has multiple retained collections. Recreate a project with an old
-  retained collection, create a legitimate new agent, then make its first follow-up request:
-  `followUpCollectionForAgent` (`internal/server/follow_ups.go:141`) creates the new collection
-  after that agent's creation and refuses it as `ambiguous_origin`. Operator capture from
-  that agent is refused too. No creation/admission seam records its project incarnation;
-  the only origin binding occurs in this lazy resolver. The existing recreation test creates
-  the replacement collection before the replacement agent and misses this order.
-  Establish durable incarnation membership at agent creation/admission; reserve conservative
-  migration refusal for genuinely unproven legacy origins. Distinguishing check: create the
-  replacement agent before any follow-up access, verify new collection access succeeds, and
-  verify old origins still cannot acquire it. FS-23.R6, TS-16.R1/R4; INV §10/§23.
+SIDECAR-DESIGN-1–3 were fixed and passed the independent fix check on 2026-12-11. Their evidence
+is in the repair commit and TS-15 §5 / TS-16 §7. The FOLLOWUP-DESIGN findings below remain open in
+this unit.
 
 Review limits / next: static contract and pinned-provider inspection, without new
 credentialed runs or product suites. Frozen provenance/revalidation, retrieval, native Codex
