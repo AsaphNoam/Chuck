@@ -1656,6 +1656,8 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   before action focus can collapse the selection. Text spanning different events is not a valid
   selected excerpt. Keep browser-native long-press selection, link taps and scrolling; add no
   competing long-press gesture or blanket prevention of touch/context-menu defaults.
+  The phone conversation observes the browser selection once and shows a viewport-fixed pencil
+  for an eligible event selection. Snapshot the excerpt on press before touch can clear it.
 
   Extend the shared file-reader capture seam for the same explicit touch action. Use
   `FileViewerView`/`useFileReader` in the existing selected tracked-file row with its bounded

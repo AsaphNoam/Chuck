@@ -1731,6 +1731,31 @@ describe("AgentScreen annotation capture", () => {
   const idle = { ...agent, state: "idle" as const, detail: "" };
   afterEach(() => window.getSelection()?.removeAllRanges());
 
+  it("offers a floating pencil only for one eligible event and holds the excerpt through the tap", async () => {
+    useConnection.setState({ agents: { a1: idle } });
+    renderScreen();
+    const conversation = await screen.findByRole("list", { name: "Conversation" });
+    await waitFor(() => expect(conversation).toHaveTextContent("I will remove the dist folder."));
+    const user = textNodeWith("Clean the build");
+    const reply = textNodeWith("I will remove the dist folder.");
+    const button = () => screen.queryByRole("button", { name: "Annotate selected text" });
+    const selectionChanged = () => fireEvent(document, new Event("selectionchange"));
+    expect(button()).toBeNull();
+    selectRange(user, 0, reply, 5);
+    selectionChanged();
+    expect(button()).toBeNull();
+    selectRange(reply, 7, reply, 22);
+    selectionChanged();
+    const pencil = await screen.findByRole("button", { name: "Annotate selected text" });
+    fireEvent(pencil, new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    window.getSelection()?.removeAllRanges();
+    selectionChanged();
+    fireEvent(pencil, new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+    expect(useAnnotationStore.getState().bySource.a1).toEqual([{ seq: 2, excerpt: "remove the dist", instruction: "" }]);
+    expect(await screen.findByRole("dialog", { name: "Pending annotations · 1/20" })).toBeInTheDocument();
+    expect(button()).toBeNull();
+  });
+
   it("captures a selection inside an event, else the whole event, and offers no action on cards", async () => {
     useConnection.setState({ agents: { a1: idle } });
     renderScreen();

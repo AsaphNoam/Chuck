@@ -315,6 +315,24 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
   width: 44px;
 }
 .phone-annotate-icon:focus-visible { outline-offset: -3px; }
+.phone-selection-pencil {
+  align-items: center;
+  background: var(--ad-surface-panel);
+  border: var(--ad-border-thin) solid var(--ad-border-strong);
+  border-radius: var(--ad-radius-round);
+  box-shadow: var(--ad-shadow-keyline), var(--ad-shadow-offset);
+  color: var(--ad-text-secondary);
+  display: flex;
+  height: 44px;
+  inset-block-start: 50%;
+  inset-inline-end: max(calc(var(--ad-space-2) + env(safe-area-inset-right)), calc((100vw - 480px) / 2 + var(--ad-space-2)));
+  justify-content: center;
+  padding: 0;
+  position: fixed;
+  transform: translateY(-50%);
+  width: 44px;
+  z-index: 4;
+}
 .phone-message .annotation-card { min-width: 0; overflow-wrap: anywhere; }
 .phone-message .annotation-card header { flex-wrap: wrap; }
 /* The shared tabbed reader above the tracked files: bounded, its body scrolls,

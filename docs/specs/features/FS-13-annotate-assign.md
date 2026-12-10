@@ -216,7 +216,9 @@ identity and authority; no common receipt grants broader target/source access.
   chat-interface agent's phone screen, a touch-accessible **Annotate** action captures highlighted
   text within one eligible transcript event, or the whole event when that event has no highlighted
   text. In user and assistant text bubbles, the action is a quiet pencil icon inside the
-  bottom-right corner with an accessible name and a 44×44px touch target. The same event
+  bottom-right corner with an accessible name and a 44×44px touch target. A non-empty selection
+  within one eligible transcript event also shows a floating pencil at the right of the visible
+  screen. Tapping it captures the selection and opens the same tray. The same event
   eligibility and derived event anchor as R1/R19 apply. This supersedes
   R1/R19's right-click-only entry on the phone; desktop entry is unchanged. Native text selection,
   ordinary link taps, and transcript scrolling remain usable. Existing diff-line selection keeps
@@ -395,6 +397,8 @@ Each acceptance item names its delivered verification.
   batch. Verify exact excerpts and event/file/line anchors, exclusion of ineligible events, continued native selection,
   link taps and scrolling, editing/removal and overall instruction, Chat/Files access with reading
   position preserved, reload survival and point-in-time capture after new events or changed files.
+  In a long message, select text above the in-message pencil, then use the floating pencil
+  to capture the passage without scrolling the transcript.
   Check that keyboard-open editing leaves delivery and errors reachable. *Verify by:* phone
   component/store tests and a rendered touch-input journey in all three appearances; real paired
   iPhone and Android selection/keyboard checks remain explicit device gates.

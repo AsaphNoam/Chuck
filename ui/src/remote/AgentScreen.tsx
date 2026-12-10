@@ -330,10 +330,73 @@ function AnnotatableEvent({ agentId, event, result, onAnnotate, onOpenFile }: { 
   const row = <EventRow agentId={agentId} event={event} result={result} onAnnotate={onAnnotate} onOpenFile={onOpenFile} messageAction={inBubble ? action : null} />;
   if (!annotatable) return phoneDrawnSource(event) ? <div ref={host}>{row}</div> : row;
   return (
-    <div ref={host} className="phone-annotatable">
+    <div ref={host} className="phone-annotatable" data-annotation-seq={event.seq}>
       {row}
       {!inBubble && action}
     </div>
+  );
+}
+
+type SelectedAnnotation = { source: HTMLElement; text: string; seq: number };
+
+function SelectionPencil({ listRef, onCapture }: { listRef: RefObject<HTMLDivElement | null>; onCapture: (selection: SelectedAnnotation) => void }) {
+  const [selected, setSelected] = useState<SelectedAnnotation | null>(null);
+  const pressed = useRef<SelectedAnnotation | null>(null);
+
+  const readSelection = useCallback(() => {
+    if (pressed.current) return;
+    const selection = window.getSelection();
+    const node = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0).commonAncestorContainer : null;
+    const element = node instanceof HTMLElement ? node : node?.parentElement;
+    const source = element?.closest<HTMLElement>("[data-annotation-seq]");
+    const text = source && listRef.current?.contains(source) ? selectionWithin(source) : null;
+    setSelected(source && text ? { source, text, seq: Number(source.dataset.annotationSeq) } : null);
+  }, [listRef]);
+
+  useEffect(() => {
+    document.addEventListener("selectionchange", readSelection);
+    return () => document.removeEventListener("selectionchange", readSelection);
+  }, [readSelection]);
+
+  const clearPress = () => {
+    pressed.current = null;
+    readSelection();
+  };
+
+  if (!selected?.source.isConnected) return null;
+  const capture = (selection: SelectedAnnotation) => {
+    pressed.current = null;
+    if (!listRef.current?.contains(selection.source)) return;
+    window.getSelection()?.removeAllRanges();
+    setSelected(null);
+    onCapture(selection);
+  };
+  return (
+    <button
+      type="button"
+      className="phone-selection-pencil"
+      aria-label="Annotate selected text"
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        // Touch can clear the browser's selection before click.
+        pressed.current = selected;
+        event.preventDefault();
+      }}
+      onPointerUp={(event) => {
+        if (!pressed.current || event.button !== 0) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+          clearPress();
+          return;
+        }
+        capture(pressed.current);
+      }}
+      onPointerCancel={clearPress}
+      onPointerLeave={(event) => { if (event.pointerType === "mouse" && event.buttons) clearPress(); }}
+      onClick={(event) => { if (event.detail === 0) capture(selected); }}
+    >
+      <PhoneIcon name="annotate" size={17} />
+    </button>
   );
 }
 
@@ -1180,6 +1243,10 @@ export function AgentScreen({ agentId }: { agentId: string }) {
             </LiveQuestionsContext.Provider>
             {!offline && agent.running && agent.state === "busy" && <WorkingIndicator tool={currentToolLabel(events)} />}
           </div>
+          {!trayOpen && !showReader && <SelectionPencil key={agentId} listRef={listRef} onCapture={({ seq, text }) => {
+            const event = events.find((entry) => entry.seq === seq);
+            if (event) annotate(eventDraft(event, text));
+          }} />}
           {pending && <PermissionCard agent={agent} event={pending} latest={latest} disabled={offline} onSettled={refresh} />}
           {pendingQuestions?.[0] && liveQuestions && (
             <PhoneQuestionCard key={pendingQuestions[0].question_id} agent={agent} question={pendingQuestions[0]} live={liveQuestions}
