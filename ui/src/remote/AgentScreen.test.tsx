@@ -1115,6 +1115,36 @@ describe("AgentScreen", () => {
     // a loaded full-suite run, so the waits are liveness bounds, not budgets.
   }, 60_000);
 
+  // BUG-PHONE-JITTER-1: once View more is open and the turn after its anchor
+  // outgrows the 1,500-event live window, every new event slides the window's
+  // start, reopens the gap and hides the live tail until the bridge read lands.
+  it.skip("keeps the live tail on screen while a recovered gap keeps sliding (BUG-PHONE-JITTER-1)", async () => {
+    const history = Array.from({ length: 3000 }, (_, index) => ({ agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `Slide question ${index + 1}` } }));
+    server.use(http.get("/api/sessions/a1/transcript", ({ request }) => {
+      const url = new URL(request.url);
+      const before = Number(url.searchParams.get("before_seq"));
+      const since = Number(url.searchParams.get("since_seq"));
+      const eligible = history.filter((event) => (!before || event.seq < before) && event.seq > since);
+      return HttpResponse.json({ agent_id: "a1", events: eligible.slice(-1500), has_more: eligible.length > 1500, pending_permission: null, latest_assistant: "" });
+    }));
+    const grow = (end: number) => { for (let seq = history.length + 1; seq <= end; seq++) history.push({ agent_id: "a1", seq, type: "user_text", ts: "", data: { text: `Slide question ${seq}` } }); };
+    renderScreen();
+    await screen.findByText("Slide question 1501");
+    fireEvent.click(await screen.findByRole("button", { name: "View more" }));
+    await screen.findByText("Slide question 1");
+    grow(3100);
+    act(() => useConnection.setState({ transcriptRev: { a1: 3100 } }));
+    await screen.findByText("Slide question 3100", {}, { timeout: 20_000 });
+    let tailHidden = false;
+    const observer = new MutationObserver(() => { if (!screen.queryByText("Slide question 3100")) tailHidden = true; });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    grow(3101);
+    act(() => useConnection.setState({ transcriptRev: { a1: 3101 } }));
+    await screen.findByText("Slide question 3101", {}, { timeout: 20_000 });
+    observer.disconnect();
+    expect(tailHidden).toBe(false);
+  }, 60_000);
+
   it("shows only status for a terminal agent", async () => {
     useConnection.setState({ agents: { a1: { ...agent, interface: "terminal", state: "busy" } } });
     renderScreen();
