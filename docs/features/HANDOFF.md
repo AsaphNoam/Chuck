@@ -328,9 +328,16 @@ specs, live user state or unrelated dirty files changed.
   check: the skipped regression
   `AgentScreen.test.tsx` “keeps the live tail on screen while a recovered gap keeps sliding
   (BUG-PHONE-JITTER-1)” fails when unskipped. At the hidden moment it shows seq 1 and 1501 (the
-  anchor) and not 1502 or later. Undetermined: whether View more was open in the recording,
-  because no gap occurs without `earlier`. Ask whether the operator had tapped View more on that
-  chat. Suggested repair: when a recovered live window slides, keep showing the previous live
+  anchor) and not 1502 or later. A second recording (agent `a_f53172`, 7 s at 18:21 UTC on
+  2026-12-07, while seq 1931–2003 were written) matches the same mechanism. Its view alternates
+  between the newest turn (seq ~1950, "The batches can't be resumed…" plus live thinking) and an
+  older state that ends at seq ~470 ("…report back, or in 30 minutes."). That state is older
+  history ending at a View more anchor. The count of events after seq ~470 crosses 1,500
+  (about 1,460→1,530) during that minute, while their size (about 1.7 MB) stays under the 2 MiB
+  cap. No other path drops the tail, because the plain latest window never hides events after
+  its start. View more was not confirmed directly: the probable cause rests on this match and
+  the reproduction.
+  Suggested repair: when a recovered live window slides, keep showing the previous live
   events and append the slid-over span to the bridge. Do not discard the bridge and tail and then
   re-read them. Also check the repair against the three-read recovery limit, which a long turn
   would otherwise exhaust. INV §1/§8.
