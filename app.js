@@ -281,16 +281,6 @@ window.addEventListener('scroll',requestRender,{passive:true});
 window.addEventListener('resize',requestRender);
 setComplete(complete);
 
-// A linear alternative to the animated presentation, including the entire debate.
-const transcript=[
-  ['The conversation',[['You',copy.prompt],['Chucky',copy.plan],['You',copy.approve],['Chucky',copy.roomReady]]],
-  ['Think Tank',roomTurns.map(turn=>[turn.name,turn.text])],
-  ['The pipeline',[['Tracer lead','Design, implement, review, ship. The same goal and standing instructions pass between stages. The run carries its goal through to a final handoff.']]],
-  ['The annotation',[['Ingest API implementer',copy.implementation+' '+copy.risky],['You → Code reviewer',`Selected quote: “${copy.risky}” Instruction: ${copy.instruction}`],['Code reviewer',copy.review]]],
-  ['Switch models',[['Ingest API implementer',copy.followup],['Runtime','Quota reached. Switch Backend from Claude to Codex; retain the transcript.'],['You',copy.resume],['Ingest API implementer · Codex',copy.resumed]]],
-  ['On your phone',[['Dashboard UI implementer',copy.phoneCheck],['You',copy.phoneInstruction],['Dashboard UI implementer',copy.phoneReply]]]
-];
-$('#transcript-content').innerHTML=transcript.map(([title,messages])=>`<h3>${title}</h3>${messages.map(([name,text])=>`<p><b>${escape(name)}</b><br>${escape(text).replaceAll('\n','<br>')}</p>`).join('')}`).join('');
 $('#copy-install').addEventListener('click',async()=>{
   try {
     await navigator.clipboard.writeText($('#install-command').textContent.trim());
