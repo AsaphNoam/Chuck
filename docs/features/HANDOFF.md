@@ -110,6 +110,24 @@ None.
 
 ## Review queue
 
+### Concise subagent chat activity
+
+- **Scope** — FS-03.R137/A105 and TS-08.R185. Shared transcript presentation hides child
+  thinking, tool calls and results, even before an announcement. Child status, task, responses,
+  nesting, approvals/questions and explicit file-diff reveals remain. Desktop/phone Working
+  indicators use root tool labels only. The root consolidation from `e7581451` remains intact.
+- **Verification** — Pre-change regression tests failed on exposed child tools/thoughts.
+  Focused transcript/phone checks passed. Spec checks, production build/style contract and
+  `make embed` passed. Chromium desktop (1440px) and phone (390px) fixture journeys passed
+  running/completed/reopened child and nested-child responses, hidden details, root keyboard
+  disclosure and overflow checks. Evidence: shared resources `subagent-details-browser.mjs`
+  and `subagent-details/`; no live-provider or physical-phone claim.
+- **Check limitation** — Full UI suite has one unrelated failing test in
+  `ui/src/remote/AnnotationDelivery.test.tsx:165`: it clicks the per-message **Annotate** button
+  removed by `acdb5c47`. Its root-only fixture reproduces the failure in isolation. Concurrent
+  follow-up/sidecar/annotation edits and regenerated embedded assets remain uncommitted.
+- **Next** — `/review` this unit; repair the unrelated stale phone annotation test separately.
+
 ### Consecutive chat thinking and tool consolidation
 
 - **Scope** — FS-03.R136/A104 and TS-08.R184. The shared desktop/dashboard/phone grouping

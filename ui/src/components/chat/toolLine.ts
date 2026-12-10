@@ -31,11 +31,13 @@ export function toolLineSuffix(line: ToolLine) {
 }
 
 // The latest in-progress call of the running turn names what the agent is
-// doing now; a finished turn's calls never do.
+// doing now; child tools stay private to their scope (FS-03.R137), and a
+// finished root turn's calls never name current work.
 export function currentToolLabel(events: TranscriptEvent[]): string | null {
   const results = new Map<string, TranscriptEvent>();
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i];
+    if (event.activity_id) continue;
     const kind = kindOf(event);
     if (kind === "turn_end") return null;
     if (kind === "tool_result") results.set(String(event.tool_call_id ?? ""), event);

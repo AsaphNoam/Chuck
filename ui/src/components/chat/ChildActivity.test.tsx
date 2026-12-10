@@ -57,27 +57,27 @@ describe("native child activity (FS-03.A40)", () => {
     expect(within(section).getByText("Grandchild says")).toBeInTheDocument();
   });
 
-  // A child's terminal activity_state closes its opened tool run once while
-  // the root turn is still live; reopening it afterwards stays possible (TS-08.R102).
-  // Its unanswered call stops reading as running (FS-03.R108).
-  it.each(["completed", "failed", "stopped", "disconnected"])("closes opened tool detail when the child is %s", (state) => {
+  // FS-03.A105: status and responses survive; execution details never appear,
+  // even after manually reopening a finished child or replaying its records.
+  it.each(["completed", "failed", "stopped", "disconnected"])("keeps tools hidden when the child is %s", (state) => {
     const live = [
       wire(1, "user_text", { text: "Delegate" }),
       wire(2, "activity_started", { name: "researcher" }, "act_c"),
       wire(3, "tool_call", { tool_call_id: "act_c/tc_1", name: "Read", args: { path: "a.go" } }, "act_c"),
+      wire(4, "tool_result", { tool_call_id: "act_c/tc_1", content: "Child tool output" }, "act_c"),
+      wire(5, "assistant_text", { delta: "Child response" }, "act_c"),
     ];
+    const before = JSON.stringify(live);
     const view = renderTranscript(foldTranscript(live));
     const child = screen.getByRole("button", { name: /researcher · Running/ });
-    // An explicit open choice must not survive the terminal transition either.
-    fireEvent.click(child);
-    fireEvent.click(child);
-    fireEvent.click(screen.getByRole("button", { name: /Ran 1 tool/ }));
-    expect(document.querySelector("[data-ui='tool-call']")).toHaveTextContent("Read · running");
-    expect(screen.queryByText(/"a.go"/)).toBeNull();
+    expect(child).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Child response")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ran .*tool/ })).toBeNull();
+    expect(screen.queryByText("Child tool output")).toBeNull();
 
     view.rerender(
       <QueryClientProvider client={new QueryClient()}>
-        <TranscriptView agentId="a1" events={foldTranscript([...live, wire(4, "activity_state", { state }, "act_c")])} />
+        <TranscriptView agentId="a1" events={foldTranscript([...live, wire(6, "activity_state", { state }, "act_c")])} />
       </QueryClientProvider>,
     );
     const ended = screen.getByRole("button", { name: /researcher · / });
@@ -86,10 +86,10 @@ describe("native child activity (FS-03.A40)", () => {
 
     fireEvent.click(ended);
     expect(ended).toHaveAttribute("aria-expanded", "true");
-    const run = screen.getByRole("button", { name: /Ran 1 tool/ });
-    expect(run).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(run);
-    expect(document.querySelector("[data-ui='tool-call']")).toHaveTextContent(/^Read$/);
+    expect(screen.getByText("Child response")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ran .*tool/ })).toBeNull();
+    expect(screen.queryByText("Child tool output")).toBeNull();
+    expect(JSON.stringify(live)).toBe(before);
   });
 
   it("renders the same nesting live as on replay", () => {

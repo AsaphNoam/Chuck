@@ -108,14 +108,13 @@ describe("live reasoning (FS-03.A39, A54)", () => {
       append(delta("r2", "root two"), 3, "start");
     });
     expect(screen.queryByText("root one more")).toBeNull();
-    // Every other disclosure keeps its own state: a later root span and the
-    // running child stay open (FS-03.R73).
+    // Later root spans keep their state; child thinking stays hidden (FS-03.R137).
     expect(screen.getByText("root two")).toBeInTheDocument();
-    expect(screen.getByText("child one")).toBeInTheDocument();
+    expect(screen.queryByText("child one")).toBeNull();
     const second = thinking().find((button) => button.closest("section")?.textContent?.includes("root two"))!;
     fireEvent.click(second);
     expect(screen.queryByText("root two")).toBeNull();
-    expect(screen.getByText("child one")).toBeInTheDocument();
+    expect(screen.queryByText("child one")).toBeNull();
     expect(thinking()[0]).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(thinking()[0]);
     expect(screen.getByText("root one more")).toBeInTheDocument();

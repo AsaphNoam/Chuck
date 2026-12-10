@@ -74,6 +74,16 @@ describe("toolLine state and reason", () => {
 });
 
 describe("currentToolLabel", () => {
+  // FS-03.A105: the working indicator must not leak hidden child tool names
+  // or mistake a child's turn_end for the root's completion.
+  it("uses root work while child tools run and after a child turn ends", () => {
+    const root = call({ name: "Root read", tool_call_id: "root" });
+    const child = call({ name: "Hidden child tool", activity_id: "child" });
+    expect(currentToolLabel([child])).toBeNull();
+    expect(currentToolLabel([root, child])).toBe("Root read");
+    expect(currentToolLabel([root, child, { kind: "turn_end", activity_id: "child" }])).toBe("Root read");
+  });
+
   it("names the latest in-progress call of the running turn only", () => {
     const events = [
       call({ tool_call_id: "a", name: "execute", args: { command: "git status" } }),

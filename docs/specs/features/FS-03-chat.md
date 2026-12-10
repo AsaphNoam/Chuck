@@ -1147,6 +1147,14 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   separate choice per span only for adjacent spans in one sequence. Reasoning retention,
   annotation targets and durable event ordering remain unchanged.
 
+- **R137 — Keep delegated activity concise.** Desktop, dashboard, archive and phone chat
+  hide native subagents' thinking, tool calls and tool results, including details that arrive
+  before the child's announcement. Child identity, task, lifecycle, assistant responses and
+  nested child attribution remain available in the existing activity disclosure. Permissions
+  and questions retain their existing approval and answer flows; file changes retain the
+  existing Files/Diff reveal flow. This supersedes R58's child tool rendering and R73's child
+  thinking presentation only. Root thinking/tool grouping and durable event retention stay unchanged.
+
 ## 3. States & transitions
 
 - **Open/reload:** panel fetches durable events → normalizes/folds them → subscribes to live SSE
@@ -2071,6 +2079,14 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   with its count updated. Assistant text and an unanswered permission split the sequence;
   child activity stays attributed and completed turns still start closed. Verify with shared
   projection/component tests and a rendered desktop/phone journey.
+
+- **A105** (R137) — While the root turn runs, stream child thinking before its announcement,
+  then announce the child and send tool calls/results, a response and a nested child response.
+  No child Thinking/tool disclosure or tool output appears, before or after completion and
+  reopening activity. Child status, responses, pending approvals and questions still appear;
+  root thought/tool consolidation keeps its existing behavior. Verify with shared transcript
+  and phone integration tests plus rendered desktop/phone fixtures. Durable replay retains the
+  child records while presenting the same concise activity.
 
 ## 6. Deviations & open decisions
 

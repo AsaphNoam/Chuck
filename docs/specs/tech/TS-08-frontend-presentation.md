@@ -2565,6 +2565,17 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   boundaries or alter ephemeral reasoning admission and retention. This supersedes R102's
   per-span choice only for adjacent spans inside that run and reuses R39's presentation hooks.
 
+- **R185 — Filter child execution detail in the shared presentation projection.** For
+  FS-03.R137, `nestActivities` omits child-scoped reasoning, tool-call and tool-result rows
+  before grouping, including rows whose announcement has not arrived. Desktop, dashboard,
+  archive and phone reuse that projection. Preserve source events and activity identities,
+  child lifecycle/nesting/responses, approval/question cards and explicit file-diff reveals.
+  Normal file-change visibility still follows the existing Files/Diff rules.
+  `currentToolLabel` also excludes child events so the desktop/phone Working indicator cannot
+  expose their tool names or treat child completion as root completion. No root-row,
+  transcript-store, runtime, retention or provider-contract change is introduced. This
+  supersedes R59/R101's child tool-detail presentation and R102/R104's child thinking display.
+
 ## 3. Interfaces & data shapes
 
 ### 3.1 Cascade and file contract

@@ -435,10 +435,9 @@ describe("phone conversation turns", () => {
     expect(screen.getByText("Second idea")).toBeInTheDocument();
   });
 
-  // THINKING-CHILD-ANCHOR-1 (FS-03.R73, TS-08.R104) — a child's first thought can
-  // beat the window read that brings its announcement. Once the child is known,
-  // the thought nests in it and closes with it while the root turn still runs.
-  it("nests a child's early thought once the child appears and closes it with the child", async () => {
+  // FS-03.A105 — early child thinking must never flash at root, including
+  // before the phone window receives the child's announcement.
+  it("hides early child thinking and tools while retaining status and response", async () => {
     window_ = [wire(1, "user_text", { text: "Delegate" })];
     window.history.replaceState(null, "", "/agent/a1");
     renderApp();
@@ -450,23 +449,33 @@ describe("phone conversation turns", () => {
     });
     await screen.findByText("Delegate");
     act(() => stream.emit("runtime_activity", { agent_id: "a1", data: { ...thinking("r1", "Child idea").data, activity_id: "act_c" } }));
-    await screen.findByText("Child idea");
+    expect(screen.queryByText("Child idea")).toBeNull();
 
     const child = (seq: number, type: string, data: Record<string, unknown>) => ({ ...wire(seq, type, data), activity_id: "act_c" });
-    window_ = [...window_, child(2, "activity_started", { name: "researcher" })];
-    act(() => stream.emit("new_message", { agent_id: "a1", data: { seq: 2 } }));
+    window_ = [...window_,
+      child(2, "activity_started", { name: "researcher" }),
+      child(3, "tool_call", { tool_call_id: "act_c/read", name: "Read" }),
+      child(4, "tool_result", { tool_call_id: "act_c/read", content: "Hidden child tool output" }),
+      child(5, "assistant_text", { delta: "Child response" }),
+      child(6, "tool_call", { tool_call_id: "act_c/pending", name: "Hidden child pending tool" }),
+    ];
+    act(() => stream.emit("new_message", { agent_id: "a1", data: { seq: 6 } }));
     const toggle = await screen.findByRole("button", { name: /researcher · Running/ });
     const section = toggle.closest("[data-slot='child']") as HTMLElement;
-    await waitFor(() => expect(within(section).getByText("Child idea")).toBeInTheDocument());
+    expect(within(section).getByText("Child response")).toBeInTheDocument();
+    expect(screen.queryByText("Child idea")).toBeNull();
+    expect(screen.queryByText(/Hidden child pending tool/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Thinking|Ran .*tool/ })).toBeNull();
 
     // The child ends; the root turn has no turn_end and keeps running.
-    window_ = [...window_, child(3, "activity_state", { state: "completed" })];
-    act(() => stream.emit("new_message", { agent_id: "a1", data: { seq: 3 } }));
+    window_ = [...window_, child(7, "activity_state", { state: "completed" })];
+    act(() => stream.emit("new_message", { agent_id: "a1", data: { seq: 7 } }));
     const ended = await screen.findByRole("button", { name: /researcher · Completed/ });
     expect(screen.queryByText("Child idea")).toBeNull();
-    // Reopening the finished child shows its thought closed.
     fireEvent.click(ended);
-    expect(screen.getByRole("button", { name: /Thinking/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Child response")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Thinking|Ran .*tool/ })).toBeNull();
+    expect(screen.queryByText("Hidden child tool output")).toBeNull();
     expect(screen.queryByText("Child idea")).toBeNull();
   });
 });
