@@ -48,8 +48,8 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 
 ## Active change
 
-None beyond review: native rewind Edit and cursor Fork from here awaits `/review`; its slice 4
-waits on credentialed receipts. CI-QPAUSE-1 needs `/investigate-bug`. The Codex
+Native rewind Edit and cursor Fork from here awaits `/fix` for NATIVE-REWIND-1 through -4.
+Its slice 4 waits on credentialed receipts. CI-QPAUSE-1 needs `/investigate-bug`. The Codex
 `default_mode_request_user_input` precondition and credentialed question checks remain
 in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
@@ -107,23 +107,6 @@ None.
   presentation contract, `git diff --check`, and `phone-render.mjs --refresh-check` across four
   appearances (rescaled to the 40% threshold, with an idle focused composer) passed. Paired-device
   checks stay owed under FS-20.A31–A32.
-
-### Native rewind Edit and cursor Fork from here
-
-- **Scope** — [ready change](../ready-changes/native-rewind-edit-and-cursor-fork.md) slices 1–3:
-  FS-01.R63/R64, TS-04.R126–R128, TS-02.R72 (migration 85), with as-built notes in TS-03.R91
-  and TS-04.R127/R128. Later-turn Edit sends `_session/rewind` on the same provider session,
-  persisting `rewinding` first; a lost answer reads back through `session/load` replay, in the
-  worker or on the next resume. Fork from here forks the latest turn plainly and earlier turns
-  at the next turn's cursor, then at the legacy fork point. While rewinding, Clone, switch and
-  input refuse, and the transcript shows editing in progress. An approved peer Stop after a
-  rewind's decision is stale.
-- **Verification** — full `make test` passed; UI `npm test` passed (140 files, 1558 tests);
-  `make dist`, `make check-specs` and `git diff --check` passed. Rewind-edit renders passed for
-  core, sky-grove and studio.
-- **Owed** — slice 4 (packaged receipts with cache shares, then retirement of the R113 later-turn
-  path and the complete-turn patches) is in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). No
-  rendered screenshot was captured.
 
 ### Phone project heading quota summary
 
@@ -345,6 +328,58 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Native rewind Edit and cursor Fork from here — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Reviewed `fcc3e1e7`, slices 1–3 of the
+[ready change](../ready-changes/native-rewind-edit-and-cursor-fork.md).
+FS-01.R63/R64/A45/A46, TS-01.R51, TS-02.R69/R72, TS-03.R91 and TS-04.R126–R129.
+
+- **Must fix** **NATIVE-REWIND-1** — Lost-answer recovery can commit a rewind that never happened.
+  `internal/server/edit_rewind.go:269–285` checks the preceding reply's text hash before the
+  selected reply's hash. With identical replies and a load that omits the selected cursor,
+  both histories fit the evidence. An HTTP/fake-ACP overlay exited before applying rewind,
+  replayed the original three turns without cursors, and observed a committed revision and
+  four provider turns. Use distinguishing replay evidence and keep the edit unresolved when
+  the two outcomes still fit. Check both outcomes with identical final reply text and with
+  missing replay cursors (FS-01.R63/A45, TS-04.R127, INV §§11/15/20/24).
+- **Must fix** **NATIVE-REWIND-2** — Resume can report success and strand replacement input after a
+  confirmed read-back. `internal/server/edit_rewind.go:314–338` returns success on revision
+  finalization error, releases the runtime reservation, and skips the surviving committing or
+  committed record on subsequent Resume. The publication-fault probe observed HTTP 200 with
+  an open, undispatched committed record. Recover through the durable completion and receipt
+  path before admitting work. Surface retryable failure when that recovery cannot finish.
+  Inject a fault before revision append and before publication, then retry Resume without
+  restarting Chuck (FS-01.R61/R63, TS-01.R51, TS-02.R69, INV §§15/18/19).
+- **Must fix** **NATIVE-REWIND-3** — A peer Stop approval for the original conversation can stop
+  the revised run once the rewind worker has released its control.
+  `internal/server/peer_stop.go:94–119,157–177` only catches the edit while its in-memory
+  control exists, then compares a process identity that in-place rewind preserves. An overlay
+  captured the approval target before Edit, let the replacement finish, and observed
+  `Effect:stopped`. Bind approval to the conversation revision as well as the execution and
+  recheck under the lifecycle claim before interrupting or stopping. Exercise approval after
+  the worker exits and approval against an already revised conversation
+  (TS-01.R51, TS-04.R127, INV §§5/23).
+- **Must fix** **NATIVE-REWIND-4** — Fork eligibility diverges at the target boundary.
+  `internal/server/clone.go:134–150` accepts a cancelled or failed target that has a reply
+  fingerprint and a following cursor, bypassing the completed-turn gate.
+  `ui/src/components/chat/forkActions.ts:83–95` also enables a target with no reply fingerprint
+  when the following cursor exists. The planner overlay accepted a cancelled target. The
+  TypeScript helper enabled a missing-proof target that the HTTP fixture rejects with 422.
+  Expose the server's target eligibility to both desktop actions and enforce it at admission.
+  Check cancelled/failed targets, an eligible target followed by a failed turn with a cursor,
+  missing target proof, and the latest completed turn's plain fork
+  (FS-01.R64/A46, TS-03.R91, TS-04.R128, INV §§2/8/10/20).
+
+Focused Go Edit, Rewind, Fork, Cursor and PeerStop tests passed. Focused UI tests passed (38).
+The stubbed Chromium fixture passed all 15 checks across Core, Sky & Grove and Studio.
+Nine captures, the fixture report and the independent fault probes are in shared project
+resources under `rewind-edit-review/`. The full Go/UI and distribution checks in
+`fcc3e1e7` were implementation checks.
+
+Repair and independent fix check are owed, followed by the live packaged Claude/Codex
+receipts with cache shares and the full rendered desktop Edit journey. Slice 4 and
+retirement of the R113 path are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
