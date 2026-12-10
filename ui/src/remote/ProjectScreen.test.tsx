@@ -436,6 +436,10 @@ describe("ProjectScreen quota summary", () => {
     ({ ...phoneAgent(id, undefined, running), backend, project, subscription_quota: q });
 
   it("lists each running backend once with its known windows", async () => {
+    server.use(http.get("/api/remote/runtime-options", () => HttpResponse.json({ backends: [
+      { id: "claude", name: "Work Claude", models: [] },
+      { id: "codex", name: "Codex", models: [] },
+    ] })));
     useConnection.setState({ agents: {
       a: withQuota("a", "claude", true, quota(30, 60, "2026-12-09T09:00:00Z")),
       b: withQuota("b", "claude", true, quota(40, 70, "2026-12-09T11:00:00Z"), "other"),
@@ -445,14 +449,28 @@ describe("ProjectScreen quota summary", () => {
     } });
     renderScreen();
     const summary = await screen.findByRole("list", { name: "Subscription quota" });
+    await within(summary).findByText("Work Claude");
     const entries = within(summary).getAllByRole("listitem");
-    expect(entries.map((item) => item.querySelector(".phone-project-quota-name")?.textContent)).toEqual(["claude", "codex"]);
+    expect(within(entries[1]).getByText("Codex")).toBeVisible();
     // Outer 5-hour ring first, then the inner Weekly ring; four segments each.
-    expect(within(entries[0]).getAllByRole("meter").map((meter) => meter.getAttribute("aria-label"))).toEqual(["claude 5-hour quota 60% left", "claude Weekly quota 30% left"]);
+    expect(within(entries[0]).getAllByRole("meter").map((meter) => meter.getAttribute("aria-label"))).toEqual(["Work Claude 5-hour quota 60% left", "Work Claude Weekly quota 30% left"]);
     // 60% left fills two full quarters and part of a third; the faint track covers the rest.
     expect(within(entries[0]).getAllByRole("meter")[0].querySelectorAll(".phone-quota-ring-fill")).toHaveLength(3);
     expect(within(entries[0]).getAllByRole("meter")[0].querySelectorAll(".phone-quota-ring-track")).toHaveLength(2);
-    expect(within(entries[1]).getAllByRole("meter").map((meter) => meter.getAttribute("aria-label"))).toEqual(["codex Weekly quota 85% left"]);
+    expect(within(entries[1]).getAllByRole("meter").map((meter) => meter.getAttribute("aria-label"))).toEqual(["Codex Weekly quota 85% left"]);
+  });
+
+  it("omits a backend whose newest snapshot has neither window known", async () => {
+    const older = withQuota("a", "claude", true, quota(30, 60, "2026-12-09T09:00:00Z"));
+    const newer = withQuota("b", "claude", true, {
+      provider: "claude", availability: "unavailable", reason_code: "no_subscription",
+      checked_at: "2026-12-09T11:00:00Z", windows: { five_hour: {}, weekly: {} },
+    }, "other");
+    useConnection.setState({ agents: { a: older } });
+    renderScreen();
+    await screen.findByRole("meter", { name: /5-hour quota 70% left/ });
+    act(() => useConnection.setState({ agents: { a: older, b: newer } }));
+    expect(screen.queryByRole("list", { name: "Subscription quota" })).toBeNull();
   });
 
   it("counts down to the nearer future reset of the two windows", async () => {

@@ -40,6 +40,7 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-quota-ring-fill { stroke: var(--ad-text-secondary); }
 .phone-quota-ring[data-level="low"] .phone-quota-ring-fill { stroke: var(--ad-state-caution); }
 .phone-quota-ring[data-level="critical"] .phone-quota-ring-fill { stroke: var(--ad-state-error); }
+.phone-quota-ring[data-stale="true"] .phone-quota-ring-track { stroke-dasharray: 1 2; }
 .phone-quota-ring[data-stale="true"] .phone-quota-ring-fill { opacity: 0.4; }
 .phone-eyebrow { color: var(--ad-text-muted); font-family: var(--ad-font-text); font-size: var(--ad-size-compact); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
 .phone-connection { align-items: center; color: var(--ad-state-done); display: flex; gap: var(--ad-space-2); font-size: var(--ad-size-compact); margin-bottom: var(--ad-space-4); }
@@ -158,16 +159,16 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-quota-hp-group { align-items: center; display: flex; flex: 1 1 6rem; gap: var(--ad-space-2); max-width: 11rem; min-width: 4.5rem; }
 .phone-quota-hp { --ad-phone-quota-left: 0%; --ad-phone-quota-notch: 1.5px; background: color-mix(in srgb, var(--ad-text-muted) 22%, transparent); flex: 1 1 auto; height: 1.75px; mask-image: linear-gradient(90deg, black 0 calc(25% - var(--ad-phone-quota-notch)), transparent calc(25% - var(--ad-phone-quota-notch)) calc(25% + var(--ad-phone-quota-notch)), black calc(25% + var(--ad-phone-quota-notch)) calc(50% - var(--ad-phone-quota-notch)), transparent calc(50% - var(--ad-phone-quota-notch)) calc(50% + var(--ad-phone-quota-notch)), black calc(50% + var(--ad-phone-quota-notch)) calc(75% - var(--ad-phone-quota-notch)), transparent calc(75% - var(--ad-phone-quota-notch)) calc(75% + var(--ad-phone-quota-notch)), black calc(75% + var(--ad-phone-quota-notch))); min-width: 2rem; overflow: hidden; }
 /* A fixed slot keeps the line's length steady as the countdown shortens. */
-.phone-quota-hp-reset { color: var(--ad-text-muted); flex: none; font-family: var(--ad-font-mono); font-size: 0.6875rem; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; width: 6ch; }
+.phone-quota-hp-reset { color: var(--ad-text-muted); flex: none; font-family: var(--ad-font-mono); font-size: 0.6875rem; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; width: 7ch; }
 .phone-quota-hp-fill { background: var(--ad-text-secondary); display: block; height: 100%; transition: width 240ms ease-out, background-color 240ms ease-out; width: var(--ad-phone-quota-left); }
 .phone-quota-hp[data-level="low"] .phone-quota-hp-fill { background: var(--ad-state-caution); }
 /* A nearly empty line keeps a red track even at zero (FS-20.R64). */
-.phone-quota-hp[data-level="critical"] { background: color-mix(in srgb, var(--ad-state-error) 35%, transparent); }
+.phone-quota-hp[data-level="critical"] { --ad-phone-quota-stale-track: var(--ad-state-error); background: color-mix(in srgb, var(--ad-state-error) 35%, transparent); }
 .phone-quota-hp[data-level="critical"] .phone-quota-hp-fill { background: var(--ad-state-error); }
 /* Without the effort button the line takes the row's remaining width (FS-20.R64). */
 .phone-runtime-controls > .phone-quota-hp-group:last-child { max-width: none; }
 /* A stale value dims its fill over a dotted track, visible even with no fill (FS-09.R80). */
-.phone-quota-hp[data-stale="true"] { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ad-text-muted) 45%, transparent) 0 2px, transparent 2px 4px); }
+.phone-quota-hp[data-stale="true"] { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ad-phone-quota-stale-track, var(--ad-text-muted)) 45%, transparent) 0 2px, transparent 2px 4px); }
 .phone-quota-hp[data-stale="true"] .phone-quota-hp-fill { opacity: 0.4; }
 @media (prefers-reduced-motion: reduce) { .phone-quota-hp-fill { transition: none; } }
 /* Send's shape: a 44px touch target whose visible surface is inset and small-radius. */

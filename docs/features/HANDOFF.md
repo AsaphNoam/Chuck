@@ -86,17 +86,6 @@ None.
 
 ## Review queue
 
-### Phone project heading quota summary
-
-- **Scope** — FS-20.R66/A38: the phone project heading shows, at its top right, concentric
-  hairline quota rings in four quarters (5-hour outside, Weekly inside, faint track) with the
-  nearer reset's countdown, for each backend with a running agent in any project.
-  `ProjectQuota.tsx`; level/stale/reset-wake logic is shared from `QuotaHpBar`.
-  The agent screen's R64 bar is restyled to match: a hairline in four quarters, faint track,
-  dotted track when stale, followed by its reset countdown in a fixed-width slot.
-- **Verification** — `vitest src/remote` (211), `make check-specs`, `npm run build` passed.
-  Rendered at 360 px in light and Boring Night with a scratch harness. Paired-device check owed.
-
 ### Desktop annotation send shortcut
 
 - **Scope** — FS-13.R39/A29 adds Command+Enter from either instruction field in

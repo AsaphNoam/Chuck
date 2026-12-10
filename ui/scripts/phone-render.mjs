@@ -9,6 +9,7 @@
 // without one (or with ""), a streamed reply plus a tool call is shown. The
 // screenshot defaults to the system temp directory.
 // Pass --markdown-overflow-check with an empty fixture path to check wide Markdown.
+// Pass --quota-check with an empty fixture path to check project and chat quota at 360 px.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +20,8 @@ import { chromium, devices } from "playwright";
 const [fixturePath, out = join(tmpdir(), "phone-render.png")] = process.argv.slice(2);
 const historyCheck = process.argv.includes("--history-check");
 const detailsCheck = process.argv.includes("--details-check");
+const quotaCheck = process.argv.includes("--quota-check");
+const quotaFixture = detailsCheck || quotaCheck;
 const spinnerCheck = process.argv.includes("--spinner-check");
 const parityCheck = process.argv.includes("--parity-check");
 const scrollCheck = process.argv.includes("--scroll-check");
@@ -45,8 +48,8 @@ const agent = {
   agent_id: "a1", name: "phone-render", role: "implementer", project: "my-app", backend: "claude", model: "m",
   fast: false, fast_available: false, steering_available: true, interface: "chat", created_at: "", running: true,
   state: "idle", detail: "", group: detailsCheck ? "Feature Changes" : undefined, context_pct: detailsCheck ? 0.22 : 0, context_used: detailsCheck ? 44000 : undefined, context_size: detailsCheck ? 200000 : undefined, updated_at: 0, archived: false,
-  // FS-20.A36: a known 5-hour value draws the notched quota line between model and effort.
-  subscription_quota: detailsCheck ? { provider: "claude", availability: "complete", checked_at: "2026-12-01T10:00:00Z", windows: { five_hour: { used_percent: 38, reset_at: new Date(Date.now() + 2 * 3600_000).toISOString(), observed_at: "2026-12-01T10:00:00Z" }, weekly: { used_percent: 12, observed_at: "2026-12-01T10:00:00Z" } } } : undefined,
+  // FS-20.A36/A38: a known 5-hour value draws the phone quota line and project ring.
+  subscription_quota: quotaFixture ? { provider: "claude", availability: "complete", checked_at: "2026-12-01T10:00:00Z", windows: { five_hour: { used_percent: 38, reset_at: new Date(Date.now() + 2 * 3600_000).toISOString(), observed_at: "2026-12-01T10:00:00Z" }, weekly: { used_percent: 12, observed_at: "2026-12-01T10:00:00Z" } } } : undefined,
 };
 const event = (seq, type, data) => ({ agent_id: "a1", seq, type, ts: "", data });
 const wideMarkdown = [
@@ -119,14 +122,17 @@ try {
   await context.route((url) => url.pathname.startsWith("/api/"), async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (slowPages && ["/api/projects", "/api/remote/home"].includes(path)) await new Promise((resolve) => setTimeout(resolve, 400));
-    if ((detailsCheck || scrollCheck) && path === "/api/projects") return route.fulfill({ json: { "my-app": { title: "My App", color: [50, 120, 180] } } });
+    if ((quotaFixture || scrollCheck) && path === "/api/projects") return route.fulfill({ json: { "my-app": { title: "My App", color: [50, 120, 180] } } });
     if (detailsCheck && path === "/api/roles") return route.fulfill({ json: { implementer: { title: "Implementer" } } });
-    if ((detailsCheck || spinnerCheck || parityCheck || refreshCheck) && path === "/api/config") {
+    if ((quotaFixture || spinnerCheck || parityCheck || refreshCheck) && path === "/api/config") {
       if (route.request().method() === "PUT") skin = route.request().postDataJSON().appearance_skin;
       return route.fulfill({ json: { appearance_skin: skin } });
     }
     if (parityCheck && path === "/api/remote/self") return route.fulfill({ json: { id: "d1", name: "iPhone", notifications: "off", vapid_public_key: "" } });
-    if (detailsCheck && path === "/api/remote/runtime-options") return route.fulfill({ json: { backends: [{ id: "claude", name: "Claude", default_model: "m", models: [{ id: "m", name: "Sonnet", efforts: ["low", "medium", "high"], default_effort: "medium" }] }] } });
+    if (quotaFixture && path === "/api/remote/runtime-options") return route.fulfill({ json: { backends: [
+      { id: "claude", name: "Claude", default_model: "m", models: [{ id: "m", name: "Sonnet", efforts: ["low", "medium", "high"], default_effort: "medium" }] },
+      { id: "codex", name: "Codex", default_model: "", models: [] },
+    ] } });
     if (detailsCheck && path === "/api/sessions/a1/files") return route.fulfill({ json: { agent_id: "a1", files: ["src/main.go", "src/another-file-with-a-long-name.go"].map((path) => ({ path, edit_count: 2, last_ts: "2026-10-10T00:00:00Z", has_diff: false, diff_refs: [] })) } });
     if (detailsCheck && path === "/api/sessions/a1/file") return route.fulfill({ json: { path: new URL(route.request().url()).searchParams.get("path"), content: "package main\n\nfunc main() {\n    println(\"hello\")\n}\n", truncated: false, line_count: 5, language: "go" } });
     if (annotationCheck) {
@@ -619,15 +625,17 @@ try {
       console.log(`${theme || "core"} spinner: ${JSON.stringify(metrics)}, reduced=${reduced}; busy → idle/waiting/error/stopped passed`);
     }
   }
-  if (shown && detailsCheck) {
-    for (const theme of ["", "sky-grove", "studio"]) {
+  if (shown && quotaFixture) {
+    for (const theme of quotaCheck ? ["", "sky-grove", "studio", "boring-night"] : ["", "sky-grove", "studio"]) {
       skin = theme;
+      if (quotaCheck) await page.setViewportSize({ width: 360, height: 844 });
       await page.goto("http://localhost:5199/remote.html", { waitUntil: "domcontentloaded" });
       await page.evaluate(() => {
         history.pushState(null, "", "/agent/a1");
         window.dispatchEvent(new PopStateEvent("popstate"));
       });
       await page.getByRole("tab", { name: "Chat", exact: true }).waitFor();
+      await page.getByRole("button", { name: /^Effort .*; change to/ }).waitFor();
       await page.waitForFunction((theme) => (document.documentElement.dataset.skin || "") === theme, theme);
       const prefix = out.replace(/\.png$/, `-${theme || "core"}`);
       await page.getByRole("textbox").fill("Keep typing without a blue highlight.");
@@ -656,21 +664,54 @@ try {
         const fill = bar.querySelector(".phone-quota-hp-fill").getBoundingClientRect();
         return { present: true, text: bar.textContent, between: box.left >= model.right && box.right <= effort.left, centred: Math.abs((box.top + box.bottom) / 2 - (model.top + model.bottom) / 2) <= 2, fillShare: Math.round((fill.width / box.width) * 100), height: box.height, notched: getComputedStyle(bar).maskImage.includes("linear-gradient") };
       });
-      if (!hp.present || hp.text !== "" || !hp.between || !hp.centred || Math.abs(hp.fillShare - 62) > 2 || hp.height !== 5 || !hp.notched) throw new Error(`${theme} quota bar: ${JSON.stringify(hp)}`);
-      const publishQuota = (subscription_quota) => page.evaluate((data) => {
+      if (!hp.present || hp.text !== "" || !hp.between || !hp.centred || Math.abs(hp.fillShare - 62) > 2 || hp.height !== 1.75 || !hp.notched) throw new Error(`${theme} quota bar: ${JSON.stringify(hp)}`);
+      const publishQuota = (subscription_quota, overrides) => page.evaluate((data) => {
         window.__phoneRenderSource.dispatchEvent(new MessageEvent("state_update", { data: JSON.stringify(data) }));
-      }, { agent_id: agent.agent_id, data: { ...agent, subscription_quota } });
+      }, { agent_id: overrides?.agent_id ?? agent.agent_id, data: { ...agent, ...overrides, subscription_quota } });
       const renderedTrack = (meter) => meter.evaluate((el) => {
         const style = getComputedStyle(el);
         return `${style.backgroundColor} ${style.backgroundImage}`;
       });
-      const emptyWeekly = { ...agent.subscription_quota, windows: { five_hour: {}, weekly: { used_percent: 100 } } };
+      const weeklyReset = new Date(Date.now() + (13 * 60 + 13.5) * 60_000).toISOString();
+      const emptyWeekly = { ...agent.subscription_quota, windows: { five_hour: {}, weekly: { used_percent: 100, reset_at: weeklyReset } } };
       await publishQuota(emptyWeekly);
+      const countdown = page.locator(".phone-quota-hp-reset").filter({ hasText: "13h 14m" });
+      const fits = await countdown.evaluate((el) => {
+        const slot = el.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNode(el.lastChild);
+        const text = range.getBoundingClientRect();
+        return text.left >= slot.left - 0.5 && text.right <= slot.right + 0.5;
+      });
+      assert(fits, `${theme || "core"}: Weekly countdown exceeds its fixed slot`);
       const currentEmpty = await renderedTrack(page.getByRole("meter", { name: "Weekly quota 0% left", exact: true }));
       await publishQuota({ ...emptyWeekly, reason_code: "read_timeout" });
       const staleEmpty = await renderedTrack(page.getByRole("meter", { name: "Weekly quota 0% left at last check, not current", exact: true }));
       if (currentEmpty === staleEmpty) throw new Error(`${theme || "core"}: an empty quota line must visibly change when its retained value goes stale`);
       await publishQuota(agent.subscription_quota);
+      if (quotaCheck) {
+        await page.evaluate(() => {
+          history.pushState(null, "", "/project/my-app");
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        });
+        const otherAgent = { agent_id: "a2", backend: "codex", project: "other" };
+        await publishQuota({ ...emptyWeekly, provider: "codex" }, otherAgent);
+        const summary = page.getByRole("list", { name: "Subscription quota" });
+        await summary.getByRole("meter", { name: "Claude 5-hour quota 62% left" }).waitFor();
+        const codexEntry = summary.getByRole("listitem").filter({ hasText: "Codex" });
+        const ring = codexEntry.getByRole("meter", { name: "Codex Weekly quota 0% left", exact: true });
+        const trackStyle = (meter) => meter.locator(".phone-quota-ring-track").first().evaluate((path) => getComputedStyle(path).strokeDasharray);
+        const solid = await trackStyle(ring);
+        assert.equal(await codexEntry.getByRole("meter").count(), 1, "Weekly-only backend has one ring");
+        await page.locator(".phone-project-heading").screenshot({ path: `${prefix}-project-current.png` });
+        await publishQuota({ ...emptyWeekly, provider: "codex", reason_code: "read_timeout" }, otherAgent);
+        const staleRing = codexEntry.getByRole("meter", { name: "Codex Weekly quota 0% left at last check, not current", exact: true });
+        assert.notEqual(await trackStyle(staleRing), solid, `${theme || "core"}: an empty project ring must visibly change when it goes stale`);
+        await page.locator(".phone-project-heading").screenshot({ path: `${prefix}-project-stale.png` });
+        console.log(`${theme || "core"} quota: chat hairline, Weekly countdown, cross-project rings and stale tracks pass`);
+        if (!detailsCheck) continue;
+        await openConversation();
+      }
       if (metrics.typingOutline !== "none" || metrics.textboxBorder !== "0px" || !metrics.metadataAboveTextbox || !metrics.modelLeft || !metrics.effortRight || !metrics.metadataBordered || !metrics.sendInside) throw new Error(`${theme} composer: ${JSON.stringify(metrics)}`);
       await page.getByRole("tab", { name: "Files", exact: true }).click();
       await page.getByRole("button", { name: "Open file", exact: true }).first().click();

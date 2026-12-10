@@ -1,4 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import type { AgentState, SubscriptionQuota } from "../api/types";
+import { getRuntimeOptions } from "./api";
 import { QUOTA_WINDOW_LABEL, quotaWindowView, ResetCountdown, useQuotaResetWake, type QuotaWindowKey, type QuotaWindowView } from "./QuotaHpBar";
 
 /** Outer ring 5-hour, inner ring Weekly (FS-20.R66); gaps in degrees. */
@@ -14,18 +16,19 @@ const SEGMENTS = 4;
  * when several agents share it; backends with no known window are omitted
  * (FS-20.R66).
  */
-export function activeProviderQuotas(agents: Iterable<AgentState>): { backend: string; quota: SubscriptionQuota }[] {
+function activeProviderQuotas(agents: Iterable<AgentState>): [string, SubscriptionQuota][] {
   const byBackend = new Map<string, SubscriptionQuota>();
   for (const agent of agents) {
     const quota = agent.subscription_quota;
     if (!agent.running || !quota) continue;
-    if (RINGS.every(({ key }) => !quotaWindowView(quota, key))) continue;
     const previous = byBackend.get(agent.backend);
     const checked = quota.checked_at ? Date.parse(quota.checked_at) : 0;
     const previousChecked = previous?.checked_at ? Date.parse(previous.checked_at) : 0;
     if (!previous || checked > previousChecked) byBackend.set(agent.backend, quota);
   }
-  return [...byBackend].sort(([a], [b]) => a.localeCompare(b)).map(([backend, quota]) => ({ backend, quota }));
+  return [...byBackend]
+    .filter(([, quota]) => RINGS.some(({ key }) => quotaWindowView(quota, key)))
+    .sort(([a], [b]) => a.localeCompare(b));
 }
 
 /** A clockwise arc from the top, in degrees. */
@@ -90,10 +93,12 @@ function ProviderRings({ backend, quota }: { backend: string; quota: Subscriptio
 /** The project heading's active-provider quota rings (FS-20.R66). */
 export function ProjectQuota({ agents }: { agents: Iterable<AgentState> }) {
   const entries = activeProviderQuotas(agents);
+  const options = useQuery({ queryKey: ["runtime-options"], queryFn: getRuntimeOptions, enabled: entries.length > 0 });
   if (entries.length === 0) return null;
+  const backendNames = new Map(options.data?.backends.map(({ id, name }) => [id, name || id]));
   return (
     <ul className="phone-project-quota" aria-label="Subscription quota">
-      {entries.map(({ backend, quota }) => <ProviderRings key={backend} backend={backend} quota={quota} />)}
+      {entries.map(([backend, quota]) => <ProviderRings key={backend} backend={backendNames.get(backend) ?? backend} quota={quota} />)}
     </ul>
   );
 }

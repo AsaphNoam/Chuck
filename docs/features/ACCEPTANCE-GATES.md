@@ -236,10 +236,12 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   confirm a read-only preview and refusal for another project's resource. Paired-route tests and
   authenticated 390 px Chromium (shared resources `shared-resource-link-review-2026-12-09/`) pass.
 
-- **FS-20.A36 — phone quota line:** `AgentScreen` tests and 360 px Chromium checks passed.
-  With stubbed snapshots, Core, Sky & Grove, Studio and Boring Night showed the Weekly fallback,
-  amber and red states, an empty red track and visible staleness at zero
-  (shared resources `phone-quota-review-e261ba97/`). Physical paired-device verification is owed.
+- **FS-20.A36/A38 — phone quota line and project heading:** `AgentScreen` and `ProjectScreen`
+  tests passed. At 360 px, Chromium with stubbed data verified the chat hairline and Weekly
+  countdown, quota rings for a backend running in another project, and visible staleness at
+  zero in all four appearances (shared resources `phone-project-quota-review-2026-12-10/`).
+  On a paired phone, verify both surfaces while Claude and Codex run in different projects.
+  Check the Weekly-only display and the countdown or stale state after a reset.
 
 - **FS-16.A34 — live Chucky group placement:** ask Chucky to delegate work into a new group and
   confirm the launched agent lands in it; fake runtime and tool tests do not claim real-provider
