@@ -116,10 +116,9 @@ None.
   transcript event shows a right-edge pencil. Press captures the excerpt before touch can
   clear it, and release opens the existing tray without moving the conversation.
 - **Verification** — 1,569 UI tests passed, with one existing skipped test. Production UI
-  build and diff checks passed. An emulated Chromium phone tap captured the exact selection
+  build, spec checks and diff checks passed. An emulated Chromium phone tap captured the exact selection
   without scrolling in a long message. Screenshots are in shared resources under
-  `floating-annotation-pencil/`. Repository spec checks hit the existing missing invariant
-  citation in BUG-PHONE-JITTER-1. Physical phone selection checks remain under FS-13.A19.
+  `floating-annotation-pencil/`. Physical phone selection checks remain under FS-13.A19.
   The embedded bundle is being changed separately in the working tree.
 
 ### Chuck standalone product website
