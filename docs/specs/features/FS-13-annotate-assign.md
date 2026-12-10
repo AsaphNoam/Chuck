@@ -215,7 +215,7 @@ identity and authority; no common receipt grants broader target/source access.
 - **R28 — Phone selection supports the existing agent-session sources.** On a
   chat-interface agent's phone screen, a touch-accessible **Annotate** action captures highlighted
   text within one eligible transcript event. For user and assistant text bubbles, a non-empty
-  selection shows a floating pencil fixed on the right at about 45% of the viewport height,
+  selection shows a floating pencil fixed on the right at about 45% up from the bottom of the viewport,
   with an accessible name and a 44×44px touch target. Other eligible events retain their
   whole-event action. Tapping the floating pencil captures the selection and opens the tray. The same event
   eligibility and derived event anchor as R1/R19 apply. This supersedes
