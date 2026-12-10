@@ -1929,17 +1929,17 @@ select the provider's single-use option under R41–R43 only when the provider-s
 uniquely identifies the registered Chuck server and an action in its composed inventory.
 Antigravity 1.5.20 emitted a flattened `toolCall.name` and a human-readable `title` in the
 fixture. Display text, parsing a prefix, or comparing an ambiguous flattened name cannot establish
-origin. An unproved mapping stays on the ordinary approval path. Prove unattended completion
-and the unrelated-server control in FS-09.A56 before shipping support. Keep the existing
+origin. An unproved mapping stays on the ordinary approval path. FS-09.A56 verifies that path
+and the unrelated-server control. Keep the existing
 generation-bound HTTP authorization and the separate host decision for a peer Stop.
 Under `--process-per-session`, the signed-in 1.5.20 front process sends peer requests with
 string JSON-RPC ids (`"jetski-acp-front:2"`); the shared transport echoes a string or numeric
 request id exactly and drops a frame whose id has any other JSON type before dispatch.
 No 1.5.20 frame proves origin, so every Chuck action on this adapter uses ordinary approval, and
-
 unattended settlement depends on the frozen skip policy until a provider identity does.
-v0.28.0 ships this behavior without the FS-09.A56 proof under the TS-06.R36 one-finding
-exception (ARCH-POST027-1). The proof remains owed and the finding open.
+On 2026-12-09 the operator accepted this as the supported scope and closed ARCH-POST027-1:
+unattended Chuck-action settlement under ordinary approvals is not promised for Antigravity
+until a provider identity proves origin.
 
 **R118 (implemented 2026-12-02; refusal-fallback model recording 2026-12-03) — Agent questions use standard ACP form elicitation.** For FS-03.R124–R130,
 chat-session initialize adds `clientCapabilities.elicitation: {form: {}}`. It never offers `url`.

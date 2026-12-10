@@ -930,8 +930,8 @@ Configuration-source federation for Claude/Codex is FS-08.
 
 - **A56** `(planned)` (R87–R88) — On a Mac with a personally signed-in, pinned `agy`, add the
   backend and launch a chat with a non-default Gemini model. Check the effective model, persona,
-  workspace, streamed reply and a real scoped Chuck task result accepted under ordinary approvals
-  without a human click. Exercise an ordinary tool's allow,
+  workspace, streamed reply and that a real scoped Chuck task result under ordinary approvals
+  waits for approval, then settles once approved. Exercise an ordinary tool's allow,
   deny and cancellation paths, and confirm another server's tool stays under ordinary approvals.
   Stop, restart and resume. Verify the next turn uses the saved model, the agent and transcript
   retain their identity, and replay adds no duplicate history. Exercise a task or pipeline launch

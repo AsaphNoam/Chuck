@@ -27,10 +27,10 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   passed the v0.27.0 gate. The §18 review of prepared v0.28.0 candidate `55f258ec` is
   complete. Its [receipt](../archive/reviews/architecture/v0.27.0-next.json) and
   [evidence](../archive/reviews/architecture/v0.27.0-next-evidence.md) record its findings.
-  ARCH-POST027-2 to -8 are closed. ARCH-POST027-1 stays open under the v0.28.0-only exception.
+  ARCH-POST027-2 to -8 are closed. On 2026-12-09 the operator closed ARCH-POST027-1 by accepting
+  Antigravity's ordinary-approval scope (TS-04.R117); it was not fixed.
 - **Verification:** Native, provider and device gates in
-  [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed, including the v0.28.0 FS-09.A56
-  Antigravity proof.
+  [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed, including FS-09.A56 for Antigravity.
 - **Gemini CLI research (2026-11-29):** General onboarding deferred. The
   [ACP wait-list](../ideas.md#acp-wait-list) records the v0.71.1 protocol checks, launch and
   resume gaps, and when to revisit Gemini CLI.
@@ -49,7 +49,7 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
 ## Active change
 
 None beyond review: native rewind Edit and cursor Fork from here awaits `/review`; its slice 4
-waits on credentialed receipts. CI-QPAUSE-1 needs `/investigate-bug`. ARCH-POST027-1 blocks the next release. The Codex
+waits on credentialed receipts. CI-QPAUSE-1 needs `/investigate-bug`. The Codex
 `default_mode_request_user_input` precondition and credentialed question checks remain
 in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
@@ -354,26 +354,6 @@ specs, live user state or unrelated dirty files changed.
   does not run this package's test. The cause is undetermined; diagnose it with
   `/investigate-bug` before `/fix`. Candidate classes: a duplicate dispatch race or a
   test-oracle timing defect (INV §§5/17/19). A passing rerun cannot close it (completion checks).
-
-### ARCH-v028 — v0.28.0 architectural review — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Reviewed `55f258ec` against `v0.27.0`. Use
-[the review evidence](../archive/reviews/architecture/v0.27.0-next-evidence.md) for reproduction
-and closure scope. ARCH-POST027-2 to -8 were repaired in `25d5586f`, `80efb85e` and `85d01e3f`
-and recorded in the receipt. Their credentialed and paired-device parts are in
-[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). On 2026-12-03 the operator approved publishing
-v0.28.0 with ARCH-POST027-1 open (“Antigravity is fine as is, we can fix it later if required”).
-The gate admits it only for v0.28.0 after v0.27.0; it is not fixed or verified and blocks later
-releases.
-
-- **Must fix** **ARCH-POST027-1** — Antigravity is exposed in Settings and can be selected for
-  unattended work. With ordinary approvals, `agy` 1.5.20 provides a display title and flattened
-  name without the identity needed to prove the registered Chuck MCP server owns a task-report
-  call. The correct fail-closed approval prevents unattended settlement. TS-04.R117 explicitly
-  requires the packaged, signed-in FS-09.A56 result and unrelated-server control before shipping.
-  Obtain trustworthy identity and both signed-in proofs, or defer the integration from the
-  release with an approved scope change. Preserve ordinary approval for unproved origin
-  (INV §§2/15). Shipped open in v0.28.0 by operator exception; the A56 proof remains owed.
 
 ## Blocked on human
 

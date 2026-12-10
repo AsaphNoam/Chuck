@@ -369,8 +369,8 @@ unproved MCP origin stays on ordinary approval. The real gate still runs locally
 Only for release tag v0.28.0 with previous release v0.27.0 does it ignore that single unclosed
 Must-fix, in the receipt and in its single-finding handoff entry. Every other finding, receipt,
 ancestry, evidence and post-review commit check applies. ARCH-POST027-1 stays open; nothing is
-recorded as fixed or verified. TS-04.R117's signed-in FS-09.A56 pre-ship proof remains owed. Later
-releases use the normal gate.
+recorded as fixed or verified. Later releases use the normal gate. On 2026-12-09 the operator
+closed ARCH-POST027-1 by accepting the ordinary-approval scope in TS-04.R117; it was not fixed.
 
 **R37 (implemented 2026-12-09; R31-capped credentialed runs owed) — The December ACP refresh has reproducible inputs and bounded parity gates.**
 For FS-09.R89–R91/A57–A59 and TS-04.R119–R122, pin Claude ACP `0.115.1`, Codex ACP `2.13.0`
