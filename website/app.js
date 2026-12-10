@@ -251,14 +251,16 @@ document.querySelectorAll('a[href="#install"]').forEach(link=>link.addEventListe
   destination.scrollIntoView({behavior:'instant'});
 }));
 navButtons.forEach((button,index)=>button.addEventListener('click',()=>jump(index,.005)));
+// With complete steps shown, every moment is already on screen, so the
+// controls move between chapters instead of between moments.
 $('#next-moment').addEventListener('click',()=>{
-  const next=chapters[current].moments.find(([threshold])=>threshold>progress+.025);
+  const next=complete?null:chapters[current].moments.find(([threshold])=>threshold>progress+.025);
   if(next) jump(current,Math.min(.99,next[0]+.08));
   else if(current<chapters.length-1) jump(current+1,.005);
-  else $('#install').scrollIntoView({behavior:reducedMotion.matches?'instant':'smooth'});
+  else $('.more').scrollIntoView({behavior:'instant'});
 });
 $('#previous-moment').addEventListener('click',()=>{
-  const previous=[...chapters[current].moments].reverse().find(([threshold])=>threshold<progress-.1);
+  const previous=complete?null:[...chapters[current].moments].reverse().find(([threshold])=>threshold<progress-.1);
   if(previous) jump(current,previous[0]+.02);
   else jump(Math.max(0,current-1),.01);
 });
@@ -270,6 +272,7 @@ function setComplete(value) {
   }
   $('#motion-toggle').setAttribute('aria-pressed',String(complete));
   $('#motion-toggle').textContent=complete?'Show scroll animation':'Show complete steps';
+  $('#next-moment').textContent=complete?'Next section':'Next moment';
   requestRender();
 }
 $('#motion-toggle').addEventListener('click',()=>setComplete(!complete));
