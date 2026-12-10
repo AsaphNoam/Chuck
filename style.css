@@ -569,4 +569,8 @@ footer nav { display: flex; gap: 25px; font-size: 12px; }
 .mini-room li.pushback i { background: #fbefe4; color: #8a4b24; border-color: #ecc9a8; }
 .mini-room em { font-style: normal; font-size: 9px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: #8a4b24; margin-left: 6px; }
 .capability-phone { display: none; }
-@media (max-width: 800px) { .capability-phone { display: block; } }
+/* Phones: no install section (Chuck runs on Macs), and no link pointing to it. */
+@media (max-width: 800px) {
+  .capability-phone { display: block; }
+  .install, a[href="#install"] { display: none; }
+}
