@@ -85,6 +85,19 @@ None.
 
 ## Review queue
 
+### Approved audit polish: phone annotations, Archive search, pipeline recovery
+
+- **Scope** — FS-13.R28, FS-12.R16 and FS-14.R79. Phone text bubbles use a quiet pencil
+  with a 44×44px target and retain selection and whole-message capture. Archive search displays
+  prose excerpts with literal query highlights. Pipeline recovery groups the reason and eligible
+  action in one panel. The implementation landed in `fcc3e1e7` alongside rewind work.
+- **Verification** — The isolated polish snapshot passed all 1,550 UI tests and 180 pipeline
+  browser checks. Chromium verified phone target geometry and excerpt capture at 360 and 390px,
+  and Archive search at 1024 and 1440px. The combined implementation's spec checks and
+  `make dist` passed as recorded below. Captures are in shared project resources under
+  `approved-polish/` and `archive-search-approved-polish-2026-12-09/`.
+- **Owed** — The existing paired iPhone and Android annotation checks (FS-13.A19–A21).
+
 ### Phone bottom refresh: 40% pull travel and idle-composer pulls
 
 - **Scope** — FS-20.R59/R60/A31/A32, TS-08.R179. The pull now arms after finger travel of 40%
