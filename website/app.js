@@ -98,7 +98,6 @@ function pipeline(p) {
   const reply=message(owners[stage],texts[stage],between(p,stage*.25+.015,stage*.25+.19));
   return `<div class="pipeline-view">
     <div class="pipeline-page-heading"><span class="pipeline-flow-icon" aria-hidden="true">⑂</span><div><span>Sequential orchestration</span><h3>Pipelines</h3></div></div>
-    <div class="pipeline-destinations"><b>Runs</b><span>Workspaces</span><span>Templates</span><small>One stage at a time</small></div>
     <div class="pipeline-detail-scroll">
       <div class="pipeline-back">‹ All runs</div>
       <section class="pipeline-overview">
@@ -204,7 +203,6 @@ function render() {
   const moment=info.moments[momentIndex];
   const momentEnd=info.moments[momentIndex+1]?.[0] ?? 1;
   const momentProgress=between(visualP,moment[0],momentEnd);
-  $('#moment-caption').textContent=moment[1];
   $('#moment-progress').style.width=`${momentProgress*100}%`;
   $('.moment-progress').setAttribute('aria-valuenow',String(Math.round(momentProgress*100)));
   $('#app-location').textContent=chapter===3&&visualP>=.77?'Code reviewer':info.location;
