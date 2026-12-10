@@ -55,18 +55,20 @@ desktop Edit journey in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). CI-QPAUSE-1 
 in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 [Follow-ups and contextual sidecars](../ready-changes/follow-ups-and-contextual-sidecars.md)
-is in progress, on slice 1. Slice 1a (2026-12-10) added the runtime fresh route,
-`ChatRuntime.RunSidecar` in `internal/runtime/sidecar.go`, with fake-adapter contract tests.
-It shares the quota check's isolated process start. Pinned-adapter inspection found no native
-route (TS-15 §5); the operator approved building both (Resolved decisions).
-Next: slice 1b, the server-side admission and restricted reads. That covers freezing the origin
-revision and transcript head (R1/R6), and an attempt-token-bound read-only MCP surface for
-search and turn reads built on `contextref.ReadPeerTranscript` (R4/R5). It must allow-list
-exactly those tool calls in `sidecarSink`, which today fails every tool call. Slice 1c landed early: the Claude native
-route (live-verified 2026-12-10, TS-15 §5) and the opt-in probes in `sidecar_live_test.go`.
-Owed: the Codex fresh live answer (its account was at its usage limit) and the codex-acp
-ephemeral-fork patch, which also has the fresh fallback. Slices 2–4 follow
-the ready-change file.
+is in progress.
+- **Done.** Runtime sidecar routes (TS-15): the Claude native fork, live-verified 2026-12-10;
+  the same-model fresh route on both providers; fallback; and opt-in probes in
+  `internal/runtime/sidecar_live_test.go`.
+- **Done.** Follow-up backend (TS-16.R1–R8): migration 86, a project `follow_up_token`, the
+  scoped service, a formulation worker on `RunSidecar`, the `/api/follow-ups` routes, four
+  agent tools and `chuck follow-up`.
+- **Next.** Slice 3, desktop: the file-viewer Follow-ups tab, the project modal, right-click
+  capture and annotation-style Revisit (TS-16.R9–R11), with rendered journeys.
+- **Owed.** TS-15.R4/R5 attempt-scoped retrieval tools (search, and turn reads that include
+  pre-compaction history) need a token-bound read-only MCP surface plus a `sidecarSink`
+  allow-list. The codex-acp ephemeral-fork patch is approved but not built. The live Codex fresh
+  answer is owed because the account was at its usage limit on 2026-12-10. The slice 4
+  credentialed gates are authorized.
 
 ## Decisions needing input
 

@@ -22,12 +22,12 @@ working knowledge. Follow-up formulation is the first consumer.
   decision or outstanding question in the user's input or material available during this run.
   The run ends after returning its result; it does not watch future turns. If it finds the matter
   was addressed, the description can say how and link to the supporting passage.
-- **R2 (planned)** — Prefer a native, isolated fork on the originating effective provider and
+- **R2** — Prefer a native, isolated fork on the originating effective provider and
   model, preserving inference cache affinity where supported. If that route is unavailable or
   unsuitable, run a temporary fresh context on the same provider/model with relevant excerpts
   and transcript access. If neither can run, return an actionable failure to the consumer.
   A busy parent may keep working; the operation can wait for a usable context boundary.
-- **R3 (planned)** — Return the bounded result or failure only to the requesting consumer.
+- **R3** — Return the bounded result or failure only to the requesting consumer.
   Sidecars have no dashboard card, inbox, durable agent identity or resumable Chuck chat.
   For follow-up generation, additional context retrieval is read-only. The operation may not
   modify files, dispatch work, consume a parent prompt slot, publish tool activity to the

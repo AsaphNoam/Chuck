@@ -44,13 +44,13 @@ agent, send it to another or new agent, or mark it addressed.
   eligible agent using the corresponding annotation delivery behavior. For **New agent**, use
   the usual annotation launch step and deliver the selection to the newly launched agent.
   Cancelling preserves the selection and instructions. Sending leaves each item's status intact.
-- **R6 (planned)** — People and authorized project agents can list open or resolved items, read
+- **R6** — People and authorized project agents can list open or resolved items, read
   the full item and its evidence, create, edit and resolve. An agent supplies its own finished
   title and description directly. Two editors cannot silently overwrite each other's changes.
   Resolved items remain in collapsed history and can be reopened. Retain items with project
   history across restart, agent stop, archive and project definition removal. Reuse of a display
   name or project slug must not grant access to another project's retained captures.
-- **R7 (planned)** — Management stays outside chat delivery. Creating, reading, editing or
+- **R7** — Management stays outside chat delivery. Creating, reading, editing or
   resolving an item does not wake an agent, add transcript entries or insert items into prompts.
   Agent tools support deliberate discovery without standing instructions to generate follow-ups.
   Operator CLI access covers the same nonvisual operations under FS-22. Follow-ups have no

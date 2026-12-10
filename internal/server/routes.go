@@ -153,6 +153,11 @@ func (s *Server) routeTable() []routeEntry {
 
 	// Phase 1 session lifecycle (launch, control). The {id} routes
 	// are more specific than the GET /api/ catch-all and win via mux precedence.
+	// Follow-ups (TS-16.R4): desktop operator transport over the shared service.
+	api("GET /api/follow-ups", s.handleListFollowUps)
+	api("POST /api/follow-ups", s.handleCreateFollowUp)
+	api("GET /api/follow-ups/{id}", s.handleGetFollowUp)
+	api("PATCH /api/follow-ups/{id}", s.handleUpdateFollowUp)
 	api("POST /api/sessions", s.handleLaunch)
 	api("GET /api/sessions/{id}", s.handleSessionDetail)
 	api("GET /api/sessions/{id}/transcript", s.handleTranscript)

@@ -1087,6 +1087,78 @@ ALTER TABLE edit_transitions_v85 RENAME TO edit_transitions;
 CREATE UNIQUE INDEX idx_edit_transitions_open ON edit_transitions(agent_id)
  WHERE phase IN ('preparing','rewinding','committing') OR (phase = 'committed' AND dispatched = 0);`,
 	},
+	{
+		// Follow-ups (TS-16.R1–R8). Retained project records: no foreign key
+		// to agents or project definitions, so stop, archive, agent deletion
+		// and project removal never cascade into them.
+		version: 86,
+		sql: `CREATE TABLE follow_up_collections (
+ collection_id TEXT PRIMARY KEY,
+ project_slug TEXT NOT NULL,
+ token TEXT NOT NULL UNIQUE,
+ title TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL
+);
+CREATE INDEX idx_follow_up_collections_slug ON follow_up_collections(project_slug, created_at);
+CREATE TABLE follow_up_origins (
+ agent_id TEXT PRIMARY KEY,
+ collection_id TEXT NOT NULL REFERENCES follow_up_collections(collection_id),
+ bound_at TEXT NOT NULL
+);
+CREATE TABLE follow_ups (
+ item_id TEXT PRIMARY KEY,
+ collection_id TEXT NOT NULL REFERENCES follow_up_collections(collection_id),
+ origin_agent_id TEXT NOT NULL,
+ origin_name TEXT NOT NULL DEFAULT '',
+ origin_session TEXT NOT NULL DEFAULT '',
+ revision INTEGER NOT NULL CHECK(revision > 0),
+ status TEXT NOT NULL CHECK(status IN ('open','resolved')),
+ title TEXT NOT NULL DEFAULT '' CHECK(length(CAST(title AS BLOB)) <= 1024),
+ description TEXT NOT NULL DEFAULT '' CHECK(length(CAST(description AS BLOB)) <= 32768),
+ capture_selection TEXT NOT NULL DEFAULT '' CHECK(length(CAST(capture_selection AS BLOB)) <= 65536),
+ capture_instruction TEXT NOT NULL DEFAULT '' CHECK(length(CAST(capture_instruction AS BLOB)) <= 16384),
+ capture_input TEXT NOT NULL DEFAULT '' CHECK(length(CAST(capture_input AS BLOB)) <= 16384),
+ created_by TEXT NOT NULL,
+ created_at TEXT NOT NULL,
+ updated_at TEXT NOT NULL,
+ gen_state TEXT NOT NULL DEFAULT 'none' CHECK(gen_state IN ('none','pending','running','failed','completed','superseded','interrupted')),
+ gen_attempt TEXT NOT NULL DEFAULT '',
+ gen_expected_revision INTEGER NOT NULL DEFAULT 0,
+ gen_error TEXT NOT NULL DEFAULT '' CHECK(length(CAST(gen_error AS BLOB)) <= 1024),
+ gen_route TEXT NOT NULL DEFAULT '',
+ gen_session TEXT NOT NULL DEFAULT '',
+ gen_updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX idx_follow_ups_collection ON follow_ups(collection_id, status, created_at, item_id);
+CREATE INDEX idx_follow_ups_gen ON follow_ups(gen_state) WHERE gen_state IN ('pending','running');
+CREATE TABLE follow_up_sources (
+ source_id TEXT PRIMARY KEY,
+ item_id TEXT NOT NULL REFERENCES follow_ups(item_id),
+ ordinal INTEGER NOT NULL,
+ label TEXT NOT NULL DEFAULT '' CHECK(length(CAST(label AS BLOB)) <= 512),
+ kind TEXT NOT NULL CHECK(kind IN ('passage','file','annotation','conversation')),
+ excerpt TEXT NOT NULL DEFAULT '' CHECK(length(CAST(excerpt AS BLOB)) <= 65536),
+ agent_id TEXT NOT NULL DEFAULT '',
+ seq_from INTEGER NOT NULL DEFAULT 0,
+ seq_to INTEGER NOT NULL DEFAULT 0,
+ path TEXT NOT NULL DEFAULT '',
+ line_from INTEGER NOT NULL DEFAULT 0,
+ line_to INTEGER NOT NULL DEFAULT 0,
+ created_at TEXT NOT NULL,
+ UNIQUE(item_id, ordinal)
+);
+CREATE TABLE follow_up_receipts (
+ caller TEXT NOT NULL,
+ collection_id TEXT NOT NULL,
+ op TEXT NOT NULL,
+ request_id TEXT NOT NULL CHECK(length(CAST(request_id AS BLOB)) BETWEEN 1 AND 128),
+ payload_hash TEXT NOT NULL,
+ item_id TEXT NOT NULL,
+ revision INTEGER NOT NULL,
+ created_at TEXT NOT NULL,
+ PRIMARY KEY(caller, collection_id, op, request_id)
+);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

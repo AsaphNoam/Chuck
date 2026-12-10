@@ -39,6 +39,10 @@ type Project struct {
 	// freshly created or recreated worktree checkout (FS-19.R3/R7). It never runs
 	// at agent launch, so launch composition timing is unchanged.
 	SetupCommand string `json:"setup_command,omitempty"`
+	// FollowUpToken is the incarnation token binding this definition to its
+	// retained follow-up collection (TS-16.R1). The server mints it on first
+	// use; edits preserve it, and a recreated definition never inherits one.
+	FollowUpToken string `json:"follow_up_token,omitempty"`
 }
 
 // ---- Backend config: backends.json (PRD §3.4), version 2 ----

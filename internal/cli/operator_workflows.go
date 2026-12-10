@@ -18,7 +18,7 @@ import (
 // newOperatorWorkflowCommands contains the non-agent operator families whose
 // request shapes are intentionally passed through unchanged by --request-file.
 func newOperatorWorkflowCommands() []*cobra.Command {
-	commands := []*cobra.Command{newTaskCmd(), newSignalCmd(), newThinkTankCmd()}
+	commands := []*cobra.Command{newTaskCmd(), newSignalCmd(), newThinkTankCmd(), newFollowUpCmd()}
 	for _, cmd := range commands {
 		documentWorkflowCommands(cmd)
 	}

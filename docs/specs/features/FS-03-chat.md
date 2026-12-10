@@ -228,7 +228,8 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   `send_message`, `check_messages`, `report_pipeline_stage_result`, `propose_pipeline_template`,
   `propose_pipeline_run`, `get_assigned_task`, `create_task`, `cancel_task`, `report_task_result`,
   `share_context`, `list_context_links`, `read_context_link`, `set_context_link_visibility`,
-  `revoke_context_grant`, `read_agent_transcript`, `stop_agent`, `read_think_tank`, or
+  `revoke_context_grant`, `read_agent_transcript`, `stop_agent`, `list_follow_ups`,
+  `read_follow_up`, `create_follow_up`, `update_follow_up`, `read_think_tank`, or
   `submit_think_tank_turn` — the call proceeds immediately; `stop_agent`'s effect then waits on
   R91's separate host decision. The agent does not enter `waiting_input`
   for it, no approval is asked for, and no approval deadline can apply to it. This holds for every

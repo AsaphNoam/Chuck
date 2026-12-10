@@ -62,6 +62,7 @@ chuck task list|show|create|cancel|result|retry|rearm|delete
 chuck signal fire
 chuck think-tank list|show|create|delete|entries|activity|files|commands|source-file
 chuck think-tank send|annotate|pause|resume|end|retry|participant-turn-limit
+chuck follow-up list|show|create|edit|resolve|reopen|retry
 ```
 
 Examples:

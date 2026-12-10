@@ -49,8 +49,8 @@ operates on all of this is [`AGENT-WORKFLOW.md`](../features/AGENT-WORKFLOW.md).
 | FS-20 | [features/FS-20-mobile-remote-control.md](features/FS-20-mobile-remote-control.md) | Partial | Mobile remote control: tailnet-only reachability, desktop-initiated phone pairing, phone web app, attention notifications, keep-awake, annotation parity and saved tracked-file tabs; agent questions |
 | FS-21 | [features/FS-21-think-tanks.md](features/FS-21-think-tanks.md) | Partial | Independent agent deliberation, durable room history and saved source-qualified file tabs; titled cards, normal chat composition, shared mentions, parallel openings, live ceilings, judge-chat results, deployment grouping and pipeline-owned rooms; editable setup templates and participant-specific instructions |
 | FS-22 | [features/FS-22-operator-cli.md](features/FS-22-operator-cli.md) | Current | Full nonvisual operator CLI parity, composable input/output, explicit consent and transcript recovery, last-message Edit and status commands; agent-question commands |
-| FS-23 | [features/FS-23-follow-ups.md](features/FS-23-follow-ups.md) | Partial | Planned project follow-ups, contextual capture, collaborative review and explicit revisit |
-| FS-24 | [features/FS-24-contextual-sidecars.md](features/FS-24-contextual-sidecars.md) | Partial | Planned bounded Chuck-initiated operations using an originating conversation's context |
+| FS-23 | [features/FS-23-follow-ups.md](features/FS-23-follow-ups.md) | Partial | Project follow-ups: retained storage, scoped service, CLI and agent tools, contextual formulation; planned desktop capture, views and explicit revisit |
+| FS-24 | [features/FS-24-contextual-sidecars.md](features/FS-24-contextual-sidecars.md) | Partial | Bounded Chuck-initiated operations using an originating conversation's context: native Claude fork and same-model fresh route; planned retrieval tools and Codex native fork |
 
 ### Technical specs
 
@@ -70,7 +70,7 @@ operates on all of this is [`AGENT-WORKFLOW.md`](../features/AGENT-WORKFLOW.md).
 | TS-12 | [tech/TS-12-worktree-lifecycle.md](tech/TS-12-worktree-lifecycle.md) | Current | Git execution boundary, project ownership/recovery and consented deletion; run workspace ownership, recursive launch binding and independent retained-checkout management |
 | TS-13 | [tech/TS-13-remote-control.md](tech/TS-13-remote-control.md) | Partial | Embedded Tailscale node, tailnet guard and allowlist, pairing, Web Push, keep-awake, phone dashboard, agent management and guarded attachment transport; planned foreground heartbeat recovery; agent questions |
 | TS-14 | [tech/TS-14-think-tank-control-plane.md](tech/TS-14-think-tank-control-plane.md) | Partial | Canonical SQLite rooms, explicit publication and retained activity; opening concurrency, ceiling/mention contracts, agent-owned synthesis projections, titled deployment and pipeline closure fencing; portable template storage and participant instruction delivery |
-| TS-15 | [tech/TS-15-contextual-sidecars.md](tech/TS-15-contextual-sidecars.md) | Partial | Planned isolated contextual execution, provider selection and result ownership |
+| TS-15 | [tech/TS-15-contextual-sidecars.md](tech/TS-15-contextual-sidecars.md) | Partial | Isolated contextual execution, provider route selection with fallback, private results and disposal; planned retrieval and Codex native admission |
 | TS-16 | [tech/TS-16-follow-ups.md](tech/TS-16-follow-ups.md) | Partial | Planned follow-up storage, project access, source navigation, capture and delivery |
 | INV | [../features/INVARIANTS.md](../features/INVARIANTS.md) | Current | Bug-class constraint catalog (path kept stable for hooks/history) |
 

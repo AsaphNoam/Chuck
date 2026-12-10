@@ -466,3 +466,12 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 	out.Status, out.Text, out.Clipped = SidecarSucceeded, text, sink.clipped
 	return out
 }
+
+// RunSidecar runs one contextual sidecar attempt on the chat runtime.
+func (r *Registry) RunSidecar(ctx context.Context, spec SidecarSpec) SidecarOutcome {
+	if r == nil || r.chat == nil {
+		return SidecarOutcome{Consumer: spec.Consumer, AttemptID: spec.AttemptID, Status: SidecarUnavailable,
+			Reason: "The chat runtime is not available.", Route: SidecarRouteFresh, Backend: spec.Selection.BackendType, Cleaned: true}
+	}
+	return r.chat.RunSidecar(ctx, spec)
+}

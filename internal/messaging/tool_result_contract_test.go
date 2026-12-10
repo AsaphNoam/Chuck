@@ -182,6 +182,10 @@ func TestRegisteredToolsShareResultContract(t *testing.T) {
 		"revoke_context_grant":        {"grant_id": "grant_1"},
 		"read_agent_transcript":       {"agent_id": "agent_1"},
 		"stop_agent":                  {"agent_id": "agent_1", "reason": "looping"},
+		"list_follow_ups":             {},
+		"read_follow_up":              {"item_id": "fu_1"},
+		"create_follow_up":            {"request_id": "r1", "title": "t", "description": "d"},
+		"update_follow_up":            {"item_id": "fu_1", "request_id": "r1", "expected_revision": 1, "status": "resolved"},
 		"read_think_tank":             {},
 		"submit_think_tank_turn":      {"turn_token": "ttk_1", "disposition": "reply", "message": "m", "read_receipt": "r"},
 	}

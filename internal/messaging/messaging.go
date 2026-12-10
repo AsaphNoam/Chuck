@@ -36,6 +36,7 @@ type Server struct {
 	budgetByAgent     map[string]turnBudgetLimit
 	tasks             TaskControl
 	peers             PeerControl
+	followUps         FollowUpControl
 	addressable       func() ([]state.LiveAgent, error)
 	projectAvailable  func(project string) (bool, error)
 	pipelines         *pipeline.Manager
@@ -235,6 +236,22 @@ func New(store *state.Store, log *slog.Logger) *Server {
 		Name:        "list_agents",
 		Description: "List other agents you can message (by address role@project, name, or agent_id). Includes both running agents and stopped agents a message wakes; each entry's `availability` is \"running\" or \"stopped_wakeable\". With scope \"history\", instead pages every durable agent (running, stopped, archived) across projects, newest first, with its exact agent_id for read_agent_transcript; being listed there does not make an agent messageable.",
 	}, s.handleListAgents)
+	addTool(s, &mcp.Tool{
+		Name:        "list_follow_ups",
+		Description: "List your project's follow-ups (parked questions, concerns and ideas) with open counts by originating chat. Optional status filter and paging.",
+	}, s.handleListFollowUps)
+	addTool(s, &mcp.Tool{
+		Name:        "read_follow_up",
+		Description: "Read one follow-up in your project: title, description, revision, status, original capture and labeled sources.",
+	}, s.handleReadFollowUp)
+	addTool(s, &mcp.Tool{
+		Name:        "create_follow_up",
+		Description: "Record a finished follow-up in your project with your own title and description (no generation). Reuse request_id to retry safely.",
+	}, s.handleCreateFollowUp)
+	addTool(s, &mcp.Tool{
+		Name:        "update_follow_up",
+		Description: "Edit a follow-up's title or description, append sources, or resolve/reopen it. Pass the expected_revision you read; a newer revision returns a conflict with the current item. Never wakes or messages anyone.",
+	}, s.handleUpdateFollowUp)
 	addTool(s, &mcp.Tool{
 		Name:        "send_message",
 		Description: "Send durable mail to another chat agent. `wake` defaults true and requests a recipient turn; set it false for a deferred FYI delivered with the recipient's next independently authorized turn. `to` is role@project, agent name, or agent_id.",

@@ -453,6 +453,10 @@ func (s *Server) handlePutProject(w http.ResponseWriter, r *http.Request) {
 		writeValidationError(w, ve)
 		return
 	}
+	// configMu orders this read-modify-write with a follow-up token mint, so an
+	// edit cannot drop a token minted meanwhile (TS-16.R1).
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
 	// 404 if absent.
 	existing, err := s.configStore.ReadProject(id)
 	if err != nil {
@@ -467,6 +471,7 @@ func (s *Server) handlePutProject(w http.ResponseWriter, r *http.Request) {
 	// Archive/restore is a lifecycle transition with stop/compensation semantics;
 	// ordinary project edits must not bypass it.
 	proj.Archived = existing.Archived
+	proj.FollowUpToken = existing.FollowUpToken
 	if err := s.configStore.WriteProject(id, proj); err != nil {
 		s.log.Error("projects: write", "err", err)
 		writeAPIError(w, apiError("internal", "internal error"))

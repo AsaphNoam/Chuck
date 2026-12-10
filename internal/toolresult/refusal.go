@@ -39,6 +39,9 @@ var retryClasses = map[string]RetryClass{
 	"transcript_unavailable": RetryTransient, "peer_control_busy": RetryTransient,
 	"peer_stop_denied": RetryNever, "peer_stop_cancelled": RetryNever,
 	"peer_stop_stale": RetryNever, "peer_stop_failed": RetryNever,
+	// Follow-ups (TS-16.R5): a revision conflict returns the current item.
+	"follow_up_conflict": RetryAfterChange, "request_conflict": RetryNever,
+	"ambiguous_origin": RetryNever, "follow_ups_unavailable": RetryTransient,
 }
 
 func Classify(code string) RetryClass {

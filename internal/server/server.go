@@ -262,6 +262,9 @@ type Server struct {
 	// configMu serializes read-modify-write of config.json across PUT
 	// /api/config and PUT /api/remote so neither erases the other's field.
 	configMu sync.Mutex
+	// Follow-up formulation state (TS-16.R7); created on first use.
+	followUpOnce sync.Once
+	followUpRT   *followUpRuntime
 
 	// remote is the optional remote-control subsystem (TS-13.R1). newRemoteNode
 	// is its node factory seam; tests inject a fake tailnet node.
@@ -458,6 +461,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 	// committing the record stay here, with the plane that owns them (TS-10.R13).
 	msg.SetTaskControl(s)
 	msg.SetPeerControl(s)
+	msg.SetFollowUpControl(s)
 	if registry != nil {
 		msg.SetMailRecordSink(s.recordMail)
 		registry.SetQuotaSettlement(s.settleQuotaTurn)
@@ -720,6 +724,7 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	go s.runKeepAwake(sweepCtx)
 	go s.runPushSender(sweepCtx)
+	s.startFollowUpWorker(sweepCtx)
 	defer s.keepAwake.Close()
 	if s.sourceMgr != nil {
 		// Hydrate persisted bindings so the watcher detects external edits (invariant §1).

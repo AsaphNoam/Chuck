@@ -310,3 +310,47 @@ func mustJSON(t *testing.T, value any) []byte {
 	}
 	return b
 }
+
+// FS-23.R7 / TS-16.R4: follow-up commands use the shared routes, carry
+// request ids and expected revisions, and never guess an origin.
+func TestOperatorFollowUpCommandsWireContract(t *testing.T) {
+	var gotMethod, gotURI string
+	var got map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotURI, got = r.Method, r.RequestURI, nil
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	}))
+	defer server.Close()
+	operatorClientFactory = func() (*operatorClient, error) {
+		return &operatorClient{HTTP: server.Client(), BaseURL: server.URL}, nil
+	}
+	t.Cleanup(func() { operatorClientFactory = newOperatorClient })
+	run := func(args ...string) error {
+		root := newWorkflowTestRoot()
+		root.SetArgs(append(args, "--json"))
+		var out, errOut bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&errOut)
+		_, err := root.ExecuteC()
+		return err
+	}
+	if err := run("follow-up", "list", "--project", "my-app", "--status", "open"); err != nil || gotMethod != "GET" || gotURI != "/api/follow-ups?project=my-app&status=open" {
+		t.Fatalf("list = %v %s %s", err, gotMethod, gotURI)
+	}
+	if err := run("follow-up", "create", "--origin", "a_1", "--selection", "retry?", "--text", "later", "--request-id", "r1"); err != nil ||
+		gotMethod != "POST" || gotURI != "/api/follow-ups" || got["origin_agent_id"] != "a_1" || got["selection"] != "retry?" || got["input"] != "later" || got["request_id"] != "r1" {
+		t.Fatalf("create = %v %s %s %v", err, gotMethod, gotURI, got)
+	}
+	if err := run("follow-up", "resolve", "fu_1", "--revision", "3"); err != nil || gotMethod != "PATCH" || gotURI != "/api/follow-ups/fu_1" ||
+		got["status"] != "resolved" || got["expected_revision"] != float64(3) || got["request_id"] == "" {
+		t.Fatalf("resolve = %v %s %s %v", err, gotMethod, gotURI, got)
+	}
+	gotURI = ""
+	if err := run("follow-up", "create", "--text", "no origin"); err == nil || gotURI != "" {
+		t.Fatalf("create without origin = %v (request %q)", err, gotURI)
+	}
+	if err := run("follow-up", "edit", "fu_1", "--title", "x"); err == nil {
+		t.Fatal("edit without --revision accepted")
+	}
+}

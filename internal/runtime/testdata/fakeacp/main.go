@@ -839,7 +839,24 @@ func handle(msg *rpcMessage) {
 					emitUpdate(map[string]any{"sessionUpdate": "agent_message_chunk", "content": b})
 				}
 			}
-			stop := runScenario(os.Getenv("FAKEACP_SCENARIO"))
+			scenario := os.Getenv("FAKEACP_SCENARIO")
+			// FAKEACP_FOLLOW_UP_REPLY answers a follow-up formulation prompt
+			// (TS-16.R7) with that text, leaving every other turn to the scenario.
+			if reply := os.Getenv("FAKEACP_FOLLOW_UP_REPLY"); reply != "" && bytes.Contains(msg.Params, []byte("formulating a follow-up")) {
+				emitChunk(reply)
+				scenario = "silent"
+				if hold := os.Getenv("FAKEACP_FOLLOW_UP_HOLD"); hold != "" {
+					for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+						if _, err := os.Stat(hold); err == nil {
+							break
+						}
+					}
+				}
+			}
+			stop := "end_turn"
+			if scenario != "silent" {
+				stop = runScenario(scenario)
+			}
 			// Pinned Claude ACP forwards native rate_limit_info as a usage_update
 			// `_claude/rateLimit` meta value (acp-agent.js:4919-4929).
 			if raw := os.Getenv("FAKEACP_RATE_LIMIT"); raw != "" {

@@ -56,9 +56,9 @@ None.
 
 ## Changes in progress
 
-- [`follow-ups-and-contextual-sidecars.md`](follow-ups-and-contextual-sidecars.md) — slice 1:
-  runtime fresh sidecar route landed; admission and restricted reads next. Native Claude and
-  Codex routes approved 2026-12-10, with fresh fallback.
+- [`follow-ups-and-contextual-sidecars.md`](follow-ups-and-contextual-sidecars.md) — sidecar
+  routes and the follow-up backend (service, CLI, agent tools, formulation) landed; desktop UI
+  next. Retrieval tools and the Codex native patch are owed.
 
 - [`native-rewind-edit-and-cursor-fork.md`](native-rewind-edit-and-cursor-fork.md) — awaiting
   review: Edit rewinds the same provider conversation; Fork from here uses standard cursor

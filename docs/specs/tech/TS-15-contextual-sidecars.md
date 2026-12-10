@@ -1,7 +1,7 @@
 # TS-15 — Contextual sidecars
 
 **Status:** Partial
-**Code:** `internal/runtime/sidecar.go`; planned: `internal/server/`, `internal/contextref/`, `internal/transcript/`
+**Code:** `internal/runtime/sidecar.go`, `internal/server/follow_ups.go`; planned: `internal/contextref/` retrieval tools
 **Absorbed:** —
 
 ## 1. Scope
@@ -9,8 +9,9 @@
 FS-24's bounded consumer-owned operation over an originating conversation's latest usable
 context. FS-23 follow-up formulation is the first consumer. This is an internal execution
 capability, separate from FS-01's persistent operator fork and ordinary agent activation.
-All requirements below are planned; no consumer uses a sidecar yet. The runtime fresh route
-exists without retrieval or admission (§5).
+R2 and R6–R9 are implemented, and follow-up formulation (TS-16.R7) is the first consumer. The
+remaining items are tagged planned: R1 provenance revalidation, R3 Codex native admission, R4/R5
+attempt-scoped retrieval tools, and R10's live Codex evidence.
 
 ## 2. Design & constraints
 
@@ -24,7 +25,7 @@ exists without retrieval or admission (§5).
   to fork at that old turn. Revalidate the selected identity before starting the provider effect;
   an Edit, rewind or backend switch requires reselection or a visible stale-context failure,
   never silent substitution. Return the actual frozen provenance with the result.
-- **R2 (planned)** — Extend the existing chat runtime/provider boundary with an explicit
+- **R2** — Extend the existing chat runtime/provider boundary with an explicit
   bounded-operation contract rather than passing an ordinary `LaunchSpec` through
   `server.launchAgent`, `Registry.StartActivation` or a parent prompt API. Report native-isolated
   availability for the actual adapter/provider version and loaded parent, not merely ACP
@@ -62,14 +63,14 @@ exists without retrieval or admission (§5).
   supplied by the user and can look up later corrections, settled decisions, remaining questions
   and their source locators. Optional user input is never a prerequisite. Absence from one excerpt proves
   neither resolution nor an outstanding question.
-- **R6 (planned)** — A busy parent continues uninterrupted. Admission may wait for a usable
+- **R6** — A busy parent continues uninterrupted. Admission may wait for a usable
   context boundary under a deadline without consuming a prompt slot, interrupting its turn,
   installing a held prompt or mutating its queue. A stopped parent stays stopped; use retained
   effective context through the fresh route if native admission requires a running parent.
   Missing or inaccessible retained context yields an explicit failure with excerpt-based
   recovery available to the consumer. Sidecars do not monitor later turns. A subsequent user
   change never retargets an already frozen operation to another conversation implicitly.
-- **R7 (planned)** — Collect bounded output, tool reads, errors and provider completion in
+- **R7** — Collect bounded output, tool reads, errors and provider completion in
   an attempt-private sink. Never attach ordinary transcript/history writers, parent event/SSE
   sinks, child visibility registration, dashboard agents, inboxes or resumable Chuck sessions.
   Return one typed terminal outcome to the requesting consumer: success with bounded content
@@ -78,7 +79,7 @@ exists without retrieval or admission (§5).
   and cleanup outcome as execution metadata. Missing cache telemetry remains unknown. A
   provider completion alone does not publish a consumer result; exact-attempt admission and
   consumer validation must still succeed.
-- **R8 (planned)** — Own all temporary process/session handles before sending instructions.
+- **R8** — Own all temporary process/session handles before sending instructions.
   Dispose on completion, error, timeout, cancellation and partial startup failure, with bounded
   cleanup and explicit failure reporting. Reuse `runtime/quota_check.go`'s isolated transport,
   session accounting and disposal patterns where suitable; its empty-context quota check is
@@ -86,7 +87,7 @@ exists without retrieval or admission (§5).
   the parent transport/session. Verify native ephemeral resources are released and fallback
   provider sessions are deleted/closed as supported; retain neither as a Chuck chat. A cleanup
   failure remains visible and cannot masquerade as a fully successful isolated run.
-- **R9 (planned)** — Only consumer capture, attempt/outcome and recovery/cleanup accounting
+- **R9** — Only consumer capture, attempt/outcome and recovery/cleanup accounting
   need persist. Bind callbacks to consumer identity, attempt token and captured context;
   completion uses a conditional commit against the still-current attempt. Cancellation,
   supersession or consumer deletion revokes retrieval and result authority immediately. Startup

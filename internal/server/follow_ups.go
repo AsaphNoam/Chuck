@@ -1,0 +1,734 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/contextref"
+	"github.com/AsaphNoam/Chuck/internal/messaging"
+	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
+)
+
+// Follow-ups (FS-23, TS-16): one scoped service behind HTTP, the operator CLI
+// and agent tools. Management never wakes an agent, writes a chat event or
+// injects prompt context (TS-16.R4/R7).
+
+const (
+	followUpCallerOperator  = "operator"
+	followUpMaxTitle        = 200
+	followUpMaxDescription  = 8000
+	followUpMaxSelection    = 60000
+	followUpMaxText         = 16000
+	followUpMaxSources      = 20
+	followUpHostConcurrency = 2
+	followUpWorkerInterval  = 2 * time.Second
+)
+
+var (
+	errFollowUpProjectGone = errors.New("follow-ups: the project definition was removed")
+	errFollowUpAmbiguous   = errors.New("follow-ups: this agent's project history is ambiguous")
+	errFollowUpForbidden   = errors.New("follow-ups: not in the caller's project")
+)
+
+// followUpCaller is a server-derived caller: the local operator, or an agent
+// whose identity came from its MCP session (TS-16.R4).
+type followUpCaller struct {
+	AgentID string // empty for the operator
+}
+
+func (c followUpCaller) key() string {
+	if c.AgentID == "" {
+		return followUpCallerOperator
+	}
+	return "agent:" + c.AgentID
+}
+
+// followUpRuntime holds the in-memory side of formulation: cancel functions
+// for running attempts and the worker's wake signal.
+type followUpRuntime struct {
+	mu       sync.Mutex
+	running  map[string]context.CancelFunc // attempt -> cancel
+	byOrigin map[string]bool
+	wake     chan struct{}
+}
+
+func (s *Server) followUps() *followUpRuntime {
+	s.followUpOnce.Do(func() {
+		s.followUpRT = &followUpRuntime{running: map[string]context.CancelFunc{}, byOrigin: map[string]bool{}, wake: make(chan struct{}, 1)}
+	})
+	return s.followUpRT
+}
+
+func (rt *followUpRuntime) poke() {
+	select {
+	case rt.wake <- struct{}{}:
+	default:
+	}
+}
+
+// cancelAttempt revokes a superseded attempt's execution (TS-16.R8).
+func (rt *followUpRuntime) cancelAttempt(attempt string) {
+	if attempt == "" {
+		return
+	}
+	rt.mu.Lock()
+	cancel := rt.running[attempt]
+	rt.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func newFollowUpToken() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return "fut_" + hex.EncodeToString(b[:]), nil
+}
+
+// activeFollowUpCollection returns the collection of the active project
+// definition, minting its incarnation token under configMu on first use
+// (TS-16.R1). A removed definition has no active collection.
+func (s *Server) activeFollowUpCollection(project string) (state.FollowUpCollection, error) {
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	proj, err := s.configStore.ReadProject(project)
+	if errors.Is(err, config.ErrNotFound) {
+		return state.FollowUpCollection{}, errFollowUpProjectGone
+	}
+	if err != nil {
+		return state.FollowUpCollection{}, err
+	}
+	if proj.FollowUpToken == "" {
+		token, err := newFollowUpToken()
+		if err != nil {
+			return state.FollowUpCollection{}, err
+		}
+		proj.FollowUpToken = token
+		if err := s.configStore.WriteProject(project, proj); err != nil {
+			return state.FollowUpCollection{}, err
+		}
+	}
+	return s.stateStore.EnsureFollowUpCollection(project, proj.FollowUpToken, proj.Title)
+}
+
+// followUpCollectionForAgent resolves the collection an agent belongs to and
+// binds it on first use. An agent launched before the active collection was
+// created joins it only when its slug never had another collection; otherwise
+// slug equality alone confers nothing (TS-16.R1).
+func (s *Server) followUpCollectionForAgent(agentID string) (state.FollowUpCollection, error) {
+	if id, err := s.stateStore.FollowUpOrigin(agentID); err == nil {
+		return s.stateStore.FollowUpCollection(id)
+	} else if !errors.Is(err, state.ErrNotFound) {
+		return state.FollowUpCollection{}, err
+	}
+	agent, err := s.stateStore.ReadAgent(agentID)
+	if err != nil {
+		return state.FollowUpCollection{}, err
+	}
+	active, err := s.activeFollowUpCollection(agent.Project)
+	if err != nil {
+		return state.FollowUpCollection{}, err
+	}
+	if agent.CreatedAt.Before(active.CreatedAt) {
+		all, err := s.stateStore.FollowUpCollectionsForSlug(agent.Project)
+		if err != nil {
+			return state.FollowUpCollection{}, err
+		}
+		if len(all) != 1 {
+			return state.FollowUpCollection{}, errFollowUpAmbiguous
+		}
+	}
+	bound, err := s.stateStore.BindFollowUpOrigin(agentID, active.CollectionID)
+	if err != nil {
+		return state.FollowUpCollection{}, err
+	}
+	return s.stateStore.FollowUpCollection(bound)
+}
+
+// followUpScope resolves the collection a caller may use. The operator names
+// an active project or a retained collection; an agent is confined to its own.
+func (s *Server) followUpScope(caller followUpCaller, project, collectionID string) (state.FollowUpCollection, error) {
+	if caller.AgentID != "" {
+		c, err := s.followUpCollectionForAgent(caller.AgentID)
+		if err != nil {
+			return c, err
+		}
+		if collectionID != "" && collectionID != c.CollectionID || project != "" && project != c.ProjectSlug {
+			return state.FollowUpCollection{}, errFollowUpForbidden
+		}
+		return c, nil
+	}
+	if collectionID != "" {
+		return s.stateStore.FollowUpCollection(collectionID)
+	}
+	if project == "" {
+		return state.FollowUpCollection{}, fmt.Errorf("%w: name a project or collection", state.ErrFollowUpInvalid)
+	}
+	return s.activeFollowUpCollection(project)
+}
+
+// followUpItem reads an item the caller may see; another collection's item
+// is reported as not found, never as forbidden (TS-16.R4).
+func (s *Server) followUpItem(caller followUpCaller, itemID string) (state.FollowUp, state.FollowUpCollection, error) {
+	f, err := s.stateStore.ReadFollowUp(itemID)
+	if err != nil {
+		return f, state.FollowUpCollection{}, err
+	}
+	if caller.AgentID != "" {
+		c, err := s.followUpCollectionForAgent(caller.AgentID)
+		if err != nil {
+			return state.FollowUp{}, c, err
+		}
+		if c.CollectionID != f.CollectionID {
+			return state.FollowUp{}, c, state.ErrNotFound
+		}
+		return f, c, nil
+	}
+	c, err := s.stateStore.FollowUpCollection(f.CollectionID)
+	return f, c, err
+}
+
+type followUpSourceInput struct {
+	Label    string `json:"label"`
+	Kind     string `json:"kind"`
+	Excerpt  string `json:"excerpt"`
+	AgentID  string `json:"agent_id,omitempty"`
+	SeqFrom  int64  `json:"seq_from,omitempty"`
+	SeqTo    int64  `json:"seq_to,omitempty"`
+	Path     string `json:"path,omitempty"`
+	LineFrom int    `json:"line_from,omitempty"`
+	LineTo   int    `json:"line_to,omitempty"`
+}
+
+type followUpCreateInput struct {
+	RequestID     string                `json:"request_id"`
+	OriginAgentID string                `json:"origin_agent_id"`
+	Selection     string                `json:"selection,omitempty"`
+	Instruction   string                `json:"instruction,omitempty"`
+	Input         string                `json:"input,omitempty"`
+	Sources       []followUpSourceInput `json:"sources,omitempty"`
+	// Title and Description are supplied by agents, which create finished
+	// items without generation (TS-16.R5).
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+type followUpUpdateInput struct {
+	RequestID        string                `json:"request_id"`
+	ExpectedRevision int64                 `json:"expected_revision"`
+	Title            *string               `json:"title,omitempty"`
+	Description      *string               `json:"description,omitempty"`
+	Status           string                `json:"status,omitempty"`
+	AddSources       []followUpSourceInput `json:"add_sources,omitempty"`
+	Retry            bool                  `json:"retry,omitempty"`
+}
+
+func payloadHash(v any) string {
+	raw, _ := json.Marshal(v)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// followUpValidation is a typed refusal before any effect (TS-16.R3/R5).
+type followUpValidation struct{ msg string }
+
+func (e followUpValidation) Error() string { return e.msg }
+
+func invalidFollowUp(format string, args ...any) error {
+	return followUpValidation{fmt.Sprintf(format, args...)}
+}
+
+func (s *Server) followUpSources(c state.FollowUpCollection, in []followUpSourceInput) ([]state.FollowUpSource, error) {
+	if len(in) > followUpMaxSources {
+		return nil, invalidFollowUp("A follow-up can carry at most %d sources.", followUpMaxSources)
+	}
+	out := make([]state.FollowUpSource, 0, len(in))
+	for _, src := range in {
+		switch src.Kind {
+		case "passage", "file", "annotation", "conversation":
+		default:
+			return nil, invalidFollowUp("Unknown source kind %q.", src.Kind)
+		}
+		if len(src.Excerpt) > followUpMaxSelection || len(src.Label) > 500 || !utf8.ValidString(src.Excerpt) {
+			return nil, invalidFollowUp("A source excerpt or label is too large; nothing was saved.")
+		}
+		if src.AgentID != "" {
+			// Same-project membership is checked before anything commits (R3).
+			sc, err := s.followUpCollectionForAgent(src.AgentID)
+			if err != nil || sc.CollectionID != c.CollectionID {
+				return nil, invalidFollowUp("Source agent %s is not in this project.", src.AgentID)
+			}
+		}
+		out = append(out, state.FollowUpSource{Label: strings.TrimSpace(src.Label), Kind: src.Kind, Excerpt: src.Excerpt,
+			AgentID: src.AgentID, SeqFrom: src.SeqFrom, SeqTo: src.SeqTo, Path: src.Path, LineFrom: src.LineFrom, LineTo: src.LineTo})
+	}
+	return out, nil
+}
+
+// CreateFollowUp captures an item. An operator capture keeps its exact input
+// and queues formulation; an agent supplies finished prose and needs no
+// provider (TS-16.R5/R6).
+func (s *Server) CreateFollowUp(caller followUpCaller, in followUpCreateInput) (state.FollowUp, bool, error) {
+	in.RequestID = strings.TrimSpace(in.RequestID)
+	if in.RequestID == "" || len(in.RequestID) > 128 {
+		return state.FollowUp{}, false, invalidFollowUp("request_id is required (at most 128 bytes).")
+	}
+	if caller.AgentID != "" && in.OriginAgentID == "" {
+		in.OriginAgentID = caller.AgentID
+	}
+	if in.OriginAgentID == "" {
+		return state.FollowUp{}, false, invalidFollowUp("Choose the originating chat; Chuck never guesses it.")
+	}
+	if len(in.Selection) > followUpMaxSelection || len(in.Instruction) > followUpMaxText || len(in.Input) > followUpMaxText {
+		return state.FollowUp{}, false, invalidFollowUp("The capture is too large; nothing was saved.")
+	}
+	agentCreate := caller.AgentID != ""
+	if agentCreate {
+		in.Title, in.Description = strings.TrimSpace(in.Title), strings.TrimSpace(in.Description)
+		if in.Title == "" || in.Description == "" {
+			return state.FollowUp{}, false, invalidFollowUp("An agent supplies a finished title and description.")
+		}
+	} else if strings.TrimSpace(in.Selection) == "" && strings.TrimSpace(in.Input) == "" && len(in.Sources) == 0 {
+		return state.FollowUp{}, false, invalidFollowUp("Select a passage or write a thought to follow up on.")
+	}
+	if len(in.Title) > followUpMaxTitle || len(in.Description) > followUpMaxDescription {
+		return state.FollowUp{}, false, invalidFollowUp("The title or description is too long.")
+	}
+	c, err := s.followUpScope(caller, "", "")
+	if caller.AgentID == "" {
+		c, err = s.followUpCollectionForAgent(in.OriginAgentID)
+	} else if err == nil {
+		oc, oerr := s.followUpCollectionForAgent(in.OriginAgentID)
+		if oerr != nil || oc.CollectionID != c.CollectionID {
+			return state.FollowUp{}, false, invalidFollowUp("The originating chat is not in your project.")
+		}
+	}
+	if err != nil {
+		return state.FollowUp{}, false, err
+	}
+	origin, err := s.stateStore.ReadAgent(in.OriginAgentID)
+	if err != nil {
+		return state.FollowUp{}, false, err
+	}
+	sources, err := s.followUpSources(c, in.Sources)
+	if err != nil {
+		return state.FollowUp{}, false, err
+	}
+	req := state.FollowUpRequest{Caller: caller.key(), CollectionID: c.CollectionID, Op: "create", RequestID: in.RequestID, PayloadHash: payloadHash(in)}
+	item := state.FollowUp{OriginAgentID: origin.AgentID, OriginName: origin.Name, CaptureSelection: in.Selection,
+		CaptureInstruction: in.Instruction, CaptureInput: in.Input, Title: in.Title, Description: in.Description}
+	f, replay, err := s.stateStore.CreateFollowUp(req, item, sources, !agentCreate)
+	if err == nil && !replay && !agentCreate {
+		s.followUps().poke()
+	}
+	return f, replay, err
+}
+
+// UpdateFollowUp applies one versioned edit, source addition, status change
+// or retry. A superseded running formulation is cancelled (TS-16.R8).
+func (s *Server) UpdateFollowUp(caller followUpCaller, itemID string, in followUpUpdateInput) (state.FollowUp, bool, error) {
+	in.RequestID = strings.TrimSpace(in.RequestID)
+	if in.RequestID == "" || len(in.RequestID) > 128 {
+		return state.FollowUp{}, false, invalidFollowUp("request_id is required (at most 128 bytes).")
+	}
+	if in.ExpectedRevision <= 0 {
+		return state.FollowUp{}, false, invalidFollowUp("expected_revision is required.")
+	}
+	if in.Title != nil && len(*in.Title) > followUpMaxTitle || in.Description != nil && len(*in.Description) > followUpMaxDescription {
+		return state.FollowUp{}, false, invalidFollowUp("The title or description is too long.")
+	}
+	if in.Status != "" && in.Status != "open" && in.Status != "resolved" {
+		return state.FollowUp{}, false, invalidFollowUp("status must be open or resolved.")
+	}
+	_, c, err := s.followUpItem(caller, itemID)
+	if err != nil {
+		return state.FollowUp{}, false, err
+	}
+	sources, err := s.followUpSources(c, in.AddSources)
+	if err != nil {
+		return state.FollowUp{}, false, err
+	}
+	op := "edit"
+	switch {
+	case in.Retry:
+		op = "retry"
+	case in.Status == "resolved":
+		op = "resolve"
+	case in.Status == "open":
+		op = "reopen"
+	case len(sources) > 0 && in.Title == nil && in.Description == nil:
+		op = "add_source"
+	}
+	req := state.FollowUpRequest{Caller: caller.key(), CollectionID: c.CollectionID, Op: op, RequestID: in.RequestID,
+		PayloadHash: payloadHash(struct {
+			Item string
+			In   followUpUpdateInput
+		}{itemID, in})}
+	f, replay, superseded, err := s.stateStore.MutateFollowUp(req, itemID, in.ExpectedRevision,
+		state.FollowUpMutation{Title: in.Title, Description: in.Description, AddSources: sources, Status: in.Status, Retry: in.Retry})
+	if err != nil {
+		return f, false, err
+	}
+	s.followUps().cancelAttempt(superseded)
+	if in.Retry && !replay {
+		s.followUps().poke()
+	}
+	return f, replay, nil
+}
+
+// ListFollowUps returns one page plus the open counts the views share.
+func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, status, origin, after string, limit int) (map[string]any, error) {
+	c, err := s.followUpScope(caller, project, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	if status != "" && status != "open" && status != "resolved" {
+		return nil, invalidFollowUp("status must be open or resolved.")
+	}
+	items, err := s.stateStore.ListFollowUps(state.FollowUpFilter{CollectionID: c.CollectionID, Status: status, OriginAgentID: origin, Limit: limit, AfterItemID: after})
+	if err != nil {
+		return nil, err
+	}
+	counts, err := s.stateStore.FollowUpOpenCounts(c.CollectionID)
+	if err != nil {
+		return nil, err
+	}
+	total := 0
+	for _, n := range counts {
+		total += n
+	}
+	next := ""
+	if limit > 0 && len(items) == limit {
+		next = items[len(items)-1].ItemID
+	}
+	resp := map[string]any{"collection": c, "items": items, "open_counts": counts, "open_total": total}
+	if next != "" {
+		resp["next_after"] = next
+	}
+	return resp, nil
+}
+
+// ---- formulation worker (TS-16.R7, TS-15) ----
+
+// startFollowUpWorker fences attempts a previous server left running, then
+// dispatches pending formulations under host and per-origin bounds.
+func (s *Server) startFollowUpWorker(ctx context.Context) {
+	rt := s.followUps()
+	if sessions, err := s.stateStore.InterruptFollowUpGenerations(); err != nil {
+		s.log.Error("follow-ups: fence interrupted formulations", "err", err)
+	} else {
+		for itemID, session := range sessions {
+			if session != "" {
+				go s.cleanupFollowUpSession(ctx, itemID, session)
+			}
+		}
+	}
+	go func() {
+		ticker := time.NewTicker(followUpWorkerInterval)
+		defer ticker.Stop()
+		for {
+			s.dispatchFollowUpGenerations(ctx)
+			select {
+			case <-ctx.Done():
+				rt.mu.Lock()
+				for _, cancel := range rt.running {
+					cancel()
+				}
+				rt.mu.Unlock()
+				return
+			case <-ticker.C:
+			case <-rt.wake:
+			}
+		}
+	}()
+}
+
+// cleanupFollowUpSession reconciles a fenced attempt's temporary provider
+// session. Claude sessions are non-persistent; Codex sessions are deleted.
+func (s *Server) cleanupFollowUpSession(ctx context.Context, itemID, session string) {
+	f, err := s.stateStore.ReadFollowUp(itemID)
+	if err != nil {
+		return
+	}
+	spec, err := s.quotaCheckSpec(f.OriginAgentID)
+	if err != nil {
+		return
+	}
+	if err := s.registry.CleanupQuotaCheckSession(ctx, spec, session); err != nil {
+		s.log.Warn("follow-ups: interrupted formulation cleanup", "item", itemID, "err", err)
+	}
+}
+
+func (s *Server) dispatchFollowUpGenerations(ctx context.Context) {
+	rt := s.followUps()
+	rt.mu.Lock()
+	free := followUpHostConcurrency - len(rt.running)
+	rt.mu.Unlock()
+	if free <= 0 || ctx.Err() != nil {
+		return
+	}
+	pending, err := s.stateStore.PendingFollowUpGenerations(followUpHostConcurrency * 8)
+	if err != nil {
+		s.log.Error("follow-ups: list pending formulations", "err", err)
+		return
+	}
+	for _, itemID := range pending {
+		if free == 0 {
+			return
+		}
+		f, err := s.stateStore.ReadFollowUp(itemID)
+		if err != nil {
+			continue
+		}
+		rt.mu.Lock()
+		busy := rt.byOrigin[f.OriginAgentID]
+		rt.mu.Unlock()
+		if busy {
+			continue // one attempt per origin at a time; the item stays pending
+		}
+		claimed, ok, err := s.stateStore.ClaimFollowUpGeneration(itemID)
+		if err != nil || !ok {
+			continue
+		}
+		attemptCtx, cancel := context.WithCancel(ctx)
+		rt.mu.Lock()
+		rt.running[claimed.Generation.Attempt] = cancel
+		rt.byOrigin[claimed.OriginAgentID] = true
+		rt.mu.Unlock()
+		free--
+		go func() {
+			defer func() {
+				cancel()
+				rt.mu.Lock()
+				delete(rt.running, claimed.Generation.Attempt)
+				delete(rt.byOrigin, claimed.OriginAgentID)
+				rt.mu.Unlock()
+				rt.poke()
+			}()
+			s.runFollowUpGeneration(attemptCtx, claimed)
+		}()
+	}
+}
+
+// followUpOrigin selects the latest effective conversation of the origin at
+// admission: the live session while it runs, else the last saved one.
+func (s *Server) followUpOrigin(agentID string) (*runtime.SidecarOrigin, state.SessionSnapshot, error) {
+	snap, err := s.stateStore.ReadSession(agentID)
+	if err != nil {
+		return nil, snap, err
+	}
+	session := snap.LastSessionID
+	if running, err := s.stateStore.ReadRunning(agentID); err == nil && running.SessionID != "" {
+		session = running.SessionID
+	}
+	if session == "" || snap.Cwd == "" {
+		return nil, snap, nil
+	}
+	cwd, err := config.ExpandTilde(snap.Cwd)
+	if err != nil {
+		return nil, snap, nil
+	}
+	return &runtime.SidecarOrigin{SessionID: session, Cwd: cwd}, snap, nil
+}
+
+const followUpInstructions = `You are formulating a follow-up: a question, concern or idea the user parked while a conversation continued, to revisit later.
+Use the conversation context you have and the material below. Respect the user's stated reason for pinning, if any. Look for later turns that corrected, settled or answered the pinned matter. Distinguish settled decisions from questions that remain open, and preserve uncertainty when the evidence is inconclusive. Ground every claimed decision or open question in the user's input or the conversation; never invent one. If the matter was addressed later, say how.
+Do not use tools. Reply with only one JSON object and nothing else:
+{"title": "<self-contained title, at most 80 characters>", "description": "<one to three short paragraphs explaining what to revisit and why>"}`
+
+func (s *Server) followUpInput(ctx context.Context, f state.FollowUp, snap state.SessionSnapshot) string {
+	var b strings.Builder
+	write := func(label, text string) {
+		if strings.TrimSpace(text) != "" {
+			fmt.Fprintf(&b, "%s:\n%s\n\n", label, strings.TrimSpace(text))
+		}
+	}
+	write("PINNED MATERIAL", f.CaptureSelection)
+	write("ANNOTATION INSTRUCTION COPIED WITH THE PIN", f.CaptureInstruction)
+	write("USER'S NOTE OR ROUGH THOUGHT", f.CaptureInput)
+	for _, src := range f.Sources {
+		loc := src.Kind
+		if src.AgentID != "" {
+			loc += fmt.Sprintf(" in chat %s, events %d-%d", src.AgentID, src.SeqFrom, src.SeqTo)
+		}
+		if src.Path != "" {
+			loc += fmt.Sprintf(" in %s lines %d-%d", src.Path, src.LineFrom, src.LineTo)
+		}
+		fmt.Fprintf(&b, "SOURCE %q (%s)\n\n", src.Label, loc)
+	}
+	// Bounded excerpts so the fresh route can see the pin's surroundings and
+	// later corrections; the native route already holds the conversation.
+	refs := contextref.New(s.stateStore, s.configStore.Home())
+	pin := int64(0)
+	for _, src := range f.Sources {
+		if src.AgentID == f.OriginAgentID && src.SeqFrom > 0 {
+			pin = src.SeqFrom
+			break
+		}
+	}
+	if pin > 0 {
+		if page, err := refs.ReadPeerTranscript(ctx, f.OriginAgentID, max(pin-4, 0), ""); err == nil {
+			write("CONVERSATION FROM THE PIN ONWARD (excerpt)", page.Text)
+		}
+	}
+	if since := snap.LastSeq - 40; since > pin {
+		if page, err := refs.ReadPeerTranscript(ctx, f.OriginAgentID, since, ""); err == nil {
+			write("RECENT CONVERSATION (excerpt)", page.Text)
+		}
+	}
+	out := b.String()
+	if len(out) > runtime.SidecarMaxInputBytes-len(followUpInstructions)-64 {
+		out = truncateUTF8(out, runtime.SidecarMaxInputBytes-len(followUpInstructions)-64) + "\n[excerpts clipped]"
+	}
+	return out
+}
+
+func truncateUTF8(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
+// parseFollowUpProse validates the sidecar's reply as the typed result.
+// Anything else is a failure; model text never selects another action.
+func parseFollowUpProse(text string) (string, string, error) {
+	text = strings.TrimSpace(text)
+	if i, j := strings.Index(text, "{"), strings.LastIndex(text, "}"); i >= 0 && j > i {
+		text = text[i : j+1]
+	}
+	var out struct {
+		Title       string `json:"title"`
+		Description string `json:"description"`
+	}
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		return "", "", errors.New("The formulation was not in the expected form.")
+	}
+	out.Title, out.Description = strings.TrimSpace(out.Title), strings.TrimSpace(out.Description)
+	if out.Title == "" || out.Description == "" || len(out.Title) > followUpMaxTitle || len(out.Description) > followUpMaxDescription {
+		return "", "", errors.New("The formulation was empty or too long.")
+	}
+	return out.Title, out.Description, nil
+}
+
+func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
+	attempt := f.Generation.Attempt
+	finish := func(r state.FollowUpGenerationResult) {
+		if _, err := s.stateStore.FinishFollowUpGeneration(f.ItemID, attempt, r); err != nil {
+			s.log.Error("follow-ups: settle formulation", "item", f.ItemID, "err", err)
+		}
+	}
+	sel, err := s.quotaCheckSpec(f.OriginAgentID)
+	if err != nil {
+		finish(state.FollowUpGenerationResult{Error: "The originating chat's provider selection is unavailable. Edit the item or retry later."})
+		return
+	}
+	origin, snap, err := s.followUpOrigin(f.OriginAgentID)
+	if err != nil {
+		finish(state.FollowUpGenerationResult{Error: "The originating conversation is unavailable."})
+		return
+	}
+	sel.OnSessionCreated = func(session string) error {
+		return s.stateStore.RecordFollowUpGenerationSession(f.ItemID, attempt, session)
+	}
+	out := s.registry.RunSidecar(ctx, runtime.SidecarSpec{Consumer: "follow-up", AttemptID: attempt, Selection: sel,
+		Origin: origin, Instructions: followUpInstructions, Input: s.followUpInput(ctx, f, snap)})
+	route := out.Route
+	if out.Status != runtime.SidecarSucceeded {
+		finish(state.FollowUpGenerationResult{Route: route, Error: out.Reason})
+		return
+	}
+	title, desc, err := parseFollowUpProse(out.Text)
+	if err != nil {
+		finish(state.FollowUpGenerationResult{Route: route, Error: err.Error()})
+		return
+	}
+	finish(state.FollowUpGenerationResult{Title: title, Description: desc, Route: route})
+}
+
+// ---- agent tool adapter (messaging.FollowUpControl) ----
+
+func agentFollowUpError(err error, current *state.FollowUp) error {
+	var v followUpValidation
+	switch {
+	case errors.As(err, &v):
+		return &messaging.FollowUpError{Code: "validation", Message: v.msg}
+	case errors.Is(err, state.ErrNotFound), errors.Is(err, errFollowUpForbidden), errors.Is(err, errFollowUpProjectGone):
+		return &messaging.FollowUpError{Code: "not_found", Message: "No such follow-up or chat in your project."}
+	case errors.Is(err, state.ErrFollowUpConflict):
+		fe := &messaging.FollowUpError{Code: "follow_up_conflict", Message: "The follow-up changed since you read it; review current and retry with its revision."}
+		if current != nil {
+			fe.Current = *current
+		}
+		return fe
+	case errors.Is(err, state.ErrFollowUpRequestConflict):
+		return &messaging.FollowUpError{Code: "request_conflict", Message: "This request_id was already used for different content."}
+	case errors.Is(err, state.ErrFollowUpInvalid):
+		return &messaging.FollowUpError{Code: "invalid_state", Message: "The follow-up cannot make that change from its current state."}
+	case errors.Is(err, errFollowUpAmbiguous):
+		return &messaging.FollowUpError{Code: "ambiguous_origin", Message: "Your chat predates this project's follow-ups and its project history is ambiguous."}
+	}
+	return err
+}
+
+func agentSources(in []messaging.FollowUpSourceArg) []followUpSourceInput {
+	out := make([]followUpSourceInput, 0, len(in))
+	for _, s := range in {
+		out = append(out, followUpSourceInput(s))
+	}
+	return out
+}
+
+func (s *Server) AgentListFollowUps(agentID, status, after string, limit int) (any, error) {
+	page, err := s.ListFollowUps(followUpCaller{AgentID: agentID}, "", "", status, "", after, limit)
+	if err != nil {
+		return nil, agentFollowUpError(err, nil)
+	}
+	return page, nil
+}
+
+func (s *Server) AgentReadFollowUp(agentID, itemID string) (any, error) {
+	f, _, err := s.followUpItem(followUpCaller{AgentID: agentID}, itemID)
+	if err != nil {
+		return nil, agentFollowUpError(err, nil)
+	}
+	return f, nil
+}
+
+func (s *Server) AgentCreateFollowUp(agentID string, in messaging.AgentFollowUpCreate) (any, bool, error) {
+	f, replay, err := s.CreateFollowUp(followUpCaller{AgentID: agentID}, followUpCreateInput{RequestID: in.RequestID,
+		OriginAgentID: in.OriginAgentID, Title: in.Title, Description: in.Description, Sources: agentSources(in.Sources)})
+	if err != nil {
+		return nil, false, agentFollowUpError(err, nil)
+	}
+	return f, replay, nil
+}
+
+func (s *Server) AgentUpdateFollowUp(agentID, itemID string, in messaging.AgentFollowUpUpdate) (any, bool, error) {
+	f, replay, err := s.UpdateFollowUp(followUpCaller{AgentID: agentID}, itemID, followUpUpdateInput{RequestID: in.RequestID,
+		ExpectedRevision: in.ExpectedRevision, Title: in.Title, Description: in.Description, Status: in.Status, AddSources: agentSources(in.AddSources)})
+	if err != nil {
+		var cur *state.FollowUp
+		if errors.Is(err, state.ErrFollowUpConflict) {
+			cur = &f
+		}
+		return nil, false, agentFollowUpError(err, cur)
+	}
+	return f, replay, nil
+}

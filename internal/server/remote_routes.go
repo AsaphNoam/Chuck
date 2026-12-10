@@ -119,6 +119,9 @@ var remoteDenied = map[string]bool{
 	// actions (FS-14.R96, TS-09.R65); run detail carries status to the phone.
 	"GET /api/pipeline-workspaces": true, "GET /api/pipeline-workspaces/{id}": true,
 	"POST /api/pipeline-workspaces/{id}/remove": true, "POST /api/pipeline-workspaces/preview": true,
+	// Follow-ups are desktop-only in their first delivery (TS-16.R9).
+	"GET /api/follow-ups": true, "POST /api/follow-ups": true,
+	"GET /api/follow-ups/{id}": true, "PATCH /api/follow-ups/{id}": true,
 	// Permission modes are a desktop chat-header control (FS-03.R88).
 	"GET /api/sessions/{id}/modes": true, "POST /api/sessions/{id}/mode": true,
 	"POST /api/remote/pairings": true, "POST /api/remote/pairings/{id}/allow": true,
