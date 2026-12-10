@@ -85,6 +85,16 @@ None.
 
 ## Review queue
 
+### Phone bottom refresh: 40% pull travel and idle-composer pulls
+
+- **Scope** — FS-20.R59/R60/A31/A32, TS-08.R179. The pull now arms after finger travel of 40%
+  of the viewport height (was 80px). A focused composer no longer blocks it unless text changed
+  within `TYPING_PAUSE_MS` (1s); focus in a sheet or dialog still blocks.
+- **Verification** — `make check-specs`, UI `npm test` (140 files, 1560 tests), `make embed`,
+  presentation contract, `git diff --check`, and `phone-render.mjs --refresh-check` across four
+  appearances (rescaled to the 40% threshold, with an idle focused composer) passed. Paired-device
+  checks stay owed under FS-20.A31–A32.
+
 ### Native rewind Edit and cursor Fork from here
 
 - **Scope** — [ready change](../ready-changes/native-rewind-edit-and-cursor-fork.md) slices 1–3:

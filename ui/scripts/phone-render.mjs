@@ -462,40 +462,46 @@ try {
       reloads++;
       await route.abort();
     });
+    // FS-20.R60: a full pull takes 40% of the viewport height of finger travel.
+    const start = 450;
+    const threshold = await page.evaluate(() => innerHeight * 0.4);
+    const at = (fraction) => Math.round(start - fraction * threshold);
     for (const theme of ["", "sky-grove", "studio", "boring-night"]) {
       skin = theme;
       await openConversation();
       await page.getByText("History 1500", { exact: true }).waitFor();
       await page.waitForFunction((expected) => (document.documentElement.dataset.skin || "") === expected, theme);
       const bottom = await atBottom();
-      await sendTouch("touchStart", 300);
-      await sendTouch("touchMove", 282);
+      const composerTop = await page.locator(".phone-composer").first().evaluate((element) => element.getBoundingClientRect().top);
+      if (start >= composerTop) throw new Error(`refresh gesture would start on the composer at ${composerTop}px`);
+      await sendTouch("touchStart", start);
+      await sendTouch("touchMove", at(0.225));
       const entering = await indicatorPosition();
       if (Math.abs(entering.center) >= entering.height / 2) throw new Error("refresh indicator did not enter across the bottom edge");
-      await sendTouch("touchMove", 260);
+      await sendTouch("touchMove", at(0.5));
       await indicator.waitFor();
       await frozenAt(bottom);
       const rotation = await indicator.locator("g").getAttribute("transform");
       const halfway = await indicatorPosition();
       if (!theme) await page.screenshot({ path: out.replace(/\.png$/, "-refresh-pulling.png") });
-      await sendTouch("touchMove", 220);
+      await sendTouch("touchMove", at(1));
       const stopped = await indicatorPosition();
       const stopRatio = stopped.center / stopped.viewport;
       if (stopRatio < 0.10 || stopRatio > 0.15 || halfway.center <= entering.center || halfway.center >= stopped.center || stopped.center - halfway.center >= halfway.center + halfway.height / 2) {
         throw new Error("refresh indicator did not slow to a stop 10–15% above the bottom");
       }
-      await sendTouch("touchMove", 200);
+      await sendTouch("touchMove", at(1.25));
       if (await indicator.getAttribute("data-state") !== "armed") throw new Error("refresh did not arm above threshold");
       if (Math.abs((await indicatorPosition()).center - stopped.center) > 1) throw new Error("refresh indicator moved past its stop");
       await frozenAt(bottom);
       await page.screenshot({ path: out.replace(/\.png$/, `-refresh-${theme || "core"}.png`) });
-      await sendTouch("touchMove", 270);
+      await sendTouch("touchMove", at(0.375));
       if (await indicator.getAttribute("data-state") !== "pulling") throw new Error("reversing did not disarm refresh");
       const reversed = await indicator.locator("g").getAttribute("transform");
       const angle = (transform) => Number(transform.match(/rotate\(([-\d.]+)/)?.[1]);
       if (!(angle(reversed) < angle(rotation))) throw new Error(`refresh rotation did not reverse: ${rotation} -> ${reversed}`);
       await frozenAt(bottom);
-      await sendTouch("touchMove", 320);
+      await sendTouch("touchMove", at(-0.25));
       const reversedBelow = await indicatorPosition();
       if (reversedBelow.center + reversedBelow.height / 2 > 1) throw new Error("reversing the pull did not return the indicator below the edge");
       await frozenAt(bottom);
@@ -520,8 +526,12 @@ try {
         const element = document.querySelector(".phone-pull-refresh");
         console.log("phone-refresh-state:" + JSON.stringify({ state: element?.getAttribute("data-state"), animations: element ? [element, ...element.querySelectorAll("*")].map((node) => getComputedStyle(node).animationName) : [] }));
       }, { once: true }));
-      await sendTouch("touchStart", 300);
-      await sendTouch("touchMove", 200);
+      // An idle focused composer does not block the pull (FS-20.R59).
+      if (reducedMotion === "no-preference") await page.locator(".phone-composer textarea").first().focus();
+      await sendTouch("touchStart", start);
+      await sendTouch("touchMove", at(0.9));
+      if (await indicator.getAttribute("data-state") === "armed") throw new Error("refresh armed before 40% of the viewport");
+      await sendTouch("touchMove", at(1.25));
       if (await indicator.getAttribute("data-state") !== "armed") throw new Error("final refresh gesture did not arm");
       const before = reloads;
       await sendTouch("touchEnd");
@@ -533,7 +543,7 @@ try {
       await page.waitForTimeout(250);
     }
     await touch.detach();
-    console.log("refresh: four themes, native touch freeze/reverse/cancel, resumed scrolling, one reload per release and reduced motion pass (stubbed API)");
+    console.log("refresh: four themes, native touch freeze/reverse/cancel, resumed scrolling, 40% viewport threshold, idle focused composer, one reload per release and reduced motion pass (stubbed API)");
   }
   if (shown && parityCheck) {
     const openAgent = async () => {

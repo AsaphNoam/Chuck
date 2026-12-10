@@ -2441,6 +2441,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   fingers or teardown. Keep capture separate from visible progress so returning below the hint
   threshold cannot resume scrolling mid-gesture. Leave downward and horizontal starts to native
   scrolling and retain FS-20.R59's target/focus exclusions and newest-message check at release.
+  Size the threshold at 40% of the viewport height when the touch starts. A focused text field
+  blocks the gesture only within `TYPING_PAUSE_MS` of its last `input` event; focus inside a sheet
+  or dialog always blocks it.
   `AgentScreen` renders the `phone-pull-refresh` public hook with `pulling`, `armed` and
   `refreshing` states. SVG rotation reflects current displacement, and the badge translates
   from below the viewport to a viewport-relative stop using eased, bounded pull progress.

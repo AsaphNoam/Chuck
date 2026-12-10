@@ -481,13 +481,16 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   conversation is already at its newest message gives the same reload from the bottom. During
   the pull, a hint near the bottom edge says whether letting go will refresh. Letting go short of
   the threshold, starting away from the newest message, starting in a text field or sheet,
-  pulling while a text field has focus, or using more than one finger does not refresh.
+  pulling while a sheet or dialog has focus, pulling within about a second of editing a focused
+  text field, or using more than one finger does not refresh. A focused but idle composer does
+  not block the pull.
   Ordinary scrolling outside R60's captured gesture and the existing composer, draft (R49) and
   position (R54) rules stay unchanged.
 - **R60 — Native-style bottom refresh feedback and cancellation.** R59's bottom
   pull uses a small circular arrow near the bottom edge instead of a text popup. The arrow
   rotates with the current pull distance. It rises from below the viewport, slowing to a stop
   with its center about 12% of the viewport height above the bottom at the refresh threshold.
+  Reaching the threshold takes finger travel of about 40% of the viewport height.
   Reversing the pull lowers the indicator and unwinds the arrow. Once an upward
   pull at the newest message begins, finger movement cannot scroll the thread until release
   or cancellation, even when the finger returns past its starting position. Release below the
@@ -758,12 +761,14 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   be edited and sent normally when suggestions are unavailable. Verify with phone component tests.
 - **A31** (R59) — In a phone conversation at its newest message, pull up past the threshold and
   let go: the page reloads, with the hint shown during the pull. A short pull, a pull started
-  away from the newest message, in the composer text field, with a text field focused, or with
-  two fingers does not reload. *Verify:* phone component tests; the gesture and hint on paired
+  away from the newest message, in the composer text field, with a sheet field focused, right
+  after typing in the composer, or with two fingers does not reload. With the composer focused
+  but idle for a second, the pull reloads. *Verify:* phone component tests; the gesture and hint on paired
   iPhone and Android devices remain a manual gate.
 - **A32** (R60) — At the newest message, pull up and observe the circular arrow.
   It enters from below the viewport, slows as the pull grows and stops 10–15% of the viewport
-  height above the bottom. Pulling farther does not raise it.
+  height above the bottom after finger travel of about 40% of the viewport height. Pulling
+  farther does not raise it.
   Reverse below the threshold and past the starting point: the arrow unwinds, the thread stays
   still and release does not reload. A fresh downward gesture scrolls normally. Release an
   armed pull to reload once. Check the indicator in every phone appearance and verify reduced

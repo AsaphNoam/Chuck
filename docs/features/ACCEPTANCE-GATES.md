@@ -184,8 +184,9 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   storage-unavailable notice (unit-tested only) remain owed.
 
 - **FS-20.A31–A32 (bottom pull to refresh):** the circular-arrow feedback, captured pull/reversal,
-  eased entry and stop, cancellation and reload on a paired iPhone Home Screen app and Android
-  Chrome remain owed.
+  eased entry and stop over about 40% of the viewport height, pulls with an idle focused
+  composer (keyboard open), cancellation and reload on a paired iPhone Home Screen app and
+  Android Chrome remain owed.
   Focused tests cover touch logic; the stubbed phone-browser harness covers native Chromium
   touch freezing/reversal, cancellation, resumed scrolling, one reload per armed release,
   four-appearance feedback, indicator travel and normal/reduced-motion refreshing states.
