@@ -20,7 +20,7 @@ The six chapters follow one error-tracker project inside a sticky Chuck interfac
 
 1. A user prompt types into the composer, is sent, and gets a streamed plan from Chucky. The user gives the plan a go-ahead.
 2. Think Tank participants contribute competing proposals and rebuttals. A judge writes the final synthesis.
-3. A pipeline carries the goal through design, implementation, review, and handoff. Its Runs/Workspaces/Templates navigation, run overview, project checkout, standing owner, and numbered Durable stage work timeline follow the current pipeline UI.
+3. A pipeline carries the goal through design, implementation, review, and handoff. Its run overview, project checkout, standing owner, and numbered Durable stage work timeline follow the current pipeline UI.
 4. An implementer reports a raw-header storage mistake. A sentence is selected, annotated, and sent with its context to the code reviewer; the reviewer's conversation receives the quote and responds.
 5. A quota limit leads to a backend switch from Claude to Codex. The next instruction and reply use the same conversation history.
 6. A paired phone shows the dashboard agent's conversation. A release-breakdown instruction types into the composer, is sent, and receives a streamed reply.
@@ -29,6 +29,6 @@ Scroll position controls actual DOM text and state: drafts, sent messages, strea
 
 New message bubbles fade in over 240 ms when they arrive. Their arrival time persists through streamed text updates, so existing history stays visible without repeated fades. Reduced motion and Show complete steps disable these fades. The progress bar beneath the chapter description shows progress through the current moment and resets at the next one.
 
-At widths up to 600px, the walkthrough hides redundant desktop navigation, uses wider conversation and annotation surfaces, and increases message text and spacing. Chapter descriptions stay visible, the phone chapter keeps its device frame, and the pipeline chapter hides the run summary details so every stage fits. These overrides leave the desktop layout unchanged. There are no step captions or chapter count.
+At widths up to 800px the scroll-driven walkthrough is not shown or rendered. The first five chapters appear as static sections with their full descriptions and a compact card each: the request and Chucky's three-agent plan; a Think Tank exchange where the ingest skeptic's pushback changes the storage direction before the judge's verdict; the four pipeline stages; the highlighted line with its annotation to the code reviewer; and the Claude-to-Codex switch in the same conversation. The phone chapter's copy appears instead as the first item in the capabilities list, without an illustration. Links to the walkthrough go to these sections on phones. Desktop keeps the walkthrough unchanged.
 
 Use the six chapter buttons to jump directly, or Back/Next moment to step through using the keyboard. Show complete steps and OS reduced-motion preferences show settled chapter states; in that mode Back/Next section move by chapter, and Next on the last chapter continues to the following section. The install control copies commands only; it never executes them.

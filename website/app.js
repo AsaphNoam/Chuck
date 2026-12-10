@@ -174,8 +174,10 @@ function fadeMessageArrivals(previousKeys, allowNew) {
   });
   for(const key of arrivalTimes.keys()) if(!visibleKeys.has(key)) arrivalTimes.delete(key);
 }
+const staticLayout = matchMedia('(max-width: 800px)');
 function render() {
   scheduled=false;
+  if(staticLayout.matches) return;
   let chapter=0;
   let p=0;
   spaces.forEach((space,index)=>{
@@ -295,3 +297,37 @@ $('#copy-install').addEventListener('click',async()=>{
     selection.addRange(range);
   }
 });
+
+// Phones get the chapters as plain sections, each with a compact card that
+// shows only the chapter's one idea instead of the full scroll-driven demo.
+const bubble=(name,text,kind='')=>`<div class="mini-bubble ${kind}"><b>${name}</b><p>${text}</p></div>`;
+const miniCards=[
+  `${bubble('You','We need our own error tracker. Chuck some agents at it.','user')}
+   ${bubble('Chucky','I’d put three agents on it:')}
+   <div class="mini-chips"><span>Ingest API implementer</span><span>Dashboard UI implementer</span><span>Code reviewer</span></div>`,
+  `<div class="mini-title">Storage design <small>Think Tank</small></div>
+   <ul class="mini-room">
+     <li><i>S</i><div><b>Storage architect</b><p>ClickHouse from day one, so trend queries stay fast.</p></div></li>
+     <li class="pushback"><i>I</i><div><b>Ingest skeptic <em>Pushback</em></b><p>That’s a second database to run for a few thousand events a day. Postgres with hourly rollups is enough.</p></div></li>
+     <li><i>S</i><div><b>Storage architect</b><p>Fair. Postgres now, behind an EventStore interface so we can swap later.</p></div></li>
+   </ul>
+   <div class="mini-verdict"><b>Judge · verdict</b><p>Postgres behind EventStore with hourly rollups. Revisit ClickHouse when volume justifies it.</p></div>`,
+  `<div class="mini-title">Tracer v1 <small>Pipeline</small></div>
+   <ol class="mini-stages">
+     ${[['Design','Design · judge'],['Implement','Ingest API implementer'],['Review','Code reviewer']].map(([n,o])=>`<li class="done"><i>✓</i><div><b>${n}</b><small>${o}</small></div><span>Success</span></li>`).join('')}
+     <li class="running"><i>4</i><div><b>Ship</b><small>Tracer lead · preparing the final handoff</small></div><span>Running</span></li>
+   </ol>`,
+  `<div class="mini-code"><b>Ingest API implementer</b><p>Ingest API is done. <mark>${copy.risky}</mark></p></div>
+   <div class="mini-note"><div class="mini-note-head"><b>Annotation</b><span>To: Code reviewer</span></div><p>${copy.instruction}</p><small>✓ Sent with the quoted line</small></div>`,
+  `<div class="mini-quota">Claude quota reached</div>
+   <div class="mini-switch"><span class="from">Claude</span><span class="arrow">→</span><span class="to">Codex ✓</span></div>
+   ${bubble('Ingest API implementer · Codex','Picking up from the same conversation. All 42 tests pass.')}`
+];
+// The phone chapter appears with the other capabilities on phones instead.
+$('#features-static').innerHTML=chapters.slice(0,5).map((chapter,index)=>`<article class="feature-static"><span class="eyebrow">${String(index+1).padStart(2,'0')} · ${escape(chapter.kicker)}</span><h2>${chapter.title}</h2>${chapter.description.split('\n\n').map(paragraph=>`<p>${escape(paragraph)}</p>`).join('')}<div class="mini-card" aria-hidden="true">${miniCards[index]}</div></article>`).join('');
+// On phones the walkthrough is replaced by the static sections, so links to it land there.
+document.querySelectorAll('a[href="#walkthrough"]').forEach(link=>link.addEventListener('click',event=>{
+  if(!staticLayout.matches) return;
+  event.preventDefault();
+  $('#features-static').scrollIntoView({behavior:'instant'});
+}));
