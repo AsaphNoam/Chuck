@@ -99,6 +99,11 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 	}
 	composeText := ""
 	if req.ThroughSeq != 0 {
+		// Fork from here ends only at a completed turn, by the same gate the
+		// transcript's markers show (TS-03.R91).
+		if target := forkTarget(boundary); !target.Plain.Available {
+			return cloneResponse{}, cloneUnavailable(target.Plain.Reason)
+		}
 		after, err := transcript.ReadFile(s.configStore.Home(), sourceID, transcript.ReadOptions{SinceSeq: boundary.Seq})
 		if err != nil {
 			return cloneResponse{}, apiError(runtime.CodeInternal, "read source transcript")
@@ -141,8 +146,8 @@ func (s *Server) planTurnFork(sourceID string, snap state.SessionSnapshot, bound
 		return apiError(runtime.CodeInternal, "read conversation point")
 	}
 	if err == nil && cursor.Fork && cursor.SessionID == snap.LastSessionID {
-		if boundary.ForkPoint == nil || boundary.ForkPoint.Fingerprint == "" {
-			return cloneUnavailable(runtime.ForkReasonNoReplyIdentity)
+		if target := forkTarget(boundary); !target.Cursor.Available {
+			return cloneUnavailable(target.Cursor.Reason)
 		}
 		plan.ForkPoint, plan.CursorID, plan.SourceSessionID = boundary.ForkPoint, cursor.CursorID, snap.LastSessionID
 		return nil

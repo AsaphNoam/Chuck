@@ -1070,7 +1070,7 @@ func runScenario(name string) string {
 		}
 		update := map[string]any{
 			"sessionUpdate": "agent_message_chunk", "messageId": "msg-" + strconv.FormatInt(n, 10),
-			"content": map[string]any{"type": "text", "text": "reply " + strconv.FormatInt(n, 10)},
+			"content": map[string]any{"type": "text", "text": numberedReply(n)},
 		}
 		if n == 1 && os.Getenv("FAKEACP_FIRST_TURN_NO_ID") != "" {
 			delete(update, "messageId")
@@ -1749,6 +1749,15 @@ func cursorUpdate(n int64) map[string]any {
 	return map[string]any{"sessionUpdate": "cursor_update", "cursorId": "before:turn-" + strconv.FormatInt(n, 10), "capabilities": caps}
 }
 
+// numberedReply is numbered turn n's reply text, "reply n";
+// FAKEACP_SAME_REPLY gives every turn the same reply.
+func numberedReply(n int64) string {
+	if os.Getenv("FAKEACP_SAME_REPLY") != "" {
+		return "same reply"
+	}
+	return "reply " + strconv.FormatInt(n, 10)
+}
+
 // cursorTurn reads `before:turn-K` as K; the first turn has no cursor.
 func cursorTurn(id string) (int64, bool) {
 	k, err := strconv.ParseInt(strings.TrimPrefix(id, "before:turn-"), 10, 64)
@@ -1784,11 +1793,12 @@ func emitCutHistory() {
 	for i := int64(1); i <= cut; i++ {
 		n := strconv.FormatInt(i, 10)
 		emitUpdate(map[string]any{"sessionUpdate": "user_message_chunk", "content": map[string]any{"type": "text", "text": "prompt " + n}})
-		if cursorsOffered.Load() && i >= 2 {
+		// FAKEACP_REPLAY_NO_CURSORS replays history without its cursors.
+		if cursorsOffered.Load() && i >= 2 && os.Getenv("FAKEACP_REPLAY_NO_CURSORS") == "" {
 			emitUpdate(cursorUpdate(i))
 		}
 		emitUpdate(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg-" + n,
-			"content": map[string]any{"type": "text", "text": "reply " + n}})
+			"content": map[string]any{"type": "text", "text": numberedReply(i)}})
 	}
 }
 

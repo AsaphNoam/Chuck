@@ -1,6 +1,9 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -176,6 +179,13 @@ func TestForkFromHereAtCursor(t *testing.T) {
 	if p := ends[2].Point; p == nil || !p.Fork.Available {
 		t.Fatalf("point before turn 3 = %+v", p)
 	}
+	// The turn's own target gate rides on the transcript read (TS-03.R91).
+	if tg := ends[1].Target; tg == nil || !tg.Plain.Available || !tg.Cursor.Available {
+		t.Fatalf("turn 2 target = %+v", tg)
+	}
+	if tg := ends[0].Target; tg == nil || !tg.Plain.Available || tg.Cursor.Available || tg.Cursor.Reason != runtime.ForkReasonNoReplyIdentity {
+		t.Fatalf("turn 1 target = %+v", tg)
+	}
 	fork := func(through int64) (int, string) {
 		t.Helper()
 		_ = os.Remove(cursorDump)
@@ -213,5 +223,211 @@ func TestForkFromHereWithoutCursorExplains(t *testing.T) {
 	waitStatus(t, srv, src, "idle")
 	if resp, body := post(t, base+"/api/sessions/"+src+"/clone", map[string]int64{"through_seq": ends[2].Seq}); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("latest fork = %d %s", resp.StatusCode, body)
+	}
+}
+
+// NATIVE-REWIND-1 (FS-01.A45, TS-04.R127): when the selected and preceding
+// replies have the same text, the replay's ending fits both histories, so only
+// the cursors it announces may decide. Without them the edit stays unresolved;
+// distinct replies still decide by fingerprint even without cursors.
+func TestRewindReadBackNeedsDistinguishingEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		env     map[string]string
+		outcome string
+		phase   string
+	}{
+		{"same reply, cursors, not applied", map[string]string{"FAKEACP_SAME_REPLY": "1"}, "exit-before", state.EditAborted},
+		{"same reply, cursors, applied", map[string]string{"FAKEACP_SAME_REPLY": "1"}, "exit-after", state.EditCommitted},
+		{"same reply, no cursors, not applied", map[string]string{"FAKEACP_SAME_REPLY": "1", "FAKEACP_REPLAY_NO_CURSORS": "1"}, "exit-before", state.EditRewinding},
+		{"same reply, no cursors, applied", map[string]string{"FAKEACP_SAME_REPLY": "1", "FAKEACP_REPLAY_NO_CURSORS": "1"}, "exit-after", state.EditRewinding},
+		{"distinct replies, no cursors, not applied", map[string]string{"FAKEACP_REPLAY_NO_CURSORS": "1"}, "exit-before", state.EditAborted},
+		{"distinct replies, no cursors, applied", map[string]string{"FAKEACP_REPLAY_NO_CURSORS": "1"}, "exit-after", state.EditCommitted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := map[string]string{"FAKEACP_REWIND_OUTCOME": tc.outcome}
+			for k, v := range tc.env {
+				env[k] = v
+			}
+			srv, base, id, _ := rewindServer(t, env)
+			postEdit(t, base, id)
+			rec := waitEdit(t, srv, id, "edit-1", func(rec state.EditTransition) bool {
+				return settled(rec) || rec.Phase == state.EditRewinding && rec.Reason == editReasonRewindUnresolved
+			})
+			if rec.Phase != tc.phase {
+				t.Fatalf("edit = %+v", rec)
+			}
+			if rev, _ := srv.stateStore.HistoryRevision(id); (rev == 1) != (tc.phase == state.EditCommitted) {
+				t.Fatalf("revision = %d for %+v", rev, rec)
+			}
+		})
+	}
+}
+
+// NATIVE-REWIND-2 (TS-02.R69, TS-04.R127): a confirmed read-back whose
+// completion fails before the revision boundary or before publication fails
+// the Resume and leaves the agent stopped; the next Resume, without a Chuck
+// restart, finishes the revision and releases the replacement exactly once.
+func TestRewindResumeRetriesUnfinishedCompletion(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		hook *func(string) error
+	}{
+		{"before revision", &editBeforeRevision},
+		{"before publication", &editBeforePublish},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			turns := filepath.Join(t.TempDir(), "turns")
+			srv, base, id, _ := rewindServer(t, map[string]string{"FAKEACP_REWIND_OUTCOME": "hang", "FAKEACP_STATE_FILE": turns})
+			postEdit(t, base, id)
+			waitPhase(t, srv, id, state.EditRewinding)
+			if resp, raw := post(t, base+"/api/sessions/"+id+"/stop", nil); resp.StatusCode != http.StatusOK {
+				t.Fatalf("stop = %d %s", resp.StatusCode, raw)
+			}
+			if err := os.WriteFile(turns, []byte("2"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			*tc.hook = func(string) error { return errors.New("injected completion fault") }
+			t.Cleanup(func() { *tc.hook = nil })
+			resp, raw := post(t, base+"/api/sessions/"+id+"/resume", nil)
+			rec, _ := srv.stateStore.ReadEdit(id, "edit-1")
+			if resp.StatusCode < 400 || !rec.Open() || rec.Reason != editReasonRewindUnfinished || srv.registry.Owns(id) {
+				t.Fatalf("faulted resume = %d %s, edit %+v, running %v", resp.StatusCode, raw, rec, srv.registry.Owns(id))
+			}
+			*tc.hook = nil
+			if resp, raw := post(t, base+"/api/sessions/"+id+"/resume", nil); resp.StatusCode != http.StatusOK {
+				t.Fatalf("retried resume = %d %s", resp.StatusCode, raw)
+			}
+			rec, _ = srv.stateStore.ReadEdit(id, "edit-1")
+			if rec.Phase != state.EditCommitted || !rec.Dispatched {
+				t.Fatalf("after retry = %+v", rec)
+			}
+			if receipt, err := srv.stateStore.AttachmentReceipt(id, "edit-1"); err != nil || receipt.Delivery != "released" {
+				t.Fatalf("receipt = %+v %v", receipt, err)
+			}
+			if rev, _ := srv.stateStore.HistoryRevision(id); rev != 1 {
+				t.Fatalf("revision = %d", rev)
+			}
+		})
+	}
+}
+
+// NATIVE-REWIND-2: a completion that fails during the edit itself stops the
+// agent instead of leaving input locked behind a running runtime; Resume
+// then finishes it.
+func TestRewindLiveCompletionFailureStopsForResume(t *testing.T) {
+	srv, base, id, _ := rewindServer(t, nil)
+	editBeforeRevision = func(string) error { return errors.New("injected completion fault") }
+	t.Cleanup(func() { editBeforeRevision = nil })
+	postEdit(t, base, id)
+	rec := waitEdit(t, srv, id, "edit-1", func(rec state.EditTransition) bool { return rec.Reason == editReasonRewindUnfinished })
+	for deadline := time.Now().Add(5 * time.Second); srv.editRunning(id); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("edit worker never finished")
+		}
+	}
+	if !rec.Open() || srv.registry.Owns(id) {
+		t.Fatalf("edit %+v, running %v", rec, srv.registry.Owns(id))
+	}
+	editBeforeRevision = nil
+	if resp, raw := post(t, base+"/api/sessions/"+id+"/resume", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("resume = %d %s", resp.StatusCode, raw)
+	}
+	if rec, _ := srv.stateStore.ReadEdit(id, "edit-1"); rec.Phase != state.EditCommitted || !rec.Dispatched {
+		t.Fatalf("after resume = %+v", rec)
+	}
+}
+
+// NATIVE-REWIND-3 (TS-01.R51, TS-04.R127): a peer Stop approved for the
+// original conversation is stale once a rewind Edit revised it, even after
+// the edit worker released its control and the process is unchanged. An
+// approval requested against the revised conversation still stops it.
+func TestPeerStopBindsToConversationRevision(t *testing.T) {
+	srv, base, id, _ := rewindServer(t, nil)
+	target, err := srv.stateStore.ReadHistoryAgent(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requester, err := srv.stateStore.ReadAgent(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, stopped, err := srv.peerExecution(id)
+	if err != nil || stopped {
+		t.Fatalf("execution = %+v stopped=%v err=%v", original, stopped, err)
+	}
+	postEdit(t, base, id)
+	waitEdit(t, srv, id, "edit-1", settled)
+	waitStatus(t, srv, id, "idle")
+	waitTurnReleased(t, srv, id)
+	if srv.editRunning(id) {
+		t.Fatal("edit unexpectedly still running")
+	}
+	if res := srv.executePeerStop(context.Background(), "stop-original", requester, target, original); res.Code != "peer_stop_stale" || !srv.registry.Owns(id) {
+		t.Fatalf("stale approval = %+v, running %v", res, srv.registry.Owns(id))
+	}
+	revised, _, err := srv.peerExecution(id)
+	if err != nil || revised.revision != 1 || revised.pid != original.pid {
+		t.Fatalf("revised execution = %+v err=%v (original %+v)", revised, err, original)
+	}
+	res := srv.executePeerStop(context.Background(), "stop-revised", requester, target, revised)
+	if res.Code == "peer_stop_stale" || srv.registry.Owns(id) {
+		t.Fatalf("current approval = %+v, running %v", res, srv.registry.Owns(id))
+	}
+}
+
+// NATIVE-REWIND-4 (FS-01.R64, TS-03.R91, TS-04.R128): the cursor route ends
+// only at a completed turn with reply proof, by the same gate the transcript
+// marks. A cancelled or failed target is refused even when the next turn has
+// a fork cursor; an eligible target followed by a failed turn still forks.
+func TestForkTargetGateMatchesAdmission(t *testing.T) {
+	st, err := state.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.WriteAgent(state.Agent{AgentID: "a_src", Name: "S", Project: "p", Role: "r", Backend: "b", Model: "m", Interface: "chat"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertTurnCursor(state.TurnCursor{AgentID: "a_src", PromptSeq: 4, CursorID: "before:turn-2", Fork: true, SessionID: "s"}); err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{stateStore: st}
+	end := func(reason, fingerprint string) runtime.Event {
+		ev := runtime.Event{Type: runtime.EvTurnEnd, Seq: 3, Data: json.RawMessage(`{"stop_reason":"` + reason + `"}`)}
+		if fingerprint != "" {
+			ev.ForkPoint = &runtime.ForkPoint{Fingerprint: fingerprint}
+		}
+		return ev
+	}
+	after := []runtime.Event{{Type: runtime.EvUserPrompt, Seq: 4}, {Type: runtime.EvTurnEnd, Seq: 6, Data: json.RawMessage(`{"stop_reason":"error"}`)}}
+	for _, tc := range []struct {
+		name   string
+		end    runtime.Event
+		reason string
+	}{
+		{"cancelled", end("cancelled", "sha256:partial"), runtime.ForkReasonNotTurnBoundary},
+		{"failed", end("error", "sha256:partial"), runtime.ForkReasonNotTurnBoundary},
+		{"no reply proof", end("end_turn", ""), runtime.ForkReasonNoReplyIdentity},
+		{"eligible before a failed turn", end("end_turn", "sha256:done"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := forkTarget(tc.end)
+			plan := &runtime.ForkPlan{}
+			ae := srv.planTurnFork("a_src", state.SessionSnapshot{LastSessionID: "s"}, tc.end, after, plan)
+			if tc.reason == "" {
+				if ae != nil || plan.CursorID != "before:turn-2" || !target.Cursor.Available {
+					t.Fatalf("eligible target: err %+v plan %+v target %+v", ae, plan, target)
+				}
+				return
+			}
+			if ae == nil || ae.Message != tc.reason || target.Cursor.Available || target.Cursor.Reason != tc.reason {
+				t.Fatalf("admission %+v, marker %+v, want %q", ae, target, tc.reason)
+			}
+			// The latest-turn plain fork needs only a completed turn.
+			if completed := tc.end.Data != nil && strings.Contains(string(tc.end.Data), "end_turn"); target.Plain.Available != completed {
+				t.Fatalf("plain target = %+v", target.Plain)
+			}
+		})
 	}
 }

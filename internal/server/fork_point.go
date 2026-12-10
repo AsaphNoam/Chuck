@@ -41,6 +41,29 @@ func forkAffordance(ev runtime.Event, sessions forkSessions) *runtime.ForkAfford
 	return &runtime.ForkAffordance{Reason: reason}
 }
 
+// forkTarget is the turn's own half of Fork from here eligibility, shared by
+// transcript markers and clone admission (TS-03.R91, TS-04.R128): the turn
+// must have completed, and a fork at the following turn's cursor must be able
+// to prove its replay ends at the turn's recorded reply. Nil for any event
+// that is not a root turn_end.
+func forkTarget(ev runtime.Event) *runtime.ForkTarget {
+	if ev.Type != runtime.EvTurnEnd || ev.ActivityID != "" {
+		return nil
+	}
+	out := &runtime.ForkTarget{}
+	if outcome, _, _ := runtime.DecodeTurnEnd(ev); outcome != runtime.TurnCompleted {
+		out.Plain.Reason, out.Cursor.Reason = runtime.ForkReasonNotTurnBoundary, runtime.ForkReasonNotTurnBoundary
+		return out
+	}
+	out.Plain.Available = true
+	if ev.ForkPoint == nil || ev.ForkPoint.Fingerprint == "" {
+		out.Cursor.Reason = runtime.ForkReasonNoReplyIdentity
+	} else {
+		out.Cursor.Available = true
+	}
+	return out
+}
+
 // Rewind Edit reasons (FS-01.R63), shown as the action's description.
 const (
 	editReasonNoRewind      = "This agent's runtime cannot rewind its conversation; update the adapter to edit later messages. Fork from here on the previous reply instead."
@@ -144,12 +167,13 @@ func forkSource(point *runtime.ForkPoint, current string) string {
 	return current
 }
 
-// decorateTurnEnd marks a root turn_end with its fork and point affordances
+// decorateTurnEnd marks a root turn_end with its fork, point and target affordances
 // and decoded outcome for clients, on live events and transcript reads alike
 // (TS-01.R42).
 func (s *Server) decorateTurnEnd(ev *runtime.Event, sessions forkSessions) {
 	ev.Fork = forkAffordance(*ev, sessions)
 	ev.Point = pointAffordance(*ev, sessions)
+	ev.Target = forkTarget(*ev)
 	ev.Outcome = ""
 	if ev.Type == runtime.EvTurnEnd && ev.ActivityID == "" {
 		outcome, _, _ := runtime.DecodeTurnEnd(*ev)

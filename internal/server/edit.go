@@ -38,6 +38,24 @@ var editBeforePublish func(agentID string) error
 // the live completion nor its in-process recovery could finish the revision.
 const editReasonUnrepaired = "The edit was saved but its history could not be finished. Restart Chuck to repair it."
 
+// editReasonRewindUnfinished is editReasonUnrepaired for an in-place rewind,
+// which Resume finishes in the same provider session (TS-04.R127).
+const editReasonRewindUnfinished = "The edit was saved but its history could not be finished. Resume the agent to try again."
+
+// unrepairedReason is the attention reason for an edit whose completion
+// failed. Only a rewind keeps the session a resume starts, so only it is
+// finished by Resume; a candidate-session edit is repaired at restart.
+func unrepairedReason(rec state.EditTransition) string {
+	if rec.RewindCursor != "" {
+		return editReasonRewindUnfinished
+	}
+	return editReasonUnrepaired
+}
+
+// editBeforeRevision lets tests fail a committing edit before its revision
+// boundary is appended; nil in production.
+var editBeforeRevision func(agentID string) error
+
 // editReasonNotStarted is the committed edit's attention reason when its
 // revised conversation could not start and the replacement was offered back.
 const editReasonNotStarted = "The edit was saved, but the revised conversation could not start, so your replacement was not sent. Resume the agent to continue."
@@ -282,6 +300,21 @@ func (s *Server) interruptEdit(ctx context.Context, id string, mode editInterrup
 		return true, beforeDecision, nil
 	case <-ctx.Done():
 		return true, beforeDecision, apiError(runtime.CodeTransitionInProgress, "the edit is still finishing; try again")
+	}
+}
+
+// awaitEdit waits, without interrupting it, for the agent's running Edit, if
+// any, to release the lifecycle claim.
+func (s *Server) awaitEdit(ctx context.Context, id string) {
+	s.lifecycleMu.Lock()
+	ctl := s.editControls[id]
+	s.lifecycleMu.Unlock()
+	if ctl == nil {
+		return
+	}
+	select {
+	case <-ctl.done:
+	case <-ctx.Done():
 	}
 }
 
@@ -630,6 +663,11 @@ func (s *Server) completeEditRevision(id, requestID string) error {
 			return err
 		}
 		if !present {
+			if editBeforeRevision != nil {
+				if err := editBeforeRevision(id); err != nil {
+					return err
+				}
+			}
 			data, _ := json.Marshal(runtime.ConversationRevisionData{RequestID: requestID, Revision: rec.Revision,
 				ReplacesFromSeq: rec.ReplacesFrom, ReplacesThroughSeq: rec.ReplacesThrough})
 			if _, err := s.registry.AppendHistory(id, runtime.CommitRequest{Event: runtime.Event{
@@ -811,7 +849,7 @@ func (s *Server) recoverEdit(rec state.EditTransition) {
 	case state.EditCommitting:
 		if err := s.completeEditRevision(id, rec.RequestID); err != nil {
 			s.log.Error("complete interrupted edit", "agent", id, "err", err)
-			_ = s.stateStore.SetEditReason(id, rec.RequestID, editReasonUnrepaired)
+			_ = s.stateStore.SetEditReason(id, rec.RequestID, unrepairedReason(rec))
 			return
 		}
 		s.releaseUndispatchedEdit(rec)

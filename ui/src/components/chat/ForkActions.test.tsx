@@ -22,18 +22,19 @@ afterEach(() => {
 });
 
 const ok = { available: true };
-// Three completed turns; the server marks each root turn end (TS-03.R86).
+const target = { plain: ok, cursor: ok };
+// Three completed turns; the server marks each root turn end (TS-03.R86, R91).
 const events: TranscriptEvent[] = [
   { kind: "user_text", seq: 1, text: "first" },
   { kind: "assistant_text", seq: 2, text: "reply one" },
-  { kind: "turn_end", seq: 3, stop_reason: "end_turn", fork: { available: false, reason: "No fork point." } },
+  { kind: "turn_end", seq: 3, stop_reason: "end_turn", fork: { available: false, reason: "No fork point." }, fork_target: target },
   { kind: "user_text", seq: 4, text: "second" },
   { kind: "tool_call", seq: 5, name: "Read" },
   { kind: "assistant_text", seq: 6, text: "reply two" },
-  { kind: "turn_end", seq: 7, stop_reason: "end_turn", fork: ok },
+  { kind: "turn_end", seq: 7, stop_reason: "end_turn", fork: ok, fork_target: target },
   { kind: "user_text", seq: 8, text: "third" },
   { kind: "assistant_text", seq: 9, text: "reply three" },
-  { kind: "turn_end", seq: 10, stop_reason: "end_turn", fork: ok },
+  { kind: "turn_end", seq: 10, stop_reason: "end_turn", fork: ok, fork_target: target },
 ];
 
 function renderChat(forkActionsEnabled = true, transcript = events) {
@@ -177,10 +178,45 @@ describe("Fork from here at provider points (FS-01.R64)", () => {
     expect(at(list, 6)).toEqual({ label: "Fork from here", available: true, throughSeq: 7 });
     expect(at(list, 2)).toEqual({ label: "Fork from here", available: false, throughSeq: 3, reason: noCursor });
   });
+
+  // NATIVE-REWIND-4: the turn's own server target gate decides before any
+  // following point, exactly as clone admission does (TS-03.R91).
+  const notCompleted = "Forking needs a completed turn.";
+  const noProof = "This turn's final reply has no provider message identity, so Chuck cannot prove where a fork would end. Fork from the latest turn instead.";
+  const withPoint = (list: TranscriptEvent[]) => list.map((event) => event.seq === 7 ? { ...event, point: { fork: ok, rewind: ok } } : event);
+
+  it("refuses a cancelled or failed turn even when the next turn has a point", () => {
+    for (const stop_reason of ["cancelled", "failed"]) {
+      const list = withPoint(events).map((event) => event.seq === 3
+        ? { ...event, stop_reason, fork: { available: false, reason: notCompleted }, fork_target: { plain: { available: false, reason: notCompleted }, cursor: { available: false, reason: notCompleted } } }
+        : event);
+      expect(at(list, 2)).toEqual({ label: "Fork from here", available: false, throughSeq: 3, reason: notCompleted });
+    }
+  });
+
+  it("refuses a turn with no reply proof at the next turn's point", () => {
+    const list = withPoint(events).map((event) => event.seq === 3 ? { ...event, fork_target: { plain: ok, cursor: { available: false, reason: noProof } } } : event);
+    expect(at(list, 2)).toEqual({ label: "Fork from here", available: false, throughSeq: 3, reason: noProof });
+  });
+
+  it("forks an eligible turn at the point of a following failed turn", () => {
+    const failed = { plain: { available: false, reason: notCompleted }, cursor: { available: false, reason: notCompleted } };
+    const list = withPoint(events).map((event) => event.seq === 7 ? { ...event, stop_reason: "failed", fork_target: failed } : event);
+    expect(at(list, 2)).toEqual({ label: "Fork from here", available: true, throughSeq: 3 });
+    expect(at(list, 6)).toEqual({ label: "Fork from here", available: false, throughSeq: 7, reason: notCompleted });
+  });
+
+  it("forks the latest completed turn plainly without reply proof, but not a cancelled latest turn", () => {
+    const noProofLatest = events.map((event) => event.seq === 10 ? { ...event, fork_target: { plain: ok, cursor: { available: false, reason: noProof } } } : event);
+    expect(at(noProofLatest, 9)).toEqual({ label: "Fork from here", available: true, throughSeq: 10 });
+    const cancelled = events.map((event) => event.seq === 10 ? { ...event, fork_target: { plain: { available: false, reason: notCompleted }, cursor: { available: false, reason: notCompleted } } } : event);
+    expect(at(cancelled, 9)).toEqual({ label: "Fork from here", available: false, throughSeq: 10, reason: notCompleted });
+  });
 });
 
-it("keeps a wire turn end's provider point through normalization", async () => {
+it("keeps a wire turn end's provider point and fork target through normalization", async () => {
   const { normalizeEvent } = await import("../../store/transcriptStore");
   const point = { fork: { available: true }, rewind: { available: false, reason: "No point." } };
-  expect(normalizeEvent({ type: "turn_end", seq: 3, data: { stop_reason: "end_turn" }, point })).toMatchObject({ kind: "turn_end", point });
+  const fork_target = { plain: { available: true }, cursor: { available: false, reason: "No proof." } };
+  expect(normalizeEvent({ type: "turn_end", seq: 3, data: { stop_reason: "end_turn" }, point, fork_target })).toMatchObject({ kind: "turn_end", point, fork_target });
 });

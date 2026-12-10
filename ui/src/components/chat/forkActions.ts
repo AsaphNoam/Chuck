@@ -7,6 +7,10 @@ export type ForkAffordance = { available: boolean; reason?: string };
  * ends at the previous turn; a rewind there replaces the turn's message. */
 export type PointAffordance = { fork: ForkAffordance; rewind: ForkAffordance };
 
+/** The server's own eligibility of a root turn as a fork's end (TS-03.R91):
+ * plain for the latest turn, cursor for a fork at the following turn's point. */
+export type ForkTarget = { plain: ForkAffordance; cursor: ForkAffordance };
+
 /** Fork from here: clones the conversation at a completed turn. */
 export type ForkAction = {
   label: "Fork from here";
@@ -26,6 +30,7 @@ const LATER_TURN = "The agent took another turn after this message, so editing i
 const UNFINISHED_TURN ="This turn is still running; Fork is available once it completes.";
 const NO_REWIND = "This agent's runtime cannot rewind its conversation; update the adapter to edit later messages. Fork from here on the previous reply instead.";
 const SLASH_MESSAGE = "The provider marks no rewind point for a message that starts with /. Fork from here on the previous reply instead.";
+const NO_FORK_INFO = "This turn has no fork information yet.";
 const NO_POINT_INFO = "This turn has no conversation point information yet.";
 
 function isRoot(event: TranscriptEvent) {
@@ -75,8 +80,10 @@ export function editActionFor(events: TranscriptEvent[], event: TranscriptEvent,
  * clone ends at the completed root turn containing it (FS-01.R60). The
  * latest turn forks plainly; an earlier one at the next turn's provider
  * point, or else at its own recorded fork point (FS-01.R64). The server's
- * markers and the agent's clone affordance decide availability (TS-03.R86);
- * the client only locates the turns.
+ * markers — the turn's own `fork_target`, the next turn's `point` and the
+ * turn's `fork` — and the agent's clone affordance decide availability in the
+ * order clone admission applies them (TS-03.R86/R91); the client only locates
+ * the turns.
  */
 export function forkThroughTurn(events: TranscriptEvent[], event: TranscriptEvent, clone?: ForkAffordance): ForkAction | null {
   if (!isRoot(event) || typeof event.seq !== "number") return null;
@@ -85,15 +92,20 @@ export function forkThroughTurn(events: TranscriptEvent[], event: TranscriptEven
   const action: ForkAction = { label: "Fork from here", available: false, throughSeq: turnEnd?.seq as number | undefined };
   if (!turnEnd) return { ...action, reason: UNFINISHED_TURN };
   if (clone && !clone.available) return { ...action, reason: clone.reason };
+  const target = turnEnd.fork_target as ForkTarget | undefined;
+  if (!target) return { ...action, reason: NO_FORK_INFO };
+  if (!target.plain.available) return { ...action, reason: target.plain.reason };
   const boundary = turnEnd.seq as number;
   const next = events.find((item) => isRootKind(item, "user_text") && (item.seq as number) > boundary);
   if (!next) return { ...action, available: true };
   const nextEnd = events.find((item) => isRootKind(item, "turn_end") && (item.seq as number) > (next.seq as number));
   const point = nextEnd?.point as PointAffordance | undefined;
-  if (point?.fork.available) return { ...action, available: true };
+  if (point?.fork.available) {
+    return target.cursor.available ? { ...action, available: true } : { ...action, reason: target.cursor.reason };
+  }
   const fork = turnEnd.fork as ForkAffordance | undefined;
   if (fork?.available) return { ...action, available: true };
-  return { ...action, reason: point?.fork.reason ?? fork?.reason ?? "This turn has no fork information yet." };
+  return { ...action, reason: point?.fork.reason ?? fork?.reason ?? NO_FORK_INFO };
 }
 
 /** One shared message action, driving both the hover row and the context menu (TS-08.R171). */

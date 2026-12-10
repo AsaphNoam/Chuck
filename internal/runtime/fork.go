@@ -232,7 +232,7 @@ func (c *ChatRuntime) writeForkPrefix(as *agentState, plan *ForkPlan) error {
 		// A copied turn end belongs to the source's native session (TS-02.R65);
 		// it keeps only a marker so Edit/Fork from here can say why.
 		orig := ev.ForkPoint
-		ev.ForkPoint, ev.Fork, ev.TurnStartSeq, ev.Point = nil, nil, 0, nil
+		ev.ForkPoint, ev.Fork, ev.TurnStartSeq, ev.Point, ev.Target = nil, nil, 0, nil, nil
 		if ev.Type == EvTurnEnd && ev.ActivityID == "" {
 			// The reply fingerprint is content proof, not identity: a cursor
 			// fork ending at the copied turn still proves its replay (TS-04.R128).

@@ -131,7 +131,7 @@ func TestQuotaDispatcherContinuesSameConversationOnce(t *testing.T) {
 				// The turn-end fork affordance and decoded outcome are read projections, never stored
 				// (TS-03.R86); the durable records must otherwise match exactly.
 				for i := range got.Events {
-					got.Events[i].Fork, got.Events[i].Point, got.Events[i].Outcome = nil, nil, ""
+					got.Events[i].Fork, got.Events[i].Point, got.Events[i].Target, got.Events[i].Outcome = nil, nil, nil, ""
 				}
 				if !reflect.DeepEqual(got.Events, read) {
 					t.Fatalf("reloaded transcript differs: %s\nwant: %+v\ngot: %+v", suffix, read, got.Events)
@@ -143,7 +143,7 @@ func TestQuotaDispatcherContinuesSameConversationOnce(t *testing.T) {
 			}
 			archived := getWindow(t, h, newLocalRequest(http.MethodGet, path, nil))
 			for i := range archived.Events {
-				archived.Events[i].Fork, archived.Events[i].Point, archived.Events[i].Outcome = nil, nil, ""
+				archived.Events[i].Fork, archived.Events[i].Point, archived.Events[i].Target, archived.Events[i].Outcome = nil, nil, nil, ""
 			}
 			if !reflect.DeepEqual(archived.Events, read) {
 				t.Fatal("archived transcript changed continuation history or attribution")

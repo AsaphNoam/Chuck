@@ -2203,7 +2203,10 @@ point, and other refusals to provider refusal. Read-back tears down the uncertai
 and resumes through the ordinary `session/load` replay, deciding by where the replay ends. If
 it ends at the selected turn's recorded final agent-message fingerprint, abort as refused. If
 it ends at the preceding active turn's fingerprint and does not announce the selected turn's
-cursor, commit and continue under TS-02.R69's committed recovery. Any other ending keeps
+cursor, commit and continue under TS-02.R69's committed recovery. When the two fingerprints are
+equal the ending fits both histories, so cursors alone decide: the selected turn's cursor aborts,
+and its absence commits only when the replay announces an earlier active turn's cursor in the
+same session. Any other ending keeps
 `rewinding` with an actionable unresolved-history reason. A failed load also keeps `rewinding`
 and the ordinary resume failure. While `rewinding`, Clone, Fork, Edit, switch runtime and all
 input admission are unavailable with the editing-in-progress reason. Resume retries read-back,
@@ -2225,6 +2228,13 @@ read-back during the edit dispatches the replacement; one during a later resume 
 under TS-02.R69. An unresolved read-back stops the agent again and fails the resume with the
 reason. An approved peer Stop after the decision is stale, as for a replaced generation, even
 though the rewind kept the process.
+*As built 2026-12-10 (NATIVE-REWIND-2/-3):* Resume also finishes a rewind edit left `committing` or
+undispatched `committed` by a failed completion, through TS-02.R69's completion and single
+recovery submission, before admitting work. If that cannot finish, the agent stops again and the
+resume fails with a retryable reason; a completion that fails during the edit itself also stops
+the agent. A peer Stop approval is bound to the conversation's history revision as well as the
+execution. It is rechecked before any running edit is interrupted and again under the
+lifecycle claim, so an edit that finished before the approval is not stopped by it.
 
 **R128 (implemented 2026-12-09) — Fork from here forks at the following turn's cursor.** For FS-01.R64,
 message Fork at completed turn K sends standard `session/fork` with `cursorId` set to the R126
@@ -2234,7 +2244,9 @@ fingerprint proof: the fork's replay must end at turn K's recorded final agent m
 the target is deleted and the fork fails. Turn K therefore needs a recorded final agent-message
 fingerprint. No adapter identity or version allowlist applies to the cursor route. A turn without a following cursor uses R110's recorded fork point only when
 R110's existing identity gate accepts it; otherwise the action is unavailable with a reason.
-Do not combine `cursorId` with `_meta.jetbrains.air.fork`. Clone is unchanged.
+Do not combine `cursorId` with `_meta.jetbrains.air.fork`. Clone is unchanged. Every Fork from here
+target, including the latest turn's plain fork, must be a completed turn; a cancelled or failed
+turn is refused with the not-a-turn-boundary reason whatever route follows it.
 *As built 2026-12-09:* a turn end copied into a clone keeps its reply fingerprint, never its
 provider identity, so a cursor fork ending at a copied turn can still be proved.
 

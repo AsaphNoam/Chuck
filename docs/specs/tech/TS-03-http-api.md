@@ -1522,6 +1522,11 @@ earlier turn reads the next turn's `point.fork`, then its own `fork` marker. thr
 the same order, and its refusals add the not-recorded and no-reply-identity reasons. The edit
 phase may be `rewinding`; while it is, Clone, switch runtime and input refuse with the
 editing-in-progress reason, and the clone affordance carries it.
+*As built 2026-12-10 (NATIVE-REWIND-4):* each root turn_end also carries `fork_target: {plain,
+cursor}`, each `{available, reason?}`, computed by the same function clone admission applies.
+`plain` needs a completed turn; `cursor` also needs the turn's recorded reply fingerprint.
+Fork from here reads the turn's `fork_target` first, then the order above: the latest turn needs
+`plain`, and the next turn's `point.fork` route needs `cursor`.
 
 Agent/session snapshots carry the current history_revision and any nonterminal edit's
 request id, phase and bounded reason. A committed conversation_revision event invalidates

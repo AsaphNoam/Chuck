@@ -17,11 +17,14 @@ import (
 const maxPeerStops = 32
 
 // peerExecution is the target execution a peer Stop approval is bound to. It
-// is read from the durable running row, never from tool arguments.
+// is read from the durable running row and the conversation's history
+// revision, never from tool arguments. An in-place rewind Edit keeps the
+// process but advances the revision (TS-04.R127).
 type peerExecution struct {
 	generation string
 	pid        int
 	startedAt  time.Time
+	revision   int64
 }
 
 // StopPeer implements messaging.PeerControl: an agent-requested Stop of one
@@ -90,12 +93,19 @@ func (s *Server) executePeerStop(ctx context.Context, requestID string, from sta
 	// A running Edit owns the lifecycle claim. Before its decision the
 	// approved Stop aborts it and stops the target; after it, the revised run
 	// is work the approval does not cover, even when a rewind kept the same
-	// process (TS-01.R51, TS-04.R127).
+	// process (TS-01.R51, TS-04.R127). An edit that finished before the claim
+	// is caught by the revision check under it; checking it first also keeps a
+	// stale approval from aborting a later edit.
+	if rev, err := s.stateStore.HistoryRevision(target.AgentID); err != nil {
+		return peerStopUnchanged(requestID, "The target's running state could not be verified, so nothing was stopped.")
+	} else if rev != exec.revision {
+		s.awaitEdit(ctx, target.AgentID)
+		return peerStopRevised(requestID)
+	}
 	if handled, beforeDecision, ae := s.interruptEdit(ctx, target.AgentID, editStopBeforeDecision); ae != nil {
 		return peerStopUnchanged(requestID, "Another lifecycle action on the target is in progress. Nothing was stopped.")
 	} else if handled && !beforeDecision {
-		return messaging.PeerStopResult{Code: "peer_stop_stale", RequestID: requestID,
-			Message: "The target's conversation was edited after the request; the approval does not cover the revised run. Nothing was stopped."}
+		return peerStopRevised(requestID)
 	}
 	release, ok := s.claimQuotaActions(quotaAgentKeys([]string{target.AgentID}))
 	if !ok {
@@ -113,6 +123,8 @@ func (s *Server) executePeerStop(ctx context.Context, requestID string, from sta
 		return peerStopUnchanged(requestID, "The target's running state could not be verified, so nothing was stopped.")
 	case stopped:
 		return messaging.PeerStopResult{Outcome: "already_stopped", RequestID: requestID}
+	case now.revision != exec.revision:
+		return peerStopRevised(requestID)
 	case now.generation != exec.generation || now.pid != exec.pid || !now.startedAt.Equal(exec.startedAt):
 		return messaging.PeerStopResult{Code: "peer_stop_stale", RequestID: requestID,
 			Message: "The target restarted after the request; the approval does not cover the new run. Nothing was stopped."}
@@ -174,7 +186,11 @@ func (s *Server) peerExecution(agentID string) (peerExecution, bool, error) {
 	if live == "" && runtime.ClassifyProcess(row.PID, row.ProcessBirth) == runtime.ProcessUnverified {
 		return peerExecution{}, false, fmt.Errorf("orphan process identity is unverifiable")
 	}
-	return peerExecution{generation: row.Generation, pid: row.PID, startedAt: row.StartedAt}, false, nil
+	revision, err := s.stateStore.HistoryRevision(agentID)
+	if err != nil {
+		return peerExecution{}, false, err
+	}
+	return peerExecution{generation: row.Generation, pid: row.PID, startedAt: row.StartedAt, revision: revision}, false, nil
 }
 
 // appendPeerNotice records a peer Stop notice on the target before any effect.
@@ -215,4 +231,11 @@ func (s *Server) releasePeerStop(requesterID string) {
 
 func peerStopUnchanged(requestID, message string) messaging.PeerStopResult {
 	return messaging.PeerStopResult{Code: "peer_stop_failed", RequestID: requestID, Effect: "unchanged", Message: message}
+}
+
+// peerStopRevised refuses an approval whose target conversation was edited
+// after the request (TS-04.R127).
+func peerStopRevised(requestID string) messaging.PeerStopResult {
+	return messaging.PeerStopResult{Code: "peer_stop_stale", RequestID: requestID,
+		Message: "The target's conversation was edited after the request; the approval does not cover the revised run. Nothing was stopped."}
 }

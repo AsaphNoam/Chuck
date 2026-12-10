@@ -82,6 +82,9 @@ type Event struct {
 	// Point is the server-computed affordance of the provider conversation
 	// point before this root turn (TS-04.R127/R128); absent elsewhere.
 	Point *PointAffordance `json:"point,omitempty"`
+	// Target is the server-computed eligibility of this root turn as the end
+	// of a Fork from here (TS-03.R91, TS-04.R128); absent elsewhere.
+	Target *ForkTarget `json:"fork_target,omitempty"`
 	// Outcome is the server-decoded ending of a root turn_end (TurnOutcome.Label)
 	// on transcript reads and live events, so every client surface shows the
 	// decoder's interpretation. Never stored; stop_reason stays the stored label.
@@ -100,6 +103,14 @@ type ForkAffordance struct {
 type PointAffordance struct {
 	Fork   ForkAffordance `json:"fork"`
 	Rewind ForkAffordance `json:"rewind"`
+}
+
+// ForkTarget says whether a Fork from here can end at this root turn: plain,
+// when it is the latest turn, needs a completed turn; at a following turn's
+// cursor it also needs the turn's recorded reply fingerprint as replay proof.
+type ForkTarget struct {
+	Plain  ForkAffordance `json:"plain"`
+	Cursor ForkAffordance `json:"cursor"`
 }
 
 // AssistantTextData — a streamed markdown delta. NOT cumulative; the client

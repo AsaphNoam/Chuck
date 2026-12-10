@@ -1,7 +1,7 @@
 # Native rewind Edit and cursor Fork from here
 
-**State:** In progress — slices 1–3 implemented 2026-12-09 and queued for review; slice 4
-waits on packaged credentialed receipts (ACCEPTANCE-GATES.md).
+**State:** In progress — slices 1–3 implemented 2026-12-09, reviewed, and NATIVE-REWIND-1 to -4
+fixed 2026-12-10; slice 4 waits on packaged credentialed receipts (ACCEPTANCE-GATES.md).
 **Why:** Operator `/design-feature` request on 2026-12-09. The operator approved the AIR
 `_session/rewind` method for Edit and standard cursor forks for Fork from here, with no fork
 fallback for Edit. They accepted the Codex persistent-fork cache miss and asked for cache
