@@ -86,14 +86,6 @@ None.
 
 ## Review queue
 
-### Desktop annotation send shortcut
-
-- **Scope** — FS-13.R39/A29 adds Command+Enter from either instruction field in
-  desktop chat, file reader and Think Tank annotation trays.
-- **Verification** — `make check-specs`, all 1,555 UI tests, the production UI build
-  and `git diff --check` passed. The build was embedded in a temporary directory
-  because the shared embed contains concurrent work.
-
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based page in `website/`, revised into a conversation
