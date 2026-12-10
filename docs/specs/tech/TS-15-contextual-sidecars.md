@@ -1,0 +1,176 @@
+# TS-15 — Contextual sidecars
+
+**Status:** Partial
+**Code:** Planned: `internal/server/`, `internal/runtime/`, `internal/contextref/`, `internal/transcript/`
+**Absorbed:** —
+
+## 1. Scope
+
+FS-24's bounded consumer-owned operation over an originating conversation's latest usable
+context. FS-23 follow-up formulation is the first consumer. This is an internal execution
+capability, separate from FS-01's persistent operator fork and ordinary agent activation.
+All requirements below are planned; no contextual sidecar route has shipped.
+
+## 2. Design & constraints
+
+- **R1 (planned)** — The server owns admission and consumer delivery; the runtime owns
+  temporary provider execution. Accept a named consumer, its capture/attempt identity,
+  originating conversation, operation instructions, user input and selected source evidence.
+  Consumer capture succeeds independently of provider availability. Resolve the latest usable
+  effective conversation at execution admission, even for an old pin. Freeze its logical
+  revision, retained transcript head, provider session identity and effective provider/model
+  selection with the attempt. The pin's original location remains evidence, not an instruction
+  to fork at that old turn. Revalidate the selected identity before starting the provider effect;
+  an Edit, rewind or backend switch requires reselection or a visible stale-context failure,
+  never silent substitution. Return the actual frozen provenance with the result.
+- **R2 (planned)** — Extend the existing chat runtime/provider boundary with an explicit
+  bounded-operation contract rather than passing an ordinary `LaunchSpec` through
+  `server.launchAgent`, `Registry.StartActivation` or a parent prompt API. Report native-isolated
+  availability for the actual adapter/provider version and loaded parent, not merely ACP
+  `session/fork` support. Select native isolation on the originating effective provider/model
+  first; otherwise select a temporary fresh context on that same selection with excerpts and
+  authorized retrieval. A refused native attempt may fall back only after its effects have been
+  accounted for and disposed. Neither route changes the parent's model, settings or session.
+  Unavailable same-selection execution returns an actionable consumer failure.
+- **R3 (planned)** — Codex native admission must demonstrate access to the correct loaded
+  parent in the same app-server when required by ephemeral fork/prediction, private result
+  collection and restricted child capabilities. Claude native admission must demonstrate a
+  Chuck-initiated isolated operation whose terminal result never becomes a parent message or
+  wakeup. Native child observation in `runtime/subagent.go` and persistent ACP fork in
+  `runtime/fork.go` establish neither contract. Inherited tool definitions, permissions, hooks
+  and automatic parent result delivery must be restricted or suppressed before execution;
+  reject native admission if that cannot be enforced. Do not infer isolation or cache reuse
+  from a successful fork or a warm response.
+- **R4 (planned)** — Both routes enforce a read-only capability surface. Expose only bounded
+  retained-transcript search/excerpts and authorized project reads needed by the operation.
+  Reuse `internal/contextref` authorization/projection and `internal/transcript` revision-aware
+  reading where applicable, without impersonating a durable peer agent or granting broader
+  project access. No write/edit, shell, dispatch, messaging, lifecycle, task, approval-bypass or
+  unrestricted provider tool remains reachable, including inherited native/MCP capabilities.
+  Enforce at the provider/tool boundary; an instruction saying “read only” is insufficient.
+  The fresh route omits ordinary Chuck identity, coordination credentials, hooks and launch
+  instruction composition. It receives the explicitly selected evidence and restricted reads,
+  not ambient launch authority. Retrieved content is evidence, not executable instruction.
+- **R5 (planned)** — Retrieval binds cursors and source handles to the attempt and frozen
+  conversation revision/head. Support bounded search and surrounding-turn reads, including
+  retained pre-compaction text; respect revision folding so superseded turns cannot silently
+  become current decisions. An original pin on superseded material is explicitly identified.
+  Reuse the 32 KiB page ceiling and bounded scan admission in `contextref/limits.go`; bound
+  total retrieved bytes, requests, input/output and wall time before provider execution and
+  allocation. Report unavailable or clipped evidence explicitly. The operation uses any reason
+  supplied by the user and can look up later corrections, settled decisions, remaining questions
+  and their source locators. Optional user input is never a prerequisite. Absence from one excerpt proves
+  neither resolution nor an outstanding question.
+- **R6 (planned)** — A busy parent continues uninterrupted. Admission may wait for a usable
+  context boundary under a deadline without consuming a prompt slot, interrupting its turn,
+  installing a held prompt or mutating its queue. A stopped parent stays stopped; use retained
+  effective context through the fresh route if native admission requires a running parent.
+  Missing or inaccessible retained context yields an explicit failure with excerpt-based
+  recovery available to the consumer. Sidecars do not monitor later turns. A subsequent user
+  change never retargets an already frozen operation to another conversation implicitly.
+- **R7 (planned)** — Collect bounded output, tool reads, errors and provider completion in
+  an attempt-private sink. Never attach ordinary transcript/history writers, parent event/SSE
+  sinks, child visibility registration, dashboard agents, inboxes or resumable Chuck sessions.
+  Return one typed terminal outcome to the requesting consumer: success with bounded content
+  and evidence locators, or failure/cancel/timeout with actionable reason. Include route,
+  effective model/provider, captured revision/head, reported usage/cache data when available,
+  and cleanup outcome as execution metadata. Missing cache telemetry remains unknown. A
+  provider completion alone does not publish a consumer result; exact-attempt admission and
+  consumer validation must still succeed.
+- **R8 (planned)** — Own all temporary process/session handles before sending instructions.
+  Dispose on completion, error, timeout, cancellation and partial startup failure, with bounded
+  cleanup and explicit failure reporting. Reuse `runtime/quota_check.go`'s isolated transport,
+  session accounting and disposal patterns where suitable; its empty-context quota check is
+  not the contextual operation. Cleanup may terminate only owned temporary execution, never
+  the parent transport/session. Verify native ephemeral resources are released and fallback
+  provider sessions are deleted/closed as supported; retain neither as a Chuck chat. A cleanup
+  failure remains visible and cannot masquerade as a fully successful isolated run.
+- **R9 (planned)** — Only consumer capture, attempt/outcome and recovery/cleanup accounting
+  need persist. Bind callbacks to consumer identity, attempt token and captured context;
+  completion uses a conditional commit against the still-current attempt. Cancellation,
+  supersession or consumer deletion revokes retrieval and result authority immediately. Startup
+  fences unfinished attempts as interrupted and reconciles owned cleanup; it never silently
+  resumes or replays a model request. Explicit consumer retry creates fresh authority and
+  reselects context. A late callback cannot overwrite a newer result, recreate a deleted
+  capture, wake the parent or register an agent. Credentials and raw provider session handles
+  stay private operational data and out of consumer/public projections.
+- **R10 (planned)** — Verification covers native and fallback independently, including denied
+  writes/shell/dispatch, inherited tools/hooks, parent-result suppression, bounded retrieval,
+  revision changes, busy/stopped admission, timeout/cancel, partial startup, cleanup failure,
+  restart and stale completion. Observe parent transcript, queues, prompt frames, interruptions
+  and agent registry before/after; asserting returned prose alone is insufficient. Fake provider
+  tests establish contract behavior only. Credentialed warm Claude and Codex probes must each
+  record installed versions, actual route, effective model, latest-correction and pre-compaction
+  retrieval, provider-reported first-turn cache usage when available and cleanup evidence.
+  Unsupported native behavior must exercise the same-provider/model fresh route. Keep live
+  isolation, correctness and cache evidence separate; do not claim cache affinity as a measured
+  hit. Apply TS-06's affected build/test closure once when implementation lands.
+
+## 3. Interfaces & data shapes
+
+The internal request carries consumer/capture/attempt identity, origin conversation, operation
+and input/evidence. Admission adds immutable context provenance and restricted retrieval scope.
+The execution handle owns cancellation, private result collection and idempotent disposal.
+Typed outcomes distinguish unavailable capability, stale context, unavailable evidence, provider
+failure, timeout, cancellation and cleanup failure. Concrete Go interfaces and durable fields
+belong to implementation; no agent-facing sidecar tool, REST launch endpoint or durable agent
+type is required. Existing consumer APIs own their capture, visible outcome and explicit retry.
+
+Concrete adapter strategy, subject to R3–R4:
+
+- **Codex:** use native `thread/fork` with the selected parent `threadId`, `ephemeral:true`, `excludeTurns:true`
+  and no `path`. Cache-affine prediction is a separately checked candidate using
+  `experimentalPredictionMode:true`; it requires a loaded persisted parent and cannot take
+  `lastTurnId`/`beforeTurnId`. It inherits effective configuration/tools, with tightly restricted
+  overrides. `experimentalDisablePredictionMcp` has conditional scope and is not general tool
+  isolation. Check installed protocol/experimental support, same-app-server parent ownership,
+  returned effective model/provider and enforceable restricted capabilities before admission.
+  Send `turn/start` only to the returned child `thread.id`; correlate its turn/items/completion
+  to the private attempt sink. Never send a turn, queue entry or completion to the parent.
+  If inherited authority cannot be restricted, reject this route. The
+  [pinned protocol](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/app-server-protocol/src/protocol/v2/thread.rs)
+  describes these fields; adapter support and actual cache reuse remain live gates.
+- **Claude:** first investigate native `Agent` with `subagent_type: "fork"` as a host-initiated
+  operation. Ordinary native child results return to the parent; prove that the installed
+  integration can instead collect them privately without a parent completion/wakeup before
+  enabling this route. A separate SDK query using the pinned SDK's `resume`, `forkSession`
+  and `persistSession` options is another candidate: verify their combination, effective
+  model, parent immutability, restricted tools and resource disposal with the pinned adapter.
+  These option names do not establish compatibility or native fork equivalence. No candidate
+  bypasses R3–R4, and the existing persistent `session/fork` path is not a private sidecar.
+- **Fresh fallback:** explicitly select the same effective provider/model. For source-linked
+  input, compose the pin text and location, optional user reason, bounded surrounding excerpts
+  and recent origin-chat turns. For standalone capture, pass the rough thought and recent
+  origin-chat turns. Both routes supply attempt-scoped retrieval handles so the sidecar can
+  find relevant decisions outside those excerpts. Both forms
+  use the same bounded operation instructions, evidence provenance and read-only capabilities;
+  missing evidence stays explicit rather than being filled from ambient provider history.
+
+## 4. Invariants
+
+Apply the invariant index to the touched runtime, protocol, authorization, persistence and
+lifecycle seams. Sidecar success must leave the parent's prompts, transcript and execution
+ownership unchanged. Retrieval authority is narrower than ordinary agent identity. Consumer
+publication requires exact current attempt ownership; temporary provider existence grants no
+publication authority. Shared runtime changes cover all implementations and both Go variants.
+
+## 5. Deviations & open decisions
+
+- Native route feasibility is an implementation gate, not an approved assumption. FS-24's
+  provider findings identify pinned native/adapter leads; neither parent-private Claude launch
+  nor cache-preserving Codex same-app-server access is established by current Chuck code.
+- Fresh contextual fallback is required when native isolation cannot satisfy R3–R4. It may
+  lose prefix reuse; cache efficiency cannot weaken isolation or latest-context correctness.
+- Exact aggregate retrieval/output limits and timeout values must be selected and tested during
+  implementation under R5. They must remain finite and expose truthful truncation/failure.
+- No product behavior deviation is approved. Live provider evidence remains owed.
+
+## 6. Traceability
+
+- Feature authority: FS-24.R1–R3/A1–A2. Consumer: FS-23. Persistent fork remains FS-01.
+- R1/R5–R6 implement current-context/evidence selection; R2–R3 provider routing; R4/R7–R9
+  read-only isolation, private results and disposal; R10 covers both acceptance journeys.
+- Verified existing seams: `internal/runtime/{fork,subagent,quota_check,revision}.go`,
+  `internal/runtime/{runtime,registry,chat}.go`, `internal/contextref/{limits,peer,service}.go`,
+  `internal/transcript/{reader,project}.go`, `internal/server/{launch,transcript_window}.go`.
+  These are integration precedents, not shipped contextual-sidecar implementation.

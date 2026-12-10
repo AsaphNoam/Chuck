@@ -1,0 +1,177 @@
+# TS-16 — Follow-ups
+
+**Status:** Partial
+**Code:** Planned extension of `internal/state`, `internal/server`, `internal/cli`, agent action tools and `ui/src`
+**Product:** [FS-23](../features/FS-23-follow-ups.md)
+
+## 1. Boundary and existing architecture
+
+Follow-ups are retained project records. They reuse SQLite state, retained conversation/source
+navigation, existing agent authorization and annotation delivery. They are not tasks, assignments,
+mail or pipeline runs. All requirements below are planned; no follow-up implementation is claimed.
+
+The shipped configuration addresses projects by JSON filename stem (`internal/config/projects.go`),
+and agents/history retain a project string. Timestamp-generated slugs reduce collisions but do not
+prove identity after removal/recreation. Annotation delivery already has command receipts,
+payload hashes, atomic peer-mail effects and explicit uncertainty before external self-prompt
+effects (`internal/state/annotation_receipts.go`). Its UI preserves a launched recipient for retry
+(`ui/src/components/chat/annotationDelivery.ts`). These are integration points, not evidence that
+follow-up capture or mixed-origin revisit already exists.
+
+## 2. Identity, retention and records
+
+**R1 (planned) — Retained project binding.** Persist an opaque project-history identity for the
+follow-up collection, independent of display name, checkout path and reusable configuration slug.
+Bind origins and callers to that identity, retaining the binding and a display snapshot when the
+project definition is removed. Ordinary rename, restart, agent stop and archive preserve it;
+a new definition does not acquire an old collection merely by presenting its slug. Existing
+origins require an explicit, conservative migration binding supported by retained history; do not
+infer ambiguous legacy membership from slug equality alone. Carry a persisted incarnation token
+in active project configuration so a removal/recreation outside the running server is detectable;
+a missing or mismatching token after a collection has been established does not silently restore
+authority. Allocate a binding on first use under the existing config write lock, using the
+same persisted token on retries. A legacy origin with no competing retained collection can
+join the current binding when the operator first captures from that identified chat. An
+ambiguous archived origin stays available to the local operator by origin ID but cannot confer
+project-wide agent access. This is a follow-up/history
+binding extension, not a project-wide identity rewrite.
+
+**R2 (planned) — Canonical storage.** Store collections, items, evidence and mutation receipts in
+the existing state SQLite database with forward migrations. Each item has a stable opaque ID,
+project-history ID, immutable originating agent/conversation identity and display snapshot,
+creation/update timestamps, monotonically increasing revision, open/resolved state, title and
+description. Retain the original submitted material separately from generated/editable prose:
+selection, copied annotation instruction, optional capture instructions or standalone thought,
+and ordered labeled source records. No foreign-key cascade from active project definitions,
+agents or runtime sessions may delete these retained records. Resolved items remain readable and
+reopenable; no implicit expiry or automatic source transcript deletion is introduced.
+
+**R3 (planned) — Evidence is a snapshot plus locator.** Each source contains its own stable ID,
+label, saved exact excerpt and source-qualified locator: originating agent and conversation/revision
+plus event sequence/passage or authorized file identity/path and selected range, as applicable.
+Copy an annotation without consuming or modifying its draft. Adding a source preserves the
+original capture and origin and checks same-project membership before committing. Capture-size
+limits reject an oversized submission before saving rather than silently truncating exact input.
+Opening retained source navigation is read-only and never launches/resumes an agent. Missing,
+changed, ambiguous or inaccessible live sources produce an explicit fallback with saved evidence;
+do not claim an exact match from stale line numbers or fuzzy text alone.
+
+## 3. Service and request contracts
+
+**R4 (planned) — One scoped service.** Desktop HTTP handlers, operator CLI and agent tools call
+the same follow-up service for list, get, create, edit, append-source, resolve and reopen. Resolve
+the authenticated caller's project-history authority on every operation, including source
+retrieval and attempts to guess item IDs. Agent scope comes from server-retained caller identity,
+not a caller-supplied project string; context-reference grants do not grant mutation authority.
+Operator retained-history access uses the explicit history identity when no active definition
+exists. Lists accept status and optional origin filters, bounded pagination and stable ordering;
+counts and list entries derive from the same canonical records. Full-item reads return evidence,
+revision, state and generation state. No management operation wakes an agent, writes a chat event
+or injects prompt context. Agent tools are discoverable operations, without standing generation
+instructions. CLI supports structured input/output and nonzero conflict/authorization failures
+under FS-22's existing conventions.
+
+**R5 (planned) — Versioned mutations and idempotency.** Create includes `request_id`, explicit
+origin identity, capture material and sources; agent create additionally supplies finished title
+and description and bypasses generation. Edit, append-source, resolve and reopen include
+`request_id` and `expected_revision`. Persist a caller/project/operation-scoped receipt and a
+normalized payload hash in the same transaction as the mutation. Identical replay returns the
+canonical result without another item/source/transition; changed payload under the same key
+returns conflict. Check the receipt before treating a successful replay's old revision as stale.
+A stale first mutation returns conflict with the current authorized item; never silently merge
+or overwrite. Validate references and authority before any effect. Return typed validation,
+not-found/unauthorized, version-conflict and retryable-failure outcomes through each transport.
+
+**R6 (planned) — Immediate durable capture.** Commit the item, exact input, source snapshots,
+capture receipt and pending generation state together before invoking generation. Return its ID,
+revision and usable submitted-material representation immediately. Successful capture is separate
+from successful formulation. Both desktop projections reconcile by canonical item ID and project
+scope after mutation/reload; count only open items, including pending/failed formulations. Failed
+save preserves the local input and stable request ID for retry. No generation failure removes or
+duplicates a saved item.
+
+## 4. Contextual formulation
+
+**R7 (planned) — Consumer-owned attempts.** Use TS-15's contextual-sidecar runtime for a bounded
+title/description formulation from the origin conversation and pinned capture (TS-15.R1/R7–R9). The follow-up
+consumer owns durable pending/running/failed/completed generation metadata, attempt identity,
+submitted request, expected revision and terminal error. Runtime execution is isolated and
+transient; do not build another durable job/task engine. Pin the source conversation/revision and
+the context boundary when preparing each invocation, allowing intervening discussion through that
+boundary without changing the saved capture. Later ordinary chat turns never enqueue refreshes.
+On restart, reconcile an interrupted attempt into a usable retry state rather than claiming an
+in-memory execution survived. Retry targets the existing item with a fresh attempt and explicitly
+prepared context, preserving all original inputs.
+Only one worker atomically claims a pending item before provider admission. Enforce finite
+host and per-origin concurrency and a bounded wait; a pending capture survives a saturated
+worker pool. On startup dispatch still-pending items, while a previously claimed attempt
+becomes interrupted and explicitly retryable. Retry deduplicates by request ID.
+
+**R8 (planned) — Guarded result application.** Accept only the typed terminal title/description
+result for the matching item and current attempt. Apply it transactionally only while the item
+remains open and its revision matches the attempt's expected revision. Any explicit human/agent
+edit, source change, resolve or reopen invalidates an older result. Settle the attempt as
+superseded in the mutation transaction, revoke retrieval, and dispose the child. Show the
+current prose or retained raw capture immediately; an open raw capture can be retried manually.
+Losing this check is a stale
+outcome, never an overwrite or reopen. Invalid/provider-failed/unavailable generation leaves
+submitted material and manual editing available with a retryable error; agent-authored finished
+items require no sidecar. Consumer authorization and result validation remain authoritative even
+when model output requests other actions.
+
+## 5. Revisit and desktop integration
+
+**R9 (planned) — Desktop capture and views.** Integrate with the existing chat file viewer and
+project surface as FS-23 specifies, including a persistent zero-count tab, origin-grouped project
+view, keyboard capture and an annotation-style interactive menu. Standalone project capture
+requires an explicitly chosen origin unless invoked inside a known origin group. Keep selected
+material, optional input and save/retry state with the owning draft; dismissal creates nothing.
+The initial implementation covers desktop capture, browsing, management and revisit. Phone
+presentation, touch capture and phone acceptance are outside this delivery; existing phone
+annotation behavior remains governed by FS-13/FS-20.
+
+**R10 (planned) — Explicit same-project revisit.** Revisit snapshots selected item IDs/revisions,
+their prose and source links plus optional instructions into an annotation-style draft. Validate
+one explicitly chosen eligible recipient in the same retained project binding. Offer source-agent
+delivery only when the selection has one unambiguous eligible origin; multi-origin selections
+require an explicit single recipient. Reuse existing annotation send/hold/steer/wake eligibility
+rules for the chosen recipient and the normal annotation New agent launch step, keeping project
+binding fixed. Never open a task creation form or create a task as a side effect. Unavailable or
+archived origins remain browsable and permit another/new eligible recipient.
+
+**R11 (planned) — One revisit receipt and effect.** Expose validation and send operations over
+the canonical service with `request_id`, selected item IDs/expected revisions, target and optional
+instructions. Check all selected records and sources before launch or delivery; conflict preserves
+the draft for review. Freeze the accepted selection/payload and chosen recipient behind one
+receipt; retries reuse the annotation receipt/effect machinery rather than splitting a mixed-origin
+selection into independent per-origin sends. Extend that machinery with a project-scoped command
+owner where needed instead of inventing a synthetic originating chat or parallel mailbox. Preserve
+the command-to-reserved-agent identity durably before attempting New agent launch, and recover
+launch status by that identity after a crash or lost response. A retry reuses that identity;
+uncertain launch never authorizes launching a second agent. Preserve the launched recipient
+before delivery; retry never launches another recipient. Keep uncertain
+external effects explicit and reconcile them before replay. Cancelling launch preserves selection
+and instructions. Delivery and later recipient replies never change follow-up status or prose.
+
+## 6. Verification
+
+**R12 (planned) — Required evidence.** Verify SQLite restart/retention and mutation replay,
+same-key/different-payload conflict, concurrent revision edits, delayed generation after edit or
+resolve/reopen, interrupted attempts and manual/agent create without a provider. Verify project
+delete/recreate with the same slug, missing incarnation tokens, unauthorized ID/source access and
+ambiguous legacy binding. Exercise mixed-origin same-project revisit, failed delivery after launch,
+lost acknowledgements and uncertain self delivery with exactly one known effect. Desktop rendered
+journeys must cover zero-file/zero-count capture, menu cancellation and keyboard focus, held
+generation/reload, cross-view count agreement, retained archived-source fallback, launch cancellation
+and retry, and no task form. Trace these checks to FS-23.A1–A4 and the applicable invariant classes.
+
+## 7. Deviations & open decisions
+
+Implementation and acceptance evidence are outstanding. No product decision is pending.
+
+## 8. Traceability
+
+Planned anchors are `internal/state` migrations and transactions; `internal/server` scoped service,
+HTTP and action adapters; `internal/cli` operator commands; desktop file-viewer/project surfaces;
+annotation navigation and delivery helpers; and TS-15's sidecar runtime. Exact route/tool spellings
+are implementation choices, but must expose the request and authorization contracts above.

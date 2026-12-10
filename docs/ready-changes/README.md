@@ -52,7 +52,8 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-None.
+- [Follow-ups and contextual sidecars](follow-ups-and-contextual-sidecars.md) — capture,
+  manage and revisit project follow-ups, with isolated contextual generation on Claude and Codex.
 
 ## Changes in progress
 

@@ -60,6 +60,9 @@ None.
 
 ## Resolved decisions
 
+- Follow-up capture opens the interactive **Follow-ups** menu. Revisit uses the annotation
+  destinations **Source agent**, **Another agent** and **New agent**. Contextual formulation
+  runs once per capture or explicit retry (FS-23/FS-24).
 - Keep the current HTTP error envelopes and provider model-ID ownership. Revisit each
   compatibility contract when there is a concrete caller need and a migration plan.
 - Keep **Open agent** hidden after a failed launch or resume. Explain the pause and offer
