@@ -319,13 +319,14 @@ footer nav { display: flex; gap: 25px; font-size: 12px; }
   .chapter-nav button[aria-current]:after { bottom: -10px; }
   .story-layout { display: flex; flex-direction: column; gap: 15px; padding-top: 15px; }
   .narration { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 0; flex-shrink: 0; }
-  .narration>.eyebrow, .narration>p, .scroll-hint { display: none; }
+  .narration>.eyebrow, .scroll-hint { display: none; }
+  .narration>p { grid-column: 1 / -1; grid-row: 2; font-size: 13px; line-height: 1.5; margin-top: 8px; }
   .narration h2 { font-size: 25px; margin: 0; grid-column: 1 / -1; }
   .narration h2 br { display: none; }
-  .moment { margin-top: 8px; min-height: 34px; grid-column: 1; grid-row: 2; padding-right: 12px; }
+  .moment { margin-top: 8px; min-height: 34px; grid-column: 1; grid-row: 3; padding-right: 12px; }
   .moment-progress { margin-top: 10px; }
   .moment p { font-size: 12px; line-height: 1.5; }
-  .story-controls { grid-column: 2; grid-row: 2; align-self: center; margin: 0; }
+  .story-controls { grid-column: 2; grid-row: 3; align-self: center; margin: 0; }
   .story-controls button { font-size: 10px; padding: 8px; }
   #previous-moment { display: none; }
   .demo-container { flex: 1; }
@@ -516,19 +517,8 @@ footer nav { display: flex; gap: 25px; font-size: 12px; }
   .pipeline-overview-title p { font-size: 13px; }
   .pipeline-task-header b { font-size: 14px; }
   .app-shell:has(.phone-view) .app-nav { display: none; }
-  .phone-view { padding: 0; }
-  .phone-frame { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; box-shadow: none; }
-  .phone-status, .phone-homebar { display: none; }
-  .phone-header, .phone-agent { padding: 14px; }
-  .phone-agent { margin: 0; font-size: 14px; }
-  .phone-content { padding: 0; }
-  .phone-content .messages { padding: 18px 14px 12px; }
-  .phone-content .message { font-size: 14px; line-height: 1.7; margin-bottom: 18px; }
-  .phone-content .message-label { font-size: 11px; }
-  .phone-content .message-body { padding: 14px; }
-  .phone-content .composer { margin: 0 14px 14px; padding: 14px; }
-  .phone-content .composer-text { font-size: 13px; }
-  .phone-content .composer-footer { font-size: 11px; }
+  .phone-view { padding: 12px; }
+  .phone-frame { height: 100%; width: auto; max-width: 100%; aspect-ratio: 9 / 17; max-height: 560px; }
   .more>div>p, .capabilities p, .local-section p { font-size: 16px; }
   .capabilities article { padding-block: 28px; }
 }
