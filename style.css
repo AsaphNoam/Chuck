@@ -48,7 +48,7 @@ h1 em { color: var(--green); font-style: normal; }
 .teaser-meta { margin-left: auto; color: var(--muted); font-size: 13px; }
 .walkthrough { position: relative; background: var(--sky); border-block: 1px solid var(--line); }
 .walkthrough::after { content: ''; display: block; height: 100svh; }
-.walkthrough-sticky { position: sticky; top: 0; height: 100svh; min-height: 690px; padding: 24px 4% 20px; display: flex; flex-direction: column; z-index: 2; background: var(--sky); }
+.walkthrough-sticky { position: sticky; top: 0; height: 100svh; height: 100dvh; min-height: 690px; padding: 24px 4% 20px; display: flex; flex-direction: column; z-index: 2; background: var(--sky); }
 .tour-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 18px; }
 .tour-toolbar button { background: transparent; border: 0; border-bottom: 1px solid #9bb7b1; font-size: 12px; padding: 3px 0; }
 .chapter-nav { display: flex; gap: 30px; border-bottom: 1px solid var(--line); padding: 0 0 14px; }
