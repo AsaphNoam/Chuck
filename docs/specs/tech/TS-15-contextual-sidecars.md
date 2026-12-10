@@ -168,9 +168,21 @@ publication authority. Shared runtime changes cover all implementations and both
   `resume`/`forkSession`, but its interaction with the adapter's own session ID is unproven.
   The operator approved both on 2026-12-10: a codex-acp patch exposing an ephemeral fork, and
   the Claude `resume`/`forkSession` pass-through. Each needs live verification and keeps this
-  fresh route as fallback. Until a native route is verified, `SidecarRoutes` reports native
-  unavailable and every attempt uses the fresh route.
-- The runtime fresh route (`internal/runtime/sidecar.go`) reuses the quota check's isolated
+  fresh route as fallback. A refused native attempt is disposed and the same attempt reruns
+  fresh, reporting `native_failure`.
+- Claude native route, live 2026-12-10, on staged Claude ACP 0.115.1 with the default model.
+  Settings: `resume`, `forkSession:true`, `persistSession:false`, no tools or settings layers,
+  run in the origin's directory. The fork returned the corrected code word from a two-turn
+  parent. The parent's saved conversation was byte-identical and no fork file was persisted.
+  It reported 3,204 cached-read tokens. The probe parent shared the sidecar's tool-free setup,
+  so a real chat with tools and settings layers is not shown to share that prefix.
+  The Claude fresh route also returned the correction from excerpts. The Codex fresh route
+  started under the isolation overlay but met the account's usage limit, so its answer
+  remains owed. Codex has no native route until its adapter patch lands.
+- The Codex sidecar keeps native instruction files (`~/.codex/AGENTS.md`, instruction-file
+  keys) that the overlay cannot blank; the quota check still refuses them. The parent sees the
+  same files, and sidecar authority is enforced at the tool boundary rather than by instructions.
+- The runtime routes (`internal/runtime/sidecar.go`) reuse the quota check's isolated
   process. Claude gets a non-persistent session with no built-in tools, settings layers or MCP.
   Codex has no tool allowlist; its `CODEX_CONFIG` overlay sets a read-only sandbox, `never`
   approval and disabled web search. It also disables every pinned default-on tool feature.

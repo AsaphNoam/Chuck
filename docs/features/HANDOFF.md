@@ -62,9 +62,10 @@ route (TS-15 §5); the operator approved building both (Resolved decisions).
 Next: slice 1b, the server-side admission and restricted reads. That covers freezing the origin
 revision and transcript head (R1/R6), and an attempt-token-bound read-only MCP surface for
 search and turn reads built on `contextref.ReadPeerTranscript` (R4/R5). It must allow-list
-exactly those tool calls in `sidecarSink`, which today fails every tool call. Then slice 1c:
-the credentialed warm Claude/Codex probes (authorized), the Claude pass-through route and the
-codex-acp ephemeral-fork patch. Slices 2–4 follow
+exactly those tool calls in `sidecarSink`, which today fails every tool call. Slice 1c landed early: the Claude native
+route (live-verified 2026-12-10, TS-15 §5) and the opt-in probes in `sidecar_live_test.go`.
+Owed: the Codex fresh live answer (its account was at its usage limit) and the codex-acp
+ephemeral-fork patch, which also has the fresh fallback. Slices 2–4 follow
 the ready-change file.
 
 ## Decisions needing input

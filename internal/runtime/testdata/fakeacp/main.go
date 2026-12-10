@@ -374,6 +374,12 @@ func handle(msg *rpcMessage) {
 			respondErr(*msg.ID, -32000, "Authentication required")
 			return
 		}
+		// FAKEACP_NEW_REJECT_RESUME refuses only a session that resumes a saved
+		// conversation, as a missing or unreadable origin would (TS-15.R2).
+		if os.Getenv("FAKEACP_NEW_REJECT_RESUME") != "" && strings.Contains(string(msg.Params), `"resume"`) {
+			respondErr(*msg.ID, -32603, "No conversation found with session ID")
+			return
+		}
 		// FAKEACP_NEW_REJECT_DATA fails session/new with provider data, as the
 		// Claude adapter's outdated-executable refusal does.
 		if data := os.Getenv("FAKEACP_NEW_REJECT_DATA"); data != "" {

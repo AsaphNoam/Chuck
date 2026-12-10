@@ -178,7 +178,95 @@ func TestSidecarUnsupportedProviderUnavailable(t *testing.T) {
 	if _, err := os.Stat(h.newDump); !os.IsNotExist(err) {
 		t.Fatalf("a session was created: %v", err)
 	}
-	if native, fresh := SidecarRoutes("claude-acp"); native || !fresh {
-		t.Fatalf("claude routes = %v %v", native, fresh)
+	if native, fresh := SidecarRoutes("codex-acp"); native || !fresh {
+		t.Fatalf("codex routes = %v %v", native, fresh)
+	}
+}
+
+// TS-15.R2/R3: with a known Claude origin, the native route forks the saved
+// conversation in its own directory without persisting, with no tools.
+func TestSidecarClaudeNativeForksOriginWithoutPersisting(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	spec, _ := h.sidecar("claude-acp")
+	spec.Origin = &SidecarOrigin{SessionID: "parent-session", Cwd: h.dir}
+	out := h.c.RunSidecar(context.Background(), spec)
+	if out.Status != SidecarSucceeded || out.Route != SidecarRouteNative || out.NativeFailure != "" || !out.Cleaned {
+		t.Fatalf("outcome = %+v", out)
+	}
+	var params struct {
+		Cwd  string `json:"cwd"`
+		Meta struct {
+			ClaudeCode struct {
+				Options map[string]any `json:"options"`
+			} `json:"claudeCode"`
+		} `json:"_meta"`
+	}
+	raw, _ := os.ReadFile(h.newDump)
+	if err := json.Unmarshal(raw, &params); err != nil {
+		t.Fatal(err)
+	}
+	opts := params.Meta.ClaudeCode.Options
+	if params.Cwd != h.dir || opts["resume"] != "parent-session" || opts["forkSession"] != true ||
+		opts["persistSession"] != false || len(opts["tools"].([]any)) != 0 || len(opts["settingSources"].([]any)) != 0 {
+		t.Fatalf("session/new = %s", raw)
+	}
+	if closed, _ := os.ReadFile(h.closeLog); !strings.Contains(string(closed), out.SessionID) || strings.Contains(string(closed), "parent-session") {
+		t.Fatalf("session/close = %s", closed)
+	}
+	if _, err := os.Stat(h.dir); err != nil {
+		t.Fatalf("origin directory removed: %v", err)
+	}
+}
+
+// TS-15.R2: a refused native attempt is disposed and the same attempt falls
+// back to the fresh route on the same selection, explaining the fallback.
+func TestSidecarNativeRefusalFallsBackToFresh(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	spec, recorded := h.sidecar("claude-acp", "FAKEACP_NEW_REJECT_RESUME=1")
+	spec.Origin = &SidecarOrigin{SessionID: "parent-session", Cwd: h.dir}
+	out := h.c.RunSidecar(context.Background(), spec)
+	if out.Status != SidecarSucceeded || out.Route != SidecarRouteFresh || out.NativeFailure == "" || len(*recorded) != 1 {
+		t.Fatalf("outcome = %+v recorded=%v", out, *recorded)
+	}
+	raw, _ := os.ReadFile(h.newDump)
+	if strings.Contains(string(raw), "resume") {
+		t.Fatalf("fresh attempt resumed: %s", raw)
+	}
+	h.assertDisposed(t, h.newDump, out, h.closeLog)
+}
+
+// TS-15.R2: Codex has no native route on the pinned adapter, so an origin
+// does not change its fresh route.
+func TestSidecarCodexOriginStaysFresh(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	spec, _ := h.sidecar("codex-acp")
+	spec.Origin = &SidecarOrigin{SessionID: "thread-1", Cwd: h.dir}
+	out := h.c.RunSidecar(context.Background(), spec)
+	if out.Status != SidecarSucceeded || out.Route != SidecarRouteFresh || out.NativeFailure != "" {
+		t.Fatalf("outcome = %+v", out)
+	}
+}
+
+// TS-15.R4: a native Codex instruction file the overlay cannot blank refuses a
+// quota check but not a sidecar, whose authority is held at the tool boundary.
+func TestSidecarCodexKeepsNativeInstructionFile(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	if err := os.MkdirAll(filepath.Join(h.dir, ".codex"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.dir, ".codex", "AGENTS.md"), []byte("Be terse.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check, _ := h.spec("codex-acp")
+	if out := h.c.RunQuotaCheck(context.Background(), check); out.Outcome != "unsupported" {
+		t.Fatalf("quota check = %+v", out)
+	}
+	spec, _ := h.sidecar("codex-acp")
+	if out := h.c.RunSidecar(context.Background(), spec); out.Status != SidecarSucceeded {
+		t.Fatalf("sidecar = %+v", out)
+	}
+	overlay, _ := os.ReadFile(h.newDump + ".codex_config")
+	if !strings.Contains(string(overlay), `"sandbox_mode":"read-only"`) {
+		t.Fatalf("CODEX_CONFIG = %s", overlay)
 	}
 }

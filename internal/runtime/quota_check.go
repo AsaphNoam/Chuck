@@ -577,6 +577,14 @@ var codexHomeInstructionFiles = []string{"AGENTS.override.md", "AGENTS.md"}
 // CODEX_CONFIG overlay, without touching the shared profile or its
 // authentication. Instruction sources the overlay cannot neutralize refuse.
 func withCodexCheckIsolation(env []string) ([]string, error) {
+	return withCodexIsolation(env, false)
+}
+
+// withCodexIsolation is withCodexCheckIsolation; allowInstructionFiles keeps
+// native instruction files the overlay cannot neutralize instead of refusing.
+// Only a sidecar allows them: they shape its prose, while its authority is
+// enforced at the tool boundary (TS-15.R4).
+func withCodexIsolation(env []string, allowInstructionFiles bool) ([]string, error) {
 	home := envValue(env, "CODEX_HOME")
 	if home == "" {
 		if h := envValue(env, "HOME"); h != "" {
@@ -591,7 +599,7 @@ func withCodexCheckIsolation(env []string) ([]string, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if err != nil || strings.TrimSpace(string(raw)) != "" {
+		if err != nil || strings.TrimSpace(string(raw)) != "" && !allowInstructionFiles {
 			return nil, fmt.Errorf("%w: home sets %s", errQuotaCheckUnsupported, name)
 		}
 	}
@@ -647,13 +655,13 @@ func withCodexCheckIsolation(env []string) ([]string, error) {
 		// The overlay blanks top-level developer_instructions, but it cannot
 		// clear an instruction file or a profile-scoped instruction.
 		for _, key := range codexInstructionFileKeys {
-			if _, present := top[key]; present {
+			if _, present := top[key]; present && !allowInstructionFiles {
 				return nil, fmt.Errorf("%w: %s sets %s", errQuotaCheckUnsupported, filepath.Base(path), key)
 			}
 		}
 		for _, profile := range layer.Profiles {
 			for _, key := range append([]string{"developer_instructions"}, codexInstructionFileKeys...) {
-				if _, present := profile[key]; present {
+				if _, present := profile[key]; present && !allowInstructionFiles {
 					return nil, fmt.Errorf("%w: %s profile sets %s", errQuotaCheckUnsupported, filepath.Base(path), key)
 				}
 			}

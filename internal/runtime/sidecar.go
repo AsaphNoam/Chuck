@@ -16,15 +16,16 @@ import (
 // provider execution; admission, context selection and publication belong to
 // the server and its consumer.
 //
-// Route availability on the pinned adapters (2026-12-10): neither packaged
-// adapter lets a client request a private native fork. Codex ACP 2.13.0 sends
-// thread/fork only as a persistent fork and never sets ephemeral or prediction
-// mode; Claude ACP 0.115.1 has no side-question control and its session/fork is
-// persistent. Every attempt therefore runs the fresh route: a temporary
-// context on the same provider/model with the consumer's evidence (R2).
+// Route availability on the pinned adapters (2026-12-10): Codex ACP 2.13.0
+// sends thread/fork only as a persistent fork, so Codex runs the fresh route: a
+// temporary context on the same provider/model with the consumer's evidence.
+// Claude's native route (operator-approved 2026-12-10) passes SDK resume +
+// forkSession with persistSession:false through _meta.claudeCode.options: a
+// never-persisted, tool-free fork of the origin's saved conversation (R2).
 
 const (
-	SidecarRouteFresh = "fresh"
+	SidecarRouteFresh  = "fresh"
+	SidecarRouteNative = "native"
 
 	// SidecarDefaultTimeout bounds one attempt's provider execution (R5).
 	SidecarDefaultTimeout = 3 * time.Minute
@@ -58,12 +59,22 @@ const (
 // coordination, instructions or MCP. Instructions and Input are composed by the
 // consumer; the runtime adds nothing ambient.
 type SidecarSpec struct {
-	Consumer     string
-	AttemptID    string
-	Selection    QuotaCheckSpec
+	Consumer  string
+	AttemptID string
+	Selection QuotaCheckSpec
+	// Origin names the frozen provider conversation for the native route; nil
+	// or an unsupported provider selects the fresh route.
+	Origin       *SidecarOrigin
 	Instructions string
 	Input        string
 	Timeout      time.Duration // 0 selects SidecarDefaultTimeout
+}
+
+// SidecarOrigin is the originating provider session and the directory its
+// saved conversation belongs to. It is private operational data (R9).
+type SidecarOrigin struct {
+	SessionID string
+	Cwd       string
 }
 
 // SidecarUsage is provider-reported token accounting. Absent telemetry stays
@@ -86,9 +97,11 @@ type SidecarOutcome struct {
 	Text      string        `json:"text,omitempty"`
 	Clipped   bool          `json:"clipped,omitempty"`
 	Route     string        `json:"route"`
-	Backend   string        `json:"backend"`
-	ModelID   string        `json:"model_id,omitempty"`
-	Usage     *SidecarUsage `json:"usage,omitempty"`
+	// NativeFailure explains why a preferred native attempt fell back.
+	NativeFailure string        `json:"native_failure,omitempty"`
+	Backend       string        `json:"backend"`
+	ModelID       string        `json:"model_id,omitempty"`
+	Usage         *SidecarUsage `json:"usage,omitempty"`
 	// SessionID is private operational data for cleanup reconciliation; it
 	// stays out of consumer and public projections (R9).
 	SessionID string `json:"-"`
@@ -96,9 +109,15 @@ type SidecarOutcome struct {
 }
 
 // SidecarRoutes reports the isolated routes the pinned adapter for backendType
-// can run. Native isolation is unavailable on every pinned adapter.
+// can run.
 func SidecarRoutes(backendType string) (native, fresh bool) {
-	return false, backendType == "claude-acp" || backendType == "codex-acp"
+	return backendType == "claude-acp", backendType == "claude-acp" || backendType == "codex-acp"
+}
+
+// sidecarNative reports whether spec runs the native route.
+func sidecarNative(spec SidecarSpec) bool {
+	native, _ := SidecarRoutes(spec.Selection.BackendType)
+	return native && spec.Origin != nil && spec.Origin.SessionID != "" && spec.Origin.Cwd != ""
 }
 
 // codexSidecarDisabledFeatures turns off every capability the pinned Codex
@@ -110,11 +129,12 @@ var codexSidecarDisabledFeatures = []string{"apps", "browser_use", "browser_use_
 	"memories", "multi_agent", "plugins", "remote_plugin", "shell_snapshot", "shell_tool", "skill_mcp_dependency_install",
 	"skill_search", "sleep_tool", "tool_suggest", "unified_exec", "view_image", "workspace_dependencies"}
 
-// withCodexSidecarIsolation extends the quota check's instruction and MCP
-// isolation with a read-only sandbox, no approval escalation, no web search
-// and every default-on tool feature disabled.
+// withCodexSidecarIsolation extends the quota check's MCP isolation with a
+// read-only sandbox, no approval escalation, no web search and every
+// default-on tool feature disabled. It keeps the user's native instruction
+// files, which the parent conversation also sees.
 func withCodexSidecarIsolation(env []string) ([]string, error) {
-	env, err := withCodexCheckIsolation(env)
+	env, err := withCodexIsolation(env, true)
 	if err != nil {
 		return nil, err
 	}
@@ -219,11 +239,30 @@ func (s *sidecarSink) toolAttempted() bool {
 	return s.tool
 }
 
-// RunSidecar performs one attempt on the fresh route. It never touches a
-// registered agent, transcript, event sink, prompt queue or parent session,
-// and it disposes every temporary resource it created before returning.
+// RunSidecar performs one attempt, preferring the native route. It never
+// touches a registered agent, transcript, event sink, prompt queue or parent
+// session, and it disposes every temporary resource it created before
+// returning. A native attempt that could not run, and whose resources were
+// disposed, falls back to the fresh route on the same selection (R2).
 func (c *ChatRuntime) RunSidecar(ctx context.Context, spec SidecarSpec) SidecarOutcome {
-	out := SidecarOutcome{Consumer: spec.Consumer, AttemptID: spec.AttemptID, Route: SidecarRouteFresh,
+	if !sidecarNative(spec) {
+		return c.runSidecarRoute(ctx, spec, false)
+	}
+	out := c.runSidecarRoute(ctx, spec, true)
+	if (out.Status == SidecarUnavailable || out.Status == SidecarFailed) && out.Cleaned && ctx.Err() == nil {
+		reason := out.Reason
+		out = c.runSidecarRoute(ctx, spec, false)
+		out.NativeFailure = reason
+	}
+	return out
+}
+
+func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, native bool) SidecarOutcome {
+	route := SidecarRouteFresh
+	if native {
+		route = SidecarRouteNative
+	}
+	out := SidecarOutcome{Consumer: spec.Consumer, AttemptID: spec.AttemptID, Route: route,
 		Backend: spec.Selection.BackendType, ModelID: spec.Selection.ModelID, Cleaned: true}
 	fail := func(status SidecarStatus, reason string) SidecarOutcome {
 		out.Status, out.Reason = status, reason
@@ -262,7 +301,7 @@ func (c *ChatRuntime) RunSidecar(ctx context.Context, spec SidecarSpec) SidecarO
 		}
 		return fail(SidecarFailed, "The provider adapter could not start.")
 	}
-	driven := c.driveSidecar(runCtx, as, spec, cwd, sink)
+	driven := c.driveSidecar(runCtx, as, spec, native, cwd, sink)
 	driven.Consumer, driven.AttemptID, driven.Route, driven.Backend = out.Consumer, out.AttemptID, out.Route, out.Backend
 	if driven.ModelID == "" {
 		driven.ModelID = out.ModelID
@@ -284,7 +323,7 @@ func (c *ChatRuntime) RunSidecar(ctx context.Context, spec SidecarSpec) SidecarO
 	return driven
 }
 
-func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec SidecarSpec, cwd string, sink *sidecarSink) SidecarOutcome {
+func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec SidecarSpec, native bool, cwd string, sink *sidecarSink) SidecarOutcome {
 	sel := spec.Selection
 	var out SidecarOutcome
 	fail := func(status SidecarStatus, reason string) SidecarOutcome {
@@ -308,6 +347,11 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		return fail(SidecarUnavailable, "The provider adapter cannot dispose a temporary session.")
 	}
 	params := map[string]any{"cwd": cwd, "mcpServers": []any{}}
+	if native {
+		// The SDK finds a saved conversation by its project directory. With no
+		// tools the session cannot read or change that directory (R4).
+		params["cwd"] = spec.Origin.Cwd
+	}
 	if sel.BackendType == "claude-acp" {
 		// No built-in tools, filesystem settings, hooks, plugins or MCP; only the
 		// frozen routing keys select the same account and model (R4).
@@ -324,6 +368,11 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		}
 		if sel.ModelID != "" {
 			options["model"] = sel.ModelID
+		}
+		if native {
+			// A never-persisted fork of the origin's saved conversation: the
+			// parent's file and live session are not touched (R3).
+			options["resume"], options["forkSession"] = spec.Origin.SessionID, true
 		}
 		params["_meta"] = map[string]any{"claudeCode": map[string]any{"options": options}}
 	}
