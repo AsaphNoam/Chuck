@@ -97,6 +97,23 @@ None.
 
 ## Design consistency notes
 
+- Annotations sidebar Figma Make refresh (2026-12-10): desktop `AnnotationTray` now uses
+  source cards, an overall-instruction disclosure, segmented recipients and transcript switches.
+  Styling is isolated in `annotation-drawer.css`; agent chat and room annotations keep their
+  existing presentation. FS-13.R22 / TS-08.R53 updated. Verification: 141 UI test files
+  passed (1583 tests, 1 skipped), style contract passed, `make embed` passed. Rendered desktop,
+  recipient, overall-instruction, collapse and narrow views used an isolated Vite browser with
+  stubbed API responses; no live-provider claim. Evidence lives in project resources under
+  `annotations-evidence/`. Source changes are in the Annotations sidebar refresh review unit.
+  Follow-up: header now offers direct Discard all via a labeled trash icon. Send and
+  enabled switches use the theme primary/primary-ink pair; recipient segments and draft
+  count use neutral surface/text tokens. Browser verification passed across Core,
+  Sky & Grove, Studio and Boring Night, including hover text and direct discard.
+  Updated full suite: 1582 passed, 1 skipped, 1 failed in the untouched phone
+  `AnnotationDelivery.test.tsx:165` because it expects an Annotate button on an assistant
+  bubble; the current phone implementation deliberately excludes bubble rows from that button.
+  Style/spec checks and embedded build passed. Theme screenshots: `annotations-evidence/theme-*.png`.
+
 - Sidecar post-start review (2026-12-10): FS-24's Claude provider paragraph and TS-15 §5's
   opening feasibility language predate the private Claude fork receipt later in TS-15.
   Reconcile those statements when updating the implementation specifications. This is a
@@ -117,6 +134,21 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Annotations sidebar refresh
+
+- **Scope** — Human-requested Figma Make annotations-only redesign, FS-13.R22 / TS-08.R53:
+  source cards, optional overall instruction, segmented recipients, direct Discard all trash
+  button and theme primary/ink colors. Trash and collapse icons share flex centering;
+  browser measurements confirm identical vertical centers in all four appearances.
+- **Verification** — `make check-specs`, `make embed` (including style/contract checks) and
+  23 AnnotationTray tests passed. Final full UI suite: 1582 passed, 1 skipped, 1 unrelated
+  failure in phone `AnnotationDelivery.test.tsx:165` (expects an Annotate button excluded
+  from assistant bubbles by the current phone implementation). Isolated browser checks used
+  stubbed APIs; theme screenshots and aligned headers are in shared project resources under
+  `annotations-evidence/`. No live-provider acceptance is claimed.
+- **Boundary** — Agent chat source, concurrent Follow-ups work and mixed generated embedded
+  assets are excluded from this source commit. The current working tree embed was regenerated.
 
 ### Concise subagent chat activity
 

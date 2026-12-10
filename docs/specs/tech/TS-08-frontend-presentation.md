@@ -513,7 +513,8 @@ primitive seam; the rejected alternatives are recorded in §5.
   padding reduces, so the reflowed text column keeps its readable width instead of paying for the
   tray twice. FS-13.R22's roomier draft row is CSS on the existing `.annotation-draft` selectors,
   with the anchor promoted to its own heading element in `AnnotationTray.tsx`; every className
-  shipped has a defined selector in `ui/src/styles/features/agent.css` in the same change, because
+  shipped has a defined selector in `ui/src/styles/features/agent.css` or the desktop-only
+  `annotation-drawer.css` in the same change, because
   the build and Testing Library are both blind to CSS (INV §13). The tray is exposed through the curated
   contract as one registered `annotation-tray` component added to `contract.json` in the same
   change, carrying its collapsed state and no variant: the docked-versus-overlay form is a container

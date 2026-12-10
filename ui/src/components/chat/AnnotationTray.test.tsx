@@ -69,6 +69,7 @@ describe("AnnotationTray", () => {
       return HttpResponse.json({ accepted: true, seq: 4 }, { status: 202 });
     }));
     renderTray();
+    if (label === "Overall instruction (optional)") fireEvent.click(screen.getByRole("button", { name: "Add an overall instruction" }));
     const instruction = screen.getByRole("textbox", { name: label, exact: true });
     instruction.focus();
     expect(fireEvent.keyDown(instruction, { key: "Enter" })).toBe(true);
@@ -203,6 +204,7 @@ describe("AnnotationTray", () => {
     seedTray(1);
     renderTray();
     expect(screen.getByLabelText("Instruction")).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Add an overall instruction" }));
     const overall = screen.getByLabelText("Overall instruction (optional)");
     overall.focus();
     fireEvent.change(overall, { target: { value: "Keep this focus" } });
@@ -348,7 +350,7 @@ describe("AnnotationTray", () => {
     expect(footer).not.toBeNull();
     expect(within(body as HTMLElement).getAllByText(/Excerpt/)).toHaveLength(3);
     expect(within(footer as HTMLElement).getByRole("button", { name: "Send annotations" })).toBeInTheDocument();
-    expect(screen.getByText("3/20")).toBeInTheDocument();
+    expect(screen.getByText("3 drafts")).toBeInTheDocument();
   });
 
   // FS-13.A12. jsdom evaluates no CSS and knows nothing of container queries, so

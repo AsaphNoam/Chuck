@@ -1,0 +1,104 @@
+@layer ad-features {
+  .annotation-redesign.annotation-tray {
+    padding: 0;
+    border: var(--ad-border-thin) solid var(--ad-border-default);
+    border-radius: var(--ad-radius-large);
+    font-family: var(--ad-font-text);
+  }
+
+  .annotation-redesign .annotation-tray-header {
+    position: relative;
+    flex: none;
+    padding: var(--ad-space-4);
+  }
+
+  .annotation-redesign .annotation-heading { min-width: 0; flex: 1; }
+  .annotation-redesign .annotation-heading-copy { display: grid; gap: var(--ad-space-1); }
+  .annotation-redesign .annotation-tray-title { font-size: var(--ad-size-input); }
+  .annotation-redesign .annotation-heading-copy p,
+  .annotation-redesign .annotation-source-kind { margin: 0; font-size: var(--ad-size-compact); color: var(--ad-text-muted); }
+  .annotation-redesign .annotation-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: calc(var(--ad-space-8) + var(--ad-space-1));
+    height: calc(var(--ad-space-8) + var(--ad-space-1));
+    border: var(--ad-border-thin) solid var(--ad-border-default);
+    border-radius: var(--ad-radius-medium);
+    background: var(--ad-surface-subtle);
+    color: var(--ad-action-secondary);
+  }
+
+  .annotation-redesign .annotation-icon {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-height: var(--ad-space-8);
+    min-width: var(--ad-space-6);
+    padding: var(--ad-space-1);
+    border-radius: var(--ad-radius-small);
+    color: var(--ad-text-muted);
+    cursor: pointer;
+  }
+
+  .annotation-redesign .annotation-icon:hover { background: var(--ad-surface-subtle); color: var(--ad-text-primary); }
+  .annotation-redesign .annotation-tray-discard:hover:not(:disabled) { color: var(--ad-state-error); }
+
+  .chat-stage:is([data-tray="docked"], [data-tray="collapsed"]) .annotation-redesign .annotation-tray-collapse {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .annotation-redesign .annotation-tray-body {
+    padding: var(--ad-space-3) var(--ad-space-4);
+    border-top: var(--ad-border-thin) solid var(--ad-border-default);
+    background: var(--ad-surface-subtle);
+    overscroll-behavior: contain;
+  }
+
+  .annotation-redesign .annotation-draft-meta { display: flex; justify-content: space-between; gap: var(--ad-space-2); align-items: center; font-size: var(--ad-size-compact); color: var(--ad-text-muted); }
+  .annotation-redesign .annotation-count { padding: var(--ad-space-1) var(--ad-space-2); border-radius: var(--ad-radius-round); background: var(--ad-surface-subtle); color: var(--ad-text-secondary); font-weight: 600; }
+  .annotation-redesign .annotation-drafts { gap: var(--ad-space-3); }
+  .annotation-redesign .annotation-draft { min-width: 0; padding: var(--ad-space-3); border-radius: var(--ad-radius-medium); background: var(--ad-surface-panel); }
+  .annotation-redesign .annotation-draft:focus-within { border-color: var(--ad-action-secondary); }
+  .annotation-redesign .annotation-draft-head { align-items: flex-start; justify-content: space-between; }
+  .annotation-redesign .annotation-draft-anchor { margin-top: var(--ad-space-1); font-size: var(--ad-size-compact); }
+  .annotation-redesign .annotation-draft blockquote { border-radius: var(--ad-radius-small); font-size: var(--ad-size-menu); line-height: 1.5; overflow-wrap: anywhere; }
+  .annotation-redesign .annotation-draft label,
+  .annotation-redesign .annotation-overall { font-size: var(--ad-size-compact); font-weight: 600; }
+  .annotation-redesign .annotation-draft textarea,
+  .annotation-redesign .annotation-overall textarea { min-height: calc(var(--ad-space-8) + var(--ad-space-6)); font-size: var(--ad-size-input); font-weight: 400; border-radius: var(--ad-radius-small); }
+  .chat-stage[data-tray="docked"] .annotation-redesign .annotation-draft textarea { min-height: calc(var(--ad-space-12) * 2); }
+  .annotation-redesign .annotation-add-overall { display: inline-flex; align-items: center; gap: var(--ad-space-1); color: var(--ad-action-secondary); font-size: var(--ad-size-compact); }
+  .annotation-redesign .annotation-tray-footer { display: grid; gap: var(--ad-space-3); margin: 0; padding: var(--ad-space-4); }
+  .annotation-redesign .annotation-recipient { min-width: 0; margin: 0; padding: 0; border: 0; font-size: var(--ad-size-compact); }
+  .annotation-redesign .annotation-recipient legend { margin-bottom: var(--ad-space-2); font-weight: 600; }
+  .annotation-redesign .annotation-targets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ad-space-1); padding: var(--ad-space-1); border: var(--ad-border-thin) solid var(--ad-border-default); border-radius: var(--ad-radius-medium); background: var(--ad-surface-subtle); }
+  .annotation-redesign .annotation-targets label { position: relative; min-width: 0; font-size: var(--ad-size-compact); }
+  .annotation-redesign .annotation-targets span { display: grid; place-items: center; height: 100%; min-height: var(--ad-space-8); padding: var(--ad-space-1); border: var(--ad-border-thin) solid transparent; border-radius: var(--ad-radius-small); text-align: center; color: var(--ad-text-muted); cursor: pointer; }
+  .annotation-redesign .annotation-targets input,
+  .annotation-redesign .annotation-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .annotation-redesign .annotation-targets input:checked + span { background: var(--ad-surface-raised); border-color: var(--ad-border-default); color: var(--ad-text-primary); font-weight: 600; }
+  .annotation-redesign .annotation-targets input:disabled + span { opacity: .5; cursor: not-allowed; }
+  .annotation-redesign .annotation-targets input:focus-visible + span,
+  .annotation-redesign .annotation-switch input:focus-visible + span { outline: var(--ad-border-thick) solid var(--ad-action-secondary); outline-offset: var(--ad-space-1); }
+  .annotation-redesign .annotation-agent-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ad-space-2); font-size: var(--ad-size-compact); }
+  .annotation-redesign .annotation-switch { display: flex; position: relative; align-items: center; gap: var(--ad-space-2); font-size: var(--ad-size-compact); color: var(--ad-text-muted); cursor: pointer; }
+  .annotation-redesign .annotation-switch-track { display: flex; flex: none; align-items: center; width: var(--ad-space-8); height: calc(var(--ad-space-4) + var(--ad-space-1)); padding: calc(var(--ad-space-1) / 2); border-radius: var(--ad-radius-round); border: var(--ad-border-thin) solid var(--ad-text-muted); background: var(--ad-surface-subtle); }
+  .annotation-redesign .annotation-switch-track::before { content: ""; width: var(--ad-space-3); height: var(--ad-space-3); border-radius: var(--ad-radius-round); background: var(--ad-text-muted); }
+  .annotation-redesign .annotation-switch input:checked + span { justify-content: end; background: var(--ad-action-primary); border-color: var(--ad-action-primary); }
+  .annotation-redesign .annotation-switch input:checked + span::before { background: var(--ad-action-primary-ink); }
+  .annotation-redesign .annotation-transcript { justify-content: space-between; border-top: var(--ad-border-thin) solid var(--ad-border-default); padding-top: var(--ad-space-3); }
+  .annotation-redesign .annotation-send,
+  .annotation-redesign .annotation-steer { margin-top: 0; }
+  .annotation-redesign .annotation-send { min-height: calc(var(--ad-space-8) + var(--ad-space-2)); background: var(--ad-action-primary); color: var(--ad-action-primary-ink); border-color: var(--ad-action-primary); border-radius: var(--ad-radius-small); }
+  .annotation-redesign .annotation-send:hover:not(:disabled) { color: var(--ad-action-primary-ink); }
+  .chat-stage[data-tray="collapsed"] .annotation-redesign .annotation-heading { display: none; }
+  .chat-stage[data-tray="collapsed"] .annotation-redesign .annotation-tray-header { padding: var(--ad-space-2); }
+  @container transcript (min-width: 860px) {
+    .annotation-redesign .annotation-tray-collapse { display: flex; align-items: center; justify-content: center; }
+    .annotation-redesign[data-state="collapsed"] .annotation-heading { display: none; }
+    .annotation-redesign[data-state="collapsed"] .annotation-tray-header { padding: var(--ad-space-2); }
+  }
+}

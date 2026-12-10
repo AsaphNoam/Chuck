@@ -7,6 +7,7 @@
 @import "./features/shell.css";
 @import "./features/dashboard.css";
 @import "./features/agent.css";
+@import "./features/annotation-drawer.css";
 @import "./features/archive.css";
 @import "./features/pipelines.css";
 @import "./features/pipeline-library.css";

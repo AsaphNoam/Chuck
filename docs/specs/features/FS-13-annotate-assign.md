@@ -164,6 +164,11 @@ identity and authority; no common receipt grants broader target/source access.
 - **R22.** In the docked form each pending draft presents its anchor as its own heading
   element, distinct from the draft's controls; presents its excerpt with room to wrap rather than
   clipped to the overlay's width; and presents an instruction field taller than the overlay's.
+  The desktop tray uses an Annotations heading with draft-count metadata, source cards,
+  and a footer with segmented recipient choices. Discard all is a directly accessible trash
+  icon button in the header, labeled and titled Discard all.
+  An empty overall instruction is revealed by Add an overall instruction; a saved overall
+  instruction remains visible. These presentation choices preserve delivery and collapse behavior.
 - **R24.** With the rename (FS-00.R19) the annotation block's first line is
   `[Chuck annotations]`, and recognition accepts only that line. Recognition of the pre-rename
   first line was retired 2026-11-22; blocks recorded before the rename render as ordinary prompts.

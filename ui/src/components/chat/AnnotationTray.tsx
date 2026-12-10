@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AutoGrowTextarea } from "../ui";
-import { IncludeOtherProjects, useProjectFirst } from "../ui/IncludeOtherProjects";
+import { useProjectFirst } from "../ui/IncludeOtherProjects";
 import type { AnnotationDraft } from "../../api/types";
 import { annotationAnchor } from "../../lib/annotations";
 import { AnnotationSourceCaption } from "./AnnotationSourceCaption";
@@ -28,6 +28,8 @@ export function useDesktopAnnotationDelivery(sourceId: string, sourceActive: boo
 }
 
 export function AnnotationTrayView({ delivery }: { delivery: AnnotationDelivery }) {
+  const id = useId();
+  const [editingOverall, setEditingOverall] = useState(false);
   const { sourceId, sourceActive, source, recipients, target, setTarget, recipientId, setRecipientId, recordSource, setRecordSource, sending, error, showLaunch, setShowLaunch, launchedAgentId, send, canSteer, steer, onLaunched } = delivery;
   const { data: roles } = useRoles();
   const { data: projects } = useProjects();
@@ -50,45 +52,50 @@ export function AnnotationTrayView({ delivery }: { delivery: AnnotationDelivery 
     // control and the collapsed strip are likewise CSS states of that same markup:
     // the overlay hides the control, so narrowing the window can never strand a
     // person with a collapsed tray and no way to open it (FS-13.R20–R21).
-    <aside className="annotation-tray" data-ui="annotation-tray" data-state={collapsed ? "collapsed" : "expanded"} aria-label="Pending annotations">
+    <aside className="annotation-tray annotation-redesign" data-ui="annotation-tray" data-state={collapsed ? "collapsed" : "expanded"} aria-label="Pending annotations">
       <header className="annotation-tray-header">
-        <div><strong className="annotation-tray-title">Pending annotations</strong><span>{drafts.length}/20</span></div>
+        <div className="annotation-heading"><span className="annotation-mark"><AnnotationGlyph name="note" /></span><div className="annotation-heading-copy"><strong className="annotation-tray-title">Annotations</strong><p>Review and send feedback</p></div></div>
         <div>
+          <button type="button" className="annotation-tray-discard annotation-icon ad-button-danger" aria-label="Discard all" title="Discard all" onClick={() => discard(sourceId)} disabled={sending}>
+            <AnnotationGlyph name="trash" />
+          </button>
           <button
             type="button"
             className="annotation-tray-collapse ad-button-icon"
             aria-expanded={!collapsed}
+            aria-controls={`${id}-body`}
             aria-label={collapsed ? "Expand pending annotations" : "Collapse pending annotations"}
             onClick={() => setCollapsed(sourceId, !collapsed)}
           >
-            {collapsed ? "‹" : "›"}
+            <AnnotationGlyph name="panel" />
+            {collapsed && <span>{drafts.length}/20</span>}
           </button>
-          <button type="button" className="annotation-tray-discard ad-button-danger" onClick={() => discard(sourceId)} disabled={sending}>Discard all</button>
         </div>
       </header>
-      <div className="annotation-tray-body" onKeyDown={(event) => handleAnnotationShortcut(event, sending, () => void send())}>
+      <div id={`${id}-body`} className="annotation-tray-body" onKeyDown={(event) => handleAnnotationShortcut(event, sending, () => void send())}>
+        <div className="annotation-draft-meta"><span className="annotation-count">{drafts.length} {drafts.length === 1 ? "draft" : "drafts"}</span><span>{drafts.length === 20 ? "Draft limit reached" : "Up to 20 per batch"}</span></div>
         <ol className="annotation-drafts">
           {drafts.map((draft, index) => <AnnotationDraftRow key={`${draft.seq}-${index}`} draft={draft} index={index} sourceId={sourceId} onRemove={remove} onUpdate={updateInstruction} disabled={sending} />)}
         </ol>
-        <label className="annotation-overall">
+        {editingOverall || overall ? <label className="annotation-overall">
           Overall instruction (optional)
-          <AutoGrowTextarea value={overall} maxLength={2000} onChange={(event) => setOverall(sourceId, event.target.value)} disabled={sending} />
-        </label>
+          <AutoGrowTextarea autoFocus={editingOverall} placeholder="What should apply to all annotations?" value={overall} maxLength={2000} onChange={(event) => setOverall(sourceId, event.target.value)} disabled={sending} />
+        </label> : <button type="button" className="annotation-add-overall ad-button-ghost" disabled={sending} onClick={() => setEditingOverall(true)}><AnnotationGlyph name="plus" /> Add an overall instruction</button>}
       </div>
       <footer className="annotation-tray-footer">
-        <div className="annotation-targets">
-          <label><input type="radio" checked={target === "self"} disabled={!sourceActive || sending} onChange={() => setTarget("self")} /> Current agent</label>
-          <label><input type="radio" checked={target === "agent"} disabled={sending} onChange={() => setTarget("agent")} /> Another agent</label>
-          <label><input type="radio" checked={target === "new"} disabled={!source || sending} onChange={() => setTarget("new")} /> New agent</label>
-          {target === "agent" && <IncludeOtherProjects checked={choices.includeOthers} onChange={choices.setIncludeOthers} disabled={sending} />}
+        <fieldset className="annotation-recipient"><legend>Send to</legend><div className="annotation-targets">
+          <label><input type="radio" name={`${id}-target`} checked={target === "self"} disabled={!sourceActive || sending} onChange={() => setTarget("self")} /><span>Current agent</span></label>
+          <label><input type="radio" name={`${id}-target`} checked={target === "agent"} disabled={sending} onChange={() => setTarget("agent")} /><span>Another agent</span></label>
+          <label><input type="radio" name={`${id}-target`} checked={target === "new"} disabled={!source || sending} onChange={() => setTarget("new")} /><span>New agent</span></label>
+        </div></fieldset>
+          {target === "agent" && <div className="annotation-agent-heading"><span>Choose an agent</span><label className="annotation-switch"><span>Include other projects</span><input type="checkbox" checked={choices.includeOthers} onChange={(event) => choices.setIncludeOthers(event.target.checked)} disabled={sending} /><span className="annotation-switch-track" aria-hidden="true" /></label></div>}
           {target === "agent" && (
             <select value={recipientId} onChange={(event) => setRecipientId(event.target.value)} disabled={sending} aria-label="Annotation recipient">
               <option value="">Choose an agent</option>
               {choices.visible.map((agent) => <option key={agent.agent_id} value={agent.agent_id}>{agent.name} ({[personaIdentityLabel(agent.role, roles?.[agent.role]), projectTitle(projects, agent.project)].filter(Boolean).join(" · ")})</option>)}
             </select>
           )}
-        </div>
-        {target !== "self" && <label><input type="checkbox" checked={recordSource} disabled={sending} onChange={(event) => setRecordSource(event.target.checked)} /> Include in current agent's transcript</label>}
+        {target !== "self" && <label className="annotation-switch annotation-transcript"><span>Include in current agent's transcript</span><input type="checkbox" checked={recordSource} disabled={sending} onChange={(event) => setRecordSource(event.target.checked)} /><span className="annotation-switch-track" aria-hidden="true" /></label>}
         {error && <p className="annotation-error">{error}</p>}
         <button type="button" className="annotation-send ad-button-primary" onClick={() => void send()} disabled={sending}>{sending ? "Sending…" : target === "new" ? launchedAgentId ? agents[launchedAgentId]?.name?.trim() ? `Retry delivery to ${agents[launchedAgentId].name.trim()}` : "Retry delivery" : "Continue to launch" : "Send annotations"}</button>
         {canSteer && <button type="button" className="annotation-steer ad-button-secondary" onClick={() => void steer()} disabled={sending}>Steer</button>}
@@ -125,9 +132,21 @@ function AnnotationDraftRow({ draft, index, sourceId, onRemove, onUpdate, disabl
     <li className="annotation-draft">
       {/* The anchor is what the reader scans for, so it is the row's heading
           rather than bold text sharing a line with a control (FS-13.R22). */}
-      <div className="annotation-draft-head"><h3 className="annotation-draft-anchor"><AnnotationSourceCaption label={anchor} kind={captionKind} /></h3><button type="button" className="ad-button-danger" onClick={() => onRemove(sourceId, index)} disabled={disabled}>Remove</button></div>
+      <div className="annotation-draft-head"><div><p className="annotation-source-kind">{draft.anchor_kind === "file" ? "File excerpt" : "Transcript excerpt"}</p><h3 className="annotation-draft-anchor"><AnnotationSourceCaption label={anchor} kind={captionKind} /></h3></div><button type="button" className="annotation-icon ad-button-icon" aria-label="Remove" title="Remove annotation" onClick={() => onRemove(sourceId, index)} disabled={disabled}><AnnotationGlyph name="close" /></button></div>
       <blockquote className={draft.path && draft.start_line ? "annotation-source-excerpt" : undefined}>{draft.excerpt}</blockquote>
-      <label>Instruction<AutoGrowTextarea autoFocus ref={instructionRef} value={draft.instruction} maxLength={2000} onChange={(event) => onUpdate(sourceId, index, event.target.value)} disabled={disabled} /></label>
+      <label>Instruction<AutoGrowTextarea autoFocus ref={instructionRef} placeholder="What should the agent do with this?" value={draft.instruction} maxLength={2000} onChange={(event) => onUpdate(sourceId, index, event.target.value)} disabled={disabled} /></label>
     </li>
   );
+}
+
+const annotationGlyphs = {
+  note: "M9 17l-5 4V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1ZM9 9h6m-6 4h4",
+  panel: "M4 5h16v14H4zM14 5v14m-6-9 2 2-2 2",
+  trash: "M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6",
+  close: "m7 7 10 10M17 7 7 17",
+  plus: "M12 5v14M5 12h14",
+};
+
+function AnnotationGlyph({ name }: { name: keyof typeof annotationGlyphs }) {
+  return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.65} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={annotationGlyphs[name]} /></svg>;
 }
