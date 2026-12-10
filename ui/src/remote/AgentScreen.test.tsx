@@ -1738,6 +1738,7 @@ describe("AgentScreen annotation capture", () => {
     await waitFor(() => expect(conversation).toHaveTextContent("I will remove the dist folder."));
     const user = textNodeWith("Clean the build");
     const reply = textNodeWith("I will remove the dist folder.");
+    expect(screen.queryByRole("button", { name: "Annotate", exact: true })).toBeNull();
     const button = () => screen.queryByRole("button", { name: "Annotate selected text" });
     const selectionChanged = () => fireEvent(document, new Event("selectionchange"));
     expect(button()).toBeNull();
@@ -1754,32 +1755,6 @@ describe("AgentScreen annotation capture", () => {
     expect(useAnnotationStore.getState().bySource.a1).toEqual([{ seq: 2, excerpt: "remove the dist", instruction: "" }]);
     expect(await screen.findByRole("dialog", { name: "Pending annotations · 1/20" })).toBeInTheDocument();
     expect(button()).toBeNull();
-  });
-
-  it("captures a selection inside an event, else the whole event, and offers no action on cards", async () => {
-    useConnection.setState({ agents: { a1: idle } });
-    renderScreen();
-    const conversation = await screen.findByRole("list", { name: "Conversation" });
-    await waitFor(() => expect(conversation).toHaveTextContent("I will remove the dist folder."));
-    const reply = textNodeWith("I will remove the dist folder.");
-    selectRange(reply, 7, reply, 22);
-    const replyRow = reply.parentElement!.closest<HTMLElement>(".phone-annotatable")!;
-    const replyAction = within(replyRow).getByRole("button", { name: "Annotate" });
-    expect(replyAction.closest(".assistant-message")).toBeInTheDocument();
-    expect(replyAction).not.toHaveTextContent("Annotate");
-    fireEvent.pointerDown(replyAction);
-    fireEvent.click(replyAction);
-    expect(useAnnotationStore.getState().bySource.a1).toEqual([{ seq: 2, excerpt: "remove the dist", instruction: "" }]);
-    const tray = await screen.findByRole("dialog", { name: "Pending annotations · 1/20" });
-    expect(tray).toHaveTextContent("Event 2");
-    fireEvent.click(within(tray).getByRole("button", { name: "Close dialog" }));
-    // Text spanning two events is not a selected excerpt; the action takes its whole event.
-    selectRange(reply, 0, textNodeWith("Clean the build"), 5);
-    const userRow = textNodeWith("Clean the build").parentElement!.closest<HTMLElement>(".phone-annotatable")!;
-    const userAction = within(userRow).getByRole("button", { name: "Annotate" });
-    expect(userAction.closest(".phone-user")).toBeInTheDocument();
-    fireEvent.click(userAction);
-    expect(useAnnotationStore.getState().bySource.a1?.[1]).toEqual({ seq: 1, excerpt: "Clean the build", instruction: "" });
   });
 
   it("renders recorded annotation cards live and hides their machine prompts", async () => {
@@ -1873,8 +1848,11 @@ describe("AgentScreen annotation capture", () => {
     // A conversation event joins the same batch.
     fireEvent.click(within(preview).getByRole("button", { name: "Back to previous view" }));
     fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
-    const userRow = (await screen.findByText("Clean the build")).closest<HTMLElement>(".phone-annotatable")!;
-    fireEvent.click(within(userRow).getByRole("button", { name: "Annotate" }));
+    await screen.findByText("Clean the build");
+    const user = textNodeWith("Clean the build");
+    selectRange(user, 0, user, "Clean the build".length);
+    fireEvent(document, new Event("selectionchange"));
+    fireEvent.click(await screen.findByRole("button", { name: "Annotate selected text" }));
     tray = await screen.findByRole("dialog", { name: "Pending annotations · 3/20" });
     fireEvent.change(within(tray).getAllByLabelText("Instruction")[2], { target: { value: "explain" } });
     fireEvent.change(within(tray).getByLabelText("Overall instruction (optional)"), { target: { value: "one pass" } });

@@ -214,11 +214,10 @@ identity and authority; no common receipt grants broader target/source access.
 
 - **R28 — Phone selection supports the existing agent-session sources.** On a
   chat-interface agent's phone screen, a touch-accessible **Annotate** action captures highlighted
-  text within one eligible transcript event, or the whole event when that event has no highlighted
-  text. In user and assistant text bubbles, the action is a quiet pencil icon inside the
-  bottom-right corner with an accessible name and a 44×44px touch target. A non-empty selection
-  within one eligible transcript event also shows a floating pencil at the right of the visible
-  screen. Tapping it captures the selection and opens the same tray. The same event
+  text within one eligible transcript event. For user and assistant text bubbles, a non-empty
+  selection shows a floating pencil fixed on the right at about 45% of the viewport height,
+  with an accessible name and a 44×44px touch target. Other eligible events retain their
+  whole-event action. Tapping the floating pencil captures the selection and opens the tray. The same event
   eligibility and derived event anchor as R1/R19 apply. This supersedes
   R1/R19's right-click-only entry on the phone; desktop entry is unchanged. Native text selection,
   ordinary link taps, and transcript scrolling remain usable. Existing diff-line selection keeps
@@ -392,12 +391,12 @@ Each acceptance item names its delivered verification.
   are unchanged. *Verified by:* room annotation/launch integration tests and FS-21.A20's rendered
   three-destination journey.
 
-- **A19 (planned)** (R28–R29) — At 360/390/430px, capture selected text and a whole eligible phone
+- **A19 (planned)** (R28–R29) — At 360/390/430px, capture selected text and a whole eligible non-message phone
   transcript event, a diff range, and source/rendered-Markdown text in opened tracked files into one
   batch. Verify exact excerpts and event/file/line anchors, exclusion of ineligible events, continued native selection,
   link taps and scrolling, editing/removal and overall instruction, Chat/Files access with reading
   position preserved, reload survival and point-in-time capture after new events or changed files.
-  In a long message, select text above the in-message pencil, then use the floating pencil
+  In a long message, select text, then use the floating pencil
   to capture the passage without scrolling the transcript.
   Check that keyboard-open editing leaves delivery and errors reachable. *Verify by:* phone
   component/store tests and a rendered touch-input journey in all three appearances; real paired

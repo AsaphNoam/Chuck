@@ -839,7 +839,7 @@ try {
         await userRow.scrollIntoViewIfNeeded();
         const scrollBefore = await page.evaluate(() => scrollY);
         await select(".phone-transcript", "Run the tests");
-        const userAction = userRow.getByRole("button", { name: "Annotate", exact: true });
+        const userAction = page.getByRole("button", { name: "Annotate selected text" });
         await userAction.click();
         await tray(1).waitFor();
         if (await page.evaluate(() => document.activeElement?.tagName) !== "TEXTAREA") throw new Error(`${label}: capture did not focus the instruction`);
@@ -886,9 +886,9 @@ try {
         // Dense batch with long paths stays bounded and scrolls locally.
         await tray(3).getByRole("button", { name: "Close dialog", exact: true }).click();
         await page.getByRole("tab", { name: "Chat", exact: true }).click();
-        const annotateButtons = page.locator(".phone-annotate-event");
         for (let index = 0; index < 3; index++) {
-          await annotateButtons.nth(1).click();
+          await select(".phone-transcript", "Run the tests");
+          await page.getByRole("button", { name: "Annotate selected text" }).click();
           await tray(4 + index).waitFor();
           await page.keyboard.type(`Follow up ${index + 1}.`);
           await tray(4 + index).getByRole("button", { name: "Close dialog", exact: true }).click();
