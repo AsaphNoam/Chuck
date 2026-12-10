@@ -12,7 +12,7 @@ The walkthrough recreates Chuck's light UI as HTML, using the README screenshots
 
 The page covers every README capability: named agents with live status and streaming chat, Chucky, reusable goal-based pipelines, Think Tank verdicts, live backend/model switching with retained history, contextual annotations and agent handoffs, paired-phone access, session search/resume, worktrees, embedded Claude Code terminal, CLI control, installation, updates/rollback, and local safety/privacy boundaries. Resource links point to the existing project documentation.
 
-The marketing copy follows the human-authored “Got a task? Chuck some agents at it.” draft. Open Items Board is listed with the other capabilities. Installation details retain the provider sign-in prerequisite and unsigned-release guidance. The mark matches the current Chuck icon: three solid blocks and a tilted outlined square.
+The marketing copy follows the human-authored “Got a task? Chuck some agents at it.” draft. Open Items Board is listed with the other capabilities. The mark matches the current Chuck icon: three solid blocks and a tilted outlined square.
 
 Provider copy includes Claude Code, Codex, and Google Antigravity CLI. The example Think Tank includes an Antigravity participant, and the runtime menu lists all three. Antigravity uses the operator's installed, signed-in `agy`, added in Settings → Backends; it is not bundled. The model-switch example remains a Claude-to-Codex handoff.
 
@@ -27,8 +27,8 @@ The six chapters follow one error-tracker project inside a sticky Chuck interfac
 
 Scroll position controls actual DOM text and state: drafts, sent messages, streamed replies, selection, sidebar fields, runtime menu, and pipeline stages. Scrolling backward reverses the same sequence. There are no decorative looping animations. The interface controls inside the demo are part of the replay; the page's chapter navigation and Back/Next moment buttons control the presentation.
 
-New message bubbles fade in over 240 ms when they arrive. Their arrival time persists through streamed text updates, so existing history stays visible without repeated fades. Reduced motion and Show complete steps disable these fades. The progress bar beneath the current moment's caption shows progress through that moment and resets at the next caption.
+New message bubbles fade in over 240 ms when they arrive. Their arrival time persists through streamed text updates, so existing history stays visible without repeated fades. Reduced motion and Show complete steps disable these fades. The progress bar beneath the chapter description shows progress through the current moment and resets at the next one.
 
-At widths up to 600px, the walkthrough hides redundant desktop navigation, uses wider conversation and annotation surfaces, and increases message text and spacing. The phone chapter fills the demo surface instead of adding a nested device frame. These overrides leave the desktop layout unchanged. There is no caption or chapter count below the demo.
+At widths up to 600px, the walkthrough hides redundant desktop navigation, uses wider conversation and annotation surfaces, and increases message text and spacing. Chapter descriptions stay visible, the phone chapter keeps its device frame, and the pipeline chapter hides the run summary details so every stage fits. These overrides leave the desktop layout unchanged. There are no step captions or chapter count.
 
-Use the six chapter buttons to jump directly, or Back/Next moment to step through using the keyboard. Show complete steps and OS reduced-motion preferences show settled chapter states. A full linear transcript is available below the walkthrough. The install control copies commands only; it never executes them.
+Use the six chapter buttons to jump directly, or Back/Next moment to step through using the keyboard. Show complete steps and OS reduced-motion preferences show settled chapter states; in that mode Back/Next section move by chapter, and Next on the last chapter continues to the following section. The install control copies commands only; it never executes them.
