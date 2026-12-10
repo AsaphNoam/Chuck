@@ -436,7 +436,8 @@ try {
     console.log("Markdown overflow: table and code scroll inside the message at 320px and 390px");
   }
   if (!inputCheck) await page.screenshot({ path: out, fullPage: !historyCheck && !scrollCheck && !recoveryCheck && !refreshCheck });
-  if (shown && refreshCheck) {
+  if (refreshCheck) {
+    assert.ok(shown, "the phone conversation did not render for the refresh check");
     const touch = await context.newCDPSession(page);
     const sendTouch = async (type, clientY) => {
       await touch.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 195, y: clientY }] });

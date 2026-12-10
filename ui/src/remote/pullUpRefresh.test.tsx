@@ -2,7 +2,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { TYPING_PAUSE_MS, pullThreshold, usePullUpRefresh } from "./pullUpRefresh";
+import { usePullUpRefresh } from "./pullUpRefresh";
 import { PhoneSheet } from "./PhoneSheet";
 
 function Harness({ onRefresh }: { onRefresh: () => void }) {
@@ -10,7 +10,7 @@ function Harness({ onRefresh }: { onRefresh: () => void }) {
   return <div><p data-testid="state">{state}</p><p data-testid="progress">{progress}</p><p data-testid="message">Newest reply</p><textarea aria-label="Message" /></div>;
 }
 
-const PULL_THRESHOLD = Math.ceil(pullThreshold());
+const PULL_THRESHOLD = Math.ceil(window.innerHeight * 0.4);
 const point = (clientY: number) => ({ touches: [{ clientX: 100, clientY }] });
 const pull = (target: Element, distance: number, fingers = 1) => {
   const touches = (y: number) => {
@@ -84,11 +84,14 @@ describe("usePullUpRefresh", () => {
     expect(screen.getByTestId("state").textContent).toBe("refreshing");
   });
 
-  it("needs about 40% of the viewport height of finger travel to arm", () => {
+  it("arms when finger travel reaches 40% of the viewport height", () => {
     render(<Harness onRefresh={vi.fn()} />);
-    expect(PULL_THRESHOLD).toBe(Math.ceil(window.innerHeight * 0.4));
-    pull(screen.getByTestId("message"), Math.floor(window.innerHeight * 0.35));
+    const message = screen.getByTestId("message");
+    const release = pull(message, PULL_THRESHOLD - 1);
     expect(screen.getByTestId("state").textContent).toBe("pulling");
+    fireEvent.touchMove(message, point(600 - PULL_THRESHOLD));
+    expect(screen.getByTestId("state").textContent).toBe("armed");
+    release();
   });
 
   it("refreshes with the composer focused but not while its text is being edited", () => {
@@ -106,7 +109,7 @@ describe("usePullUpRefresh", () => {
       pull(message, PULL_THRESHOLD * 2)();
       expect(onRefresh).toHaveBeenCalledTimes(1);
 
-      act(() => { vi.advanceTimersByTime(TYPING_PAUSE_MS); });
+      act(() => { vi.advanceTimersByTime(1000); });
       pull(message, PULL_THRESHOLD)();
       expect(onRefresh).toHaveBeenCalledTimes(2);
     } finally {
@@ -135,6 +138,24 @@ describe("usePullUpRefresh", () => {
     Object.defineProperty(document.documentElement, "scrollHeight", { configurable: true, value: window.innerHeight + 500 });
     pull(message, PULL_THRESHOLD * 2)();
 
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(screen.getByTestId("state").textContent).toBe("idle");
+  });
+
+  it("does not capture pulls inside a native dialog or while a control in it has focus", () => {
+    const onRefresh = vi.fn();
+    render(<>
+      <Harness onRefresh={onRefresh} />
+      <dialog open aria-label="File content">
+        <button type="button">Close file</button>
+        <p>File preview</p>
+      </dialog>
+    </>);
+    pull(screen.getByText("File preview"), PULL_THRESHOLD)();
+    expect(onRefresh).not.toHaveBeenCalled();
+
+    act(() => screen.getByRole("button", { name: "Close file" }).focus());
+    pull(screen.getByTestId("message"), PULL_THRESHOLD)();
     expect(onRefresh).not.toHaveBeenCalled();
     expect(screen.getByTestId("state").textContent).toBe("idle");
   });

@@ -2,16 +2,15 @@ import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 
 // A full pull takes about 40% of the viewport height of finger travel (FS-20.R60).
-export const PULL_FRACTION = 0.4;
-export const pullThreshold = () => window.innerHeight * PULL_FRACTION;
+const pullThreshold = () => window.innerHeight * 0.4;
 // A focused text field blocks the pull only while its text changed this recently.
-export const TYPING_PAUSE_MS = 1000;
+const TYPING_PAUSE_MS = 1000;
 // Movement below this is a tap or a wobble, not a pull, and shows no hint.
 const PULL_HINT = 12;
 const BOTTOM_SLACK = 8;
 const TEXT_FIELD = "input, textarea, select, [contenteditable='true']";
-const EXCLUDED = `${TEXT_FIELD}, [role='dialog'], .phone-sheet, .dialog-overlay`;
-const OVERLAY = "[role='dialog'], .phone-sheet, .dialog-overlay";
+const OVERLAY = "dialog[open], [role='dialog'], .phone-sheet, .dialog-overlay";
+const EXCLUDED = `${TEXT_FIELD}, ${OVERLAY}`;
 
 export type PullState = "idle" | "pulling" | "armed" | "refreshing";
 type PullFeedback = { state: PullState; progress: number };
