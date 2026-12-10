@@ -207,7 +207,7 @@ describe("ArchivePage", () => {
     const input = screen.getByRole("searchbox");
     fireEvent.change(input, { target: { value: "noresult" } });
     await screen.findByText(/No results for/);
-    expect(screen.getByText(/All terms must match within a single metadata record, transcript turn, or annotation/)).toBeInTheDocument();
+    expect(screen.getByText(/All terms must match within one indexed item.*older session transcript/)).toBeInTheDocument();
     expect(input).toHaveAttribute("aria-describedby", "archive-search-scope");
   });
 

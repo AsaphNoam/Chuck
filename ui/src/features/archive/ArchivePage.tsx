@@ -172,7 +172,7 @@ export function ArchivePage() {
       </div>
       <p className="archive-search-scope" id="archive-search-scope">
         {searchMode === "full_text"
-          ? "All terms must match within a single metadata record, transcript turn, or annotation."
+          ? "All terms must match within one indexed item: a metadata record, transcript turn, annotation, or older session transcript."
           : searchMode === "metadata"
             ? "This build searches session metadata only; transcript text and snippets are unavailable."
             : "Loading search capabilities…"}

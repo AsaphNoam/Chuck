@@ -243,7 +243,7 @@ async function runStates(browser, skin, width) {
     pr_discussion: { phase: "Discussion", button: null },
     pr_accepting: { phase: "Accepting judge output", button: null },
     pr_held: { phase: "Synthesis exceeds the output limit", inRecovery: true, button: "Retry output acceptance" },
-    pr_room_failed: { phase: "Needs room recovery", button: null },
+    pr_room_failed: { phase: "Think Tank needs attention: Setup failed for Debate", inRecovery: true, button: null },
     pr_gate: { phase: "Judge synthesis accepted", button: "Approve" },
   };
   for (const [id, want] of Object.entries(expectations)) {

@@ -797,7 +797,8 @@ try {
         await userRow.scrollIntoViewIfNeeded();
         const scrollBefore = await page.evaluate(() => scrollY);
         await select(".phone-transcript", "Run the tests");
-        await userRow.getByRole("button", { name: "Annotate", exact: true }).click();
+        const userAction = userRow.getByRole("button", { name: "Annotate", exact: true });
+        await userAction.click();
         await tray(1).waitFor();
         if (await page.evaluate(() => document.activeElement?.tagName) !== "TEXTAREA") throw new Error(`${label}: capture did not focus the instruction`);
         await page.keyboard.type("Run the race tests too.");
@@ -808,7 +809,7 @@ try {
         await page.screenshot({ path: `${prefix}-keyboard.png`, animations: "disabled" });
         await page.setViewportSize({ width, height: 844 });
         await tray(1).getByRole("button", { name: "Close dialog", exact: true }).click();
-        const returned = await page.waitForFunction(() => document.activeElement?.textContent === "Annotate", null, { timeout: 2000 }).then(() => true, () => false);
+        const returned = await userAction.and(page.locator(":focus")).waitFor({ timeout: 2000 }).then(() => true, () => false);
         if (!returned) throw new Error(`${label}: focus returned to ${await page.evaluate(() => document.activeElement?.tagName)}`);
         if (Math.abs(await page.evaluate(() => scrollY) - scrollBefore) > 2) throw new Error(`${label}: reading place moved`);
         // Tracked file: Rendered path-only and Source line-range capture.

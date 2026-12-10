@@ -252,17 +252,17 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   independently matches at least one turn, annotation, or legacy transcript document. Both may be
   present. Terms split between documents do not produce a result. The fallback path retains R6.
 - **R27.** Search accepts double-quoted phrases in `q` as single terms; unquoted
-  whitespace separates terms. A phrase must occur inside one indexed document and therefore does not
-  span completed turns or a separately flushed annotation boundary.
+  whitespace separates terms. A phrase must occur inside one indexed document. For turn-indexed
+  content, a phrase cannot span completed turns or a separately flushed annotation boundary.
 - **R28 — retired 2026-07-29:** The flat UI pager is superseded by R36's independent group and
   per-project agent pagers, including their reordered-boundary recovery.
-- **R29.** The Archive search affordance states that all query terms must match within one session
-  metadata record, transcript turn, or annotation and are not combined across turns. The search
-  input is programmatically associated with that scope note, so an empty result does not imply that
-  the terms are absent everywhere in the session.
+- **R29.** The Archive search affordance states that all query terms must match within one indexed
+  document, such as a session metadata record, transcript turn, annotation, or legacy session
+  transcript (R25). The search input is programmatically associated with that scope note, so an
+  empty result does not imply that the terms are absent everywhere in the session.
 - **R30.** Every Archive response reports `search_mode` as `"full_text"` when the current SQLite
   connection can use the FTS5 virtual table and `"metadata"` otherwise. The UI advertises
-  transcript search and the one-turn scope only in `full_text` mode; in `metadata` mode its
+  transcript search and the single-document scope only in `full_text` mode; in `metadata` mode its
   placeholder and scope note state that only agent/session metadata is searchable and transcript
   snippets are unavailable. Before capability hydration, the placeholder makes no transcript claim.
 - **R31.** An opened archived transcript identifies the session before **Resume**: its header shows

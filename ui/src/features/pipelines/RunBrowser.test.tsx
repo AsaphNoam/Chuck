@@ -57,6 +57,31 @@ it("groups output recovery with its retry, room route and stop while retaining t
   expect(await screen.findByRole("dialog", { name: "Stop this run?" })).toBeInTheDocument();
 });
 
+it("shows a room setup hold once above the timeline and retains its stage detail", async () => {
+  const hold = "Setup failed for Debate · con: provider unavailable.";
+  server.use(http.get("/api/pipeline-runs/run_1", () => HttpResponse.json({
+    ...detail,
+    run: { ...run, state: "paused", attention_reason: `Think Tank needs attention: ${hold}` },
+    stage_tasks: [{ ...stageTask, state: "interrupted", attention_reason: hold, execution_kind: "think_tank", room: { room_id: "room_1", run_id: "run_1", stage_id: "work", phase: "setup", judge_status: "waiting", source_entry_seq: 0 } }],
+  })));
+  renderRun();
+  const panel = await screen.findByRole("region", { name: "Run needs attention" });
+  expect(within(panel).getByRole("heading", { name: `Think Tank needs attention: ${hold}` })).toBeInTheDocument();
+  expect(screen.getAllByText(hold, { exact: false })).toHaveLength(2);
+});
+
+it("gives Repair cleanup priority when it is the only recovery action", async () => {
+  server.use(http.get("/api/pipeline-runs/run_1", () => HttpResponse.json({
+    ...detail,
+    run: { ...run, state: "finishing", pending_action: "release_stage_task", attention_reason: "cleanup_failed" },
+    controls: { ...controls, repair_cleanup: { eligible: true, reason: "Retries only the retained cleanup effects." } },
+  })));
+  renderRun();
+  const panel = await screen.findByRole("region", { name: "Run needs attention" });
+  expect(within(panel).getByRole("button", { name: "Repair cleanup" })).toHaveClass("ad-button-primary");
+  expect(within(panel).getByRole("button", { name: "Stop run" })).not.toHaveClass("ad-button-primary");
+});
+
 // FS-14.R79/A46: position, next stage and attempt titles come from the frozen
 // template; no setup or value panel competes with the timeline.
 const threeStages = { ...template, stages: [
@@ -134,13 +159,14 @@ it("offers Retry and explains why a restart-paused stage cannot be opened", asyn
     ...detail,
     run: { ...run, state: "paused", pending_action: "", attention_reason: "restart_interrupted" },
     stage_tasks: [{ ...stageTask, state: "interrupted" }],
-    controls: { ...controls, retry: { eligible: true, reason: "Retries the interrupted assignment." } },
+    controls: { ...controls, retry: { eligible: true, reason: "Retries the interrupted assignment on the same standing owner." } },
   })));
   renderRun();
   expect(await screen.findByRole("button", { name: "Retry stage" })).toBeEnabled();
   expect(screen.queryByRole("link", { name: "Open agent" })).toBeNull();
   expect(screen.getByText("Chuck restarted while the stage agent was working.")).toBeInTheDocument();
-  expect(screen.getByText(/Chuck stopped the stage agent when it restarted, so its chat can no longer report against this run\. Retry the stage/)).toBeInTheDocument();
+  expect(screen.getByText("Chuck stopped the stage agent when it restarted, so its chat can no longer report against this run.")).toBeInTheDocument();
+  expect(screen.getByText("Retries the interrupted assignment on the same standing owner.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Resume run" })).toBeNull();
 });
 
@@ -151,13 +177,15 @@ it("withholds Open agent for an interrupted non-reporting owner and names Resume
     ...detail,
     run: { ...run, state: "paused", pending_action: "", attention_reason: "owner_not_reporting" },
     stage_tasks: [{ ...stageTask, state: "interrupted" }],
-    controls: { ...controls, continue: { eligible: true, reason: "Resumes the interrupted owner." }, retry: { eligible: true, reason: "" } },
+    controls: { ...controls, continue: { eligible: true, reason: "Resumes the interrupted owner." }, retry: { eligible: true, reason: "Retries the interrupted assignment on the same standing owner." } },
   })));
   renderRun();
   expect(await screen.findByRole("button", { name: "Resume run" })).toBeEnabled();
   expect(screen.queryByRole("link", { name: "Open agent" })).toBeNull();
   expect(screen.getByText("The stage agent ended several turns without reporting a result.")).toBeInTheDocument();
-  expect(screen.getByText(/no longer working on this stage, so its chat can no longer report against this run\. Resume run to continue the stage, or Retry the stage/)).toBeInTheDocument();
+  expect(screen.getByText(/no longer working on this stage, so its chat can no longer report against this run\./)).toBeInTheDocument();
+  expect(screen.getByText("Resumes the interrupted owner.")).toBeInTheDocument();
+  expect(screen.getByText("Retries the interrupted assignment on the same standing owner.")).toBeInTheDocument();
   expect(screen.queryByText(/owner not reporting/)).toBeNull();
 });
 
