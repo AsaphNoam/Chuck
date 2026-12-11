@@ -73,6 +73,29 @@ it("persists the submitted identity before transport loss and replays that body 
   expect(posts[1]).toEqual(posts[0]);
 });
 
+// FOLLOWUP-DESIGN-2: an over-limit selection is refused visibly and the
+// operator returns to an editable draft with the instructions kept.
+it("shows an over-limit refusal and reopens the draft for editing", async () => {
+  setup();
+  const posts: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      posts.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ error: { code: "invalid", message: "These follow-ups and instructions need 9000 bytes, over the 8000-byte delivery limit." } }), { status: 422 });
+    }
+    return new Response(JSON.stringify(url.includes("revisits") ? { collection_id: "c", revisits: [] } : { collection: { collection_id: "c", project: "p" }, items: [] }));
+  }));
+  show();
+  fireEvent.change(screen.getByLabelText(/Instructions/), { target: { value: "Too long" } });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("8000-byte delivery limit");
+  expect(screen.getByRole("status")).toHaveTextContent("was not sent");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit draft" }));
+  expect(await screen.findByLabelText(/Instructions/)).toHaveValue("Too long");
+  expect(posts).toHaveLength(1);
+});
+
 it("keeps the lost command when another tab sends a disjoint selection", async () => {
   setup();
   const lost = { request_id: "lost", collection_id: "c", selectedIds: ["f"] };

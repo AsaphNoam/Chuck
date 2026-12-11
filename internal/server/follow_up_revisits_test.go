@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/messaging"
@@ -48,10 +49,23 @@ func TestRevisitBodyBoundsMaximumItems(t *testing.T) {
 	if !strings.Contains(body, "Instructions: "+instructions) || !strings.Contains(body, "…") {
 		t.Fatal("instructions were cut or clipping was not marked")
 	}
-	// A single item keeps its whole description and marks the clipped pin.
+	// A single maximum item still fits and marks where it was clipped.
 	one, err := revisitBody(items[:1], "")
 	if err != nil || len(one) > maxAnnotationMailBytes || !strings.Contains(one, revisitClipMarker) {
 		t.Fatalf("single item = %d bytes, %v", len(one), err)
+	}
+	// Clipping multi-byte prose lands on a rune boundary at every share size.
+	for n := 1; n <= 12; n++ {
+		mixed := append([]state.FollowUp(nil), items[:n]...)
+		for i := range mixed {
+			mixed[i].Description = strings.Repeat("é界😀", followUpMaxDescription/9)
+			mixed[i].CaptureSelection = strings.Repeat("界", followUpMaxSelection/3)
+			mixed[i].Sources = nil
+		}
+		got, err := revisitBody(mixed, "")
+		if err != nil || len(got) > maxAnnotationMailBytes || !utf8.ValidString(got) {
+			t.Fatalf("%d multi-byte items = %d bytes, valid %v, %v", n, len(got), utf8.ValidString(got), err)
+		}
 	}
 	// Wide multi-byte titles can push the fixed part over the budget.
 	wide := make([]state.FollowUp, revisitMaxItems)

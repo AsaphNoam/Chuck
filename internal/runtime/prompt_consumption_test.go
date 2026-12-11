@@ -48,13 +48,15 @@ func TestPromptReceiptAfterExitFollowsProviderOutput(t *testing.T) {
 			states := []string{}
 			settled := make(chan struct{}, 4)
 			c.SetMessageOutcomeHandler(func(agentID, id, delivery string) error {
+				// Persist before signalling so the durable assertion never races the write.
+				err := c.store.SetAttachmentDelivery(agentID, id, delivery)
 				if id == "asked" {
 					mu.Lock()
 					states = append(states, delivery)
 					mu.Unlock()
 					settled <- struct{}{}
 				}
-				return c.store.SetAttachmentDelivery(agentID, id, delivery)
+				return err
 			})
 			if err := c.store.CreateAttachmentReceipt(state.AttachmentReceipt{AgentID: h.AgentID, RequestID: "asked", PayloadHash: "hash", MessageJSON: `{}`, Action: "prompt"}); err != nil {
 				t.Fatal(err)

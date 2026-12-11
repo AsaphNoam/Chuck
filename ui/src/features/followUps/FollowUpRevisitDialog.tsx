@@ -209,6 +209,8 @@ export function FollowUpRevisitDialog({ project, items, onClose }: {
                       : "Retry sends this same revisit to the same recipient and never launches a second agent. Discard it to compose a new one."}
                   </p>
                 </div>
+              ) : submitted && refused ? (
+                <p role="status">This revisit was not sent. Edit the draft to change the selection or instructions.</p>
               ) : submitted ? (
                 <p role="status">A submitted revisit is being recovered. Retry keeps the original recipient and request identity.</p>
               ) : (

@@ -68,9 +68,9 @@ is in progress.
   which fixes FOLLOWUP-DESIGN-1 and -2. Retained collections are listed by
   `/api/follow-ups/collections`, `chuck follow-up collections` and the Archive page, which fixes
   FOLLOWUP-DESIGN-3.
-- **Fixed (2026-12-11).** FOLLOWUP-REVIEW-1–9 and FOLLOWUP-DESIGN-1 passed the independent
-  fix check. Isolated Chromium and fake ACP recovered a settled Revisit after losing its
-  response and restarting Chuck, with one recipient and one mail. Chromium also exercised
+- **Fixed (2026-12-11).** FOLLOWUP-REVIEW-1–9 and FOLLOWUP-DESIGN-1–3 passed the independent
+  fix check, closing the sidecar post-start design review unit. Isolated Chromium and fake
+  ACP recovered a settled Revisit after losing its response and restarting Chuck, with one recipient and one mail. Chromium also exercised
   an archived event locator, saved evidence for an edited file, and a later page with unchanged
   canonical counts. Capture added a source to an item beyond the first page. Evidence is under
   `follow-ups-desktop-fix` and `followup-desktop-fix-render` in project resources.
@@ -406,60 +406,6 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
-
-### Sidecar post-start design review — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Operator-requested late `/review-design` of
-[Follow-ups and contextual sidecars](../ready-changes/follow-ups-and-contextual-sidecars.md),
-FS-24/TS-15 and the FS-23/TS-16 consumer lifecycle, at `02f769b3` plus the concurrent
-retrieval work. Product code, specifications and the change file were kept read-only.
-Independent runtime and consumer reviews were integrated and their findings checked locally.
-
-SIDECAR-DESIGN-1–3 were fixed and passed the independent fix check on 2026-12-11. Their evidence
-is in the repair commit and TS-15 §5 / TS-16 §7. The 2026-12-11 desktop review verified the
-focused FOLLOWUP-DESIGN-2/3 checks. The subsequent desktop fix closed FOLLOWUP-DESIGN-1.
-
-Review limits / next: static contract and pinned-provider inspection, without new
-credentialed runs or product suites. Frozen provenance/revalidation, retrieval, native Codex
-admission, live provider/cache evidence and documented desktop Revisit deviations are
-already open implementation gates, not additional design findings. `/fix` this unit before
-acceptance; the design review is complete with these findings open. No redesign of the
-consumer/runtime separation or retained-item model is requested.
-
-#### Follow-ups post-start design review (2026-12-11)
-
-Independent FS-23/TS-16 review at `ec5d5c97`, with concurrent desktop code inspected to
-verify the available seams. The findings below extend the same originating review unit.
-
-- **Must fix** **FOLLOWUP-DESIGN-2 — Valid items can exceed the Revisit delivery budget.**
-  TS-16.R10/R11 freeze a multi-item payload but define no shared admission or representation
-  at the delivery boundary. A single valid 8,000-byte description
-  (`internal/server/follow_ups.go`) already consumes the annotation mail budget
-  (`maxAnnotationMailBytes`, `internal/server/sessions.go`) before its title or links.
-  The annotation formatter clips excerpts only and refuses oversized instructions and
-  anchors. An operator following the normal Another agent or New agent flow could be
-  refused for a saved item or silently receive a reduced payload if the formatter is
-  reused literally. Specify a bounded delivery representation with access to full
-  authorized evidence, and check aggregate size and count before launch or delivery.
-  Exercise maximum-sized valid items and optional instructions against the actual peer
-  transport, including a visible, editable refusal for a selection over the limit.
-  FS-23.R5/A4, TS-16.R10–R12; INV §8/§15/§16/§19.
-- **Must fix** **FOLLOWUP-DESIGN-3 — Removing a project makes its retained collection undiscoverable.**
-  TS-16.R4 requires an explicit opaque collection ID once the definition is gone.
-  The operator can list using an already known ID, but the design provides no route to
-  recover that ID. The current desktop query uses the active project slug
-  (`ui/src/api/followUps.ts`), and `chuck follow-up list` requires a project or collection.
-  The service's removed-definition error points to a retained collection without a
-  discovery seam. An operator returning after project removal or slug reuse can no
-  longer find their captures from the ordinary project view or CLI without a previously
-  saved ID. Define an operator-only retained-history entry point with distinguishable
-  collection identities. Reuse retained archive navigation where it fits. Check by
-  removing and recreating a definition with the same slug, then finding and reopening an
-  old follow-up from a fresh operator session with no saved IDs while keeping agents
-  scoped to their own incarnation. FS-23.R1/R6/R7, TS-16.R1/R4/R12; INV §8/§10/§23.
-
-Review limits: static design and code inspection. Desktop journeys and provider acceptance
-remain open. Route these findings with the existing sidecar unit.
 
 ### BUG-PHONE-JITTER-1 — phone chat flickers while a long turn runs (2026-12-10) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
