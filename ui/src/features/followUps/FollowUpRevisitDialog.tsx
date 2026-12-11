@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AutoGrowTextarea } from "../../components/ui/AutoGrowTextarea";
 import { useMemo, useState } from "react";
 import {
-  discardFollowUpRevisit, FOLLOW_UP_QUERY_KEYS, newRequestId, sendFollowUpRevisit, useFollowUpRevisits, useFollowUps,
+  collectionScope, discardFollowUpRevisit, FOLLOW_UP_QUERY_KEYS, newRequestId, sendFollowUpRevisit, useFollowUpRevisits, useFollowUps,
   type FollowUp, type FollowUpError, type FollowUpRevisit, type FollowUpRevisitLaunch, type FollowUpRevisitRequest,
 } from "../../api/followUps";
 import type { AgentState } from "../../api/types";
@@ -21,6 +21,22 @@ type Destination = "source" | "agent" | "new";
 
 const live = (agent: AgentState) => agent.interface === "chat" && !agent.archived &&
   (agent.state === "idle" || agent.state === "busy" || agent.state === "waiting_input");
+
+function readSaved<T>(key: string, fallback: T): T {
+  try { return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback; } catch { return fallback; }
+}
+
+type SavedRevisit = FollowUpRevisitRequest & { selectedIds: string[] };
+
+function savedRevisit(prefix: string, selectedIds: string[]): SavedRevisit | null {
+  for (let index = 0; index < localStorage.length; index++) {
+    const key = localStorage.key(index);
+    if (!key?.startsWith(prefix)) continue;
+    const saved = readSaved<SavedRevisit | null>(key, null);
+    if (saved?.selectedIds.some((id) => selectedIds.includes(id))) return saved;
+  }
+  return null;
+}
 
 const STATE_TEXT: Record<FollowUpRevisit["state"], string> = {
   prepared: "has not been delivered yet",
@@ -41,37 +57,69 @@ export function FollowUpRevisitDialog({ project, items, onClose }: {
 }) {
   const client = useQueryClient();
   const agents = useAgentStore((state) => state.agents);
-  const projectSlug = useFollowUps(project).data?.collection.project ?? project;
-  const revisits = useFollowUpRevisits(project);
-  const selectedIds = useMemo(() => new Set(items.map((item) => item.item_id)), [items]);
+  const collection = useFollowUps(project).data?.collection;
+  const projectSlug = collection?.project ?? project;
+  const collectionId = items[0]?.collection_id ?? collection?.collection_id;
+  const scopeKey = `follow-up-revisit:${collectionId ?? project}`;
+  const commandPrefix = `${scopeKey}:request:`;
+  const selectedIds = useMemo(() => items.map((item) => item.item_id).sort(), [items]);
+  const draftKey = `${scopeKey}:draft:${selectedIds.join(",")}`;
+  const [submitted, setSubmitted] = useState<SavedRevisit | null>(() => savedRevisit(commandPrefix, selectedIds));
+  const revisits = useFollowUpRevisits(collectionId ? collectionScope(collectionId) : project, submitted?.request_id);
   // An unsettled earlier command for any selected item is reconciled first:
   // retried as recorded or discarded deliberately (FOLLOWUP-DESIGN-1).
-  const pending = revisits.data?.revisits.find((r) => r.item_ids.some((id) => selectedIds.has(id)));
+  const pending = revisits.data?.revisits.find((r) => submitted || r.item_ids.some((id) => selectedIds.includes(id)));
   const origins = [...new Set(items.map((item) => item.origin_agent_id))];
   const sourceAgent = origins.length === 1 ? agents[origins[0]] : undefined;
-  const sourceEligible = Boolean(sourceAgent && live(sourceAgent));
+  // As with the chat composer, stopped chat delivery asks the server to wake
+  // the saved session; the server revalidates the session and project gates.
+  const sourceEligible = Boolean(sourceAgent && sourceAgent.interface === "chat" && !sourceAgent.archived);
   const others = useMemo(() => Object.values(agents)
     .filter((agent) => agent.project === projectSlug && live(agent) && !(origins.length === 1 && agent.agent_id === origins[0]))
     .sort((a, b) => a.name.localeCompare(b.name)), [agents, projectSlug, origins]);
   const [destination, setDestination] = useState<Destination>(sourceEligible ? "source" : others.length ? "agent" : "new");
   const [recipientId, setRecipientId] = useState(others[0]?.agent_id ?? "");
-  const [instructions, setInstructions] = useState("");
+  const [instructions, setInstructions] = useState<string>(() => readSaved(draftKey, ""));
   const [configuring, setConfiguring] = useState(false);
   const [sending, setSending] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [error, setError] = useState("");
 
-  const refresh = () => client.invalidateQueries({ queryKey: FOLLOW_UP_QUERY_KEYS.project(project) });
-  const submit = async (body: FollowUpRevisitRequest) => {
+  const refresh = () => client.invalidateQueries({ queryKey: FOLLOW_UP_QUERY_KEYS.all });
+  const submit = async (body: FollowUpRevisitRequest, commandItems = selectedIds) => {
     setSending(true);
+    setRefused(false);
     setError("");
     try {
+      const save = () => {
+        const earlier = savedRevisit(commandPrefix, commandItems);
+        if (earlier && earlier.request_id !== body.request_id) return earlier;
+        const saved = { ...body, selectedIds: commandItems };
+        localStorage.setItem(commandPrefix + body.request_id, JSON.stringify(saved));
+        return saved;
+      };
+      // Serialize submission ownership across tabs before crossing the network.
+      const saved = navigator.locks ? await navigator.locks.request(scopeKey, save) : save();
+      setSubmitted(saved);
+      if (saved.request_id !== body.request_id) return;
       await sendFollowUpRevisit(body);
+      localStorage.removeItem(commandPrefix + body.request_id);
+      localStorage.removeItem(draftKey);
+      setSubmitted(null);
       void refresh();
       onClose(true);
     } catch (err) {
       const e = err as FollowUpError;
       setError(e.message);
-      // A receipt may now exist (or be uncertain); the list shows it.
+      const earlier = e.details?.code === "revisit_pending" ? e.details.revisit : undefined;
+      if (earlier) {
+        const saved = { request_id: earlier.request_id, collection_id: earlier.collection_id, resume: true, selectedIds: earlier.item_ids };
+        localStorage.setItem(commandPrefix + earlier.request_id, JSON.stringify(saved));
+        localStorage.removeItem(commandPrefix + body.request_id);
+        setSubmitted(saved);
+      } else if (e.status && e.status >= 400 && e.status < 500) {
+        setRefused(true);
+      }
       void refresh();
     } finally {
       setSending(false);
@@ -82,10 +130,21 @@ export function FollowUpRevisitDialog({ project, items, onClose }: {
       : destination === "agent" ? { kind: "agent" as const, agent_id: recipientId }
       : { kind: "new" as const };
     void submit({
-      request_id: newRequestId(),
+      request_id: newRequestId(), collection_id: collectionId,
       items: items.map((item) => ({ item_id: item.item_id, expected_revision: item.revision })),
       instructions, target, ...(launch ? { launch } : {}),
     });
+  };
+  const resetSubmission = () => {
+    if (submitted) localStorage.removeItem(commandPrefix + submitted.request_id);
+    setSubmitted(null);
+    void refresh();
+  };
+  const acknowledge = () => {
+    localStorage.removeItem(draftKey);
+    setInstructions("");
+    setError("");
+    resetSubmission();
   };
   const primary = () => {
     if (destination === "new") setConfiguring(true);
@@ -96,6 +155,7 @@ export function FollowUpRevisitDialog({ project, items, onClose }: {
     setError("");
     try {
       await discardFollowUpRevisit(receipt.collection_id, receipt.request_id);
+      resetSubmission();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -112,6 +172,7 @@ export function FollowUpRevisitDialog({ project, items, onClose }: {
   };
   const ready = destination === "source" ? sourceEligible : destination === "agent" ? Boolean(recipientId) : true;
   const checking = revisits.isLoading;
+  const canEditRefusal = refused && !pending && revisits.isSuccess && !revisits.isFetching;
   return (
     <>
       <Dialog.Root open={!configuring} onOpenChange={(open) => { if (!open && !configuring) onClose(false); }}>
@@ -136,21 +197,25 @@ export function FollowUpRevisitDialog({ project, items, onClose }: {
               {pending ? (
                 <div className="follow-up-revisit-pending" role="status">
                   <p>
-                    An earlier revisit of {pending.item_ids.length === 1 ? "this follow-up" : `${pending.item_ids.length} follow-ups`} to{" "}
+                    An earlier revisit of {pending.item_ids.length === 1 ? "one follow-up" : `${pending.item_ids.length} follow-ups`} to{" "}
                     <strong>{recipientName(pending)}</strong> {STATE_TEXT[pending.state]}.
                     {pending.error ? ` ${pending.error}` : ""}
                   </p>
                   <p className="follow-up-revisit-hint">
-                    {pending.state === "uncertain"
-                      ? "Check that chat’s history. Discard this revisit once you know whether it arrived; Chuck will not send it again on its own."
+                    {pending.state === "delivered" || pending.state === "discarded" ? "This command is finished. Compose a new revisit only if you intend another delivery." : pending.state === "uncertain"
+                      ? pending.target_kind === "new"
+                        ? "Check the reserved agent before discarding this revisit."
+                        : "Check that chat’s history before discarding this revisit."
                       : "Retry sends this same revisit to the same recipient and never launches a second agent. Discard it to compose a new one."}
                   </p>
                 </div>
+              ) : submitted ? (
+                <p role="status">A submitted revisit is being recovered. Retry keeps the original recipient and request identity.</p>
               ) : (
                 <>
                   <label className="follow-up-revisit-instructions">Instructions (optional)
-                    <AutoGrowTextarea rows={3} value={instructions} maxLength={2000} onChange={(event) => setInstructions(event.target.value)}
-                      onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && ready && !sending && !checking) { event.preventDefault(); primary(); } }} />
+                    <AutoGrowTextarea rows={3} value={instructions} maxLength={2000} onChange={(event) => { setInstructions(event.target.value); localStorage.setItem(draftKey, JSON.stringify(event.target.value)); }}
+                      onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && ready && !sending && !checking && !revisits.isError) { event.preventDefault(); primary(); } }} />
                   </label>
                   <fieldset className="follow-up-revisit-destination">
                     <legend>Send to</legend>
@@ -158,7 +223,7 @@ export function FollowUpRevisitDialog({ project, items, onClose }: {
                       <input type="radio" name="revisit-destination" checked={destination === "source"} disabled={!sourceEligible} onChange={() => setDestination("source")} />
                       Source agent{sourceAgent ? ` (${sourceAgent.name})` : ""}
                       {!sourceEligible && <span className="follow-up-revisit-hint">
-                        {origins.length > 1 ? " — items come from several chats; choose one recipient" : " — not running; choose another or a new agent"}
+                        {origins.length > 1 ? " — items come from several chats; choose one recipient" : " — unavailable; choose another or a new agent"}
                       </span>}
                     </label>
                     <label>
@@ -181,21 +246,32 @@ export function FollowUpRevisitDialog({ project, items, onClose }: {
             </div>
             <footer className="follow-up-revisit-actions" data-slot="actions">
               <button type="button" className="ad-button-secondary" onClick={() => onClose(false)}>Cancel</button>
-              {pending ? (
+              {pending?.state === "delivered" || pending?.state === "discarded" ? (
+                <button type="button" className="ad-button-primary" onClick={acknowledge}>Compose new revisit</button>
+              ) : pending ? (
                 <>
                   <button type="button" className="ad-button-secondary" disabled={sending} onClick={() => void discard(pending)}>Discard revisit</button>
                   {pending.state !== "uncertain" && (
                     <button type="button" className="ad-button-primary" disabled={sending}
-                      onClick={() => void submit({ request_id: pending.request_id, collection_id: pending.collection_id, resume: true })}>
+                      onClick={() => void submit({ request_id: pending.request_id, collection_id: pending.collection_id, resume: true }, pending.item_ids)}>
                       Retry revisit
                     </button>
                   )}
                 </>
+              ) : submitted && canEditRefusal ? (
+                <button type="button" className="ad-button-primary" onClick={resetSubmission}>Edit draft</button>
+              ) : submitted ? (
+                <button type="button" className="ad-button-primary" disabled={sending || checking || revisits.isError}
+                  onClick={() => {
+                    const { selectedIds: commandItems, ...body } = submitted;
+                    void submit(body, commandItems);
+                  }}>Retry revisit</button>
               ) : (
-                <button type="button" className="ad-button-primary" disabled={!ready || sending || checking} onClick={primary}>
+                <button type="button" className="ad-button-primary" disabled={!ready || sending || checking || revisits.isError} onClick={primary}>
                   {destination === "new" ? "Launch and send" : "Send"}
                 </button>
               )}
+              {revisits.isError && <p role="alert">Could not check the earlier revisit. Reopen to try again.</p>}
             </footer>
           </Dialog.Content>
         </Dialog.Portal>

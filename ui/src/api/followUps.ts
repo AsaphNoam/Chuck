@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 // Follow-ups (FS-23, TS-16.R4): one canonical project collection. Both desktop
 // views read the same query, so counts and lists agree (TS-16.R6).
@@ -47,6 +47,7 @@ export type FollowUpPage = {
   items: FollowUp[];
   open_counts: Record<string, number>;
   open_total: number;
+  next_after?: string;
 };
 
 export type FollowUpSourceInput = Omit<FollowUpSource, "source_id" | "ordinal">;
@@ -70,7 +71,7 @@ export type FollowUpUpdate = {
   retry?: boolean;
 };
 
-export type FollowUpError = Error & { status?: number; code?: string; details?: { code?: string; current?: FollowUp } };
+export type FollowUpError = Error & { status?: number; code?: string; details?: { code?: string; current?: FollowUp; revisit?: FollowUpRevisit } };
 
 export const FOLLOW_UP_QUERY_KEYS = {
   all: ["follow-ups"] as const,
@@ -109,8 +110,17 @@ const scopeQuery = (scope: string) => scope.startsWith(COLLECTION_SCOPE)
   ? `collection=${encodeURIComponent(scope.slice(COLLECTION_SCOPE.length))}`
   : `project=${encodeURIComponent(scope)}`;
 
-export const listFollowUps = (scope: string) =>
-  request<FollowUpPage>(`/api/follow-ups?${scopeQuery(scope)}`);
+export const readFollowUp = (itemId: string) =>
+  request<FollowUp>(`/api/follow-ups/${encodeURIComponent(itemId)}`);
+
+export const listFollowUps = (scope: string, options: { after?: string; origin?: string; status?: "open"; limit?: number } = {}) => {
+  const params = new URLSearchParams(scopeQuery(scope));
+  if (options.after) params.set("after", options.after);
+  if (options.origin) params.set("origin", options.origin);
+  if (options.status) params.set("status", options.status);
+  if (options.limit) params.set("limit", String(options.limit));
+  return request<FollowUpPage>(`/api/follow-ups?${params}`);
+};
 
 export const createFollowUp = (body: FollowUpCapture) => request<FollowUp>("/api/follow-ups", {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -127,9 +137,20 @@ const generating = (page: FollowUpPage | undefined) =>
 export function useFollowUps(project: string | undefined) {
   return useQuery({
     queryKey: FOLLOW_UP_QUERY_KEYS.project(project ?? ""),
-    queryFn: () => listFollowUps(project!),
+    queryFn: () => listFollowUps(project!, { limit: 1 }),
     enabled: Boolean(project),
     refetchInterval: (query) => (generating(query.state.data) ? 1500 : false),
+  });
+}
+
+/** Lists load bounded pages; dashboard count reads never fetch all history. */
+export function useFollowUpPages(project: string, origin?: string, status?: "open") {
+  return useInfiniteQuery({
+    queryKey: [...FOLLOW_UP_QUERY_KEYS.project(project), "pages", origin ?? "", status ?? ""],
+    queryFn: ({ pageParam }) => listFollowUps(project, { after: pageParam, origin, status }),
+    initialPageParam: "",
+    getNextPageParam: (page, _pages, previous) => page.next_after && page.next_after !== previous ? page.next_after : undefined,
+    refetchInterval: (query) => query.state.data?.pages.some(generating) ? 1500 : false,
   });
 }
 
@@ -182,17 +203,17 @@ export const sendFollowUpRevisit = (body: FollowUpRevisitRequest) => request<Fol
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
 
-export const listFollowUpRevisits = (scope: string) =>
-  request<{ collection_id: string; revisits: FollowUpRevisit[] }>(`/api/follow-ups/revisits?${scopeQuery(scope)}`);
+export const listFollowUpRevisits = (scope: string, requestId?: string) =>
+  request<{ collection_id: string; revisits: FollowUpRevisit[] }>(`/api/follow-ups/revisits?${scopeQuery(scope)}${requestId ? `&request_id=${encodeURIComponent(requestId)}` : ""}`);
 
 export const discardFollowUpRevisit = (collectionId: string, requestId: string) =>
   request<FollowUpRevisit>(`/api/follow-ups/revisits/${encodeURIComponent(requestId)}?collection=${encodeURIComponent(collectionId)}`, { method: "DELETE" });
 
 /** Unsettled revisit commands; reopening Revisit reconciles them first. */
-export function useFollowUpRevisits(scope: string | undefined) {
+export function useFollowUpRevisits(scope: string | undefined, requestId?: string) {
   return useQuery({
-    queryKey: [...FOLLOW_UP_QUERY_KEYS.project(scope ?? ""), "revisits"],
-    queryFn: () => listFollowUpRevisits(scope!),
+    queryKey: [...FOLLOW_UP_QUERY_KEYS.project(scope ?? ""), "revisits", requestId ?? ""],
+    queryFn: () => listFollowUpRevisits(scope!, requestId),
     enabled: Boolean(scope),
   });
 }

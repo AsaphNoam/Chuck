@@ -1,0 +1,127 @@
+import React from "react";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { listFollowUps, type FollowUp, type FollowUpSource } from "../../api/followUps";
+import { FollowUpsPanel, matchingSourceLine, sourceConversationPath } from "./FollowUpsPanel";
+import { FollowUpCaptureDialog } from "./FollowUpCaptureDialog";
+import { useAgentStore } from "../../store/agentStore";
+import { MemoryRouter } from "react-router-dom";
+import { useFollowUpSource } from "./useFollowUpSource";
+import type { TranscriptEvent } from "../../api/types";
+
+const source: FollowUpSource = { source_id: "source-1", ordinal: 0, label: "Evidence", kind: "passage", excerpt: "exact saved passage", seq_from: 9 };
+const item = (id: string, origin = "other", status: "open" | "resolved" = "open"): FollowUp => ({
+  item_id: id, collection_id: "collection", origin_agent_id: origin, origin_name: origin,
+  revision: 1, status, title: id, description: "", created_by: "human", created_at: "", updated_at: "",
+  generation: { state: "completed" }, sources: [source],
+});
+const server = setupServer();
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => { cleanup(); server.resetHandlers(); useAgentStore.setState({ agents: {}, hydrated: false }); });
+afterAll(() => server.close());
+
+it("loads the 201st item and resolved history before filtering a chat", async () => {
+  const cursors: Array<string | null> = [];
+  server.use(http.get("/api/follow-ups", ({ request }) => {
+    const after = new URL(request.url).searchParams.get("after");
+    cursors.push(after);
+    return HttpResponse.json({ collection: { collection_id: "collection", project: "proj", title: "Proj" }, open_total: 201, open_counts: { other: 200, target: 1 },
+      items: after ? [item("item-201", "target"), item("past decision", "target", "resolved")] : Array.from({ length: 200 }, (_, i) => item(`item-${i}`)),
+      ...(after ? {} : { next_after: "item-199" }),
+    });
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><FollowUpsPanel project="proj" origin={{ agent_id: "target", name: "Target" }} variant="tab" /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Load more follow-ups" }));
+  expect(await screen.findByText("item-201")).toBeTruthy();
+  expect(screen.getByText("1 open")).toBeTruthy();
+  expect(screen.getByText("Resolved (1)")).toBeTruthy();
+  expect(screen.getByText("past decision")).toBeTruthy();
+  expect(cursors).toEqual([null, "item-199"]);
+});
+
+it("keeps the retained collection scope on every page", async () => {
+  const scopes: string[] = [];
+  server.use(http.get("/api/follow-ups", ({ request }) => {
+    const params = new URL(request.url).searchParams;
+    scopes.push(params.get("collection") || "");
+    return HttpResponse.json({ collection: {}, open_counts: {}, open_total: 0, items: [], ...(params.has("after") ? {} : { next_after: "last" }) });
+  }));
+  const first = await listFollowUps("collection:retained");
+  await listFollowUps("collection:retained", { after: first.next_after });
+  expect(scopes).toEqual(["retained", "retained"]);
+});
+
+it("offers later open items as targets for adding evidence", async () => {
+  const statuses: Array<string | null> = [];
+  server.use(http.get("/api/follow-ups", ({ request }) => {
+    const params = new URL(request.url).searchParams;
+    statuses.push(params.get("status"));
+    return HttpResponse.json({
+      collection: {}, open_counts: { other: 2 }, open_total: 2,
+      ...(params.has("after") ? { items: [item("later")] } : { items: [item("first")], next_after: "first" }),
+    });
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}>
+    <FollowUpCaptureDialog onClose={() => {}} request={{ project: "proj", originAgentId: "other", selection: source.excerpt, source }} />
+  </QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Load more follow-ups" }));
+  expect(await screen.findByRole("option", { name: /later/ })).toBeInTheDocument();
+  expect(statuses).toEqual(["open", "open"]);
+});
+
+it("retains a pinned event locator when opening an archived origin", () => {
+  useAgentStore.setState({ hydrated: true, agents: {} });
+  const path = sourceConversationPath(item("item-1"), source);
+  expect(path).toContain("/archive/other?");
+  expect(new URL(path, "http://localhost").searchParams.get("followUpSeq")).toBe("9");
+});
+
+it("relocates an edited file only when the saved excerpt has a unique match", () => {
+  const file = { ...source, kind: "file" as const, path: "notes.md", line_from: 1, line_to: 1 };
+  expect(matchingSourceLine("inserted\nexact saved passage\n", file)).toBe(2);
+  expect(matchingSourceLine("inserted\nexact saved passage\n", { ...file, line_to: 2 })).toBe(2);
+  expect(matchingSourceLine("changed passage\n", file)).toBeUndefined();
+  expect(matchingSourceLine("inserted\nexact saved passage\nexact saved passage", file)).toBeUndefined();
+});
+
+it("shows saved evidence instead of jumping to an edited file's stale line", async () => {
+  const open = vi.fn();
+  server.use(
+    http.get("/api/follow-ups", () => HttpResponse.json({ collection: {}, open_counts: { other: 1 }, open_total: 1, items: [{ ...item("file follow-up"), sources: [{ ...source, kind: "file", path: "notes.md", line_from: 1 }] }] })),
+    http.get("/api/sessions/other/file", () => HttpResponse.json({ content: "replacement content" })),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><FollowUpsPanel project="proj" variant="project" onOpenSource={open} /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Evidence · notes.md:1" }));
+  expect(await screen.findByText("exact saved passage")).toBeTruthy();
+  expect(open).not.toHaveBeenCalled();
+});
+
+function RetainedReader({ events }: { events: TranscriptEvent[] }) {
+  const reference = useFollowUpSource(events, true);
+  return <>{reference.notice}<p>Revealed event: {reference.reveal?.seq ?? "none"}</p><div data-seq="9">exact saved passage</div></>;
+}
+
+it("reveals a pinned event in the retained reader from its source URL", async () => {
+  server.use(http.get("/api/follow-ups/item-1", () => HttpResponse.json(item("item-1"))));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/archive/other?followUpSeq=9&followUpItem=item-1&followUpSource=source-1"]}>
+    <RetainedReader events={[{ seq: 9 } as TranscriptEvent]} />
+  </MemoryRouter></QueryClientProvider>);
+  expect(screen.getByText("Revealed event: 9")).toBeTruthy();
+});
+
+it("loads the retained excerpt when a pinned event is missing", async () => {
+  server.use(http.get("/api/follow-ups/item-1", () => HttpResponse.json(item("item-1"))));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/archive/other?followUpSeq=10&followUpItem=item-1&followUpSource=source-1"]}>
+    <RetainedReader events={[]} />
+  </MemoryRouter></QueryClientProvider>);
+  expect(await screen.findByRole("blockquote")).toHaveTextContent("exact saved passage");
+  expect(screen.getByText("The saved passage could not be matched in this conversation.")).toBeTruthy();
+});

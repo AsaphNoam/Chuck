@@ -237,6 +237,10 @@ func (s *Server) RevisitFollowUps(ctx context.Context, in followUpRevisitInput) 
 		return r, fmt.Errorf("%w: this revisit is already being sent", state.ErrFollowUpInvalid)
 	}
 	defer s.followUps().releaseRevisit(key)
+	r, err := s.stateStore.FollowUpRevisit(r.CollectionID, r.RequestID)
+	if err != nil {
+		return r, err
+	}
 	return s.carryOutRevisit(ctx, r)
 }
 
@@ -274,6 +278,9 @@ func (s *Server) acceptRevisit(in followUpRevisitInput) (state.FollowUpRevisit, 
 			stale = true
 		}
 		items, ids = append(items, f), append(ids, f.ItemID)
+	}
+	if in.CollectionID != "" && in.CollectionID != c.CollectionID {
+		return zero, invalidFollowUp("The selected items do not belong to the requested follow-up collection.")
 	}
 	if stale {
 		return zero, errRevisitStale{current: items}
@@ -344,28 +351,20 @@ func (s *Server) acceptRevisit(in followUpRevisitInput) (state.FollowUpRevisit, 
 	} else if !errors.Is(err, state.ErrNotFound) {
 		return zero, err
 	}
-	pending, err := s.stateStore.UnsettledFollowUpRevisits(c.CollectionID)
-	if err != nil {
-		return zero, err
-	}
-	for _, p := range pending {
-		for _, id := range p.ItemIDs {
-			if seen[id] {
-				return zero, errRevisitPending{receipt: p}
-			}
-		}
-	}
 	if r.TargetKind == "new" {
 		// The identity is reserved and recorded before any launch effect.
 		if r.TargetAgentID, err = s.stateStore.NewAgentID(); err != nil {
 			return zero, err
 		}
 	}
-	got, created, err := s.stateStore.CreateFollowUpRevisit(r)
+	got, err := s.stateStore.AdmitFollowUpRevisit(r)
 	if err != nil {
 		return zero, err
 	}
-	if !created && got.PayloadHash != r.PayloadHash {
+	if got.RequestID != r.RequestID {
+		return zero, errRevisitPending{receipt: got}
+	}
+	if got.PayloadHash != r.PayloadHash {
 		return zero, state.ErrFollowUpRequestConflict
 	}
 	return got, nil
@@ -392,10 +391,13 @@ func (s *Server) carryOutRevisit(ctx context.Context, r state.FollowUpRevisit) (
 			if r.TargetKind == "source" {
 				return s.sendRevisitPrompt(ctx, r)
 			}
-			committed, err := s.stateStore.CommitFollowUpRevisitMail(r.CollectionID, r.RequestID, state.Message{
-				FromAgent: "user", FromAddress: "user@dashboard", FromName: "Dashboard user",
-				ToAgent: r.TargetAgentID, Subject: "Follow-ups", Body: r.Body,
-			})
+			if r.TargetKind == "new" && r.EffectID != revisitPromptID(r.CollectionID, r.RequestID) {
+				if err := s.confirmRevisitLaunch(r); err != nil {
+					return r, err
+				}
+				break
+			}
+			committed, err := s.commitRevisitMail(r)
 			if err != nil {
 				return r, err
 			}
@@ -426,28 +428,74 @@ func (s *Server) carryOutRevisit(ctx context.Context, r state.FollowUpRevisit) (
 	return r, nil
 }
 
-// launchRevisitAgent launches the reserved identity. An agent row means the
-// launch already stands; no row means no launch survived (a failed start rolls
-// its identity back), so launching the same id again cannot create a second
-// agent. A launch in flight refuses the replay.
+// launchRevisitAgent uses the reserved identity and checks the same generation
+// on recovery. An identity written before the handshake is ambiguous.
 func (s *Server) launchRevisitAgent(ctx context.Context, r state.FollowUpRevisit) error {
 	id := r.TargetAgentID
 	if !s.claimLifecycle(id) {
 		return fmt.Errorf("%w: the new agent is still launching; retry shortly", state.ErrFollowUpInvalid)
 	}
 	defer s.releaseLifecycle(id)
-	if _, err := s.stateStore.ReadAgent(id); err != nil {
+	if _, err := s.stateStore.ReadAgent(id); errors.Is(err, state.ErrNotFound) {
 		var req launchRequest
 		if err := json.Unmarshal([]byte(r.LaunchJSON), &req); err != nil {
 			return err
 		}
-		if _, ae := s.launchAgent(ctx, req, launchOptions{AgentID: id}); ae != nil {
+		collection, err := s.stateStore.FollowUpCollection(r.CollectionID)
+		if err != nil {
+			return err
+		}
+		if _, ae := s.launchAgent(ctx, req, launchOptions{
+			AgentID: id, Generation: revisitPromptID(r.CollectionID, r.RequestID), FollowUpCollection: &collection,
+		}); ae != nil {
 			_, _ = s.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitLaunching, "", "", ae.Message, state.RevisitLaunching)
 			return ae
 		}
+	} else if err != nil {
+		return err
 	}
-	_, err := s.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitLaunched, "", "", "", state.RevisitLaunching)
+	return s.confirmRevisitLaunch(r)
+}
+
+func (s *Server) confirmRevisitLaunch(r state.FollowUpRevisit) error {
+	generation := revisitPromptID(r.CollectionID, r.RequestID)
+	running, err := s.stateStore.ReadRunning(r.TargetAgentID)
+	if err != nil && !errors.Is(err, state.ErrNotFound) {
+		return err
+	}
+	if running.Generation != generation || running.SessionID == "" {
+		_, err = s.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitUncertain, "", "",
+			"Chuck could not confirm that the reserved agent finished launching. Check the agent before discarding this revisit.", r.State)
+		return err
+	}
+	_, err = s.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitLaunched, "", generation, "", r.State)
 	return err
+}
+
+func (s *Server) commitRevisitMail(r state.FollowUpRevisit) (state.FollowUpRevisit, error) {
+	if r.TargetKind == "new" {
+		c, err := s.stateStore.FollowUpCollection(r.CollectionID)
+		if err != nil {
+			return r, err
+		}
+		// Project archival and deletion wait for this delivery boundary.
+		if ae := s.acquireProjectStart(c.ProjectSlug); ae != nil {
+			return r, ae
+		}
+		defer s.releaseProjectStart(c.ProjectSlug)
+		project, err := s.configStore.ReadProject(c.ProjectSlug)
+		if err != nil || project.FollowUpToken != c.Token || project.Archived {
+			return r, invalidFollowUp("This project definition was removed, replaced or archived. Discard this revisit and choose an eligible recipient.")
+		}
+		bound, err := s.stateStore.FollowUpOrigin(r.TargetAgentID)
+		if err != nil || bound != c.CollectionID {
+			return r, invalidFollowUp("The reserved agent does not belong to this follow-up collection.")
+		}
+	}
+	return s.stateStore.CommitFollowUpRevisitMail(r.CollectionID, r.RequestID, state.Message{
+		FromAgent: "user", FromAddress: "user@dashboard", FromName: "Dashboard user",
+		ToAgent: r.TargetAgentID, Subject: "Follow-ups", Body: r.Body,
+	})
 }
 
 // sendRevisitPrompt delivers to the source chat through the annotation
@@ -555,7 +603,11 @@ func (s *Server) handleRevisitFollowUps(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if got.State == state.RevisitUncertain {
-		e := apiError(runtime.CodeDeliveryUncertain, "This revisit may already have reached the source chat. Check its history; discard the revisit once you have.")
+		message := "This revisit may already have reached the source chat. Check its history; discard the revisit once you have."
+		if got.TargetKind == "new" {
+			message = got.Error
+		}
+		e := apiError(runtime.CodeDeliveryUncertain, message)
 		e.Details = map[string]any{"code": "revisit_uncertain", "revisit": got}
 		writeAPIError(w, e)
 		return
@@ -570,7 +622,23 @@ func (s *Server) handleListFollowUpRevisits(w http.ResponseWriter, r *http.Reque
 		s.writeFollowUpError(w, err, nil)
 		return
 	}
-	list, err := s.stateStore.UnsettledFollowUpRevisits(c.CollectionID)
+	var list []state.FollowUpRevisit
+	if id := q.Get("request_id"); id != "" {
+		if !validRequestID(id) {
+			s.writeRevisitError(w, invalidFollowUp("Invalid revisit request ID."))
+			return
+		}
+		list = make([]state.FollowUpRevisit, 0, 1)
+		var receipt state.FollowUpRevisit
+		receipt, err = s.stateStore.FollowUpRevisit(c.CollectionID, id)
+		if err == nil {
+			list = append(list, receipt)
+		} else if errors.Is(err, state.ErrNotFound) {
+			err = nil
+		}
+	} else {
+		list, err = s.stateStore.UnsettledFollowUpRevisits(c.CollectionID)
+	}
 	if err != nil {
 		s.writeFollowUpError(w, err, nil)
 		return

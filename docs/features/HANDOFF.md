@@ -67,10 +67,15 @@ is in progress.
   collection-scoped server receipt (migration 88, `POST/GET/DELETE /api/follow-ups/revisits`),
   which fixes FOLLOWUP-DESIGN-1 and -2. Retained collections are listed by
   `/api/follow-ups/collections`, `chuck follow-up collections` and the Archive page, which fixes
-  FOLLOWUP-DESIGN-3. The independent fix check is owed.
-- **Next.** Rendered R12 journeys (FS-23.A1–A4) against the working tree: capture with zero
-  files, lost-response Revisit recovery after a browser and server reload, a maximum-size
-  selection, and retained-collection discovery after a same-slug recreation.
+  FOLLOWUP-DESIGN-3.
+- **Fixed (2026-12-11).** FOLLOWUP-REVIEW-1–9 and FOLLOWUP-DESIGN-1 passed the independent
+  fix check. Isolated Chromium and fake ACP recovered a settled Revisit after losing its
+  response and restarting Chuck, with one recipient and one mail. Chromium also exercised
+  an archived event locator, saved evidence for an edited file, and a later page with unchanged
+  canonical counts. Capture added a source to an item beyond the first page. Evidence is under
+  `follow-ups-desktop-fix` and `followup-desktop-fix-render` in project resources.
+- **Next.** Complete the remaining R12 journeys (FS-23.A1–A4) in
+  [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 - **Owed.** TS-15.R4/R5 attempt-scoped retrieval tools (search, and turn reads that include
   pre-compaction history) need a token-bound read-only MCP surface plus a `sidecarSink`
   allow-list. The codex-acp ephemeral-fork patch is approved but not built. The live Codex fresh
@@ -402,90 +407,6 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Follow-ups desktop slice and revisit receipt — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Independent review of `23130269` against FS-23.R1–R6 and TS-16.R3/R4/R6/R9–R12.
-Route FOLLOWUP-REVIEW-1–9 as one `/fix` unit. FOLLOWUP-DESIGN-1 remains open with
-the recovery failures below. Focused checks passed for the bounded payload and retained
-collection listing from FOLLOWUP-DESIGN-2/3.
-
-- **Must fix** **FOLLOWUP-REVIEW-1 — Losing a successful response can launch and send twice.**
-  `FollowUpRevisitDialog.tsx:64–88` generates a fresh ID on every send and retains no submitted
-  command across reload. `internal/state/follow_up_revisits.go:160–162` excludes delivered
-  receipts from discovery. Chromium intercepted the successful New agent response after
-  server settlement, dropped it, reloaded and reopened the same selection. Retrying through
-  the UI produced two agent IDs and one mail to each. Retain submitted identity across reload
-  and make its terminal outcome recoverable without blocking a later deliberate new revisit.
-  FS-23.R5/A4, TS-16.R11/R12; INV §15/§19.
-- **Must fix** **FOLLOWUP-REVIEW-2 — A pre-handshake identity is reported as a launched recipient.**
-  `internal/server/follow_up_revisits.go:429–450` treats any agent row as confirmation.
-  `internal/server/launch.go:155–172` writes that row before the handshake. After a crash
-  in that window, retry advances to mail without confirming a runnable recipient. An HTTP
-  probe seeded the interrupted state and returned delivered while the registry had no runtime.
-  Require durable launch evidence tied to the reserved ID and generation. Exercise interruption
-  on both sides of handshake and distinguish explicit uncertainty from a safe retry.
-  FS-23.R5/A4, TS-16.R11/R12; INV §9/§15/§20/§23.
-- **Must fix** **FOLLOWUP-REVIEW-3 — Retrying New agent can send retained material to a replacement project.**
-  `internal/server/follow_up_revisits.go:317–323,433–449` checks the collection at admission
-  but resumes launch from a stored slug. An HTTP probe paused a receipt before launch,
-  replaced the project with the same slug, and retried. It launched into the replacement
-  collection and committed mail containing the old collection's summary. Fence launch and
-  delivery on the accepted incarnation through the lifecycle boundary. Test replacement
-  between receipt admission and launch, including the resumed command.
-  FS-23.R5/R6, TS-16.R1/R10/R11; INV §14/§15/§23.
-- **Must fix** **FOLLOWUP-REVIEW-4 — Overlapping commands can bypass the unsettled receipt guard.**
-  `internal/server/follow_up_revisits.go:235–240,347–364` scans then inserts separately, and
-  the in-memory claim is keyed by request ID. Two tabs with different IDs may both pass
-  admission before either insert. The scan also ignores unsettled rows past its first 100
-  (`internal/state/follow_up_revisits.go:160–162`). Make overlap admission atomic and
-  independent of the recovery listing window. Test two concurrent POSTs for overlapping
-  items and an older unsettled command outside the first page.
-  FS-23.R5, TS-16.R11; INV §5/§15/§16.
-- **Must fix** **FOLLOWUP-REVIEW-5 — Saved evidence disappears from the desktop and source links lose the locator.**
-  The list returns records without sources (`internal/state/follow_ups.go:429–463`), and
-  `ui/src/api/followUps.ts:112–121` has no detail read. Both cards and Revisit depend on
-  `item.sources`. The component fixtures include sources in list data and mask the gap.
-  When supplied a passage, `FollowUpsPanel.tsx:27–35` also drops its event sequence outside
-  the chat. File navigation uses saved line numbers without checking the excerpt or
-  explaining an unmatched source. Verify from real API data with an archived origin,
-  a pinned event and an edited file.
-  FS-23.R4/A2, TS-16.R3/R9; INV §8/§10/§17.
-- **Must fix** **FOLLOWUP-REVIEW-6 — Chat capture silently trims and clips exact input.**
-  `ui/src/components/chat/TranscriptView.tsx:357–374` uses the annotation excerpt builder
-  for passage capture. A 2,504-character selected passage was reduced to 2,000 characters
-  with a clipping marker before save. Copy exact source input and surface the existing
-  capture limit as a refusal. Check whitespace and a selection above the annotation
-  excerpt limit but within the follow-up limit.
-  FS-23.R2/A1, TS-16.R3; INV §19.
-- **Must fix** **FOLLOWUP-REVIEW-7 — Desktop follow-ups stop at the first page.**
-  `ui/src/api/followUps.ts:112–113` ignores the cursor and
-  `ui/src/features/followUps/FollowUpsPanel.tsx:56–77` counts only loaded records.
-  The 201st item in a project is unreachable, including when the chat tab filters out
-  all 200 loaded items, and the dashboard's canonical count can disagree. Exercise
-  paging and counts with multiple origins and resolved history.
-  FS-23.R1/R3/R6, TS-16.R4/R6; INV §8/§16.
-- **Must fix** **FOLLOWUP-REVIEW-8 — Cancelling the Revisit composer loses instructions.**
-  `FollowUpRevisitDialog.tsx:58,183` stores instructions in the dialog and
-  `FollowUpsPanel.tsx:106–110` unmounts it on Cancel. Reopen and the checked items
-  remain while the instructions are gone. Preserve both in the draft owner until
-  submission or an explicit reset. Check composer cancellation separately from cancelling
-  New agent settings, which preserves the composer.
-  FS-23.R5, TS-16.R11; INV §19.
-- **Must fix** **FOLLOWUP-REVIEW-9 — A stopped source cannot be selected for Revisit.**
-  `FollowUpRevisitDialog.tsx:22–23,50–55` requires an active chat even for source
-  delivery. The server supports waking a resumable source
-  (`internal/server/follow_up_revisits.go:295–299`). Align the offered action with
-  annotation wake eligibility and check a stopped wakeable origin alongside an archived one.
-  FS-23.R5, TS-16.R10; INV §8/§10/§20.
-
-Verification at `23130269`: focused Go Revisit/body/collections integration tests and
-14 FollowUps UI tests passed. Two isolated Go probes reproduced findings 2–3. Fake-ACP
-Chromium inspection reproduced finding 1 and checked the New agent settings cancellation.
-Reproductions and screenshots are in `follow-ups-desktop-review-23130269` under shared
-project resources. Full FS-23.A1–A4, all-skin rendering, and credentialed provider gates
-remain owed. Revisit Steer remains the documented TS-16 §7 deviation. The implementation
-handoff reported the pre-existing phone `AnnotationDelivery.test.tsx` failure at `f328a19a`.
-
 ### Sidecar post-start design review — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Operator-requested late `/review-design` of
@@ -495,10 +416,8 @@ retrieval work. Product code, specifications and the change file were kept read-
 Independent runtime and consumer reviews were integrated and their findings checked locally.
 
 SIDECAR-DESIGN-1–3 were fixed and passed the independent fix check on 2026-12-11. Their evidence
-is in the repair commit and TS-15 §5 / TS-16 §7. The 2026-12-11 desktop review above
-verified the focused FOLLOWUP-DESIGN-2/3 checks and found outstanding FOLLOWUP-DESIGN-1
-recovery defects. Route the outstanding Follow-ups findings through the desktop slice unit
-above. The rendered acceptance journeys remain owed.
+is in the repair commit and TS-15 §5 / TS-16 §7. The 2026-12-11 desktop review verified the
+focused FOLLOWUP-DESIGN-2/3 checks. The subsequent desktop fix closed FOLLOWUP-DESIGN-1.
 
 Review limits / next: static contract and pinned-provider inspection, without new
 credentialed runs or product suites. Frozen provenance/revalidation, retrieval, native Codex
@@ -512,20 +431,6 @@ consumer/runtime separation or retained-item model is requested.
 Independent FS-23/TS-16 review at `ec5d5c97`, with concurrent desktop code inspected to
 verify the available seams. The findings below extend the same originating review unit.
 
-- **Must fix** **FOLLOWUP-DESIGN-1 — A durable Revisit receipt needs a recoverable operator command.**
-  TS-16.R11 defines a caller request ID and a server-side launch reservation, but leaves
-  recovery from a lost response and composer reload without an owner. After New agent
-  launches and the response is lost, reopening Revisit can submit a fresh ID for the
-  same intent and launch again. The current `FollowUpRevisitDialog` keeps both the
-  request and launched ID in refs. The existing annotation tray persists its command
-  and submitted batch in `annotationStore.ts`. Specify how the reopened UI finds and
-  reconciles the original receipt before allowing another launch or delivery for that
-  command. Recovery must distinguish a reserved identity from a confirmed launch:
-  `launchAgent` writes the agent row before the runtime handshake, and the task launcher
-  already passes both reserved ID and generation. Check by dropping the response after
-  launch, reloading both browser and server, and reopening the flow. Show the same
-  recipient and delivery outcome, or an explicit uncertain state, without a second
-  launch or send. FS-23.R5/A4, TS-16.R11/R12; INV §5/§15/§18/§19/§23.
 - **Must fix** **FOLLOWUP-DESIGN-2 — Valid items can exceed the Revisit delivery budget.**
   TS-16.R10/R11 freeze a multi-item payload but define no shared admission or representation
   at the delivery boundary. A single valid 8,000-byte description

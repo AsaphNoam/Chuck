@@ -97,6 +97,8 @@ func (s *Server) launchClaimed(ctx context.Context, req launchRequest, options l
 type launchOptions struct {
 	AgentID    string
 	Generation string
+	// FollowUpCollection pins a receipt-owned launch to its accepted project.
+	FollowUpCollection *state.FollowUpCollection
 	// ChuckAware preserves the source session's choice during clone only.
 	ChuckAware *bool
 	// Notice, when non-nil, receives the checkout-recreation report so the start
@@ -157,6 +159,12 @@ func (s *Server) launchAgent(ctx context.Context, req launchRequest, options lau
 		id = agent.AgentID
 		return spec, ae
 	}, func(spec *runtime.LaunchSpec) *runtime.APIError {
+		if c := options.FollowUpCollection; c != nil {
+			bound, err := s.stateStore.BindFollowUpOrigin(spec.Agent.AgentID, c.CollectionID)
+			if err != nil || bound != c.CollectionID {
+				return apiError(runtime.CodeInternal, "could not bind the reserved agent to its follow-up collection")
+			}
+		}
 		// Persist the identity before the handshake so it has a stable id.
 		if err := s.stateStore.WriteAgent(spec.Agent); err != nil {
 			return apiError(runtime.CodeInternal, "write identity: "+err.Error())
@@ -168,8 +176,10 @@ func (s *Server) launchAgent(ctx context.Context, req launchRequest, options lau
 	}
 	// Bound only once the launch stands: a rolled-back identity, which a
 	// reserved id may later reuse, never keeps a project incarnation.
-	if agent, err := s.stateStore.ReadAgent(id); err == nil {
-		s.bindFollowUpOriginAtLaunch(agent)
+	if options.FollowUpCollection == nil {
+		if agent, err := s.stateStore.ReadAgent(id); err == nil {
+			s.bindFollowUpOriginAtLaunch(agent)
+		}
 	}
 
 	// Runtime inserted running + status rows during Start.
@@ -255,6 +265,9 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 	}
 	if project.Archived {
 		return runtime.LaunchSpec{}, state.Agent{}, apiError(runtime.CodeProjectArchived, "project is archived; restore it before launching an agent")
+	}
+	if c := options.FollowUpCollection; c != nil && (req.Project != c.ProjectSlug || project.FollowUpToken != c.Token) {
+		return runtime.LaunchSpec{}, state.Agent{}, apiError(runtime.CodeConflict, "This project definition was replaced. Discard this revisit and choose an eligible recipient.")
 	}
 
 	backends, err := s.configStore.ReadBackends()

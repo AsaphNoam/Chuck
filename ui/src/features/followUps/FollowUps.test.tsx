@@ -223,7 +223,33 @@ describe("Follow-up capture", () => {
     expect(request).toMatchObject({ selection: "line one\n\nline two", annotationInstruction: "Rename this\nThen summarize." });
     expect(request.source).toMatchObject({ kind: "annotation", seq_from: 12, agent_id: "a1" });
     const passage = followUpCapture("proj", "a1", { seq: 3, kind: "agent_message", text: "whole message" } as unknown as TranscriptEvent, "  part  ");
-    expect(passage).toMatchObject({ selection: "part", source: { kind: "passage", label: "Selected passage", seq_from: 3 } });
+    expect(passage).toMatchObject({ selection: "  part  ", source: { kind: "passage", label: "Selected passage", excerpt: "  part  ", seq_from: 3 } });
+  });
+
+  it("preserves exact selected whitespace and passages beyond the annotation excerpt limit", () => {
+    const selected = `  ${"x".repeat(2504)}  `;
+    const request = followUpCapture("proj", "a1", { seq: 4, kind: "agent_message", text: "ignored message" } as unknown as TranscriptEvent, selected);
+    expect(request.selection).toBe(selected);
+    expect(request.source.excerpt).toBe(selected);
+    expect(request.refusal).toBeUndefined();
+  });
+
+  it("refuses a passage beyond the persisted capture byte limit without clipping it", () => {
+    const selected = "é".repeat(30_000) + "x";
+    const request = followUpCapture("proj", "a1", { seq: 5, kind: "agent_message", text: "ignored message" } as unknown as TranscriptEvent, selected);
+    expect(request.selection).toBe(selected);
+    expect(request.source.excerpt).toBe(selected);
+    expect(request.refusal).toMatch(/60,000-byte follow-up capture limit/);
+  });
+
+  it("shows an oversized exact capture and disables saving", () => {
+    const selected = "x".repeat(60_001);
+    const request = followUpCapture("proj", "a1", { seq: 5, kind: "agent_message", text: "ignored message" } as unknown as TranscriptEvent, selected);
+    wrap(<FollowUpCaptureDialog onClose={() => {}} request={request} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/60,000-byte follow-up capture limit/);
+    expect(screen.getByRole("button", { name: "Create follow-up" })).toBeDisabled();
+    expect(screen.getByText(selected)).toBeInTheDocument();
+    expect(creates).toHaveLength(0);
   });
 });
 

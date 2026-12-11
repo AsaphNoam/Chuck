@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -113,7 +114,7 @@ func TestFollowUpRevisitNewAgentRecoversAfterLostResponse(t *testing.T) {
 		t.Fatalf("accept = %+v %v", r, err)
 	}
 	reserved := r.TargetAgentID
-	// The launch stands, then the process loses its place before delivery.
+	// The launch stands, then the process loses its place before confirmation.
 	if _, err := srv.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitLaunching, "", "", "", state.RevisitPrepared); err != nil {
 		t.Fatal(err)
 	}
@@ -144,6 +145,11 @@ func TestFollowUpRevisitNewAgentRecoversAfterLostResponse(t *testing.T) {
 	if code != http.StatusOK || got.State != state.RevisitDelivered || got.TargetAgentID != reserved {
 		t.Fatalf("resume = %d %s", code, body)
 	}
+	code, body = sendJSON(t, h, http.MethodGet, "/api/follow-ups/revisits?collection="+f.CollectionID+"&request_id=rv-new", nil)
+	_ = json.Unmarshal(body, &listed)
+	if code != http.StatusOK || len(listed.Revisits) != 1 || listed.Revisits[0].State != state.RevisitDelivered {
+		t.Fatalf("terminal lookup = %d %s", code, body)
+	}
 	if n := projectAgents(t, srv); n != agentsAfterLaunch {
 		t.Fatalf("retry launched another agent: %d -> %d", agentsAfterLaunch, n)
 	}
@@ -158,6 +164,138 @@ func TestFollowUpRevisitNewAgentRecoversAfterLostResponse(t *testing.T) {
 	}
 	if cur, _ := srv.stateStore.ReadFollowUp(f.ItemID); cur.Revision != f.Revision || cur.Status != "open" {
 		t.Fatalf("revisit changed the item: %+v", cur)
+	}
+}
+
+func TestFollowUpRevisitRejectsPreHandshakeIdentity(t *testing.T) {
+	srv, h, agentID, _ := followUpServer(t, nil)
+	f := agentItem(t, srv, agentID, "pre-handshake")
+	r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-before-ready", []state.FollowUp{f}, "new", "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitLaunching, "", "", "", state.RevisitPrepared); err != nil {
+		t.Fatal(err)
+	}
+	origin, err := srv.stateStore.ReadAgent(agentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin.AgentID, origin.Name = r.TargetAgentID, "Interrupted"
+	if err := srv.stateStore.WriteAgent(origin); err != nil {
+		t.Fatal(err)
+	}
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", map[string]any{
+		"request_id": r.RequestID, "collection_id": r.CollectionID, "resume": true,
+	})
+	if code == http.StatusOK || !strings.Contains(string(body), "revisit_uncertain") {
+		t.Fatalf("resume = %d %s", code, body)
+	}
+	mail, err := srv.stateStore.ListMessages(r.TargetAgentID, false, 50)
+	if err != nil || len(mail) != 0 || srv.registry.Generation(r.TargetAgentID) != "" {
+		t.Fatalf("unexpected mail or launch for unconfirmed recipient: %+v %v", mail, err)
+	}
+}
+
+func TestFollowUpRevisitRefusesReplacementProjectOnResume(t *testing.T) {
+	for _, launched := range []bool{false, true} {
+		t.Run(fmt.Sprintf("launched=%t", launched), func(t *testing.T) {
+			srv, h, agentID, _ := followUpServer(t, nil)
+			f := agentItem(t, srv, agentID, "replacement")
+			r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-replacement", []state.FollowUp{f}, "new", "")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if launched {
+				if _, err := srv.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitLaunching, "", "", "", state.RevisitPrepared); err != nil {
+					t.Fatal(err)
+				}
+				r.State = state.RevisitLaunching
+				if err := srv.launchRevisitAgent(context.Background(), r); err != nil {
+					t.Fatal(err)
+				}
+			}
+			project, err := srv.configStore.ReadProject("fuproj")
+			if err != nil {
+				t.Fatal(err)
+			}
+			code, body := sendJSON(t, h, http.MethodDelete, "/api/projects/fuproj?force=true", nil)
+			if code != http.StatusNoContent {
+				t.Fatalf("delete = %d %s", code, body)
+			}
+			project.FollowUpToken = ""
+			if err := srv.configStore.WriteProject("fuproj", project); err != nil {
+				t.Fatal(err)
+			}
+			before := projectAgents(t, srv)
+			code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", map[string]any{
+				"request_id": r.RequestID, "collection_id": r.CollectionID, "resume": true,
+			})
+			if code == http.StatusOK || !strings.Contains(string(body), "replaced") {
+				t.Fatalf("resume = %d %s", code, body)
+			}
+			mail, err := srv.stateStore.ListMessages(r.TargetAgentID, false, 50)
+			if err != nil || len(mail) != 0 || projectAgents(t, srv) != before {
+				t.Fatalf("replacement caused a launch or delivery: %+v %v", mail, err)
+			}
+		})
+	}
+}
+
+func TestFollowUpRevisitOverlapBeyondRecoveryPage(t *testing.T) {
+	srv, h, agentID, _ := followUpServer(t, nil)
+	f := agentItem(t, srv, agentID, "buried")
+	for i := range 101 {
+		itemID := fmt.Sprintf("filler-%d", i)
+		if i == 100 {
+			itemID = f.ItemID
+		}
+		_, err := srv.stateStore.AdmitFollowUpRevisit(state.FollowUpRevisit{
+			CollectionID: f.CollectionID, RequestID: fmt.Sprintf("rv-%03d", i), ItemIDs: []string{itemID}, TargetKind: "new",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := srv.stateStore.UnsettledFollowUpRevisits(f.CollectionID)
+	if err != nil || len(list) != 100 || list[len(list)-1].RequestID == "rv-100" {
+		t.Fatalf("test needs the overlapping receipt hidden beyond the listing page: %d %v", len(list), err)
+	}
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-blocked", []state.FollowUp{f}, "new", ""))
+	if code != http.StatusConflict || !strings.Contains(string(body), `"request_id":"rv-100"`) {
+		t.Fatalf("overlap = %d %s", code, body)
+	}
+}
+
+func TestFollowUpRevisitConcurrentOverlapAdmitsOneCommand(t *testing.T) {
+	srv, h, agentID, _ := followUpServer(t, nil)
+	f := agentItem(t, srv, agentID, "concurrent")
+	start := make(chan struct{})
+	results := make(chan string, 2)
+	for _, requestID := range []string{"rv-concurrent-1", "rv-concurrent-2"} {
+		input := revisitRequest(requestID, []state.FollowUp{f}, "new", "")
+		// Keep the winner unsettled through both attempts.
+		input["launch"] = map[string]any{"role": "missing-role"}
+		raw, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			<-start
+			req := httptest.NewRequest(http.MethodPost, "http://localhost/api/follow-ups/revisits", strings.NewReader(string(raw)))
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			results <- w.Body.String()
+		}()
+	}
+	close(start)
+	first, second := <-results, <-results
+	if strings.Contains(first, "revisit_pending") == strings.Contains(second, "revisit_pending") {
+		t.Fatalf("expected one overlap refusal: %s / %s", first, second)
+	}
+	list, err := srv.stateStore.UnsettledFollowUpRevisits(f.CollectionID)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("expected one receipt: %+v %v", list, err)
 	}
 }
 
@@ -238,6 +376,32 @@ func TestFollowUpRevisitSourceDeliversOnce(t *testing.T) {
 	// The operator discards it after checking history; the item is free again.
 	if code, body = sendJSON(t, h, http.MethodDelete, "/api/follow-ups/revisits/rv-lost?collection="+r.CollectionID, nil); code != http.StatusOK || !strings.Contains(string(body), "discarded") {
 		t.Fatalf("discard = %d %s", code, body)
+	}
+}
+
+func TestFollowUpRevisitWakesStoppedSourceAndRefusesArchivedSource(t *testing.T) {
+	srv, h, agentID, _ := followUpServer(t, nil)
+	f := agentItem(t, srv, agentID, "stopped-source")
+	path := "/api/sessions/" + agentID
+	code, body := sendJSON(t, h, http.MethodPost, path+"/stop", nil)
+	if code != http.StatusOK {
+		t.Fatalf("stop: %d %s", code, body)
+	}
+	if _, err := srv.stateStore.ReadRunning(agentID); err == nil {
+		t.Fatal("test requires a stopped source")
+	}
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-wake", []state.FollowUp{f}, "source", ""))
+	if code != http.StatusOK || !strings.Contains(string(body), `"state":"delivered"`) || srv.registry.Generation(agentID) == "" {
+		t.Fatalf("wake revisit = %d %s", code, body)
+	}
+	waitStatus(t, srv, agentID, "idle")
+	code, body = sendJSON(t, h, http.MethodPost, path+"/archive", nil)
+	if code != http.StatusOK {
+		t.Fatalf("archive: %d %s", code, body)
+	}
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-archived", []state.FollowUp{f}, "source", ""))
+	if code == http.StatusOK || srv.registry.Generation(agentID) != "" {
+		t.Fatalf("archived source accepted or woke: %d %s", code, body)
 	}
 }
 

@@ -400,6 +400,8 @@ func (s *Server) handlePostProject(w http.ResponseWriter, r *http.Request) {
 		writeValidationError(w, ve)
 		return
 	}
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
 	// 409 if already exists.
 	if _, err := s.configStore.ReadProject(id); err == nil {
 		writeJSON(w, http.StatusConflict, map[string]any{
@@ -535,26 +537,28 @@ func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 	if (!force || deleteCheckout) && !checkRunning() {
 		return
 	}
+	// Keep the project definition stable while a launch is in progress.
+	if ae := s.beginProjectArchive(r.Context(), id); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	defer s.endProjectArchive(id)
+	if (!force || deleteCheckout) && !checkRunning() {
+		return
+	}
 	if deleteCheckout {
-		// Deletion takes the same exclusive claim an archive does, so no start can
-		// land in the project while its checkout is being removed (TS-12.R7). The
-		// checkout goes before the definition: the reverse order would leave an
+		// The checkout goes before the definition: the reverse order would leave an
 		// owned checkout whose project no longer exists, which nothing can reclaim.
-		if ae := s.beginProjectArchive(r.Context(), id); ae != nil {
-			writeAPIError(w, ae)
-			return
-		}
-		defer s.endProjectArchive(id)
-		if !checkRunning() {
-			return
-		}
 		if _, err := s.deleteOwnedCheckout(r.Context(), id, expectedDirty); err != nil {
 			s.log.Error("worktree: delete checkout on project delete", "project", id, "err", err)
 			writeAPIError(w, apiError(runtime.CodeInternal, "delete checkout: "+err.Error()))
 			return
 		}
 	}
-	if err := s.configStore.DeleteProject(id); err != nil {
+	s.configMu.Lock()
+	err := s.configStore.DeleteProject(id)
+	s.configMu.Unlock()
+	if err != nil {
 		s.log.Error("projects: delete", "err", err)
 		writeAPIError(w, apiError("internal", "internal error"))
 		return

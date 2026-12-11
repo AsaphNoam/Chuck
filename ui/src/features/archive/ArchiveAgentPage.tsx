@@ -13,6 +13,7 @@ import type { FileLink } from "../../components/chat/renderers/filePath";
 import { ownerKey } from "../fileTabs/model";
 import { CONVERSATION_FILE_KEYS, useFileTabRoute } from "../fileTabs/useFileTabRoute";
 import { useSearchReference } from "../dashboard/searchReference";
+import { useFollowUpSource } from "../followUps/useFollowUpSource";
 
 export function ArchiveAgentPage() {
   const { id = "" } = useParams();
@@ -47,6 +48,7 @@ export function ArchiveAgentPage() {
   // (FS-05.R42, INV §7/§8).
   const [load, setLoad] = useState<TranscriptLoad>({ state: "loading" });
   const search = useSearchReference(id, load.state === "ready" || load.state === "empty", agent?.archived);
+  const followUpSource = useFollowUpSource(events, load.state === "ready" || load.state === "empty");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
@@ -127,7 +129,7 @@ export function ArchiveAgentPage() {
         )}
       </header>
       {error ? <p className="archive-error">{error}</p> : <LoadNotice load={load} onRetry={() => setAttempt((n) => n + 1)} />}
-      <div data-slot="content">{search.notice}{!unknown && <TranscriptView agentId={id} events={events} sharedRoot={(project && projects?.[project]?.resource_dir) || ""} sourceActive={false} annotationsEnabled={agent?.interface !== "terminal"} fileTabs={fileTabs} onOpenFile={openFileInViewer} searchReveal={search.reveal} readingSearch={search.requested} inlineDiffs panelSlots={panelSlots} />}</div>
+      <div data-slot="content">{search.notice}{followUpSource.notice}{!unknown && <TranscriptView agentId={id} events={events} sharedRoot={(project && projects?.[project]?.resource_dir) || ""} sourceActive={false} annotationsEnabled={agent?.interface !== "terminal"} fileTabs={fileTabs} onOpenFile={openFileInViewer} reveal={followUpSource.reveal} searchReveal={search.reveal} readingSearch={search.requested} inlineDiffs panelSlots={panelSlots} />}</div>
       {/* No Composer — read-only view */}
       <div />
       </div>

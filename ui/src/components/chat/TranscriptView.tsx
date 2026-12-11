@@ -354,23 +354,34 @@ function canFollowUp(event: TranscriptEvent) {
   return event.seq != null && !["session_meta", "permission_resolved", "turn_end"].includes(kind);
 }
 
+function followUpCaptureRefusal(excerpt: string) {
+  // Match the server's followUpMaxSelection. Annotation excerpts use a separate limit.
+  if (new TextEncoder().encode(excerpt).length > 60_000) {
+    return "This passage exceeds the 60,000-byte follow-up capture limit. Select a shorter passage.";
+  }
+}
+
 export function followUpCapture(project: string, agentId: string, event: TranscriptEvent, selected: string | null): FollowUpCaptureRequest {
   const seq = Number(event.seq);
   const kind = String(event.kind ?? event.type ?? "");
+  const raw = event.text ?? event.delta ?? event.new_text ?? event.content ?? JSON.stringify(event, null, 2);
+  const exactSelection = selected ?? (typeof raw === "string" ? raw : JSON.stringify(raw, null, 2));
   if (kind === "annotation") {
     const annotations = Array.isArray(event.annotations) ? event.annotations as Array<Record<string, unknown>> : [];
-    const excerpt = selected?.trim() || annotations.map((annotation) => String(annotation.excerpt ?? "")).filter(Boolean).join("\n\n");
+    const excerpt = selected ?? annotations.map((annotation) => String(annotation.excerpt ?? "")).filter(Boolean).join("\n\n");
     const instruction = [...annotations.map((annotation) => String(annotation.instruction ?? "").trim()), String(event.overall_instruction ?? "").trim()]
       .filter(Boolean).join("\n");
     return {
       project, originAgentId: agentId, selection: excerpt, annotationInstruction: instruction || undefined,
       source: { kind: "annotation", label: "Annotation", excerpt, agent_id: agentId, seq_from: seq, seq_to: seq },
+      refusal: followUpCaptureRefusal(excerpt),
     };
   }
-  const excerpt = eventDraft(event, selected).excerpt;
+  const excerpt = exactSelection;
   return {
     project, originAgentId: agentId, selection: excerpt,
     source: { kind: "passage", label: selected ? "Selected passage" : "Message", excerpt, agent_id: agentId, seq_from: seq, seq_to: seq },
+    refusal: followUpCaptureRefusal(excerpt),
   };
 }
 

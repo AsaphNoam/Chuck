@@ -67,27 +67,44 @@ func (s *Store) FollowUpRevisit(collectionID, requestID string) (FollowUpRevisit
  WHERE collection_id = ? AND request_id = ?`, collectionID, requestID))
 }
 
-// CreateFollowUpRevisit records an accepted command, or returns the existing
-// receipt for the same key (created=false). The caller compares payloads.
-func (s *Store) CreateFollowUpRevisit(r FollowUpRevisit) (FollowUpRevisit, bool, error) {
+// AdmitFollowUpRevisit claims the selected items and persists the command in
+// one transaction. An existing receipt is returned for replay or overlap.
+func (s *Store) AdmitFollowUpRevisit(r FollowUpRevisit) (FollowUpRevisit, error) {
 	items, err := json.Marshal(r.ItemIDs)
 	if err != nil {
-		return r, false, err
+		return r, err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return r, err
+	}
+	defer tx.Rollback()
+	existing, err := scanRevisit(tx.QueryRow(`SELECT `+revisitColumns+` FROM follow_up_revisits
+ WHERE collection_id = ? AND (request_id = ? OR
+   (state NOT IN ('delivered','discarded') AND EXISTS (
+     SELECT 1 FROM json_each(item_ids) AS selected JOIN json_each(?) AS incoming ON selected.value = incoming.value
+   )))
+ ORDER BY (request_id = ?) DESC, created_at, request_id LIMIT 1`,
+		r.CollectionID, r.RequestID, string(items), r.RequestID))
+	if err == nil {
+		return existing, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return r, err
 	}
 	now := formatTime(timeNow())
 	if r.State == "" {
 		r.State = RevisitPrepared
 	}
-	res, err := s.db.Exec(`INSERT INTO follow_up_revisits (`+revisitColumns+`)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(collection_id, request_id) DO NOTHING`,
+	_, err = tx.Exec(`INSERT INTO follow_up_revisits (`+revisitColumns+`)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.CollectionID, r.RequestID, r.PayloadHash, string(items), r.Instructions, r.TargetKind, r.TargetAgentID,
 		r.TargetName, r.LaunchJSON, r.Body, r.State, r.Delivery, r.EffectID, r.Error, now, now)
 	if err != nil {
-		return r, false, fmt.Errorf("state: create follow-up revisit: %w", err)
+		return r, fmt.Errorf("state: create follow-up revisit: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	got, err := s.FollowUpRevisit(r.CollectionID, r.RequestID)
-	return got, n == 1, err
+	r.CreatedAt, r.UpdatedAt = now, now
+	return r, tx.Commit()
 }
 
 // AdvanceFollowUpRevisit moves a receipt from one of the from states to state,

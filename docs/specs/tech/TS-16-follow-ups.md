@@ -158,14 +158,16 @@ the canonical service with `request_id`, selected item IDs/expected revisions, t
 instructions. Check all selected records and sources before launch or delivery; conflict preserves
 the draft for review. The collection-scoped receipt is the command's owner. The server reserves
 the New agent identity and records it before it starts the launch, and the receipt holds the
-launch settings. On a replay, a reserved identity with no agent row is relaunched under the
-same ID: a rolled-back launch left nothing behind. A reserved identity that has an agent row is a
-confirmed launch and receives the frozen payload. A launch still in flight refuses the replay.
-The operator recovers a receipt after a lost response or a browser/server reload without a
-saved ID. The collection lists its receipts that are neither delivered nor discarded, and
-reopening Revisit on any of their items shows the recorded recipient and state. From there the
-operator either retries that same command or discards it deliberately. A new command for those
-items cannot start until one of the two happens. Discarding never stops or removes a launched
+launch settings. A replay may start the reserved ID if no agent row exists. A persisted launch
+confirmation requires post-handshake evidence for the reserved ID and its launch generation.
+An identity without that evidence leaves an uncertain receipt. A launch still in flight refuses the
+replay. Launch and delivery to a new agent both require the accepted project incarnation.
+The composer saves the submitted request identity before sending and can fetch that exact receipt,
+including a terminal outcome, after a lost response or browser/server reload. The collection also
+lists unsettled receipts for recovery without the saved identity. Reopening Revisit shows the recorded
+recipient and state. From there the operator can retry the recorded command, discard it deliberately,
+or acknowledge a terminal outcome before composing again. Admission atomically excludes overlapping
+unsettled commands independently of the recovery listing window. Discarding never stops or removes a launched
 agent. Freeze the accepted selection/payload and chosen recipient behind one
 receipt; retries reuse the annotation receipt/effect machinery rather than splitting a mixed-origin
 selection into independent per-origin sends. Extend that machinery with a project-scoped command

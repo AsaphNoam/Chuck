@@ -426,7 +426,7 @@ func (s *Store) MutateFollowUp(req FollowUpRequest, itemID string, expected int6
 	return f, false, superseded, tx.Commit()
 }
 
-// ListFollowUps returns one page in creation order with sources omitted.
+// ListFollowUps returns one page in creation order with its saved sources.
 func (s *Store) ListFollowUps(filter FollowUpFilter) ([]FollowUp, error) {
 	limit := filter.Limit
 	if limit <= 0 || limit > 200 {
@@ -459,7 +459,22 @@ func (s *Store) ListFollowUps(filter FollowUpFilter) ([]FollowUp, error) {
 		}
 		out = append(out, f)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Release the list cursor before reading sources: SQLite may use a single
+	// connection, and issuing reads with rows open can deadlock that connection.
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		item, err := s.ReadFollowUp(out[i].ItemID)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = item
+	}
+	return out, nil
 }
 
 // FollowUpOpenCounts returns open items per origin agent in a collection.

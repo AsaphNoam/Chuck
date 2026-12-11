@@ -1,7 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { AutoGrowTextarea } from "../../components/ui/AutoGrowTextarea";
 import { useRef, useState } from "react";
-import { newRequestId, useFollowUpMutations, useFollowUps, type FollowUpError, type FollowUpSourceInput } from "../../api/followUps";
+import { newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUpError, type FollowUpSourceInput } from "../../api/followUps";
 
 // FS-23.R2: choosing Follow-ups on a selection opens this interactive menu.
 // Create is focused, so Enter saves immediately; instructions are optional.
@@ -14,6 +14,8 @@ export type FollowUpCaptureRequest = {
   selection: string;
   /** The instruction of an existing annotation, copied without consuming it. */
   annotationInstruction?: string;
+  /** A capture-side size refusal that keeps the exact material visible. */
+  refusal?: string;
   source: FollowUpSourceInput;
 };
 
@@ -23,7 +25,8 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
   onSaved?: () => void;
 }) {
   const { create, update } = useFollowUpMutations(request.project);
-  const open = (useFollowUps(request.project).data?.items ?? []).filter((item) => item.status === "open");
+  const targets = useFollowUpPages(request.project, undefined, "open");
+  const open = (targets.data?.pages.flatMap((page) => page.items) ?? []).filter((item) => item.status === "open");
   const [instructions, setInstructions] = useState("");
   // "" creates a new item; otherwise the source joins that existing item (FS-23.R4).
   const [target, setTarget] = useState("");
@@ -33,7 +36,7 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
   const addIds = useRef<Record<string, string>>({});
   const pending = create.isPending || update.isPending;
   const submit = () => {
-    if (pending) return;
+    if (pending || request.refusal) return;
     setError("");
     const existing = open.find((item) => item.item_id === target);
     if (existing) {
@@ -67,6 +70,7 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
           <Dialog.Title data-slot="title">Follow-up</Dialog.Title>
           <form className="follow-up-new" data-ui="follow-ups" data-slot="capture" onSubmit={(event) => { event.preventDefault(); submit(); }}>
             <blockquote className="follow-up-capture-selection">{request.selection}</blockquote>
+            {request.refusal && <p className="follow-up-error" role="alert">{request.refusal}</p>}
             {request.annotationInstruction && <p className="follow-up-capture-annotation">Annotation: {request.annotationInstruction}</p>}
             {open.length > 0 && (
               <label>Add to
@@ -76,6 +80,10 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
                 </select>
               </label>
             )}
+            {targets.hasNextPage && <button type="button" className="ad-button-secondary" disabled={targets.isFetchingNextPage} onClick={() => void targets.fetchNextPage()}>
+              {targets.isFetchingNextPage ? "Loading…" : "Load more follow-ups"}
+            </button>}
+            {targets.isFetchNextPageError && <p role="alert">Could not load more follow-ups. Try again.</p>}
             {!target && <label>Instructions (optional)
               <AutoGrowTextarea rows={3} value={instructions} onChange={(event) => setInstructions(event.target.value)}
                 placeholder="Why park this? What should be decided later?"
@@ -84,7 +92,7 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
             {error && <p className="follow-up-error" role="alert">{error}</p>}
             <div className="follow-up-actions">
               <button type="button" className="ad-button-secondary" onClick={onClose}>Cancel</button>
-              <button type="submit" className="ad-button-primary" autoFocus disabled={pending}>{target ? "Add source" : "Create follow-up"}</button>
+              <button type="submit" className="ad-button-primary" autoFocus disabled={pending || Boolean(request.refusal)}>{target ? "Add source" : "Create follow-up"}</button>
             </div>
           </form>
         </Dialog.Content>

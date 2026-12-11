@@ -420,6 +420,9 @@ func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, sta
 	if status != "" && status != "open" && status != "resolved" {
 		return nil, invalidFollowUp("status must be open or resolved.")
 	}
+	if limit <= 0 || limit > 200 {
+		limit = 200
+	}
 	items, err := s.stateStore.ListFollowUps(state.FollowUpFilter{CollectionID: c.CollectionID, Status: status, OriginAgentID: origin, Limit: limit, AfterItemID: after})
 	if err != nil {
 		return nil, err

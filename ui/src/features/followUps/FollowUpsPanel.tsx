@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AutoGrowTextarea } from "../../components/ui/AutoGrowTextarea";
-import { newRequestId, useFollowUpMutations, useFollowUps, type FollowUp, type FollowUpError, type FollowUpSource } from "../../api/followUps";
+import { newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUp, type FollowUpError, type FollowUpSource } from "../../api/followUps";
 import { FollowUpRevisitDialog } from "./FollowUpRevisitDialog";
+import { getFileContent } from "../../api/client";
+import { useAgentStore } from "../../store/agentStore";
 
 // FS-23.R1/R3/R5/R6: one list surface for the chat's Follow-ups tab and the
 // project modal. Both read the same project query, so their counts agree.
@@ -27,12 +29,34 @@ export function sourceLocation(source: FollowUpSource) {
 export function sourceConversationPath(item: FollowUp, source: FollowUpSource) {
   const agentId = source.agent_id || item.origin_agent_id;
   const params = new URLSearchParams();
+  if (source.seq_from && !source.path) {
+    params.set("followUpSeq", String(source.seq_from));
+    params.set("followUpItem", item.item_id);
+    params.set("followUpSource", source.source_id);
+  }
   if (source.path) {
     params.set("file", source.path);
     if (source.line_from) params.set("fileLine", String(source.line_from));
   }
   const query = params.toString();
-  return `/agent/${encodeURIComponent(agentId)}${query ? `?${query}` : ""}`;
+  const catalog = useAgentStore.getState();
+  const archived = catalog.agents[agentId]?.archived || (catalog.hydrated && !catalog.agents[agentId]);
+  return `/${archived ? "archive" : "agent"}/${encodeURIComponent(agentId)}${query ? `?${query}` : ""}`;
+}
+
+/** A saved line is a hint; only navigate to an excerpt that still matches. */
+export function matchingSourceLine(content: string, source: FollowUpSource): number | undefined {
+  if (!source.excerpt) return undefined;
+  if (source.line_from) {
+    const hintedRange = content.split("\n").slice(source.line_from - 1, source.line_to || source.line_from).join("\n");
+    const offset = hintedRange.indexOf(source.excerpt);
+    if (offset >= 0 && hintedRange.indexOf(source.excerpt, offset + 1) < 0) {
+      return source.line_from + hintedRange.slice(0, offset).split("\n").length - 1;
+    }
+  }
+  const index = content.indexOf(source.excerpt);
+  if (index < 0 || content.indexOf(source.excerpt, index + 1) >= 0) return undefined;
+  return content.slice(0, index).split("\n").length;
 }
 
 /** A submit shortcut matching the annotation tray: Ctrl/Cmd+Enter. */
@@ -53,8 +77,9 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
   variant: "tab" | "project";
   onOpenSource?: (item: FollowUp, source: FollowUpSource) => void;
 }) {
-  const query = useFollowUps(project);
-  const items = useMemo(() => (query.data?.items ?? []).filter((item) => !origin || item.origin_agent_id === origin.agent_id), [query.data, origin]);
+  const query = useFollowUpPages(project, origin?.agent_id);
+  const firstPage = query.data?.pages[0];
+  const items = useMemo(() => (query.data?.pages.flatMap((page) => page.items) ?? []).filter((item) => !origin || item.origin_agent_id === origin.agent_id), [query.data, origin]);
   const open = items.filter((item) => item.status === "open");
   const resolved = items.filter((item) => item.status === "resolved");
   const [selected, setSelected] = useState<string[]>([]);
@@ -74,7 +99,7 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
   return (
     <section className="follow-ups" data-ui="follow-ups" data-variant={variant} aria-label="Follow-ups">
       <div className="follow-ups-toolbar">
-        <span className="follow-ups-count" aria-live="polite">{open.length} open</span>
+        <span className="follow-ups-count" aria-live="polite">{origin ? (firstPage?.open_counts[origin.agent_id] ?? open.length) : (firstPage?.open_total ?? open.length)} open</span>
         <button type="button" className="ad-button-primary" disabled={chosen.length === 0} onClick={() => setRevisit(chosen)}>
           Revisit{chosen.length ? ` (${chosen.length})` : ""}
         </button>
@@ -103,6 +128,9 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
           </ul>
         </details>
       )}
+      {query.hasNextPage && <button type="button" className="ad-button-secondary" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+        {query.isFetchingNextPage ? "Loading…" : "Load more follow-ups"}
+      </button>}
       {revisit && (
         <FollowUpRevisitDialog project={project} items={revisit} onClose={(sent) => {
           if (sent) setSelected([]);
@@ -123,6 +151,22 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
   const { update } = useFollowUpMutations(project);
   const [editing, setEditing] = useState<{ title: string; description: string; base: number; requestId: string } | null>(null);
   const [error, setError] = useState("");
+  const [sourceError, setSourceError] = useState<{ source: FollowUpSource; message: string } | null>(null);
+  const openSource = async (source: FollowUpSource) => {
+    setSourceError(null);
+    if (!source.path) { onOpenSource?.(item, source); return; }
+    try {
+      const file = await getFileContent(source.agent_id || item.origin_agent_id, source.path);
+      const line = matchingSourceLine(file.content, source);
+      if (line === undefined) {
+        setSourceError({ source, message: "The saved excerpt no longer has a unique match in this file. The saved evidence is shown below." });
+        return;
+      }
+      onOpenSource?.(item, { ...source, line_from: line, line_to: line + source.excerpt.split("\n").length - 1 });
+    } catch {
+      setSourceError({ source, message: "The source file could not be read. The saved evidence is shown below." });
+    }
+  };
   const requestIds = useRef<Record<string, string>>({});
   // One request id per intended change, kept across retries of that change.
   const requestFor = (key: string) => (requestIds.current[key] ??= newRequestId());
@@ -203,12 +247,15 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
         <ul className="follow-up-sources" data-slot="sources" aria-label="Sources">
           {item.sources!.map((source) => (
             <li key={source.source_id}>
-              <button type="button" className="ad-button-ghost" onClick={() => onOpenSource?.(item, source)} disabled={!onOpenSource}
+              <button type="button" className="ad-button-ghost" onClick={() => void openSource(source)} disabled={!onOpenSource}
                 title={source.excerpt}>{source.label || source.kind} · {sourceLocation(source)}</button>
             </li>
           ))}
         </ul>
       )}
+      {sourceError && <div role="status"><p>{sourceError.message}</p><blockquote>{sourceError.source.excerpt}</blockquote>
+        <button type="button" className="ad-button-secondary" onClick={() => onOpenSource?.(item, { ...sourceError.source, line_from: undefined, line_to: undefined })}>Open current file without saved location</button>
+      </div>}
       {error && <p className="follow-up-error" role="alert">{error}</p>}
       {!editing && (
         <div className="follow-up-actions">
