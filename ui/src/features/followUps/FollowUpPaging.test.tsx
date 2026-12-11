@@ -37,7 +37,7 @@ it("loads the 201st item and resolved history before filtering a chat", async ()
   render(<QueryClientProvider client={client}><FollowUpsPanel project="proj" origin={{ agent_id: "target", name: "Target" }} variant="tab" /></QueryClientProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "Load more follow-ups" }));
   expect(await screen.findByText("item-201")).toBeTruthy();
-  expect(screen.getByText("1 open")).toBeTruthy();
+  expect(screen.getByText("open", { exact: false, selector: ".follow-ups-count" })).toHaveTextContent("1 open");
   expect(screen.getByText("Resolved (1)")).toBeTruthy();
   expect(screen.getByText("past decision")).toBeTruthy();
   expect(cursors).toEqual([null, "item-199"]);
@@ -69,6 +69,8 @@ it("offers later open items as targets for adding evidence", async () => {
   render(<QueryClientProvider client={client}>
     <FollowUpCaptureDialog onClose={() => {}} request={{ project: "proj", originAgentId: "other", selection: source.excerpt, source }} />
   </QueryClientProvider>);
+  Element.prototype.scrollIntoView ??= () => undefined;
+  fireEvent.click(await screen.findByRole("combobox", { name: "Add to" }));
   fireEvent.click(await screen.findByRole("button", { name: "Load more follow-ups" }));
   expect(await screen.findByRole("option", { name: /later/ })).toBeInTheDocument();
   expect(statuses).toEqual(["open", "open"]);

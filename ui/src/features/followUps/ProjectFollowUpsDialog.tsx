@@ -26,15 +26,19 @@ export function ProjectFollowUpsDialog({ projectId, title, collectionId, onClose
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
-        <Dialog.Content className="dialog-content project-follow-ups" data-ui="dialog" data-slot="content" data-variant="default"
+        <Dialog.Content className="dialog-content project-follow-ups follow-up-modal" data-ui="dialog" data-slot="content" data-variant="default"
           aria-describedby={undefined}
           onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus?.current?.focus(); }}>
-          <header className="project-files-header">
-            <Dialog.Title data-slot="title">Follow-ups · {title}</Dialog.Title>
+          <header className="follow-up-dialog-header">
+            <div>
+              <div className="follow-ups-project-eyebrow">Project follow-ups</div>
+              <Dialog.Title data-slot="title">Follow-ups · {title}</Dialog.Title>
+            </div>
             <Dialog.Close asChild><button type="button" className="ad-button-secondary">Close</button></Dialog.Close>
           </header>
           <FollowUpsPanel project={collectionId ? collectionScope(collectionId) : projectId} origins={origins} variant="project"
             onOpenSource={(item, source) => { onClose(); navigate(sourceConversationPath(item, source)); }} />
+          <footer className="follow-up-modal-footer follow-up-project-footer">Includes active, stopped, and archived chats</footer>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

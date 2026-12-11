@@ -4,6 +4,7 @@ import { newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUp, ty
 import { FollowUpRevisitDialog } from "./FollowUpRevisitDialog";
 import { getFileContent } from "../../api/client";
 import { useAgentStore } from "../../store/agentStore";
+import { FuIcon } from "./FollowUpIcon";
 
 // FS-23.R1/R3/R5/R6: one list surface for the chat's Follow-ups tab and the
 // project modal. Both read the same project query, so their counts agree.
@@ -84,6 +85,9 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
   const resolved = items.filter((item) => item.status === "resolved");
   const [selected, setSelected] = useState<string[]>([]);
   const [revisit, setRevisit] = useState<FollowUp[] | null>(null);
+  const [newForms, setNewForms] = useState<string[]>([]);
+  const openNewForm = (key: string) => setNewForms((current) => current.includes(key) ? current : [...current, key]);
+  const closeNewForm = (key: string) => setNewForms((current) => current.filter((value) => value !== key));
   const chosen = open.filter((item) => selected.includes(item.item_id));
   const toggle = (id: string) => setSelected((ids) => ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
 
@@ -99,16 +103,21 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
   return (
     <section className="follow-ups" data-ui="follow-ups" data-variant={variant} aria-label="Follow-ups">
       <div className="follow-ups-toolbar">
-        <span className="follow-ups-count" aria-live="polite">{origin ? (firstPage?.open_counts[origin.agent_id] ?? open.length) : (firstPage?.open_total ?? open.length)} open</span>
-        <button type="button" className="ad-button-primary" disabled={chosen.length === 0} onClick={() => setRevisit(chosen)}>
-          Revisit{chosen.length ? ` (${chosen.length})` : ""}
-        </button>
+        <div className="follow-ups-toolbar-primary">
+          <span className="follow-ups-count" aria-live="polite"><strong>{origin ? (firstPage?.open_counts[origin.agent_id] ?? open.length) : (firstPage?.open_total ?? open.length)}</strong> open</span>
+          <button type="button" className="ad-button-primary" disabled={chosen.length === 0} onClick={() => setRevisit(chosen)}>
+            Revisit{chosen.length ? ` (${chosen.length})` : ""}
+          </button>
+        </div>
+        {(origin || (variant === "project" && (origins?.length ?? 0) > 0)) && <button type="button" className="ad-button-secondary follow-ups-new" disabled={newForms.includes("general")} onClick={() => openNewForm("general")}><span aria-hidden="true">＋</span> New follow-up</button>}
       </div>
+      {newForms.includes("general") && <NewFollowUp project={project} origin={origin} origins={origins} onClose={() => closeNewForm("general")} />}
       {query.isError && <p className="follow-ups-error" role="alert">Chuck could not load follow-ups. {(query.error as Error).message}</p>}
       {query.isLoading && <p className="follow-ups-empty">Loading follow-ups…</p>}
       {groups.map((group) => (
         <div key={group.origin?.agent_id ?? "chat"} className="follow-ups-group" data-slot="list">
-          {variant === "project" && group.origin && <h3 className="follow-ups-group-title">{group.origin.name}</h3>}
+          {variant === "project" && group.origin && <div className="follow-ups-group-header"><div className="follow-ups-group-identity"><h3 className="follow-ups-group-title">{group.origin.name}</h3><span className="follow-ups-group-count">{group.items.length} open</span></div><button type="button" className="ad-button-secondary follow-ups-new" disabled={newForms.includes(group.origin.agent_id)} onClick={() => openNewForm(group.origin!.agent_id)}><span aria-hidden="true">＋</span> New follow-up</button></div>}
+          {variant === "project" && group.origin && newForms.includes(group.origin.agent_id) && <NewFollowUp project={project} origin={group.origin} onClose={() => closeNewForm(group.origin!.agent_id)} />}
           {group.items.length === 0 && !query.isLoading && <p className="follow-ups-empty">No open follow-ups.</p>}
           <ul className="follow-ups-items">
             {group.items.map((item) => (
@@ -116,10 +125,8 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
                 onToggle={() => toggle(item.item_id)} onOpenSource={onOpenSource} />
             ))}
           </ul>
-          {group.origin && <NewFollowUp project={project} origin={group.origin} />}
         </div>
       ))}
-      {variant === "project" && (origins?.length ?? 0) > 0 && <NewFollowUp project={project} origins={origins ?? []} />}
       {resolved.length > 0 && (
         <details className="follow-ups-history">
           <summary>Resolved ({resolved.length})</summary>
@@ -204,7 +211,7 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
   const state = item.status === "resolved" ? "resolved" : generating(item) ? "generating" : failed(item) ? "failed" : undefined;
   const capture = [item.capture_selection, item.capture_instruction, item.capture_input].filter(Boolean);
   return (
-    <li className="follow-up" data-slot="item" data-state={state}>
+    <li className="follow-up" data-slot="item" data-state={state} data-selected={selected || undefined}>
       <div className="follow-up-head">
         {onToggle && (
           <input type="checkbox" className="follow-up-select" checked={Boolean(selected)} onChange={onToggle}
@@ -223,7 +230,16 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
             </form>
           ) : (
             <>
-              <strong className="follow-up-title">{item.title || (generating(item) ? "Formulating…" : "Untitled follow-up")}</strong>
+              <div className="follow-up-heading">
+                <strong className="follow-up-title">{item.title || (generating(item) ? "Formulating…" : "Untitled follow-up")}</strong>
+                <div className="follow-up-actions follow-up-card-actions">
+                  <button type="button" className="ad-button-secondary" onClick={() => setEditing({ title: item.title, description: item.description, base: item.revision, requestId: newRequestId() })}>Edit</button>
+                  {failed(item) && item.status === "open" && <button type="button" className="ad-button-secondary" onClick={() => change("retry", { retry: true })}>Retry</button>}
+                  {item.status === "open"
+                    ? <button type="button" className="ad-button-secondary" onClick={() => change("resolve", { status: "resolved" })}>Resolve</button>
+                    : <button type="button" className="ad-button-secondary" onClick={() => change("reopen", { status: "open" })}>Reopen</button>}
+                </div>
+              </div>
               {item.description && <p className="follow-up-description">{item.description}</p>}
               {generating(item) && <p className="follow-up-status" role="status">Formulating from {item.origin_name || "the chat"}’s context. You can edit it now.</p>}
               {failed(item) && (
@@ -248,32 +264,23 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
           {item.sources!.map((source) => (
             <li key={source.source_id}>
               <button type="button" className="ad-button-ghost" onClick={() => void openSource(source)} disabled={!onOpenSource}
-                title={source.excerpt}>{source.label || source.kind} · {sourceLocation(source)}</button>
+                aria-label={`${source.label || source.kind} · ${sourceLocation(source)}`}
+                title={source.excerpt}><FuIcon name={source.path ? "file" : "events"} size={13} />{sourceLocation(source)}</button>
             </li>
           ))}
         </ul>
       )}
-      {sourceError && <div role="status"><p>{sourceError.message}</p><blockquote>{sourceError.source.excerpt}</blockquote>
+      {sourceError && <div className="follow-up-source-error" role="status"><p>{sourceError.message}</p><blockquote>{sourceError.source.excerpt}</blockquote>
         <button type="button" className="ad-button-secondary" onClick={() => onOpenSource?.(item, { ...sourceError.source, line_from: undefined, line_to: undefined })}>Open current file without saved location</button>
       </div>}
       {error && <p className="follow-up-error" role="alert">{error}</p>}
-      {!editing && (
-        <div className="follow-up-actions">
-          <button type="button" className="ad-button-secondary" onClick={() => setEditing({ title: item.title, description: item.description, base: item.revision, requestId: newRequestId() })}>Edit</button>
-          {failed(item) && item.status === "open" && <button type="button" className="ad-button-secondary" onClick={() => change("retry", { retry: true })}>Retry</button>}
-          {item.status === "open"
-            ? <button type="button" className="ad-button-secondary" onClick={() => change("resolve", { status: "resolved" })}>Resolve</button>
-            : <button type="button" className="ad-button-secondary" onClick={() => change("reopen", { status: "open" })}>Reopen</button>}
-        </div>
-      )}
     </li>
   );
 }
 
 /** A rough thought without a source. The origin is explicit, never guessed. */
-function NewFollowUp({ project, origin, origins }: { project: string; origin?: FollowUpOrigin; origins?: FollowUpOrigin[] }) {
+function NewFollowUp({ project, origin, origins, onClose }: { project: string; origin?: FollowUpOrigin; origins?: FollowUpOrigin[]; onClose: () => void }) {
   const { create } = useFollowUpMutations(project);
-  const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState("");
   const [error, setError] = useState("");
@@ -284,12 +291,11 @@ function NewFollowUp({ project, origin, origins }: { project: string; origin?: F
     requestId.current ||= newRequestId();
     setError("");
     create.mutate({ request_id: requestId.current, origin_agent_id: originId, input: text }, {
-      onSuccess: () => { requestId.current = ""; setText(""); setOpen(false); },
+      onSuccess: () => { requestId.current = ""; setText(""); onClose(); },
       // The thought and request id stay, so Save retries the same capture.
       onError: (err) => setError((err as Error).message),
     });
   };
-  if (!open) return <button type="button" className="ad-button-secondary follow-ups-new" onClick={() => setOpen(true)}>New follow-up</button>;
   return (
     <form className="follow-up-new" data-slot="capture" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       {!origin && (
@@ -300,12 +306,13 @@ function NewFollowUp({ project, origin, origins }: { project: string; origin?: F
           </select>
         </label>
       )}
+      <div className="follow-up-new-heading"><strong>New follow-up</strong><span>{origin?.name || "Choose an originating chat"}</span></div>
       <label>Thought<AutoGrowTextarea value={text} rows={3} autoFocus onChange={(event) => setText(event.target.value)} onKeyDown={submitOnShortcut(submit)}
         placeholder="What should you come back to?" /></label>
       {error && <p className="follow-up-error" role="alert">{error}</p>}
       <div className="follow-up-actions">
         <button type="submit" className="ad-button-primary" disabled={!text.trim() || !originId || create.isPending}>Create follow-up</button>
-        <button type="button" className="ad-button-secondary" onClick={() => { setOpen(false); setError(""); }}>Cancel</button>
+        <button type="button" className="ad-button-secondary" onClick={onClose}>Cancel</button>
       </div>
     </form>
   );

@@ -178,22 +178,33 @@ export function FollowUpRevisitDialog({ project, items, onClose }: {
       <Dialog.Root open={!configuring} onOpenChange={(open) => { if (!open && !configuring) onClose(false); }}>
         <Dialog.Portal>
           <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
-          <Dialog.Content className="dialog-content follow-up-revisit" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined}>
-            <header>
-              <Dialog.Title data-slot="title">Revisit {items.length === 1 ? "follow-up" : `${items.length} follow-ups`}</Dialog.Title>
+          <Dialog.Content className="dialog-content follow-up-revisit follow-up-modal" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined}>
+            <header className="follow-up-dialog-header">
+              <div>
+                <p className="follow-up-dialog-eyebrow">Follow-ups <span aria-hidden="true">·</span> {items.length} {items.length === 1 ? "item" : "items"} selected</p>
+                <Dialog.Title data-slot="title">Revisit {items.length === 1 ? "follow-up" : `${items.length} follow-ups`}</Dialog.Title>
+              </div>
+              <Dialog.Close className="ad-button-secondary">Close</Dialog.Close>
             </header>
-            <div className="follow-up-revisit-body" data-ui="follow-ups" data-slot="revisit">
+            <div className="follow-up-revisit-body follow-up-modal-body" data-ui="follow-ups" data-slot="revisit">
+              <section className="follow-up-revisit-summary" aria-label="Selected follow-ups">
+              <div className="follow-up-revisit-section-label">Selected follow-ups <span>{origins.length} {origins.length === 1 ? "origin chat" : "origin chats"}</span></div>
               <ul className="follow-up-revisit-items">
                 {items.map((item) => (
                   <li key={item.item_id}>
-                    <strong>{item.title || "Untitled follow-up"}</strong>
-                    <span className="follow-up-revisit-origin"> · {item.origin_name || item.origin_agent_id}</span>
+                    <div className="follow-up-revisit-item-top">
+                      <strong>{item.title || "Untitled follow-up"}</strong>
+                      <span className="follow-up-revisit-origin"><i aria-hidden="true" />{item.origin_name || item.origin_agent_id}</span>
+                    </div>
+                    <div className="follow-up-revisit-source-list">
                     {(item.sources ?? []).map((source) => (
                       <div key={source.source_id} className="follow-up-revisit-source">{source.label || source.kind} — {sourceLocation(source)}</div>
                     ))}
+                    </div>
                   </li>
                 ))}
               </ul>
+              </section>
               {pending ? (
                 <div className="follow-up-revisit-pending" role="status">
                   <p>
@@ -217,36 +228,45 @@ export function FollowUpRevisitDialog({ project, items, onClose }: {
                 <>
                   <label className="follow-up-revisit-instructions">Instructions (optional)
                     <AutoGrowTextarea rows={3} value={instructions} maxLength={2000} onChange={(event) => { setInstructions(event.target.value); localStorage.setItem(draftKey, JSON.stringify(event.target.value)); }}
+                      placeholder="Add direction or questions for the agent revisiting these items…"
                       onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && ready && !sending && !checking && !revisits.isError) { event.preventDefault(); primary(); } }} />
                   </label>
                   <fieldset className="follow-up-revisit-destination">
                     <legend>Send to</legend>
-                    <label>
+                    <div className="follow-up-recipient-cards">
+                    <label className="follow-up-recipient-card" data-selected={destination === "source"} data-disabled={!sourceEligible}>
                       <input type="radio" name="revisit-destination" checked={destination === "source"} disabled={!sourceEligible} onChange={() => setDestination("source")} />
-                      Source agent{sourceAgent ? ` (${sourceAgent.name})` : ""}
-                      {!sourceEligible && <span className="follow-up-revisit-hint">
-                        {origins.length > 1 ? " — items come from several chats; choose one recipient" : " — unavailable; choose another or a new agent"}
-                      </span>}
+                      <div className="follow-up-recipient-content">
+                        <div className="follow-up-recipient-title">Source agent{sourceAgent && <span className="follow-up-recipient-name">{sourceAgent.name}</span>}</div>
+                        <p className="follow-up-revisit-hint">{!sourceEligible
+                          ? origins.length > 1 ? "Selected items come from several chats. Choose another agent or start a new agent." : "Unavailable; choose another or a new agent."
+                          : `Return directly to ${sourceAgent?.name} with the saved evidence and context.`}</p>
+                      </div>
                     </label>
-                    <label>
+                    <div className="follow-up-recipient-card follow-up-recipient-with-select" data-selected={destination === "agent"} data-disabled={others.length === 0}>
+                    <label className="follow-up-recipient-head">
                       <input type="radio" name="revisit-destination" checked={destination === "agent"} disabled={others.length === 0} onChange={() => setDestination("agent")} />
-                      Another agent
+                      <div className="follow-up-recipient-content"><div className="follow-up-recipient-title">Another agent</div><p className="follow-up-revisit-hint">Hand off the selected follow-ups to an active session.</p></div>
                     </label>
                     {destination === "agent" && (
+                      <div className="follow-up-recipient-nested">
                       <select aria-label="Recipient" value={recipientId} onChange={(event) => setRecipientId(event.target.value)}>
                         {others.map((agent) => <option key={agent.agent_id} value={agent.agent_id}>{agent.name}</option>)}
                       </select>
+                      </div>
                     )}
-                    <label>
+                    </div>
+                    <label className="follow-up-recipient-card" data-selected={destination === "new"}>
                       <input type="radio" name="revisit-destination" checked={destination === "new"} onChange={() => setDestination("new")} />
-                      New agent
+                      <div className="follow-up-recipient-content"><div className="follow-up-recipient-title">New agent</div><p className="follow-up-revisit-hint">Start a fresh agent session seeded with these follow-ups and their saved references.</p></div>
                     </label>
+                    </div>
                   </fieldset>
                 </>
               )}
               {error && <p className="follow-up-error" role="alert">{error}</p>}
             </div>
-            <footer className="follow-up-revisit-actions" data-slot="actions">
+            <footer className="follow-up-revisit-actions follow-up-modal-footer" data-slot="actions">
               <button type="button" className="ad-button-secondary" onClick={() => onClose(false)}>Cancel</button>
               {pending?.state === "delivered" || pending?.state === "discarded" ? (
                 <button type="button" className="ad-button-primary" onClick={acknowledge}>Compose new revisit</button>

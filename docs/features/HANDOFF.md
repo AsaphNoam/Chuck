@@ -68,6 +68,13 @@ is in progress.
   which fixes FOLLOWUP-DESIGN-1 and -2. Retained collections are listed by
   `/api/follow-ups/collections`, `chuck follow-up collections` and the Archive page, which fixes
   FOLLOWUP-DESIGN-3.
+- **Presentation (2026-12-11).** Follow-ups now follows the Figma Make `src/follow-ups`
+  composition: title/action rows, full-width descriptions, compact source chips, grouped
+  project list and sectioned capture/Revisit dialogs. Capture uses the existing Radix Select
+  with paged targets. Chuck semantic theme tokens remain authoritative. All 1,620 UI tests,
+  spec checks, presentation checks and UI/embed build passed. Isolated fake-ACP Chromium
+  captures at 1440px/1024px and all four project appearances are in project resources under
+  `followups-fidelity`; these verify frontend presentation, not live-provider delivery.
 - **Fixed (2026-12-11).** FOLLOWUP-REVIEW-1–9 and FOLLOWUP-DESIGN-1–3 passed the independent
   fix check, closing the sidecar post-start design review unit. Isolated Chromium and fake
   ACP recovered a settled Revisit after losing its response and restarting Chuck, with one recipient and one mail. Chromium also exercised

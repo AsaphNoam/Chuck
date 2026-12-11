@@ -1,6 +1,8 @@
 import * as Dialog from "@radix-ui/react-dialog";
+import * as Select from "@radix-ui/react-select";
 import { AutoGrowTextarea } from "../../components/ui/AutoGrowTextarea";
-import { useRef, useState } from "react";
+import { ExpandIcon } from "../../components/ui/icons";
+import { useId, useRef, useState } from "react";
 import { newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUpError, type FollowUpSourceInput } from "../../api/followUps";
 import type { AnnotationDraft } from "../../api/types";
 
@@ -54,6 +56,8 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
   const requestId = useRef(newRequestId());
   const addIds = useRef<Record<string, string>>({});
   const pending = create.isPending || update.isPending;
+  const targetId = useId();
+  const instructionsId = useId();
   const submit = () => {
     if (pending || request.refusal) return;
     setError("");
@@ -85,34 +89,64 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
-        <Dialog.Content className="dialog-content follow-up-capture-dialog" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined}>
-          <Dialog.Title data-slot="title">Follow-up</Dialog.Title>
-          <form className="follow-up-new" data-ui="follow-ups" data-slot="capture" onSubmit={(event) => { event.preventDefault(); submit(); }}>
-            <blockquote className="follow-up-capture-selection">{request.selection}</blockquote>
-            {request.refusal && <p className="follow-up-error" role="alert">{request.refusal}</p>}
-            {request.annotationInstruction && <p className="follow-up-capture-annotation">Annotation: {request.annotationInstruction}</p>}
-            {open.length > 0 && (
-              <label>Add to
-                <select value={target} onChange={(event) => setTarget(event.target.value)}>
-                  <option value="">New follow-up</option>
-                  {open.map((item) => <option key={item.item_id} value={item.item_id}>{item.title || item.capture_selection?.slice(0, 60) || "Untitled follow-up"} · {item.origin_name}</option>)}
-                </select>
-              </label>
-            )}
-            {targets.hasNextPage && <button type="button" className="ad-button-secondary" disabled={targets.isFetchingNextPage} onClick={() => void targets.fetchNextPage()}>
-              {targets.isFetchingNextPage ? "Loading…" : "Load more follow-ups"}
-            </button>}
+        <Dialog.Content className="dialog-content follow-up-capture-dialog follow-up-modal" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined}>
+          <header className="follow-up-dialog-header">
+            <div>
+              <p className="follow-up-dialog-eyebrow">Follow-ups <span aria-hidden="true">·</span> <code>{request.source.label || request.source.kind}</code></p>
+              <Dialog.Title data-slot="title">Park in Follow-ups</Dialog.Title>
+            </div>
+            <Dialog.Close className="ad-button-secondary">Close</Dialog.Close>
+          </header>
+          <form className="follow-up-modal-form" data-ui="follow-ups" data-slot="capture" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+            <div className="follow-up-modal-body">
+            <div className="follow-up-capture-preview">
+              <div className="follow-up-capture-preview-head"><span>Quoted selection</span><code>{request.source.label || request.source.kind}</code></div>
+              <blockquote className={`follow-up-capture-selection${request.source.kind === "file" ? " follow-up-quote-mono" : ""}`}>{request.selection}</blockquote>
+              {request.annotationInstruction && <p className="follow-up-capture-annotation">Annotation: {request.annotationInstruction}</p>}
+            </div>
+            <div className="follow-up-modal-field">
+              <label htmlFor={targetId}>Add to</label>
+              <Select.Root value={target || "__new__"} onValueChange={(value) => setTarget(value === "__new__" ? "" : value)}>
+                <Select.Trigger id={targetId} className="follow-up-combobox-trigger">
+                  <Select.Value />
+                  <Select.Icon><ExpandIcon /></Select.Icon>
+                </Select.Trigger>
+                <Select.Portal>
+                  <Select.Content position="popper" sideOffset={4} className="follow-up-combobox-menu">
+                    <Select.Viewport>
+                      <Select.Item value="__new__" className="follow-up-combobox-option">
+                        <span aria-hidden="true">+</span>
+                        <div><Select.ItemText>New follow-up</Select.ItemText><small>Create a fresh open follow-up from this selection</small></div>
+                        <Select.ItemIndicator>✓</Select.ItemIndicator>
+                      </Select.Item>
+                      {open.length > 0 && <Select.Group>
+                        <Select.Label className="follow-up-combobox-divider">Existing open follow-ups</Select.Label>
+                        {open.map((item) => <Select.Item key={item.item_id} value={item.item_id} className="follow-up-combobox-option">
+                          <div><Select.ItemText>{item.title || item.capture_selection?.slice(0, 60) || "Untitled follow-up"}</Select.ItemText><small>{item.origin_name} · {item.sources?.length ?? 0} {item.sources?.length === 1 ? "source" : "sources"}</small></div>
+                          <Select.ItemIndicator>✓</Select.ItemIndicator>
+                        </Select.Item>)}
+                      </Select.Group>}
+                    </Select.Viewport>
+                    {targets.hasNextPage && <div className="follow-up-combobox-footer"><button type="button" className="ad-button-secondary" disabled={targets.isFetchingNextPage} onClick={() => void targets.fetchNextPage()}>
+                      {targets.isFetchingNextPage ? "Loading…" : "Load more follow-ups"}
+                    </button></div>}
+                  </Select.Content>
+                </Select.Portal>
+              </Select.Root>
+            </div>
             {targets.isFetchNextPageError && <p role="alert">Could not load more follow-ups. Try again.</p>}
-            {!target && <label>Instructions (optional)
-              <AutoGrowTextarea rows={3} value={instructions} onChange={(event) => setInstructions(event.target.value)}
+            {!target && <div className="follow-up-modal-field"><label htmlFor={instructionsId}>Instructions <span className="follow-up-optional">(optional)</span></label>
+              <AutoGrowTextarea id={instructionsId} rows={3} value={instructions} onChange={(event) => setInstructions(event.target.value)}
                 placeholder="Why park this? What should be decided later?"
                 onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submit(); } }} />
-            </label>}
-            {error && <p className="follow-up-error" role="alert">{error}</p>}
-            <div className="follow-up-actions">
+            </div>}
+            {request.refusal && <div className="follow-up-modal-callout follow-up-modal-refusal" role="alert"><strong>Capture refused</strong><p>{request.refusal}</p></div>}
+            {error && <div className="follow-up-modal-callout" role="alert"><strong>Could not save capture</strong><p>{error}</p></div>}
+            </div>
+            <footer className="follow-up-modal-footer follow-up-actions">
               <button type="button" className="ad-button-secondary" onClick={onClose}>Cancel</button>
               <button type="submit" className="ad-button-primary" autoFocus disabled={pending || Boolean(request.refusal)}>{target ? "Add source" : "Create follow-up"}</button>
-            </div>
+            </footer>
           </form>
         </Dialog.Content>
       </Dialog.Portal>

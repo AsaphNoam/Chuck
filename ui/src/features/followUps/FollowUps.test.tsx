@@ -117,7 +117,7 @@ describe("Follow-ups tab", () => {
     ];
     wrap(<FollowUpsPanel project="proj" origin={{ agent_id: "a1", name: "Alpha" }} variant="tab" />);
     expect(await screen.findByText("Decide the cache policy")).toBeInTheDocument();
-    expect(screen.getByText("2 open")).toBeInTheDocument();
+    expect(screen.getByText("open", { exact: false, selector: ".follow-ups-count" })).toHaveTextContent("2 open");
     expect(screen.queryByText("Someone else's")).toBeNull();
     expect(screen.getByText("Formulating…")).toBeInTheDocument();
     expect(screen.getByText("the pinned passage")).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe("Project follow-ups", () => {
     wrap(<FollowUpsPanel project="proj" origins={[{ agent_id: "a1", name: "Alpha" }]} variant="project" />);
     await screen.findByText("0 open");
     const buttons = screen.getAllByRole("button", { name: "New follow-up" });
-    fireEvent.click(buttons[buttons.length - 1]);
+    fireEvent.click(buttons[0]);
     fireEvent.change(screen.getByLabelText("Thought"), { target: { value: "Check licence terms" } });
     const create = screen.getByRole("button", { name: "Create follow-up" });
     expect(create).toBeDisabled();
@@ -206,7 +206,9 @@ describe("Follow-up capture", () => {
     items = [item({ revision: 4 })];
     const source = { kind: "file" as const, label: "File selection", excerpt: "maxEntries = 0", agent_id: "a2", path: "cache.go", line_from: 10, line_to: 12 };
     wrap(<FollowUpCaptureDialog onClose={() => {}} request={{ project: "proj", originAgentId: "a2", selection: "maxEntries = 0", source }} />);
-    fireEvent.change(await screen.findByLabelText("Add to"), { target: { value: "fu-1" } });
+    Element.prototype.scrollIntoView ??= () => undefined;
+    fireEvent.click(await screen.findByLabelText("Add to"));
+    fireEvent.click(await screen.findByRole("option", { name: /Decide the cache policy/ }));
     expect(screen.queryByLabelText("Instructions (optional)")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add source" }));
     await waitFor(() => expect(patches).toHaveLength(1));
