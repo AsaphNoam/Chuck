@@ -144,22 +144,6 @@ None.
 
 ## Review queue
 
-### Consecutive chat thinking and tool consolidation
-
-- **Scope** — FS-03.R136/A104 and TS-08.R184. The shared desktop/dashboard/phone grouping
-  renders uninterrupted thought/tool sequences under one control, preserves chronological
-  details and per-call results, and retains collapse while activity grows. Standalone thinking,
-  assistant messages, child attribution and actionable permissions keep their existing boundaries.
-  Ephemeral choices reset with the runtime generation; completed turns still start closed.
-- **Verification** — `make check-specs`, full UI suite (141 files; 1,583 passed, one existing
-  skipped BUG-PHONE-JITTER-1 reproduction), production build, presentation/style checks and
-  `git diff --check` passed. Working-tree Chromium desktop (1440 px) and phone (390 px) fixtures
-  passed disclosure, chronology, collapse-on-append, keyboard reopen and overflow checks.
-  Shared resources: `chat-consolidation-browser.mjs` and `chat-consolidation/` screenshots/results.
-  Browser evidence uses fixture API/reasoning data; live providers and physical phones were not
-  exercised. Unrelated follow-up/sidecar edits and their dirty embedded bundle remain uncommitted.
-- **Next** — `/review` this unit. BUG-PHONE-JITTER-1 was repaired separately on 2026-12-11.
-
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based page in `website/`, revised into a conversation
@@ -361,6 +345,41 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Consecutive chat thinking and tool consolidation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Independently reviewed `e7581451` against FS-03.R136/A104 and TS-08.R184, with focused checks
+on `835a5477`. The three focused UI suites passed (38 tests), including assistant/child/permission
+boundaries, per-call outcomes, and completed-turn closure. Chromium at 1024px (desktop chat
+renderer) and 390px (phone agent route) passed ordinary grouping, chronological rendering,
+collapse on append below the retention limit, keyboard reopening, and overflow checks.
+The failure cases below use the running UI with fixture API/reasoning data. No live provider
+or physical device was exercised. Shared evidence: `chat-consolidation-review.mjs` and
+`chat-consolidation-review/{results.json,*.png}`.
+
+- **Must fix** **CHAT-CONSOLIDATION-1** — A collapsed live run reopens while the same uninterrupted
+  run grows past the 50-span retention limit. Collapse a mixed run and append enough adjacent
+  thoughts to evict the first thought while the same tools and turn are still present. On desktop
+  and phone the disclosure becomes expanded. `toolRun.tsx:85–88` ties the collapse choice to the
+  first retained thought, and `reasoningStore.ts:61` evicts that anchor. Preserve the choice across
+  eviction within the same run and reset it on a new generation. The distinguishing regression
+  should exercise both transitions and retain the fixed retention bound (FS-03.R136/A104,
+  TS-08.R184, INV §§1/16).
+- **Must fix** **CHAT-CONSOLIDATION-2** — Phone chat can keep a discarded thought visible across a
+  generation reset. In an open mixed run, place two sequenceless thought rows between two tool
+  calls, then replace the generation with a new thought after the second call. Chromium shows the
+  first old thought alongside the new one. `AgentScreen.tsx:428` keys every thought detail as
+  `undefined:reasoning`, so reconciliation can leave an old DOM row behind. Use the stable thought
+  `message_id` when seq is absent, including for the enclosing run at line 427 where index is
+  currently the fallback. Verify the old text disappears and a reasoning-led run keeps its
+  identity when earlier rows are prepended (FS-03.R136/A104, TS-08.R184, INV §§1/17).
+- **Worth fixing** **CHAT-CONSOLIDATION-3** — A focused standalone **Thinking** control drops
+  keyboard focus to the page body when the next adjacent thought arrives. The standalone row
+  becomes a different keyed `ToolRun` in `TranscriptView.tsx:404–436` and
+  `AgentScreen.tsx:424–441`; the existing focus return in `TurnList.tsx:102–112` only finds a
+  completed-turn toggle. Chromium reproduced on desktop and phone after collapsing by keyboard.
+  Verify focus stays on the continuing disclosure when the second span joins and that Enter
+  still reopens it (TS-08.R184, INV §§8/13).
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
