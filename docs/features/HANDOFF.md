@@ -147,21 +147,6 @@ None.
 
 ## Review queue
 
-### Sidecar retrieval and Codex native fork (TS-15.R3–R5)
-
-- **Scope** — TS-15.R3/R4 and R5's bounded search/read. The changes:
-  - codex-acp `ephemeral-fork` patch, `assemble.sh` pins, and the contract test.
-  - Codex native route with fallback in `internal/runtime/sidecar.go`.
-  - Exact-name retrieval allow-list in the sidecar sink.
-  - `internal/contextref/sidecar.go` prefix-bound search/read.
-  - Token-gated `/mcp/sidecar` server in `internal/server/sidecar_retrieval.go`, remote-denied.
-  - Follow-up formulation grant and instructions.
-- **Verification** — focused runtime, contextref and server tests; `make test`, `make build`,
-  `git diff --check`. The live probes are listed in TS-15 §5.
-- **Check** — the sink's exact-name match against both adapters' tool-call shapes. Also check
-  Codex's MCP approval correlated by call id, grant revocation timing against late provider
-  calls, and that no fork is persisted to the Codex session index.
-
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based page in `website/`, revised into a conversation
@@ -363,6 +348,52 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Sidecar retrieval and Codex native fork (TS-15.R3–R5) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Reviewed `13ddd2d6` for TS-15.R3/R4 and R5's bounded search/read. Focused runtime,
+contextref and server tests passed. Three additional route probes reproduced SIDECAR-RETRIEVAL-1,
+-2 and -4 (`sidecar-retrieval-review/sidecar_review_test.go` in project resources).
+The staged Codex ACP SHA-256 matched the release pin and its patch contract passed against a
+stubbed app-server. Pinned Codex source confirms standard ephemeral forks can read a stored parent
+in a separate app-server and skip rollout and read-state publication. TS-15 §5 records the earlier
+live check that the parent rollout and session index stayed byte-identical. Warm tool-bearing
+chats and pre-compaction acceptance remain owed in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+
+- **Must fix** **SIDECAR-RETRIEVAL-1** — Resolving a follow-up cancels generation, but its token
+  remains valid until `RunSidecar` and cleanup return (`internal/server/follow_ups.go:407,768–776`).
+  A loopback probe resolved a running follow-up, held the fake adapter in `session/close`, then
+  connected with the old token and retrieved frozen text. Tie grant admission and in-flight
+  result publication to the current attempt's cancellation/expiry boundary. Hold cleanup open
+  and assert that both a new request and a read already in flight lose authority immediately
+  (TS-15.R9, INV §§4/23).
+- **Must fix** **SIDECAR-RETRIEVAL-2** — The retrieval MCP handler uses the SDK's default stateful
+  transport with no idle expiry (`internal/server/sidecar_retrieval.go:64–88`). Grant release
+  deletes only the token. An adapter that exits without MCP `DELETE` leaves its server session
+  allocated indefinitely. A route probe verified that `DELETE` after revocation returns 401 and
+  the session still exists. Reclaim MCP resources with the grant or use compatible stateless
+  transport. Verify repeated initialize/abrupt-exit cycles and both pinned clients
+  (TS-15.R8/R9, INV §§4/16).
+- **Must fix** **SIDECAR-RETRIEVAL-3** — Search appends consecutive assistant deltas before an
+  early return, bypassing the stated passage limit (`internal/contextref/sidecar.go:92–125`). A
+  long streamed reply is buffered and then lowercased as one string. Both retrieval paths also
+  scan the entire prefix for revision controls before the event callback can observe cancellation
+  (`internal/transcript/reader.go:204–240`). Bound accumulation and propagate the attempt deadline
+  through the prefix scan, including the fold. Exercise many small deltas in one assistant activity
+  and cancellation while folding a long prefix (TS-15.R5, INV §16).
+- **Must fix** **SIDECAR-RETRIEVAL-4** — A read over 200 sequence numbers silently shortens its
+  range and reports `clipped:false` if the shorter page fits (`internal/server/sidecar_retrieval.go:191–198`).
+  The route probe requested 1–205, received 1–200 as unclipped, and lost the evidence at the end.
+  Report both sequence and byte clipping or refuse the oversized interval with the permitted
+  range (TS-15.R5, INV §§8/20).
+- **Worth fixing** **SIDECAR-RETRIEVAL-5** — Use provider-specific tool identities in the sink
+  (`internal/runtime/sidecar.go:308–387`). Pinned Codex emits an adapter-built MCP server/tool pair
+  and a subsequent approval correlated by call ID. Pinned Claude forwards model input in
+  `rawInput`. The shared parser accepts a matching `rawInput.server/tool` even when Claude's tool
+  name differs. The current isolated Claude configuration excludes other tools. Test authentic
+  wire shapes for both adapters, including a mismatched name with matching argument fields and
+  a Codex approval for an unknown call ID. TS-16 §5 also still says retrieval is unavailable
+  (TS-15.R4, TS-06.R35, INV §§17/21).
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
