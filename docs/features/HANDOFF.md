@@ -90,10 +90,12 @@ is in progress.
 - **Done (2026-12-11).** TS-15.R1/R5 freeze and revalidate origin provenance, share a folded
   transcript prefix across excerpts and retrieval, and label superseded pins. FS-24.A1
   passed on staged Claude and Codex through Chuck's real retrieval server after compaction.
+  FS-24.A2 passed through credentialed process restarts and stale completion injection on
+  both providers, with fake ACP evidence for busy-parent and unavailable-native paths.
   See [TS-15 §5](../specs/tech/TS-15-contextual-sidecars.md#5-deviations--open-decisions).
-- **Owed.** A live process restart with an in-flight sidecar remains in
-  [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) under FS-24.A2. Authorized project-material reads
-  remain planned. The existing FS-23 desktop journeys stay in their acceptance entry.
+- **Owed.** Restart scratch cleanup is tracked as SIDECAR-RESTART-SCRATCH-1. Authorized
+  project-material reads remain planned. The existing FS-23 desktop journeys stay in
+  their [acceptance entry](ACCEPTANCE-GATES.md).
 
 ## Decisions needing input
 
@@ -156,6 +158,21 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Follow-up sidecar provenance and folded retrieval
+
+- **Scope** — `91865a88` (from `5e80d908`), TS-15.R1/R5 and FS-24.A1/A2. Review
+  origin identity checks at temporary session and prompt admission, native snapshot stability,
+  frozen-prefix reuse, the superseded-pin marker, and busy/stopped recovery. Previously
+  accepted sidecar reviews and fixes are closed.
+- **Verification** — Both `make test` variants, `make build`, and focused provenance, revision-fold,
+  retrieval, busy/stopped, late-completion and race checks passed. FS-24.A1 passed on staged
+  Claude and Codex after compaction with two real transcript searches each and unchanged
+  parent and native session state.
+  FS-24.A2 passed with both staged providers through actual dashboard process restarts,
+  cleanup reconciliation and an obsolete callback injected through the production completion
+  transaction. Receipts and the restart probe are in project resources at
+  `sidecar-warm-acceptance/`.
 
 ### Chuck standalone product website
 
@@ -358,6 +375,16 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### SIDECAR-RESTART-SCRATCH — Crash disposal — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Worth fixing** **SIDECAR-RESTART-SCRATCH-1** — Both live hard-crash probes left an empty
+  `chuck-sidecar-*` directory after the restarted dashboard reconciled the provider session.
+  `runSidecarRoute` creates that directory before provider admission, and normal disposal
+  removes it. The durable cleanup record carries the provider session and creating backend,
+  so startup cannot identify the execution directory. Check a crash after allocation and
+  after provider registration. Verify startup can remove the exact owned directory without
+  sweeping unrelated or active directories (TS-15.R8/R9, INV §§4/9/23).
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

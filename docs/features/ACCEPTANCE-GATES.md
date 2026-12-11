@@ -53,13 +53,10 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   ACP covered recovery after a dropped successful Revisit response and Chuck restart. The same
   fix exercised the archived passage locator, edited-file fallback and a later list page.
 
-- **Contextual sidecars (FS-24.A2, TS-15.R10):** verify a Chuck process restart during live
-  formulation, including disposal reconciliation and rejection of an old completion after
-  retry. Fake ACP covers busy, stopped and unavailable-native cases. The durable test covers
-  replay fencing through a reopened store. FS-24.A1 passed on both staged providers through
-  Chuck's real retrieval surface after compaction. The adapters report aggregate prompt usage.
-  First-inference cache usage remains unavailable in this receipt.
-  See [TS-15 §5](../specs/tech/TS-15-contextual-sidecars.md#5-deviations--open-decisions).
+- **Sidecar restart scratch cleanup (TS-15.R8/R9):** verify that restarting Chuck after a
+  hard crash removes the interrupted attempt's own temporary directory and leaves other
+  attempts' directories alone. Provider session reconciliation and FS-24.A2 passed.
+  See SIDECAR-RESTART-SCRATCH-1 in [HANDOFF.md](HANDOFF.md#review-findings).
 
 - **Inline task assignments (FS-16.A44, FS-18.A19 sample):** pinned Claude and Codex smokes:
   a fresh task launch with project-skill syntax and no reporting prose; an existing-agent and a

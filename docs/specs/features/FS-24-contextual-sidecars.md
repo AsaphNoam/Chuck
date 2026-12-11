@@ -42,7 +42,7 @@ working knowledge. Follow-up formulation is the first consumer.
   detail and uses the intended model. Record the actual route and available first-turn cache
   usage separately for each provider. Compare the parent's transcript, queued prompts, timing
   of any interruption and visible agents before and after execution.
-- **A2 (planned)** — Exercise busy, stopped and unavailable-native cases. Verify immediate
+- **A2** — Exercise busy, stopped and unavailable-native cases. Verify immediate
   consumer capture, eventual bounded result or visible failure, excerpt-based recovery and
   zero parent wakeups. Interrupt or restart Chuck and deliver a late completion; verify that
   obsolete work cannot publish over a newer attempt or leave a persistent agent.

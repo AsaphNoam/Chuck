@@ -10,7 +10,7 @@ FS-24's bounded consumer-owned operation over an originating conversation's late
 context. FS-23 follow-up formulation is the first consumer. This is an internal execution
 capability, separate from FS-01's persistent operator fork and ordinary agent activation.
 R1–R9 are implemented for follow-up formulation (TS-16.R7), with transcript-only retrieval.
-R10 verification and the project-material extension are tracked in §5.
+Section 5 records the R10 evidence and the planned project-material extension.
 
 ## 2. Design & constraints
 
@@ -95,7 +95,7 @@ R10 verification and the project-material extension are tracked in §5.
   reselects context. A late callback cannot overwrite a newer result, recreate a deleted
   capture, wake the parent or register an agent. Credentials and raw provider session handles
   stay private operational data and out of consumer/public projections.
-- **R10 (planned)** — Verification covers native and fallback independently, including denied
+- **R10** — Verification covers native and fallback independently, including denied
   writes/shell/dispatch, inherited tools/hooks, parent-result suppression, bounded retrieval,
   revision changes, busy/stopped admission, timeout/cancel, partial startup, cleanup failure,
   restart and stale completion. Observe parent transcript, queues, prompt frames, interruptions
@@ -216,11 +216,18 @@ publication authority. Shared runtime changes cover all implementations and both
   prompts and visible agents were unchanged. The saved native transcript files and session
   inventory matched before and after. ACP reports usage over the tool-bearing prompt and
   does not split out the first inference, so the counters do not measure parent-prefix reuse.
-- FS-24.A2 evidence: fake ACP verified immediate capture and formulation with a busy and a
-  stopped parent, retained excerpts and unchanged parent ownership/transcript. The runtime
-  test covers a refused native route and fresh recovery. A reopened SQLite store fences a
-  running attempt and rejects its old completion while a new attempt is running. A real
-  Chuck process restart with in-flight provider execution and delayed completion remains owed.
+- FS-24.A2 live receipt, 2026-12-11. For each staged provider and the same selections as A1,
+  a disposable FTS5 Chuck dashboard accepted a capture with its parent stopped. The probe
+  killed only that dashboard while the live sidecar had a durable temporary-session record.
+  On restart the item became interrupted, the old disposal record cleared, and the sole
+  parent stayed stopped. An explicit retry got a different attempt. The probe invoked the
+  production completion transaction with the old attempt against the restarted database while
+  the retry was running. It refused the callback. Both credentialed retries finished natively
+  on the same item with no extra registered agent or owed disposal. Fake ACP also exercised
+  immediate capture during a busy turn, excerpt-based recovery, and unavailable-native
+  fallback without parent wake or transcript changes.
+  The hard crashes left empty sidecar working directories. Startup currently reconciles
+  provider sessions and leaves behind the old working directory (SIDECAR-RESTART-SCRATCH-1).
 - Retrieval (R4/R5): each attempt gets a fresh token on a loopback-only, remote-denied
   `/mcp/sidecar` MCP surface. The surface offers `search_conversation` and `read_conversation`,
   both `readOnlyHint`, over the origin's transcript byte prefix at admission. The
@@ -245,7 +252,9 @@ publication authority. Shared runtime changes cover all implementations and both
   Search, read and formulation excerpts share the transcript reader's active revision fold
   and one complete byte prefix. A saved pin overlapping any folded event is labeled as
   superseded in the formulation input. Its saved text remains evidence. Search reports
-  skipped oversized records. Live project reads remain outside this transcript grant.
+  skipped oversized records.
+- **Project-material extension (planned)** — Add authorized live project reads to R4's
+  restricted sidecar capability surface.
 - Provenance (R1): admission freezes the logical revision, transcript prefix, native session
   and generation, and effective selection. An open Edit or lifecycle transition prevents
   admission. Chuck checks the identity again at temporary session creation and before the
