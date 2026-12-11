@@ -188,16 +188,16 @@ func (s *Store) ReadEdit(agentID, requestID string) (EditTransition, error) {
 	return scanEdit(s.db.QueryRow(`SELECT `+editColumns+` FROM edit_transitions WHERE agent_id=? AND request_id=?`, agentID, requestID))
 }
 
+const openEditPredicate = `(phase IN ('preparing','rewinding','committing') OR (phase='committed' AND dispatched=0))`
+
 // OpenEdit returns the agent's edit that still owns its input, if any.
 func (s *Store) OpenEdit(agentID string) (EditTransition, error) {
-	return scanEdit(s.db.QueryRow(`SELECT `+editColumns+` FROM edit_transitions WHERE agent_id=? AND
-(phase IN ('preparing','rewinding','committing') OR (phase='committed' AND dispatched=0))`, agentID))
+	return scanEdit(s.db.QueryRow(`SELECT `+editColumns+` FROM edit_transitions WHERE agent_id=? AND `+openEditPredicate, agentID))
 }
 
 // OpenEdits lists every edit startup recovery must examine.
 func (s *Store) OpenEdits() ([]EditTransition, error) {
-	rows, err := s.db.Query(`SELECT ` + editColumns + ` FROM edit_transitions WHERE
-phase IN ('preparing','rewinding','committing') OR (phase='committed' AND dispatched=0) ORDER BY created_at`)
+	rows, err := s.db.Query(`SELECT ` + editColumns + ` FROM edit_transitions WHERE ` + openEditPredicate + ` ORDER BY created_at`)
 	if err != nil {
 		return nil, fmt.Errorf("state: read open edits: %w", err)
 	}
@@ -246,6 +246,25 @@ func (s *Store) HistoryRevision(agentID string) (int64, error) {
 	err := s.db.QueryRow(`SELECT COALESCE(MAX(revision),0) FROM edit_transitions WHERE agent_id=? AND phase IN ('committing','committed')`, agentID).Scan(&rev)
 	if err != nil {
 		return 0, fmt.Errorf("state: read history revision: %w", err)
+	}
+	return rev, nil
+}
+
+// SettledHistoryRevision pairs the current revision with its Edit admission
+// check in one SQLite snapshot. A committing decision can precede its journal
+// boundary, so consumers freezing a transcript must refuse an open Edit.
+func (s *Store) SettledHistoryRevision(agentID string) (int64, error) {
+	var rev int64
+	var open bool
+	err := s.db.QueryRow(`SELECT
+COALESCE(MAX(CASE WHEN phase IN ('committing','committed') THEN revision END),0),
+COALESCE(MAX(`+openEditPredicate+`),0)
+FROM edit_transitions WHERE agent_id=?`, agentID).Scan(&rev, &open)
+	if err != nil {
+		return 0, fmt.Errorf("state: read settled history revision: %w", err)
+	}
+	if open {
+		return 0, errors.New("state: Edit still owns conversation history")
 	}
 	return rev, nil
 }

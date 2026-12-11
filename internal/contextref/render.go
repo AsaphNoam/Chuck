@@ -24,8 +24,9 @@ type transcriptRenderer struct {
 	opened  bool
 	// foldScope is the activity whose deltas are folding: a native child's
 	// text is its own passage, never merged into the root's (TS-02.R35).
-	foldScope string
-	empty     bool
+	foldScope               string
+	empty                   bool
+	historicalAnnotationSeq int64
 	// Edge bookkeeping for skipped oversized records. An oversized record has no
 	// sequence of its own, so its position is only knowable from the readable
 	// records around it: adjacent means nothing readable has intervened since it
@@ -97,6 +98,9 @@ func (r *transcriptRenderer) event(ev runtime.Event) error {
 		return nil
 	}
 	r.flush()
+	if ev.Seq == r.historicalAnnotationSeq {
+		r.emit(line(historicalAnnotationMarker))
+	}
 	r.emit(renderProjection(p))
 	return nil
 }

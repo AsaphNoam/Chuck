@@ -39,19 +39,32 @@ func TestSidecarRevisionFoldsExcerptsAndRetrieval(t *testing.T) {
 	}
 	appendEvent(1, runtime.EvUserPrompt, runtime.UserPromptData{Text: "Retry policy is infinite."})
 	appendEvent(2, runtime.EvAssistantText, runtime.AssistantTextData{Delta: "Infinite retries accepted."})
-	appendEvent(3, runtime.EvConversationRevision, runtime.ConversationRevisionData{Revision: 1, ReplacesFromSeq: 1, ReplacesThroughSeq: 2})
-	appendEvent(4, runtime.EvUserPrompt, runtime.UserPromptData{Text: "Retry policy is three attempts."})
+	appendEvent(3, runtime.EvAnnotation, runtime.AnnotationData{
+		Annotations: []runtime.Annotation{{Seq: 1, Excerpt: "Captured infinite policy", Instruction: "Check this policy."}},
+	})
+	appendEvent(4, runtime.EvAnnotation, runtime.AnnotationData{
+		Annotations: []runtime.Annotation{{AnchorKind: "file", Path: "policy.md", Excerpt: "File policy fixture"}},
+	})
+	appendEvent(5, runtime.EvConversationRevision, runtime.ConversationRevisionData{Revision: 1, ReplacesFromSeq: 1, ReplacesThroughSeq: 4})
+	appendEvent(6, runtime.EvUserPrompt, runtime.UserPromptData{Text: "Retry policy is three attempts."})
 	refs := srv.sidecarRetrieval.refs
 	head, err := refs.TranscriptHead(id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	appendEvent(5, runtime.EvUserPrompt, runtime.UserPromptData{Text: "Retry policy is twenty attempts."})
+	appendEvent(7, runtime.EvUserPrompt, runtime.UserPromptData{Text: "Retry policy is twenty attempts."})
 	input, err := followUpInput(t.Context(), refs, state.FollowUp{OriginAgentID: id,
 		CaptureSelection: "Retry policy is infinite.",
-		Sources:          []state.FollowUpSource{{AgentID: id, Label: "Old pin", SeqFrom: 1, SeqTo: 2}}},
+		Sources: []state.FollowUpSource{
+			{AgentID: id, Label: "Old pin", SeqFrom: 1, SeqTo: 2},
+			{AgentID: id, Kind: "annotation", Label: "Quoted pin", SeqFrom: 3, SeqTo: 3},
+			{AgentID: id, Kind: "annotation", Label: "File pin", SeqFrom: 4, SeqTo: 4},
+		}},
 		head)
-	if err != nil || !strings.Contains(input, "superseded by an Edit") ||
+	if err != nil || strings.Count(input, "superseded by an Edit") != 3 ||
+		!strings.Contains(input, `SOURCE "Quoted pin" (annotation in chat a_origin, events 3-3; superseded by an Edit`) ||
+		!strings.Contains(input, `SOURCE "File pin" (annotation in chat a_origin, events 4-4)`) ||
+		!strings.Contains(input, "historical evidence only.]\n\nannotation:\nexcerpt: Captured infinite policy") ||
 		strings.Count(input, "Retry policy is infinite.") != 1 || strings.Contains(input, "Infinite retries accepted") ||
 		!strings.Contains(input, "three attempts") || strings.Contains(input, "twenty attempts") {
 		t.Fatalf("formulation input = %q (%v)", input, err)
@@ -70,11 +83,28 @@ func TestSidecarRevisionFoldsExcerptsAndRetrieval(t *testing.T) {
 	defer cs.Close()
 	for tool, args := range map[string]map[string]any{
 		sidecarSearchTool: {"query": "retry policy"},
-		sidecarReadTool:   {"from_seq": 1, "to_seq": 5},
+		sidecarReadTool:   {"from_seq": 5, "to_seq": 7},
 	} {
 		if failed, reply := sidecarCall(t, cs, tool, args); failed || !strings.Contains(reply, "three attempts") ||
 			strings.Contains(reply, "infinite") || strings.Contains(reply, "twenty attempts") {
 			t.Errorf("%s = %q", tool, reply)
+		}
+	}
+	for _, tc := range []struct {
+		tool       string
+		args       map[string]any
+		want       string
+		historical bool
+	}{
+		{sidecarSearchTool, map[string]any{"query": "infinite"}, "Captured infinite policy", true},
+		{sidecarReadTool, map[string]any{"from_seq": 1, "to_seq": 3}, "Captured infinite policy", true},
+		{sidecarSearchTool, map[string]any{"query": "file policy fixture"}, "File policy fixture", false},
+		{sidecarReadTool, map[string]any{"from_seq": 4, "to_seq": 4}, "File policy fixture", false},
+	} {
+		failed, reply := sidecarCall(t, cs, tc.tool, tc.args)
+		if failed || !strings.Contains(reply, tc.want) || strings.Contains(reply, "superseded by an Edit") != tc.historical ||
+			strings.Contains(reply, "Infinite retries accepted") || strings.Contains(reply, "Retry policy is infinite.") {
+			t.Errorf("%s %v = %q", tc.tool, tc.args, reply)
 		}
 	}
 }

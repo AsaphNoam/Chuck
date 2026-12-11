@@ -623,11 +623,8 @@ func (s *Server) readFollowUpOrigin(agentID string) (followUpOrigin, error) {
 	if s.lifecycleInFlight(agentID) {
 		return origin, errors.New("origin lifecycle transition in progress")
 	}
-	if _, err := s.stateStore.OpenEdit(agentID); !errors.Is(err, state.ErrNotFound) {
-		return origin, errors.New("origin Edit in progress or unavailable")
-	}
 	var err error
-	if origin.revision, err = s.stateStore.HistoryRevision(agentID); err != nil {
+	if origin.revision, err = s.stateStore.SettledHistoryRevision(agentID); err != nil {
 		return origin, err
 	}
 	agent, err := s.stateStore.ReadAgent(agentID)

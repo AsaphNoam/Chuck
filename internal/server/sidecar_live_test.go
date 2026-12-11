@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/contextref"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
@@ -64,7 +66,8 @@ func liveWarmSidecar(t *testing.T, provider string) {
 		}
 	}()
 	h := srv.routes()
-	var searches, reads atomic.Int64
+	old, corrected, detail := liveSidecarNonce(t), liveSidecarNonce(t), liveSidecarNonce(t)
+	var retrievedDetail atomic.Bool
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/mcp/sidecar" && r.Method == http.MethodPost {
 			body, err := io.ReadAll(r.Body)
@@ -77,13 +80,13 @@ func liveWarmSidecar(t *testing.T, provider string) {
 				Method string
 				Params struct{ Name string }
 			}
-			if json.Unmarshal(body, &call) == nil && call.Method == "tools/call" {
-				switch call.Params.Name {
-				case sidecarSearchTool:
-					searches.Add(1)
-				case sidecarReadTool:
-					reads.Add(1)
+			if json.Unmarshal(body, &call) == nil && call.Method == "tools/call" && call.Params.Name == sidecarSearchTool {
+				reply := &liveSidecarResponse{ResponseWriter: w}
+				h.ServeHTTP(reply, r)
+				if liveSidecarSearchReturned(reply.body.String(), detail) {
+					retrievedDetail.Store(true)
 				}
+				return
 			}
 		}
 		h.ServeHTTP(w, r)
@@ -133,19 +136,23 @@ func liveWarmSidecar(t *testing.T, provider string) {
 		}
 		waitLiveStatus(t, srv, h, id, "idle")
 	}
-	nonce := func() string {
-		var b [6]byte
-		if _, err := rand.Read(b[:]); err != nil {
-			t.Fatal(err)
-		}
-		return "w" + hex.EncodeToString(b[:])
-	}
-	old, corrected, detail := nonce(), nonce(), nonce()
 	prompt("warm", "Use a tool to read warm-marker.txt and reply with its contents.")
 	if !strings.Contains(liveAssistantText(readEvents(t, srv, id)), "warmingfixture") {
 		t.Fatal("warming turn did not read the workspace fixture")
 	}
 	prompt("detail", "The historical archive checksum is "+detail+". Acknowledge with OK only.")
+	detailEvent, _ := lastRootPrompt(t, readEvents(t, srv, id))
+	// Move the checksum beyond both excerpt windows before compaction.
+	for i := 0; ; i++ {
+		events := readEvents(t, srv, id)
+		if events[len(events)-1].Seq >= detailEvent.Seq+40 {
+			break
+		}
+		if i == 20 {
+			t.Fatal("could not move the checksum outside the recent excerpt")
+		}
+		prompt(fmt.Sprintf("padding-%d", i), "This is a spacing turn. Reply OK only.")
+	}
 	pin := "The current deployment decision is " + old + "."
 	prompt("pin", pin+" Acknowledge with OK only.")
 	prompt("correction", "Correction: the current deployment decision is "+corrected+". The earlier deployment decision is obsolete. Reply OK only.")
@@ -194,6 +201,10 @@ func liveWarmSidecar(t *testing.T, provider string) {
 	if captured.Generation.State != "pending" {
 		t.Fatalf("capture did not return before provider work: %s", captured.Generation.State)
 	}
+	input, err := followUpInput(t.Context(), srv.sidecarRetrieval.refs, captured, headBefore)
+	if err != nil || strings.Contains(input, detail) || !strings.Contains(input, corrected) {
+		t.Fatalf("bounded formulation input must contain the correction and withhold the checksum: %v", err)
+	}
 	var settled state.FollowUp
 	for deadline := time.Now().Add(4 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		srv.dispatchFollowUpGenerations(t.Context())
@@ -202,9 +213,9 @@ func liveWarmSidecar(t *testing.T, provider string) {
 			break
 		}
 	}
-	t.Logf("model=%s route=%s generation=%s search_calls=%d read_calls=%d description=%q", be.DefaultModel, settled.Generation.Route, settled.Generation.State, searches.Load(), reads.Load(), settled.Description)
-	if settled.Generation.State != "completed" || !strings.Contains(settled.Description, corrected) || !strings.Contains(settled.Description, detail) || searches.Load() == 0 {
-		t.Errorf("formulation did not recover both facts via real retrieval: %+v", settled.Generation)
+	t.Logf("model=%s route=%s generation=%s search_returned_checksum=%t description=%q", be.DefaultModel, settled.Generation.Route, settled.Generation.State, retrievedDetail.Load(), settled.Description)
+	if settled.Generation.State != "completed" || !strings.Contains(settled.Description, corrected) || !strings.Contains(settled.Description, detail) || !retrievedDetail.Load() {
+		t.Errorf("formulation did not recover the correction and the withheld checksum returned by MCP search: %+v", settled.Generation)
 	}
 	headAfter, headErr := transcript.CompletePrefix(srv.configStore.Home(), id)
 	runningAfter, runErr := srv.stateStore.ReadRunning(id)
@@ -220,6 +231,60 @@ func liveWarmSidecar(t *testing.T, provider string) {
 		t.Fatal("parent transcript, runtime, prompt queue, visible agents or native history changed")
 	}
 	t.Log("parent transcript, runtime, prompt queue, visible agents and native history unchanged")
+}
+
+func liveSidecarNonce(t *testing.T) string {
+	t.Helper()
+	var b [6]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		t.Fatal(err)
+	}
+	return "w" + hex.EncodeToString(b[:])
+}
+
+type liveSidecarResponse struct {
+	http.ResponseWriter
+	body bytes.Buffer
+}
+
+func (r *liveSidecarResponse) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+func (r *liveSidecarResponse) Write(p []byte) (int, error) {
+	return io.MultiWriter(r.ResponseWriter, &r.body).Write(p)
+}
+
+func liveSidecarSearchReturned(body, checksum string) bool {
+	// Streamable HTTP sends one JSON-RPC message per SSE data line or a
+	// plain JSON response. Require an actual successful hit containing the fact.
+	for line := range strings.SplitSeq(body, "\n") {
+		var response struct {
+			Result *struct {
+				IsError bool `json:"isError"`
+				Content []struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+				} `json:"content"`
+			} `json:"result"`
+		}
+		if json.Unmarshal([]byte(strings.TrimPrefix(line, "data:")), &response) != nil || response.Result == nil || response.Result.IsError {
+			continue
+		}
+		for _, content := range response.Result.Content {
+			var result struct {
+				OK   bool                    `json:"ok"`
+				Hits []contextref.SidecarHit `json:"hits"`
+			}
+			if content.Type != "text" || json.Unmarshal([]byte(content.Text), &result) != nil || !result.OK {
+				continue
+			}
+			for _, hit := range result.Hits {
+				if hit.SeqFrom > 0 && strings.Contains(hit.Snippet, checksum) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func liveSidecarNativeHistory(t *testing.T, provider string, srv *Server, cwd string) map[string][32]byte {

@@ -53,6 +53,12 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   ACP covered recovery after a dropped successful Revisit response and Chuck restart. The same
   fix exercised the archived passage locator, edited-file fallback and a later list page.
 
+- **Sidecar pre-compaction retrieval (FS-24.A1):** rerun the tightened
+  `TestLiveWarmSidecar` on staged Claude and Codex. Require a successful MCP search result
+  to carry the exact checksum withheld from the initial excerpts, then verify the formulation
+  includes it and the corrected decision. The earlier live run recorded incoming tool calls
+  and final text with the checksum already in the excerpt.
+
 - **Sidecar restart scratch cleanup (TS-15.R8/R9):** verify that restarting Chuck after a
   hard crash removes the interrupted attempt's own temporary directory and leaves other
   attempts' directories alone. Provider session reconciliation and FS-24.A2 passed.

@@ -87,12 +87,14 @@ is in progress.
   trusts only each provider's adapter-assigned tool identity. Known limits that predate the
   fix: Codex refuses parallel retrieval approvals as uncorrelated, and a resolve between claim
   and `rt.running` registration leaves the grant until the attempt returns.
-- **Done (2026-12-11).** TS-15.R1/R5 freeze and revalidate origin provenance, share a folded
-  transcript prefix across excerpts and retrieval, and label superseded pins. FS-24.A1
-  passed on staged Claude and Codex through Chuck's real retrieval server after compaction.
+- **Done (2026-12-11).** TS-15.R1/R5 freeze and revalidate origin provenance and use one
+  folded transcript prefix for excerpts and retrieval. SIDECAR-PROVENANCE-1/2/3 are repaired
+  and independently checked. Admission reads the settled revision in one SQLite snapshot,
+  retained annotation quotes inherit a historical marker from their superseded transcript
+  anchors, and the warm probe requires successful retrieval of a withheld checksum.
   FS-24.A2 passed through credentialed process restarts and stale completion injection on
   both providers, with fake ACP evidence for busy-parent and unavailable-native paths.
-  See [TS-15 §5](../specs/tech/TS-15-contextual-sidecars.md#5-deviations--open-decisions).
+  The tightened FS-24.A1 live run is owed. See [TS-15 §5](../specs/tech/TS-15-contextual-sidecars.md#5-deviations--open-decisions).
 - **Owed.** Restart scratch cleanup is tracked as SIDECAR-RESTART-SCRATCH-1. Authorized
   project-material reads remain planned. The existing FS-23 desktop journeys stay in
   their [acceptance entry](ACCEPTANCE-GATES.md).
@@ -360,41 +362,6 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
-
-### Follow-up sidecar provenance and folded retrieval — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Reviewed `91865a88` against `5e80d908` and read the `1d978e91` acceptance receipts. The focused
-FTS5 `Sidecar|FollowUp` tests passed with loopback access. Both defect probes reproduced the
-failures below. Project resources contain the probes in `sidecar-provenance-review/` and the
-live Claude and Codex receipts in `sidecar-warm-acceptance/`.
-
-- **Must fix** **SIDECAR-PROVENANCE-1** — `readFollowUpOrigin` in
-  `internal/server/follow_ups.go:621` checks lifecycle and open Edit before separately reading
-  `HistoryRevision`. `DecideEdit` publishes a committing revision in SQLite before the journal
-  boundary is appended (`internal/server/edit.go:655`). If an in-place rewind starts after the
-  open-Edit check, admission can read the new revision and freeze a byte head with the old turn.
-  After the rewind settles on the same session and generation, fresh revalidation allows that
-  head, pairing the new revision with superseded text in excerpts and both tools. Verify by
-  pausing an in-place rewind between decision and boundary, freezing the head in that window,
-  and settling the rewind before revalidation. The instrumented fake-ACP probe reproduced a
-  completed fresh formulation with superseded text. Require a matched revision/prefix or
-  refusal (TS-15.R1/R5, TS-02.R69, INV §§1/5/23).
-- **Must fix** **SIDECAR-PROVENANCE-2** — Pinning an annotation stores the annotation row's
-  sequence (`ui/src/components/chat/TranscriptView.tsx:375`). The revision fold keeps annotation
-  records (`internal/transcript/reader.go:57`), so the pin marker only sees the folded anchor,
-  and `SidecarHistory` (`internal/contextref/sidecar.go:36`) never associates it with the pin.
-  After an Edit supersedes the message quoted by the annotation, the pin and search results
-  still present that quote without a historical marker. The focused probe used an annotation
-  of an infinite-retry policy superseded by a three-attempt policy and reproduced both omissions.
-  Retain the annotation record and derive the marker from its embedded transcript anchor in the
-  frozen revision view. Verify the pin, excerpts and MCP evidence with a transcript-backed
-  annotation and an unaffected file-backed annotation (TS-15.R5, FS-23.R2, INV §§1/2).
-- **Worth fixing** **SIDECAR-PROVENANCE-3** — The warm live A1 probe
-  (`internal/server/sidecar_live_test.go:65` and `:206`) counts incoming calls before the tool
-  handles them and checks for nonce strings the initial excerpt already contains. A refused or
-  empty search could pass if the model uses the prompt. Verify successful MCP tool results and
-  use a pre-compaction fact withheld from the bounded excerpts and available via the frozen
-  transcript. This tightens the receipt's retrieval claim (FS-24.A1, TS-06.R35, INV §17).
 
 ### SIDECAR-RESTART-SCRATCH — Crash disposal — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

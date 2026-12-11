@@ -202,8 +202,11 @@ publication authority. Shared runtime changes cover all implementations and both
   `TestLiveWarmSidecar` ran normal chat launch, prompt and follow-up capture against staged
   Claude ACP 0.115.1 and Codex ACP 2.13.0 (ephemeral patch, SHA-256 `4d8deb31…`,
   Codex CLI 0.172.0). Each warm parent read a workspace fixture with a tool, accepted a
-  correction to an old passage, and compacted. Each follow-up used two calls to Chuck's
-  real `search_conversation` and returned both the correction and a pre-compaction checksum.
+  correction to an old passage, and compacted. Chuck's real `search_conversation` received
+  two calls per follow-up, and each final answer contained the correction and pre-compaction
+  checksum. The probe counted incoming calls and supplied the checksum in its initial excerpt.
+  The [tightened acceptance gate](../../features/ACCEPTANCE-GATES.md) requires a successful
+  search hit containing the checksum withheld from the excerpt.
 
   | Selection | Route | Evidence sequences | Cached-read tokens reported for ACP prompt |
   |---|---|---|---:|

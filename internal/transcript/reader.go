@@ -41,6 +41,9 @@ type ReadOptions struct {
 	// OnSuperseded reports sequence numbers omitted by the active revision
 	// fold. A caller can identify a saved locator without reading hidden text.
 	OnSuperseded func(seq int64)
+	// OnHistoricalAnnotation reports retained annotations with a transcript
+	// anchor superseded within this same prefix.
+	OnHistoricalAnnotation func(seq int64)
 }
 
 // historyFold resolves controls against the same fixed prefix as the read.
@@ -64,8 +67,12 @@ func (r historyFold) hides(ev runtime.Event) bool {
 	if revisionKept[ev.Type] {
 		return false
 	}
+	return r.supersedes(ev.Seq)
+}
+
+func (r historyFold) supersedes(seq int64) bool {
 	for _, span := range r.revisions {
-		if ev.Seq >= span[0] && ev.Seq <= span[1] {
+		if seq >= span[0] && seq <= span[1] {
 			return true
 		}
 	}
@@ -368,6 +375,17 @@ func forEachBuffered(br *bufio.Reader, opts ReadOptions, hidden historyFold, vis
 					}
 				}
 				if keep {
+					if opts.OnHistoricalAnnotation != nil && ev.Type == runtime.EvAnnotation && len(hidden.revisions) > 0 {
+						var data runtime.AnnotationData
+						if json.Unmarshal(ev.Data, &data) == nil {
+							for _, anchor := range data.Annotations {
+								if anchor.AnchorKind != "file" && hidden.supersedes(anchor.Seq) {
+									opts.OnHistoricalAnnotation(ev.Seq)
+									break
+								}
+							}
+						}
+					}
 					if visitErr := visit(ev); visitErr != nil {
 						return fmt.Errorf("transcript: consume event seq %d: %w", ev.Seq, visitErr)
 					}

@@ -40,14 +40,15 @@ func (s *Service) SidecarHistory(ctx context.Context, agentID string, prefix int
 	}
 	defer release()
 	superseded = make(map[int]bool)
-	opts := transcript.ReadOptions{IncludeMeta: true, OnSuperseded: func(seq int64) {
+	mark := func(seq int64) {
 		for i, src := range sources {
 			if src.AgentID == agentID && src.SeqFrom > 0 &&
 				seq >= src.SeqFrom && seq <= max(src.SeqTo, src.SeqFrom) {
 				superseded[i] = true
 			}
 		}
-	}}
+	}
+	opts := transcript.ReadOptions{IncludeMeta: true, OnSuperseded: mark, OnHistoricalAnnotation: mark}
 	err = transcript.ForEachFilePrefixContext(ctx, s.home, agentID, prefix, opts, func(ev runtime.Event) error {
 		lastSeq = max(lastSeq, ev.Seq)
 		return nil
@@ -61,6 +62,8 @@ type SidecarHit struct {
 	SeqTo   int64  `json:"seq_to"`
 	Snippet string `json:"snippet"`
 }
+
+const historicalAnnotationMarker = "[Annotation contains a quote superseded by an Edit; historical evidence only.]"
 
 // SidecarSearch is a bounded search answer. More reports further matches past
 // the hit limit; LastSeq is the last sequence inside the frozen boundary.
@@ -90,6 +93,8 @@ func (s *Service) SearchTranscriptWithin(ctx context.Context, agentID string, pr
 	var passage strings.Builder
 	var from, to int64
 	var scope string
+	var historicalSeq int64
+	var historicalPassage bool
 	match := func() {
 		if passage.Len() == 0 {
 			return
@@ -111,7 +116,11 @@ func (s *Service) SearchTranscriptWithin(ctx context.Context, agentID string, pr
 			out.More = true
 			return
 		}
-		out.Hits = append(out.Hits, SidecarHit{SeqFrom: from, SeqTo: to, Snippet: snippet(text, at)})
+		excerpt := snippet(text, at)
+		if historicalPassage {
+			excerpt = historicalAnnotationMarker + "\n" + excerpt
+		}
+		out.Hits = append(out.Hits, SidecarHit{SeqFrom: from, SeqTo: to, Snippet: excerpt})
 	}
 	// add appends seq's text to the passage, matching and starting a new
 	// passage at each page boundary: however many deltas a reply streams, or
@@ -132,7 +141,7 @@ func (s *Service) SearchTranscriptWithin(ctx context.Context, agentID string, pr
 			text, to = text[cut:], seq
 		}
 	}
-	opts := transcript.ReadOptions{IncludeMeta: true, OnOversized: func(int64) error {
+	opts := transcript.ReadOptions{IncludeMeta: true, OnHistoricalAnnotation: func(seq int64) { historicalSeq = seq }, OnOversized: func(int64) error {
 		match()
 		scope = ""
 		out.Clipped = true
@@ -160,6 +169,7 @@ func (s *Service) SearchTranscriptWithin(ctx context.Context, agentID string, pr
 		}
 		match()
 		from, to = ev.Seq, ev.Seq
+		historicalPassage = ev.Seq == historicalSeq
 		if p.Type == runtime.EvAssistantText {
 			scope = "reply:" + ev.ActivityID
 			add(ev.Seq, "assistant:\n"+partText(p, transcript.PartAssistantDelta))
@@ -193,7 +203,8 @@ func (s *Service) ReadTranscriptWithin(ctx context.Context, agentID string, pref
 	defer release()
 	out := newPageWriter(0, MaxPageBytes)
 	renderer := newTranscriptRenderer(state.ContextSource{FirstSeq: fromSeq, LastSeq: toSeq}, out)
-	opts := transcript.ReadOptions{IncludeMeta: true, OnOversized: renderer.oversized}
+	opts := transcript.ReadOptions{IncludeMeta: true, OnOversized: renderer.oversized,
+		OnHistoricalAnnotation: func(seq int64) { renderer.historicalAnnotationSeq = seq }}
 	err = transcript.ForEachFilePrefixContext(ctx, s.home, agentID, prefix, opts, func(ev runtime.Event) error {
 		if err := ctx.Err(); err != nil {
 			return err
