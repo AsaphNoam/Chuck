@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "previous_release": "v0.28.0",
+  "reviewed_commit": "0622c467b09fb3bd2b9f655c389074ac9c391f88",
+  "review_complete": false,
+  "reviewer": "Codex, 2026-12-11, with independent focused reviewers on runtime lifecycle, Follow-ups, and phone/chat state.",
+  "coverage": [
+    "Explicit pre-preparation review of the committed checkout over v0.28.0. The evidence file records combined-system checks and departures from release-grade coverage. The prepared release candidate and full release closure were unavailable.",
+    "Recoverable work and faithful delivery: edit receipts, native rewind, Revisit command and prompt receipts, queued input and assignment handoff. Fake-provider rewind and Stop probes demonstrated lost execution fences. Prior Revisit acceptance covers lost response and retry after post-launch mail failure. Transactional item admission and transferred source receipt defects are ARCH-POST028-4/-5.",
+    "Progress and truthful results: task and run state remain durable owners. Reviewed question continuation, proposal approval, sidecar attempt settlement, capture, background dispatch, and phone queue projection. The retained hosted CI-QPAUSE-1 failure remains unresolved. The isolated rerun passed both subtests. Phone release, interrupted composition and mail attribution probes reproduced candidate failures.",
+    "Intended execution and workspace: registry and runtime setup, initial options, frozen native cursor context, Revisit collection binding, paired tracked-file ownership and isolated sidecar lifecycle. Verified staged artifact contracts and Codex fresh Resume wire drift. Provider acceptance for the package and exact Claude stage provenance remain open.",
+    "Observation and control: shared chat activity aggregation, native child actions, room projection, archival source links, phone history publication, context-menu Stop, and run recovery controls. Reviewed prior rendered fixtures and ran 267 focused UI tests. Physical Android and paired-device behavior remain limited to received acceptance evidence.",
+    "Operating cost: phone query retention and in-flight window probes exceeded limits. SQL and call graph trace shows whole-chat cursor reads on single-event publication. Sidecar cleanup ordering, adapter pipe bounds and Follow-ups list hydration inspected by source. No production RSS or full-scale provider workload sampled.",
+    "Installed artifact and release boundary: checked candidate pins against staged fixtures, audited agent-facing tool additions and embedded skill ownership, and kept inherited live Must-fix entries and owed gates visible. Formal review completion requires prepared candidate coverage under TS-06.R36."
+  ],
+  "findings": [
+    {
+      "id": "ARCH-POST028-1",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-2",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-3",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-4",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-5",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-6",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-7",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-8",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-9",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-10",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-11",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-12",
+      "severity": "worth_fixing"
+    },
+    {
+      "id": "ARCH-POST028-13",
+      "severity": "worth_fixing"
+    },
+    {
+      "id": "ARCH-POST028-14",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-15",
+      "severity": "worth_fixing"
+    },
+    {
+      "id": "ARCH-POST028-16",
+      "severity": "worth_fixing"
+    },
+    {
+      "id": "ARCH-POST028-17",
+      "severity": "worth_fixing"
+    },
+    {
+      "id": "ARCH-POST028-18",
+      "severity": "worth_fixing"
+    },
+    {
+      "id": "ARCH-POST028-19",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-20",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST028-21",
+      "severity": "must_fix"
+    },
+    {
+      "id": "CI-QPAUSE-1",
+      "severity": "must_fix"
+    },
+    {
+      "id": "SKILL-PICK-IME-1",
+      "severity": "must_fix"
+    }
+  ],
+  "updates": []
+}

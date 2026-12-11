@@ -29,6 +29,11 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   [evidence](../archive/reviews/architecture/v0.27.0-next-evidence.md) record its findings.
   ARCH-POST027-2 to -8 are closed. On 2026-12-09 the operator closed ARCH-POST027-1 by accepting
   Antigravity's ordinary-approval scope (TS-04.R117); it was not fixed.
+- **Architecture, next candidate:** pre-preparation review of committed `0622c467` against
+  `v0.28.0`. The [receipt](../archive/reviews/architecture/v0.28.0-next.json) and
+  [evidence](../archive/reviews/architecture/v0.28.0-next-evidence.md) record examined boundaries
+  and findings. Route new findings through ARCH-POST028. The prepared release review and
+  applicable acceptance gates remain open.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed, including FS-09.A56 for Antigravity.
 - **Gemini CLI research (2026-11-29):** General onboarding deferred. The
@@ -401,6 +406,160 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### ARCH-POST028 — combined review of `0622c467` after `v0.28.0` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **ARCH-POST028-1** — Peer Stop interrupts Edit before checking the full execution
+  identity (`internal/server/peer_stop.go:99–129`, `edit.go:289–299`). An approval for a run that
+  was stopped and resumed returns stale after it has already aborted an Edit on the replacement
+  generation. The isolated fake-ACP probe reproduced the aborted receipt and still-running
+  replacement. Bind the Edit interruption and subsequent Stop to one checked generation/revision
+  under the lifecycle owner. Also fence the interval between the preliminary revision read and
+  finding an Edit control (FS-06.R42–R43, TS-01.R51, TS-04.R127, INV §§5/23).
+- **Must fix** **ARCH-POST028-2** — The rewind reader can interpret dropped cursor evidence as
+  proof that a rewind took effect. The collector stops at 4,096 unique IDs
+  (`internal/runtime/cursor.go:92–104`), while equal adjacent reply fingerprints let the
+  classifier commit if an earlier cursor appeared and the selected cursor did not
+  (`internal/server/edit_rewind.go:278–315`). An unchanged provider replay with the selected
+  cursor after the collector cap committed and submitted a replacement in the isolated
+  fake-ACP probe even though the provider had not rewound.
+  Verify the exact selected and earlier cursors or retain an explicit incomplete result
+  (TS-04.R127, INV §§16/20).
+- **Must fix** **ARCH-POST028-3** — Fresh sidecar results can publish after the origin changes
+  mid-inference. Fresh revalidates before prompting, native revalidates when the prompt returns,
+  and Follow-ups publishes after cleanup using only the item's attempt fence
+  (`internal/runtime/sidecar.go:710–725`, `internal/server/follow_ups.go:821–875`). Edit,
+  rewind or switch the parent while a fresh sidecar is held, and advance revision during native
+  disposal. Require a stale outcome with no prose publication. Ordinary appends remain valid for
+  the frozen fresh prefix (TS-15.R1/R2/R7/R9, INV §§5/20/23).
+- **Must fix** **ARCH-POST028-4** — Revisit checks item revisions before the receipt transaction,
+  and the transaction receives no revisions to compare (`internal/server/follow_up_revisits.go:263–346`,
+  `internal/state/follow_up_revisits.go:72–107`). An edit or formulation can win after the check
+  but before admission, so the receipt can launch or send superseded content. An identical
+  original POST can also fail after the selected item changes or the recipient stops because it
+  checks current admission before reading the receipt. In the composer, Edit draft retains the
+  old item revisions after a conflict. Verify atomic conflict with zero effects, usable revision
+  refresh, and replay of the same settled receipt after subsequent changes (TS-16.R11, INV §§5/15).
+- **Must fix** **ARCH-POST028-5** — Revisit implements a second prompt recovery classifier.
+  It looks under the original recipient and treats an absent row as permission to replay
+  (`internal/server/follow_up_revisits.go:536–553`). Assignment handoff can legitimately move
+  that accepted receipt to another agent, and `AcceptedAttachmentReceipt` already follows the
+  source identity (`internal/state/attachment_receipts.go:45–54,217–261`). Fail Revisit settlement
+  after prompt admission, transfer and deliver the prompt, then retry. Require one effect across
+  both agents and truthful recovery of the accepted input (TS-16.R11, INV §§2/15/19).
+- **Must fix** **ARCH-POST028-6** — Capture can silently create a follow-up when the chosen
+  Add source target drops out of the open-list cache
+  (`ui/src/features/followUps/FollowUpCaptureDialog.tsx:49–85,148`). Choose a target, resolve
+  it elsewhere, refetch and submit. Keep the capture and show the conflict with zero create
+  requests (FS-23.R4, TS-16.R5/R6, INV §§8/24).
+- **Must fix** **ARCH-POST028-7** — Formulation supplies the original capture text and source
+  labels/locators, but omits the saved excerpts of added or sources-only evidence
+  (`internal/server/follow_ups.go:676–705,805`). The origin-only retrieval grant cannot fetch
+  another chat's or a file's saved passage. Retry after adding a unique excerpt from another
+  source and inspect the isolated input for that snapshot with explicit clipping where needed
+  (TS-15.R1/R4, TS-16.R7, INV §§2/20).
+- **Must fix** **ARCH-POST028-8** — Retained chat navigation asserts a match on the first
+  sequence alone, before validating the saved source or its range
+  (`ui/src/features/followUps/useFollowUpSource.tsx:14–28`). The store also lacks the specified
+  revision and qualified file identity (`internal/state/follow_ups.go:34–46`). Use shared
+  source identity checks at the navigation boundary. Retain a multi-event passage and remove
+  part of its range while keeping the first event. Require the saved-evidence fallback in
+  both live and archived views (FS-23.R4, TS-16.R3, INV §§2/8/23).
+- **Must fix** **ARCH-POST028-9** — Resolve can happen after the durable formulation claim but
+  before the worker registers its cancel function (`internal/server/follow_ups.go:83–92,407,601–609`).
+  The resolved result stays fenced, yet the attempt can subsequently open a retrieval grant or
+  allocate a child; the active-change caveat above records the gap. Hold between claim and
+  registration, resolve, release and require zero new grant or child allocation
+  (TS-15.R9, TS-16.R8, INV §§4/5).
+- **Must fix** **ARCH-POST028-10** — Phone history windows are cached per live tick for five
+  minutes, outside the budget applied to the visible windows
+  (`ui/src/remote/AgentScreen.tsx:775`, `connection.ts:96–108`, `main.tsx:9–11`).
+  Six successful near-limit results retained 12,252,471 encoded bytes on the query cache alone.
+  The candidate doubles each window and also holds read-ahead and live-bridge state. Use bounded
+  ownership across live, older and retained cache data. Cancel or serialize a superseded older
+  read so recovery and navigation do not leave concurrent requests
+  (`AgentScreen.tsx:755–765,906,1067`, `ui/src/api/client.ts:134–138`).
+  A deferred old-revision read and a new-revision read overlapped in the isolated component probe.
+  Verify retained bytes and request count during sustained traffic and revision changes
+  (FS-20.R13, TS-13.R18, INV §§1/16).
+- **Must fix** **ARCH-POST028-11** — The new fork affordance owner materializes every active
+  turn cursor on each windowed read and again on each live turn end
+  (`internal/server/sessions.go:757–775`, `fork_point.go:139–190`,
+  `internal/state/turn_cursors.go:60–76`). The read count per single event grows with the
+  entire chat, making cumulative cursor work quadratic over completed turns. The phone does
+  not expose these actions. Keep affordance policy centralized and look up only the cursors
+  required by the emitted events. Verify row reads and allocations on a long chat across live
+  publication and an older phone page (FS-20.R13, TS-04.R129, INV §§2/16).
+- **Worth fixing** **ARCH-POST028-12** — A queue release or assignment transfer before the
+  phone's first successful positive poll can leave a permanent “Queued” notice
+  (`ui/src/remote/AgentScreen.tsx:834–848`, `internal/state/attachment_receipts.go:217–274`).
+  Absence only clears the notice after an earlier positive poll, and the original conversation
+  may receive no matching delivery event. The isolated component probe showed the stale
+  “Queued” notice beside the released input. Verify immediate release and transfer before the
+  first post-acceptance GET, including a delayed pre-acceptance response (TS-09.R69–R71,
+  INV §§19/20).
+- **Worth fixing** **ARCH-POST028-13** — The formulation loop serially waits for every due
+  historical provider cleanup before admitting pending generation
+  (`internal/server/follow_ups.go:475–490,508–536`, `internal/state/sidecar_cleanups.go:37–43`).
+  Broken disposal can monopolize the loop while formulation slots are free. Separate the
+  schedules and bound cleanup batches. Verify that a new capture starts while multiple cleanup
+  operations time out (TS-15.R8, TS-16.R7, INV §§16/18).
+- **Must fix** **ARCH-POST028-14** — Fresh Codex sessions use different instruction delivery
+  depending on which driver entry point creates them. Start selects verified additive
+  `systemPrompt` delivery, while Resume can also call `session/new` and still writes Chuck text
+  into `CODEX_CONFIG` (`internal/runtime/chat.go:500,589–594,2061`). Cross-backend Switch and
+  fresh-context Edit reach this branch (`internal/server/switch.go:240–260,509–514`,
+  `edit.go:596–605`). The managed fake-ACP probe saw no additive append on the fresh Resume
+  wire. Share the purpose-based choice and prove additive instructions and missing-advertisement
+  refusal from all fresh purposes, preserving legacy loaded-session behavior (TS-04.R121, INV §§2/24).
+- **Worth fixing** **ARCH-POST028-15** — The composing flag outlives the phone textarea that
+  owns it (`ui/src/remote/AgentScreen.tsx:603,620–621,654,679,1409–1421`). A component probe
+  composed text, switched to Files, returned and typed a skill prefix. The draft changed and
+  the picker stayed closed. Clear the input-scoped flag on replacement or unmount, and verify
+  normal picks after switching panes and after Stop/Resume. Keep physical keyboard acceptance
+  with SKILL-PICK-IME-1 (FS-20.R58, TS-08.R180, INV §§1/13).
+- **Worth fixing** **ARCH-POST028-16** — Consolidating through thoughts exposes a latent mail
+  attribution bug in the shared desktop/phone projection. A standalone mail record, a thought
+  and a later matching tool call form one run. The reducer assigns mail to that future call
+  (`ui/src/components/chat/toolRun.tsx:36–38,46–74`). The isolated projection probe verified
+  that the standalone record disappears and the later call gains its details. Require the
+  owner to have started before the record, and retain ambiguous mail chronologically
+  (TS-08.R161/R184, INV §§8/20).
+- **Worth fixing** **ARCH-POST028-17** — Follow-up list reads hydrate every source for every
+  item, source limits apply per mutation, and the desktop polls every loaded page while
+  generation is pending (`internal/state/follow_ups.go:413–415,430–476`,
+  `internal/server/follow_ups.go:276–279`, `ui/src/api/followUps.ts:146–154`). Page size
+  does not bound the evidence carried by a list or the work repeated by polling. Use a shared
+  bounded list projection and read exact evidence from detail. Verify payload size and
+  request cost after repeated source appends and multiple loaded pages (TS-16.R4, INV §16).
+- **Worth fixing** **ARCH-POST028-18** — Run detail uses a regexp over persisted English
+  attention text to reconstruct the synthesis-size refusal and limit
+  (`ui/src/features/pipelines/RunBrowser.tsx:122–131`,
+  `internal/state/pipeline_tasks.go:660–664`, `internal/pipeline/rooms.go:132`). The
+  component fixture independently spells the same prose. Make the run projection authoritative
+  for the reason and numeric limit. Exercise the real output refusal through its HTTP
+  projection, including a legacy paused row and a different failure (FS-14.R86/A52, INV §§2/17/20).
+- **Must fix** **ARCH-POST028-19** — The paired tracked-text route checks resource ownership
+  using a resolved ancestor, then independently opens the original path
+  (`internal/server/remote_routes.go:595–614`, `fileread.go:117–131,221–262`). The open
+  rejects final-component symlinks but does not bind the opened file to the previously
+  classified parent. Use the same directory authority for classification and read, as on the
+  shared-resource path. Verify that an ancestor change between classification and open
+  cannot cross the project boundary (FS-20.R65, TS-13.R22, TS-05.R30, INV §§5/14).
+- **Must fix** **ARCH-POST028-20** — Resume can start a different interface and persist it
+  before reading back an unresolved chat rewind (`internal/server/resume.go:215–243,319–365`,
+  `lifecycle_start.go:70–78`). A successful terminal start cannot prove the chat history. It
+  is stopped on the read-back failure after the agent's default Resume identity has changed.
+  Require chat recovery while a rewind is open. Exercise a stopped unresolved edit with a
+  terminal override and verify zero terminal launch, unchanged identity and successful
+  ordinary chat read-back (TS-04.R127, INV §§1/15/24).
+- **Must fix** **ARCH-POST028-21** — The isolated runtime deadline does not cover writes to
+  adapter stdin. `Transport.Call` sends synchronously before selecting on cancellation, and
+  `Notify` has the same writer (`internal/runtime/transport.go:206–270`). A stalled adapter
+  can block a sidecar with a full pipe before it reaches timeout handling, and can also block
+  cancellation/disposal. Two stuck attempts can consume the host's formulation slots. Verify
+  a non-reading fake adapter after setup. Require bounded attempt failure, owned process
+  disposal and capacity recovery (TS-15.R6–R9, INV §§4/16/18).
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
