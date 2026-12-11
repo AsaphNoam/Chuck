@@ -161,6 +161,19 @@ None.
 
 ## Review queue
 
+### Agent header Stop agent
+
+- **Scope** — Explicit `/work`: FS-03.R62 / FS-01.R6. The header context menu offers
+  Stop agent beside Copy thread identity, disabled for stopped agents. It reuses the stop
+  endpoint and confirmation dialog, retains the conversation page, prevents duplicate pending
+  requests and keeps a failed confirmation open with inline error and toast.
+- **Verification** — All 1618 UI tests passed across 143 files, including 63 ChatPanel tests.
+  Spec checks and `make embed` (including style contract/build) passed. Isolated Chromium
+  with stubbed APIs verified the menu, confirmation,
+  one stop request and unchanged conversation route with no browser errors. Screenshots:
+  shared project resources `header-stop-evidence/header-stop-menu.png` and
+  `header-stop-confirmation.png`. Live provider stop was not exercised.
+
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based page in `website/`, revised into a conversation

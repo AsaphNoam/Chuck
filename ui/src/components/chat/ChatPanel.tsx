@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { confirmDraftLeave, draftPersistenceUnsafe } from "../../features/fileTabs/drafts";
 import * as Tabs from "@radix-ui/react-tabs";
 import { RevealInFinderProvider } from "../../lib/revealInFinder";
-import { cancelTurn, resumeAgent, setSessionConfig, switchRuntime } from "../../api/client";
+import { cancelTurn, resumeAgent, setSessionConfig, stopAgent, switchRuntime } from "../../api/client";
 import { useBackends, useProjects, useRoles } from "../../api/config";
 import { projectTitle as projectTitleFor } from "../../lib/labels";
 import { personaIdentityLabel } from "../../lib/personas";
@@ -17,7 +17,7 @@ import { useUiStore } from "../../store/uiStore";
 import { ContextBar } from "../grid/ContextBar";
 import { SubscriptionQuotaDisclosure } from "./SubscriptionQuotaDisclosure";
 import { StateBadge, restartHint, stoppedOnError } from "../grid/StateBadge";
-import { Badge, VisuallyHidden } from "../ui";
+import { Badge, ConfirmDialog, VisuallyHidden } from "../ui";
 import { BackIcon, FileIcon } from "../ui/icons";
 import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextMenu";
 import { Composer } from "./Composer";
@@ -142,6 +142,9 @@ function AgentPanel({ id }: { id: string }) {
   const [applyingSetting, setApplyingSetting] = useState<"effort" | "fast" | null>(null);
   const [liveFast, setLiveFast] = useState(agent?.fast ?? false);
   const [headerMenu, setHeaderMenu] = useState<PointerMenuState | null>(null);
+  const [showStop, setShowStop] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState("");
   const [panelSlots, setPanelSlots] = useState<PanelSlots | undefined>(undefined);
   const [quotaCancelPending, setQuotaCancelPending] = useState(false);
   const [quotaCancelError, setQuotaCancelError] = useState<string | undefined>();
@@ -354,6 +357,10 @@ function AgentPanel({ id }: { id: string }) {
             actions: [{
               label: "Copy thread identity",
               select: () => copyText(agent.agent_id, pushError),
+            }, {
+              label: "Stop agent",
+              disabled: !agent.running,
+              select: () => { setStopError(""); setShowStop(true); },
             }],
           });
         }}
@@ -451,6 +458,27 @@ function AgentPanel({ id }: { id: string }) {
       )}
       <RoomCue agentId={id} />
       <PointerContextMenu menu={headerMenu} onClose={() => setHeaderMenu(null)} />
+      <ConfirmDialog
+        open={showStop}
+        title={`Stop ${agent.name}?`}
+        confirmLabel="Stop agent"
+        destructive
+        pending={stopping}
+        onCancel={() => { if (!stopping) setShowStop(false); }}
+        onConfirm={() => {
+          if (stopping) return;
+          setStopping(true);
+          setStopError("");
+          void stopAgent(id).then(() => setShowStop(false)).catch((error: unknown) => {
+            const message = runtimeErrorMessage(error);
+            setStopError(message);
+            pushError("Stop failed", message);
+          }).finally(() => setStopping(false));
+        }}
+      >
+        <p>This stops the running agent. Its session remains available to resume later.</p>
+        {stopError && <p className="form-error" role="alert">{stopError}</p>}
+      </ConfirmDialog>
       <Tabs.Root value={shownTab} onValueChange={setTab} className="chat-tabs" data-slot="tabs">
         {/* Only a Think Tank or Terminal view needs a tab bar; otherwise the transcript stands alone. */}
         {(inRooms || agent.interface === "terminal") && (

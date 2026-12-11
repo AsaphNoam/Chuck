@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   useBackends: vi.fn(),
   useProjects: vi.fn(),
   resumeAgent: vi.fn(),
+  stopAgent: vi.fn(),
   getTrackedFiles: vi.fn(async (): Promise<{ files: unknown[] }> => ({ files: [] })),
 }));
 
@@ -34,6 +35,7 @@ vi.mock("../../api/client", () => ({
   getFileContent: mocks.getFileContent,
   getTrackedFiles: mocks.getTrackedFiles,
   resumeAgent: mocks.resumeAgent,
+  stopAgent: mocks.stopAgent,
 }));
 
 // xterm cannot run in jsdom; the stub records whether the live bridge mounted.
@@ -58,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   mocks.switchRuntime.mockReset();
+  mocks.stopAgent.mockReset();
   mocks.getHeldPrompt.mockReset();
   mocks.setSessionConfig.mockReset();
   mocks.useBackends.mockReset();
@@ -542,6 +545,71 @@ describe("ChatPanel sibling agents", () => {
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bo"));
     expect((screen.getByLabelText("Backend") as HTMLSelectElement).value).toBe("claude");
     expect(screen.queryByRole("button", { name: "Switch" })).not.toBeInTheDocument();
+  });
+});
+
+describe("ChatPanel stop agent", () => {
+  function openStopMenu(running = true) {
+    useAgentStore.setState({ agents: { a_stop: { ...liveAgent("a_stop"), running } }, order: ["a_stop"], hydrated: true, hydrating: false });
+    const view = renderPanel("a_stop");
+    fireEvent.contextMenu(view.container.querySelector(".chat-header") as HTMLElement, { clientX: 20, clientY: 30 });
+    expect(screen.getByRole("button", { name: "Copy thread identity" })).toBeInTheDocument();
+    return screen.getByRole("button", { name: "Stop agent" });
+  }
+
+  it("requires confirmation and allows cancellation without stopping the agent", () => {
+    fireEvent.click(openStopMenu());
+
+    const dialog = screen.getByRole("dialog", { name: "Stop Nova?" });
+    expect(within(dialog).getByRole("button", { name: "Stop agent" })).toBeEnabled();
+    expect(mocks.stopAgent).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mocks.stopAgent).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { level: 1, name: "Nova" })).toBeInTheDocument();
+  });
+
+  it("stops the selected agent once and keeps the chat open after success", async () => {
+    let finishStop!: () => void;
+    mocks.stopAgent.mockImplementation(() => new Promise<void>((resolve) => { finishStop = resolve; }));
+    fireEvent.click(openStopMenu());
+    const dialog = screen.getByRole("dialog", { name: "Stop Nova?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stop agent" }));
+
+    expect(mocks.stopAgent).toHaveBeenCalledTimes(1);
+    expect(mocks.stopAgent).toHaveBeenCalledWith("a_stop");
+    const pendingConfirm = within(dialog).getByRole("button", { name: "Working…" });
+    expect(pendingConfirm).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    fireEvent.click(pendingConfirm);
+    expect(mocks.stopAgent).toHaveBeenCalledTimes(1);
+
+    await act(async () => { finishStop(); });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Nova" })).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel")).toBeInTheDocument();
+  });
+
+  it("keeps the confirmation open and explains a failed stop", async () => {
+    mocks.stopAgent.mockRejectedValue(new Error("agent process could not be stopped"));
+    fireEvent.click(openStopMenu());
+    const dialog = screen.getByRole("dialog", { name: "Stop Nova?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stop agent" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("agent process could not be stopped");
+    expect(within(dialog).getByRole("button", { name: "Stop agent" })).toBeEnabled();
+    expect(mocks.stopAgent).toHaveBeenCalledTimes(1);
+    expect(mocks.stopAgent).toHaveBeenCalledWith("a_stop");
+    expect(useUiStore.getState().toasts.some((toast) => toast.title === "Stop failed" && toast.body === "agent process could not be stopped")).toBe(true);
+  });
+
+  it("disables Stop agent for an already stopped agent", () => {
+    const stop = openStopMenu(false);
+    expect(stop).toBeDisabled();
+    fireEvent.click(stop);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mocks.stopAgent).not.toHaveBeenCalled();
   });
 });
 

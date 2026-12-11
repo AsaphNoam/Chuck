@@ -369,6 +369,10 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   control. Right-clicking the header opens the existing pointer-menu treatment with **Copy thread
   identity**, which copies the exact stable Chuck `agent_id`. A clipboard failure leaves the
   workspace usable and surfaces an actionable error.
+  The same menu offers **Stop agent**, disabled when the agent is not running. It opens
+  the existing stop confirmation and calls the normal stop endpoint (FS-01.R6), preserving
+  the conversation and current page. Pending confirmation prevents duplicate requests;
+  a failed stop keeps the dialog open with an error and permits retry.
 
 - **R63 (shipped 2026-09-26) — Selected transcript text has an explicit Copy action.** When a person
   right-clicks a non-empty selection inside an annotatable transcript event, the existing context
