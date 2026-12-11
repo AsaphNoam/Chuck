@@ -71,7 +71,10 @@
   .annotation-redesign .annotation-overall textarea { min-height: calc(var(--ad-space-8) + var(--ad-space-6)); font-size: var(--ad-size-input); font-weight: 400; border-radius: var(--ad-radius-small); }
   .chat-stage[data-tray="docked"] .annotation-redesign .annotation-draft textarea { min-height: calc(var(--ad-space-12) * 2); }
   .annotation-redesign .annotation-add-overall { display: inline-flex; align-items: center; gap: var(--ad-space-1); color: var(--ad-action-secondary); font-size: var(--ad-size-compact); }
-  .annotation-redesign .annotation-tray-footer { display: grid; gap: var(--ad-space-3); margin: 0; padding: var(--ad-space-4); }
+  /* The action block carries the footer's bottom padding, so while the footer
+     scrolls its sticky edge meets the tray's edge with nothing peeking below. */
+  .annotation-redesign .annotation-tray-footer { display: grid; gap: var(--ad-space-3); margin: 0; padding: var(--ad-space-4) var(--ad-space-4) 0; }
+  .annotation-redesign .annotation-tray-actions { padding-bottom: var(--ad-space-4); }
   .annotation-redesign .annotation-recipient { min-width: 0; margin: 0; padding: 0; border: 0; font-size: var(--ad-size-compact); }
   .annotation-redesign .annotation-recipient legend { margin-bottom: var(--ad-space-2); font-weight: 600; }
   .annotation-redesign .annotation-targets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ad-space-1); padding: var(--ad-space-1); border: var(--ad-border-thin) solid var(--ad-border-default); border-radius: var(--ad-radius-medium); background: var(--ad-surface-subtle); }
@@ -96,9 +99,14 @@
   .annotation-redesign .annotation-send:hover:not(:disabled) { color: var(--ad-action-primary-ink); }
   .chat-stage[data-tray="collapsed"] .annotation-redesign .annotation-heading { display: none; }
   .chat-stage[data-tray="collapsed"] .annotation-redesign .annotation-tray-header { padding: var(--ad-space-2); }
+  .annotation-redesign .annotation-collapsed-count { display: none; font-size: var(--ad-size-compact); font-weight: 600; color: var(--ad-text-secondary); }
+  .chat-stage[data-tray="collapsed"] .annotation-redesign .annotation-tray-actions-head { flex-direction: column; }
+  .chat-stage[data-tray="collapsed"] .annotation-redesign .annotation-collapsed-count { display: block; }
   @container transcript (min-width: 860px) {
     .annotation-redesign .annotation-tray-collapse { display: flex; align-items: center; justify-content: center; }
     .annotation-redesign[data-state="collapsed"] .annotation-heading { display: none; }
     .annotation-redesign[data-state="collapsed"] .annotation-tray-header { padding: var(--ad-space-2); }
+    .annotation-redesign[data-state="collapsed"] .annotation-tray-actions-head { flex-direction: column; }
+    .annotation-redesign[data-state="collapsed"] .annotation-collapsed-count { display: block; }
   }
 }

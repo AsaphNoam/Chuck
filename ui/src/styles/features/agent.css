@@ -1850,7 +1850,9 @@ a.agent-mini-card:focus-visible {
 
 /* The overlay is positioned against the whole transcript region; only the
    docked form below takes the trailing track, which is zero wide while the
-   tray floats. */
+   tray floats. A short region, such as the dashboard's embedded chat pane, may
+   use up to 360px of its height rather than 72%, so the drafts and the delivery
+   controls both keep a usable share (FS-13.R18). */
 .annotation-tray {
   bottom: var(--ad-space-4);
   grid-column: 1 / -1;
@@ -1858,24 +1860,50 @@ a.agent-mini-card:focus-visible {
   box-shadow: var(--ad-shadow-keyline);
   display: flex;
   flex-direction: column;
-  max-height: min(72%, 640px);
+  max-height: min(640px, max(72%, min(100% - var(--ad-space-8), 360px)));
   overflow: hidden;
   position: absolute;
   right: var(--ad-space-4);
   width: min(420px, calc(100% - var(--ad-space-8)));
 }
 
+/* When the tray cannot hold everything, the drafts scroll first, as R18 asks.
+   Only once they reach their floor does the footer give up height, scrolling
+   its recipient controls behind a sticky action block so errors and Send stay
+   visible and hit-testable (FS-13.R18). */
 .annotation-tray-body {
-  min-height: 0;
+  flex: 1 1000 auto;
+  min-height: 96px;
   overflow: auto;
 }
 
 .annotation-tray-footer {
   background: var(--ad-surface-panel);
   border-top: var(--ad-border-thin) solid var(--ad-border-default);
-  flex: none;
+  flex: 0 1 auto;
   margin-top: var(--ad-space-3);
+  min-height: calc(var(--ad-space-12) + var(--ad-space-6));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding-top: var(--ad-space-3);
+}
+
+/* The block stays shorter than the footer it pins to, or it would cover the
+   recipient controls for good: Steer sits beside Send, and a long refusal
+   scrolls within two lines. */
+.annotation-tray-actions {
+  background: inherit;
+  bottom: 0;
+  display: grid;
+  gap: var(--ad-space-2);
+  grid-template-columns: minmax(0, 1fr) auto;
+  position: sticky;
+}
+
+.annotation-tray-actions > .annotation-error {
+  grid-column: 1 / -1;
+  max-height: calc(var(--ad-space-8) + var(--ad-space-2));
+  overflow-y: auto;
 }
 
 /* Rendered in both forms but shown only while docked: the strip it produces

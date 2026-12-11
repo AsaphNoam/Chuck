@@ -139,7 +139,10 @@ identity and authority; no common receipt grants broader target/source access.
 - **R18.** The pending tray keeps its header and delivery controls visible within its bounded
   overlay while the draft list and overall instruction scroll independently. Multiple detailed
   drafts therefore cannot push target selection, errors, or **Send annotations** below the tray's
-  visible edge.
+  visible edge. A short transcript region, such as the dashboard's embedded chat pane, may give the
+  overlay up to 360px of its height. When even that cannot hold everything, the drafts shrink
+  first to a usable floor; only then do the recipient controls scroll within the footer, behind a
+  block that keeps errors, **Send annotations** and **Steer** visible.
 - **R19.** Right-clicking an annotatable transcript event opens a context menu holding the
   **Annotate** action instead of the browser's own menu. When the right-click follows a text
   highlight inside that same event, the menu captures the highlighted text as the excerpt; with no

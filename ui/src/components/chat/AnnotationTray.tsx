@@ -55,7 +55,7 @@ export function AnnotationTrayView({ delivery }: { delivery: AnnotationDelivery 
     <aside className="annotation-tray annotation-redesign" data-ui="annotation-tray" data-state={collapsed ? "collapsed" : "expanded"} aria-label="Pending annotations">
       <header className="annotation-tray-header">
         <div className="annotation-heading"><span className="annotation-mark"><AnnotationGlyph name="note" /></span><div className="annotation-heading-copy"><strong className="annotation-tray-title">Annotations</strong><p>Review and send feedback</p></div></div>
-        <div>
+        <div className="annotation-tray-actions-head">
           <button type="button" className="annotation-tray-discard annotation-icon ad-button-danger" aria-label="Discard all" title="Discard all" onClick={() => discard(sourceId)} disabled={sending}>
             <AnnotationGlyph name="trash" />
           </button>
@@ -68,8 +68,10 @@ export function AnnotationTrayView({ delivery }: { delivery: AnnotationDelivery 
             onClick={() => setCollapsed(sourceId, !collapsed)}
           >
             <AnnotationGlyph name="panel" />
-            {collapsed && <span>{drafts.length}/20</span>}
           </button>
+          {/* Its own text beside the control, so the fixed-width icon button keeps
+              its glyph and the strip still names the waiting drafts (FS-13.R21). */}
+          {collapsed && <span className="annotation-collapsed-count">{drafts.length}/20</span>}
         </div>
       </header>
       <div id={`${id}-body`} className="annotation-tray-body" onKeyDown={(event) => handleAnnotationShortcut(event, sending, () => void send())}>
@@ -96,9 +98,11 @@ export function AnnotationTrayView({ delivery }: { delivery: AnnotationDelivery 
             </select>
           )}
         {target !== "self" && <label className="annotation-switch annotation-transcript"><span>Include in current agent's transcript</span><input type="checkbox" checked={recordSource} disabled={sending} onChange={(event) => setRecordSource(event.target.checked)} /><span className="annotation-switch-track" aria-hidden="true" /></label>}
+        <div className="annotation-tray-actions">
         {error && <p className="annotation-error">{error}</p>}
         <button type="button" className="annotation-send ad-button-primary" onClick={() => void send()} disabled={sending}>{sending ? "Sending…" : target === "new" ? launchedAgentId ? agents[launchedAgentId]?.name?.trim() ? `Retry delivery to ${agents[launchedAgentId].name.trim()}` : "Retry delivery" : "Continue to launch" : "Send annotations"}</button>
         {canSteer && <button type="button" className="annotation-steer ad-button-secondary" onClick={() => void steer()} disabled={sending}>Steer</button>}
+        </div>
       </footer>
       <NewAgentModal open={showLaunch} onClose={() => setShowLaunch(false)} initialRole={source?.role} initialProject={source?.project} onLaunched={onLaunched} />
     </aside>

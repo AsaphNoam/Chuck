@@ -353,6 +353,28 @@ describe("AnnotationTray", () => {
     expect(screen.getByText("3 drafts")).toBeInTheDocument();
   });
 
+  // FS-13.R18, ANN-SIDEBAR-1. In the dashboard's short chat pane the footer alone
+  // outgrew the tray, clipping Send and squeezing the drafts to one line. jsdom
+  // lays nothing out, so the stylesheet witnesses the order of retreat: the
+  // drafts shrink first to a floor, then the footer scrolls its recipient
+  // controls behind a sticky block that holds the refusal and the actions.
+  it("keeps the error and actions in a sticky block of a footer that can scroll", () => {
+    seedTray(2);
+    const { container } = renderTray();
+    fireEvent.click(screen.getByLabelText("Another agent"));
+    const actions = container.querySelector(".annotation-tray-footer > .annotation-tray-actions") as HTMLElement;
+    expect(within(actions).getByRole("button", { name: "Send annotations" })).toBeInTheDocument();
+    expect(within(actions).queryByRole("combobox")).toBeNull();
+
+    const css = agentStylesheet();
+    expect(css).toMatch(/\.annotation-tray \{[^}]*max-height: min\(640px, max\(72%, min\(100% - var\(--ad-space-8\), 360px\)\)\)/);
+    expect(css).toMatch(/\.annotation-tray-body \{[^}]*flex: 1 1000 auto;[^}]*min-height: 96px/);
+    expect(css).toMatch(/\.annotation-tray-footer \{[^}]*flex: 0 1 auto;[^}]*overflow-y: auto/);
+    expect(css).toMatch(/\.annotation-tray-actions \{[^}]*bottom: 0;[^}]*grid-template-columns: minmax\(0, 1fr\) auto;[^}]*position: sticky/);
+    // Taller than the footer, the block would cover the recipient controls for good.
+    expect(css).toMatch(/\.annotation-tray-actions > \.annotation-error \{[^}]*max-height: [^;]+;[^}]*overflow-y: auto/);
+  });
+
   // FS-13.A12. jsdom evaluates no CSS and knows nothing of container queries, so
   // the stylesheet is the only witness that a wide transcript region docks the
   // tray and a narrow one keeps the shipped overlay (INV §13). What matters is
@@ -402,8 +424,13 @@ describe("AnnotationTray", () => {
 
     expect(container.querySelector(".annotation-tray")).toHaveAttribute("data-state", "collapsed");
     expect(useAnnotationStore.getState().collapsedBySource.source).toBe(true);
-    // The strip still names how many drafts are waiting behind it.
+    // The strip still names how many drafts are waiting behind it, as its own
+    // text: inside the fixed-width icon button the count squeezed the glyph to
+    // nothing and the button's name dropped it (ANN-SIDEBAR-2, FS-13.R21).
+    const expand = screen.getByRole("button", { name: "Expand pending annotations" });
     expect(screen.getByText("3/20")).toBeInTheDocument();
+    expect(expand).not.toContainElement(screen.getByText("3/20"));
+    expect(expand.querySelector("svg")).not.toBeNull();
     expect(useAnnotationStore.getState().bySource.source).toHaveLength(3);
 
     fireEvent.click(screen.getByRole("button", { name: "Expand pending annotations" }));

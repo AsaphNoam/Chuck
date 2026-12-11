@@ -129,9 +129,11 @@ export function RoomAnnotationTray({ room }: { room: ThinkTankDetail }) {
             </select>
           )}
         </div>
-        <button type="button" className="annotation-send ad-button-primary" onClick={submit} disabled={send.isPending}>
-          {send.isPending ? "Sending…" : effectiveTarget === "new" ? "Continue to launch" : effectiveTarget === "room" ? "Send to room" : "Send annotations"}
-        </button>
+        <div className="annotation-tray-actions">
+          <button type="button" className="annotation-send ad-button-primary" onClick={submit} disabled={send.isPending}>
+            {send.isPending ? "Sending…" : effectiveTarget === "new" ? "Continue to launch" : effectiveTarget === "room" ? "Send to room" : "Send annotations"}
+          </button>
+        </div>
       </footer>
       <NewAgentModal
         open={showLaunch}
