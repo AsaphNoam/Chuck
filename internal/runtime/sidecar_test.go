@@ -571,3 +571,61 @@ func TestSidecarRetrievalRefusesOtherTools(t *testing.T) {
 		})
 	}
 }
+
+// SIDECAR-RESTART-SCRATCH-1 (TS-15.R8/R9): a crash once the temporary
+// directory exists, before or after the provider session is recorded, leaves
+// a directory carrying the home's tag. The restarted home removes exactly that
+// directory and leaves other homes', untagged directories and symlinks alone.
+func TestSidecarScratchRemovedAfterCrash(t *testing.T) {
+	for _, phase := range []string{"allocated", "registered"} {
+		t.Run(phase, func(t *testing.T) {
+			tmp := t.TempDir()
+			h := newQuotaCheckHarness(t)
+			t.Setenv("TMPDIR", tmp)
+			owner := SidecarScratchOwner(filepath.Join(h.dir, "home"))
+			otherHome := filepath.Join(tmp, sidecarScratchPrefix+SidecarScratchOwner(filepath.Join(h.dir, "other"))+"-1")
+			untagged := filepath.Join(tmp, sidecarScratchPrefix+"2")
+			for _, dir := range []string{otherHome, untagged} {
+				if err := os.Mkdir(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			link := filepath.Join(tmp, sidecarScratchPrefix+owner+"-link")
+			if err := os.Symlink(otherHome, link); err != nil {
+				t.Fatal(err)
+			}
+			spec, _ := h.sidecar("claude-acp")
+			spec.ScratchOwner = owner
+			restart := func() {
+				owned, _ := filepath.Glob(filepath.Join(tmp, sidecarScratchPrefix+owner+"-*"))
+				if len(owned) != 2 { // the attempt's directory and the symlink
+					t.Errorf("tagged entries while running = %v", owned)
+				}
+				if n, err := RemoveSidecarScratch(owner); n != 1 || err != nil {
+					t.Errorf("removed = %d %v", n, err)
+				}
+			}
+			if phase == "allocated" {
+				spec.Revalidate = func(bool) bool { restart(); return false }
+			} else {
+				record := spec.Selection.OnSessionCreated
+				spec.Selection.OnSessionCreated = func(session string) error { restart(); return record(session) }
+			}
+			h.c.RunSidecar(t.Context(), spec)
+			for _, kept := range []string{otherHome, untagged} {
+				if info, err := os.Stat(kept); err != nil || !info.IsDir() {
+					t.Fatalf("%s did not survive: %v", kept, err)
+				}
+			}
+			if target, err := os.Readlink(link); err != nil || target != otherHome {
+				t.Fatalf("symlink = %q %v", target, err)
+			}
+			if left, _ := filepath.Glob(filepath.Join(tmp, sidecarScratchPrefix+owner+"-*")); len(left) != 1 || left[0] != link {
+				t.Fatalf("tagged entries after restart = %v", left)
+			}
+		})
+	}
+	if _, err := RemoveSidecarScratch("../*"); err == nil {
+		t.Fatal("an invalid owner was accepted")
+	}
+}

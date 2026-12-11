@@ -17,6 +17,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/messaging"
+	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -555,5 +556,47 @@ func TestFollowUpResolveRevokesRetrievalBeforeCleanup(t *testing.T) {
 	}
 	if _, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: sidecarSearchTool, Arguments: map[string]any{"query": "old attempt"}}); err == nil {
 		t.Fatal("the resolved attempt's open session still answered during cleanup")
+	}
+}
+
+// SIDECAR-RESTART-SCRATCH-1 (TS-15.R8/R9): a formulation's temporary directory
+// carries this home's tag, and the follow-up worker's startup removes a tagged
+// directory a crash left behind without touching another home's.
+func TestFollowUpWorkerStartupRemovesCrashScratch(t *testing.T) {
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cwdLog := filepath.Join(t.TempDir(), "cwd.log")
+	srv, h, agentID, _ := followUpServer(t, map[string]string{"TMPDIR": tmp, "FAKEACP_CWD_LOG": cwdLog})
+	owner := srv.sidecarScratchOwner()
+	_, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "cap-1", "origin_agent_id": agentID, "input": "rough"})
+	f := decodeFollowUp(t, body)
+	waitFollowUp(t, srv, f.ItemID, func(f state.FollowUp) bool { return f.Generation.State == "completed" })
+	// The origin agent started first; the formulation's adapter ran last.
+	raw, _ := os.ReadFile(cwdLog)
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	scratch := lines[len(lines)-1]
+	if len(lines) < 2 || filepath.Dir(scratch) != tmp || !strings.HasPrefix(filepath.Base(scratch), "chuck-sidecar-"+owner+"-") {
+		t.Fatalf("formulation cwd = %q", lines)
+	}
+	if _, err := os.Stat(scratch); !os.IsNotExist(err) {
+		t.Fatalf("formulation scratch survived disposal: %v", err)
+	}
+	crashed := filepath.Join(tmp, "chuck-sidecar-"+owner+"-crashed")
+	otherHome := filepath.Join(tmp, "chuck-sidecar-"+runtime.SidecarScratchOwner(t.TempDir())+"-live")
+	for _, dir := range []string{crashed, otherHome} {
+		if err := os.MkdirAll(filepath.Join(dir, "nested"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv.startFollowUpWorker(ctx)
+	if _, err := os.Stat(crashed); !os.IsNotExist(err) {
+		t.Fatalf("crash scratch survived startup: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(otherHome, "nested")); err != nil {
+		t.Fatalf("another home's directory was removed: %v", err)
 	}
 }

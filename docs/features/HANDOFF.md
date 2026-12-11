@@ -109,7 +109,12 @@ is in progress.
   FS-24.A2 passed through credentialed process restarts and stale completion injection on
   both providers, with fake ACP evidence for busy-parent and unavailable-native paths.
   The tightened FS-24.A1 live run is owed. See [TS-15 §5](../specs/tech/TS-15-contextual-sidecars.md#5-deviations--open-decisions).
-- **Owed.** Restart scratch cleanup is tracked as SIDECAR-RESTART-SCRATCH-1. Authorized
+- **Fixed (2026-12-11).** SIDECAR-RESTART-SCRATCH-1 passed the independent fix check. Each
+  attempt's scratch directory is `chuck-sidecar-<home tag>-*`. Before the follow-up worker
+  starts, startup removes this home's tagged directories, leaving others' and symlinks alone
+  (TS-15 §5). Known limits: untagged directories from before the fix need manual removal, and
+  `chuck-quota-check-*`/`chuck-quota-cleanup-*` scratch still leaks on a hard crash. The live
+  hard-crash recheck is owed in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). Authorized
   project-material reads remain planned.
 
 ## Decisions needing input
@@ -388,16 +393,6 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
-
-### SIDECAR-RESTART-SCRATCH — Crash disposal — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Worth fixing** **SIDECAR-RESTART-SCRATCH-1** — Both live hard-crash probes left an empty
-  `chuck-sidecar-*` directory after the restarted dashboard reconciled the provider session.
-  `runSidecarRoute` creates that directory before provider admission, and normal disposal
-  removes it. The durable cleanup record carries the provider session and creating backend,
-  so startup cannot identify the execution directory. Check a crash after allocation and
-  after provider registration. Verify startup can remove the exact owned directory without
-  sweeping unrelated or active directories (TS-15.R8/R9, INV §§4/9/23).
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

@@ -134,6 +134,15 @@ var (
 
 func main() {
 	reqSeq.Store(1000)
+	// FAKEACP_CWD_LOG appends the process working directory, one per start.
+	if cwdLog := os.Getenv("FAKEACP_CWD_LOG"); cwdLog != "" {
+		if wd, err := os.Getwd(); err == nil {
+			if f, err := os.OpenFile(cwdLog, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+				_, _ = f.WriteString(wd + "\n")
+				_ = f.Close()
+			}
+		}
+	}
 	// FAKEACP_TERM_LOG holds a Stop inside its grace window: SIGTERM is
 	// recorded instead of obeyed, and stdin EOF does not exit, so only SIGKILL
 	// ends the process.

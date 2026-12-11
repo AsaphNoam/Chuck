@@ -55,8 +55,9 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
 
 - **Sidecar restart scratch cleanup (TS-15.R8/R9):** verify that restarting Chuck after a
   hard crash removes the interrupted attempt's own temporary directory and leaves other
-  attempts' directories alone. Provider session reconciliation and FS-24.A2 passed.
-  See SIDECAR-RESTART-SCRATCH-1 in [HANDOFF.md](HANDOFF.md#review-findings).
+  attempts' directories alone. Provider session reconciliation and FS-24.A2 passed. The
+  home-tagged removal (SIDECAR-RESTART-SCRATCH-1) passed fake ACP crash-phase and startup tests;
+  the live hard-crash recheck on both providers is owed.
 
 - **Inline task assignments (FS-16.A44, FS-18.A19 sample):** pinned Claude and Codex smokes:
   a fresh task launch with project-skill syntax and no reporting prose; an existing-agent and a

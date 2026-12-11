@@ -2,9 +2,13 @@ package runtime
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -76,6 +80,57 @@ type SidecarSpec struct {
 	Timeout      time.Duration // 0 selects SidecarDefaultTimeout
 	// Retrieval offers the attempt's bounded read-only tools; nil offers none.
 	Retrieval *SidecarRetrieval
+	// ScratchOwner tags the attempt's temporary working directory with the
+	// Chuck home that owns it (SidecarScratchOwner), so that home's startup
+	// can remove what a crash left behind (R8/R9). Empty leaves it untagged.
+	ScratchOwner string
+}
+
+// sidecarScratchPrefix starts every sidecar's temporary working directory.
+const sidecarScratchPrefix = "chuck-sidecar-"
+
+// SidecarScratchOwner derives the scratch tag of one Chuck home. Distinct
+// homes sharing a temporary directory never match each other's tags.
+func SidecarScratchOwner(home string) string {
+	sum := sha256.Sum256([]byte(filepath.Clean(home)))
+	return hex.EncodeToString(sum[:8])
+}
+
+func validScratchOwner(owner string) bool {
+	if len(owner) != 16 {
+		return false
+	}
+	_, err := hex.DecodeString(owner)
+	return err == nil
+}
+
+// RemoveSidecarScratch removes the temporary working directories a previous
+// run of owner's home left behind after a crash. Call it only while none of
+// that home's sidecars can run, before its worker starts. It removes real
+// directories carrying owner's tag and nothing else: other homes' and
+// untagged directories, and symlinks, are left alone (TS-15.R8/R9).
+func RemoveSidecarScratch(owner string) (int, error) {
+	if !validScratchOwner(owner) {
+		return 0, fmt.Errorf("runtime: invalid sidecar scratch owner %q", owner)
+	}
+	matches, err := filepath.Glob(filepath.Join(os.TempDir(), sidecarScratchPrefix+owner+"-*"))
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	var errs []error
+	for _, dir := range matches {
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		removed++
+	}
+	return removed, errors.Join(errs...)
 }
 
 // SidecarProvenance identifies the retained evidence used by an attempt.
@@ -448,7 +503,11 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 	if err != nil {
 		return fail(SidecarUnavailable, "The provider adapter is not available.")
 	}
-	cwd, err := os.MkdirTemp("", "chuck-sidecar-")
+	prefix := sidecarScratchPrefix
+	if validScratchOwner(spec.ScratchOwner) {
+		prefix += spec.ScratchOwner + "-"
+	}
+	cwd, err := os.MkdirTemp("", prefix)
 	if err != nil {
 		return fail(SidecarFailed, "Chuck could not create the temporary workspace.")
 	}

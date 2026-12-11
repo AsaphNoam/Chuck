@@ -232,8 +232,8 @@ publication authority. Shared runtime changes cover all implementations and both
   on the same item with no extra registered agent or owed disposal. Fake ACP also exercised
   immediate capture during a busy turn, excerpt-based recovery, and unavailable-native
   fallback without parent wake or transcript changes.
-  The hard crashes left empty sidecar working directories. Startup currently reconciles
-  provider sessions and leaves behind the old working directory (SIDECAR-RESTART-SCRATCH-1).
+  The hard crashes left empty sidecar working directories, which startup now removes by their
+  home tag (see the R8 scratch note below); the live hard-crash recheck is owed.
 - Retrieval (R4/R5): each attempt gets a fresh token on a loopback-only, remote-denied
   `/mcp/sidecar` MCP surface. The surface offers `search_conversation` and `read_conversation`,
   both `readOnlyHint`, over the origin's transcript byte prefix at admission. The
@@ -294,6 +294,13 @@ publication authority. Shared runtime changes cover all implementations and both
   persisted. Disposal rebuilds the environment from current config, so it relies on the backend's
   Codex home staying the one that created the session. Follow-up lists report owed disposals as
   `cleanup_owed`.
+- R8 scratch ownership: each attempt's temporary working directory is created in the system
+  temporary directory as `chuck-sidecar-<home tag>-<random>`, where the tag is a hash of the
+  owning Chuck home. It exists before any provider session, so no cleanup record can name it.
+  Before the follow-up worker starts, while no sidecar of that home can run, startup removes
+  every real directory carrying the home's tag. Other homes' directories, untagged
+  directories and symlinks are left alone. Two servers sharing one home are already outside
+  the startup fence's assumptions.
 - Fresh contextual fallback is required when native isolation cannot satisfy R3–R4. It may
   lose prefix reuse; cache efficiency cannot weaken isolation or latest-context correctness.
 

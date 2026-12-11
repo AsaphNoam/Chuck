@@ -465,6 +465,13 @@ func (s *Server) startFollowUpWorker(ctx context.Context) {
 	if _, err := s.stateStore.InterruptFollowUpGenerations(); err != nil {
 		s.log.Error("follow-ups: fence interrupted formulations", "err", err)
 	}
+	// No sidecar of this home runs yet, so every directory carrying its scratch
+	// tag was left by a crash, whether or not a session was ever recorded.
+	if n, err := runtime.RemoveSidecarScratch(s.sidecarScratchOwner()); err != nil {
+		s.log.Warn("sidecar: remove interrupted temporary directories", "removed", n, "err", err)
+	} else if n > 0 {
+		s.log.Info("sidecar: removed interrupted temporary directories", "removed", n)
+	}
 	go func() {
 		ticker := time.NewTicker(followUpWorkerInterval)
 		defer ticker.Stop()
@@ -484,6 +491,11 @@ func (s *Server) startFollowUpWorker(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+// sidecarScratchOwner tags this home's sidecar working directories.
+func (s *Server) sidecarScratchOwner() string {
+	return runtime.SidecarScratchOwner(s.configStore.Home())
 }
 
 // sidecarCleanupRetry spaces repeated disposal attempts for one session.
@@ -797,7 +809,7 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 	}
 	spec := runtime.SidecarSpec{Consumer: "follow-up", AttemptID: attempt, Selection: sel,
 		Provenance:   runtime.SidecarProvenance{Revision: origin.revision, Head: head, SessionID: origin.session},
-		Instructions: followUpInstructions, Input: input}
+		Instructions: followUpInstructions, Input: input, ScratchOwner: s.sidecarScratchOwner()}
 	// A busy origin can advance while the provider is forking. The fresh route
 	// can work from the frozen prefix without waiting or touching its turn.
 	status, statusErr := s.stateStore.ReadStatus(f.OriginAgentID)
