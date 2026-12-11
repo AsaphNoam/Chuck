@@ -144,24 +144,6 @@ None.
 
 ## Review queue
 
-### Concise subagent chat activity
-
-- **Scope** — FS-03.R137/A105 and TS-08.R185. Shared transcript presentation hides child
-  thinking, tool calls and results, even before an announcement. Child status, task, responses,
-  nesting, approvals/questions and explicit file-diff reveals remain. Desktop/phone Working
-  indicators use root tool labels only. The root consolidation from `e7581451` remains intact.
-- **Verification** — Pre-change regression tests failed on exposed child tools/thoughts.
-  Focused transcript/phone checks passed. Spec checks, production build/style contract and
-  `make embed` passed. Chromium desktop (1440px) and phone (390px) fixture journeys passed
-  running/completed/reopened child and nested-child responses, hidden details, root keyboard
-  disclosure and overflow checks. Evidence: shared resources `subagent-details-browser.mjs`
-  and `subagent-details/`; no live-provider or physical-phone claim.
-- **Check limitation** — Full UI suite has one unrelated failing test in
-  `ui/src/remote/AnnotationDelivery.test.tsx:165`: it clicks the per-message **Annotate** button
-  removed by `acdb5c47`. Its root-only fixture reproduces the failure in isolation. Concurrent
-  follow-up/sidecar/annotation edits and regenerated embedded assets remain uncommitted.
-- **Next** — `/review` this unit; repair the unrelated stale phone annotation test separately.
-
 ### Consecutive chat thinking and tool consolidation
 
 - **Scope** — FS-03.R136/A104 and TS-08.R184. The shared desktop/dashboard/phone grouping
@@ -379,6 +361,41 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Concise subagent chat activity (`a69f50d9`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **SUBAGENT-CHAT-1 — Running child command points to a hidden row.**
+  `RunningTasks.tsx:41–47` still offers an enabled locator to the child tool call linked by
+  `background_task_state`. The popover closes on activation, but `TranscriptView.tsx:217–229`
+  cannot scroll or focus because `runtimeActivity.ts:40` removed the target. Preserve child
+  ownership, running status and Stop. Reconcile the locator with concise chat and check that
+  root command locators still work (FS-03.R107/R137, TS-08.R146/R185, INV §§8/10).
+- **Must fix** **SUBAGENT-CHAT-2 — Previously sent tool annotations have dead source links.**
+  `annotationNavigation.ts:19–34` indexes the unfiltered events supplied by
+  `TranscriptView.tsx:198` and `AgentScreen.tsx:841`. Replay a sent annotation quoting a
+  child tool call captured before this change: both surfaces offer **Jump to source** even
+  though the target never renders. Make source eligibility agree with the rendered projection
+  and preserve the saved quote and instruction. Verify desktop, archive and phone replay,
+  with a visible diff and an ordinary message as positive controls
+  (FS-13.R38, FS-03.R137, TS-08.R185, INV §§2/8/10).
+- **Must fix** **SUBAGENT-CHAT-3 — The room activity reader also loses child tool rows.**
+  `think_tank_capture.go:32–39,167–169` retains scoped tool calls/results in room attempts,
+  but `ThinkTankPage.tsx:195–197` uses the same unconditional filter as private chat.
+  A live or unpublished room attempt with a native child therefore loses the child's tool
+  activity from the room’s inspection surface. Keep the room's existing inspection behavior
+  while sharing the nesting algorithm. Check an unfinished attempt with one root call and one
+  child call/result alongside the concise private-chat fixture
+  (FS-21.R39/A19, FS-03.R137, TS-08.R185, TS-14.R15, INV §§2/10).
+
+**Independent verification** — 97 focused UI tests passed on `f630b9f1`, including the
+previously failing `AnnotationDelivery.test.tsx`. Chromium at 1440px desktop and 390px
+phone verified concise activity, root grouping, keyboard disclosure, completion/reopen and
+no horizontal overflow. The locator fixture focused child tool seq 5 on both surfaces for a
+sent annotation and on desktop for a running command when using the parent commit's
+projection. All three jumps missed seq 5 with the reviewed projection. The room finding
+is based on the capture-to-render path. Evidence is in shared resources
+`subagent-details-review/` and `subagent-locators-review/`. Live provider and physical phone
+checks were outside the fixture scope.
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
