@@ -47,12 +47,6 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   installed CLI through the explicit Chuck bundle choice. Deterministic provider and fake-ACP
   evidence cannot establish native authentication, packaged executable resolution or model access.
 
-- **Desktop Follow-ups (FS-23.A1–A4, TS-16.R12):** complete the remaining capture, formulation,
-  source navigation, same-slug collection discovery and Revisit journeys across desktop skins.
-  Verify maximum-size payload delivery with credentialed providers. Isolated Chromium and fake
-  ACP covered recovery after a dropped successful Revisit response and Chuck restart. The same
-  fix exercised the archived passage locator, edited-file fallback and a later list page.
-
 - **Sidecar pre-compaction retrieval (FS-24.A1):** rerun the tightened
   `TestLiveWarmSidecar` on staged Claude and Codex. Require a successful MCP search result
   to carry the exact checksum withheld from the initial excerpts, then verify the formulation

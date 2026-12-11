@@ -74,8 +74,17 @@ is in progress.
   an archived event locator, saved evidence for an edited file, and a later page with unchanged
   canonical counts. Capture added a source to an item beyond the first page. Evidence is under
   `follow-ups-desktop-fix` and `followup-desktop-fix-render` in project resources.
-- **Next.** Complete the remaining R12 journeys (FS-23.A1–A4) in
-  [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+- **Acceptance (2026-12-11, `135d6695`).** FS-23.A2–A4 passed at the exercised boundaries.
+  Chromium covered archived evidence and no wake, cross-project refusal, reload and generation
+  recovery, concurrent edit feedback, all three Revisit destinations, and same-slug collection
+  discovery. A dropped successful launch response and an injected post-launch mail failure
+  each recovered to one mail for the reserved agent after restart. Signed-in Claude and Codex
+  received 8,000-byte clipped payloads and read the full items. Claude received two maximum-text
+  items in one send. Codex read a full item with 20 sources after all 2,000 instruction characters
+  reached the recipient. Oversized refusal preserved an editable draft. All 24 focused FTS5
+  state/server tests, `make check-specs` and `git diff --check` passed. The run report in shared
+  project resources (`desktop-followups-acceptance/README.md`) records the fixture and evidence limits.
+  FS-23.A1 and TS-16.R12 remain open on FOLLOWUP-ACCEPTANCE-1/-2 below.
 - **Done (2026-12-11).** TS-15.R3/R4: the Codex native route via the new codex-acp
   ephemeral-fork patch, plus attempt-scoped read-only retrieval (`/mcp/sidecar`,
   `search_conversation`/`read_conversation`) with an exact-name sink allow-list. Follow-up
@@ -96,8 +105,7 @@ is in progress.
   both providers, with fake ACP evidence for busy-parent and unavailable-native paths.
   The tightened FS-24.A1 live run is owed. See [TS-15 §5](../specs/tech/TS-15-contextual-sidecars.md#5-deviations--open-decisions).
 - **Owed.** Restart scratch cleanup is tracked as SIDECAR-RESTART-SCRATCH-1. Authorized
-  project-material reads remain planned. The existing FS-23 desktop journeys stay in
-  their [acceptance entry](ACCEPTANCE-GATES.md).
+  project-material reads remain planned.
 
 ## Decisions needing input
 
@@ -375,6 +383,28 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### FOLLOWUP-ACCEPTANCE — Desktop capture — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **FOLLOWUP-ACCEPTANCE-1** — In Chromium on `135d6695`, capture from an idle
+  chat, hold the native formulation after the adapter receives its prompt, send a normal
+  turn from that chat, reload, then release the formulation. The parent reply and original
+  capture survive, but the item fails with “The originating conversation changed. Retry to use
+  its current context.” Explicit Retry succeeds without duplicating the item. The native
+  completion check at `internal/runtime/sidecar.go:658` rejects a moved transcript head, and
+  `RunSidecar` currently returns that outcome to Follow-ups. Distinguish an append-only head
+  advance from an Edit or a replaced origin. Preserve the native snapshot fence and check
+  whether a disposed attempt can complete through the same-selection fresh route using its
+  frozen prefix (FS-23.A1, TS-15.R2/R5/R6, TS-16.R7/R12, INV §§19/20/24). Browser evidence is in
+  `desktop-followups-acceptance/browser/04-native-formulation-failure-after-parent-turn.png`.
+- **Must fix** **FOLLOWUP-ACCEPTANCE-2** — Right-click the excerpt of a pending file annotation
+  in the desktop tray after filling its instruction. No Follow-ups action opens from the draft
+  row in `ui/src/components/chat/AnnotationTray.tsx`. To copy both the excerpt and instruction
+  today, the operator must first send the annotation and then capture the resulting transcript
+  annotation. That alternative passed, including exact capture of the separate follow-up note.
+  Verify the draft can open the interactive menu and be copied without sending or consuming it
+  (FS-23.R2/A1, TS-16.R9/R12, INV §§10/19). Browser evidence is in
+  `desktop-followups-acceptance/browser/02-pending-annotation-has-no-follow-up-action.png`.
 
 ### SIDECAR-RESTART-SCRATCH — Crash disposal — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
