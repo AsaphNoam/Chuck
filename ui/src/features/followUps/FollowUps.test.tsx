@@ -1,0 +1,306 @@
+import React from "react";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import type { FollowUp, FollowUpRevisit } from "../../api/followUps";
+import type { AgentState, TranscriptEvent } from "../../api/types";
+import { useAgentStore } from "../../store/agentStore";
+import { followUpCapture } from "../../components/chat/TranscriptView";
+import { FollowUpsPanel, sourceConversationPath } from "./FollowUpsPanel";
+import { FollowUpCaptureDialog } from "./FollowUpCaptureDialog";
+import { FollowUpRevisitDialog } from "./FollowUpRevisitDialog";
+import { RetainedFollowUps } from "./RetainedFollowUps";
+
+// FS-23.R1–R5 / TS-16.R9–R10 desktop behaviour over the /api/follow-ups contract.
+
+const item = (over: Partial<FollowUp>): FollowUp => ({
+  item_id: "fu-1", collection_id: "col-1", origin_agent_id: "a1", origin_name: "Alpha", revision: 1,
+  status: "open", title: "Decide the cache policy", description: "Why: eviction is unbounded.",
+  created_by: "human", created_at: "2026-12-10T10:00:00Z", updated_at: "2026-12-10T10:00:00Z",
+  generation: { state: "completed" }, sources: [], ...over,
+});
+
+let items: FollowUp[] = [];
+let creates: Array<Record<string, unknown>> = [];
+let patches: Array<{ id: string; body: Record<string, unknown> }> = [];
+let createFailures = 0;
+let patchConflict: FollowUp | null = null;
+let revisits: Array<Record<string, unknown>> = [];
+let unsettled: FollowUpRevisit[] = [];
+let discarded: string[] = [];
+let listQueries: string[] = [];
+
+const receipt = (over: Partial<FollowUpRevisit>): FollowUpRevisit => ({
+  collection_id: "col-1", request_id: "rv-1", item_ids: ["fu-1"], instructions: "", target_kind: "new",
+  target_agent_id: "a_new", body: "", state: "launched", created_at: "", updated_at: "", ...over,
+});
+
+const server = setupServer(
+  http.get("/api/follow-ups/collections", () => HttpResponse.json({ collections: [
+    { collection_id: "fc_now", project: "proj", title: "Proj", created_at: "2026-12-10T10:00:00Z", active: true, open_total: 0, item_total: 2 },
+    { collection_id: "fc_old", project: "proj", title: "Old Proj", created_at: "2026-11-01T10:00:00Z", active: false, open_total: 1, item_total: 1 },
+    { collection_id: "fc_empty", project: "gone", title: "Gone", created_at: "2026-10-01T10:00:00Z", active: false, open_total: 0, item_total: 0 },
+  ] })),
+  http.get("/api/follow-ups", ({ request }) => { listQueries.push(new URL(request.url).search); return HttpResponse.json({
+    collection: { collection_id: "col-1", project: "proj", title: "Proj" }, items,
+    open_counts: {}, open_total: items.filter((i) => i.status === "open").length,
+  }); }),
+  http.post("/api/follow-ups", async ({ request }) => {
+    const body = await request.json() as Record<string, unknown>;
+    creates.push(body);
+    if (createFailures > 0) {
+      createFailures--;
+      return HttpResponse.json({ error: { code: "internal", message: "Chuck could not save the follow-up." } }, { status: 503 });
+    }
+    return HttpResponse.json(item({ item_id: "fu-new", title: "", generation: { state: "pending" } }), { status: 201 });
+  }),
+  http.patch("/api/follow-ups/:id", async ({ request, params }) => {
+    const body = await request.json() as Record<string, unknown>;
+    patches.push({ id: String(params.id), body });
+    if (patchConflict) {
+      const current = patchConflict;
+      patchConflict = null;
+      return HttpResponse.json({ error: { code: "conflict", message: "This follow-up changed since you loaded it.", details: { code: "revision_conflict", current } } }, { status: 409 });
+    }
+    return HttpResponse.json(item({ revision: 2, ...body }));
+  }),
+  http.get("/api/follow-ups/revisits", () => HttpResponse.json({ collection_id: "col-1", revisits: unsettled })),
+  http.post("/api/follow-ups/revisits", async ({ request }) => {
+    const body = await request.json() as Record<string, unknown>;
+    revisits.push(body);
+    return HttpResponse.json(receipt({ state: "delivered", request_id: String(body.request_id) }));
+  }),
+  http.delete("/api/follow-ups/revisits/:id", ({ params }) => {
+    discarded.push(String(params.id));
+    unsettled = [];
+    return HttpResponse.json(receipt({ state: "discarded" }));
+  }),
+  // The New agent settings form reads the catalogue; these tests never launch.
+  http.get("/api/*", () => HttpResponse.json({ error: { code: "not_found", message: "not mocked" } }, { status: 404 })),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+  items = [];
+  creates = [];
+  patches = [];
+  revisits = [];
+  unsettled = [];
+  discarded = [];
+  listQueries = [];
+  createFailures = 0;
+  patchConflict = null;
+  useAgentStore.setState({ agents: {} });
+});
+afterAll(() => server.close());
+
+const wrap = (node: React.ReactNode) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<MemoryRouter><QueryClientProvider client={client}>{node}</QueryClientProvider></MemoryRouter>);
+};
+
+const agent = (id: string, name: string, over: Partial<AgentState> = {}) =>
+  ({ agent_id: id, name, project: "proj", interface: "chat", state: "idle", running: true, archived: false, ...over }) as AgentState;
+
+describe("Follow-ups tab", () => {
+  it("lists only this chat's items, shows formulation in progress, and keeps resolved items in history", async () => {
+    items = [
+      item({ item_id: "fu-1" }),
+      item({ item_id: "fu-2", title: "", generation: { state: "running" }, capture_selection: "the pinned passage" }),
+      item({ item_id: "fu-3", origin_agent_id: "a2", title: "Someone else's" }),
+      item({ item_id: "fu-4", status: "resolved", title: "Settled earlier" }),
+    ];
+    wrap(<FollowUpsPanel project="proj" origin={{ agent_id: "a1", name: "Alpha" }} variant="tab" />);
+    expect(await screen.findByText("Decide the cache policy")).toBeInTheDocument();
+    expect(screen.getByText("2 open")).toBeInTheDocument();
+    expect(screen.queryByText("Someone else's")).toBeNull();
+    expect(screen.getByText("Formulating…")).toBeInTheDocument();
+    expect(screen.getByText("the pinned passage")).toBeInTheDocument();
+    expect(screen.getByText("Resolved (1)")).toBeInTheDocument();
+  });
+
+  it("resolves with the expected revision and keeps an edit draft on conflict", async () => {
+    items = [item({})];
+    wrap(<FollowUpsPanel project="proj" origin={{ agent_id: "a1", name: "Alpha" }} variant="tab" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Resolve" }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0].body).toMatchObject({ status: "resolved", expected_revision: 1 });
+
+    patchConflict = item({ revision: 3, title: "Agent's newer title" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "My title" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Changed since you opened it.*Agent's newer title/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toHaveValue("My title");
+    const firstRequest = patches[1].body.request_id;
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patches).toHaveLength(3));
+    expect(patches[2].body).toMatchObject({ title: "My title", expected_revision: 3 });
+    expect(patches[2].body.request_id).not.toBe(firstRequest);
+  });
+
+  it("offers Retry on a failed formulation", async () => {
+    items = [item({ title: "", generation: { state: "failed", error: "The provider is at its usage limit." } })];
+    wrap(<FollowUpsPanel project="proj" origin={{ agent_id: "a1", name: "Alpha" }} variant="tab" />);
+    expect(await screen.findByText(/usage limit\. The capture is saved\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(patches[0]?.body).toMatchObject({ retry: true, expected_revision: 1 }));
+  });
+});
+
+describe("Project follow-ups", () => {
+  it("groups by originating chat, including an archived origin known only from its items", async () => {
+    items = [item({ item_id: "fu-1" }), item({ item_id: "fu-2", origin_agent_id: "gone", origin_name: "Retired chat", title: "Old thread" })];
+    wrap(<FollowUpsPanel project="proj" origins={[{ agent_id: "a1", name: "Alpha" }]} variant="project" />);
+    expect(await screen.findByRole("heading", { name: "Retired chat" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Alpha" })).toBeInTheDocument();
+  });
+
+  it("never guesses an origin for a standalone thought", async () => {
+    wrap(<FollowUpsPanel project="proj" origins={[{ agent_id: "a1", name: "Alpha" }]} variant="project" />);
+    await screen.findByText("0 open");
+    const buttons = screen.getAllByRole("button", { name: "New follow-up" });
+    fireEvent.click(buttons[buttons.length - 1]);
+    fireEvent.change(screen.getByLabelText("Thought"), { target: { value: "Check licence terms" } });
+    const create = screen.getByRole("button", { name: "Create follow-up" });
+    expect(create).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Originating chat"), { target: { value: "a1" } });
+    fireEvent.click(create);
+    await waitFor(() => expect(creates[0]).toMatchObject({ origin_agent_id: "a1", input: "Check licence terms" }));
+  });
+
+  it("opens a file source in its chat's reader", () => {
+    const source = { source_id: "s", ordinal: 1, label: "File selection", kind: "file" as const, excerpt: "x", agent_id: "a2", path: "src/a b.ts", line_from: 4, line_to: 9 };
+    expect(sourceConversationPath(item({}), source)).toBe("/agent/a2?file=src%2Fa+b.ts&fileLine=4");
+  });
+});
+
+describe("Follow-up capture", () => {
+  it("creates with Create focused, keeping selection, annotation instruction and note separate", async () => {
+    wrap(<FollowUpCaptureDialog onClose={() => {}} request={{
+      project: "proj", originAgentId: "a1", selection: "cache eviction is unbounded", annotationInstruction: "measure first",
+      source: { kind: "annotation", label: "Annotation", excerpt: "cache eviction is unbounded", agent_id: "a1", seq_from: 7, seq_to: 7 },
+    }} />);
+    const create = screen.getByRole("button", { name: "Create follow-up" });
+    expect(create).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("Instructions (optional)"), { target: { value: "after the release" } });
+    createFailures = 1;
+    fireEvent.click(create);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/selection and note are kept/);
+    expect(screen.getByLabelText("Instructions (optional)")).toHaveValue("after the release");
+    fireEvent.click(create);
+    await waitFor(() => expect(creates).toHaveLength(2));
+    expect(creates[1]).toEqual({
+      request_id: creates[0].request_id, origin_agent_id: "a1", selection: "cache eviction is unbounded",
+      instruction: "measure first", input: "after the release",
+      sources: [{ kind: "annotation", label: "Annotation", excerpt: "cache eviction is unbounded", agent_id: "a1", seq_from: 7, seq_to: 7 }],
+    });
+  });
+
+  it("adds the selection as another source of an existing item, keeping its original capture", async () => {
+    items = [item({ revision: 4 })];
+    const source = { kind: "file" as const, label: "File selection", excerpt: "maxEntries = 0", agent_id: "a2", path: "cache.go", line_from: 10, line_to: 12 };
+    wrap(<FollowUpCaptureDialog onClose={() => {}} request={{ project: "proj", originAgentId: "a2", selection: "maxEntries = 0", source }} />);
+    fireEvent.change(await screen.findByLabelText("Add to"), { target: { value: "fu-1" } });
+    expect(screen.queryByLabelText("Instructions (optional)")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add source" }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({ id: "fu-1", body: { expected_revision: 4, add_sources: [source] } });
+    expect(creates).toHaveLength(0);
+  });
+
+  it("copies an annotation batch's instructions without consuming it", () => {
+    const event = {
+      seq: 12, kind: "annotation", overall_instruction: "Then summarize.",
+      annotations: [{ excerpt: "line one", instruction: "Rename this" }, { excerpt: "line two", instruction: "" }],
+    } as unknown as TranscriptEvent;
+    const request = followUpCapture("proj", "a1", event, null);
+    expect(request).toMatchObject({ selection: "line one\n\nline two", annotationInstruction: "Rename this\nThen summarize." });
+    expect(request.source).toMatchObject({ kind: "annotation", seq_from: 12, agent_id: "a1" });
+    const passage = followUpCapture("proj", "a1", { seq: 3, kind: "agent_message", text: "whole message" } as unknown as TranscriptEvent, "  part  ");
+    expect(passage).toMatchObject({ selection: "part", source: { kind: "passage", label: "Selected passage", seq_from: 3 } });
+  });
+});
+
+describe("Revisit", () => {
+  it("requires one explicit recipient for items from several chats and sends one command without changing status", async () => {
+    useAgentStore.setState({ agents: { a1: agent("a1", "Alpha"), a2: agent("a2", "Beta"), a3: agent("a3", "Gamma") } });
+    let closed: boolean | null = null;
+    wrap(<FollowUpRevisitDialog project="proj" items={[item({}), item({ item_id: "fu-2", origin_agent_id: "a2", origin_name: "Beta", revision: 4 })]}
+      onClose={(sent) => { closed = sent; }} />);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("radio", { name: /Source agent/ })).toBeDisabled();
+    expect(within(dialog).getByText(/several chats/)).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("Recipient"), { target: { value: "a3" } });
+    fireEvent.change(within(dialog).getByLabelText(/Instructions/), { target: { value: "Pick one" } });
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Send" })).toBeEnabled());
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(closed).toBe(true));
+    expect(revisits).toHaveLength(1);
+    expect(revisits[0]).toMatchObject({
+      target: { kind: "agent", agent_id: "a3" }, instructions: "Pick one",
+      items: [{ item_id: "fu-1", expected_revision: 1 }, { item_id: "fu-2", expected_revision: 4 }],
+    });
+    expect(patches).toHaveLength(0);
+  });
+
+  it("collects New agent settings and lets the server launch, keeping the selection when the launch is cancelled", async () => {
+    let closed: boolean | null = null;
+    wrap(<FollowUpRevisitDialog project="proj" items={[item({})]} onClose={(sent) => { closed = sent; }} />);
+    const dialog = screen.getByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Launch and send" })).toBeEnabled());
+    fireEvent.click(within(dialog).getByRole("button", { name: "Launch and send" }));
+    // The launch form is open; cancelling it sends nothing and returns to the composer.
+    const launch = await screen.findByRole("dialog", { name: /New agent/ });
+    fireEvent.click(within(launch).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: /Revisit follow-up/ })).toBeInTheDocument());
+    expect(revisits).toHaveLength(0);
+    expect(closed).toBeNull();
+  });
+
+  it("reopening finds an unsettled earlier revisit and retries it as recorded instead of composing a new one", async () => {
+    useAgentStore.setState({ agents: { a_new: agent("a_new", "Revisitor") } });
+    unsettled = [receipt({ request_id: "rv-lost", state: "launched" })];
+    let closed: boolean | null = null;
+    wrap(<FollowUpRevisitDialog project="proj" items={[item({})]} onClose={(sent) => { closed = sent; }} />);
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent("new agent Revisitor");
+    expect(status).toHaveTextContent("has not delivered yet");
+    expect(screen.queryByRole("button", { name: "Launch and send" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry revisit" }));
+    await waitFor(() => expect(closed).toBe(true));
+    expect(revisits).toEqual([{ request_id: "rv-lost", collection_id: "col-1", resume: true }]);
+  });
+
+  it("offers no retry for an uncertain delivery; discarding it frees the items for a new revisit", async () => {
+    useAgentStore.setState({ agents: { a1: agent("a1", "Alpha") } });
+    unsettled = [receipt({ request_id: "rv-unsure", state: "uncertain", target_kind: "source", target_agent_id: "a1" })];
+    wrap(<FollowUpRevisitDialog project="proj" items={[item({})]} onClose={() => {}} />);
+    expect(await screen.findByRole("status")).toHaveTextContent("may already have reached");
+    expect(screen.queryByRole("button", { name: "Retry revisit" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Discard revisit" }));
+    await waitFor(() => expect(discarded).toEqual(["rv-unsure"]));
+    expect(await screen.findByRole("button", { name: "Send" })).toBeInTheDocument();
+    expect(revisits).toHaveLength(0);
+  });
+});
+
+describe("Retained follow-ups", () => {
+  it("lists only collections no longer owned by a project definition and opens one by its id", async () => {
+    items = [item({ collection_id: "fc_old", title: "From before the rename" })];
+    wrap(<RetainedFollowUps />);
+    const entry = await screen.findByRole("button", { name: /Old Proj/ });
+    expect(entry).toHaveTextContent("fc_old");
+    expect(entry).toHaveTextContent("1 open of 1");
+    expect(screen.queryByText("fc_now")).toBeNull();
+    expect(screen.queryByText("fc_empty")).toBeNull();
+    fireEvent.click(entry);
+    expect(await screen.findByText("From before the rename")).toBeInTheDocument();
+    expect(listQueries).toContain("?collection=fc_old");
+  });
+});

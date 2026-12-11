@@ -1,0 +1,337 @@
+/* Follow-ups (FS-23, TS-16.R9): the chat reader's raised pinned tab, the
+   project modal grouped by originating chat, the capture menu and Revisit. */
+
+@layer ad-features {
+  /* A standing destination rather than a file: subtly raised in the strip. */
+  .file-tab-raised {
+    background: var(--ad-surface-raised);
+    box-shadow: var(--ad-shadow-keyline);
+  }
+
+  .follow-ups-badge {
+    background: var(--ad-surface-subtle);
+    border-radius: var(--ad-radius-round);
+    color: var(--ad-text-secondary);
+    font-size: var(--ad-size-compact);
+    font-variant-numeric: tabular-nums;
+    margin-inline-start: var(--ad-space-2);
+    min-width: 1.5em;
+    padding: 0 var(--ad-space-2);
+    text-align: center;
+  }
+
+  .follow-ups {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ad-space-3);
+    min-height: 0;
+  }
+
+  .follow-ups[data-variant="project"] {
+    flex: 1;
+    overflow: auto;
+  }
+
+  .follow-ups-toolbar {
+    align-items: center;
+    display: flex;
+    gap: var(--ad-space-3);
+    justify-content: space-between;
+  }
+
+  .follow-ups-count,
+  .follow-ups-empty {
+    color: var(--ad-text-muted);
+    font-size: var(--ad-size-compact);
+    margin: 0;
+  }
+
+  .follow-ups-error,
+  .follow-up-error {
+    color: var(--ad-state-error);
+    font-size: var(--ad-size-compact);
+    margin: 0;
+  }
+
+  .follow-ups-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ad-space-2);
+  }
+
+  .follow-ups-group + .follow-ups-group {
+    border-top: var(--ad-border-thin) solid var(--ad-border-default);
+    padding-top: var(--ad-space-3);
+  }
+
+  .follow-ups-group-title {
+    font-size: var(--ad-size-body);
+    margin: 0;
+  }
+
+  .follow-ups-new {
+    align-self: flex-start;
+  }
+
+  .follow-ups-items {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ad-space-2);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .follow-up {
+    background: var(--ad-surface-panel);
+    border: var(--ad-border-thin) solid var(--ad-border-default);
+    border-radius: var(--ad-radius-medium);
+    display: flex;
+    flex-direction: column;
+    gap: var(--ad-space-2);
+    padding: var(--ad-space-3);
+  }
+
+  .follow-up[data-state="resolved"] {
+    background: var(--ad-surface-subtle);
+  }
+
+  .follow-up[data-state="resolved"] .follow-up-title {
+    color: var(--ad-text-secondary);
+  }
+
+  .follow-up[data-state="failed"] {
+    border-color: var(--ad-state-caution);
+  }
+
+  .follow-up-head {
+    align-items: flex-start;
+    display: flex;
+    gap: var(--ad-space-2);
+  }
+
+  .follow-up-select {
+    flex: none;
+    margin-top: var(--ad-space-1);
+  }
+
+  .follow-up-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--ad-space-1);
+    min-width: 0;
+  }
+
+  .follow-up-title {
+    overflow-wrap: anywhere;
+  }
+
+  .follow-up-description {
+    color: var(--ad-text-secondary);
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .follow-up-status {
+    color: var(--ad-text-muted);
+    font-size: var(--ad-size-compact);
+    margin: 0;
+  }
+
+  .follow-up[data-state="generating"] .follow-up-status {
+    color: var(--ad-state-busy);
+  }
+
+  .follow-up[data-state="failed"] .follow-up-status {
+    color: var(--ad-state-caution);
+  }
+
+  .follow-up-capture {
+    color: var(--ad-text-secondary);
+    font-size: var(--ad-size-compact);
+  }
+
+  .follow-up-capture summary {
+    cursor: pointer;
+  }
+
+  .follow-up-capture blockquote,
+  .follow-up-capture-selection {
+    border-inline-start: var(--ad-border-thick) solid var(--ad-border-strong);
+    margin: var(--ad-space-2) 0;
+    max-height: 12em;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    padding-inline-start: var(--ad-space-3);
+    white-space: pre-wrap;
+  }
+
+  .follow-up-capture p,
+  .follow-up-capture-annotation {
+    margin: var(--ad-space-1) 0;
+    overflow-wrap: anywhere;
+  }
+
+  .follow-up-sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ad-space-1);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .follow-up-sources button {
+    font-size: var(--ad-size-compact);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .follow-up-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ad-space-2);
+  }
+
+  .follow-up-new,
+  .follow-up-edit {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ad-space-2);
+  }
+
+  .follow-up-new label,
+  .follow-up-edit label,
+  .follow-up-revisit-instructions {
+    display: flex;
+    flex-direction: column;
+    font-size: var(--ad-size-compact);
+    gap: var(--ad-space-1);
+  }
+
+  .follow-ups-history summary {
+    color: var(--ad-text-secondary);
+    cursor: pointer;
+    margin-bottom: var(--ad-space-2);
+  }
+
+  /* Project modal: viewport-fitted like Project Files, scrolling inside. */
+  .dialog-content.project-follow-ups {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ad-space-3);
+    max-height: calc(100dvh - var(--ad-space-12));
+    max-width: 760px;
+    overflow: hidden;
+    width: calc(100vw - var(--ad-space-8));
+  }
+
+  .dialog-content.follow-up-capture-dialog,
+  .dialog-content.follow-up-revisit {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ad-space-3);
+    max-height: calc(100dvh - var(--ad-space-12));
+    max-width: 560px;
+    overflow: auto;
+    width: calc(100vw - var(--ad-space-8));
+  }
+
+  .follow-up-revisit-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ad-space-3);
+  }
+
+  .follow-up-revisit-items {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ad-space-2);
+    margin: 0;
+    max-height: 16em;
+    overflow: auto;
+    padding-inline-start: var(--ad-space-4);
+  }
+
+  .follow-up-revisit-origin,
+  .follow-up-revisit-source,
+  .follow-up-revisit-hint {
+    color: var(--ad-text-muted);
+    font-size: var(--ad-size-compact);
+  }
+
+  .follow-up-revisit-destination {
+    border: var(--ad-border-thin) solid var(--ad-border-default);
+    border-radius: var(--ad-radius-medium);
+    display: flex;
+    flex-direction: column;
+    gap: var(--ad-space-2);
+    margin: 0;
+    padding: var(--ad-space-3);
+  }
+
+  .follow-up-revisit-destination label {
+    align-items: baseline;
+    display: flex;
+    gap: var(--ad-space-2);
+  }
+
+  .follow-up-revisit-actions {
+    display: flex;
+    gap: var(--ad-space-2);
+    justify-content: flex-end;
+  }
+
+  /* An unsettled earlier revisit replaces the composer until it is retried
+     or discarded (TS-16.R11). */
+  .follow-up-revisit-pending {
+    background: var(--ad-surface-subtle);
+    border: var(--ad-border-thin) solid var(--ad-border-default);
+    border-radius: var(--ad-radius-medium);
+    display: flex;
+    flex-direction: column;
+    gap: var(--ad-space-2);
+    padding: var(--ad-space-3);
+  }
+
+  .follow-up-revisit-pending p {
+    margin: 0;
+  }
+
+  /* Archive: collections whose project definition is gone (TS-16.R4). */
+  .archive-follow-ups {
+    display: grid;
+    gap: var(--ad-space-2);
+    margin-block-start: var(--ad-space-6);
+  }
+
+  .archive-follow-ups h2 {
+    font-size: 1rem;
+    margin: 0;
+  }
+
+  .archive-follow-ups-list {
+    display: grid;
+    gap: var(--ad-space-1);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .archive-follow-ups-list button {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ad-space-1);
+    text-align: start;
+  }
+
+  .archive-follow-ups-id {
+    color: var(--ad-text-muted);
+    font-size: var(--ad-size-compact);
+  }
+}

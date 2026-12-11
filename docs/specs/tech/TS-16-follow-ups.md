@@ -1,7 +1,7 @@
 # TS-16 — Follow-ups
 
 **Status:** Partial
-**Code:** `internal/state/follow_ups.go`, `internal/server/follow_ups.go`, `internal/server/follow_up_handlers.go`, `internal/messaging/follow_up_tools.go`, `internal/cli/operator_follow_ups.go`; planned: `ui/src`
+**Code:** `internal/state/follow_ups.go`, `internal/state/follow_up_revisits.go`, `internal/server/follow_ups.go`, `internal/server/follow_up_handlers.go`, `internal/server/follow_up_revisits.go`, `internal/messaging/follow_up_tools.go`, `internal/cli/operator_follow_ups.go`, `ui/src/features/followUps/`, `ui/src/api/followUps.ts`
 **Product:** [FS-23](../features/FS-23-follow-ups.md)
 
 ## 1. Boundary and existing architecture
@@ -9,7 +9,8 @@
 Follow-ups are retained project records. They reuse SQLite state, retained conversation/source
 navigation, existing agent authorization and annotation delivery. They are not tasks, assignments,
 mail or pipeline runs. R1–R8 are implemented: storage, the scoped service and its HTTP, CLI and
-agent-tool transports, and formulation. Desktop capture, views and revisit (R9–R11) remain planned.
+agent-tool transports, and formulation. R9–R11 are implemented: desktop capture, views and
+revisit through a collection-scoped server receipt (§7). The rendered R12 journeys remain owed.
 
 The shipped configuration addresses projects by JSON filename stem (`internal/config/projects.go`),
 and agents/history retain a project string. Timestamp-generated slugs reduce collisions but do not
@@ -65,7 +66,10 @@ the authenticated caller's project-history authority on every operation, includi
 retrieval and attempts to guess item IDs. Agent scope comes from server-retained caller identity,
 not a caller-supplied project string; context-reference grants do not grant mutation authority.
 Operator retained-history access uses the explicit history identity when no active definition
-exists. Lists accept status and optional origin filters, bounded pagination and stable ordering;
+exists. The operator discovers those identities without a saved ID: an operator-only collection
+listing returns every retained collection with its opaque ID, project slug and title snapshot,
+creation time, whether it is the active definition's incarnation, and its open and total item
+counts. Agents have no listing; each stays confined to its own collection. Lists accept status and optional origin filters, bounded pagination and stable ordering;
 counts and list entries derive from the same canonical records. Full-item reads return evidence,
 revision, state and generation state. No management operation wakes an agent, writes a chat event
 or injects prompt context. Agent tools are discoverable operations, without standing generation
@@ -122,7 +126,7 @@ when model output requests other actions.
 
 ## 5. Revisit and desktop integration
 
-**R9 (planned) — Desktop capture and views.** Integrate with the existing chat file viewer and
+**R9 — Desktop capture and views.** Integrate with the existing chat file viewer and
 project surface as FS-23 specifies, including a persistent zero-count tab, origin-grouped project
 view, keyboard capture and an annotation-style interactive menu. Standalone project capture
 requires an explicitly chosen origin unless invoked inside a known origin group. Keep selected
@@ -131,7 +135,7 @@ The initial implementation covers desktop capture, browsing, management and revi
 presentation, touch capture and phone acceptance are outside this delivery; existing phone
 annotation behavior remains governed by FS-13/FS-20.
 
-**R10 (planned) — Explicit same-project revisit.** Revisit snapshots selected item IDs/revisions,
+**R10 — Explicit same-project revisit.** Revisit snapshots selected item IDs/revisions,
 their prose and source links plus optional instructions into an annotation-style draft. Validate
 one explicitly chosen eligible recipient in the same retained project binding. Offer source-agent
 delivery only when the selection has one unambiguous eligible origin; multi-origin selections
@@ -140,10 +144,29 @@ rules for the chosen recipient and the normal annotation New agent launch step, 
 binding fixed. Never open a task creation form or create a task as a side effect. Unavailable or
 archived origins remain browsable and permit another/new eligible recipient.
 
-**R11 (planned) — One revisit receipt and effect.** Expose validation and send operations over
+The delivered payload is a bounded representation, not the full records. It carries each
+item's ID, revision, status, title and origin, then its description, pinned excerpt and source
+locators, clipped and marked where clipped, and the optional instructions. Recipients read full
+items and evidence through the follow-up tools, which their same-collection membership authorizes.
+Admission caps the selection at 20 items and the instructions at 2,000 characters. Every
+selection that passes admission fits the 8,000-byte annotation mail budget, because only the
+optional parts are clipped. A selection whose fixed part exceeds the budget is refused before
+any launch or delivery. The refusal is editable and names the remedy.
+
+**R11 — One revisit receipt and effect.** Expose validation and send operations over
 the canonical service with `request_id`, selected item IDs/expected revisions, target and optional
 instructions. Check all selected records and sources before launch or delivery; conflict preserves
-the draft for review. Freeze the accepted selection/payload and chosen recipient behind one
+the draft for review. The collection-scoped receipt is the command's owner. The server reserves
+the New agent identity and records it before it starts the launch, and the receipt holds the
+launch settings. On a replay, a reserved identity with no agent row is relaunched under the
+same ID: a rolled-back launch left nothing behind. A reserved identity that has an agent row is a
+confirmed launch and receives the frozen payload. A launch still in flight refuses the replay.
+The operator recovers a receipt after a lost response or a browser/server reload without a
+saved ID. The collection lists its receipts that are neither delivered nor discarded, and
+reopening Revisit on any of their items shows the recorded recipient and state. From there the
+operator either retries that same command or discards it deliberately. A new command for those
+items cannot start until one of the two happens. Discarding never stops or removes a launched
+agent. Freeze the accepted selection/payload and chosen recipient behind one
 receipt; retries reuse the annotation receipt/effect machinery rather than splitting a mixed-origin
 selection into independent per-origin sends. Extend that machinery with a project-scoped command
 owner where needed instead of inventing a synthetic originating chat or parallel mailbox. Preserve
@@ -178,8 +201,18 @@ and retry, and no task form. Trace these checks to FS-23.A1–A4 and the applica
 - R7 bounds: two concurrent formulations per host and one per origin. The fresh route gets
   bounded excerpts from the pin onward and from recent turns, rendered by `contextref`
   (32 KiB pages). Attempt-scoped retrieval tools (TS-15.R4/R5) are not yet offered.
-- Desktop rendered journeys and the R12 revisit checks remain outstanding. No product decision
-  is pending.
+- R10/R11: `POST /api/follow-ups/revisits` owns the command. Its receipt is a
+  `follow_up_revisits` row keyed by collection and request ID, holding the frozen payload, the
+  target and any reserved agent. Source delivery uses the annotation self-prompt path, so it
+  sends, holds behind a running turn or wakes the source; Steer is not offered. Before the prompt
+  call, the receipt is marked uncertain, so a crash never replays a prompt that may have landed.
+  Another-agent and New-agent delivery commit the peer mail and the receipt in one transaction.
+  `GET /api/follow-ups/revisits` lists the unsettled receipts, and `DELETE` discards one.
+- R4 discovery: `GET /api/follow-ups/collections` and `chuck follow-up collections`. The desktop
+  Archive page lists collections that are no longer active and opens them by ID.
+- R9 capture adds a selection to an existing open item through `add_sources`. The Follow-ups
+  routes are denied on the remote listener (desktop-only delivery).
+- The R12 rendered desktop journeys remain outstanding. No product decision is pending.
 
 ## 8. Traceability
 

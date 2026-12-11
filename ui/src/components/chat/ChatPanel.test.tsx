@@ -163,7 +163,7 @@ it("opens the Files list as the reader's pinned first tab", async () => {
 
   const fileTab = await screen.findByRole("tab", { name: "state.go" });
   expect(fileTab).toHaveAttribute("aria-selected", "true");
-  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Files", "state.go"]);
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Files", "Follow-ups · 0", "state.go"]);
   expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "false");
 
   fireEvent.click(screen.getByRole("button", { name: "Test Back" }));
@@ -175,9 +175,15 @@ it("opens the Files list as the reader's pinned first tab", async () => {
   fireEvent.keyDown(restored, { key: "Home" });
   const pinned = screen.getByRole("tab", { name: "Files" });
   expect(pinned).toHaveFocus();
+  // The raised Follow-ups tab follows Files, before the open files (FS-23.R1).
+  const followUps = screen.getByRole("tab", { name: "Follow-ups · 0" });
   fireEvent.keyDown(pinned, { key: "ArrowRight" });
+  expect(followUps).toHaveFocus();
+  fireEvent.keyDown(followUps, { key: "ArrowRight" });
   expect(restored).toHaveFocus();
   fireEvent.keyDown(restored, { key: "ArrowLeft" });
+  expect(followUps).toHaveFocus();
+  fireEvent.keyDown(followUps, { key: "ArrowLeft" });
   expect(pinned).toHaveFocus();
   fireEvent.click(pinned);
   expect(await screen.findByRole("button", { name: "internal/state/state.go" })).toBeInTheDocument();

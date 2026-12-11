@@ -346,6 +346,9 @@ func TestOperatorFollowUpCommandsWireContract(t *testing.T) {
 		got["status"] != "resolved" || got["expected_revision"] != float64(3) || got["request_id"] == "" {
 		t.Fatalf("resolve = %v %s %s %v", err, gotMethod, gotURI, got)
 	}
+	if err := run("follow-up", "collections"); err != nil || gotMethod != "GET" || gotURI != "/api/follow-ups/collections" {
+		t.Fatalf("collections = %v %s %s", err, gotMethod, gotURI)
+	}
 	gotURI = ""
 	if err := run("follow-up", "create", "--text", "no origin"); err == nil || gotURI != "" {
 		t.Fatalf("create without origin = %v (request %q)", err, gotURI)

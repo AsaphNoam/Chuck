@@ -42,6 +42,16 @@ func newFollowUpCmd() *cobra.Command {
 	}
 	cmd.AddCommand(list)
 
+	collections := &cobra.Command{Use: "collections", Short: "List retained follow-up collections",
+		Long: "List every retained follow-up collection with its id, project, title, creation time, open and total counts, and whether it belongs to the current project definition. " +
+			"Use an inactive collection's id with `list --collection` to reopen follow-ups from a removed or replaced project.",
+		Example: "chuck follow-up collections --json", Args: noPositionalArgs}
+	addOperatorFlags(collections)
+	collections.RunE = func(c *cobra.Command, _ []string) error {
+		return operatorRun(c, http.MethodGet, "/api/follow-ups/collections", nil, nil)
+	}
+	cmd.AddCommand(collections)
+
 	show := &cobra.Command{Use: "show <item_id>", Short: "Show one follow-up", Args: cobra.ExactArgs(1),
 		Long:    "Read one follow-up: prose, revision, status, formulation state, original capture and labeled sources.",
 		Example: "chuck follow-up show fu_123 --json"}

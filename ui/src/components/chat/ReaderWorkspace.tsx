@@ -11,6 +11,10 @@ import { AnnotationTrayView, useDesktopAnnotationDelivery } from "./AnnotationTr
 import { FileViewerView } from "./FileViewer";
 import { FileTabsNotice, FileTabsReader } from "../../features/fileTabs/FileTabs";
 import type { FileTabRoute } from "../../features/fileTabs/useFileTabRoute";
+import type { PinnedTabSpec } from "../../features/fileTabs/FileTabs";
+import { FollowUpsPanel, type FollowUpOrigin } from "../../features/followUps/FollowUpsPanel";
+import { FollowUpCaptureDialog, type FollowUpCaptureRequest } from "../../features/followUps/FollowUpCaptureDialog";
+import type { FollowUp, FollowUpSource } from "../../api/followUps";
 import { openFileInBrowser, probeFileContent, saveFileContent } from "../../api/client";
 import { confirmDraftLeave, draftRecoveryAvailable, restoreDrafts, useDraftSummary, type FileDraft } from "../../features/fileTabs/drafts";
 import { FileEditorLeaveGuard } from "../../features/fileTabs/FileEditorLeaveGuard";
@@ -22,8 +26,17 @@ import { FileEditorLeaveGuard } from "../../features/fileTabs/FileEditorLeaveGua
 // the forms never reads a file again, sends anything or drops a send in progress.
 /** The agent's tracked-file list, shown as the reader's pinned first tab (FS-05.R20). */
 export type FilesList = { open: boolean; setOpen: (open: boolean) => void; content: ReactNode };
+/** This chat's follow-ups, the reader's raised pinned tab (FS-23.R1). */
+export type FollowUpsList = {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  count: number;
+  project: string;
+  origin: FollowUpOrigin;
+  onOpenSource: (item: FollowUp, source: FollowUpSource) => void;
+};
 
-export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActive, panelSlots, filesList, onReturnFocus }: {
+export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActive, panelSlots, filesList, followUpsList, onReturnFocus }: {
   agentId: string;
   /** The route's saved file tabs; absent where this surface opens no reader. */
   tabs?: FileTabRoute;
@@ -31,11 +44,12 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
   sourceActive: boolean;
   panelSlots?: PanelSlots;
   filesList?: FilesList;
+  followUpsList?: FollowUpsList;
   /** Focuses the conversation when Focus file closes without its trigger. */
   onReturnFocus: () => void;
 }) {
   const file = tabs?.active ?? null;
-  const listOpen = Boolean(filesList?.open);
+  const listOpen = Boolean(filesList?.open || followUpsList?.open);
   const owner = tabs?.owner ?? `conversation:${agentId}`;
   const draftSummary = useDraftSummary(owner);
   const [focusTarget, setFocusTarget] = useState<HTMLDivElement | null>(null);
@@ -53,6 +67,7 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
   };
   if (focusRequested && (file === null || listOpen)) setFocused(false);
   const [menu, setMenu] = useState<AnnotationMenuState | null>(null);
+  const [capture, setCapture] = useState<FollowUpCaptureRequest | null>(null);
   const focusButton = useRef<HTMLButtonElement>(null);
   const restoreListFocus = useRef(false);
   const listVisible = useRef(listOpen);
@@ -69,6 +84,42 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
   // its space back; Focus file keeps this workspace mounted.
   useLayoutEffect(() => () => report?.({ file: false, tray: "none" }), [report]);
 
+  const openPinned = (list: { open: boolean; setOpen: (open: boolean) => void }) => async () => {
+    if (!list.open && await confirmDraftLeave()) {
+      restoreListFocus.current = true;
+      list.setOpen(true);
+    }
+  };
+  const closePinned = (list: { setOpen: (open: boolean) => void }) => () => {
+    restoreListFocus.current = Boolean(file);
+    list.setOpen(false);
+    if (!file) onReturnFocus();
+  };
+  const pinnedView = (label: string, title: string, close: () => void, content: ReactNode, className = "") => (strip: ReactNode) => (
+    <aside className={`file-viewer files-list-view${className}`} data-ui="file-viewer" data-variant={panelSlots ? "docked" : undefined} aria-label={label}>
+      {strip}
+      <header className="file-viewer-header" data-slot="header">
+        <span className="file-viewer-path">{title}</span>
+        <div className="file-viewer-actions" data-slot="actions">
+          <button type="button" className="ad-button-secondary" onClick={close}>Close</button>
+        </div>
+      </header>
+      <div className="file-viewer-body" data-slot="content">{content}</div>
+    </aside>
+  );
+  const pinnedTabs: PinnedTabSpec[] = [];
+  if (filesList) pinnedTabs.push({
+    key: "files", label: "Files", selected: filesList.open, onSelect: openPinned(filesList),
+    render: pinnedView("Files", "Files this agent touched", closePinned(filesList), filesList.content),
+  });
+  if (followUpsList) pinnedTabs.push({
+    key: "follow-ups", label: `Follow-ups · ${followUpsList.count}`, selected: followUpsList.open, raised: true,
+    onSelect: openPinned(followUpsList),
+    render: pinnedView("Follow-ups", "Follow-ups from this chat", closePinned(followUpsList),
+      <FollowUpsPanel project={followUpsList.project} origin={followUpsList.origin} variant="tab" onOpenSource={followUpsList.onOpenSource} />,
+      " follow-ups-view"),
+  });
+
   // One stable place for the tab readers, whichever form shows the selected one.
   const readers = tabs && (tabs.tabs.length > 0 || listOpen) && (
     <FileTabsReader
@@ -76,30 +127,9 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
       tabs={tabs.tabs}
       active={file}
       jumps={tabs.jumps}
-      listTab={filesList && { label: "Files", selected: listOpen, onSelect: async () => {
-        if (!listOpen && await confirmDraftLeave()) {
-          restoreListFocus.current = true;
-          filesList.setOpen(true);
-        }
-      } }}
+      pinnedTabs={pinnedTabs}
       restoreListFocus={restoreListFocus}
-      renderList={filesList && ((strip) => (
-        <aside className="file-viewer files-list-view" data-ui="file-viewer" data-variant={panelSlots ? "docked" : undefined} aria-label="Files">
-          {strip}
-          <header className="file-viewer-header" data-slot="header">
-            <span className="file-viewer-path">Files this agent touched</span>
-            <div className="file-viewer-actions" data-slot="actions">
-              <button type="button" className="ad-button-secondary" onClick={() => {
-                restoreListFocus.current = Boolean(file);
-                filesList.setOpen(false);
-                if (!file) onReturnFocus();
-              }}>Close</button>
-            </div>
-          </header>
-          <div className="file-viewer-body" data-slot="content">{filesList.content}</div>
-        </aside>
-      ))}
-      onSelect={(id) => { filesList?.setOpen(false); tabs.select(id); }}
+      onSelect={(id) => { filesList?.setOpen(false); followUpsList?.setOpen(false); tabs.select(id); }}
       onClose={tabs.close}
       onMove={tabs.move}
       onResolved={tabs.resolved}
@@ -122,12 +152,18 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
             closeLabel={focused ? "Close file" : "Close"}
             onOpenFile={(link) => tabs.open(link)}
             onOpenInBrowser={(path) => openFileInBrowser(agentId, path)}
-            onSelectionMenu={annotationsEnabled ? ({ x, y, text, draft, link }) => setMenu({
+            onSelectionMenu={annotationsEnabled || followUpsList ? ({ x, y, text, draft, link }) => setMenu({
               x,
               y,
               label: "Annotate selection",
               copy: () => copyText(text, pushError),
-              annotate: () => addAnnotation(agentId, draft),
+              annotate: annotationsEnabled ? () => addAnnotation(agentId, draft) : undefined,
+              followUp: followUpsList && draft.path ? () => setCapture({
+                project: followUpsList.project,
+                originAgentId: agentId,
+                selection: text,
+                source: { kind: "file", label: "File selection", excerpt: text, agent_id: agentId, path: draft.path, line_from: draft.start_line, line_to: draft.end_line },
+              }) : undefined,
               link,
               onOpenInBrowser: (path) => openFileInBrowser(agentId, path),
             }) : undefined}
@@ -140,7 +176,12 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
     />
   );
   const trayView = tray && <AnnotationTrayView delivery={delivery} />;
-  const fileMenu = <AnnotationContextMenu menu={menu} onClose={() => setMenu(null)} />;
+  const fileMenu = (
+    <>
+      <AnnotationContextMenu menu={menu} onClose={() => setMenu(null)} />
+      {capture && <FollowUpCaptureDialog request={capture} onClose={() => setCapture(null)} />}
+    </>
+  );
 
   return (
     <>

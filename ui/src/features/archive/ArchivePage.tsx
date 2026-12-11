@@ -10,6 +10,7 @@ import { projectTitle } from "../../lib/labels";
 import { personaIdentityLabel } from "../../lib/personas";
 import type { ProjectResponse } from "../../schemas/project";
 import { RoomList } from "../thinktank/RoomList";
+import { RetainedFollowUps } from "../followUps/RetainedFollowUps";
 
 function useDebounce<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -205,6 +206,7 @@ export function ArchivePage() {
       {/* Rooms are fetched separately and never enter the agent archive
           results (FS-05.R39, TS-03.R55). */}
       <RoomList title="Retained room history" emptyText="No Think Tanks yet." />
+      <RetainedFollowUps />
     </section>
   );
 }

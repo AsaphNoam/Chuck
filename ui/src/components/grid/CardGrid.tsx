@@ -59,6 +59,8 @@ function TaskAttentionLink({ projectID }: { projectID?: string }) {
 /** The scoped project page's own header actions: Files beside New agent, the rest under More (FS-02.R85). */
 export type ProjectHeaderActions = {
   files?: { open: () => void; ref?: Ref<HTMLButtonElement> };
+  /** The project's Follow-ups with their open count (FS-23.R1). */
+  followUps?: { open: () => void; ref?: Ref<HTMLButtonElement>; count: number };
   more?: PointerMenuState["actions"];
 };
 
@@ -361,7 +363,13 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
     }}><MoreIcon /></IconButton>
   );
   const filesButton = projectActions?.files && (
-    <Button ref={projectActions.files.ref} type="button" className="grid-toolbar-main" onClick={projectActions.files.open}><FileIcon />Files</Button>
+    <>
+      <Button ref={projectActions.files.ref} type="button" className="grid-toolbar-main" onClick={projectActions.files.open}><FileIcon />Files</Button>
+      {projectActions.followUps && (
+        <Button ref={projectActions.followUps.ref} type="button" className="grid-toolbar-main" onClick={projectActions.followUps.open}
+          aria-label={`Follow-ups, ${projectActions.followUps.count} open`}>Follow-ups<span className="follow-ups-badge">{projectActions.followUps.count}</span></Button>
+      )}
+    </>
   );
   const toolbarThinkTank = thinkTankAction && <Button variant="ghost" type="button" onClick={() => setShowThinkTank(true)}><RoomIcon />Think Tank</Button>;
   const toolbarActions = (main: ReactNode, secondary: ReactNode) => (

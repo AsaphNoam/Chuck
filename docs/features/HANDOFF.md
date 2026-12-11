@@ -56,17 +56,21 @@ in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 [Follow-ups and contextual sidecars](../ready-changes/follow-ups-and-contextual-sidecars.md)
 is in progress.
-- **Follow-ups design review (2026-12-11).** FOLLOWUP-DESIGN-1–3 below are open for
-  FS-23/TS-16. Close Revisit recovery and payload admission and make retained collections
-  discoverable before accepting the desktop slice.
 - **Done.** Runtime sidecar routes (TS-15): the Claude native fork, live-verified 2026-12-10;
   the same-model fresh route on both providers; fallback; and opt-in probes in
   `internal/runtime/sidecar_live_test.go`.
 - **Done.** Follow-up backend (TS-16.R1–R8): migration 86, a project `follow_up_token`, the
   scoped service, a formulation worker on `RunSidecar`, the `/api/follow-ups` routes, four
   agent tools and `chuck follow-up`.
-- **Next.** Slice 3, desktop: the file-viewer Follow-ups tab, the project modal, right-click
-  capture and annotation-style Revisit (TS-16.R9–R11), with rendered journeys.
+- **Done (2026-12-11).** Slice 3, desktop (TS-16.R9–R11): the file-viewer Follow-ups tab, the
+  project modal, right-click capture and the Revisit composer. Revisit runs through a
+  collection-scoped server receipt (migration 88, `POST/GET/DELETE /api/follow-ups/revisits`),
+  which fixes FOLLOWUP-DESIGN-1 and -2. Retained collections are listed by
+  `/api/follow-ups/collections`, `chuck follow-up collections` and the Archive page, which fixes
+  FOLLOWUP-DESIGN-3. The independent fix check is owed.
+- **Next.** Rendered R12 journeys (FS-23.A1–A4) against the working tree: capture with zero
+  files, lost-response Revisit recovery after a browser and server reload, a maximum-size
+  selection, and retained-collection discovery after a same-slug recreation.
 - **Owed.** TS-15.R4/R5 attempt-scoped retrieval tools (search, and turn reads that include
   pre-compaction history) need a token-bound read-only MCP surface plus a `sidecarSink`
   allow-list. The codex-acp ephemeral-fork patch is approved but not built. The live Codex fresh
@@ -134,6 +138,23 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Follow-ups desktop slice and revisit receipt
+
+- **Scope** — FS-23.R1–R6 / TS-16.R4 and R9–R11, closing FOLLOWUP-DESIGN-1–3. This covers the
+  desktop tab, project modal, capture and Revisit composer, and a collection-scoped revisit
+  receipt (migration 88). The receipt reserves the New agent before launch, freezes a bounded
+  8,000-byte payload and recovers unsettled commands. It also covers retained-collection
+  discovery in the API, CLI and Archive. Annotation self-delivery now shares
+  `deliverConversationPrompt` with source revisit.
+- **Verification** — `make test`, `make check-specs`, `make dist`, `git diff --check`. Full
+  UI suite: one failure, phone `AnnotationDelivery.test.tsx`, which also fails on clean
+  HEAD `f328a19a`. Rendered fake-ACP evidence is in
+  `follow-ups-revisit-2026-12-11/shots` under shared project resources. It shows the composer,
+  that a cancelled launch keeps the selection, recovery and retry delivering one mail, and a
+  retained collection found after a same-slug recreation.
+- **Open** — Revisit steer is not offered. The FS-23.A1–A4 journeys and slice 4 provider gates
+  remain owed.
 
 ### Annotations sidebar refresh
 
@@ -407,8 +428,9 @@ retrieval work. Product code, specifications and the change file were kept read-
 Independent runtime and consumer reviews were integrated and their findings checked locally.
 
 SIDECAR-DESIGN-1–3 were fixed and passed the independent fix check on 2026-12-11. Their evidence
-is in the repair commit and TS-15 §5 / TS-16 §7. The FOLLOWUP-DESIGN findings below remain open in
-this unit.
+is in the repair commit and TS-15 §5 / TS-16 §7. FOLLOWUP-DESIGN-1–3 below were fixed by `/work` on
+2026-12-11 (TS-16.R4/R10/R11 and §7; `internal/server/follow_up_revisits_test.go`). They await the
+independent fix check, and the rendered acceptance journeys remain owed.
 
 Review limits / next: static contract and pinned-provider inspection, without new
 credentialed runs or product suites. Frozen provenance/revalidation, retrieval, native Codex

@@ -365,85 +365,9 @@ func (s *Server) handleAnnotations(w http.ResponseWriter, r *http.Request) {
 			msg.RequestID = mintHookToken()
 		}
 		deliver = func() *runtime.APIError {
-			if s.attachmentStartupErr != nil {
-				return apiError(runtime.CodeInternal, "attachment recovery is unavailable; restart after repairing storage")
-			}
-			action := "prompt"
-			if body.Target.Steer {
-				action = "steer"
-			}
-			raw, _ := json.Marshal(msg)
-			recorded := state.AttachmentReceipt{AgentID: sourceID, RequestID: msg.RequestID, PayloadHash: messagePayloadHash(action, msg), MessageJSON: string(raw), Action: action}
-			if !body.Target.Steer {
-				admitted, ok, err := s.admitConversationInput(r.Context(), recorded, msg)
-				if err != nil {
-					refusedInput = !ok
-					return pipelineAPIError(err)
-				}
-				if ok {
-					delivery = receiptDelivery(admitted.Delivery)
-					if admitted.Delivery == "prepared" {
-						delivery = "queued"
-					}
-					s.continueQueuedInput()
-					return nil
-				}
-			}
-			if err := s.stateStore.CreateAttachmentReceipt(recorded); err != nil {
-				return apiError(runtime.CodeInternal, "cannot retain annotation input")
-			}
-			// Runtime transitions now advance the same durable input identity for
-			// standalone Send and Steer as for ordinary composer messages.
-			failed := func(err error) *runtime.APIError {
-				rec, readErr := s.stateStore.AttachmentReceipt(sourceID, msg.RequestID)
-				if readErr != nil {
-					return apiError(runtime.CodeInternal, "cannot verify annotation input acceptance")
-				}
-				if rec.Delivery == "unknown" || errors.Is(err, runtime.ErrMessageAccepted) && rec.Delivery == "prepared" {
-					ae := apiError(runtime.CodeDeliveryUncertain, "This message may already have reached the agent. Inspect history; recover it only with a deliberate new Send.")
-					ae.Details = map[string]any{"agent_id": sourceID, "request_id": msg.RequestID, "recovery": "/api/sessions/" + sourceID + "/prompt"}
-					return ae
-				}
-				if rec.Delivery == "prepared" {
-					if removeErr := s.stateStore.RemoveAttachmentReceipt(sourceID, msg.RequestID); removeErr != nil {
-						return apiError(runtime.CodeInternal, "cannot release annotation input receipt")
-					}
-				}
-				if body.Target.Steer {
-					if errors.Is(err, runtime.ErrSteerRefused) {
-						return apiError(runtime.CodeInternal, steerRefusalText(err))
-					}
-					return steerError(err)
-				}
-				if ae, ok := err.(*runtime.APIError); ok {
-					return ae
-				}
-				return sessionOpError(err)
-			}
-			if body.Target.Steer {
-				outcome, err := s.registry.SteerMessage(r.Context(), sourceID, msg)
-				if err != nil {
-					return failed(err)
-				}
-				delivery = string(outcome)
-				return nil
-			}
-			held, err := s.registry.SendMessageOrHold(r.Context(), sourceID, msg)
-			if errors.Is(err, runtime.ErrNoHandle) {
-				woken, ae := s.wakeAgent(r.Context(), sourceID)
-				if ae != nil {
-					return failed(ae)
-				}
-				if !woken {
-					return failed(apiError(runtime.CodeConflict, "the source agent is not running and cannot be woken"))
-				}
-				held, err = s.registry.SendMessageOrHold(r.Context(), sourceID, msg)
-			}
-			if err != nil {
-				return failed(err)
-			}
-			delivery = promptDelivery(held)
-			return nil
+			var ae *runtime.APIError
+			delivery, refusedInput, ae = s.deliverConversationPrompt(r.Context(), sourceID, msg, body.Target.Steer)
+			return ae
 		}
 	case "agent":
 		targetID = body.Target.AgentID
@@ -585,6 +509,93 @@ func (s *Server) handleAnnotations(w http.ResponseWriter, r *http.Request) {
 		response["command_id"] = commandID
 	}
 	writeJSON(w, http.StatusAccepted, response)
+}
+
+// deliverConversationPrompt delivers msg as the operator's chat input to a
+// chat agent: assignment admission first, then send or hold behind a running
+// turn, waking a stopped agent, or steer into the running turn. Annotation
+// self delivery and follow-up revisit share it (FS-13.R37, TS-16.R10). refused
+// reports a refusal that took no effect; an uncertain outcome is returned as
+// CodeDeliveryUncertain and is never retried by the caller.
+func (s *Server) deliverConversationPrompt(ctx context.Context, agentID string, msg runtime.Message, steer bool) (delivery string, refused bool, ae *runtime.APIError) {
+	if s.attachmentStartupErr != nil {
+		return "", false, apiError(runtime.CodeInternal, "attachment recovery is unavailable; restart after repairing storage")
+	}
+	action := "prompt"
+	if steer {
+		action = "steer"
+	}
+	raw, _ := json.Marshal(msg)
+	recorded := state.AttachmentReceipt{AgentID: agentID, RequestID: msg.RequestID, PayloadHash: messagePayloadHash(action, msg), MessageJSON: string(raw), Action: action}
+	if !steer {
+		admitted, ok, err := s.admitConversationInput(ctx, recorded, msg)
+		if err != nil {
+			return "", !ok, pipelineAPIError(err)
+		}
+		if ok {
+			delivery = receiptDelivery(admitted.Delivery)
+			if admitted.Delivery == "prepared" {
+				delivery = "queued"
+			}
+			s.continueQueuedInput()
+			return delivery, false, nil
+		}
+	}
+	if err := s.stateStore.CreateAttachmentReceipt(recorded); err != nil {
+		return "", false, apiError(runtime.CodeInternal, "cannot retain annotation input")
+	}
+	// Runtime transitions now advance the same durable input identity for
+	// standalone Send and Steer as for ordinary composer messages.
+	failed := func(err error) *runtime.APIError {
+		rec, readErr := s.stateStore.AttachmentReceipt(agentID, msg.RequestID)
+		if readErr != nil {
+			return apiError(runtime.CodeInternal, "cannot verify annotation input acceptance")
+		}
+		if rec.Delivery == "unknown" || errors.Is(err, runtime.ErrMessageAccepted) && rec.Delivery == "prepared" {
+			ae := apiError(runtime.CodeDeliveryUncertain, "This message may already have reached the agent. Inspect history; recover it only with a deliberate new Send.")
+			ae.Details = map[string]any{"agent_id": agentID, "request_id": msg.RequestID, "recovery": "/api/sessions/" + agentID + "/prompt"}
+			return ae
+		}
+		if rec.Delivery == "prepared" {
+			if removeErr := s.stateStore.RemoveAttachmentReceipt(agentID, msg.RequestID); removeErr != nil {
+				return apiError(runtime.CodeInternal, "cannot release annotation input receipt")
+			}
+		}
+		if steer {
+			if errors.Is(err, runtime.ErrSteerRefused) {
+				return apiError(runtime.CodeInternal, steerRefusalText(err))
+			}
+			return steerError(err)
+		}
+		if ae, ok := err.(*runtime.APIError); ok {
+			return ae
+		}
+		return sessionOpError(err)
+	}
+	if steer {
+		outcome, err := s.registry.SteerMessage(ctx, agentID, msg)
+		if err != nil {
+			return "", false, failed(err)
+		}
+		delivery = string(outcome)
+		return delivery, false, nil
+	}
+	held, err := s.registry.SendMessageOrHold(ctx, agentID, msg)
+	if errors.Is(err, runtime.ErrNoHandle) {
+		woken, ae := s.wakeAgent(ctx, agentID)
+		if ae != nil {
+			return "", false, failed(ae)
+		}
+		if !woken {
+			return "", false, failed(apiError(runtime.CodeConflict, "the source agent is not running and cannot be woken"))
+		}
+		held, err = s.registry.SendMessageOrHold(ctx, agentID, msg)
+	}
+	if err != nil {
+		return "", false, failed(err)
+	}
+	delivery = promptDelivery(held)
+	return delivery, false, nil
 }
 
 func decodeAnnotationRequest(r io.Reader) (runtime.AnnotationData, error) {

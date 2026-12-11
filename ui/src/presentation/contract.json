@@ -346,6 +346,25 @@
       "states": [],
       "variants": []
     },
+    "follow-ups": {
+      "slots": [
+        "list",
+        "item",
+        "capture",
+        "sources",
+        "revisit",
+        "retained"
+      ],
+      "states": [
+        "generating",
+        "failed",
+        "resolved"
+      ],
+      "variants": [
+        "tab",
+        "project"
+      ]
+    },
     "workspace-divider": {
       "slots": [],
       "states": [],

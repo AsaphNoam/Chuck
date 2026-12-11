@@ -11,6 +11,8 @@ export type AnnotationMenuState = {
   y: number;
   label?: string;
   annotate?: () => void;
+  /** Park the selection as a follow-up (FS-23.R2). */
+  followUp?: () => void;
   copy?: () => void;
   link?: string;
   onOpenInBrowser?: (path: string) => Promise<unknown>;
@@ -29,6 +31,7 @@ export function AnnotationContextMenu({ menu, onClose }: { menu: AnnotationMenuS
           ...(menu.link ? webLinkActions(menu.link, pushError, menu.onOpenInBrowser, revealInFinder) : []),
           ...(menu.copy ? [{ label: "Copy selection", select: menu.copy }] : []),
           ...(menu.annotate && menu.label ? [{ label: menu.label, select: menu.annotate }] : []),
+          ...(menu.followUp ? [{ label: "Follow-ups…", select: menu.followUp }] : []),
           ...(menu.fork ?? []),
         ],
       } : null}

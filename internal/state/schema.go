@@ -1183,6 +1183,32 @@ CREATE TABLE follow_up_receipts (
  PRIMARY KEY(attempt, session)
 );`,
 	},
+	{
+		// Follow-up revisit commands (TS-16.R10/R11, FOLLOWUP-DESIGN-1/2): one
+		// collection-scoped receipt owns the frozen bounded payload, the chosen
+		// recipient and a New agent identity reserved before its launch.
+		version: 88,
+		sql: `CREATE TABLE follow_up_revisits (
+ collection_id TEXT NOT NULL REFERENCES follow_up_collections(collection_id),
+ request_id TEXT NOT NULL CHECK(length(CAST(request_id AS BLOB)) BETWEEN 1 AND 128),
+ payload_hash TEXT NOT NULL,
+ item_ids TEXT NOT NULL,
+ instructions TEXT NOT NULL DEFAULT '' CHECK(length(CAST(instructions AS BLOB)) <= 8192),
+ target_kind TEXT NOT NULL CHECK(target_kind IN ('source','agent','new')),
+ target_agent_id TEXT NOT NULL DEFAULT '',
+ target_name TEXT NOT NULL DEFAULT '',
+ launch_json TEXT NOT NULL DEFAULT '' CHECK(length(CAST(launch_json AS BLOB)) <= 8192),
+ body TEXT NOT NULL CHECK(length(CAST(body AS BLOB)) <= 8192),
+ state TEXT NOT NULL CHECK(state IN ('prepared','launching','launched','sending','uncertain','delivered','discarded')),
+ delivery TEXT NOT NULL DEFAULT '',
+ effect_id TEXT NOT NULL DEFAULT '',
+ error TEXT NOT NULL DEFAULT '' CHECK(length(CAST(error AS BLOB)) <= 2048),
+ created_at TEXT NOT NULL,
+ updated_at TEXT NOT NULL,
+ PRIMARY KEY(collection_id, request_id)
+);
+CREATE INDEX idx_follow_up_revisits_open ON follow_up_revisits(collection_id, state);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

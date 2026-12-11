@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { confirmDraftLeave, draftPersistenceUnsafe } from "../../features/fileTabs/drafts";
 import * as Tabs from "@radix-ui/react-tabs";
 import { RevealInFinderProvider } from "../../lib/revealInFinder";
@@ -41,6 +41,10 @@ import { capVisible } from "../../lib/navCap";
 import { deriveAgentSiblings, sameSiblings, type AgentSibling } from "../../lib/agentSiblings";
 import { agentConversationPath } from "../../lib/agentConversation";
 import { useSearchReference } from "../../features/dashboard/searchReference";
+import { useFollowUps, type FollowUp, type FollowUpSource } from "../../api/followUps";
+import { sourceConversationPath } from "../../features/followUps/FollowUpsPanel";
+
+type PinnedView = "files" | "follow-ups";
 
 function runtimeSelection(agent: AgentState): RuntimeSelection {
   return { backend: agent.backend, model: agent.model, effort: agent.effort ?? "" };
@@ -116,7 +120,11 @@ function AgentPanel({ id }: { id: string }) {
   // The Files list is the reader's pinned first tab, opened from the header (FS-05.R20).
   const legacyFiles = params.get("tab") === "files";
   const legacyListAddress = legacyFiles && !params.get(CONVERSATION_FILE_KEYS.file);
-  const [filesList, setFilesList] = useState(legacyListAddress);
+  // The reader's pinned views: the Files list and Follow-ups (FS-23.R1); one shows at a time.
+  const [pinnedView, setPinnedView] = useState<PinnedView | null>(legacyListAddress ? "files" : null);
+  const filesList = pinnedView === "files";
+  const setFilesList = (open: boolean) => setPinnedView((view) => open ? "files" : view === "files" ? null : view);
+  const setFollowUpsOpen = (open: boolean) => setPinnedView((view) => open ? "follow-ups" : view === "follow-ups" ? null : view);
   const wasLegacyFiles = useRef(legacyFiles);
   useEffect(() => {
     if (legacyFiles || wasLegacyFiles.current) setFilesList(legacyListAddress);
@@ -169,17 +177,26 @@ function AgentPanel({ id }: { id: string }) {
   // The conversation's saved file tabs; ?file=/?fileLine= name the active one,
   // so a file URL opens it and Back hides the reader (FS-03.R101–R106). Opening
   // a file selects its tab over the Files list, on the transcript where the reader lives.
-  const fileTabs = useFileTabRoute(ownerKey("conversation", id), CONVERSATION_FILE_KEYS, { hideSavedOnEntry: legacyListAddress, onOpen: () => { setTab("transcript"); setFilesList(false); } });
-  const toggleFilesList = async () => {
-    if (!filesList && shownTab === "transcript" && draftPersistenceUnsafe() && !(await confirmDraftLeave())) return;
+  const fileTabs = useFileTabRoute(ownerKey("conversation", id), CONVERSATION_FILE_KEYS, { hideSavedOnEntry: legacyListAddress, onOpen: () => { setTab("transcript"); setPinnedView(null); } });
+  const togglePinned = async (view: PinnedView) => {
+    if (pinnedView !== view && shownTab === "transcript" && draftPersistenceUnsafe() && !(await confirmDraftLeave())) return;
     setTab("transcript");
-    setFilesList((open) => !open);
+    setPinnedView((open) => open === view ? null : view);
   };
+  const followUps = useFollowUps(agent?.project);
+  const followUpCount = (followUps.data?.items ?? []).filter((item) => item.status === "open" && item.origin_agent_id === id).length;
   const openFileInViewer = (link: FileLink | null) => { if (link) fileTabs.open(link); };
+  const navigate = useNavigate();
 
   // Reveal a transcript event from the Files list's "Diff" action: switch to the
   // transcript tab (its content is unmounted while another tab is active), then
   // scroll to the [data-seq] node once it has mounted.
+  // A follow-up source opens here when it belongs to this chat, else in its own chat (FS-23.R4).
+  const openFollowUpSource = (item: FollowUp, source: FollowUpSource) => {
+    if (source.path && (!source.agent_id || source.agent_id === id) && item.origin_agent_id === id) openFileInViewer({ path: source.path, line: source.line_from });
+    else if (source.seq_from && (source.agent_id ?? item.origin_agent_id) === id) { setPinnedView(null); revealInTranscript(source.seq_from); }
+    else navigate(sourceConversationPath(item, source));
+  };
   const revealInTranscript = (seq: number) => {
     setTab("transcript");
     setReveal({ seq });
@@ -347,7 +364,10 @@ function AgentPanel({ id }: { id: string }) {
         />
         <div className="chat-header-tools">
         <div data-slot="context"><ContextBar detailed value={agent.context_pct} used={agent.context_used} size={agent.context_size} /><SubscriptionQuotaDisclosure value={agent.subscription_quota} /></div>
-        <button type="button" className="ad-button-secondary chat-files-button" aria-pressed={filesList && shownTab === "transcript"} title={filesList && shownTab === "transcript" ? "Hide files" : "Show files this agent touched"} onClick={toggleFilesList}><FileIcon />Files</button>
+        <button type="button" className="ad-button-secondary chat-files-button" aria-pressed={filesList && shownTab === "transcript"} title={filesList && shownTab === "transcript" ? "Hide files" : "Show files this agent touched"} onClick={() => void togglePinned("files")}><FileIcon />Files</button>
+        {agent.project && <button type="button" className="ad-button-secondary chat-files-button" aria-pressed={pinnedView === "follow-ups" && shownTab === "transcript"} title="Follow-ups parked from this chat" onClick={() => void togglePinned("follow-ups")}>
+          Follow-ups <span className="follow-ups-badge" aria-label={`${followUpCount} open`}>{followUpCount}</span>
+        </button>}
         </div>
         {!agent.running && (
           <button type="button" className="resume-btn ad-button-primary" disabled={resuming} onClick={() => void resume()}>
@@ -441,7 +461,8 @@ function AgentPanel({ id }: { id: string }) {
         <Tabs.Content value="transcript" className="chat-tab-content" data-slot="content">
           {search.notice}
           <TranscriptView agentId={id} events={events} sharedRoot={projects?.[agent.project]?.resource_dir ?? ""} sourceActive={!agent.archived} annotationsEnabled={agent.interface === "chat"} forkActionsEnabled={agent.interface === "chat" && !agent.archived} busy={agent.state === "busy"} fileTabs={fileTabs} onOpenFile={openFileInViewer} taskControl={agent.running && Boolean(agent.runtime_capabilities?.background_task_stop)} reveal={reveal} searchReveal={search.reveal} readingSearch={search.requested} panelSlots={panelSlots}
-            filesList={{ open: filesList, setOpen: setFilesList, content: <FilesTab agentId={id} onReveal={revealInTranscript} onOpenFile={openFileInViewer} /> }} />
+            filesList={{ open: filesList, setOpen: setFilesList, content: <FilesTab agentId={id} onReveal={revealInTranscript} onOpenFile={openFileInViewer} /> }}
+            followUpsList={agent.project ? { open: pinnedView === "follow-ups", setOpen: setFollowUpsOpen, count: followUpCount, project: agent.project, origin: { agent_id: id, name: agent.name }, onOpenSource: openFollowUpSource } : undefined} />
         </Tabs.Content>
         {inRooms && (
           <Tabs.Content value="think-tank" className="chat-tab-content" data-slot="content">

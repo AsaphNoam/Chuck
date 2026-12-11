@@ -1,0 +1,339 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/messaging"
+	"github.com/AsaphNoam/Chuck/internal/state"
+)
+
+// FOLLOWUP-DESIGN-2 (TS-16.R10): every admitted selection fits the delivery
+// budget. Maximum-size valid items are clipped visibly, keep their identity
+// and leave the instructions whole; a fixed part over the budget is refused
+// before any effect.
+func TestRevisitBodyBoundsMaximumItems(t *testing.T) {
+	items := make([]state.FollowUp, revisitMaxItems)
+	for i := range items {
+		sources := make([]state.FollowUpSource, followUpMaxSources)
+		for j := range sources {
+			sources[j] = state.FollowUpSource{Label: strings.Repeat("l", 500), Kind: "file", Path: "/p/x.go", LineFrom: 1, LineTo: 9, AgentID: "a_src"}
+		}
+		items[i] = state.FollowUp{ItemID: fmt.Sprintf("fu_%02d", i), Revision: 3, Status: "open", OriginAgentID: "a_origin",
+			OriginName: strings.Repeat("n", 256), Title: strings.Repeat("t", followUpMaxTitle),
+			Description: strings.Repeat("d", followUpMaxDescription), CaptureSelection: strings.Repeat("s", followUpMaxSelection),
+			CaptureInput: strings.Repeat("i", followUpMaxText), Sources: sources}
+	}
+	instructions := strings.Repeat("x", revisitMaxInstructions)
+	body, err := revisitBody(items, instructions)
+	if err != nil {
+		t.Fatalf("maximum valid selection refused: %v", err)
+	}
+	if len(body) > maxAnnotationMailBytes {
+		t.Fatalf("body is %d bytes, over %d", len(body), maxAnnotationMailBytes)
+	}
+	for _, f := range items {
+		if !strings.Contains(body, "["+f.ItemID+", revision 3, open]") {
+			t.Fatalf("item %s lost its identity line", f.ItemID)
+		}
+	}
+	if !strings.Contains(body, "Instructions: "+instructions) || !strings.Contains(body, "…") {
+		t.Fatal("instructions were cut or clipping was not marked")
+	}
+	// A single item keeps its whole description and marks the clipped pin.
+	one, err := revisitBody(items[:1], "")
+	if err != nil || len(one) > maxAnnotationMailBytes || !strings.Contains(one, revisitClipMarker) {
+		t.Fatalf("single item = %d bytes, %v", len(one), err)
+	}
+	// Wide multi-byte titles can push the fixed part over the budget.
+	wide := make([]state.FollowUp, revisitMaxItems)
+	for i := range wide {
+		wide[i] = state.FollowUp{ItemID: fmt.Sprintf("fu_%02d", i), Revision: 1, Status: "open",
+			Title: strings.Repeat("界", 200), OriginName: strings.Repeat("界", 100), OriginAgentID: "a_origin"}
+	}
+	if _, err := revisitBody(wide, strings.Repeat("界", revisitMaxInstructions)); err == nil {
+		t.Fatal("oversized fixed part admitted")
+	} else if _, ok := err.(followUpValidation); !ok {
+		t.Fatalf("refusal is not an editable validation: %T %v", err, err)
+	}
+}
+
+func agentItem(t *testing.T, srv *Server, agentID, req string) state.FollowUp {
+	t.Helper()
+	created, _, err := srv.AgentCreateFollowUp(agentID, messaging.AgentFollowUpCreate{RequestID: req, Title: "Check " + req, Description: "Decide " + req + "."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return created.(state.FollowUp)
+}
+
+func revisitRequest(req string, items []state.FollowUp, kind, agentID string) map[string]any {
+	sel := []map[string]any{}
+	for _, f := range items {
+		sel = append(sel, map[string]any{"item_id": f.ItemID, "expected_revision": f.Revision})
+	}
+	body := map[string]any{"request_id": req, "items": sel, "instructions": "Answer these.", "target": map[string]any{"kind": kind, "agent_id": agentID}}
+	if kind == "new" {
+		body["launch"] = map[string]any{"role": "furole", "name": "Revisitor"}
+	}
+	return body
+}
+
+func projectAgents(t *testing.T, srv *Server) int {
+	t.Helper()
+	all, err := srv.stateStore.ListAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, a := range all {
+		if a.Project == "fuproj" {
+			n++
+		}
+	}
+	return n
+}
+
+// FOLLOWUP-DESIGN-1 (TS-16.R11): New agent reserves its identity in the
+// receipt before launch. After the launch stands and the response is lost,
+// the reopened composer finds the receipt by listing, sees the same recipient
+// and finishes delivery once, without launching a second agent.
+func TestFollowUpRevisitNewAgentRecoversAfterLostResponse(t *testing.T) {
+	srv, h, agentID, _ := followUpServer(t, nil)
+	f := agentItem(t, srv, agentID, "n1")
+	r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-new", []state.FollowUp{f}, "new", "")))
+	if err != nil || r.TargetAgentID == "" || r.State != state.RevisitPrepared {
+		t.Fatalf("accept = %+v %v", r, err)
+	}
+	reserved := r.TargetAgentID
+	// The launch stands, then the process loses its place before delivery.
+	if _, err := srv.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitLaunching, "", "", "", state.RevisitPrepared); err != nil {
+		t.Fatal(err)
+	}
+	r.State = state.RevisitLaunching
+	if err := srv.launchRevisitAgent(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	agentsAfterLaunch := projectAgents(t, srv)
+	if _, err := srv.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitLaunching, "", "", "", state.RevisitLaunched); err != nil {
+		t.Fatal(err)
+	}
+	// A fresh composer with no saved id lists the collection's unsettled receipts.
+	code, body := sendJSON(t, h, http.MethodGet, "/api/follow-ups/revisits?collection="+f.CollectionID, nil)
+	var listed struct{ Revisits []state.FollowUpRevisit }
+	_ = json.Unmarshal(body, &listed)
+	if code != http.StatusOK || len(listed.Revisits) != 1 || listed.Revisits[0].TargetAgentID != reserved || listed.Revisits[0].State != state.RevisitLaunching {
+		t.Fatalf("unsettled list = %d %s", code, body)
+	}
+	// A new command for the same item is refused until this one settles.
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-other", []state.FollowUp{f}, "new", ""))
+	if code != http.StatusConflict || !strings.Contains(string(body), "revisit_pending") {
+		t.Fatalf("second command = %d %s", code, body)
+	}
+	// Retry resumes by request id: the reserved agent exists, so it is not relaunched.
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", map[string]any{"request_id": "rv-new", "collection_id": f.CollectionID, "resume": true})
+	var got state.FollowUpRevisit
+	_ = json.Unmarshal(body, &got)
+	if code != http.StatusOK || got.State != state.RevisitDelivered || got.TargetAgentID != reserved {
+		t.Fatalf("resume = %d %s", code, body)
+	}
+	if n := projectAgents(t, srv); n != agentsAfterLaunch {
+		t.Fatalf("retry launched another agent: %d -> %d", agentsAfterLaunch, n)
+	}
+	// Replaying the original full request returns the settled receipt.
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-new", []state.FollowUp{f}, "new", ""))
+	if code != http.StatusOK || !strings.Contains(string(body), `"state":"delivered"`) {
+		t.Fatalf("replay = %d %s", code, body)
+	}
+	mail, err := srv.stateStore.ListMessages(reserved, false, 50)
+	if err != nil || len(mail) != 1 || !strings.Contains(mail[0].Body, f.ItemID) || !strings.Contains(mail[0].Body, "Instructions: Answer these.") {
+		t.Fatalf("recipient mail = %+v %v", mail, err)
+	}
+	if cur, _ := srv.stateStore.ReadFollowUp(f.ItemID); cur.Revision != f.Revision || cur.Status != "open" {
+		t.Fatalf("revisit changed the item: %+v", cur)
+	}
+}
+
+// TS-16.R11: a reserved identity whose launch was rolled back is relaunched
+// under the same id by the full ordinary path.
+func TestFollowUpRevisitNewAgentLaunchesAndDeliversOnce(t *testing.T) {
+	srv, h, agentID, _ := followUpServer(t, nil)
+	f := agentItem(t, srv, agentID, "n2")
+	before := projectAgents(t, srv)
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-launch", []state.FollowUp{f}, "new", ""))
+	var got state.FollowUpRevisit
+	_ = json.Unmarshal(body, &got)
+	if code != http.StatusOK || got.State != state.RevisitDelivered {
+		t.Fatalf("revisit = %d %s", code, body)
+	}
+	agent, err := srv.stateStore.ReadAgent(got.TargetAgentID)
+	if err != nil || agent.Name != "Revisitor" || agent.Project != "fuproj" || projectAgents(t, srv) != before+1 {
+		t.Fatalf("launched = %+v %v", agent, err)
+	}
+	if c, err := srv.followUpCollectionForAgent(agent.AgentID); err != nil || c.CollectionID != f.CollectionID {
+		t.Fatalf("new agent cannot read the full item: %+v %v", c, err)
+	}
+	sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-launch", []state.FollowUp{f}, "new", ""))
+	if projectAgents(t, srv) != before+1 {
+		t.Fatal("replay launched another agent")
+	}
+}
+
+// TS-16.R10/R11: source delivery uses the chat-input path once; a replay is
+// answered from the receipt, and a lost outcome is reconciled from the
+// chat-input receipt rather than prompting again.
+func TestFollowUpRevisitSourceDeliversOnce(t *testing.T) {
+	srv, h, agentID, before := followUpServer(t, nil)
+	f := agentItem(t, srv, agentID, "s1")
+	req := revisitRequest("rv-src", []state.FollowUp{f}, "source", "")
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", req)
+	if code != http.StatusOK || !strings.Contains(string(body), `"state":"delivered"`) {
+		t.Fatalf("source revisit = %d %s", code, body)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for promptCount(t, os.Getenv("FAKEACP_PROMPT_LOG")) != *before+1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("prompts = %d, want %d", promptCount(t, os.Getenv("FAKEACP_PROMPT_LOG")), *before+1)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	waitStatus(t, srv, agentID, "idle")
+	sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", req)
+	time.Sleep(100 * time.Millisecond)
+	if got := promptCount(t, os.Getenv("FAKEACP_PROMPT_LOG")); got != *before+1 {
+		t.Fatalf("replay prompted again: %d", got-*before)
+	}
+	// A crash after the prompt call leaves the receipt sending; the retained
+	// chat-input receipt settles it without another prompt.
+	g := agentItem(t, srv, agentID, "s2")
+	r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-lost", []state.FollowUp{g}, "source", "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitSending, "", "", "", state.RevisitPrepared); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{AgentID: agentID, RequestID: revisitPromptID(r.CollectionID, r.RequestID),
+		PayloadHash: "h", MessageJSON: "{}", Action: "prompt"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.stateStore.SetAttachmentDelivery(agentID, revisitPromptID(r.CollectionID, r.RequestID), "unknown"); err != nil {
+		t.Fatal(err)
+	}
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", map[string]any{"request_id": "rv-lost", "collection_id": r.CollectionID, "resume": true})
+	if code != http.StatusConflict || !strings.Contains(string(body), "revisit_uncertain") {
+		t.Fatalf("lost outcome = %d %s", code, body)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if got := promptCount(t, os.Getenv("FAKEACP_PROMPT_LOG")); got != *before+1 {
+		t.Fatalf("uncertain receipt was replayed: %d", got-*before)
+	}
+	// The operator discards it after checking history; the item is free again.
+	if code, body = sendJSON(t, h, http.MethodDelete, "/api/follow-ups/revisits/rv-lost?collection="+r.CollectionID, nil); code != http.StatusOK || !strings.Contains(string(body), "discarded") {
+		t.Fatalf("discard = %d %s", code, body)
+	}
+}
+
+// TS-16.R11: selections are checked against current revisions before any
+// effect, and recipients must belong to the same collection.
+func TestFollowUpRevisitRefusesStaleSelectionAndOutsideRecipient(t *testing.T) {
+	srv, h, agentID, _ := followUpServer(t, nil)
+	f := agentItem(t, srv, agentID, "v1")
+	title := "Changed"
+	if _, _, err := srv.UpdateFollowUp(followUpCaller{}, f.ItemID, followUpUpdateInput{RequestID: "e1", ExpectedRevision: f.Revision, Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-stale", []state.FollowUp{f}, "source", ""))
+	if code != http.StatusConflict || !strings.Contains(string(body), "revision_conflict") || !strings.Contains(string(body), "Changed") {
+		t.Fatalf("stale = %d %s", code, body)
+	}
+	if list, _ := srv.stateStore.UnsettledFollowUpRevisits(f.CollectionID); len(list) != 0 {
+		t.Fatalf("stale selection left a receipt: %+v", list)
+	}
+	outsider := state.Agent{AgentID: "a_out01", Name: "Outsider", Project: "other", Backend: "claude", Interface: "chat", CreatedAt: time.Now().UTC()}
+	if err := srv.stateStore.WriteAgent(outsider); err != nil {
+		t.Fatal(err)
+	}
+	cur, _ := srv.stateStore.ReadFollowUp(f.ItemID)
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-out", []state.FollowUp{cur}, "agent", "a_out01"))
+	if code != http.StatusUnprocessableEntity || !strings.Contains(string(body), "not in this project") {
+		t.Fatalf("outside recipient = %d %s", code, body)
+	}
+}
+
+// FOLLOWUP-DESIGN-3 (TS-16.R4): after the project is removed and recreated
+// with the same slug, a fresh operator session finds the old collection by
+// listing, opens its item by the listed id, and the new incarnation's agents
+// still cannot read it.
+func TestFollowUpCollectionsDiscoverRetainedHistory(t *testing.T) {
+	srv, h, agentID, _ := followUpServer(t, nil)
+	old := agentItem(t, srv, agentID, "h1")
+	if err := srv.configStore.DeleteProject("fuproj"); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.configStore.WriteProject("fuproj", config.Project{Title: "Recreated", Cwd: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := sendJSON(t, h, http.MethodGet, "/api/follow-ups?project=fuproj", nil); code != http.StatusOK {
+		t.Fatalf("new incarnation = %d %s", code, body)
+	}
+	code, body := sendJSON(t, h, http.MethodGet, "/api/follow-ups/collections", nil)
+	var listed struct {
+		Collections []struct {
+			CollectionID string `json:"collection_id"`
+			Project      string `json:"project"`
+			Title        string `json:"title"`
+			Active       bool   `json:"active"`
+			OpenTotal    int    `json:"open_total"`
+			ItemTotal    int    `json:"item_total"`
+		}
+	}
+	if err := json.Unmarshal(body, &listed); err != nil || code != http.StatusOK || len(listed.Collections) != 2 {
+		t.Fatalf("collections = %d %s", code, body)
+	}
+	var retained string
+	for _, c := range listed.Collections {
+		if c.Project != "fuproj" {
+			t.Fatalf("unexpected collection %+v", c)
+		}
+		if c.Active {
+			if c.Title != "Recreated" || c.ItemTotal != 0 {
+				t.Fatalf("active = %+v", c)
+			}
+		} else {
+			retained = c.CollectionID
+			if c.Title != "Follow-ups" || c.OpenTotal != 1 || c.ItemTotal != 1 {
+				t.Fatalf("retained = %+v", c)
+			}
+		}
+	}
+	code, body = sendJSON(t, h, http.MethodGet, "/api/follow-ups?collection="+retained, nil)
+	if code != http.StatusOK || !strings.Contains(string(body), old.ItemID) {
+		t.Fatalf("open retained = %d %s", code, body)
+	}
+	fresh := state.Agent{AgentID: "a_fresh1", Name: "Fresh", Project: "fuproj", Backend: "claude", Interface: "chat", CreatedAt: time.Now().UTC().Add(time.Second)}
+	if err := srv.stateStore.WriteAgent(fresh); err != nil {
+		t.Fatal(err)
+	}
+	srv.bindFollowUpOriginAtLaunch(fresh)
+	if _, err := srv.AgentReadFollowUp("a_fresh1", old.ItemID); err == nil {
+		t.Fatal("new incarnation agent read the retained item")
+	}
+}
+
+func decodeRevisitInput(t *testing.T, body map[string]any) followUpRevisitInput {
+	t.Helper()
+	raw, _ := json.Marshal(body)
+	var in followUpRevisitInput
+	if err := json.Unmarshal(raw, &in); err != nil {
+		t.Fatal(err)
+	}
+	return in
+}

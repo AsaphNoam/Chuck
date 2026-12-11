@@ -156,6 +156,10 @@ func (s *Server) routeTable() []routeEntry {
 	// Follow-ups (TS-16.R4): desktop operator transport over the shared service.
 	api("GET /api/follow-ups", s.handleListFollowUps)
 	api("POST /api/follow-ups", s.handleCreateFollowUp)
+	api("GET /api/follow-ups/collections", s.handleListFollowUpCollections)
+	api("GET /api/follow-ups/revisits", s.handleListFollowUpRevisits)
+	api("POST /api/follow-ups/revisits", s.handleRevisitFollowUps)
+	api("DELETE /api/follow-ups/revisits/{request_id}", s.handleDiscardFollowUpRevisit)
 	api("GET /api/follow-ups/{id}", s.handleGetFollowUp)
 	api("PATCH /api/follow-ups/{id}", s.handleUpdateFollowUp)
 	api("POST /api/sessions", s.handleLaunch)

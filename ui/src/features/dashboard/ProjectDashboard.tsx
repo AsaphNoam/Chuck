@@ -1,3 +1,5 @@
+import { useFollowUps } from "../../api/followUps";
+import { ProjectFollowUpsDialog } from "../followUps/ProjectFollowUpsDialog";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { RoomList } from "../thinktank/RoomList";
 import { useThinkTanks } from "../../api/thinkTanks";
@@ -309,6 +311,9 @@ function ScopedProjectView({ id, project }: { id: string; project?: Omit<Project
   const [forkOpen, setForkOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const filesButton = useRef<HTMLButtonElement>(null);
+  const [followUpsOpen, setFollowUpsOpen] = useState(false);
+  const followUpsButton = useRef<HTMLButtonElement>(null);
+  const followUps = useFollowUps(project ? id : undefined);
   const [bgMenu, setBgMenu] = useState<BackgroundMenu | null>(null);
   const bgMenuPlacement = useMenuPlacement(bgMenu);
   const openersRef = useRef<CardGridOpeners | null>(null);
@@ -355,6 +360,7 @@ function ScopedProjectView({ id, project }: { id: string; project?: Omit<Project
         openersRef={openersRef}
         projectActions={project ? {
           files: { open: () => setFilesOpen(true), ref: filesButton },
+          followUps: { open: () => setFollowUpsOpen(true), ref: followUpsButton, count: followUps.data?.open_total ?? 0 },
           more: project.repo_backed && !project.archived ? [{ label: "New worktree project", select: () => setForkOpen(true) }] : [],
         } : undefined}
       />
@@ -369,6 +375,9 @@ function ScopedProjectView({ id, project }: { id: string; project?: Omit<Project
       )}
       {forkOpen && project && (
         <WorktreeForkDialog sourceID={id} sourceTitle={project.title} onClose={() => setForkOpen(false)} />
+      )}
+      {followUpsOpen && project && (
+        <ProjectFollowUpsDialog projectId={id} title={project.title} returnFocus={followUpsButton} onClose={() => setFollowUpsOpen(false)} />
       )}
       {filesOpen && project && (
         <ProjectFilesDialog projectId={id} title={project.title} resourceDir={project.resource_dir} returnFocus={filesButton} onClose={() => setFilesOpen(false)} />

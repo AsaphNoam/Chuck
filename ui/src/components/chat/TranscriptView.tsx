@@ -34,7 +34,8 @@ import { undeliveredQueued, useTranscriptStore } from "../../store/transcriptSto
 import { projectTurns } from "./turnActivity";
 import { RevealTaskContext, TurnList, useFocusReturn, useTurnChoices } from "./TurnList";
 import { AnnotationContextMenu, type AnnotationMenuState } from "./AnnotationContextMenu";
-import { ReaderWorkspace, type FilesList } from "./ReaderWorkspace";
+import { ReaderWorkspace, type FilesList, type FollowUpsList } from "./ReaderWorkspace";
+import { FollowUpCaptureDialog, type FollowUpCaptureRequest } from "../../features/followUps/FollowUpCaptureDialog";
 import type { FileTabRoute } from "../../features/fileTabs/useFileTabRoute";
 import type { PanelSlots } from "./AgentStage";
 import { mergeThinkTankResults, THINK_TANK_RESULT_KIND, ThinkTankResultRow } from "./thinkTankResults";
@@ -58,7 +59,7 @@ const NO_QUEUED: never[] = [];
 // which is that pane's existing route to the full surface (FS-03.R53).
 // The desktop composer owns background-task control; transcripts stay read-only.
 // reveal names an event the caller is about to scroll to; a fresh object per request.
-export function TranscriptView({ agentId, events, sourceActive = false, annotationsEnabled = true, forkActionsEnabled = false, busy = false, fileTabs, onOpenFile, reveal = null, searchReveal = null, readingSearch = false, inlineDiffs = false, panelSlots, filesList, sharedRoot = "" }: { agentId: string; events: TranscriptEvent[]; sharedRoot?: string; sourceActive?: boolean; annotationsEnabled?: boolean; forkActionsEnabled?: boolean; busy?: boolean; fileTabs?: FileTabRoute; onOpenFile?: (link: FileLink | null) => void; taskControl?: boolean; reveal?: { seq: number } | null; searchReveal?: SearchReveal | null; readingSearch?: boolean; inlineDiffs?: boolean; panelSlots?: PanelSlots; filesList?: FilesList }) {
+export function TranscriptView({ agentId, events, sourceActive = false, annotationsEnabled = true, forkActionsEnabled = false, busy = false, fileTabs, onOpenFile, reveal = null, searchReveal = null, readingSearch = false, inlineDiffs = false, panelSlots, filesList, followUpsList, sharedRoot = "" }: { agentId: string; events: TranscriptEvent[]; sharedRoot?: string; sourceActive?: boolean; annotationsEnabled?: boolean; forkActionsEnabled?: boolean; busy?: boolean; fileTabs?: FileTabRoute; onOpenFile?: (link: FileLink | null) => void; taskControl?: boolean; reveal?: { seq: number } | null; searchReveal?: SearchReveal | null; readingSearch?: boolean; inlineDiffs?: boolean; panelSlots?: PanelSlots; filesList?: FilesList; followUpsList?: FollowUpsList }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(!readingSearch);
@@ -83,6 +84,7 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
   const lastTopRef = useRef(0);
   const [atBottom, setAtBottom] = useState(!readingSearch);
   const [menu, setMenu] = useState<AnnotationMenuState | null>(null);
+  const [capture, setCapture] = useState<FollowUpCaptureRequest | null>(null);
   const addAnnotation = useAnnotationStore((state) => state.add);
   const pushError = useUiStore((state) => state.pushError);
   // The queued follow-up renders beside the event list, never inside it: the
@@ -101,7 +103,8 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
     // Message actions belong to the desktop chat only; the menu and the hover
     // row share one descriptor (FS-01.R60, TS-08.R171).
     const actions = forkActionsEnabled ? messageActionsFor(events, event, cloneAffordance, editAgent) : null;
-    if (!annotatable && !actions) return;
+    const followUp = followUpsList && canFollowUp(event) ? followUpsList : undefined;
+    if (!annotatable && !actions && !followUp) return;
     const selected = selectionWithin(mouse.currentTarget);
     mouse.preventDefault();
     const draft = eventDraft(event, selected);
@@ -111,6 +114,7 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
       label: selected ? "Annotate selection" : "Annotate whole event",
       copy: selected ? () => copyText(selected, pushError) : undefined,
       annotate: annotatable ? () => addAnnotation(agentId, draft) : undefined,
+      followUp: followUp ? () => setCapture(followUpCapture(followUp.project, agentId, event, selected)) : undefined,
       link: claimWebLink(mouse),
       onOpenInBrowser: (path) => openFileInBrowser(agentId, path),
       fork: actions ? [
@@ -332,14 +336,43 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
         sourceActive={sourceActive}
         panelSlots={panelSlots}
         filesList={filesList}
+        followUpsList={followUpsList}
         onReturnFocus={() => scrollRef.current?.focus()}
       />
       <AnnotationContextMenu menu={menu} onClose={() => setMenu(null)} />
+      {capture && <FollowUpCaptureDialog request={capture} onClose={() => setCapture(null)} />}
       {forkActionsEnabled && <ForkConfirmDialog agentId={agentId} action={forkConfirm} onClose={() => setForkConfirm(null)} />}
     </div></MessageEditContext.Provider></SharedRootContext.Provider></SearchPassageContext.Provider>
   );
 }
 
+
+// A follow-up may park any recorded message or passage, including an assigned
+// annotation batch, whose instructions are copied without consuming it (FS-23.R2).
+function canFollowUp(event: TranscriptEvent) {
+  const kind = String(event.kind ?? event.type ?? "");
+  return event.seq != null && !["session_meta", "permission_resolved", "turn_end"].includes(kind);
+}
+
+export function followUpCapture(project: string, agentId: string, event: TranscriptEvent, selected: string | null): FollowUpCaptureRequest {
+  const seq = Number(event.seq);
+  const kind = String(event.kind ?? event.type ?? "");
+  if (kind === "annotation") {
+    const annotations = Array.isArray(event.annotations) ? event.annotations as Array<Record<string, unknown>> : [];
+    const excerpt = selected?.trim() || annotations.map((annotation) => String(annotation.excerpt ?? "")).filter(Boolean).join("\n\n");
+    const instruction = [...annotations.map((annotation) => String(annotation.instruction ?? "").trim()), String(event.overall_instruction ?? "").trim()]
+      .filter(Boolean).join("\n");
+    return {
+      project, originAgentId: agentId, selection: excerpt, annotationInstruction: instruction || undefined,
+      source: { kind: "annotation", label: "Annotation", excerpt, agent_id: agentId, seq_from: seq, seq_to: seq },
+    };
+  }
+  const excerpt = eventDraft(event, selected).excerpt;
+  return {
+    project, originAgentId: agentId, selection: excerpt,
+    source: { kind: "passage", label: selected ? "Selected passage" : "Message", excerpt, agent_id: agentId, seq_from: seq, seq_to: seq },
+  };
+}
 
 // eventRenderer is the one row renderer for the root list and every nested
 // child (TS-08.R59). A Think Tank room reuses it for each attempt's retained

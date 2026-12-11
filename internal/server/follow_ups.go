@@ -61,11 +61,13 @@ type followUpRuntime struct {
 	running  map[string]context.CancelFunc // attempt -> cancel
 	byOrigin map[string]bool
 	wake     chan struct{}
+	// revisiting holds revisit commands being carried out in this process.
+	revisiting map[string]bool
 }
 
 func (s *Server) followUps() *followUpRuntime {
 	s.followUpOnce.Do(func() {
-		s.followUpRT = &followUpRuntime{running: map[string]context.CancelFunc{}, byOrigin: map[string]bool{}, wake: make(chan struct{}, 1)}
+		s.followUpRT = &followUpRuntime{running: map[string]context.CancelFunc{}, byOrigin: map[string]bool{}, wake: make(chan struct{}, 1), revisiting: map[string]bool{}}
 	})
 	return s.followUpRT
 }
