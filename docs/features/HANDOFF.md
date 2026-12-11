@@ -144,21 +144,6 @@ None.
 
 ## Review queue
 
-### Annotations sidebar refresh
-
-- **Scope** — Human-requested Figma Make annotations-only redesign, FS-13.R22 / TS-08.R53:
-  source cards, optional overall instruction, segmented recipients, direct Discard all trash
-  button and theme primary/ink colors. Trash and collapse icons share flex centering;
-  browser measurements confirm identical vertical centers in all four appearances.
-- **Verification** — `make check-specs`, `make embed` (including style/contract checks) and
-  23 AnnotationTray tests passed. Final full UI suite: 1582 passed, 1 skipped, 1 unrelated
-  failure in phone `AnnotationDelivery.test.tsx:165` (expects an Annotate button excluded
-  from assistant bubbles by the current phone implementation). Isolated browser checks used
-  stubbed APIs; theme screenshots and aligned headers are in shared project resources under
-  `annotations-evidence/`. No live-provider acceptance is claimed.
-- **Boundary** — Agent chat source, concurrent Follow-ups work and mixed generated embedded
-  assets are excluded from this source commit. The current working tree embed was regenerated.
-
 ### Concise subagent chat activity
 
 - **Scope** — FS-03.R137/A105 and TS-08.R185. Shared transcript presentation hides child
@@ -394,6 +379,35 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Annotations sidebar refresh (`25713f0d`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **ANN-SIDEBAR-1** — Open an expanded chat card on a project dashboard, add
+  pending annotations, and choose **Another agent**. At 1600×900 and 1280×720, the footer
+  alone measured 276px inside a tray with 242px of interior height. The transcript switch and
+  **Send annotations** are clipped, and only 24px remains for editing drafts. At 1600×900 the
+  parent commit exposed Send to pointer input, although the draft body was already squeezed.
+  The refresh adds spacing and controls to the nonshrinking footer inside the bounded,
+  overflow-hidden overlay (`ui/src/styles/features/annotation-drawer.css:53–96`,
+  `ui/src/styles/features/agent.css:1854–1881`). Restore a usable draft scroller and keep
+  recipient controls, errors, and delivery actions reachable in the dashboard overlay and
+  adjacent short desktop layouts. Check all recipient modes and a refusal with pointer
+  hit-testing before focus scrolls the tray (FS-13.R18/R20, INV §§8/13/17).
+- **Worth fixing** **ANN-SIDEBAR-2** — Collapse the docked tray with two drafts. The counter
+  shares the fixed-width icon button and shrinks its SVG to 0px, leaving just `2/20` as the
+  visual affordance. The button's accessible name also omits the count, which the parent
+  commit exposed as separate text. Preserve a visible expand glyph and expose the count as
+  independent text or in the button's accessible name. Verify the glyph, count and keyboard
+  expansion at the desktop floor (`ui/src/components/chat/AnnotationTray.tsx:62–72`,
+  FS-13.R21, INV §13).
+
+On `e5f9a4ba`, all 143 UI test files and 1604 tests passed with
+`npm test -- --minWorkers=1 --maxWorkers=4`. This includes the phone delivery test updated
+by `25ba8cf0`. Spec and style checks passed. Isolated Chromium with stubbed APIs confirmed
+the two regressions against `25713f0d^` and verified overall-field focus and retention,
+keyboard recipient/transcript controls, header icon alignment in all four appearances, and
+direct discard. Screenshots, accessibility snapshots and measurements are in shared project
+resources under `annotations-review/`.
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
