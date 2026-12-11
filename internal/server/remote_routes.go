@@ -158,6 +158,7 @@ var remoteDenied = map[string]bool{
 	"DELETE /api/config-sources/{backend_id}": true,
 	"GET /api/sessions/{id}/terminal/ws":      true,
 	"POST /mcp":                               true, "GET /mcp": true, "DELETE /mcp": true,
+	"POST /mcp/sidecar": true, "GET /mcp/sidecar": true, "DELETE /mcp/sidecar": true,
 	// Loopback catch-alls and the desktop bundle; the tailnet mux has its own.
 	"GET /api/": true, "OPTIONS /": true, "GET /": true,
 }

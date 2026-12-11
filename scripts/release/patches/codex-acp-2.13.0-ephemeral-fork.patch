@@ -1,0 +1,77 @@
+--- a/node_modules/@agentclientprotocol/codex-acp/dist/index.js
++++ b/node_modules/@agentclientprotocol/codex-acp/dist/index.js
+@@ -44525,6 +44525,7 @@
+     additionalDirectories,
+     request.mcpServers ?? []
+   );
++  const chuckEphemeral = chuckEphemeralForkRequested(request._meta);
+   const response = await dependencies.codexClient.threadFork({
+     excludeTurns: true,
+     config: config2,
+@@ -44532,9 +44533,10 @@
+     ...lastTurnId !== void 0 && { lastTurnId },
+     modelProvider: await dependencies.getResumeModelProvider(),
+     threadId: request.sessionId,
+-    ...instructions?.text !== void 0 ? { developerInstructions: instructions.developerInstructions } : {}
++    ...instructions?.text !== void 0 ? { developerInstructions: instructions.developerInstructions } : {},
++    ...chuckEphemeral && { ephemeral: true }
+   });
+-  dependencies.forkCreated(response.thread.id);
++  if (!chuckEphemeral) dependencies.forkCreated(response.thread.id);
+   let models;
+   try {
+     models = await dependencies.fetchAvailableModels();
+@@ -44556,8 +44558,14 @@
+     rolloutPath: response.thread.path,
+     ...permissionProfileMetadata,
+     ...instructions ? { instructions } : {},
+-    ...chuckCompleteTurn !== void 0 && { chuckCompleteTurn }
++    ...chuckCompleteTurn !== void 0 && { chuckCompleteTurn },
++    ...chuckEphemeral && { chuckEphemeralFork: { version: 1, ephemeral: response.thread.ephemeral === true } }
+   };
++}
++// Chuck (TS-15.R3): `_meta.chuck.ephemeralFork: 1` asks Codex for an in-memory fork that is never
++// written to a rollout, listed or indexed. The response reports what Codex actually created.
++function chuckEphemeralForkRequested(meta3) {
++  return meta3?.["chuck"]?.["ephemeralFork"] === 1;
+ }
+ async function resolveForkTurnId(request, dependencies) {
+   const forkPoint = readAirForkPoint(request._meta);
+@@ -54245,7 +54253,7 @@
+       steering: {
+         supported: true
+       },
+-      chuck: { quotaRead: { version: 1 }, completeTurnForkVersion: 1 },
++      chuck: { quotaRead: { version: 1 }, completeTurnForkVersion: 1, ephemeralForkVersion: 1 },
+       [SESSION_READ_META_KEY]: sessionReadCapability(),
+       ...this.capabilities.airClient ? {
+         [JETBRAINS_META_KEY]: {
+@@ -54747,7 +54755,7 @@
+       sessionState.clientCapabilities.airClient,
+       sessionState.availableAgentModes
+     );
+-    return [sessionId, sessionModelState, sessionModeState, sessionMetadata.chuckCompleteTurn];
++    return [sessionId, sessionModelState, sessionModeState, sessionMetadata.chuckCompleteTurn, sessionMetadata.chuckEphemeralFork];
+   }
+   /**
+    * Reads the account of `authProvider` and pushes the auth status. `knownAccount` is an account read that
+@@ -55543,13 +55551,17 @@
+     if (appServer) await appServer;
+     logger.log("Forking session...", { sessionId: params.sessionId });
+     try {
+-      const [sessionId, , modeState, chuckCompleteTurn] = await this.tryCreateSession(params, "fork");
++      const [sessionId, , modeState, chuckCompleteTurn, chuckEphemeralFork] = await this.tryCreateSession(params, "fork");
+       logger.log("Session forked", { sourceSessionId: params.sessionId, sessionId });
++      const chuckMeta = {
++        ...chuckCompleteTurn !== void 0 && { completeTurn: chuckCompleteTurn },
++        ...chuckEphemeralFork !== void 0 && { ephemeralFork: chuckEphemeralFork }
++      };
+       return {
+         sessionId,
+         modes: modeState,
+         ...this.createSessionConfigOptionsResponse(this.getSessionState(sessionId)),
+-        ...chuckCompleteTurn !== void 0 && { _meta: { chuck: { completeTurn: chuckCompleteTurn } } }
++        ...Object.keys(chuckMeta).length > 0 && { _meta: { chuck: chuckMeta } }
+       };
+     } catch (e) {
+       const error62 = e instanceof Error ? e : new Error(String(e));

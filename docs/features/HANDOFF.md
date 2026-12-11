@@ -76,11 +76,14 @@ is in progress.
   `follow-ups-desktop-fix` and `followup-desktop-fix-render` in project resources.
 - **Next.** Complete the remaining R12 journeys (FS-23.A1–A4) in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-- **Owed.** TS-15.R4/R5 attempt-scoped retrieval tools (search, and turn reads that include
-  pre-compaction history) need a token-bound read-only MCP surface plus a `sidecarSink`
-  allow-list. The codex-acp ephemeral-fork patch is approved but not built. The live Codex fresh
-  answer is owed because the account was at its usage limit on 2026-12-10. The slice 4
-  credentialed gates are authorized.
+- **Done (2026-12-11).** TS-15.R3/R4: the Codex native route via the new codex-acp
+  ephemeral-fork patch, plus attempt-scoped read-only retrieval (`/mcp/sidecar`,
+  `search_conversation`/`read_conversation`) with an exact-name sink allow-list. Follow-up
+  formulation grants retrieval on the transcript prefix at admission. Live runtime probes
+  passed on both native forks, both fresh routes and retrieval on both providers (TS-15 §5).
+- **Owed.** The TS-15.R5 work on revision folding and superseded pins, and R1 provenance
+  revalidation. Also the warm-chat sidecar gate in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md),
+  which is authorized.
 
 ## Decisions needing input
 
@@ -143,6 +146,21 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Sidecar retrieval and Codex native fork (TS-15.R3–R5)
+
+- **Scope** — TS-15.R3/R4 and R5's bounded search/read. The changes:
+  - codex-acp `ephemeral-fork` patch, `assemble.sh` pins, and the contract test.
+  - Codex native route with fallback in `internal/runtime/sidecar.go`.
+  - Exact-name retrieval allow-list in the sidecar sink.
+  - `internal/contextref/sidecar.go` prefix-bound search/read.
+  - Token-gated `/mcp/sidecar` server in `internal/server/sidecar_retrieval.go`, remote-denied.
+  - Follow-up formulation grant and instructions.
+- **Verification** — focused runtime, contextref and server tests; `make test`, `make build`,
+  `git diff --check`. The live probes are listed in TS-15 §5.
+- **Check** — the sink's exact-name match against both adapters' tool-call shapes. Also check
+  Codex's MCP approval correlated by call id, grant revocation timing against late provider
+  calls, and that no fork is persisted to the Codex session index.
 
 ### Chuck standalone product website
 

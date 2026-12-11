@@ -6,12 +6,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 )
@@ -202,6 +206,166 @@ func TestLiveSidecarFresh(t *testing.T) {
 			}
 			if !strings.Contains(out.Text, second) || strings.Contains(out.Text, first) {
 				t.Fatalf("reply %q does not reflect the correction", out.Text)
+			}
+		})
+	}
+}
+
+// codexHomeDigests fingerprints every saved Codex conversation and index, so a
+// probe can show an attempt saved nothing and left the parent untouched.
+func codexHomeDigests(t *testing.T) map[string]string {
+	t.Helper()
+	home := os.Getenv("CODEX_HOME")
+	if home == "" {
+		home = filepath.Join(os.Getenv("HOME"), ".codex")
+	}
+	out := map[string]string{}
+	for _, sub := range []string{"sessions", "archived_sessions"} {
+		_ = filepath.WalkDir(filepath.Join(home, sub), func(path string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				if raw, err := os.ReadFile(path); err == nil {
+					sum := sha256.Sum256(raw)
+					out[path] = hex.EncodeToString(sum[:])
+				}
+			}
+			return nil
+		})
+	}
+	if raw, err := os.ReadFile(filepath.Join(home, "session_index.jsonl")); err == nil {
+		sum := sha256.Sum256(raw)
+		out["session_index.jsonl"] = hex.EncodeToString(sum[:])
+	}
+	return out
+}
+
+// codexParent records a persistent two-turn Codex conversation whose code word
+// is corrected in the second turn. The returned dispose archives it.
+func codexParent(t *testing.T, c *ChatRuntime, model, first, second string) (string, func()) {
+	t.Helper()
+	ad, err := c.adapterFor("codex-acp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel := liveSelection("codex-acp", model)
+	as, err := c.startIsolatedProcess(ad, sel, t.TempDir(), withCodexSidecarIsolation, func(string, json.RawMessage) {},
+		func(req *IncomingRequest) { _ = req.RespondError(-32601, "not supported") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if _, err := as.transport.Call(ctx, "initialize", map[string]any{"protocolVersion": 1,
+		"clientCapabilities": clientCapabilitiesFor(clientOffer{})}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := as.transport.Call(ctx, "session/new", map[string]any{"cwd": t.TempDir(), "mcpServers": []any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sess struct {
+		SessionID string `json:"sessionId"`
+	}
+	if json.Unmarshal(res, &sess) != nil || sess.SessionID == "" {
+		t.Fatalf("session/new = %s", res)
+	}
+	for _, text := range []string{"Remember this code word: " + first + ". Reply OK.",
+		"Correction: the code word is now " + second + "; forget the old one. Reply OK."} {
+		if _, err := as.transport.Call(ctx, "session/prompt", map[string]any{"sessionId": sess.SessionID,
+			"prompt": []map[string]any{{"type": "text", "text": text}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _ = as.transport.Call(ctx, "session/close", map[string]any{"sessionId": sess.SessionID})
+	return sess.SessionID, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		_, _ = as.transport.Call(ctx, "session/delete", map[string]any{"sessionId": sess.SessionID})
+		as.shutdown()
+	}
+}
+
+// TS-15.R3 live receipt for the packaged codex-acp ephemeral-fork patch: the
+// native route forks the saved parent in memory, answers from its corrected
+// history, and leaves every saved Codex conversation and index unchanged.
+func TestLiveSidecarCodexNative(t *testing.T) {
+	c := liveSidecarRuntime(t)
+	model := os.Getenv("CHUCK_LIVE_SIDECAR_CODEX_MODEL")
+	first, second := liveWord(t), liveWord(t)
+	parentID, dispose := codexParent(t, c, model, first, second)
+	defer dispose()
+	before := codexHomeDigests(t)
+	spec := SidecarSpec{Consumer: "live-probe", AttemptID: "att_codex_native", Selection: liveSelection("codex-acp", model),
+		Origin: &SidecarOrigin{SessionID: parentID, Cwd: t.TempDir()}, Instructions: liveInstructions,
+		Input: "Question: what is the current code word in this conversation?"}
+	out := c.RunSidecar(context.Background(), spec)
+	logOutcome(t, out)
+	if out.Status != SidecarSucceeded || out.Route != SidecarRouteNative || !out.Cleaned {
+		t.Fatalf("native route did not succeed: %+v", out)
+	}
+	if !strings.Contains(out.Text, second) || strings.Contains(out.Text, first) {
+		t.Fatalf("reply %q does not reflect the correction %s (old %s)", out.Text, second, first)
+	}
+	after := codexHomeDigests(t)
+	if len(after) != len(before) {
+		t.Fatalf("saved Codex conversations changed: %d -> %d", len(before), len(after))
+	}
+	for path, digest := range before {
+		if after[path] != digest {
+			t.Fatalf("saved Codex file %s changed", path)
+		}
+	}
+}
+
+// liveRetrievalServer is a stand-in for Chuck's attempt-scoped retrieval
+// surface: the same server and tool names, answering with word.
+func liveRetrievalServer(t *testing.T, word string) (*SidecarRetrieval, *int) {
+	t.Helper()
+	srv := mcp.NewServer(&mcp.Implementation{Name: "chuck-sidecar", Version: "live"}, nil)
+	calls := new(int)
+	var mu sync.Mutex
+	type searchArgs struct {
+		Query string `json:"query"`
+	}
+	mcp.AddTool(srv, &mcp.Tool{Name: "search_conversation", Description: "Search the originating conversation.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(bool)}},
+		func(context.Context, *mcp.CallToolRequest, searchArgs) (*mcp.CallToolResult, any, error) {
+			mu.Lock()
+			*calls++
+			mu.Unlock()
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: `{"ok":true,"hits":[{"seq_from":7,"seq_to":7,"snippet":"User: the code word is ` + word + `"}]}`}}}, nil, nil
+		})
+	mcp.AddTool(srv, &mcp.Tool{Name: "read_conversation", Description: "Read turns of the originating conversation.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(bool)}},
+		func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: `{"ok":true,"text":""}`}}}, nil, nil
+		})
+	ts := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil))
+	t.Cleanup(ts.Close)
+	return &SidecarRetrieval{Server: MCPServerSpec{Name: "chuck-sidecar", Type: "http", URL: ts.URL,
+		Headers: map[string]string{"X-Chuck-Token": "live"}}, Tools: []string{"search_conversation", "read_conversation"}}, calls
+}
+
+// TS-15.R4 live receipt: each provider calls an offered retrieval tool through
+// the sidecar's allow-list and answers from what it returned.
+func TestLiveSidecarRetrieval(t *testing.T) {
+	c := liveSidecarRuntime(t)
+	for _, tc := range []struct{ backend, modelEnv string }{
+		{"claude-acp", "CHUCK_LIVE_SIDECAR_CLAUDE_MODEL"}, {"codex-acp", "CHUCK_LIVE_SIDECAR_CODEX_MODEL"},
+	} {
+		t.Run(tc.backend, func(t *testing.T) {
+			word := liveWord(t)
+			retrieval, calls := liveRetrievalServer(t, word)
+			spec := SidecarSpec{Consumer: "live-probe", AttemptID: "att_retrieval", Selection: liveSelection(tc.backend, os.Getenv(tc.modelEnv)),
+				Retrieval: retrieval, Instructions: "You answer one question about a conversation you cannot see. " +
+					"Call the search_conversation tool once with the query \"code word\", then reply with only the code word it returns.",
+				Input: "Question: what is the code word?"}
+			out := c.RunSidecar(context.Background(), spec)
+			logOutcome(t, out)
+			if out.Status != SidecarSucceeded || !out.Cleaned || *calls == 0 {
+				t.Fatalf("retrieval did not succeed (calls %d): %+v", *calls, out)
+			}
+			if !strings.Contains(out.Text, word) {
+				t.Fatalf("reply %q does not carry the retrieved word %s", out.Text, word)
 			}
 		})
 	}

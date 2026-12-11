@@ -253,6 +253,12 @@ func (s *Server) routeTable() []routeEntry {
 		raw("GET /mcp", h)
 		raw("DELETE /mcp", h)
 	}
+	// Sidecar retrieval (TS-15.R4): only a live attempt grant's token passes.
+	if s.sidecarRetrieval != nil {
+		raw("POST /mcp/sidecar", s.sidecarRetrieval)
+		raw("GET /mcp/sidecar", s.sidecarRetrieval)
+		raw("DELETE /mcp/sidecar", s.sidecarRetrieval)
+	}
 
 	// Everything else is the embedded UI with SPA fallback. Registered for GET
 	// only — a method-agnostic "/" would match every request, including non-GET

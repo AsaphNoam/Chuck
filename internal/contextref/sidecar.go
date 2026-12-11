@@ -1,0 +1,199 @@
+package contextref
+
+import (
+	"context"
+	"strings"
+
+	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
+)
+
+// Attempt-scoped reads for contextual sidecars (TS-15.R4/R5). A sidecar reads
+// one originating conversation up to the byte prefix frozen when its attempt
+// was admitted, so later activity never enters an attempt and every page is
+// rendered from the same stream. The retained transcript keeps text from before
+// a provider compaction, so these reads reach it too. Authority is the attempt
+// grant held by the caller; nothing here wakes, mails or marks anything read.
+
+const (
+	// MaxSidecarSearchHits bounds one search_conversation answer.
+	MaxSidecarSearchHits = 20
+	// sidecarSnippetBytes is the context kept around each match.
+	sidecarSnippetBytes = 480
+	// maxSidecarQueryBytes bounds one search query.
+	maxSidecarQueryBytes = 256
+)
+
+// TranscriptHead is the agent's current complete transcript prefix, the
+// boundary an attempt freezes.
+func (s *Service) TranscriptHead(agentID string) (int64, error) {
+	return transcript.CompletePrefix(s.home, agentID)
+}
+
+// SidecarHit is one matching passage, located by its sequence range.
+type SidecarHit struct {
+	SeqFrom int64  `json:"seq_from"`
+	SeqTo   int64  `json:"seq_to"`
+	Snippet string `json:"snippet"`
+}
+
+// SidecarSearch is a bounded search answer. More reports further matches past
+// the hit limit; LastSeq is the last sequence inside the frozen boundary.
+type SidecarSearch struct {
+	Hits    []SidecarHit `json:"hits"`
+	More    bool         `json:"more"`
+	LastSeq int64        `json:"last_seq"`
+}
+
+// SearchTranscriptWithin finds passages containing every query term
+// (case-insensitive) in agentID's transcript up to prefix.
+func (s *Service) SearchTranscriptWithin(ctx context.Context, agentID string, prefix int64, query string, limit int) (SidecarSearch, error) {
+	terms := strings.Fields(strings.ToLower(query))
+	if len(terms) == 0 || len(query) > maxSidecarQueryBytes {
+		return SidecarSearch{}, failf(CodeValidation, "query must name 1 to 256 bytes of search terms.")
+	}
+	if limit <= 0 || limit > MaxSidecarSearchHits {
+		limit = MaxSidecarSearchHits
+	}
+	release, err := s.admitPeerScan()
+	if err != nil {
+		return SidecarSearch{}, err
+	}
+	defer release()
+	var out SidecarSearch
+	var passage strings.Builder
+	var from, to int64
+	var scope string
+	match := func() {
+		if passage.Len() == 0 {
+			return
+		}
+		text := passage.String()
+		passage.Reset()
+		lower := strings.ToLower(text)
+		at := -1
+		for _, term := range terms {
+			i := strings.Index(lower, term)
+			if i < 0 {
+				return
+			}
+			if at < 0 || i < at {
+				at = i
+			}
+		}
+		if len(out.Hits) == limit {
+			out.More = true
+			return
+		}
+		out.Hits = append(out.Hits, SidecarHit{SeqFrom: from, SeqTo: to, Snippet: snippet(text, at)})
+	}
+	opts := transcript.ReadOptions{IncludeMeta: true}
+	err = transcript.ForEachFilePrefix(s.home, agentID, prefix, opts, func(ev runtime.Event) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if ev.Seq > out.LastSeq {
+			out.LastSeq = ev.Seq
+		}
+		if ev.Seq == 0 || ev.Type == runtime.EvSessionMeta || ev.Type == runtime.EvBackendSwitch {
+			return nil
+		}
+		p, err := transcript.ProjectEvent(ev)
+		if err != nil || p.Disposition == transcript.DispositionMetadata || p.Disposition == transcript.DispositionUnknown {
+			return nil
+		}
+		// A streamed reply is one passage: its deltas fold until another event.
+		if p.Type == runtime.EvAssistantText && passage.Len() > 0 && scope == "reply:"+ev.ActivityID {
+			passage.WriteString(partText(p, transcript.PartAssistantDelta))
+			to = ev.Seq
+			return nil
+		}
+		match()
+		from, to = ev.Seq, ev.Seq
+		if p.Type == runtime.EvAssistantText {
+			scope = "reply:" + ev.ActivityID
+			passage.WriteString("assistant:\n" + partText(p, transcript.PartAssistantDelta))
+		} else {
+			scope = ""
+			passage.WriteString(renderProjection(p))
+		}
+		if passage.Len() > MaxPageBytes {
+			// One passage never holds more than a page while it is scanned.
+			match()
+		}
+		return nil
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return SidecarSearch{}, ctx.Err()
+		}
+		return SidecarSearch{}, transcriptUnavailable()
+	}
+	match()
+	return out, nil
+}
+
+// ReadTranscriptWithin renders agentID's turns with sequences fromSeq..toSeq,
+// up to prefix, as one page of at most MaxPageBytes. complete is false when the
+// page was clipped.
+func (s *Service) ReadTranscriptWithin(ctx context.Context, agentID string, prefix, fromSeq, toSeq int64) (text string, complete bool, err error) {
+	if fromSeq < 1 || toSeq < fromSeq {
+		return "", false, failf(CodeValidation, "from_seq must be positive and not after to_seq.")
+	}
+	release, err := s.admitPeerScan()
+	if err != nil {
+		return "", false, err
+	}
+	defer release()
+	out := newPageWriter(0, MaxPageBytes)
+	renderer := newTranscriptRenderer(state.ContextSource{FirstSeq: fromSeq, LastSeq: toSeq}, out)
+	opts := transcript.ReadOptions{IncludeMeta: true, OnOversized: renderer.oversized}
+	err = transcript.ForEachFilePrefix(s.home, agentID, prefix, opts, func(ev runtime.Event) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return renderer.event(ev)
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", false, ctx.Err()
+		}
+		return "", false, transcriptUnavailable()
+	}
+	renderer.done()
+	text, _, complete = out.page()
+	return text, complete, nil
+}
+
+func (s *Service) admitPeerScan() (func(), error) {
+	select {
+	case s.peerScans <- struct{}{}:
+		return func() { <-s.peerScans }, nil
+	default:
+		return nil, failf(CodePeerBusy, "Too many transcript reads are in progress.")
+	}
+}
+
+// snippet keeps about sidecarSnippetBytes of text around byte offset at, on
+// rune boundaries, marking clipped ends.
+func snippet(text string, at int) string {
+	start := max(at-sidecarSnippetBytes/3, 0)
+	end := min(start+sidecarSnippetBytes, len(text))
+	for start > 0 && !isRuneStart(text, start) {
+		start--
+	}
+	for end < len(text) && !isRuneStart(text, end) {
+		end--
+	}
+	out := strings.TrimSpace(text[start:end])
+	if start > 0 {
+		out = "…" + out
+	}
+	if end < len(text) {
+		out += "…"
+	}
+	return out
+}
+
+func isRuneStart(s string, i int) bool { return s[i]&0xC0 != 0x80 }

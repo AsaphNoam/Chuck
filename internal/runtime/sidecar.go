@@ -16,9 +16,11 @@ import (
 // provider execution; admission, context selection and publication belong to
 // the server and its consumer.
 //
-// Route availability on the pinned adapters (2026-12-10): Codex ACP 2.13.0
-// sends thread/fork only as a persistent fork, so Codex runs the fresh route: a
-// temporary context on the same provider/model with the consumer's evidence.
+// Native routes (operator-approved 2026-12-10), each falling back to the fresh
+// route: a temporary context on the same provider/model with the consumer's
+// evidence. Codex's native route needs Chuck's packaged codex-acp patch, which
+// advertises _meta.chuck.ephemeralForkVersion and forks with Codex's ephemeral
+// thread/fork: an in-memory thread never written, listed or indexed.
 // Claude's native route (operator-approved 2026-12-10) passes SDK resume +
 // forkSession with persistSession:false through _meta.claudeCode.options: a
 // never-persisted, tool-free fork of the origin's saved conversation (R2).
@@ -68,6 +70,33 @@ type SidecarSpec struct {
 	Instructions string
 	Input        string
 	Timeout      time.Duration // 0 selects SidecarDefaultTimeout
+	// Retrieval offers the attempt's bounded read-only tools; nil offers none.
+	Retrieval *SidecarRetrieval
+}
+
+// SidecarRetrieval is the one MCP server an attempt may use and the only tool
+// names it may call there (R4). Any other tool call fails the attempt.
+type SidecarRetrieval struct {
+	Server MCPServerSpec
+	Tools  []string
+}
+
+// allows reports whether any adapter-assigned name of a tool call exactly
+// names an offered tool on the offered server: Claude's mcp__<server>__<tool>,
+// or Codex's "<server>: <tool>" title and server/tool pair. Model-written
+// arguments never take part, so they cannot impersonate an offered tool.
+func (r *SidecarRetrieval) allows(names []string) bool {
+	if r == nil {
+		return false
+	}
+	for _, name := range names {
+		for _, tool := range r.Tools {
+			if name == "mcp__"+r.Server.Name+"__"+tool || name == r.Server.Name+": "+tool {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // SidecarOrigin is the originating provider session and the directory its
@@ -110,8 +139,26 @@ type SidecarOutcome struct {
 
 // SidecarRoutes reports the isolated routes the pinned adapter for backendType
 // can run.
+// Codex's native route also needs the adapter to advertise ephemeral forks.
 func SidecarRoutes(backendType string) (native, fresh bool) {
-	return backendType == "claude-acp", backendType == "claude-acp" || backendType == "codex-acp"
+	ok := backendType == "claude-acp" || backendType == "codex-acp"
+	return ok, ok
+}
+
+// codexEphemeralForkVersion is the patched codex-acp ephemeral-fork contract.
+const codexEphemeralForkVersion = 1
+
+// advertisesCodexEphemeralFork reports whether initialize advertises the
+// patched adapter's ephemeral fork.
+func advertisesCodexEphemeralFork(initRes json.RawMessage) bool {
+	var r struct {
+		Meta struct {
+			Chuck struct {
+				EphemeralForkVersion int `json:"ephemeralForkVersion"`
+			} `json:"chuck"`
+		} `json:"_meta"`
+	}
+	return json.Unmarshal(initRes, &r) == nil && r.Meta.Chuck.EphemeralForkVersion == codexEphemeralForkVersion
 }
 
 // sidecarNative reports whether spec runs the native route.
@@ -169,6 +216,9 @@ func withCodexSidecarIsolation(env []string) ([]string, error) {
 // event bus, registry or parent session (R7).
 type sidecarSink struct {
 	mu        sync.Mutex
+	retrieval *SidecarRetrieval
+	// allowed holds tool call ids that named an offered retrieval tool.
+	allowed   map[string]bool
 	sessionID string
 	reply     strings.Builder
 	clipped   bool
@@ -227,13 +277,69 @@ func (s *sidecarSink) onNotification(method string, params json.RawMessage) {
 		}
 		s.reply.WriteString(text)
 	case "tool_call", "tool_call_update":
+		var su struct {
+			Update struct {
+				ToolCallID string `json:"toolCallId"`
+			} `json:"update"`
+		}
+		_ = json.Unmarshal(params, &su)
+		id := su.Update.ToolCallID
+		if id != "" && s.allowed[id] {
+			return
+		}
+		if kind == "tool_call" && id != "" && s.retrieval.allows(toolNames(params)) {
+			if s.allowed == nil {
+				s.allowed = map[string]bool{}
+			}
+			s.allowed[id] = true
+			// The answer is what follows the last retrieval, not the narration
+			// that announced it.
+			s.reply.Reset()
+			s.clipped = false
+			return
+		}
 		s.tool = true
 	}
+}
+
+// toolNames gathers the names an adapter gives a tool call (a session update
+// or a permission request): its title, Claude's _meta tool name and Codex's
+// raw-input server/tool pair.
+func toolNames(params json.RawMessage) []string {
+	type call struct {
+		Title    string `json:"title"`
+		RawInput struct {
+			Server string `json:"server"`
+			Tool   string `json:"tool"`
+		} `json:"rawInput"`
+		Meta struct {
+			ClaudeCode struct {
+				ToolName string `json:"toolName"`
+			} `json:"claudeCode"`
+		} `json:"_meta"`
+	}
+	var su struct {
+		Update   call `json:"update"`
+		ToolCall call `json:"toolCall"`
+	}
+	_ = json.Unmarshal(params, &su)
+	var names []string
+	for _, c := range []call{su.Update, su.ToolCall} {
+		names = append(names, c.Title, c.Meta.ClaudeCode.ToolName)
+		if c.RawInput.Server != "" && c.RawInput.Tool != "" {
+			names = append(names, c.RawInput.Server+": "+c.RawInput.Tool)
+		}
+	}
+	return names
 }
 
 func (s *sidecarSink) onRequest(req *IncomingRequest) {
 	// No permission, elicitation, file or terminal authority is offered.
 	if req.Method == "session/request_permission" {
+		if option := s.retrievalPermission(req.Params); option != "" {
+			_ = req.Respond(map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": option}})
+			return
+		}
 		_ = req.Respond(map[string]any{"outcome": map[string]any{"outcome": "cancelled"}})
 		s.mu.Lock()
 		s.tool = true
@@ -241,6 +347,44 @@ func (s *sidecarSink) onRequest(req *IncomingRequest) {
 		return
 	}
 	_ = req.RespondError(-32601, "not supported by a Chuck sidecar")
+}
+
+// retrievalPermission returns the one-time allow option for a permission
+// request naming an offered retrieval tool, or for a call already admitted as
+// one (Codex correlates an MCP approval to its call by id), or "" to refuse.
+func (s *sidecarSink) retrievalPermission(params json.RawMessage) string {
+	var p struct {
+		ToolCall struct {
+			ToolCallID string `json:"toolCallId"`
+		} `json:"toolCall"`
+		Options []struct {
+			OptionID string `json:"optionId"`
+			Kind     string `json:"kind"`
+		} `json:"options"`
+	}
+	if json.Unmarshal(params, &p) != nil || s.retrieval == nil {
+		return ""
+	}
+	s.mu.Lock()
+	admitted := p.ToolCall.ToolCallID != "" && s.allowed[p.ToolCall.ToolCallID]
+	s.mu.Unlock()
+	if !admitted && !s.retrieval.allows(toolNames(params)) {
+		return ""
+	}
+	for _, o := range p.Options {
+		if o.Kind == "allow_once" {
+			s.mu.Lock()
+			if s.allowed == nil {
+				s.allowed = map[string]bool{}
+			}
+			if p.ToolCall.ToolCallID != "" {
+				s.allowed[p.ToolCall.ToolCallID] = true
+			}
+			s.mu.Unlock()
+			return o.OptionID
+		}
+	}
+	return ""
 }
 
 func (s *sidecarSink) toolAttempted() bool {
@@ -301,7 +445,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	sink := &sidecarSink{}
+	sink := &sidecarSink{retrieval: spec.Retrieval}
 	isolate := withCodexSidecarIsolation
 	as, err := c.startIsolatedProcess(ad, spec.Selection, cwd, isolate, sink.onNotification, sink.onRequest)
 	if err != nil {
@@ -356,8 +500,23 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		!advertisesSessionLifecycle(initRes, sel.BackendType) {
 		return fail(SidecarUnavailable, "The provider adapter cannot dispose a temporary session.")
 	}
-	params := map[string]any{"cwd": cwd, "mcpServers": []any{}}
-	if native {
+	codexFork := native && sel.BackendType == "codex-acp"
+	if codexFork && !advertisesCodexEphemeralFork(initRes) {
+		return fail(SidecarUnavailable, "The provider adapter cannot fork a conversation without saving it.")
+	}
+	mcpServers := []any{}
+	if spec.Retrieval != nil {
+		mcpServers = append(mcpServers, mcpServerParam(spec.Retrieval.Server))
+	}
+	params := map[string]any{"cwd": cwd, "mcpServers": mcpServers}
+	method := "session/new"
+	if codexFork {
+		// Codex finds the parent by thread id; the fork runs in the temporary
+		// directory under the read-only mode and is never persisted (R3).
+		method = "session/fork"
+		params["sessionId"] = spec.Origin.SessionID
+		params["_meta"] = map[string]any{"chuck": map[string]any{"ephemeralFork": codexEphemeralForkVersion}}
+	} else if native {
 		// The SDK finds a saved conversation by its project directory. With no
 		// tools the session cannot read or change that directory (R4).
 		params["cwd"] = spec.Origin.Cwd
@@ -366,6 +525,15 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		// No built-in tools, filesystem settings, hooks, plugins or MCP; only the
 		// frozen routing keys select the same account and model (R4).
 		options := map[string]any{"persistSession": false, "tools": []any{}, "strictMcpConfig": true, "settingSources": []any{}}
+		if spec.Retrieval != nil {
+			// Only the offered retrieval tools run without a prompt; the sink
+			// refuses any other permission request (R4).
+			allowed := make([]any, 0, len(spec.Retrieval.Tools))
+			for _, tool := range spec.Retrieval.Tools {
+				allowed = append(allowed, "mcp__"+spec.Retrieval.Server.Name+"__"+tool)
+			}
+			options["allowedTools"] = allowed
+		}
 		if sel.Routing == quotaRoutingUnsupported {
 			return fail(SidecarUnavailable, "The provider routing cannot be reproduced in isolation.")
 		}
@@ -386,7 +554,7 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		}
 		params["_meta"] = map[string]any{"claudeCode": map[string]any{"options": options}}
 	}
-	newRes, err := as.transport.Call(ctx, "session/new", params)
+	newRes, err := as.transport.Call(ctx, method, params)
 	if err != nil {
 		return callFailed(err)
 	}
@@ -411,6 +579,10 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		if json.Unmarshal(newRes, &modes) != nil || modes.Modes == nil || modes.Modes.CurrentModeID != codexSidecarMode {
 			return fail(SidecarUnavailable, "The provider did not confirm a read-only session, so the operation was not started.")
 		}
+		if codexFork && !confirmsCodexEphemeralFork(newRes) {
+			// A saved fork would outlive the attempt in the user's history.
+			return fail(SidecarUnavailable, "The provider did not confirm the fork is unsaved, so the operation was not started.")
+		}
 	}
 	sink.mu.Lock()
 	sink.sessionID = sess.SessionID
@@ -429,7 +601,9 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 			"prompt": []map[string]any{{"type": "text", "text": "/rename " + sidecarName}}}); err != nil {
 			return callFailed(err)
 		}
-		var titled bool
+		// An ephemeral thread has no saved name, so Codex echoes none; the
+		// rename still marks its title explicit before the real prompt.
+		titled := codexFork
 		for deadline := time.Now().Add(2 * time.Second); !titled && !sink.toolAttempted() && time.Now().Before(deadline) && ctx.Err() == nil; {
 			time.Sleep(20 * time.Millisecond)
 			sink.mu.Lock()
@@ -487,6 +661,26 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 	}
 	out.Status, out.Text, out.Clipped = SidecarSucceeded, text, sink.clipped
 	return out
+}
+
+// confirmsCodexEphemeralFork reports whether a fork response proves Codex
+// created an ephemeral thread.
+func confirmsCodexEphemeralFork(res json.RawMessage) bool {
+	var r struct {
+		Meta struct {
+			Chuck struct {
+				EphemeralFork *struct {
+					Version   int  `json:"version"`
+					Ephemeral bool `json:"ephemeral"`
+				} `json:"ephemeralFork"`
+			} `json:"chuck"`
+		} `json:"_meta"`
+	}
+	if json.Unmarshal(res, &r) != nil {
+		return false
+	}
+	f := r.Meta.Chuck.EphemeralFork
+	return f != nil && f.Version == codexEphemeralForkVersion && f.Ephemeral
 }
 
 // CleanupSidecarSession disposes a temporary sidecar session left by an

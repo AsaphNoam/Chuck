@@ -97,7 +97,8 @@ func waitFollowUp(t *testing.T, srv *Server, id string, done func(state.FollowUp
 // FS-23.A1 / TS-16.R6/R7: a capture is saved and counted immediately, then a
 // sidecar formulates it once; the origin chat gets no prompt, wake or event.
 func TestFollowUpCaptureFormulatesWithoutTouchingOrigin(t *testing.T) {
-	srv, h, agentID, before := followUpServer(t, nil)
+	newDump := filepath.Join(t.TempDir(), "new.json")
+	srv, h, agentID, before := followUpServer(t, map[string]string{"FAKEACP_NEW_RAW_DUMP": newDump})
 	eventsBefore, _ := srv.stateStore.ReadSession(agentID)
 	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{
 		"request_id": "cap-1", "origin_agent_id": agentID, "selection": "should retries back off?", "input": "check later",
@@ -136,6 +137,13 @@ func TestFollowUpCaptureFormulatesWithoutTouchingOrigin(t *testing.T) {
 	}
 	if agents, err := srv.stateStore.ListAgents(); err != nil || len(agents) != 1 {
 		t.Fatalf("agents = %d %v; a sidecar must not register as an agent", len(agents), err)
+	}
+	// TS-15.R4: the sidecar session was offered only the attempt's retrieval
+	// server, with only its two tools pre-allowed.
+	raw, _ := os.ReadFile(newDump)
+	if !strings.Contains(string(raw), `"name":"chuck-sidecar"`) || !strings.Contains(string(raw), "/mcp/sidecar") ||
+		!strings.Contains(string(raw), `"allowedTools":["mcp__chuck-sidecar__search_conversation","mcp__chuck-sidecar__read_conversation"]`) {
+		t.Fatalf("sidecar session/new = %s", raw)
 	}
 }
 

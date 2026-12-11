@@ -1,7 +1,7 @@
 # TS-15 — Contextual sidecars
 
 **Status:** Partial
-**Code:** `internal/runtime/sidecar.go`, `internal/server/follow_ups.go`, `internal/state/sidecar_cleanups.go`; planned: `internal/contextref/` retrieval tools
+**Code:** `internal/runtime/sidecar.go`, `internal/server/{follow_ups,sidecar_retrieval}.go`, `internal/contextref/sidecar.go`, `internal/state/sidecar_cleanups.go`, `scripts/release/patches/codex-acp-2.13.0-ephemeral-fork.patch`
 **Absorbed:** —
 
 ## 1. Scope
@@ -9,9 +9,9 @@
 FS-24's bounded consumer-owned operation over an originating conversation's latest usable
 context. FS-23 follow-up formulation is the first consumer. This is an internal execution
 capability, separate from FS-01's persistent operator fork and ordinary agent activation.
-R2 and R6–R9 are implemented, and follow-up formulation (TS-16.R7) is the first consumer. The
-remaining items are tagged planned: R1 provenance revalidation, R3 Codex native admission, R4/R5
-attempt-scoped retrieval tools, and R10's live Codex evidence.
+R2–R4 and R6–R9 are implemented, and follow-up formulation (TS-16.R7) is the first consumer.
+The remaining items are tagged planned: R1 provenance revalidation, R5 revision folding and
+superseded-pin identification, and R10's warm-chat, pre-compaction and failure-case evidence.
 
 ## 2. Design & constraints
 
@@ -34,7 +34,7 @@ attempt-scoped retrieval tools, and R10's live Codex evidence.
   authorized retrieval. A refused native attempt may fall back only after its effects have been
   accounted for and disposed. Neither route changes the parent's model, settings or session.
   Unavailable same-selection execution returns an actionable consumer failure.
-- **R3 (planned)** — Codex native admission must demonstrate access to the correct loaded
+- **R3** — Codex native admission must demonstrate access to the correct loaded
   parent in the same app-server when required by ephemeral fork/prediction, private result
   collection and restricted child capabilities. Claude native admission must demonstrate a
   Chuck-initiated isolated operation whose terminal result never becomes a parent message or
@@ -43,7 +43,7 @@ attempt-scoped retrieval tools, and R10's live Codex evidence.
   and automatic parent result delivery must be restricted or suppressed before execution;
   reject native admission if that cannot be enforced. Do not infer isolation or cache reuse
   from a successful fork or a warm response.
-- **R4 (planned)** — Both routes enforce a read-only capability surface. Expose only bounded
+- **R4** — Both routes enforce a read-only capability surface. Expose only bounded
   retained-transcript search/excerpts and authorized project reads needed by the operation.
   Reuse `internal/contextref` authorization/projection and `internal/transcript` revision-aware
   reading where applicable, without impersonating a durable peer agent or granting broader
@@ -168,18 +168,51 @@ publication authority. Shared runtime changes cover all implementations and both
   `session/fork` is a persistent file copy. Spreading `_meta.claudeCode.options` could carry SDK
   `resume`/`forkSession`, but its interaction with the adapter's own session ID is unproven.
   The operator approved both on 2026-12-10: a codex-acp patch exposing an ephemeral fork, and
-  the Claude `resume`/`forkSession` pass-through. Each needs live verification and keeps this
-  fresh route as fallback. A refused native attempt is disposed and the same attempt reruns
-  fresh, reporting `native_failure`.
+  the Claude `resume`/`forkSession` pass-through. Each keeps this fresh route as fallback. A
+  refused native attempt is disposed and the same attempt reruns fresh, reporting
+  `native_failure`.
+- Codex native route: Chuck's `codex-acp-2.13.0-ephemeral-fork.patch` advertises initialize
+  `_meta.chuck.ephemeralForkVersion: 1`. A `session/fork` carrying `_meta.chuck.ephemeralFork: 1`
+  sends `thread/fork` with `ephemeral:true`, skips the session index, and reports
+  `_meta.chuck.ephemeralFork.ephemeral` from the thread Codex returned. The sidecar forks the
+  origin thread in a separate adapter process, in a temporary directory, under the same
+  isolation overlay and read-only mode. It sends no prompt unless the response confirms both
+  the read-only mode and an ephemeral thread. Without the capability or either confirmation, the
+  attempt disposes the fork and reruns fresh. An ephemeral thread echoes no `/rename` title, so
+  the fork does not wait for one. The parent need not be loaded in the same app-server.
 - Claude native route, live 2026-12-10, on staged Claude ACP 0.115.1 with the default model.
   Settings: `resume`, `forkSession:true`, `persistSession:false`, no tools or settings layers,
   run in the origin's directory. The fork returned the corrected code word from a two-turn
   parent. The parent's saved conversation was byte-identical and no fork file was persisted.
   It reported 3,204 cached-read tokens. The probe parent shared the sidecar's tool-free setup,
   so a real chat with tools and settings layers is not shown to share that prefix.
-  The Claude fresh route also returned the correction from excerpts. The Codex fresh route
-  started under the isolation overlay but met the account's usage limit, so its answer
-  remains owed. Codex has no native route until its adapter patch lands.
+  The Claude fresh route also returned the correction from excerpts.
+- Live 2026-12-11 on the staged runtime (Claude ACP 0.115.1; Codex ACP 2.13.0 with the
+  ephemeral-fork patch, SHA-256 `4d8deb31…`; Codex CLI 0.172.0), default models:
+  - Codex native returned the corrected word from a saved two-turn parent with 12,928
+    cached-read tokens. Every file under `~/.codex/sessions` and `archived_sessions`, and
+    `session_index.jsonl`, was byte-identical before and after.
+  - Claude native repeated its 2026-12-10 result with 3,200 cached-read tokens.
+  - Fresh routes on both providers returned the correction from excerpts. Codex reported no
+    cached input.
+  - Retrieval on both fresh routes: each provider called `search_conversation` on a stand-in
+    `chuck-sidecar` server through the sink's allow-list and answered with the returned word.
+  - Every attempt reported `cleaned`.
+  These probes do not use a warm tool-bearing chat, a compacted transcript or Chuck's own
+  retrieval server; those remain R10/FS-24.A1 gates.
+- Retrieval (R4/R5): each attempt gets a fresh token on a loopback-only, remote-denied
+  `/mcp/sidecar` MCP surface. The surface offers `search_conversation` and `read_conversation`,
+  both `readOnlyHint`, over the origin's transcript byte prefix at admission. The
+  transcript retains pre-compaction text. A request without a live token is refused before
+  any MCP exchange. Each grant allows 12 calls and 160 KiB returned. A read spans at most
+  200 sequences on one 32 KiB page, and search returns at most 20 snippets of 480 bytes.
+  Grants expire after the attempt timeout plus 30 seconds and are revoked when the attempt
+  returns. Claude pre-allows only `mcp__chuck-sidecar__<tool>`. The sink admits a tool call
+  only when an adapter-assigned name exactly matches an offered tool, then approves its
+  permission once. Model-written arguments never take part in that match. Any other tool or
+  permission still fails the attempt. Reply text before the last admitted call is dropped as
+  narration. Follow-up formulation keeps its excerpts and adds the tools when a grant exists.
+  Revision folding, superseded-pin identification and project reads remain R5 work.
 - The Codex sidecar keeps native instruction files (`~/.codex/AGENTS.md`, instruction-file
   keys) that the overlay cannot blank; the quota check still refuses them. The parent sees the
   same files, and sidecar authority is enforced at the tool boundary rather than by instructions.
@@ -192,9 +225,9 @@ publication authority. Shared runtime changes cover all implementations and both
   sidecar therefore starts the adapter with `INITIAL_AGENT_MODE=read-only`. No prompt is
   sent unless `session/new` confirms that mode; any edit then needs approval, which the sink
   refuses before it takes effect.
-  On both, any tool call or permission request fails the attempt as `isolation_violated`. Initial bounds are
-  128 KiB input, 16 KiB output and three minutes. Retrieval tools, admission, consumer wiring
-  and live provider evidence remain planned.
+  On both, any tool call or permission request outside the attempt's retrieval tools fails the
+  attempt as `isolation_violated`. Initial bounds are 128 KiB input, 16 KiB output and three
+  minutes.
 - R8 cleanup ownership: each provider session an attempt creates is recorded in
   `sidecar_cleanups`, with the creating backend ID, model key and provider type, before the
   consumer learns of it. The record is independent of the consumer's state, so edits, resolves,
@@ -209,7 +242,8 @@ publication authority. Shared runtime changes cover all implementations and both
   lose prefix reuse; cache efficiency cannot weaken isolation or latest-context correctness.
 - Exact aggregate retrieval/output limits and timeout values must be selected and tested during
   implementation under R5. They must remain finite and expose truthful truncation/failure.
-- No product behavior deviation is approved. Live provider evidence remains owed.
+- No product behavior deviation is approved. Warm-chat (FS-24.A1) and failure-case (FS-24.A2)
+  evidence remains owed.
 
 ## 6. Traceability
 

@@ -317,6 +317,21 @@ func handle(msg *rpcMessage) {
 			meta["chuck"] = chuck
 			res["_meta"] = meta
 		}
+		// FAKEACP_EPHEMERAL_FORK advertises the packaged codex-acp ephemeral
+		// fork (TS-15.R3).
+		if os.Getenv("FAKEACP_EPHEMERAL_FORK") != "" {
+			meta, _ := res["_meta"].(map[string]any)
+			if meta == nil {
+				meta = map[string]any{}
+			}
+			chuck, _ := meta["chuck"].(map[string]any)
+			if chuck == nil {
+				chuck = map[string]any{}
+			}
+			chuck["ephemeralForkVersion"] = 1
+			meta["chuck"] = chuck
+			res["_meta"] = meta
+		}
 		// FAKEACP_ANTIGRAVITY advertises the Antigravity 1.5.20 appended-prompt
 		// capability inside agentCapabilities._meta.
 		if os.Getenv("FAKEACP_ANTIGRAVITY") != "" {
@@ -619,6 +634,15 @@ func handle(msg *rpcMessage) {
 			}
 			forkRes["_meta"] = map[string]any{"chuck": map[string]any{"completeTurn": map[string]any{"version": 1, "sourceMessageId": source, "complete": true}}}
 		}
+		// The ephemeral fork reports what Codex created; FAKEACP_EPHEMERAL_FORK_SAVED
+		// models a thread Codex persisted anyway. Like session/new, a fork
+		// starts in INITIAL_AGENT_MODE.
+		if os.Getenv("FAKEACP_EPHEMERAL_FORK") != "" && bytes.Contains(forkReq.Meta, []byte(`"ephemeralFork":1`)) {
+			forkRes["_meta"] = map[string]any{"chuck": map[string]any{"ephemeralFork": map[string]any{"version": 1, "ephemeral": os.Getenv("FAKEACP_EPHEMERAL_FORK_SAVED") == ""}}}
+		}
+		if mode := os.Getenv("INITIAL_AGENT_MODE"); mode != "" {
+			forkRes["modes"] = map[string]any{"currentModeId": mode, "availableModes": []map[string]any{{"id": "read-only", "name": "Read-only"}, {"id": "agent", "name": "Auto review"}}}
+		}
 		respond(*msg.ID, forkRes)
 	case "_session/rewind":
 		var p struct {
@@ -675,6 +699,13 @@ func handle(msg *rpcMessage) {
 	case "session/delete":
 		if logPath := os.Getenv("FAKEACP_DELETE_LOG"); logPath != "" {
 			_ = os.WriteFile(logPath, msg.Params, 0o600)
+		}
+		// FAKEACP_DELETE_HISTORY accumulates deletions across processes.
+		if logPath := os.Getenv("FAKEACP_DELETE_HISTORY"); logPath != "" {
+			if f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+				_, _ = f.Write(append(bytes.ReplaceAll(msg.Params, []byte("\n"), []byte(" ")), '\n'))
+				_ = f.Close()
+			}
 		}
 		respond(*msg.ID, map[string]any{})
 	case "session/close":
@@ -1379,6 +1410,19 @@ func runScenario(name string) string {
 	case "permission", "permission_approve", "permission_deny", "permission_timeout":
 		return permissionScenario()
 
+	case "retrieval":
+		// A sidecar retrieval call: the tool call announces itself, asks
+		// permission, and on approval completes and answers (TS-15.R4).
+		title := os.Getenv("FAKEACP_PERMISSION_TITLE")
+		emitChunk("Let me search. ")
+		emitUpdate(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "tc_p", "title": title, "kind": "other", "status": "pending"})
+		if outcome := permissionScenario(); outcome != "end_turn" || !sentinelWritten() {
+			return outcome
+		}
+		emitUpdate(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "tc_p", "status": "completed"})
+		emitChunk("answered from retrieval")
+		return "end_turn"
+
 	case "question":
 		return askQuestion(currentSession(), "")
 
@@ -1546,6 +1590,12 @@ func parseOutcome(result json.RawMessage) (string, string) {
 	}
 	_ = json.Unmarshal(result, &r)
 	return r.Outcome.Outcome, r.Outcome.OptionID
+}
+
+// sentinelWritten reports whether an approved tool wrote FAKEACP_SENTINEL.
+func sentinelWritten() bool {
+	_, err := os.Stat(os.Getenv("FAKEACP_SENTINEL"))
+	return os.Getenv("FAKEACP_SENTINEL") != "" && err == nil
 }
 
 func writeSentinel() {

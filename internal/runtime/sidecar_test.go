@@ -178,7 +178,7 @@ func TestSidecarUnsupportedProviderUnavailable(t *testing.T) {
 	if _, err := os.Stat(h.newDump); !os.IsNotExist(err) {
 		t.Fatalf("a session was created: %v", err)
 	}
-	if native, fresh := SidecarRoutes("codex-acp"); native || !fresh {
+	if native, fresh := SidecarRoutes("codex-acp"); !native || !fresh {
 		t.Fatalf("codex routes = %v %v", native, fresh)
 	}
 }
@@ -235,15 +235,73 @@ func TestSidecarNativeRefusalFallsBackToFresh(t *testing.T) {
 	h.assertDisposed(t, h.newDump, out, h.closeLog)
 }
 
-// TS-15.R2: Codex has no native route on the pinned adapter, so an origin
-// does not change its fresh route.
-func TestSidecarCodexOriginStaysFresh(t *testing.T) {
+// TS-15.R2: an adapter without Chuck's ephemeral-fork patch has no Codex
+// native route, so the attempt falls back to fresh without forking.
+func TestSidecarCodexUnpatchedAdapterFallsBackToFresh(t *testing.T) {
 	h := newQuotaCheckHarness(t)
-	spec, _ := h.sidecar("codex-acp")
+	forkDump := filepath.Join(h.dir, "fork.json")
+	spec, _ := h.sidecar("codex-acp", "FAKEACP_FORK_DUMP="+forkDump)
 	spec.Origin = &SidecarOrigin{SessionID: "thread-1", Cwd: h.dir}
 	out := h.c.RunSidecar(context.Background(), spec)
-	if out.Status != SidecarSucceeded || out.Route != SidecarRouteFresh || out.NativeFailure != "" {
+	if out.Status != SidecarSucceeded || out.Route != SidecarRouteFresh || out.NativeFailure == "" {
 		t.Fatalf("outcome = %+v", out)
+	}
+	if _, err := os.Stat(forkDump); !os.IsNotExist(err) {
+		t.Fatalf("an unpatched adapter was asked to fork: %v", err)
+	}
+}
+
+// TS-15.R2/R3/R4: with the patched adapter, Codex's native route is an
+// ephemeral fork of the origin thread in a temporary directory, in read-only
+// mode, disposed with the attempt.
+func TestSidecarCodexNativeEphemeralFork(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	forkDump := filepath.Join(h.dir, "fork.json")
+	spec, recorded := h.sidecar("codex-acp", "FAKEACP_EPHEMERAL_FORK=1", "FAKEACP_FORK_DUMP="+forkDump)
+	spec.Selection.ModelID = ""
+	spec.Origin = &SidecarOrigin{SessionID: "thread-1", Cwd: h.dir}
+	out := h.c.RunSidecar(context.Background(), spec)
+	if out.Status != SidecarSucceeded || out.Route != SidecarRouteNative || out.NativeFailure != "" || out.SessionID != "fake-fork-1" {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if len(*recorded) != 1 || (*recorded)[0] != "fake-fork-1" {
+		t.Fatalf("recorded = %v", *recorded)
+	}
+	var params struct {
+		SessionID string          `json:"sessionId"`
+		Cwd       string          `json:"cwd"`
+		Meta      json.RawMessage `json:"_meta"`
+	}
+	raw, _ := os.ReadFile(forkDump)
+	if json.Unmarshal(raw, &params) != nil || params.SessionID != "thread-1" || params.Cwd == h.dir ||
+		!strings.Contains(string(params.Meta), `"ephemeralFork":1`) {
+		t.Fatalf("fork params = %s", raw)
+	}
+	h.assertDisposed(t, forkDump, out, h.delLog)
+}
+
+// TS-15.R3: a fork Codex did not confirm as ephemeral sends no prompt; it is
+// disposed and the attempt falls back to fresh.
+func TestSidecarCodexSavedForkFallsBack(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	history := filepath.Join(h.dir, "deletions.log")
+	spec, recorded := h.sidecar("codex-acp", "FAKEACP_EPHEMERAL_FORK=1", "FAKEACP_EPHEMERAL_FORK_SAVED=1", "FAKEACP_DELETE_HISTORY="+history)
+	spec.Selection.ModelID = ""
+	spec.Origin = &SidecarOrigin{SessionID: "thread-1", Cwd: h.dir}
+	out := h.c.RunSidecar(context.Background(), spec)
+	if out.Status != SidecarSucceeded || out.Route != SidecarRouteFresh || !strings.Contains(out.NativeFailure, "unsaved") {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if len(*recorded) != 2 || (*recorded)[0] != "fake-fork-1" {
+		t.Fatalf("recorded = %v", *recorded)
+	}
+	deleted, _ := os.ReadFile(history)
+	if !strings.Contains(string(deleted), "fake-fork-1") || !strings.Contains(string(deleted), "fake-sess-1") {
+		t.Fatalf("saved fork not disposed: %s", deleted)
+	}
+	prompts, _ := os.ReadFile(h.prompts)
+	if strings.Count(string(prompts), "PIN: the retry policy") != 1 {
+		t.Fatalf("prompts = %q", prompts)
 	}
 }
 
@@ -306,4 +364,71 @@ func TestSidecarCodexRefusesPatchBeforeEffect(t *testing.T) {
 		t.Fatalf("the refused edit took effect: %v", err)
 	}
 	h.assertDisposed(t, h.newDump, out, h.delLog)
+}
+
+func sidecarRetrievalSpec() *SidecarRetrieval {
+	return &SidecarRetrieval{Server: MCPServerSpec{Name: "chuck-sidecar", Type: "http", URL: "http://127.0.0.1:1/mcp/sidecar",
+		Headers: map[string]string{"X-Chuck-Token": "tok"}}, Tools: []string{"search_conversation", "read_conversation"}}
+}
+
+// TS-15.R4: an offered retrieval tool is the one tool a sidecar may call. The
+// session receives only that MCP server, Claude pre-allows only its tools, and
+// the sink approves its permission once; the answer is kept.
+func TestSidecarRetrievalToolAllowed(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	sentinel := filepath.Join(h.dir, "retrieved")
+	spec, _ := h.sidecar("claude-acp", "FAKEACP_SCENARIO=retrieval", "FAKEACP_PERMISSION_TITLE=chuck-sidecar: search_conversation",
+		"FAKEACP_SENTINEL="+sentinel)
+	spec.Retrieval = sidecarRetrievalSpec()
+	out := h.c.RunSidecar(context.Background(), spec)
+	if out.Status != SidecarSucceeded || out.Text != "answered from retrieval" {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if _, err := os.Stat(sentinel); err != nil {
+		t.Fatalf("retrieval permission not granted: %v", err)
+	}
+	var params struct {
+		MCPServers []struct {
+			Name string `json:"name"`
+			URL  string `json:"url"`
+		} `json:"mcpServers"`
+		Meta struct {
+			ClaudeCode struct {
+				Options struct {
+					AllowedTools []string `json:"allowedTools"`
+					Tools        []any    `json:"tools"`
+				} `json:"options"`
+			} `json:"claudeCode"`
+		} `json:"_meta"`
+	}
+	raw, _ := os.ReadFile(h.newDump)
+	if json.Unmarshal(raw, &params) != nil || len(params.MCPServers) != 1 || params.MCPServers[0].Name != "chuck-sidecar" ||
+		strings.Join(params.Meta.ClaudeCode.Options.AllowedTools, ",") != "mcp__chuck-sidecar__search_conversation,mcp__chuck-sidecar__read_conversation" ||
+		params.Meta.ClaudeCode.Options.Tools == nil || len(params.Meta.ClaudeCode.Options.Tools) != 0 {
+		t.Fatalf("session/new = %s", raw)
+	}
+	h.assertDisposed(t, h.newDump, out, h.closeLog)
+}
+
+// TS-15.R4: with retrieval offered, any other tool is still refused before it
+// runs and the answer is discarded.
+func TestSidecarRetrievalRefusesOtherTools(t *testing.T) {
+	for _, title := range []string{"Run ls", "mcp__other__search_conversation", "mcp__chuck-sidecar__write_file",
+		"Run mcp__chuck-sidecar__search_conversation", "chuck-sidecar: search_conversation_all"} {
+		t.Run(title, func(t *testing.T) {
+			h := newQuotaCheckHarness(t)
+			sentinel := filepath.Join(h.dir, "ran")
+			spec, _ := h.sidecar("codex-acp", "FAKEACP_SCENARIO=retrieval", "FAKEACP_PERMISSION_TITLE="+title, "FAKEACP_SENTINEL="+sentinel)
+			spec.Selection.ModelID = ""
+			spec.Retrieval = sidecarRetrievalSpec()
+			out := h.c.RunSidecar(context.Background(), spec)
+			if out.Status != SidecarIsolation || out.Text != "" {
+				t.Fatalf("outcome = %+v", out)
+			}
+			if _, err := os.Stat(sentinel); !os.IsNotExist(err) {
+				t.Fatalf("refused tool ran: %v", err)
+			}
+			h.assertDisposed(t, h.newDump, out, h.delLog)
+		})
+	}
 }

@@ -72,6 +72,7 @@ type Server struct {
 
 	indexer           *persistindex.Indexer
 	messaging         *messaging.Server
+	sidecarRetrieval  *sidecarRetrieval // attempt-scoped read-only retrieval (TS-15.R4)
 	pipelineMgr       *pipeline.Manager
 	pipelineTemplates *pipeline.TemplateStore
 	sourceMgr         *configsource.Manager
@@ -380,6 +381,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		terminal:                  term,
 		indexer:                   ix,
 		messaging:                 msg,
+		sidecarRetrieval:          newSidecarRetrieval(contextref.New(stateStore, cfgStore.Home())),
 		sourceMgr:                 sourceMgr,
 		activationCh:              activationCh,
 		activationSlots:           make(chan struct{}, messaging.ActivationBatch),
