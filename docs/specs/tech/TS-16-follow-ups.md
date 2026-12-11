@@ -202,7 +202,9 @@ and retry, and no task form. Trace these checks to FS-23.A1–A4 and the applica
   collection by `collection` ID.
 - R7 bounds: two concurrent formulations per host and one per origin. The fresh route gets
   bounded excerpts from the pin onward and from recent turns, rendered by `contextref`
-  (32 KiB pages). Attempt-scoped retrieval tools (TS-15.R4/R5) are not yet offered.
+  (32 KiB pages). When the origin has a transcript, the attempt also gets the
+  attempt-scoped retrieval tools over the prefix frozen at admission (TS-15.R4/R5);
+  resolving or superseding the item revokes them at once (R8).
 - R10/R11: `POST /api/follow-ups/revisits` owns the command. Its receipt is a
   `follow_up_revisits` row keyed by collection and request ID, holding the frozen payload, the
   target and any reserved agent. Source delivery uses the annotation self-prompt path, so it

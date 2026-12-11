@@ -712,6 +712,21 @@ func handle(msg *rpcMessage) {
 		if logPath := os.Getenv("FAKEACP_CLOSE_LOG"); logPath != "" {
 			_ = os.WriteFile(logPath, msg.Params, 0o600)
 		}
+		// FAKEACP_CLOSE_HOLD_FILE holds the answer until that file exists, so a
+		// test can act while its client is still disposing the session.
+		if hold := os.Getenv("FAKEACP_CLOSE_HOLD_FILE"); hold != "" {
+			id := *msg.ID
+			go func() {
+				for {
+					if _, err := os.Stat(hold); err == nil {
+						break
+					}
+					time.Sleep(5 * time.Millisecond)
+				}
+				respond(id, map[string]any{})
+			}()
+			break
+		}
 		respond(*msg.ID, map[string]any{})
 	case "_session/async_task/stop":
 		// Upstream finishes the task (publishing its terminal update under the
@@ -1413,9 +1428,15 @@ func runScenario(name string) string {
 	case "retrieval":
 		// A sidecar retrieval call: the tool call announces itself, asks
 		// permission, and on approval completes and answers (TS-15.R4).
+		// FAKEACP_TOOL_CALL, a JSON object, replaces the announced call's
+		// identity fields with an adapter's authentic wire shape.
 		title := os.Getenv("FAKEACP_PERMISSION_TITLE")
 		emitChunk("Let me search. ")
-		emitUpdate(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "tc_p", "title": title, "kind": "other", "status": "pending"})
+		call := map[string]any{"sessionUpdate": "tool_call", "toolCallId": "tc_p", "title": title, "kind": "other", "status": "pending"}
+		if raw := os.Getenv("FAKEACP_TOOL_CALL"); raw != "" {
+			_ = json.Unmarshal([]byte(raw), &call)
+		}
+		emitUpdate(call)
 		if outcome := permissionScenario(); outcome != "end_turn" || !sentinelWritten() {
 			return outcome
 		}
@@ -1492,14 +1513,21 @@ func permissionScenario() string {
 	if os.Getenv("FAKEACP_PERMISSION_REJECT_ONLY") == "1" {
 		options = []any{map[string]any{"optionId": "opt_reject", "name": "Reject", "kind": "reject_once"}}
 	}
+	toolCall := map[string]any{
+		"toolCallId": "tc_p", "title": title, "kind": "execute",
+		"rawInput": map[string]any{"command": "ls"},
+	}
+	// FAKEACP_PERMISSION_TOOL_CALL, a JSON object, replaces the request's
+	// toolCall with an adapter's authentic wire shape.
+	if raw := os.Getenv("FAKEACP_PERMISSION_TOOL_CALL"); raw != "" {
+		toolCall = map[string]any{}
+		_ = json.Unmarshal([]byte(raw), &toolCall)
+	}
 	sendRequest(id, "session/request_permission", map[string]any{
 		"sessionId": sessionID,
 		"reason":    "run a shell command",
-		"toolCall": map[string]any{
-			"toolCallId": "tc_p", "title": title, "kind": "execute",
-			"rawInput": map[string]any{"command": "ls"},
-		},
-		"options": options,
+		"toolCall":  toolCall,
+		"options":   options,
 	})
 
 	select {

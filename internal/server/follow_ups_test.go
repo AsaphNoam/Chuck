@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -388,5 +390,73 @@ func TestFollowUpReplacementAgentJoinsNewCollection(t *testing.T) {
 	}
 	if _, _, err := srv.followUpItem(followUpCaller{AgentID: oldAgent}, fresh.ItemID); err == nil {
 		t.Fatal("an old origin read the new incarnation's item")
+	}
+}
+
+// TS-15.R9, TS-16.R8, INV §§4/23: resolving a follow-up while it formulates
+// revokes the attempt's retrieval grant at once. While the adapter is still
+// disposing the temporary session, the old token can neither connect nor read.
+func TestFollowUpResolveRevokesRetrievalBeforeCleanup(t *testing.T) {
+	dir := t.TempDir()
+	closing, released := filepath.Join(dir, "closing"), filepath.Join(dir, "released")
+	// The sidecar turn stays open until cancelled, and its disposal is held.
+	srv, h, agentID, _ := followUpServer(t, map[string]string{
+		"FAKEACP_SCENARIO": "hold_turn", "FAKEACP_FOLLOW_UP_REPLY": "",
+		"FAKEACP_CLOSE_LOG": closing, "FAKEACP_CLOSE_HOLD_FILE": released,
+	})
+	t.Cleanup(func() { _ = os.WriteFile(released, nil, 0o600) })
+	ts := httptest.NewServer(h)
+	defer ts.Close()
+	sidecarTranscript(t, srv, agentID, "frozen evidence for the old attempt")
+	code, payload := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{
+		"request_id": "revoke-on-resolve", "origin_agent_id": agentID, "selection": "frozen evidence",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create %d %s", code, payload)
+	}
+	f := decodeFollowUp(t, payload)
+	srv.dispatchFollowUpGenerations(t.Context())
+	r := srv.sidecarRetrieval
+	var token string
+	for deadline := time.Now().Add(10 * time.Second); token == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		r.mu.Lock()
+		for key := range r.grants {
+			token = key
+		}
+		r.mu.Unlock()
+	}
+	if token == "" {
+		_, body := sendJSON(t, h, http.MethodGet, "/api/follow-ups/"+f.ItemID, nil)
+		t.Fatalf("the attempt was never granted retrieval: %s", body)
+	}
+	cs, err := sidecarClient(t, ts.URL+"/mcp/sidecar", token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	if isErr, out := sidecarCall(t, cs, sidecarSearchTool, map[string]any{"query": "old attempt"}); isErr || !strings.Contains(out, "frozen evidence") {
+		t.Fatalf("live attempt could not read: %v %s", isErr, out)
+	}
+
+	code, payload = sendJSON(t, h, http.MethodPatch, "/api/follow-ups/"+f.ItemID, map[string]any{
+		"request_id": "revoke-on-resolve-resolve", "expected_revision": f.Revision, "status": "resolved",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("resolve %d %s", code, payload)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(closing); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the adapter never began disposing the session")
+		}
+	}
+	// Cleanup is still held open here.
+	if _, err := sidecarClient(t, ts.URL+"/mcp/sidecar", token); err == nil {
+		t.Fatal("the resolved attempt's token connected during cleanup")
+	}
+	if _, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: sidecarSearchTool, Arguments: map[string]any{"query": "old attempt"}}); err == nil {
+		t.Fatal("the resolved attempt's open session still answered during cleanup")
 	}
 }

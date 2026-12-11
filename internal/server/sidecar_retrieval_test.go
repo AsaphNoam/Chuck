@@ -71,7 +71,7 @@ func TestSidecarRetrievalGrantBoundsAndRevocation(t *testing.T) {
 		t.Fatalf("tokenless POST = %v %v", resp, err)
 	}
 
-	spec, release, err := srv.sidecarRetrieval.grant(srv.cfg.Port, "a_origin", head, time.Minute)
+	spec, release, err := srv.sidecarRetrieval.grant(t.Context(), srv.cfg.Port, "a_origin", head, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,12 +112,164 @@ func TestSidecarRetrievalGrantBoundsAndRevocation(t *testing.T) {
 	if _, err := sidecarClient(t, url, token); err == nil {
 		t.Fatal("a released token connected")
 	}
-	expired, releaseExpired, err := srv.sidecarRetrieval.grant(srv.cfg.Port, "a_origin", head, -time.Second)
+	expired, releaseExpired, err := srv.sidecarRetrieval.grant(t.Context(), srv.cfg.Port, "a_origin", head, -time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer releaseExpired()
 	if _, err := sidecarClient(t, url, expired.Server.Headers[messaging.TokenHeader]); err == nil {
 		t.Fatal("an expired token connected")
+	}
+}
+
+// TS-15.R5, INV §§8/20: a read wider than one interval is shortened and says
+// so, naming where to continue, even when the shorter page fits.
+func TestSidecarReadReportsSequenceClipping(t *testing.T) {
+	srv := testServer(t, true)
+	ts := httptest.NewServer(srv.routes())
+	defer ts.Close()
+	entries := make([]string, sidecarRetrievalMaxSeq+5)
+	for i := range entries {
+		entries[i] = "small record"
+	}
+	entries[sidecarRetrievalMaxSeq+3] = "tail evidence"
+	sidecarTranscript(t, srv, "a_origin", entries...)
+	head, err := srv.sidecarRetrieval.refs.TranscriptHead("a_origin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, release, err := srv.sidecarRetrieval.grant(t.Context(), srv.cfg.Port, "a_origin", head, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	cs, err := sidecarClient(t, ts.URL+"/mcp/sidecar", spec.Server.Headers[messaging.TokenHeader])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	isErr, text := sidecarCall(t, cs, sidecarReadTool, map[string]any{"from_seq": 1, "to_seq": sidecarRetrievalMaxSeq + 5})
+	var page struct {
+		ToSeq     int64 `json:"to_seq"`
+		Clipped   bool  `json:"clipped"`
+		Requested int64 `json:"requested_to_seq"`
+		Next      int64 `json:"next_from_seq"`
+	}
+	if isErr || json.Unmarshal([]byte(text), &page) != nil || !page.Clipped || page.ToSeq != sidecarRetrievalMaxSeq ||
+		page.Requested != sidecarRetrievalMaxSeq+5 || page.Next != sidecarRetrievalMaxSeq+1 {
+		t.Fatalf("oversized read = %v %.200s", isErr, text)
+	}
+	isErr, text = sidecarCall(t, cs, sidecarReadTool, map[string]any{"from_seq": page.Next, "to_seq": page.Requested})
+	if isErr || !strings.Contains(text, "tail evidence") || !strings.Contains(text, `"clipped":false`) {
+		t.Fatalf("continuation = %v %.200s", isErr, text)
+	}
+}
+
+// TS-15.R8/R9, INV §§4/16: revoking a grant reclaims every MCP session opened
+// under it, including ones whose client exited without an MCP DELETE.
+func TestSidecarRevocationReclaimsAbandonedSessions(t *testing.T) {
+	srv := testServer(t, true)
+	r := srv.sidecarRetrieval
+	ts := httptest.NewServer(srv.routes())
+	defer ts.Close()
+	initialize := func(token string) *http.Response {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/mcp/sidecar",
+			strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"abandon","version":"1"}}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(messaging.TokenHeader, token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res
+	}
+	sessions := func(g *sidecarGrant) int {
+		n := 0
+		for range g.server.Sessions() {
+			n++
+		}
+		return n
+	}
+	for cycle := range 3 {
+		spec, release, err := r.grant(t.Context(), srv.cfg.Port, "a_origin", 1, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		token := spec.Server.Headers[messaging.TokenHeader]
+		g := r.lookup(token)
+		for range 2 {
+			if res := initialize(token); res.StatusCode != http.StatusOK || res.Header.Get("Mcp-Session-Id") == "" {
+				t.Fatalf("cycle %d initialize = %d", cycle, res.StatusCode)
+			}
+		}
+		if n := sessions(g); n != 2 {
+			t.Fatalf("cycle %d: %d sessions before release", cycle, n)
+		}
+		release()
+		if n := sessions(g); n != 0 {
+			t.Fatalf("cycle %d: %d sessions survived release", cycle, n)
+		}
+		if res := initialize(token); res.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("cycle %d: released token initialize = %d", cycle, res.StatusCode)
+		}
+	}
+	r.mu.Lock()
+	left := len(r.grants)
+	r.mu.Unlock()
+	if left != 0 {
+		t.Fatalf("%d grants retained", left)
+	}
+}
+
+// TS-15.R9, INV §§4/23: cancelling the attempt revokes its grant at once. A
+// read already in flight loses its context and publishes nothing, and no new
+// request is admitted, without waiting for the attempt's release.
+func TestSidecarAttemptCancellationRevokesInFlightRead(t *testing.T) {
+	srv := testServer(t, true)
+	r := srv.sidecarRetrieval
+	sidecarTranscript(t, srv, "a_origin", "frozen evidence")
+	head, err := r.refs.TranscriptHead("a_origin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempt, cancel := context.WithCancel(t.Context())
+	spec, release, err := r.grant(attempt, srv.cfg.Port, "a_origin", head, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	token := spec.Server.Headers[messaging.TokenHeader]
+	req := &mcp.CallToolRequest{Extra: &mcp.RequestExtra{Header: http.Header{messaging.TokenHeader: []string{token}}}}
+	g, err := r.admit(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inflight, stop := g.bound(t.Context())
+	defer stop()
+
+	cancel() // the follow-up was resolved; cleanup has not returned
+	select {
+	case <-inflight.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("an in-flight read kept its context after the attempt was cancelled")
+	}
+	if _, err := r.refs.SearchTranscriptWithin(inflight, g.agentID, g.prefix, "frozen", 0); err == nil {
+		t.Fatal("an in-flight search completed after revocation")
+	}
+	res, _, _ := r.result(inflight, g, map[string]any{"ok": true, "text": "frozen evidence"})
+	if !res.IsError || strings.Contains(res.Content[0].(*mcp.TextContent).Text, "frozen evidence") {
+		t.Fatalf("revoked answer published: %+v", res.Content[0])
+	}
+	if _, err := r.admit(req); err == nil {
+		t.Fatal("a cancelled attempt admitted a new call")
+	}
+	if r.lookup(token) != nil {
+		t.Fatal("a cancelled attempt's token still serves requests")
 	}
 }

@@ -202,6 +202,16 @@ func CompletePrefixWithBudget(home, agentID string, budget io.Writer) (int64, er
 // which must end on a record boundary. It returns ErrPrefixUnavailable when
 // the file no longer holds that prefix.
 func ForEachFilePrefix(home, agentID string, limit int64, opts ReadOptions, visit func(runtime.Event) error) error {
+	return ForEachFilePrefixContext(context.Background(), home, agentID, limit, opts, visit)
+}
+
+// ForEachFilePrefixContext also observes cancellation while folding history
+// controls and between reads of the replay pass, so a long prefix cannot hold
+// a caller past its deadline before any event reaches visit.
+func ForEachFilePrefixContext(ctx context.Context, home, agentID string, limit int64, opts ReadOptions, visit func(runtime.Event) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if limit == 0 {
 		return nil
 	}
@@ -229,11 +239,11 @@ func ForEachFilePrefix(home, agentID string, limit int64, opts ReadOptions, visi
 	}
 	var hidden historyFold
 	if !opts.Raw {
-		if hidden, err = scanHistoryFold(io.NewSectionReader(f, 0, limit)); err != nil {
+		if hidden, err = scanHistoryFold(cancelableReader{ctx: ctx, reader: io.NewSectionReader(f, 0, limit)}); err != nil {
 			return err
 		}
 	}
-	var rd io.Reader = io.NewSectionReader(f, 0, limit)
+	var rd io.Reader = cancelableReader{ctx: ctx, reader: io.NewSectionReader(f, 0, limit)}
 	if opts.Tee != nil {
 		rd = io.TeeReader(rd, opts.Tee)
 	}

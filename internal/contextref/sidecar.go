@@ -88,8 +88,27 @@ func (s *Service) SearchTranscriptWithin(ctx context.Context, agentID string, pr
 		}
 		out.Hits = append(out.Hits, SidecarHit{SeqFrom: from, SeqTo: to, Snippet: snippet(text, at)})
 	}
+	// add appends seq's text to the passage, matching and starting a new
+	// passage at each page boundary: however many deltas a reply streams, or
+	// however large one record is, no passage scanned exceeds one page.
+	add := func(seq int64, text string) {
+		for text != "" {
+			room := MaxPageBytes - passage.Len()
+			cut := min(room, len(text))
+			for cut > 0 && cut < len(text) && !isRuneStart(text, cut) {
+				cut--
+			}
+			if cut <= 0 {
+				match()
+				from = seq
+				continue
+			}
+			passage.WriteString(text[:cut])
+			text, to = text[cut:], seq
+		}
+	}
 	opts := transcript.ReadOptions{IncludeMeta: true}
-	err = transcript.ForEachFilePrefix(s.home, agentID, prefix, opts, func(ev runtime.Event) error {
+	err = transcript.ForEachFilePrefixContext(ctx, s.home, agentID, prefix, opts, func(ev runtime.Event) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -103,24 +122,20 @@ func (s *Service) SearchTranscriptWithin(ctx context.Context, agentID string, pr
 		if err != nil || p.Disposition == transcript.DispositionMetadata || p.Disposition == transcript.DispositionUnknown {
 			return nil
 		}
-		// A streamed reply is one passage: its deltas fold until another event.
-		if p.Type == runtime.EvAssistantText && passage.Len() > 0 && scope == "reply:"+ev.ActivityID {
-			passage.WriteString(partText(p, transcript.PartAssistantDelta))
-			to = ev.Seq
+		// A streamed reply is one passage, split only at page boundaries: its
+		// deltas fold until another event.
+		if p.Type == runtime.EvAssistantText && scope == "reply:"+ev.ActivityID {
+			add(ev.Seq, partText(p, transcript.PartAssistantDelta))
 			return nil
 		}
 		match()
 		from, to = ev.Seq, ev.Seq
 		if p.Type == runtime.EvAssistantText {
 			scope = "reply:" + ev.ActivityID
-			passage.WriteString("assistant:\n" + partText(p, transcript.PartAssistantDelta))
+			add(ev.Seq, "assistant:\n"+partText(p, transcript.PartAssistantDelta))
 		} else {
 			scope = ""
-			passage.WriteString(renderProjection(p))
-		}
-		if passage.Len() > MaxPageBytes {
-			// One passage never holds more than a page while it is scanned.
-			match()
+			add(ev.Seq, renderProjection(p))
 		}
 		return nil
 	})
@@ -149,7 +164,7 @@ func (s *Service) ReadTranscriptWithin(ctx context.Context, agentID string, pref
 	out := newPageWriter(0, MaxPageBytes)
 	renderer := newTranscriptRenderer(state.ContextSource{FirstSeq: fromSeq, LastSeq: toSeq}, out)
 	opts := transcript.ReadOptions{IncludeMeta: true, OnOversized: renderer.oversized}
-	err = transcript.ForEachFilePrefix(s.home, agentID, prefix, opts, func(ev runtime.Event) error {
+	err = transcript.ForEachFilePrefixContext(ctx, s.home, agentID, prefix, opts, func(ev runtime.Event) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

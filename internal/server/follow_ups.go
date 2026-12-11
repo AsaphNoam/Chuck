@@ -764,10 +764,12 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 	spec := runtime.SidecarSpec{Consumer: "follow-up", AttemptID: attempt, Selection: sel,
 		Origin: origin, Instructions: followUpInstructions, Input: s.followUpInput(ctx, f, snap)}
 	// Retrieval reads only the conversation as it stood at admission; without
-	// it the attempt still runs on the bounded excerpts (TS-15.R4/R5).
+	// it the attempt still runs on the bounded excerpts (TS-15.R4/R5). The
+	// grant ends with the attempt's context, so resolving or superseding the
+	// item revokes it before cleanup returns (TS-15.R9).
 	if s.sidecarRetrieval != nil {
 		if head, err := s.sidecarRetrieval.refs.TranscriptHead(f.OriginAgentID); err == nil && head > 0 {
-			if retrieval, release, err := s.sidecarRetrieval.grant(s.cfg.Port, f.OriginAgentID, head, runtime.SidecarDefaultTimeout+30*time.Second); err == nil {
+			if retrieval, release, err := s.sidecarRetrieval.grant(ctx, s.cfg.Port, f.OriginAgentID, head, runtime.SidecarDefaultTimeout+30*time.Second); err == nil {
 				defer release()
 				spec.Retrieval, spec.Instructions = retrieval, followUpRetrievalInstructions
 			}

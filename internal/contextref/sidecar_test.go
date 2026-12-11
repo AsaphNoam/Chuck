@@ -58,3 +58,41 @@ func TestSidecarRetrievalStaysWithinFrozenPrefix(t *testing.T) {
 		t.Fatalf("inverted range error = %v", err)
 	}
 }
+
+// TS-15.R5, INV §16: a reply streamed as many small deltas is scanned in
+// passages of at most one page. A term late in the reply is located in the
+// later passage, not credited to a buffer spanning the whole reply, and terms
+// more than a page apart no longer match as one passage.
+func TestSidecarSearchBoundsStreamedReplyPassages(t *testing.T) {
+	f := newFixture(t)
+	f.agent(t, "origin", "origin")
+	events := []runtime.Event{ev(t, runtime.EvUserPrompt, runtime.UserPromptData{Text: "Summarise the incident."})}
+	delta := func(text string) runtime.Event {
+		e := ev(t, runtime.EvAssistantText, runtime.AssistantTextData{Delta: text})
+		e.ActivityID = "reply-1"
+		return e
+	}
+	events = append(events, delta("needle opens the reply. "))
+	for range 3 * MaxPageBytes / 16 {
+		events = append(events, delta("filler sixteen. "))
+	}
+	events = append(events, delta("haystack closes it."))
+	f.appendEvents(t, "origin", events...)
+	head, err := f.svc.TranscriptHead("origin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, last := int64(2), int64(len(events))
+
+	got, err := f.svc.SearchTranscriptWithin(t.Context(), "origin", head, "needle", 0)
+	if err != nil || len(got.Hits) != 1 || got.Hits[0].SeqFrom != first || got.Hits[0].SeqTo >= last {
+		t.Fatalf("needle = %+v %v", got, err)
+	}
+	got, err = f.svc.SearchTranscriptWithin(t.Context(), "origin", head, "haystack", 0)
+	if err != nil || len(got.Hits) != 1 || got.Hits[0].SeqFrom <= first || got.Hits[0].SeqTo != last {
+		t.Fatalf("haystack = %+v %v", got, err)
+	}
+	if got, err = f.svc.SearchTranscriptWithin(t.Context(), "origin", head, "needle haystack", 0); err != nil || len(got.Hits) != 0 {
+		t.Fatalf("terms three pages apart matched as one passage: %+v %v", got, err)
+	}
+}

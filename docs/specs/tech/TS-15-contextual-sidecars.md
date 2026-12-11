@@ -205,11 +205,20 @@ publication authority. Shared runtime changes cover all implementations and both
   both `readOnlyHint`, over the origin's transcript byte prefix at admission. The
   transcript retains pre-compaction text. A request without a live token is refused before
   any MCP exchange. Each grant allows 12 calls and 160 KiB returned. A read spans at most
-  200 sequences on one 32 KiB page, and search returns at most 20 snippets of 480 bytes.
-  Grants expire after the attempt timeout plus 30 seconds and are revoked when the attempt
-  returns. Claude pre-allows only `mcp__chuck-sidecar__<tool>`. The sink admits a tool call
-  only when an adapter-assigned name exactly matches an offered tool, then approves its
-  permission once. Model-written arguments never take part in that match. Any other tool or
+  200 sequences on one 32 KiB page; a wider request is shortened and answers `clipped` with
+  `requested_to_seq` and `next_from_seq`. Search scans passages of at most one page, splitting
+  a long streamed reply, and returns at most 20 snippets of 480 bytes. Both tools observe the
+  attempt deadline while folding the prefix. A grant is bound to the attempt's context: it
+  ends when the attempt is cancelled (a resolved or superseded follow-up), expires after the
+  attempt timeout plus 30 seconds, or is released when the attempt returns. From then on no
+  request is admitted and no answer in flight is published. Each grant has its own MCP server,
+  so revocation closes every protocol session opened under it, including one whose client
+  exited without an MCP `DELETE`. Claude pre-allows only `mcp__chuck-sidecar__<tool>`. The
+  sink admits a tool call only by its provider's adapter-assigned identity:
+  Claude's `_meta.claudeCode.toolName`, or Codex's MCP item rendered as the
+  `<server>: <tool>` title together with the `rawInput` server/tool pair. Claude's
+  `rawInput` is model input, and its title can carry a command, so neither admits a Claude
+  call. A Codex approval is granted only for a call already admitted by ID. Any other tool or
   permission still fails the attempt. Reply text before the last admitted call is dropped as
   narration. Follow-up formulation keeps its excerpts and adds the tools when a grant exists.
   Revision folding, superseded-pin identification and project reads remain R5 work.

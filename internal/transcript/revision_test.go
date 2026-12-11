@@ -2,11 +2,14 @@ package transcript
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"os"
 	"reflect"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -237,5 +240,51 @@ func TestClonePrefixOmitsSourceRevisionRecords(t *testing.T) {
 	}
 	if len(got) != len(prefix) {
 		t.Fatalf("clone active read kept %d of %d copied events", len(got), len(prefix))
+	}
+}
+
+// cancelAfterCtx reports cancellation from its third Err call on: the entry
+// check and the first buffered read pass, and the second read is cancelled.
+type cancelAfterCtx struct {
+	context.Context
+	calls atomic.Int32
+}
+
+func (c *cancelAfterCtx) Err() error {
+	if c.calls.Add(1) > 2 {
+		return context.Canceled
+	}
+	return nil
+}
+
+// TS-15.R5, INV §16: a bounded prefix read stops for its caller's deadline
+// while it folds history controls, before any event is delivered. The prefix
+// spans several buffered reads, so cancellation lands inside the fold; were
+// the fold unbounded, the replay's first buffer would reach visit first.
+func TestPrefixReadObservesCancellationDuringFold(t *testing.T) {
+	home := revisedJournal(t)
+	w, err := Open(home, "a_test", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filler := strings.Repeat("long prefix filler ", 50)
+	for seq := int64(15); seq < 15+400; seq++ {
+		if err := w.Append(event(t, seq, runtime.EvUserPrompt, runtime.UserPromptData{Text: filler})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.Close()
+	limit, err := CompletePrefix(home, "a_test")
+	if err != nil || limit < 3*64*1024 {
+		t.Fatalf("prefix = %d, %v", limit, err)
+	}
+	ctx := &cancelAfterCtx{Context: context.Background()}
+	visited := 0
+	err = ForEachFilePrefixContext(ctx, home, "a_test", limit, ReadOptions{}, func(runtime.Event) error {
+		visited++
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) || visited != 0 {
+		t.Fatalf("cancelled fold = %v after %d events", err, visited)
 	}
 }

@@ -377,7 +377,11 @@ func sidecarRetrievalSpec() *SidecarRetrieval {
 func TestSidecarRetrievalToolAllowed(t *testing.T) {
 	h := newQuotaCheckHarness(t)
 	sentinel := filepath.Join(h.dir, "retrieved")
-	spec, _ := h.sidecar("claude-acp", "FAKEACP_SCENARIO=retrieval", "FAKEACP_PERMISSION_TITLE=chuck-sidecar: search_conversation",
+	// The pinned Claude adapter names the tool in _meta; rawInput is the
+	// model's arguments and the title is rendered from them.
+	call := `{"title":"search_conversation","rawInput":{"query":"retry"},"_meta":{"claudeCode":{"toolName":"mcp__chuck-sidecar__search_conversation"}}}`
+	spec, _ := h.sidecar("claude-acp", "FAKEACP_SCENARIO=retrieval", "FAKEACP_TOOL_CALL="+call,
+		`FAKEACP_PERMISSION_TOOL_CALL={"toolCallId":"tc_p","title":"search_conversation","rawInput":{"query":"retry"}}`,
 		"FAKEACP_SENTINEL="+sentinel)
 	spec.Retrieval = sidecarRetrievalSpec()
 	out := h.c.RunSidecar(context.Background(), spec)
@@ -408,6 +412,70 @@ func TestSidecarRetrievalToolAllowed(t *testing.T) {
 		t.Fatalf("session/new = %s", raw)
 	}
 	h.assertDisposed(t, h.newDump, out, h.closeLog)
+}
+
+// TS-15.R4: the pinned Codex adapter announces an MCP call with the
+// "<server>: <tool>" title and an adapter-built server/tool rawInput, then
+// asks approval for that call id; the sink approves only that correlated call.
+func TestSidecarRetrievalCodexMCPCallAllowed(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	sentinel := filepath.Join(h.dir, "retrieved")
+	call := `{"title":"chuck-sidecar: search_conversation","kind":"execute","rawInput":{"server":"chuck-sidecar","tool":"search_conversation","arguments":{"query":"retry"}}}`
+	spec, _ := h.sidecar("codex-acp", "FAKEACP_SCENARIO=retrieval", "FAKEACP_TOOL_CALL="+call,
+		`FAKEACP_PERMISSION_TOOL_CALL={"toolCallId":"tc_p","title":"chuck-sidecar: search_conversation"}`,
+		"FAKEACP_SENTINEL="+sentinel)
+	spec.Selection.ModelID = ""
+	spec.Retrieval = sidecarRetrievalSpec()
+	out := h.c.RunSidecar(context.Background(), spec)
+	if out.Status != SidecarSucceeded || out.Text != "answered from retrieval" {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if _, err := os.Stat(sentinel); err != nil {
+		t.Fatalf("retrieval approval not granted: %v", err)
+	}
+	h.assertDisposed(t, h.newDump, out, h.delLog)
+}
+
+// TS-15.R4: only the provider's own adapter-assigned identity admits a call.
+// Model-written argument fields that spell the offered server and tool, a
+// Codex command whose title spells it, and a Codex approval for a call it
+// never announced are all refused before anything runs.
+func TestSidecarRetrievalRefusesForgedIdentity(t *testing.T) {
+	cases := []struct {
+		name, provider, call, permission string
+	}{
+		{"claude other tool with matching arguments", "claude-acp",
+			`{"title":"chuck-sidecar: search_conversation","rawInput":{"server":"chuck-sidecar","tool":"search_conversation"},"_meta":{"claudeCode":{"toolName":"Bash"}}}`,
+			`{"toolCallId":"tc_p","title":"chuck-sidecar: search_conversation","rawInput":{"server":"chuck-sidecar","tool":"search_conversation"},"_meta":{"claudeCode":{"toolName":"Bash"}}}`},
+		{"claude title only", "claude-acp",
+			`{"title":"mcp__chuck-sidecar__search_conversation","rawInput":{"command":"mcp__chuck-sidecar__search_conversation"}}`,
+			`{"toolCallId":"tc_p","title":"mcp__chuck-sidecar__search_conversation"}`},
+		{"codex command titled as the tool", "codex-acp",
+			`{"title":"chuck-sidecar: search_conversation","kind":"execute","rawInput":{"command":["chuck-sidecar:","search_conversation"]}}`,
+			`{"toolCallId":"tc_p","title":"chuck-sidecar: search_conversation"}`},
+		{"codex approval for an unannounced call", "codex-acp",
+			`{"toolCallId":"tc_mcp","title":"chuck-sidecar: search_conversation","kind":"execute","rawInput":{"server":"chuck-sidecar","tool":"search_conversation"}}`,
+			`{"toolCallId":"tc_unknown","title":"chuck-sidecar: search_conversation","rawInput":{"server":"chuck-sidecar","tool":"search_conversation"}}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newQuotaCheckHarness(t)
+			sentinel := filepath.Join(h.dir, "ran")
+			spec, _ := h.sidecar(tc.provider, "FAKEACP_SCENARIO=retrieval", "FAKEACP_TOOL_CALL="+tc.call,
+				"FAKEACP_PERMISSION_TOOL_CALL="+tc.permission, "FAKEACP_SENTINEL="+sentinel)
+			if tc.provider == "codex-acp" {
+				spec.Selection.ModelID = ""
+			}
+			spec.Retrieval = sidecarRetrievalSpec()
+			out := h.c.RunSidecar(context.Background(), spec)
+			if out.Status != SidecarIsolation || out.Text != "" {
+				t.Fatalf("outcome = %+v", out)
+			}
+			if _, err := os.Stat(sentinel); !os.IsNotExist(err) {
+				t.Fatalf("forged tool ran: %v", err)
+			}
+		})
+	}
 }
 
 // TS-15.R4: with retrieval offered, any other tool is still refused before it

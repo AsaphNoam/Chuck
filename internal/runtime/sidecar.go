@@ -81,22 +81,46 @@ type SidecarRetrieval struct {
 	Tools  []string
 }
 
-// allows reports whether any adapter-assigned name of a tool call exactly
-// names an offered tool on the offered server: Claude's mcp__<server>__<tool>,
-// or Codex's "<server>: <tool>" title and server/tool pair. Model-written
-// arguments never take part, so they cannot impersonate an offered tool.
-func (r *SidecarRetrieval) allows(names []string) bool {
+// admits reports whether a tool call (a session update's update or a
+// permission request's toolCall) carries the adapter-assigned identity of an
+// offered tool. Each provider has one identity the model cannot write:
+// Claude's _meta.claudeCode.toolName (mcp__<server>__<tool>), and Codex's MCP
+// item, rendered as the "<server>: <tool>" title together with the rawInput
+// server/tool pair. Claude's rawInput is model input and its title can carry
+// a command, so neither identifies a Claude tool; a Codex title alone could be
+// a command line (TS-15.R4).
+func (r *SidecarRetrieval) admits(provider string, call sidecarToolCall) bool {
 	if r == nil {
 		return false
 	}
-	for _, name := range names {
-		for _, tool := range r.Tools {
-			if name == "mcp__"+r.Server.Name+"__"+tool || name == r.Server.Name+": "+tool {
+	for _, tool := range r.Tools {
+		switch provider {
+		case "claude-acp":
+			if call.Meta.ClaudeCode.ToolName == "mcp__"+r.Server.Name+"__"+tool {
+				return true
+			}
+		case "codex-acp":
+			if call.Title == r.Server.Name+": "+tool && call.RawInput.Server == r.Server.Name && call.RawInput.Tool == tool {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// sidecarToolCall is the identity-bearing part of an ACP tool call.
+type sidecarToolCall struct {
+	ToolCallID string `json:"toolCallId"`
+	Title      string `json:"title"`
+	RawInput   struct {
+		Server string `json:"server"`
+		Tool   string `json:"tool"`
+	} `json:"rawInput"`
+	Meta struct {
+		ClaudeCode struct {
+			ToolName string `json:"toolName"`
+		} `json:"claudeCode"`
+	} `json:"_meta"`
 }
 
 // SidecarOrigin is the originating provider session and the directory its
@@ -217,6 +241,8 @@ func withCodexSidecarIsolation(env []string) ([]string, error) {
 type sidecarSink struct {
 	mu        sync.Mutex
 	retrieval *SidecarRetrieval
+	// provider is the adapter type whose tool identity the sink trusts.
+	provider string
 	// allowed holds tool call ids that named an offered retrieval tool.
 	allowed   map[string]bool
 	sessionID string
@@ -278,16 +304,14 @@ func (s *sidecarSink) onNotification(method string, params json.RawMessage) {
 		s.reply.WriteString(text)
 	case "tool_call", "tool_call_update":
 		var su struct {
-			Update struct {
-				ToolCallID string `json:"toolCallId"`
-			} `json:"update"`
+			Update sidecarToolCall `json:"update"`
 		}
 		_ = json.Unmarshal(params, &su)
 		id := su.Update.ToolCallID
 		if id != "" && s.allowed[id] {
 			return
 		}
-		if kind == "tool_call" && id != "" && s.retrieval.allows(toolNames(params)) {
+		if kind == "tool_call" && id != "" && s.retrieval.admits(s.provider, su.Update) {
 			if s.allowed == nil {
 				s.allowed = map[string]bool{}
 			}
@@ -300,37 +324,6 @@ func (s *sidecarSink) onNotification(method string, params json.RawMessage) {
 		}
 		s.tool = true
 	}
-}
-
-// toolNames gathers the names an adapter gives a tool call (a session update
-// or a permission request): its title, Claude's _meta tool name and Codex's
-// raw-input server/tool pair.
-func toolNames(params json.RawMessage) []string {
-	type call struct {
-		Title    string `json:"title"`
-		RawInput struct {
-			Server string `json:"server"`
-			Tool   string `json:"tool"`
-		} `json:"rawInput"`
-		Meta struct {
-			ClaudeCode struct {
-				ToolName string `json:"toolName"`
-			} `json:"claudeCode"`
-		} `json:"_meta"`
-	}
-	var su struct {
-		Update   call `json:"update"`
-		ToolCall call `json:"toolCall"`
-	}
-	_ = json.Unmarshal(params, &su)
-	var names []string
-	for _, c := range []call{su.Update, su.ToolCall} {
-		names = append(names, c.Title, c.Meta.ClaudeCode.ToolName)
-		if c.RawInput.Server != "" && c.RawInput.Tool != "" {
-			names = append(names, c.RawInput.Server+": "+c.RawInput.Tool)
-		}
-	}
-	return names
 }
 
 func (s *sidecarSink) onRequest(req *IncomingRequest) {
@@ -350,14 +343,14 @@ func (s *sidecarSink) onRequest(req *IncomingRequest) {
 }
 
 // retrievalPermission returns the one-time allow option for a permission
-// request naming an offered retrieval tool, or for a call already admitted as
-// one (Codex correlates an MCP approval to its call by id), or "" to refuse.
+// request on a call already admitted as an offered retrieval tool, or "" to
+// refuse. Codex correlates an MCP approval to the call it announced by id, so
+// an approval for an unannounced call is refused. Claude pre-allows the
+// offered tools; should it still ask, its adapter-assigned tool name decides.
 func (s *sidecarSink) retrievalPermission(params json.RawMessage) string {
 	var p struct {
-		ToolCall struct {
-			ToolCallID string `json:"toolCallId"`
-		} `json:"toolCall"`
-		Options []struct {
+		ToolCall sidecarToolCall `json:"toolCall"`
+		Options  []struct {
 			OptionID string `json:"optionId"`
 			Kind     string `json:"kind"`
 		} `json:"options"`
@@ -365,10 +358,11 @@ func (s *sidecarSink) retrievalPermission(params json.RawMessage) string {
 	if json.Unmarshal(params, &p) != nil || s.retrieval == nil {
 		return ""
 	}
+	id := p.ToolCall.ToolCallID
 	s.mu.Lock()
-	admitted := p.ToolCall.ToolCallID != "" && s.allowed[p.ToolCall.ToolCallID]
+	admitted := id != "" && s.allowed[id]
 	s.mu.Unlock()
-	if !admitted && !s.retrieval.allows(toolNames(params)) {
+	if !admitted && (s.provider != "claude-acp" || !s.retrieval.admits(s.provider, p.ToolCall)) {
 		return ""
 	}
 	for _, o := range p.Options {
@@ -377,8 +371,8 @@ func (s *sidecarSink) retrievalPermission(params json.RawMessage) string {
 			if s.allowed == nil {
 				s.allowed = map[string]bool{}
 			}
-			if p.ToolCall.ToolCallID != "" {
-				s.allowed[p.ToolCall.ToolCallID] = true
+			if id != "" {
+				s.allowed[id] = true
 			}
 			s.mu.Unlock()
 			return o.OptionID
@@ -445,7 +439,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	sink := &sidecarSink{retrieval: spec.Retrieval}
+	sink := &sidecarSink{retrieval: spec.Retrieval, provider: spec.Selection.BackendType}
 	isolate := withCodexSidecarIsolation
 	as, err := c.startIsolatedProcess(ad, spec.Selection, cwd, isolate, sink.onNotification, sink.onRequest)
 	if err != nil {
