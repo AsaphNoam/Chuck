@@ -207,14 +207,20 @@ publication authority. Shared runtime changes cover all implementations and both
   Codex CLI 0.172.0). Each warm parent read a workspace fixture with a tool, accepted a
   correction to an old passage, and compacted. Chuck's real `search_conversation` received
   two calls per follow-up, and each final answer contained the correction and pre-compaction
-  checksum. The probe counted incoming calls and supplied the checksum in its initial excerpt.
-  The [tightened acceptance gate](../../features/ACCEPTANCE-GATES.md) requires a successful
-  search hit containing the checksum withheld from the excerpt.
+  checksum. That first run counted incoming calls and supplied the checksum in its initial
+  excerpt.
+  The tightened rerun on `6028d8d3` withheld the checksum from the formulation input. It
+  required a successful `search_conversation` result carrying it, and both providers passed.
+  Claude passed first time. Codex's first run answered correctly from its forked history
+  without searching, so it failed the gate. Its second run's parent recorded no completed
+  compaction. The third run passed. A separate runtime probe
+  (`TestLiveSidecarCodexNativeRetrieval`) showed Codex's ephemeral fork calls an offered
+  retrieval tool. The first miss was the model's choice, not a missing tool.
 
   | Selection | Route | Evidence sequences | Cached-read tokens reported for ACP prompt |
   |---|---|---|---:|
-  | Claude `sonnet` | Native | Correction 17, checksum 9 | 22,582 |
-  | Codex `gpt-6.2-sol` | Native | Correction 24, checksum 16 | 42,496 |
+  | Claude `sonnet` | Native | Correction 60, checksum 12 | 21,219 |
+  | Codex `gpt-6.2-sol` | Native | Correction 67, checksum 19 | 70,784 |
 
   The Codex adapter rejected the seeded `gpt-5.6-sol` choice on this profile. The live model
   list advertised `gpt-6.2-sol` and that explicit selection was applied. Both attempts
@@ -233,7 +239,16 @@ publication authority. Shared runtime changes cover all implementations and both
   immediate capture during a busy turn, excerpt-based recovery, and unavailable-native
   fallback without parent wake or transcript changes.
   The hard crashes left empty sidecar working directories, which startup now removes by their
-  home tag (see the R8 scratch note below); the live hard-crash recheck is owed.
+  home tag (see the R8 scratch note below). Live hard-crash recheck on `6028d8d3`,
+  2026-12-11, with the same staged runtime:
+  - Each provider ran in a disposable dashboard with its own `CHUCK_HOME`.
+  - A follow-up was captured and the dashboard was killed with SIGKILL after the attempt's
+    `chuck-sidecar-<home tag>-*` directory existed and its disposal record was durable.
+  - The directory survived the kill. On restart, startup logged `removed: 1`, and the
+    directory was gone.
+  - A directory tagged for another home and an untagged one stayed.
+  - The item became interrupted and the disposal record cleared.
+  - The orphaned adapter processes exited within five seconds.
 - Retrieval (R4/R5): each attempt gets a fresh token on a loopback-only, remote-denied
   `/mcp/sidecar` MCP surface. The surface offers `search_conversation` and `read_conversation`,
   both `readOnlyHint`, over the origin's transcript byte prefix at admission. The

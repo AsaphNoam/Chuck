@@ -47,18 +47,6 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   installed CLI through the explicit Chuck bundle choice. Deterministic provider and fake-ACP
   evidence cannot establish native authentication, packaged executable resolution or model access.
 
-- **Sidecar pre-compaction retrieval (FS-24.A1):** rerun the tightened
-  `TestLiveWarmSidecar` on staged Claude and Codex. Require a successful MCP search result
-  to carry the exact checksum withheld from the initial excerpts, then verify the formulation
-  includes it and the corrected decision. The earlier live run recorded incoming tool calls
-  and final text with the checksum already in the excerpt.
-
-- **Sidecar restart scratch cleanup (TS-15.R8/R9):** verify that restarting Chuck after a
-  hard crash removes the interrupted attempt's own temporary directory and leaves other
-  attempts' directories alone. Provider session reconciliation and FS-24.A2 passed. The
-  home-tagged removal (SIDECAR-RESTART-SCRATCH-1) passed fake ACP crash-phase and startup tests;
-  the live hard-crash recheck on both providers is owed.
-
 - **Inline task assignments (FS-16.A44, FS-18.A19 sample):** pinned Claude and Codex smokes:
   a fresh task launch with project-skill syntax and no reporting prose; an existing-agent and a
   resumed task whose heading keeps the instruction from replaying as a native command; an aware

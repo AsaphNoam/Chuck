@@ -108,13 +108,14 @@ is in progress.
   anchors, and the warm probe requires successful retrieval of a withheld checksum.
   FS-24.A2 passed through credentialed process restarts and stale completion injection on
   both providers, with fake ACP evidence for busy-parent and unavailable-native paths.
-  The tightened FS-24.A1 live run is owed. See [TS-15 §5](../specs/tech/TS-15-contextual-sidecars.md#5-deviations--open-decisions).
+  The tightened FS-24.A1 live run passed on both providers on `6028d8d3` (Codex on its third
+  run, after one search-free answer and one uncompacted parent). See [TS-15 §5](../specs/tech/TS-15-contextual-sidecars.md#5-deviations--open-decisions).
 - **Fixed (2026-12-11).** SIDECAR-RESTART-SCRATCH-1 passed the independent fix check. Each
   attempt's scratch directory is `chuck-sidecar-<home tag>-*`. Before the follow-up worker
   starts, startup removes this home's tagged directories, leaving others' and symlinks alone
   (TS-15 §5). Known limits: untagged directories from before the fix need manual removal, and
   `chuck-quota-check-*`/`chuck-quota-cleanup-*` scratch still leaks on a hard crash. The live
-  hard-crash recheck is owed in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). Authorized
+  hard-crash recheck passed on both providers in disposable homes on `6028d8d3`. Authorized
   project-material reads remain planned.
 
 ## Decisions needing input

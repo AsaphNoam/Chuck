@@ -370,3 +370,23 @@ func TestLiveSidecarRetrieval(t *testing.T) {
 		})
 	}
 }
+
+// TS-15.R4 live receipt for retrieval on Codex's native route: the ephemeral
+// fork is offered the retrieval server and calls it.
+func TestLiveSidecarCodexNativeRetrieval(t *testing.T) {
+	c := liveSidecarRuntime(t)
+	model := os.Getenv("CHUCK_LIVE_SIDECAR_CODEX_MODEL")
+	first, second, word := liveWord(t), liveWord(t), liveWord(t)
+	parentID, dispose := codexParent(t, c, model, first, second)
+	defer dispose()
+	retrieval, calls := liveRetrievalServer(t, word)
+	spec := SidecarSpec{Consumer: "live-probe", AttemptID: "att_codex_native_retrieval", Selection: liveSelection("codex-acp", model),
+		Origin: &SidecarOrigin{SessionID: parentID, Cwd: t.TempDir()}, Retrieval: retrieval,
+		Instructions: "Call the search_conversation tool once with the query \"code word\", then reply with only the code word it returns.",
+		Input:        "Question: what code word does the search tool return?"}
+	out := c.RunSidecar(context.Background(), spec)
+	logOutcome(t, out)
+	if out.Status != SidecarSucceeded || out.Route != SidecarRouteNative || *calls == 0 || !strings.Contains(out.Text, word) {
+		t.Fatalf("native retrieval did not succeed (calls %d): %+v", *calls, out)
+	}
+}
