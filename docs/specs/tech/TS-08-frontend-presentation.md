@@ -1651,14 +1651,17 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   `remote/AgentScreen`'s eligible event rows and tracked-file preview, retaining `DiffBlock`'s
   line-number selection. Move the small event eligibility, within-event selection and event-draft
   builders currently in `TranscriptView` into a shared annotation helper used by both entries;
-  reuse `AnnotationDraft`, `clipAnnotationExcerpt` and `annotationAnchor`. A quiet, labelled
-  **Annotate** action on an eligible event must be reachable by touch and keyboard without hover
-  or right-click. It captures that event's non-empty selection, otherwise its whole-event draft,
-  before action focus can collapse the selection. Text spanning different events is not a valid
-  selected excerpt. Keep browser-native long-press selection, link taps and scrolling; add no
+  reuse `AnnotationDraft`, `clipAnnotationExcerpt` and `annotationAnchor`. On an eligible event
+  other than a user or assistant text bubble, a quiet, labelled **Annotate** action must be
+  reachable by touch and keyboard without hover or right-click. It captures that event's non-empty
+  selection, otherwise its whole-event draft, before action focus can collapse the selection.
+  Text bubbles offer only the selection pencil below and no whole-event capture. Text spanning
+  different events is not a valid selected excerpt. Keep browser-native long-press selection, link taps and scrolling; add no
   competing long-press gesture or blanket prevention of touch/context-menu defaults.
   The phone conversation observes the browser selection once and shows a viewport-fixed pencil
   for an eligible event selection. Snapshot the excerpt on press before touch can clear it.
+  The pencil leaves with the selection, so capture first focuses the captured event without
+  scrolling; that event is the tray's focus return target.
 
   Extend the shared file-reader capture seam for the same explicit touch action. Use
   `FileViewerView`/`useFileReader` in the existing selected tracked-file row with its bounded
@@ -1679,8 +1682,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   footer contains targets, recipient, error and send. Bound the sheet to the usable phone viewport
   with safe-area/keyboard clearance and local overflow, keeping controls reachable at 360–430px.
   Closing the sheet or switching tabs preserves drafts, overall text, target, launched-recipient
-  identity and in-flight delivery; return focus to the trigger and retain transcript/file reading
-  position. A source change clears transient selection/menu/launch state and prevents a late
+  identity and in-flight delivery; return focus to the trigger, or to the captured event when the
+  trigger was the transient selection pencil, without scrolling, and retain transcript/file
+  reading position. A source change clears transient selection/menu/launch state and prevents a late
   callback from mutating another source. R3/R16 of FS-13 continue to own draft retention; sheet
   openness does not persist or change the desktop's stored dock-collapse flag.
 - **R135 — Desktop and phone share annotation delivery orchestration.** Extend/factor

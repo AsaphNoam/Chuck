@@ -337,6 +337,22 @@ function AnnotatableEvent({ agentId, event, result, onAnnotate, onOpenFile }: { 
 
 type SelectedAnnotation = { source: HTMLElement; text: string; seq: number };
 
+// The pencil leaves with the selection, so the captured event holds focus for
+// the tray to return to (TS-08.R134). It is focusable only until focus leaves it
+// for somewhere other than a dialog, so ordinary taps never focus a message.
+function holdReturnFocus(source: HTMLElement) {
+  if (!source.hasAttribute("tabindex")) {
+    source.tabIndex = -1;
+    const release = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Element && event.relatedTarget.closest("[role=dialog]")) return;
+      source.removeAttribute("tabindex");
+      source.removeEventListener("focusout", release);
+    };
+    source.addEventListener("focusout", release);
+  }
+  source.focus({ preventScroll: true });
+}
+
 function SelectionPencil({ listRef, onCapture }: { listRef: RefObject<HTMLDivElement | null>; onCapture: (selection: SelectedAnnotation) => void }) {
   const [selected, setSelected] = useState<SelectedAnnotation | null>(null);
   const pressed = useRef<SelectedAnnotation | null>(null);
@@ -367,6 +383,7 @@ function SelectionPencil({ listRef, onCapture }: { listRef: RefObject<HTMLDivEle
     if (!listRef.current?.contains(selection.source)) return;
     window.getSelection()?.removeAllRanges();
     setSelected(null);
+    holdReturnFocus(selection.source);
     onCapture(selection);
   };
   return (
@@ -665,6 +682,17 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   });
   const [trayOpen, setTrayOpen] = useState(false);
   const [focusNewest, setFocusNewest] = useState(0);
+  // The control that takes focus back from the tray keeps its viewport position
+  // through capture, although the first pending-count button appears above the
+  // transcript (TS-08.R134).
+  const captureAnchor = useRef<{ element: HTMLElement; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const anchor = captureAnchor.current;
+    captureAnchor.current = null;
+    if (!anchor?.element.isConnected) return;
+    const shift = anchor.element.getBoundingClientRect().top - anchor.top;
+    if (Math.abs(shift) >= 1) window.scrollBy(0, shift);
+  }, [focusNewest]);
 
   useEffect(() => {
     let current = true;
@@ -1129,6 +1157,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       setError("At most 20 annotations can wait at once. Send or discard them first.");
       return;
     }
+    const focused = document.activeElement;
+    captureAnchor.current = focused instanceof HTMLElement && focused !== document.body ? { element: focused, top: focused.getBoundingClientRect().top } : null;
     setTrayOpen(true);
     setFocusNewest((value) => value + 1);
   };

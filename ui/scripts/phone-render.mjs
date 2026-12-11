@@ -837,7 +837,10 @@ try {
         // Capture a selected excerpt from the first message.
         const userRow = page.locator(".phone-annotatable").filter({ hasText: "Run the tests and tell me the status." });
         await userRow.scrollIntoViewIfNeeded();
-        const scrollBefore = await page.evaluate(() => scrollY);
+        // The first pending button adds height above the transcript, so compare the
+        // source's viewport position rather than scrollY.
+        const sourceTop = () => userRow.evaluate((el) => el.getBoundingClientRect().top);
+        const topBefore = await sourceTop();
         await select(".phone-transcript", "Run the tests");
         const userAction = page.getByRole("button", { name: "Annotate selected text" });
         await userAction.click();
@@ -851,9 +854,10 @@ try {
         await page.screenshot({ path: `${prefix}-keyboard.png`, animations: "disabled" });
         await page.setViewportSize({ width, height: 844 });
         await tray(1).getByRole("button", { name: "Close dialog", exact: true }).click();
-        const returned = await userAction.and(page.locator(":focus")).waitFor({ timeout: 2000 }).then(() => true, () => false);
-        if (!returned) throw new Error(`${label}: focus returned to ${await page.evaluate(() => document.activeElement?.tagName)}`);
-        if (Math.abs(await page.evaluate(() => scrollY) - scrollBefore) > 2) throw new Error(`${label}: reading place moved`);
+        // The pencil is gone with the selection; focus returns to the captured message.
+        const returned = await userRow.and(page.locator(":focus")).waitFor({ timeout: 2000 }).then(() => true, () => false);
+        if (!returned) throw new Error(`${label}: focus returned to ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
+        if (Math.abs(await sourceTop() - topBefore) > 2) throw new Error(`${label}: reading place moved`);
         // Tracked file: Rendered path-only and Source line-range capture.
         await page.getByRole("tab", { name: /^Files/ }).click();
         await page.getByRole("button", { name: "Open file", exact: true }).click();

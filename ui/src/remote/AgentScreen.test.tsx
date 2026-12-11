@@ -1799,8 +1799,23 @@ describe("AgentScreen annotation capture", () => {
     selectionChanged();
     fireEvent(pencil, new MouseEvent("pointerup", { bubbles: true, button: 0 }));
     expect(useAnnotationStore.getState().bySource.a1).toEqual([{ seq: 2, excerpt: "remove the dist", instruction: "" }]);
-    expect(await screen.findByRole("dialog", { name: "Pending annotations · 1/20" })).toBeInTheDocument();
+    const tray = await screen.findByRole("dialog", { name: "Pending annotations · 1/20" });
     expect(button()).toBeNull();
+    // The pencil left with the selection; closing returns focus to the captured message.
+    fireEvent.click(within(tray).getByRole("button", { name: "Close dialog" }));
+    await waitFor(() => expect(document.activeElement).toBe(reply.parentElement!.closest(".phone-annotatable")));
+    // Keyboard activation (click with detail 0) returns to the message as well.
+    selectRange(user, 0, user, 5);
+    selectionChanged();
+    const keyed = await screen.findByRole("button", { name: "Annotate selected text" });
+    keyed.focus();
+    fireEvent.click(keyed, { detail: 0 });
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Pending annotations · 2/20" })).getByRole("button", { name: "Close dialog" }));
+    const message = user.parentElement!.closest<HTMLElement>(".phone-annotatable")!;
+    await waitFor(() => expect(document.activeElement).toBe(message));
+    // Once focus moves on, a tap no longer focuses the message.
+    screen.getByRole("tab", { name: "Chat" }).focus();
+    expect(message).not.toHaveAttribute("tabindex");
   });
 
   it("renders recorded annotation cards live and hides their machine prompts", async () => {

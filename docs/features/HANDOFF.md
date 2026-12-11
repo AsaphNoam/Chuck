@@ -395,37 +395,14 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Floating phone annotation pencil — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Phone annotation render journey — **Fix model:** trivial/easy — cheapest advertised capable model.
 
-Reviewed `f917fd09`, `acdb5c47` and `02f769b3` on `c326fe11`. Scope covers FS-13.R28/A19
-and TS-08.R133–R134. Route this unit through `/fix`.
-
-- **Must fix** **PHONE-PENCIL-1** — Select text, activate the pencil, and close the tray.
-  `SelectionPencil` clears the selection and removes the trigger before `PhoneSheet` can
-  remember it (`ui/src/remote/AgentScreen.tsx:365,1272`, `ui/src/remote/PhoneSheet.tsx:10–14,29`).
-  Touch and keyboard activation both leave focus on `BODY` after closing, losing the reader's
-  place in keyboard navigation and violating TS-08.R134 (INV §§10, 13, 17). Give capture a
-  stable, meaningful focus return target when the ephemeral trigger is gone. Preserve source
-  position and existing returns from persistent controls. Update `ui/scripts/phone-render.mjs:854`
-  to check the reachable return target and the source's viewport position. The first pending
-  button adds height above the transcript, so the source can stay still while `scrollY` changes.
-- **Must fix** **PHONE-PENCIL-2** — `ui/src/remote/AnnotationDelivery.test.tsx:165` still
-  clicks the assistant bubble button removed by `acdb5c47`, so the in-flight delivery regression
-  test fails before it checks whether the later draft survives completion. Select the actual
-  second response and activate the pencil, retaining the request and surviving-draft assertions
-  (FS-13.R28–R29, TS-06.R35, INV §§10, 17).
-- **Worth fixing** **PHONE-PENCIL-3** — TS-08.R133 still requires an eligible event's explicit
-  Annotate action to fall back to whole-event capture, while FS-13.R28 reserves the whole-event
-  action for other eligible events and gives text bubbles a selection-only pencil. Scope the
-  whole-event instruction to those remaining actions so the two requirements agree (INV §10).
-
-Focused Vitest run yielded 110 passes and the one failure in PHONE-PENCIL-2. The repository's
-Chromium annotation journey reproduced PHONE-PENCIL-1 at 360px. Independent stubbed Chromium
-checks at Core 360px, Sky & Grove 390px and Studio 430px verified the 44×44px hit target,
-55%-from-top placement, cross-event exclusion, exact Event 4 capture from a long message,
-source viewport position on touch capture, and instruction autofocus. Touch and keyboard focus
-return failed at all three widths. Screenshots and measurements are in shared resources under
-`floating-annotation-pencil/review/`. FS-13.A19 paired-device gates remain open.
+- **Worth fixing** **PHONE-RENDER-FILES-1** — `ui/scripts/phone-render.mjs --annotation-check`
+  still looks up the tracked-file reader as `region "File content"` (lines 718, 867), but the phone
+  reader is now a `dialog`. After that rename, the Rendered toggle is still missing at Core 360px,
+  so the journey stops before the file, dense-batch and send checks. This was reproduced on
+  `56b41ea5` with the pencil checks bypassed. Bring the file-preview steps in line with the current
+  reader and rerun all nine width/skin combinations (TS-06.R35, INV §17).
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

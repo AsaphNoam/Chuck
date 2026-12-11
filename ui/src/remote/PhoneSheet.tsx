@@ -7,7 +7,8 @@ export function PhoneSheet({ title, onClose, children, centered = false, actions
   const restoreFocus = () => {
     const target = restoreFocusRef.current;
     restoreFocusRef.current = null;
-    if (target?.isConnected) target.focus();
+    // The opener was on screen when the sheet opened; keep the reading position.
+    if (target?.isConnected) target.focus({ preventScroll: true });
   };
   // Owners close a sheet by unmounting it, which skips Radix's close focus
   // handling; return focus to the control that opened it either way.

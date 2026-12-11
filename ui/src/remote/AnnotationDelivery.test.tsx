@@ -161,8 +161,13 @@ it("keeps a new event capture made while an earlier send is pending", async () =
   fireEvent.click(screen.getByRole("button", { name: "Send annotations" }));
   expect(mocks.send).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
-  const row = screen.getByText("second response").closest<HTMLElement>(".phone-annotatable")!;
-  fireEvent.click(within(row).getByRole("button", { name: "Annotate" }));
+  const reply = screen.getByText("second response");
+  const range = document.createRange();
+  range.selectNodeContents(reply);
+  window.getSelection()!.removeAllRanges();
+  window.getSelection()!.addRange(range);
+  fireEvent(document, new Event("selectionchange"));
+  fireEvent.click(await screen.findByRole("button", { name: "Annotate selected text" }));
   expect(useAnnotationStore.getState().bySource.a1).toHaveLength(2);
   await act(async () => { pending.resolve({ accepted: true }); await pending.promise; });
   expect(mocks.send.mock.calls[0][1].annotations).toHaveLength(1);
