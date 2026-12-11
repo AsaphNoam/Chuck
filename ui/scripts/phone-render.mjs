@@ -714,9 +714,16 @@ try {
       }
       if (metrics.typingOutline !== "none" || metrics.textboxBorder !== "0px" || !metrics.metadataAboveTextbox || !metrics.modelLeft || !metrics.effortRight || !metrics.metadataBordered || !metrics.sendInside) throw new Error(`${theme} composer: ${JSON.stringify(metrics)}`);
       await page.getByRole("tab", { name: "Files", exact: true }).click();
-      await page.getByRole("button", { name: "Open file", exact: true }).first().click();
-      await page.getByRole("region", { name: "File content" }).getByText("package main", { exact: false }).waitFor();
+      // Files restores a reader saved by an earlier skin; open it only when it is not showing.
+      const reader = page.getByRole("dialog", { name: "File content" });
+      const openFile = page.getByRole("button", { name: "Open file", exact: true }).first();
+      await reader.or(openFile).first().waitFor();
+      await page.waitForTimeout(250);
+      if (!(await reader.isVisible())) await openFile.click();
+      await reader.getByText("package main", { exact: false }).waitFor();
       await page.screenshot({ path: `${prefix}-files.png`, fullPage: true, animations: "disabled" });
+      // The phone reader is modal; leave it before switching tabs.
+      await page.getByRole("dialog", { name: "File content" }).getByRole("button", { name: "Back to previous view", exact: true }).click();
       await page.getByRole("tab", { name: "Manage", exact: true }).click();
       await page.getByRole("button", { name: "Switch runtime", exact: true }).waitFor();
       await page.screenshot({ path: `${prefix}-manage.png`, fullPage: true, animations: "disabled" });
@@ -859,18 +866,33 @@ try {
         if (!returned) throw new Error(`${label}: focus returned to ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
         if (Math.abs(await sourceTop() - topBefore) > 2) throw new Error(`${label}: reading place moved`);
         // Tracked file: Rendered path-only and Source line-range capture.
+        const preview = page.getByRole("dialog", { name: "File content" });
+        // Files restores the reader saved by an earlier width; open it only when it is not showing.
         await page.getByRole("tab", { name: /^Files/ }).click();
-        await page.getByRole("button", { name: "Open file", exact: true }).click();
-        const preview = page.getByRole("region", { name: "File content" });
+        const openFile = page.getByRole("button", { name: "Open file", exact: true });
+        await preview.or(openFile).first().waitFor();
+        await page.waitForTimeout(250);
+        if (!(await preview.isVisible())) await openFile.click();
+        // The phone reader keeps its view toggle and Annotate selection in the File options menu.
+        const options = async () => {
+          if (!(await preview.isVisible())) await page.getByRole("button", { name: "Open file", exact: true }).click();
+          const menu = preview.locator("details.phone-reader-menu");
+          if (!(await menu.evaluate((el) => el.open))) await preview.getByLabel("File options", { exact: true }).click();
+        };
         // File view preference survives between widths; start this capture in Rendered.
-        await preview.getByRole("button", { name: "Rendered", exact: true }).click();
+        await options();
+        const showPreview = preview.getByRole("button", { name: "Show preview", exact: true });
+        if (await showPreview.isVisible()) await showPreview.click();
         await preview.getByText("The phone can now annotate files.").waitFor();
+        await options();
         await select(".phone-file-preview", "Release notes");
         await preview.getByRole("button", { name: "Annotate selection", exact: true }).click();
         await tray(2).waitFor();
         await page.keyboard.type("Rename the heading.");
         await tray(2).getByRole("button", { name: "Close dialog", exact: true }).click();
-        await preview.getByRole("button", { name: "Source", exact: true }).click();
+        await options();
+        await preview.getByRole("button", { name: "Show source", exact: true }).click();
+        await options();
         await preview.locator('[data-file-line="4"]').waitFor();
         await page.evaluate(() => {
           const start = document.querySelector('[data-file-line="3"]');

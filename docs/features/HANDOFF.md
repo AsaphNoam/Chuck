@@ -395,15 +395,6 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Phone annotation render journey — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Worth fixing** **PHONE-RENDER-FILES-1** — `ui/scripts/phone-render.mjs --annotation-check`
-  still looks up the tracked-file reader as `region "File content"` (lines 718, 867), but the phone
-  reader is now a `dialog`. After that rename, the Rendered toggle is still missing at Core 360px,
-  so the journey stops before the file, dense-batch and send checks. This was reproduced on
-  `56b41ea5` with the pencil checks bypassed. Bring the file-preview steps in line with the current
-  reader and rerun all nine width/skin combinations (TS-06.R35, INV §17).
-
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** **SKILL-PICK-IME-1** — The Android Chrome recording reproduces text corruption
