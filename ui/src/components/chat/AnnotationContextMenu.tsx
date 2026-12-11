@@ -17,6 +17,8 @@ export type AnnotationMenuState = {
   link?: string;
   onOpenInBrowser?: (path: string) => Promise<unknown>;
   fork?: PointerMenuState["actions"];
+  /** Set when the keyboard opened the menu: focus enters it and returns here. */
+  returnFocus?: HTMLElement;
 };
 
 export function AnnotationContextMenu({ menu, onClose }: { menu: AnnotationMenuState | null; onClose: () => void }) {
@@ -34,6 +36,7 @@ export function AnnotationContextMenu({ menu, onClose }: { menu: AnnotationMenuS
           ...(menu.followUp ? [{ label: "Follow-ups…", select: menu.followUp }] : []),
           ...(menu.fork ?? []),
         ],
+        returnFocus: menu.returnFocus,
       } : null}
       onClose={onClose}
     />

@@ -259,6 +259,53 @@ func TestSidecarNativeRefusalFallsBackToFresh(t *testing.T) {
 	h.assertDisposed(t, h.newDump, out, h.closeLog)
 }
 
+// TS-15.R1/R2/R6 (FOLLOWUP-ACCEPTANCE-1): when the parent only advanced while
+// the native fork ran, the native reply is discarded behind its snapshot fence
+// and the same attempt completes on the fresh route from the frozen prefix.
+func TestSidecarNativeFenceAfterAppendFallsBackToFresh(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	spec, recorded := h.sidecar("claude-acp")
+	spec.Origin = &SidecarOrigin{SessionID: "parent-session", Cwd: h.dir}
+	spec.Provenance = SidecarProvenance{Revision: 3, Head: 4096, SessionID: "parent-session"}
+	spec.Selection.OnSessionCreated = func(id string) error { *recorded = append(*recorded, id); return nil }
+	spec.Revalidate = func(native bool) bool {
+		// The parent's head moves once the native prompt has been sent; its
+		// revision, session and selection stay the same.
+		_, err := os.Stat(h.prompts)
+		return !native || os.IsNotExist(err)
+	}
+	out := h.c.RunSidecar(t.Context(), spec)
+	if out.Status != SidecarSucceeded || out.Route != SidecarRouteFresh || !strings.Contains(out.NativeFailure, "changed") ||
+		out.Provenance != spec.Provenance || len(*recorded) != 2 || (*recorded)[1] != out.SessionID {
+		t.Fatalf("outcome = %+v recorded=%v", out, *recorded)
+	}
+	prompts, _ := os.ReadFile(h.prompts)
+	if lines := strings.Split(strings.TrimSpace(string(prompts)), "\n"); len(lines) != 2 || !strings.Contains(lines[1], spec.Input) {
+		t.Fatalf("prompts = %q", lines)
+	}
+	h.assertDisposed(t, h.newDump, out, h.closeLog)
+}
+
+// TS-15.R1/R2: an Edit while the native fork ran changes the frozen identity,
+// so the fenced native reply is a stale-context failure with no fresh retry.
+func TestSidecarNativeFenceAfterEditStaysStale(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	spec, _ := h.sidecar("claude-acp")
+	spec.Origin = &SidecarOrigin{SessionID: "parent-session", Cwd: h.dir}
+	spec.Revalidate = func(bool) bool {
+		_, err := os.Stat(h.prompts)
+		return os.IsNotExist(err)
+	}
+	out := h.c.RunSidecar(t.Context(), spec)
+	if out.Status != SidecarStale || out.Route != SidecarRouteNative || out.Text != "" || out.NativeFailure != "" {
+		t.Fatalf("outcome = %+v", out)
+	}
+	prompts, _ := os.ReadFile(h.prompts)
+	if lines := strings.Split(strings.TrimSpace(string(prompts)), "\n"); len(lines) != 1 {
+		t.Fatalf("a fresh route ran after an Edit: %q", lines)
+	}
+}
+
 // TS-15.R2: an adapter without Chuck's ephemeral-fork patch has no Codex
 // native route, so the attempt falls back to fresh without forking.
 func TestSidecarCodexUnpatchedAdapterFallsBackToFresh(t *testing.T) {

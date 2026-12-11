@@ -230,6 +230,47 @@ func TestFollowUpEditDuringFormulationWins(t *testing.T) {
 	}
 }
 
+// FS-23.A1 / TS-15.R2/R6 (FOLLOWUP-ACCEPTANCE-1): a normal parent turn sent
+// while a native formulation is held does not fail the item. The native reply
+// is discarded behind its snapshot fence and the attempt completes once on the
+// fresh route from the frozen prefix.
+func TestFollowUpParentTurnDuringNativeFormulationFallsBackToFresh(t *testing.T) {
+	hold := filepath.Join(t.TempDir(), "release")
+	srv, h, agentID, _ := followUpServer(t, map[string]string{"FAKEACP_FOLLOW_UP_HOLD": hold})
+	_, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "cap-1", "origin_agent_id": agentID, "input": "rough thought"})
+	f := decodeFollowUp(t, body)
+	waitFollowUp(t, srv, f.ItemID, func(f state.FollowUp) bool { return f.Generation.State == "running" })
+	prompts := os.Getenv("FAKEACP_PROMPT_LOG")
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if raw, _ := os.ReadFile(prompts); strings.Contains(string(raw), "formulating a follow-up") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("native formulation prompt never reached the adapter")
+		}
+	}
+	headBefore, _ := srv.sidecarRetrieval.refs.TranscriptHead(agentID)
+	if code, body := sendJSON(t, h, http.MethodPost, "/api/sessions/"+agentID+"/prompt", map[string]string{"text": "carry on"}); code != http.StatusAccepted {
+		t.Fatalf("parent prompt = %d %s", code, body)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		head, _ := srv.sidecarRetrieval.refs.TranscriptHead(agentID)
+		if status, err := srv.stateStore.ReadStatus(agentID); err == nil && status.State == "idle" && head > headBefore {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("parent turn never settled")
+		}
+	}
+	_ = os.WriteFile(hold, []byte("go"), 0o600)
+	done := waitFollowUp(t, srv, f.ItemID, func(f state.FollowUp) bool {
+		return f.Generation.State == "completed" || f.Generation.State == "failed"
+	})
+	if done.Generation.State != "completed" || done.Generation.Route != "fresh" || done.Title != "Settle the retry policy" || done.Revision != 2 {
+		t.Fatalf("formulation = %+v", done)
+	}
+}
+
 // TS-16.R1/R4: a recreated project with the same slug gets a new collection;
 // the old one stays readable to the operator by collection id, and an item ID
 // cannot be read through another project's agent scope.

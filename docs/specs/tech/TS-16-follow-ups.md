@@ -131,7 +131,8 @@ project surface as FS-23 specifies, including a persistent zero-count tab, origi
 view, keyboard capture and an annotation-style interactive menu. Standalone project capture
 requires an explicitly chosen origin unless invoked inside a known origin group. Keep selected
 material, optional input and save/retry state with the owning draft; dismissal creates nothing.
-The initial implementation covers desktop capture, browsing, management and revisit. Phone
+A pending tray annotation opens the same menu from its excerpt, by pointer or context-menu key,
+and copies its excerpt, anchor and instructions without sending or removing the draft. The initial implementation covers desktop capture, browsing, management and revisit. Phone
 presentation, touch capture and phone acceptance are outside this delivery; existing phone
 annotation behavior remains governed by FS-13/FS-20.
 

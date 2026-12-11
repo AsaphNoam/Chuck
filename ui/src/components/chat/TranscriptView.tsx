@@ -34,7 +34,7 @@ import { projectTurns } from "./turnActivity";
 import { RevealTaskContext, TurnList, useFocusReturn, useTurnChoices } from "./TurnList";
 import { AnnotationContextMenu, type AnnotationMenuState } from "./AnnotationContextMenu";
 import { ReaderWorkspace, type FilesList, type FollowUpsList } from "./ReaderWorkspace";
-import { FollowUpCaptureDialog, type FollowUpCaptureRequest } from "../../features/followUps/FollowUpCaptureDialog";
+import { FollowUpCaptureDialog, followUpCaptureRefusal, type FollowUpCaptureRequest } from "../../features/followUps/FollowUpCaptureDialog";
 import type { FileTabRoute } from "../../features/fileTabs/useFileTabRoute";
 import type { PanelSlots } from "./AgentStage";
 import { mergeThinkTankResults, THINK_TANK_RESULT_KIND, ThinkTankResultRow } from "./thinkTankResults";
@@ -351,13 +351,6 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
 function canFollowUp(event: TranscriptEvent) {
   const kind = String(event.kind ?? event.type ?? "");
   return event.seq != null && !["session_meta", "permission_resolved", "turn_end"].includes(kind);
-}
-
-function followUpCaptureRefusal(excerpt: string) {
-  // Match the server's followUpMaxSelection. Annotation excerpts use a separate limit.
-  if (new TextEncoder().encode(excerpt).length > 60_000) {
-    return "This passage exceeds the 60,000-byte follow-up capture limit. Select a shorter passage.";
-  }
 }
 
 export function followUpCapture(project: string, agentId: string, event: TranscriptEvent, selected: string | null): FollowUpCaptureRequest {

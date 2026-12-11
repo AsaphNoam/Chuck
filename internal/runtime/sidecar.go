@@ -410,7 +410,13 @@ func (c *ChatRuntime) RunSidecar(ctx context.Context, spec SidecarSpec) SidecarO
 		return c.runSidecarRoute(ctx, spec, false)
 	}
 	out := c.runSidecarRoute(ctx, spec, true)
-	if (out.Status == SidecarUnavailable || out.Status == SidecarFailed) && out.Cleaned && ctx.Err() == nil {
+	// A native fence that fails while the frozen identity still holds means
+	// the parent only advanced or was busy: the native snapshot may hold later
+	// turns, but the frozen prefix is intact, so the fresh route can use it.
+	// An Edit, rewind or selection change fails the identity check and stays
+	// a stale-context failure (R1/R2/R6).
+	appended := out.Status == SidecarStale && spec.Revalidate != nil && spec.Revalidate(false)
+	if (out.Status == SidecarUnavailable || out.Status == SidecarFailed || appended) && out.Cleaned && ctx.Err() == nil {
 		reason := out.Reason
 		out = c.runSidecarRoute(ctx, spec, false)
 		out.NativeFailure = reason

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { AutoGrowTextarea } from "../ui";
 import { useProjectFirst } from "../ui/IncludeOtherProjects";
 import type { AnnotationDraft } from "../../api/types";
@@ -27,7 +27,10 @@ export function useDesktopAnnotationDelivery(sourceId: string, sourceActive: boo
   return useAnnotationDelivery({ sourceId, sourceActive, source: agents[sourceId], recipients, onNotice: (text) => useUiStore.getState().pushNotice(text, undefined, undefined, OUTCOME_TOAST_MS) });
 }
 
-export function AnnotationTrayView({ delivery }: { delivery: AnnotationDelivery }) {
+/** Opens the pointer menu for a pending draft's source without consuming it. */
+export type DraftMenuHandler = (point: { x: number; y: number }, draft: AnnotationDraft, returnFocus?: HTMLElement) => void;
+
+export function AnnotationTrayView({ delivery, onDraftMenu }: { delivery: AnnotationDelivery; onDraftMenu?: DraftMenuHandler }) {
   const id = useId();
   const [editingOverall, setEditingOverall] = useState(false);
   const { sourceId, sourceActive, source, recipients, target, setTarget, recipientId, setRecipientId, recordSource, setRecordSource, sending, error, showLaunch, setShowLaunch, launchedAgentId, send, canSteer, steer, onLaunched } = delivery;
@@ -77,7 +80,7 @@ export function AnnotationTrayView({ delivery }: { delivery: AnnotationDelivery 
       <div id={`${id}-body`} className="annotation-tray-body" onKeyDown={(event) => handleAnnotationShortcut(event, sending, () => void send())}>
         <div className="annotation-draft-meta"><span className="annotation-count">{drafts.length} {drafts.length === 1 ? "draft" : "drafts"}</span><span>{drafts.length === 20 ? "Draft limit reached" : "Up to 20 per batch"}</span></div>
         <ol className="annotation-drafts">
-          {drafts.map((draft, index) => <AnnotationDraftRow key={`${draft.seq}-${index}`} draft={draft} index={index} sourceId={sourceId} onRemove={remove} onUpdate={updateInstruction} disabled={sending} />)}
+          {drafts.map((draft, index) => <AnnotationDraftRow key={`${draft.seq}-${index}`} draft={draft} index={index} sourceId={sourceId} onRemove={remove} onUpdate={updateInstruction} onMenu={onDraftMenu} disabled={sending} />)}
         </ol>
         {editingOverall || overall ? <label className="annotation-overall">
           Overall instruction (optional)
@@ -109,12 +112,13 @@ export function AnnotationTrayView({ delivery }: { delivery: AnnotationDelivery 
   );
 }
 
-function AnnotationDraftRow({ draft, index, sourceId, onRemove, onUpdate, disabled }: {
+function AnnotationDraftRow({ draft, index, sourceId, onRemove, onUpdate, onMenu, disabled }: {
   draft: AnnotationDraft;
   index: number;
   sourceId: string;
   onRemove: (sourceId: string, index: number) => void;
   onUpdate: (sourceId: string, index: number, instruction: string) => void;
+  onMenu?: DraftMenuHandler;
   disabled: boolean;
 }) {
   const instructionRef = useRef<HTMLTextAreaElement>(null);
@@ -131,13 +135,27 @@ function AnnotationDraftRow({ draft, index, sourceId, onRemove, onUpdate, disabl
     return () => cancelAnimationFrame(frame);
   }, []);
   const anchor = annotationAnchor(draft);
+  // The excerpt opens the same pointer menu as its source. The keyboard
+  // reaches it through focus with the context-menu key or Shift+F10, which
+  // macOS browsers do not turn into a contextmenu event (FS-23.R2).
+  const openMenu = onMenu ? (mouse: MouseEvent<HTMLElement>) => {
+    mouse.preventDefault();
+    onMenu({ x: mouse.clientX, y: mouse.clientY }, draft);
+  } : undefined;
+  const menuKey = onMenu ? (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+    event.preventDefault();
+    const box = event.currentTarget.getBoundingClientRect();
+    onMenu({ x: box.left + 24, y: box.bottom }, draft, event.currentTarget);
+  } : undefined;
   const captionKind = draft.anchor_kind === "file" ? "file" : draft.path ? undefined : "event";
   return (
     <li className="annotation-draft">
       {/* The anchor is what the reader scans for, so it is the row's heading
           rather than bold text sharing a line with a control (FS-13.R22). */}
       <div className="annotation-draft-head"><div><p className="annotation-source-kind">{draft.anchor_kind === "file" ? "File excerpt" : "Transcript excerpt"}</p><h3 className="annotation-draft-anchor"><AnnotationSourceCaption label={anchor} kind={captionKind} /></h3></div><button type="button" className="annotation-icon ad-button-icon" aria-label="Remove" title="Remove annotation" onClick={() => onRemove(sourceId, index)} disabled={disabled}><AnnotationGlyph name="close" /></button></div>
-      <blockquote className={draft.path && draft.start_line ? "annotation-source-excerpt" : undefined}>{draft.excerpt}</blockquote>
+      <blockquote className={draft.path && draft.start_line ? "annotation-source-excerpt" : undefined} tabIndex={openMenu ? 0 : undefined} onContextMenu={openMenu} onKeyDown={menuKey}
+        aria-description={openMenu ? "Open the context menu or press Shift+F10 for Follow-ups." : undefined}>{draft.excerpt}</blockquote>
       <label>Instruction<AutoGrowTextarea autoFocus ref={instructionRef} placeholder="What should the agent do with this?" value={draft.instruction} maxLength={2000} onChange={(event) => onUpdate(sourceId, index, event.target.value)} disabled={disabled} /></label>
     </li>
   );

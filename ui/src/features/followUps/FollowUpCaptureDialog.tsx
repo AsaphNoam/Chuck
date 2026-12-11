@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { AutoGrowTextarea } from "../../components/ui/AutoGrowTextarea";
 import { useRef, useState } from "react";
 import { newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUpError, type FollowUpSourceInput } from "../../api/followUps";
+import type { AnnotationDraft } from "../../api/types";
 
 // FS-23.R2: choosing Follow-ups on a selection opens this interactive menu.
 // Create is focused, so Enter saves immediately; instructions are optional.
@@ -18,6 +19,24 @@ export type FollowUpCaptureRequest = {
   refusal?: string;
   source: FollowUpSourceInput;
 };
+
+export function followUpCaptureRefusal(excerpt: string) {
+  // Match the server's followUpMaxSelection. Annotation excerpts use a separate limit.
+  if (new TextEncoder().encode(excerpt).length > 60_000) {
+    return "This passage exceeds the 60,000-byte follow-up capture limit. Select a shorter passage.";
+  }
+}
+
+/** A pending annotation draft copied as a capture; the draft stays in the tray. */
+export function draftFollowUpCapture(project: string, agentId: string, draft: AnnotationDraft, overall: string): FollowUpCaptureRequest {
+  const excerpt = draft.excerpt;
+  const instruction = [draft.instruction.trim(), overall.trim()].filter(Boolean).join("\n");
+  const source: FollowUpSourceInput = draft.anchor_kind === "file"
+    ? { kind: "file", label: "File annotation", excerpt, agent_id: agentId, path: draft.path, line_from: draft.start_line, line_to: draft.end_line }
+    : { kind: "passage", label: "Transcript annotation", excerpt, agent_id: agentId, seq_from: draft.seq, seq_to: draft.seq,
+      ...(draft.path ? { path: draft.path, line_from: draft.start_line, line_to: draft.end_line } : {}) };
+  return { project, originAgentId: agentId, selection: excerpt, annotationInstruction: instruction || undefined, source, refusal: followUpCaptureRefusal(excerpt) };
+}
 
 export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
   request: FollowUpCaptureRequest;

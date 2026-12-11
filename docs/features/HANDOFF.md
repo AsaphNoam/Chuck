@@ -84,7 +84,12 @@ is in progress.
   reached the recipient. Oversized refusal preserved an editable draft. All 24 focused FTS5
   state/server tests, `make check-specs` and `git diff --check` passed. The run report in shared
   project resources (`desktop-followups-acceptance/README.md`) records the fixture and evidence limits.
-  FS-23.A1 and TS-16.R12 remain open on FOLLOWUP-ACCEPTANCE-1/-2 below.
+  FOLLOWUP-ACCEPTANCE-1/-2 are fixed and passed the independent fix check (2026-12-11). A native
+  fork fenced out by a parent append or busy parent now completes the same attempt on the fresh
+  route from the frozen prefix; an Edit, rewind or selection change stays stale (TS-15.R2). A
+  pending tray annotation opens Follow-ups from its excerpt by pointer, context-menu key or
+  Shift+F10 and is copied without being sent (FS-23.R2, TS-16.R9). The rendered FS-23.A1 rerun
+  in Chromium is owed before TS-16.R12 closes.
 - **Done (2026-12-11).** TS-15.R3/R4: the Codex native route via the new codex-acp
   ephemeral-fork patch, plus attempt-scoped read-only retrieval (`/mcp/sidecar`,
   `search_conversation`/`read_conversation`) with an exact-name sink allow-list. Follow-up
@@ -383,28 +388,6 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
-
-### FOLLOWUP-ACCEPTANCE — Desktop capture — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** **FOLLOWUP-ACCEPTANCE-1** — In Chromium on `135d6695`, capture from an idle
-  chat, hold the native formulation after the adapter receives its prompt, send a normal
-  turn from that chat, reload, then release the formulation. The parent reply and original
-  capture survive, but the item fails with “The originating conversation changed. Retry to use
-  its current context.” Explicit Retry succeeds without duplicating the item. The native
-  completion check at `internal/runtime/sidecar.go:658` rejects a moved transcript head, and
-  `RunSidecar` currently returns that outcome to Follow-ups. Distinguish an append-only head
-  advance from an Edit or a replaced origin. Preserve the native snapshot fence and check
-  whether a disposed attempt can complete through the same-selection fresh route using its
-  frozen prefix (FS-23.A1, TS-15.R2/R5/R6, TS-16.R7/R12, INV §§19/20/24). Browser evidence is in
-  `desktop-followups-acceptance/browser/04-native-formulation-failure-after-parent-turn.png`.
-- **Must fix** **FOLLOWUP-ACCEPTANCE-2** — Right-click the excerpt of a pending file annotation
-  in the desktop tray after filling its instruction. No Follow-ups action opens from the draft
-  row in `ui/src/components/chat/AnnotationTray.tsx`. To copy both the excerpt and instruction
-  today, the operator must first send the annotation and then capture the resulting transcript
-  annotation. That alternative passed, including exact capture of the separate follow-up note.
-  Verify the draft can open the interactive menu and be copied without sending or consuming it
-  (FS-23.R2/A1, TS-16.R9/R12, INV §§10/19). Browser evidence is in
-  `desktop-followups-acceptance/browser/02-pending-annotation-has-no-follow-up-action.png`.
 
 ### SIDECAR-RESTART-SCRATCH — Crash disposal — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

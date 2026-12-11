@@ -234,3 +234,79 @@ describe("PointerContextMenu destination", () => {
     host.remove();
   });
 });
+
+// FS-23.R2/A1, TS-16.R9 (FOLLOWUP-ACCEPTANCE-2): a pending annotation in the
+// tray opens Follow-ups from its excerpt and is copied without being sent or
+// consumed; its instruction stays separate from the selection.
+describe("pending annotation follow-up", () => {
+  it("captures a pending file annotation with its instruction and keeps the draft", async () => {
+    const creates: Record<string, unknown>[] = [];
+    server.use(
+      http.get("/api/follow-ups", () => HttpResponse.json({ collection: { collection_id: "col-1", project: "proj", title: "Proj" }, items: [], open_counts: {}, open_total: 0 })),
+      http.post("/api/follow-ups", async ({ request }) => {
+        creates.push(await request.json() as Record<string, unknown>);
+        return HttpResponse.json({ item_id: "fu-new" }, { status: 201 });
+      }),
+    );
+    useAnnotationStore.setState({
+      bySource: { a1: [{ anchor_kind: "file", path: "internal/cache.go", start_line: 3, end_line: 4, excerpt: "evict()", instruction: "measure first" }] },
+      overallBySource: {}, editedAt: { a1: Date.now() }, collapsedBySource: {},
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
+    render(
+      <QueryClientProvider client={client}>
+        <TranscriptView agentId="a1" events={events} sourceActive annotationsEnabled
+          followUpsList={{ open: false, setOpen: () => {}, count: 0, project: "proj", origin: { agent_id: "a1", name: "Agent" }, onOpenSource: () => {} }} />
+      </QueryClientProvider>,
+    );
+    const excerpt = await screen.findByText("evict()", { selector: "blockquote" });
+    fireEvent.contextMenu(excerpt, { clientX: 40, clientY: 50 });
+    fireEvent.click(await screen.findByRole("button", { name: "Follow-ups…" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Annotation: measure first")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create follow-up" }));
+    await waitFor(() => expect(creates).toHaveLength(1));
+    expect(creates[0]).toMatchObject({
+      origin_agent_id: "a1", selection: "evict()", instruction: "measure first",
+      sources: [{ kind: "file", label: "File annotation", excerpt: "evict()", agent_id: "a1", path: "internal/cache.go", line_from: 3, line_to: 4 }],
+    });
+    expect(useAnnotationStore.getState().bySource.a1).toHaveLength(1);
+    expect(sends).toBe(0);
+  });
+
+  it("opens from the keyboard and keeps a transcript diff anchor", async () => {
+    const creates: Record<string, unknown>[] = [];
+    server.use(
+      http.get("/api/follow-ups", () => HttpResponse.json({ collection: { collection_id: "col-1", project: "proj", title: "Proj" }, items: [], open_counts: {}, open_total: 0 })),
+      http.post("/api/follow-ups", async ({ request }) => {
+        creates.push(await request.json() as Record<string, unknown>);
+        return HttpResponse.json({ item_id: "fu-new" }, { status: 201 });
+      }),
+    );
+    useAnnotationStore.setState({
+      bySource: { a1: [{ seq: 7, path: "main.go", side: "new", start_line: 2, end_line: 2, excerpt: "func main() {}", instruction: "" }] },
+      overallBySource: { a1: "then summarize" }, editedAt: { a1: Date.now() }, collapsedBySource: {},
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
+    render(
+      <QueryClientProvider client={client}>
+        <TranscriptView agentId="a1" events={events} sourceActive annotationsEnabled
+          followUpsList={{ open: false, setOpen: () => {}, count: 0, project: "proj", origin: { agent_id: "a1", name: "Agent" }, onOpenSource: () => {} }} />
+      </QueryClientProvider>,
+    );
+    const excerpt = await screen.findByText("func main() {}", { selector: "blockquote" });
+    excerpt.focus();
+    fireEvent.keyDown(excerpt, { key: "F10", shiftKey: true });
+    const item = await screen.findByRole("button", { name: "Follow-ups…" });
+    await waitFor(() => expect(document.activeElement?.closest("[data-ui]")).toBe(item.closest("[data-ui]")));
+    fireEvent.click(item);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create follow-up" }));
+    await waitFor(() => expect(creates).toHaveLength(1));
+    expect(creates[0]).toMatchObject({
+      selection: "func main() {}", instruction: "then summarize",
+      sources: [{ kind: "passage", label: "Transcript annotation", agent_id: "a1", seq_from: 7, seq_to: 7, path: "main.go", line_from: 2, line_to: 2 }],
+    });
+    expect(useAnnotationStore.getState().bySource.a1).toHaveLength(1);
+  });
+});

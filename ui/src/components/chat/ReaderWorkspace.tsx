@@ -7,13 +7,13 @@ import { useUiStore } from "../../store/uiStore";
 import { MenuPortalContext } from "../ui/PointerContextMenu";
 import type { PanelSlots } from "./AgentStage";
 import { AnnotationContextMenu, type AnnotationMenuState } from "./AnnotationContextMenu";
-import { AnnotationTrayView, useDesktopAnnotationDelivery } from "./AnnotationTray";
+import { AnnotationTrayView, useDesktopAnnotationDelivery, type DraftMenuHandler } from "./AnnotationTray";
 import { FileViewerView } from "./FileViewer";
 import { FileTabsNotice, FileTabsReader } from "../../features/fileTabs/FileTabs";
 import type { FileTabRoute } from "../../features/fileTabs/useFileTabRoute";
 import type { PinnedTabSpec } from "../../features/fileTabs/FileTabs";
 import { FollowUpsPanel, type FollowUpOrigin } from "../../features/followUps/FollowUpsPanel";
-import { FollowUpCaptureDialog, type FollowUpCaptureRequest } from "../../features/followUps/FollowUpCaptureDialog";
+import { draftFollowUpCapture, FollowUpCaptureDialog, type FollowUpCaptureRequest } from "../../features/followUps/FollowUpCaptureDialog";
 import type { FollowUp, FollowUpSource } from "../../api/followUps";
 import { openFileInBrowser, probeFileContent, saveFileContent } from "../../api/client";
 import { confirmDraftLeave, draftRecoveryAvailable, restoreDrafts, useDraftSummary, type FileDraft } from "../../features/fileTabs/drafts";
@@ -175,7 +175,16 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
       )}
     />
   );
-  const trayView = tray && <AnnotationTrayView delivery={delivery} />;
+  // A pending draft can be parked as a follow-up without being sent or
+  // consumed; its instruction and the overall instruction are copied (FS-23.R2).
+  const draftMenu: DraftMenuHandler | undefined = followUpsList ? ({ x, y }, draft, returnFocus) => setMenu({
+    x,
+    y,
+    returnFocus,
+    copy: () => copyText(draft.excerpt, pushError),
+    followUp: () => setCapture(draftFollowUpCapture(followUpsList.project, agentId, draft, useAnnotationStore.getState().overallBySource[agentId] ?? "")),
+  }) : undefined;
+  const trayView = tray && <AnnotationTrayView delivery={delivery} onDraftMenu={draftMenu} />;
   const fileMenu = (
     <>
       <AnnotationContextMenu menu={menu} onClose={() => setMenu(null)} />

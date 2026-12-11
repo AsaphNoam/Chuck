@@ -31,7 +31,10 @@ Section 5 records the R10 evidence and the planned project-material extension.
   `session/fork` support. Select native isolation on the originating effective provider/model
   first; otherwise select a temporary fresh context on that same selection with excerpts and
   authorized retrieval. A refused native attempt may fall back only after its effects have been
-  accounted for and disposed. Neither route changes the parent's model, settings or session.
+  accounted for and disposed. A native result fenced out because the parent was busy or its head
+  advanced, with the frozen revision, session and selection still current, is discarded and the
+  same attempt continues on the fresh route from the frozen prefix; an Edit, rewind or selection
+  change remains a stale-context failure. Neither route changes the parent's model, settings or session.
   Unavailable same-selection execution returns an actionable consumer failure.
 - **R3** — Codex native admission must demonstrate access to the correct loaded
   parent in the same app-server when required by ephemeral fork/prediction, private result

@@ -16,7 +16,7 @@ agent, send it to another or new agent, or mark it addressed.
   records grouped by originating agent, including stopped and archived origins. Both surfaces
   support capture, editing, source navigation, revisit and resolution.
 - **R2** — From a message, selected passage, file selection or existing chat/file
-  annotation, choose **Follow-ups** in the right-click menu. This opens an interactive menu
+  annotation, including one still pending in the annotation tray, choose **Follow-ups** in the right-click menu. This opens an interactive menu
   like Annotations, showing the selection, an optional instructions field and **Create follow-up**.
   Activate Create immediately or enter instructions first. Preserve the exact selection, annotation instruction if present,
   and optional new input separately from generated prose. Taking a copy leaves the annotation
