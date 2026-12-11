@@ -600,6 +600,53 @@ describe("AgentScreen", () => {
     expect(screen.getAllByText("use opus for the fix")).toHaveLength(1);
   });
 
+  // PHONE-ASSIGNMENT-NOTICE-1 (FS-03.R48/R118): the queued acknowledgment
+  // belongs to its own request ID and settles with that request's delivery.
+  describe("queued acknowledgment", () => {
+    const queuedEntry = (id: string) => ({ request_id: id, text: "Status report?", assignment_task_id: "task_1", attachments: [] });
+    const sendQueued = async (id: string, beforeResponse?: () => void) => {
+      server.use(http.post("/api/sessions/a1/prompt", () => {
+        beforeResponse?.();
+        return HttpResponse.json({ accepted: true, agent_id: "a1", delivery: "queued", after_seq: 4, request_id: id });
+      }));
+      renderScreen();
+      fireEvent.change(await screen.findByRole("textbox", { name: "Message" }), { target: { value: "Status report?" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send", exact: true }));
+    };
+    const delivered = (id: string) => ({ agent_id: "a1", seq: 50, type: "user_text", text: "Status report?", request_id: id, ts: "2026-12-11T00:00:00Z" });
+
+    it("clears once the prompt read that listed the request drops it", async () => {
+      let queued: ReturnType<typeof queuedEntry>[] = [];
+      server.use(http.get("/api/sessions/a1/prompt", () => HttpResponse.json({ agent_id: "a1", text: "", after_seq: 0, queued })));
+      await sendQueued("q1", () => { queued = [queuedEntry("q1")]; });
+      expect(await screen.findByText(/^Queued — it will be delivered/)).toBeInTheDocument();
+      expect(await screen.findByText("Queued for the assignment’s next turn")).toBeInTheDocument();
+      queued = [];
+      act(() => useConnection.setState({ transcriptRev: { a1: 1 } }));
+      await waitFor(() => expect(screen.queryByText(/^Queued — it will be delivered/)).not.toBeInTheDocument());
+    });
+
+    it("clears when its delivery reached history before the queued response", async () => {
+      server.use(http.get("/api/sessions/a1/prompt", () => HttpResponse.json({ agent_id: "a1", text: "", after_seq: 0, queued: [] })));
+      await sendQueued("q1", () => { live = { ...fullWindow, events: [...events, delivered("q1")] }; });
+      act(() => useConnection.setState({ transcriptRev: { a1: 1 } }));
+      expect(await screen.findByText("Status report?")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(/^Queued — it will be delivered/)).not.toBeInTheDocument());
+    });
+
+    it("stays while a different request is delivered and its own is still queued", async () => {
+      let queued: ReturnType<typeof queuedEntry>[] = [];
+      server.use(http.get("/api/sessions/a1/prompt", () => HttpResponse.json({ agent_id: "a1", text: "", after_seq: 0, queued })));
+      await sendQueued("q1", () => { queued = [queuedEntry("q1")]; });
+      expect(await screen.findByText("Queued for the assignment’s next turn")).toBeInTheDocument();
+      live = { ...fullWindow, events: [...events, delivered("other")] };
+      act(() => useConnection.setState({ transcriptRev: { a1: 1 } }));
+      await waitFor(() => expect(screen.getAllByText("Status report?").length).toBeGreaterThan(1));
+      expect(screen.getByText(/^Queued — it will be delivered/)).toBeInTheDocument();
+      expect(screen.getByText("Queued for the assignment’s next turn")).toBeInTheDocument();
+    });
+  });
+
   it("withdraw returns the held text to the message box (FS-03.A70)", async () => {
     let held = "rerun the linter";
     let recovery: { request_id: string; text: string; delivery: string } | undefined;

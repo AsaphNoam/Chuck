@@ -10,6 +10,7 @@ import {
   decidePermission,
   getHeldPrompt,
   getTrackedFiles,
+  QUEUED_FOR_ASSIGNMENT_NOTICE,
   probeFileContent,
   renameAgent,
   getTranscriptWindow,
@@ -481,6 +482,11 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const attachmentPicker = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The queued acknowledgment belongs to one send. It stays only until that
+  // request's delivery reaches history or leaves the prompt read's queue
+  // (FS-03.R48/R118).
+  const [queuedNotice, setQueuedNoticeState] = useState<{ agentId: string; requestId: string; seen: boolean } | null>(null);
+  const setQueuedNotice = useCallback((requestId: string) => setQueuedNoticeState({ agentId, requestId, seen: false }), [agentId]);
   const [acting, setBusy] = useState(false);
   const [quotaCancelError, setQuotaCancelError] = useState<string | undefined>();
   const [stopOpen, setStopOpen] = useState(false);
@@ -586,7 +592,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       refresh();
       void client.invalidateQueries({ queryKey: ["held", agentId] });
     },
-  }, { phone: true, clearDraft: () => replaceDraft(""), setError, setNotice, setAttachmentError });
+  }, { phone: true, clearDraft: () => replaceDraft(""), setError, setNotice, setQueuedNotice, setAttachmentError });
   const busy = acting || sending;
 
   // Command suggestions and inline picked names for the phone composer
@@ -821,6 +827,25 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     const joined = [...(staleEarlier ? [] : earlier?.events ?? []), ...(gap ? [] : (transcript.data?.events ?? []))];
     return foldTranscript([...new Map(joined.map((event) => [event.seq, event])).values()].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)), knownQuestions.current.byId);
   }, [earlier, staleEarlier, gap, transcript.data]);
+  // Settle the queued acknowledgment from the same projection as the queued
+  // tail: its sequenced delivery in history, or its absence from a prompt read
+  // that has already listed it. A read from before the queue admitted it does
+  // not settle it.
+  const queuedNoticeId = queuedNotice?.agentId === agentId ? queuedNotice.requestId : undefined;
+  useEffect(() => {
+    if (!queuedNoticeId) return;
+    if (!undeliveredQueued([{ request_id: queuedNoticeId }], events).length) {
+      setQueuedNoticeState(null);
+      return;
+    }
+    if (!held.data) return;
+    const listed = (held.data.queued ?? []).some((item) => item.request_id === queuedNoticeId);
+    setQueuedNoticeState((current) => {
+      if (current?.requestId !== queuedNoticeId) return current;
+      if (listed) return current.seen ? current : { ...current, seen: true };
+      return current.seen ? null : current;
+    });
+  }, [queuedNoticeId, events, held.data]);
   // Live reasoning arrives on the same authenticated stream as the desktop's and
   // shares its bounded store (TS-08.R104). The phone's window slides as the
   // conversation grows, so a span anchors after the last seq it saw rather than
@@ -1405,6 +1430,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               </div>
               {error && <p className="phone-error">{error}</p>}
               {notice && <p className="phone-meta">{notice}</p>}
+              {queuedNoticeId && <p className="phone-meta">{QUEUED_FOR_ASSIGNMENT_NOTICE}</p>}
               {attachmentError && <p className="phone-error" role="alert">{attachmentError}</p>}
                 {!attachmentsReady && !attachmentError && <p className="phone-meta" role="status">Restoring attachments…</p>}
                 {retryPhoneSend && <p className="phone-meta" role="status">Previous message was not confirmed. {retryPhoneSend.retryable === false ? "Use the recovered message above to decide whether to send it again." : <button type="button" disabled={!attachmentsReady || busy || offline} onClick={() => sendPhoneMessage(retryPhoneSend.steer, retryPhoneSend)}>Retry previous send</button>}</p>}

@@ -116,7 +116,9 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
 
   A message to an agent whose assigned work is **waiting** (for child work, or to resume) is
   accepted rather than refused (FS-14.R100): it is retained across restart and the composer clears
-  with “Queued — it will be delivered when the agent's assignment continues.” Until it is delivered
+  with “Queued — it will be delivered when the agent's assignment continues.” That acknowledgment
+  belongs to its own send and leaves once that message is delivered or leaves the queue, whichever
+  is observed first; another message's delivery does not settle it. Until it is delivered
   it shows at the end of the transcript, like a held message, labelled “Queued for the
   assignment’s next turn”; it is never shown under the composer. The assignment's own
   continuation delivers it, and only then does it enter the transcript. If that work ends first, the

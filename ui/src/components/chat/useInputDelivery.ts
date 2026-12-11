@@ -26,6 +26,8 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
   clearDraft: () => void;
   setError: (value: string | null) => void;
   setNotice: (value: string | null) => void;
+  /** Takes the phone's queued acknowledgment, scoped to its request ID so delivery can settle it. */
+  setQueuedNotice?: (requestId: string) => void;
   setAttachmentError: (value: string | null) => void;
 }) {
   const [retryState, setRetryState] = useState<{ agentId: string; receipt: PendingAttachmentSend } | null>(null);
@@ -145,7 +147,10 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
         const outcome = (text: string) => view.phone
           ? view.setNotice(text)
           : useUiStore.getState().pushNotice(text, undefined, undefined, OUTCOME_TOAST_MS);
-        if (prompt?.delivery === "queued") outcome(QUEUED_FOR_ASSIGNMENT_NOTICE);
+        if (prompt?.delivery === "queued") {
+          if (view.phone && view.setQueuedNotice) view.setQueuedNotice(prompt.request_id || pending.requestId);
+          else outcome(QUEUED_FOR_ASSIGNMENT_NOTICE);
+        }
         else if (view.phone && (prompt?.delivery === "held" || status === "held")) view.setNotice("Held — it will be sent when the current turn ends.");
         else if (steered) outcome(steered.outcome === "steered"
           ? "Delivered into the running turn."
