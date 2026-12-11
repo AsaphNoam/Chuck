@@ -191,8 +191,7 @@ None.
   Shared resources: `chat-consolidation-browser.mjs` and `chat-consolidation/` screenshots/results.
   Browser evidence uses fixture API/reasoning data; live providers and physical phones were not
   exercised. Unrelated follow-up/sidecar edits and their dirty embedded bundle remain uncommitted.
-- **Next** — `/review` this unit. BUG-PHONE-JITTER-1 remains independently open below; grouping
-  does not repair its sliding-window history recovery cause.
+- **Next** — `/review` this unit. BUG-PHONE-JITTER-1 was repaired separately on 2026-12-11.
 
 ### Floating phone annotation pencil
 
@@ -406,38 +405,6 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
-
-### BUG-PHONE-JITTER-1 — phone chat flickers while a long turn runs (2026-12-10) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** **BUG-PHONE-JITTER-1** — Report: a 4-second phone recording of agent
-  `a_8dc71d` while it was working. Several times a second, the current turn (the latest prompt,
-  "Ran N tools" and its image tile) disappears, leaving "Working…" under the previous reply, and
-  then returns. The image tile reloads ("Loading image preview…") each time. No logs were
-  supplied. **Mechanism confirmed** by a jsdom reproduction. **Probable cause of this incident**:
-  the recorded turn holds 1,815 events after its prompt (seq 3804+), more than the 1,500-event live
-  window. When View more has been opened, `remote/AgentScreen.tsx` reads the live window
-  `since_seq=earlier.anchor`. Once more than 1,500 events follow the anchor, the server sets
-  `has_more`. Each new event then advances `liveStart`, so `gap` turns true again. The gap branch
-  in `events` (`gap ? []`) drops the whole live window, and the recovery effect cuts `earlier`
-  back to `seq <= anchor`. Until the bridge read lands, only history through the anchor renders.
-  Every live event repeats the loop, along with a 1,500-event bridge read. This hides the live
-  tail rather than preserving contiguous loaded history (FS-20.R13, TS-13.R18). Distinguishing
-  check: the skipped regression
-  `AgentScreen.test.tsx` “keeps the live tail on screen while a recovered gap keeps sliding
-  (BUG-PHONE-JITTER-1)” fails when unskipped. At the hidden moment it shows seq 1 and 1501 (the
-  anchor) and not 1502 or later. A second recording (agent `a_f53172`, 7 s at 18:21 UTC on
-  2026-12-07, while seq 1931–2003 were written) matches the same mechanism. Its view alternates
-  between the newest turn (seq ~1950, "The batches can't be resumed…" plus live thinking) and an
-  older state that ends at seq ~470 ("…report back, or in 30 minutes."). That state is older
-  history ending at a View more anchor. The count of events after seq ~470 crosses 1,500
-  (about 1,460→1,530) during that minute, while their size (about 1.7 MB) stays under the 2 MiB
-  cap. No other path drops the tail, because the plain latest window never hides events after
-  its start. View more was not confirmed directly: the probable cause rests on this match and
-  the reproduction.
-  Suggested repair: when a recovered live window slides, keep showing the previous live
-  events and append the slid-over span to the bridge. Do not discard the bridge and tail and then
-  re-read them. Also check the repair against the three-read recovery limit, which a long turn
-  would otherwise exhaust. INV §1/§8.
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

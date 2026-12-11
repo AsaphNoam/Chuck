@@ -698,7 +698,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   // Older windows cover seqs before `anchor`; while they are shown, the live
   // window reads from the anchor so the two stay contiguous.
   // `revision` is the conversation revision the older pages were read under.
-  const [earlier, setEarlier] = useState<{ anchor: number; revision: number; events: TranscriptEvent[]; pages: number; hasMore: boolean; recoveredLiveStart?: number; recoveryPages?: number } | null>(null);
+  const [earlier, setEarlier] = useState<{ anchor: number; revision: number; events: TranscriptEvent[]; pages: number; hasMore: boolean; recoveredLiveStart?: number; recoveryPages?: number; bridgeEnd?: number } | null>(null);
   // The next older window, read ahead and not shown until View more. `before` is
   // the seq it adjoins; `anchor`/`edge` seed the first older window (TS-13.R18).
   const [bank, setBank] = useState<{ before: number; anchor: number; edge: TranscriptEvent[]; revision: number; page: TranscriptWindow } | null>(null);
@@ -747,6 +747,29 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   // Older pages read under another revision never join the authoritative window.
   const staleEarlier = !!transcript.data && !transcript.isPlaceholderData && [earlier?.revision, bank?.revision].some((revision) => revision !== undefined && revision !== (transcript.data!.history_revision ?? 0));
   const gap = !!earlier && !staleEarlier && !transcript.isPlaceholderData && !!transcript.data?.has_more && earlier.recoveredLiveStart !== liveStart;
+  // The contiguous run of live events read under this anchor and revision. When a
+  // recovered live window slides, the span it slid over joins the bridge from
+  // this run, so the tail stays on screen and nothing is read again
+  // (FS-20.R13, BUG-PHONE-JITTER-1). Windows that no longer overlap restart it.
+  const liveRun = useRef<{ key: string; events: TranscriptEvent[] } | null>(null);
+  if (earlier && transcript.data && !transcript.isPlaceholderData && liveStart !== undefined) {
+    const key = `${agentId}:${earlier.anchor}:${transcript.data.history_revision ?? 0}`;
+    const run = liveRun.current?.key === key ? liveRun.current.events : [];
+    const runEnd = run[run.length - 1]?.seq;
+    const overlaps = runEnd !== undefined && (run[0]?.seq ?? Infinity) <= liveStart && liveStart <= runEnd;
+    const merged = overlaps ? [...run.filter((event) => (event.seq ?? 0) < liveStart), ...transcript.data.events] : transcript.data.events;
+    // Keep what a bridge still needs, bounded while a recovery read is pending.
+    const floor = earlier.recoveredLiveStart ?? -Infinity;
+    const needed = merged.filter((event) => (event.seq ?? 0) >= floor);
+    liveRun.current = { key, events: needed.slice(-2 * TRANSCRIPT_PAGE) };
+    const recovered = earlier.recoveredLiveStart;
+    const from = liveRun.current.events[0]?.seq;
+    if (gap && recovered !== undefined && recovered < liveStart && from !== undefined && from <= recovered) {
+      const slid = liveRun.current.events.filter((event) => (event.seq ?? 0) < liveStart);
+      const events = retainEarlier([...earlier.events, ...slid]);
+      setEarlier({ ...earlier, events, hasMore: earlier.hasMore || events[0]?.seq !== earlier.events[0]?.seq, recoveredLiveStart: liveStart, bridgeEnd: liveStart });
+    }
+  }
   const held = useQuery({
     queryKey: ["held", agentId, rev, heldRev, agent?.state],
     queryFn: async ({ signal }) => {
@@ -966,7 +989,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   useEffect(() => {
     if (!gap || loadingEarlierRef.current || !earlier || !liveStart) return;
     if (earlier.recoveredLiveStart && earlier.recoveredLiveStart !== liveStart) {
-      setEarlier({ ...earlier, events: earlier.events.filter((event) => (event.seq ?? 0) <= earlier.anchor), recoveredLiveStart: undefined, recoveryPages: 0 });
+      setEarlier({ ...earlier, events: earlier.events.filter((event) => (event.seq ?? 0) <= earlier.anchor), recoveredLiveStart: undefined, recoveryPages: 0, bridgeEnd: undefined });
       return;
     }
     if ((earlier.recoveryPages ?? 0) >= EARLIER_PAGES) {
@@ -983,6 +1006,10 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       try {
         const bridge = earlier.events.filter((event) => (event.seq ?? 0) > earlier.anchor);
         const beforeSeq = bridge[0]?.seq ?? liveStart;
+        // The bridge ends where its first page started, even when the live
+        // window slides while later pages are read; the slid span then joins
+        // from the live run (FS-20.R13).
+        const bridgeEnd = bridge.length ? earlier.bridgeEnd ?? liveStart : beforeSeq;
         const page = await getTranscriptWindow(agentId, { limit: TRANSCRIPT_PAGE, beforeSeq });
         if (requestGeneration !== generation.current) return;
         if ((page.history_revision ?? 0) !== earlier.revision) {
@@ -994,7 +1021,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
           ...prev,
           events: retainEarlier([...prev.events, ...page.events.filter((event) => (event.seq ?? 0) >= prev.anchor)]),
           recoveryPages: (prev.recoveryPages ?? 0) + 1,
-          recoveredLiveStart: (page.events[0]?.seq ?? 0) <= prev.anchor ? liveStart : prev.recoveredLiveStart,
+          bridgeEnd,
+          recoveredLiveStart: (page.events[0]?.seq ?? 0) <= prev.anchor ? bridgeEnd : prev.recoveredLiveStart,
         }));
         setError(null);
       } catch (err) {

@@ -1118,10 +1118,11 @@ describe("AgentScreen", () => {
   // BUG-PHONE-JITTER-1: once View more is open and the turn after its anchor
   // outgrows the 1,500-event live window, every new event slides the window's
   // start, reopens the gap and hides the live tail until the bridge read lands.
-  it.skip("keeps the live tail on screen while a recovered gap keeps sliding (BUG-PHONE-JITTER-1)", async () => {
+  it("keeps the live tail on screen while a recovered gap keeps sliding (BUG-PHONE-JITTER-1)", async () => {
     const history = Array.from({ length: 3000 }, (_, index) => ({ agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `Slide question ${index + 1}` } }));
     server.use(http.get("/api/sessions/a1/transcript", ({ request }) => {
       const url = new URL(request.url);
+      reads.push(url.search);
       const before = Number(url.searchParams.get("before_seq"));
       const since = Number(url.searchParams.get("since_seq"));
       const eligible = history.filter((event) => (!before || event.seq < before) && event.seq > since);
@@ -1138,11 +1139,56 @@ describe("AgentScreen", () => {
     let tailHidden = false;
     const observer = new MutationObserver(() => { if (!screen.queryByText("Slide question 3100")) tailHidden = true; });
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-    grow(3101);
-    act(() => useConnection.setState({ transcriptRev: { a1: 3101 } }));
-    await screen.findByText("Slide question 3101", {}, { timeout: 20_000 });
+    const bridgeReads = reads.filter((search) => search.includes("before_seq")).length;
+    // More slides than the three-read recovery limit: each keeps the tail and
+    // the bridge without reading the slid-over span again.
+    for (let end = 3101; end <= 3105; end++) {
+      grow(end);
+      act(() => useConnection.setState({ transcriptRev: { a1: end } }));
+      await screen.findByText(`Slide question ${end}`, {}, { timeout: 20_000 });
+    }
     observer.disconnect();
     expect(tailHidden).toBe(false);
+    expect(reads.filter((search) => search.includes("before_seq"))).toHaveLength(bridgeReads);
+    expect(screen.getByText("Slide question 1")).toBeInTheDocument();
+    expect(screen.getByText("Slide question 1502")).toBeInTheDocument();
+    expect(screen.queryByText(/exceeded the phone's retained history/)).toBeNull();
+  }, 60_000);
+
+  // A multi-page recovery ends its bridge where the first page started; a live
+  // slide while a later page is read joins from the live run, not as a gap.
+  it("keeps events the live window slid over during a multi-page recovery (BUG-PHONE-JITTER-1)", async () => {
+    const history = Array.from({ length: 3000 }, (_, index) => ({ agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `Bridge question ${index + 1}` } }));
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let holding = false;
+    let slid = false;
+    server.use(http.get("/api/sessions/a1/transcript", async ({ request }) => {
+      const url = new URL(request.url);
+      const before = Number(url.searchParams.get("before_seq"));
+      const since = Number(url.searchParams.get("since_seq"));
+      if (before === 3201) { holding = true; await held; }
+      const eligible = history.filter((event) => (!before || event.seq < before) && event.seq > since);
+      if (!before && history.length === 4705) slid = true;
+      return HttpResponse.json({ agent_id: "a1", events: eligible.slice(-1500), has_more: eligible.length > 1500, pending_permission: null, latest_assistant: "" });
+    }));
+    const grow = (end: number) => { for (let seq = history.length + 1; seq <= end; seq++) history.push({ agent_id: "a1", seq, type: "user_text", ts: "", data: { text: `Bridge question ${seq}` } }); };
+    renderScreen();
+    await screen.findByText("Bridge question 1501");
+    fireEvent.click(await screen.findByRole("button", { name: "View more" }));
+    await screen.findByText("Bridge question 1");
+    // 1,699 events after the anchor before the live window: two recovery pages.
+    grow(4700);
+    act(() => useConnection.setState({ transcriptRev: { a1: 4700 } }));
+    await waitFor(() => expect(holding).toBe(true), { timeout: 20_000 });
+    grow(4705);
+    act(() => useConnection.setState({ transcriptRev: { a1: 4705 } }));
+    await waitFor(() => expect(slid).toBe(true), { timeout: 20_000 });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    release();
+    await screen.findByText("Bridge question 4705", {}, { timeout: 20_000 });
+    await screen.findByText("Bridge question 1502", {}, { timeout: 20_000 });
+    for (const seq of [3200, 3201, 3205, 3206, 4705]) expect(screen.getByText(`Bridge question ${seq}`)).toBeInTheDocument();
   }, 60_000);
 
   it("shows only status for a terminal agent", async () => {
