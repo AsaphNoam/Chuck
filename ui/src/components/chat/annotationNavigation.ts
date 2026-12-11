@@ -3,6 +3,7 @@ import type { TranscriptEvent } from "../../api/types";
 import { canAnnotate, annotationClippedMarker } from "../../lib/annotations";
 import { eventSourceSeqs } from "./searchPassage";
 import { kindOf } from "./toolRun";
+import { isHiddenChildDetail } from "./runtimeActivity";
 
 type SourceLine = { side: "old" | "new"; number: number };
 type AnnotationJump = { seq: number; line?: SourceLine; land: (row: HTMLElement) => void };
@@ -21,7 +22,8 @@ export function useAnnotationNavigation(
     const index = new Map<number, number>();
     if (!events.some((event) => kindOf(event) === "annotation")) return index;
     for (const event of events) {
-      if (typeof event.seq !== "number" || !supportsSource(event) || kindOf(event) === "tool_result") continue;
+      // A source chat no longer renders keeps its quote but offers no jump (FS-03.R137).
+      if (typeof event.seq !== "number" || !supportsSource(event) || kindOf(event) === "tool_result" || isHiddenChildDetail(event)) continue;
       for (const seq of eventSourceSeqs(event)) index.set(seq, event.seq);
     }
     return index;

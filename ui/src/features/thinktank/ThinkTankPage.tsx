@@ -194,7 +194,8 @@ function Room({ room }: { room: ThinkTankDetail }) {
 
   const renderActivity = (agentID: string, events: TranscriptEvent[], attemptID: string) => {
     const toRoomDraft = (draft: AnnotationDraft): AnnotationDraft => ({ ...draft, room_anchor: "activity" } as AnnotationDraft);
-    const nested = nestActivities(markBackgrounded(foldTranscript(events)));
+    // The room's inspection surface keeps child tool activity (FS-21.R39).
+    const nested = nestActivities(markBackgrounded(foldTranscript(events)), { childDetail: true });
     const render = eventRenderer({
       agentId: agentID,
       results: resultsByCall(nested),

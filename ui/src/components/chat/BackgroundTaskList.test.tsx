@@ -23,6 +23,25 @@ describe("running background work (FS-03.A83)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ran npm" }));
     expect(reveal).toHaveBeenCalled(); window.removeEventListener("chuck-reveal-task", reveal);
   });
+  // SUBAGENT-CHAT-1 (FS-03.R107/R137): chat hides a child's tool call, so its
+  // command keeps owner, status and Stop but no locator to a missing row.
+  it("offers no locator for a child's hidden command", () => {
+    const reveal = vi.fn(); window.addEventListener("chuck-reveal-task", reveal);
+    setup([
+      wire(1, "activity_started", { name: "researcher" }),
+      wire(2, "tool_call", { tool_call_id: "act_c/tc", name: "Bash", args: { command: "npm run dev" } }),
+      wire(3, "background_task_state", { task_id: "one", tool_call_id: "act_c/tc", state: "running", can_stop: true }),
+    ].map((event) => ({ ...event, activity_id: "act_c" })));
+    fireEvent.click(screen.getByRole("button", { name: "1 running" }));
+    const locator = screen.getByRole("button", { name: "Ran npm" });
+    expect(locator).toBeDisabled();
+    fireEvent.click(locator);
+    expect(reveal).not.toHaveBeenCalled();
+    expect(screen.getByText("Running")).toBeInTheDocument();
+    expect(screen.getByText(/researcher/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
+    window.removeEventListener("chuck-reveal-task", reveal);
+  });
   it("waits for terminal publication after Stop", async () => {
     const stop = vi.spyOn(client, "stopBackgroundTask").mockResolvedValue({ accepted: true });
     setup(); fireEvent.click(screen.getByRole("button", { name: "1 running" }));

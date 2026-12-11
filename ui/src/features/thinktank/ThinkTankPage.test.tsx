@@ -259,6 +259,26 @@ describe("ThinkTankPage", () => {
     expect(Object.values(useAnnotationStore.getState().bySource).flat()).toEqual(expect.arrayContaining([expect.objectContaining({ room_anchor: "activity", seq: 4 })]));
   });
 
+  // SUBAGENT-CHAT-3 (FS-21.R39, TS-08.R185): concise private chat does not
+  // remove a native child's captured tools from the room's inspection surface.
+  it("keeps an unfinished attempt's child tool activity inspectable", async () => {
+    detail = { ...room(), phase: "ended", active: undefined };
+    const activity = [
+      { type: "tool_call", data: { tool_call_id: "c1", name: "Bash", args: { command: "root probe" } } },
+      { type: "activity_started", activity_id: "act_c", data: { name: "researcher" } },
+      { type: "tool_call", activity_id: "act_c", data: { tool_call_id: "act_c/c2", name: "Bash", args: { command: "child probe" } } },
+      { type: "tool_result", activity_id: "act_c", data: { tool_call_id: "act_c/c2", content: "done", status: "completed" } },
+    ].map((event, i) => ({ version: 1, room_id: "tt_fixture", seq: i+1, attempt_id: "tta_unfinished", agent_id: "a_one", agent_name: "Ari", project: "alpha", source_seq: i+1, created_at: "2026-10-06T09:00:00Z", event }));
+    server.use(http.get("/api/think-tanks/tt_fixture/activity", () => HttpResponse.json({ activity, complete: true })));
+    renderRoom();
+    const toggles = await screen.findAllByRole("button", { name: "Ran 1 tool" });
+    expect(toggles).toHaveLength(2);
+    toggles.forEach((toggle) => fireEvent.click(toggle));
+    expect(screen.getByText("Ran root")).toBeTruthy();
+    const child = document.querySelector("[data-slot='child']") as HTMLElement;
+    expect(within(child).getByText("Ran child")).toBeTruthy();
+  });
+
   // QUESTION-ROOM-1 (FS-03.R124/R128): Q1's resolution does not hide Q2 asked
   // later in the same live attempt; pending gates match by request identity.
   it("opens a live attempt whose second question is pending after the first resolved", async () => {

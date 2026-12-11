@@ -1858,6 +1858,31 @@ describe("AgentScreen annotation capture", () => {
     expect(document.activeElement).toHaveTextContent("I will remove the dist folder.");
   });
 
+  // SUBAGENT-CHAT-2 (FS-03.R137, FS-13.R38): a saved quote of a child tool
+  // call, which chat no longer renders, keeps its text but offers no jump.
+  it("offers no source jump for an annotation quoting a hidden child tool call", async () => {
+    live = {
+      agent_id: "a1", has_more: false,
+      events: [
+        events[0], events[1],
+        { agent_id: "a1", seq: 3, type: "activity_started", ts: "", activity_id: "act_c", data: { name: "researcher" } },
+        { agent_id: "a1", seq: 4, type: "tool_call", ts: "", activity_id: "act_c", data: { tool_call_id: "act_c/tc", name: "Bash", args: { command: "child probe" } } },
+        { agent_id: "a1", seq: 5, type: "annotation", ts: "", data: { target: { kind: "self" }, annotations: [
+          { seq: 2, excerpt: "remove the dist", instruction: "keep dist" },
+          { seq: 4, excerpt: "child probe", instruction: "explain" },
+        ] } },
+      ],
+    };
+    useConnection.setState({ agents: { a1: idle } });
+    renderScreen();
+    const conversation = await screen.findByRole("list", { name: "Conversation" });
+    await waitFor(() => expect(conversation.querySelectorAll(".annotation-card")).toHaveLength(1));
+    const card = conversation.querySelector<HTMLElement>(".annotation-card")!;
+    expect(card).toHaveTextContent("child probe");
+    expect(within(card).queryByRole("button", { name: /Jump to source: child probe/ })).toBeNull();
+    expect(within(card).getByRole("button", { name: "Jump to source: remove the dist" })).toBeInTheDocument();
+  });
+
   it("captures rendered and source tracked-file selections and sends them with an event in one batch", async () => {
     const paths: string[] = [];
     server.use(

@@ -28,23 +28,41 @@ function kindOf(event: TranscriptEvent) {
 // active when its root turn ended can no longer prove an outcome: it reads as
 // disconnected, never failed (FS-03.R58).
 //
-// Child execution detail is hidden before grouping, even when it arrives
+// Chat hides child execution detail before grouping, even when it arrives
 // before the announcement (FS-03.R137). The input stays intact for retention,
 // file reveals and other consumers; root thought/tool grouping is unchanged.
-export function nestActivities(events: TranscriptEvent[]): TranscriptEvent[] {
+// Locators into chat use isHiddenChildDetail so they never target a row this
+// projection removed (TS-08.R185).
+//
+// A room attempt's inspection surface keeps child detail (FS-21.R39): there a
+// live thought slotted before its child's announcement (TS-08.R104) moves into
+// that child once it appears; one whose child never appears stays at root.
+export function isHiddenChildDetail(event: TranscriptEvent): boolean {
+  const kind = kindOf(event);
+  return Boolean(event.activity_id) && (kind === "reasoning" || kind === "tool_call" || kind === "tool_result");
+}
+
+export function nestActivities(events: TranscriptEvent[], options: { childDetail?: boolean } = {}): TranscriptEvent[] {
   const nodes = new Map<string, ChildNode>();
-  const root: TranscriptEvent[] = [];
+  const early = new Map<string, TranscriptEvent[]>();
+  let root: TranscriptEvent[] = [];
   for (const event of events) {
     const kind = kindOf(event);
     const id = event.activity_id;
-    if (id && (kind === "reasoning" || kind === "tool_call" || kind === "tool_result")) continue;
+    if (!options.childDetail && isHiddenChildDetail(event)) continue;
     if (kind === "activity_started" && id) {
       if (nodes.has(id)) continue;
-      const node: ChildNode = { id, name: String(event.name ?? ""), task: event.task ? String(event.task) : undefined, state: "active", items: [] };
+      const waiting = early.get(id) ?? [];
+      early.delete(id);
+      if (waiting.length) root = root.filter((item) => !waiting.includes(item));
+      const node: ChildNode = { id, name: String(event.name ?? ""), task: event.task ? String(event.task) : undefined, state: "active", items: waiting };
       nodes.set(id, node);
       const parent = event.parent_activity_id ? nodes.get(event.parent_activity_id) : undefined;
       (parent ? parent.items : root).push({ kind: "activity", message_id: `activity-${id}`, node });
       continue;
+    }
+    if (kind === "reasoning" && id && !nodes.has(id)) {
+      early.set(id, [...(early.get(id) ?? []), event]);
     }
     if (kind === "activity_state" && id) {
       const node = nodes.get(id);

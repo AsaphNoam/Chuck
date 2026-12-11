@@ -3,7 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useAgentStore } from "../../store/agentStore";
 import { useTranscriptStore } from "../../store/transcriptStore";
 import { stopBackgroundTask } from "../../api/client";
-import { collectTasks, type BackgroundTask } from "./runtimeActivity";
+import { collectTasks, isHiddenChildDetail, type BackgroundTask } from "./runtimeActivity";
 import { toolLine } from "./toolLine";
 import type { TranscriptEvent } from "../../api/types";
 
@@ -41,7 +41,7 @@ export function RunningTasks({ agentId }: { agentId: string }) {
             {tasks.map((task) => {
               const call = events.slice().reverse().find((event) => (event.kind ?? event.type) === "tool_call" && event.tool_call_id === task.toolCallId);
               const seconds = Math.max(0, Math.floor((now - Date.parse(task.startedAt ?? "")) / 1000));
-              return <RunningTask key={task.taskId} task={task} stop={stops[task.taskId]} onStop={() => stop(task)} label={call ? toolLine(call).label : task.toolTitle || task.name || "Command"} elapsed={Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : ""} controllable={Boolean(agent.runtime_capabilities?.background_task_stop)} onJump={call?.seq == null ? undefined : () => {
+              return <RunningTask key={task.taskId} task={task} stop={stops[task.taskId]} onStop={() => stop(task)} label={call ? toolLine(call).label : task.toolTitle || task.name || "Command"} elapsed={Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : ""} controllable={Boolean(agent.runtime_capabilities?.background_task_stop)} onJump={call?.seq == null || isHiddenChildDetail(call) ? undefined : () => {
                 setOpen(false);
                 window.dispatchEvent(new CustomEvent("chuck-reveal-task", { detail: { agentId, seq: call.seq } }));
               }} />;

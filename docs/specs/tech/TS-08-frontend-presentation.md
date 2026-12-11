@@ -2577,7 +2577,11 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   child lifecycle/nesting/responses, approval/question cards and explicit file-diff reveals.
   Normal file-change visibility still follows the existing Files/Diff rules.
   `currentToolLabel` also excludes child events so the desktop/phone Working indicator cannot
-  expose their tool names or treat child completion as root completion. No root-row,
+  expose their tool names or treat child completion as root completion. Chat locators share
+  `isHiddenChildDetail`: a running child command keeps owner, status and Stop without a
+  locator, and a saved annotation quoting hidden child detail keeps its quote without
+  **Jump to source**. A room attempt's inspection surface opts out with `childDetail`
+  (FS-21.R39), keeping child tool rows and early child thoughts nested. No root-row,
   transcript-store, runtime, retention or provider-contract change is introduced. This
   supersedes R59/R101's child tool-detail presentation and R102/R104's child thinking display.
 

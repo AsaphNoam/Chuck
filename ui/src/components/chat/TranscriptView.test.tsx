@@ -95,6 +95,25 @@ it("jumps from a retained annotation to its source in collapsed turn activity", 
   expect(screen.getByRole("button", { name: "Jump to latest" })).toBeInTheDocument();
 });
 
+// SUBAGENT-CHAT-2 (FS-03.R137, FS-13.R38): a saved quote of a child tool call,
+// which chat no longer renders, keeps its text but offers no jump.
+it("offers no source jump for an annotation quoting a hidden child tool call", () => {
+  const loaded = foldTranscript([
+    { kind: "assistant_text", seq: 1, delta: "root passage" },
+    { kind: "activity_started", seq: 2, activity_id: "act_c", name: "researcher" },
+    { kind: "tool_call", seq: 3, activity_id: "act_c", tool_call_id: "act_c/tc", name: "Bash", args: { command: "child probe" } },
+    { kind: "tool_result", seq: 4, activity_id: "act_c", tool_call_id: "act_c/tc", content: "out" },
+    { kind: "annotation", seq: 5, target: { kind: "self" }, annotations: [
+      { seq: 1, excerpt: "root passage", instruction: "Keep" },
+      { seq: 3, excerpt: "child probe", instruction: "Explain" },
+    ] },
+  ]);
+  renderTranscript(false, loaded);
+  expect(screen.getByText("child probe")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Jump to source: child probe/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Jump to source: root passage" })).toBeInTheDocument();
+});
+
 function selectWithin(node: Node) {
   const range = document.createRange();
   range.selectNodeContents(node);
