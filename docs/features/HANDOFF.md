@@ -364,6 +364,33 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
+### PHONE-ASSIGNMENT-NOTICE-1 — phone composer queue notice survives delivery — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+- **Confirmed, must fix (2026-12-11, FS-03.R48/R118, TS-09.R69, TS-10.R29).**
+  In Task Orchestrator chat `a_0e76dc`, the phone queued “Status report?” for
+  supervision task `tk_65c44c70dace5df9` at 11:48:42 local. Request
+  `7f0f4ecc-bbe5-4fa7-b58f-e871c7e05260` was claimed by that assignment,
+  became transcript row 20575 and reached `submitted`. The reply followed
+  and the turn completed at row 20683. The later investigation instruction
+  `6ff70723-f542-4898-9a60-b11efb9a7607` followed the same path at 11:55:53
+  (row 20684). The prompt GET returned an empty queue and no held input.
+  The supervision task was waiting again, now on the investigation task.
+- [useInputDelivery.ts](../../ui/src/components/chat/useInputDelivery.ts)
+  writes the queued acknowledgment into generic phone notice state based
+  on the POST result. [AgentScreen.tsx](../../ui/src/remote/AgentScreen.tsx)
+  renders that string independently of its request-ID-aware transcript tail.
+  Neither receipt refresh nor matching transcript delivery settles the
+  composer string. The live binary reports base revision `5557de9a` plus
+  local changes. These source files are unchanged between that base and
+  checked HEAD `13ddd2d6`.
+- Route through `/fix PHONE-ASSIGNMENT-NOTICE-1`. Scope the phone
+  acknowledgment to the send's request ID and settle it with the existing
+  prompt-delivery projection. Preserve unrelated notices and pending rows,
+  and cover a matching delivery arriving before the queued POST response as
+  well as normal ordering. Verify a different request ID leaves the pending
+  indication intact. Evidence came from read-only live GETs, receipt and task
+  queries, logs and source inspection. The physical phone DOM was not inspected.
+
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** **SKILL-PICK-IME-1** — The Android Chrome recording reproduces text corruption
