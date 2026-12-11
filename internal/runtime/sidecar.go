@@ -44,6 +44,7 @@ type SidecarStatus string
 const (
 	SidecarSucceeded   SidecarStatus = "succeeded"
 	SidecarUnavailable SidecarStatus = "unavailable" // no isolated same-selection route
+	SidecarStale       SidecarStatus = "stale_context"
 	SidecarQuota       SidecarStatus = "quota"
 	SidecarFailed      SidecarStatus = "provider_failed"
 	SidecarTimeout     SidecarStatus = "timeout"
@@ -66,12 +67,23 @@ type SidecarSpec struct {
 	Selection QuotaCheckSpec
 	// Origin names the frozen provider conversation for the native route; nil
 	// or an unsupported provider selects the fresh route.
-	Origin       *SidecarOrigin
+	Origin     *SidecarOrigin
+	Provenance SidecarProvenance
+	// Revalidate checks the consumer's frozen identity at provider admission.
+	Revalidate   func(native bool) bool
 	Instructions string
 	Input        string
 	Timeout      time.Duration // 0 selects SidecarDefaultTimeout
 	// Retrieval offers the attempt's bounded read-only tools; nil offers none.
 	Retrieval *SidecarRetrieval
+}
+
+// SidecarProvenance identifies the retained evidence used by an attempt.
+// The originating provider session identity is private operational data.
+type SidecarProvenance struct {
+	Revision  int64  `json:"revision"`
+	Head      int64  `json:"head"`
+	SessionID string `json:"-"`
 }
 
 // SidecarRetrieval is the one MCP server an attempt may use and the only tool
@@ -151,10 +163,11 @@ type SidecarOutcome struct {
 	Clipped   bool          `json:"clipped,omitempty"`
 	Route     string        `json:"route"`
 	// NativeFailure explains why a preferred native attempt fell back.
-	NativeFailure string        `json:"native_failure,omitempty"`
-	Backend       string        `json:"backend"`
-	ModelID       string        `json:"model_id,omitempty"`
-	Usage         *SidecarUsage `json:"usage,omitempty"`
+	NativeFailure string            `json:"native_failure,omitempty"`
+	Backend       string            `json:"backend"`
+	ModelID       string            `json:"model_id,omitempty"`
+	Usage         *SidecarUsage     `json:"usage,omitempty"`
+	Provenance    SidecarProvenance `json:"provenance"`
 	// SessionID is private operational data for cleanup reconciliation; it
 	// stays out of consumer and public projections (R9).
 	SessionID string `json:"-"`
@@ -411,7 +424,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 		route = SidecarRouteNative
 	}
 	out := SidecarOutcome{Consumer: spec.Consumer, AttemptID: spec.AttemptID, Route: route,
-		Backend: spec.Selection.BackendType, ModelID: spec.Selection.ModelID, Cleaned: true}
+		Backend: spec.Selection.BackendType, ModelID: spec.Selection.ModelID, Provenance: spec.Provenance, Cleaned: true}
 	fail := func(status SidecarStatus, reason string) SidecarOutcome {
 		out.Status, out.Reason = status, reason
 		return out
@@ -451,6 +464,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 	}
 	driven := c.driveSidecar(runCtx, as, spec, native, cwd, sink)
 	driven.Consumer, driven.AttemptID, driven.Route, driven.Backend = out.Consumer, out.AttemptID, out.Route, out.Backend
+	driven.Provenance = out.Provenance
 	if driven.ModelID == "" {
 		driven.ModelID = out.ModelID
 	}
@@ -477,6 +491,9 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 	fail := func(status SidecarStatus, reason string) SidecarOutcome {
 		out.Status, out.Reason = status, reason
 		return out
+	}
+	stale := func() SidecarOutcome {
+		return fail(SidecarStale, "The originating conversation changed. Retry to use its current context.")
 	}
 	callFailed := func(err error) SidecarOutcome {
 		if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
@@ -547,6 +564,12 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 			options["resume"], options["forkSession"] = spec.Origin.SessionID, true
 		}
 		params["_meta"] = map[string]any{"claudeCode": map[string]any{"options": options}}
+	}
+	if spec.Revalidate != nil && !spec.Revalidate(native) {
+		return stale()
+	}
+	if err := ctx.Err(); err != nil {
+		return callFailed(err)
 	}
 	newRes, err := as.transport.Call(ctx, method, params)
 	if err != nil {
@@ -619,10 +642,21 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 	if spec.Input != "" {
 		prompt += "\n\n" + spec.Input
 	}
+	if spec.Revalidate != nil && !spec.Revalidate(native) {
+		return stale()
+	}
+	if err := ctx.Err(); err != nil {
+		return callFailed(err)
+	}
 	res, err := as.transport.Call(ctx, "session/prompt", map[string]any{"sessionId": sess.SessionID,
 		"prompt": []map[string]any{{"type": "text", "text": prompt}}})
 	if err != nil && ctx.Err() != nil {
 		return fail(SidecarTimeout, "The provider did not finish within the operation's time bound.")
+	}
+	// A native snapshot can be taken asynchronously by the provider. Discard
+	// its result if the origin moved while the snapshot could have been taken.
+	if native && spec.Revalidate != nil && !spec.Revalidate(true) {
+		return stale()
 	}
 	var result acpPromptResult
 	if err == nil && json.Unmarshal(res, &result) == nil && result.Usage != nil {

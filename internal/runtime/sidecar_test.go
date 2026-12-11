@@ -80,6 +80,30 @@ func TestSidecarClaudeFreshRouteIsolatedAndDisposed(t *testing.T) {
 	}
 }
 
+// TS-15.R1: a revision that changes after temporary session creation cannot
+// reach a provider prompt or silently fall back against another conversation.
+func TestSidecarRevalidatesBeforePrompt(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	spec, recorded := h.sidecar("claude-acp")
+	spec.Origin = &SidecarOrigin{SessionID: "parent", Cwd: h.dir}
+	spec.Provenance = SidecarProvenance{Revision: 7, Head: 4096, SessionID: "parent"}
+	spec.Revalidate = func(bool) bool { return len(*recorded) == 0 }
+	out := h.c.RunSidecar(t.Context(), spec)
+	if out.Status != SidecarStale || out.Route != SidecarRouteNative || out.Text != "" ||
+		out.Provenance != spec.Provenance || len(*recorded) != 1 {
+		t.Fatalf("stale outcome = %+v, sessions = %v", out, *recorded)
+	}
+	if raw, err := os.ReadFile(h.prompts); !os.IsNotExist(err) {
+		t.Fatalf("stale operation reached prompt: %q (%v)", raw, err)
+	}
+	// Claude's native session/new uses the origin directory, which must
+	// survive disposal of the temporary child.
+	h.assertDisposed(t, "", out, h.closeLog)
+	if _, err := os.Stat(spec.Origin.Cwd); err != nil {
+		t.Fatalf("origin directory did not survive disposal: %v", err)
+	}
+}
+
 // TS-15.R4: Codex has no tool allowlist, so the fresh route adds a read-only
 // sandbox, no escalation, no web search and every default-on tool feature off,
 // on top of the quota check's instruction and MCP isolation.

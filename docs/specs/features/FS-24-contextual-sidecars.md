@@ -37,7 +37,7 @@ working knowledge. Follow-up formulation is the first consumer.
 
 ## 3. Acceptance criteria
 
-- **A1 (planned)** — With a warm Claude chat and a warm Codex chat, pin an old passage corrected
+- **A1** — With a warm Claude chat and a warm Codex chat, pin an old passage corrected
   in a later turn. Verify the result reflects the correction, can retrieve a pre-compaction
   detail and uses the intended model. Record the actual route and available first-turn cache
   usage separately for each provider. Compare the parent's transcript, queued prompts, timing
@@ -50,6 +50,9 @@ working knowledge. Follow-up formulation is the first consumer.
 ## 4. Deviations & open decisions
 
 Provider access and cache reuse require separate live evidence for each supported route.
+The [TS-15 §5 receipt](../tech/TS-15-contextual-sidecars.md#5-deviations--open-decisions)
+records the live warm-chat passes and the limits of the available cache counters. Context
+retrieval currently covers the originating transcript. Authorized live project reads remain planned.
 
 ## 5. Traceability
 

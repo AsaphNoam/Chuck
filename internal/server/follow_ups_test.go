@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,61 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
+
+// FS-24.A2: capture and formulation proceed while the parent is busy or
+// stopped. The busy parent uses retained excerpts without touching its turn.
+func TestFollowUpBusyAndStoppedOriginDoesNotWake(t *testing.T) {
+	srv, h, id, _ := followUpServer(t, map[string]string{"FAKEACP_SCENARIO": "hold_turn", "FAKEACP_HOLD_SILENT": "1"})
+	base := "/api/sessions/" + id
+	if code, body := sendJSON(t, h, http.MethodPost, base+"/prompt", map[string]string{"text": "Keep this turn active."}); code != http.StatusAccepted {
+		t.Fatalf("parent prompt %d: %s", code, body)
+	}
+	waitStatus(t, srv, id, "busy")
+	for _, phase := range []string{"busy", "stopped"} {
+		t.Run(phase, func(t *testing.T) {
+			if phase == "stopped" {
+				if code, body := sendJSON(t, h, http.MethodPost, base+"/stop", nil); code != http.StatusOK {
+					t.Fatalf("stop %d: %s", code, body)
+				}
+			}
+			before, beforeErr := srv.stateStore.ReadRunning(id)
+			eventsBefore := readEvents(t, srv, id)
+			code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]string{
+				"request_id": "capture-" + phase, "origin_agent_id": id, "input": "Consider retry policy.",
+			})
+			if code != http.StatusCreated {
+				t.Fatalf("capture %d: %s", code, body)
+			}
+			item := decodeFollowUp(t, body)
+			if item.Generation.State != "pending" || item.CaptureInput != "Consider retry policy." {
+				t.Fatalf("capture = %+v", item)
+			}
+			done := waitFollowUp(t, srv, item.ItemID, func(f state.FollowUp) bool {
+				return f.Generation.State == "completed" || f.Generation.State == "failed"
+			})
+			wantRoute := "fresh"
+			if phase == "stopped" {
+				wantRoute = "native"
+			}
+			if done.Generation.State != "completed" || done.Generation.Route != wantRoute {
+				t.Fatalf("sidecar = %+v", done.Generation)
+			}
+			raw, err := os.ReadFile(os.Getenv("FAKEACP_PROMPT_LOG"))
+			last := strings.TrimSpace(string(raw))
+			last = last[strings.LastIndexByte(last, '\n')+1:]
+			if err != nil || !strings.Contains(last, "RECENT CONVERSATION (excerpt)") ||
+				!strings.Contains(last, "Keep this turn active.") {
+				t.Fatalf("sidecar did not receive the retained turn: %v", err)
+			}
+			after, afterErr := srv.stateStore.ReadRunning(id)
+			eventsAfter := readEvents(t, srv, id)
+			if !reflect.DeepEqual(before, after) || !reflect.DeepEqual(beforeErr, afterErr) ||
+				!reflect.DeepEqual(eventsBefore, eventsAfter) {
+				t.Fatal("sidecar changed parent ownership or transcript")
+			}
+		})
+	}
+}
 
 func sendJSON(t *testing.T, h http.Handler, method, path string, body any) (int, []byte) {
 	t.Helper()

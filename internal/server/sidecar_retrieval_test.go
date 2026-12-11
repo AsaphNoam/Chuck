@@ -13,8 +13,71 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
+
+// TS-15.R5: saved evidence is labeled after a revision, while active excerpts
+// and both MCP tools see only the replacement inside the same frozen prefix.
+func TestSidecarRevisionFoldsExcerptsAndRetrieval(t *testing.T) {
+	srv := testServer(t, true)
+	const id = "a_origin"
+	w, err := transcript.Open(srv.configStore.Home(), id, &runtime.SessionMetaData{Name: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	appendEvent := func(seq int64, kind string, data any) {
+		t.Helper()
+		raw, err := json.Marshal(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Append(runtime.Event{Seq: seq, Type: kind, Data: raw}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appendEvent(1, runtime.EvUserPrompt, runtime.UserPromptData{Text: "Retry policy is infinite."})
+	appendEvent(2, runtime.EvAssistantText, runtime.AssistantTextData{Delta: "Infinite retries accepted."})
+	appendEvent(3, runtime.EvConversationRevision, runtime.ConversationRevisionData{Revision: 1, ReplacesFromSeq: 1, ReplacesThroughSeq: 2})
+	appendEvent(4, runtime.EvUserPrompt, runtime.UserPromptData{Text: "Retry policy is three attempts."})
+	refs := srv.sidecarRetrieval.refs
+	head, err := refs.TranscriptHead(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendEvent(5, runtime.EvUserPrompt, runtime.UserPromptData{Text: "Retry policy is twenty attempts."})
+	input, err := followUpInput(t.Context(), refs, state.FollowUp{OriginAgentID: id,
+		CaptureSelection: "Retry policy is infinite.",
+		Sources:          []state.FollowUpSource{{AgentID: id, Label: "Old pin", SeqFrom: 1, SeqTo: 2}}},
+		head)
+	if err != nil || !strings.Contains(input, "superseded by an Edit") ||
+		strings.Count(input, "Retry policy is infinite.") != 1 || strings.Contains(input, "Infinite retries accepted") ||
+		!strings.Contains(input, "three attempts") || strings.Contains(input, "twenty attempts") {
+		t.Fatalf("formulation input = %q (%v)", input, err)
+	}
+	ts := httptest.NewServer(srv.routes())
+	defer ts.Close()
+	spec, release, err := srv.sidecarRetrieval.grant(t.Context(), srv.cfg.Port, id, head, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	cs, err := sidecarClient(t, ts.URL+"/mcp/sidecar", spec.Server.Headers[messaging.TokenHeader])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	for tool, args := range map[string]map[string]any{
+		sidecarSearchTool: {"query": "retry policy"},
+		sidecarReadTool:   {"from_seq": 1, "to_seq": 5},
+	} {
+		if failed, reply := sidecarCall(t, cs, tool, args); failed || !strings.Contains(reply, "three attempts") ||
+			strings.Contains(reply, "infinite") || strings.Contains(reply, "twenty attempts") {
+			t.Errorf("%s = %q", tool, reply)
+		}
+	}
+}
 
 func sidecarTranscript(t *testing.T, srv *Server, agentID string, texts ...string) {
 	t.Helper()

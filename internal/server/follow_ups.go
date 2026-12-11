@@ -610,25 +610,43 @@ func (s *Server) dispatchFollowUpGenerations(ctx context.Context) {
 	}
 }
 
-// followUpOrigin selects the latest effective conversation of the origin at
-// admission: the live session while it runs, else the last saved one.
-func (s *Server) followUpOrigin(agentID string) (*runtime.SidecarOrigin, state.SessionSnapshot, error) {
+type followUpOrigin struct {
+	session, cwd, generation string
+	backend, model           string
+	revision                 int64
+}
+
+// readFollowUpOrigin reads the identity needed to detect replacement during
+// admission. An unfinished Edit can already have changed native history.
+func (s *Server) readFollowUpOrigin(agentID string) (followUpOrigin, error) {
+	var origin followUpOrigin
+	if s.lifecycleInFlight(agentID) {
+		return origin, errors.New("origin lifecycle transition in progress")
+	}
+	if _, err := s.stateStore.OpenEdit(agentID); !errors.Is(err, state.ErrNotFound) {
+		return origin, errors.New("origin Edit in progress or unavailable")
+	}
+	var err error
+	if origin.revision, err = s.stateStore.HistoryRevision(agentID); err != nil {
+		return origin, err
+	}
+	agent, err := s.stateStore.ReadAgent(agentID)
+	if err != nil {
+		return origin, err
+	}
 	snap, err := s.stateStore.ReadSession(agentID)
 	if err != nil {
-		return nil, snap, err
+		return origin, err
 	}
-	session := snap.LastSessionID
-	if running, err := s.stateStore.ReadRunning(agentID); err == nil && running.SessionID != "" {
-		session = running.SessionID
+	origin.backend, origin.model = agent.Backend, agent.Model
+	origin.session = snap.LastSessionID
+	if running, err := s.stateStore.ReadRunning(agentID); err == nil {
+		origin.session, origin.generation = running.SessionID, running.Generation
+	} else if !errors.Is(err, state.ErrNotFound) {
+		return origin, err
 	}
-	if session == "" || snap.Cwd == "" {
-		return nil, snap, nil
-	}
-	cwd, err := config.ExpandTilde(snap.Cwd)
-	if err != nil {
-		return nil, snap, nil
-	}
-	return &runtime.SidecarOrigin{SessionID: session, Cwd: cwd}, snap, nil
+	origin.cwd, err = config.ExpandTilde(snap.Cwd)
+	return origin, err
 }
 
 const followUpInstructionsTemplate = `You are formulating a follow-up: a question, concern or idea the user parked while a conversation continued, to revisit later.
@@ -646,7 +664,11 @@ var (
 	followUpRetrievalInstructions = fmt.Sprintf(followUpInstructionsTemplate, followUpRetrievalTools)
 )
 
-func (s *Server) followUpInput(ctx context.Context, f state.FollowUp, snap state.SessionSnapshot) string {
+func followUpInput(ctx context.Context, refs *contextref.Service, f state.FollowUp, head int64) (string, error) {
+	lastSeq, superseded, err := refs.SidecarHistory(ctx, f.OriginAgentID, head, f.Sources)
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
 	write := func(label, text string) {
 		if strings.TrimSpace(text) != "" {
@@ -656,7 +678,8 @@ func (s *Server) followUpInput(ctx context.Context, f state.FollowUp, snap state
 	write("PINNED MATERIAL", f.CaptureSelection)
 	write("ANNOTATION INSTRUCTION COPIED WITH THE PIN", f.CaptureInstruction)
 	write("USER'S NOTE OR ROUGH THOUGHT", f.CaptureInput)
-	for _, src := range f.Sources {
+	pin := int64(0)
+	for i, src := range f.Sources {
 		loc := src.Kind
 		if src.AgentID != "" {
 			loc += fmt.Sprintf(" in chat %s, events %d-%d", src.AgentID, src.SeqFrom, src.SeqTo)
@@ -664,33 +687,39 @@ func (s *Server) followUpInput(ctx context.Context, f state.FollowUp, snap state
 		if src.Path != "" {
 			loc += fmt.Sprintf(" in %s lines %d-%d", src.Path, src.LineFrom, src.LineTo)
 		}
+		if superseded[i] {
+			loc += "; superseded by an Edit, historical evidence only"
+		}
 		fmt.Fprintf(&b, "SOURCE %q (%s)\n\n", src.Label, loc)
+		if pin == 0 && src.AgentID == f.OriginAgentID && src.SeqFrom > 0 {
+			pin = src.SeqFrom
+		}
 	}
 	// Bounded excerpts so the fresh route can see the pin's surroundings and
 	// later corrections; the native route already holds the conversation.
-	refs := contextref.New(s.stateStore, s.configStore.Home())
-	pin := int64(0)
-	for _, src := range f.Sources {
-		if src.AgentID == f.OriginAgentID && src.SeqFrom > 0 {
-			pin = src.SeqFrom
-			break
+	excerpt := func(label string, from, to int64) {
+		if from > to {
+			return
 		}
+		text, complete, err := refs.ReadTranscriptWithin(ctx, f.OriginAgentID, head, from, to)
+		if err != nil {
+			text = "[excerpt unavailable]"
+		} else if !complete {
+			text += "\n[excerpt clipped]"
+		}
+		write(label, text)
 	}
 	if pin > 0 {
-		if page, err := refs.ReadPeerTranscript(ctx, f.OriginAgentID, max(pin-4, 0), ""); err == nil {
-			write("CONVERSATION FROM THE PIN ONWARD (excerpt)", page.Text)
-		}
+		excerpt("CONVERSATION AROUND THE PIN (excerpt)", max(pin-4, 1), min(pin+40, lastSeq))
 	}
-	if since := snap.LastSeq - 40; since > pin {
-		if page, err := refs.ReadPeerTranscript(ctx, f.OriginAgentID, since, ""); err == nil {
-			write("RECENT CONVERSATION (excerpt)", page.Text)
-		}
+	if pin == 0 || lastSeq > pin+40 {
+		excerpt("RECENT CONVERSATION (excerpt)", max(lastSeq-39, 1), lastSeq)
 	}
 	out := b.String()
 	if room := runtime.SidecarMaxInputBytes - len(followUpRetrievalInstructions) - 64; len(out) > room {
 		out = truncateUTF8(out, room) + "\n[excerpts clipped]"
 	}
-	return out
+	return out, nil
 }
 
 func truncateUTF8(s string, n int) string {
@@ -725,30 +754,27 @@ func parseFollowUpProse(text string) (string, string, error) {
 }
 
 func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
+	ctx, cancel := context.WithTimeout(ctx, runtime.SidecarDefaultTimeout)
+	defer cancel()
 	attempt := f.Generation.Attempt
 	finish := func(r state.FollowUpGenerationResult) {
 		if _, err := s.stateStore.FinishFollowUpGeneration(f.ItemID, attempt, r); err != nil {
 			s.log.Error("follow-ups: settle formulation", "item", f.ItemID, "err", err)
 		}
 	}
+	origin, err := s.readFollowUpOrigin(f.OriginAgentID)
+	if err != nil {
+		finish(state.FollowUpGenerationResult{Error: "The originating conversation is unavailable or changing. Retry to use its current context."})
+		return
+	}
 	sel, err := s.quotaCheckSpec(f.OriginAgentID)
 	if err != nil {
 		finish(state.FollowUpGenerationResult{Error: "The originating chat's provider selection is unavailable. Edit the item or retry later."})
 		return
 	}
-	origin, snap, err := s.followUpOrigin(f.OriginAgentID)
-	if err != nil {
-		finish(state.FollowUpGenerationResult{Error: "The originating conversation is unavailable."})
-		return
-	}
-	agent, err := s.stateStore.ReadAgent(f.OriginAgentID)
-	if err != nil {
-		finish(state.FollowUpGenerationResult{Error: "The originating conversation is unavailable."})
-		return
-	}
 	// The cleanup record names the agent's configured backend; it must be the
 	// provider the frozen selection runs, or disposal could not reach it.
-	if backends, err := s.readBackendsOrDefault(); err != nil || backends.Backends[agent.Backend].Type != sel.BackendType {
+	if backends, err := s.readBackendsOrDefault(); err != nil || backends.Backends[origin.backend].Type != sel.BackendType {
 		finish(state.FollowUpGenerationResult{Error: "The originating chat's provider changed while formulating. Retry to use its current provider."})
 		return
 	}
@@ -756,26 +782,72 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 		// The owed disposal, with the creating backend, is durable before the
 		// consumer records the session; supersession cannot drop it.
 		if err := s.stateStore.RecordSidecarCleanup(state.SidecarCleanup{Attempt: attempt, Consumer: "follow-up", OwnerID: f.ItemID,
-			Session: session, BackendType: sel.BackendType, BackendID: agent.Backend, ModelKey: agent.Model, SourceCwd: sel.SourceCwd}); err != nil {
+			Session: session, BackendType: sel.BackendType, BackendID: origin.backend, ModelKey: origin.model, SourceCwd: sel.SourceCwd}); err != nil {
 			return err
 		}
 		return s.stateStore.RecordFollowUpGenerationSession(f.ItemID, attempt, session)
 	}
+	refs := s.sidecarRetrieval.refs
+	head, err := refs.TranscriptHead(f.OriginAgentID)
+	if err != nil {
+		finish(state.FollowUpGenerationResult{Error: "The originating transcript is unavailable. Edit the item or retry later."})
+		return
+	}
+	input, err := followUpInput(ctx, refs, f, head)
+	if err != nil {
+		finish(state.FollowUpGenerationResult{Error: "Chuck could not read the originating transcript. Edit the item or retry later."})
+		return
+	}
 	spec := runtime.SidecarSpec{Consumer: "follow-up", AttemptID: attempt, Selection: sel,
-		Origin: origin, Instructions: followUpInstructions, Input: s.followUpInput(ctx, f, snap)}
+		Provenance:   runtime.SidecarProvenance{Revision: origin.revision, Head: head, SessionID: origin.session},
+		Instructions: followUpInstructions, Input: input}
+	// A busy origin can advance while the provider is forking. The fresh route
+	// can work from the frozen prefix without waiting or touching its turn.
+	status, statusErr := s.stateStore.ReadStatus(f.OriginAgentID)
+	if origin.session != "" && origin.cwd != "" &&
+		(origin.generation == "" || statusErr == nil && status.State == "idle") {
+		spec.Origin = &runtime.SidecarOrigin{SessionID: origin.session, Cwd: origin.cwd}
+	}
+	selectionKey := quotaSelectionKey(sel)
+	spec.Revalidate = func(native bool) bool {
+		current, err := s.quotaCheckSpec(f.OriginAgentID)
+		if err != nil || quotaSelectionKey(current) != selectionKey {
+			return false
+		}
+		currentOrigin, err := s.readFollowUpOrigin(f.OriginAgentID)
+		if err != nil || currentOrigin != origin {
+			return false
+		}
+		if !native {
+			return true
+		}
+		if origin.generation != "" {
+			status, err := s.stateStore.ReadStatus(f.OriginAgentID)
+			if err != nil || status.State != "idle" {
+				return false
+			}
+		}
+		currentHead, err := refs.TranscriptHead(f.OriginAgentID)
+		return err == nil && currentHead == head
+	}
+	if !spec.Revalidate(false) {
+		finish(state.FollowUpGenerationResult{Error: "The originating conversation changed. Retry to use its current context."})
+		return
+	}
 	// Retrieval reads only the conversation as it stood at admission; without
 	// it the attempt still runs on the bounded excerpts (TS-15.R4/R5). The
 	// grant ends with the attempt's context, so resolving or superseding the
 	// item revokes it before cleanup returns (TS-15.R9).
-	if s.sidecarRetrieval != nil {
-		if head, err := s.sidecarRetrieval.refs.TranscriptHead(f.OriginAgentID); err == nil && head > 0 {
-			if retrieval, release, err := s.sidecarRetrieval.grant(ctx, s.cfg.Port, f.OriginAgentID, head, runtime.SidecarDefaultTimeout+30*time.Second); err == nil {
-				defer release()
-				spec.Retrieval, spec.Instructions = retrieval, followUpRetrievalInstructions
-			}
+	if head > 0 {
+		if retrieval, release, err := s.sidecarRetrieval.grant(ctx, s.cfg.Port, f.OriginAgentID, head, runtime.SidecarDefaultTimeout+30*time.Second); err == nil {
+			defer release()
+			spec.Retrieval, spec.Instructions = retrieval, followUpRetrievalInstructions
 		}
 	}
 	out := s.registry.RunSidecar(ctx, spec)
+	s.log.Debug("follow-ups: sidecar finished", "item", f.ItemID, "attempt", attempt,
+		"status", out.Status, "route", out.Route, "native_failure", out.NativeFailure, "backend", out.Backend,
+		"model", out.ModelID, "provenance", out.Provenance, "usage", out.Usage, "cleaned", out.Cleaned)
 	if out.Cleaned {
 		if err := s.stateStore.ResolveSidecarAttempt(attempt); err != nil {
 			s.log.Error("follow-ups: settle formulation cleanup", "item", f.ItemID, "err", err)

@@ -38,6 +38,9 @@ type ReadOptions struct {
 	// references, attachment ownership and audit counters (TS-02.R70). Every
 	// other file read returns active history.
 	Raw bool
+	// OnSuperseded reports sequence numbers omitted by the active revision
+	// fold. A caller can identify a saved locator without reading hidden text.
+	OnSuperseded func(seq int64)
 }
 
 // historyFold resolves controls against the same fixed prefix as the read.
@@ -338,6 +341,9 @@ func forEachBuffered(br *bufio.Reader, opts ReadOptions, hidden historyFold, vis
 					keep = false
 				}
 				if keep && hidden.hides(ev) {
+					if opts.OnSuperseded != nil {
+						opts.OnSuperseded(ev.Seq)
+					}
 					keep = false
 				}
 				if keep && ev.Type == runtime.EvUserPrompt {

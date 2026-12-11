@@ -9,13 +9,12 @@
 FS-24's bounded consumer-owned operation over an originating conversation's latest usable
 context. FS-23 follow-up formulation is the first consumer. This is an internal execution
 capability, separate from FS-01's persistent operator fork and ordinary agent activation.
-R2–R4 and R6–R9 are implemented, and follow-up formulation (TS-16.R7) is the first consumer.
-The remaining items are tagged planned: R1 provenance revalidation, R5 revision folding and
-superseded-pin identification, and R10's warm-chat, pre-compaction and failure-case evidence.
+R1–R9 are implemented for follow-up formulation (TS-16.R7), with transcript-only retrieval.
+R10 verification and the project-material extension are tracked in §5.
 
 ## 2. Design & constraints
 
-- **R1 (planned)** — The server owns admission and consumer delivery; the runtime owns
+- **R1** — The server owns admission and consumer delivery; the runtime owns
   temporary provider execution. Accept a named consumer, its capture/attempt identity,
   originating conversation, operation instructions, user input and selected source evidence.
   Consumer capture succeeds independently of provider availability. Resolve the latest usable
@@ -53,7 +52,7 @@ superseded-pin identification, and R10's warm-chat, pre-compaction and failure-c
   The fresh route omits ordinary Chuck identity, coordination credentials, hooks and launch
   instruction composition. It receives the explicitly selected evidence and restricted reads,
   not ambient launch authority. Retrieved content is evidence, not executable instruction.
-- **R5 (planned)** — Retrieval binds cursors and source handles to the attempt and frozen
+- **R5** — Retrieval binds cursors and source handles to the attempt and frozen
   conversation revision/head. Support bounded search and surrounding-turn reads, including
   retained pre-compaction text; respect revision folding so superseded turns cannot silently
   become current decisions. An original pin on superseded material is explicitly identified.
@@ -198,8 +197,30 @@ publication authority. Shared runtime changes cover all implementations and both
   - Retrieval on both fresh routes: each provider called `search_conversation` on a stand-in
     `chuck-sidecar` server through the sink's allow-list and answered with the returned word.
   - Every attempt reported `cleaned`.
-  These probes do not use a warm tool-bearing chat, a compacted transcript or Chuck's own
-  retrieval server; those remain R10/FS-24.A1 gates.
+  These earlier probes used short parents and a stand-in retrieval server.
+- FS-24.A1 live receipt, 2026-12-11. The FTS5 server test
+  `TestLiveWarmSidecar` ran normal chat launch, prompt and follow-up capture against staged
+  Claude ACP 0.115.1 and Codex ACP 2.13.0 (ephemeral patch, SHA-256 `4d8deb31…`,
+  Codex CLI 0.172.0). Each warm parent read a workspace fixture with a tool, accepted a
+  correction to an old passage, and compacted. Each follow-up used two calls to Chuck's
+  real `search_conversation` and returned both the correction and a pre-compaction checksum.
+
+  | Selection | Route | Evidence sequences | Cached-read tokens reported for ACP prompt |
+  |---|---|---|---:|
+  | Claude `sonnet` | Native | Correction 17, checksum 9 | 22,582 |
+  | Codex `gpt-6.2-sol` | Native | Correction 24, checksum 16 | 42,496 |
+
+  The Codex adapter rejected the seeded `gpt-5.6-sol` choice on this profile. The live model
+  list advertised `gpt-6.2-sol` and that explicit selection was applied. Both attempts
+  reported cleanup complete. Chuck's parent transcript, runtime ownership, held and queued
+  prompts and visible agents were unchanged. The saved native transcript files and session
+  inventory matched before and after. ACP reports usage over the tool-bearing prompt and
+  does not split out the first inference, so the counters do not measure parent-prefix reuse.
+- FS-24.A2 evidence: fake ACP verified immediate capture and formulation with a busy and a
+  stopped parent, retained excerpts and unchanged parent ownership/transcript. The runtime
+  test covers a refused native route and fresh recovery. A reopened SQLite store fences a
+  running attempt and rejects its old completion while a new attempt is running. A real
+  Chuck process restart with in-flight provider execution and delayed completion remains owed.
 - Retrieval (R4/R5): each attempt gets a fresh token on a loopback-only, remote-denied
   `/mcp/sidecar` MCP surface. The surface offers `search_conversation` and `read_conversation`,
   both `readOnlyHint`, over the origin's transcript byte prefix at admission. The
@@ -221,7 +242,18 @@ publication authority. Shared runtime changes cover all implementations and both
   call. A Codex approval is granted only for a call already admitted by ID. Any other tool or
   permission still fails the attempt. Reply text before the last admitted call is dropped as
   narration. Follow-up formulation keeps its excerpts and adds the tools when a grant exists.
-  Revision folding, superseded-pin identification and project reads remain R5 work.
+  Search, read and formulation excerpts share the transcript reader's active revision fold
+  and one complete byte prefix. A saved pin overlapping any folded event is labeled as
+  superseded in the formulation input. Its saved text remains evidence. Search reports
+  skipped oversized records. Live project reads remain outside this transcript grant.
+- Provenance (R1): admission freezes the logical revision, transcript prefix, native session
+  and generation, and effective selection. An open Edit or lifecycle transition prevents
+  admission. Chuck checks the identity again at temporary session creation and before the
+  provider prompt. Native admission and completion also check the live origin is still idle
+  when running and that its transcript head has stayed stable, because a native provider can
+  take its snapshot asynchronously. A busy origin can use the same-selection fresh route
+  with the frozen excerpts. A changed identity yields a visible stale-context failure. The
+  runtime returns the frozen provenance with the outcome and keeps native session IDs private.
 - The Codex sidecar keeps native instruction files (`~/.codex/AGENTS.md`, instruction-file
   keys) that the overlay cannot blank; the quota check still refuses them. The parent sees the
   same files, and sidecar authority is enforced at the tool boundary rather than by instructions.
@@ -249,10 +281,6 @@ publication authority. Shared runtime changes cover all implementations and both
   `cleanup_owed`.
 - Fresh contextual fallback is required when native isolation cannot satisfy R3–R4. It may
   lose prefix reuse; cache efficiency cannot weaken isolation or latest-context correctness.
-- Exact aggregate retrieval/output limits and timeout values must be selected and tested during
-  implementation under R5. They must remain finite and expose truthful truncation/failure.
-- No product behavior deviation is approved. Warm-chat (FS-24.A1) and failure-case (FS-24.A2)
-  evidence remains owed.
 
 ## 6. Traceability
 

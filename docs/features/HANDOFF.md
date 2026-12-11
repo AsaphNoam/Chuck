@@ -87,9 +87,13 @@ is in progress.
   trusts only each provider's adapter-assigned tool identity. Known limits that predate the
   fix: Codex refuses parallel retrieval approvals as uncorrelated, and a resolve between claim
   and `rt.running` registration leaves the grant until the attempt returns.
-- **Owed.** The TS-15.R5 work on revision folding and superseded pins, and R1 provenance
-  revalidation. Also the warm-chat sidecar gate in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md),
-  which is authorized.
+- **Done (2026-12-11).** TS-15.R1/R5 freeze and revalidate origin provenance, share a folded
+  transcript prefix across excerpts and retrieval, and label superseded pins. FS-24.A1
+  passed on staged Claude and Codex through Chuck's real retrieval server after compaction.
+  See [TS-15 §5](../specs/tech/TS-15-contextual-sidecars.md#5-deviations--open-decisions).
+- **Owed.** A live process restart with an in-flight sidecar remains in
+  [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) under FS-24.A2. Authorized project-material reads
+  remain planned. The existing FS-23 desktop journeys stay in their acceptance entry.
 
 ## Decisions needing input
 

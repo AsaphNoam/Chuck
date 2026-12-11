@@ -233,7 +233,7 @@ func (r *sidecarRetrieval) search(ctx context.Context, req *mcp.CallToolRequest,
 	if err != nil {
 		return r.refusal(g, err)
 	}
-	return r.result(ctx, g, map[string]any{"ok": true, "hits": res.Hits, "more": res.More, "last_seq": res.LastSeq})
+	return r.result(ctx, g, map[string]any{"ok": true, "hits": res.Hits, "more": res.More, "clipped": res.Clipped, "last_seq": res.LastSeq})
 }
 
 type sidecarReadArgs struct {

@@ -130,7 +130,7 @@ func TestFollowUpEditSupersedesFormulation(t *testing.T) {
 // leaves the item resolved; restart fences running attempts as interrupted
 // and retry claims a fresh attempt for the same item.
 func TestFollowUpGenerationLifecycle(t *testing.T) {
-	st, _, c := followUpFixture(t)
+	st, home, c := followUpFixture(t)
 	f := capture(t, st, c, "r1", true)
 	claimed, _, _ := st.ClaimFollowUpGeneration(f.ItemID)
 	if err := st.RecordFollowUpGenerationSession(f.ItemID, claimed.Generation.Attempt, "sess-1"); err != nil {
@@ -150,6 +150,12 @@ func TestFollowUpGenerationLifecycle(t *testing.T) {
 	g := capture(t, st, c, "r2", true)
 	gc, _, _ := st.ClaimFollowUpGeneration(g.ItemID)
 	_ = st.RecordFollowUpGenerationSession(g.ItemID, gc.Generation.Attempt, "sess-2")
+	reopened, err := Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	st = reopened
 	sessions, err := st.InterruptFollowUpGenerations()
 	if err != nil || sessions[g.ItemID] != "sess-2" {
 		t.Fatalf("interrupt = %v %v", sessions, err)
@@ -164,6 +170,9 @@ func TestFollowUpGenerationLifecycle(t *testing.T) {
 	again, ok, _ := st.ClaimFollowUpGeneration(g.ItemID)
 	if !ok || again.Generation.Attempt == gc.Generation.Attempt {
 		t.Fatalf("retry attempt = %+v", again.Generation)
+	}
+	if applied, err := st.FinishFollowUpGeneration(g.ItemID, gc.Generation.Attempt, FollowUpGenerationResult{Title: "late"}); err != nil || applied {
+		t.Fatalf("old result settled the newer attempt: applied=%v err=%v", applied, err)
 	}
 	resolved, _, superseded, err := st.MutateFollowUp(req(c, "operator", "resolve", "s1", "hs"), g.ItemID, 1, FollowUpMutation{Status: "resolved"})
 	if err != nil || resolved.Status != "resolved" || superseded == "" {

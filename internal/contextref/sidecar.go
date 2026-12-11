@@ -31,6 +31,30 @@ func (s *Service) TranscriptHead(agentID string) (int64, error) {
 	return transcript.CompletePrefix(s.home, agentID)
 }
 
+// SidecarHistory describes the frozen prefix and identifies sources whose
+// saved sequence ranges include events hidden by the active revision fold.
+func (s *Service) SidecarHistory(ctx context.Context, agentID string, prefix int64, sources []state.FollowUpSource) (lastSeq int64, superseded map[int]bool, err error) {
+	release, err := s.admitPeerScan()
+	if err != nil {
+		return 0, nil, err
+	}
+	defer release()
+	superseded = make(map[int]bool)
+	opts := transcript.ReadOptions{IncludeMeta: true, OnSuperseded: func(seq int64) {
+		for i, src := range sources {
+			if src.AgentID == agentID && src.SeqFrom > 0 &&
+				seq >= src.SeqFrom && seq <= max(src.SeqTo, src.SeqFrom) {
+				superseded[i] = true
+			}
+		}
+	}}
+	err = transcript.ForEachFilePrefixContext(ctx, s.home, agentID, prefix, opts, func(ev runtime.Event) error {
+		lastSeq = max(lastSeq, ev.Seq)
+		return nil
+	})
+	return lastSeq, superseded, err
+}
+
 // SidecarHit is one matching passage, located by its sequence range.
 type SidecarHit struct {
 	SeqFrom int64  `json:"seq_from"`
@@ -43,6 +67,7 @@ type SidecarHit struct {
 type SidecarSearch struct {
 	Hits    []SidecarHit `json:"hits"`
 	More    bool         `json:"more"`
+	Clipped bool         `json:"clipped"`
 	LastSeq int64        `json:"last_seq"`
 }
 
@@ -107,7 +132,12 @@ func (s *Service) SearchTranscriptWithin(ctx context.Context, agentID string, pr
 			text, to = text[cut:], seq
 		}
 	}
-	opts := transcript.ReadOptions{IncludeMeta: true}
+	opts := transcript.ReadOptions{IncludeMeta: true, OnOversized: func(int64) error {
+		match()
+		scope = ""
+		out.Clipped = true
+		return nil
+	}}
 	err = transcript.ForEachFilePrefixContext(ctx, s.home, agentID, prefix, opts, func(ev runtime.Event) error {
 		if err := ctx.Err(); err != nil {
 			return err
