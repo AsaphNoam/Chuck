@@ -2561,12 +2561,14 @@ rendered-document-relative file targets through `resolveFromFile` before opening
 
 - **R184 — Share consecutive thought/tool grouping.** Extend `groupTranscriptRows` and its
   `ToolRun` disclosure for FS-03.R136 on desktop, dashboard and phone. Reasoning rows participate
-  in the same run as tools; an isolated thought keeps its existing renderer. Within a run,
-  thought text uses that renderer without another disclosure. Preserve the first row's stable
-  key, count only tool calls, and keep the transcript-wide result map and resolved-permission/mail
-  joining rules. A live run containing thoughts uses its first thought's existing bounded
-  collapse choice, so later spans in that run do not reopen it. Completed-run choices remain
-  local to their mounted disclosure. Grouping does not merge stored spans, cross turn/child
+  in the same run as tools. An isolated thought uses the same disclosure with standalone styling,
+  so focus stays on its trigger as adjacent spans or tools join. Use the first row's stable key
+  and key detail rows by sequence or, for sequenceless thoughts, by their message ID. Count only
+  tool calls and keep the transcript-wide result map and resolved-permission/mail joining rules.
+  A live run containing thoughts uses its turn, activity scope and preceding transcript boundary
+  for its bounded collapse choice. That choice survives later spans and eviction within the run.
+  A generation reset clears live choices. Completed-run choices remain local to their mounted
+  disclosure. Grouping does not merge stored spans, cross turn/child
   boundaries or alter ephemeral reasoning admission and retention. This supersedes R102's
   per-span choice only for adjacent spans inside that run and reuses R39's presentation hooks.
 

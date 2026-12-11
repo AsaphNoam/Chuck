@@ -53,7 +53,7 @@ export function ChildActivity({ node, ancestry, depth, renderEvents }: {
         <div className="runtime-child-content">
           {node.task && <p className="runtime-child-task">{node.task}</p>}
           {/* A child's terminal outcome ends its live thoughts (FS-03.R73). */}
-          <ThoughtScopeContext.Provider value={scope && { ...scope, live: scope.live && node.state === "active" }}>
+          <ThoughtScopeContext.Provider value={scope && { ...scope, activityId: node.id, live: scope.live && node.state === "active" }}>
             {renderEvents(node.items, path, depth + 1)}
           </ThoughtScopeContext.Provider>
         </div>

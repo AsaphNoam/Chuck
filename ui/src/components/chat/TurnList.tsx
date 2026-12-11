@@ -9,6 +9,7 @@ export interface ThoughtScope {
   agentId: string;
   turnKey: string;
   live: boolean;
+  activityId?: string;
 }
 
 export const ThoughtScopeContext = createContext<ThoughtScope | null>(null);

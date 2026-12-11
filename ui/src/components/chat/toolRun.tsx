@@ -3,8 +3,7 @@ import { RevealTaskContext, useThoughtScope } from "./TurnList";
 import type { TranscriptEvent } from "../../api/types";
 import { resultsByCall } from "./toolLine";
 import { isOutgoingMail, mailOf } from "./renderers/MailDetail";
-import { InlineThinkingContext } from "./renderers/ThinkingDisclosure";
-import { thoughtScope, useReasoningStore } from "../../store/reasoningStore";
+import { useReasoningStore } from "../../store/reasoningStore";
 
 // Consecutive thoughts, tool calls and their results share one disclosure
 // (FS-03.R136). The desktop transcript and the phone conversation share this
@@ -14,13 +13,22 @@ import { thoughtScope, useReasoningStore } from "../../store/reasoningStore";
 // A run's results come from the whole transcript, so a call whose result lands
 // after an unanswered permission or another row — even in a later turn part —
 // still reads its outcome. Callers rendering a slice pass the transcript's map.
-export type TranscriptRow = { kind: "event"; event: TranscriptEvent } | { kind: "tool-run"; events: TranscriptEvent[]; results: Map<string, TranscriptEvent> };
+export type TranscriptRow = { kind: "event"; event: TranscriptEvent } | { kind: "tool-run"; events: TranscriptEvent[]; results: Map<string, TranscriptEvent>; boundary: string };
+
+// Live reasoning is sequenceless. Its message ID survives inserts before it.
+export function transcriptRowKey(event: TranscriptEvent, index: number) {
+  if (event.seq != null) return `s${event.seq}`;
+  if (event.message_id) return `m${event.message_id}`;
+  return `i${index}`;
+}
 
 export function groupTranscriptRows(events: TranscriptEvent[], results = resultsByCall(events)): TranscriptRow[] {
   const rows: TranscriptRow[] = [];
+  let boundary = "";
   for (let index = 0; index < events.length;) {
     const event = events[index];
     if (!isRunEvent(event)) {
+      boundary = transcriptRowKey(event, index);
       rows.push({ kind: "event", event });
       index++;
       continue;
@@ -28,8 +36,9 @@ export function groupTranscriptRows(events: TranscriptEvent[], results = results
     const run: TranscriptEvent[] = [];
     while (index < events.length && (isRunEvent(events[index]) || isResolvedPermissionFor(run, events[index]))) run.push(events[index++]);
     const attached = attachMail(run);
-    if (attached.some((item) => kindOf(item) === "tool_call" || kindOf(item) === "notice") || attached.filter((item) => kindOf(item) === "reasoning").length > 1) rows.push({ kind: "tool-run", events: attached, results });
-    else attached.filter((item) => kindOf(item) !== "tool_result").forEach((item) => rows.push({ kind: "event", event: item }));
+    if (attached.some((item) => kindOf(item) !== "tool_result")) {
+      rows.push({ kind: "tool-run", events: attached, results, boundary });
+    }
   }
   return rows;
 }
@@ -80,11 +89,15 @@ function messagingTool(call: TranscriptEvent) {
   return "";
 }
 
-export function ToolRun({ events, results, renderEvent }: { events: TranscriptEvent[]; results: Map<string, TranscriptEvent>; renderEvent: (event: TranscriptEvent, index: number, result?: TranscriptEvent) => ReactNode }) {
+export function ToolRun({ events, results, boundary, renderEvent }: Omit<Extract<TranscriptRow, { kind: "tool-run" }>, "kind"> & {
+  renderEvent: (event: TranscriptEvent, index: number, result?: TranscriptEvent) => ReactNode;
+}) {
   const scope = useThoughtScope();
   const thought = events.find((event) => kindOf(event) === "reasoning");
   const liveThought = Boolean(scope?.live && thought);
-  const choice = scope && thought ? thoughtScope(scope.turnKey, thought.activity_id, thought.message_id) : "";
+  // A run starts after a transcript boundary within this turn. The choice
+  // must outlast any of its individual thoughts in the bounded live buffer.
+  const choice = scope ? JSON.stringify([scope.turnKey, scope.activityId, boundary]) : "";
   const collapsed = useReasoningStore((state) => scope ? state.byAgent[scope.agentId]?.collapsed.includes(choice) : false);
   const setCollapsed = useReasoningStore((state) => state.setCollapsed);
   const [local, setLocal] = useState<boolean | undefined>();
@@ -104,21 +117,30 @@ export function ToolRun({ events, results, renderEvent }: { events: TranscriptEv
   const reveal = useContext(RevealTaskContext);
   useEffect(() => { if (reveal !== undefined && events.some((event) => event.seq === reveal.seq)) setOpen(true); }, [reveal]);
   const count = events.filter((event) => kindOf(event) === "tool_call").length;
+  const details = events.filter((event) => kindOf(event) !== "tool_result");
+  const standalone = details.length === 1 && Boolean(thought);
   // A run holding only unmatched mail records has no calls to count.
   const tools = count === 0 ? "Chuck mail" : `Ran ${count} tool${count === 1 ? "" : "s"}`;
   const label = thought ? (count === 0 && !events.some(isOutgoingMail) ? "Thinking" : `Thinking · ${tools}`) : tools;
+  // Both presentations keep the button at the same position in the section.
+  const trigger = (
+    <button type="button" className="tool-toggle" data-slot={standalone ? undefined : "trigger"} aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+      {open ? "▾" : "▸"} {label}
+    </button>
+  );
+  const content = open && details.map((event, index) => renderEvent(event, index, results.get(String(event.tool_call_id ?? ""))));
+  if (standalone) {
+    return (
+      <section className="thinking" data-ui="runtime-activity" data-slot="thinking">
+        {trigger}
+        {content}
+      </section>
+    );
+  }
   return (
     <section className="tool-run" data-ui="tool-run" data-state={open ? "expanded" : "collapsed"}>
-      <button type="button" className="tool-toggle" data-slot="trigger" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "▾" : "▸"} {label}
-      </button>
-      {open && (
-        <div className="tool-run-content" data-slot="content">
-          <InlineThinkingContext.Provider value={true}>
-            {events.filter((event) => kindOf(event) !== "tool_result").map((event, index) => renderEvent(event, index, results.get(String(event.tool_call_id ?? ""))))}
-          </InlineThinkingContext.Provider>
-        </div>
-      )}
+      {trigger}
+      {open && <div className="tool-run-content" data-slot="content">{content}</div>}
     </section>
   );
 }

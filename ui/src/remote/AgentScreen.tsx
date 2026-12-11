@@ -43,11 +43,10 @@ import { canAnnotate, eventDraft, selectionWithin } from "../lib/annotations";
 import { NoticeRow } from "../components/chat/renderers/NoticeRow";
 import { ToolCall } from "../components/chat/renderers/ToolCall";
 import { currentToolLabel, resultsByCall } from "../components/chat/toolLine";
-import { groupTranscriptRows, ToolRun } from "../components/chat/toolRun";
+import { groupTranscriptRows, ToolRun, transcriptRowKey } from "../components/chat/toolRun";
 import { hideFileChanges, markBackgrounded, nestActivities, withReasoning, type ChildNode } from "../components/chat/runtimeActivity";
 import { carryLeadKey, projectTurns } from "../components/chat/turnActivity";
 import { ChildActivity } from "../components/chat/renderers/ChildActivity";
-import { ThinkingDisclosure } from "../components/chat/renderers/ThinkingDisclosure";
 import { RevealTaskContext, TurnList, useFocusReturn, useTurnChoices } from "../components/chat/TurnList";
 import { PhoneAnnotationButton, PhoneAnnotations, usePhoneAnnotationDelivery } from "./AnnotationForm";
 import { useConnection, watchReasoning, type OpenTranscript } from "./connection";
@@ -275,7 +274,7 @@ function EventRow({ agentId, event, result, onAnnotate, onOpenFile }: { agentId:
     case "notice":
       return <NoticeRow event={event} />;
     case "reasoning":
-      return <ThinkingDisclosure text={String(event.text ?? "")} activityId={event.activity_id} spanKey={event.message_id} />;
+      return <p className="thinking-text">{String(event.text ?? "")}</p>;
     case "annotation":
       return <PhoneAnnotationRow event={event} />;
     default:
@@ -423,9 +422,11 @@ function renderRows(agentId: string, list: TranscriptEvent[], results: Map<strin
   const nested = (events: TranscriptEvent[], path: string[], level: number) => renderRows(agentId, events, results, onAnnotate, onOpenFile, path, level);
   return groupTranscriptRows(list, results).map((row, index) => {
     if (row.kind === "tool-run") {
+      const first = row.events[0];
+      const key = `run:${transcriptRowKey(first, index)}`;
       return (
-        <div className="phone-message" role="listitem" key={`run:${row.events[0].seq ?? index}`} data-place={`run:${row.events[0].seq ?? index}`}>
-          <ToolRun events={row.events} results={row.results} renderEvent={(event, _index, result) => <AnnotatableEvent key={`${event.seq}:${event.kind}`} agentId={agentId} event={event} result={result} onAnnotate={onAnnotate} onOpenFile={onOpenFile} />} />
+        <div className="phone-message" role="listitem" key={key} data-place={`run:${first.seq ?? first.message_id ?? index}`}>
+          <ToolRun events={row.events} results={row.results} boundary={row.boundary} renderEvent={(event, eventIndex, result) => <AnnotatableEvent key={transcriptRowKey(event, eventIndex)} agentId={agentId} event={event} result={result} onAnnotate={onAnnotate} onOpenFile={onOpenFile} />} />
         </div>
       );
     }

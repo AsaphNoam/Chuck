@@ -9,6 +9,7 @@ import { useConnection } from "./connection";
 import { navigate } from "./router";
 import type { AgentState } from "../api/types";
 import { useAnnotationStore } from "../store/annotationStore";
+import { useReasoningStore } from "../store/reasoningStore";
 import { fileTabs as savedFileTabs, flushFileTabs, useFileTabsStore } from "../features/fileTabs/store";
 import { clearAttachmentDraftCacheForTests } from "../components/chat/attachments";
 
@@ -116,6 +117,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  useReasoningStore.getState().clearAll();
   server.resetHandlers();
 });
 afterAll(() => server.close());
@@ -150,6 +152,44 @@ function renderScreen() {
 }
 
 describe("AgentScreen", () => {
+  it("preserves a reasoning-led run through history prepend and removes old details on generation reset", async () => {
+    const history = [
+      { seq: 1, kind: "assistant_text", text: "Older history" },
+      { seq: 2, kind: "user_text", text: "Run two tools" },
+      { seq: 3, kind: "tool_call", tool_call_id: "first", name: "Read" },
+      { seq: 4, kind: "tool_call", tool_call_id: "second", name: "Edit" },
+    ];
+    live = { ...fullWindow, events: history.slice(1), pending_permission: null, latest_assistant: "" };
+    renderScreen();
+    await screen.findByText("Run two tools");
+    const { append } = useReasoningStore.getState();
+    const thought = (span_id: string, delta: string, anchor: number, generation = "first") =>
+      append({ agent_id: "a1", span_id, generation, kind: "reasoning_delta", delta }, anchor);
+    act(() => {
+      thought("lead", "Leading thought", 2);
+      thought("old-a", "Discard first thought", 3);
+      thought("old-b", "Discard second thought", 3);
+    });
+    const toggle = screen.getByRole("button", { name: "Thinking · Ran 2 tools" });
+    live = { ...live, events: history, history_revision: 2 };
+    act(() => useConnection.setState({ transcriptRev: { a1: 1 } }));
+    await screen.findByText("Older history");
+    expect(screen.getByRole("button", { name: "Thinking · Ran 2 tools" })).toBe(toggle);
+    expect(screen.getByText("Discard first thought")).toBeInTheDocument();
+    expect(screen.getByText("Discard second thought")).toBeInTheDocument();
+
+    // Keep the leading tool as the run's render key across this second reset.
+    act(() => {
+      thought("old-a", "Discard third thought", 3, "second");
+      thought("old-b", "Discard fourth thought", 3, "second");
+    });
+    expect(screen.getByText("Discard third thought")).toBeInTheDocument();
+    expect(screen.getByText("Discard fourth thought")).toBeInTheDocument();
+    act(() => thought("new", "Fresh generation", 4, "third"));
+    expect(screen.getByText("Fresh generation")).toBeInTheDocument();
+    expect(screen.queryAllByText(/Discard .* thought/)).toEqual([]);
+  });
+
   // FS-03.A64/A65: the phone composer uses the same three capability states.
   it.each([undefined, true, false])("honors image advertisement %s", async (image_input) => {
     const attachmentRequests: string[] = [];

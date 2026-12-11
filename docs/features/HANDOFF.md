@@ -346,41 +346,6 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Consecutive chat thinking and tool consolidation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Independently reviewed `e7581451` against FS-03.R136/A104 and TS-08.R184, with focused checks
-on `835a5477`. The three focused UI suites passed (38 tests), including assistant/child/permission
-boundaries, per-call outcomes, and completed-turn closure. Chromium at 1024px (desktop chat
-renderer) and 390px (phone agent route) passed ordinary grouping, chronological rendering,
-collapse on append below the retention limit, keyboard reopening, and overflow checks.
-The failure cases below use the running UI with fixture API/reasoning data. No live provider
-or physical device was exercised. Shared evidence: `chat-consolidation-review.mjs` and
-`chat-consolidation-review/{results.json,*.png}`.
-
-- **Must fix** **CHAT-CONSOLIDATION-1** — A collapsed live run reopens while the same uninterrupted
-  run grows past the 50-span retention limit. Collapse a mixed run and append enough adjacent
-  thoughts to evict the first thought while the same tools and turn are still present. On desktop
-  and phone the disclosure becomes expanded. `toolRun.tsx:85–88` ties the collapse choice to the
-  first retained thought, and `reasoningStore.ts:61` evicts that anchor. Preserve the choice across
-  eviction within the same run and reset it on a new generation. The distinguishing regression
-  should exercise both transitions and retain the fixed retention bound (FS-03.R136/A104,
-  TS-08.R184, INV §§1/16).
-- **Must fix** **CHAT-CONSOLIDATION-2** — Phone chat can keep a discarded thought visible across a
-  generation reset. In an open mixed run, place two sequenceless thought rows between two tool
-  calls, then replace the generation with a new thought after the second call. Chromium shows the
-  first old thought alongside the new one. `AgentScreen.tsx:428` keys every thought detail as
-  `undefined:reasoning`, so reconciliation can leave an old DOM row behind. Use the stable thought
-  `message_id` when seq is absent, including for the enclosing run at line 427 where index is
-  currently the fallback. Verify the old text disappears and a reasoning-led run keeps its
-  identity when earlier rows are prepended (FS-03.R136/A104, TS-08.R184, INV §§1/17).
-- **Worth fixing** **CHAT-CONSOLIDATION-3** — A focused standalone **Thinking** control drops
-  keyboard focus to the page body when the next adjacent thought arrives. The standalone row
-  becomes a different keyed `ToolRun` in `TranscriptView.tsx:404–436` and
-  `AgentScreen.tsx:424–441`; the existing focus return in `TurnList.tsx:102–112` only finds a
-  completed-turn toggle. Chromium reproduced on desktop and phone after collapsing by keyboard.
-  Verify focus stays on the continuing disclosure when the second span joins and that Enter
-  still reopens it (TS-08.R184, INV §§8/13).
-
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** **SKILL-PICK-IME-1** — The Android Chrome recording reproduces text corruption

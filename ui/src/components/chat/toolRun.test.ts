@@ -22,7 +22,7 @@ describe("groupTranscriptRows", () => {
       event(12, "reasoning", { text: "waiting" }),
     ];
     const rows = groupTranscriptRows(events);
-    expect(rows.map((row) => row.kind)).toEqual(["tool-run", "event", "tool-run", "event", "tool-run", "event", "event"]);
+    expect(rows.map((row) => row.kind)).toEqual(["tool-run", "event", "tool-run", "event", "tool-run", "event", "tool-run"]);
     expect(rows.flatMap((row) => row.kind === "tool-run" ? row.events : [row.event])).toEqual(events);
     expect(rows[0].kind === "tool-run" && rows[0].events.map((item) => item.seq)).toEqual([1, 2, 3, 4, 5]);
   });

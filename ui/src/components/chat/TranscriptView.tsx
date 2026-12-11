@@ -20,13 +20,12 @@ import { DiffBlock } from "./renderers/DiffBlock";
 import { PermissionPrompt } from "./renderers/PermissionPrompt";
 import { QuestionCard } from "./renderers/QuestionCard";
 import { ToolCall } from "./renderers/ToolCall";
-import { groupTranscriptRows, kindOf, ToolRun } from "./toolRun";
+import { groupTranscriptRows, kindOf, ToolRun, transcriptRowKey } from "./toolRun";
 import { currentToolLabel, resultsByCall } from "./toolLine";
 import { TurnError } from "./renderers/TurnError";
 import { AnnotationCard, annotationTargetId } from "./renderers/AnnotationCard";
 import { AnnotationJumpContext, AnnotationLinkContext, useAnnotationNavigation, useAnnotationSource } from "./annotationNavigation";
 import { NoticeRow } from "./renderers/NoticeRow";
-import { ThinkingDisclosure } from "./renderers/ThinkingDisclosure";
 import { ChildActivity } from "./renderers/ChildActivity";
 import { hideFileChanges, markBackgrounded, nestActivities, withReasoning, type ChildNode } from "./runtimeActivity";
 import { useReasoningStore } from "../../store/reasoningStore";
@@ -405,15 +404,16 @@ export function eventRenderer({ agentId, results, onAnnotate, onContextMenu, onO
       if (row.kind === "tool-run") {
         return (
           <ToolRun
-            key={`run-${keyOf(row.events[0], index)}`}
+            key={`run-${transcriptRowKey(row.events[0], index)}`}
             events={row.events}
             results={row.results}
+            boundary={row.boundary}
             renderEvent={(event, eventIndex, result) => (
               <TranscriptEventFrame
                 agentId={agentId}
                 event={event}
                 result={result}
-                key={keyOf(event, eventIndex)}
+                key={transcriptRowKey(event, eventIndex)}
                 onAnnotate={onAnnotate}
                 onContextMenu={onContextMenu}
                 onOpenFile={onOpenFile}
@@ -425,13 +425,13 @@ export function eventRenderer({ agentId, results, onAnnotate, onContextMenu, onO
         );
       }
       if (kindOf(row.event) === "activity") {
-        return <ChildActivity key={keyOf(row.event, index)} node={row.event.node as ChildNode} ancestry={ancestry} depth={depth} renderEvents={renderEvents} />;
+        return <ChildActivity key={transcriptRowKey(row.event, index)} node={row.event.node as ChildNode} ancestry={ancestry} depth={depth} renderEvents={renderEvents} />;
       }
       return (
         <TranscriptEventFrame
           agentId={agentId}
           event={row.event}
-          key={keyOf(row.event, index)}
+          key={transcriptRowKey(row.event, index)}
           onAnnotate={onAnnotate}
           onContextMenu={onContextMenu}
           onOpenFile={onOpenFile}
@@ -534,13 +534,6 @@ function variantOf(event: TranscriptEvent): TranscriptVariant {
   return "unknown";
 }
 
-// Stable React key: prefer the runtime seq, then a local message_id, then index.
-function keyOf(event: TranscriptEvent, index: number) {
-  if (event.seq != null) return `s${event.seq}`;
-  if (event.message_id) return `m${event.message_id}`;
-  return `i${index}`;
-}
-
 function AnnotationRow({ event }: { event: TranscriptEvent }) {
   const targetId = annotationTargetId(event);
   const recipientName = useAgentStore((state) => (targetId ? state.agents[targetId]?.name : undefined));
@@ -568,7 +561,7 @@ function TranscriptItem({ agentId, event, result, onAnnotate, onOpenFile, onOpen
   if (kind === "error") return <TurnError event={event} />;
   if (kind === "annotation") return <AnnotationRow event={event} />;
   if (kind === "notice") return <NoticeRow event={event} />;
-  if (kind === "reasoning") return <ThinkingDisclosure text={String(event.text ?? "")} activityId={event.activity_id} spanKey={event.message_id} />;
+  if (kind === "reasoning") return <p className="thinking-text">{String(event.text ?? "")}</p>;
   if (kind === "turn_end") return <hr className="turn-end" />;
   if (kind === THINK_TANK_RESULT_KIND) return <ThinkTankResultRow event={event} />;
   if (kind === "backend_switch") {

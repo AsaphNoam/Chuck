@@ -24,7 +24,7 @@ const MAX_CHOICES = 256;
 interface AgentReasoning {
   generation: string;
   spans: ReasoningSpan[];
-  /** `${turn}|${activityId}|${span}` spans the person collapsed while live (FS-03.R73). */
+  /** Turn, activity scope and transcript boundary of runs collapsed while live (FS-03.R136). */
   collapsed: string[];
 }
 
@@ -35,10 +35,6 @@ interface ReasoningState {
   /** Closing a source drops its thoughts and live choices with its transcript. */
   discard: (agentId: string) => void;
   clearAll: () => void;
-}
-
-export function thoughtScope(turn: string, activityId?: string, span?: string) {
-  return `${turn}|${activityId ?? ""}|${span ?? ""}`;
 }
 
 export const useReasoningStore = create<ReasoningState>((set) => ({

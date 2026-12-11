@@ -96,6 +96,31 @@ describe("live reasoning (FS-03.A39, A54)", () => {
     expect(thinking()).toHaveLength(1);
   });
 
+  it("keeps the focused disclosure when adjacent thoughts join and keeps its choice through eviction", () => {
+    const { append } = useReasoningStore.getState();
+    append(delta("first", "First thought"), 1, "start");
+    render(view([{ kind: "user_text", seq: 1, text: "Go" }]));
+
+    const [toggle] = thinking();
+    toggle.focus();
+    fireEvent.click(toggle);
+    act(() => append(delta("second", "Second thought"), 1, "start"));
+    expect(thinking()[0]).toHaveFocus();
+    expect(thinking()[0]).toHaveAttribute("aria-expanded", "false");
+
+    act(() => {
+      for (let index = 0; index < 50; index++) {
+        append(delta(`extra-${index}`, `Later thought ${index}`), 1, "start");
+      }
+    });
+    expect(useReasoningStore.getState().byAgent.a1.spans).toHaveLength(50);
+    expect(thinking()[0]).toHaveAttribute("aria-expanded", "false");
+    act(() => append(delta("new", "Fresh thought", "g2"), 1, "start"));
+    expect(thinking()[0]).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Fresh thought")).toBeInTheDocument();
+    expect(screen.queryByText("Later thought 49")).toBeNull();
+  });
+
   it("holds a manual collapse for that span's later chunks only, then completion closes everything and a new turn opens again", () => {
     const { append } = useReasoningStore.getState();
     append(delta("r1", "root one"), 1, "start");
