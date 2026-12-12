@@ -96,48 +96,52 @@
   padding: 0 var(--ad-space-4);
 }
 
+/* Project tabs are folder tabs (FS-12.R58): every tab rests on the header's bottom
+   line, and only the selected one drops that edge to open into the page below. */
 .project-nav {
-  align-items: center;
+  align-items: flex-end;
+  align-self: end;
   display: flex;
   gap: var(--ad-space-1);
+  margin-bottom: calc(-1 * var(--ad-border-thin));
   min-width: 0;
   padding: 0 var(--ad-space-3);
 }
 
+/* Equal shares capped at each tab's own width: short titles stay whole and long
+   titles give up the space first. */
 .project-nav > a {
+  flex: 1 1 0;
+  max-width: max-content;
   min-width: 0;
   text-decoration: none;
 }
 
-.project-nav > a > span,
-.project-nav-overflow > button {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-bottom: var(--ad-border-thin) solid color-mix(in srgb, var(--ad-project-accent, var(--ad-border-strong)) 42%, transparent);
-  border-radius: var(--ad-radius-medium);
-  color: var(--ad-text-secondary);
-  display: flex;
+.project-nav > a > span {
+  background: color-mix(in srgb, var(--ad-border-default) 25%, var(--ad-surface-panel));
+  border: var(--ad-border-thin) solid var(--ad-border-default);
+  border-radius: var(--ad-radius-medium) var(--ad-radius-medium) 0 0;
+  color: var(--ad-text-muted);
+  display: block;
   font-family: var(--ad-font-text);
-  font-size: var(--ad-size-compact);
-  height: 30px;
-  justify-content: center;
-  max-width: 112px;
-  min-width: 0;
-  padding: 0 var(--ad-space-2);
+  font-size: var(--ad-size-menu);
+  height: 36px;
+  line-height: 34px;
+  max-width: 160px;
+  padding: 0 var(--ad-space-3);
   position: relative;
-  text-decoration: none;
 }
 
+/* The project's accent is a supporting strip, full strength only when selected. */
 .project-nav > a > span::after {
-  background: var(--ad-text-primary);
-  bottom: 3px;
+  background: var(--ad-project-accent, var(--ad-border-strong));
   content: "";
   height: 3px;
-  left: var(--ad-space-2);
-  opacity: 0;
+  left: 0;
+  opacity: 0.55;
   position: absolute;
-  right: var(--ad-space-2);
+  right: 0;
+  top: 0;
 }
 
 .project-nav > a > span,
@@ -147,34 +151,53 @@
   white-space: nowrap;
 }
 
-.project-nav > a > span {
-  display: block;
-  line-height: 30px;
-}
-
-.project-nav > a:hover > span,
-.project-nav > a.active > span,
-.project-nav-overflow > button:hover,
-.project-nav-overflow > button[aria-expanded="true"] {
+.project-nav > a:hover > span {
+  background: var(--ad-surface-panel);
   color: var(--ad-text-primary);
 }
 
 .project-nav > a.active > span {
+  background: var(--ad-surface-canvas);
+  border-bottom-color: var(--ad-surface-canvas);
   color: var(--ad-text-primary);
+  font-weight: 600;
 }
 
 .project-nav > a.active > span::after {
   opacity: 1;
 }
 
+.project-nav > a:focus-visible {
+  outline: none;
+}
+
+.project-nav > a:focus-visible > span {
+  outline: var(--ad-border-thick) solid var(--ad-action-secondary);
+  outline-offset: calc(-1 * var(--ad-border-thick));
+}
+
 .project-nav-overflow {
+  align-self: center;
+  flex-shrink: 0;
   position: relative;
 }
 
 .project-nav-overflow > button {
-  --ad-project-accent: var(--ad-border-strong);
+  background: transparent;
+  border: var(--ad-border-thin) solid var(--ad-border-default);
+  border-radius: var(--ad-radius-small);
+  color: var(--ad-text-muted);
   cursor: pointer;
-  width: 38px;
+  font-family: var(--ad-font-text);
+  font-size: var(--ad-size-compact);
+  height: 26px;
+  padding: 0 var(--ad-space-2);
+}
+
+.project-nav-overflow > button:hover,
+.project-nav-overflow > button[aria-expanded="true"] {
+  border-color: var(--ad-border-strong);
+  color: var(--ad-text-primary);
 }
 
 .project-nav-menu {
