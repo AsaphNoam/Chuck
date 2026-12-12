@@ -152,6 +152,87 @@ func TestRemoteTranscriptIsAlwaysWindowed(t *testing.T) {
 	}
 }
 
+// Keep the transcript and selected page fixed while growing the cursor table.
+// Materializing all cursor rows makes either boundary's allocations scale.
+func TestTurnDecorationDoesNotLoadUnrelatedCursors(t *testing.T) {
+	s := testServer(t, true)
+	const id = "a_cursor_history"
+	seedWindowTranscript(t, s, id, 0, 0)
+	meta := runtime.SessionMetaData{Role: "implementer", Project: "demo", Backend: "claude", Interface: "chat", SessionID: "native"}
+	if err := s.indexer.UpsertSessionMeta(id, meta); err != nil {
+		t.Fatal(err)
+	}
+	w, err := transcript.Open(s.configStore.Home(), id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const firstEnd, lastEnd = 8, 4102
+	addCursor := func(seq int64) {
+		t.Helper()
+		if err := s.stateStore.UpsertTurnCursor(state.TurnCursor{
+			AgentID: id, PromptSeq: seq, SessionID: "native", CursorID: fmt.Sprintf("cursor-%d", seq), Fork: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	end := runtime.Event{AgentID: id, Type: runtime.EvTurnEnd, Data: json.RawMessage(`{"stop_reason":"end_turn"}`)}
+	for seq := int64(firstEnd); seq <= lastEnd; seq += 2 {
+		if err := w.Append(runtime.Event{Seq: seq - 1, Type: runtime.EvUserPrompt, Data: json.RawMessage(`{"text":"go"}`)}); err != nil {
+			t.Fatal(err)
+		}
+		end.Seq, end.TurnStartSeq = seq, seq-1
+		if err := w.Append(end); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	addCursor(firstEnd - 1)
+	addCursor(lastEnd - 1)
+
+	live, unsubscribe := s.eventBus.Subscribe()
+	defer unsubscribe()
+	publish := func() {
+		s.publishHistory(end)
+		ev := (<-live).Data.(runtime.Event)
+		if ev.Outcome == "" || ev.Point == nil || !ev.Point.Fork.Available {
+			t.Fatalf("live event lost its point or outcome: %+v", ev)
+		}
+	}
+	const page = "/api/sessions/" + id + "/transcript?limit=1&before_seq=9"
+	local := s.routes()
+	remote := s.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "node-phone"}))
+	token := pairTestDevice(t, s, "d1", "node-phone")
+	phonePage := func() {
+		body := getWindow(t, remote, phoneRequest(http.MethodGet, page, "", token))
+		if len(body.Events) != 1 || body.Events[0].Seq != firstEnd || body.Events[0].Outcome == "" {
+			t.Fatalf("older phone page lost its event or outcome: %+v", body)
+		}
+	}
+	liveBefore := testing.AllocsPerRun(5, publish)
+	phoneBefore := testing.AllocsPerRun(5, phonePage)
+	for seq := int64(firstEnd + 1); seq < lastEnd-1; seq += 2 {
+		addCursor(seq)
+	}
+	liveAfter := testing.AllocsPerRun(5, publish)
+	phoneAfter := testing.AllocsPerRun(5, phonePage)
+	t.Logf("allocations with 2 then 2048 cursor rows: live %.0f -> %.0f, older phone page %.0f -> %.0f",
+		liveBefore, liveAfter, phoneBefore, phoneAfter)
+	if liveAfter > liveBefore+100 || phoneAfter > phoneBefore+100 {
+		t.Fatal("decoration allocations grew with unrelated cursor rows")
+	}
+
+	desktop := getWindow(t, local, newLocalRequest(http.MethodGet, page, nil)).Events[0]
+	phone := getWindow(t, remote, phoneRequest(http.MethodGet, page, "", token)).Events[0]
+	if desktop.Point == nil || !desktop.Point.Fork.Available || desktop.Outcome != phone.Outcome {
+		t.Fatalf("desktop point or common outcome changed: %+v", desktop)
+	}
+	if phone.Point != nil || phone.Fork != nil || phone.Target != nil {
+		t.Fatalf("phone received unused fork affordances: %+v", phone)
+	}
+}
+
 // TS-04.R94: a host-owned peer Stop request from an ended generation is never
 // offered as actionable, while an ordinary request keeps its existing shape.
 func TestTranscriptWindowFoldsEndedHostRequests(t *testing.T) {

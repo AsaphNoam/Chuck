@@ -182,7 +182,11 @@ the installed app on iOS.
   INV §16). The phone holds at most one prefetched older window outside the shown history, reads
   it only while fewer than three older windows are shown, and discards it with the shown older
   windows on a revision change, agent change or rebase. The phone serializes older, prefetch and
-  gap-recovery reads, bounds a gap recovery to three
+  gap-recovery reads and cancels obsolete reads when their history is discarded. The observed
+  live window may hold its previous response during refresh, and superseded cache entries are
+  released when unobserved. Slipped live events kept for recovery share the older-window byte
+  and event budget. Phone transcript responses include turn outcomes and omit fork affordances.
+  The phone bounds a gap recovery to three
   windows, and rebases visibly to the latest window if that bound cannot reconnect retained history.
 - **R19 (shipped 2026-10-02) — The phone mirrors the desktop dashboard from existing data.** Phone routes
   are `/` (project dashboard), `/project/{id}`, `/agent/{id}`, `/run/{id}`, `/phone`, and `/pair`;

@@ -131,11 +131,11 @@ export interface TranscriptWindow {
   history_revision?: number;
 }
 
-export function getTranscriptWindow(agentId: string, window: { limit: number; beforeSeq?: number; sinceSeq?: number }) {
+export function getTranscriptWindow(agentId: string, window: { limit: number; beforeSeq?: number; sinceSeq?: number }, signal?: AbortSignal) {
   const params = new URLSearchParams({ limit: String(window.limit) });
   if (window.beforeSeq) params.set("before_seq", String(window.beforeSeq));
   if (window.sinceSeq) params.set("since_seq", String(window.sinceSeq));
-  return json<TranscriptWindow>(`/api/sessions/${agentId}/transcript?${params}`);
+  return json<TranscriptWindow>(`/api/sessions/${agentId}/transcript?${params}`, signal ? { signal } : undefined);
 }
 
 // launchAgent POSTs a new session (techspec §7.1). Used by Clone to spin up a new

@@ -86,22 +86,38 @@ const TRANSCRIPT_PAGE = 1500;
 const EARLIER_PAGES = 3;
 const EARLIER_EVENTS = TRANSCRIPT_PAGE * EARLIER_PAGES;
 const EARLIER_BYTES = 6 * 1024 * 1024;
+const LIVE_BYTES = 2 * 1024 * 1024;
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const reloadPage = () => window.location.reload();
 const isAtLatest = () => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 48;
 
-function retainEarlier(events: TranscriptEvent[]) {
-  const unique = [...new Map(events.map((event) => [event.seq, event])).values()].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
-  const encoder = new TextEncoder();
+const eventEncoder = new TextEncoder();
+const eventBytes = new WeakMap<TranscriptEvent, number>();
+
+function encodedEventBytes(event: TranscriptEvent) {
+  let size = eventBytes.get(event);
+  if (size === undefined) {
+    size = eventEncoder.encode(JSON.stringify(event)).byteLength;
+    eventBytes.set(event, size);
+  }
+  return size;
+}
+
+function retainTail(events: TranscriptEvent[], maxEvents: number, maxBytes: number, keepNewest = false) {
   let bytes = 0;
-  let start = unique.length;
-  while (start > 0 && unique.length - start < EARLIER_EVENTS) {
-    const size = encoder.encode(JSON.stringify(unique[start - 1])).byteLength;
-    if (bytes + size > EARLIER_BYTES && start < unique.length) break;
+  let start = events.length;
+  while (start > 0 && events.length - start < maxEvents) {
+    const size = encodedEventBytes(events[start - 1]);
+    if (bytes + size > maxBytes && (start < events.length || !keepNewest)) break;
     bytes += size;
     start--;
   }
-  return unique.slice(start);
+  return events.slice(start);
+}
+
+function retainEarlier(events: TranscriptEvent[]) {
+  const unique = [...new Map(events.map((event) => [event.seq, event])).values()].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+  return retainTail(unique, EARLIER_EVENTS, EARLIER_BYTES, true);
 }
 
 export function agentTitle(agent: Pick<AgentState, "name" | "role" | "project">, role?: Partial<RoleResponse>) {
@@ -744,7 +760,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const [earlier, setEarlier] = useState<{ anchor: number; revision: number; events: TranscriptEvent[]; pages: number; hasMore: boolean; recoveredLiveStart?: number; recoveryPages?: number; bridgeEnd?: number } | null>(null);
   // The next older window, read ahead and not shown until View more. `before` is
   // the seq it adjoins; `anchor`/`edge` seed the first older window (TS-13.R18).
-  const [bank, setBank] = useState<{ before: number; anchor: number; edge: TranscriptEvent[]; revision: number; page: TranscriptWindow } | null>(null);
+  const [bank, setBank] = useState<{ before: number; anchor: number; edge: TranscriptEvent[]; revision: number; page: Pick<TranscriptWindow, "events" | "has_more"> } | null>(null);
   // View more was selected while the next window was still unread.
   const [wantEarlier, setWantEarlier] = useState(false);
   const wantEarlierRef = useRef(false);
@@ -752,27 +768,29 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [bankSettled, setBankSettled] = useState(0);
   const [gapRetry, setGapRetry] = useState(0);
-  const loadingEarlierRef = useRef(false);
+  const earlierRead = useRef<{ controller: AbortController; revision: number } | null>(null);
   // A background read that failed waits for the next View more, even when new
   // live events move the window's edge meanwhile.
   const bankFailed = useRef(false);
   const scrollAnchor = useRef<{ height: number; top: number } | null>(null);
-  const generation = useRef(0);
+  useLayoutEffect(() => () => {
+    earlierRead.current?.controller.abort();
+    earlierRead.current = null;
+  }, []);
   // A revised conversation drops older windows and any read still in flight,
   // then reads from the latest (TS-03.R91).
   const dropEarlier = () => {
-    generation.current++;
+    earlierRead.current?.controller.abort();
+    earlierRead.current = null;
     setEarlier(null);
     setBank(null);
     setWantEarlier(false);
     bankFailed.current = false;
     setGapRetry(0);
     setLoadingEarlier(false);
-    loadingEarlierRef.current = false;
     scrollAnchor.current = null;
   };
-  // Another agent's history is reset before any effect of this render can claim
-  // an older read, so a cached remount keeps its single read in flight.
+  // Reset another agent's history before starting any reads for this agent.
   const historyAgent = useRef(agentId);
   if (historyAgent.current !== agentId) {
     historyAgent.current = agentId;
@@ -781,34 +799,42 @@ export function AgentScreen({ agentId }: { agentId: string }) {
 
   const transcript = useQuery({
     queryKey: ["transcript", agentId, rev, earlier?.anchor, epoch],
-    queryFn: () => getTranscriptWindow(agentId, { limit: TRANSCRIPT_PAGE, sinceSeq: earlier?.anchor }),
+    queryFn: ({ signal }) => getTranscriptWindow(agentId, { limit: TRANSCRIPT_PAGE, sinceSeq: earlier?.anchor }, signal),
+    // The observer can keep one placeholder during a refresh. Unobserved
+    // live ticks do not keep their windows in the query cache.
+    gcTime: 0,
     enabled: chat,
     // An edited history never keeps its replaced window as a placeholder.
     placeholderData: (prev, previousQuery) => prev?.agent_id === agentId && previousQuery?.queryKey[4] === epoch ? prev : undefined,
   });
   const liveStart = transcript.data?.events[0]?.seq;
   // Older pages read under another revision never join the authoritative window.
-  const staleEarlier = !!transcript.data && !transcript.isPlaceholderData && [earlier?.revision, bank?.revision].some((revision) => revision !== undefined && revision !== (transcript.data!.history_revision ?? 0));
+  const revision = transcript.data?.history_revision ?? 0;
+  const staleEarlier = !!transcript.data && !transcript.isPlaceholderData &&
+    [earlier?.revision, bank?.revision, earlierRead.current?.revision].some((previous) => previous !== undefined && previous !== revision);
   const gap = !!earlier && !staleEarlier && !transcript.isPlaceholderData && !!transcript.data?.has_more && earlier.recoveredLiveStart !== liveStart;
+  const earlierEvents = earlier?.events;
+  const earlierBytes = useMemo(() => earlierEvents?.reduce((total, event) => total + encodedEventBytes(event), 0) ?? 0, [earlierEvents]);
   // The contiguous run of live events read under this anchor and revision. When a
   // recovered live window slides, the span it slid over joins the bridge from
   // this run, so the tail stays on screen and nothing is read again
   // (FS-20.R13, BUG-PHONE-JITTER-1). Windows that no longer overlap restart it.
   const liveRun = useRef<{ key: string; events: TranscriptEvent[] } | null>(null);
-  if (earlier && transcript.data && !transcript.isPlaceholderData && liveStart !== undefined) {
+  if (!earlier || staleEarlier) liveRun.current = null;
+  if (earlier && !staleEarlier && transcript.data && !transcript.isPlaceholderData && liveStart !== undefined) {
     const key = `${agentId}:${earlier.anchor}:${transcript.data.history_revision ?? 0}`;
     const run = liveRun.current?.key === key ? liveRun.current.events : [];
     const runEnd = run[run.length - 1]?.seq;
     const overlaps = runEnd !== undefined && (run[0]?.seq ?? Infinity) <= liveStart && liveStart <= runEnd;
-    const merged = overlaps ? [...run.filter((event) => (event.seq ?? 0) < liveStart), ...transcript.data.events] : transcript.data.events;
-    // Keep what a bridge still needs, bounded while a recovery read is pending.
-    const floor = earlier.recoveredLiveStart ?? -Infinity;
-    const needed = merged.filter((event) => (event.seq ?? 0) >= floor);
-    liveRun.current = { key, events: needed.slice(-2 * TRANSCRIPT_PAGE) };
+    // The live window shares its events with the run. Charge anything that
+    // slid out of it to the remaining older-history budget while recovering.
+    const floor = Math.max(earlier.anchor + 1, earlier.recoveredLiveStart ?? 0);
+    const slid = overlaps ? run.filter((event) => (event.seq ?? 0) >= floor && (event.seq ?? 0) < liveStart) : [];
+    const bridge = retainTail(slid, Math.min(TRANSCRIPT_PAGE, EARLIER_EVENTS - earlier.events.length), Math.min(LIVE_BYTES, EARLIER_BYTES - earlierBytes));
+    liveRun.current = { key, events: [...bridge, ...transcript.data.events] };
     const recovered = earlier.recoveredLiveStart;
-    const from = liveRun.current.events[0]?.seq;
+    const from = slid[0]?.seq;
     if (gap && recovered !== undefined && recovered < liveStart && from !== undefined && from <= recovered) {
-      const slid = liveRun.current.events.filter((event) => (event.seq ?? 0) < liveStart);
       const events = retainEarlier([...earlier.events, ...slid]);
       setEarlier({ ...earlier, events, hasMore: earlier.hasMore || events[0]?.seq !== earlier.events[0]?.seq, recoveredLiveStart: liveStart, bridgeEnd: liveStart });
     }
@@ -906,30 +932,30 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     if (!anchor || !before || !transcript.data) return;
     const edge = earlier ? [] : transcript.data.events.slice(0, 1);
     const revision = earlier?.revision ?? transcript.data.history_revision ?? 0;
-    const requestGeneration = generation.current;
-    loadingEarlierRef.current = true;
+    const request = new AbortController();
+    earlierRead.current = { controller: request, revision };
     setLoadingEarlier(true);
     let failed = false;
     try {
-      const page = await getTranscriptWindow(agentId, { limit: TRANSCRIPT_PAGE, beforeSeq: before });
-      if (requestGeneration !== generation.current) return;
+      const page = await getTranscriptWindow(agentId, { limit: TRANSCRIPT_PAGE, beforeSeq: before }, request.signal);
+      if (request.signal.aborted) return;
       if ((page.history_revision ?? 0) !== revision) {
         dropEarlier();
         refresh();
         return;
       }
       bankFailed.current = false;
-      setBank({ before, anchor, edge, revision, page });
+      setBank({ before, anchor, edge, revision, page: { events: page.events, has_more: page.has_more } });
     } catch (err) {
-      if (requestGeneration !== generation.current) return;
+      if (request.signal.aborted) return;
       failed = true;
       bankFailed.current = true;
       // Only a read the person asked for reports its failure.
       if (wantEarlierRef.current) setError(errorText(err));
       setWantEarlier(false);
     } finally {
-      if (requestGeneration === generation.current) {
-        loadingEarlierRef.current = false;
+      if (!request.signal.aborted) {
+        earlierRead.current = null;
         setLoadingEarlier(false);
         if (failed) setBankSettled((value) => value + 1);
       }
@@ -938,7 +964,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
 
   // Keep the next older window read ahead while another can still be shown.
   useEffect(() => {
-    if (!chat || !transcript.data || transcript.isPlaceholderData || staleEarlier || gap || bank || loadingEarlierRef.current || !canShowEarlier) return;
+    if (!chat || !transcript.data || transcript.isPlaceholderData || staleEarlier || gap || bank || earlierRead.current || !canShowEarlier) return;
     if (!wantEarlier && bankFailed.current) return;
     void readEarlier();
   });
@@ -947,7 +973,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   // history. Before any older window is shown it adjoins its own anchor, and the
   // live window rereads from there.
   useLayoutEffect(() => {
-    if (!wantEarlier || !bank) return;
+    if (staleEarlier || !wantEarlier || !bank) return;
     if (earlier && bank.before !== earlier.events[0]?.seq) {
       setBank(null);
       return;
@@ -972,7 +998,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     setBank(null);
     setWantEarlier(false);
     setError(null);
-  }, [wantEarlier, bank, earlier]);
+  }, [wantEarlier, bank, earlier, staleEarlier]);
 
   const showEarlier = () => {
     if (gap) {
@@ -1049,7 +1075,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   }, [placePath]);
 
   useEffect(() => {
-    if (!gap || loadingEarlierRef.current || !earlier || !liveStart) return;
+    if (!chat || !gap || earlierRead.current || !earlier || !liveStart) return;
     if (earlier.recoveredLiveStart && earlier.recoveredLiveStart !== liveStart) {
       setEarlier({ ...earlier, events: earlier.events.filter((event) => (event.seq ?? 0) <= earlier.anchor), recoveredLiveStart: undefined, recoveryPages: 0, bridgeEnd: undefined });
       return;
@@ -1062,8 +1088,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       return;
     }
     const recover = async () => {
-      const requestGeneration = generation.current;
-      loadingEarlierRef.current = true;
+      const request = new AbortController();
+      earlierRead.current = { controller: request, revision: earlier.revision };
       setLoadingEarlier(true);
       try {
         const bridge = earlier.events.filter((event) => (event.seq ?? 0) > earlier.anchor);
@@ -1072,8 +1098,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         // window slides while later pages are read; the slid span then joins
         // from the live run (FS-20.R13).
         const bridgeEnd = bridge.length ? earlier.bridgeEnd ?? liveStart : beforeSeq;
-        const page = await getTranscriptWindow(agentId, { limit: TRANSCRIPT_PAGE, beforeSeq });
-        if (requestGeneration !== generation.current) return;
+        const page = await getTranscriptWindow(agentId, { limit: TRANSCRIPT_PAGE, beforeSeq }, request.signal);
+        if (request.signal.aborted) return;
         if ((page.history_revision ?? 0) !== earlier.revision) {
           dropEarlier();
           refresh();
@@ -1088,16 +1114,17 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         }));
         setError(null);
       } catch (err) {
-        if (requestGeneration !== generation.current) return;
+        if (request.signal.aborted) return;
         setError(errorText(err));
       } finally {
-        if (requestGeneration !== generation.current) return;
-        loadingEarlierRef.current = false;
-        setLoadingEarlier(false);
+        if (!request.signal.aborted) {
+          earlierRead.current = null;
+          setLoadingEarlier(false);
+        }
       }
     };
     void recover();
-  }, [agentId, gap, gapRetry, earlier, liveStart, bankSettled, bank]);
+  }, [agentId, chat, gap, gapRetry, earlier, liveStart, bankSettled, bank]);
 
   // An edit revised this conversation: drop older windows and read from the start.
   const seenEpoch = useRef(epoch);

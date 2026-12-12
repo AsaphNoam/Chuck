@@ -756,7 +756,6 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	includeMeta := r.URL.Query().Get("include_meta") == "true"
-	native := s.currentForkSessions(id)
 	// The active revision is read before history: a later commit is a
 	// subsequent revision whose event the reader then sees (TS-03.R91).
 	revision, err := s.stateStore.HistoryRevision(id)
@@ -766,7 +765,8 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 	}
 	// A tailnet read is always windowed, even when the phone names no limit
 	// (FS-20.R13); loopback callers opt in with limit or before_seq.
-	if limit > 0 || beforeSeq > 0 || remoteFrom(r.Context()) != nil {
+	remote := remoteFrom(r.Context()) != nil
+	if limit > 0 || beforeSeq > 0 || remote {
 		tw := &transcriptWindow{sinceSeq: sinceSeq, beforeSeq: beforeSeq, limit: transcriptWindowDefault}
 		if limit > 0 {
 			tw.limit = int(min(limit, transcriptWindowMax))
@@ -774,9 +774,25 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 		if chat := s.registry.Chat(); chat != nil {
 			tw.hostPending = func(toolCallID string) bool { return chat.PermissionPending(id, toolCallID) }
 		}
-		if err := transcript.ForEachFile(s.configStore.Home(), id, transcript.ReadOptions{IncludeMeta: includeMeta, ResumeMarkers: true}, func(ev runtime.Event) error { s.decorateTurnEnd(&ev, native); return tw.visit(ev) }); err != nil {
+		ctx := r.Context()
+		if err := transcript.ForEachFileContext(ctx, s.configStore.Home(), id, transcript.ReadOptions{IncludeMeta: includeMeta, ResumeMarkers: true}, tw.visit); err != nil {
+			if ctx.Err() != nil {
+				return
+			}
 			writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 			return
+		}
+		events := tw.events[tw.start:]
+		if remote {
+			// The phone renders turn outcomes but has no fork or rewind controls.
+			for i := range events {
+				decorateTurnOutcome(&events[i])
+			}
+		} else {
+			native := s.currentForkSessions(id, false)
+			for i := range events {
+				s.decorateTurnEnd(&events[i], native)
+			}
 		}
 		tw.unretained = s.unretainedPermissions(id)
 		body := tw.response(id)
@@ -794,6 +810,7 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
+	native := s.currentForkSessions(id, sinceSeq <= 0)
 	for i := range events {
 		s.decorateTurnEnd(&events[i], native)
 	}

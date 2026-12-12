@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -83,7 +84,11 @@ func pointAffordance(ev runtime.Event, sessions forkSessions) *runtime.PointAffo
 		return nil
 	}
 	out := &runtime.PointAffordance{}
-	c, ok := sessions.cursors[ev.TurnStartSeq]
+	var c state.TurnCursor
+	var ok bool
+	if ev.TurnStartSeq > 0 && sessions.cursor != nil {
+		c, ok = sessions.cursor(ev.TurnStartSeq)
+	}
 	switch {
 	case ev.TurnStartSeq == 0 || !ok:
 		out.Fork.Reason, out.Rewind.Reason = runtime.ForkReasonNoCursor, editReasonNoRewindPoint
@@ -108,12 +113,12 @@ func pointAffordance(ev runtime.Event, sessions forkSessions) *runtime.PointAffo
 // forkSessions are the native sessions a recorded fork point may name: the
 // current one, and each older session a committed Edit continued for the
 // turns it kept (TS-04.R113). Forking such a point forks its own session;
-// the fork's replay fingerprint still proves the turn. cursors and rewind
+// the fork's replay fingerprint still proves the turn. cursor and rewind
 // are the conversation's selectable points and the runtime's rewind report.
 type forkSessions struct {
 	current string
 	lineage []state.EditLineageStep // newest first
-	cursors map[int64]state.TurnCursor
+	cursor  func(int64) (state.TurnCursor, bool)
 	rewind  bool
 }
 
@@ -136,13 +141,32 @@ func (f forkSessions) holds(session string, seq int64) bool {
 }
 
 // currentForkSessions reads the agent's fork sessions; empty when unknown.
-func (s *Server) currentForkSessions(agentID string) forkSessions {
+func (s *Server) currentForkSessions(agentID string, fullHistory bool) forkSessions {
 	snap, err := s.stateStore.ReadSession(agentID)
 	if err != nil {
 		return forkSessions{}
 	}
 	out := s.forkSessionsFor(agentID, snap.LastSessionID)
 	out.rewind = snap.RuntimeCapabilities.SessionRewind
+	if fullHistory {
+		// The unwindowed desktop response can use every cursor in one read.
+		cursors, err := s.stateStore.ActiveTurnCursors(agentID)
+		if err != nil {
+			s.log.Warn("read turn cursors", "agent", agentID, "err", err)
+		}
+		out.cursor = func(seq int64) (state.TurnCursor, bool) {
+			c, ok := cursors[seq]
+			return c, ok
+		}
+		return out
+	}
+	out.cursor = func(seq int64) (state.TurnCursor, bool) {
+		c, err := s.stateStore.ActiveTurnCursor(agentID, seq)
+		if err != nil && !errors.Is(err, state.ErrNotFound) {
+			s.log.Warn("read turn cursor", "agent", agentID, "seq", seq, "err", err)
+		}
+		return c, err == nil
+	}
 	return out
 }
 
@@ -151,11 +175,7 @@ func (s *Server) forkSessionsFor(agentID, current string) forkSessions {
 	if err != nil {
 		s.log.Warn("read edit lineage", "agent", agentID, "err", err)
 	}
-	cursors, err := s.stateStore.ActiveTurnCursors(agentID)
-	if err != nil {
-		s.log.Warn("read turn cursors", "agent", agentID, "err", err)
-	}
-	return forkSessions{current: current, lineage: lineage, cursors: cursors}
+	return forkSessions{current: current, lineage: lineage}
 }
 
 // forkSource is the session a fork at point starts from: the point's own
@@ -174,6 +194,10 @@ func (s *Server) decorateTurnEnd(ev *runtime.Event, sessions forkSessions) {
 	ev.Fork = forkAffordance(*ev, sessions)
 	ev.Point = pointAffordance(*ev, sessions)
 	ev.Target = forkTarget(*ev)
+	decorateTurnOutcome(ev)
+}
+
+func decorateTurnOutcome(ev *runtime.Event) {
 	ev.Outcome = ""
 	if ev.Type == runtime.EvTurnEnd && ev.ActivityID == "" {
 		outcome, _, _ := runtime.DecodeTurnEnd(*ev)
@@ -186,7 +210,7 @@ func (s *Server) decorateTurnEnd(ev *runtime.Event, sessions forkSessions) {
 // read (TS-03.R86, TS-01.R42).
 func (s *Server) publishHistory(ev runtime.Event) {
 	if ev.Type == runtime.EvTurnEnd && ev.ActivityID == "" {
-		s.decorateTurnEnd(&ev, s.currentForkSessions(ev.AgentID))
+		s.decorateTurnEnd(&ev, s.currentForkSessions(ev.AgentID, false))
 	}
 	s.eventBus.PublishRuntimeEvent(ev)
 }

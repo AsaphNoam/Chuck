@@ -109,7 +109,7 @@ beforeEach(() => {
   posts.length = 0;
   reads.length = 0;
   live = fullWindow;
-  useConnection.setState({ link: "connected", agents: { a1: agent }, transcriptRev: {} });
+  useConnection.setState({ link: "connected", agents: { a1: agent }, transcriptRev: {}, revisionEpoch: {} });
   useAnnotationStore.setState({ bySource: {}, overallBySource: {}, editedAt: {}, collapsedBySource: {} });
   useFileTabsStore.setState({ owners: {}, notice: null });
   Object.defineProperty(window, "scrollY", { value: 300, writable: true, configurable: true });
@@ -1104,7 +1104,7 @@ describe("AgentScreen", () => {
     for (let seq = 3; seq <= 12; seq++) expect(screen.getAllByText(`Q ${seq}`)).toHaveLength(1);
   });
 
-  it("keeps one read-ahead in flight when a cached chat is reopened", async () => {
+  it("keeps one read-ahead in flight when a chat is reopened", async () => {
     const history = questions(1, 6);
     let hold = false;
     let open = 0;
@@ -1132,6 +1132,61 @@ describe("AgentScreen", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(peak).toBe(1);
     waiting.forEach((release) => release());
+  });
+
+  it("releases superseded live windows during sustained refreshes and on navigation", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(<QueryClientProvider client={client}><AgentScreen agentId="a1" /></QueryClientProvider>);
+    const payload = "x".repeat(1_950_000);
+    for (let rev = 1; rev <= 7; rev++) {
+      live = { ...fullWindow, pending_permission: null, events: [
+        ...questions(rev, rev),
+        { type: "tool_result", seq: rev + 10, data: { output: payload } },
+      ] };
+      act(() => useConnection.setState({ transcriptRev: { a1: rev } }));
+      await screen.findByText(`Q ${rev}`);
+    }
+    const retained = () => client.getQueriesData({ queryKey: ["transcript"] });
+    await waitFor(() => expect(retained()).toHaveLength(1));
+    expect(JSON.stringify(retained()).length).toBeLessThan(2 * 1024 * 1024);
+    view.unmount();
+    await waitFor(() => expect(retained()).toHaveLength(0));
+  });
+
+  it.each(["revision event", "live refresh"] as const)("cancels an older read when a %s reveals revised history", async (source) => {
+    const active = new Set<number>();
+    const aborted: number[] = [];
+    let peak = 0;
+    let revision = 0;
+    server.use(http.get("/api/sessions/a1/transcript", async ({ request }) => {
+      const url = new URL(request.url);
+      const requestedRevision = revision;
+      if (url.searchParams.has("before_seq")) {
+        active.add(requestedRevision);
+        peak = Math.max(peak, active.size);
+        await new Promise<void>((resolve) => request.signal.addEventListener("abort", () => {
+          active.delete(requestedRevision);
+          aborted.push(requestedRevision);
+          resolve();
+        }, { once: true }));
+      }
+      return HttpResponse.json({
+        ...historyWindow(questions(requestedRevision * 10 + 1, requestedRevision * 10 + 6), url, 2),
+        history_revision: requestedRevision,
+      });
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(<QueryClientProvider client={client}><AgentScreen agentId="a1" /></QueryClientProvider>);
+    await screen.findByText("Q 6");
+    await waitFor(() => expect([...active]).toEqual([0]));
+    revision = 1;
+    act(() => useConnection.setState(source === "revision event" ? { revisionEpoch: { a1: 1 } } : { transcriptRev: { a1: 1 } }));
+    await screen.findByText("Q 16");
+    await waitFor(() => expect([...active]).toEqual([1]));
+    expect(aborted).toEqual([0]);
+    expect(peak).toBe(1);
+    view.unmount();
+    expect(aborted).toEqual([0, 1]);
   });
 
   it("reports the retained limit when a shown window would be trimmed away entirely", async () => {
@@ -1241,6 +1296,38 @@ describe("AgentScreen", () => {
     expect(screen.getByText("Slide question 1502")).toBeInTheDocument();
     expect(screen.queryByText(/exceeded the phone's retained history/)).toBeNull();
   }, 60_000);
+
+  it("keeps a recovered live tail contiguous when a slide fills the older byte budget", async () => {
+    const padding = "x".repeat(1_950_000);
+    const history = questions(1, 13).map((event) => ({
+      ...event,
+      data: { ...event.data, padding: event.seq % 2 ? padding : "" },
+    }));
+    let end = 8;
+    server.use(http.get("/api/sessions/a1/transcript", ({ request }) => {
+      const url = new URL(request.url);
+      reads.push(url.search);
+      return HttpResponse.json(historyWindow(history.slice(0, end), url, 2));
+    }));
+    renderScreen();
+    await screen.findByText("Q 8");
+    for (const oldest of [5, 3, 2]) {
+      fireEvent.click(screen.getByRole("button", { name: "View more" }));
+      await screen.findByText(`Q ${oldest}`);
+    }
+    end = 11;
+    act(() => useConnection.setState({ transcriptRev: { a1: end } }));
+    await screen.findByText("Q 11");
+    const olderReads = reads.filter((read) => read.includes("before_seq")).length;
+    for (const next of [12, 13]) {
+      end = next;
+      act(() => useConnection.setState({ transcriptRev: { a1: end } }));
+      await screen.findByText(`Q ${end}`);
+    }
+    expect(reads.filter((read) => read.includes("before_seq"))).toHaveLength(olderReads);
+    expect(screen.getByText("Q 11")).toBeInTheDocument();
+    expect(screen.queryByText("Q 4")).toBeNull();
+  });
 
   // A multi-page recovery ends its bridge where the first page started; a live
   // slide while a later page is read joins from the live run, not as a gap.
