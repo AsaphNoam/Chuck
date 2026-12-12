@@ -147,7 +147,7 @@ describe("Follow-ups tab", () => {
   it("offers Retry on a failed formulation", async () => {
     items = [item({ title: "", generation: { state: "failed", error: "The provider is at its usage limit." } })];
     wrap(<FollowUpsPanel project="proj" origin={{ agent_id: "a1", name: "Alpha" }} variant="tab" />);
-    expect(await screen.findByText(/usage limit\. The capture is saved\./)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/usage limit\. The capture is saved\./);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(patches[0]?.body).toMatchObject({ retry: true, expected_revision: 1 }));
   });

@@ -4,6 +4,7 @@ import { isCollectionScope, newRequestId, useFollowUpMutations, useFollowUpPages
 import { FollowUpRevisitDialog } from "./FollowUpRevisitDialog";
 import { getFileContent } from "../../api/client";
 import { useAgentStore } from "../../store/agentStore";
+import { agentStatus } from "../../lib/agentStatus";
 import { FuIcon } from "./FollowUpIcon";
 
 // FS-23.R1/R3/R5/R6: one list surface for the chat's Follow-ups tab and the
@@ -71,6 +72,15 @@ const submitOnShortcut = (submit: () => void) => (event: KeyboardEvent<HTMLTextA
   }
 };
 
+function OriginStatus({ id }: { id: string }) {
+  const agent = useAgentStore((state) => state.agents[id]);
+  if (!agent) return null;
+  const { state, label } = agentStatus(agent);
+  const status = agent.archived ? "archived" : state;
+  const text = agent.archived ? "Archived" : state === "waiting_input" ? "Waiting input" : state === "busy" ? "Running" : label;
+  return <span className={`follow-up-origin-status ${status}`}><i aria-hidden="true" />{text}</span>;
+}
+
 export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource }: {
   /** A project slug, or a retained collection's scope (collectionScope). */
   project: string;
@@ -118,10 +128,11 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
         <div className="follow-ups-toolbar-primary">
           <span className="follow-ups-count" aria-live="polite"><strong>{origin ? (firstPage?.open_counts[origin.agent_id] ?? open.length) : (firstPage?.open_total ?? open.length)}</strong> open</span>
           <button type="button" className="ad-button-primary" disabled={chosen.length === 0} onClick={() => setRevisit(chosen)}>
-            Revisit{chosen.length ? ` (${chosen.length})` : ""}
+            Revisit ({chosen.length})
           </button>
+          {chosen.length > 0 && <button type="button" className="ad-button-secondary" onClick={() => setSelected([])}>Clear</button>}
         </div>
-        {canCreate && <button type="button" className="ad-button-secondary follow-ups-new" disabled={newForms.includes("general")} onClick={() => openNewForm("general")}><span aria-hidden="true">＋</span> New follow-up</button>}
+        {canCreate && <button type="button" className="ad-button-secondary follow-ups-new" disabled={newForms.includes("general")} onClick={() => openNewForm("general")}><FuIcon name="plus" size={14} /> New follow-up</button>}
       </div>
       {newForms.includes("general") && <NewFollowUp project={project} origin={origin} origins={origins} onClose={() => closeNewForm("general")} />}
       {query.isError && <p className="follow-ups-error" role="alert">Chuck could not load follow-ups. {(query.error as Error).message}</p>}
@@ -129,7 +140,17 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
       {variant === "project" && !query.isLoading && !query.isError && items.length === 0 && <p className="follow-ups-empty">No follow-ups in this project yet.</p>}
       {groups.map((group) => (
         <div key={group.origin?.agent_id ?? "chat"} className="follow-ups-group" data-slot="list">
-          {variant === "project" && group.origin && <div className="follow-ups-group-header"><div className="follow-ups-group-identity"><h3 className="follow-ups-group-title">{group.origin.name}</h3><span className="follow-ups-group-count">{group.items.length} open</span></div>{canCreate && attributable(group.origin.agent_id) && <button type="button" className="ad-button-secondary follow-ups-new" disabled={newForms.includes(group.origin.agent_id)} onClick={() => openNewForm(group.origin!.agent_id)}><span aria-hidden="true">＋</span> New follow-up</button>}</div>}
+          {variant === "project" && group.origin && (
+            <div className="follow-ups-group-header">
+              <div className="follow-ups-group-identity">
+                <h3 className="follow-ups-group-title">{group.origin.name}</h3>
+                {group.origin.agent_id && <OriginStatus id={group.origin.agent_id} />}
+                <span className="follow-ups-group-count">{firstPage?.open_counts[group.origin.agent_id] ?? group.items.length} open</span>
+              </div>
+              {canCreate && attributable(group.origin.agent_id) && <button type="button" className="ad-button-secondary follow-ups-new" disabled={newForms.includes(group.origin.agent_id)}
+                onClick={() => openNewForm(group.origin!.agent_id)}><FuIcon name="plus" size={13} />New follow-up</button>}
+            </div>
+          )}
           {variant === "project" && group.origin && newForms.includes(group.origin.agent_id) && <NewFollowUp project={project} origin={group.origin} onClose={() => closeNewForm(group.origin!.agent_id)} />}
           {variant !== "project" && group.items.length === 0 && !query.isLoading && <p className="follow-ups-empty">No open follow-ups.</p>}
           <ul className="follow-ups-items">
@@ -142,7 +163,7 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
       ))}
       {resolved.length > 0 && (
         <details className="follow-ups-history">
-          <summary>Resolved ({resolved.length})</summary>
+          <summary><FuIcon name="chevron" size={14} />Resolved ({resolved.length})</summary>
           <ul className="follow-ups-items">
             {resolved.map((item) => <FollowUpCard key={item.item_id} project={project} item={item} onOpenSource={onOpenSource} />)}
           </ul>
@@ -244,10 +265,10 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
           ) : (
             <>
               <div className="follow-up-heading">
-                <strong className="follow-up-title">{item.title || (generating(item) ? "Formulating…" : "Untitled follow-up")}</strong>
+                <strong className="follow-up-title">{generating(item) && <i aria-hidden="true" />}{item.title || (generating(item) ? "Formulating…" : "Untitled follow-up")}</strong>
                 <div className="follow-up-actions follow-up-card-actions">
                   <button type="button" className="ad-button-secondary" onClick={() => setEditing({ title: item.title, description: item.description, base: item.revision, requestId: newRequestId() })}>Edit</button>
-                  {failed(item) && item.status === "open" && <button type="button" className="ad-button-secondary" onClick={() => change("retry", { retry: true })}>Retry</button>}
+                  {failed(item) && item.status === "open" && <button type="button" className="ad-button-secondary" onClick={() => change("retry", { retry: true })}><FuIcon name="retry" size={13} />Retry</button>}
                   {item.status === "open"
                     ? <button type="button" className="ad-button-secondary" onClick={() => change("resolve", { status: "resolved" })}>Resolve</button>
                     : <button type="button" className="ad-button-secondary" onClick={() => change("reopen", { status: "open" })}>Reopen</button>}
@@ -257,7 +278,7 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
               {generating(item) && <p className="follow-up-status" role="status">Formulating from {item.origin_name || "the chat"}’s context. You can edit it now.</p>}
               {failed(item) && (
                 <p className="follow-up-status" role="alert">
-                  {item.generation.error || "Formulation failed."} The capture is saved.
+                  <FuIcon name="error" size={15} /><span>{item.generation.error || "Formulation failed."} <strong>The capture is saved.</strong></span>
                 </p>
               )}
             </>
@@ -266,10 +287,10 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
       </div>
       {capture.length > 0 && (
         <details className="follow-up-capture" open={!item.title && !editing}>
-          <summary>Original capture</summary>
+          <summary><FuIcon name="chevron" size={14} />Original capture{!item.title && <small>Expanded until titled</small>}</summary>
           {item.capture_selection && <blockquote>{item.capture_selection}</blockquote>}
-          {item.capture_instruction && <p>Annotation: {item.capture_instruction}</p>}
-          {item.capture_input && <p>Note: {item.capture_input}</p>}
+          {item.capture_instruction && <p><strong>Annotation:</strong> {item.capture_instruction}</p>}
+          {item.capture_input && <p><strong>Note:</strong> {item.capture_input}</p>}
         </details>
       )}
       {(item.sources?.length ?? 0) > 0 && (
@@ -278,7 +299,7 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
             <li key={source.source_id}>
               <button type="button" className="ad-button-ghost" onClick={() => void openSource(source)} disabled={!onOpenSource}
                 aria-label={`${source.label || source.kind} · ${sourceLocation(source)}`}
-                title={source.excerpt}><FuIcon name={source.path ? "file" : "events"} size={13} />{sourceLocation(source)}</button>
+                title={source.excerpt}><FuIcon name={source.path ? "file" : "events"} size={13} /><span>{sourceLocation(source)}</span></button>
             </li>
           ))}
         </ul>

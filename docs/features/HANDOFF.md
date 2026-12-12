@@ -73,6 +73,12 @@ is in progress.
   which fixes FOLLOWUP-DESIGN-1 and -2. Retained collections are listed by
   `/api/follow-ups/collections`, `chuck follow-up collections` and the Archive page, which fixes
   FOLLOWUP-DESIGN-3.
+- **Card alignment (2026-12-12).** Matched the Make disclosure icons, action positions,
+  typography and spacing. The same-content Studio comparison in project resources
+  (`followups-card-comparison/comparison.png`) uses fixture responses. Checked four
+  appearances, 1024px chat, keyboard disclosure and selection clearing. Specs and embed
+  passed. The full suite had one split-text assertion failure, corrected and verified
+  with all 34 follow-up tests.
 - **Presentation (2026-12-11).** Follow-ups now follows the Figma Make `src/follow-ups`
   composition: title/action rows, full-width descriptions, compact source chips, grouped
   project list and sectioned capture/Revisit dialogs. Capture uses the existing Radix Select

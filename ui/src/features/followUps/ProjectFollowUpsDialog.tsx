@@ -3,6 +3,7 @@ import { useMemo, type RefObject } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAgentStore } from "../../store/agentStore";
 import { collectionScope } from "../../api/followUps";
+import { FuIcon } from "./FollowUpIcon";
 import { FollowUpsPanel, sourceConversationPath } from "./FollowUpsPanel";
 
 // FS-23.R1/R2: the project's existing Follow-ups, grouped by originating chat
@@ -26,13 +27,13 @@ export function ProjectFollowUpsDialog({ projectId, title, collectionId, onClose
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
+        <Dialog.Overlay className="dialog-overlay follow-ups-overlay" data-ui="dialog" data-slot="overlay" />
         <Dialog.Content className="dialog-content project-follow-ups follow-up-modal" data-ui="dialog" data-slot="content" data-variant="default"
           aria-describedby={undefined}
           onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus?.current?.focus(); }}>
           <header className="follow-up-dialog-header">
             <div>
-              <div className="follow-ups-project-eyebrow">Project follow-ups</div>
+              <div className="follow-ups-project-eyebrow"><FuIcon name="bookmark" size={13} />Project follow-ups</div>
               <Dialog.Title data-slot="title">Follow-ups · {title}</Dialog.Title>
             </div>
             <Dialog.Close asChild><button type="button" className="ad-button-secondary">Close</button></Dialog.Close>

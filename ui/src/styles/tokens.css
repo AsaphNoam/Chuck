@@ -120,6 +120,7 @@
 
   --ad-font-display: "Instrument Sans", sans-serif;
   --ad-font-text: "Instrument Sans", sans-serif;
+  --ad-font-system: ui-sans-serif, system-ui, sans-serif;
   --ad-font-mono: "IBM Plex Mono", monospace;
   --ad-size-compact: 0.75rem;
   --ad-size-menu: 0.8125rem;
@@ -136,12 +137,14 @@
 
   --ad-radius-small: 5px;
   --ad-radius-medium: 10px;
+  --ad-radius-modal: 12px;
   --ad-radius-large: 16px;
   --ad-radius-round: 999px;
   --ad-border-thin: 1px;
   --ad-border-thick: 2px;
   --ad-shadow-keyline: 0 1px 2px color-mix(in srgb, var(--ad-border-strong) 12%, transparent);
   --ad-shadow-offset: 0 12px 30px color-mix(in srgb, var(--ad-border-strong) 12%, transparent);
+  --ad-shadow-modal: 0 22px 60px color-mix(in srgb, var(--ad-technical-background) 20%, transparent), 0 2px 8px color-mix(in srgb, var(--ad-technical-background) 8%, transparent);
   --ad-project-fallback: var(--ad-state-unknown);
   --ad-project-accent: var(--ad-project-fallback);
   --ad-terminal-font-size: 13px;
