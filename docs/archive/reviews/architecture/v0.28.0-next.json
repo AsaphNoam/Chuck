@@ -139,6 +139,14 @@
       "closes": ["ARCH-POST028-8"],
       "verified": true,
       "evidence": "Independent fix check confirmed closure; its legacy single-event and pre-replay refusal findings were repaired in the same commit. make test with the inherited CHUCK_RUNTIME_ROOT cleared, make build and UI tests passed. The new Go and UI regression tests fail on the original code. See the retained source navigation fix verification section of v0.28.0-next-evidence.md for test names and evidence limits."
+    },
+    {
+      "kind": "fix",
+      "commits": ["c28e24aea9791ff4dc29e5747e44d22d538ed8d5"],
+      "finding_ids": ["ARCH-POST028-20"],
+      "closes": ["ARCH-POST028-20"],
+      "verified": true,
+      "evidence": "Independent fix check confirmed closure; its adjacent switch-runtime gap for a committed rewind whose completion failed was repaired in the same commit. make test with the inherited CHUCK_RUNTIME_ROOT cleared and make build passed. TestRewindResumeRefusesTerminalBeforeReadBack fails without the guard. See the rewind Resume interface fix verification section of v0.28.0-next-evidence.md for evidence limits."
     }
   ]
 }

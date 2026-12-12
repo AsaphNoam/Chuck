@@ -141,6 +141,10 @@ is in progress.
   Resolve after the durable claim prevented worker registration, retrieval, and session creation.
   These checks used fake ACP and the real server and store. The installed-provider evidence
   limits are recorded in the [architecture review](../archive/reviews/architecture/v0.28.0-next-evidence.md).
+- **Fixed (2026-12-12, `c28e24ae`).** ARCH-POST028-20 passed the independent fix check.
+  While a rewind awaits chat read-back or its committed completion, Resume refuses other
+  interfaces and switch runtime refuses, before any launch or identity write. Evidence is fake
+  ACP only; see the [architecture review](../archive/reviews/architecture/v0.28.0-next-evidence.md).
 - **Fixed (2026-12-12, `6c9aa643`).** ARCH-POST028-8 passed the independent fix check.
   Sources store the chat's conversation revision and a file's workspace-qualified path. Live and
   archived readers reveal a passage only after the shared server check finds the whole saved
@@ -570,13 +574,6 @@ specs, live user state or unrelated dirty files changed.
   classified parent. Use the same directory authority for classification and read, as on the
   shared-resource path. Verify that an ancestor change between classification and open
   cannot cross the project boundary (FS-20.R65, TS-13.R22, TS-05.R30, INV §§5/14).
-- **Must fix** **ARCH-POST028-20** — Resume can start a different interface and persist it
-  before reading back an unresolved chat rewind (`internal/server/resume.go:215–243,319–365`,
-  `lifecycle_start.go:70–78`). A successful terminal start cannot prove the chat history. It
-  is stopped on the read-back failure after the agent's default Resume identity has changed.
-  Require chat recovery while a rewind is open. Exercise a stopped unresolved edit with a
-  terminal override and verify zero terminal launch, unchanged identity and successful
-  ordinary chat read-back (TS-04.R127, INV §§1/15/24).
 - **Must fix** **ARCH-POST028-21** — The isolated runtime deadline does not cover writes to
   adapter stdin. `Transport.Call` sends synchronously before selecting on cancellation, and
   `Notify` has the same writer (`internal/runtime/transport.go:206–270`). A stalled adapter
