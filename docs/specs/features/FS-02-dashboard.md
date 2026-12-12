@@ -341,13 +341,12 @@ a navigation surface for canonical room history, with no provider identity or ag
 
 
 **R60.** A project card whose project is active and repo-backed (its expanded `cwd`
-resolves inside a Git working tree) offers **New worktree project** in its context menu (R34/R38),
-and the scoped project dashboard offers the same action from its header (header entry superseded
-by R88). Both open FS-19.R1's
-creation form; on success the new project's card appears in the live project grid without manual
-refresh, exactly like R42's create. A worktree project's card and its scoped project header show
-the project's branch name so parallel streams stay distinguishable at a glance (FS-19.R6). A
-project that is not repo-backed, or is archived, shows no such action.
+resolves inside a Git working tree) offers **New worktree project** in its context menu (R34/R38).
+The action opens FS-19.R1's creation form. On success the new project's card appears in the live
+project grid without manual refresh, exactly like R42's create. A worktree project's card and its
+scoped project header show the branch name so parallel streams stay distinguishable at a glance
+(FS-19.R6). A project that is not repo-backed, or is archived, shows no such action. R88 supersedes
+this requirement's former scoped-header entry point.
 
 - **R44** — The dashboard shows how many tasks in view need attention, covering parked
   `dependency_failed` work and `interrupted` work whose agent went away without a result (FS-16.R8,
@@ -684,12 +683,10 @@ unavailable or stale count still shows, so a failed read never looks like zero.
 **R85 — Scoped project header priority.** On a scoped desktop project page the title row ends
 with **Files** (FS-11.R11) and **New agent** as its two largest controls, after a divider. Before
 them, quieter, come the attention indicator (R44, R84), **Think Tank**, Collapse all when shown, and
-one **Grid layout** control whose popover holds R13's Columns and Gap. Remaining project actions,
-such as **New worktree project** (FS-19.R1), sit in a **More project actions** menu that is absent
-when empty (superseded by R88). The row above keeps **Back to projects** and a worktree project's branch name only.
-Behavior of every action is unchanged (operator choice Q1, 2026-12-03). A project with no agents
-keeps **Files**, attention and More in its header; its empty state still offers New agent and
-Think Tank.
+one **Grid layout** control whose popover holds R13's Columns and Gap. R88 supersedes this
+requirement's former **More project actions** menu. The row above keeps **Back to projects** and
+a worktree project's branch name only. A project with no agents keeps **Files** and the attention
+indicator when applicable in its header. Its empty state offers **New agent** and **Think Tank**.
 
 **R86 — Open the launched agent.** A successful desktop dashboard **New agent** launch (R43, R73)
 closes the modal and opens the new agent's chat route, matching phone New agent (FS-20). A failed
@@ -972,10 +969,11 @@ picker and launches with the route project's id; the general modal continues to 
   existing context-meter regressions; J5.
 
 
-- **A42** (R60) — On a repo-backed active project, the card context menu and the scoped
-  header (header part superseded by A69) both open the worktree creation form, and a completed fork's card appears in the grid
+- **A42** (R60) — On a repo-backed active project, the card context menu opens the
+  worktree creation form, and a completed fork's card appears in the grid
   without manual refresh showing its branch name; a non-repo project and an archived project offer
-  no entry point. — component tests plus the FS-19.A1 journey.
+  no entry point. A69 supersedes this criterion's former scoped-header check.
+  — component tests plus the FS-19.A1 journey.
 
 - **A43** (R61) — A running chat agent transitioning from `busy` to
   `waiting_input` expands its pane on the grid; the same agent already in `waiting_input` across a
@@ -1134,10 +1132,9 @@ runtime scenario.
 reads **2 tasks need attention**; a failed read reads **Task attention unavailable**. *Verify:*
 `CardGrid.test.tsx`.
 
-**A66** (R85) — On a repo-backed project the title row reads attention, Think Tank, Grid layout,
-More, then Files and New agent; Grid layout opens Columns and Gap and closes on Escape or an outside
-press; More offers New worktree project and opens its form; a non-repo project shows no More (More
-superseded by A69).
+**A66** (R85) — On a repo-backed project the title row shows attention, Think Tank, Grid layout,
+Files and New agent in that relative order. Grid layout opens Columns and Gap and closes on
+Escape or an outside press. A69 supersedes this criterion's former More menu checks.
 *Verify:* `ScopedProjectDashboard.test.tsx`, `DensityMenu.test.tsx` and rendered screenshots at
 1280 and 1024 px.
 
