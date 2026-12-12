@@ -19,7 +19,9 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/pipeline"
 	"github.com/AsaphNoam/Chuck/internal/remote"
+	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"golang.org/x/sys/unix"
 )
 
 // remoteAllowed is the tailnet listener's allowlist over the loopback route
@@ -547,6 +549,10 @@ type remoteFileReadKey struct{}
 type remoteFileRead struct {
 	project      string
 	resourcePath string
+	parent       *os.File
+	path         string
+	display      string
+	refusal      *runtime.APIError
 }
 
 // remoteConversationFileFilter admits project resource links by the agent's
@@ -603,58 +609,83 @@ func (s *Server) remoteConversationFileFilter(next http.Handler) http.Handler {
 				writeRemoteError(w, http.StatusInternalServerError, "internal", "internal error")
 				return
 			}
-		} else if resolved, _, ae := resolveFileReadPath(snap.Cwd, path); ae == nil {
-			if leaf, rel, inside := sharedResourceTarget(s.configStore.ProjectResourcesRoot(), resolved); inside {
+		} else {
+			resolved, display, ae := resolveFileReadPath(snap.Cwd, path)
+			if ae != nil {
+				read := remoteFileRead{refusal: ae}
+				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteFileReadKey{}, read)))
+				return
+			}
+			dir, projectDir, rel, inside, err := openTrackedFileParent(s.configStore.ProjectResourcesRoot(), resolved)
+			if err != nil {
+				read := remoteFileRead{refusal: fileOpenError(err)}
+				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteFileReadKey{}, read)))
+				return
+			}
+			defer dir.Close()
+			if inside {
 				own, ownErr := s.configStore.ProjectResourcesPath(agent.Project)
-				if ownErr != nil || rel == "" || !sameDirectory(leaf, own) {
+				var ownDir unix.Stat_t
+				if ownErr != nil || rel == "" || unix.Lstat(own, &ownDir) != nil ||
+					ownDir.Mode&unix.S_IFMT != unix.S_IFDIR || ownDir.Dev != projectDir.Dev || ownDir.Ino != projectDir.Ino {
 					refuseResource()
 					return
 				}
 				serveResource(agent.Project, rel)
 				return
 			}
+			read := remoteFileRead{parent: dir, path: resolved, display: display}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteFileReadKey{}, read)))
+			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteFileReadKey{}, remoteFileRead{})))
 	})
 }
 
-// sharedResourceTarget reports whether path names an entry inside the
-// project-resources namespace as the filesystem resolves it, not as it is
-// spelled. It resolves the parent's symlinks and compares directory identity,
-// so a case alias on a case-insensitive volume or a symlinked ancestor is still
-// recognised. leaf is the project directory reached through the path and rel the
-// slash-separated entry beneath it; rel is empty when the path names no entry
-// inside a project directory.
-func sharedResourceTarget(resourcesRoot, path string) (leaf, rel string, inside bool) {
-	rootInfo, err := os.Stat(resourcesRoot)
-	if err != nil {
-		return "", "", false
-	}
+// openTrackedFileParent resolves existing directory aliases, then walks the
+// resolved components without following links. Namespace classification and
+// the returned parent come from the same descriptor walk.
+func openTrackedFileParent(resourcesRoot, path string) (parent *os.File, projectDir unix.Stat_t, rel string, inside bool, err error) {
 	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
 	if err != nil {
-		return "", "", false
+		return nil, projectDir, "", false, err
 	}
-	below := []string{filepath.Base(path)}
-	for {
-		if info, err := os.Stat(dir); err == nil && os.SameFile(info, rootInfo) {
-			if len(below) < 2 {
-				return dir, "", true
+	var root unix.Stat_t
+	rootErr := unix.Stat(resourcesRoot, &root)
+	if rootErr != nil && !os.IsNotExist(rootErr) {
+		return nil, projectDir, "", false, rootErr
+	}
+	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, projectDir, "", false, err
+	}
+	var parts []string
+	if dir != "/" {
+		parts = strings.Split(strings.TrimPrefix(dir, "/"), "/")
+	}
+	projectIndex := -1
+	for i, part := range parts {
+		fd, err = openatNoFollow(fd, []string{part}, true)
+		if err != nil {
+			return nil, projectDir, "", false, err
+		}
+		var info unix.Stat_t
+		if err := unix.Fstat(fd, &info); err != nil {
+			unix.Close(fd)
+			return nil, projectDir, "", false, err
+		}
+		if i == projectIndex {
+			projectDir = info
+		}
+		if !inside && rootErr == nil && info.Dev == root.Dev && info.Ino == root.Ino {
+			inside = true
+			if i+1 < len(parts) {
+				projectIndex = i + 1
+				rel = filepath.ToSlash(filepath.Join(filepath.Join(parts[i+2:]...), filepath.Base(path)))
 			}
-			return filepath.Join(dir, below[0]), strings.Join(below[1:], "/"), true
 		}
-		up := filepath.Dir(dir)
-		if up == dir {
-			return "", "", false
-		}
-		below = append([]string{filepath.Base(dir)}, below...)
-		dir = up
 	}
-}
-
-func sameDirectory(a, b string) bool {
-	ai, aErr := os.Lstat(a)
-	bi, bErr := os.Lstat(b)
-	return aErr == nil && bErr == nil && ai.IsDir() && bi.IsDir() && os.SameFile(ai, bi)
+	return os.NewFile(uintptr(fd), dir), projectDir, rel, inside, nil
 }
 
 func remoteNoFollowFileRead(ctx context.Context) bool {

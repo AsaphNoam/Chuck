@@ -328,6 +328,63 @@ func TestRemoteConversationSharedResourceRead(t *testing.T) {
 	}
 }
 
+func TestRemoteTrackedFileUsesClassifiedDirectory(t *testing.T) {
+	s := testServer(t, true)
+	root := seedReadableWorkspace(t, s, "a_remote")
+	dir := filepath.Join(root, "source")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "note.txt"), "original contents")
+	const path = "source/note.txt"
+	if _, err := s.stateStore.DB().Exec(`INSERT INTO tracked_files(agent_id, path, abs_path, first_seq, last_seq, first_ts, last_ts) VALUES (?, ?, ?, 1, 1, ?, ?)`, "a_remote", path, filepath.Join(root, path), "", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// A normal directory rotation after admission should leave the in-flight
+	// read and probe attached to the directory that was admitted.
+	pinned := filepath.Join(root, "previous")
+	h := http.NewServeMux()
+	h.Handle("GET /api/sessions/{id}/file", s.remoteConversationFileFilter(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := os.Rename(dir, pinned); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(dir, "note.txt"), "replacement contents")
+		defer func() {
+			if err := os.Remove(filepath.Join(dir, "note.txt")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(dir); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(pinned, dir); err != nil {
+				t.Fatal(err)
+			}
+		}()
+		s.handleFileRead(w, r)
+	})))
+	read := func(suffix string) fileContent {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/sessions/a_remote/file?path="+url.QueryEscape(path)+suffix, nil))
+		var out fileContent
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("read %s: %d %s", suffix, rec.Code, rec.Body)
+		}
+		return out
+	}
+	got := read("")
+	if got.Path != path || got.Content != "original contents" || got.ObservedRevision == "" || got.Editable || got.EditRefusal != "remote_read_only" {
+		t.Fatalf("tracked read: %+v", got)
+	}
+	if probe := read("&probe=1"); probe.Path != path || probe.ObservedRevision != got.ObservedRevision || probe.Content != "" {
+		t.Fatalf("tracked probe: %+v", probe)
+	}
+}
+
 func TestRemoteAppearanceOnlyConfigWrite(t *testing.T) {
 	s := testServer(t, true)
 	h := s.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "n"}))

@@ -18,6 +18,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"golang.org/x/sys/unix"
 )
 
 // fileReadLimit bounds one file read (TS-05.R21). The read is bounded by this
@@ -114,13 +115,36 @@ func (s *Server) handleFileRead(w http.ResponseWriter, r *http.Request) {
 		s.log.Info("file read refused", "agent_id", id, "path", requested, "code", apiErr.Code)
 		writeAPIError(w, apiErr)
 	}
+	probe := r.URL.Query().Get("probe") == "1"
+	if read, ok := r.Context().Value(remoteFileReadKey{}).(remoteFileRead); ok {
+		if read.refusal != nil {
+			refuse(read.refusal)
+			return
+		}
+		if read.parent == nil {
+			refuse(apiError(codeRemoteFileNotTracked, "that file is not tracked by this agent"))
+			return
+		}
+		out, ae := readTrackedFile(read.parent, filepath.Base(read.path), read.display, probe)
+		if ae != nil {
+			refuse(ae)
+			return
+		}
+		if probe {
+			writeJSON(w, http.StatusOK, fileProbe{out.Path, out.ObservedRevision})
+			return
+		}
+		out.AgentID = id
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
 	path, display, apiErr := resolveFileReadPath(snap.Cwd, requested)
 	if apiErr != nil {
 		refuse(apiErr)
 		return
 	}
-	if r.URL.Query().Get("probe") == "1" {
-		out, ae := probeLocalFile(path, display, remoteNoFollowFileRead(r.Context()))
+	if probe {
+		out, ae := probeLocalFile(path, display, false)
 		if ae != nil {
 			refuse(ae)
 			return
@@ -128,13 +152,42 @@ func (s *Server) handleFileRead(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	out, apiErr := readLocalFileWithOptions(path, display, remoteNoFollowFileRead(r.Context()))
+	out, apiErr := readLocalFile(path, display)
 	if apiErr != nil {
 		refuse(apiErr)
 		return
 	}
 	out.AgentID = id
 	writeJSON(w, http.StatusOK, out)
+}
+
+// readTrackedFile uses the same parent descriptor for the kind check and open.
+// The caller retains ownership of the parent.
+func readTrackedFile(parent *os.File, name, display string, probe bool) (fileContent, *runtime.APIError) {
+	dir := int(parent.Fd())
+	var info unix.Stat_t
+	if err := unix.Fstatat(dir, name, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return fileContent{}, fileOpenError(err)
+	}
+	switch info.Mode & unix.S_IFMT {
+	case unix.S_IFLNK:
+		return fileContent{}, apiError(codeRemoteFileNotTracked, "that file is not tracked by this agent")
+	case unix.S_IFDIR:
+		return fileContent{}, apiError(runtime.CodeNotAFile, "that path names a directory, not a file")
+	case unix.S_IFREG:
+	default:
+		return fileContent{}, apiError(runtime.CodeNotAFile, "that path does not name a regular file")
+	}
+	fd, err := unix.Openat(dir, name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if errors.Is(err, unix.ELOOP) {
+		return fileContent{}, apiError(codeRemoteFileNotTracked, "that file is not tracked by this agent")
+	}
+	if err != nil {
+		return fileContent{}, fileOpenError(err)
+	}
+	f := os.NewFile(uintptr(fd), name)
+	defer f.Close()
+	return readOpenedFile(f, "", display, true, probe, nil, "")
 }
 
 // resolveFileReadPath preserves a relative request as the display identity while
@@ -317,8 +370,10 @@ func readOpenedFile(f *os.File, path, display string, noFollow, probeOnly bool, 
 		}
 		if !out.Truncated && out.Image == nil {
 			out.Revision = textFileRevision(before, body)
-			out.EditRefusal = fileEditRefusal(path, f)
-			out.Editable = out.EditRefusal == ""
+			if !noFollow {
+				out.EditRefusal = fileEditRefusal(path, f)
+				out.Editable = out.EditRefusal == ""
+			}
 		}
 		if noFollow {
 			out.Editable = false

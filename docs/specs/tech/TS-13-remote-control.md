@@ -242,13 +242,14 @@ the installed app on iOS.
   shared `handleFileRead` with a filter that answers `404
   remote_file_not_tracked` unless the `path` query is byte-equal to the `path` column of a
   `tracked_files` row for that `{id}` — the value `GET /api/sessions/{id}/files` returned. The
-  filter marks the request no-follow; the shared reader then opens the final path component with
-  `O_NOFOLLOW` and classifies with `Lstat`, so a symbolic link at the tracked path is refused as
-  `remote_file_not_tracked` without reading, while loopback reads keep FS-03.R64's link-following
-  behaviour. Directory symlinks above the tracked file (for example `/var` → `/private/var`) still
-  resolve. All other refusals, the chat-interface gate, size limit, UTF-8 check, and response shape
-  stay those of TS-03.R48/TS-05.R24. The filter admits by the tracked-path index and adds no
-  durable access record (FS-20.R37).
+  filter resolves directory aliases (for example `/var` → `/private/var`) and classifies the
+  resource namespace while opening the resolved directories without following links. For an
+  ordinary tracked file, both the read and the revision probe check and open the final entry
+  relative to the classified parent descriptor. A final symbolic link is refused as
+  `remote_file_not_tracked` without reading. Loopback reads keep FS-03.R64's link-following
+  behaviour. The chat-interface gate, size limit, UTF-8 check, and response shape stay those
+  of TS-03.R48/TS-05.R24. The filter admits by the tracked-path index and adds no durable access
+  record (FS-20.R37).
   FS-20.R65 adds project resources to both conversation file and local-image reads. For an
   absolute request in the shared resource namespace, derive the project from the agent record,
   require its canonical shared folder prefix and a clean root-relative remainder, and open
