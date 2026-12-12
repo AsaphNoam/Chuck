@@ -305,11 +305,6 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   J14 real-browser, and Sky & Grove with Codex capabilities.
 - **FS-14.A54:** packaged Claude/Codex probe that a standing owner/dedicated coordinator adopts
   shared orchestrator instructions; fake delivery capture is not a live receipt.
-- **FS-23.A1 / TS-16.R12:** rendered Chromium rerun after the FOLLOWUP-ACCEPTANCE fix: capture
-  from an idle chat, hold the native formulation, send a parent turn, reload and release, and
-  expect one fresh-route formulation; capture a pending tray file annotation with its instruction
-  by right-click and Shift+F10 while the draft stays unsent. Automated fake-ACP and jsdom evidence
-  passed; the browser receipt is owed.
 - **FS-18.A12/A13:** six manual role scenarios and role-free follow-ups on pinned Claude/Codex;
   credentialed fresh/resumed Claude native-preset adoption (pinned adapter 0.85.1 only proves
   the `_meta.systemPrompt` request, not live adoption). ASR-I below adds a bounded paired

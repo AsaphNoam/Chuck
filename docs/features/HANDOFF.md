@@ -100,8 +100,15 @@ is in progress.
   fork fenced out by a parent append or busy parent now completes the same attempt on the fresh
   route from the frozen prefix; an Edit, rewind or selection change stays stale (TS-15.R2). A
   pending tray annotation opens Follow-ups from its excerpt by pointer, context-menu key or
-  Shift+F10 and is copied without being sent (FS-23.R2, TS-16.R9). The rendered FS-23.A1 rerun
-  in Chromium is owed before TS-16.R12 closes.
+  Shift+F10 and is copied without being sent (FS-23.R2, TS-16.R9).
+- **Acceptance rerun (2026-12-12, `759f5a40`).** The remaining rendered FS-23.A1 /
+  TS-16.R12 capture gate passed in desktop Chromium against the FTS5 build with fake ACP.
+  Right-click and Shift+F10 preserved the pending file annotation and copied its excerpt,
+  anchor and instruction with the separate follow-up note. The parent replied during the
+  native hold. Across browser reload and release, the five original captures completed
+  without Retry, with one fresh-route publication for the held passage on its original
+  attempt. Screenshots and the receipt are in shared project resources
+  (`desktop-followups-capture-rerun-759f5a40/README.md`).
 - **Done (2026-12-11).** TS-15.R3/R4: the Codex native route via the new codex-acp
   ephemeral-fork patch, plus attempt-scoped read-only retrieval (`/mcp/sidecar`,
   `search_conversation`/`read_conversation`) with an exact-name sink allow-list. Follow-up
