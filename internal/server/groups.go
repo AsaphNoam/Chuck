@@ -310,3 +310,112 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 // releaseAgents reserves every member before stopping any of them. This keeps
 // Release group faithful to its all-members contract when another lifecycle
 // transition is in progress: it returns conflict with no partial release.
+
+type groupRenameRequest struct {
+	Group *string `json:"group"`
+	To    *string `json:"to"`
+}
+
+type groupRenameResponse struct {
+	Project  string   `json:"project"`
+	Group    string   `json:"group"`
+	To       string   `json:"to"`
+	AgentIDs []string `json:"agent_ids"`
+}
+
+// handleProjectGroupRename relabels every active member of one project group
+// at once, or none of them (FS-02.R87, TS-03.R98).
+func (s *Server) handleProjectGroupRename(w http.ResponseWriter, r *http.Request) {
+	project := r.PathValue("project")
+	if !config.ValidSlug(project) {
+		writeAPIError(w, apiError(runtime.CodeValidation, "invalid project"))
+		return
+	}
+	var body groupRenameRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil || body.Group == nil || body.To == nil {
+		writeAPIError(w, apiError(runtime.CodeValidation, "invalid JSON body"))
+		return
+	}
+	group, ae := normalizeGroup(*body.Group)
+	if ae == nil && group == "" {
+		ae = apiError(runtime.CodeValidation, "only a named group can be renamed")
+	}
+	if ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	to, ae := normalizeGroup(*body.To)
+	if ae == nil && to == "" {
+		ae = apiError(runtime.CodeValidation, "new group name is required")
+	}
+	if ae == nil && to == group {
+		ae = apiError(runtime.CodeValidation, "new group name matches the current name")
+	}
+	if ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	agents, err := s.stateStore.ListAgents()
+	if err != nil {
+		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
+		return
+	}
+	var ids []string
+	for _, a := range agents {
+		if a.Project == project && !a.Archived && strings.TrimSpace(a.Group) == group {
+			ids = append(ids, a.AgentID)
+		}
+	}
+	sort.Strings(ids)
+	if len(ids) == 0 {
+		writeAPIError(w, apiError(runtime.CodeGroupNotFound, "no agents in group: "+group))
+		return
+	}
+	// Claim every member before changing any, as the identity route does for
+	// one (TS-03.R56), so contention changes nothing.
+	var claimed, leased []string
+	defer func() {
+		for _, id := range leased {
+			s.releaseAgentStart(project, id)
+		}
+		for _, id := range claimed {
+			s.releaseLifecycle(id)
+		}
+	}()
+	conflict := func() {
+		writeAPIError(w, apiError(runtime.CodeConflict, "a lifecycle transition is already in progress for a group member"))
+	}
+	for _, id := range ids {
+		if !s.claimLifecycle(id) {
+			conflict()
+			return
+		}
+		claimed = append(claimed, id)
+	}
+	for _, id := range ids {
+		if ae := s.acquireAgentStart(project, id); ae != nil {
+			conflict()
+			return
+		}
+		leased = append(leased, id)
+	}
+	for _, id := range ids {
+		agent, err := s.stateStore.ReadAgent(id)
+		if err != nil || agent.Project != project || agent.Archived || strings.TrimSpace(agent.Group) != group {
+			conflict()
+			return
+		}
+	}
+	if err := s.stateStore.SetAgentsGroup(ids, to); err != nil {
+		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
+		return
+	}
+	for _, id := range ids {
+		if _, err := s.stateMgr.Touch(id); err != nil {
+			s.log.Debug("group rename state touch failed", "agent", id, "err", err)
+		}
+	}
+	writeJSON(w, http.StatusOK, groupRenameResponse{Project: project, Group: group, To: to, AgentIDs: ids})
+}

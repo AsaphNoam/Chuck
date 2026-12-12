@@ -348,6 +348,32 @@ func (s *Store) SetAgentsArchived(ids []string, archived bool) error {
 	return nil
 }
 
+// SetAgentsGroup relabels agents in one transaction, so a failed group rename
+// never leaves the group split (TS-03.R98).
+func (s *Store) SetAgentsGroup(ids []string, group string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("state: begin group update: %w", err)
+	}
+	defer tx.Rollback()
+	for _, id := range ids {
+		result, err := tx.Exec(`UPDATE agents SET grp = ? WHERE agent_id = ?`, group, id)
+		if err != nil {
+			return fmt.Errorf("state: update agent group: %w", err)
+		}
+		if rows, _ := result.RowsAffected(); rows == 0 {
+			return ErrNotFound
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("state: commit group update: %w", err)
+	}
+	return nil
+}
+
 // RestoreAgentArchiveStates compensates a failed cross-store project archive
 // with each agent's exact pre-transition flag, rather than assuming every
 // project member was active before the attempt.

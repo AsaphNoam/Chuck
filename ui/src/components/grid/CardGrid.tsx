@@ -26,6 +26,8 @@ import { needsAttention } from "../../features/tasks/taskWork";
 import { Button, IconButton, PageHeader } from "../ui";
 import { groupAgents, ungroupedLabel } from "../../lib/groups";
 import { useGroupActions } from "../groups/GroupActions";
+import { RenameGroupDialog } from "../groups/RenameGroupDialog";
+import { projectGroupLabels } from "../ui/GroupPicker";
 import { CollapseAllIcon, FileIcon, MoreIcon, RoomIcon } from "../ui/icons";
 import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextMenu";
 
@@ -65,7 +67,7 @@ export type ProjectHeaderActions = {
 };
 
 /** Lets the scoped project page's background menu run the same openers as the header buttons. */
-export type CardGridOpeners = { newAgent: (group?: string) => void; thinkTank: () => void };
+export type CardGridOpeners = { newAgent: (group?: string) => void; thinkTank: () => void; renameGroup: (group: string) => void };
 
 export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, projectActions, hasRooms = false }: { projectID?: string; projectTitle?: string; fixedProject?: string; openersRef?: { current: CardGridOpeners | null }; projectActions?: ProjectHeaderActions; hasRooms?: boolean } = {}) {
   const navigate = useNavigate();
@@ -86,9 +88,10 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
   const [showNewAgent, setShowNewAgent] = useState(false);
   const [initialGroup, setInitialGroup] = useState("");
   const [showThinkTank, setShowThinkTank] = useState(false);
+  const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
   useEffect(() => {
     if (!openersRef) return;
-    openersRef.current = { newAgent: (group = "") => { setInitialGroup(group); setShowNewAgent(true); }, thinkTank: () => setShowThinkTank(true) };
+    openersRef.current = { newAgent: (group = "") => { setInitialGroup(group); setShowNewAgent(true); }, thinkTank: () => setShowThinkTank(true), renameGroup: setRenamingGroup };
     return () => { openersRef.current = null; };
   }, [openersRef]);
   const groupActions = useGroupActions({ project: projectID, projectTitle });
@@ -461,6 +464,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
       <NewAgentModal open={showNewAgent} onClose={() => { setShowNewAgent(false); setInitialGroup(""); }} fixedProject={fixedProject} initialGroup={initialGroup} onLaunched={(id) => navigate(`/agent/${encodeURIComponent(id)}`)} />
       {fixedProject && <ThinkTankSetupDialog open={showThinkTank} onClose={() => setShowThinkTank(false)} originProject={fixedProject} />}
       {groupActions.feedback}
+      {projectID && renamingGroup && <RenameGroupDialog key={renamingGroup} project={projectID} group={renamingGroup} groups={projectGroupLabels(agents, projectID)} onClose={() => setRenamingGroup(null)} />}
       <PointerContextMenu menu={moreMenu} onClose={() => setMoreMenu(null)} />
     </>
   );

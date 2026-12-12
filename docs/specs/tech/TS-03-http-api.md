@@ -39,7 +39,7 @@ delta; clients must not assume every existing endpoint already uses R3.
 | Config | role/project CRUD and project `archive`/`restore`; `GET/PUT /api/backends`, `/api/config`, `/api/layout`; `POST /api/directory-picker` |
 | Archive/tracking | `GET /api/archive`, `GET /api/archive/projects/{project}`, session files/commands/messages |
 | Composer autocomplete | session-scoped file search and available-command snapshot reads |
-| Coordination | `POST /api/projects/{project}/groups/stop|archive` with `{group}`, `/mcp` GET/POST/DELETE |
+| Coordination | `POST /api/projects/{project}/groups/stop|archive` with `{group}`, `POST /api/projects/{project}/groups/rename` with `{group, to}` (R98; desktop-only), `/mcp` GET/POST/DELETE |
 | Dependent work | `GET/POST /api/tasks`, `GET/DELETE /api/tasks/{id}`, task `cancel`/`result`/`retry`/`rearm`; `POST /api/signals`; `GET/POST /api/schedules`, `GET/PUT/DELETE /api/schedules/{id}`, schedule `pause`/`resume` (TS-10.R60; desktop-only, phone-denied) |
 | Federation | config-source list, preview, bind, refresh, delete |
 | Producers/terminal | `POST /api/hook`, terminal WebSocket |
@@ -1670,6 +1670,16 @@ The operator CLI adds three commands:
 The commands exit nonzero on `409` or `422` and name the field. Verify route status codes, races
 through the HTTP boundary, projection after reload and restart, redaction and CLI fixtures
 (FS-03.A98–A100, FS-22.A11; INV §5/§8/§11/§14/§16/§22).
+
+**R98 — Atomic group rename.** For FS-02.R87, `POST /api/projects/{project}/groups/rename`
+accepts exactly `{group:string, to:string}`. Both are normalized like R57; `group` must be named
+(blank is `validation`), and a blank `to` or a `to` equal to `group` is `validation`. Resolve the
+non-archived members of project and group in stable id order; none is `group_not_found`. Take
+each member's lifecycle claim and start gate as the identity route does (R56), reread under them
+and abort with `conflict` on any contention or changed member, changing nothing. Write the new
+label to every member in one store transaction; a failed commit changes none. Then publish each
+member's `state_update`. Returns `200 {project, group, to, agent_ids}`. Phone access is denied.
+Retained collapse preferences are not migrated.
 
 ## 4. Invariants
 

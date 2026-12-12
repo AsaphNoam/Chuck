@@ -91,6 +91,8 @@ var remoteDenied = map[string]bool{
 	"PUT /api/think-tanks/{id}/sources/{source_id}/file":               true,
 	"POST /api/sessions/{id}/file/open-browser":                        true,
 	"POST /api/think-tanks/{id}/sources/{source_id}/file/open-browser": true,
+	// Group rename is a desktop header action (FS-02.R87, TS-03.R98).
+	"POST /api/projects/{project}/groups/rename": true,
 	// The project file browser is desktop-only (FS-11.R13, TS-05.R30).
 	"GET /api/projects/{project}/resource-files": true, "GET /api/projects/{project}/resource-file": true,
 	// Finder reveal acts on the Mac; only a local menu selection invokes it (TS-05.R31).

@@ -198,6 +198,14 @@ export function updateAgentIdentity(agentId: string, body: { name?: string; grou
   });
 }
 
+/** Relabels every active member of one project group at once (FS-02.R87, TS-03.R98). */
+export function renameGroup(project: string, group: string, to: string) {
+  return json<{ project: string; group: string; to: string; agent_ids: string[] }>(
+    `/api/projects/${encodeURIComponent(project)}/groups/rename`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group, to }) },
+  );
+}
+
 export type GroupActionResult = { project: string; group: string; results: Array<{ agent_id: string; ok: boolean; error?: { code: string; message: string } }> };
 
 export function actOnGroup(project: string, group: string, action: "stop" | "archive") {

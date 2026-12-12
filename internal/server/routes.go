@@ -211,6 +211,7 @@ func (s *Server) routeTable() []routeEntry {
 	api("GET /api/capabilities", s.handleCapabilities)
 	api("POST /api/projects/{project}/groups/stop", s.handleProjectGroupAction)
 	api("POST /api/projects/{project}/groups/archive", s.handleProjectGroupAction)
+	api("POST /api/projects/{project}/groups/rename", s.handleProjectGroupRename)
 
 	// Phase 7 configuration federation (techspec §2.7): discovery/preview/bind/
 	// refresh/detach over Claude/Codex native config. Method-specific patterns keep

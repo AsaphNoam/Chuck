@@ -27,7 +27,8 @@ import { agentStateCounts } from "../../lib/agentStateCounts";
 
 type ProjectEdit ={ id: string; project: Omit<ProjectResponse, "project"> };
 type ProjectMenu = { id: string; x: number; y: number };
-type BackgroundMenu = { x: number; y: number; group?: string };
+/** `renameable` marks a right-click on a named group's header (FS-02.R87). */
+type BackgroundMenu = { x: number; y: number; group?: string; renameable?: boolean };
 
 export function ProjectDashboard() {
   const navigate = useNavigate();
@@ -335,11 +336,14 @@ function ScopedProjectView({ id, project }: { id: string; project?: Omit<Project
   const openBackgroundMenu = (event: MouseEvent) => {
     if ((event.target as HTMLElement).closest(".agent-card, .room-card, .context-menu, [role='dialog'], [data-ui='dialog'], button, input, textarea, select")) return;
     event.preventDefault();
-    const group = (event.target as HTMLElement).closest<HTMLElement>("[data-agent-group]")?.dataset.agentGroup;
-    setBgMenu({ x: event.clientX, y: event.clientY, group: group === "_ungrouped" ? undefined : group });
+    const section = (event.target as HTMLElement).closest<HTMLElement>("[data-agent-group]");
+    const group = section?.dataset.agentGroup === "_ungrouped" ? undefined : section?.dataset.agentGroup;
+    const onHeader = Boolean((event.target as HTMLElement).closest(".agent-group-header"));
+    setBgMenu({ x: event.clientX, y: event.clientY, group, renameable: Boolean(group && onHeader && project && !project.archived) });
   };
-  const choose = (open: "newAgent" | "thinkTank") => {
+  const choose = (open: "newAgent" | "thinkTank" | "renameGroup") => {
     if (open === "newAgent") openersRef.current?.newAgent(bgMenu?.group);
+    else if (open === "renameGroup") { if (bgMenu?.group) openersRef.current?.renameGroup(bgMenu.group); }
     else openersRef.current?.thinkTank();
     setBgMenu(null);
   };
@@ -369,6 +373,7 @@ function ScopedProjectView({ id, project }: { id: string; project?: Omit<Project
       {bgMenu && createPortal(
         <div className="context-menu" data-ui="context-menu" role="menu" ref={bgMenuPlacement.ref} style={bgMenuPlacement.style}>
           <button type="button" role="menuitem" data-slot="item" onClick={() => choose("newAgent")}>New agent</button>
+          {bgMenu.renameable && <button type="button" role="menuitem" data-slot="item" onClick={() => choose("renameGroup")}>Rename group</button>}
           {canThinkTank && <button type="button" role="menuitem" data-slot="item" onClick={() => choose("thinkTank")}>New think tank</button>}
         </div>,
         document.body,

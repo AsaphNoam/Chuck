@@ -203,4 +203,48 @@ describe("ScopedProjectDashboard background menu (FS-02.R77)", () => {
     await openFrom(planning, "Planning");
     await openFrom(container.querySelector(".scoped-project-header")!, "");
   });
+
+  // FS-02.R87: only a named group's header offers Rename group; saving relabels
+  // the group through the project route, and a refusal keeps the dialog.
+  it("renames a named group from its header", async () => {
+    catalog();
+    const agent = {
+      agent_id: "a1", name: "alpha", role: "implementer", project: "app", backend: "claude", model: "sonnet",
+      interface: "chat" as const, created_at: "2026-07-29T00:00:00Z", running: false, state: "done" as const,
+      detail: "", context_pct: 0, updated_at: 1, archived: false,
+    };
+    useAgentStore.setState({ agents: { a1: { ...agent, group: "Planning" }, a2: { ...agent, agent_id: "a2" }, a3: { ...agent, agent_id: "a3", group: "Review" } }, order: ["a1", "a2", "a3"] });
+    const bodies: unknown[] = [];
+    let refuse = true;
+    server.use(http.post("/api/projects/app/groups/rename", async ({ request }) => {
+      bodies.push(await request.json());
+      if (refuse) { refuse = false; return HttpResponse.json({ error: { code: "conflict", message: "a lifecycle transition is already in progress for a group member" } }, { status: 409 }); }
+      return HttpResponse.json({ project: "app", group: "Planning", to: "Design", agent_ids: ["a1"] });
+    }));
+    renderScoped("app");
+    const planning = await screen.findByRole("region", { name: "Group Planning" });
+
+    // Away from the header, and on Ungrouped's header, there is no rename.
+    fireEvent.contextMenu(planning);
+    expect(screen.queryByRole("menuitem", { name: "Rename group" })).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.contextMenu(screen.getByRole("region", { name: "Group Ungrouped" }).querySelector("strong")!);
+    expect(screen.queryByRole("menuitem", { name: "Rename group" })).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    fireEvent.contextMenu(planning.querySelector("strong")!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename group" }));
+    const input = await screen.findByLabelText("Name");
+    expect(input).toHaveValue("Planning");
+    expect(screen.getByRole("button", { name: "Rename" })).toBeDisabled();
+    fireEvent.change(input, { target: { value: "Review" } });
+    expect(screen.getByText(/already exists in this project/)).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: " Design " } });
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("lifecycle transition");
+    expect(screen.getByLabelText("Name")).toHaveValue(" Design ");
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(bodies).toEqual([{ group: "Planning", to: "Design" }, { group: "Planning", to: "Design" }]);
+  });
 });

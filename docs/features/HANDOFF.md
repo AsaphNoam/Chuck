@@ -212,6 +212,25 @@ None.
 
 ## Review queue
 
+### Rename a group from its header
+
+- **Scope:** human-requested `/work`: right-clicking a named group header on a scoped
+  project page adds **Rename group** to the R77 menu; the dialog relabels all active
+  members through new `POST /api/projects/{project}/groups/rename` (claims every member,
+  rereads, one `SetAgentsGroup` transaction; phone-denied). Renaming onto an existing label
+  merges, with a hint. Governing requirements: new FS-02.R87/A68, TS-03.R98.
+- **Checks:** `make check-specs` ok; Go `internal/server` and `internal/state` pass in
+  both variants (`make test` default run; `-tags sqlite_fts5` direct), new
+  `groups_rename_test.go` also under `-race`. `make test` overall fails only on
+  `TestClaudeProberUsesTheSelectedExecutable`, which also fails on clean HEAD
+  (`not_logged_in`, environmental). UI: `tsc -b` ok; full suite 1629/1630, the failure
+  being the concurrent Follow-ups Retry case (passes on clean HEAD). `make embed` in the
+  main checkout is blocked by concurrent `followups.css` raw-font lint; a clean HEAD+change
+  worktree embedded and passed a real-server browser check (`TestGroupBrowserFixture`):
+  screenshots and script in shared resources `group-rename/`.
+- **Integration:** concurrent Follow-ups/spec edits preserved and unstaged. Next owner:
+  scoped review.
+
 ### Mobile agent state parity
 
 - **Scope:** human-requested `/work`: mobile group headers now use the same per-state

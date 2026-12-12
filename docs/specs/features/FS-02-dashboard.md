@@ -694,6 +694,17 @@ Think Tank.
 closes the modal and opens the new agent's chat route, matching phone New agent (FS-20). A failed
 launch keeps the modal open with its error and stays on the dashboard.
 
+**R87 — Rename a group.** On a scoped desktop project page, right-clicking a named group's header
+(its label or summary, not its buttons) adds **Rename group** to R77's menu, after **New agent**. It
+opens a dialog prefilled with the current label. Saving a valid, different, non-blank name (R81's validation)
+relabels every non-archived member of that group in this project at once, through TS-03.R98; other
+projects and archived agents keep the old label. A name already used in the project merges the two
+groups, and the dialog says so before saving. Ungrouped, archived projects and the all-projects grid
+offer no rename.
+A conflict or failure changes no member, keeps the dialog open with its error and the typed name.
+The old label's collapse choice is not carried over (R82 applies to the new label). Phone has no
+rename.
+
 ## 5. Acceptance criteria
 
 **A1.** Launching an agent adds its card within ~1s with no manual refresh; a status change flips the
@@ -1119,6 +1130,11 @@ press; More offers New worktree project and opens its form; a non-repo project s
 **A67** (R86) — Launching from a scoped project dashboard's **New agent** lands on
 `/agent/<new id>`; a rejected launch leaves the modal open on the dashboard.
 *Verify:* `CardGrid.test.tsx`.
+
+**A68** (R87) — Right-clicking a named group header on a project page and saving a new name moves
+all its active members to that label; the same label in another project is untouched; Ungrouped
+offers no menu; a refused rename leaves the dialog open with its error.
+*Verify:* `ScopedProjectDashboard.test.tsx`, `groups_rename_test.go`.
 
 ## 6. Deviations & open decisions
 
