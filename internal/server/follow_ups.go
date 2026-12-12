@@ -304,7 +304,11 @@ func (s *Server) CreateFollowUp(caller followUpCaller, in followUpCreateInput) (
 	if in.OriginAgentID == "" && in.Project == "" {
 		return state.FollowUp{}, false, invalidFollowUp("Choose the originating chat; Chuck never guesses it.")
 	}
-	if in.OriginAgentID != "" && in.Project != "" {
+	// The project view names its project with the chosen chat, so the chat
+	// must be running in that project's current incarnation (FS-23.R2,
+	// TS-16.R9). Direct chat capture names only the origin.
+	projectForm := caller.AgentID == "" && in.OriginAgentID != "" && in.Project != ""
+	if in.OriginAgentID != "" && in.Project != "" && !projectForm {
 		return state.FollowUp{}, false, invalidFollowUp("Name an originating chat or the project, not both.")
 	}
 	if len(in.Selection) > followUpMaxSelection || len(in.Instruction) > followUpMaxText || len(in.Input) > followUpMaxText {
@@ -312,6 +316,9 @@ func (s *Server) CreateFollowUp(caller followUpCaller, in followUpCreateInput) (
 	}
 	agentCreate := caller.AgentID != ""
 	projectWide := !agentCreate && in.OriginAgentID == ""
+	if projectForm {
+		in.Project = strings.TrimSpace(in.Project)
+	}
 	if projectWide {
 		in.Title, in.Description = strings.TrimSpace(in.Title), strings.TrimSpace(in.Description)
 		if in.Title == "" {
@@ -332,7 +339,7 @@ func (s *Server) CreateFollowUp(caller followUpCaller, in followUpCreateInput) (
 		return state.FollowUp{}, false, invalidFollowUp("The title or description is too long.")
 	}
 	c, err := s.followUpScope(caller, "", "")
-	if projectWide {
+	if projectWide || projectForm {
 		c, err = s.activeFollowUpCollection(in.Project)
 	} else if caller.AgentID == "" {
 		c, err = s.followUpCollectionForAgent(in.OriginAgentID)
@@ -345,6 +352,16 @@ func (s *Server) CreateFollowUp(caller followUpCaller, in followUpCreateInput) (
 	if err != nil {
 		return state.FollowUp{}, false, err
 	}
+	req := state.FollowUpRequest{Caller: caller.key(), CollectionID: c.CollectionID, Op: "create", RequestID: in.RequestID, PayloadHash: payloadHash(in)}
+	if projectForm {
+		// A committed request replays before eligibility is rechecked.
+		if f, replay, err := s.stateStore.FollowUpCreateReplay(req); err != nil || replay {
+			return f, replay, err
+		}
+		if err := s.projectFormOrigin(c, in.OriginAgentID); err != nil {
+			return state.FollowUp{}, false, err
+		}
+	}
 	var origin state.Agent
 	if !projectWide {
 		if origin, err = s.stateStore.ReadAgent(in.OriginAgentID); err != nil {
@@ -355,7 +372,6 @@ func (s *Server) CreateFollowUp(caller followUpCaller, in followUpCreateInput) (
 	if err != nil {
 		return state.FollowUp{}, false, err
 	}
-	req := state.FollowUpRequest{Caller: caller.key(), CollectionID: c.CollectionID, Op: "create", RequestID: in.RequestID, PayloadHash: payloadHash(in)}
 	item := state.FollowUp{OriginAgentID: origin.AgentID, OriginName: origin.Name, CaptureSelection: in.Selection,
 		CaptureInstruction: in.Instruction, CaptureInput: in.Input, Title: in.Title, Description: in.Description}
 	generate := !agentCreate && !projectWide
@@ -364,6 +380,62 @@ func (s *Server) CreateFollowUp(caller followUpCaller, in followUpCreateInput) (
 		s.followUps().poke()
 	}
 	return f, replay, err
+}
+
+// projectFormOrigin admits a chat chosen in the project view: a running,
+// unarchived chat bound to the project's current collection. A chat retained
+// from a removed definition with the same slug is not eligible (TS-16.R1/R9).
+func (s *Server) projectFormOrigin(c state.FollowUpCollection, agentID string) error {
+	agent, err := s.stateStore.ReadAgent(agentID)
+	if errors.Is(err, state.ErrNotFound) || err == nil && (agent.Interface != "chat" || agent.Archived) {
+		return invalidFollowUp("Choose a running chat in this project or Entire project.")
+	}
+	if err != nil {
+		return err
+	}
+	if ac, err := s.followUpCollectionForAgent(agentID); err != nil || ac.CollectionID != c.CollectionID {
+		return invalidFollowUp("%s is not in this project. Choose a running chat in this project or Entire project.", agent.Name)
+	}
+	if _, err := s.stateStore.ReadRunning(agentID); err != nil {
+		if errors.Is(err, state.ErrNotFound) {
+			return invalidFollowUp("%s is no longer running. Choose a running chat or Entire project.", agent.Name)
+		}
+		return err
+	}
+	return nil
+}
+
+// projectFollowUpOrigins lists the unarchived chats of an active project's
+// current collection. The view intersects them with live running state, so a
+// same-slug chat from a replaced definition is never offered. It is read-only:
+// an unbound legacy chat is judged by followUpCollectionForAgent's rule
+// without being bound, and admission binds it if it is chosen.
+func (s *Server) projectFollowUpOrigins(c state.FollowUpCollection) ([]string, error) {
+	agents, err := s.stateStore.ListAgents()
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.stateStore.FollowUpCollectionsForSlug(c.ProjectSlug)
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	for _, agent := range agents {
+		if agent.Project != c.ProjectSlug || agent.Interface != "chat" || agent.Archived {
+			continue
+		}
+		bound, err := s.stateStore.FollowUpOrigin(agent.AgentID)
+		switch {
+		case err == nil && bound == c.CollectionID:
+		case errors.Is(err, state.ErrNotFound) && (!agent.CreatedAt.Before(c.CreatedAt) || len(all) == 1):
+		case err != nil && !errors.Is(err, state.ErrNotFound):
+			return nil, err
+		default:
+			continue
+		}
+		ids = append(ids, agent.AgentID)
+	}
+	return ids, nil
 }
 
 // UpdateFollowUp applies one versioned edit, source addition, status change
@@ -465,6 +537,13 @@ func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, sta
 	}
 	if next != "" {
 		resp["next_after"] = next
+	}
+	if caller.AgentID == "" && collectionID == "" && after == "" {
+		origins, err := s.projectFollowUpOrigins(c)
+		if err != nil {
+			return nil, err
+		}
+		resp["origin_agents"] = origins
 	}
 	return resp, nil
 }

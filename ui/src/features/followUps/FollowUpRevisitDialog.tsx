@@ -61,7 +61,9 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
   // (TS-16.R11).
   const [items, setItems] = useState(selection);
   const agents = useAgentStore((state) => state.agents);
-  const collection = useFollowUps(project).data?.collection;
+  const page = useFollowUps(project).data;
+  const collection = page?.collection;
+  const roster = page?.origin_agents;
   const projectSlug = collection?.project ?? project;
   const collectionId = items[0]?.collection_id ?? collection?.collection_id;
   const scopeKey = `follow-up-revisit:${collectionId ?? project}`;
@@ -74,13 +76,18 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
   // retried as recorded or discarded deliberately (FOLLOWUP-DESIGN-1).
   const pending = revisits.data?.revisits.find((r) => submitted || r.item_ids.some((id) => selectedIds.includes(id)));
   const origins = [...new Set(items.map((item) => item.origin_agent_id))];
+  // Project-wide items have no origin chat; they count only in the summary's
+  // project note and still rule out Source agent (TS-16.R10).
+  const originChats = origins.filter(Boolean).length;
+  const includesProject = origins.includes("");
   const sourceAgent = origins.length === 1 ? agents[origins[0]] : undefined;
   // As with the chat composer, stopped chat delivery asks the server to wake
   // the saved session; the server revalidates the session and project gates.
   const sourceEligible = Boolean(sourceAgent && sourceAgent.interface === "chat" && !sourceAgent.archived);
   const others = useMemo(() => Object.values(agents)
-    .filter((agent) => agent.project === projectSlug && live(agent) && !(origins.length === 1 && agent.agent_id === origins[0]))
-    .sort((a, b) => a.name.localeCompare(b.name)), [agents, projectSlug, origins]);
+    .filter((agent) => agent.project === projectSlug && live(agent) && (!roster || roster.includes(agent.agent_id))
+      && !(origins.length === 1 && agent.agent_id === origins[0]))
+    .sort((a, b) => a.name.localeCompare(b.name)), [agents, projectSlug, origins, roster]);
   const [destination, setDestination] = useState<Destination>(sourceEligible ? "source" : others.length ? "agent" : "new");
   const [recipientId, setRecipientId] = useState(others[0]?.agent_id ?? "");
   const [instructions, setInstructions] = useState<string>(() => readSaved(draftKey, ""));
@@ -193,7 +200,10 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
             </header>
             <div className="follow-up-revisit-body follow-up-modal-body" data-ui="follow-ups" data-slot="revisit">
               <section className="follow-up-revisit-summary" aria-label="Selected follow-ups">
-              <div className="follow-up-revisit-section-label">Selected follow-ups <span>{origins.length} {origins.length === 1 ? "origin chat" : "origin chats"}</span></div>
+              <div className="follow-up-revisit-section-label">Selected follow-ups <span>{[
+                originChats > 0 && `${originChats} ${originChats === 1 ? "origin chat" : "origin chats"}`,
+                includesProject && "project-wide",
+              ].filter(Boolean).join(" · ")}</span></div>
               <ul className="follow-up-revisit-items">
                 {items.map((item) => (
                   <li key={item.item_id}>
@@ -244,8 +254,8 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
                       <div className="follow-up-recipient-content">
                         <div className="follow-up-recipient-title">Source agent{sourceAgent && <span className="follow-up-recipient-name">{sourceAgent.name}</span>}</div>
                         <p className="follow-up-revisit-hint">{!sourceEligible
-                          ? origins.length > 1 ? "Selected items come from several chats. Choose another agent or start a new agent."
-                            : origins[0] === "" ? "Project follow-ups have no source agent. Choose another agent or start a new agent." : "Unavailable; choose another or a new agent."
+                          ? includesProject ? "Project follow-ups have no source agent. Choose another agent or start a new agent."
+                            : origins.length > 1 ? "Selected items come from several chats. Choose another agent or start a new agent." : "Unavailable; choose another or a new agent."
                           : `Return directly to ${sourceAgent?.name} with the saved evidence and context.`}</p>
                       </div>
                     </label>

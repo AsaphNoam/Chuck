@@ -115,6 +115,14 @@ is in progress.
   without Retry, with one fresh-route publication for the held passage on its original
   attempt. Screenshots and the receipt are in shared project resources
   (`desktop-followups-capture-rerun-759f5a40/README.md`).
+- **Fixed (2026-12-12).** PROJECT-FU-1–4 passed the independent fix check, closing the Project
+  Follow-ups attribution review unit. Project-view creates name the project with the chosen
+  chat. A committed request still replays, but otherwise admission requires a running,
+  unarchived chat bound to the project's current collection. The list response returns a read-only
+  `origin_agents` roster, so a chat from a replaced project with the same slug is never offered.
+  A chat that stops while its form is open leaves the form blocked, with its text kept. Drafts
+  outlive their group's last item. The Revisit summary counts only actual origin chats. Evidence
+  is from fake ACP and MSW; live-provider delivery remains unverified.
 - **Done (2026-12-11).** TS-15.R3/R4: the Codex native route via the new codex-acp
   ephemeral-fork patch, plus attempt-scoped read-only retrieval (`/mcp/sidecar`,
   `search_conversation`/`read_conversation`) with an exact-name sink allow-list. Follow-up
@@ -517,47 +525,6 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
-
-### Project Follow-ups: existing items by origin, project-wide attribution — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Reviewed `999dab72` on `cb8313c2` with the subsequent Follow-ups presentation changes from
-`4caf945e`. Requirements are FS-23.R1/R2/R3/R5/A5 and TS-16.R1/R5/R9/R10. The next owner
-is `/fix` on this unit, followed by the independent fix check.
-
-- **Must fix** **PROJECT-FU-1** — A selected chat can become ineligible while the form is open.
-  Stop the selected chat in another window. It disappears from the attribution options, but the
-  browser displays **Entire project** and Create still posts the stopped chat's ID. The server
-  accepts it. The group form also remains submittable when its New follow-up button disappears.
-  Revalidate the selected origin while preserving input, and enforce project-form eligibility at
-  submission without narrowing direct chat capture. Verify a stopped selection cannot save
-  under either attribution until the operator explicitly chooses an eligible one
-  (`ProjectFollowUpsDialog.tsx:23–26`, `FollowUpsPanel.tsx:150–154,324–351`,
-  `internal/server/follow_ups.go:334–353`; FS-23.R2/A5, TS-16.R9, INV §§1/8/19).
-- **Must fix** **PROJECT-FU-2** — A replacement project offers running chats retained from the
-  previous project with the same slug. Force-remove a project definition with a running chat,
-  recreate its slug, then choose that chat in the replacement project's modal. Create returns
-  201 and closes the form, but the item was written to the old collection and the replacement
-  still shows zero. Use retained collection identity for the roster and validate it at create
-  admission. Verify replacement and retained collections before and after a refused stale save
-  (`ProjectFollowUpsDialog.tsx:23–26`, `FollowUpsPanel.tsx:333–335`,
-  `internal/server/follow_ups.go:136–144,334–339`; FS-23.R2/R3/R6, TS-16.R1/R9, INV §§8/11/19).
-- **Must fix** **PROJECT-FU-3** — Resolving a group's last open item destroys that group's
-  unfinished New follow-up form. Type a title, resolve the last item in the same modal, then
-  reopen it. The form reappears blank. Keep draft ownership independent of the list projection.
-  Verify text survives the group's disappearance and remains available to save or cancel
-  (`FollowUpsPanel.tsx:97–113,141–154`; FS-23.R3, TS-16.R9, INV §§1/8).
-- **Worth fixing** **PROJECT-FU-4** — A project-only Revisit says **1 origin chat** even though
-  Source agent is disabled for lack of an origin. Count actual chat IDs for the summary and
-  keep the project-only and mixed recipient rules. Verify project-only and mixed selections
-  (`FollowUpRevisitDialog.tsx:76–84,195–202`; FS-23.R5, TS-16.R10, INV §8).
-
-PASS focused Go Follow-up and CLI tests with `sqlite_fts5`, and `FollowUps.test.tsx` (21 tests).
-Chromium at 1440 and 1024 px with an isolated Chuck server and fake ACP verified existing-item
-grouping, stopped chat exclusion at initial open, title-only project capture, and Source agent
-refusal in the composer. HTTP Revisit to Another agent and New agent delivered with fake ACP.
-The four scenarios above failed. The component test uses a static roster, so eligibility changes
-while the form is open require separate coverage. Replay and rendered evidence are in shared
-resources `project-follow-ups-review-999dab72/`. Live-provider delivery remains unverified.
 
 ### ARCH-POST028 — combined review of `0622c467` after `v0.28.0` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

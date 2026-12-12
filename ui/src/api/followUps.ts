@@ -48,11 +48,18 @@ export type FollowUpPage = {
   open_counts: Record<string, number>;
   open_total: number;
   next_after?: string;
+  /** Active project scope only: unarchived chats bound to this collection,
+   * the roster a new item may be attributed to while running (TS-16.R9). */
+  origin_agents?: string[];
 };
 
 export type FollowUpSourceInput = Omit<FollowUpSource, "source_id" | "ordinal">;
 
-/** A chat capture names its origin; a project-wide item names the project and its finished prose. */
+/**
+ * A chat capture names its origin; a project-wide item names the project and
+ * its finished prose. The project view names both, so the server admits only a
+ * running chat of that project's current collection.
+ */
 export type FollowUpCapture = {
   request_id: string;
   origin_agent_id?: string;

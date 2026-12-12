@@ -80,7 +80,10 @@ under FS-22's existing conventions.
 origin identity, capture material and sources; agent create additionally supplies finished title
 and description and bypasses generation. An operator project-wide create instead names the
 active project with an empty origin and supplies a finished title and optional description; it
-bypasses generation, stores an empty origin, and Retry refuses it. Edit, append-source, resolve and reopen include
+bypasses generation, stores an empty origin, and Retry refuses it. An operator create from the
+project view names both the active project and the chosen chat; admission replays a committed
+receipt first, then requires that chat to be unarchived, running and bound to that project's
+current collection. Direct chat capture names only its origin and is not narrowed. Edit, append-source, resolve and reopen include
 `request_id` and `expected_revision`. Persist a caller/project/operation-scoped receipt and a
 normalized payload hash in the same transaction as the mutation. Identical replay returns the
 canonical result without another item/source/transition; changed payload under the same key
@@ -135,8 +138,13 @@ when model output requests other actions.
 project surface as FS-23 specifies, including a persistent zero-count tab, origin-grouped project
 view, keyboard capture and an annotation-style interactive menu. Standalone project capture
 requires an explicitly chosen running origin or project-wide attribution unless invoked inside a
-known origin group. Keep selected
-material, optional input and save/retry state with the owning draft; dismissal creates nothing.
+known origin group. The active project's list response carries `origin_agents`, the unarchived
+chats bound to its current collection; the view offers only those that are running, so a same-slug
+chat from a replaced definition is never offered. If a chosen or group chat stops or leaves that
+roster while its form is open, the form says so, keeps the text and refuses to save until the
+operator chooses an eligible attribution. Keep selected
+material, optional input and save/retry state with the owning draft, independent of the list
+projection, so a group's draft outlives its last open item; dismissal creates nothing.
 A pending tray annotation opens the same menu from its excerpt, by pointer or context-menu key,
 and copies its excerpt, anchor and instructions without sending or removing the draft. The initial implementation covers desktop capture, browsing, management and revisit. Phone
 presentation, touch capture and phone acceptance are outside this delivery; existing phone

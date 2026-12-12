@@ -803,3 +803,86 @@ func TestFollowUpProjectWideCreate(t *testing.T) {
 		t.Fatalf("another-agent revisit of a project item = %d %s", code, body)
 	}
 }
+
+// PROJECT-FU-1/-2 (FS-23.R2, TS-16.R1/R9): the project view names its project
+// with the chosen chat. Admission refuses a stopped chat and a same-slug chat
+// retained from a replaced definition, writes nothing to either collection,
+// and still replays a request that committed before the chat stopped. Direct
+// chat capture is not narrowed.
+func TestFollowUpProjectFormOriginAdmission(t *testing.T) {
+	srv, h, agentID, _ := followUpServer(t, nil)
+	roster := func() []string {
+		t.Helper()
+		code, body := sendJSON(t, h, http.MethodGet, "/api/follow-ups?project=fuproj", nil)
+		var page struct {
+			OriginAgents []string `json:"origin_agents"`
+		}
+		if err := json.Unmarshal(body, &page); err != nil || code != http.StatusOK {
+			t.Fatalf("list = %d %s", code, body)
+		}
+		return page.OriginAgents
+	}
+	if got := roster(); len(got) != 1 || got[0] != agentID {
+		t.Fatalf("roster = %v, want [%s]", got, agentID)
+	}
+	committed := map[string]any{"request_id": "pf-1", "project": "fuproj", "origin_agent_id": agentID, "input": "Check the retry policy."}
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", committed)
+	if code != http.StatusCreated {
+		t.Fatalf("running chat = %d %s", code, body)
+	}
+	first := decodeFollowUp(t, body)
+	if code, body := sendJSON(t, h, http.MethodPost, "/api/sessions/"+agentID+"/stop", nil); code != http.StatusOK {
+		t.Fatalf("stop = %d %s", code, body)
+	}
+	if code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups", committed); code != http.StatusOK || decodeFollowUp(t, body).ItemID != first.ItemID {
+		t.Fatalf("replay after stop = %d %s", code, body)
+	}
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "pf-2", "project": "fuproj", "origin_agent_id": agentID, "input": "Later thought."})
+	if code != http.StatusUnprocessableEntity || !strings.Contains(string(body), "no longer running") {
+		t.Fatalf("stopped chat = %d %s", code, body)
+	}
+	// Direct chat capture from the stopped chat's own tab still saves.
+	if code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "pf-3", "origin_agent_id": agentID, "input": "From the tab."}); code != http.StatusCreated {
+		t.Fatalf("direct capture from a stopped chat = %d %s", code, body)
+	}
+	old, err := srv.followUpCollectionForAgent(agentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A replacement definition with the same slug: the retained chat runs
+	// again but belongs to the old collection.
+	if code, body := sendJSON(t, h, http.MethodPost, "/api/sessions/"+agentID+"/resume", nil); code >= 300 {
+		t.Fatalf("resume = %d %s", code, body)
+	}
+	waitStatus(t, srv, agentID, "idle")
+	if err := srv.configStore.DeleteProject("fuproj"); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.configStore.WriteProject("fuproj", config.Project{Title: "Recreated", Cwd: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	if got := roster(); len(got) != 0 {
+		t.Fatalf("replacement roster offers retained chats: %v", got)
+	}
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "pf-4", "project": "fuproj", "origin_agent_id": agentID, "input": "Stale roster."})
+	if code != http.StatusUnprocessableEntity || !strings.Contains(string(body), "not in this project") {
+		t.Fatalf("retained chat in replacement = %d %s", code, body)
+	}
+	active, err := srv.activeFollowUpCollection("fuproj")
+	if err != nil || active.CollectionID == old.CollectionID {
+		t.Fatalf("active collection = %+v %v", active, err)
+	}
+	for _, c := range []struct {
+		id   string
+		want int
+	}{{active.CollectionID, 0}, {old.CollectionID, 2}} {
+		counts, err := srv.stateStore.FollowUpOpenCounts(c.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if counts[agentID] != c.want {
+			t.Fatalf("collection %s open = %v, want %d", c.id, counts, c.want)
+		}
+	}
+}

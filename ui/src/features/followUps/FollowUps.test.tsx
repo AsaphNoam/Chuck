@@ -1,6 +1,6 @@
 import React from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { http, HttpResponse } from "msw";
@@ -13,6 +13,7 @@ import { FollowUpsPanel, sourceConversationPath } from "./FollowUpsPanel";
 import { FollowUpCaptureDialog } from "./FollowUpCaptureDialog";
 import { FollowUpRevisitDialog } from "./FollowUpRevisitDialog";
 import { RetainedFollowUps } from "./RetainedFollowUps";
+import { ProjectFollowUpsDialog } from "./ProjectFollowUpsDialog";
 
 // FS-23.R1–R5 / TS-16.R9–R10 desktop behaviour over the /api/follow-ups contract.
 
@@ -32,6 +33,7 @@ let revisits: Array<Record<string, unknown>> = [];
 let unsettled: FollowUpRevisit[] = [];
 let discarded: string[] = [];
 let listQueries: string[] = [];
+let roster: string[] | undefined;
 
 const receipt = (over: Partial<FollowUpRevisit>): FollowUpRevisit => ({
   collection_id: "col-1", request_id: "rv-1", item_ids: ["fu-1"], instructions: "", target_kind: "new",
@@ -47,6 +49,7 @@ const server = setupServer(
   http.get("/api/follow-ups", ({ request }) => { listQueries.push(new URL(request.url).search); return HttpResponse.json({
     collection: { collection_id: "col-1", project: "proj", title: "Proj" }, items,
     open_counts: {}, open_total: items.filter((i) => i.status === "open").length,
+    ...(roster ? { origin_agents: roster } : {}),
   }); }),
   http.post("/api/follow-ups", async ({ request }) => {
     const body = await request.json() as Record<string, unknown>;
@@ -93,6 +96,7 @@ afterEach(() => {
   unsettled = [];
   discarded = [];
   listQueries = [];
+  roster = undefined;
   createFailures = 0;
   patchConflict = null;
   useAgentStore.setState({ agents: {} });
@@ -191,7 +195,7 @@ describe("Project follow-ups", () => {
     fireEvent.change(attribute, { target: { value: "a1" } });
     fireEvent.change(screen.getByLabelText("Thought"), { target: { value: "Check licence terms" } });
     fireEvent.click(create);
-    await waitFor(() => expect(creates[0]).toMatchObject({ origin_agent_id: "a1", input: "Check licence terms" }));
+    await waitFor(() => expect(creates[0]).toMatchObject({ origin_agent_id: "a1", input: "Check licence terms", project: "proj" }));
 
     fireEvent.click(await screen.findByRole("button", { name: "New follow-up" }));
     fireEvent.change(screen.getByLabelText("Attribute to"), { target: { value: "" } });
@@ -200,6 +204,81 @@ describe("Project follow-ups", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Pick a licence" } });
     fireEvent.click(screen.getByRole("button", { name: "Create follow-up" }));
     await waitFor(() => expect(creates[1]).toEqual({ request_id: expect.any(String), project: "proj", title: "Pick a licence" }));
+  });
+
+  // PROJECT-FU-1: eligibility changes while the form is open.
+  it("blocks saving when the chosen chat stops while the form is open, keeping the text", async () => {
+    useAgentStore.setState({ agents: { a1: agent("a1", "Alpha") } });
+    wrap(<ProjectFollowUpsDialog projectId="proj" title="Proj" onClose={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New follow-up" }));
+    fireEvent.change(screen.getByLabelText("Attribute to"), { target: { value: "a1" } });
+    fireEvent.change(screen.getByLabelText("Thought"), { target: { value: "Check licence terms" } });
+    act(() => useAgentStore.setState({ agents: { a1: agent("a1", "Alpha", { running: false }) } }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Alpha can no longer take new follow-ups here");
+    const attribute = screen.getByLabelText("Attribute to") as HTMLSelectElement;
+    expect(attribute.value).toBe("a1");
+    expect(attribute.selectedOptions[0].text).toBe("Alpha (not available)");
+    expect(screen.getByLabelText("Thought")).toHaveValue("Check licence terms");
+    const create = screen.getByRole("button", { name: "Create follow-up" });
+    expect(create).toBeDisabled();
+    fireEvent.submit(create.closest("form")!);
+    expect(creates).toHaveLength(0);
+
+    // Choosing Entire project explicitly keeps the text as its description.
+    fireEvent.change(attribute, { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Pick a licence" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create follow-up" }));
+    await waitFor(() => expect(creates[0]).toEqual({ request_id: expect.any(String), project: "proj", title: "Pick a licence", description: "Check licence terms" }));
+  });
+
+  it("asks for a new attribution when a group's chat stops while its form is open", async () => {
+    items = [item({ item_id: "fu-1" })];
+    useAgentStore.setState({ agents: { a1: agent("a1", "Alpha") } });
+    wrap(<ProjectFollowUpsDialog projectId="proj" title="Proj" onClose={() => {}} />);
+    const group = (await screen.findByRole("heading", { name: "Alpha" })).closest(".follow-ups-group") as HTMLElement;
+    fireEvent.click(within(group).getByRole("button", { name: "New follow-up" }));
+    expect(within(group).queryByLabelText("Attribute to")).toBeNull();
+    fireEvent.change(within(group).getByLabelText("Thought"), { target: { value: "Group thought" } });
+    act(() => useAgentStore.setState({ agents: { a1: agent("a1", "Alpha", { running: false }) } }));
+
+    expect(await within(group).findByRole("alert")).toHaveTextContent("Alpha can no longer take new follow-ups here");
+    expect(within(group).queryByRole("button", { name: "New follow-up" })).toBeNull();
+    expect(within(group).getByRole("button", { name: "Create follow-up" })).toBeDisabled();
+    expect(within(group).getByLabelText("Thought")).toHaveValue("Group thought");
+    expect((within(group).getByLabelText("Attribute to") as HTMLSelectElement).value).toBe("a1");
+  });
+
+  // PROJECT-FU-2: a running chat retained from a replaced definition with the
+  // same slug is not in this incarnation's roster.
+  it("offers only running chats in the project's current roster", async () => {
+    roster = ["a1"];
+    useAgentStore.setState({ agents: { a1: agent("a1", "Alpha"), old: agent("old", "Old chat") } });
+    wrap(<ProjectFollowUpsDialog projectId="proj" title="Proj" onClose={() => {}} />);
+    await waitFor(() => expect(listQueries.length).toBeGreaterThan(0));
+    fireEvent.click(await screen.findByRole("button", { name: "New follow-up" }));
+    await waitFor(() => expect([...(screen.getByLabelText("Attribute to") as HTMLSelectElement).options].map((o) => o.text))
+      .toEqual(["Choose an agent or the project…", "Entire project", "Alpha"]));
+  });
+
+  // PROJECT-FU-3: the draft belongs to its form, not to the group's items.
+  it("keeps a group's unfinished draft when its last open item is resolved", async () => {
+    items = [item({ item_id: "fu-1" })];
+    server.use(http.patch("/api/follow-ups/:id", async ({ request }) => {
+      const body = await request.json() as Record<string, unknown>;
+      patches.push({ id: "fu-1", body });
+      items = [item({ item_id: "fu-1", status: "resolved", revision: 2 })];
+      return HttpResponse.json(items[0]);
+    }));
+    wrap(<FollowUpsPanel project="proj" origins={[{ agent_id: "a1", name: "Alpha" }]} variant="project" />);
+    const group = (await screen.findByRole("heading", { name: "Alpha" })).closest(".follow-ups-group") as HTMLElement;
+    fireEvent.click(within(group).getByRole("button", { name: "New follow-up" }));
+    fireEvent.change(within(group).getByLabelText("Thought"), { target: { value: "Unfinished thought" } });
+    fireEvent.click(within(group).getByRole("button", { name: "Resolve" }));
+
+    expect(await screen.findByText("Resolved (1)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Thought")).toHaveValue("Unfinished thought");
+    expect(screen.getByRole("button", { name: "Create follow-up" })).toBeEnabled();
   });
 
   it("opens a file source in its chat's reader", () => {
@@ -408,6 +487,17 @@ describe("Revisit", () => {
     expect(await screen.findByText(/Project follow-ups have no source agent/)).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Source agent/ })).toBeDisabled();
     expect(screen.getByRole("radio", { name: /Another agent/ })).toBeChecked();
+    // PROJECT-FU-4: a project item is not an origin chat.
+    expect(screen.getByText("project-wide")).toBeInTheDocument();
+    expect(screen.queryByText(/origin chat/)).toBeNull();
+  });
+
+  it("counts origin chats separately from project-wide items in a mixed selection", async () => {
+    useAgentStore.setState({ agents: { a1: agent("a1", "Alpha"), a2: agent("a2", "Beta") } });
+    wrap(<FollowUpRevisitDialog project="proj" items={[item({}), item({ item_id: "fu-p", origin_agent_id: "", origin_name: "" })]} onClose={() => {}} />);
+    expect(await screen.findByText("1 origin chat · project-wide")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Source agent/ })).toBeDisabled();
+    expect(screen.getByText(/Project follow-ups have no source agent/)).toBeInTheDocument();
   });
 });
 

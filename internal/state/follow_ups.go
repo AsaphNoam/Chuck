@@ -254,6 +254,22 @@ func readFollowUp(q followUpQueryer, itemID string) (FollowUp, error) {
 // ReadFollowUp returns one item with its ordered sources.
 func (s *Store) ReadFollowUp(itemID string) (FollowUp, error) { return readFollowUp(s.db, itemID) }
 
+// FollowUpCreateReplay returns the item an earlier identical create request
+// committed, so a lost response replays even when admission would now refuse.
+func (s *Store) FollowUpCreateReplay(req FollowUpRequest) (FollowUp, bool, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return FollowUp{}, false, fmt.Errorf("state: begin follow-up receipt read: %w", err)
+	}
+	defer tx.Rollback()
+	itemID, replay, err := checkFollowUpReceipt(tx, req)
+	if err != nil || !replay {
+		return FollowUp{}, false, err
+	}
+	f, err := readFollowUp(tx, itemID)
+	return f, err == nil, err
+}
+
 // checkFollowUpReceipt reports a replayed request's item, or a conflict when
 // the request id carries a different payload.
 func checkFollowUpReceipt(tx *sql.Tx, req FollowUpRequest) (string, bool, error) {
