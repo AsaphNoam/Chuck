@@ -45,6 +45,8 @@ const (
 // SidecarStatus is the typed terminal outcome of one attempt (R7).
 type SidecarStatus string
 
+const sidecarStaleReason = "The originating conversation changed. Retry to use its current context."
+
 const (
 	SidecarSucceeded   SidecarStatus = "succeeded"
 	SidecarUnavailable SidecarStatus = "unavailable" // no isolated same-selection route
@@ -73,7 +75,8 @@ type SidecarSpec struct {
 	// or an unsupported provider selects the fresh route.
 	Origin     *SidecarOrigin
 	Provenance SidecarProvenance
-	// Revalidate checks the consumer's frozen identity at provider admission.
+	// Revalidate checks the consumer's frozen identity at provider admission
+	// and before returning a cleaned result.
 	Revalidate   func(native bool) bool
 	Instructions string
 	Input        string
@@ -541,8 +544,17 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 		_ = as.transport.Notify("session/cancel", map[string]any{"sessionId": driven.SessionID})
 	}
 	driven.Cleaned = c.disposeQuotaCheck(as, spec.Selection.BackendType, driven.SessionID, cwd)
-	if driven.Status == SidecarSucceeded && !driven.Cleaned {
-		driven.Status, driven.Reason = SidecarCleanupFailed, "Chuck could not confirm the temporary session was disposed."
+	if driven.Status == SidecarSucceeded {
+		switch {
+		case !driven.Cleaned:
+			driven.Status, driven.Reason = SidecarCleanupFailed, "Chuck could not confirm the temporary session was disposed."
+		case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+			driven.Status, driven.Reason = SidecarTimeout, "The operation did not finish within its time bound."
+		case runCtx.Err() != nil:
+			driven.Status, driven.Reason = SidecarCancelled, "The operation was cancelled."
+		case spec.Revalidate != nil && !spec.Revalidate(native):
+			driven.Status, driven.Reason = SidecarStale, sidecarStaleReason
+		}
 	}
 	if driven.Status != SidecarSucceeded {
 		driven.Text, driven.Clipped = "", false
@@ -558,7 +570,7 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		return out
 	}
 	stale := func() SidecarOutcome {
-		return fail(SidecarStale, "The originating conversation changed. Retry to use its current context.")
+		return fail(SidecarStale, sidecarStaleReason)
 	}
 	callFailed := func(err error) SidecarOutcome {
 		if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {

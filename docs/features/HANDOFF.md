@@ -118,8 +118,15 @@ is in progress.
   ends with the attempt's context and closes its own MCP sessions. Reads report sequence
   clipping. Search passages are page-bounded and the prefix fold is cancellable. The sink
   trusts only each provider's adapter-assigned tool identity. Known limits that predate the
-  fix: Codex refuses parallel retrieval approvals as uncorrelated, and a resolve between claim
-  and `rt.running` registration leaves the grant until the attempt returns.
+  fix: Codex refuses parallel retrieval approvals as uncorrelated.
+- **Fixed (2026-12-12).** ARCH-POST028-3/-7/-9 passed the independent fix check.
+  Fresh formulation discarded a reply after a revision changed during inference. Native
+  formulation discarded an already-returned reply after the revision changed during disposal.
+  Ordinary parent appends still allowed fresh fallback from the original prefix. A sources-only
+  capture's Retry used the original and added file snapshots with explicit per-source clipping.
+  Resolve after the durable claim prevented worker registration, retrieval, and session creation.
+  These checks used fake ACP and the real server and store. The installed-provider evidence
+  limits are recorded in the [architecture review](../archive/reviews/architecture/v0.28.0-next-evidence.md).
 - **Done (2026-12-11).** TS-15.R1/R5 freeze and revalidate origin provenance and use one
   folded transcript prefix for excerpts and retrieval. SIDECAR-PROVENANCE-1/2/3 are repaired
   and independently checked. Admission reads the settled revision in one SQLite snapshot,
@@ -435,13 +442,6 @@ specs, live user state or unrelated dirty files changed.
   fake-ACP probe even though the provider had not rewound.
   Verify the exact selected and earlier cursors or retain an explicit incomplete result
   (TS-04.R127, INV §§16/20).
-- **Must fix** **ARCH-POST028-3** — Fresh sidecar results can publish after the origin changes
-  mid-inference. Fresh revalidates before prompting, native revalidates when the prompt returns,
-  and Follow-ups publishes after cleanup using only the item's attempt fence
-  (`internal/runtime/sidecar.go:710–725`, `internal/server/follow_ups.go:821–875`). Edit,
-  rewind or switch the parent while a fresh sidecar is held, and advance revision during native
-  disposal. Require a stale outcome with no prose publication. Ordinary appends remain valid for
-  the frozen fresh prefix (TS-15.R1/R2/R7/R9, INV §§5/20/23).
 - **Must fix** **ARCH-POST028-4** — Revisit checks item revisions before the receipt transaction,
   and the transaction receives no revisions to compare (`internal/server/follow_up_revisits.go:263–346`,
   `internal/state/follow_up_revisits.go:72–107`). An edit or formulation can win after the check
@@ -462,12 +462,6 @@ specs, live user state or unrelated dirty files changed.
   (`ui/src/features/followUps/FollowUpCaptureDialog.tsx:49–85,148`). Choose a target, resolve
   it elsewhere, refetch and submit. Keep the capture and show the conflict with zero create
   requests (FS-23.R4, TS-16.R5/R6, INV §§8/24).
-- **Must fix** **ARCH-POST028-7** — Formulation supplies the original capture text and source
-  labels/locators, but omits the saved excerpts of added or sources-only evidence
-  (`internal/server/follow_ups.go:676–705,805`). The origin-only retrieval grant cannot fetch
-  another chat's or a file's saved passage. Retry after adding a unique excerpt from another
-  source and inspect the isolated input for that snapshot with explicit clipping where needed
-  (TS-15.R1/R4, TS-16.R7, INV §§2/20).
 - **Must fix** **ARCH-POST028-8** — Retained chat navigation asserts a match on the first
   sequence alone, before validating the saved source or its range
   (`ui/src/features/followUps/useFollowUpSource.tsx:14–28`). The store also lacks the specified
@@ -475,12 +469,6 @@ specs, live user state or unrelated dirty files changed.
   source identity checks at the navigation boundary. Retain a multi-event passage and remove
   part of its range while keeping the first event. Require the saved-evidence fallback in
   both live and archived views (FS-23.R4, TS-16.R3, INV §§2/8/23).
-- **Must fix** **ARCH-POST028-9** — Resolve can happen after the durable formulation claim but
-  before the worker registers its cancel function (`internal/server/follow_ups.go:83–92,407,601–609`).
-  The resolved result stays fenced, yet the attempt can subsequently open a retrieval grant or
-  allocate a child; the active-change caveat above records the gap. Hold between claim and
-  registration, resolve, release and require zero new grant or child allocation
-  (TS-15.R9, TS-16.R8, INV §§4/5).
 - **Must fix** **ARCH-POST028-10** — Phone history windows are cached per live tick for five
   minutes, outside the budget applied to the visible windows
   (`ui/src/remote/AgentScreen.tsx:775`, `connection.ts:96–108`, `main.tsx:9–11`).

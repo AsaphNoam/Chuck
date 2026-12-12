@@ -279,7 +279,9 @@ publication authority. Shared runtime changes cover all implementations and both
 - Provenance (R1): admission freezes the logical revision, transcript prefix, native session
   and generation, and effective selection. An open Edit or lifecycle transition prevents
   admission. Chuck checks the identity again at temporary session creation and before the
-  provider prompt. Native admission and completion also check the live origin is still idle
+  provider prompt. Both routes revalidate after disposal before returning success, and
+  Follow-ups fences its result commit against concurrent lifecycle admission.
+  Native checks also require that the live origin is still idle
   when running and that its transcript head has stayed stable, because a native provider can
   take its snapshot asynchronously. A busy origin can use the same-selection fresh route
   with the frozen excerpts. A changed identity yields a visible stale-context failure. The

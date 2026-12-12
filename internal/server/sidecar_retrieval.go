@@ -102,6 +102,11 @@ func (r *sidecarRetrieval) grant(ctx context.Context, port int, agentID string, 
 	g := &sidecarGrant{agentID: agentID, prefix: prefix, ctx: gctx, server: srv,
 		handler: mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil)}
 	r.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		r.mu.Unlock()
+		cancel()
+		return nil, nil, err
+	}
 	r.grants[token] = g
 	r.mu.Unlock()
 	revoke := func() {

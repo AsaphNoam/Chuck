@@ -272,6 +272,152 @@ func TestFollowUpParentTurnDuringNativeFormulationFallsBackToFresh(t *testing.T)
 	}
 }
 
+func TestFollowUpOriginRevisionChangesBeforePublication(t *testing.T) {
+	for _, route := range []string{runtime.SidecarRouteFresh, runtime.SidecarRouteNative} {
+		t.Run(route, func(t *testing.T) {
+			dir := t.TempDir()
+			release := filepath.Join(dir, "release")
+			closing := filepath.Join(dir, "closing")
+			env := map[string]string{"FAKEACP_CLOSE_LOG": closing, "FAKEACP_CLOSE_HOLD_FILE": release}
+			if route == runtime.SidecarRouteFresh {
+				env = map[string]string{"FAKEACP_NEW_REJECT_RESUME": "1", "FAKEACP_FOLLOW_UP_HOLD": release}
+			}
+			srv, h, id, _ := followUpServer(t, env)
+			t.Cleanup(func() { _ = os.WriteFile(release, nil, 0o600) })
+			code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups",
+				map[string]string{"request_id": "revision-fence", "origin_agent_id": id, "input": "Original capture"})
+			if code != http.StatusCreated {
+				t.Fatalf("capture %d: %s", code, body)
+			}
+			f := decodeFollowUp(t, body)
+			srv.dispatchFollowUpGenerations(t.Context())
+			log, marker := closing, `"sessionId"`
+			if route == runtime.SidecarRouteFresh {
+				log, marker = os.Getenv("FAKEACP_PROMPT_LOG"), "formulating a follow-up"
+			}
+			for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+				raw, err := os.ReadFile(log)
+				if err == nil && strings.Contains(string(raw), marker) {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("%s sidecar did not reach its hold: %q (%v)", route, raw, err)
+				}
+			}
+			// Settle a real Edit revision in the store without relying on a
+			// session ID change. The native child has already returned its reply.
+			const edit = "revision-during-sidecar"
+			if err := srv.stateStore.CreateEdit(state.EditTransition{AgentID: id, RequestID: edit, MessageSeq: 1}); err != nil {
+				t.Fatal(err)
+			}
+			if rev, err := srv.stateStore.DecideEdit(id, edit, 1, 1, ""); err != nil || rev != 1 {
+				t.Fatalf("edit decision: revision=%d err=%v", rev, err)
+			}
+			if err := srv.stateStore.FinishEdit(id, edit); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(release, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			done := waitFollowUp(t, srv, f.ItemID, func(f state.FollowUp) bool {
+				return f.Generation.State == "completed" || f.Generation.State == "failed"
+			})
+			if done.Generation.State != "failed" || done.Generation.Route != route ||
+				!strings.Contains(done.Generation.Error, "originating conversation changed") ||
+				done.Title != f.Title || done.Description != f.Description || done.Revision != f.Revision {
+				t.Fatalf("stale result changed the capture: %+v", done)
+			}
+			if owed, err := srv.stateStore.PendingSidecarCleanups(); err != nil || len(owed) != 0 {
+				t.Fatalf("disposal did not settle: %+v (%v)", owed, err)
+			}
+		})
+	}
+}
+
+func TestFollowUpRetryIncludesSavedSourceExcerpts(t *testing.T) {
+	srv, h, id, _ := followUpServer(t, nil)
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{
+		"request_id": "sources-only", "origin_agent_id": id,
+		"sources": []followUpSourceInput{{Kind: "file", Path: "plan.md", Excerpt: "original saved file evidence"}},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("capture %d: %s", code, body)
+	}
+	f := decodeFollowUp(t, body)
+	path := "/api/follow-ups/" + f.ItemID
+	long := "added saved evidence " + strings.Repeat("界", 19000) + "outside excerpt budget"
+	code, body = sendJSON(t, h, http.MethodPatch, path, map[string]any{
+		"request_id": "add-sources", "expected_revision": f.Revision,
+		"add_sources": []followUpSourceInput{
+			{Kind: "file", Path: "policy.md", Excerpt: long},
+			{Kind: "file", Path: "decision.md", Excerpt: "saved evidence after the large source"},
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("add sources %d: %s", code, body)
+	}
+	code, body = sendJSON(t, h, http.MethodPatch, path, map[string]any{
+		"request_id": "retry-sources", "expected_revision": decodeFollowUp(t, body).Revision, "retry": true,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("retry %d: %s", code, body)
+	}
+	done := waitFollowUp(t, srv, f.ItemID, func(f state.FollowUp) bool {
+		return f.Generation.State == "completed" || f.Generation.State == "failed"
+	})
+	if done.Generation.State != "completed" || done.Sources[1].Excerpt != long {
+		t.Fatalf("retry did not preserve and formulate the saved sources: %s", done.Generation.Error)
+	}
+	raw, err := os.ReadFile(os.Getenv("FAKEACP_PROMPT_LOG"))
+	wire := string(raw)
+	for _, want := range []string{"original saved file evidence", "added saved evidence", "[saved excerpt clipped]", "saved evidence after the large source"} {
+		if !strings.Contains(wire, want) {
+			t.Errorf("provider input missing %q (%v)", want, err)
+		}
+	}
+	if strings.Contains(wire, "outside excerpt budget") {
+		t.Fatal("provider received the clipped end of the large source")
+	}
+}
+
+func TestFollowUpResolveBetweenClaimAndWorkerRegistration(t *testing.T) {
+	dump := filepath.Join(t.TempDir(), "session-new")
+	srv, h, id, _ := followUpServer(t, map[string]string{"FAKEACP_NEW_RAW_DUMP": dump})
+	if err := os.Remove(dump); err != nil {
+		t.Fatal(err)
+	}
+	sidecarTranscript(t, srv, id, "Evidence that would qualify for retrieval.")
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups",
+		map[string]string{"request_id": "claim-resolve", "origin_agent_id": id, "input": "Original capture"})
+	if code != http.StatusCreated {
+		t.Fatalf("capture %d: %s", code, body)
+	}
+	f := decodeFollowUp(t, body)
+	claimed, ok, err := srv.stateStore.ClaimFollowUpGeneration(f.ItemID)
+	if err != nil || !ok {
+		t.Fatalf("claim: %v (%v)", ok, err)
+	}
+	code, body = sendJSON(t, h, http.MethodPatch, "/api/follow-ups/"+f.ItemID, map[string]any{
+		"request_id": "resolve-claimed", "expected_revision": claimed.Revision, "status": "resolved",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("resolve %d: %s", code, body)
+	}
+	resolved := decodeFollowUp(t, body)
+	if resolved.Status != "resolved" || resolved.Generation.State != "superseded" {
+		t.Fatalf("resolve did not supersede the claimed attempt: %+v", resolved)
+	}
+	if srv.startClaimedFollowUpGeneration(t.Context(), claimed) {
+		t.Fatal("superseded claim started a sidecar worker")
+	}
+	srv.sidecarRetrieval.mu.Lock()
+	grants := len(srv.sidecarRetrieval.grants)
+	srv.sidecarRetrieval.mu.Unlock()
+	if _, err := os.Stat(dump); !os.IsNotExist(err) || grants != 0 {
+		t.Fatalf("superseded claim could allocate a session or grant: session log err=%v, grants=%d", err, grants)
+	}
+}
+
 // TS-16.R1/R4: a recreated project with the same slug gets a new collection;
 // the old one stays readable to the operator by collection id, and an item ID
 // cannot be read through another project's agent scope.
