@@ -144,6 +144,10 @@ is in progress.
 - **Fixed (2026-12-12, `c211360d`).** ARCH-POST028-15: the phone composer's IME flag now
   clears when its textarea is replaced or unmounted, so picks work after a pane switch or
   Stop/Resume. Evidence is jsdom only; physical keyboard acceptance stays with SKILL-PICK-IME-1.
+- **Fixed (2026-12-13, `72e5bb11`).** ARCH-POST028-19 passed independent review, focused
+  reader checks and the tagged race check. Paired tracked-file reads and revision probes use
+  the directory descriptor that was checked for project ownership. The directory-rotation
+  regression verifies that an in-flight read keeps the admitted contents and revision.
 - **Fixed (2026-12-12, `e4991520`).** ARCH-POST028-14 and -21: fresh managed Codex
   sessions share additive instruction delivery across Start and Resume. A missing advertisement
   refuses before session creation. Isolated ACP writes honor the attempt deadline, and cleanup
@@ -540,13 +544,6 @@ specs, live user state or unrelated dirty files changed.
   component fixture independently spells the same prose. Make the run projection authoritative
   for the reason and numeric limit. Exercise the real output refusal through its HTTP
   projection, including a legacy paused row and a different failure (FS-14.R86/A52, INV §§2/17/20).
-- **Must fix** **ARCH-POST028-19** — The paired tracked-text route checks resource ownership
-  using a resolved ancestor, then independently opens the original path
-  (`internal/server/remote_routes.go:595–614`, `fileread.go:117–131,221–262`). The open
-  rejects final-component symlinks but does not bind the opened file to the previously
-  classified parent. Use the same directory authority for classification and read, as on the
-  shared-resource path. Verify that an ancestor change between classification and open
-  cannot cross the project boundary (FS-20.R65, TS-13.R22, TS-05.R30, INV §§5/14).
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
@@ -579,6 +576,8 @@ specs, live user state or unrelated dirty files changed.
   does not run this package's test. The cause is undetermined; diagnose it with
   `/investigate-bug` before `/fix`. Candidate classes: a duplicate dispatch race or a
   test-oracle timing defect (INV §§5/17/19). A passing rerun cannot close it (completion checks).
+  Both subtests failed locally on 2026-12-13 on the ARCH-POST028-19 repair and with its
+  three Go files restored to their parent versions in a test overlay.
 
 ## Blocked on human
 

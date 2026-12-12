@@ -171,6 +171,14 @@
       "closes": ["ARCH-POST028-14", "ARCH-POST028-21"],
       "verified": true,
       "evidence": "Independent fix check, make check-specs, make build, both full Go suites (default and SQLite FTS5), and focused runtime race checks passed. TestCodexManagedFreshSessionAppendsSystemPrompt exercises the fake-ACP wire for Start, fresh Switch/Edit Resume, missing-advertisement refusal, and the loaded-session overlay. TestSidecarDeadlineInterruptsStalledStdin exercises the real OS pipe, owned process reaping, scratch removal and retained cleanup accounting. The fresh Resume and stalled-pipe cases failed with original runtime sources restored in a temporary overlay. A separate server probe occupied both formulation slots until timeout and verified admission of a queued capture. Packaged Codex acceptance remains owed."
+    },
+    {
+      "kind": "fix",
+      "commits": ["72e5bb115927325d75fbcfbad648e98b06c25c2f"],
+      "finding_ids": ["ARCH-POST028-19"],
+      "closes": ["ARCH-POST028-19"],
+      "verified": true,
+      "evidence": "Independent fix check, spec checks, focused paired, local and project reader tests, SQLite FTS5 paired-route race checks, and tagged build passed. TestRemoteTrackedFileUsesClassifiedDirectory verifies that an ordinary directory rotation after admission preserves the body and probe revision from the admitted directory. The default broad suite hit CI-QPAUSE-1 and the catalog subsecond-order check, both of which also failed with the repair's Go files restored to their parent versions. Host disk exhaustion interrupted the broad FTS5 run."
     }
   ]
 }
