@@ -157,6 +157,10 @@ func (s *Server) handleEditLast(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeTransitionInProgress, "another lifecycle change is in progress for this agent"))
 		return
 	}
+	// A staged candidate can replace the live generation before the
+	// decision. Peer Stop approvals belong to the source execution.
+	source, stopped, err := s.peerExecution(id)
+	ctl.source, ctl.sourceKnown = source, err == nil && !stopped
 	s.editControls[id] = ctl
 	s.lifecycleMu.Unlock()
 	chat := s.registry.Chat()
@@ -167,10 +171,10 @@ func (s *Server) handleEditLast(w http.ResponseWriter, r *http.Request) {
 		if reserved {
 			chat.ReleaseEdit(id, req.RequestID)
 		}
-		s.releaseLifecycle(id)
 		s.lifecycleMu.Lock()
-		if s.editControls[id] == ctl { // a later edit may already own the slot
-			delete(s.editControls, id)
+		delete(s.editControls, id)
+		if !ctl.handoffToPeerStop {
+			s.releaseLifecycleLocked(id)
 		}
 		s.lifecycleMu.Unlock()
 		close(ctl.done)
@@ -222,14 +226,19 @@ func (s *Server) handleEditLast(w http.ResponseWriter, r *http.Request) {
 // editControl lets Stop and turn Cancel reach a running Edit, serialized
 // against its commit decision (TS-01.R51).
 type editControl struct {
+	source            peerExecution
+	sourceKnown       bool
+	handoffToPeerStop bool // protected by lifecycleMu
+
 	mu      sync.Mutex
 	cancel  context.CancelFunc
 	decided bool
 	// sent: a rewind left Chuck; Cancel cannot withdraw it and Stop leaves
 	// it to read-back (TS-04.R127).
-	sent bool
-	stop bool
-	done chan struct{}
+	sent        bool
+	readingBack bool
+	stop        bool
+	done        chan struct{}
 }
 
 // editInterrupt is how a lifecycle action reaches a running Edit.
@@ -253,6 +262,10 @@ const (
 func (c *editControl) interrupt(mode editInterrupt) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.interruptLocked(mode)
+}
+
+func (c *editControl) interruptLocked(mode editInterrupt) bool {
 	if c.decided {
 		if mode == editStop {
 			c.stop = true
@@ -300,21 +313,6 @@ func (s *Server) interruptEdit(ctx context.Context, id string, mode editInterrup
 		return true, beforeDecision, nil
 	case <-ctx.Done():
 		return true, beforeDecision, apiError(runtime.CodeTransitionInProgress, "the edit is still finishing; try again")
-	}
-}
-
-// awaitEdit waits, without interrupting it, for the agent's running Edit, if
-// any, to release the lifecycle claim.
-func (s *Server) awaitEdit(ctx context.Context, id string) {
-	s.lifecycleMu.Lock()
-	ctl := s.editControls[id]
-	s.lifecycleMu.Unlock()
-	if ctl == nil {
-		return
-	}
-	select {
-	case <-ctl.done:
-	case <-ctx.Done():
 	}
 }
 

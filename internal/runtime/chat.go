@@ -276,14 +276,15 @@ type agentState struct {
 	replayMsg messageTracker
 	// replayCursors, replayEnd and replayLoaded summarize this generation's
 	// resume load replay for rewind read-back (TS-04.R127); guarded by mu.
-	replayCursors map[string]bool
-	replayEnd     string
-	replayLoaded  bool
-	cmd           *exec.Cmd
-	pgid          int
-	sessionID     string
-	transport     *Transport
-	adapter       backend.BackendAdapter
+	replayCursors           map[string]bool
+	replayCursorsIncomplete bool
+	replayEnd               string
+	replayLoaded            bool
+	cmd                     *exec.Cmd
+	pgid                    int
+	sessionID               string
+	transport               *Transport
+	adapter                 backend.BackendAdapter
 	// configOptions is the live session's configuration advertisement, kept
 	// current by every set_config_option response because a model change rebuilds
 	// it (TS-04.R46). Guarded by mu, like every other live session field.

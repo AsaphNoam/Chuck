@@ -366,6 +366,56 @@ func TestGroupAndPeerStopReachPreparingEdit(t *testing.T) {
 	}
 }
 
+// ARCH-POST028-1: an approval for a prior generation cannot interrupt Edit.
+func TestStalePeerStopDoesNotInterruptEditOnReplacement(t *testing.T) {
+	srv, base, id, _ := rewindServer(t, nil)
+	approved, _, err := srv.peerExecution(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"stop", "resume"} {
+		if resp, body := post(t, base+"/api/sessions/"+id+"/"+action, nil); resp.StatusCode >= 300 {
+			t.Fatalf("%s = %d: %s", action, resp.StatusCode, body)
+		}
+	}
+	waitStatus(t, srv, id, "idle")
+	waitTurnReleased(t, srv, id)
+	replacement, stopped, err := srv.peerExecution(id)
+	if err != nil || stopped || replacement.generation == approved.generation || replacement.revision != approved.revision {
+		t.Fatalf("replacement=%+v stopped=%v err=%v; original=%+v", replacement, stopped, err, approved)
+	}
+	reached, release := holdEditAtDecision(t, id)
+	postEdit(t, base, id)
+	waitReached(t, reached)
+	result := srv.executePeerStop(context.Background(), "old-approval", state.Agent{AgentID: "a_requester"},
+		state.HistoryAgent{AgentID: id}, approved)
+	close(release)
+	code := result.Code
+	if code != "peer_stop_stale" {
+		t.Fatalf("peer stop = %q", code)
+	}
+	edit := waitEdit(t, srv, id, "edit-1", settled)
+	if edit.Phase != state.EditCommitted || !srv.registry.Owns(id) {
+		t.Fatalf("stale approval interrupted replacement execution: edit=%+v running=%v", edit, srv.registry.Owns(id))
+	}
+}
+
+// ARCH-POST028-2: missing cursor evidence after overflow cannot prove rewind.
+func TestRewindReadBackWithIncompleteCursorEvidence(t *testing.T) {
+	srv, base, id, _ := rewindServer(t, map[string]string{
+		"FAKEACP_SAME_REPLY":             "1",
+		"FAKEACP_REWIND_OUTCOME":         "exit-before",
+		"FAKEACP_REPLAY_CURSOR_OVERFLOW": "1",
+	})
+	postEdit(t, base, id)
+	rec := waitEdit(t, srv, id, "edit-1", func(rec state.EditTransition) bool {
+		return settled(rec) || rec.Phase == state.EditRewinding && rec.Reason == editReasonRewindUnresolved
+	})
+	if rec.Phase != state.EditRewinding || rec.Dispatched {
+		t.Fatalf("unapplied rewind with incomplete replay should remain unresolved: %+v", rec)
+	}
+}
+
 // EDIT-EDGE-3 (TS-01.R51): after the decision, an approved peer Stop waits
 // for the edit and does not stop the revised run it was not approved for.
 func TestPeerStopAfterEditDecisionIsStale(t *testing.T) {

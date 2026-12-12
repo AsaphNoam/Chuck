@@ -121,13 +121,17 @@ func (s *Server) lifecycleInFlight(agentID string) bool {
 
 func (s *Server) releaseLifecycle(agentID string) {
 	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	s.releaseLifecycleLocked(agentID)
+}
+
+func (s *Server) releaseLifecycleLocked(agentID string) {
 	done := s.lifecycleBusy[agentID]
 	delete(s.lifecycleBusy, agentID)
 	delete(s.startCheckouts, agentID)
 	if done != nil {
 		close(done)
 	}
-	s.lifecycleMu.Unlock()
 	s.lifecycleWG.Done()
 }
 

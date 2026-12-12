@@ -2206,7 +2206,8 @@ it ends at the preceding active turn's fingerprint and does not announce the sel
 cursor, commit and continue under TS-02.R69's committed recovery. When the two fingerprints are
 equal the ending fits both histories, so cursors alone decide: the selected turn's cursor aborts,
 and its absence commits only when the replay announces an earlier active turn's cursor in the
-same session. Any other ending keeps
+same session. A replay whose cursor collector dropped evidence cannot establish that the
+selected cursor is absent. Any other ending keeps
 `rewinding` with an actionable unresolved-history reason. A failed load also keeps `rewinding`
 and the ordinary resume failure. While `rewinding`, Clone, Fork, Edit, switch runtime and all
 input admission are unavailable with the editing-in-progress reason. Resume retries read-back,

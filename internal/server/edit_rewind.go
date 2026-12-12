@@ -145,6 +145,7 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 		s.log.Warn("rewind answer unknown", "agent", id, "request_id", requestID, "detail", result.Detail)
 		ctl.mu.Lock()
 		stopped := ctl.stop
+		ctl.readingBack = !stopped
 		ctl.mu.Unlock()
 		if stopped {
 			_ = s.stateStore.SetEditReason(id, requestID, editReasonRewindStopped)
@@ -285,7 +286,8 @@ func (s *Server) decideRewindFromReplay(id, requestID string) string {
 		}
 		s.touchState(id)
 		return state.EditAborted
-	case previous != "" && end.Fingerprint == previous && !selectedShown && (!alike || s.replayShowsEarlierCursor(id, rec, end)):
+	case previous != "" && end.Fingerprint == previous && !selectedShown && !end.CursorsIncomplete &&
+		(!alike || s.replayShowsEarlierCursor(id, rec, end)):
 		revision, err := s.stateStore.DecideEdit(id, requestID, rec.ReplacesFrom, rec.ReplacesThrough, rec.OldSession)
 		if err != nil {
 			s.log.Error("record read-back decision", "agent", id, "request_id", requestID, "err", err)

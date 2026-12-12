@@ -99,9 +99,14 @@ func (as *agentState) observeReplayCursorLocked(params json.RawMessage) {
 	if as.replayCursors == nil {
 		as.replayCursors = map[string]bool{}
 	}
-	if len(as.replayCursors) < maxReplayCursors {
-		as.replayCursors[u.Update.CursorID] = true
+	if as.replayCursors[u.Update.CursorID] {
+		return
 	}
+	if len(as.replayCursors) >= maxReplayCursors {
+		as.replayCursorsIncomplete = true
+		return
+	}
+	as.replayCursors[u.Update.CursorID] = true
 }
 
 // ReplayEnd is what the latest session/load replay of a generation showed:
@@ -112,6 +117,8 @@ type ReplayEnd struct {
 	Loaded      bool
 	Fingerprint string
 	Cursors     map[string]bool
+	// CursorsIncomplete means the collector dropped at least one cursor.
+	CursorsIncomplete bool
 }
 
 // ReplayEnd returns the running generation's load replay summary.
@@ -122,7 +129,8 @@ func (c *ChatRuntime) ReplayEnd(agentID string) (ReplayEnd, error) {
 	}
 	as.mu.Lock()
 	defer as.mu.Unlock()
-	out := ReplayEnd{Generation: as.generation, Loaded: as.replayLoaded, Fingerprint: as.replayEnd, Cursors: map[string]bool{}}
+	out := ReplayEnd{Generation: as.generation, Loaded: as.replayLoaded, Fingerprint: as.replayEnd,
+		Cursors: map[string]bool{}, CursorsIncomplete: as.replayCursorsIncomplete}
 	for id := range as.replayCursors {
 		out.Cursors[id] = true
 	}

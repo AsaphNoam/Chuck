@@ -1916,6 +1916,11 @@ func emitCutHistory() {
 		emitUpdate(map[string]any{"sessionUpdate": "user_message_chunk", "content": map[string]any{"type": "text", "text": "prompt " + n}})
 		// FAKEACP_REPLAY_NO_CURSORS replays history without its cursors.
 		if cursorsOffered.Load() && i >= 2 && os.Getenv("FAKEACP_REPLAY_NO_CURSORS") == "" {
+			if i == 3 && os.Getenv("FAKEACP_REPLAY_CURSOR_OVERFLOW") != "" {
+				for extra := int64(1_000_000); extra < 1_004_095; extra++ {
+					emitUpdate(cursorUpdate(extra))
+				}
+			}
 			emitUpdate(cursorUpdate(i))
 		}
 		emitUpdate(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg-" + n,
