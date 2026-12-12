@@ -1,6 +1,6 @@
 import React from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { setupServer } from "msw/node";
@@ -63,6 +63,31 @@ describe("ScopedProjectDashboard worktree surface", () => {
     })));
     renderScoped("fork");
     expect(await screen.findByText("⑂ chuck/fork")).toBeInTheDocument();
+  });
+});
+
+describe("ScopedProjectDashboard header summary (FS-02.R89)", () => {
+  it("shows the project's live agent count and per-state summary under the title", async () => {
+    server.use(http.get("/api/projects", () => HttpResponse.json({
+      app: { title: "App", color: [100, 116, 139], cwd: "/tmp/app", add_dirs: [], context_prompt: "", archived: false },
+    })));
+    const agent = {
+      agent_id: "a1", name: "alpha", role: "implementer", project: "app", backend: "claude", model: "sonnet",
+      interface: "chat" as const, created_at: "2026-07-29T00:00:00Z", running: true, state: "idle" as const,
+      detail: "", context_pct: 0, updated_at: 1, archived: false,
+    };
+    useAgentStore.setState({ agents: {
+      a1: { ...agent, state: "waiting_input" as const },
+      a2: { ...agent, agent_id: "a2" },
+      a3: { ...agent, agent_id: "a3" },
+      a4: { ...agent, agent_id: "a4", archived: true },
+      a5: { ...agent, agent_id: "a5", project: "other" },
+    }, order: ["a1", "a2", "a3", "a4", "a5"] });
+    const { container } = renderScoped("app");
+    const description = () => container.querySelector('.grid-toolbar [data-slot="description"]');
+    await waitFor(() => expect(description()).toHaveTextContent("3 agents · 1 waiting · 2 idle"));
+    act(() => useAgentStore.setState((state) => ({ agents: { ...state.agents, a2: { ...state.agents.a2, state: "busy" as const } } })));
+    await waitFor(() => expect(description()).toHaveTextContent("3 agents · 1 waiting · 1 busy · 1 idle"));
   });
 });
 

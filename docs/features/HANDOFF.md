@@ -218,6 +218,17 @@ None.
 
 ## Review queue
 
+### Project state summary in the project header
+
+- **Scope:** human-requested `/work` follow-up: the scoped project header shows the
+  Projects card's agent count and shared per-state summary under the title
+  (`5 agents · 1 waiting · 1 busy · 2 idle · 1 stopped`), live, over the grid's agents;
+  hidden for an empty project. `CardGrid` passes it as `PageHeader` description.
+  Governing requirements: new FS-02.R89/A70.
+- **Checks:** `make check-specs` ok; full UI suite 1635/1635; `npm run build` ok. Rendered
+  Chromium check (stubbed API) in shared resources `project-summary/`. Next owner: scoped
+  review.
+
 ### Remove the project page More menu
 
 - **Scope:** human-requested `/work`: the scoped project header no longer has **More project

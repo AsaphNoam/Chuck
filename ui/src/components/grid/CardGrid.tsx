@@ -180,6 +180,14 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
     [agents, globalIds, projectID],
   );
 
+  // FS-02.R89: the project header repeats its Projects card's count and per-state
+  // summary, over the same agents the grid shows.
+  const projectSummary = useMemo(() => {
+    if (!projectID) return "";
+    const shown = ids.map((id) => agents[id]).filter((agent) => agent && !agent.archived);
+    return shown.length ? [countNoun(shown.length, "agent"), agentStateSummary(shown)].filter(Boolean).join(" · ") : "";
+  }, [agents, ids, projectID]);
+
   const grouped = useMemo(() => {
     const groups = groupAgents(ids.map((id) => agents[id]).filter(Boolean));
     // Clearing membership remains reachable by drag even when everyone is grouped.
@@ -384,6 +392,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
       <PageHeader
         className="grid-toolbar"
         title={projectTitle ?? "Agents"}
+        description={projectSummary || undefined}
         titleAccessory={projectID ? <ProjectChatSearch key={projectID} project={projectID} /> : undefined}
         actions={toolbarActions(
           <>{filesButton}<Button variant="primary" type="button" className="grid-toolbar-main" onClick={() => setShowNewAgent(true)}>New agent</Button></>,

@@ -712,6 +712,12 @@ context menu on the Projects page keeps New worktree project (R60), so worktree 
 branch name on worktree projects are unchanged. The rest of R85's header order is unchanged.
 This supersedes R60's scoped-header entry and R85's More menu.
 
+**R89 — Project state summary in the header.** A scoped desktop project page with agents shows,
+under its title, the agent count and per-state summary its Projects card shows (R30), with R18's
+shared wording and order, for example `3 agents · 1 waiting · 2 idle`. It counts the same agents
+the grid shows and updates live with no refresh. A project with no agents shows no summary; its
+empty state already says so (operator request 2026-12-12).
+
 ## 5. Acceptance criteria
 
 **A1.** Launching an agent adds its card within ~1s with no manual refresh; a status change flips the
@@ -1147,6 +1153,11 @@ offers no menu; a refused rename leaves the dialog open with its error.
 **A69** (R88) — A repo-backed active project's page header shows no More project actions and no
 New worktree project; its card's context menu on the Projects page still opens the worktree form.
 *Verify:* `ScopedProjectDashboard.test.tsx`, `ProjectDashboard.test.tsx`.
+
+**A70** (R89) — A project page with one waiting and two idle agents, plus an archived agent and
+an agent in another project, reads `3 agents · 1 waiting · 2 idle` under its title; when one
+agent becomes busy the line updates without refresh.
+*Verify:* `ScopedProjectDashboard.test.tsx` and a rendered screenshot.
 
 ## 6. Deviations & open decisions
 
