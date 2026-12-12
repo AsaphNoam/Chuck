@@ -212,6 +212,20 @@ None.
 
 ## Review queue
 
+### Copy image in the file viewer
+
+- **Scope:** human-requested `/work`: right-clicking a displayed image in any file viewer
+  (chat reader, project Files, Think Tank, phone) opens the viewer menu with **Copy image**
+  first, then the existing file actions. `copyImage` in `ui/src/lib/copyText.ts` shares
+  copyText's availability check and Copy failed toast; non-PNG images are redrawn as PNG.
+  Governing requirements: new FS-03.R138/A106.
+- **Checks:** `make check-specs` ok; `FileViewer.test.tsx` 32/32; `tsc -b` and `vite build`
+  ok. Full UI suite 1630/1631 and `npm run build` fail only on the concurrent Follow-ups
+  Retry case and `followups.css` raw-font lint (preserved, untouched). Rendered check
+  `ui/scripts/copy-image-render.mjs` (Chromium, stubbed API): PNG and JPEG both read back
+  from the clipboard as 120×80 PNG; screenshots in shared resources `copy-image/`.
+  Safari not exercised. Next owner: scoped review.
+
 ### Rename a group from its header
 
 - **Scope:** human-requested `/work`: right-clicking a named group header on a scoped

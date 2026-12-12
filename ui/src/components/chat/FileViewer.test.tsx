@@ -7,6 +7,7 @@ import { http, HttpResponse } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useSearchParams } from "react-router-dom";
 import { FileViewer, FileViewerView, useFileReader } from "./FileViewer";
+import { useUiStore } from "../../store/uiStore";
 import { draftKey, putDraft } from "../../features/fileTabs/drafts";
 import { RevealInFinderProvider, resetRevealSupportedForTest } from "../../lib/revealInFinder";
 import { CONVERSATION_FILE_KEYS, readFileTarget, writeFileTarget } from "../../features/fileTabs/useFileTabRoute";
@@ -154,6 +155,44 @@ describe("FileViewer", () => {
     render(<FileViewer agentId="a_1" link={{ path: "ids.json" }} onClose={vi.fn()} />);
     await screen.findByRole("button", { name: "Formatted" });
     expect(document.querySelector(".file-viewer-body code")?.textContent).toBe('{\n  "id": 12345678901234567890,\n  "id": 1e999,\n  "text": "[a,b]\\u0020"\n}');
+  });
+
+  // FS-03.R138: a displayed image's menu leads with Copy image, which writes PNG.
+  it("copies a displayed image as PNG from its context menu", async () => {
+    const oldCreate = URL.createObjectURL;
+    const oldRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:copy-image");
+    URL.revokeObjectURL = vi.fn();
+    const write = vi.fn(() => Promise.resolve());
+    const items: Array<Record<string, Promise<Blob>>> = [];
+    vi.stubGlobal("ClipboardItem", class { constructor(data: Record<string, Promise<Blob>>) { items.push(data); } });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
+    try {
+      server.use(http.get("/api/sessions/:id/file", () => HttpResponse.json(fileBody({ path: "image.png", content: "", line_count: 0, image: { mime_type: "image/png", data: "aW1hZ2U=" } }))));
+      render(<FileViewer agentId="a_1" link={{ path: "image.png" }} onClose={vi.fn()} />);
+      fireEvent.contextMenu(await screen.findByRole("img", { name: "image.png" }), { clientX: 10, clientY: 10 });
+      const labels = screen.getAllByRole("button").filter((button) => button.closest(".context-menu")).map((button) => button.textContent);
+      expect(labels[0]).toBe("Copy image");
+      expect(labels).toContain("Copy path");
+      fireEvent.click(screen.getByRole("button", { name: "Copy image" }));
+      await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+      const png = await items[0]["image/png"];
+      expect(png.type).toBe("image/png");
+      expect(png.size).toBe("image".length);
+
+      // Without image clipboard support the action reports rather than doing nothing.
+      vi.stubGlobal("ClipboardItem", undefined);
+      fireEvent.contextMenu(screen.getByRole("img", { name: "image.png" }), { clientX: 10, clientY: 10 });
+      fireEvent.click(screen.getByRole("button", { name: "Copy image" }));
+      expect(useUiStore.getState().toasts.at(-1)).toMatchObject({ title: "Copy failed" });
+      expect(write).toHaveBeenCalledTimes(1);
+      cleanup();
+    } finally {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(navigator, "clipboard");
+      URL.createObjectURL = oldCreate;
+      URL.revokeObjectURL = oldRevoke;
+    }
   });
 
   it("previews image snapshots, reports decode failures, and releases their object URLs", async () => {

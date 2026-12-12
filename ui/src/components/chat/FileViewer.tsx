@@ -11,6 +11,7 @@ import type { AnnotationDraft } from "../../api/types";
 import { clipAnnotationExcerpt } from "../../lib/annotations";
 import { useRevealInFinder } from "../../lib/revealInFinder";
 import { claimWebLink, isHtmlPath, webLinkActions, type OpenInBrowser } from "../../lib/linkActions";
+import { copyImage } from "../../lib/copyText";
 import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextMenu";
 import { useUiStore } from "../../store/uiStore";
 import { HtmlPreview } from "./HtmlPreview";
@@ -311,7 +312,15 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
 
   const openSelectionMenu = (event: MouseEvent<HTMLDivElement>) => {
     const selected = currentSelection();
-    if (selected && onSelectionMenu) {
+    const image = view.status === "loaded" ? view.file.image : undefined;
+    if (image && (event.target as HTMLElement).closest?.(".file-viewer-image")) {
+      // A displayed image adds Copy image ahead of the file actions (FS-03.R138).
+      event.preventDefault();
+      setMenu({ x: event.clientX, y: event.clientY, actions: [
+        { label: "Copy image", select: () => { void copyImage(imageBlob(image), pushError); } },
+        ...webLinkActions(shownPath, pushError, onOpenInBrowser, revealInFinder),
+      ] });
+    } else if (selected && onSelectionMenu) {
       event.preventDefault();
       onSelectionMenu({ x: event.clientX, y: event.clientY, text: selected.text, draft: selected.draft, link: claimWebLink(event) ?? (isHtml ? shownPath : undefined) });
     } else if (isHtml || revealInFinder) {
@@ -428,6 +437,10 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
   );
 }
 
+function imageBlob(image: NonNullable<FileContent["image"]>) {
+  return new Blob([Uint8Array.from(atob(image.data), (char) => char.charCodeAt(0))], { type: image.mime_type });
+}
+
 function FileImage({ image, path }: { image: NonNullable<FileContent["image"]>; path: string }) {
   const [src, setSrc] = useState("");
   const [failed, setFailed] = useState(false);
@@ -437,8 +450,7 @@ function FileImage({ image, path }: { image: NonNullable<FileContent["image"]>; 
       return;
     }
     try {
-      const bytes = Uint8Array.from(atob(image.data), (char) => char.charCodeAt(0));
-      const url = URL.createObjectURL(new Blob([bytes], { type: image.mime_type }));
+      const url = URL.createObjectURL(imageBlob(image));
       setSrc(url);
       return () => URL.revokeObjectURL(url);
     } catch { setFailed(true); }
