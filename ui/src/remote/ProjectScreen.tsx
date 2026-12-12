@@ -12,7 +12,8 @@ import { PhoneSheet } from "./PhoneSheet";
 import { useGroupActions } from "../components/groups/GroupActions";
 import { groupAgents } from "../lib/groups";
 import { personaLabel } from "../lib/personas";
-import { countNoun } from "../lib/agentStateCounts";
+import { agentStateSummary, countNoun } from "../lib/agentStateCounts";
+import { agentStatus } from "../lib/agentStatus";
 import { AgentActions, AgentPress } from "./AgentActions";
 import { NewAgentForm } from "./NewAgentForm";
 import { ProjectQuota } from "./ProjectQuota";
@@ -140,7 +141,7 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
                 <PhoneIcon name="down" size={18} />
                 <span className="phone-agent-group-label">
                   <strong>{group.label}</strong>
-                  <span>{countNoun(group.agents.length, "agent")} · {running} running</span>
+                  <span>{countNoun(group.agents.length, "agent")} · {agentStateSummary(group.agents)}</span>
                 </span>
               </button>
               <button type="button" className="phone-group-new" aria-label={`New agent in ${group.label}`} title={`New agent in ${group.label}`} disabled={offline} onClick={() => { setNewGroup(group.key === "_ungrouped" ? "" : group.key); setForm("agent"); }}>
@@ -153,7 +154,7 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
             </header>
             {!isCollapsed && <ul className="phone-list phone-agent-list">
               {group.agents.map((agent: AgentState) => <AgentPress key={agent.agent_id} onOpen={() => setActionAgent(agent.agent_id)}>
-                <button type="button" data-tone={agent.running ? agent.state : "stopped"} className={`phone-row phone-agent-row${agent.running ? "" : " phone-row-stopped"}`} onClick={() => navigate(`/agent/${encodeURIComponent(agent.agent_id)}`)}>
+                <button type="button" data-tone={agentStatus(agent).state} className={`phone-row phone-agent-row${agent.running ? "" : " phone-row-stopped"}`} onClick={() => navigate(`/agent/${encodeURIComponent(agent.agent_id)}`)}>
                   <span className="phone-avatar"><PhoneIcon name="agent" /></span>
                   <span className="phone-row-text">
                     <span className="phone-row-title">{agent.name || `${roleLabel(agent.role)}@${project.id}`}</span>
@@ -161,7 +162,7 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
                     <span className="phone-row-meta">{roleLabel(agent.role)} · {agent.backend} · {agent.model}</span>
                   </span>
                   <span className="phone-agent-status">
-                    <span className="phone-status" data-tone={agent.running ? agent.state : "stopped"}>{agent.running ? agent.state.replace("_", " ") : "stopped"}</span>
+                    <span className="phone-status" data-tone={agentStatus(agent).state}>{agentStatus(agent).label}</span>
                     <PhoneIcon name="arrow" size={16} />
                   </span>
                 </button>

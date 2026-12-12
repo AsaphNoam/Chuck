@@ -1,5 +1,6 @@
 import { AutoGrowTextarea, ConfirmDialog, VisuallyHidden } from "../components/ui";
 import { StopAgentDialog } from "./StopAgentDialog";
+import { agentStatus } from "../lib/agentStatus";
 import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1196,7 +1197,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const heldAttachments = held.data && typeof held.data === "object" && Array.isArray((held.data as { attachments?: unknown }).attachments) ? (held.data as { attachments: AttachmentDescriptor[] }).attachments : [];
   const recovery = held.data && typeof held.data === "object" && "recovery" in held.data ? (held.data as { recovery?: { text: string; request_id: string; attachments?: AttachmentDescriptor[]; delivery?: string } }).recovery : undefined;
   const releaseBlocked = matchingRetry(draftText, attachments)?.retryable === false;
-  const stateLabel = agent.running ? agent.state.replace("_", " ") : "Stopped";
+  const status = agentStatus(agent);
   const resumeInChat = !agent.running && chat && tab === "chat";
   const resumeButton = (
     <button type="button" className={resumeInChat ? "ad-button-primary" : "ad-button-secondary"} disabled={offline || busy} onClick={() => void act(() => resumeAgent(agentId))}>Resume</button>
@@ -1221,8 +1222,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         </div>
         <div className="phone-agent-identity">
           <h1>{agentTitle(agent, roles?.[agent.role])}</h1>
-          <span className="phone-status" data-tone={agent.running ? agent.state : "stopped"}>
-            {stateLabel}
+          <span className="phone-status" data-tone={status.state}>
+            {status.label}
           </span>
         </div>
         <p className="phone-agent-runtime">{agent.model}{agent.effort ? ` · ${agent.effort} effort` : ""}</p>

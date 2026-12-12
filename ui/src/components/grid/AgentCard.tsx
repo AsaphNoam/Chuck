@@ -9,6 +9,7 @@ import { useUiStore } from "../../store/uiStore";
 import { IconButton } from "../ui";
 import { CollapseIcon, ExpandIcon, GripIcon } from "../ui/icons";
 import { QuotaBanner } from "../agent/QuotaBanner";
+import { agentStatus } from "../../lib/agentStatus";
 
 // The Figma session-card composition (FS-12.R65, TS-08.R116): one head region carrying
 // state, identity, runtime, context, preview and footer, with the chat pane below it
@@ -27,6 +28,7 @@ export function AgentCard({ agent, lastLine, projectTitle, roleLabel = agent.rol
   };
   const stop = (event: MouseEvent) => event.stopPropagation();
   const failed = stoppedOnError(agent);
+  const status = agentStatus(agent);
 
   return (
     <article
@@ -43,7 +45,7 @@ export function AgentCard({ agent, lastLine, projectTitle, roleLabel = agent.rol
     >
       <div className="agent-card-head" data-slot="header" onClick={expanded ? onToggle : undefined} onContextMenu={expanded ? menu : undefined}>
         <div className="agent-card-topline">
-          {agent.running ? <StateBadge state={agent.state} /> : <span className="stopped-label">{failed ? "Error" : "Stopped"}</span>}
+          {agent.running ? <StateBadge state={agent.state} /> : <span className="stopped-label">{status.label}</span>}
           {!expanded && <button
             type="button"
             className="drag-handle"

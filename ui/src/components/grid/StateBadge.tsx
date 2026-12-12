@@ -1,11 +1,7 @@
-import type { AgentState, AgentStatus } from "../../api/types";
+import type { AgentStatus } from "../../api/types";
 import { Badge } from "../ui";
-
-// A process that exited on error (crash, kill, failed switch) leaves the agent not
-// running with status `error`; it reads "Error", not "Stopped" (FS-02.R79, FS-03.R89).
-export function stoppedOnError(agent: Pick<AgentState, "running" | "state">): boolean {
-  return !agent.running && agent.state === "error";
-}
+import { statusLabel } from "../../lib/agentStatus";
+export { stoppedOnError } from "../../lib/agentStatus";
 
 export const restartHint = (agentInterface: string) =>
   agentInterface === "terminal" ? "Resume to restart it." : "Send a message or Resume to restart it.";
@@ -19,7 +15,7 @@ export function StateBadge({ state }: { state: AgentStatus }) {
       indicator
       data-testid="state-badge"
     >
-      {state === "waiting_input" ? "Waiting" : state === "unknown" ? "-" : state.replace("_", " ")}
+      {statusLabel(state)}
     </Badge>
   );
 }

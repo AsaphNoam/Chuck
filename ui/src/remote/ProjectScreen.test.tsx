@@ -49,6 +49,22 @@ let launchStatus = 201;
 let startStatus = 201;
 let groupActions: unknown[] = [];
 
+it("uses desktop labels and tones for mobile agent states", async () => {
+  const states = ["busy", "idle", "waiting_input", "done", "error", "unknown"] as const;
+  usePhoneGroupChoices.setState({ choices: { [JSON.stringify(["app", "Alpha"])]: true } });
+  useConnection.setState({ agents: Object.fromEntries([
+    ...states.map((state) => [state, { ...phoneAgent(state, "Alpha", true), state }]),
+    ["failed", { ...phoneAgent("failed", "Alpha", false), state: "error" }],
+    ["stopped", phoneAgent("stopped", "Alpha", false)],
+  ]) });
+  renderScreen();
+  const group = await screen.findByRole("region", { name: "Alpha group" });
+  const labels = [...group.querySelectorAll(".phone-status")].map((node) => node.textContent);
+  expect(labels).toEqual(expect.arrayContaining(["busy", "idle", "Waiting", "done", "error", "-", "Error", "Stopped"]));
+  expect(group.querySelector('.phone-agent-row[data-tone="error"] .phone-row-title')).not.toBeNull();
+  expect(within(group).getByText("8 agents · 1 waiting · 1 error · 1 busy · 1 idle · 1 done · 1 unknown · 2 stopped")).toBeInTheDocument();
+});
+
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(() => {
   usePhoneGroupChoices.setState({ choices: {} });
@@ -337,7 +353,7 @@ describe("ProjectScreen groups", () => {
       row.querySelector(".phone-row-title")?.textContent,
     );
     expect(order()).toEqual(["c", "a", "d"]);
-    expect(within(sections[0]).getByText(/2 running/)).toBeInTheDocument();
+    expect(within(sections[0]).getByText("3 agents · 2 busy · 1 stopped")).toBeInTheDocument();
     act(() => {
       const { agents } = useConnection.getState();
       useConnection.setState({ agents: { ...agents, a: { ...agents.a, last_message_at: 40 } } });
