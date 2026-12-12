@@ -2633,7 +2633,7 @@ the future-skin contract.
 | Canvas / surface / raised | `#f2f0e9` / `#faf9f5` / `#ffffff` |
 | Ink / text / muted | `#15171a` / `#25282d` / `#686d73` |
 | Line / strong line | `#cbc7bd` / `#25282d` |
-| Primary accent / secondary accent / highlight | `#ff5a36` / `#2457f5` / `#dfff4f` |
+| Primary accent / secondary accent / highlight | `#315c4b` / `#2457f5` / `#dfff4f` |
 | Busy / idle / waiting / done / error / unknown | `#c97900` / `#66717a` / `#2457f5` / `#16845b` / `#c93636` / `#93989d` |
 | Technical background / surface / text / muted | `#171a1f` / `#22262d` / `#f2f0e9` / `#aab0ba` |
 

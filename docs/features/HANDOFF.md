@@ -212,6 +212,22 @@ None.
 
 ## Review queue
 
+### Core primary is forest
+
+- **Scope:** human-requested change: Core's primary action colour moves from orange
+  `#ff5a36` to forest `#315c4b`, and `--ad-action-primary-ink` from ink to panel cream so
+  filled primaries (annotation Send, follow-up modal action, enabled switches) keep text
+  contrast (7.2:1). Nav underline, link underline, dashboard focus outlines and the
+  Appearance preview follow the token; skins and the SVG brand marks keep their own colours.
+  Governing: TS-08 §3.2 core value table (updated).
+- **Checks:** `make check-specs` ok; `git diff --check` ok; `tsc -b` and `vite build` ok;
+  full UI suite 1630/1631, failing only the concurrent Follow-ups Retry case. `npm run
+  build`/`make embed` blocked by the concurrent `followups.css` raw-font lint. Rendered:
+  working-tree Vite with stubbed API (Chromium, 1024/1440), annotation Send fill
+  `#315c4b` with cream text; evidence in shared resources
+  `project-tabs-mocks/worktree-evidence/` and option sheets in `primary-mocks/`.
+  Next owner: scoped review.
+
 ### Copy image in the file viewer
 
 - **Scope:** human-requested `/work`: right-clicking a displayed image in any file viewer

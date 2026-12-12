@@ -8,7 +8,7 @@
   --ad-core-muted: #686d73;
   --ad-core-line: #cbc7bd;
   --ad-core-line-strong: #25282d;
-  --ad-core-primary: #ff5a36;
+  --ad-core-primary: #315c4b;
   --ad-core-secondary: #2457f5;
   --ad-core-highlight: #dfff4f;
   --ad-core-busy: #c97900;
@@ -66,7 +66,7 @@
   --ad-border-default: var(--ad-core-line);
   --ad-border-strong: var(--ad-core-line-strong);
   --ad-action-primary: var(--ad-core-primary);
-  --ad-action-primary-ink: var(--ad-core-ink);
+  --ad-action-primary-ink: var(--ad-core-panel);
   --ad-action-secondary: var(--ad-core-secondary);
   /* Picked command names in composers (FS-03.R121): each appearance's blue. */
   --ad-text-pick: var(--ad-action-secondary);
