@@ -107,5 +107,14 @@
       "severity": "must_fix"
     }
   ],
-  "updates": []
+  "updates": [
+    {
+      "kind": "fix",
+      "commits": ["627c9820cf6c5dbbb7cb79d09797558a244fe7e0"],
+      "finding_ids": ["ARCH-POST028-3", "ARCH-POST028-7", "ARCH-POST028-9"],
+      "closes": ["ARCH-POST028-3", "ARCH-POST028-7", "ARCH-POST028-9"],
+      "verified": true,
+      "evidence": "Independent fix check, FTS5 FollowUp and Sidecar tests, focused race checks, and make build passed. Controlled fake-ACP runs withheld stale fresh and native prose, observed bounded saved source excerpts in Retry, and refused worker admission after Resolve. Removing the fixes in a temporary overlay reproduced all three defects. See the sidecar formulation fix verification section of v0.28.0-next-evidence.md for test names and evidence limits."
+    }
+  ]
 }
