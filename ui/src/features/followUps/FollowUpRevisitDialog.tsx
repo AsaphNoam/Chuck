@@ -199,7 +199,7 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
                   <li key={item.item_id}>
                     <div className="follow-up-revisit-item-top">
                       <strong>{item.title || "Untitled follow-up"}</strong>
-                      <span className="follow-up-revisit-origin"><i aria-hidden="true" />{item.origin_name || item.origin_agent_id}</span>
+                      <span className="follow-up-revisit-origin"><i aria-hidden="true" />{item.origin_name || item.origin_agent_id || "Project"}</span>
                     </div>
                     <div className="follow-up-revisit-source-list">
                     {(item.sources ?? []).map((source) => (
@@ -244,7 +244,8 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
                       <div className="follow-up-recipient-content">
                         <div className="follow-up-recipient-title">Source agent{sourceAgent && <span className="follow-up-recipient-name">{sourceAgent.name}</span>}</div>
                         <p className="follow-up-revisit-hint">{!sourceEligible
-                          ? origins.length > 1 ? "Selected items come from several chats. Choose another agent or start a new agent." : "Unavailable; choose another or a new agent."
+                          ? origins.length > 1 ? "Selected items come from several chats. Choose another agent or start a new agent."
+                            : origins[0] === "" ? "Project follow-ups have no source agent. Choose another agent or start a new agent." : "Unavailable; choose another or a new agent."
                           : `Return directly to ${sourceAgent?.name} with the saved evidence and context.`}</p>
                       </div>
                     </label>

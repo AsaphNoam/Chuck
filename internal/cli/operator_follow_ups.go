@@ -65,27 +65,47 @@ func newFollowUpCmd() *cobra.Command {
 	}
 	cmd.AddCommand(show)
 
-	create := &cobra.Command{Use: "create", Short: "Capture a follow-up from a chat",
-		Long:    "Save a selection and/or rough thought (--text) from the originating chat (--origin, required). The item is saved at once; its title and description are formulated afterwards.",
-		Example: "chuck follow-up create --origin a_123 --selection 'retry policy?' --text 'decide before release'", Args: noPositionalArgs}
+	create := &cobra.Command{Use: "create", Short: "Capture a follow-up from a chat or for the whole project",
+		Long: "Save a selection and/or rough thought (--text) from the originating chat (--origin); its title and description are formulated afterwards. " +
+			"Or attribute a finished item to the entire project with --project and --title (--text becomes its description); it is saved without formulation.",
+		Example: "chuck follow-up create --origin a_123 --selection 'retry policy?' --text 'decide before release'\n" +
+			"chuck follow-up create --project my-app --title 'Pick a licence' --text 'before the first release'", Args: noPositionalArgs}
 	addOperatorFlags(create)
 	addOperatorTextFlags(create)
 	create.Flags().String("origin", "", "originating chat agent_id")
+	create.Flags().String("project", "", "attribute the item to this whole project instead of a chat (requires --title)")
+	create.Flags().String("title", "", "finished title for a --project item")
 	create.Flags().String("selection", "", "exact selected passage")
 	create.Flags().String("request-id", "", "idempotency key; reuse it to retry the same capture")
 	create.RunE = func(c *cobra.Command, _ []string) error {
 		origin, _ := c.Flags().GetString("origin")
-		if strings.TrimSpace(origin) == "" {
-			return operatorInputError(errors.New("follow-up create requires --origin; Chuck never guesses the originating chat"))
+		project, _ := c.Flags().GetString("project")
+		title, _ := c.Flags().GetString("title")
+		origin, project = strings.TrimSpace(origin), strings.TrimSpace(project)
+		switch {
+		case origin == "" && project == "":
+			return operatorInputError(errors.New("follow-up create requires --origin or --project; Chuck never guesses the originating chat"))
+		case origin != "" && project != "":
+			return operatorInputError(errors.New("follow-up create takes --origin or --project, not both"))
+		case project != "" && strings.TrimSpace(title) == "":
+			return operatorInputError(errors.New("a --project follow-up requires --title"))
+		case origin != "" && title != "":
+			return operatorInputError(errors.New("--title applies only to --project; a chat capture is formulated after saving"))
 		}
-		extra := map[string]any{"origin_agent_id": origin, "request_id": followUpRequestID(c)}
+		extra := map[string]any{"request_id": followUpRequestID(c)}
+		textField := "input"
+		if project != "" {
+			extra["project"], extra["title"], textField = project, title, "description"
+		} else {
+			extra["origin_agent_id"] = origin
+		}
 		if v, _ := c.Flags().GetString("selection"); v != "" {
 			extra["selection"] = v
 		}
 		if text, ok, err := operatorText(c); err != nil {
 			return err
 		} else if ok {
-			extra["input"] = text
+			extra[textField] = text
 		}
 		body, err := operatorRequestBody(c, extra)
 		if err != nil {

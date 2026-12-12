@@ -223,12 +223,15 @@ type followUpSourceInput struct {
 }
 
 type followUpCreateInput struct {
-	RequestID     string                `json:"request_id"`
-	OriginAgentID string                `json:"origin_agent_id"`
-	Selection     string                `json:"selection,omitempty"`
-	Instruction   string                `json:"instruction,omitempty"`
-	Input         string                `json:"input,omitempty"`
-	Sources       []followUpSourceInput `json:"sources,omitempty"`
+	RequestID     string `json:"request_id"`
+	OriginAgentID string `json:"origin_agent_id"`
+	// Project names the active project for an operator project-wide item,
+	// which has no origin and carries finished prose (FS-23.R2, TS-16.R5).
+	Project     string                `json:"project,omitempty"`
+	Selection   string                `json:"selection,omitempty"`
+	Instruction string                `json:"instruction,omitempty"`
+	Input       string                `json:"input,omitempty"`
+	Sources     []followUpSourceInput `json:"sources,omitempty"`
 	// Title and Description are supplied by agents, which create finished
 	// items without generation (TS-16.R5).
 	Title       string `json:"title,omitempty"`
@@ -298,14 +301,26 @@ func (s *Server) CreateFollowUp(caller followUpCaller, in followUpCreateInput) (
 	if caller.AgentID != "" && in.OriginAgentID == "" {
 		in.OriginAgentID = caller.AgentID
 	}
-	if in.OriginAgentID == "" {
+	if in.OriginAgentID == "" && in.Project == "" {
 		return state.FollowUp{}, false, invalidFollowUp("Choose the originating chat; Chuck never guesses it.")
+	}
+	if in.OriginAgentID != "" && in.Project != "" {
+		return state.FollowUp{}, false, invalidFollowUp("Name an originating chat or the project, not both.")
 	}
 	if len(in.Selection) > followUpMaxSelection || len(in.Instruction) > followUpMaxText || len(in.Input) > followUpMaxText {
 		return state.FollowUp{}, false, invalidFollowUp("The capture is too large; nothing was saved.")
 	}
 	agentCreate := caller.AgentID != ""
-	if agentCreate {
+	projectWide := !agentCreate && in.OriginAgentID == ""
+	if projectWide {
+		in.Title, in.Description = strings.TrimSpace(in.Title), strings.TrimSpace(in.Description)
+		if in.Title == "" {
+			return state.FollowUp{}, false, invalidFollowUp("A project follow-up needs a title.")
+		}
+	} else if !agentCreate && (in.Title != "" || in.Description != "") {
+		// Operators capture raw material from a chat; formulation writes the prose.
+		return state.FollowUp{}, false, invalidFollowUp("Capture sends the selection and note; edit the prose after saving.")
+	} else if agentCreate {
 		in.Title, in.Description = strings.TrimSpace(in.Title), strings.TrimSpace(in.Description)
 		if in.Title == "" || in.Description == "" {
 			return state.FollowUp{}, false, invalidFollowUp("An agent supplies a finished title and description.")
@@ -317,7 +332,9 @@ func (s *Server) CreateFollowUp(caller followUpCaller, in followUpCreateInput) (
 		return state.FollowUp{}, false, invalidFollowUp("The title or description is too long.")
 	}
 	c, err := s.followUpScope(caller, "", "")
-	if caller.AgentID == "" {
+	if projectWide {
+		c, err = s.activeFollowUpCollection(in.Project)
+	} else if caller.AgentID == "" {
 		c, err = s.followUpCollectionForAgent(in.OriginAgentID)
 	} else if err == nil {
 		oc, oerr := s.followUpCollectionForAgent(in.OriginAgentID)
@@ -328,9 +345,11 @@ func (s *Server) CreateFollowUp(caller followUpCaller, in followUpCreateInput) (
 	if err != nil {
 		return state.FollowUp{}, false, err
 	}
-	origin, err := s.stateStore.ReadAgent(in.OriginAgentID)
-	if err != nil {
-		return state.FollowUp{}, false, err
+	var origin state.Agent
+	if !projectWide {
+		if origin, err = s.stateStore.ReadAgent(in.OriginAgentID); err != nil {
+			return state.FollowUp{}, false, err
+		}
 	}
 	sources, err := s.followUpSources(c, in.Sources)
 	if err != nil {
@@ -339,8 +358,9 @@ func (s *Server) CreateFollowUp(caller followUpCaller, in followUpCreateInput) (
 	req := state.FollowUpRequest{Caller: caller.key(), CollectionID: c.CollectionID, Op: "create", RequestID: in.RequestID, PayloadHash: payloadHash(in)}
 	item := state.FollowUp{OriginAgentID: origin.AgentID, OriginName: origin.Name, CaptureSelection: in.Selection,
 		CaptureInstruction: in.Instruction, CaptureInput: in.Input, Title: in.Title, Description: in.Description}
-	f, replay, err := s.stateStore.CreateFollowUp(req, item, sources, !agentCreate)
-	if err == nil && !replay && !agentCreate {
+	generate := !agentCreate && !projectWide
+	f, replay, err := s.stateStore.CreateFollowUp(req, item, sources, generate)
+	if err == nil && !replay && generate {
 		s.followUps().poke()
 	}
 	return f, replay, err
@@ -362,9 +382,12 @@ func (s *Server) UpdateFollowUp(caller followUpCaller, itemID string, in followU
 	if in.Status != "" && in.Status != "open" && in.Status != "resolved" {
 		return state.FollowUp{}, false, invalidFollowUp("status must be open or resolved.")
 	}
-	_, c, err := s.followUpItem(caller, itemID)
+	cur, c, err := s.followUpItem(caller, itemID)
 	if err != nil {
 		return state.FollowUp{}, false, err
+	}
+	if in.Retry && cur.OriginAgentID == "" {
+		return state.FollowUp{}, false, invalidFollowUp("A project follow-up has no chat to formulate from; edit it instead.")
 	}
 	sources, err := s.followUpSources(c, in.AddSources)
 	if err != nil {

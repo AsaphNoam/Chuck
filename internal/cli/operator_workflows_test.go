@@ -342,6 +342,15 @@ func TestOperatorFollowUpCommandsWireContract(t *testing.T) {
 		gotMethod != "POST" || gotURI != "/api/follow-ups" || got["origin_agent_id"] != "a_1" || got["selection"] != "retry?" || got["input"] != "later" || got["request_id"] != "r1" {
 		t.Fatalf("create = %v %s %s %v", err, gotMethod, gotURI, got)
 	}
+	got = nil
+	if err := run("follow-up", "create", "--project", "my-app", "--title", "Pick a licence", "--text", "before release", "--request-id", "r2"); err != nil ||
+		got["project"] != "my-app" || got["title"] != "Pick a licence" || got["description"] != "before release" || got["origin_agent_id"] != nil || got["input"] != nil {
+		t.Fatalf("project create = %v %v", err, got)
+	}
+	got = nil
+	if err := run("follow-up", "create", "--project", "my-app", "--text", "untitled"); err == nil || got != nil {
+		t.Fatalf("untitled project create = %v %v", err, got)
+	}
 	if err := run("follow-up", "resolve", "fu_1", "--revision", "3"); err != nil || gotMethod != "PATCH" || gotURI != "/api/follow-ups/fu_1" ||
 		got["status"] != "resolved" || got["expected_revision"] != float64(3) || got["request_id"] == "" {
 		t.Fatalf("resolve = %v %s %s %v", err, gotMethod, gotURI, got)

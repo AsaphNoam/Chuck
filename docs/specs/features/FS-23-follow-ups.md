@@ -12,8 +12,10 @@ agent, send it to another or new agent, or mark it addressed.
 
 - **R1** — The chat file viewer has a subtly raised, always reachable Follow-ups tab,
   including with no files open. The project has a Follow-ups button beside Files. Both show the
-  open count, including zero. The tab lists this chat's items. The project modal lists the same
-  records grouped by originating agent, including stopped and archived origins. Both surfaces
+  open count, including zero. The tab lists this chat's items. The project modal lists the
+  project's existing follow-ups grouped by originating agent, including stopped and archived
+  origins, with project-wide items in their own **Project** group. An agent with no follow-ups
+  has no group. With none at all, the modal says so and offers **New follow-up**. Both surfaces
   support capture, editing, source navigation, revisit and resolution.
 - **R2** — From a message, selected passage, file selection or existing chat/file
   annotation, including one still pending in the annotation tray, choose **Follow-ups** in the right-click menu. This opens an interactive menu
@@ -22,8 +24,10 @@ agent, send it to another or new agent, or mark it addressed.
   and optional new input separately from generated prose. Taking a copy leaves the annotation
   available for its existing workflow. Provide keyboard access. In the Follow-ups tab or project
   modal, **New follow-up** lets the operator enter a rough thought without selecting a source.
-  In project view, creating inside an agent group uses that origin; otherwise
-  choose an originating chat before saving. Never guess from the last active chat.
+  In project view, creating inside an agent group uses that origin. Otherwise, choose a running
+  chat agent in the project or **Entire project** before saving. Never guess from the last active
+  chat. An Entire project item has no origin and no chat to formulate from, so the operator writes
+  its title and optional description and it is saved finished, without generation or Retry.
 - **R3** — Once saved, the open item and its count appear immediately in both views.
   Show the submitted material while the contextual sidecar formulates a self-contained title and
   description explaining what to revisit and why. The initial description may use discussion
@@ -40,7 +44,7 @@ agent, send it to another or new agent, or mark it addressed.
 - **R5** — Select one or more follow-ups and choose **Revisit**. In an
   annotation-style composer, review the selected items and source links, optionally add
   instructions and choose **Source agent**, **Another agent** or **New agent**. For items
-  from multiple chats, choose a single recipient explicitly. Send to the source or another
+  from multiple chats, or including a project-wide item, choose a single recipient explicitly. Send to the source or another
   eligible agent using the corresponding annotation delivery behavior. For **New agent**, use
   the usual annotation launch step and deliver the selection to the newly launched agent.
   Cancelling preserves the selection and instructions. Sending leaves each item's status intact.
@@ -87,6 +91,14 @@ agent, send it to another or new agent, or mark it addressed.
   recreate a project with the same slug, then find and open an old follow-up from a fresh session. Check every item
   retains its status and subsequent recipient replies leave its description unchanged. Exercise
   discovery and explicit resolution from an agent after reviewing evidence of an answer.
+
+- **A5** (R1, R2, R5) — In a project with two running chats and one stopped chat, where only
+  one running chat and the stopped chat have items, the project modal shows exactly those two
+  groups. Create an Entire project item with a title only, and check it appears at once in a
+  **Project** group as finished, with no Retry and no formulation. Check the New follow-up
+  attribution list offers each running chat and Entire project, but not the stopped chat. Revisit
+  the project item and check Source agent is unavailable while Another agent and New agent work.
+  *Verify:* `FollowUps.test.tsx`, `TestFollowUpProjectWideCreate`.
 
 ## 4. Deviations & open decisions
 

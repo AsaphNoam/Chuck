@@ -746,3 +746,60 @@ func TestFollowUpWorkerStartupRemovesCrashScratch(t *testing.T) {
 		t.Fatalf("another home's directory was removed: %v", err)
 	}
 }
+
+// FS-23.A5 / TS-16.R5/R10: an operator project-wide item names the project,
+// has no origin, is saved finished without provider work, refuses Retry and
+// source delivery, and still revisits another agent.
+func TestFollowUpProjectWideCreate(t *testing.T) {
+	srv, h, agentID, before := followUpServer(t, nil)
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "p0", "project": "fuproj"})
+	if code != http.StatusUnprocessableEntity {
+		t.Fatalf("untitled project item = %d %s", code, body)
+	}
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "p1", "project": "fuproj", "origin_agent_id": agentID, "title": "x"})
+	if code != http.StatusUnprocessableEntity {
+		t.Fatalf("project and origin together = %d %s", code, body)
+	}
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "p2", "origin_agent_id": agentID, "input": "x", "title": "prose"})
+	if code != http.StatusUnprocessableEntity {
+		t.Fatalf("operator chat capture with prose = %d %s", code, body)
+	}
+	payload := map[string]any{"request_id": "p3", "project": "fuproj", "title": "  Pick a licence  ", "description": "Before the first release."}
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups", payload)
+	if code != http.StatusCreated {
+		t.Fatalf("project item = %d %s", code, body)
+	}
+	f := decodeFollowUp(t, body)
+	if f.OriginAgentID != "" || f.Title != "Pick a licence" || f.Description != "Before the first release." || f.Generation.State != "none" {
+		t.Fatalf("project item = %+v", f)
+	}
+	if code, _ = sendJSON(t, h, http.MethodPost, "/api/follow-ups", payload); code != http.StatusOK {
+		t.Fatalf("replay = %d", code)
+	}
+	code, body = sendJSON(t, h, http.MethodGet, "/api/follow-ups?project=fuproj", nil)
+	var page struct {
+		Items      []state.FollowUp `json:"items"`
+		OpenCounts map[string]int   `json:"open_counts"`
+		OpenTotal  int              `json:"open_total"`
+	}
+	if err := json.Unmarshal(body, &page); err != nil || code != http.StatusOK || len(page.Items) != 1 || page.OpenCounts[""] != 1 || page.OpenTotal != 1 {
+		t.Fatalf("list = %d %s", code, body)
+	}
+	code, body = sendJSON(t, h, http.MethodPatch, "/api/follow-ups/"+f.ItemID, map[string]any{"request_id": "r1", "expected_revision": f.Revision, "retry": true})
+	if code != http.StatusUnprocessableEntity {
+		t.Fatalf("retry of a project item = %d %s", code, body)
+	}
+	srv.dispatchFollowUpGenerations(context.Background())
+	time.Sleep(100 * time.Millisecond)
+	if got := promptCount(t, os.Getenv("FAKEACP_PROMPT_LOG")); got != *before {
+		t.Fatalf("project item caused provider work: %d prompts", got-*before)
+	}
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-src", []state.FollowUp{f}, "source", ""))
+	if code != http.StatusUnprocessableEntity || !strings.Contains(string(body), "no source agent") {
+		t.Fatalf("source revisit of a project item = %d %s", code, body)
+	}
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-agent", []state.FollowUp{f}, "agent", agentID))
+	if code >= 300 || !strings.Contains(string(body), "delivered") {
+		t.Fatalf("another-agent revisit of a project item = %d %s", code, body)
+	}
+}

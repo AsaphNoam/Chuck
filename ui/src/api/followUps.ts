@@ -52,9 +52,13 @@ export type FollowUpPage = {
 
 export type FollowUpSourceInput = Omit<FollowUpSource, "source_id" | "ordinal">;
 
+/** A chat capture names its origin; a project-wide item names the project and its finished prose. */
 export type FollowUpCapture = {
   request_id: string;
-  origin_agent_id: string;
+  origin_agent_id?: string;
+  project?: string;
+  title?: string;
+  description?: string;
   selection?: string;
   instruction?: string;
   input?: string;
@@ -106,6 +110,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
  */
 const COLLECTION_SCOPE = "collection:";
 export const collectionScope = (collectionId: string) => `${COLLECTION_SCOPE}${collectionId}`;
+export const isCollectionScope = (scope: string) => scope.startsWith(COLLECTION_SCOPE);
 const scopeQuery = (scope: string) => scope.startsWith(COLLECTION_SCOPE)
   ? `collection=${encodeURIComponent(scope.slice(COLLECTION_SCOPE.length))}`
   : `project=${encodeURIComponent(scope)}`;

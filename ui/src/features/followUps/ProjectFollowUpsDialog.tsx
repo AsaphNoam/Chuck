@@ -5,8 +5,9 @@ import { useAgentStore } from "../../store/agentStore";
 import { collectionScope } from "../../api/followUps";
 import { FollowUpsPanel, sourceConversationPath } from "./FollowUpsPanel";
 
-// FS-23.R1: the project's Follow-ups, grouped by originating chat, including
-// stopped and archived origins known only from their items. With a
+// FS-23.R1/R2: the project's existing Follow-ups, grouped by originating chat
+// (including stopped and archived origins) plus project-wide items. New items
+// are attributed to a running chat or the entire project. With a
 // collectionId it opens a retained collection whose project definition was
 // removed or replaced (FS-23.R6, TS-16.R4); origins then come from its items.
 export function ProjectFollowUpsDialog({ projectId, title, collectionId, onClose, returnFocus }: {
@@ -19,7 +20,7 @@ export function ProjectFollowUpsDialog({ projectId, title, collectionId, onClose
   const agents = useAgentStore((state) => state.agents);
   const navigate = useNavigate();
   const origins = useMemo(() => Object.values(agents)
-    .filter((agent) => !collectionId && agent.project === projectId && agent.interface === "chat")
+    .filter((agent) => !collectionId && agent.project === projectId && agent.interface === "chat" && agent.running && !agent.archived)
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((agent) => ({ agent_id: agent.agent_id, name: agent.name })), [agents, projectId, collectionId]);
   return (

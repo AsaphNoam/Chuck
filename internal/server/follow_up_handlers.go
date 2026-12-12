@@ -75,11 +75,6 @@ func (s *Server) handleCreateFollowUp(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeValidation, "invalid JSON body"))
 		return
 	}
-	if in.Title != "" || in.Description != "" {
-		// Operators capture raw material; formulation writes the prose.
-		writeAPIError(w, apiError(runtime.CodeValidation, "Capture sends the selection and note; edit the prose after saving."))
-		return
-	}
 	f, replay, err := s.CreateFollowUp(followUpCaller{}, in)
 	if err != nil {
 		s.writeFollowUpError(w, err, nil)

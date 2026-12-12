@@ -238,6 +238,25 @@ None.
   the concurrent uncommitted Follow-ups edits (`FollowUps.test.tsx` Retry case;
   `followups.css` raw-font lint), which were preserved, not touched. Next owner: scoped review.
 
+### Project Follow-ups: existing items by origin, project-wide attribution
+
+- **Scope:** human-requested `/work`: the project modal lists only existing open items grouped
+  by origin, with a first **Project** group; a chat with none has no group. **New follow-up**
+  attributes to a running chat or **Entire project** (operator chose: operator writes the
+  title/description, saved finished, no formulation or Retry). Server accepts `project` with
+  empty origin (TS-16.R5); Revisit refuses Source agent for project items; CLI
+  `follow-up create --project --title`. Requirements: FS-23.R1/R2/R5/A5, TS-16.R5/R9/R10.
+- **Checks:** `make check-specs`; focused Go `TestFollowUp*` incl. new
+  `TestFollowUpProjectWideCreate`; `go test ./internal/cli`; `make build` ok. `make test`
+  passes except `TestClaudeProberUsesTheSelectedExecutable` (`not_logged_in`), which fails
+  identically at clean HEAD on this machine (credential-dependent, untouched). Staged snapshot (worktree, my hunks only): full UI 143 files / 1629 tests, vite
+  build. Rendered at 1440 px from the snapshot binary:
+  `follow-ups-project-groups-2026-12-12/` in shared resources.
+- **Integration:** `FollowUpsPanel.tsx` and `ProjectFollowUpsDialog.tsx` also carry the
+  concurrent Followups UI agent's uncommitted polish. Only my hunks were committed (built on
+  HEAD); their polish stays in the working tree and still breaks the "offers Retry" test and
+  the `followups.css` raw-font lint. Next owner: scoped review.
+
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based page in `website/`, revised into a conversation

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AutoGrowTextarea } from "../../components/ui/AutoGrowTextarea";
-import { newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUp, type FollowUpError, type FollowUpSource } from "../../api/followUps";
+import { isCollectionScope, newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUp, type FollowUpError, type FollowUpSource } from "../../api/followUps";
 import { FollowUpRevisitDialog } from "./FollowUpRevisitDialog";
 import { getFileContent } from "../../api/client";
 import { useAgentStore } from "../../store/agentStore";
@@ -10,6 +10,9 @@ import { FuIcon } from "./FollowUpIcon";
 // project modal. Both read the same project query, so their counts agree.
 
 export type FollowUpOrigin = { agent_id: string; name: string };
+
+/** Project-wide items have no origin; the empty id keys their group and count. */
+const PROJECT_ORIGIN: FollowUpOrigin = { agent_id: "", name: "Project" };
 
 const generating = (item: FollowUp) => item.generation.state === "pending" || item.generation.state === "running";
 const failed = (item: FollowUp) => item.generation.state === "failed" || item.generation.state === "interrupted";
@@ -73,7 +76,7 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
   project: string;
   /** The chat this tab belongs to: lists its items and captures from it. */
   origin?: FollowUpOrigin;
-  /** Project view: the chats items may come from, for grouping and capture. */
+  /** Project view: the running chats a new follow-up may be attributed to. */
   origins?: FollowUpOrigin[];
   variant: "tab" | "project";
   onOpenSource?: (item: FollowUp, source: FollowUpSource) => void;
@@ -91,14 +94,23 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
   const chosen = open.filter((item) => selected.includes(item.item_id));
   const toggle = (id: string) => setSelected((ids) => ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
 
-  // The project view groups by originating chat, including stopped and
-  // archived ones known only from their items.
+  // The project view lists existing items grouped by originating chat,
+  // including stopped and archived ones, with project-wide items first. A
+  // chat with no open items has no group (FS-23.R1).
   const groups = useMemo(() => {
     if (variant !== "project") return [{ origin: origin ?? null, items: open }];
-    const names = new Map((origins ?? []).map((o) => [o.agent_id, o.name]));
-    for (const item of items) if (!names.has(item.origin_agent_id)) names.set(item.origin_agent_id, item.origin_name || item.origin_agent_id);
-    return [...names.entries()].map(([agent_id, name]) => ({ origin: { agent_id, name }, items: open.filter((item) => item.origin_agent_id === agent_id) }));
-  }, [variant, origin, origins, items, open]);
+    const byOrigin = new Map<string, { origin: FollowUpOrigin; items: FollowUp[] }>();
+    for (const item of open) {
+      const id = item.origin_agent_id;
+      const group = byOrigin.get(id) ?? { origin: id ? { agent_id: id, name: item.origin_name || id } : PROJECT_ORIGIN, items: [] };
+      group.items.push(item);
+      byOrigin.set(id, group);
+    }
+    return [...byOrigin.values()].sort((a, b) => a.origin.agent_id === "" ? -1 : b.origin.agent_id === "" ? 1 : a.origin.name.localeCompare(b.origin.name));
+  }, [variant, origin, open]);
+  // A retained collection has no active project to attribute new items to.
+  const canCreate = Boolean(origin) || (variant === "project" && !isCollectionScope(project));
+  const attributable = (id: string) => id === "" || (origins ?? []).some((o) => o.agent_id === id);
 
   return (
     <section className="follow-ups" data-ui="follow-ups" data-variant={variant} aria-label="Follow-ups">
@@ -109,16 +121,17 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
             Revisit{chosen.length ? ` (${chosen.length})` : ""}
           </button>
         </div>
-        {(origin || (variant === "project" && (origins?.length ?? 0) > 0)) && <button type="button" className="ad-button-secondary follow-ups-new" disabled={newForms.includes("general")} onClick={() => openNewForm("general")}><span aria-hidden="true">＋</span> New follow-up</button>}
+        {canCreate && <button type="button" className="ad-button-secondary follow-ups-new" disabled={newForms.includes("general")} onClick={() => openNewForm("general")}><span aria-hidden="true">＋</span> New follow-up</button>}
       </div>
       {newForms.includes("general") && <NewFollowUp project={project} origin={origin} origins={origins} onClose={() => closeNewForm("general")} />}
       {query.isError && <p className="follow-ups-error" role="alert">Chuck could not load follow-ups. {(query.error as Error).message}</p>}
       {query.isLoading && <p className="follow-ups-empty">Loading follow-ups…</p>}
+      {variant === "project" && !query.isLoading && !query.isError && items.length === 0 && <p className="follow-ups-empty">No follow-ups in this project yet.</p>}
       {groups.map((group) => (
         <div key={group.origin?.agent_id ?? "chat"} className="follow-ups-group" data-slot="list">
-          {variant === "project" && group.origin && <div className="follow-ups-group-header"><div className="follow-ups-group-identity"><h3 className="follow-ups-group-title">{group.origin.name}</h3><span className="follow-ups-group-count">{group.items.length} open</span></div><button type="button" className="ad-button-secondary follow-ups-new" disabled={newForms.includes(group.origin.agent_id)} onClick={() => openNewForm(group.origin!.agent_id)}><span aria-hidden="true">＋</span> New follow-up</button></div>}
+          {variant === "project" && group.origin && <div className="follow-ups-group-header"><div className="follow-ups-group-identity"><h3 className="follow-ups-group-title">{group.origin.name}</h3><span className="follow-ups-group-count">{group.items.length} open</span></div>{canCreate && attributable(group.origin.agent_id) && <button type="button" className="ad-button-secondary follow-ups-new" disabled={newForms.includes(group.origin.agent_id)} onClick={() => openNewForm(group.origin!.agent_id)}><span aria-hidden="true">＋</span> New follow-up</button>}</div>}
           {variant === "project" && group.origin && newForms.includes(group.origin.agent_id) && <NewFollowUp project={project} origin={group.origin} onClose={() => closeNewForm(group.origin!.agent_id)} />}
-          {group.items.length === 0 && !query.isLoading && <p className="follow-ups-empty">No open follow-ups.</p>}
+          {variant !== "project" && group.items.length === 0 && !query.isLoading && <p className="follow-ups-empty">No open follow-ups.</p>}
           <ul className="follow-ups-items">
             {group.items.map((item) => (
               <FollowUpCard key={item.item_id} project={project} item={item} selected={selected.includes(item.item_id)}
@@ -278,40 +291,60 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
   );
 }
 
-/** A rough thought without a source. The origin is explicit, never guessed. */
+/**
+ * A rough thought without a source, attributed explicitly — never guessed — to
+ * a running chat or to the entire project. A project item has no chat to
+ * formulate from, so the operator writes its title (FS-23.R2).
+ */
 function NewFollowUp({ project, origin, origins, onClose }: { project: string; origin?: FollowUpOrigin; origins?: FollowUpOrigin[]; onClose: () => void }) {
   const { create } = useFollowUpMutations(project);
   const [text, setText] = useState("");
-  const [chosen, setChosen] = useState("");
+  const [title, setTitle] = useState("");
+  const [chosen, setChosen] = useState<string | null>(origin ? origin.agent_id : null);
   const [error, setError] = useState("");
   const requestId = useRef("");
-  const originId = origin?.agent_id ?? chosen;
+  const projectWide = chosen === "";
+  const ready = chosen !== null && (projectWide ? Boolean(title.trim()) : Boolean(text.trim()));
   const submit = () => {
-    if (!text.trim() || !originId) return;
+    if (!ready || chosen === null) return;
     requestId.current ||= newRequestId();
     setError("");
-    create.mutate({ request_id: requestId.current, origin_agent_id: originId, input: text }, {
-      onSuccess: () => { requestId.current = ""; setText(""); onClose(); },
-      // The thought and request id stay, so Save retries the same capture.
+    const body = projectWide
+      ? { request_id: requestId.current, project, title, ...(text.trim() ? { description: text } : {}) }
+      : { request_id: requestId.current, origin_agent_id: chosen, input: text };
+    create.mutate(body, {
+      onSuccess: () => { requestId.current = ""; setText(""); setTitle(""); onClose(); },
+      // The input and request id stay, so Save retries the same capture.
       onError: (err) => setError((err as Error).message),
     });
   };
+  const choose = (value: string) => { requestId.current = ""; setChosen(value === "none" ? null : value); };
+  const heading = origin ? origin.name : chosen === null ? "Choose who it belongs to" : projectWide ? "Entire project" : origins?.find((o) => o.agent_id === chosen)?.name;
   return (
     <form className="follow-up-new" data-slot="capture" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       {!origin && (
-        <label>Originating chat
-          <select value={chosen} onChange={(event) => setChosen(event.target.value)} required>
-            <option value="">Choose a chat…</option>
+        <label>Attribute to
+          <select value={chosen ?? "none"} onChange={(event) => choose(event.target.value)} required autoFocus>
+            <option value="none" disabled>Choose an agent or the project…</option>
+            <option value="">Entire project</option>
             {(origins ?? []).map((o) => <option key={o.agent_id} value={o.agent_id}>{o.name}</option>)}
           </select>
         </label>
       )}
-      <div className="follow-up-new-heading"><strong>New follow-up</strong><span>{origin?.name || "Choose an originating chat"}</span></div>
-      <label>Thought<AutoGrowTextarea value={text} rows={3} autoFocus onChange={(event) => setText(event.target.value)} onKeyDown={submitOnShortcut(submit)}
-        placeholder="What should you come back to?" /></label>
+      <div className="follow-up-new-heading"><strong>New follow-up</strong><span>{heading}</span></div>
+      {projectWide ? (
+        <>
+          <label>Title<input value={title} autoFocus={Boolean(origin)} onChange={(event) => setTitle(event.target.value)} placeholder="What should the project come back to?" /></label>
+          <label>Description<AutoGrowTextarea value={text} rows={3} onChange={(event) => setText(event.target.value)} onKeyDown={submitOnShortcut(submit)}
+            placeholder="Optional details" /></label>
+        </>
+      ) : (
+        <label>Thought<AutoGrowTextarea value={text} rows={3} autoFocus={Boolean(origin)} onChange={(event) => setText(event.target.value)} onKeyDown={submitOnShortcut(submit)}
+          placeholder="What should you come back to?" /></label>
+      )}
       {error && <p className="follow-up-error" role="alert">{error}</p>}
       <div className="follow-up-actions">
-        <button type="submit" className="ad-button-primary" disabled={!text.trim() || !originId || create.isPending}>Create follow-up</button>
+        <button type="submit" className="ad-button-primary" disabled={!ready || create.isPending}>Create follow-up</button>
         <button type="button" className="ad-button-secondary" onClick={onClose}>Cancel</button>
       </div>
     </form>

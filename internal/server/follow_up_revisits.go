@@ -136,8 +136,12 @@ func revisitBody(items []state.FollowUp, instructions string) (string, error) {
 		if origin == "" {
 			origin = f.OriginAgentID
 		}
-		headers[i] = fmt.Sprintf("\n%d. %s [%s, revision %d, %s] — from %s (%s)\n", i+1,
-			clipRunes(title, revisitTitleRunes), f.ItemID, f.Revision, f.Status, clipRunes(origin, revisitNameRunes), f.OriginAgentID)
+		from := "the project"
+		if origin != "" {
+			from = fmt.Sprintf("%s (%s)", clipRunes(origin, revisitNameRunes), f.OriginAgentID)
+		}
+		headers[i] = fmt.Sprintf("\n%d. %s [%s, revision %d, %s] — from %s\n", i+1,
+			clipRunes(title, revisitTitleRunes), f.ItemID, f.Revision, f.Status, from)
 		fixed += len(headers[i])
 		var lines []string
 		if f.Description != "" {
@@ -321,6 +325,9 @@ func (s *Server) acceptRevisit(in followUpRevisitInput) (state.FollowUpRevisit, 
 	switch in.Target.Kind {
 	case "source":
 		origin := items[0].OriginAgentID
+		if origin == "" {
+			return zero, invalidFollowUp("A project follow-up has no source agent; choose another or a new agent.")
+		}
 		for _, f := range items[1:] {
 			if f.OriginAgentID != origin {
 				return zero, invalidFollowUp("These follow-ups come from several chats; choose one recipient.")

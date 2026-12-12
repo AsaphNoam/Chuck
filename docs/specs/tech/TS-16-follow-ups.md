@@ -78,7 +78,9 @@ under FS-22's existing conventions.
 
 **R5 — Versioned mutations and idempotency.** Create includes `request_id`, explicit
 origin identity, capture material and sources; agent create additionally supplies finished title
-and description and bypasses generation. Edit, append-source, resolve and reopen include
+and description and bypasses generation. An operator project-wide create instead names the
+active project with an empty origin and supplies a finished title and optional description; it
+bypasses generation, stores an empty origin, and Retry refuses it. Edit, append-source, resolve and reopen include
 `request_id` and `expected_revision`. Persist a caller/project/operation-scoped receipt and a
 normalized payload hash in the same transaction as the mutation. Identical replay returns the
 canonical result without another item/source/transition; changed payload under the same key
@@ -132,7 +134,8 @@ when model output requests other actions.
 **R9 — Desktop capture and views.** Integrate with the existing chat file viewer and
 project surface as FS-23 specifies, including a persistent zero-count tab, origin-grouped project
 view, keyboard capture and an annotation-style interactive menu. Standalone project capture
-requires an explicitly chosen origin unless invoked inside a known origin group. Keep selected
+requires an explicitly chosen running origin or project-wide attribution unless invoked inside a
+known origin group. Keep selected
 material, optional input and save/retry state with the owning draft; dismissal creates nothing.
 A pending tray annotation opens the same menu from its excerpt, by pointer or context-menu key,
 and copies its excerpt, anchor and instructions without sending or removing the draft. The initial implementation covers desktop capture, browsing, management and revisit. Phone
@@ -142,8 +145,8 @@ annotation behavior remains governed by FS-13/FS-20.
 **R10 — Explicit same-project revisit.** Revisit snapshots selected item IDs/revisions,
 their prose and source links plus optional instructions into an annotation-style draft. Validate
 one explicitly chosen eligible recipient in the same retained project binding. Offer source-agent
-delivery only when the selection has one unambiguous eligible origin; multi-origin selections
-require an explicit single recipient. Reuse existing annotation send/hold/steer/wake eligibility
+delivery only when the selection has one unambiguous eligible origin; multi-origin selections and
+project-wide items require an explicit single recipient. Reuse existing annotation send/hold/steer/wake eligibility
 rules for the chosen recipient and the normal annotation New agent launch step, keeping project
 binding fixed. Never open a task creation form or create a task as a side effect. Unavailable or
 archived origins remain browsable and permit another/new eligible recipient.

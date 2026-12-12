@@ -154,24 +154,52 @@ describe("Follow-ups tab", () => {
 });
 
 describe("Project follow-ups", () => {
-  it("groups by originating chat, including an archived origin known only from its items", async () => {
-    items = [item({ item_id: "fu-1" }), item({ item_id: "fu-2", origin_agent_id: "gone", origin_name: "Retired chat", title: "Old thread" })];
-    wrap(<FollowUpsPanel project="proj" origins={[{ agent_id: "a1", name: "Alpha" }]} variant="project" />);
+  // FS-23.A5: existing items only, grouped by origin with project-wide items first;
+  // a running chat without items has no group.
+  it("groups existing items by origin, with project-wide items first and no empty agent groups", async () => {
+    items = [
+      item({ item_id: "fu-1" }),
+      item({ item_id: "fu-2", origin_agent_id: "gone", origin_name: "Retired chat", title: "Old thread" }),
+      item({ item_id: "fu-3", origin_agent_id: "", origin_name: "", title: "Pick a licence", generation: { state: "none" } }),
+    ];
+    wrap(<FollowUpsPanel project="proj" origins={[{ agent_id: "a1", name: "Alpha" }, { agent_id: "a9", name: "Idle helper" }]} variant="project" />);
     expect(await screen.findByRole("heading", { name: "Retired chat" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Alpha" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Project", "Alpha", "Retired chat"]);
+    expect(screen.queryByRole("heading", { name: "Idle helper" })).toBeNull();
+    // New follow-up inside a group is offered only where it can be attributed.
+    const project = screen.getByRole("heading", { name: "Project" }).closest(".follow-ups-group")!;
+    const retired = screen.getByRole("heading", { name: "Retired chat" }).closest(".follow-ups-group")!;
+    expect(within(project as HTMLElement).getByRole("button", { name: "New follow-up" })).toBeInTheDocument();
+    expect(within(retired as HTMLElement).queryByRole("button", { name: "New follow-up" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
-  it("never guesses an origin for a standalone thought", async () => {
+  it("says when the project has no follow-ups and still offers New follow-up", async () => {
+    wrap(<FollowUpsPanel project="proj" origins={[]} variant="project" />);
+    expect(await screen.findByText("No follow-ups in this project yet.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New follow-up" })).toBeEnabled();
+  });
+
+  it("attributes a new item explicitly to a running chat or the entire project", async () => {
     wrap(<FollowUpsPanel project="proj" origins={[{ agent_id: "a1", name: "Alpha" }]} variant="project" />);
-    await screen.findByText("0 open");
-    const buttons = screen.getAllByRole("button", { name: "New follow-up" });
-    fireEvent.click(buttons[0]);
-    fireEvent.change(screen.getByLabelText("Thought"), { target: { value: "Check licence terms" } });
+    fireEvent.click(await screen.findByRole("button", { name: "New follow-up" }));
+    const attribute = screen.getByLabelText("Attribute to");
+    expect([...(attribute as HTMLSelectElement).options].map((o) => o.text)).toEqual(["Choose an agent or the project…", "Entire project", "Alpha"]);
     const create = screen.getByRole("button", { name: "Create follow-up" });
     expect(create).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Originating chat"), { target: { value: "a1" } });
+
+    fireEvent.change(attribute, { target: { value: "a1" } });
+    fireEvent.change(screen.getByLabelText("Thought"), { target: { value: "Check licence terms" } });
     fireEvent.click(create);
     await waitFor(() => expect(creates[0]).toMatchObject({ origin_agent_id: "a1", input: "Check licence terms" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "New follow-up" }));
+    fireEvent.change(screen.getByLabelText("Attribute to"), { target: { value: "" } });
+    expect(screen.queryByLabelText("Thought")).toBeNull();
+    expect(screen.getByRole("button", { name: "Create follow-up" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Pick a licence" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create follow-up" }));
+    await waitFor(() => expect(creates[1]).toEqual({ request_id: expect.any(String), project: "proj", title: "Pick a licence" }));
   });
 
   it("opens a file source in its chat's reader", () => {
@@ -371,6 +399,15 @@ describe("Revisit", () => {
     await waitFor(() => expect(discarded).toEqual(["rv-unsure"]));
     expect(await screen.findByRole("button", { name: "Send" })).toBeInTheDocument();
     expect(revisits).toHaveLength(0);
+  });
+
+  // FS-23.A5: a project-wide item has no source agent to return to.
+  it("offers no source agent for a project-wide item", async () => {
+    useAgentStore.setState({ agents: { a1: agent("a1", "Alpha") } });
+    wrap(<FollowUpRevisitDialog project="proj" items={[item({ origin_agent_id: "", origin_name: "" })]} onClose={() => {}} />);
+    expect(await screen.findByText(/Project follow-ups have no source agent/)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Source agent/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Another agent/ })).toBeChecked();
   });
 });
 
