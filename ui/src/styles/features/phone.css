@@ -85,6 +85,8 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-status[data-tone="waiting_input"], .phone-status[data-tone="waiting"], .phone-status[data-tone="paused"] { color: var(--ad-state-waiting); }
 .phone-status[data-tone="error"], .phone-status[data-tone="failed"] { color: var(--ad-state-error); }
 .phone-status[data-tone="idle"], .phone-status[data-tone="stopped"] { color: var(--ad-state-idle); }
+.phone-status[data-tone="unknown"] { color: var(--ad-text-muted); }
+.phone-status[data-tone="unknown"]::before { background: var(--ad-state-unknown); }
 .phone-status[data-tone="green"] { color: var(--ad-state-done); }
 .phone-status[data-tone="coral"] { color: var(--ad-state-error); }
 .phone-status[data-tone="amber"] { color: var(--ad-state-waiting); }
@@ -95,6 +97,7 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-agent-row[data-tone="waiting_input"] { border-left-color: var(--ad-state-waiting); }
 .phone-agent-row[data-tone="error"] { border-left-color: var(--ad-state-error); }
 .phone-agent-row[data-tone="stopped"] { border-left-color: var(--ad-state-idle); }
+.phone-agent-row[data-tone="unknown"] { border-left-color: var(--ad-state-unknown); }
 .phone-avatar { color: var(--ad-text-muted); background: var(--ad-surface-subtle); width: 32px; height: 32px; }
 .phone-agent-status { display: flex; flex-direction: column; align-items: flex-end; gap: var(--ad-space-2); max-width: 30%; }
 .phone-agent-status > svg { color: var(--ad-text-muted); }
@@ -224,7 +227,7 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-agent-group-header > button:first-child > svg { flex: 0 0 auto; }
 .phone-agent-group-label { display: grid; gap: var(--ad-space-1); min-width: 0; }
 .phone-agent-group-label > strong { overflow-wrap: anywhere; }
-.phone-agent-group-label > span { color: var(--ad-text-muted); font-size: var(--ad-size-compact); white-space: nowrap; }
+.phone-agent-group-label > span { color: var(--ad-text-muted); font-size: var(--ad-size-compact); }
 .phone-agent-group-header > button[aria-expanded="true"] > svg { transform: rotate(180deg); }
 .phone-center > .phone-settings-card .phone-section-title { align-items: center; justify-content: flex-start; }
 .phone-center > .phone-settings-card .phone-section-title > svg { flex: 0 0 auto; }

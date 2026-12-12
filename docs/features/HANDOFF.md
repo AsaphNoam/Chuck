@@ -284,22 +284,6 @@ None.
 - **Integration:** concurrent Follow-ups/spec edits preserved and unstaged. Next owner:
   scoped review.
 
-### Mobile agent state parity
-
-- **Scope:** human-requested `/work`: mobile group headers now use the same per-state
-  counts as desktop; mobile list/chat labels share desktop vocabulary and preserve stopped
-  failures as Error. Shared projection: `ui/src/lib/agentStatus.ts`; existing count helper
-  remains authoritative for summaries. Governing requirements: FS-02.R3/R6/R79, FS-20.R45.
-- **Checks:** `make check-specs`, focused ProjectScreen tests (26), production build and
-  `make embed` passed. Phone fixture rendering passed in Core, Sky & Grove and Studio;
-  screenshot in shared resources: `mobile-state-parity.png` (stubbed frontend evidence).
-  Full UI suite passed: 143 files / 1623 tests (`--minWorkers=1 --maxWorkers=1`).
-  An earlier two-worker run stopped on a missing `debug/index.js` dependency; the
-  complete single-worker retry passed without dependency or product repairs.
-- **Integration:** unrelated dirty ChatPanel/backend/spec files preserved. Embedded output
-  was regenerated from the combined checkout and left unstaged to avoid committing those
-  concurrent edits. No paired-device verification claimed. Next owner: scoped review.
-
 ### Desktop New agent opens the launched agent
 
 - **Scope:** human-requested `/work`: a successful dashboard **New agent** launch now

@@ -477,6 +477,7 @@ unavailable. §9 covers the SQLite object upgrade mechanism.
 
 | Helper | Where | Use for |
 |---|---|---|
+| `agentStatus` / `statusLabel` / `agentStateSummary` | `ui/src/lib/agentStatus.ts`, `ui/src/lib/agentStateCounts.ts` | desktop and phone agent labels and shared group state counts (§2, §8) |
 | `useInputDelivery` / `RecoveryOffer` / `withdrawHeldMessage` | `ui/src/components/chat`, `ui/src/lib/heldMessage.ts` | desktop and phone prompt submission, retry, recovery and withdrawal (§2, §19) |
 | `teardownAgentRegistration` / `handleAgentExit` | `internal/server/launch.go`, `internal/server/server.go` | shared registration cleanup; exit callback generation checks live in `handleAgentExit`, and callers must hold the lifecycle claim or establish ownership before cleanup (§4, §5, §23) |
 | `startRuntimeClaimed` | `internal/server/lifecycle_start.go` | compose, start, rollback and persist applied identity for launch/resume origins while the caller holds its lifecycle claim (§2, §4) |

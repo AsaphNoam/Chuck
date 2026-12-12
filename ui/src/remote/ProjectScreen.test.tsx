@@ -61,7 +61,9 @@ it("uses desktop labels and tones for mobile agent states", async () => {
   const group = await screen.findByRole("region", { name: "Alpha group" });
   const labels = [...group.querySelectorAll(".phone-status")].map((node) => node.textContent);
   expect(labels).toEqual(expect.arrayContaining(["busy", "idle", "Waiting", "done", "error", "-", "Error", "Stopped"]));
-  expect(group.querySelector('.phone-agent-row[data-tone="error"] .phone-row-title')).not.toBeNull();
+  const failed = within(group).getByRole("button", { name: /^failed / });
+  expect(failed).toHaveAttribute("data-tone", "error");
+  expect(within(failed).getByText("Error")).toHaveAttribute("data-tone", "error");
   expect(within(group).getByText("8 agents · 1 waiting · 1 error · 1 busy · 1 idle · 1 done · 1 unknown · 2 stopped")).toBeInTheDocument();
 });
 

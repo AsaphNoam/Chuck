@@ -311,12 +311,12 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
   views show no working indicator. Reduced motion uses the desktop's slower rotation.
 
 - **R45 — Group membership is visible on the phone.** A project's agent list
-  uses the desktop's shared state-count summary in each group header (including waiting,
-  busy, idle and stopped counts), rather than a combined running count. Individual agent
-  labels on the list and conversation use the desktop vocabulary: Waiting, a dash for
-  unknown, and Error for a stopped failure; other stopped agents show Stopped.
   displays collapsible named group sections with member counts and Ungrouped last, retaining each
-  agent's name and live state. A visible chevron beside the group label and count shows its
+  agent's name and live state. Each group header uses the shared desktop state-count summary,
+  including waiting, busy, idle and stopped counts. The summary can wrap inside the group toggle
+  so the New agent button stays clear at phone widths. Agent labels on the list and conversation
+  use the desktop vocabulary: Waiting, a neutral dash for unknown, Error for a stopped failure,
+  and Stopped for other stopped agents. A visible chevron beside the group label and count shows its
   collapsed or expanded state; group actions remain separate controls. Within each section,
   conversations with recorded user or assistant messages appear newest first, including stopped
   conversations. Conversations without messages follow those with messages. New messages update
