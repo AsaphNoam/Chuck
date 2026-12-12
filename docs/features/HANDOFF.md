@@ -500,25 +500,6 @@ specs, live user state or unrelated dirty files changed.
 
 ### ARCH-POST028 — combined review of `0622c467` after `v0.28.0` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Must fix** **ARCH-POST028-10** — Phone history windows are cached per live tick for five
-  minutes, outside the budget applied to the visible windows
-  (`ui/src/remote/AgentScreen.tsx:775`, `connection.ts:96–108`, `main.tsx:9–11`).
-  Six successful near-limit results retained 12,252,471 encoded bytes on the query cache alone.
-  The candidate doubles each window and also holds read-ahead and live-bridge state. Use bounded
-  ownership across live, older and retained cache data. Cancel or serialize a superseded older
-  read so recovery and navigation do not leave concurrent requests
-  (`AgentScreen.tsx:755–765,906,1067`, `ui/src/api/client.ts:134–138`).
-  A deferred old-revision read and a new-revision read overlapped in the isolated component probe.
-  Verify retained bytes and request count during sustained traffic and revision changes
-  (FS-20.R13, TS-13.R18, INV §§1/16).
-- **Must fix** **ARCH-POST028-11** — The new fork affordance owner materializes every active
-  turn cursor on each windowed read and again on each live turn end
-  (`internal/server/sessions.go:757–775`, `fork_point.go:139–190`,
-  `internal/state/turn_cursors.go:60–76`). The read count per single event grows with the
-  entire chat, making cumulative cursor work quadratic over completed turns. The phone does
-  not expose these actions. Keep affordance policy centralized and look up only the cursors
-  required by the emitted events. Verify row reads and allocations on a long chat across live
-  publication and an older phone page (FS-20.R13, TS-04.R129, INV §§2/16).
 - **Worth fixing** **ARCH-POST028-12** — A queue release or assignment transfer before the
   phone's first successful positive poll can leave a permanent “Queued” notice
   (`ui/src/remote/AgentScreen.tsx:834–848`, `internal/state/attachment_receipts.go:217–274`).

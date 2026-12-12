@@ -155,6 +155,14 @@
       "closes": ["ARCH-POST028-15"],
       "verified": true,
       "evidence": "Easy unit; no independent fix check required. make check-specs, UI tests (1640) and UI build passed. The phone pane-switch and Stop/Resume pick regression fails without the fix. See the phone composition fix verification section of v0.28.0-next-evidence.md for evidence limits."
+    },
+    {
+      "kind": "fix",
+      "commits": ["f2cc5c7352eb9ad9277df75cf3de81c0316e7f56"],
+      "finding_ids": ["ARCH-POST028-10", "ARCH-POST028-11"],
+      "closes": ["ARCH-POST028-10", "ARCH-POST028-11"],
+      "verified": true,
+      "evidence": "Independent fix check, make test in both Go variants with CHUCK_RUNTIME_ROOT cleared, 1646 UI tests, UI and embedded Go build, focused Go tests in both variants, and focused race checks passed. The cache, cancellation and cursor scaling regressions reproduced against the original source. See the phone history and fork lookup fix verification section of v0.28.0-next-evidence.md."
     }
   ]
 }
