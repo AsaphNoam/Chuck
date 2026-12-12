@@ -2412,7 +2412,8 @@ rendered-document-relative file targets through `resolveFromFile` before opening
 
 - **R177 — Accept in place through the phone draft path.** Use the textarea's current
   selection to verify the token before accepting. Defer detection and acceptance during IME
-  composition. Apply one text replacement through the same browser-local draft path as typing,
+  composition. Composition belongs to one textarea; replacing or unmounting it, such as on a
+  pane switch or Stop/Resume, ends the deferral. Apply one text replacement through the same browser-local draft path as typing,
   then restore textarea focus and the caret after the inserted text. Only the existing Send and
   Steer controls submit. Use the shared picker presentation with a phone anchor and a scrollable
   list sized to the visible viewport with the software keyboard open. Verify the geometry and

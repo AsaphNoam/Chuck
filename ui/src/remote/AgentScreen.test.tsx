@@ -2376,6 +2376,31 @@ describe("AgentScreen command suggestions", () => {
     expect(screen.queryByRole("option", { name: /A1 only/ })).toBeNull();
   });
 
+  // ARCH-POST028-15: a field unmounted mid-composition never delivers compositionend.
+  it("accepts picks after a composing field is replaced by a pane switch or Stop/Resume", async () => {
+    idle();
+    serveCommands();
+    renderScreen();
+    const pickAfter = async (replace: () => Promise<void>) => {
+      typeAt("draft");
+      fireEvent.compositionStart(box());
+      await replace();
+      typeAt("$rev");
+      fireEvent.mouseDown(await screen.findByRole("option", { name: /^Review/ }));
+      expect(box()).toHaveValue("review ");
+      expect([...document.querySelectorAll(".composer-pick-name")].map((node) => node.textContent)).toEqual(["review"]);
+    };
+    await pickAfter(async () => {
+      fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+      fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
+    });
+    await pickAfter(async () => {
+      act(() => useConnection.setState({ agents: { a1: { ...agent, state: "idle", session_id: "s1", running: false } } }));
+      expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+      act(() => idle());
+    });
+  });
+
   it("offers nothing while offline", () => {
     serveCommands();
     useConnection.setState({ link: "reconnecting", agents: { a1: { ...agent, state: "idle" } } });

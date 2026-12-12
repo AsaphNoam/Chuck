@@ -599,9 +599,16 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   // Command suggestions and inline picked names for the phone composer
   // (FS-20.R57–R58, TS-08.R176–R177/R180). Suggestions belong to this agent's
   // live runtime and stop while offline.
-  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const [composerInputVersion, setComposerInputVersion] = useState(0);
   const composing = useRef(false);
+  // The composition flag belongs to one textarea: a field replaced or unmounted
+  // mid-composition (pane switch, Stop/Resume, Android remount) never delivers
+  // its compositionend, so attaching or detaching a field clears it.
+  const attachComposer = useCallback((el: HTMLTextAreaElement | null) => {
+    composerRef.current = el;
+    composing.current = false;
+  }, []);
   const pendingCaret = useRef<number | null>(null);
   const inlinePicks = useInlinePicks();
   const writeDraft = (next: string, caret: number, added?: InlinePick) => {
@@ -1407,7 +1414,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               <Fragment key={composerInputVersion}>
               <label className="phone-field">
                 <VisuallyHidden>{agent.state === "waiting_input" && !pending ? "Reply" : "Message"}</VisuallyHidden>
-                <AutoGrowTextarea ref={composerRef} rows={3} maxHeight="40vh" value={text} placeholder={offline ? "Reconnect to send a message" : "Ask for changes…"}
+                <AutoGrowTextarea ref={attachComposer} rows={3} maxHeight="40vh" value={text} placeholder={offline ? "Reconnect to send a message" : "Ask for changes…"}
                   onChange={(event) => { syncAfterEdit.current = true; writeDraft(event.target.value, event.target.selectionEnd); }}
                   onKeyDown={(event) => { if (!composing.current) autocomplete.onKeyDown(event); }}
                   onKeyUp={(event) => syncCommandTrigger(event.currentTarget)}
