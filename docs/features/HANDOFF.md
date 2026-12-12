@@ -226,23 +226,6 @@ None.
 
 ## Review queue
 
-### Header project tabs as folder tabs
-
-- **Scope:** human-requested redesign of the active-project tabs (option E2 of five
-  mocked): every tab rests on the header's bottom line with a muted fill and a 55% accent
-  strip; the selected tab drops its bottom edge into the page canvas, bolds and shows a
-  full-strength strip. Hover lightens; focus draws an inset secondary outline; `+n` is a
-  small outlined button. Tabs take equal shares capped at their own width, so short titles
-  stay whole and long ones truncate first. CSS only in `shell.css`; no TSX, route or state
-  change. Governing: FS-12.R39/R58, TS-08.R44/R77 (unchanged; treatment within them).
-- **Checks:** same closure as the forest-primary unit (shared run). Rendered: working-tree
-  Vite with stubbed API, seven projects with running agents, 1024 and 1440: five links plus
-  `+2`, header 60px, project area ends before the connection slot, no horizontal scroll,
-  no page errors; hover, focus and open overflow captured in shared resources
-  `project-tabs-mocks/worktree-evidence/`. At 1024 five tabs shrink to one or two letters
-  (allowed truncation). Option sheets: `project-tabs-mocks/project-tabs-*.png`.
-  Next owner: scoped review.
-
 ### Core primary is forest
 
 - **Scope:** human-requested change: Core's primary action colour moves from orange
