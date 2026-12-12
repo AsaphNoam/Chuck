@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, act, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { CardGrid, mergeScopedOrder } from "./CardGrid";
@@ -95,6 +95,10 @@ function agent(id: string, overrides: Partial<AgentState> = {}): AgentState {
     interface: "chat", created_at: "2026-07-10T00:00:00Z", running: true, state: "idle", detail: "",
     context_pct: 0, updated_at: 1, ...overrides,
   };
+}
+
+function AgentRouteProbe() {
+  return <p data-testid="agent-route">{useParams().id}</p>;
 }
 
 /** SEEDED_GAP marks seedGrid's layout response; the store default and other cases use 16 or 20. */
@@ -705,6 +709,41 @@ describe("CardGrid", () => {
 
     await waitFor(() => expect(capturedBody).toBeDefined());
     expect((capturedBody as Record<string, unknown>).project).toBe("my-app");
+  });
+
+  // FS-02.R86/A67: a successful dashboard launch opens the new agent's chat; a
+  // rejected launch keeps the person on the dashboard with the modal's error.
+  it.each([
+    { name: "opens the launched agent's chat", ok: true },
+    { name: "stays on the dashboard when the launch is rejected", ok: false },
+  ])("$name", async ({ ok }) => {
+    server.use(
+      http.post("/api/sessions", () => ok
+        ? HttpResponse.json({ agent: { agent_id: "a 2", name: "Atlas" } }, { status: 201 })
+        : HttpResponse.json({ error: { code: "launch_failed", message: "runtime refused" } }, { status: 502 })),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={["/projects/my-app"]}>
+          <Routes>
+            <Route path="/projects/:id" element={<CardGrid projectID="my-app" fixedProject="my-app" projectTitle="My App" />} />
+            <Route path="/agent/:id" element={<AgentRouteProbe />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByText("New Agent"));
+    await screen.findByText("New agent");
+    fireEvent.click(screen.getByText("Launch"));
+
+    if (ok) {
+      expect(await screen.findByTestId("agent-route")).toHaveTextContent("a 2");
+    } else {
+      expect(await screen.findByText("runtime refused")).toBeInTheDocument();
+      expect(screen.getByText("New agent")).toBeInTheDocument();
+      expect(screen.queryByTestId("agent-route")).toBeNull();
+    }
   });
 
   // INV §10 / FS-02.R43: a scoped grid for a project that is NOT a current catalog

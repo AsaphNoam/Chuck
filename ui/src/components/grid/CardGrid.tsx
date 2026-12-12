@@ -1,7 +1,7 @@
 import { DndContext, pointerWithin, rectIntersection, useDroppable, type DragEndEvent, type DragOverEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, rectSortingStrategy } from "@dnd-kit/sortable";
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { getLayout, putLayout, updateAgentIdentity } from "../../api/client";
 import type { AgentState, AgentStatus } from "../../api/types";
 import { useAgentStore } from "../../store/agentStore";
@@ -68,6 +68,7 @@ export type ProjectHeaderActions = {
 export type CardGridOpeners = { newAgent: (group?: string) => void; thinkTank: () => void };
 
 export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, projectActions, hasRooms = false }: { projectID?: string; projectTitle?: string; fixedProject?: string; openersRef?: { current: CardGridOpeners | null }; projectActions?: ProjectHeaderActions; hasRooms?: boolean } = {}) {
+  const navigate = useNavigate();
   const [moreMenu, setMoreMenu] = useState<PointerMenuState | null>(null);
   const agents = useAgentStore((state) => state.agents);
   const agentsObserved = useAgentStore((state) => state.observed);
@@ -457,7 +458,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
   return (
     <>
       {body}
-      <NewAgentModal open={showNewAgent} onClose={() => { setShowNewAgent(false); setInitialGroup(""); }} fixedProject={fixedProject} initialGroup={initialGroup} />
+      <NewAgentModal open={showNewAgent} onClose={() => { setShowNewAgent(false); setInitialGroup(""); }} fixedProject={fixedProject} initialGroup={initialGroup} onLaunched={(id) => navigate(`/agent/${encodeURIComponent(id)}`)} />
       {fixedProject && <ThinkTankSetupDialog open={showThinkTank} onClose={() => setShowThinkTank(false)} originProject={fixedProject} />}
       {groupActions.feedback}
       <PointerContextMenu menu={moreMenu} onClose={() => setMoreMenu(null)} />

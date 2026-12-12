@@ -690,6 +690,10 @@ Behavior of every action is unchanged (operator choice Q1, 2026-12-03). A projec
 keeps **Files**, attention and More in its header; its empty state still offers New agent and
 Think Tank.
 
+**R86 — Open the launched agent.** A successful desktop dashboard **New agent** launch (R43, R73)
+closes the modal and opens the new agent's chat route, matching phone New agent (FS-20). A failed
+launch keeps the modal open with its error and stays on the dashboard.
+
 ## 5. Acceptance criteria
 
 **A1.** Launching an agent adds its card within ~1s with no manual refresh; a status change flips the
@@ -1111,6 +1115,10 @@ More, then Files and New agent; Grid layout opens Columns and Gap and closes on 
 press; More offers New worktree project and opens its form; a non-repo project shows no More.
 *Verify:* `ScopedProjectDashboard.test.tsx`, `DensityMenu.test.tsx` and rendered screenshots at
 1280 and 1024 px.
+
+**A67** (R86) — Launching from a scoped project dashboard's **New agent** lands on
+`/agent/<new id>`; a rejected launch leaves the modal open on the dashboard.
+*Verify:* `CardGrid.test.tsx`.
 
 ## 6. Deviations & open decisions
 

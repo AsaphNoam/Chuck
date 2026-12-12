@@ -228,6 +228,16 @@ None.
   was regenerated from the combined checkout and left unstaged to avoid committing those
   concurrent edits. No paired-device verification claimed. Next owner: scoped review.
 
+### Desktop New agent opens the launched agent
+
+- **Scope:** human-requested `/work`: a successful dashboard **New agent** launch now
+  navigates to `/agent/<id>` (`CardGrid` passes `onLaunched`); failure keeps the modal and
+  its error. Governing requirement: new FS-02.R86/A67. No new visible UI.
+- **Checks:** `make check-specs` ok; `npm test -- CardGrid` 45/45 (new A67 case fails
+  without the fix); `tsc -b` ok. Full UI suite 1626/1627 and `npm run build` fail only in
+  the concurrent uncommitted Follow-ups edits (`FollowUps.test.tsx` Retry case;
+  `followups.css` raw-font lint), which were preserved, not touched. Next owner: scoped review.
+
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based page in `website/`, revised into a conversation
