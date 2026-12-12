@@ -71,7 +71,7 @@ export type FollowUpUpdate = {
   retry?: boolean;
 };
 
-export type FollowUpError = Error & { status?: number; code?: string; details?: { code?: string; current?: FollowUp; revisit?: FollowUpRevisit } };
+export type FollowUpError = Error & { status?: number; code?: string; details?: { code?: string; current?: FollowUp; items?: FollowUp[]; revisit?: FollowUpRevisit } };
 
 export const FOLLOW_UP_QUERY_KEYS = {
   all: ["follow-ups"] as const,

@@ -93,7 +93,10 @@ revision and usable submitted-material representation immediately. Successful ca
 from successful formulation. Both desktop projections reconcile by canonical item ID and project
 scope after mutation/reload; count only open items, including pending/failed formulations. Failed
 save preserves the local input and stable request ID for retry. No generation failure removes or
-duplicates a saved item.
+duplicates a saved item. A capture that adds a source keeps the chosen item and the revision it
+was chosen from, even after that item leaves the loaded open list. If the item changed or closed
+in the meantime, report the conflict and keep the capture. The capture never becomes a new item
+by fallback.
 
 ## 4. Contextual formulation
 
@@ -157,7 +160,12 @@ any launch or delivery. The refusal is editable and names the remedy.
 **R11 — One revisit receipt and effect.** Expose validation and send operations over
 the canonical service with `request_id`, selected item IDs/expected revisions, target and optional
 instructions. Check all selected records and sources before launch or delivery; conflict preserves
-the draft for review. The collection-scoped receipt is the command's owner. The server reserves
+the draft for review. The receipt transaction rechecks every expected revision, so an edit or
+formulation that commits after review refuses the command with no receipt or effect. The conflict
+returns the current items, and the composer then shows and sends their current revisions. A
+request whose receipt exists is answered from that receipt before current admission is checked.
+The original request therefore replays its recorded outcome after the items or recipient change.
+The collection-scoped receipt is the command's owner. The server reserves
 the New agent identity and records it before it starts the launch, and the receipt holds the
 launch settings. A replay may start the reserved ID if no agent row exists. A persisted launch
 confirmation requires post-handshake evidence for the reserved ID and its launch generation.
@@ -177,7 +185,10 @@ the command-to-reserved-agent identity durably before attempting New agent launc
 launch status by that identity after a crash or lost response. A retry reuses that identity;
 uncertain launch never authorizes launching a second agent. Preserve the launched recipient
 before delivery; retry never launches another recipient. Keep uncertain
-external effects explicit and reconcile them before replay. Cancelling launch preserves selection
+external effects explicit and reconcile them before replay.
+A source delivery whose outcome was lost is reconciled from the chat-input receipt the recipient accepted.
+This includes input that assignment handoff later moved to another agent. The ordinary chat-input recovery rule classifies it, and a retry
+never admits the prompt again. Cancelling launch preserves selection
 and instructions. Delivery and later recipient replies never change follow-up status or prose.
 
 ## 6. Verification

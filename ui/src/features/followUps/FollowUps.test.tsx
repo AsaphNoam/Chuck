@@ -216,6 +216,33 @@ describe("Follow-up capture", () => {
     expect(creates).toHaveLength(0);
   });
 
+  // ARCH-POST028-6 (FS-23.R4, TS-16.R5/R6): the chosen target is kept when it
+  // leaves the open list; resolving it elsewhere is reported as a conflict and
+  // never turns the capture into a new follow-up.
+  it("keeps a chosen target that was resolved elsewhere and shows the conflict without creating", async () => {
+    items = [item({ revision: 4 })];
+    const source = { kind: "file" as const, label: "File selection", excerpt: "maxEntries = 0", agent_id: "a2", path: "cache.go", line_from: 10, line_to: 12 };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<MemoryRouter><QueryClientProvider client={client}>
+      <FollowUpCaptureDialog onClose={() => {}} request={{ project: "proj", originAgentId: "a2", selection: "maxEntries = 0", source }} />
+    </QueryClientProvider></MemoryRouter>);
+    Element.prototype.scrollIntoView ??= () => undefined;
+    fireEvent.click(await screen.findByLabelText("Add to"));
+    fireEvent.click(await screen.findByRole("option", { name: /Decide the cache policy/ }));
+    // Resolved elsewhere: the refetched open list no longer has it.
+    items = [];
+    patchConflict = item({ revision: 5, status: "resolved" });
+    await client.refetchQueries();
+    await waitFor(() => expect(listQueries.length).toBeGreaterThan(1));
+    fireEvent.click(screen.getByRole("button", { name: "Add source" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no longer open/);
+    expect(patches).toHaveLength(1);
+    expect(patches[0]).toMatchObject({ id: "fu-1", body: { expected_revision: 4, add_sources: [source] } });
+    expect(creates).toHaveLength(0);
+    expect(screen.getByText("maxEntries = 0")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add source" })).toBeDisabled();
+  });
+
   it("copies an annotation batch's instructions without consuming it", () => {
     const event = {
       seq: 12, kind: "annotation", overall_instruction: "Then summarize.",
@@ -275,6 +302,35 @@ describe("Revisit", () => {
       items: [{ item_id: "fu-1", expected_revision: 1 }, { item_id: "fu-2", expected_revision: 4 }],
     });
     expect(patches).toHaveLength(0);
+  });
+
+  // ARCH-POST028-4 (TS-16.R11): a revision conflict shows the current items,
+  // and Edit draft resends against their refreshed revisions.
+  it("refreshes the selected items after a revision conflict so Edit draft sends the current revisions", async () => {
+    useAgentStore.setState({ agents: { a1: agent("a1", "Alpha") } });
+    let conflicts = 1;
+    server.use(http.post("/api/follow-ups/revisits", async ({ request }) => {
+      const body = await request.json() as Record<string, unknown>;
+      revisits.push(body);
+      if (conflicts-- > 0) {
+        return HttpResponse.json({ error: { code: "conflict", message: "A selected follow-up changed since you opened Revisit.",
+          details: { code: "revision_conflict", items: [item({ revision: 3, title: "Decide the cache policy, revised" })] } } }, { status: 409 });
+      }
+      return HttpResponse.json(receipt({ state: "delivered", request_id: String(body.request_id) }));
+    }));
+    let closed: boolean | null = null;
+    wrap(<FollowUpRevisitDialog project="proj" items={[item({})]} onClose={(sent) => { closed = sent; }} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Decide the cache policy, revised")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit draft" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(closed).toBe(true));
+    expect(revisits).toHaveLength(2);
+    expect(revisits[0]).toMatchObject({ items: [{ item_id: "fu-1", expected_revision: 1 }] });
+    expect(revisits[1]).toMatchObject({ items: [{ item_id: "fu-1", expected_revision: 3 }] });
+    expect(revisits[1].request_id).not.toBe(revisits[0].request_id);
   });
 
   it("collects New agent settings and lets the server launch, keeping the selection when the launch is cancelled", async () => {

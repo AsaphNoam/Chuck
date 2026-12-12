@@ -3,7 +3,7 @@ import * as Select from "@radix-ui/react-select";
 import { AutoGrowTextarea } from "../../components/ui/AutoGrowTextarea";
 import { ExpandIcon } from "../../components/ui/icons";
 import { useId, useRef, useState } from "react";
-import { newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUpError, type FollowUpSourceInput } from "../../api/followUps";
+import { newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUp, type FollowUpError, type FollowUpSourceInput } from "../../api/followUps";
 import type { AnnotationDraft } from "../../api/types";
 
 // FS-23.R2: choosing Follow-ups on a selection opens this interactive menu.
@@ -49,8 +49,13 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
   const targets = useFollowUpPages(request.project, undefined, "open");
   const open = (targets.data?.pages.flatMap((page) => page.items) ?? []).filter((item) => item.status === "open");
   const [instructions, setInstructions] = useState("");
-  // "" creates a new item; otherwise the source joins that existing item (FS-23.R4).
-  const [target, setTarget] = useState("");
+  // null creates a new item; otherwise the source joins the chosen item at the
+  // revision it was chosen from (FS-23.R4). The choice is kept even when the
+  // item leaves the open list, so a resolved target is reported as a conflict
+  // and never silently becomes a new follow-up (TS-16.R5/R6).
+  const [target, setTarget] = useState<FollowUp | null>(null);
+  const targetClosed = target !== null && target.status !== "open";
+  const choices = target && !open.some((item) => item.item_id === target.item_id) ? [target, ...open] : open;
   const [error, setError] = useState("");
   // The same request id covers every retry of this capture (TS-16.R5/R6).
   const requestId = useRef(newRequestId());
@@ -59,15 +64,21 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
   const targetId = useId();
   const instructionsId = useId();
   const submit = () => {
-    if (pending || request.refusal) return;
+    if (pending || request.refusal || targetClosed) return;
     setError("");
-    const existing = open.find((item) => item.item_id === target);
+    const existing = target;
     if (existing) {
       const id = (addIds.current[existing.item_id] ??= newRequestId());
       update.mutate({ itemId: existing.item_id, body: { request_id: id, expected_revision: existing.revision, add_sources: [request.source] } }, {
         onSuccess: () => { onSaved?.(); onClose(); },
         onError: (err) => {
-          if ((err as FollowUpError).details?.code === "revision_conflict") delete addIds.current[existing.item_id];
+          const current = (err as FollowUpError).details?.code === "revision_conflict" ? (err as FollowUpError).details?.current : undefined;
+          if (current) {
+            delete addIds.current[existing.item_id];
+            // Retry against the version now shown; a closed item cannot take the source.
+            setTarget(current);
+            if (current.status !== "open") return;
+          }
           setError(`${(err as Error).message} Your selection is kept; Add retries.`);
         },
       });
@@ -106,7 +117,7 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
             </div>
             <div className="follow-up-modal-field">
               <label htmlFor={targetId}>Add to</label>
-              <Select.Root value={target || "__new__"} onValueChange={(value) => setTarget(value === "__new__" ? "" : value)}>
+              <Select.Root value={target?.item_id ?? "__new__"} onValueChange={(value) => { setError(""); setTarget(value === "__new__" ? null : choices.find((item) => item.item_id === value) ?? null); }}>
                 <Select.Trigger id={targetId} className="follow-up-combobox-trigger">
                   <Select.Value />
                   <Select.Icon><ExpandIcon /></Select.Icon>
@@ -119,9 +130,9 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
                         <div><Select.ItemText>New follow-up</Select.ItemText><small>Create a fresh open follow-up from this selection</small></div>
                         <Select.ItemIndicator>✓</Select.ItemIndicator>
                       </Select.Item>
-                      {open.length > 0 && <Select.Group>
+                      {choices.length > 0 && <Select.Group>
                         <Select.Label className="follow-up-combobox-divider">Existing open follow-ups</Select.Label>
-                        {open.map((item) => <Select.Item key={item.item_id} value={item.item_id} className="follow-up-combobox-option">
+                        {choices.map((item) => <Select.Item key={item.item_id} value={item.item_id} className="follow-up-combobox-option">
                           <div><Select.ItemText>{item.title || item.capture_selection?.slice(0, 60) || "Untitled follow-up"}</Select.ItemText><small>{item.origin_name} · {item.sources?.length ?? 0} {item.sources?.length === 1 ? "source" : "sources"}</small></div>
                           <Select.ItemIndicator>✓</Select.ItemIndicator>
                         </Select.Item>)}
@@ -140,12 +151,14 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
                 placeholder="Why park this? What should be decided later?"
                 onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submit(); } }} />
             </div>}
+            {targetClosed && <div className="follow-up-modal-callout" role="alert"><strong>Follow-up no longer open</strong>
+              <p>“{target.title || "Untitled follow-up"}” was resolved elsewhere. Your selection is kept; choose another follow-up or New follow-up.</p></div>}
             {request.refusal && <div className="follow-up-modal-callout follow-up-modal-refusal" role="alert"><strong>Capture refused</strong><p>{request.refusal}</p></div>}
             {error && <div className="follow-up-modal-callout" role="alert"><strong>Could not save capture</strong><p>{error}</p></div>}
             </div>
             <footer className="follow-up-modal-footer follow-up-actions">
               <button type="button" className="ad-button-secondary" onClick={onClose}>Cancel</button>
-              <button type="submit" className="ad-button-primary" autoFocus disabled={pending || Boolean(request.refusal)}>{target ? "Add source" : "Create follow-up"}</button>
+              <button type="submit" className="ad-button-primary" autoFocus disabled={pending || Boolean(request.refusal) || targetClosed}>{target ? "Add source" : "Create follow-up"}</button>
             </footer>
           </form>
         </Dialog.Content>

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/messaging"
+	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -264,9 +266,12 @@ func TestFollowUpRevisitOverlapBeyondRecoveryPage(t *testing.T) {
 		if i == 100 {
 			itemID = f.ItemID
 		}
-		_, err := srv.stateStore.AdmitFollowUpRevisit(state.FollowUpRevisit{
-			CollectionID: f.CollectionID, RequestID: fmt.Sprintf("rv-%03d", i), ItemIDs: []string{itemID}, TargetKind: "new",
-		})
+		// Filler receipts name items that do not exist, so they are written
+		// directly rather than through revision-checked admission.
+		_, err := srv.stateStore.DB().Exec(`INSERT INTO follow_up_revisits (collection_id, request_id, payload_hash, item_ids,
+ instructions, target_kind, target_agent_id, target_name, launch_json, body, state, delivery, effect_id, error, created_at, updated_at)
+ VALUES (?, ?, '', ?, '', 'new', '', '', '', '', 'prepared', '', '', '', ?, ?)`,
+			f.CollectionID, fmt.Sprintf("rv-%03d", i), `["`+itemID+`"]`, fmt.Sprintf("2026-01-01T00:00:%02dZ", i%60), fmt.Sprintf("2026-01-01T00:%02d:00Z", i/60))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -514,4 +519,141 @@ func decodeRevisitInput(t *testing.T, body map[string]any) followUpRevisitInput 
 		t.Fatal(err)
 	}
 	return in
+}
+
+// ARCH-POST028-4 (TS-16.R11, INV §§5/15): admission rechecks every expected
+// revision in the receipt transaction. An edit that won after the server's
+// reads refuses the command with no receipt, so nothing launches or sends.
+func TestFollowUpRevisitAdmissionRefusesSupersededRevisionAtomically(t *testing.T) {
+	srv, _, agentID, _ := followUpServer(t, nil)
+	f := agentItem(t, srv, agentID, "race")
+	title := "Edited after review"
+	if _, _, err := srv.UpdateFollowUp(followUpCaller{}, f.ItemID, followUpUpdateInput{RequestID: "race-edit", ExpectedRevision: f.Revision, Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	// The receipt was rendered from f.Revision; the edit committed in between.
+	_, err := srv.stateStore.AdmitFollowUpRevisit(state.FollowUpRevisit{
+		CollectionID: f.CollectionID, RequestID: "rv-race", ItemIDs: []string{f.ItemID}, TargetKind: "source",
+		TargetAgentID: agentID, Body: "superseded " + f.Title,
+	}, map[string]int64{f.ItemID: f.Revision})
+	if !errors.Is(err, state.ErrRevisitSelectionChanged) {
+		t.Fatalf("admission of superseded content = %v", err)
+	}
+	if _, err := srv.stateStore.FollowUpRevisit(f.CollectionID, "rv-race"); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("refused admission left a receipt: %v", err)
+	}
+	if list, _ := srv.stateStore.UnsettledFollowUpRevisits(f.CollectionID); len(list) != 0 {
+		t.Fatalf("refused admission left receipts: %+v", list)
+	}
+}
+
+// ARCH-POST028-4 (TS-16.R11): the original request replays its settled
+// receipt after the selected item changed and the recipient stopped; it is
+// answered from the receipt, not refused by current admission, and sends
+// nothing again.
+func TestFollowUpRevisitReplaysSettledReceiptAfterLaterChanges(t *testing.T) {
+	srv, h, agentID, before := followUpServer(t, nil)
+	f := agentItem(t, srv, agentID, "replay-later")
+	req := revisitRequest("rv-replay-later", []state.FollowUp{f}, "source", "")
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", req)
+	if code != http.StatusOK || !strings.Contains(string(body), `"state":"delivered"`) {
+		t.Fatalf("revisit = %d %s", code, body)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for promptCount(t, os.Getenv("FAKEACP_PROMPT_LOG")) != *before+1 {
+		if time.Now().After(deadline) {
+			t.Fatal("revisit prompt never arrived")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	waitStatus(t, srv, agentID, "idle")
+	title := "Changed after delivery"
+	if _, _, err := srv.UpdateFollowUp(followUpCaller{}, f.ItemID, followUpUpdateInput{RequestID: "later-edit", ExpectedRevision: f.Revision, Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := sendJSON(t, h, http.MethodPost, "/api/sessions/"+agentID+"/archive", nil); code != http.StatusOK {
+		t.Fatalf("archive = %d %s", code, body)
+	}
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", req)
+	if code != http.StatusOK || !strings.Contains(string(body), `"state":"delivered"`) || !strings.Contains(string(body), `"request_id":"rv-replay-later"`) {
+		t.Fatalf("replay after changes = %d %s", code, body)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if got := promptCount(t, os.Getenv("FAKEACP_PROMPT_LOG")); got != *before+1 {
+		t.Fatalf("replay prompted again: %d", got-*before)
+	}
+	// A different request for the changed item is still checked currently.
+	other := revisitRequest("rv-replay-other", []state.FollowUp{f}, "source", "")
+	if code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", other); code != http.StatusConflict || !strings.Contains(string(body), "revision_conflict") {
+		t.Fatalf("new command with stale revision = %d %s", code, body)
+	}
+}
+
+// ARCH-POST028-5 (TS-16.R11, TS-09.R69, INV §§2/15/19): a source Revisit
+// whose prompt was admitted as assignment input, then moved by handoff to the
+// assignment's new owner and delivered there, is reconciled from that moved
+// receipt. A retry after the lost settlement records the delivery and never
+// sends to either agent again.
+func TestFollowUpRevisitReconcilesInputMovedByAssignmentHandoff(t *testing.T) {
+	srv, h, agentID, before := followUpServer(t, nil)
+	for i := 0; i < cap(srv.taskStartSlots); i++ {
+		srv.taskStartSlots <- struct{}{}
+	}
+	f := agentItem(t, srv, agentID, "handoff")
+	r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-handoff", []state.FollowUp{f}, "source", "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := createPipelineSnapshotTask(t, srv, "pr_revisit", "tk_revisit", inputSnapshot)
+	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state='waiting', assigned_agent_id=? WHERE task_id=?`, agentID, task.TaskID); err != nil {
+		t.Fatal(err)
+	}
+	// The send is admitted as assignment input, then settlement is lost: the
+	// receipt stays sending as after a crash.
+	if _, err := srv.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitSending, "", "", "", state.RevisitPrepared); err != nil {
+		t.Fatal(err)
+	}
+	promptID := revisitPromptID(r.CollectionID, r.RequestID)
+	delivery, _, ae := srv.deliverConversationPrompt(context.Background(), agentID, runtime.Message{Text: r.Body, RequestID: promptID}, false)
+	if ae != nil || delivery != "queued" {
+		t.Fatalf("admission = %q %v", delivery, ae)
+	}
+	// Handoff moves the accepted input to the assignment's new owner, which delivers it.
+	successor := "a_succ01"
+	if err := srv.stateStore.WriteAgent(state.Agent{AgentID: successor, Name: "Successor", Project: "fuproj", Interface: "chat", CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state='running', assigned_agent_id=? WHERE task_id=?`, successor, task.TaskID); err != nil {
+		t.Fatal(err)
+	}
+	moved, ok, err := srv.stateStore.TakeQueuedAssignmentInput(successor)
+	if err != nil || !ok || moved.RequestID != promptID || moved.SourceAgentID != agentID {
+		t.Fatalf("handoff claim = %+v %v %v", moved, ok, err)
+	}
+	if err := srv.stateStore.SetAttachmentDelivery(successor, promptID, "submitted"); err != nil {
+		t.Fatal(err)
+	}
+	// The original recipient has since taken another assignment, so a replay
+	// that missed the moved receipt would be admitted there as new input.
+	next := createPipelineSnapshotTask(t, srv, "pr_revisit_next", "tk_revisit_next", inputSnapshot)
+	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state='waiting', assigned_agent_id=? WHERE task_id=?`, agentID, next.TaskID); err != nil {
+		t.Fatal(err)
+	}
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", map[string]any{"request_id": r.RequestID, "collection_id": r.CollectionID, "resume": true})
+	var got state.FollowUpRevisit
+	_ = json.Unmarshal(body, &got)
+	if code != http.StatusOK || got.State != state.RevisitDelivered || got.Delivery != "sent" || got.EffectID != promptID {
+		t.Fatalf("retry after handoff = %d %s", code, body)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := promptCount(t, os.Getenv("FAKEACP_PROMPT_LOG")); n != *before {
+		t.Fatalf("retry sent %d provider prompts", n-*before)
+	}
+	if _, err := srv.stateStore.AttachmentReceipt(agentID, promptID); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("retry admitted a second input on the original recipient: %v", err)
+	}
+	var rows int
+	if err := srv.stateStore.DB().QueryRow(`SELECT COUNT(*) FROM attachment_receipts WHERE request_id = ?`, promptID).Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("input receipts for the revisit = %d %v, want 1", rows, err)
+	}
 }

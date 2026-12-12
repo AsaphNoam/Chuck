@@ -283,13 +283,14 @@ func (s *Server) handleAnnotations(w http.ResponseWriter, r *http.Request) {
 						writeAPIError(w, apiError(runtime.CodeConflict, "annotation input identity already belongs to different content"))
 						return
 					}
-					if input.Delivery == "unknown" || input.Delivery == "prepared" && input.AssignmentTaskID == "" {
+					outcome, _ := acceptedInputOutcome(input)
+					if outcome == inputUncertain {
 						ae := apiError(runtime.CodeDeliveryUncertain, "This message may already have reached the agent. Inspect history; recover it only with a deliberate new Send.")
 						ae.Details = map[string]any{"agent_id": sourceID, "request_id": input.RequestID, "recovery": "/api/sessions/" + sourceID + "/prompt"}
 						writeAPIError(w, ae)
 						return
 					}
-					if input.Delivery == "failed" {
+					if outcome == inputRefused {
 						writeAPIError(w, apiError(runtime.CodeConflict, "The message was refused and was not delivered; send it again deliberately."))
 						return
 					}

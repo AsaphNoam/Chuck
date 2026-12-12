@@ -244,8 +244,10 @@ func (s *Server) RevisitFollowUps(ctx context.Context, in followUpRevisitInput) 
 	return s.carryOutRevisit(ctx, r)
 }
 
-// acceptRevisit validates a new command against current records and records
-// its receipt, or returns the existing receipt for an identical replay.
+// acceptRevisit returns the existing receipt for an identical replay, or
+// validates a new command against current records and records its receipt.
+// A replay is answered before current admission is checked, so the original
+// request still finds its receipt after the items or recipient change.
 func (s *Server) acceptRevisit(in followUpRevisitInput) (state.FollowUpRevisit, error) {
 	var zero state.FollowUpRevisit
 	if len(in.Items) == 0 || len(in.Items) > revisitMaxItems {
@@ -257,14 +259,14 @@ func (s *Server) acceptRevisit(in followUpRevisitInput) (state.FollowUpRevisit, 
 	}
 	items := make([]state.FollowUp, 0, len(in.Items))
 	ids := make([]string, 0, len(in.Items))
-	seen := map[string]bool{}
+	expected := make(map[string]int64, len(in.Items))
 	var c state.FollowUpCollection
 	stale := false
 	for _, sel := range in.Items {
-		if seen[sel.ItemID] {
+		if _, dup := expected[sel.ItemID]; dup {
 			return zero, invalidFollowUp("A follow-up is selected twice.")
 		}
-		seen[sel.ItemID] = true
+		expected[sel.ItemID] = sel.ExpectedRevision
 		f, fc, err := s.followUpItem(followUpCaller{}, sel.ItemID)
 		if err != nil {
 			return zero, err
@@ -282,11 +284,40 @@ func (s *Server) acceptRevisit(in followUpRevisitInput) (state.FollowUpRevisit, 
 	if in.CollectionID != "" && in.CollectionID != c.CollectionID {
 		return zero, invalidFollowUp("The selected items do not belong to the requested follow-up collection.")
 	}
+	r := state.FollowUpRevisit{CollectionID: c.CollectionID, RequestID: in.RequestID, ItemIDs: ids,
+		Instructions: in.Instructions, TargetKind: in.Target.Kind}
+	// The request identity uses only the submission and facts that never
+	// change for an item: its collection's project slug and its origin.
+	switch in.Target.Kind {
+	case "source":
+		r.TargetAgentID = items[0].OriginAgentID
+	case "agent":
+		r.TargetAgentID = in.Target.AgentID
+	case "new":
+		if in.Launch != nil {
+			launch := *in.Launch
+			launch.Project, launch.Interface, launch.Driver = c.ProjectSlug, "chat", ""
+			raw, _ := json.Marshal(launch)
+			r.LaunchJSON, r.TargetName = string(raw), strings.TrimSpace(launch.Name)
+		}
+	}
+	r.PayloadHash = payloadHash(struct {
+		Items        []followUpRevisitItem
+		Instructions string
+		Kind, Agent  string
+		Launch       string
+	}{in.Items, in.Instructions, r.TargetKind, r.TargetAgentID, r.LaunchJSON})
+	if existing, err := s.stateStore.FollowUpRevisit(c.CollectionID, in.RequestID); err == nil {
+		if existing.PayloadHash != r.PayloadHash {
+			return zero, state.ErrFollowUpRequestConflict
+		}
+		return existing, nil
+	} else if !errors.Is(err, state.ErrNotFound) {
+		return zero, err
+	}
 	if stale {
 		return zero, errRevisitStale{current: items}
 	}
-	r := state.FollowUpRevisit{CollectionID: c.CollectionID, RequestID: in.RequestID, ItemIDs: ids,
-		Instructions: in.Instructions, TargetKind: in.Target.Kind}
 	switch in.Target.Kind {
 	case "source":
 		origin := items[0].OriginAgentID
@@ -304,7 +335,7 @@ func (s *Server) acceptRevisit(in followUpRevisitInput) (state.FollowUpRevisit, 
 				return zero, invalidFollowUp("The source agent is not running and cannot be woken; choose another or a new agent.")
 			}
 		}
-		r.TargetAgentID, r.TargetName = agent.AgentID, agent.Name
+		r.TargetName = agent.Name
 	case "agent":
 		agent, err := s.stateStore.ReadAgent(in.Target.AgentID)
 		if err != nil || agent.Interface != "chat" {
@@ -316,7 +347,7 @@ func (s *Server) acceptRevisit(in followUpRevisitInput) (state.FollowUpRevisit, 
 		if _, err := s.stateStore.ReadRunning(agent.AgentID); err != nil {
 			return zero, invalidFollowUp("%s is not running.", agent.Name)
 		}
-		r.TargetAgentID, r.TargetName = agent.AgentID, agent.Name
+		r.TargetName = agent.Name
 	case "new":
 		if in.Launch == nil || strings.TrimSpace(in.Launch.Role) == "" {
 			return zero, invalidFollowUp("Choose the new agent's settings.")
@@ -325,10 +356,6 @@ func (s *Server) acceptRevisit(in followUpRevisitInput) (state.FollowUpRevisit, 
 		if err != nil || active.CollectionID != c.CollectionID {
 			return zero, invalidFollowUp("This project definition was removed or replaced; send to an existing agent instead.")
 		}
-		launch := *in.Launch
-		launch.Project, launch.Interface, launch.Driver = c.ProjectSlug, "chat", ""
-		raw, _ := json.Marshal(launch)
-		r.LaunchJSON, r.TargetName = string(raw), strings.TrimSpace(launch.Name)
 	default:
 		return zero, invalidFollowUp("Choose Source agent, Another agent or New agent.")
 	}
@@ -337,27 +364,27 @@ func (s *Server) acceptRevisit(in followUpRevisitInput) (state.FollowUpRevisit, 
 		return zero, err
 	}
 	r.Body = body
-	r.PayloadHash = payloadHash(struct {
-		Items        []followUpRevisitItem
-		Instructions string
-		Kind, Agent  string
-		Launch       string
-	}{in.Items, in.Instructions, r.TargetKind, r.TargetAgentID, r.LaunchJSON})
-	if existing, err := s.stateStore.FollowUpRevisit(c.CollectionID, in.RequestID); err == nil {
-		if existing.PayloadHash != r.PayloadHash {
-			return zero, state.ErrFollowUpRequestConflict
-		}
-		return existing, nil
-	} else if !errors.Is(err, state.ErrNotFound) {
-		return zero, err
-	}
 	if r.TargetKind == "new" {
 		// The identity is reserved and recorded before any launch effect.
 		if r.TargetAgentID, err = s.stateStore.NewAgentID(); err != nil {
 			return zero, err
 		}
 	}
-	got, err := s.stateStore.AdmitFollowUpRevisit(r)
+	// Admission rechecks every expected revision in the receipt transaction:
+	// an edit or formulation that won after the reads above refuses the
+	// command with no receipt and no effect.
+	got, err := s.stateStore.AdmitFollowUpRevisit(r, expected)
+	if errors.Is(err, state.ErrRevisitSelectionChanged) {
+		current := make([]state.FollowUp, 0, len(ids))
+		for _, id := range ids {
+			f, err := s.stateStore.ReadFollowUp(id)
+			if err != nil {
+				return zero, err
+			}
+			current = append(current, f)
+		}
+		return zero, errRevisitStale{current: current}
+	}
 	if err != nil {
 		return zero, err
 	}
@@ -535,20 +562,24 @@ func (s *Server) sendRevisitPrompt(ctx context.Context, r state.FollowUpRevisit)
 
 // reconcileRevisitPrompt settles a source delivery whose outcome was lost.
 // The chat-input receipt is written before the prompt call and removed only
-// when the call took no effect, so its absence proves nothing was sent.
+// when the call took no effect. It is found by the identity of the chat that
+// accepted it, including after assignment handoff moved it to another agent,
+// and classified by the same rule as every other recovered chat input.
 func (s *Server) reconcileRevisitPrompt(r state.FollowUpRevisit) error {
 	id := revisitPromptID(r.CollectionID, r.RequestID)
-	in, err := s.stateStore.AttachmentReceipt(r.TargetAgentID, id)
+	in, err := s.stateStore.AcceptedAttachmentReceipt(r.TargetAgentID, id)
 	next, delivery, effect := state.RevisitPrepared, "", ""
 	switch {
 	case errors.Is(err, state.ErrNotFound):
 	case err != nil:
 		return err
-	case in.Delivery == "failed":
-	case in.Delivery == "unknown" || in.Delivery == "prepared" && in.AssignmentTaskID == "":
-		next, effect = state.RevisitUncertain, id
 	default:
-		next, delivery, effect = state.RevisitDelivered, receiptDelivery(in.Delivery), id
+		switch outcome, accepted := acceptedInputOutcome(in); outcome {
+		case inputAccepted:
+			next, delivery, effect = state.RevisitDelivered, accepted, id
+		case inputUncertain:
+			next, effect = state.RevisitUncertain, id
+		}
 	}
 	_, err = s.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, next, delivery, effect, "", state.RevisitSending)
 	return err

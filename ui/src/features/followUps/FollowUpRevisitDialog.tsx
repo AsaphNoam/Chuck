@@ -48,7 +48,7 @@ const STATE_TEXT: Record<FollowUpRevisit["state"], string> = {
   discarded: "was discarded",
 };
 
-export function FollowUpRevisitDialog({ project, items, onClose }: {
+export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
   /** The follow-up scope: a project slug or a retained collection scope. */
   project: string;
   items: FollowUp[];
@@ -56,6 +56,10 @@ export function FollowUpRevisitDialog({ project, items, onClose }: {
   onClose: (sent: boolean) => void;
 }) {
   const client = useQueryClient();
+  // The reviewed versions. A revision conflict replaces them with the
+  // server's current items, so Edit draft resends what the operator now sees
+  // (TS-16.R11).
+  const [items, setItems] = useState(selection);
   const agents = useAgentStore((state) => state.agents);
   const collection = useFollowUps(project).data?.collection;
   const projectSlug = collection?.project ?? project;
@@ -112,6 +116,7 @@ export function FollowUpRevisitDialog({ project, items, onClose }: {
       const e = err as FollowUpError;
       setError(e.message);
       const earlier = e.details?.code === "revisit_pending" ? e.details.revisit : undefined;
+      if (e.details?.code === "revision_conflict" && e.details.items?.length) setItems(e.details.items);
       if (earlier) {
         const saved = { request_id: earlier.request_id, collection_id: earlier.collection_id, resume: true, selectedIds: earlier.item_ids };
         localStorage.setItem(commandPrefix + earlier.request_id, JSON.stringify(saved));

@@ -763,6 +763,31 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 	writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "agent_id": id, "delivery": promptDelivery(held), "after_seq": after})
 }
 
+// Outcomes of a chat-input receipt read after its sender lost the result.
+const (
+	inputAccepted  = "accepted"  // the conversation or its assignment owns it
+	inputUncertain = "uncertain" // it may have reached the provider; never replayed
+	inputRefused   = "refused"   // refused before any effect; a deliberate resend is safe
+)
+
+// acceptedInputOutcome is the one recovery rule for a durable chat-input
+// receipt found through AcceptedAttachmentReceipt, so input since moved to
+// its assignment's new owner still counts as accepted (TS-09.R69). Input
+// retained for or claimed by an assignment continuation reads as queued,
+// as writeAttachmentAcceptance reports it.
+func acceptedInputOutcome(in state.AttachmentReceipt) (outcome, delivery string) {
+	switch {
+	case in.Delivery == "failed":
+		return inputRefused, ""
+	case in.Delivery == "prepared" && (in.AssignmentTaskID != "" || in.ClaimedTaskID != ""):
+		return inputAccepted, "queued"
+	case in.Delivery == "unknown" || in.Delivery == "prepared":
+		return inputUncertain, ""
+	default:
+		return inputAccepted, receiptDelivery(in.Delivery)
+	}
+}
+
 // receiptDelivery reports only a submitted receipt as sent; an uncertain,
 // released or failed receipt keeps its own name so no caller reads it as sent.
 func receiptDelivery(delivery string) string {

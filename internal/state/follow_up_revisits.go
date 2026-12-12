@@ -67,12 +67,22 @@ func (s *Store) FollowUpRevisit(collectionID, requestID string) (FollowUpRevisit
  WHERE collection_id = ? AND request_id = ?`, collectionID, requestID))
 }
 
+// ErrRevisitSelectionChanged is returned when a selected item is no longer
+// at the revision the command was rendered from (TS-16.R11).
+var ErrRevisitSelectionChanged = errors.New("state: revisit selection changed")
+
 // AdmitFollowUpRevisit claims the selected items and persists the command in
 // one transaction. An existing receipt is returned for replay or overlap.
-func (s *Store) AdmitFollowUpRevisit(r FollowUpRevisit) (FollowUpRevisit, error) {
+// Otherwise every selected item must still be at its expected revision, so
+// the frozen payload can never describe superseded content; a changed item
+// returns ErrRevisitSelectionChanged with no receipt written.
+func (s *Store) AdmitFollowUpRevisit(r FollowUpRevisit, expected map[string]int64) (FollowUpRevisit, error) {
 	items, err := json.Marshal(r.ItemIDs)
 	if err != nil {
 		return r, err
+	}
+	if len(expected) != len(r.ItemIDs) {
+		return r, fmt.Errorf("%w: every selected item needs an expected revision", ErrFollowUpInvalid)
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -91,6 +101,20 @@ func (s *Store) AdmitFollowUpRevisit(r FollowUpRevisit) (FollowUpRevisit, error)
 	}
 	if !errors.Is(err, ErrNotFound) {
 		return r, err
+	}
+	for _, id := range r.ItemIDs {
+		want, ok := expected[id]
+		if !ok {
+			return r, fmt.Errorf("%w: every selected item needs an expected revision", ErrFollowUpInvalid)
+		}
+		var revision int64
+		err := tx.QueryRow(`SELECT revision FROM follow_ups WHERE item_id = ? AND collection_id = ?`, id, r.CollectionID).Scan(&revision)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && revision != want {
+			return r, ErrRevisitSelectionChanged
+		}
+		if err != nil {
+			return r, err
+		}
 	}
 	now := formatTime(timeNow())
 	if r.State == "" {
