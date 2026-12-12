@@ -147,6 +147,14 @@
       "closes": ["ARCH-POST028-20"],
       "verified": true,
       "evidence": "Independent fix check confirmed closure; its adjacent switch-runtime gap for a committed rewind whose completion failed was repaired in the same commit. make test with the inherited CHUCK_RUNTIME_ROOT cleared and make build passed. TestRewindResumeRefusesTerminalBeforeReadBack fails without the guard. See the rewind Resume interface fix verification section of v0.28.0-next-evidence.md for evidence limits."
+    },
+    {
+      "kind": "fix",
+      "commits": ["c211360dac164b6cc15f1ba1d6ee7a3d3065d1c0"],
+      "finding_ids": ["ARCH-POST028-15"],
+      "closes": ["ARCH-POST028-15"],
+      "verified": true,
+      "evidence": "Easy unit; no independent fix check required. make check-specs, UI tests (1640) and UI build passed. The phone pane-switch and Stop/Resume pick regression fails without the fix. See the phone composition fix verification section of v0.28.0-next-evidence.md for evidence limits."
     }
   ]
 }

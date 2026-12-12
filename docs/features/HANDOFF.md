@@ -141,6 +141,9 @@ is in progress.
   Resolve after the durable claim prevented worker registration, retrieval, and session creation.
   These checks used fake ACP and the real server and store. The installed-provider evidence
   limits are recorded in the [architecture review](../archive/reviews/architecture/v0.28.0-next-evidence.md).
+- **Fixed (2026-12-12, `c211360d`).** ARCH-POST028-15: the phone composer's IME flag now
+  clears when its textarea is replaced or unmounted, so picks work after a pane switch or
+  Stop/Resume. Evidence is jsdom only; physical keyboard acceptance stays with SKILL-PICK-IME-1.
 - **Fixed (2026-12-12, `c28e24ae`).** ARCH-POST028-20 passed the independent fix check.
   While a rewind awaits chat read-back or its committed completion, Resume refuses other
   interfaces and switch runtime refuses, before any launch or identity write. Evidence is fake
@@ -540,12 +543,6 @@ specs, live user state or unrelated dirty files changed.
   `edit.go:596–605`). The managed fake-ACP probe saw no additive append on the fresh Resume
   wire. Share the purpose-based choice and prove additive instructions and missing-advertisement
   refusal from all fresh purposes, preserving legacy loaded-session behavior (TS-04.R121, INV §§2/24).
-- **Worth fixing** **ARCH-POST028-15** — The composing flag outlives the phone textarea that
-  owns it (`ui/src/remote/AgentScreen.tsx:603,620–621,654,679,1409–1421`). A component probe
-  composed text, switched to Files, returned and typed a skill prefix. The draft changed and
-  the picker stayed closed. Clear the input-scoped flag on replacement or unmount, and verify
-  normal picks after switching panes and after Stop/Resume. Keep physical keyboard acceptance
-  with SKILL-PICK-IME-1 (FS-20.R58, TS-08.R180, INV §§1/13).
 - **Worth fixing** **ARCH-POST028-16** — Consolidating through thoughts exposes a latent mail
   attribution bug in the shared desktop/phone projection. A standalone mail record, a thought
   and a later matching tool call form one run. The reducer assigns mail to that future call
