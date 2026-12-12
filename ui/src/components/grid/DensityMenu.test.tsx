@@ -26,7 +26,7 @@ it("opens the density controls and closes on Escape or an outside press", () => 
 });
 
 it("keeps the controls open while tabbing within them and closes when focus leaves", () => {
-  render(<><DensityMenu /><button type="button">More project actions</button></>);
+  render(<><DensityMenu /><button type="button">Files</button></>);
   const trigger = screen.getByRole("button", { name: "Grid layout" });
   trigger.focus();
   fireEvent.click(trigger);
@@ -35,7 +35,7 @@ it("keeps the controls open while tabbing within them and closes when focus leav
   screen.getByLabelText("Gap").focus();
   expect(screen.getByLabelText("Columns")).toBeInTheDocument();
 
-  const more = screen.getByRole("button", { name: "More project actions" });
+  const more = screen.getByRole("button", { name: "Files" });
   act(() => more.focus());
   expect(screen.queryByLabelText("Columns")).not.toBeInTheDocument();
   expect(more).toHaveFocus();

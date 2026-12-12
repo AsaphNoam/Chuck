@@ -309,7 +309,6 @@ export function ScopedProjectDashboard() {
 
 function ScopedProjectView({ id, project }: { id: string; project?: Omit<ProjectResponse, "project"> }) {
   const rooms = useThinkTanks(id);
-  const [forkOpen, setForkOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const filesButton = useRef<HTMLButtonElement>(null);
   const [followUpsOpen, setFollowUpsOpen] = useState(false);
@@ -365,7 +364,6 @@ function ScopedProjectView({ id, project }: { id: string; project?: Omit<Project
         projectActions={project ? {
           files: { open: () => setFilesOpen(true), ref: filesButton },
           followUps: { open: () => setFollowUpsOpen(true), ref: followUpsButton, count: followUps.data?.open_total ?? 0 },
-          more: project.repo_backed && !project.archived ? [{ label: "New worktree project", select: () => setForkOpen(true) }] : [],
         } : undefined}
       />
       {/* Rooms follow the agent grid, one card per row (FS-02.R71). */}
@@ -377,9 +375,6 @@ function ScopedProjectView({ id, project }: { id: string; project?: Omit<Project
           {canThinkTank && <button type="button" role="menuitem" data-slot="item" onClick={() => choose("thinkTank")}>New think tank</button>}
         </div>,
         document.body,
-      )}
-      {forkOpen && project && (
-        <WorktreeForkDialog sourceID={id} sourceTitle={project.title} onClose={() => setForkOpen(false)} />
       )}
       {followUpsOpen && project && (
         <ProjectFollowUpsDialog projectId={id} title={project.title} returnFocus={followUpsButton} onClose={() => setFollowUpsOpen(false)} />

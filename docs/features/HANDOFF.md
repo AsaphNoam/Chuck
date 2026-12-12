@@ -218,6 +218,17 @@ None.
 
 ## Review queue
 
+### Remove the project page More menu
+
+- **Scope:** human-requested `/work`: the scoped project header no longer has **More project
+  actions** or its only item, **New worktree project**; the Projects page card context menu
+  keeps the worktree action. Removed `ProjectHeaderActions.more`, the header fork dialog and
+  the now-unused `MoreIcon`. Governing requirements: new FS-02.R88/A69 (supersedes R60's
+  header entry and R85's More menu).
+- **Checks:** `make check-specs` ok; full UI suite 1629/1629; `npm run build` ok. Rendered
+  Chromium check (stubbed API): header has no More, card menu keeps New worktree project;
+  screenshots and script in shared resources `no-more-menu/`. Next owner: scoped review.
+
 ### Header project tabs as folder tabs
 
 - **Scope:** human-requested redesign of the active-project tabs (option E2 of five

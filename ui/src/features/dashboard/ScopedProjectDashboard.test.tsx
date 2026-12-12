@@ -42,23 +42,16 @@ function renderScoped(id: string) {
 }
 
 describe("ScopedProjectDashboard worktree surface", () => {
-  // FS-02.R85: the fork action waits under the header's More menu.
-  it("offers the fork action under More in a repo-backed project's header", async () => {
+  // FS-02.R88: the project header has no More menu and no worktree action;
+  // the Projects page card menu keeps it (ProjectDashboard.test.tsx).
+  it("offers no More menu or fork action, even on a repo-backed project", async () => {
     server.use(http.get("/api/projects", () => HttpResponse.json({
       app: { title: "App", color: [100, 116, 139], cwd: "/tmp/app", add_dirs: [], context_prompt: "", archived: false, repo_backed: true },
     })));
     renderScoped("app");
-    fireEvent.click(await screen.findByRole("button", { name: "More project actions" }));
-    expect(within(await screen.findByRole("menu")).getByRole("button", { name: "New worktree project" })).toBeInTheDocument();
-  });
-
-  it("offers no fork action when the project is not repo-backed", async () => {
-    server.use(http.get("/api/projects", () => HttpResponse.json({
-      app: { title: "App", color: [100, 116, 139], cwd: "/tmp/app", add_dirs: [], context_prompt: "", archived: false },
-    })));
-    renderScoped("app");
     await screen.findByRole("button", { name: "Files" });
     expect(screen.queryByRole("button", { name: "More project actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New worktree project" })).toBeNull();
   });
 
   it("names the branch in the header of a worktree project", async () => {
@@ -70,22 +63,6 @@ describe("ScopedProjectDashboard worktree surface", () => {
     })));
     renderScoped("fork");
     expect(await screen.findByText("⑂ chuck/fork")).toBeInTheDocument();
-  });
-
-  it("opens the creation form from the header", async () => {
-    server.use(
-      http.get("/api/projects", () => HttpResponse.json({
-        app: { title: "App", color: [100, 116, 139], cwd: "/tmp/app", add_dirs: [], context_prompt: "", archived: false, repo_backed: true },
-      })),
-      http.get("/api/projects/app/worktree", () => HttpResponse.json({
-        owned: false, repo_backed: true, branch: "", base: "trunk", dirty: false, dirty_known: true,
-      })),
-    );
-    renderScoped("app");
-    fireEvent.click(await screen.findByRole("button", { name: "More project actions" }));
-    fireEvent.click(within(await screen.findByRole("menu")).getByRole("button", { name: "New worktree project" }));
-    expect(await screen.findByLabelText("Title")).toHaveValue("App");
-    await waitFor(() => expect(screen.getByLabelText("Base")).toHaveValue("trunk"));
   });
 });
 
@@ -111,8 +88,8 @@ describe("ScopedProjectDashboard background menu (FS-02.R77)", () => {
       app: { title: "App", color: [100, 116, 139], cwd: "/tmp/app", add_dirs: [], context_prompt: "", archived: false, repo_backed: true },
     })));
     renderScoped("app");
-    await screen.findByRole("button", { name: "More project actions" });
-    for (const name of ["More project actions", "Files", "Think Tank", "New Agent"]) {
+    await screen.findByRole("button", { name: "Files" });
+    for (const name of ["Files", "Think Tank", "New Agent"]) {
       const button = screen.getByRole("button", { name });
       const nested = document.createElement("span");
       button.append(nested);

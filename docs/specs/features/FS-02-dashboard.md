@@ -342,7 +342,8 @@ a navigation surface for canonical room history, with no provider identity or ag
 
 **R60.** A project card whose project is active and repo-backed (its expanded `cwd`
 resolves inside a Git working tree) offers **New worktree project** in its context menu (R34/R38),
-and the scoped project dashboard offers the same action from its header. Both open FS-19.R1's
+and the scoped project dashboard offers the same action from its header (header entry superseded
+by R88). Both open FS-19.R1's
 creation form; on success the new project's card appears in the live project grid without manual
 refresh, exactly like R42's create. A worktree project's card and its scoped project header show
 the project's branch name so parallel streams stay distinguishable at a glance (FS-19.R6). A
@@ -685,7 +686,7 @@ with **Files** (FS-11.R11) and **New agent** as its two largest controls, after 
 them, quieter, come the attention indicator (R44, R84), **Think Tank**, Collapse all when shown, and
 one **Grid layout** control whose popover holds R13's Columns and Gap. Remaining project actions,
 such as **New worktree project** (FS-19.R1), sit in a **More project actions** menu that is absent
-when empty. The row above keeps **Back to projects** and a worktree project's branch name only.
+when empty (superseded by R88). The row above keeps **Back to projects** and a worktree project's branch name only.
 Behavior of every action is unchanged (operator choice Q1, 2026-12-03). A project with no agents
 keeps **Files**, attention and More in its header; its empty state still offers New agent and
 Think Tank.
@@ -704,6 +705,12 @@ offer no rename.
 A conflict or failure changes no member, keeps the dialog open with its error and the typed name.
 The old label's collapse choice is not carried over (R82 applies to the new label). Phone has no
 rename.
+
+**R88 — No project More menu.** The scoped desktop project header has no **More project actions**
+menu and offers no **New worktree project** (operator request 2026-12-12). The project card's
+context menu on the Projects page keeps New worktree project (R60), so worktree creation and the
+branch name on worktree projects are unchanged. The rest of R85's header order is unchanged.
+This supersedes R60's scoped-header entry and R85's More menu.
 
 ## 5. Acceptance criteria
 
@@ -960,7 +967,7 @@ picker and launches with the route project's id; the general modal continues to 
 
 
 - **A42** (R60) — On a repo-backed active project, the card context menu and the scoped
-  header both open the worktree creation form, and a completed fork's card appears in the grid
+  header (header part superseded by A69) both open the worktree creation form, and a completed fork's card appears in the grid
   without manual refresh showing its branch name; a non-repo project and an archived project offer
   no entry point. — component tests plus the FS-19.A1 journey.
 
@@ -1123,7 +1130,8 @@ reads **2 tasks need attention**; a failed read reads **Task attention unavailab
 
 **A66** (R85) — On a repo-backed project the title row reads attention, Think Tank, Grid layout,
 More, then Files and New agent; Grid layout opens Columns and Gap and closes on Escape or an outside
-press; More offers New worktree project and opens its form; a non-repo project shows no More.
+press; More offers New worktree project and opens its form; a non-repo project shows no More (More
+superseded by A69).
 *Verify:* `ScopedProjectDashboard.test.tsx`, `DensityMenu.test.tsx` and rendered screenshots at
 1280 and 1024 px.
 
@@ -1135,6 +1143,10 @@ press; More offers New worktree project and opens its form; a non-repo project s
 all its active members to that label; the same label in another project is untouched; Ungrouped
 offers no menu; a refused rename leaves the dialog open with its error.
 *Verify:* `ScopedProjectDashboard.test.tsx`, `groups_rename_test.go`.
+
+**A69** (R88) — A repo-backed active project's page header shows no More project actions and no
+New worktree project; its card's context menu on the Projects page still opens the worktree form.
+*Verify:* `ScopedProjectDashboard.test.tsx`, `ProjectDashboard.test.tsx`.
 
 ## 6. Deviations & open decisions
 
