@@ -392,6 +392,14 @@ fails, or the project definition is unreadable — returns the typed internal er
 gate-excluded `404` (FS-01.R33, INV §7): "the gate said no" and "the gate could not be read" are
 different answers, and only the first is an ordinary rejection. `POST /api/sessions/{id}/stop`
 takes the same claim and returns `409` while a resume or wake owns the agent (FS-01.R34).
+The desktop header passes `expected_generation` as a query parameter, captured from the live
+`state_update.generation` when opening confirmation (FS-03.R62). The field is omitted when no
+running generation is known. A guarded Stop returns `409` if another lifecycle transition
+owns the claim (including Edit) or the current generation differs from the request. For a
+running row retained across restart, Stop compares its generation and applies the usual
+orphan process-identity check (FS-01.R54).
+The claim and comparison precede all Stop effects. Requests without the parameter keep
+the ordinary agent-ID Stop behavior (FS-01.R6).
 
 **R26 — Directory browsing is one synchronous local action.** `POST
 /api/directory-picker` accepts no caller-chosen filesystem path and invokes the standard macOS folder

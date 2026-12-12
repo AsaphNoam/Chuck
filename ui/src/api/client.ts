@@ -219,8 +219,9 @@ export function getCapabilities() {
   return json<Capabilities>("/api/capabilities");
 }
 
-export function stopAgent(agentId: string) {
-  return json<unknown>(`/api/sessions/${agentId}/stop`, { method: "POST" });
+export function stopAgent(agentId: string, generation?: string) {
+  const query = generation === undefined ? "" : `?expected_generation=${encodeURIComponent(generation)}`;
+  return json<unknown>(`/api/sessions/${agentId}/stop${query}`, { method: "POST" });
 }
 
 /** What the server did with a submitted prompt (TS-03.R38): ran it now, held

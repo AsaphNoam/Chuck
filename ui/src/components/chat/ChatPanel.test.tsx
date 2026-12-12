@@ -550,7 +550,7 @@ describe("ChatPanel sibling agents", () => {
 
 describe("ChatPanel stop agent", () => {
   function openStopMenu(running = true) {
-    useAgentStore.setState({ agents: { a_stop: { ...liveAgent("a_stop"), running } }, order: ["a_stop"], hydrated: true, hydrating: false });
+    useAgentStore.setState({ agents: { a_stop: { ...liveAgent("a_stop"), running, generation: running ? "g1" : undefined } }, order: ["a_stop"], hydrated: true, hydrating: false });
     const view = renderPanel("a_stop");
     fireEvent.contextMenu(view.container.querySelector(".chat-header") as HTMLElement, { clientX: 20, clientY: 30 });
     expect(screen.getByRole("button", { name: "Copy thread identity" })).toBeInTheDocument();
@@ -578,7 +578,7 @@ describe("ChatPanel stop agent", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Stop agent" }));
 
     expect(mocks.stopAgent).toHaveBeenCalledTimes(1);
-    expect(mocks.stopAgent).toHaveBeenCalledWith("a_stop");
+    expect(mocks.stopAgent).toHaveBeenCalledWith("a_stop", "g1");
     const pendingConfirm = within(dialog).getByRole("button", { name: "Working…" });
     expect(pendingConfirm).toBeDisabled();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
@@ -600,15 +600,37 @@ describe("ChatPanel stop agent", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("agent process could not be stopped");
     expect(within(dialog).getByRole("button", { name: "Stop agent" })).toBeEnabled();
     expect(mocks.stopAgent).toHaveBeenCalledTimes(1);
-    expect(mocks.stopAgent).toHaveBeenCalledWith("a_stop");
+    expect(mocks.stopAgent).toHaveBeenCalledWith("a_stop", "g1");
     expect(useUiStore.getState().toasts.some((toast) => toast.title === "Stop failed" && toast.body === "agent process could not be stopped")).toBe(true);
   });
 
   it("disables Stop agent for an already stopped agent", () => {
     const stop = openStopMenu(false);
     expect(stop).toBeDisabled();
+    expect(stop).toHaveAccessibleDescription("The agent is stopped.");
     fireEvent.click(stop);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(mocks.stopAgent).not.toHaveBeenCalled();
+  });
+
+  it("updates the open menu when the agent stops", () => {
+    const stop = openStopMenu();
+    expect(stop).toBeEnabled();
+    act(() => useAgentStore.setState({ agents: { a_stop: { ...liveAgent("a_stop"), running: false } } }));
+    expect(stop).toBeDisabled();
+    expect(stop).toHaveAccessibleDescription("The agent is stopped.");
+    fireEvent.click(stop);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("disables a confirmation when the execution is replaced", () => {
+    fireEvent.click(openStopMenu());
+    const dialog = screen.getByRole("dialog", { name: "Stop Nova?" });
+    act(() => useAgentStore.setState({ agents: { a_stop: { ...liveAgent("a_stop"), generation: "g2" } } }));
+    const confirm = within(dialog).getByRole("button", { name: "Stop agent" });
+    expect(confirm).toBeDisabled();
+    expect(within(dialog).getByRole("status")).toHaveTextContent("The confirmed execution has ended.");
+    fireEvent.click(confirm);
     expect(mocks.stopAgent).not.toHaveBeenCalled();
   });
 });

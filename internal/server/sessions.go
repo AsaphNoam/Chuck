@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -927,7 +928,13 @@ func (s *Server) handleCancel(w http.ResponseWriter, r *http.Request) {
 // handleStop implements POST /api/sessions/{id}/stop (techspec §7.5).
 func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if ae := s.stopAgent(r.Context(), id); ae != nil {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	generation := query.Get("expected_generation")
+	if err != nil || (query.Has("expected_generation") && (generation == "" || len(query["expected_generation"]) != 1)) {
+		writeAPIError(w, apiError(runtime.CodeInvalidField, "invalid expected_generation"))
+		return
+	}
+	if ae := s.stopAgentExecution(r.Context(), id, generation); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
@@ -946,10 +953,18 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 // (INV §4). Losing the claim returns the same conflict a losing resume returns;
 // the caller may retry once the transition settles.
 func (s *Server) stopAgent(ctx context.Context, id string) *runtime.APIError {
+	return s.stopAgentExecution(ctx, id, "")
+}
+
+func (s *Server) stopAgentExecution(ctx context.Context, id, generation string) *runtime.APIError {
 	// A running Edit owns the lifecycle claim: Stop first ends it, then stops
-	// whichever conversation it left running (TS-01.R51).
-	if _, _, ae := s.interruptEdit(ctx, id, editStop); ae != nil {
-		return ae
+	// whichever conversation it left running (TS-01.R51). A generation-bound
+	// Stop must instead acquire the claim before any side effect, so it
+	// cannot interrupt an Edit that may replace the confirmed execution.
+	if generation == "" {
+		if _, _, ae := s.interruptEdit(ctx, id, editStop); ae != nil {
+			return ae
+		}
 	}
 	release, ok := s.claimQuotaActions(quotaAgentKeys([]string{id}))
 	if !ok {
@@ -957,9 +972,24 @@ func (s *Server) stopAgent(ctx context.Context, id string) *runtime.APIError {
 	}
 	defer release()
 	if !s.claimLifecycle(id) {
-		return apiError(runtime.CodeConflict, "a resume is already in progress")
+		return apiError(runtime.CodeConflict, "an agent lifecycle transition is already in progress")
 	}
 	defer s.releaseLifecycle(id)
+	if generation != "" {
+		current := s.registry.Generation(id)
+		if current == "" {
+			// A restart can leave a running row with no owned runtime.
+			// stopAgentClaimed retains the existing process-birth check.
+			row, err := s.stateStore.ReadRunning(id)
+			if err != nil && !errors.Is(err, state.ErrNotFound) {
+				return apiError(runtime.CodeInternal, "the current execution could not be read")
+			}
+			current = row.Generation
+		}
+		if current != generation {
+			return apiError(runtime.CodeConflict, "the confirmed execution has ended; open Stop agent again to stop the current execution")
+		}
+	}
 	return s.stopAgentClaimed(ctx, id)
 }
 

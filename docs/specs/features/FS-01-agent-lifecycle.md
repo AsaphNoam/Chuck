@@ -116,6 +116,11 @@ orphaned processes.
   running row, and sets its status to `done` (the status row is kept so the archive/UI can show a
   final state). Stop is **idempotent**: stopping an already-stopped agent whose identity still exists
   returns success, not an error.
+  The desktop chat header (FS-03.R62) confirms a specific execution. Its open menu follows live
+  agent state and explains when Stop is unavailable. A confirmation whose execution has ended
+  cannot be submitted. The server also checks the confirmed generation under the lifecycle
+  claim, rejecting a stale request or one made during a lifecycle transition before any Stop
+  effect, including interruption of an Edit.
 - **R7** — **Cancel turn** (`POST /api/sessions/{id}/cancel`) interrupts the agent's in-flight turn.
   The already-streamed events stay persisted. Cancelling an idle agent is a no-op that reports
   `cancelled:false` rather than an error. If the peer ignores cooperative cancellation and the

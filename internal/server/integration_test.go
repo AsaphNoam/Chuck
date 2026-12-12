@@ -992,6 +992,44 @@ func TestStopIdempotent(t *testing.T) {
 	}
 }
 
+func TestStopExpectedGenerationRejectsReplacement(t *testing.T) {
+	srv, ts, id := cloneServer(t, nil)
+	stop := ts.URL + "/api/sessions/" + id + "/stop"
+	currentGeneration := func() string {
+		t.Helper()
+		for _, update := range srv.eventBus.Snapshot() {
+			if update.AgentID == id && update.Running && update.Generation != "" {
+				return update.Generation
+			}
+		}
+		t.Fatal("running agent has no published generation")
+		return ""
+	}
+	original := currentGeneration()
+	if resp, body := post(t, stop, nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("stop original: %d %s", resp.StatusCode, body)
+	}
+	if resp, body := post(t, ts.URL+"/api/sessions/"+id+"/resume", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("resume: %d %s", resp.StatusCode, body)
+	}
+	replacement := currentGeneration()
+	if replacement == original {
+		t.Fatal("resume did not publish a new generation")
+	}
+	if resp, body := post(t, stop+"?expected_generation="+original, nil); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("stop original after resume: %d %s", resp.StatusCode, body)
+	}
+	if got := srv.registry.Generation(id); got != replacement {
+		t.Fatalf("stale stop changed the replacement generation to %q", got)
+	}
+	if resp, body := post(t, stop+"?expected_generation="+replacement, nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("stop replacement: %d %s", resp.StatusCode, body)
+	}
+	if srv.registry.Owns(id) {
+		t.Fatal("fresh stop left the replacement running")
+	}
+}
+
 // TestStopRemovesHookSettings verifies the per-agent hook settings file written
 // at launch is deleted on stop, so the registration artifact is not orphaned
 // (review fix: shared lifecycle with the messaging MCP registration).

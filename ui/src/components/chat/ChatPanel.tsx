@@ -141,8 +141,8 @@ function AgentPanel({ id }: { id: string }) {
   const [switching, setSwitching] = useState(false);
   const [applyingSetting, setApplyingSetting] = useState<"effort" | "fast" | null>(null);
   const [liveFast, setLiveFast] = useState(agent?.fast ?? false);
-  const [headerMenu, setHeaderMenu] = useState<PointerMenuState | null>(null);
-  const [showStop, setShowStop] = useState(false);
+  const [headerMenu, setHeaderMenu] = useState<Pick<PointerMenuState, "x" | "y"> | null>(null);
+  const [stopGeneration, setStopGeneration] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState("");
   const [panelSlots, setPanelSlots] = useState<PanelSlots | undefined>(undefined);
@@ -337,6 +337,23 @@ function AgentPanel({ id }: { id: string }) {
     </div>
   );
 
+  const currentGeneration = agent.running ? agent.generation : undefined;
+  const stopUnavailable = !agent.running ? "The agent is stopped." : !currentGeneration ? "The current execution is unavailable." : undefined;
+  const staleStop = stopGeneration !== null && stopGeneration !== currentGeneration;
+  const headerActions: PointerMenuState["actions"] = [{
+    label: "Copy thread identity",
+    select: () => copyText(agent.agent_id, pushError),
+  }, {
+    label: "Stop agent",
+    disabled: !!stopUnavailable,
+    description: stopUnavailable,
+    select: () => {
+      if (!currentGeneration) return;
+      setStopError("");
+      setStopGeneration(currentGeneration);
+    },
+  }];
+
   return (
     // data-file-open relaxes the panel's bounded content width in CSS while a file
     // is open. .chat-panel's max-width is set outside the transcript container, so
@@ -351,18 +368,7 @@ function AgentPanel({ id }: { id: string }) {
         data-slot="header"
         onContextMenu={(event) => {
           event.preventDefault();
-          setHeaderMenu({
-            x: event.clientX,
-            y: event.clientY,
-            actions: [{
-              label: "Copy thread identity",
-              select: () => copyText(agent.agent_id, pushError),
-            }, {
-              label: "Stop agent",
-              disabled: !agent.running,
-              select: () => { setStopError(""); setShowStop(true); },
-            }],
-          });
+          setHeaderMenu({ x: event.clientX, y: event.clientY });
         }}
       >
         <AgentIdentity
@@ -457,19 +463,21 @@ function AgentPanel({ id }: { id: string }) {
         </div>
       )}
       <RoomCue agentId={id} />
-      <PointerContextMenu menu={headerMenu} onClose={() => setHeaderMenu(null)} />
+      <PointerContextMenu menu={headerMenu && { ...headerMenu, actions: headerActions }} onClose={() => setHeaderMenu(null)} />
       <ConfirmDialog
-        open={showStop}
+        open={stopGeneration !== null}
         title={`Stop ${agent.name}?`}
         confirmLabel="Stop agent"
         destructive
         pending={stopping}
-        onCancel={() => { if (!stopping) setShowStop(false); }}
+        confirmDisabled={staleStop}
+        confirmDisabledReason="The confirmed execution has ended. Open Stop agent again to stop the current execution."
+        onCancel={() => { if (!stopping) setStopGeneration(null); }}
         onConfirm={() => {
-          if (stopping) return;
+          if (stopping || !stopGeneration || staleStop) return;
           setStopping(true);
           setStopError("");
-          void stopAgent(id).then(() => setShowStop(false)).catch((error: unknown) => {
+          void stopAgent(id, stopGeneration).then(() => setStopGeneration(null)).catch((error: unknown) => {
             const message = runtimeErrorMessage(error);
             setStopError(message);
             pushError("Stop failed", message);

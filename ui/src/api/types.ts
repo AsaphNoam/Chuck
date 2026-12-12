@@ -78,6 +78,7 @@ export interface AgentState {
   pid?: number;
   session_id?: string;
   started_at?: string;
+  generation?: string;
   tty?: string;
   driver?: string;
   state: AgentStatus;

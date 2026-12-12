@@ -214,12 +214,13 @@ type AgentState struct {
 	Group     string `json:"group,omitempty"`
 	CreatedAt string `json:"created_at"`
 
-	Running   bool   `json:"running"`
-	PID       int    `json:"pid,omitempty"`
-	SessionID string `json:"session_id,omitempty"`
-	TTY       string `json:"tty,omitempty"`
-	Driver    string `json:"driver,omitempty"`
-	StartedAt string `json:"started_at,omitempty"`
+	Running    bool   `json:"running"`
+	PID        int    `json:"pid,omitempty"`
+	SessionID  string `json:"session_id,omitempty"`
+	TTY        string `json:"tty,omitempty"`
+	Driver     string `json:"driver,omitempty"`
+	StartedAt  string `json:"started_at,omitempty"`
+	Generation string `json:"generation,omitempty"`
 	// FastAvailable is the live session's fast-mode advertisement, projected from
 	// the running row so the chat header can distinguish "off because the model
 	// does not offer it" from "off because the person chose it" (FS-03.R46).

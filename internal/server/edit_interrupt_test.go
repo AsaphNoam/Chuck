@@ -108,6 +108,18 @@ func TestEditStopAndCancelAbortPreparation(t *testing.T) {
 				t.Fatalf("edit = %d %s", resp.StatusCode, raw)
 			}
 			waitReached(t, reached)
+			if tc.name == "stop" {
+				generation := srv.registry.Generation(id)
+				if generation == "" {
+					t.Fatal("rewind Edit lost the source generation")
+				}
+				if resp, raw := post(t, base+"/api/sessions/"+id+"/stop?expected_generation="+generation, nil); resp.StatusCode != http.StatusConflict {
+					t.Fatalf("generation-bound stop during Edit = %d %s", resp.StatusCode, raw)
+				}
+				if rec, _ := srv.stateStore.ReadEdit(id, "edit-1"); rec.Phase != state.EditPreparing {
+					t.Fatalf("generation-bound stop affected the Edit: %+v", rec)
+				}
+			}
 			if resp, raw := post(t, base+"/api/sessions/"+id+tc.path, tc.body); resp.StatusCode != tc.status {
 				t.Fatalf("%s = %d %s", tc.name, resp.StatusCode, raw)
 			}

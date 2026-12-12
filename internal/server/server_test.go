@@ -715,7 +715,7 @@ func TestStopReapsOrphanRuntimeAfterRestart(t *testing.T) {
 	// Call Stop on the agent. The registry has no handler (simulating a restart where
 	// the runtime exited but the running row persisted). Stop should still succeed
 	// and clean up the orphan running row.
-	req := newLocalRequest(http.MethodPost, fmt.Sprintf("/api/sessions/%s/stop", agent.AgentID), nil)
+	req := newLocalRequest(http.MethodPost, fmt.Sprintf("/api/sessions/%s/stop?expected_generation=g1", agent.AgentID), nil)
 	rec := httptest.NewRecorder()
 	srv.routes().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -770,7 +770,8 @@ func TestStopRetrySettlesAfterFinalStatusWriteFails(t *testing.T) {
 WHEN NEW.state='done' BEGIN SELECT RAISE(ABORT, 'injected done failure'); END;`); err != nil {
 		t.Fatal(err)
 	}
-	if rec := serveLocal(t, h, http.MethodPost, "/api/sessions/"+id+"/stop", nil); rec.Code < 500 {
+	stop := "/api/sessions/" + id + "/stop?expected_generation=" + running.Generation
+	if rec := serveLocal(t, h, http.MethodPost, stop, nil); rec.Code < 500 {
 		t.Fatalf("stop with failed final write = %d %s, want a server error", rec.Code, rec.Body.String())
 	}
 	if st, err := srv.stateStore.ReadStatus(id); err != nil || st.State == "done" {
@@ -782,7 +783,7 @@ WHEN NEW.state='done' BEGIN SELECT RAISE(ABORT, 'injected done failure'); END;`)
 	if _, err := srv.stateStore.DB().Exec(`DROP TRIGGER fail_done`); err != nil {
 		t.Fatal(err)
 	}
-	if rec := serveLocal(t, h, http.MethodPost, "/api/sessions/"+id+"/stop", nil); rec.Code != http.StatusOK {
+	if rec := serveLocal(t, h, http.MethodPost, stop, nil); rec.Code != http.StatusOK {
 		t.Fatalf("retried stop = %d %s, want 200", rec.Code, rec.Body.String())
 	}
 	if _, err := srv.stateStore.ReadRunning(id); err == nil {
