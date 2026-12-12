@@ -2211,7 +2211,9 @@ selected cursor is absent. Any other ending keeps
 `rewinding` with an actionable unresolved-history reason. A failed load also keeps `rewinding`
 and the ordinary resume failure. While `rewinding`, Clone, Fork, Edit, switch runtime and all
 input admission are unavailable with the editing-in-progress reason. Resume retries read-back,
-and Archive and Delete remain available. Startup reads back only agents that were running;
+and Archive and Delete remain available. Only a chat replay reads back, so while a rewind awaits
+read-back or its committed completion, Resume refuses any other interface and switch runtime
+refuses, before launching or changing the agent's runtime identity. Startup reads back only agents that were running;
 a stopped agent reads back on its next resume. A response or replay from a replaced
 generation decides nothing (INV §23). Stop during `rewinding` stops the runtime and leaves
 read-back to the next resume; Cancel cannot withdraw a sent rewind. These replace TS-01.R51's

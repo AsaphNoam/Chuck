@@ -21,6 +21,7 @@ const (
 	editReasonRewindUnresolved  = "The provider's conversation matches neither the original nor the edited history. Resume the agent to check again; Archive and Delete remain available."
 	editReasonRewindStopped     = "The agent was stopped while the provider was applying the edit. Resume the agent to check the conversation."
 	editReasonRewindApplied     = "the provider kept the original conversation."
+	editReasonRewindNeedsChat   = "Resume in chat to check the edited conversation first; the terminal cannot show whether the provider applied the edit."
 	editReasonNotSent           = "The edit was saved, but your replacement could not be sent. Send it again to continue."
 )
 
@@ -338,6 +339,40 @@ func rewindFingerprints(home, id string, messageSeq int64) (selected, previous s
 	return selected, previous
 }
 
+// rewindAwaitsReadBack reports whether an open edit's rewind is settled only
+// by reading back the chat session it was sent to (TS-04.R127).
+func rewindAwaitsReadBack(rec state.EditTransition) bool {
+	return rec.RewindCursor != "" && (rec.Phase == state.EditRewinding || rec.Phase == state.EditCommitting || rec.Phase == state.EditCommitted)
+}
+
+// requireChatForRewindReadBack refuses a start into any interface but chat
+// while a rewind awaits read-back: only a chat session/load replay can prove
+// the provider's history, so a terminal start must not run or persist
+// (TS-04.R127).
+func (s *Server) requireChatForRewindReadBack(id, iface string) *runtime.APIError {
+	if iface == "chat" {
+		return nil
+	}
+	return s.rewindReadBackGate(id)
+}
+
+// rewindReadBackGate refuses a runtime change while an open rewind still
+// needs its chat read-back or completion, including a committed decision
+// whose completion failed (TS-04.R127).
+func (s *Server) rewindReadBackGate(id string) *runtime.APIError {
+	rec, err := s.stateStore.OpenEdit(id)
+	if errors.Is(err, state.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return apiError(runtime.CodeInternal, "read edit")
+	}
+	if !rewindAwaitsReadBack(rec) {
+		return nil
+	}
+	return apiError(runtime.CodeTransitionInProgress, editReasonRewindNeedsChat)
+}
+
 // readBackRewindOnStart settles an open edit with no running worker after an
 // ordinary resume started the agent's session, before any work is admitted.
 // A rewinding edit is read back (TS-04.R127). A committed decision, from
@@ -355,7 +390,7 @@ func (s *Server) readBackRewindOnStart(ctx context.Context, id string) *runtime.
 	}
 	// Only a rewind keeps the session this resume started; a candidate-session
 	// edit's completion would select a session other than the running one.
-	if rec.RewindCursor == "" || rec.Phase != state.EditRewinding && rec.Phase != state.EditCommitting && rec.Phase != state.EditCommitted {
+	if !rewindAwaitsReadBack(rec) {
 		return nil
 	}
 	fail := func(reason string) *runtime.APIError {

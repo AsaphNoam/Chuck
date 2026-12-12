@@ -246,6 +246,11 @@ func (s *Server) resumeSessionWithHooksAndNotice(ctx context.Context, id string,
 	if iface != "chat" && iface != "terminal" {
 		return apiError(runtime.CodeValidation, "invalid interface: "+iface)
 	}
+	// An open rewind settles only through chat read-back; refuse a terminal
+	// start before it can launch or replace the default Resume identity.
+	if ae := s.requireChatForRewindReadBack(id, iface); ae != nil {
+		return ae
+	}
 
 	// 5. Re-resolve env secrets from backends.json (snapshot stores key names only).
 	backends, err := s.configStore.ReadBackends()

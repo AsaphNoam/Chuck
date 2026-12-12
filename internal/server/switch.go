@@ -82,6 +82,12 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, ae)
 		return
 	}
+	// A committed rewind whose completion failed is still settled only in
+	// chat; a switch would leave the edit open under another runtime.
+	if ae := s.rewindReadBackGate(id); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
 	if ae := s.projectArchiveGate(agent.Project, "project is archived"); ae != nil {
 		writeAPIError(w, ae)
 		return

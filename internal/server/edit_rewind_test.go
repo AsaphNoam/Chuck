@@ -152,6 +152,54 @@ func TestRewindStoppedReadsBackOnResume(t *testing.T) {
 	}
 }
 
+// ARCH-POST028-20 / TS-04.R127: only a chat replay can read back an open
+// rewind, so Resume into the terminal refuses before any launch and keeps the
+// agent's default Resume identity; the ordinary chat Resume then settles it.
+func TestRewindResumeRefusesTerminalBeforeReadBack(t *testing.T) {
+	dir := t.TempDir()
+	turns := filepath.Join(dir, "turns")
+	srv, base, id, _ := rewindServer(t, map[string]string{"FAKEACP_REWIND_OUTCOME": "hang", "FAKEACP_STATE_FILE": turns})
+	launched := filepath.Join(dir, "terminal-launched")
+	srv.terminal.SetCommand("/bin/sh", "-c", "touch '"+launched+"'; exec cat")
+	srv.terminal.SetInitialIdleDelay(10 * time.Millisecond)
+	postEdit(t, base, id)
+	waitPhase(t, srv, id, state.EditRewinding)
+	if resp, raw := post(t, base+"/api/sessions/"+id+"/stop", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("stop = %d %s", resp.StatusCode, raw)
+	}
+	// The provider holds neither history, so a terminal start cannot be checked.
+	if err := os.WriteFile(turns, []byte("1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resp, raw := post(t, base+"/api/sessions/"+id+"/resume", map[string]string{"interface": "terminal"})
+	if resp.StatusCode != http.StatusConflict || !strings.Contains(string(raw), "Resume in chat") {
+		t.Fatalf("terminal resume = %d %s", resp.StatusCode, raw)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if _, err := os.Stat(launched); !errors.Is(err, os.ErrNotExist) || srv.registry.Owns(id) {
+		t.Fatalf("terminal launched (stat %v, running %v)", err, srv.registry.Owns(id))
+	}
+	if agent, err := srv.stateStore.ReadAgent(id); err != nil || agent.Interface != "chat" {
+		t.Fatalf("identity = %+v %v", agent, err)
+	}
+	if rec, _ := srv.stateStore.ReadEdit(id, "edit-1"); rec.Phase != state.EditRewinding {
+		t.Fatalf("edit after refusal = %+v", rec)
+	}
+	// The provider applied the rewind; the ordinary chat Resume reads it back.
+	if err := os.WriteFile(turns, []byte("2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if resp, raw := post(t, base+"/api/sessions/"+id+"/resume", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("chat resume = %d %s", resp.StatusCode, raw)
+	}
+	if rec, _ := srv.stateStore.ReadEdit(id, "edit-1"); rec.Phase != state.EditCommitted {
+		t.Fatalf("edit after chat resume = %+v", rec)
+	}
+	if run, err := srv.stateStore.ReadRunning(id); err != nil || run.Interface != "chat" {
+		t.Fatalf("running = %+v %v", run, err)
+	}
+}
+
 // TS-04.R127: Cancel cannot withdraw a sent rewind; the confirmed edit
 // commits and sends its replacement.
 func TestRewindCancelCannotWithdraw(t *testing.T) {
@@ -330,6 +378,10 @@ func TestRewindLiveCompletionFailureStopsForResume(t *testing.T) {
 		t.Fatalf("edit %+v, running %v", rec, srv.registry.Owns(id))
 	}
 	editBeforeRevision = nil
+	// The committed decision still finishes only in chat (ARCH-POST028-20).
+	if resp, raw := post(t, base+"/api/sessions/"+id+"/resume", map[string]string{"interface": "terminal"}); resp.StatusCode != http.StatusConflict || srv.registry.Owns(id) {
+		t.Fatalf("terminal resume = %d %s, running %v", resp.StatusCode, raw, srv.registry.Owns(id))
+	}
 	if resp, raw := post(t, base+"/api/sessions/"+id+"/resume", nil); resp.StatusCode != http.StatusOK {
 		t.Fatalf("resume = %d %s", resp.StatusCode, raw)
 	}
