@@ -199,19 +199,6 @@ None.
 
 ## Review queue
 
-### Agent header Stop agent
-
-- **Scope** — Explicit `/work`: FS-03.R62 / FS-01.R6. The header context menu offers
-  Stop agent beside Copy thread identity, disabled for stopped agents. It reuses the stop
-  endpoint and confirmation dialog, retains the conversation page, prevents duplicate pending
-  requests and keeps a failed confirmation open with inline error and toast.
-- **Verification** — All 1618 UI tests passed across 143 files, including 63 ChatPanel tests.
-  Spec checks and `make embed` (including style contract/build) passed. Isolated Chromium
-  with stubbed APIs verified the menu, confirmation,
-  one stop request and unchanged conversation route with no browser errors. Screenshots:
-  shared project resources `header-stop-evidence/header-stop-menu.png` and
-  `header-stop-confirmation.png`. Live provider stop was not exercised.
-
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based page in `website/`, revised into a conversation
@@ -413,6 +400,30 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Agent header Stop agent — `135d6695` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **HEADER-STOP-1** — A stale header confirmation stops a replacement execution
+  (`ui/src/components/chat/ChatPanel.tsx:463–475`, `internal/server/sessions.go:928–966`).
+  Open the confirmation, then stop and resume the same conversation from another client.
+  Chromium against the isolated server showed that the original confirmation stays enabled,
+  returns HTTP 200, and removes the replacement fake ACP process from the running state.
+  The request carries only the stable agent ID. Capture the execution identity when opening
+  confirmation and validate it under the lifecycle owner before any Stop side effect, including
+  Edit interruption. Test that the old confirmation cannot stop the replacement and fresh
+  confirmation still works (FS-03.R62, FS-01.R6/R10/R34, INV §§5/23).
+- **Must fix** **HEADER-STOP-2** — The header menu snapshots the running flag at opening
+  (`ui/src/components/chat/ChatPanel.tsx:352–365`). Stop from another client while the
+  menu is open. After the header shows Stopped and Resume, the old menu still offers an
+  enabled Stop action and opens the confirmation. Reopening disables the item but supplies
+  no accessible reason. Derive availability from the current agent state while the menu
+  is open and use the shared menu item's disabled description (FS-03.R62, INV §§1/8).
+
+**Review evidence (2026-12-12).** All 63 `ChatPanel.test.tsx` tests passed. Independent
+Chromium at 1024px and 1440px reproduced both findings on build `0622c467` using the real Stop
+and Resume endpoints with the fake ACP adapter. Escape cancelled without stopping the
+process, and a fresh confirmation stopped it and retained the route. The browser script
+and screenshots are in shared project resources under `header-stop-review/`.
 
 ### ARCH-POST028 — combined review of `0622c467` after `v0.28.0` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
