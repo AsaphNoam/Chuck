@@ -75,13 +75,14 @@ primitive seam; the rejected alternatives are recorded in §5.
   number. Conversation excerpts and instructions use the reading role.
 - **R12** — The core mark is one repository-owned SVG React component: a simple
   geometric Chuck mark plus text wordmark, using `currentColor` and no embedded raster/text
-  payload. Other repository-owned icons follow the same seam. Existing visible text and accessible
-  names remain feature-owned; an icon never becomes the only programmatic label.
+  payload. Its thrown piece uses `--ad-brand-accent`. Other repository-owned icons follow the same
+  seam. Feature code owns visible text and accessible names, including the labels for icons.
 - **R13** — Syntax highlighting, `react-diff-viewer-continued`, and xterm.js do not keep
   independent default palettes. Small adapter modules map the core semantic values into each
   library. The syntax adapter mixes low-contrast semantic accents with technical foreground for
-  legibility against the code background (FS-12.R14). A canvas-backed integration that cannot
-  resolve CSS custom properties directly reads the computed values through one shared
+  legibility against the code background (FS-12.R14). The terminal cursor and yellow/magenta ANSI
+  colors use `--ad-brand-accent` for legibility against the technical background in Core.
+  Canvas-backed integrations read computed custom properties through the shared
   `resolvePresentationColors` helper rather than duplicating literals in feature code.
 - **R14** — Dynamic values that express real feature data remain inline and narrowly
   scoped: drag transforms, persisted grid columns/gap, context width, context-menu coordinates, and
@@ -2635,6 +2636,7 @@ the future-skin contract.
 | Ink / text / muted | `#15171a` / `#25282d` / `#686d73` |
 | Line / strong line | `#cbc7bd` / `#25282d` |
 | Primary accent / secondary accent / highlight | `#315c4b` / `#2457f5` / `#dfff4f` |
+| Primary accent ink / brand accent | `#faf9f5` / `#ff5a36` |
 | Busy / idle / waiting / done / error / unknown | `#c97900` / `#66717a` / `#2457f5` / `#16845b` / `#c93636` / `#93989d` |
 | Technical background / surface / text / muted | `#171a1f` / `#22262d` / `#f2f0e9` / `#aab0ba` |
 

@@ -125,7 +125,8 @@ describe("TerminalTab", () => {
       "--ad-technical-surface": "#202020",
       "--ad-technical-text": "#f0f0f0",
       "--ad-technical-muted": "#909090",
-      "--ad-action-primary": "#ff5500",
+      "--ad-action-primary": "#315c4b",
+      "--ad-brand-accent": "#ff5a36",
       "--ad-action-secondary": "#0088ff",
       "--ad-state-done": "#00aa55",
       "--ad-state-error": "#dd2233",
@@ -140,6 +141,7 @@ describe("TerminalTab", () => {
       "--ad-technical-text": "#eff8f6",
       "--ad-technical-muted": "#abc5c0",
       "--ad-action-primary": "#2f7058",
+      "--ad-brand-accent": "#2f7058",
       "--ad-action-secondary": "#287a9b",
       "--ad-state-done": "#2f7d5c",
       "--ad-state-error": "#b8454d",
@@ -158,6 +160,9 @@ describe("TerminalTab", () => {
     expect(term.options.theme).toMatchObject({
       background: core["--ad-technical-background"],
       foreground: core["--ad-technical-text"],
+      cursor: core["--ad-brand-accent"],
+      yellow: core["--ad-brand-accent"],
+      brightMagenta: core["--ad-brand-accent"],
     });
 
     act(() => document.documentElement.setAttribute("data-skin", "sky-grove"));
@@ -166,6 +171,7 @@ describe("TerminalTab", () => {
       expect(term.options.theme).toMatchObject({
         background: skyGrove["--ad-technical-background"],
         foreground: skyGrove["--ad-technical-text"],
+        cursor: skyGrove["--ad-brand-accent"],
         green: skyGrove["--ad-state-done"],
       });
     });

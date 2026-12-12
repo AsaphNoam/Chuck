@@ -10,6 +10,7 @@
   --ad-core-line-strong: #25282d;
   --ad-core-primary: #315c4b;
   --ad-core-secondary: #2457f5;
+  --ad-core-coral: #ff5a36;
   --ad-core-highlight: #dfff4f;
   --ad-core-busy: #c97900;
   --ad-core-idle: #66717a;
@@ -68,6 +69,7 @@
   --ad-action-primary: var(--ad-core-primary);
   --ad-action-primary-ink: var(--ad-core-panel);
   --ad-action-secondary: var(--ad-core-secondary);
+  --ad-brand-accent: var(--ad-core-coral);
   /* Picked command names in composers (FS-03.R121): each appearance's blue. */
   --ad-text-pick: var(--ad-action-secondary);
   --ad-highlight: var(--ad-core-highlight);

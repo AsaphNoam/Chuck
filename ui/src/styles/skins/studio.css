@@ -36,6 +36,7 @@
   --ad-border-strong: var(--ad-studio-forest);
   --ad-action-primary: var(--ad-studio-coral);
   --ad-action-primary-ink: var(--ad-studio-ink);
+  --ad-brand-accent: var(--ad-action-primary);
   --ad-action-secondary: var(--ad-studio-waiting);
   --ad-highlight: var(--ad-studio-soft-blue);
   --ad-state-busy: var(--ad-studio-busy);

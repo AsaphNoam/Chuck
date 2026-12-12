@@ -43,6 +43,7 @@
   --ad-border-strong: var(--ad-boring-night-line-strong);
   --ad-action-primary: var(--ad-boring-night-coral);
   --ad-action-primary-ink: var(--ad-boring-night-coral-ink);
+  --ad-brand-accent: var(--ad-action-primary);
   --ad-action-secondary: var(--ad-boring-night-blue);
   --ad-highlight: var(--ad-boring-night-emphasis);
   --ad-highlight-foreground: var(--ad-boring-night-highlight-line);

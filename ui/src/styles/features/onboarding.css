@@ -15,6 +15,7 @@
 
 .onboarding-wizard::before {
   background: var(--ad-action-primary);
+  color: var(--ad-action-primary-ink);
   content: "SETUP";
   font-family: var(--ad-font-text);
   font-size: var(--ad-size-compact);

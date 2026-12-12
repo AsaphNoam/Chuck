@@ -39,7 +39,7 @@
 }
 
 .app-mark-thrown {
-  color: var(--ad-action-primary);
+  color: var(--ad-brand-accent);
 }
 
 .app-mark strong {

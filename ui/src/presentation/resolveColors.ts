@@ -3,7 +3,7 @@ export const presentationColorTokens = {
   surface: "--ad-technical-surface",
   foreground: "--ad-technical-text",
   muted: "--ad-technical-muted",
-  accent: "--ad-action-primary",
+  accent: "--ad-brand-accent",
   selection: "--ad-action-secondary",
   success: "--ad-state-done",
   error: "--ad-state-error",

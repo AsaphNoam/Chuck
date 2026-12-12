@@ -19,6 +19,7 @@
     "--ad-action-primary",
     "--ad-action-primary-ink",
     "--ad-action-secondary",
+    "--ad-brand-accent",
     "--ad-highlight",
     "--ad-highlight-foreground",
     "--ad-state-busy",

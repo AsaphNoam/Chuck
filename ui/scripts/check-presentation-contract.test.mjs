@@ -133,6 +133,13 @@ test("keeps finished task rows at full token contrast", () => {
     };
     const accent = resolve("--ad-highlight-foreground");
     assert.ok(contrast(accent, resolve("--ad-technical-background")) >= 4.5, `${prefix} highlight foreground on technical background`);
+    if (prefix === "core") {
+      assert.equal(resolve("--ad-brand-accent"), "#ff5a36");
+      assert.ok(contrast(resolve("--ad-brand-accent"), resolve("--ad-technical-background")) >= 4.5, "Core terminal accent on technical background");
+      assert.ok(contrast(resolve("--ad-action-primary-ink"), resolve("--ad-action-primary")) >= 4.5, "Core primary text on primary fill");
+    } else {
+      assert.equal(resolve("--ad-brand-accent"), resolve("--ad-action-primary"), `${prefix} brand accent`);
+    }
   }
 });
 
