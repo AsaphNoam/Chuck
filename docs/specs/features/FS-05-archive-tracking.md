@@ -165,7 +165,7 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
 
 ### 2.8 Project chat search
 
-- **R46 — Project search entry.** A compact Search chats field beside the name on a
+- **R46 — Project search entry.** A compact Search chats field (placement superseded by R55) beside the name on a
   desktop project's scoped dashboard searches that project's chat names, session metadata and
   R41's conversation text. Typing opens a compact results dropdown without replacing or filtering
   the dashboard grid. Results contain one row per matching chat with its name, running/stopped/
@@ -213,6 +213,14 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   the existing indexing lifecycle. An unfinished buffered turn is not promised searchable. The
   project search explains this scope and refreshes on the next query/retry; it adds no live
   transcript subscription solely to search or automatic reindex.
+- **R55 — Search opens from an icon.** Supersedes R46's header field placement. The scoped
+  project header offers a **Search chats** icon button, first among its quieter actions (before
+  Think Tank, FS-02.R85), and ⌘K (Ctrl+K off macOS) opens the same thing anywhere on that page.
+  Either opens a centered **Search chats in <project>** dialog with the field focused; results
+  list inside the dialog rather than in a dropdown, with R46–R53 otherwise unchanged. Escape or
+  Cancel closes the dialog and returns focus; reopening on the same page keeps the last query.
+  Choosing a result closes it and opens the chat as R48 describes. The shortcut does nothing while
+  another dialog is open (operator choice, 2026-12-12).
 
 ## 3. States & transitions
 
@@ -497,6 +505,12 @@ R22's `active` validation remain binding.
   file tab is shown again. A Think Tank member or terminal agent still shows its tab bar without Files.
   *Verify:* `ChatPanel.test.tsx` and `ReaderWorkspace`/`FileTabs` component tests plus a rendered
   agent-page screenshot.
+
+- **A34** (R55) — On a project page, the header shows a Search chats icon and no search field.
+  Clicking it or pressing ⌘K opens the dialog with the field focused; typing lists results in the
+  dialog; Enter opens the selected chat. Escape closes it, focus returns, and reopening keeps the
+  query. ⌘K does nothing while the New agent dialog is open. *Verify:* `ProjectChatSearch.test.tsx`
+  and a rendered screenshot.
 
 ## 6. Deviations & open decisions
 

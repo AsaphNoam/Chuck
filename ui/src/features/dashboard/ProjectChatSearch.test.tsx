@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProjectChatSearch } from "./ProjectChatSearch";
+import { ProjectChatSearch, ProjectChatSearchField } from "./ProjectChatSearch";
 import { parseSearchReference, useSearchReference } from "./searchReference";
 
 function Location() { const location = useLocation(); return <output>{location.pathname}{location.search}</output>; }
@@ -20,7 +20,7 @@ describe("project chat search", () => {
     vi.useFakeTimers();
     let finishOld!: (response: Response) => void;
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve; })).mockResolvedValueOnce(new Response(JSON.stringify({ results: [row], total: 1, search_mode: "full_text" })));
-    render(<MemoryRouter><ProjectChatSearch project="project-a" /><Location /></MemoryRouter>);
+    render(<MemoryRouter><ProjectChatSearchField project="project-a" /><Location /></MemoryRouter>);
     const field = screen.getByRole("combobox", { name: "Search chats" });
     fireEvent.change(field, { target: { value: "old" } });
     await act(async () => { vi.advanceTimersByTime(249); });
@@ -41,7 +41,7 @@ describe("project chat search", () => {
   it("retains a failed query for retry and Escape dismisses without clearing it", async () => {
     vi.useFakeTimers();
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("Read failed")).mockResolvedValueOnce(new Response(JSON.stringify({ results: [], total: 0, search_mode: "metadata" })));
-    render(<MemoryRouter><ProjectChatSearch project="a" /></MemoryRouter>);
+    render(<MemoryRouter><ProjectChatSearchField project="a" /></MemoryRouter>);
     const field = screen.getByRole("combobox");
     fireEvent.change(field, { target: { value: "auth" } });
     await act(async () => { vi.advanceTimersByTime(250); });
@@ -63,7 +63,7 @@ describe("project chat search", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ results: [first[18], first[19]], total: 31, search_mode: "full_text" })))
       .mockResolvedValueOnce(new Response(JSON.stringify({ results: [first[18]], total: 31, search_mode: "full_text" })))
       .mockResolvedValueOnce(new Response(JSON.stringify({ results: [promoted, ...first.slice(0, 19)], total: 31, search_mode: "full_text" })));
-    render(<MemoryRouter><ProjectChatSearch project="a" /></MemoryRouter>);
+    render(<MemoryRouter><ProjectChatSearchField project="a" /></MemoryRouter>);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "auth" } });
     await act(async () => { vi.advanceTimersByTime(250); });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load more" })); });
@@ -80,7 +80,7 @@ describe("project chat search", () => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
     const results = Array.from({ length: 20 }, (_, index) => ({ ...row, agent_id: `chat-${index}`, name: `Chat ${index}` }));
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ results, total: 20, search_mode: "full_text" })));
-    render(<MemoryRouter><ProjectChatSearch project="a" /></MemoryRouter>);
+    render(<MemoryRouter><ProjectChatSearchField project="a" /></MemoryRouter>);
     const field = screen.getByRole("combobox", { name: "Search chats" });
     field.focus();
     fireEvent.change(field, { target: { value: "auth" } });
@@ -114,3 +114,38 @@ describe("durable search reference", () => {
   });
 });
 import React from "react";
+
+// FS-05.R55: an icon and ⌘K open the field in a dialog that keeps its query.
+describe("project chat search dialog", () => {
+  it("opens from the icon or ⌘K, lists results in the dialog and keeps the query on reopen", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ results: [row], total: 1, search_mode: "full_text" })));
+    render(<MemoryRouter><ProjectChatSearch project="project-a" projectTitle="Project A" /><Location /></MemoryRouter>);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Search chats" }));
+    expect(screen.getByRole("dialog", { name: "Search chats in Project A" })).toBeInTheDocument();
+    const field = screen.getByRole("combobox", { name: "Search chats" });
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "auth" } });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(screen.getByText("Authentication discussion")).toBeInTheDocument();
+    // Escape closes the dialog rather than only the results.
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    expect(screen.getByRole("combobox", { name: "Search chats" })).toHaveValue("auth");
+    await act(async () => { vi.advanceTimersByTime(250); });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("/agent/chat?search_doc=");
+  });
+
+  it("leaves ⌘K alone while another dialog is open", () => {
+    render(<MemoryRouter><div role="dialog" aria-label="New agent" /><ProjectChatSearch project="project-a" /></MemoryRouter>);
+    const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+});

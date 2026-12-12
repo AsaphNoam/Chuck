@@ -710,7 +710,8 @@ branch name on worktree projects are unchanged. The rest of R85's header order i
 This supersedes R60's scoped-header entry and R85's More menu.
 
 **R89 — Project state summary in the header.** A scoped desktop project page with agents shows,
-under its title, the agent count and per-state summary its Projects card shows (R30), with R18's
+on the title row right after its title (revised 2026-12-12 before release, operator choice D with
+FS-05.R55), the agent count and per-state summary its Projects card shows (R30), with R18's
 shared wording and order, for example `3 agents · 1 waiting · 2 idle`. It counts the same agents
 the grid shows and updates live with no refresh. A project with no agents shows no summary; its
 empty state already says so (operator request 2026-12-12).
@@ -1152,7 +1153,7 @@ New worktree project; its card's context menu on the Projects page still opens t
 *Verify:* `ScopedProjectDashboard.test.tsx`, `ProjectDashboard.test.tsx`.
 
 **A70** (R89) — A project page with one waiting and two idle agents, plus an archived agent and
-an agent in another project, reads `3 agents · 1 waiting · 2 idle` under its title; when one
+an agent in another project, reads `3 agents · 1 waiting · 2 idle` beside its title; when one
 agent becomes busy the line updates without refresh.
 *Verify:* `ScopedProjectDashboard.test.tsx` and a rendered screenshot.
 

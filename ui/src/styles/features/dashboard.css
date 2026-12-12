@@ -9,6 +9,14 @@
 .project-chat-result strong { overflow-wrap: anywhere; }
 .project-chat-popup [aria-selected="true"] .project-chat-result { background: var(--ad-surface-emphasis); }
 .project-chat-excerpt { grid-column: 1 / -1; color: var(--ad-text-muted); overflow-wrap: anywhere; }
+/* FS-02.R89: the project summary reads on the title row, on the title's baseline. */
+.grid-toolbar .ad-page-header-title { align-items: baseline; }
+.grid-toolbar-summary { color: var(--ad-text-muted); font-size: var(--ad-size-body); white-space: nowrap; }
+/* FS-05.R55: the search dialog anchors near the top so loading results never shift the field. */
+.project-chat-dialog { top: 14vh; transform: translateX(-50%); width: min(40rem, calc(100vw - var(--ad-space-8))); max-height: calc(86vh - var(--ad-space-8)); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--ad-space-3); }
+.project-chat-search-dialog { flex: none; width: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--ad-space-3); min-height: 0; }
+.project-chat-search-dialog .project-chat-popup { position: static; width: auto; max-height: none; overflow: auto; padding: 0; border: 0; box-shadow: none; background: transparent; }
+.project-chat-search-dialog .project-chat-popup .form-info { color: var(--ad-text-muted); font-size: var(--ad-size-compact); margin: 0 0 var(--ad-space-2); }
 /* Room cards share the agent grid's column so both areas align (FS-12.R63). */
 .grid-view,
 .empty-state,

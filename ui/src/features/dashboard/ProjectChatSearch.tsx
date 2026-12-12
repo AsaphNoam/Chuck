@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate } from "react-router-dom";
 import { searchArchiveProject } from "../../api/client";
 import type { ArchiveResult } from "../../api/types";
@@ -10,11 +11,46 @@ export function searchResultPath(row: ArchiveResult) {
   return `${path}?${new URLSearchParams({ search_doc: String(ref.document_id), search_rev: ref.content_sha256, search_start: String(ref.start_byte), search_end: String(ref.end_byte) })}`;
 }
 
-// Keyed by project at the owning heading: no prior project's result can survive navigation.
-export function ProjectChatSearch({ project }: { project: string }) {
-  const navigate = useNavigate();
-  const [query, setQuery] = useState("");
+/** The header's Search chats icon and ⌘K open the field in a dialog (FS-05.R55). Keyed by
+ *  project at the owning heading: no prior project's query or result survives navigation. */
+export function ProjectChatSearch({ project, projectTitle }: { project: string; projectTitle?: string }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "k" || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey)) return;
+      // Another dialog keeps its own keyboard; the shortcut does nothing over it.
+      if (event.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      event.preventDefault();
+      setOpen(true);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+  return <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Trigger asChild>
+      <button type="button" className="ad-button-icon" aria-label="Search chats" title="Search chats (⌘K)" aria-keyshortcuts="Meta+K Control+K">
+        <svg className="ad-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></svg>
+      </button>
+    </Dialog.Trigger>
+    <Dialog.Portal>
+      <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
+      <Dialog.Content className="dialog-content project-chat-dialog" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined}>
+        <Dialog.Title data-slot="title">Search chats in {projectTitle || project}</Dialog.Title>
+        <ProjectChatSearchField project={project} inDialog initialQuery={query} onQueryChange={setQuery} onChoose={() => setOpen(false)} />
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>;
+}
+
+/** The search field and its results (FS-05.R46–R53). In the dialog the results list sits
+ *  under the field and Escape belongs to the dialog; elsewhere they drop down. */
+export function ProjectChatSearchField({ project, inDialog = false, initialQuery = "", onQueryChange, onChoose }: { project: string; inDialog?: boolean; initialQuery?: string; onQueryChange?: (query: string) => void; onChoose?: () => void }) {
+  const navigate = useNavigate();
+  const [query, setQueryState] = useState(initialQuery);
+  const setQuery = (value: string) => { setQueryState(value); onQueryChange?.(value); };
+  const [openState, setOpen] = useState(false);
+  const open = inDialog || openState;
   const [rows, setRows] = useState<ArchiveResult[]>([]);
   const [total, setTotal] = useState(0);
   const [mode, setMode] = useState("full_text");
@@ -71,14 +107,14 @@ export function ProjectChatSearch({ project }: { project: string }) {
     const timer = setTimeout(() => void load(), 250);
     return () => { clearTimeout(timer); request.current?.abort(); ++generation.current; };
   }, [query, project, attempt]);
-  const choose = (row: ArchiveResult) => navigate(searchResultPath(row));
-  return <div className="project-chat-search" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-    <input ref={input} type="search" aria-label="Search chats" placeholder="Search chats…" value={query}
+  const choose = (row: ArchiveResult) => { onChoose?.(); navigate(searchResultPath(row)); };
+  return <div className={`project-chat-search${inDialog ? " project-chat-search-dialog" : ""}`} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+    <input ref={input} type="search" aria-label="Search chats" autoFocus={inDialog} placeholder="Search chats…" value={query}
       role="combobox" aria-expanded={open && Boolean(query.trim())} aria-controls="project-chat-results" aria-autocomplete="list"
       aria-activedescendant={open && rows[selected] ? `project-chat-result-${selected}` : undefined}
       onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") { setOpen(false); event.stopPropagation(); }
+        if (event.key === "Escape" && !inDialog) { setOpen(false); event.stopPropagation(); }
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault(); setOpen(true);
           setSelected((value) => rows.length ? (value + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length : 0);

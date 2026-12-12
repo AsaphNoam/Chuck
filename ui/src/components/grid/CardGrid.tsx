@@ -384,7 +384,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
   const body =
     ids.length === 0 ? (
 		<>
-			{projectID && <PageHeader className="grid-toolbar" title={projectTitle ?? ""} titleAccessory={<ProjectChatSearch key={projectID} project={projectID} />} actions={toolbarActions(filesButton, <TaskAttentionLink projectID={projectID} />)} />}
+			{projectID && <PageHeader className="grid-toolbar" title={projectTitle ?? ""} actions={toolbarActions(filesButton, <><ProjectChatSearch key={projectID} project={projectID} projectTitle={projectTitle} /><TaskAttentionLink projectID={projectID} /></>)} />}
 			<EmptyState onNewAgent={() => setShowNewAgent(true)} actions={thinkTankAction} compact={Boolean(projectID && hasRooms)} />
 		</>
     ) : (
@@ -392,11 +392,10 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
       <PageHeader
         className="grid-toolbar"
         title={projectTitle ?? "Agents"}
-        description={projectSummary || undefined}
-        titleAccessory={projectID ? <ProjectChatSearch key={projectID} project={projectID} /> : undefined}
+        titleAccessory={projectSummary ? <span className="grid-toolbar-summary" data-slot="summary">{projectSummary}</span> : undefined}
         actions={toolbarActions(
           <>{filesButton}<Button variant="primary" type="button" className="grid-toolbar-main" onClick={() => setShowNewAgent(true)}>New agent</Button></>,
-          <><TaskAttentionLink projectID={projectID} />{toolbarThinkTank}{hasExpandedOnGrid && <IconButton type="button" aria-label="Collapse all" title="Collapse all" onClick={collapseAll}><CollapseAllIcon /></IconButton>}<DensityMenu /></>,
+          <>{projectID && <ProjectChatSearch key={projectID} project={projectID} projectTitle={projectTitle} />}<TaskAttentionLink projectID={projectID} />{toolbarThinkTank}{hasExpandedOnGrid && <IconButton type="button" aria-label="Collapse all" title="Collapse all" onClick={collapseAll}><CollapseAllIcon /></IconButton>}<DensityMenu /></>,
         )}
         data-slot="header"
       />

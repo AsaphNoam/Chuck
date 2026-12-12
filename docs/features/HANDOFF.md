@@ -239,6 +239,20 @@ None.
 
 ## Review queue
 
+### Project header: search dialog and inline state summary (option D)
+
+- **Scope:** human-chosen `/work` (option D of the header mockups): the scoped project
+  header's Search chats field becomes an icon (first quiet action) that opens a top-anchored
+  dialog; ⌘K/Ctrl+K opens it unless another dialog is open; the query survives reopen on the
+  page; choosing a result closes it. Results render inline in the dialog through the existing
+  `ProjectChatSearchField` (search logic unchanged). The state summary moves onto the title
+  row. Governing requirements: new FS-05.R55/A34 (supersedes R46's placement); FS-02.R89/A70
+  revised in place before release. Pairs with the earlier R89 unit (`0cc42b50`).
+- **Checks:** `make check-specs` ok; full UI suite 1642/1642; `npm run build` ok. Rendered
+  Chromium check (stubbed API): no header field, summary beside title, ⌘K focuses the field,
+  Escape closes and returns focus, reopen keeps the query. At 1024 px the summary wraps under
+  the title. Screenshots/script in shared resources `search-dialog/`. Next owner: scoped review.
+
 ### Core primary is forest
 
 - **Scope:** human-requested change: Core's primary action colour moves from orange

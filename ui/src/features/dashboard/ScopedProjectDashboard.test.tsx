@@ -67,7 +67,7 @@ describe("ScopedProjectDashboard worktree surface", () => {
 });
 
 describe("ScopedProjectDashboard header summary (FS-02.R89)", () => {
-  it("shows the project's live agent count and per-state summary under the title", async () => {
+  it("shows the project's live agent count and per-state summary beside the title", async () => {
     server.use(http.get("/api/projects", () => HttpResponse.json({
       app: { title: "App", color: [100, 116, 139], cwd: "/tmp/app", add_dirs: [], context_prompt: "", archived: false },
     })));
@@ -84,7 +84,7 @@ describe("ScopedProjectDashboard header summary (FS-02.R89)", () => {
       a5: { ...agent, agent_id: "a5", project: "other" },
     }, order: ["a1", "a2", "a3", "a4", "a5"] });
     const { container } = renderScoped("app");
-    const description = () => container.querySelector('.grid-toolbar [data-slot="description"]');
+    const description = () => container.querySelector('.grid-toolbar .ad-page-header-title [data-slot="summary"]');
     await waitFor(() => expect(description()).toHaveTextContent("3 agents · 1 waiting · 2 idle"));
     act(() => useAgentStore.setState((state) => ({ agents: { ...state.agents, a2: { ...state.agents.a2, state: "busy" as const } } })));
     await waitFor(() => expect(description()).toHaveTextContent("3 agents · 1 waiting · 1 busy · 1 idle"));
