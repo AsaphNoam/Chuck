@@ -141,6 +141,12 @@ is in progress.
   Resolve after the durable claim prevented worker registration, retrieval, and session creation.
   These checks used fake ACP and the real server and store. The installed-provider evidence
   limits are recorded in the [architecture review](../archive/reviews/architecture/v0.28.0-next-evidence.md).
+- **Fixed (2026-12-12, `6c9aa643`).** ARCH-POST028-8 passed the independent fix check.
+  Sources store the chat's conversation revision and a file's workspace-qualified path. Live and
+  archived readers reveal a passage only after the shared server check finds the whole saved
+  range active. A partly superseded passage shows its saved excerpt, even when its first event
+  survives. Evidence is fake transcript and MSW only; see the
+  [architecture review](../archive/reviews/architecture/v0.28.0-next-evidence.md).
 - **Fixed (2026-12-12, `abb7ffcd`).** ARCH-POST028-4/-5/-6 passed the independent fix check.
   Revisit admission rechecks revisions in the receipt transaction, and the original request replays
   its receipt after later changes. Conflicts refresh the composer's revisions. Source recovery
@@ -489,13 +495,6 @@ specs, live user state or unrelated dirty files changed.
 
 ### ARCH-POST028 — combined review of `0622c467` after `v0.28.0` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Must fix** **ARCH-POST028-8** — Retained chat navigation asserts a match on the first
-  sequence alone, before validating the saved source or its range
-  (`ui/src/features/followUps/useFollowUpSource.tsx:14–28`). The store also lacks the specified
-  revision and qualified file identity (`internal/state/follow_ups.go:34–46`). Use shared
-  source identity checks at the navigation boundary. Retain a multi-event passage and remove
-  part of its range while keeping the first event. Require the saved-evidence fallback in
-  both live and archived views (FS-23.R4, TS-16.R3, INV §§2/8/23).
 - **Must fix** **ARCH-POST028-10** — Phone history windows are cached per live tick for five
   minutes, outside the budget applied to the visible windows
   (`ui/src/remote/AgentScreen.tsx:775`, `connection.ts:96–108`, `main.tsx:9–11`).

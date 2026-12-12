@@ -131,6 +131,14 @@
       "closes": ["ARCH-POST028-1", "ARCH-POST028-2"],
       "verified": true,
       "evidence": "Independent fix check, make test (no-tag and SQLite FTS5 with the inherited CHUCK_RUNTIME_ROOT cleared), focused server race checks and make build passed. TestStalePeerStopDoesNotInterruptEditOnReplacement and TestRewindReadBackWithIncompleteCursorEvidence failed with the original implementation restored in a temporary overlay. The repaired fake-ACP cases preserve the replacement generation's Edit and hold unresolved rewind input when replay cursor evidence is incomplete."
+    },
+    {
+      "kind": "fix",
+      "commits": ["6c9aa6435242b32e81ab8890d63f6b9d6b41e83a"],
+      "finding_ids": ["ARCH-POST028-8"],
+      "closes": ["ARCH-POST028-8"],
+      "verified": true,
+      "evidence": "Independent fix check confirmed closure; its legacy single-event and pre-replay refusal findings were repaired in the same commit. make test with the inherited CHUCK_RUNTIME_ROOT cleared, make build and UI tests passed. The new Go and UI regression tests fail on the original code. See the retained source navigation fix verification section of v0.28.0-next-evidence.md for test names and evidence limits."
     }
   ]
 }
