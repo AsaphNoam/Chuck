@@ -517,22 +517,6 @@ specs, live user state or unrelated dirty files changed.
 
 ### ARCH-POST028 — combined review of `0622c467` after `v0.28.0` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Must fix** **ARCH-POST028-1** — Peer Stop interrupts Edit before checking the full execution
-  identity (`internal/server/peer_stop.go:99–129`, `edit.go:289–299`). An approval for a run that
-  was stopped and resumed returns stale after it has already aborted an Edit on the replacement
-  generation. The isolated fake-ACP probe reproduced the aborted receipt and still-running
-  replacement. Bind the Edit interruption and subsequent Stop to one checked generation/revision
-  under the lifecycle owner. Also fence the interval between the preliminary revision read and
-  finding an Edit control (FS-06.R42–R43, TS-01.R51, TS-04.R127, INV §§5/23).
-- **Must fix** **ARCH-POST028-2** — The rewind reader can interpret dropped cursor evidence as
-  proof that a rewind took effect. The collector stops at 4,096 unique IDs
-  (`internal/runtime/cursor.go:92–104`), while equal adjacent reply fingerprints let the
-  classifier commit if an earlier cursor appeared and the selected cursor did not
-  (`internal/server/edit_rewind.go:278–315`). An unchanged provider replay with the selected
-  cursor after the collector cap committed and submitted a replacement in the isolated
-  fake-ACP probe even though the provider had not rewound.
-  Verify the exact selected and earlier cursors or retain an explicit incomplete result
-  (TS-04.R127, INV §§16/20).
 - **Must fix** **ARCH-POST028-8** — Retained chat navigation asserts a match on the first
   sequence alone, before validating the saved source or its range
   (`ui/src/features/followUps/useFollowUpSource.tsx:14–28`). The store also lacks the specified
