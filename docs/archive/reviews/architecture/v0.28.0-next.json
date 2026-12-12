@@ -163,6 +163,14 @@
       "closes": ["ARCH-POST028-10", "ARCH-POST028-11"],
       "verified": true,
       "evidence": "Independent fix check, make test in both Go variants with CHUCK_RUNTIME_ROOT cleared, 1646 UI tests, UI and embedded Go build, focused Go tests in both variants, and focused race checks passed. The cache, cancellation and cursor scaling regressions reproduced against the original source. See the phone history and fork lookup fix verification section of v0.28.0-next-evidence.md."
+    },
+    {
+      "kind": "fix",
+      "commits": ["e4991520b1d070d98e8039eadca5318d1f0773d2"],
+      "finding_ids": ["ARCH-POST028-14", "ARCH-POST028-21"],
+      "closes": ["ARCH-POST028-14", "ARCH-POST028-21"],
+      "verified": true,
+      "evidence": "Independent fix check, make check-specs, make build, both full Go suites (default and SQLite FTS5), and focused runtime race checks passed. TestCodexManagedFreshSessionAppendsSystemPrompt exercises the fake-ACP wire for Start, fresh Switch/Edit Resume, missing-advertisement refusal, and the loaded-session overlay. TestSidecarDeadlineInterruptsStalledStdin exercises the real OS pipe, owned process reaping, scratch removal and retained cleanup accounting. The fresh Resume and stalled-pipe cases failed with original runtime sources restored in a temporary overlay. A separate server probe occupied both formulation slots until timeout and verified admission of a queued capture. Packaged Codex acceptance remains owed."
     }
   ]
 }

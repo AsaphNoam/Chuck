@@ -144,6 +144,11 @@ is in progress.
 - **Fixed (2026-12-12, `c211360d`).** ARCH-POST028-15: the phone composer's IME flag now
   clears when its textarea is replaced or unmounted, so picks work after a pane switch or
   Stop/Resume. Evidence is jsdom only; physical keyboard acceptance stays with SKILL-PICK-IME-1.
+- **Fixed (2026-12-12, `e4991520`).** ARCH-POST028-14 and -21: fresh managed Codex
+  sessions share additive instruction delivery across Start and Resume. A missing advertisement
+  refuses before session creation. Isolated ACP writes honor the attempt deadline, and cleanup
+  reaps a stalled adapter process while preserving owed session disposal. Evidence covers the
+  fake-ACP wire, OS pipes and server formulation admission. Packaged Codex acceptance remains owed.
 - **Fixed (2026-12-12, `c28e24ae`).** ARCH-POST028-20 passed the independent fix check.
   While a rewind awaits chat read-back or its committed completion, Resume refuses other
   interfaces and switch runtime refuses, before any launch or identity write. Evidence is fake
@@ -514,14 +519,6 @@ specs, live user state or unrelated dirty files changed.
   Broken disposal can monopolize the loop while formulation slots are free. Separate the
   schedules and bound cleanup batches. Verify that a new capture starts while multiple cleanup
   operations time out (TS-15.R8, TS-16.R7, INV §§16/18).
-- **Must fix** **ARCH-POST028-14** — Fresh Codex sessions use different instruction delivery
-  depending on which driver entry point creates them. Start selects verified additive
-  `systemPrompt` delivery, while Resume can also call `session/new` and still writes Chuck text
-  into `CODEX_CONFIG` (`internal/runtime/chat.go:500,589–594,2061`). Cross-backend Switch and
-  fresh-context Edit reach this branch (`internal/server/switch.go:240–260,509–514`,
-  `edit.go:596–605`). The managed fake-ACP probe saw no additive append on the fresh Resume
-  wire. Share the purpose-based choice and prove additive instructions and missing-advertisement
-  refusal from all fresh purposes, preserving legacy loaded-session behavior (TS-04.R121, INV §§2/24).
 - **Worth fixing** **ARCH-POST028-16** — Consolidating through thoughts exposes a latent mail
   attribution bug in the shared desktop/phone projection. A standalone mail record, a thought
   and a later matching tool call form one run. The reducer assigns mail to that future call
@@ -550,13 +547,6 @@ specs, live user state or unrelated dirty files changed.
   classified parent. Use the same directory authority for classification and read, as on the
   shared-resource path. Verify that an ancestor change between classification and open
   cannot cross the project boundary (FS-20.R65, TS-13.R22, TS-05.R30, INV §§5/14).
-- **Must fix** **ARCH-POST028-21** — The isolated runtime deadline does not cover writes to
-  adapter stdin. `Transport.Call` sends synchronously before selecting on cancellation, and
-  `Notify` has the same writer (`internal/runtime/transport.go:206–270`). A stalled adapter
-  can block a sidecar with a full pipe before it reaches timeout handling, and can also block
-  cancellation/disposal. Two stuck attempts can consume the host's formulation slots. Verify
-  a non-reading fake adapter after setup. Require bounded attempt failure, owned process
-  disposal and capacity recovery (TS-15.R6–R9, INV §§4/16/18).
 
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
