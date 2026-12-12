@@ -115,6 +115,14 @@
       "closes": ["ARCH-POST028-3", "ARCH-POST028-7", "ARCH-POST028-9"],
       "verified": true,
       "evidence": "Independent fix check, FTS5 FollowUp and Sidecar tests, focused race checks, and make build passed. Controlled fake-ACP runs withheld stale fresh and native prose, observed bounded saved source excerpts in Retry, and refused worker admission after Resolve. Removing the fixes in a temporary overlay reproduced all three defects. See the sidecar formulation fix verification section of v0.28.0-next-evidence.md for test names and evidence limits."
+    },
+    {
+      "kind": "fix",
+      "commits": ["abb7ffcda862cab3f4b57d06663da610eeb34d1b"],
+      "finding_ids": ["ARCH-POST028-4", "ARCH-POST028-5", "ARCH-POST028-6"],
+      "closes": ["ARCH-POST028-4", "ARCH-POST028-5", "ARCH-POST028-6"],
+      "verified": true,
+      "evidence": "Independent fix check confirmed all three. make test, focused FTS5 race checks, UI tests and build, and make build passed. Each new Go and UI regression test failed with its repair removed. See the Revisit and capture fix verification section of v0.28.0-next-evidence.md for test names and evidence limits."
     }
   ]
 }

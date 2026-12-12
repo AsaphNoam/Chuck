@@ -127,6 +127,12 @@ is in progress.
   Resolve after the durable claim prevented worker registration, retrieval, and session creation.
   These checks used fake ACP and the real server and store. The installed-provider evidence
   limits are recorded in the [architecture review](../archive/reviews/architecture/v0.28.0-next-evidence.md).
+- **Fixed (2026-12-12, `abb7ffcd`).** ARCH-POST028-4/-5/-6 passed the independent fix check.
+  Revisit admission rechecks revisions in the receipt transaction, and the original request replays
+  its receipt after later changes. Conflicts refresh the composer's revisions. Source recovery
+  follows input moved by assignment handoff through the shared chat-input classifier. Capture
+  keeps its chosen target and never falls back to create (TS-16.R6/R11). Evidence is fake-ACP and
+  MSW only; see the [architecture review](../archive/reviews/architecture/v0.28.0-next-evidence.md).
 - **Done (2026-12-11).** TS-15.R1/R5 freeze and revalidate origin provenance and use one
   folded transcript prefix for excerpts and retrieval. SIDECAR-PROVENANCE-1/2/3 are repaired
   and independently checked. Admission reads the settled revision in one SQLite snapshot,
@@ -442,26 +448,6 @@ specs, live user state or unrelated dirty files changed.
   fake-ACP probe even though the provider had not rewound.
   Verify the exact selected and earlier cursors or retain an explicit incomplete result
   (TS-04.R127, INV §§16/20).
-- **Must fix** **ARCH-POST028-4** — Revisit checks item revisions before the receipt transaction,
-  and the transaction receives no revisions to compare (`internal/server/follow_up_revisits.go:263–346`,
-  `internal/state/follow_up_revisits.go:72–107`). An edit or formulation can win after the check
-  but before admission, so the receipt can launch or send superseded content. An identical
-  original POST can also fail after the selected item changes or the recipient stops because it
-  checks current admission before reading the receipt. In the composer, Edit draft retains the
-  old item revisions after a conflict. Verify atomic conflict with zero effects, usable revision
-  refresh, and replay of the same settled receipt after subsequent changes (TS-16.R11, INV §§5/15).
-- **Must fix** **ARCH-POST028-5** — Revisit implements a second prompt recovery classifier.
-  It looks under the original recipient and treats an absent row as permission to replay
-  (`internal/server/follow_up_revisits.go:536–553`). Assignment handoff can legitimately move
-  that accepted receipt to another agent, and `AcceptedAttachmentReceipt` already follows the
-  source identity (`internal/state/attachment_receipts.go:45–54,217–261`). Fail Revisit settlement
-  after prompt admission, transfer and deliver the prompt, then retry. Require one effect across
-  both agents and truthful recovery of the accepted input (TS-16.R11, INV §§2/15/19).
-- **Must fix** **ARCH-POST028-6** — Capture can silently create a follow-up when the chosen
-  Add source target drops out of the open-list cache
-  (`ui/src/features/followUps/FollowUpCaptureDialog.tsx:49–85,148`). Choose a target, resolve
-  it elsewhere, refetch and submit. Keep the capture and show the conflict with zero create
-  requests (FS-23.R4, TS-16.R5/R6, INV §§8/24).
 - **Must fix** **ARCH-POST028-8** — Retained chat navigation asserts a match on the first
   sequence alone, before validating the saved source or its range
   (`ui/src/features/followUps/useFollowUpSource.tsx:14–28`). The store also lacks the specified
