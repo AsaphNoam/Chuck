@@ -161,6 +161,7 @@ func (s *Server) routeTable() []routeEntry {
 	api("POST /api/follow-ups/revisits", s.handleRevisitFollowUps)
 	api("DELETE /api/follow-ups/revisits/{request_id}", s.handleDiscardFollowUpRevisit)
 	api("GET /api/follow-ups/{id}", s.handleGetFollowUp)
+	api("GET /api/follow-ups/{id}/sources/{source}/match", s.handleMatchFollowUpSource)
 	api("PATCH /api/follow-ups/{id}", s.handleUpdateFollowUp)
 	api("POST /api/sessions", s.handleLaunch)
 	api("GET /api/sessions/{id}", s.handleSessionDetail)

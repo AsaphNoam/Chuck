@@ -15,6 +15,8 @@ export type FollowUpSource = {
   path?: string;
   line_from?: number;
   line_to?: number;
+  /** Conversation revision a transcript source was saved under (TS-16.R3). */
+  history_revision?: number;
 };
 
 export type FollowUpGeneration = {
@@ -53,7 +55,7 @@ export type FollowUpPage = {
   origin_agents?: string[];
 };
 
-export type FollowUpSourceInput = Omit<FollowUpSource, "source_id" | "ordinal">;
+export type FollowUpSourceInput = Omit<FollowUpSource, "source_id" | "ordinal" | "history_revision">;
 
 /**
  * A chat capture names its origin; a project-wide item names the project and
@@ -124,6 +126,12 @@ const scopeQuery = (scope: string) => scope.startsWith(COLLECTION_SCOPE)
 
 export const readFollowUp = (itemId: string) =>
   request<FollowUp>(`/api/follow-ups/${encodeURIComponent(itemId)}`);
+
+/** Server check of a retained source against current history (FS-23.R4, TS-16.R3). Only exact may be revealed as the source. */
+export type FollowUpSourceMatch = { source_id: string; state: "exact" | "superseded" | "missing" | "moved" | "unverified" };
+
+export const matchFollowUpSource = (itemId: string, sourceId: string) =>
+  request<FollowUpSourceMatch>(`/api/follow-ups/${encodeURIComponent(itemId)}/sources/${encodeURIComponent(sourceId)}/match`);
 
 export const listFollowUps = (scope: string, options: { after?: string; origin?: string; status?: "open"; limit?: number } = {}) => {
   const params = new URLSearchParams(scopeQuery(scope));

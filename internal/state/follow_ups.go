@@ -32,18 +32,24 @@ type FollowUpCollection struct {
 }
 
 type FollowUpSource struct {
-	SourceID  string    `json:"source_id"`
-	Ordinal   int       `json:"ordinal"`
-	Label     string    `json:"label"`
-	Kind      string    `json:"kind"` // passage | file | annotation | conversation
-	Excerpt   string    `json:"excerpt"`
-	AgentID   string    `json:"agent_id,omitempty"`
-	SeqFrom   int64     `json:"seq_from,omitempty"`
-	SeqTo     int64     `json:"seq_to,omitempty"`
-	Path      string    `json:"path,omitempty"`
-	LineFrom  int       `json:"line_from,omitempty"`
-	LineTo    int       `json:"line_to,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
+	SourceID string `json:"source_id"`
+	Ordinal  int    `json:"ordinal"`
+	Label    string `json:"label"`
+	Kind     string `json:"kind"` // passage | file | annotation | conversation
+	Excerpt  string `json:"excerpt"`
+	AgentID  string `json:"agent_id,omitempty"`
+	SeqFrom  int64  `json:"seq_from,omitempty"`
+	SeqTo    int64  `json:"seq_to,omitempty"`
+	Path     string `json:"path,omitempty"`
+	LineFrom int    `json:"line_from,omitempty"`
+	LineTo   int    `json:"line_to,omitempty"`
+	// HistoryRevision is the source chat's conversation revision when a
+	// transcript source was saved (TS-16.R3).
+	HistoryRevision int64 `json:"history_revision,omitempty"`
+	// FileIdentity is a file source's path resolved against the source
+	// chat's workspace when saved; it never leaves the server.
+	FileIdentity string    `json:"-"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 // FollowUpGeneration is the consumer-owned formulation state (TS-16.R7).
@@ -231,7 +237,7 @@ func readFollowUp(q followUpQueryer, itemID string) (FollowUp, error) {
 	if err != nil {
 		return f, err
 	}
-	rows, err := q.Query(`SELECT source_id, ordinal, label, kind, excerpt, agent_id, seq_from, seq_to, path, line_from, line_to, created_at
+	rows, err := q.Query(`SELECT source_id, ordinal, label, kind, excerpt, agent_id, seq_from, seq_to, path, line_from, line_to, history_revision, file_identity, created_at
  FROM follow_up_sources WHERE item_id = ? ORDER BY ordinal`, itemID)
 	if err != nil {
 		return f, err
@@ -242,7 +248,7 @@ func readFollowUp(q followUpQueryer, itemID string) (FollowUp, error) {
 		var src FollowUpSource
 		var created string
 		if err := rows.Scan(&src.SourceID, &src.Ordinal, &src.Label, &src.Kind, &src.Excerpt, &src.AgentID, &src.SeqFrom,
-			&src.SeqTo, &src.Path, &src.LineFrom, &src.LineTo, &created); err != nil {
+			&src.SeqTo, &src.Path, &src.LineFrom, &src.LineTo, &src.HistoryRevision, &src.FileIdentity, &created); err != nil {
 			return f, err
 		}
 		src.CreatedAt, _ = parseTime(created)
@@ -300,8 +306,9 @@ func insertFollowUpSources(tx *sql.Tx, itemID string, first int, sources []Follo
 			return fmt.Errorf("%w: source kind %q", ErrFollowUpInvalid, src.Kind)
 		}
 		if _, err := tx.Exec(`INSERT INTO follow_up_sources (source_id, item_id, ordinal, label, kind, excerpt, agent_id, seq_from, seq_to,
- path, line_from, line_to, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, itemID, first+i, src.Label, src.Kind, src.Excerpt,
-			src.AgentID, src.SeqFrom, src.SeqTo, src.Path, src.LineFrom, src.LineTo, formatTime(now)); err != nil {
+ path, line_from, line_to, history_revision, file_identity, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, itemID, first+i, src.Label,
+			src.Kind, src.Excerpt, src.AgentID, src.SeqFrom, src.SeqTo, src.Path, src.LineFrom, src.LineTo, src.HistoryRevision, src.FileIdentity,
+			formatTime(now)); err != nil {
 			return fmt.Errorf("state: insert follow-up source: %w", err)
 		}
 	}

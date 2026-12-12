@@ -19,6 +19,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
 // FS-24.A2: capture and formulation proceed while the parent is busy or
@@ -884,5 +885,77 @@ func TestFollowUpProjectFormOriginAdmission(t *testing.T) {
 		if counts[agentID] != c.want {
 			t.Fatalf("collection %s open = %v, want %d", c.id, counts, c.want)
 		}
+	}
+}
+
+// ARCH-POST028-8 (FS-23.R4, TS-16.R3): retained navigation is exact only when
+// the whole saved range is active. An Edit that supersedes part of a
+// multi-event passage while its first event survives yields the saved-evidence
+// fallback, and a file source keeps its qualified identity.
+func TestFollowUpSourceMatchChecksWholeRange(t *testing.T) {
+	srv, h, id, _ := followUpServer(t, nil)
+	if rec := serveLocal(t, h, http.MethodPost, "/api/sessions/"+id+"/stop", nil); rec.Code >= 300 {
+		t.Fatalf("stop = %d %s", rec.Code, rec.Body)
+	}
+	waitStatus(t, srv, id, "done")
+	w, err := transcript.Open(srv.configStore.Home(), id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	appendEvent := func(seq int64, kind string, data any) {
+		t.Helper()
+		raw, _ := json.Marshal(data)
+		if err := w.Append(runtime.Event{AgentID: id, Seq: seq, Type: kind, Data: raw}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appendEvent(100, runtime.EvUserPrompt, runtime.UserPromptData{Text: "Pick a retry policy."})
+	appendEvent(101, runtime.EvAssistantText, runtime.AssistantTextData{Delta: "Infinite retries."})
+	appendEvent(102, runtime.EvAssistantText, runtime.AssistantTextData{Delta: "No backoff."})
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{
+		"request_id": "range", "origin_agent_id": id,
+		"sources": []followUpSourceInput{
+			{Kind: "passage", AgentID: id, SeqFrom: 100, SeqTo: 102, Excerpt: "Pick a retry policy. Infinite retries. No backoff."},
+			{Kind: "file", AgentID: id, Path: "plan.md", Excerpt: "plan"},
+			{Kind: "passage", AgentID: id, SeqFrom: 100, SeqTo: 140, Excerpt: "past the end"},
+		},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("capture %d: %s", code, body)
+	}
+	f := decodeFollowUp(t, body)
+	match := func(src state.FollowUpSource) string {
+		t.Helper()
+		code, body := sendJSON(t, h, http.MethodGet, "/api/follow-ups/"+f.ItemID+"/sources/"+src.SourceID+"/match", nil)
+		var out followUpSourceMatch
+		if code != http.StatusOK || json.Unmarshal(body, &out) != nil {
+			t.Fatalf("match %d: %s", code, body)
+		}
+		return out.State
+	}
+	if got := match(f.Sources[0]); got != "exact" {
+		t.Fatalf("intact range = %q", got)
+	}
+	if got := match(f.Sources[2]); got != "missing" {
+		t.Fatalf("range past active history = %q", got)
+	}
+	saved, err := srv.stateStore.ReadFollowUp(f.ItemID)
+	if err != nil || saved.Sources[1].FileIdentity == "" || !strings.HasSuffix(saved.Sources[1].FileIdentity, string(filepath.Separator)+"plan.md") {
+		t.Fatalf("file identity = %+v (%v)", saved.Sources, err)
+	}
+	if got := match(f.Sources[1]); got != "unverified" {
+		t.Fatalf("same file = %q", got)
+	}
+	appendEvent(103, runtime.EvConversationRevision, runtime.ConversationRevisionData{RequestID: "r1", Revision: 1, ReplacesFromSeq: 101, ReplacesThroughSeq: 102})
+	appendEvent(104, runtime.EvAssistantText, runtime.AssistantTextData{Delta: "Three attempts."})
+	if got := match(f.Sources[0]); got != "superseded" {
+		t.Fatalf("partly superseded range with its first event kept = %q", got)
+	}
+	// A row saved before v89 with only seq_from is a single-event range.
+	legacy := f.Sources[0]
+	legacy.SeqFrom, legacy.SeqTo = 104, 0
+	if got, err := srv.sidecarRetrieval.refs.MatchTranscriptSource(t.Context(), legacy, 1); err != nil || got != "exact" {
+		t.Fatalf("legacy single-event source = %q (%v)", got, err)
 	}
 }

@@ -284,10 +284,102 @@ func (s *Server) followUpSources(c state.FollowUpCollection, in []followUpSource
 				return nil, invalidFollowUp("Source agent %s is not in this project.", src.AgentID)
 			}
 		}
-		out = append(out, state.FollowUpSource{Label: strings.TrimSpace(src.Label), Kind: src.Kind, Excerpt: src.Excerpt,
-			AgentID: src.AgentID, SeqFrom: src.SeqFrom, SeqTo: src.SeqTo, Path: src.Path, LineFrom: src.LineFrom, LineTo: src.LineTo})
+		saved := state.FollowUpSource{Label: strings.TrimSpace(src.Label), Kind: src.Kind, Excerpt: src.Excerpt,
+			AgentID: src.AgentID, SeqFrom: src.SeqFrom, SeqTo: src.SeqTo, Path: src.Path, LineFrom: src.LineFrom, LineTo: src.LineTo}
+		if err := s.qualifyFollowUpSource(&saved); err != nil {
+			return nil, err
+		}
+		out = append(out, saved)
 	}
 	return out, nil
+}
+
+// qualifyFollowUpSource completes a source's locator before it commits: a
+// transcript range names the source chat's conversation revision, and a file
+// names its path resolved against that chat's workspace (TS-16.R3).
+func (s *Server) qualifyFollowUpSource(src *state.FollowUpSource) error {
+	// Ranges are not refused here: this runs before replay lookup, so a stricter
+	// rule would turn an earlier committed request's retry into a refusal. A
+	// malformed range simply never matches at navigation.
+	if src.SeqFrom > 0 {
+		if src.AgentID != "" {
+			rev, err := s.stateStore.HistoryRevision(src.AgentID)
+			if err != nil {
+				return err
+			}
+			src.HistoryRevision = rev
+		}
+	}
+	if src.Path != "" && src.AgentID != "" {
+		src.FileIdentity = s.followUpFileIdentity(src.AgentID, src.Path)
+	}
+	return nil
+}
+
+// followUpFileIdentity resolves path as the source chat's reader would, or
+// returns "" when the chat's workspace cannot qualify it.
+func (s *Server) followUpFileIdentity(agentID, path string) string {
+	snap, err := s.stateStore.ReadSession(agentID)
+	if err != nil {
+		return ""
+	}
+	resolved, _, apiErr := resolveFileReadPath(snap.Cwd, path)
+	if apiErr != nil {
+		return ""
+	}
+	return resolved
+}
+
+// followUpSourceMatch is the retained source navigation check (FS-23.R4,
+// TS-16.R3): readers reveal a saved location only on an exact match and
+// otherwise show the saved evidence.
+type followUpSourceMatch struct {
+	SourceID string `json:"source_id"`
+	State    string `json:"state"` // exact | superseded | missing | moved | unverified
+}
+
+// MatchFollowUpSource checks one retained source against current history or
+// the file it names. Reading it never launches or resumes an agent.
+func (s *Server) MatchFollowUpSource(ctx context.Context, caller followUpCaller, itemID, sourceID string) (followUpSourceMatch, error) {
+	f, _, err := s.followUpItem(caller, itemID)
+	if err != nil {
+		return followUpSourceMatch{}, err
+	}
+	for _, src := range f.Sources {
+		if src.SourceID != sourceID {
+			continue
+		}
+		out := followUpSourceMatch{SourceID: sourceID}
+		agentID := src.AgentID
+		if agentID == "" {
+			agentID = f.OriginAgentID
+		}
+		switch {
+		case src.Path != "":
+			// A file's lines are matched by excerpt in its reader; this check
+			// only refuses a path that now names a different file.
+			out.State = contextref.SourceMissing
+			if now := s.followUpFileIdentity(agentID, src.Path); now != "" {
+				out.State = "unverified"
+				if src.FileIdentity != "" && now != src.FileIdentity {
+					out.State = "moved"
+				}
+			}
+		case src.SeqFrom > 0:
+			src.AgentID = agentID
+			rev, err := s.stateStore.HistoryRevision(agentID)
+			if err != nil {
+				return out, err
+			}
+			if out.State, err = s.sidecarRetrieval.refs.MatchTranscriptSource(ctx, src, rev); err != nil {
+				return out, err
+			}
+		default:
+			out.State = contextref.SourceMissing
+		}
+		return out, nil
+	}
+	return followUpSourceMatch{}, state.ErrNotFound
 }
 
 // CreateFollowUp captures an item. An operator capture keeps its exact input

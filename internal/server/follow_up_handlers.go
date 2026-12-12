@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/AsaphNoam/Chuck/internal/contextref"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -67,6 +68,20 @@ func (s *Server) handleGetFollowUp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, f)
+}
+
+func (s *Server) handleMatchFollowUpSource(w http.ResponseWriter, r *http.Request) {
+	match, err := s.MatchFollowUpSource(r.Context(), followUpCaller{}, r.PathValue("id"), r.PathValue("source"))
+	if err != nil {
+		var refErr *contextref.Error
+		if errors.As(err, &refErr) && refErr.Code == contextref.CodePeerBusy {
+			writeAPIError(w, apiError(runtime.CodeConflict, refErr.Message))
+			return
+		}
+		s.writeFollowUpError(w, err, nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, match)
 }
 
 func (s *Server) handleCreateFollowUp(w http.ResponseWriter, r *http.Request) {

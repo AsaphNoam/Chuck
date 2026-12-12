@@ -124,7 +124,8 @@ var remoteDenied = map[string]bool{
 	// Follow-ups are desktop-only in their first delivery (TS-16.R9).
 	"GET /api/follow-ups": true, "POST /api/follow-ups": true,
 	"GET /api/follow-ups/{id}": true, "PATCH /api/follow-ups/{id}": true,
-	"GET /api/follow-ups/collections": true, "GET /api/follow-ups/revisits": true,
+	"GET /api/follow-ups/{id}/sources/{source}/match": true,
+	"GET /api/follow-ups/collections":                 true, "GET /api/follow-ups/revisits": true,
 	"POST /api/follow-ups/revisits": true, "DELETE /api/follow-ups/revisits/{request_id}": true,
 	// Permission modes are a desktop chat-header control (FS-03.R88).
 	"GET /api/sessions/{id}/modes": true, "POST /api/sessions/{id}/mode": true,

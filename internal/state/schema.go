@@ -1209,6 +1209,16 @@ CREATE TABLE follow_up_receipts (
 );
 CREATE INDEX idx_follow_up_revisits_open ON follow_up_revisits(collection_id, state);`,
 	},
+	{
+		// Follow-up source locators (TS-16.R3, ARCH-POST028-8): the conversation
+		// revision a transcript source was saved under and a file source's
+		// qualified identity, its path resolved against the source chat's
+		// workspace. Earlier rows keep zero and empty and match conservatively.
+		version: 89,
+		sql: `ALTER TABLE follow_up_sources ADD COLUMN history_revision INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE follow_up_sources ADD COLUMN file_identity TEXT NOT NULL DEFAULT '' CHECK(length(CAST(file_identity AS BLOB)) <= 8192);
+UPDATE follow_up_sources SET seq_to = seq_from WHERE seq_from > 0 AND seq_to = 0;`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

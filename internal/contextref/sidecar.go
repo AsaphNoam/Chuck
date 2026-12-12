@@ -2,6 +2,7 @@ package contextref
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -42,8 +43,7 @@ func (s *Service) SidecarHistory(ctx context.Context, agentID string, prefix int
 	superseded = make(map[int]bool)
 	mark := func(seq int64) {
 		for i, src := range sources {
-			if src.AgentID == agentID && src.SeqFrom > 0 &&
-				seq >= src.SeqFrom && seq <= max(src.SeqTo, src.SeqFrom) {
+			if SourceCovers(src, agentID, seq) {
 				superseded[i] = true
 			}
 		}
@@ -54,6 +54,72 @@ func (s *Service) SidecarHistory(ctx context.Context, agentID string, prefix int
 		return nil
 	})
 	return lastSeq, superseded, err
+}
+
+// SourceCovers reports whether seq lies in src's saved transcript range of
+// agentID. Formulation, retrieval and navigation share this identity rule
+// (TS-16.R3).
+func SourceCovers(src state.FollowUpSource, agentID string, seq int64) bool {
+	return src.AgentID == agentID && src.SeqFrom > 0 && seq >= src.SeqFrom && seq <= max(src.SeqTo, src.SeqFrom)
+}
+
+// Source match states for retained navigation (FS-23.R4, TS-16.R3). Only
+// exact permits revealing the saved range as the source.
+const (
+	SourceExact      = "exact"
+	SourceSuperseded = "superseded" // an Edit hid part of the saved range
+	SourceMissing    = "missing"    // an endpoint is absent from active history
+)
+
+var errSourceScanned = errors.New("contextref: source range scanned")
+
+// MatchTranscriptSource checks a retained transcript source against the source
+// chat's active history. A match is exact only when both saved endpoints are
+// present, no event in the range was superseded by an Edit, and the chat's
+// revision has not moved behind the one the source was saved under.
+func (s *Service) MatchTranscriptSource(ctx context.Context, src state.FollowUpSource, revision int64) (string, error) {
+	// A saved end of zero is a single-event range, as SourceCovers reads it.
+	src.SeqTo = max(src.SeqTo, src.SeqFrom)
+	if src.AgentID == "" || src.SeqFrom <= 0 || revision < src.HistoryRevision {
+		return SourceMissing, nil
+	}
+	release, err := s.admitPeerScan()
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	head, err := transcript.CompletePrefix(s.home, src.AgentID)
+	if err != nil {
+		return "", err
+	}
+	superseded, first, last := false, false, false
+	mark := func(seq int64) {
+		if SourceCovers(src, src.AgentID, seq) {
+			superseded = true
+		}
+	}
+	opts := transcript.ReadOptions{ResumeMarkers: true, OnSuperseded: mark, OnHistoricalAnnotation: mark}
+	err = transcript.ForEachFilePrefixContext(ctx, s.home, src.AgentID, head, opts, func(ev runtime.Event) error {
+		if ev.Seq > src.SeqTo {
+			return errSourceScanned
+		}
+		first = first || ev.Seq == src.SeqFrom
+		last = last || ev.Seq == src.SeqTo
+		return nil
+	})
+	if err != nil && !errors.Is(err, errSourceScanned) {
+		if errors.Is(err, transcript.ErrPrefixUnavailable) {
+			return SourceMissing, nil
+		}
+		return "", err
+	}
+	switch {
+	case superseded:
+		return SourceSuperseded, nil
+	case !first || !last:
+		return SourceMissing, nil
+	}
+	return SourceExact, nil
 }
 
 // SidecarHit is one matching passage, located by its sequence range.

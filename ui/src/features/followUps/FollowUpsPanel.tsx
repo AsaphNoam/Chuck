@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AutoGrowTextarea } from "../../components/ui/AutoGrowTextarea";
-import { isCollectionScope, newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUp, type FollowUpError, type FollowUpSource } from "../../api/followUps";
+import { isCollectionScope, matchFollowUpSource, newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUp, type FollowUpError, type FollowUpSource } from "../../api/followUps";
 import { FollowUpRevisitDialog } from "./FollowUpRevisitDialog";
 import { getFileContent } from "../../api/client";
 import { useAgentStore } from "../../store/agentStore";
@@ -223,6 +223,12 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
     setSourceError(null);
     if (!source.path) { onOpenSource?.(item, source); return; }
     try {
+      // The saved path must still name the same qualified file (TS-16.R3).
+      const identity = await matchFollowUpSource(item.item_id, source.source_id);
+      if (identity.state === "moved" || identity.state === "missing") {
+        setSourceError({ source, message: "The saved path no longer names the file this evidence came from. The saved evidence is shown below." });
+        return;
+      }
       const file = await getFileContent(source.agent_id || item.origin_agent_id, source.path);
       const line = matchingSourceLine(file.content, source);
       if (line === undefined) {

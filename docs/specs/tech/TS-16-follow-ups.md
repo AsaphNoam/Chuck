@@ -243,6 +243,15 @@ and retry, and no task form. Trace these checks to FS-23.A1–A4 and the applica
   Archive page lists collections that are no longer active and opens them by ID.
 - R9 capture adds a selection to an existing open item through `add_sources`. The Follow-ups
   routes are denied on the remote listener (desktop-only delivery).
+- R3 locators: admission stamps a transcript source with its chat's conversation revision and a
+  file source with its path resolved against that chat's workspace. A saved end of zero is a
+  single-event range; a malformed range is kept and never matches. `GET /api/follow-ups/{id}/sources/{source}/match` is the shared navigation
+  check. It reports `exact` only when both saved endpoints are present, no event in the range was
+  hidden by an Edit and the revision has not moved behind the saved one. Otherwise it reports
+  `superseded` or `missing`. A file reports `moved` when its path now resolves to another file,
+  or `unverified` when its lines are left to the reader's unique excerpt match. The active and
+  archived readers reveal a passage only on `exact` at the saved start event; otherwise they show
+  the saved excerpt.
 - The R12 rendered desktop journeys remain outstanding. No product decision is pending.
 
 ## 8. Traceability

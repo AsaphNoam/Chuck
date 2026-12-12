@@ -96,6 +96,7 @@ it("shows saved evidence instead of jumping to an edited file's stale line", asy
   server.use(
     http.get("/api/follow-ups", () => HttpResponse.json({ collection: {}, open_counts: { other: 1 }, open_total: 1, items: [{ ...item("file follow-up"), sources: [{ ...source, kind: "file", path: "notes.md", line_from: 1 }] }] })),
     http.get("/api/sessions/other/file", () => HttpResponse.json({ content: "replacement content" })),
+    http.get("/api/follow-ups/:item/sources/:source/match", () => HttpResponse.json({ source_id: "source-1", state: "unverified" })),
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><FollowUpsPanel project="proj" variant="project" onOpenSource={open} /></QueryClientProvider>);
@@ -109,21 +110,63 @@ function RetainedReader({ events }: { events: TranscriptEvent[] }) {
   return <>{reference.notice}<p>Revealed event: {reference.reveal?.seq ?? "none"}</p><div data-seq="9">exact saved passage</div></>;
 }
 
-it("reveals a pinned event in the retained reader from its source URL", async () => {
-  server.use(http.get("/api/follow-ups/item-1", () => HttpResponse.json(item("item-1"))));
+const matchRoute = (state: string) => http.get("/api/follow-ups/item-1/sources/source-1/match", () => HttpResponse.json({ source_id: "source-1", state }));
+
+function renderReader(url: string, events: TranscriptEvent[], sourceOverride: FollowUpSource = source) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/archive/other?followUpSeq=9&followUpItem=item-1&followUpSource=source-1"]}>
-    <RetainedReader events={[{ seq: 9 } as TranscriptEvent]} />
+  server.use(http.get("/api/follow-ups/item-1", () => HttpResponse.json({ ...item("item-1"), sources: [sourceOverride] })));
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[url]}>
+    <RetainedReader events={events} />
   </MemoryRouter></QueryClientProvider>);
-  expect(screen.getByText("Revealed event: 9")).toBeTruthy();
+}
+
+it("reveals a pinned event in the retained reader only after an exact source match", async () => {
+  server.use(matchRoute("exact"));
+  renderReader("/archive/other?followUpSeq=9&followUpItem=item-1&followUpSource=source-1", [{ seq: 9 } as TranscriptEvent]);
+  expect(screen.getByText("Revealed event: none")).toBeTruthy();
+  expect(await screen.findByText("Revealed event: 9")).toBeTruthy();
+  expect(screen.queryByRole("status")).toBeNull();
 });
 
 it("loads the retained excerpt when a pinned event is missing", async () => {
-  server.use(http.get("/api/follow-ups/item-1", () => HttpResponse.json(item("item-1"))));
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/archive/other?followUpSeq=10&followUpItem=item-1&followUpSource=source-1"]}>
-    <RetainedReader events={[]} />
-  </MemoryRouter></QueryClientProvider>);
+  server.use(matchRoute("missing"));
+  renderReader("/archive/other?followUpSeq=10&followUpItem=item-1&followUpSource=source-1", []);
   expect(await screen.findByRole("blockquote")).toHaveTextContent("exact saved passage");
   expect(screen.getByText("The saved passage could not be matched in this conversation.")).toBeTruthy();
+});
+
+// ARCH-POST028-8: an Edit removed part of a multi-event passage while its first
+// event survives. Both the live and archived readers keep the saved evidence
+// instead of claiming the surviving first event as the source.
+for (const route of ["/agent/other", "/archive/other"]) {
+  it(`keeps saved evidence for a partly superseded passage in ${route}`, async () => {
+    server.use(matchRoute("superseded"));
+    renderReader(`${route}?followUpSeq=9&followUpItem=item-1&followUpSource=source-1`, [{ seq: 9 } as TranscriptEvent], { ...source, seq_to: 11 });
+    expect(await screen.findByRole("blockquote")).toHaveTextContent("exact saved passage");
+    expect(screen.getByText(/replaced by an Edit/)).toBeTruthy();
+    expect(screen.getByText("Revealed event: none")).toBeTruthy();
+  });
+}
+
+it("refuses a link whose event is not the saved source's start", async () => {
+  server.use(matchRoute("exact"));
+  renderReader("/agent/other?followUpSeq=10&followUpItem=item-1&followUpSource=source-1", [{ seq: 9 } as TranscriptEvent, { seq: 10 } as TranscriptEvent]);
+  expect(await screen.findByRole("blockquote")).toHaveTextContent("exact saved passage");
+  expect(screen.getByText("Revealed event: none")).toBeTruthy();
+});
+
+it("shows saved evidence when a file source's path now names another file", async () => {
+  const open = vi.fn();
+  const read = vi.fn();
+  server.use(
+    http.get("/api/follow-ups", () => HttpResponse.json({ collection: {}, open_counts: { other: 1 }, open_total: 1, items: [{ ...item("file follow-up"), sources: [{ ...source, kind: "file", path: "notes.md", line_from: 1 }] }] })),
+    http.get("/api/follow-ups/:item/sources/:source/match", () => HttpResponse.json({ source_id: "source-1", state: "moved" })),
+    http.get("/api/sessions/other/file", () => { read(); return HttpResponse.json({ content: "exact saved passage" }); }),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><FollowUpsPanel project="proj" variant="project" onOpenSource={open} /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Evidence · notes.md:1" }));
+  expect(await screen.findByText(/no longer names the file/)).toBeTruthy();
+  expect(open).not.toHaveBeenCalled();
+  expect(read).not.toHaveBeenCalled();
 });
