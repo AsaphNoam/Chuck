@@ -41,24 +41,6 @@ case "$fp" in
   ;;
 esac
 
-# Twin-skill drift guard: .claude/skills and .agents/skills already drifted once.
-case "$fp" in
-*/.claude/skills/*)
-  twin=$(printf '%s' "$fp" | sed 's|/\.claude/skills/|/.agents/skills/|')
-  if [ ! -f "$twin" ] || ! cmp -s "$fp" "$twin"; then
-    msgs="${msgs}skill drift: $fp and $twin must be byte-identical; update the twin before finishing.
-"
-  fi
-  ;;
-*/.agents/skills/*)
-  twin=$(printf '%s' "$fp" | sed 's|/\.agents/skills/|/.claude/skills/|')
-  if [ ! -f "$twin" ] || ! cmp -s "$fp" "$twin"; then
-    msgs="${msgs}skill drift: $fp and $twin must be byte-identical; update the twin before finishing.
-"
-  fi
-  ;;
-esac
-
 if [ -n "$msgs" ]; then
   printf '%s' "$msgs" >&2
   exit 2

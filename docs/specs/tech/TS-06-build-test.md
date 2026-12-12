@@ -35,7 +35,7 @@ Run focused checks while iterating and the applicable completion checks once aft
 Passing checks may be reused across work, fix and release when their relevant source, dependencies,
 command/flags and environment are unchanged and the prior command, result and checked revision/scope
 are recorded. CI retains R8's full clean-clone checks; release requires full Go/UI evidence under
-workflow §16, allowing this reuse. Failures remain visible and may not be hidden by removing or
+the `/release` skill, allowing this reuse. Failures remain visible and may not be hidden by removing or
 weakening tests.
 
 **R6 — Acceptance tests name the requirement they prove.** New or materially touched tests that prove
@@ -312,7 +312,7 @@ closure matrix once after final relevant edits; no UI/embed rebuild or rendered 
 is needed for an exclusively CLI change. Attachment evidence depends on FS-03.A62–A65's shipped
 seams and remains distinct from live-provider support receipts. Existing manual tailnet/provider
 gates are neither repeated by default nor satisfied by fake-provider CLI proof. Design-only
-closure uses spec lint, launcher twin comparison and diff checks.
+closure uses spec lint, skill twin comparison and diff checks.
 
 **R35 — Tests earn their cost by protecting a meaningful contract.** Before adding or materially
 changing a test, identify the behavior, independent expected-answer authority (INV §17), production
@@ -340,7 +340,7 @@ Existing R5/R9 and INV §17 govern closure, isolation, live-gate limits and prac
 **R36 — Every release has one completed architectural review and bounded finding closure.**
 After release preparation, a fresh reviewer evaluates the combined candidate against Chuck's core
 value as a reliable development hub (FS-00.R3/R13–R15), including unchanged affected consumers.
-Workflow §18 owns the risk-based review and receipt. A completed review may have findings;
+The `/architectural-review` skill owns the risk-based review and receipt. A completed review may have findings;
 Must-fix findings block release until fixed. Fixes to those findings do not require another
 architectural review for that release: the fix workflow records exact repair commits, focused
 verification and closure in the existing receipt. Unrelated substantive changes require explicit
@@ -416,7 +416,7 @@ closure. No product UI change or screenshot matrix is introduced by this compati
 
 ## 3. Interfaces & data shapes
 
-The canonical commands are below; select the applicable ones through R5 and workflow §2 rather
+The canonical commands are below; select the applicable ones through R5 and [completion checks](../../features/CHECKS.md) rather
 than running this list as a sequence:
 
 ```sh
@@ -433,7 +433,7 @@ size in Playwright Chromium, and writes a full-page screenshot. It needs no Chuc
 device and is a development aid, not part of closure.
 
 The exact required checks for work/review roles are defined by
-[`../../features/AGENT-WORKFLOW.md`](../../features/AGENT-WORKFLOW.md); this spec owns what each
+[completion checks](../../features/CHECKS.md) and the applicable skill; this spec owns what each
 shared target guarantees.
 
 ## 4. Invariants
@@ -456,12 +456,12 @@ shared target guarantees.
 
 ## 6. Traceability
 
-- Architectural release readiness (R36): workflow §§8/16/18, twinned `architectural-review` and
+- Architectural release readiness (R36): `fix`, `architectural-review` and
   release skills, `scripts/check-architectural-review.mjs`, real-Git fixture tests in
   `scripts/check-architectural-review.test.mjs`, and release CI. Research/forward checks are in
   `docs/archive/reviews/workflow-skills-2026-10-20.md`.
-- Purposeful test authoring (R35): workflow §17 and the twinned `write-tests` skill; work/fix
-  routing is guarded by `scripts/check-launcher-contract.sh`. Skill forward-testing and source
+- Purposeful test authoring (R35): the `write-tests` skill and its work/fix triggers.
+  Skill forward-testing and source
   research are retained in `docs/archive/reviews/workflow-skills-2026-10-20.md`.
 - Operator closure (R34): `internal/cli/operator_contract_test.go`, the family wire tests,
   `operator_follow_test.go` and `operator_process_test.go`; the latter builds the executable
@@ -481,10 +481,9 @@ shared target guarantees.
 - Spec lint: `scripts/check-specs.sh`.
 - Live code-review findings cite an existing numbered class in the invariant appendix or record
   `(no invariant class)`. Spec lint checks cited class numbers; reviewers establish applicability.
-- Role launchers route both providers to the same shared startup and role procedure. Under
-  `make check-specs`, `scripts/check-launcher-contract.sh` and its mutation tests check provider
-  parity, reachable instructions and required companion or safety routes. Decision replays on
-  representative changes verify the judgment those links are meant to support.
+- Each role owns its procedure in matching Claude and Codex skills. Under `make check-specs`,
+  `scripts/check-skills.py` checks provider parity, skill metadata and nonempty instructions.
+  Review changes to role decisions with representative examples.
 - CI: `.github/workflows/ci.yml`.
 - Fake integration peer: `internal/runtime/testdata/fakeacp`, server integration tests. Its
   `stress_stream` scenario (`FAKEACP_STRESS_CHUNKS`, `FAKEACP_STRESS_CHUNK_BYTES`,

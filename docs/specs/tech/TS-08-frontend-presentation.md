@@ -1643,7 +1643,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   and archived chat at 1024px, 1440px and wider widths in every desktop appearance, plus the
   shared room viewer and unchanged dashboard/phone navigation. Test delayed diagram growth,
   loading/refusal/partial results and streaming transcript reflow. Source or jsdom checks alone
-  cannot close the rendered items. Implementation closure follows TS-06.R3–R6 and workflow §2;
+  cannot close the rendered items. Implementation closure follows TS-06.R3–R6 and [completion checks](../../features/CHECKS.md);
   generated `internal/server/ui/dist` is never edited directly.
 
 ### 2.15 Phone annotation parity

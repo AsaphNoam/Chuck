@@ -28,8 +28,8 @@ required.
 
 ## Read first
 
-Read the current handoff's Current position and Active change, then this charter. Use workflow
-§§3–7 for review/reporting, with the explicit subsystem scope here replacing a commit-diff scope.
+Read the current handoff's Current position and Active change, then this charter. Use the
+[review skill](../../.agents/skills/review/SKILL.md) for review/reporting, with the explicit subsystem scope here replacing a commit-diff scope.
 Read the following requirements before following source:
 
 - FS-01.R6/R10/R17–R18/R31/R34: Stop, frozen continuation, chat/terminal crash differences,
@@ -169,7 +169,7 @@ one concise evidence ledger covering the authority/consumer map and scenarios ab
 what each existing proof actually establishes and where it stops. Record applicable invariant
 classes, confirmed findings and explicit evidence gaps separately.
 
-For each real finding, use workflow §7 in the handoff under **CR-A1**, with current source location,
+For each real finding, use [finding and fix routing](FINDINGS.md) in the handoff under **CR-A1**, with current source location,
 credible trigger, development impact, requirement/invariant and reproducible evidence or a precise
 source-backed mechanism. Give the unit one Fix model recommendation based on its hardest open
 fix. No severity is assigned to an untested hypothesis merely because data loss sounds serious.

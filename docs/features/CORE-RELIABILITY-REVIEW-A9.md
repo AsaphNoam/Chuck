@@ -25,7 +25,7 @@ two findings were pipeline ones.
 
 ## Read first
 
-The handoff's Current position and Active change and this charter. Use workflow §§3–7 with this
+The handoff's Current position and Active change and this charter. Use the [review skill](../../.agents/skills/review/SKILL.md) with this
 subsystem scope in place of a commit-diff scope.
 
 - FS-21.R17–R18, R20, R31–R32, R34, R36–R37, R40, R48, R50–R51, R53 and their acceptance items.
@@ -123,6 +123,6 @@ Record the reviewed HEAD and relevant dirty work. Produce one ledger of room sta
 each transition holds, and the outcome of Stop, Archive, quota and restart at each step. Separate
 confirmed findings from hypotheses and from live-provider evidence still owed.
 
-Record findings under **CR-A9** in the handoff using workflow §7, with one Fix model
+Record findings under **CR-A9** in the handoff using [finding and fix routing](FINDINGS.md), with one Fix model
 recommendation for the unit. Use isolated temporary homes and loopback-only servers; change no
 product code or normative specs.

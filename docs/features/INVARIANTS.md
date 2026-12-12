@@ -2,7 +2,7 @@
 
 Chuck's recurring failure modes have stable citations (`INV §n`). Each numbered class owns a binding constraint under TS-01. Its check shows how to distinguish a violation at the affected boundary. When reporting a defect, establish the reachable consequence and cite the class that explains it. A matching trigger is a reason to inspect the code.
 
-Read cited and affected classes directly. The [shared startup](AGENT-WORKFLOW.md#1-start-with-the-current-state) defines when to scan the index. Use the helper registry at the end to locate an existing implementation. When ownership is unclear, identify who writes the fact, who observes it and what happens after replacement or restart.
+Read cited and affected classes directly. The [shared startup](../../AGENTS.md#start-with-the-current-state) defines when to scan the index. Use the helper registry at the end to locate an existing implementation. When ownership is unclear, identify who writes the fact, who observes it and what happens after replacement or restart.
 
 **Maintaining a class.** Extend an existing rule when it explains the failure. A distinct failure mechanism can earn a new class through the technical-spec change process. For each new rule, use **Guard** to name the test, lint or hook and its coverage. If a mechanical guard is impractical, cite two independent incidents and give reviewers a distinguishing check. Keep IDs and meanings stable. Preserve incident evidence in the repair commit or [incident archive](../archive/reviews/invariant-incidents-through-2026-11-13.md).
 
@@ -215,7 +215,7 @@ relying on it. What Chuck may then claim about the tool's effective state is §2
 
 **Canonical pattern:** `claudeProber.Check` (`internal/backend/credcheck/claude.go`) — retry without
 `--no-color` only when the diagnostic identifies that unsupported flag. Inspect affected tool calls
-under [targeted static leads](USABILITY-REVIEW.md#4-targeted-static-leads).
+under [targeted static leads](USABILITY-REVIEW.md#targeted-static-leads).
 
 **Failure/check:** an older CLI rejects a cosmetic flag and Chuck reports invalid credentials.
 Use a fake executable that rejects that flag, then returns valid bare output; also return malformed
@@ -234,7 +234,7 @@ can establish DOM behavior; geometry and visual states require a rendered browse
 width. Compare affected class names with stylesheet selectors, then render supported widths and
 appearances in a real browser and assert computed styles, geometry and reachable controls. DOM
 presence and stylesheet rule count alone cannot establish layout correctness. Follow
-[execution and evidence](USABILITY-REVIEW.md#5-execution-and-evidence); no universal CSS guard is implied.
+[execution and evidence](USABILITY-REVIEW.md#execution-and-evidence); no universal CSS guard is implied.
 
 ---
 

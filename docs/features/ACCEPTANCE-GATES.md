@@ -2,7 +2,7 @@
 
 Live list of native, provider, device and hosted checks that have not been run. One entry per
 gate; remove an entry when its receipt exists. A gate that was run and failed is a finding in
-[HANDOFF.md](HANDOFF.md#review-findings), not an entry here (workflow §4).
+[HANDOFF.md](HANDOFF.md#review-findings), not an entry here ([handoff rules](CHANGE-STATE.md)).
 
 - **Antigravity chat (FS-09.A56, planned):** Run packaged Chuck with a personally
   signed-in, installed `agy`. Verify chosen model and persona, that a scoped task result under
@@ -247,7 +247,7 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   confirm the launched agent lands in it; fake runtime and tool tests do not claim real-provider
   adoption.
 
-- **Mobile annotation parity independent rendered review (workflow §14.4):** the review's
+- **Mobile annotation parity independent rendered review (`/design` rendered inspection):** the review's
   `phone-render.mjs --annotation-check` attempt failed to bind `::1:5199` with `EPERM`.
   Approval-capable independent browser execution remains required; the implementer's stubbed
   browser journey does not close this review gate.
@@ -257,7 +257,7 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   over the tray (delivery/errors reachable). The stubbed `phone-render.mjs --annotation-check`
   journey uses programmatic ranges and a short viewport, so it cannot close these.
 
-- **FS-03.A71–A75 (workflow §14.4):** independent real-browser review remains partial. The
+- **FS-03.A71–A75 (`/design` rendered inspection):** independent real-browser review remains partial. The
   2026-10-19 formats review successfully ran the approved loopback harness independently:
   `file-reader-journey.mjs` passed 981/981 checks across live/archive at 1024/1440/2137px in all
   appearances, including slow Reload and the boundary regression sweep. The existing room viewer,

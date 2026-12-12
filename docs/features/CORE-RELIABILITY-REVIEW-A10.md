@@ -84,4 +84,4 @@ CR-A2 fixed admission and wait findings on 2026-10-22; corroborate or add a dist
 
 Record the reviewed HEAD. Per state machine: confirmed findings, refuted leads, and whether a
 shared transition function is warranted. Record findings under **CR-A10** in the handoff using
-workflow §7 with one Fix model recommendation. Change no product code or normative specs.
+[finding and fix routing](FINDINGS.md) with one Fix model recommendation. Change no product code or normative specs.

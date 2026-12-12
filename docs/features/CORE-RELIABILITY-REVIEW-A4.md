@@ -28,7 +28,7 @@ systems to establish this promise without repeating their entire reviews.
 ## Read first
 
 Read the current handoff's Current position and Active change, this charter and related findings.
-Use workflow §§3–7 for review/reporting, with this explicit subsystem scope replacing a commit-diff
+Use the [review skill](../../.agents/skills/review/SKILL.md) for review/reporting, with this explicit subsystem scope replacing a commit-diff
 scope. Read requirements before following source:
 
 - FS-03.R31/R81–R86/R99 and relevant native input/history contracts: mentions versus uploaded
@@ -202,7 +202,7 @@ concise ledger of source/content identities, authorization paths, layer lifetime
 and connected scenarios. Separate requested payload, confirmed supplied input and native adoption;
 keep hypotheses and unavailable evidence separate from confirmed findings.
 
-Record real findings under **CR-A4** in the handoff using workflow §7: current source location,
+Record real findings under **CR-A4** in the handoff using [finding and fix routing](FINDINGS.md): current source location,
 credible trigger, development impact, requirement/invariant and reproducible evidence or precise
 source-backed mechanism. Give the unit one Fix model recommendation based on its hardest open fix.
 Do not classify intentional bounded/pull delivery, awareness opt-out or documented legacy behavior

@@ -203,7 +203,7 @@ row per live agent; live status (`state ∈ {busy, idle, waiting_input, done, er
   stay authoritative and Chuck stores only bindings, overrides, and a derived redacted view.
   See FS-08.
 - **Required checks** — the build and test work a change must pass before it is considered done. The
-  definition lives in `docs/features/AGENT-WORKFLOW.md` §2, not here.
+  definition lives in [completion checks](../../features/CHECKS.md).
 
 ## 5. Deviations & open decisions
 

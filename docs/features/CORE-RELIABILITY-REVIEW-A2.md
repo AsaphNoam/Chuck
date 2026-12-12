@@ -29,7 +29,7 @@ contract, without re-auditing all pipeline, room, provider or content behavior.
 ## Read first
 
 Read the current handoff's Current position and Active change, this charter and current related
-findings. Use workflow §§3–7 for review/reporting, with this explicit subsystem scope replacing a
+findings. Use the [review skill](../../.agents/skills/review/SKILL.md) for review/reporting, with this explicit subsystem scope replacing a
 commit-diff scope. Read requirements before following source:
 
 - FS-16.R2–R9/R16–R18/R21–R26: exclusive assignment, explicit outcomes, typed prerequisites,
@@ -183,7 +183,7 @@ concise ledger of authorities, distinct retry/confirmation policies, producer/co
 connected scenarios, showing which evidence proves both safe refusal and eventual progress.
 Separate confirmed findings from hypotheses and unavailable live evidence.
 
-Record real findings under **CR-A2** in the handoff using workflow §7: source location, credible
+Record real findings under **CR-A2** in the handoff using [finding and fix routing](FINDINGS.md): source location, credible
 trigger, development impact, requirement/invariant and reproducible evidence or a precise
 source-backed mechanism. Give the unit one Fix model recommendation based on its hardest open
 fix. A known safe/manual recovery policy is not a defect merely because another policy would retry.

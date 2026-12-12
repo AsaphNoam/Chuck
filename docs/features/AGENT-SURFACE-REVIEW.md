@@ -44,7 +44,7 @@ should use the lettered ID. None of the original topics has been completed or dr
 ## Shared review method
 
 Read the handoff's Current position and Active change, the selected charter, its catalogue topics,
-relevant FS/TS requirements, the invariant trigger index and workflow §§3–7. Inspect the complete
+relevant FS/TS requirements, the invariant trigger index and the [review skill](../../.agents/skills/review/SKILL.md). Inspect the complete
 owned implementation and callers at the HEAD recorded when starting, not merely the latest diff.
 Record provider/adapter versions, source mode and relevant dirty work. Preserve existing work.
 
@@ -77,7 +77,7 @@ For each integrated review:
 - Keep tests isolated and the server loopback-only. Establish existing authorization before bounded
   credentialed runs; obtain missing authorization/credentials only when necessary. Do not claim
   native/provider/device gates from stubs. Record exact unavailable evidence instead.
-- Record all real findings in the handoff's §7 format under the integrated ID, with normal-use
+- Record all real findings in the [handoff finding format](FINDINGS.md) under the integrated ID, with normal-use
   trigger, impact, location, spec/invariant and evidence. A finding needs a supported mechanism;
   do not infer reduced agent quality from prompt size alone. Assign one Fix model based on actual
   open fixes. Existing findings retain their identity; add corroborating evidence without duplication.

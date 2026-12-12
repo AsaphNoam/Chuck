@@ -45,7 +45,7 @@ independent boundary evidence that was missing.
   challenge passed. Findings stay open until independent review; do not launch competing fixes.
 - **CR-A1-3: available as an ordinary focused fix.** Its complete-record correction is separable
   from the reindex design; preserve the shared reader/writer contract.
-- **CR-A2: available for a fix agent, with a required first design step.** Under workflow §8,
+- **CR-A2: available for a fix agent, with a required first design step.** Under `/fix`,
   first record the cleanup authorization/identity contract and continuation admission-before-input
   order, updating the relevant specification before coding. Choose/prove enforcement rather than
   assume existing fields suffice. Fix accounting before or with deferred cleanup. This stays within

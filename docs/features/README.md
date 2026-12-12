@@ -2,8 +2,10 @@
 
 This directory contains process and live state, not product specifications.
 
-- [`AGENT-WORKFLOW.md`](AGENT-WORKFLOW.md) — shared process for implementation, review, UX, and UI
-  design judgment.
+- [Repository rules](../../AGENTS.md) apply to every task. Role procedures live in each
+  [Codex skill](../../.agents/skills/) and its identical [Claude copy](../../.claude/skills/).
+- Shared procedures cover [completion checks](CHECKS.md), [handoff and commits](CHANGE-STATE.md),
+  [finding and fix routing](FINDINGS.md) and the [architectural receipt](ARCHITECTURAL-RECEIPT.md).
 - [`HANDOFF.md`](HANDOFF.md) — current resumable work, decisions, gates, and findings.
 - [`BRIEFS.md`](BRIEFS.md) — retired session-response history; no longer updated or read to resume.
 - [`USABILITY-REVIEW.md`](USABILITY-REVIEW.md) — verification protocol derived from feature-spec

@@ -15,8 +15,7 @@ Nothing ships "because the code already does it."
 
 Everything else is **not** spec: [`HANDOFF.md`](../features/HANDOFF.md) is live state,
 [`BRIEFS.md`](../features/BRIEFS.md) is retained response history, plans are disposable sequencing,
-review-run reports are records, and [`../archive/`](../archive/) is history. The protocol that
-operates on all of this is [`AGENT-WORKFLOW.md`](../features/AGENT-WORKFLOW.md).
+review-run reports are records, and [`../archive/`](../archive/) is history. See [repository rules](../../AGENTS.md) and the [role skills](../../.agents/skills/).
 
 ---
 
@@ -213,23 +212,9 @@ Agents do not choose future work on their own.
    question and links to that requirement. When resolved, update/promote/retire the spec item and remove
    the question from live state.
 
-## Maintenance duties by role
-
-- **design-feature:** owns steps 1–2 for a new feature and creates its ready-change file. It works
-  with the human, writes planned FS/TS requirements, and does not change product code.
-- **work (build):** owns steps 3–5 for a ready change. Reads the relevant specs *before* the code.
-- **review:** performs step 6. May record missing or incorrect specification coverage; does not edit specs itself
-  (spec edits are fix/build work).
-- **fix:** when a validated fix changes behavior (not just restores it), updates the
-  relevant spec in the same completed change.
-- **usability-review:** exercises journeys against feature-spec acceptance criteria; a mismatch
-  between observed behavior and an A-item is a finding tagged with that ID.
-- **investigate-bug:** turns a field bug report into a diagnosed finding for fix, classified against
-  the governing FS/TS/INV items; edits no product code or specs beyond a skipped reproduction test.
-- **review-design:** reviews a waiting ready change before implementation for over-engineering,
-  extension over new mechanism, and unverified assumptions; records findings and edits nothing.
-- **design:** accompanies any role when UI work materially depends on visual judgment, and runs
-  explicitly as `/design`; it does not select work or change the active role's edit authority.
+Cite requirement IDs in tests, commits and findings when useful for locating the rule.
+The checker verifies references mechanically. Reviewers must judge whether behavior agrees.
+Reviewers report coverage gaps without editing specs unless performing an authorized repair as a fixer.
 
 ## Lint
 

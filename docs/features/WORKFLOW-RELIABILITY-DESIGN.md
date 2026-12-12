@@ -14,16 +14,16 @@ and selection. Creating these skills did not run the real Chuck audits or a rele
 | Home | Responsibility |
 |---|---|
 | TS-06.R35 | Test value, cost and appropriate evidence level; INV §17 remains the independent-oracle authority. |
-| Workflow §17 and twinned `write-tests` skills | Apply the test policy during relevant work/fix or explicit test work, without a new queue/author/approval cycle. |
-| Work/fix/review launchers | Route authors to the companion when relevant; reviewers challenge test value and evidence rather than demand more tests. |
-| TS-06.R36 and workflow §18 | Architectural review's core purpose, release requirement, bounded scope, evidence/receipt and no-loop closure. |
+| Twinned `write-tests` skills | Apply the test policy during relevant work/fix or explicit test work, without a new queue/author/approval cycle. |
+| Work/fix/review skills | Route authors to the companion when relevant; reviewers challenge test value and evidence rather than demand more tests. |
+| TS-06.R36 and the architectural review skill | Architectural review's core purpose, release requirement, bounded scope, evidence/receipt and no-loop closure. |
 | Twinned `architectural-review` skills | Inspect combined-system assumptions, unchanged consumers and realistic high-value scenarios through a fresh reviewer. |
-| Workflow §§8/16 plus fix/release launchers | Record verified architectural finding fixes and release from that same completed review. |
+| Fix/release skills | Record verified architectural finding fixes and release from that same completed review. |
 | `scripts/check-architectural-review.mjs` | Validate committed review/fix provenance, open findings and post-review coverage. |
 | CI and release CI | Exercise real-Git gate fixtures; release CI fetches full history and enforces the gate before assembly/publication. |
-| Existing launcher checker/mutations | Guard twin alignment, conditional test routing, mandatory release review and no-rerun-after-fixes routing. |
+| `scripts/check-skills.py` | Check skill identity, instructions and provider parity. Reviewers assess role decisions. |
 
-Repository launchers live in `.agents/skills/` and `.claude/skills/`. Product-managed
+Repository skills live in `.agents/skills/` and `.claude/skills/`. Product-managed
 `internal/agentknowledge/operating-chuck/` remains guidance for agents using Chuck; development
 workflow instructions were not added there.
 
@@ -55,7 +55,7 @@ do not certify native/provider adoption, and performance claims require measured
 
 The canonical JSON receipt is
 `docs/archive/reviews/architecture/<previous-tag>-next.json` (`initial-next.json` without a prior
-release). Workflow §18 defines its schema. It keeps the original reviewed commit and coverage,
+release). [The architectural receipt](ARCHITECTURAL-RECEIPT.md) defines its schema. It keeps the original reviewed commit and coverage,
 references findings owned in the live handoff, and accepts exact verified update commits.
 
 ## Human's controlling no-loop rule

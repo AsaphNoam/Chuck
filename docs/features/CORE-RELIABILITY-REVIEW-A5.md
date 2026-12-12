@@ -31,7 +31,7 @@ component audit jobs.
 ## Read first
 
 Read the current handoff's Current position and Active change, this charter and related findings.
-Use workflow §§3–7 for review/reporting, with this explicit subsystem scope replacing a commit-diff
+Use the [review skill](../../.agents/skills/review/SKILL.md) for review/reporting, with this explicit subsystem scope replacing a commit-diff
 scope. Read requirements before following source:
 
 - FS-14.R61–R78/R81–R86 and TS-09.R35–R49/R51–R56: current task-backed cursor, standing/coordinator
@@ -198,7 +198,7 @@ concise ledger of report/publication authorities, execution identities, pending 
 current callers and connected scenarios. Distinguish staged, accepted, published, settled and
 completed effects; keep hypotheses and unavailable evidence separate from findings.
 
-Record real findings under **CR-A5** in the handoff using workflow §7: current location, credible
+Record real findings under **CR-A5** in the handoff using [finding and fix routing](FINDINGS.md): current location, credible
 trigger, development impact, requirement/invariant and reproducible evidence or precise source-backed
 mechanism. Give the unit one Fix model recommendation based on its hardest open fix. Do not treat
 intentional explicit recovery or a bounded discussion ending as a defect merely because automatic

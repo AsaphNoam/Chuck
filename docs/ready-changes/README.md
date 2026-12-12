@@ -35,7 +35,7 @@ A change is either:
 <Linked acceptance criteria, tests, user journeys, or manual checks.>
 
 ## State and ownership
-<Only when durable state, waits, or effect ownership changes (workflow §11); delete otherwise.
+<Only when durable state, waits, or effect ownership changes (`/design-feature` lifecycle design); delete otherwise.
 Keep only reachable event columns; add events when relevant. Each cell: next state / durable owner /
 observable result. An unresolved reachable cell is an open question. Independent design review is
 required for actual ownership or recovery risk, not every local state addition.>

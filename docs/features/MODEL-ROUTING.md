@@ -1,7 +1,7 @@
 # Model routing
 
 This is the current model policy for repository work, delegation, and the finding
-recommendations in workflow §7. Select only models actually registered or advertised
+recommendations in [finding and fix routing](FINDINGS.md). Select only models actually registered or advertised
 in the active environment. A familiar name in these instructions does not establish
 availability or authorize an invented model identifier.
 

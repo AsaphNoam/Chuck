@@ -28,7 +28,7 @@ compatibility as part of the review.
 ## Read first
 
 Read the current handoff's Current position and Active change, this charter and related findings.
-Use workflow §§3–7 for review/reporting, with this explicit subsystem scope replacing a commit-diff
+Use the [review skill](../../.agents/skills/review/SKILL.md) for review/reporting, with this explicit subsystem scope replacing a commit-diff
 scope. Read requirements before following source:
 
 - FS-19.R1–R11 and TS-12.R1–R11: Git identity/base, ownership, fork/rollback, recreation, setup,
@@ -183,7 +183,7 @@ concise ledger of workspace/config authorities, frozen versus recomposed values,
 connected scenarios, with actual child/native evidence and its limits. Separate findings from
 hypotheses and unavailable receipts.
 
-Record real findings under **CR-A3** in the handoff using workflow §7: current location, credible
+Record real findings under **CR-A3** in the handoff using [finding and fix routing](FINDINGS.md): current location, credible
 trigger, development impact, requirement/invariant and reproducible evidence or precise source-backed
 mechanism. Give the unit one Fix model recommendation based on its hardest open fix. Respect
 specified warning-only failure and legacy limitations rather than inventing stronger guarantees.

@@ -51,5 +51,5 @@ never move them into a skin or make Core depend on `[data-skin]`.
 
 Run `npm run check:styles` for presentation edits. `npm test` and `npm run build` run it
 automatically. A visual change also needs the applicable deterministic matrix states and real-browser
-review of the affected surfaces (workflow §14.4 and `docs/features/BROWSER-SETUP.md`). Never edit `internal/server/ui/dist`; regenerate it with
+review of the affected surfaces (`/design` rendered inspection and `docs/features/BROWSER-SETUP.md`). Never edit `internal/server/ui/dist`; regenerate it with
 `make embed`.

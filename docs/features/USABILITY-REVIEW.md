@@ -1,58 +1,8 @@
-# Chuck — Usability Review Protocol
+# Usability journeys and evidence
 
-**Verification protocol for scoped or broad behavior-driven usability review.** It derives
-expected behavior from feature-spec acceptance criteria, builds the real binary, starts fresh state,
-and drives selected journeys through the actual UI. It complements the static diff review in
-[`AGENT-WORKFLOW.md`](AGENT-WORKFLOW.md) §7; it is not a third product-spec set.
+Feature specs define expected behavior. The [usability-review skill](../../.agents/skills/usability-review/SKILL.md) owns scope, severity and reporting. Use the [browser setup](BROWSER-SETUP.md) for real builds and isolated fixtures.
 
-> Claude Code reaches this via the `/usability-review` skill; Codex via
-> `.agents/skills/usability-review`. Both land here. The workflow governs role behavior; feature
-> specs govern expected product behavior; this file governs the verification method.
-
-**Prime directive: user-impact findings are confirmed against the running app. Static sweeps produce
-risk leads until reproduced or routed to the [code review](AGENT-WORKFLOW.md#7-review-work) procedure.**
-
----
-
-## 1. Scope, bar, and severity
-
-**The bar:** *a first-time or daily user hits this.* If an observed normal-use expectation is not
-covered by an FS requirement/acceptance item, note that the requirement may be missing alongside the
-finding so the fix can decide whether behavior or the specification must change.
-
-**Severity taxonomy** (every finding gets exactly one):
-
-| Severity | Meaning |
-|---|---|
-| **BLOCKER** | A core journey cannot be completed (crash, dead UI, wrongly failed gate, unusable surface). |
-| **MAJOR** | The journey completes but with data loss, wrong/stale information, or a dead-end the user can't self-diagnose. |
-| **MINOR** | Friction: unclear copy, missing feedback, surprising-but-recoverable behavior. |
-| **POLISH** | Cosmetic. Report only when trivially fixable. |
-
-When recording a finding: BLOCKER/MAJOR → **Must fix**; MINOR → **Worth fixing**; POLISH is worth
-recording only when the fix is obvious and tiny.
-
-**Non-goals** (do not spend tokens here): code-quality opinions, naming/style, performance
-micro-audits, redesign proposals, or unverified feature ideas. The §7 diff review and
-`INVARIANTS.md` own code-level classes; this review owns *experienced behavior*.
-
----
-
-## 2. Ground rules — evidence discipline
-
-Use [BROWSER-SETUP.md](BROWSER-SETUP.md) for the real build, isolated home, fixtures, and browser.
-Select only journeys and state variants relevant to the requested FS acceptance IDs or surface.
-An explicitly broad review covers the matrix; a focused review does not require every fixture,
-static sweep, provider, or search build. Exercise the untagged fallback when search behavior is in
-scope. Real-CLI branches without credentials are `SKIPPED(reason)`.
-
-Every finding includes fixture, steps, expected/observed result, and evidence. Confirm normal-use
-impact in the running product; source-only risks route to code review. Do not change product code
-or specifications.
-
----
-
-## 3. The journey matrix
+## Journey matrix
 
 The methodical top-to-bottom core. Each journey is a **charter**: a self-contained brief with an
 entry fixture, ordered steps, expected observations, and known risks. Where a journey
@@ -95,14 +45,14 @@ STEPS:
   1. <step> → EXPECT <observable>
   2. ...
 KNOWN RISKS: <the 1–3 invariant classes / sweep hits to watch here>
-REPORT: per the format in USABILITY-REVIEW.md §5 — step results and findings only.
+REPORT: per the format in the Execution and evidence section below — step results and findings only.
 ```
 
-**Maintenance rule:** this matrix is only as good as its coverage. See §7.
+**Maintenance rule:** this matrix is only as good as its coverage. See Maintenance below.
 
 ---
 
-## 4. Targeted static leads
+## Targeted static leads
 
 Use static inspection only when it helps the scoped journey: server JSON versus UI/mock shape,
 CSS wiring, external-CLI assumptions, null handling, mutation error feedback, or copy versus action.
@@ -111,7 +61,7 @@ impact; route source-only defects through code review.
 
 ---
 
-## 5. Execution and evidence
+## Execution and evidence
 
 Establish the scoped FS acceptance IDs and journeys first. Delegate independent journeys only when
 useful; give each owner its entry fixture, port, binary, backend recipe, steps, and expected results.
@@ -129,23 +79,7 @@ claim unconfirmed. Bound retries by their value: one reproduction and confirmati
 investigate a harness problem only while a specific next check can resolve it. Otherwise report the
 blocked checks and continue unaffected work. Do not reject useful evidence for report formatting.
 
----
-
-## 6. Reporting & handoff
-
-Record confirmed **Must fix** / **Worth fixing** findings in the handoff using workflow §7, with
-journey IDs and evidence. A possible systemic class remains a candidate for fix to validate; this
-role does not edit specifications or invariants.
-
-Keep a run summary when breadth or retained evidence warrants one; a narrow pass may record its
-checks and evidence directly in the handoff. Distinguish passed from unexercised checks. The human
-update states scope, material findings, and blocked/skipped coverage, linking a report if retained.
-Follow workflow §§5–6 for scoped commits and closure. Reports may be included when needed to retain
-the review's evidence. Push only with explicit authorization.
-
----
-
-## 7. Maintenance — the matrix must track the product
+## Maintenance — the matrix must track the product
 
 When an FS adds or changes a user-facing acceptance item, the same change adds or extends a
 journey charter here when browser verification is appropriate. Compare the selected charters with their relevant A-items; inspect the full index only for a broad

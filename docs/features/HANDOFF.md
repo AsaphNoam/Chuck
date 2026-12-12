@@ -12,7 +12,7 @@ What v0.27.0 settled is archived in
 [HANDOFF-through-2026-11-28](../archive/state/HANDOFF-through-2026-11-28.md).
 What v0.28.0 settled is archived in
 [HANDOFF-through-2026-12-03](../archive/state/HANDOFF-through-2026-12-03.md).
-Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live queues.
+Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
@@ -24,7 +24,7 @@ Use [AGENT-WORKFLOW.md](AGENT-WORKFLOW.md) for role rules; archives are not live
   [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/47184007186) failed on the same
   commit; see CI-QPAUSE-1.
 - **Architecture:** the [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
-  passed the v0.27.0 gate. The §18 review of prepared v0.28.0 candidate `55f258ec` is
+  passed the v0.27.0 gate. The architectural review of prepared v0.28.0 candidate `55f258ec` is
   complete. Its [receipt](../archive/reviews/architecture/v0.27.0-next.json) and
   [evidence](../archive/reviews/architecture/v0.27.0-next-evidence.md) record its findings.
   ARCH-POST027-2 to -8 are closed. On 2026-12-09 the operator closed ARCH-POST027-1 by accepting

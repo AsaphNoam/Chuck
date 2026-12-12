@@ -26,7 +26,7 @@ This review owns the goal-led pause/continue contract written on and after 2026-
 ## Read first
 
 The handoff's Current position and Active change, this charter, and the open **PIPE-CHAT**
-findings. Use workflow §§3–7 with this subsystem scope in place of a commit-diff scope.
+findings. Use the [review skill](../../.agents/skills/review/SKILL.md) with this subsystem scope in place of a commit-diff scope.
 
 - FS-14.R6, R19–R20, R48, R55, R62–R63, R66, R73–R74, R97, R99–R100 and their acceptance items.
 - TS-09.R43, R49, R55, R69–R71; TS-02.R55 for the input receipt; TS-10.R48–R53 for task cleanup,
@@ -121,7 +121,7 @@ Record the reviewed HEAD and relevant dirty work. Produce one ledger of pause st
 each, the durable record of each input path, and which evidence proves both refusal without side
 effect and eventual progress. Separate confirmed findings from hypotheses.
 
-Record findings under **CR-A8** in the handoff using workflow §7, with one Fix model
+Record findings under **CR-A8** in the handoff using [finding and fix routing](FINDINGS.md), with one Fix model
 recommendation for the unit. Say whether PIPE-CHAT-1/-3 should be fixed alone or with CR-A8's
 findings. Use isolated temporary homes and loopback-only servers; change no product code or
 normative specs.

@@ -28,7 +28,7 @@ review of every runtime, query, command, provider feature or UI surface.
 ## Read first
 
 Read the current handoff's Current position and Active change, this charter and related findings.
-Use workflow §§3–7 for review/reporting, with this explicit subsystem scope replacing a commit-diff
+Use the [review skill](../../.agents/skills/review/SKILL.md) for review/reporting, with this explicit subsystem scope replacing a commit-diff
 scope. Read requirements before source:
 
 - FS-15.R9–R11/A5–A6, TS-01.R22 and TS-04.R28: explicit bounded context retrieval, shared
@@ -134,7 +134,7 @@ These are facets of one review, not separately queued tasks or a required test m
    evidence, suspected mechanisms and optimization ideas. Absence of telemetry alone is not a defect
    unless a requirement demands it; explain what evidence remains unavailable.
 5. Reuse existing tests/profiles/harness seams and temporary external measurement first. Follow
-   workflow §7's permitted probes/reporting; introduce no product instrumentation, benchmark platform
+   the review skill's permitted probes/reporting; introduce no product instrumentation, benchmark platform
    or exhaustive stress suite. A new check must discriminate a distinct consequential failure.
    Measurement informs a separately designed remedy, not an automatic cache/index/queue rewrite.
 
@@ -192,7 +192,7 @@ Distinguish correct intentional growth, measured degradation, confirmed bound/li
 unavailable evidence and proposals. State residual uncertainty; do not claim general absence of
 degradation or worse model quality from source inspection or a small experiment.
 
-Record real findings under **CR-A7** in the handoff using workflow §7: current location, credible
+Record real findings under **CR-A7** in the handoff using [finding and fix routing](FINDINGS.md): current location, credible
 trigger/workload, development impact, requirement/invariant and reproducible evidence or precise
 source-backed mechanism. Give the unit one Fix model recommendation based on its hardest open fix.
 Do not invent an SLO or classify every linear scan as a Must-fix; explain the actual consequence.

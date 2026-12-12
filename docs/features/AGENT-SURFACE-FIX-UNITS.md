@@ -13,10 +13,10 @@ The six fix units below repair existing seams; their original evidence and sever
 ## Selection and closure
 
 The human explicitly requested cross-review consolidation on 2026-10-19. For this campaign only,
-an ASF unit is an authorized §8 fix batch across its listed originating reviews. `/fix ASF-2`,
-for example, selects exactly four finding IDs, not all of ASR-D/H. Read workflow §§8/10 and the
-fix launcher normally; follow each original finding's validation, invariant and closure obligations.
-No global launcher/workflow rule is changed. Original ASR/PROMPT IDs remain the evidence and
+an ASF unit is an authorized fix batch across its listed originating reviews. `/fix ASF-2`,
+for example, selects exactly four finding IDs, not all of ASR-D/H. Read the `/fix` skill and spec authoring rules.
+Follow each original finding's validation, invariant and closure obligations.
+No global workflow rule is changed. Original ASR/PROMPT IDs remain the evidence and
 closure identities. An explicit old-review selection must first reconcile this ownership map;
 do not duplicate an ASW refactor inside an ordinary fix batch. If the request is ambiguous, select
 a listed ready unit or clarify its scope before implementation.
@@ -28,7 +28,7 @@ When a finding closes, record its fix commit/evidence at its original handoff en
 remove its original review row only after every finding belonging to that review is closed.
 Unrun native/device acceptance gates remain open with their evidence limits.
 
-ASW work uses workflow §§1–6/10 and receives independent substantive review after implementation.
+ASW work uses the `/work` skill and receives independent substantive review after implementation.
 Do not label architectural implementation as administrative fix closure to evade that review.
 Ordinary fix-closure bookkeeping follows §8 and is not a new implementation review unit.
 
