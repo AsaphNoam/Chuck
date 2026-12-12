@@ -433,6 +433,12 @@ func handle(msg *rpcMessage) {
 			return
 		}
 		respond(*msg.ID, map[string]any{"sessionId": sessionID, "configOptions": fakeConfigOptions()})
+		if pidFile := os.Getenv("FAKEACP_STALL_STDIN_AFTER_NEW"); pidFile != "" {
+			_ = os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())), 0o600)
+			// Keep stdout and stdin open while refusing to read another byte.
+			// The backstop lets a pre-fix regression run terminate.
+			time.Sleep(8 * time.Second)
+		}
 	case "session/set_mode":
 		// Legacy ACP acknowledges with an empty result, optionally announcing
 		// the effective mode first (including an unchanged mode).

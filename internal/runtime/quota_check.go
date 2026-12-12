@@ -251,7 +251,7 @@ func (c *ChatRuntime) startIsolatedProcess(ad backend.BackendAdapter, spec Quota
 	actx, acancel := context.WithCancel(context.Background())
 	as := &agentState{cmd: cmd, pgid: cmd.Process.Pid, stdin: stdin, ctx: actx, cancel: acancel, adapter: ad, stderrDone: make(chan struct{})}
 	close(as.stderrDone)
-	as.transport = NewTransport(stdin, onNotification, onRequest)
+	as.transport = newIsolatedTransport(stdin, onNotification, onRequest)
 	go func() { _ = as.transport.Run(stdout) }()
 	return as, nil
 }

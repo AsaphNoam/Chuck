@@ -65,16 +65,17 @@ func (r *IncomingRequest) reply(result any, rerr *rpcError) error {
 		}
 		msg.Result = raw
 	}
-	return r.t.writeMessage(msg)
+	return r.t.writeMessage(context.Background(), msg)
 }
 
 // Transport is one JSON-RPC-over-NDJSON stdio channel to a child process. It
 // owns a serialized writer to the child's stdin and a read loop over its stdout.
-// Outbound writes are mutex-guarded so concurrent Calls/Notifies/Responds never
+// Outbound writes are serialized so concurrent Calls/Notifies/Responds never
 // interleave a half-written frame (techspec §2, §8.1).
 type Transport struct {
-	w   io.Writer
-	wmu sync.Mutex // serializes all writes to w
+	w             io.Writer
+	writeSlot     chan struct{}
+	isolatedStdin io.Closer
 
 	mu      sync.Mutex
 	nextID  int64
@@ -102,11 +103,20 @@ type rpcResult struct {
 func NewTransport(w io.Writer, onNotification func(string, json.RawMessage), onRequest func(*IncomingRequest)) *Transport {
 	return &Transport{
 		w:              w,
+		writeSlot:      make(chan struct{}, 1),
 		pending:        map[int64]chan rpcResult{},
 		onNotification: onNotification,
 		onRequest:      onRequest,
 		done:           make(chan struct{}),
 	}
+}
+
+// newIsolatedTransport bounds every write to a disposable adapter process.
+// Closing its stdin must interrupt an in-flight write (exec.Cmd.StdinPipe).
+func newIsolatedTransport(stdin io.WriteCloser, onNotification func(string, json.RawMessage), onRequest func(*IncomingRequest)) *Transport {
+	t := NewTransport(stdin, onNotification, onRequest)
+	t.isolatedStdin = stdin
+	return t
 }
 
 // Run reads NDJSON frames from r until EOF or a fatal scanner error, dispatching
@@ -223,7 +233,7 @@ func (t *Transport) Call(ctx context.Context, method string, params any) (json.R
 	t.mu.Unlock()
 
 	msg := rpcMessage{JSONRPC: jsonrpcVersion, ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: raw}
-	if err := t.writeMessage(msg); err != nil {
+	if err := t.writeMessage(ctx, msg); err != nil {
 		t.mu.Lock()
 		delete(t.pending, id)
 		t.mu.Unlock()
@@ -250,12 +260,12 @@ func (t *Transport) Notify(method string, params any) error {
 	if err != nil {
 		return err
 	}
-	return t.writeMessage(rpcMessage{JSONRPC: jsonrpcVersion, Method: method, Params: raw})
+	return t.writeMessage(context.Background(), rpcMessage{JSONRPC: jsonrpcVersion, Method: method, Params: raw})
 }
 
-// writeMessage serializes one frame and writes it newline-terminated under the
-// write mutex so frames never interleave on stdin.
-func (t *Transport) writeMessage(msg rpcMessage) error {
+// writeMessage owns the write slot through the final byte so frames never
+// interleave on stdin.
+func (t *Transport) writeMessage(ctx context.Context, msg rpcMessage) error {
 	msg.JSONRPC = jsonrpcVersion
 	b, err := json.Marshal(msg)
 	if err != nil {
@@ -263,9 +273,40 @@ func (t *Transport) writeMessage(msg rpcMessage) error {
 	}
 	b = append(b, '\n')
 
-	t.wmu.Lock()
-	defer t.wmu.Unlock()
-	if _, err := t.w.Write(b); err != nil {
+	if t.isolatedStdin == nil {
+		ctx = context.Background()
+	} else if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, QuotaCheckCleanupGrace)
+		defer cancel()
+	}
+	select {
+	case t.writeSlot <- struct{}{}:
+		defer func() { <-t.writeSlot }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if t.isolatedStdin == nil {
+		_, err = t.w.Write(b)
+	} else {
+		// Cancellation can leave an incomplete frame in the pipe. Retire the
+		// input stream before releasing the slot, then let the owner reap the
+		// process and record any session disposal still owed.
+		closed := make(chan struct{})
+		stop := context.AfterFunc(ctx, func() {
+			_ = t.isolatedStdin.Close()
+			close(closed)
+		})
+		_, err = t.w.Write(b)
+		if !stop() {
+			<-closed
+			return ctx.Err()
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("runtime: write frame: %w", err)
 	}
 	return nil

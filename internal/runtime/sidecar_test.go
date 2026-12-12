@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -187,6 +189,54 @@ func TestSidecarTimeoutAndCancelDispose(t *testing.T) {
 			}
 			h.assertDisposed(t, h.newDump, out, h.closeLog)
 		})
+	}
+}
+
+// TS-15.R7/R8: after setup, a prompt larger than the pipe must still time out
+// if the adapter stops reading. The attempt retains any owed session cleanup.
+func TestSidecarDeadlineInterruptsStalledStdin(t *testing.T) {
+	h := newQuotaCheckHarness(t)
+	pidFile := filepath.Join(h.dir, "stalled-pid")
+	spec, recorded := h.sidecar("claude-acp", "FAKEACP_STALL_STDIN_AFTER_NEW="+pidFile)
+	spec.Selection.ModelID = "" // setup needs no model change after session/new
+	spec.Input = strings.Repeat("x", SidecarMaxInputBytes-len(spec.Instructions))
+	spec.Timeout = 500 * time.Millisecond
+
+	start := time.Now()
+	out := h.c.RunSidecar(t.Context(), spec)
+	if elapsed := time.Since(start); elapsed > 4*time.Second {
+		t.Errorf("blocked prompt and disposal took %s", elapsed)
+	}
+	if out.Status != SidecarTimeout || out.Text != "" || out.Cleaned || len(*recorded) != 1 || out.SessionID != (*recorded)[0] {
+		t.Errorf("outcome = %+v, recorded sessions = %v", out, *recorded)
+	}
+	rawPID, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(string(rawPID))
+	if err != nil || pid <= 0 {
+		t.Fatalf("invalid adapter PID %q: %v", rawPID, err)
+	}
+	if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
+		t.Errorf("owned adapter %d was not reaped: %v", pid, err)
+	}
+	raw, err := os.ReadFile(h.newDump)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var setup struct{ Cwd string }
+	if err := json.Unmarshal(raw, &setup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(setup.Cwd); setup.Cwd == "" || !os.IsNotExist(err) {
+		t.Errorf("scratch directory %q survived: %v", setup.Cwd, err)
+	}
+
+	next := newQuotaCheckHarness(t)
+	healthy, _ := next.sidecar("claude-acp")
+	if out := h.c.RunSidecar(t.Context(), healthy); out.Status != SidecarSucceeded || !out.Cleaned {
+		t.Fatalf("subsequent attempt = %+v", out)
 	}
 }
 

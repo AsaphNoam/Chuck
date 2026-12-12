@@ -587,11 +587,9 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		as.shutdown()
 		return nil, err
 	}
-	if spec.codexAppend && !advertisesSystemPrompt(initRes) {
-		// The prompt was withheld from CODEX_CONFIG for this route, so a peer
-		// that cannot take it fails before any session exists (TS-04.R121).
+	if err := requireCodexAppendCapability(spec, initRes); err != nil {
 		as.shutdown()
-		return nil, fmt.Errorf("runtime: Codex initialize: the managed adapter did not advertise system prompt delivery; reinstall Chuck, then retry")
+		return nil, err
 	}
 	c.readAdapterIdentity(as, ad, initRes)
 	as.setCapabilities(negotiateCapabilities(initRes, offered))
@@ -1875,6 +1873,10 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	if err != nil {
 		return nil, err
 	}
+	// The requested session ID determines whether this process loads a
+	// conversation or creates fresh context, including for Switch and Edit.
+	spec.LastSessionID = sessionID
+	spec.codexAppend = c.codexAppendDelivery(ad, spec)
 
 	// Spawn process (identical to Start).
 	cmd, err := c.spawnCmd(ad, spec)
@@ -1975,6 +1977,10 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	}
 	// Re-decoded here, not carried across the boundary: resume spawns a new
 	// adapter process whose advertisement is its own (INV §1).
+	if err := requireCodexAppendCapability(spec, initRes); err != nil {
+		as.shutdown()
+		return nil, err
+	}
 	c.readAdapterIdentity(as, ad, initRes)
 	as.setCapabilities(negotiateCapabilities(initRes, offered))
 
@@ -2090,8 +2096,6 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	as.fastSent = applied.FastSent
 	as.mu.Unlock()
 
-	// Record whether this restore actually created a fresh context, including in replayable metadata.
-	spec.LastSessionID = sessionID
 	// Re-open the existing transcript in append mode (Open skips seq:0 meta for existing files).
 	if err := c.openPersistence(as, spec, resolvedSessionID); err != nil {
 		as.shutdown()
@@ -3595,6 +3599,15 @@ func (c *ChatRuntime) codexAppendDelivery(ad backend.BackendAdapter, spec Launch
 		return false
 	}
 	return backend.ManagedArtifactDigest(ad, os.Getenv(providerexec.RuntimeRootEnv)) == backend.CodexACPPatchedSHA256
+}
+
+// The prompt was withheld from CODEX_CONFIG on the append route, so a peer
+// without the capability must fail before creating a session (TS-04.R121).
+func requireCodexAppendCapability(spec LaunchSpec, initRes json.RawMessage) error {
+	if spec.codexAppend && !advertisesSystemPrompt(initRes) {
+		return errors.New("runtime: Codex initialize: the managed adapter did not advertise system prompt delivery; reinstall Chuck, then retry")
+	}
+	return nil
 }
 
 // advertisesSystemPrompt reads agentCapabilities.sessionCapabilities.systemPrompt.

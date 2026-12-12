@@ -195,8 +195,9 @@ func TestCodexOverlayRootMarkersPreserveAncestorInstructions(t *testing.T) {
 // leaves CODEX_CONFIG's instruction baseline untouched; the adapter appends to
 // that baseline itself. A peer without the advertisement fails before any
 // session exists, and a restore keeps the overlay.
-func TestCodexManagedFreshStartAppendsSystemPrompt(t *testing.T) {
+func TestCodexManagedFreshSessionAppendsSystemPrompt(t *testing.T) {
 	const prompt = "Chuck project and persona guidance."
+	t.Setenv("CODEX_HOME", t.TempDir())
 	setup := func(t *testing.T, env ...string) (*ChatRuntime, LaunchSpec, string) {
 		c, spec := newChatTest(t, "stream_text")
 		c.managedCodexProof = func(backend.BackendAdapter) bool { return true }
@@ -207,40 +208,80 @@ func TestCodexManagedFreshStartAppendsSystemPrompt(t *testing.T) {
 		return c, spec, dump
 	}
 
-	t.Run("fresh start appends once", func(t *testing.T) {
-		c, spec, dump := setup(t, "FAKEACP_SYSTEM_PROMPT_CAP=1")
-		h, err := c.Start(context.Background(), spec)
-		if err != nil {
-			t.Fatalf("Start: %v", err)
-		}
-		t.Cleanup(func() { c.Stop(context.Background(), h.AgentID) })
-		raw, err := os.ReadFile(dump)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var params struct {
-			SystemPrompt json.RawMessage `json:"systemPrompt"`
-		}
-		_ = json.Unmarshal(raw, &params)
-		want := `{"content":[{"text":"` + prompt + `","type":"text"}],"mode":"append"}`
-		if string(params.SystemPrompt) != want {
-			t.Fatalf("session/new systemPrompt = %s, want %s", params.SystemPrompt, want)
-		}
-		overlay, _ := os.ReadFile(dump + ".codex_config")
-		if string(overlay) != `{"developer_instructions":"User baseline.","model_reasoning_summary":"auto"}` {
-			t.Fatalf("CODEX_CONFIG = %s, want the user's overlay unchanged", overlay)
-		}
-	})
-
-	t.Run("missing advertisement fails before session setup", func(t *testing.T) {
-		c, spec, dump := setup(t)
-		if _, err := c.Start(context.Background(), spec); err == nil || !strings.Contains(err.Error(), "system prompt delivery") {
-			t.Fatalf("Start error = %v, want a missing system prompt delivery failure", err)
-		}
-		if _, err := os.Stat(dump); !errors.Is(err, os.ErrNotExist) {
-			t.Fatal("session/new ran without the advertised delivery")
-		}
-	})
+	for _, route := range []struct {
+		name   string
+		resume bool
+		staged bool
+	}{
+		{name: "start"},
+		{name: "switch to fresh context", resume: true},
+		{name: "edit in fresh context", resume: true, staged: true},
+	} {
+		t.Run(route.name, func(t *testing.T) {
+			for _, advertised := range []bool{true, false} {
+				name := "missing advertisement"
+				if advertised {
+					name = "additive delivery"
+				}
+				t.Run(name, func(t *testing.T) {
+					var env []string
+					if advertised {
+						env = []string{"FAKEACP_SYSTEM_PROMPT_CAP=1"}
+					}
+					c, spec, dump := setup(t, env...)
+					spec.EditStaged = route.staged
+					var h *Handle
+					var err error
+					if route.resume {
+						spec.HistoryPrimer = "Frozen conversation context."
+						h, err = c.Resume(t.Context(), spec, "")
+					} else {
+						h, err = c.Start(t.Context(), spec)
+					}
+					if h != nil {
+						t.Cleanup(func() { c.Stop(context.Background(), h.AgentID) })
+					}
+					if !advertised {
+						if err == nil || !strings.Contains(err.Error(), "system prompt delivery") {
+							t.Fatalf("start error = %v, want a missing system prompt delivery failure", err)
+						}
+						if _, err := os.Stat(dump); !errors.Is(err, os.ErrNotExist) {
+							t.Fatal("session/new ran without the advertised delivery")
+						}
+						return
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					raw, err := os.ReadFile(dump)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var params struct {
+						SystemPrompt struct {
+							Mode    string
+							Content []struct{ Type, Text string }
+						}
+					}
+					if err := json.Unmarshal(raw, &params); err != nil {
+						t.Fatal(err)
+					}
+					appendPrompt := params.SystemPrompt
+					if appendPrompt.Mode != "append" || len(appendPrompt.Content) != 1 ||
+						appendPrompt.Content[0].Type != "text" || appendPrompt.Content[0].Text != spec.StartSystemPrompt() {
+						t.Fatalf("session/new systemPrompt = %+v", appendPrompt)
+					}
+					overlay, err := os.ReadFile(dump + ".codex_config")
+					if err != nil {
+						t.Fatal(err)
+					}
+					if string(overlay) != `{"developer_instructions":"User baseline.","model_reasoning_summary":"auto"}` {
+						t.Fatalf("CODEX_CONFIG = %s, want the user's overlay unchanged", overlay)
+					}
+				})
+			}
+		})
+	}
 
 	t.Run("restore keeps the overlay", func(t *testing.T) {
 		c, spec, _ := setup(t, "FAKEACP_SYSTEM_PROMPT_CAP=1")
