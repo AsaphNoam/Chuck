@@ -12,18 +12,19 @@ What v0.27.0 settled is archived in
 [HANDOFF-through-2026-11-28](../archive/state/HANDOFF-through-2026-11-28.md).
 What v0.28.0 settled is archived in
 [HANDOFF-through-2026-12-03](../archive/state/HANDOFF-through-2026-12-03.md).
+The v0.28.0 publication and subsequent CI fixture repair are archived in
+[HANDOFF-through-2026-12-13](../archive/state/HANDOFF-through-2026-12-13.md).
 Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
-- **Release:** [v0.28.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.28.0) published
-  on 2026-12-03 at `9ca49a5d` ([notes](../archive/state/RELEASE-v0.28.0-notes.md)), with
-  ARCH-POST027-1 open under the operator exception.
-  [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/47184005070) passed; the
-  downloaded archive's size and SHA-256 match the manifest, and the installer is attached.
-  [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/47184007186) failed on the same
-  commit. CI-QPAUSE-1 was reproduced and repaired locally. A hosted run on the
-  fix candidate remains pending publication.
+- **Release:** [v0.29.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.29.0) published
+  on 2026-12-13 at `79bd249a` ([notes](../archive/state/RELEASE-v0.29.0-notes.md)).
+  [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/49077456253) passed under the
+  v0.29.0 architecture waiver. The downloaded archive, manifests and installer were verified.
+  CI-QPAUSE-1 was repaired in `111d17a0`. Both Go variants passed in
+  [main CI on the tagged commit](https://github.com/AsaphNoam/Chuck/actions/runs/49077455834).
+  One UI test failed there (CI-FIRSTCHAT-BUNDLE-1).
 - **Architecture:** the [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
   passed the v0.27.0 gate. The architectural review of prepared v0.28.0 candidate `55f258ec` is
   complete. Its [receipt](../archive/reviews/architecture/v0.27.0-next.json) and
@@ -33,7 +34,8 @@ Follow the selected skill. Archives are not live queues.
 - **Architecture, next candidate:** pre-preparation review of committed `0622c467` against
   `v0.28.0`. The [receipt](../archive/reviews/architecture/v0.28.0-next.json) and
   [evidence](../archive/reviews/architecture/v0.28.0-next-evidence.md) record examined boundaries
-  and findings. Route new findings through ARCH-POST028. The prepared release review and
+  and findings. Route new findings through ARCH-POST028. The operator waived the prepared
+  review and architecture verification for v0.29.0. The receipt stays incomplete and the
   applicable acceptance gates remain open.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed, including FS-09.A56 for Antigravity.
@@ -368,6 +370,14 @@ visible in the operator's screenshot.
 
 ## Investigations awaiting evidence
 
+### CI-FIRSTCHAT-BUNDLE-1 — first-chat provider selection assertion (2026-12-13)
+
+[Main CI on `79bd249a`](https://github.com/AsaphNoam/Chuck/actions/runs/49077455834/job/150964700771)
+failed `FirstChatSetup.test.tsx:64` after **Use Chuck bundle**. The provider field still read
+`codex` when the test expected `claude` (FS-04.R62). The full clean local UI suite passed
+1,646/1,646, and a focused run passed 9/9. Diagnose the hosted failure before classifying it
+as a product defect or changing the fixture.
+
 ### SKILL-PICK-DUPLICATE-1 — leading letter doubles after a blue skill pick (2026-12-04)
 
 **Report (verbatim):** “using the skills dropdown autocomplete sometimes has a weird bug where
@@ -574,9 +584,7 @@ Editing that older release is separate publication work.
 
 ## Release record
 
-Latest published version: [v0.28.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.28.0),
-tag `v0.28.0` (annotated, `Release v0.28.0`) at `9ca49a5d`. It was pushed with main
-(`22d7dc88..9ca49a5d`, 83 commits) on 2026-12-03. `6222231c` refreshed the generated embed
-index. Its independently verified coverage is recorded in the receipt (`9ca49a5d`). The release
-page body is empty, as for v0.27.0; the notes live in the repository. The installed app was not
-changed.
+Latest published version is [v0.29.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.29.0)
+at `79bd249a`. The annotated tag, `Release v0.29.0`, and main (`165ec198..79bd249a`) were
+pushed together on 2026-12-13. The [release notes](../archive/state/RELEASE-v0.29.0-notes.md)
+record the verified artifact checks and the version-specific architecture waiver.
