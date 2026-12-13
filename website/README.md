@@ -6,7 +6,7 @@ A buildless, standalone product page. From this directory run:
 python3 -m http.server 4321 --bind 127.0.0.1
 ```
 
-Open http://127.0.0.1:4321. Deploy this directory to any static host; no build or server-side dependencies are needed. Google Fonts is optional; system sans-serif fallbacks work offline.
+Open http://127.0.0.1:4321. Deploy this directory to any static host; no build or server-side dependencies are needed. Google Fonts is optional; system sans-serif fallbacks work offline. The page loads the Cloudflare Web Analytics beacon for cookieless visit counts on chuckit.dev; it reports nothing when the page is opened locally.
 
 The walkthrough recreates Chuck's light UI as HTML, using the README screenshots as references. Conversations are illustrative examples based on the README demo project. No live agents or product APIs are used. Text and installation guidance are grounded in the root README.
 
