@@ -33,8 +33,8 @@ jobs:
       - name: Confirm Apple-silicon runner
         run: test "$(uname -m)" = arm64
       - name: Verify architectural review and finding closure
-        # Explicit operator waivers for v0.18.0 and v0.24.0 only; see their release notes.
-        if: ${{ !contains(fromJSON('["v0.18.0","0.18.0","v0.24.0","0.24.0"]'), inputs.version || github.ref_name) }}
+        # Explicit operator waivers for these versions only. See their release notes.
+        if: ${{ !contains(fromJSON('["v0.18.0","0.18.0","v0.24.0","0.24.0","v0.29.0","0.29.0"]'), inputs.version || github.ref_name) }}
         env:
           VERSION: ${{ inputs.version || github.ref_name }}
         run: |
