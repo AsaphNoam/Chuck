@@ -22,7 +22,8 @@ Follow the selected skill. Archives are not live queues.
   [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/47184005070) passed; the
   downloaded archive's size and SHA-256 match the manifest, and the installer is attached.
   [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/47184007186) failed on the same
-  commit; see CI-QPAUSE-1.
+  commit. CI-QPAUSE-1 was reproduced and repaired locally. A hosted run on the
+  fix candidate remains pending publication.
 - **Architecture:** the [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
   passed the v0.27.0 gate. The architectural review of prepared v0.28.0 candidate `55f258ec` is
   complete. Its [receipt](../archive/reviews/architecture/v0.27.0-next.json) and
@@ -55,7 +56,7 @@ Follow the selected skill. Archives are not live queues.
 
 Native rewind Edit and cursor Fork from here: NATIVE-REWIND-1 through -4 are fixed and passed
 the independent fix check. Slice 4 waits on the packaged Claude/Codex receipts and the rendered
-desktop Edit journey in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). CI-QPAUSE-1 is routed to `/fix`. The Codex
+desktop Edit journey in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). The Codex
 `default_mode_request_user_input` precondition and credentialed question checks remain
 in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
@@ -564,36 +565,6 @@ specs, live user state or unrelated dirty files changed.
   **SKILL-PICK-PAINT-1 repaired.** The active-pick selector now overrides the phone's default
   textarea color. The rendered phone matrix verifies transparent native text under the blue layer
   at 360, 390 and 430px (TS-08.R180, INV §§13/17). The rendered suite went from 41/45 to 45/45.
-
-### CI-QPAUSE-1 — hosted CI fails the question-pause continuation test (investigated 2026-12-13) — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Must fix** **CI-QPAUSE-1** — On `9ca49a5d` (v0.28.0), hosted
-  [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/47184007186) failed
-  `TestConversationAnswerContinuesQuestionPause` in `internal/server` on both attempts. Both the
-  `prompt` and `annotations` subtests fail at `goal_led_input_test.go:181` with “provider prompts
-  = 2, want 1”. The test passed in local
-  `make test` on `827262f2`, 20/20 locally and 10/10 under `-race` on the v0.28.0 tree. Release CI
-  does not run this package's test. Both subtests failed locally on 2026-12-13 on the ARCH-POST028-19 repair and with its
-  three Go files restored to their parent versions in a test overlay.
-  **Confirmed test defect.** `activationTestServer` uses the `stream_text` fake through
-  `wakeTestServer`. It logs the assignment prompt, emits three short chunks and ends without a task
-  report or wait. The new visit is already running. `dispatchTurnEnd` calls `nudgeStalledOwner`,
-  which can start a second provider turn with `ownerStallPrompt` under TS-09.R70. The fixture leaves
-  that recovery enabled. `waitPrompts` polls the total frame count every 10 ms, then the test decodes
-  the whole log as one JSON object. Either observation can catch the recovery turn. This oracle
-  conflates total traffic with delivery of the answer (FS-14.R99/R100, TS-09.R69, INV §§5/17/19).
-  The same path and the fixture switch `ownerStallNudgeOff` exist at the release revision.
-  **Probable incident cause.** The extra frame was the recovery nudge. The hosted report preserves
-  only the count, so the extra frame's content and the number of answer deliveries in that run are
-  undetermined. The investigation's current-tree focused build, including a reduced test overlay,
-  hit local disk exhaustion before execution. Hosted logs could not be fetched from this session.
-  **Fix route.** Isolate the fixture with its existing `ownerStallNudgeOff` switch before launch,
-  as other non-reporting pipeline fixtures do. Keep the one-visit, full answer, attachment and
-  retained-history assertions. To confirm attribution, capture each JSONL frame with recovery
-  enabled through the first settled turn, and check whether the extra frame carries
-  `ownerStallPrompt` or the answer. Verify both routes with recovery isolated, including after
-  the activation settles, and keep the separate owner-stall tests exercising normal recovery.
-  Rerun hosted CI for the fix candidate. A passing rerun alone does not close the finding.
 
 ## Blocked on human
 

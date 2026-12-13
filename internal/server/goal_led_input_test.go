@@ -128,6 +128,9 @@ func TestConversationAnswerContinuesQuestionPause(t *testing.T) {
 	for _, route := range []string{"prompt", "annotations"} {
 		t.Run(route, func(t *testing.T) {
 			srv, ts, promptLog := activationTestServer(t)
+			// The fake owner ends its turn without reporting. Exercise answer
+			// delivery here and leave owner-stall recovery to its own tests.
+			srv.ownerStallNudgeOff = true
 			id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 			task := createQuestionPause(t, srv, id)
 			answer := "Use SQLite"
@@ -179,6 +182,12 @@ func TestConversationAnswerContinuesQuestionPause(t *testing.T) {
 			}
 			srv.dispatchReadyTasks(context.Background())
 			waitPrompts(t, promptLog, 1)
+			running := waitTaskSettled(t, srv, visit.TaskID)
+			waitStatus(t, srv, running.AssignedAgentID, "idle")
+			waitTurnReleased(t, srv, running.AssignedAgentID)
+			if got := promptCount(t, promptLog); got != 1 {
+				t.Fatalf("provider prompts after turn settled = %d, want 1", got)
+			}
 			raw, err := os.ReadFile(promptLog)
 			if err != nil {
 				t.Fatal(err)
