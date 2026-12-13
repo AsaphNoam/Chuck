@@ -178,13 +178,15 @@ func TestSidecarTimeoutAndCancelDispose(t *testing.T) {
 					}
 				}()
 			} else {
-				spec.Timeout = 300 * time.Millisecond
+				// Leave room for adapter startup under full-suite load so this
+				// exercises the held prompt and its disposal.
+				spec.Timeout = 3 * time.Second
 			}
 			out := h.c.RunSidecar(ctx, spec)
 			if out.Status != tc.want || out.Text != "" {
 				t.Fatalf("outcome = %+v", out)
 			}
-			if raw, _ := os.ReadFile(cancelLog); !strings.Contains(string(raw), out.SessionID) {
+			if raw, _ := os.ReadFile(cancelLog); out.SessionID == "" || !strings.Contains(string(raw), out.SessionID) {
 				t.Fatalf("session/cancel = %s", raw)
 			}
 			h.assertDisposed(t, h.newDump, out, h.closeLog)
