@@ -56,6 +56,9 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+Pipeline result reader (human `/work`, 2026-12-18): implemented FS-14.R38's regular-text
+result details and manifest-file reader modal. Complete; independent review is next, below.
+
 Native rewind Edit and cursor Fork from here: NATIVE-REWIND-1 through -4 are fixed and passed
 the independent fix check. Slice 4 waits on the packaged Claude/Codex receipts and the rendered
 desktop Edit journey in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). The Codex
@@ -250,6 +253,22 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Pipeline result text and manifest reader
+
+- **Scope:** human `/work`, 2026-12-18; FS-14.R38. Result details and non-file outputs use
+  body text with preserved line breaks. Local manifest output paths open the existing read-only
+  file reader in a modal using the attempt's standing-owner identity. No owner leaves plain
+  text. Escape returns focus to the output link; missing files keep the run open with a reader
+  error. No Go contract changes.
+- **Checks:** `make check-specs`, all 1,647 UI tests, presentation checks, UI build and
+  `make embed` (through `make dist`) passed. The binary build passed with
+  `CHUCK_RUNTIME_ROOT` unset, `GOFLAGS=-p=1`, and isolated writable `GOCACHE` after
+  retrying the default-cache permission failure. Chromium at 1024px with stubbed APIs verified the
+  prose, reader, Escape/focus return and missing-file error. Screenshots and harness:
+  shared project resources `pipeline-result-reader/`. Browser evidence uses the working-tree
+  Vite UI and fixture APIs; live filesystem delivery is not claimed.
+- **Next:** independent `/review` of this unit. No product decisions pending.
 
 ### Project header: search dialog and inline state summary (option D)
 

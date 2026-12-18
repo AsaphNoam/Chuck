@@ -309,7 +309,11 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   the order they actually ran, so a bounded repair loop appears as repeated entries for the same
   stage rather than being collapsed into one. Each entry names its stage, visit number, effective
   runtime, reported outcome or attempt state, result summary, and its result details and checks. An
-  attempt that produced no result says so rather than appearing complete.
+  attempt that produced no result says so rather than appearing complete. Result details use
+  regular body text with preserved line breaks. A manifest output naming a local file opens
+  that file in a read-only reader modal scoped to the attempt's standing owner; missing or
+  inaccessible files show the reader's error without leaving the run. Other output values
+  remain readable as text. An attempt without an owner identity keeps the path as plain text.
 - **R39** — Each timeline entry also shows compact agent cards: the stage agent
   for that attempt, plus one card for every agent assigned to a task that this stage agent created
   directly during that attempt. Delegation is followed exactly one hop; an agent a delegated agent

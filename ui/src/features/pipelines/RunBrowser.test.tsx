@@ -32,6 +32,26 @@ function renderRun() {
   return render(<QueryClientProvider client={client}><MemoryRouter><RunBrowser selectedID="run_1" /></MemoryRouter></QueryClientProvider>);
 }
 
+// FS-14.R38: details read as prose; a manifest opens the scoped read-only reader.
+it("reads result details and opens a manifest without leaving the run", async () => {
+  server.use(http.get("/api/pipeline-runs/run_1", () => HttpResponse.json({ ...detail, stage_tasks: [{ ...stageTask,
+    result: { outcome: "success", summary: "Finished", details: "Checked the build.\nReady for review.", outputs: { manifest: "reports/manifest.txt", note: "All checks passed" } },
+  }] })));
+  server.use(http.get("/api/sessions/a_live/file", ({ request }) => {
+    expect(new URL(request.url).searchParams.get("path")).toBe("reports/manifest.txt");
+    return HttpResponse.json({ path: "reports/manifest.txt", content: "Delivered artifact", language: "text" });
+  }));
+  renderRun();
+  expect((await screen.findByText("Checked the build. Ready for review.")).tagName).toBe("P");
+  fireEvent.click(screen.getByRole("link", { name: "reports/manifest.txt" }));
+  const modal = await screen.findByRole("dialog", { name: "Output manifest" });
+  expect(await within(modal).findByText("Delivered artifact")).toBeInTheDocument();
+  expect(within(modal).queryByRole("textbox")).not.toBeInTheDocument();
+  fireEvent.keyDown(modal, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("link", { name: "reports/manifest.txt" })).toHaveFocus();
+});
+
 it("renders only durable stage-task provenance", async () => {
   renderRun();
   // The owner strip and the attempt's stage-agent card both name the owner.

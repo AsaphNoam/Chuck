@@ -1,5 +1,8 @@
 import { AutoGrowTextarea, ConfirmDialog } from "../../components/ui";
-import { useMemo, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { FileViewer } from "../../components/chat/FileViewer";
+import { classifyFileLink, type FileLink } from "../../components/chat/renderers/filePath";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   PipelineAPIError,
@@ -202,6 +205,8 @@ function decisionLabel(decision: NonNullable<PipelineRunDetail["stage_tasks"][nu
 }
 
 function StageTask({ task, tasks, titles, title, current }: { task: PipelineRunDetail["stage_tasks"][number]; tasks: PipelineRunDetail["stage_tasks"]; titles: Map<string, string>; title: string; current: boolean }) {
+  const [file, setFile] = useState<FileLink | null>(null);
+  const fileTrigger = useRef<HTMLAnchorElement | null>(null);
   const outcome = task.result?.outcome || task.state;
   const room = task.room;
   const decisionOnly = decisionOnlyLabel(task, tasks);
@@ -216,8 +221,22 @@ function StageTask({ task, tasks, titles, title, current }: { task: PipelineRunD
         {decisionOnly && <p className="pipeline-unreported">{decisionOnly}</p>}
         {task.decision && !task.decision.implicit && <section><h4>Owner decision</h4><p>{decisionLabel(task.decision, titles)}{task.decision.reason ? ` — ${task.decision.reason}` : ""}</p>{evidence.length > 0 && <ul aria-label="Evidence visits">{evidence.map((item) => <li key={item.taskId}>{item.stepTitle} → <a href={`#visit-${item.taskId}`}>{item.label}</a></li>)}</ul>}</section>}
         {task.coordinator && <section><h4>Coordinator report to standing owner</h4><p>{task.coordinator.report_summary || "No coordinator report recorded."}</p></section>}
-        {task.result?.details && <section><h4>Result details</h4><pre>{task.result.details}</pre></section>}
-        {Object.entries(task.result?.outputs ?? {}).map(([name, value]) => <section key={name}><h4>Output · {name}</h4><pre>{value}</pre></section>)}
+        {task.result?.details && <section><h4>Result details</h4><p className="pipeline-result-details">{task.result.details}</p></section>}
+        {Object.entries(task.result?.outputs ?? {}).map(([name, value]) => {
+          const link = /manifest/i.test(name) && !/[\r\n]/.test(value) && !/^[\s]*[\[{]/.test(value) ? classifyFileLink(value) : null;
+          return <section key={name}><h4>Output · {name}</h4>{link && task.standing_owner.agent_id
+            ? <a href={value} onClick={(event) => { event.preventDefault(); fileTrigger.current = event.currentTarget; setFile(link); }}>{value}</a>
+            : <p className="pipeline-result-details">{value}</p>}</section>;
+        })}
+        <Dialog.Root open={Boolean(file)} onOpenChange={(open) => { if (!open) setFile(null); }}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
+            <Dialog.Content className="dialog-content file-focus" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined} onCloseAutoFocus={(event) => { event.preventDefault(); fileTrigger.current?.focus(); }}>
+              <Dialog.Title className="ad-visually-hidden">Output manifest</Dialog.Title>
+              {file && <FileViewer agentId={task.standing_owner.agent_id} link={file} onClose={() => setFile(null)} onOpenFile={setFile} />}
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
         {(task.work.length > 0 || (!room && task.standing_owner.agent_id)) && <TaskWork task={task} />}
         {task.cleanup?.state && <p className="pipeline-unreported">Cleanup: {humanize(task.cleanup.state)}{task.cleanup.reason ? ` · ${humanize(task.cleanup.reason)}` : ""}</p>}
       </div>
