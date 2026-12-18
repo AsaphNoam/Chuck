@@ -1,6 +1,6 @@
 # FS-22 — Operator CLI
 
-**Status:** Current
+**Status:** Partial
 **Code:** `internal/cli/`, `cmd/chuck/`, `internal/server/` · **Journeys:** —
 **Absorbed:** —
 
@@ -162,6 +162,13 @@ The full nonvisual scope and CLI contract in R2–R4 were confirmed on 2026-10-1
   automatically. Transcript reads and follow show question and resolution events, with secret
   values shown as **Hidden**.
 
+- **R15 (planned) — Chat follow-up queue commands.** `agent held` shows the ordered chat queue,
+  stable entry identifiers and revisions, and individual recoveries. `agent withdraw` targets
+  an identified queue entry or recovery receipt. Add `agent edit-queued` for the exact entry and
+  revision, accepting text and the attachment selection through the existing file and JSON
+  input conventions. Return the saved revision or the server's conflict outcome. Follow
+  TS-03.R99 for capacity, retry and empty Steer behavior.
+
 ## 5. Acceptance criteria
 
 - **A1** — Run a built binary against an isolated loopback service: legacy launch,
@@ -218,6 +225,11 @@ The full nonvisual scope and CLI contract in R2–R4 were confirmed on 2026-10-1
   pending multi-field question, answer it with JSON input and with per-field flags, and skip
   another. A secret answer from standard input reaches the runtime. Invalid input exits nonzero
   with the field named, and a resolved question returns `409`. *Verify:* built-client CLI fixtures.
+
+- **A12 (planned)** (R15) — List several pending messages as JSON, revise one in place with an
+  attachment, and check the returned order and revision. Retry a lost Save response. Withdraw
+  the selected entry and verify no other entry was affected. A full queue and stale edit return
+  nonzero with the server's typed reason.
 
 ## 6. Deviations & open decisions
 

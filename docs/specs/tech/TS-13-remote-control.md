@@ -404,6 +404,12 @@ and sends. Native phone picker/paste limitations report capability honestly with
   and revoked devices, a race lost against the desktop, and push text that contains no question
   or answer (INV §8/§14/§22).
 
+- **R34 (planned) — Paired phones manage queued chat entries on the prompt resource.** Add
+  only `PATCH /api/sessions/{id}/prompt` to the existing R5 allowlist under R4. Extend R26's
+  authenticated prompt attachment budget to that exact method and path for multipart Save.
+  Use the same validation and receipt claims as desktop (TS-03.R99). Exercise authorized,
+  unpaired and revoked devices, the upload limit and a revision race against desktop.
+
 ## 3. Interfaces & data shapes
 
 Loopback-only: `GET /api/remote`, `PUT /api/remote` `{enabled, keep_awake}`, `POST

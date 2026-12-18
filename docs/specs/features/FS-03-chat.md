@@ -1139,6 +1139,46 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   the isolated quota check (FS-01) neither offer nor receive questions. Switching an agent's
   collaboration mode (Codex Plan mode, for example) is outside this change.
 
+### 2.16 Chat follow-up queue
+
+- **R132 (planned) — Queue up to five chat follow-ups.** In a live chat, Send appends a follow-up
+  to that agent's queue when R48 would hold it. Up to five messages may wait, apart from the
+  current turn. Chuck sends the oldest waiting message as the next ordinary turn when the agent
+  can accept it. Cancel ends the current turn and keeps that same order. Each message carries its
+  own text and attachments. A sixth Send reports **Queue full (5 of 5)** and leaves the composer
+  and the five accepted messages intact. Retrying the same accepted Send never creates another
+  entry. This supersedes the single-held-message rule in R48.
+- **R133 (planned) — Show and manage the pending chat queue.** Desktop and phone show waiting
+  messages oldest first at the end of the transcript. With one message, show it directly. With
+  two to five, show an initially expanded **Queued messages (N)** disclosure. Collapsing it hides
+  the entries and keeps the live count visible. New sends and deliveries respect the disclosure
+  choice while the list remains collapsible. With zero messages the section disappears. **Withdraw**
+  removes the selected message from automatic delivery and frees a slot. Plain text returns to the
+  composer before any existing draft text, separated by a blank line (R90). A withdrawn message
+  with attachments appears in recovery with its text and files together. If the message already
+  left the queue, Chuck reports that it is no longer pending and leaves other entries intact.
+  When available, explicit Steer with an empty composer targets the oldest queued message. Steer with a new
+  message keeps its current meaning under R50. Queued messages appear in history and search
+  only after their own delivery (R118).
+- **R134 (planned) — Keep unsent follow-ups recoverable when chat stops.** Chuck retains accepted
+  entries and their attachments locally. Browser reload and another authorized device show the
+  same queue. On Stop, archive, runtime exit, or dashboard restart, each remaining entry is
+  available for individual recovery when the conversation is accessible. This replaces automatic
+  draft restoration on Stop for queued entries. Recovery leaves the current composer intact and
+  requires an explicit resend. A message whose delivery was uncertain keeps R100's warning.
+  Recovery items have no place in the active queue until sent again. The separate assignment
+  queue and agent-initiated prompt admission retain their existing behavior.
+- **R135 (planned) — Edit a queued message in place.** On desktop and phone, **Edit** opens the
+  selected row with its current text and attachments. The editor supports changing text and adding
+  or removing attachments under the usual Send rules. **Save changes** applies the revision to
+  that same entry in its existing position. **Cancel edit** discards the edit. The main
+  composer is independent. Opening the editor leaves delivery running, and the editor explains
+  that the saved version can still send until the edit is saved. If delivery or withdrawal takes
+  the entry first, or another client saved a newer edit, Chuck explains why Save could not apply
+  and keeps the person's unsaved text and selected files available to recover. It never silently
+  sends those edits as a new prompt or applies them to a different entry. This action applies to
+  queued messages only. Editing an already sent message follows its existing rules.
+
 ### 2.17 Consecutive chat activity
 
 - **R136 — Consolidate consecutive thoughts and tools.** Desktop, dashboard and phone chat
@@ -2084,6 +2124,22 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   question-card UI tests, a rendered desktop and phone check, and a credentialed provider gate in
   ACCEPTANCE-GATES.md.
 
+- **A102 (planned)** (R132–R134) — While a chat turn is busy, accept five distinct follow-ups
+  including an attachment-only message. Reject a sixth without changing the queue or the sixth
+  draft. Replay an accepted request and verify it has one entry. Check that the oldest entry
+  starts exactly one next turn after completion or Cancel and that each remaining message keeps
+  its order. On desktop and phone, verify the section at zero, one, two and five messages,
+  including collapse while the count changes, expansion by keyboard or touch, and withdrawal
+  of a middle entry. Race withdrawal with delivery and verify that no different entry is affected.
+  Stop or restart with multiple entries pending and verify each is independently recoverable
+  with its attachments, the existing draft is intact, and no entry sends on its own.
+- **A103 (planned)** (R133, R135) — With three messages queued and a separate draft, edit
+  the middle row's text and attachments. Save and verify its position, the other messages,
+  and the separate draft. Cancel an editor with changes and verify the queued content is intact.
+  Race Save against delivery, withdrawal and a second device's Save. Verify the revised contents
+  reach the provider once if Save wins, and that a stale Save explains the outcome and preserves
+  the attempted edit. Withdraw plain text into the nonempty composer and verify the two texts
+  are preserved. Withdraw an attachment-bearing message and recover the text and files together.
 
 - **A104** (R136) — Interleave two thought spans and two tool calls without a message between
   them. Desktop and phone show one disclosure and retain the chronological detail and tool

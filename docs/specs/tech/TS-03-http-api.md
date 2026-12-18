@@ -1366,6 +1366,36 @@ promotion. A failed promotion or completion write reports the remaining step and
 completion. A replay after successful completion has no further catalog effects. Ordinary config
 and session calls retain their existing request shapes and behavior.
 
+**R99 (planned) — Extend the prompt resource for chat queue entries.** For FS-03.R132–R135,
+`POST /api/sessions/{id}/prompt` keeps the existing Send receipt and `delivery: "held"` outcome.
+Replay an accepted request by its original fingerprint before checking capacity. Capacity refusal
+returns `409 queue_full` before accepting the request, committing uploads or settling a source
+recovery. `GET` adds ordered `chat_queue` entries with `held_id`, `request_id`, `revision`,
+`after_seq`, text and attachment descriptors. Existing single-hold fields project the current
+head, and `queued` retains its assignment meaning. Add a bounded, cursor-paged `recoveries` list
+on the same resource. The existing `recovery` field and receipt-specific status and dismissal
+continue to work with older clients.
+
+`DELETE` with `held_id` withdraws that entry and returns its saved contents. Updated clients
+include the displayed revision. Empty Steer accepts the same selectors and can claim only the
+head. For legacy calls omitting both selectors, keep the single-entry behavior and refuse with
+`409 held_changed` when more than one pending entry can be mistaken for the target. An explicit
+legacy `held_id` still selects that exact entry. Reject a stale revision or an entry already
+claimed by another action with `409 held_changed`. Dismissing a recovery continues to target its
+exact `recovery_request_id`.
+
+`PATCH /api/sessions/{id}/prompt` saves one queued edit. The request carries `held_id`,
+`expected_revision`, an edit `request_id`, and the new text and ordered attachment selection.
+Support JSON for existing attachment references and multipart for new uploads (R62–R63).
+Accept retained references from the addressed revision only. Use the existing validation,
+ownership and size checks. Success returns the entry identity and saved revision. An exact
+retry of the latest accepted edit replays that result even if the entry left the queue. Reuse
+of its edit request ID with a different payload conflicts. An older edit against a superseded
+revision reports the stale revision without applying it again. Edit returns no sent-message
+sequence. On committed queue or recovery changes, publish the existing
+`input_recovery_changed` invalidation for the affected conversation and receipt. GET remains
+the authoritative projection across reload and reconnect.
+
 ## 3. Interfaces & data shapes
 
 **R61 (planned) — Subscription quota is a scoped observation, not a probe.** FS-09.R80–R81 and

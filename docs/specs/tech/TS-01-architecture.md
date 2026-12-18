@@ -875,6 +875,33 @@ serving the registered adapters. The cutover requires no persistent schema chang
 catalog reader drops stored rows of the removed type before validation, so every consumer sees
 the supported catalog and the next write omits them (FS-09.R86/A55).
 
+**R54 (planned) — One runtime generation drains the chat follow-up queue.** For FS-03.R132–R135
+the existing per-agent turn gate coordinates chat Send, head claim, queued edit, withdrawal,
+promoted Steer and teardown. The receipt store is the queue authority (TS-02.R73). The live
+generation may append up to five entries when a turn is active or older follow-ups are waiting.
+Completion and Cancel hand the gate directly to the oldest pending entry within the same critical
+section. Automatic prompt callers retain their existing admission boundary. Ordinary Send cannot
+overtake the head. The assignment continuation and explicit Steer keep their separate admission
+rules. Empty Steer claims the displayed head and revision. Its claim reserves capacity until
+settlement, so a definite provider refusal can restore the entry at the head. A confirmed
+no-consumption Steer fallback transfers the same claim to the next ordinary turn.
+
+Queue claims fence the exact generation, turn and receipt revision before any provider write.
+A failure before handoff releases the claimed message for recovery. Once the gate can accept a
+turn again, it considers the next entry through the same path. A history or storage refusal that
+also prevents the next entry from starting leaves the rest available to withdraw or recover and
+surfaces the blocking error. The runtime retries admission only when the existing blocker clears.
+Uncertain provider consumption uses FS-03.R100 recovery and requires explicit resend. Reuse the prompt
+preparation and transcript path, correlating history by the original Send request ID.
+
+The quota gate controls when the current generation can drain again. A quota continuation has
+priority and completion re-enters the same gate. Clearing the quota gate on a still-live agent
+reconsiders the head when ordinary turns are admissible. Stop, archive, transport exit and
+generation replacement close admission before releasing the old generation's remaining entries.
+Startup repairs orphaned receipts for recovery before serving sessions. Late callbacks can settle
+only the exact claim they owned. Whole-turn Edit continues to require a clear turn gate, including
+the absence of queued follow-ups (R51).
+
 ## 3. Interfaces & data shapes
 
 **Runtime interface** (`internal/runtime/runtime.go`, minimum surface):

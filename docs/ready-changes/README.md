@@ -52,7 +52,8 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-None.
+- [`five-message-chat-queue.md`](five-message-chat-queue.md) — a five-entry chat queue with
+  per-message Edit, Withdraw and recovery, and a disclosure on desktop and phone.
 
 ## Changes in progress
 

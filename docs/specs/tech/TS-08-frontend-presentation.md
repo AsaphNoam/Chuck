@@ -1,6 +1,6 @@
 # TS-08 — Frontend presentation architecture
 
-**Status:** Current
+**Status:** Partial
 **Code:** `ui/src`, `ui/package.json`, `ui/vite.config.ts`
 **Absorbed:** —
 
@@ -2588,6 +2588,25 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   (FS-21.R39), keeping child tool rows and early child thoughts nested. No root-row,
   transcript-store, runtime, retention or provider-contract change is introduced. This
   supersedes R59/R101's child tool-detail presentation and R102/R104's child thinking display.
+
+- **R186 (planned) — Desktop and phone share the chat queue projection and row actions.**
+  Extend the R56 tail and R164 delivery seam with the TS-03.R99 ordered snapshot. A mutation
+  reply, stream invalidation, reconnect or transcript match refreshes shared state by conversation
+  and exact request identity. Fence reads started before a newer accepted mutation. The canonical
+  transcript echo retires only its own queue row. Keep assignment entries and recovery actions
+  in their existing semantic sections. New recovery pages preserve targeting by receipt ID.
+  Show the one-row state directly and use the existing disclosure control for two or more rows
+  (FS-03.R133). Keep its count and expansion state available to assistive technology. When a
+  focused control disappears on withdrawal or delivery, focus the next remaining row action,
+  the disclosure, or the composer as appropriate.
+
+  The inline queue editor owns its own text and files, bound to one entry and revision. Reuse
+  the attachment controls and draft retention mechanics. Collapse, a snapshot refresh or a stale
+  mutation must preserve the unsaved edit. If a conflict removes the edited row, keep the edit
+  accessible with its outcome until the person can reuse or discard it. A failed Save never
+  clears the main composer. A full-queue refusal stays in the Send flow with the original draft
+  and files intact. Verify keyboard and touch across desktop and phone, including stale Save,
+  collapse while rows change, and attachment-bearing withdrawal.
 
 ## 3. Interfaces & data shapes
 

@@ -1,6 +1,6 @@
 # TS-02 — Data & persistence
 
-**Status:** Current
+**Status:** Partial
 **Code:** `internal/config`, `internal/state`, `internal/transcript`, `internal/index`, `internal/archive`, `internal/configsource`, `internal/contextref`
 **Absorbed:** exact source mapping in the [phase archive manifest](../../archive/phases/README.md)
 
@@ -1142,6 +1142,34 @@ the range the edit validated.
 For a rewind edit the old and candidate native session selections are equal. Use a
 forward-only additive migration: existing turns have no cursor, and existing records keep
 their phases.
+
+**R73 (planned) — Chat follow-ups extend the attachment receipt lifecycle.** Keep one durable
+receipt for each accepted Send. Associate pending chat receipts with the admitting runtime
+generation, an immutable queue entry ID and order, and a revision of the deliverable text and
+attachment references. Preserve the original request ID and fingerprint for Send replay even
+after an edit. Extend the existing receipt store additively, with existing records continuing
+through their current startup and recovery paths. Assignment receipts retain their own owner and
+queries. Enumerate chat queue entries in acceptance order with a bound of five per conversation.
+
+Admission checks the bound and makes the full receipt pending in one transaction. Edit, withdrawal
+and delivery claim compare the expected identity and applicable revision against the current
+pending entry. Save atomically records the revised payload, request identity for replay of that
+revision and references to staged new uploads. Keep referenced files through the existing
+attachment lifecycle. On refusal discard provisional uploads via the established cleanup path.
+Increment the revision, retaining the same entry identity and order. No browser reply or stream
+event can change durable ownership. The reserved receipt remains tied to its exact claim until it
+is returned to pending by a definite Steer refusal or settles through the normal input-delivery
+path. Record the boundary before possible provider consumption so restart can distinguish
+definitely unsent entries from uncertain ones. Use the existing transcript and consumption
+evidence when settling uncertain claims.
+
+Release never-submitted entries individually on teardown and release orphaned pending entries
+during startup. An interrupted claim without proof of submission or non-consumption becomes
+uncertain if the provider-write boundary was crossed or could have been crossed. Keep released,
+failed and uncertain receipts available by exact request ID, with bounded pages for discovery.
+A new accepted recovery attempt settles only its source receipt. Text withdrawal acknowledges
+the server copy after the recipient browser durably saves that exact text into its draft (FS-03.R90 and
+INV §19). Retain a recovery copy when that acknowledgement fails.
 
 ## 3. Interfaces & data shapes
 
