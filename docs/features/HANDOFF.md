@@ -484,6 +484,54 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
+### Five-message chat queue design (`8b357cdf`, reviewed 2026-12-19) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **CHAT-QUEUE-DESIGN-1** — Define which durable evidence settles a claimed
+  message at the provider-write boundary. The reused path publishes and indexes the prompt and
+  marks the receipt `submitted` before the provider call (`internal/runtime/chat.go:1312–1322`
+  and `internal/runtime/chat.go:1435–1454`). Startup leaves submitted receipts alone
+  (`internal/state/attachment_receipts.go:173–190`).
+  A dashboard crash in that window can leave the operator with a searchable sent message and no
+  recovery for a prompt the adapter never read. A canonical user event proves Chuck recorded the
+  prompt. Specify how queue claims keep the required durable intent and how transcript, search
+  and receipt status distinguish pre-write, possible write and confirmed consumption. Kill Chuck
+  after history append but before the write, then after a frame reaches the adapter but before any
+  reply. Check for recoverable unsent input and explicit uncertainty respectively (FS-03.R48/R100/R133–R134,
+  TS-01.R54, TS-02.R73, INV §§9/15/19/20).
+- **Must fix** **CHAT-QUEUE-DESIGN-2** — Define manual Send when quota blocks an idle runtime
+  with pending follow-ups. TS-01.R54 preserves the queue behind quota and requires later Sends to
+  queue behind it. With Auto continue already off, a quota failure still sets the runtime block
+  and creates a disabled episode with no scheduled continuation (`internal/runtime/quota.go:272–292`,
+  `internal/server/quota.go:83–100`). The existing manual Send can start a turn and bind that
+  episode (`internal/runtime/chat.go:748–769,1193–1206,1301–1308`). The planned path can leave
+  the operator's retry waiting behind a head with no wake-up. Specify which deliberate action
+  can admit the head and how it arbitrates with continuation while preserving FIFO and draft
+  ownership. Queue two messages, trigger quota with Auto continue off, make the provider
+  available, then exercise the operator's manual recovery without replacing the runtime
+  (FS-01.R43, FS-03.R132, INV §§5/8/18).
+- **Must fix** **CHAT-QUEUE-DESIGN-3** — Keep original Send replay verifiable after attachments
+  are edited out. TS-02.R73 keeps the original fingerprint and revises the deliverable references.
+  The current JSON parser resolves every `attachment_ids` entry before looking up the receipt
+  (`internal/server/attachments.go:387–402,476–489,536–576`). Startup prunes copies without a
+  reference in a receipt or transcript (`internal/server/attachment_recovery.go:91–122`).
+  A CLI caller can Send using an attachment ID from another pending row and lose the response.
+  If another client edits the attachment out of both rows before they deliver, startup can prune
+  the copy and reject the caller's exact replay as an invalid upload. Preserve enough original
+  request evidence to validate replay independently of revised file ownership. Test the original
+  JSON replay and a changed payload after the removed blob is pruned (TS-03.R74/R99, TS-02.R73,
+  INV §§15/19).
+- **Must fix** **CHAT-QUEUE-DESIGN-4** — Give text withdrawal an exclusive handoff through
+  draft acknowledgement. The design releases a recovery receipt at withdrawal and later
+  acknowledges it after the browser merges the text into its composer. Released receipts are
+  immediately discoverable and claimable by a recovery Send
+  (`internal/state/attachment_receipts.go:95–100,127–133`). The shared browser helper writes the
+  draft before dismissing the receipt and treats an already-settled receipt as success
+  (`ui/src/lib/heldMessage.ts:69–81`). If a second device recovers and sends during that interval,
+  the withdrawing browser can keep the same text in its composer as fresh input. Define who
+  can claim a withdrawal in progress and how it becomes recoverable if the issuing browser
+  disappears. Hold the DELETE response while another device attempts recovery, then check a
+  lost acknowledgement and a browser that never returns (FS-03.R90/R133, TS-02.R73, INV §§5/18/19).
+
 ### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Worth fixing** **GROUP-HEADER-WIDTH-1** — A valid group label that is one grapheme cluster
