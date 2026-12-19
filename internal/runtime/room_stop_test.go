@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"errors"
 	"testing"
 )
 
@@ -19,7 +18,11 @@ func TestRoomIdleStopClaimAndPrivatePromptAreExclusive(t *testing.T) {
 	if !rt.claimIdleStop("a", "") {
 		t.Fatal("idle runtime did not admit cleanup")
 	}
-	if _, _, err := active.claimTurnOrHold("private"); !errors.Is(err, ErrNoHandle) {
-		t.Fatalf("private prompt entered stopped runtime: %v", err)
+	active.mu.Lock()
+	_, claimed := active.claimTurnLocked()
+	unavailable := active.turnUnavailableLocked()
+	active.mu.Unlock()
+	if claimed || !unavailable {
+		t.Fatalf("private prompt entered stopped runtime: claimed=%v unavailable=%v", claimed, unavailable)
 	}
 }

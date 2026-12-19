@@ -17,6 +17,11 @@ type Message struct {
 	Attachments []attachment.Descriptor `json:"attachments,omitempty"`
 	RequestID   string                  `json:"request_id,omitempty"`
 	HeldID      string                  `json:"held_id,omitempty"`
+	// claimTurn is the exact receipt claim this message runs under; empty for
+	// input on the legacy transition path (TS-01.R54).
+	claimTurn string
+	// revision and afterSeq describe a queue entry (TS-02.R73).
+	revision, afterSeq int64
 }
 
 func (m Message) empty() bool { return m.Text == "" && len(m.Attachments) == 0 }

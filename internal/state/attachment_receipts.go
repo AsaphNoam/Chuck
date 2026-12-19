@@ -25,13 +25,34 @@ type AttachmentReceipt struct {
 	// ClaimedTaskID names the assignment a continuation claimed this input
 	// from; while it is still prepared it reads as queued (FS-03.R118).
 	ClaimedTaskID string
+	// Chat follow-up queue (TS-02.R73). QueueEntryID is the immutable held_id;
+	// QueueGeneration is the admitting runtime generation. Revision counts
+	// saved edits of MessageJSON; OriginalJSON is the immutable original-request
+	// evidence replay validates against.
+	QueueGeneration, QueueEntryID  string
+	QueueOrder, Revision, AfterSeq int64
+	OriginalJSON, ClaimTurnID      string
+	IndexPending                   bool
+	ReleaseReason                  string
+	ManualAdmissionRequestID       string
+	// DraftTracked records an exact draft-tracked admission decision with the
+	// receipt (TS-03.R99, TS-08.R186). It is an input only.
+	DraftTracked bool
 }
 
-const attachmentReceiptColumns = `agent_id,request_id,payload_hash,message_json,action,delivery,outcome,assignment_task_id,source_agent_id,origin_task_id,origin_question,claimed_task_id`
+const attachmentReceiptColumns = `agent_id,request_id,payload_hash,message_json,action,delivery,outcome,assignment_task_id,source_agent_id,origin_task_id,origin_question,claimed_task_id,
+queue_generation,queue_entry_id,queue_order,revision,after_seq,original_json,claim_turn_id,index_pending,release_reason,manual_admission_request_id`
 
-func scanAttachmentReceipt(row *sql.Row) (AttachmentReceipt, error) {
+type receiptScanner interface{ Scan(...any) error }
+
+func receiptScanTargets(r *AttachmentReceipt) []any {
+	return []any{&r.AgentID, &r.RequestID, &r.PayloadHash, &r.MessageJSON, &r.Action, &r.Delivery, &r.Outcome, &r.AssignmentTaskID, &r.SourceAgentID, &r.OriginTaskID, &r.OriginQuestion, &r.ClaimedTaskID,
+		&r.QueueGeneration, &r.QueueEntryID, &r.QueueOrder, &r.Revision, &r.AfterSeq, &r.OriginalJSON, &r.ClaimTurnID, &r.IndexPending, &r.ReleaseReason, &r.ManualAdmissionRequestID}
+}
+
+func scanAttachmentReceipt(row receiptScanner) (AttachmentReceipt, error) {
 	var r AttachmentReceipt
-	err := row.Scan(&r.AgentID, &r.RequestID, &r.PayloadHash, &r.MessageJSON, &r.Action, &r.Delivery, &r.Outcome, &r.AssignmentTaskID, &r.SourceAgentID, &r.OriginTaskID, &r.OriginQuestion, &r.ClaimedTaskID)
+	err := row.Scan(receiptScanTargets(&r)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -73,8 +94,20 @@ func (s *Store) MovedAttachmentReceipts() ([]AttachmentReceipt, error) {
 }
 
 func (s *Store) CreateAttachmentReceipt(r AttachmentReceipt) error {
-	_, err := s.db.Exec(`INSERT INTO attachment_receipts(agent_id,request_id,payload_hash,message_json,action,delivery,updated_at) VALUES(?,?,?,?,?,'prepared',?)`, r.AgentID, r.RequestID, r.PayloadHash, r.MessageJSON, r.Action, formatTime(time.Now().UTC()))
-	return err
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if r.DraftTracked {
+		if err := admitDraftDecision(tx, r.AgentID, r.RequestID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`INSERT INTO attachment_receipts(agent_id,request_id,payload_hash,message_json,action,delivery,updated_at,original_json) VALUES(?,?,?,?,?,'prepared',?,?)`, r.AgentID, r.RequestID, r.PayloadHash, r.MessageJSON, r.Action, formatTime(time.Now().UTC()), r.OriginalJSON); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) SetAttachmentDelivery(agentID, requestID, delivery string) error {
@@ -95,6 +128,9 @@ func (s *Store) RemoveAttachmentReceipt(agentID, requestID string) error {
 const recoveringAttachmentDeliveries = `('released','failed','unknown')`
 
 func (s *Store) AttachmentRecovery(agentID string) (AttachmentReceipt, error) {
+	if _, err := s.ExpireChatHandoffs(time.Now()); err != nil {
+		return AttachmentReceipt{}, err
+	}
 	return scanAttachmentReceipt(s.db.QueryRow(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts
 WHERE agent_id=? AND delivery IN `+recoveringAttachmentDeliveries+` AND dismissed=0 AND recovery_attempt_id=''
 ORDER BY updated_at DESC,rowid DESC LIMIT 1`, agentID))
@@ -109,10 +145,13 @@ const settledRecoverySuccessor = `EXISTS (SELECT 1 FROM attachment_receipts succ
 	AND (successor.delivery<>'prepared' OR successor.assignment_task_id<>''))`
 
 func (s *Store) AttachmentRecoveryStatus(agentID, requestID string) (string, error) {
+	if _, err := s.ExpireChatHandoffs(time.Now()); err != nil {
+		return "", err
+	}
 	var status string
 	err := s.db.QueryRow(`SELECT CASE WHEN dismissed=1 OR delivery='submitted' THEN 'settled'
 	WHEN recovery_attempt_id<>'' AND `+settledRecoverySuccessor+` THEN 'settled'
-	WHEN recovery_attempt_id<>'' OR delivery IN ('prepared','held') THEN 'pending'
+	WHEN recovery_attempt_id<>'' OR delivery IN ('prepared','held','claimed','withdrawing') THEN 'pending'
 	WHEN delivery IN `+recoveringAttachmentDeliveries+` THEN 'offered' ELSE 'unavailable' END
 FROM attachment_receipts AS source WHERE agent_id=? AND request_id=?`, agentID, requestID).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -124,6 +163,9 @@ FROM attachment_receipts AS source WHERE agent_id=? AND request_id=?`, agentID, 
 // ClaimAttachmentRecovery reserves the exact source before Send can admit the
 // successor through the ordinary conversation and assignment paths.
 func (s *Store) ClaimAttachmentRecovery(agentID, sourceID, requestID, payloadHash string) (bool, error) {
+	if _, err := s.ExpireChatHandoffs(time.Now()); err != nil {
+		return false, err
+	}
 	result, err := s.db.Exec(`UPDATE attachment_receipts SET recovery_attempt_id=?,recovery_attempt_hash=?
 WHERE agent_id=? AND request_id=? AND delivery IN `+recoveringAttachmentDeliveries+` AND dismissed=0 AND recovery_attempt_id=''`,
 		requestID, payloadHash, agentID, sourceID)
@@ -161,6 +203,9 @@ WHERE agent_id=? AND request_id=? AND recovery_attempt_id=? AND recovery_attempt
 }
 
 func (s *Store) DismissAttachmentRecovery(agentID, requestID string) (bool, error) {
+	if _, err := s.ExpireChatHandoffs(time.Now()); err != nil {
+		return false, err
+	}
 	result, err := s.db.Exec(`UPDATE attachment_receipts SET dismissed=1
 WHERE agent_id=? AND request_id=? AND delivery IN `+recoveringAttachmentDeliveries+` AND dismissed=0 AND recovery_attempt_id=''`, agentID, requestID)
 	if err != nil {
@@ -184,7 +229,17 @@ func (s *Store) ReleaseRestartedAttachments() error {
 WHERE recovery_attempt_id<>''`); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(`UPDATE attachment_receipts SET delivery='released',updated_at=? WHERE delivery IN ('held','prepared') AND assignment_task_id=''`, formatTime(time.Now().UTC())); err != nil {
+	now := formatTime(time.Now().UTC())
+	if _, err = tx.Exec(`UPDATE attachment_receipts SET delivery='released',manual_admission_request_id='',handoff_token='',handoff_expires_at='',updated_at=? WHERE delivery IN ('held','prepared','withdrawing') AND assignment_task_id=''`, now); err != nil {
+		return err
+	}
+	// A claim never reached the pre-write hook: nothing was written (TS-01.R54).
+	// index_pending stays set until the transcript repair settles the marker.
+	if _, err = tx.Exec(`UPDATE attachment_receipts SET delivery='released',release_reason='unsent',manual_admission_request_id='',updated_at=? WHERE delivery='claimed'`, now); err != nil {
+		return err
+	}
+	// The writing commit proves the marker committed and a frame may be partial.
+	if _, err = tx.Exec(`UPDATE attachment_receipts SET delivery='unknown',updated_at=? WHERE delivery='writing'`, now); err != nil {
 		return err
 	}
 	return tx.Commit()

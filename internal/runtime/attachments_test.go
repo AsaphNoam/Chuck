@@ -7,7 +7,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/AsaphNoam/Chuck/internal/attachment"
+	"github.com/AsaphNoam/Chuck/internal/state"
 	"image"
 	"image/png"
 	"os"
@@ -196,34 +198,25 @@ func TestAttachmentOnlyHeldPromotionPreservesIdentityAndFallbackOnce(t *testing.
 	}
 }
 
+// FS-03.R132: a sixth Send is refused without changing the five accepted
+// entries or their order, and the refused receipt stays prepared for the
+// caller's rollback.
 func TestHeldReceiptFailureKeepsPreviousOwner(t *testing.T) {
 	c, h, _, _, _ := busyAgent(t)
-	var mu sync.Mutex
-	receipts := map[string]string{}
-	c.SetMessageOutcomeHandler(func(_ string, id, outcome string) error {
-		mu.Lock()
-		defer mu.Unlock()
-		if id == "new" && outcome == "held" {
-			return errors.New("durability failure")
+	for i := range state.ChatQueueCapacity {
+		if held, err := c.SendMessageOrHold(context.Background(), h.AgentID, Message{Text: fmt.Sprintf("m%d", i), RequestID: fmt.Sprintf("q%d", i)}); err != nil || !held {
+			t.Fatalf("queue %d: %v %v", i, held, err)
 		}
-		receipts[id] = outcome
-		return nil
-	})
-	if held, err := c.SendMessageOrHold(context.Background(), h.AgentID, Message{Text: "original", RequestID: "old"}); err != nil || !held {
-		t.Fatal(err)
 	}
-	if _, err := c.SendMessageOrHold(context.Background(), h.AgentID, Message{Text: "replacement", RequestID: "new"}); err == nil {
-		t.Fatal("failed receipt accepted")
+	if _, err := c.SendMessageOrHold(context.Background(), h.AgentID, Message{Text: "sixth", RequestID: "q6"}); !errors.Is(err, ErrChatQueueFull) {
+		t.Fatalf("sixth send = %v, want queue full", err)
 	}
-	m, _, _ := c.HeldMessage(h.AgentID)
-	if m.RequestID != "old" || m.Text != "original" {
-		t.Fatal("receipt failure displaced original")
+	queue, err := c.store.ChatQueue(h.AgentID)
+	if err != nil || len(queue) != state.ChatQueueCapacity || queue[0].RequestID != "q0" || queue[4].RequestID != "q4" {
+		t.Fatalf("queue after refusal = %+v %v", queue, err)
 	}
-	mu.Lock()
-	old := receipts["old"]
-	mu.Unlock()
-	if old != "held" {
-		t.Fatalf("old receipt=%s", old)
+	if rec, err := c.store.AttachmentReceipt(h.AgentID, "q6"); err != nil || rec.Delivery != "prepared" {
+		t.Fatalf("refused receipt = %+v %v", rec, err)
 	}
 }
 
@@ -349,19 +342,32 @@ func TestReceiptFailureAfterDurableMessageNeverRequestsByteRollback(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.SetMessageOutcomeHandler(func(_ string, id, outcome string) error {
+	// The exact claim is lost after the user event is durable and before the
+	// pre-write commit, as when a fence wins: nothing reaches the provider and
+	// the owned bytes stay with the released receipt (TS-01.R54 step 4).
+	c.beforePromptWrite = func(id string) {
 		w.mu.Lock()
 		synced := w.synced
 		w.mu.Unlock()
-		if id != "accepted" || outcome != "submitted" || !synced {
-			t.Error("receipt preceded synced accepted event")
+		if id != "accepted" || !synced {
+			t.Error("pre-write commit preceded synced accepted event")
 		}
-		return errors.New("receipt unavailable")
-	})
-	_, err = c.SendMessageOrHold(context.Background(), h.AgentID, Message{Attachments: []attachment.Descriptor{d}, RequestID: "accepted"})
-	if !errors.Is(err, ErrMessageAccepted) {
-		t.Fatalf("post-event failure=%v, missing accepted sentinel", err)
+		rec, err := c.store.AttachmentReceipt(h.AgentID, id)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if _, err := c.store.ReleaseChatInputUnsent(h.AgentID, id, rec.ClaimTurnID); err != nil {
+			t.Error(err)
+		}
 	}
+	if _, err = c.SendMessageOrHold(context.Background(), h.AgentID, Message{Attachments: []attachment.Descriptor{d}, RequestID: "accepted"}); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	waitFor(t, "unsent release", func() bool {
+		rec, err := c.store.AttachmentReceipt(h.AgentID, "accepted")
+		return err == nil && rec.Delivery == "released" && rec.ReleaseReason == "unsent"
+	})
 	raw, err := os.ReadFile(path)
 	if err != nil || !bytes.Contains(raw, []byte(`"request_id":"accepted"`)) {
 		t.Fatal("accepted message not durable")

@@ -14,6 +14,8 @@ What v0.28.0 settled is archived in
 [HANDOFF-through-2026-12-03](../archive/state/HANDOFF-through-2026-12-03.md).
 The v0.28.0 publication and subsequent CI fixture repair are archived in
 [HANDOFF-through-2026-12-13](../archive/state/HANDOFF-through-2026-12-13.md).
+Settled ARCH-POST028 and sidecar fixes from the active list are archived in
+[HANDOFF-active-settled-2026-12-19](../archive/state/HANDOFF-active-settled-2026-12-19.md).
 Follow the selected skill. Archives are not live queues.
 
 ## Current position
@@ -58,6 +60,30 @@ The Antigravity expansion design is complete. Its [implementation handoff](../re
 links the eight waiting units and their provider acceptance criteria.
 
 ## Active change
+
+[Five-message chat queue](../ready-changes/five-message-chat-queue.md) is in progress
+(claimed 2026-12-19, Chuck task `tk_92e8db0d8de483cf`), one review unit for all slices. Governing
+items: FS-03.R132–R135, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99, TS-08.R186, TS-13.R34.
+- **Slice 1, backend and CLI (2026-12-19).** Migration 90 makes `attachment_receipts` the
+  queue authority (claimed/writing/withdrawing, entry order and revision, original request,
+  release reason, manual admission, handoff lease) and adds admission and draft-decision tables.
+  The runtime drains the FIFO (capacity 5) by exact claim, a pre-write `writing` CAS that
+  rechecks the gate, and classifier settlement. Steer promotes only the head; Stop and exit
+  release the queue and publish `input_recovery_changed`. HTTP adds the ordered queue, paged
+  recoveries, `queue_full`, `turn_active`, `handoff_expired`, Send now, `PATCH /prompt`,
+  revisioned withdrawal with the draft handoff, tracked draft refusals and the phone allowlist.
+  CLI adds `withdraw --held-id --revision` and `edit-queued`. The current composer treats a raw
+  `claimed`/`writing` reply as sent. `make test`, `make build`, UI tests/build/embed, spec
+  checks and focused `-race` runs passed, including the built-binary CLI queue journey.
+- **Next, slice 2 (runtime fidelity).** Hidden `pending_write` event and synced
+  `prompt_written` marker; transport-level pre-write hook; history/search/reader visibility and
+  `index_pending` repair; quota-continuation reservation as manual admission; phone-guard early
+  refusal recording; tracked admission on the assignment-queue path.
+- **Then, slice 3 (TS-08.R186).** Desktop and phone queue disclosure, edit, Send now,
+  recoveries, IndexedDB draft handoff and tracked Send; labeled screenshots.
+- **Owed evidence.** Runtime marker/transport fault injection; HTTP lost-reply and handoff
+  expiry fault injection; FS-22.A12's attachment reuse/prune/replay; desktop and phone
+  acceptance.
 
 Native rewind Edit and cursor Fork from here: NATIVE-REWIND-1 through -4 are fixed and passed
 the independent fix check. Slice 4 waits on the packaged Claude/Codex receipts and the rendered
@@ -139,42 +165,6 @@ is in progress.
   clipping. Search passages are page-bounded and the prefix fold is cancellable. The sink
   trusts only each provider's adapter-assigned tool identity. Known limits that predate the
   fix: Codex refuses parallel retrieval approvals as uncorrelated.
-- **Fixed (2026-12-12).** ARCH-POST028-3/-7/-9 passed the independent fix check.
-  Fresh formulation discarded a reply after a revision changed during inference. Native
-  formulation discarded an already-returned reply after the revision changed during disposal.
-  Ordinary parent appends still allowed fresh fallback from the original prefix. A sources-only
-  capture's Retry used the original and added file snapshots with explicit per-source clipping.
-  Resolve after the durable claim prevented worker registration, retrieval, and session creation.
-  These checks used fake ACP and the real server and store. The installed-provider evidence
-  limits are recorded in the [architecture review](../archive/reviews/architecture/v0.28.0-next-evidence.md).
-- **Fixed (2026-12-12, `c211360d`).** ARCH-POST028-15: the phone composer's IME flag now
-  clears when its textarea is replaced or unmounted, so picks work after a pane switch or
-  Stop/Resume. Evidence is jsdom only; physical keyboard acceptance stays with SKILL-PICK-IME-1.
-- **Fixed (2026-12-13, `72e5bb11`).** ARCH-POST028-19 passed independent review, focused
-  reader checks and the tagged race check. Paired tracked-file reads and revision probes use
-  the directory descriptor that was checked for project ownership. The directory-rotation
-  regression verifies that an in-flight read keeps the admitted contents and revision.
-- **Fixed (2026-12-12, `e4991520`).** ARCH-POST028-14 and -21: fresh managed Codex
-  sessions share additive instruction delivery across Start and Resume. A missing advertisement
-  refuses before session creation. Isolated ACP writes honor the attempt deadline, and cleanup
-  reaps a stalled adapter process while preserving owed session disposal. Evidence covers the
-  fake-ACP wire, OS pipes and server formulation admission. Packaged Codex acceptance remains owed.
-- **Fixed (2026-12-12, `c28e24ae`).** ARCH-POST028-20 passed the independent fix check.
-  While a rewind awaits chat read-back or its committed completion, Resume refuses other
-  interfaces and switch runtime refuses, before any launch or identity write. Evidence is fake
-  ACP only; see the [architecture review](../archive/reviews/architecture/v0.28.0-next-evidence.md).
-- **Fixed (2026-12-12, `6c9aa643`).** ARCH-POST028-8 passed the independent fix check.
-  Sources store the chat's conversation revision and a file's workspace-qualified path. Live and
-  archived readers reveal a passage only after the shared server check finds the whole saved
-  range active. A partly superseded passage shows its saved excerpt, even when its first event
-  survives. Evidence is fake transcript and MSW only; see the
-  [architecture review](../archive/reviews/architecture/v0.28.0-next-evidence.md).
-- **Fixed (2026-12-12, `abb7ffcd`).** ARCH-POST028-4/-5/-6 passed the independent fix check.
-  Revisit admission rechecks revisions in the receipt transaction, and the original request replays
-  its receipt after later changes. Conflicts refresh the composer's revisions. Source recovery
-  follows input moved by assignment handoff through the shared chat-input classifier. Capture
-  keeps its chosen target and never falls back to create (TS-16.R6/R11). Evidence is fake-ACP and
-  MSW only; see the [architecture review](../archive/reviews/architecture/v0.28.0-next-evidence.md).
 - **Done (2026-12-11).** TS-15.R1/R5 freeze and revalidate origin provenance and use one
   folded transcript prefix for excerpts and retrieval. SIDECAR-PROVENANCE-1/2/3 are repaired
   and independently checked. Admission reads the settled revision in one SQLite snapshot,
@@ -184,13 +174,6 @@ is in progress.
   both providers, with fake ACP evidence for busy-parent and unavailable-native paths.
   The tightened FS-24.A1 live run passed on both providers on `6028d8d3` (Codex on its third
   run, after one search-free answer and one uncompacted parent). See [TS-15 §5](../specs/tech/TS-15-contextual-sidecars.md#5-deviations--open-decisions).
-- **Fixed (2026-12-11).** SIDECAR-RESTART-SCRATCH-1 passed the independent fix check. Each
-  attempt's scratch directory is `chuck-sidecar-<home tag>-*`. Before the follow-up worker
-  starts, startup removes this home's tagged directories, leaving others' and symlinks alone
-  (TS-15 §5). Known limits: untagged directories from before the fix need manual removal, and
-  `chuck-quota-check-*`/`chuck-quota-cleanup-*` scratch still leaks on a hard crash. The live
-  hard-crash recheck passed on both providers in disposable homes on `6028d8d3`. Authorized
-  project-material reads remain planned.
 
 ## Decisions needing input
 

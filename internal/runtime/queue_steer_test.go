@@ -174,13 +174,11 @@ func TestSendPromptOrHoldQueuesOneFollowUpAndDeliversItAsTheNextTurn(t *testing.
 		}
 	}
 
+	// FS-03.R132: both follow-ups wait in order and each starts its own turn.
 	release()
-	got := waitForPrompts(t, promptLog, 2)
-	if len(got) != 2 {
-		t.Fatalf("provider prompts = %v, want exactly two turns", got)
-	}
-	if got[1] != "third" {
-		t.Fatalf("delivered follow-up = %q, want the replacing message %q", got[1], "third")
+	got := waitForPrompts(t, promptLog, 3)
+	if len(got) != 3 || got[1] != "second" || got[2] != "third" {
+		t.Fatalf("provider prompts = %v, want [first second third]", got)
 	}
 }
 
@@ -188,28 +186,28 @@ func TestSendPromptOrHoldQueuesOneFollowUpAndDeliversItAsTheNextTurn(t *testing.
 // any newer Send can claim it. This deterministic gate-level regression covers
 // the ordering that a race detector cannot observe (FS-03.A31, INV §5/§15).
 func TestHeldSuccessorOwnsGateBeforeNewerSend(t *testing.T) {
+	st := queueTestStore(t, "a")
+	queueTestEntry(t, st, "a", "g1", "queued first")
 	as := &agentState{
-		journal: NewJournal("", nil),
-		turn: currentTurn{
-			turnActive: true,
-			turnSeq:    1,
-			held:       heldMessage{Text: "queued first", AfterSeq: 7},
-		},
+		agentID:    "a",
+		generation: "g1",
+		store:      st,
+		journal:    NewJournal("", nil),
+		turn:       currentTurn{turnActive: true, turnSeq: 1},
 	}
 	as.mu.Lock()
 	text, turnID := as.reserveHeldSuccessorLocked()
+	_, newerClaimed := as.claimTurnForLocked("newer")
 	as.mu.Unlock()
-	if text.Text != "queued first" || turnID == "" {
-		t.Fatalf("reserved successor = %q %q", text.Text, turnID)
+	if text.Text != "queued first" || turnID != "t_000000000002" || text.claimTurn != turnID {
+		t.Fatalf("reserved successor = %+v %q", text, turnID)
 	}
-	if _, held, err := as.claimTurnOrHold("newer send"); err != nil || !held {
+	if newerClaimed {
 		t.Fatal("newer Send claimed the gate before the queued successor")
 	}
-	as.mu.Lock()
-	got := as.turn.held.Text
-	as.mu.Unlock()
-	if got != "newer send" {
-		t.Fatalf("next held message = %q, want newer send", got)
+	head, err := st.AttachmentReceipt("a", text.RequestID)
+	if err != nil || head.Delivery != "claimed" || head.ClaimTurnID != turnID || !head.IndexPending {
+		t.Fatalf("successor receipt %+v %v", head, err)
 	}
 }
 
@@ -239,8 +237,11 @@ func TestWithdrawnFollowUpIsNeverSent(t *testing.T) {
 	}
 }
 
+// FS-03.R133, TS-03.R99: withdrawal names one entry; the others keep their
+// place, a repeated withdrawal is stale, and a legacy call without an ID
+// refuses while more than one entry could be meant.
 func TestWithdrawHeldExpectedIDLeavesReplacementUntouched(t *testing.T) {
-	c, h, _, release, _ := busyAgent(t)
+	c, h, _, release, promptLog := busyAgent(t)
 	ctx := context.Background()
 	if held, err := c.SendPromptOrHold(ctx, h.AgentID, "first held"); err != nil || !held {
 		t.Fatalf("first hold = %v, %v", held, err)
@@ -249,17 +250,27 @@ func TestWithdrawHeldExpectedIDLeavesReplacementUntouched(t *testing.T) {
 	if err != nil || heldID == "" || snapshot.Text != "first held" {
 		t.Fatalf("snapshot = %#v/%q/%v", snapshot, heldID, err)
 	}
-	if held, err := c.SendPromptOrHold(ctx, h.AgentID, "replacement"); err != nil || !held {
-		t.Fatalf("replacement hold = %v, %v", held, err)
+	if held, err := c.SendPromptOrHold(ctx, h.AgentID, "second held"); err != nil || !held {
+		t.Fatalf("second hold = %v, %v", held, err)
+	}
+	if _, _, err := c.WithdrawHeldExpected(h.AgentID, ""); !errors.Is(err, ErrHeldChanged) {
+		t.Fatalf("ambiguous legacy withdraw = %v", err)
+	}
+	removed, ok, err := c.WithdrawHeldExpected(h.AgentID, heldID)
+	if err != nil || !ok || removed.Text != "first held" {
+		t.Fatalf("withdraw = %+v %v %v", removed, ok, err)
 	}
 	if _, removed, err := c.WithdrawHeldExpected(h.AgentID, heldID); !errors.Is(err, ErrHeldChanged) || removed {
 		t.Fatalf("stale withdraw = removed %v, err %v", removed, err)
 	}
 	current, _, currentID, err := c.HeldSnapshot(h.AgentID)
-	if err != nil || current.Text != "replacement" || currentID == heldID {
-		t.Fatalf("replacement after stale withdraw = %#v/%q/%v", current, currentID, err)
+	if err != nil || current.Text != "second held" || currentID == heldID {
+		t.Fatalf("remaining entry after withdraw = %#v/%q/%v", current, currentID, err)
 	}
 	release()
+	if got := waitForPrompts(t, promptLog, 2); len(got) != 2 || got[1] != "second held" {
+		t.Fatalf("provider prompts = %v", got)
+	}
 }
 
 // TestCancelDeliversTheHeldFollowUp is FS-03.A32's runtime half: cancelling is
@@ -617,9 +628,9 @@ func TestEventsCarryTheExecutingTurnAcrossAHeldSuccessor(t *testing.T) {
 	}
 }
 
-// FS-03.R99 (ASW1-1): a follow-up accepted as held while the turn was healthy
-// stays held and unsubmitted when the turn's end latches a history failure, so
-// the person can still recover it.
+// FS-03.R99/R134, TS-01.R54: a follow-up accepted while the turn was healthy
+// is never submitted when the turn's end latches a history failure. Its claim
+// is released unsent, so the person recovers it explicitly.
 func TestHeldSurvivesHistoryRefusal(t *testing.T) {
 	c, h, _, release, promptLog := busyAgent(t)
 	if held, err := c.SendPromptOrHold(context.Background(), h.AgentID, "keep this follow-up"); err != nil || !held {
@@ -631,18 +642,18 @@ func TestHeldSurvivesHistoryRefusal(t *testing.T) {
 	}
 	as.journal.Attach(&recordingWriter{syncFail: true}, &removalIndexer{})
 	release()
-	// The turn settles, its successor is refused, and the hold comes back.
+	// The turn settles and its successor is refused before any write.
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		as.mu.Lock()
-		settled := !as.turn.turnActive && as.turn.held.Text == "keep this follow-up"
+		idle := !as.turn.turnActive
 		as.mu.Unlock()
-		if settled {
+		recovery, err := c.store.AttachmentRecovery(h.AgentID)
+		if idle && err == nil && recovery.ReleaseReason == "unsent" && strings.Contains(recovery.MessageJSON, "keep this follow-up") {
 			break
 		}
 		if time.Now().After(deadline) {
-			text, _, _ := c.Held(h.AgentID)
-			t.Fatalf("held after history refusal = %q; native prompts = %v", text, promptTexts(t, promptLog))
+			t.Fatalf("recovery after history refusal = %+v %v; native prompts = %v", recovery, err, promptTexts(t, promptLog))
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

@@ -133,6 +133,24 @@ describe("Composer autocomplete", () => {
       .toEqual([expect.objectContaining({ seq: 7, text: "read this" })]);
   });
 
+  // TS-03.R99: the reply acknowledges admission at the claim, before the write,
+  // so a raw claimed receipt is a sent attachment message, not an uncertain one.
+  it("treats a claimed attachment reply as sent", async () => {
+    server.use(http.post("/api/sessions/:id/prompt", () =>
+      HttpResponse.json({ accepted: true, agent_id: "a_1", delivery: "sent", after_seq: 0,
+        request_id: "file-claimed", attachment_delivery: "claimed", attachments: [] }, { status: 202 })));
+    render(<Composer agentId="a_1" busy={false} />);
+    fireEvent.change(screen.getByLabelText("Choose files to attach"), { target: { files: [new File(["file"], "one.txt", { type: "text/plain" })] } });
+    type(screen.getByRole("textbox") as HTMLTextAreaElement, "claimed message");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(""));
+    expect(screen.queryByText(/could not be confirmed/)).not.toBeInTheDocument();
+    expect(useTranscriptStore.getState().byAgent.a_1?.filter((event) => event.kind === "user_text"))
+      .toEqual([expect.objectContaining({ text: "claimed message" })]);
+  });
+
   // FS-03.A64: a definite refusal consumed nothing, so it keeps the draft and
   // error but must not claim an unconfirmed send; an unknown outcome still does.
   it("offers no unconfirmed-send Retry after a definite image refusal", async () => {

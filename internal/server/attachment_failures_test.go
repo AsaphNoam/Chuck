@@ -3,7 +3,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -12,51 +11,44 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 )
 
-func TestReceiptFailureAfterDurableMessagePreservesCopiesAndRetry(t *testing.T) {
+// The reply acknowledges admission at the claimed receipt (TS-03.R99): a
+// retry re-projects that receipt without a second delivery or new copies, and
+// a later unknown settlement still offers the owned copy for recovery. The
+// pre-write refusal path is covered by the runtime's pre-write fence test.
+func TestClaimedMessageRetryPreservesCopiesAndRecovery(t *testing.T) {
 	srv, h, id := attachmentTestServer(t, nil)
-	srv.registry.SetMessageOutcomeHandler(func(agent, request, delivery string) error {
-		if delivery == "submitted" {
-			return errors.New("injected receipt update failure")
-		}
-		return srv.stateStore.SetAttachmentDelivery(agent, request, delivery)
-	})
 	part := uploadPart{field: "f", name: "failure.txt", data: []byte("immutable bytes before failed receipt")}
 	meta := messageMetadata(t, "receipt-failure", "exact message", part)
 	resp, body := postAttachmentMessage(t, h, "/api/sessions/"+id+"/prompt", meta, part)
-	if resp.StatusCode != http.StatusConflict {
-		t.Fatalf("unconfirmed message did not report uncertainty: %d %s", resp.StatusCode, body)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("admitted message = %d %s", resp.StatusCode, body)
 	}
+	first := decodeAttachmentAcceptance(t, body)
+	if first.Delivery != "sent" || !map[string]bool{"claimed": true, "writing": true, "submitted": true}[first.AttachmentDelivery] {
+		t.Fatalf("admission projection %+v", first)
+	}
+	waitStatus(t, srv, id, "idle")
 	receipt, err := srv.stateStore.AttachmentReceipt(id, "receipt-failure")
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || receipt.Delivery != "submitted" {
+		t.Fatalf("settled receipt %+v %v", receipt, err)
 	}
 	var accepted runtime.Message
 	if err := json.Unmarshal([]byte(receipt.MessageJSON), &accepted); err != nil || len(accepted.Attachments) != 1 {
 		t.Fatalf("retained message %+v: %v", accepted, err)
-	}
-	events := readEvents(t, srv, id)
-	count := 0
-	for _, ev := range events {
-		if ev.Type == runtime.EvUserPrompt {
-			count++
-		}
-	}
-	if count != 1 {
-		t.Fatalf("durable message count %d", count)
 	}
 	read := serveLocal(t, h, http.MethodGet, "/api/sessions/"+id+"/attachments/"+accepted.Attachments[0].ID, nil)
 	if read.Code != http.StatusOK || read.Body.String() != string(part.data) {
 		t.Fatal("durable event lost attachment bytes")
 	}
 	resp, body = postAttachmentMessage(t, h, "/api/sessions/"+id+"/prompt", meta, part)
-	if resp.StatusCode != http.StatusConflict {
+	if resp.StatusCode != http.StatusAccepted || decodeAttachmentAcceptance(t, body).AttachmentDelivery != "submitted" {
 		t.Fatalf("retry %d %s", resp.StatusCode, body)
 	}
 	retried, err := srv.stateStore.AttachmentReceipt(id, "receipt-failure")
 	if err != nil || retried.MessageJSON != receipt.MessageJSON {
 		t.Fatal("retry reassigned owned copy")
 	}
-	count = 0
+	count := 0
 	for _, ev := range readEvents(t, srv, id) {
 		if ev.Type == runtime.EvUserPrompt {
 			count++
@@ -65,20 +57,12 @@ func TestReceiptFailureAfterDurableMessagePreservesCopiesAndRetry(t *testing.T) 
 	if count != 1 {
 		t.Fatalf("retry duplicated accepted event: %d", count)
 	}
-	// No provider frame was released before the failed hook. Startup offers
-	// this prepared copy for explicit recovery; unknown consumption also requires
-	// a deliberate new Send, never replay of the original command.
-	if err := srv.stateStore.ReleaseRestartedAttachments(); err != nil {
+	// Unknown consumption requires a deliberate new Send, never replay of the
+	// original command; the owned copy stays offered for recovery.
+	if err = srv.stateStore.SetAttachmentDelivery(id, "receipt-failure", "unknown"); err != nil {
 		t.Fatal(err)
 	}
-	recovered, err := srv.stateStore.AttachmentRecovery(id)
-	if err != nil || recovered.RequestID != "receipt-failure" {
-		t.Fatalf("unsubmitted recovery %+v %v", recovered, err)
-	}
-	if err = srv.stateStore.SetAttachmentDelivery(id, recovered.RequestID, "unknown"); err != nil {
-		t.Fatal(err)
-	}
-	if recovered, err = srv.stateStore.AttachmentRecovery(id); err != nil || recovered.RequestID != "receipt-failure" {
+	if recovered, err := srv.stateStore.AttachmentRecovery(id); err != nil || recovered.RequestID != "receipt-failure" {
 		t.Fatalf("ambiguous input lost explicit recovery: %+v %v", recovered, err)
 	}
 }

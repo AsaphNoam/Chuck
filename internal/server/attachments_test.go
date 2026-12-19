@@ -263,7 +263,7 @@ func TestMultipartSendPersistsBytesAndRetryIsIdempotent(t *testing.T) {
 		t.Fatalf("multipart Send = %d %s", resp.StatusCode, body)
 	}
 	accepted := decodeAttachmentAcceptance(t, body)
-	if !accepted.Accepted || accepted.RequestID != "send-1" || accepted.AttachmentDelivery != "submitted" || len(accepted.Attachments) != 1 {
+	if !accepted.Accepted || accepted.RequestID != "send-1" || accepted.Delivery != "sent" || !map[string]bool{"claimed": true, "writing": true, "submitted": true}[accepted.AttachmentDelivery] || len(accepted.Attachments) != 1 {
 		t.Fatalf("acceptance = %+v", accepted)
 	}
 	want := accepted.Attachments[0]

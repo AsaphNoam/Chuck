@@ -1219,6 +1219,16 @@ CREATE INDEX idx_follow_up_revisits_open ON follow_up_revisits(collection_id, st
 ALTER TABLE follow_up_sources ADD COLUMN file_identity TEXT NOT NULL DEFAULT '' CHECK(length(CAST(file_identity AS BLOB)) <= 8192);
 UPDATE follow_up_sources SET seq_to = seq_from WHERE seq_from > 0 AND seq_to = 0;`,
 	},
+	{
+		// Chat follow-up queue (FS-03.R132–R135, TS-02.R73): the receipt store
+		// becomes the queue authority. Delivery gains claimed, writing and
+		// withdrawing; pending chat entries carry their generation, entry ID,
+		// order and revision beside immutable original-request evidence.
+		// Send now admission rows and exact draft-tracked decisions are
+		// additive tables. Rebuilt because SQLite cannot widen a CHECK.
+		version: 90,
+		apply:   migrateChatQueueReceipts,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {
@@ -1565,5 +1575,87 @@ INSERT INTO quota_intents SELECT * FROM temp.quota_intents_v73;
 DROP TABLE temp.quota_intents_v73;
 CREATE INDEX idx_quota_intents_due ON quota_intents(due_at, agent_id)
   WHERE state IN ('scheduled','deferred') AND due_at IS NOT NULL;`)
+	return err
+}
+
+// attachmentReceiptsV89Columns are the receipt columns before the chat queue
+// rebuild; earlier databases may have added them in a different order.
+const attachmentReceiptsV89Columns = `agent_id,request_id,payload_hash,message_json,action,delivery,outcome,dismissed,updated_at,
+assignment_task_id,source_agent_id,recovery_attempt_id,recovery_attempt_hash,claimed_task_id,quota_chain_id,origin_task_id,origin_question`
+
+func migrateChatQueueReceipts(tx *sql.Tx) error {
+	var found int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'attachment_receipts'`).Scan(&found); err != nil || found == 0 {
+		return err
+	}
+	var existing int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM attachment_receipts`).Scan(&existing); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`ALTER TABLE attachment_receipts RENAME TO attachment_receipts_v89;
+DROP INDEX IF EXISTS idx_attachment_recovery;
+CREATE TABLE attachment_receipts (
+ agent_id TEXT NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
+ request_id TEXT NOT NULL,
+ payload_hash TEXT NOT NULL,
+ message_json TEXT NOT NULL CHECK(length(CAST(message_json AS BLOB)) <= 98304),
+ action TEXT NOT NULL CHECK(action IN ('prompt','steer')),
+ delivery TEXT NOT NULL CHECK(delivery IN ('prepared','held','claimed','writing','withdrawing','submitted','released','failed','unknown')),
+ outcome TEXT NOT NULL DEFAULT '',
+ dismissed INTEGER NOT NULL DEFAULT 0 CHECK(dismissed IN (0,1)),
+ updated_at TEXT NOT NULL,
+ assignment_task_id TEXT NOT NULL DEFAULT '',
+ source_agent_id TEXT NOT NULL DEFAULT '',
+ recovery_attempt_id TEXT NOT NULL DEFAULT '',
+ recovery_attempt_hash TEXT NOT NULL DEFAULT '',
+ claimed_task_id TEXT NOT NULL DEFAULT '',
+ quota_chain_id TEXT NOT NULL DEFAULT '',
+ origin_task_id TEXT NOT NULL DEFAULT '',
+ origin_question TEXT NOT NULL DEFAULT '',
+ queue_generation TEXT NOT NULL DEFAULT '',
+ queue_entry_id TEXT NOT NULL DEFAULT '',
+ queue_order INTEGER NOT NULL DEFAULT 0,
+ revision INTEGER NOT NULL DEFAULT 0,
+ after_seq INTEGER NOT NULL DEFAULT 0,
+ original_json TEXT NOT NULL DEFAULT '' CHECK(length(CAST(original_json AS BLOB)) <= 98304),
+ edit_request_id TEXT NOT NULL DEFAULT '',
+ edit_payload_hash TEXT NOT NULL DEFAULT '',
+ claim_turn_id TEXT NOT NULL DEFAULT '',
+ index_pending INTEGER NOT NULL DEFAULT 0 CHECK(index_pending IN (0,1)),
+ release_reason TEXT NOT NULL DEFAULT '',
+ manual_admission_request_id TEXT NOT NULL DEFAULT '',
+ handoff_token TEXT NOT NULL DEFAULT '',
+ handoff_expires_at TEXT NOT NULL DEFAULT '',
+ handoff_settled_token TEXT NOT NULL DEFAULT '',
+ PRIMARY KEY(agent_id,request_id)
+);`); err != nil {
+		return err
+	}
+	if existing > 0 {
+		if _, err := tx.Exec(`INSERT INTO attachment_receipts(` + attachmentReceiptsV89Columns + `) SELECT ` + attachmentReceiptsV89Columns + ` FROM attachment_receipts_v89`); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(`DROP TABLE attachment_receipts_v89;
+CREATE INDEX idx_attachment_recovery ON attachment_receipts(agent_id,updated_at)
+WHERE delivery IN ('released','failed') AND dismissed = 0;
+CREATE INDEX idx_chat_queue ON attachment_receipts(agent_id,queue_order) WHERE queue_entry_id <> '';
+CREATE TABLE IF NOT EXISTS chat_queue_admissions (
+ agent_id TEXT NOT NULL,
+ request_id TEXT NOT NULL CHECK(length(CAST(request_id AS BLOB)) BETWEEN 1 AND 128),
+ head_request_id TEXT NOT NULL,
+ held_id TEXT NOT NULL,
+ revision INTEGER NOT NULL,
+ created_at TEXT NOT NULL,
+ PRIMARY KEY(agent_id,request_id)
+);
+CREATE TABLE IF NOT EXISTS draft_send_decisions (
+ agent_id TEXT NOT NULL,
+ request_id TEXT NOT NULL CHECK(length(CAST(request_id AS BLOB)) BETWEEN 1 AND 128),
+ decision TEXT NOT NULL CHECK(decision IN ('accepted','refused')),
+ reason TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL,
+ PRIMARY KEY(agent_id,request_id)
+);`)
 	return err
 }

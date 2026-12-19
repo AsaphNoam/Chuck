@@ -14,19 +14,20 @@ func TestPromotedSteerRejectsReplacedHeldSnapshot(t *testing.T) {
 	if _, err := c.SendPromptOrHold(context.Background(), h.AgentID, "device A"); err != nil {
 		t.Fatal(err)
 	}
-	old, _, err := c.HeldMessage(h.AgentID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	if _, err := c.SendPromptOrHold(context.Background(), h.AgentID, "device B"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.SteerMessage(context.Background(), h.AgentID, Message{HeldID: old.HeldID}); !errors.Is(err, ErrHeldChanged) {
-		t.Fatalf("stale promotion = %v; want held changed", err)
+	queue, err := c.store.ChatQueue(h.AgentID)
+	if err != nil || len(queue) != 2 {
+		t.Fatalf("queue = %+v %v", queue, err)
+	}
+	// Empty Steer can claim only the displayed head (TS-03.R99).
+	if _, err := c.SteerMessage(context.Background(), h.AgentID, Message{HeldID: queue[1].QueueEntryID}); !errors.Is(err, ErrHeldChanged) {
+		t.Fatalf("non-head promotion = %v; want held changed", err)
 	}
 	current, _, err := c.HeldMessage(h.AgentID)
-	if err != nil || current.Text != "device B" {
-		t.Fatalf("replacement = %+v %v", current, err)
+	if err != nil || current.Text != "device A" {
+		t.Fatalf("head = %+v %v", current, err)
 	}
 	if _, err := os.Stat(steerLog); !os.IsNotExist(err) {
 		t.Fatalf("stale promotion reached the provider: %v", err)

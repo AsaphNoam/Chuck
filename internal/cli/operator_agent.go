@@ -98,8 +98,17 @@ func newOperatorAgentCmd() *cobra.Command {
 	}
 	withdraw := agentOperation("withdraw <id>", "DELETE", "prompt", 1, false, false, nil)
 	withdraw.Flags().String("recovery-request-id", "", "dismiss only this owned recovered message")
-	withdraw.Flags().String("held-id", "", "withdraw only this exact held message")
+	withdraw.Flags().String("held-id", "", "withdraw only this exact queued entry")
+	withdraw.Flags().Int64("revision", 0, "exact queued revision from `agent held`")
 	parent.AddCommand(withdraw)
+	editQueued := agentOperation("edit-queued <id>", "PATCH", "prompt", 1, true, false, []string{"held_id", "expected_revision"})
+	editQueued.Flags().String("held-id", "", "exact queued entry id from `agent held`")
+	editQueued.Flags().Int64("expected-revision", 0, "exact current revision from `agent held`")
+	editQueued.Flags().StringArray("attach", nil, "local file to add (repeatable); 10 files, 10 MiB each, 25 MiB total")
+	editQueued.Flags().String("request-id", "", "edit receipt id; an identical retry returns the saved revision")
+	editQueued.Long = "Replace one queued entry in place. Request JSON: {held_id,expected_revision,text,request_id?,attachment_ids?}; attachment_ids keeps files already on that entry and --attach adds new ones. Returns the saved revision, or held_changed when the entry moved, was sent or was edited elsewhere."
+	editQueued.Example = "chuck agent edit-queued AGENT_ID --held-id hold_x --expected-revision 1 --text-file message.txt --json"
+	parent.AddCommand(editQueued)
 	annotate := agentOperation("annotate <id>", "POST", "annotations", 1, false, false, []string{"annotations", "target"})
 	annotate.Flags().String("command-id", "", "receipt id; identical explicit retries reuse this id and batch")
 	parent.AddCommand(annotate)
@@ -119,7 +128,7 @@ func newOperatorAgentCmd() *cobra.Command {
 var agentOperationSummaries = map[string]string{
 	"list":                 "List agents with their state",
 	"show":                 "Show one agent's details",
-	"held":                 "Show the held or recovered message",
+	"held":                 "Show the queued and recovered messages",
 	"files":                "List files the agent edited, with diff references",
 	"commands":             "List shell commands the agent ran",
 	"available-commands":   "List the provider's advertised commands",
@@ -143,7 +152,8 @@ var agentOperationSummaries = map[string]string{
 	"background-task-stop": "Stop a native background task",
 	"send":                 "Send a message to the agent",
 	"steer":                "Steer the current turn",
-	"withdraw":             "Withdraw a held or recovered message",
+	"withdraw":             "Withdraw a queued or recovered message",
+	"edit-queued":          "Revise one queued message in place",
 	"annotate":             "Send annotations to an agent",
 	"file-search":          "Search workspace filenames",
 	"file":                 "Read a workspace file",
@@ -168,7 +178,7 @@ func agentOperation(use, method, suffix string, nargs int, text, yes bool, requi
 		"approve": "{tool_call_id}; approves only the exact pending tool call", "deny": "{tool_call_id}; denies only the exact pending tool call",
 		"background-task-stop": "{task_id,activity_id?}; reports acceptance, then inspect native task state for its terminal update",
 		"annotate":             "{annotations:[{anchor,seq?,path?,side?,start_line?,end_line?,excerpt,instruction}],overall_instruction?,target:{kind:\"self\"|\"agent\",agent_id?},omit_source_record?:boolean}; launch and annotate are separate operations",
-		"held":                 "no input; inspect the current held or recovered message", "withdraw": "no body; --recovery-request-id dismisses only that recovered receipt",
+		"held":                 "no input; the ordered chat queue with held ids and revisions, plus recoveries", "withdraw": "no body; --held-id with --revision withdraws that exact queued entry; --recovery-request-id dismisses only that recovered receipt",
 		"file": "--path; reads text without running commands", "file-search": "--query; bounded workspace filename search",
 		"available-commands": "no input; discovery never executes a provider command", "messages": "--limit 1–200 and --unread-only", "think-tank-results": "--after durable result cursor",
 	}
@@ -186,14 +196,14 @@ func agentOperation(use, method, suffix string, nargs int, text, yes bool, requi
 		if err != nil {
 			return err
 		}
-		for _, field := range []string{"role", "project", "backend", "model", "effort", "interface", "driver", "name", "group", "mode", "fast", "target", "episode-id", "revision", "tool-call-id", "task-id", "activity-id", "request-id", "command-id"} {
-			if c.Flags().Lookup(field) == nil || !c.Flags().Changed(field) {
+		for _, field := range []string{"role", "project", "backend", "model", "effort", "interface", "driver", "name", "group", "mode", "fast", "target", "episode-id", "revision", "held-id", "expected-revision", "tool-call-id", "task-id", "activity-id", "request-id", "command-id"} {
+			if method == "DELETE" || c.Flags().Lookup(field) == nil || !c.Flags().Changed(field) {
 				continue
 			}
 			var value any
 			if field == "fast" {
 				value, _ = c.Flags().GetBool(field)
-			} else if field == "revision" {
+			} else if field == "revision" || field == "expected-revision" {
 				value, _ = c.Flags().GetInt64(field)
 			} else {
 				value, _ = c.Flags().GetString(field)
@@ -249,10 +259,17 @@ func agentOperation(use, method, suffix string, nargs int, text, yes bool, requi
 		}
 		query := url.Values{}
 		for _, pair := range [][2]string{{"query", "q"}, {"path", "path"}, {"recovery-request-id", "recovery_request_id"}, {"held-id", "held_id"}} {
-			if c.Flags().Lookup(pair[0]) != nil && c.Flags().Changed(pair[0]) {
+			if method != "PATCH" && c.Flags().Lookup(pair[0]) != nil && c.Flags().Changed(pair[0]) {
 				v, _ := c.Flags().GetString(pair[0])
 				query.Set(pair[1], v)
 			}
+		}
+		if c.Name() == "withdraw" && c.Flags().Changed("revision") {
+			revision, _ := c.Flags().GetInt64("revision")
+			if revision < 1 || !c.Flags().Changed("held-id") {
+				return operatorInvalid("--revision must be positive and requires --held-id")
+			}
+			query.Set("revision", fmt.Sprint(revision))
 		}
 		if c.Name() == "messages" {
 			limit, _ := c.Flags().GetInt("limit")

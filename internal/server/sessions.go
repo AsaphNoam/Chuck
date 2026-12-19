@@ -91,6 +91,10 @@ func (s *Server) handleGetPrompt(w http.ResponseWriter, r *http.Request) {
 		}
 		body["recovery_status"] = status
 	}
+	if ae := s.addChatQueueFields(r, id, body); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
 	if recovery, e := s.stateStore.AttachmentRecovery(id); e == nil {
 		var recovered runtime.Message
 		if e = json.Unmarshal([]byte(recovery.MessageJSON), &recovered); e != nil {
@@ -122,6 +126,9 @@ func (s *Server) publishInputRecoveryChanged(agentID, requestID string) {
 // nothing is held returns the same body, so a double withdraw is not an error.
 func (s *Server) handleWithdrawPrompt(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if s.handleWithdrawQueued(w, r, id) {
+		return
+	}
 	if requestID := r.URL.Query().Get("recovery_request_id"); requestID != "" {
 		if !validRequestID(requestID) {
 			writeAPIError(w, apiError(runtime.CodeValidation, "invalid recovery request id"))
@@ -143,7 +150,7 @@ func (s *Server) handleWithdrawPrompt(w http.ResponseWriter, r *http.Request) {
 	removed, withdrawn, err := s.registry.WithdrawHeldExpected(id, r.URL.Query().Get("held_id"))
 	if err != nil {
 		if errors.Is(err, runtime.ErrHeldChanged) {
-			writeAPIError(w, apiError(runtime.CodeHeldChanged, "held message changed"))
+			writeAPIError(w, apiError(runtime.CodeHeldChanged, "More than one message is queued; withdraw a specific one."))
 			return
 		}
 		writeAPIError(w, sessionOpError(err))
@@ -1265,6 +1272,13 @@ func sessionOpError(err error) *runtime.APIError {
 		return apiError(runtime.CodeNotFound, "agent not started")
 	case errors.Is(err, runtime.ErrTurnInFlight):
 		return apiError(runtime.CodeConflict, "a turn is already in flight")
+	case errors.Is(err, runtime.ErrChatQueueFull):
+		// Refused before acceptance: the draft and the five entries stay (FS-03.R132).
+		return apiError(runtime.CodeQueueFull, "Queue full (5 of 5). Your message is kept; send it after a queued message goes out or withdraw one.")
+	case errors.Is(err, runtime.ErrTurnActive):
+		return apiError(runtime.CodeTurnActive, "A turn is running. The oldest queued message sends when it ends, or Steer it in.")
+	case errors.Is(err, runtime.ErrHeldChanged):
+		return heldChangedError()
 	case errors.Is(err, runtime.ErrEditInProgress):
 		// Refused before acceptance: the draft stays with the person (TS-01.R51).
 		return apiError(runtime.CodeEditInProgress, "Nothing was sent: this conversation is being edited. Your message is kept — send it once the edit finishes.")

@@ -21,7 +21,7 @@ func TestPromptReceiptAfterExitFollowsProviderOutput(t *testing.T) {
 		silent bool
 		reject bool
 		want   string
-	}{{"answered", false, false, "submitted"}, {"silent", true, false, "unknown"}, {"error_response", false, true, "unknown"}} {
+	}{{"answered", false, false, "submitted"}, {"silent", true, false, "unknown"}, {"error_response", false, true, "submitted"}} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, spec := newChatTest(t, "hold_turn")
 			dir := t.TempDir()
@@ -47,16 +47,15 @@ func TestPromptReceiptAfterExitFollowsProviderOutput(t *testing.T) {
 			var mu sync.Mutex
 			states := []string{}
 			settled := make(chan struct{}, 4)
-			c.SetMessageOutcomeHandler(func(agentID, id, delivery string) error {
-				// Persist before signalling so the durable assertion never races the write.
-				err := c.store.SetAttachmentDelivery(agentID, id, delivery)
+			// The claim path writes each exact transition itself; the observer
+			// fires after the durable write.
+			c.SetMessageTransitionObserver(func(_, id, delivery string) {
 				if id == "asked" {
 					mu.Lock()
 					states = append(states, delivery)
 					mu.Unlock()
 					settled <- struct{}{}
 				}
-				return err
 			})
 			if err := c.store.CreateAttachmentReceipt(state.AttachmentReceipt{AgentID: h.AgentID, RequestID: "asked", PayloadHash: "hash", MessageJSON: `{}`, Action: "prompt"}); err != nil {
 				t.Fatal(err)
@@ -91,8 +90,8 @@ func TestPromptReceiptAfterExitFollowsProviderOutput(t *testing.T) {
 			mu.Lock()
 			got := append([]string(nil), states...)
 			mu.Unlock()
-			if len(got) != 2 || got[0] != "submitted" || got[1] != tc.want {
-				t.Fatalf("receipt transitions = %v, want [submitted %s]", got, tc.want)
+			if len(got) != 2 || got[0] != "writing" || got[1] != tc.want {
+				t.Fatalf("receipt transitions = %v, want [writing %s]", got, tc.want)
 			}
 			receipt, err := c.store.AttachmentReceipt(h.AgentID, "asked")
 			if err != nil || receipt.Delivery != tc.want {

@@ -40,6 +40,8 @@ func TestOperatorAgentWireInventory(t *testing.T) {
 		{[]string{"steer", "a"}, "POST", "/api/sessions/a/steer", `{}`},
 		{[]string{"held", "a"}, "GET", "/api/sessions/a/prompt", ""},
 		{[]string{"withdraw", "a", "--recovery-request-id", "r"}, "DELETE", "/api/sessions/a/prompt?recovery_request_id=r", ""},
+		{[]string{"withdraw", "a", "--held-id", "hold_b", "--revision", "3"}, "DELETE", "/api/sessions/a/prompt?held_id=hold_b&revision=3", ""},
+		{[]string{"edit-queued", "a", "--held-id", "hold_b", "--expected-revision", "2", "--text", "revised", "--request-id", "edit_1"}, "PATCH", "/api/sessions/a/prompt", `{"held_id":"hold_b","expected_revision":2,"request_id":"edit_1","text":"revised"}`},
 		{[]string{"approve", "a", "--tool-call-id", "child-call"}, "POST", "/api/sessions/a/permission", `{"tool_call_id":"child-call","decision":"approve"}`},
 		{[]string{"deny", "a", "--tool-call-id", "call"}, "POST", "/api/sessions/a/permission", `{"tool_call_id":"call","decision":"deny"}`},
 		{[]string{"background-task-stop", "a", "--task-id", "task", "--activity-id", "child"}, "POST", "/api/sessions/a/background-task-stop", `{"task_id":"task","activity_id":"child"}`},

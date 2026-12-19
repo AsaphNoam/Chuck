@@ -198,7 +198,7 @@ func TestAttachmentReceiptForwardMigrationPreservesCheckpointDatabase(t *testing
 	if err = s.WriteAgent(testAgent("a_migrate", timeNow())); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.db.Exec(`DROP TABLE attachment_receipts; DELETE FROM schema_migrations WHERE version IN (51, 65, 69, 76, 79, 81)`); err != nil {
+	if _, err = s.db.Exec(`DROP TABLE attachment_receipts; DELETE FROM schema_migrations WHERE version IN (51, 65, 69, 76, 79, 81, 83, 90)`); err != nil {
 		t.Fatal(err)
 	}
 	var priorSchema string

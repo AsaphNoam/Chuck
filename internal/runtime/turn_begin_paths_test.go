@@ -148,10 +148,10 @@ func TestBeginTurnRecordsOriginForEveryEntryPath(t *testing.T) {
 		{
 			name: "send_or_hold_idle",
 			drive: func(t *testing.T, a *beginPathAgent) (outcome, string) {
-				if held, err := a.c.SendPromptOrHold(ctx, a.id, "hello"); err != nil || held {
-					t.Fatalf("SendPromptOrHold idle = held %v err %v, want sent", held, err)
+				if held, err := a.c.SendMessageOrHold(ctx, a.id, Message{Text: "hello", RequestID: "req-hello"}); err != nil || held {
+					t.Fatalf("SendMessageOrHold idle = held %v err %v, want sent", held, err)
 				}
-				return outcome{kind: state.TurnOriginPerson}, ""
+				return outcome{kind: state.TurnOriginPerson, id: "req-hello"}, ""
 			},
 		},
 		{
@@ -162,8 +162,8 @@ func TestBeginTurnRecordsOriginForEveryEntryPath(t *testing.T) {
 				}
 				waitForChunk(t, a.ch, "working")
 				first := a.turn(t)
-				if held, err := a.c.SendPromptOrHold(ctx, a.id, "second"); err != nil || !held {
-					t.Fatalf("SendPromptOrHold while busy = held %v err %v, want held", held, err)
+				if held, err := a.c.SendMessageOrHold(ctx, a.id, Message{Text: "second", RequestID: "req-second"}); err != nil || !held {
+					t.Fatalf("SendMessageOrHold while busy = held %v err %v, want held", held, err)
 				}
 				a.release()
 				waitForPrompts(t, a.promptLog, 2)
@@ -171,7 +171,7 @@ func TestBeginTurnRecordsOriginForEveryEntryPath(t *testing.T) {
 				deadline := time.Now().Add(5 * time.Second)
 				for {
 					if row := a.turn(t); row.TurnID != first.TurnID {
-						return outcome{kind: state.TurnOriginPerson}, row.TurnID
+						return outcome{kind: state.TurnOriginPerson, id: "req-second"}, row.TurnID
 					}
 					if time.Now().After(deadline) {
 						t.Fatal("held successor never began a new turn row")

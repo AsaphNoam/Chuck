@@ -468,6 +468,9 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		msg.SetMailRecordSink(s.recordMail)
 		registry.SetQuotaSettlement(s.settleQuotaTurn)
 		registry.SetMessageOutcomeHandler(s.stateStore.SetAttachmentDelivery)
+		// Queue and recovery projections change with every committed
+		// transition, including Stop and exit releases (TS-03.R99).
+		registry.SetMessageTransitionObserver(func(agentID, requestID, _ string) { s.publishInputRecoveryChanged(agentID, requestID) })
 		s.attachmentStartupErr = s.stateStore.ReleaseRestartedAttachments()
 		if s.attachmentStartupErr == nil {
 			s.attachmentStartupErr = s.recoverAttachmentStorage()
@@ -726,6 +729,7 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	go s.runKeepAwake(sweepCtx)
 	go s.runPushSender(sweepCtx)
+	go s.runChatHandoffExpiry(sweepCtx)
 	s.startFollowUpWorker(sweepCtx)
 	defer s.keepAwake.Close()
 	if s.sourceMgr != nil {

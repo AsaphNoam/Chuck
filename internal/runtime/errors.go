@@ -66,6 +66,11 @@ var (
 	// follow-up and there is none — typically because the turn ended and it was
 	// already delivered (FS-03.R50).
 	ErrNothingHeld = errors.New("runtime: no message is held for this agent")
+	// ErrChatQueueFull: five follow-ups already wait (FS-03.R132).
+	ErrChatQueueFull = errors.New("runtime: chat queue is full")
+	// ErrTurnActive: Send now found an ordinary turn holding the gate
+	// (TS-01.R54, TS-03.R99).
+	ErrTurnActive = errors.New("runtime: a turn is active")
 )
 
 // Session-configuration sentinels (TS-03.R37). A live setting change fails for
@@ -112,6 +117,9 @@ const (
 	CodeConflict             = "conflict"             // 409
 	CodeDeliveryUncertain    = "delivery_uncertain"   // 409
 	CodeHeldChanged          = "held_changed"         // 409
+	CodeQueueFull            = "queue_full"           // 409
+	CodeTurnActive           = "turn_active"          // 409
+	CodeHandoffExpired       = "handoff_expired"      // 409
 	CodeRecoveryChanged      = "recovery_changed"     // 409
 	CodeNotImplemented       = "not_implemented"      // 501
 	CodeRuntimeStartFailed   = "runtime_start_failed" // 502
@@ -240,7 +248,7 @@ func statusForCode(code string) int {
 		return http.StatusBadRequest // 400
 	case CodeNotFound, CodeGroupNotFound, CodeSourceNotFound:
 		return http.StatusNotFound // 404
-	case CodeFileChanging, CodeFileConflict, CodeFileSaveUncertain, CodeConflict, CodeDeliveryUncertain, CodeHeldChanged, CodeRecoveryChanged, CodeAgentNotRunning, CodeSwitchInProgress,
+	case CodeFileChanging, CodeFileConflict, CodeFileSaveUncertain, CodeConflict, CodeDeliveryUncertain, CodeHeldChanged, CodeQueueFull, CodeTurnActive, CodeHandoffExpired, CodeRecoveryChanged, CodeAgentNotRunning, CodeSwitchInProgress,
 		CodeSourceChanged, CodeSourceConflict, CodeApprovalRequired,
 		CodeAgentArchived, CodeAgentArchiving, CodeProjectArchived, CodeProjectArchiving,
 		CodeBackendExists, CodeBackendCatalogChanged, CodeDirectoryPickerBusy,

@@ -1,13 +1,13 @@
 # Five-message chat queue
 
-**State:** Waiting to start
+**State:** In progress (claimed 2026-12-19; see the handoff's Active change)
 **Why:** The operator asked to queue five follow-ups, collapse multiple pending messages, and
 edit any pending message in place. Cancel, Stop and restart recovery, and editing while delivery
 runs are confirmed.
 **Relevant requirements:** FS-03.R132–R135/R100, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73,
 TS-03.R99, TS-08.R186, TS-13.R34, INV §2/§4/§5/§8/§9/§11/§14/§15/§16/§17/§18/§19/§20/§23.
-**Design review:** CHAT-QUEUE-DESIGN-1 through -3 are closed. The repair for the remaining
-CHAT-QUEUE-DESIGN-4 case from `271b653d` awaits independent Sol 6.2 High verification.
+**Design review:** CHAT-QUEUE-DESIGN-1 through -4 are closed. The independent verification of
+-4 against `e8d0231d` was committed in `e5642293`.
 
 ## Outcome
 
@@ -169,4 +169,4 @@ entries, with Edit and Withdraw available on each pending message.
 
 ## Waiting on
 
-Independent Sol 6.2 High verification of CHAT-QUEUE-DESIGN-4.
+Nothing. Implementation slices and owed evidence are tracked in the handoff's **Active change**.

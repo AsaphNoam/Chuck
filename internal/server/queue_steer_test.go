@@ -238,8 +238,17 @@ func TestWithdrawPromptUsesAuthoritativeHeldIDAndMessage(t *testing.T) {
 	if err := json.Unmarshal(body, &snapshot); err != nil || snapshot.HeldID == "" {
 		t.Fatalf("held snapshot = %s (err %v)", body, err)
 	}
-	if resp, body = post(t, ts.URL+"/api/sessions/"+id+"/prompt", map[string]string{"text": "replacement", "request_id": "req-replacement"}); resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("replacement hold = %d: %s", resp.StatusCode, body)
+	if resp, body = post(t, ts.URL+"/api/sessions/"+id+"/prompt", map[string]string{"text": "second held", "request_id": "req-second"}); resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("second hold = %d: %s", resp.StatusCode, body)
+	}
+	// With two entries a legacy withdrawal without an ID cannot know its target.
+	resp, body = deleteJSON(t, ts.URL+"/api/sessions/"+id+"/prompt")
+	if resp.StatusCode != http.StatusConflict || !strings.Contains(string(body), `"code":"held_changed"`) {
+		t.Fatalf("ambiguous withdraw = %d: %s", resp.StatusCode, body)
+	}
+	resp, body = deleteJSON(t, ts.URL+"/api/sessions/"+id+"/prompt?held_id="+snapshot.HeldID)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"text":"first held"`) {
+		t.Fatalf("exact withdraw = %d: %s", resp.StatusCode, body)
 	}
 	resp, body = deleteJSON(t, ts.URL+"/api/sessions/"+id+"/prompt?held_id="+snapshot.HeldID)
 	if resp.StatusCode != http.StatusConflict || !strings.Contains(string(body), `"code":"held_changed"`) {
@@ -251,16 +260,12 @@ func TestWithdrawPromptUsesAuthoritativeHeldIDAndMessage(t *testing.T) {
 		RequestID string `json:"request_id"`
 		HeldID    string `json:"held_id"`
 	}
-	if err := json.Unmarshal(body, &current); err != nil || current.Text != "replacement" || current.RequestID != "req-replacement" {
-		t.Fatalf("replacement after stale withdraw = %s (err %v)", body, err)
+	if err := json.Unmarshal(body, &current); err != nil || current.Text != "second held" || current.RequestID != "req-second" {
+		t.Fatalf("remaining entry after withdraw = %s (err %v)", body, err)
 	}
-	resp, body = deleteJSON(t, ts.URL+"/api/sessions/"+id+"/prompt?held_id="+snapshot.HeldID)
-	if resp.StatusCode != http.StatusConflict { // stale ID still cannot remove the replacement
-		t.Fatalf("second stale withdraw = %d: %s", resp.StatusCode, body)
-	}
-	resp, body = deleteJSON(t, ts.URL+"/api/sessions/"+id+"/prompt?held_id="+current.HeldID)
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"text":"replacement"`) {
-		t.Fatalf("authoritative withdraw = %d: %s", resp.StatusCode, body)
+	resp, body = deleteJSON(t, ts.URL+"/api/sessions/"+id+"/prompt")
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"text":"second held"`) {
+		t.Fatalf("single-entry legacy withdraw = %d: %s", resp.StatusCode, body)
 	}
 	resp, body = deleteJSON(t, ts.URL+"/api/sessions/"+id+"/prompt")
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"withdrawn":false`) {
@@ -307,19 +312,20 @@ func TestSteerRoutePromotesOnlyExpectedHold(t *testing.T) {
 		}
 		return heldID
 	}
-	stale, current := hold("first-held"), hold("replacement-held")
-	for _, command := range []map[string]string{{"held_id": stale}, {"request_id": "first-held"}} {
+	head, second := hold("first-held"), hold("second-held")
+	// Empty Steer can claim only the displayed head (TS-03.R99).
+	for _, command := range []map[string]string{{"held_id": second}, {"request_id": "second-held"}} {
 		resp, body := postJSONHandler(t, handler, base+"/steer", command)
 		if resp.StatusCode != http.StatusConflict || !strings.Contains(string(body), `"code":"held_changed"`) {
 			t.Fatalf("stale steer: %d %s", resp.StatusCode, body)
 		}
 	}
 	snapshot := serveLocal(t, handler, http.MethodGet, base+"/prompt", nil)
-	if snapshot.Code != http.StatusOK || fieldOf(t, snapshot.Body.Bytes(), "held_id") != current {
-		t.Fatalf("replacement after stale steer: %d %s", snapshot.Code, snapshot.Body)
+	if snapshot.Code != http.StatusOK || fieldOf(t, snapshot.Body.Bytes(), "held_id") != head {
+		t.Fatalf("head after refused steer: %d %s", snapshot.Code, snapshot.Body)
 	}
-	resp, body := postJSONHandler(t, handler, base+"/steer", map[string]string{"held_id": current, "request_id": "steer-intent"})
-	if resp.StatusCode != http.StatusAccepted || fieldOf(t, body, "request_id") != "replacement-held" || fieldOf(t, body, "outcome") != "steered" {
+	resp, body := postJSONHandler(t, handler, base+"/steer", map[string]string{"held_id": head, "request_id": "steer-intent"})
+	if resp.StatusCode != http.StatusAccepted || fieldOf(t, body, "request_id") != "first-held" || fieldOf(t, body, "outcome") != "steered" {
 		t.Fatalf("authoritative steer: %d %s", resp.StatusCode, body)
 	}
 }

@@ -59,7 +59,7 @@ func (c *ChatRuntime) ReserveEdit(agentID, requestID string) error {
 
 // ownsWorkLocked is the work ReserveEdit refuses. Caller must hold as.mu.
 func (as *agentState) ownsWorkLocked() bool {
-	return as.turn.turnActive || !as.turn.held.message().empty() || !as.turn.steerFallback.message().empty() || as.openTasks > 0
+	return as.turn.turnActive || as.queuePendingLocked() || !as.turn.steerFallback.message().empty() || as.openTasks > 0
 }
 
 // OwnsWork reports whether agentID's live runtime still owns work an Edit

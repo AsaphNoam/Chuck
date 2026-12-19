@@ -1,7 +1,7 @@
 import { AutoGrowTextarea } from "../ui";
 import { PaperclipIcon, SendIcon, StopIcon } from "../ui/icons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cancelTurn } from "../../api/client";
+import { admittedAttachmentDelivery, cancelTurn } from "../../api/client";
 import { invalidateHeldReads, readHeldRecovery, reconcileSteerRecovery, withdrawHeldMessage } from "../../lib/heldMessage";
 import { useHeldStore } from "../../store/heldStore";
 import { RunningTasks } from "./RunningTasks";
@@ -84,7 +84,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
       if (result.delivery === "held") {
         hold(agentId, pending.text, result.after_seq, attachments, result.held_id, requestId);
         if (result.request_id && !result.held_id) void readHeldRecovery(agentId, () => true, true);
-      } else if (result.delivery !== "queued" && (!pending.files.length || result.attachment_delivery === "submitted")
+      } else if (result.delivery !== "queued" && (!pending.files.length || admittedAttachmentDelivery(result.attachment_delivery))
           && !alreadyDelivered(agentId, pending.text, beforeSeq, requestId)) {
         append(agentId, { kind: "user_text", text: pending.text, attachments, message_id: requestId, echo_after_seq: beforeSeq });
       }

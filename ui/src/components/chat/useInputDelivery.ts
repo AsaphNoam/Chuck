@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { QUEUED_FOR_ASSIGNMENT_NOTICE, sendPrompt, steerPrompt, unacceptedInputDelivery, type PromptResult, type SteerResult } from "../../api/client";
+import { QUEUED_FOR_ASSIGNMENT_NOTICE, admittedAttachmentDelivery, sendPrompt, steerPrompt, unacceptedInputDelivery, type PromptResult, type SteerResult } from "../../api/client";
 import { chatDraftRevision, discardChatDraft, getChatDraft, republishChatDraft } from "./drafts";
 import {
   attachmentErrorForStorage, chatDraftRequestId, clearPendingAttachmentSend, isDefiniteSendRefusal,
@@ -125,7 +125,7 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
         await retainForRecovery();
         return;
       }
-      if (unsuccessful === "failed" || (hasFiles && status !== "submitted" && status !== "held" && status !== "queued")) {
+      if (unsuccessful === "failed" || (hasFiles && !admittedAttachmentDelivery(status) && status !== "held" && status !== "queued")) {
         restoreHiddenDraft();
         error("Delivery could not be confirmed. The draft remains available to retry.");
         return;

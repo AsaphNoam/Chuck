@@ -11,7 +11,6 @@ import (
 	"maps"
 	"os"
 	"os/exec"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -47,10 +46,12 @@ type ChatRuntime struct {
 	messageMu      sync.RWMutex
 	edits          editReservations
 	messageOutcome func(string, string, string) error
-	store          *state.Store
-	messageBudget  func() int
-	command        string   // adapter binary OVERRIDE (injectable for tests); empty → adapter default
-	cmdArgs        []string // adapter args override
+	// transitionObserver sees exact-claim receipt transitions (tests).
+	transitionObserver func(string, string, string)
+	store              *state.Store
+	messageBudget      func() int
+	command            string   // adapter binary OVERRIDE (injectable for tests); empty → adapter default
+	cmdArgs            []string // adapter args override
 
 	// onExit notifies the owner (the Registry) that an agent's live handle is
 	// gone after an unsolicited teardown (crash). Without it, Registry.rtByAgent
@@ -94,6 +95,9 @@ type ChatRuntime struct {
 	// afterPromptCall runs in the prompt goroutine once session/prompt has
 	// returned and before its result is settled (tests hold the schedule here).
 	afterPromptCall func()
+	// beforePromptWrite runs in the prompt goroutine just before the
+	// pre-write receipt commit (tests).
+	beforePromptWrite func(requestID string)
 }
 
 // NewChatRuntime constructs the chat runtime bound to the state store. The launch
@@ -257,6 +261,8 @@ func (c *ChatRuntime) SetPersistence(home string, open TranscriptOpener, ix Pers
 type agentState struct {
 	agentID    string
 	generation string
+	// store is the chat queue authority (TS-02.R73); nil in isolated tests.
+	store *state.Store
 	// edits is the runtime's conversation-scoped Edit reservation, read by
 	// the turn claim under mu (TS-01.R51).
 	edits *editReservations
@@ -442,16 +448,14 @@ type currentTurn struct {
 	promptDecided *promptDecision
 	// fileReportRequest is the one report request id this turn accepts.
 	fileReportRequest string
-	// held is the person's queued follow-up: at most one message per agent, live
-	// state only (FS-03.R48, TS-01.R29, TS-02.R31). Submitting another replaces
-	// it, turn end delivers it, and it dies with this agentState on stop or crash
-	// — there is nothing to persist and nothing to reap (INV §4, §16).
-	held heldMessage
 	// steerFallback is the one no-consumption steer waiting to become the next
 	// host-owned turn. It is separate from held so a Send accepted while the
 	// adapter decides the race remains queued behind the fallback rather than
 	// being overwritten or overtaking it (FS-03.R56, INV §5).
 	steerFallback heldMessage
+	// restoredHeldID names the entry a refused Steer promotion returned to
+	// the head of the durable queue.
+	restoredHeldID string
 }
 
 type heldMessage struct {
@@ -531,6 +535,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	actx, acancel := context.WithCancel(context.Background())
 	as := &agentState{
 		agentID:          spec.Agent.AgentID,
+		store:            c.store,
 		edits:            &c.edits,
 		generation:       spec.Generation,
 		roots:            append([]string{spec.Cwd}, spec.StartAddDirs()...),
@@ -717,114 +722,6 @@ func (c *ChatRuntime) SendPromptOrHold(ctx context.Context, agentID, text string
 	return c.SendMessageOrHold(ctx, agentID, Message{Text: text})
 }
 
-func (c *ChatRuntime) SendMessageOrHold(ctx context.Context, agentID string, message Message) (bool, error) {
-	as, err := c.lookup(agentID)
-	if err != nil {
-		return false, err
-	}
-	message = message.copy()
-	if _, err := c.messageContent(as, message); err != nil {
-		return false, err
-	}
-	// Refuse before holding too: a refused Send keeps the person's draft,
-	// while a held message would later fail out of sight (FS-03.R99).
-	if err := c.admitAgainstEdit(agentID, message.RequestID); err != nil {
-		return false, err
-	}
-	if err := as.journal.Admit(); err != nil {
-		return false, err
-	}
-	as.mu.Lock()
-	if as.turnUnavailableLocked() {
-		as.mu.Unlock()
-		return false, ErrNoHandle
-	}
-	// Rechecked under the turn lock: an Edit reserved after the check above
-	// refuses this input rather than holding it (TS-01.R51).
-	if as.editBlocksLocked(message.RequestID) {
-		as.mu.Unlock()
-		return false, ErrEditInProgress
-	}
-	turnID, claimed := as.claimTurnForLocked(message.RequestID)
-	if !claimed {
-		if err := c.messageTransitionReason(as.agentID, as.turn.held.RequestID, "released", "queue", "replaced"); err != nil {
-			as.mu.Unlock()
-			return false, err
-		}
-		if err := c.messageTransitionReason(as.agentID, message.RequestID, "held", "queue", "accepted"); err != nil {
-			_ = c.messageTransitionReason(as.agentID, as.turn.held.RequestID, "held", "queue", "replacement_failed")
-			as.mu.Unlock()
-			return false, err
-		}
-		as.turn.held = hold(message, as.seq)
-	}
-	as.mu.Unlock()
-	held := !claimed
-	if err != nil {
-		return false, err
-	}
-	if held {
-		return true, nil
-	}
-	return false, c.runMessageTurn(as, message, turnID)
-}
-
-// WithdrawHeld drops the agent's held follow-up, if any (FS-03.R48). It is
-// idempotent by construction: withdrawing nothing is success, so a double
-// withdraw is never an error (TS-03.R38).
-func (c *ChatRuntime) WithdrawHeld(agentID string) error {
-	_, _, err := c.WithdrawHeldExpected(agentID, "")
-	return err
-}
-
-func (c *ChatRuntime) WithdrawHeldExpected(agentID, expectedID string) (Message, bool, error) {
-	as, err := c.lookup(agentID)
-	if err != nil {
-		return Message{}, false, err
-	}
-	as.mu.Lock()
-	if as.turn.held.message().empty() {
-		as.mu.Unlock()
-		return Message{}, false, nil
-	}
-	if expectedID != "" && expectedID != as.turn.held.HeldID {
-		as.mu.Unlock()
-		return Message{}, false, ErrHeldChanged
-	}
-	removed := as.turn.held.message().copy()
-	if err := c.messageTransitionReason(agentID, as.turn.held.RequestID, "released", "withdraw", "withdrawn"); err != nil {
-		as.mu.Unlock()
-		return Message{}, false, err
-	}
-	as.turn.held = heldMessage{}
-	as.mu.Unlock()
-	return removed, true, nil
-}
-
-// Held returns the authoritative live follow-up and the last transcript
-// sequence that existed when it was accepted. It is deliberately a runtime
-// read, not persistence: a browser may rehydrate while this dashboard process
-// is alive, while a dashboard restart still clears the live hold (FS-03.R48/R49).
-func (c *ChatRuntime) Held(agentID string) (string, int64, error) {
-	m, seq, err := c.HeldMessage(agentID)
-	return m.Text, seq, err
-}
-
-func (c *ChatRuntime) HeldMessage(agentID string) (Message, int64, error) {
-	m, seq, _, err := c.HeldSnapshot(agentID)
-	return m, seq, err
-}
-
-func (c *ChatRuntime) HeldSnapshot(agentID string) (Message, int64, string, error) {
-	as, err := c.lookup(agentID)
-	if err != nil {
-		return Message{}, 0, "", err
-	}
-	as.mu.Lock()
-	defer as.mu.Unlock()
-	return as.turn.held.message().copy(), as.turn.held.AfterSeq, as.turn.held.HeldID, nil
-}
-
 // SteerOutcome is what the adapter did with a steered message (TS-04.R49). The
 // adapter owns the choice and reports it; Chuck never infers it from
 // transcript timing and never adds a retry-as-a-new-prompt path of its own,
@@ -868,28 +765,29 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 	message = message.copy()
 	promoted := message.empty()
 	if promoted {
-		// Take the hold under the same lock it is written and released under, so a
+		// Read the head under the same lock its claim is taken under, so a
 		// concurrent withdraw or turn-end delivery cannot let one message both
 		// steer and run as its own turn (INV §5).
-		if message.HeldID != "" && message.HeldID != as.turn.held.HeldID {
-			current := as.turn.held.HeldID
+		head, ok := as.queueHeadLocked()
+		if message.HeldID != "" && (!ok || message.HeldID != head.QueueEntryID) {
 			as.mu.Unlock()
 			// A stale client and a replaced hold look alike to the person; the
 			// two identities tell them apart in the log (STEER-HOLD-5).
 			slog.Info("runtime: steer of a changed hold", "agent", boundedMessageIdentity(agentID),
 				"request_id", boundedMessageIdentity(message.RequestID), "held_id", boundedMessageIdentity(message.HeldID),
-				"current_held_id", boundedMessageIdentity(current))
+				"current_held_id", boundedMessageIdentity(head.QueueEntryID))
 			return "", ErrHeldChanged
 		}
-		if as.turn.held.message().empty() {
+		if !ok {
 			as.mu.Unlock()
 			return "", ErrNothingHeld
 		}
-		requestID := message.RequestID
-		message = as.turn.held.message()
-		if message.RequestID == "" {
-			message.RequestID = requestID
+		queued, err := queuedMessage(head)
+		if err != nil {
+			as.mu.Unlock()
+			return "", ErrHeldChanged
 		}
+		message = queued
 	}
 	if !as.turn.steerFallback.message().empty() {
 		as.mu.Unlock()
@@ -909,27 +807,28 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 		as.mu.Unlock()
 		return "", ErrEditInProgress
 	}
-	heldSnapshot := as.turn.held.message()
-	if heldSnapshot.RequestID == "" {
-		heldSnapshot.RequestID = message.RequestID
-	}
-	if promoted && (as.turn.held.message().empty() || !reflect.DeepEqual(heldSnapshot, message)) {
-		as.mu.Unlock()
-		return "", ErrHeldChanged
-	}
 	if !as.turn.steerFallback.message().empty() {
 		as.mu.Unlock()
 		return "", ErrTurnInFlight
 	}
 	if promoted {
-		// The fallback is the hold itself, so a refusal restores the same
-		// held_id and position the client already has (STEER-HOLD-1).
-		as.turn.steerFallback = as.turn.held
-		as.turn.steerFallback.RequestID = message.RequestID
-		as.turn.held = heldMessage{}
+		// Empty Steer claims the displayed head and revision; the claim keeps
+		// its slot until settlement, and the fallback is that same entry, so a
+		// refusal restores the held_id and position the client already has
+		// (TS-01.R54, STEER-HOLD-1).
+		if _, _, err := as.store.ClaimChatQueueHead(agentID, state.ChatQueueClaim{Generation: as.queueGeneration(), HeldID: message.HeldID, Revision: message.revision, Steer: true}); err != nil {
+			as.mu.Unlock()
+			if errors.Is(err, state.ErrChatQueueChanged) {
+				return "", ErrHeldChanged
+			}
+			return "", err
+		}
+		as.turn.steerFallback = hold(message, message.afterSeq)
+		as.turn.steerFallback.HeldID = message.HeldID
 	} else {
 		as.turn.steerFallback = hold(message, as.seq)
 	}
+	as.turn.restoredHeldID = ""
 	if !as.turn.turnActive {
 		turnID, _ := as.claimTurnLocked()
 		as.turn.steerFallback.TurnID = turnID
@@ -955,13 +854,9 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 		if !nextMessage.empty() {
 			_ = c.runMessageTurn(as, nextMessage, nextTurnID)
 		}
-		delivery := "released"
-		as.mu.Lock()
-		if promoted && as.turn.held.HeldID == message.HeldID && !as.stopping && !as.stopped {
-			delivery = "held"
+		if !as.steerRestored(promoted, message.HeldID) {
+			_ = c.messageTransitionReason(agentID, message.RequestID, "released", "steer", "transcript_unavailable")
 		}
-		as.mu.Unlock()
-		_ = c.messageTransitionReason(agentID, message.RequestID, delivery, "steer", "transcript_unavailable")
 		if persisted {
 			return "", errors.Join(ErrMessageAccepted, err)
 		}
@@ -1028,16 +923,11 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 		if refused {
 			err = errors.Join(ErrSteerRefused, err)
 		}
-		state := "unknown"
+		delivery := "unknown"
 		if refused {
-			state = "failed"
+			delivery = "failed"
 			if promoted {
-				state = "held"
-				as.mu.Lock()
-				if as.stopped || as.stopping {
-					state = "released"
-				}
-				as.mu.Unlock()
+				delivery = "released"
 			}
 		}
 		reason := "provider_error"
@@ -1046,7 +936,9 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 		} else if !settled && resolution == "accepted" {
 			reason = "transcript_unavailable"
 		}
-		_ = c.messageTransitionReason(agentID, message.RequestID, state, "steer", reason)
+		if !refused || !as.steerRestored(promoted, message.HeldID) {
+			_ = c.messageTransitionReason(agentID, message.RequestID, delivery, "steer", reason)
+		}
 		if persisted {
 			return outcome, errors.Join(ErrMessageAccepted, err)
 		}
@@ -1120,27 +1012,6 @@ func (as *agentState) claimTurn() (string, bool) {
 	return as.claimTurnLocked()
 }
 
-// claimTurnOrHold is claimTurn's person-facing variant: it takes the gate when
-// the agent is free and otherwise holds the text as the next turn. The choice
-// between the two reads the same turnActive flag the gate is taken under, in the
-// same critical section, so a hold cannot race a turn_end and be left sitting
-// until the turn after next (TS-01.R29, INV §5).
-func (as *agentState) claimTurnOrHold(text string) (string, bool, error) {
-	as.mu.Lock()
-	defer as.mu.Unlock()
-	if as.stopping {
-		return "", false, ErrNoHandle
-	}
-	turnID, claimed := as.claimTurnLocked()
-	if claimed {
-		return turnID, false, nil
-	}
-	// At most one held message per agent: a second submission replaces it rather
-	// than stacking a second queued turn (FS-03.R48, INV §16).
-	as.turn.held = heldMessage{Text: text, AfterSeq: as.seq}
-	return "", true, nil
-}
-
 // resolveSteerFallback commits the reservation only after the adapter guarantees
 // it consumed nothing. Until then turn settlement transfers the gate to the
 // reservation without firing it, so a concurrent Send remains behind it.
@@ -1161,12 +1032,16 @@ func (as *agentState) resolveSteerFallback(outcome SteerOutcome, callErr error, 
 	}
 	as.turn.steerFallback = heldMessage{}
 	restoredPromoted := false
-	if callErr != nil && promoted && as.turn.held.message().empty() {
-		// A promoted fallback is the original hold; restore it unchanged.
-		restored := fallback
-		restored.TurnID, restored.Ready = "", false
-		as.turn.held = restored
-		restoredPromoted = true
+	if callErr != nil && promoted && as.store != nil && !as.stopping && !as.stopped {
+		// A promoted fallback is the original entry; restore it unchanged.
+		if ok, err := as.store.RestoreSteerHead(as.agentID, fallback.RequestID); err != nil {
+			slog.Warn("runtime: restore steered follow-up", "agent", boundedMessageIdentity(as.agentID), "err", err)
+		} else if ok {
+			restoredPromoted = true
+			as.turn.restoredHeldID = fallback.HeldID
+			slog.Info("runtime: message delivery transition", "agent", boundedMessageIdentity(as.agentID),
+				"request_id", boundedMessageIdentity(fallback.RequestID), "operation", "steer", "delivery", "held", "reason", "restored")
+		}
 	}
 	if fallback.TurnID == "" {
 		return Message{}, ""
@@ -1176,14 +1051,24 @@ func (as *agentState) resolveSteerFallback(outcome SteerOutcome, callErr error, 
 		as.setExecTurnLocked("")
 		return Message{}, ""
 	}
-	if as.turn.held.message().empty() {
+	// The idle Steer's reserved turn passes to the oldest waiting entry.
+	message, turnID := as.claimQueueHeadLocked(fallback.TurnID)
+	if message.empty() {
 		as.turn.turnActive = false
 		as.setExecTurnLocked("")
 		return Message{}, ""
 	}
-	message := as.turn.held.message()
-	as.turn.held = heldMessage{}
-	return message, fallback.TurnID
+	return message, turnID
+}
+
+// steerRestored reports whether a refused promotion went back to the head.
+func (as *agentState) steerRestored(promoted bool, heldID string) bool {
+	if !promoted || heldID == "" {
+		return false
+	}
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	return as.turn.restoredHeldID == heldID
 }
 
 func (as *agentState) claimTurnLocked() (string, bool) {
@@ -1256,6 +1141,11 @@ func (c *ChatRuntime) runMessageTurnFrom(as *agentState, message Message, turnID
 	started, err := c.beginTurn(as, turnID, false, func() (turnPrompt, error) {
 		return c.prepareMessageTurn(as, message, turnID, origin)
 	})
+	if !started {
+		// Nothing reached the provider: the exact claim is released unsent
+		// (TS-01.R54). Idempotent with beginTurn's own cleanup.
+		c.releaseClaimUnsent(as, message.RequestID, message.claimTurn, "not_started")
+	}
 	if !started && err == nil {
 		return ErrNoHandle
 	}
@@ -1314,8 +1204,12 @@ func (c *ChatRuntime) prepareMessageTurn(as *agentState, message Message, turnID
 		return turnPrompt{deliveryKey: deliveryKey}, fmt.Errorf("runtime: could not retain the accepted message")
 	}
 	as.beginTurnCursor(recorded.Seq)
-	if err := c.messageTransitionReason(as.agentID, message.RequestID, "submitted", "prompt", "provider_submission"); err != nil {
-		return turnPrompt{deliveryKey: deliveryKey}, fmt.Errorf("%w: delivery receipt unavailable", ErrMessageAccepted)
+	// A claimed receipt stays claimed until the pre-write commit; legacy
+	// input keeps its submission transition.
+	if message.claimTurn == "" {
+		if err := c.messageTransitionReason(as.agentID, message.RequestID, "submitted", "prompt", "provider_submission"); err != nil {
+			return turnPrompt{deliveryKey: deliveryKey}, fmt.Errorf("%w: delivery receipt unavailable", ErrMessageAccepted)
+		}
 	}
 	// Persist the accepted user side of the turn before handing it to ACP. This
 	// gives it the same durable sequence, replay, and index path as assistant
@@ -1331,7 +1225,7 @@ func (c *ChatRuntime) prepareMessageTurn(as *agentState, message Message, turnID
 	return turnPrompt{
 		content: content, deliveryKey: deliveryKey, mailNotice: mailNotice,
 		detail: "thinking", trace: "UserPromptSubmit", requestID: message.RequestID,
-		assignment: assignment, allowStatusFailure: true,
+		claimTurn: message.claimTurn, assignment: assignment, allowStatusFailure: true,
 		confirm: task.Confirm,
 	}, nil
 }
@@ -1339,10 +1233,12 @@ func (c *ChatRuntime) prepareMessageTurn(as *agentState, message Message, turnID
 type turnPrompt struct {
 	content                []map[string]any
 	deliveryKey, requestID string
-	detail, trace          string
-	mailNotice             *NoticeData
-	assignment             bool
-	allowStatusFailure     bool // direct Send historically relies on its retained prompt and receipt
+	// claimTurn is the exact receipt claim the prompt is written under.
+	claimTurn          string
+	detail, trace      string
+	mailNotice         *NoticeData
+	assignment         bool
+	allowStatusFailure bool // direct Send historically relies on its retained prompt and receipt
 	// confirm binds a task assignment to this execution; beginTurn runs it
 	// after its last refusal point and before the provider goroutine.
 	confirm func() error
@@ -1379,7 +1275,11 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		c.clearInlineMail(as.agentID, prompt.deliveryKey)
 		// A prepared prompt was already recorded submitted, but no provider
 		// frame carried it: release it for recovery (TS-01.R45, INV §19).
-		_ = c.messageTransitionReason(as.agentID, prompt.requestID, "released", "prompt", "not_started")
+		if prompt.claimTurn != "" {
+			c.releaseClaimUnsent(as, prompt.requestID, prompt.claimTurn, "not_started")
+		} else {
+			_ = c.messageTransitionReason(as.agentID, prompt.requestID, "released", "prompt", "not_started")
+		}
 	}()
 	if !as.canStartTurn(turnID) {
 		return false, nil
@@ -1445,17 +1345,36 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			// Exit/Stop owns the turn's terminal settlement, but nothing was
 			// written to the provider: the already-submitted receipt is
 			// released for recovery, never left submitted (TS-01.R45, INV §19).
-			_ = c.messageTransitionReason(as.agentID, prompt.requestID, "released", "prompt", "stopped_before_send")
+			if prompt.claimTurn != "" {
+				c.releaseClaimUnsent(as, prompt.requestID, prompt.claimTurn, "stopped_before_send")
+			} else {
+				_ = c.messageTransitionReason(as.agentID, prompt.requestID, "released", "prompt", "stopped_before_send")
+			}
 			return
 		}
 		as.logTurnFast(turnID)
 		params := map[string]any{"sessionId": as.sessionID, "prompt": prompt.content}
 		as.fileReportMeta(params)
+		// The exact claim commits writing immediately before the provider
+		// write; a lost claim (Stop, fence) or unconfirmed commit sends nothing
+		// (TS-01.R54 step 4).
+		if prompt.claimTurn != "" && !c.markWriting(as, turnID, prompt.requestID, prompt.claimTurn) {
+			if as.isStopped() || !as.canStartTurn(turnID) {
+				return
+			}
+			c.emit(as, EvError, ErrorData{Scope: "internal", Message: "The message could not be recorded for delivery and was not sent; recover it from the message notice.", Fatal: false})
+			c.completePromptTurn(as, turnID, prompt.deliveryKey, nil, nil, errors.New("runtime: message delivery could not be recorded"))
+			return
+		}
 		res, err := as.transport.Call(as.ctx, "session/prompt", params)
 		if c.afterPromptCall != nil {
 			c.afterPromptCall()
 		}
 		inputIDs := []string{prompt.requestID, carried.RequestID}
+		legacyIDs := inputIDs
+		if prompt.claimTurn != "" {
+			legacyIDs = []string{carried.RequestID}
+		}
 		if err != nil {
 			// When the provider exits or the agent stops mid-call, output or a request in this
 			// turn proves the prompt was consumed: the receipt stays submitted and no resend is
@@ -1466,9 +1385,13 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			if exited && as.turnAnswered(turnID) {
 				delivery, reason = "submitted", "provider_output"
 			}
-			for _, requestID := range inputIDs {
+			if !exited && as.turnAnswered(turnID) {
+				delivery = "submitted"
+			}
+			for _, requestID := range legacyIDs {
 				_ = c.messageTransitionReason(as.agentID, requestID, delivery, "prompt", reason)
 			}
+			c.settleWritten(as, prompt.requestID, prompt.claimTurn, delivery, reason)
 			if errors.Is(err, errTransportClosed) || as.isStopped() {
 				return
 			}
@@ -1476,6 +1399,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			c.completePromptTurn(as, turnID, prompt.deliveryKey, inputIDs, nil, err)
 			return
 		}
+		c.settleWritten(as, prompt.requestID, prompt.claimTurn, writtenDelivery(as, turnID, res), "provider_result")
 		c.completePromptTurn(as, turnID, prompt.deliveryKey, inputIDs, res, nil)
 	}()
 	return true, nil
@@ -1697,18 +1621,14 @@ func (as *agentState) reserveHeldSuccessorLocked() (Message, string) {
 		as.turn.cancelEscalated = false
 		as.turn.resolved = map[string]struct{}{}
 		return message, turnID
-	} else {
-		message = as.turn.held.message()
-		as.turn.held = heldMessage{}
 	}
+	// The same critical section hands the gate to the oldest waiting entry
+	// (TS-01.R54).
+	message, turnID := as.claimQueueHeadLocked("")
 	if message.empty() {
 		as.turn.turnActive = false
 		return Message{}, ""
 	}
-	as.turn.cancelEscalated = false
-	as.turn.resolved = map[string]struct{}{}
-	turnID := as.nextTurnIDLocked()
-	as.setExecTurnLocked(turnID)
 	return message, turnID
 }
 
@@ -1724,36 +1644,15 @@ func (c *ChatRuntime) runReservedHeld(as *agentState, message Message, turnID st
 		return
 	}
 	if err := c.runMessageTurn(as, message, turnID); err != nil {
-		if errors.Is(err, ErrHistoryUnavailable) && as.restoreRefusedHeld(message) {
-			// Nothing reached the provider: the accepted follow-up stays held and
-			// recoverable. The history failure is already reported outside the
-			// transcript, which cannot record this error (FS-03.R99).
-			slog.Warn("runtime: held message kept after history refusal", "agent", as.agentID)
-			return
+		if message.claimTurn == "" {
+			_ = c.messageTransition(as.agentID, message.RequestID, "failed")
 		}
-		_ = c.messageTransition(as.agentID, message.RequestID, "failed")
-		// The failed begin released the gate. Nobody is waiting on a return
-		// value here, so the person learns about it the only way that is visible:
-		// as a turn error in their transcript (INV §8).
+		// A refused claim was released as unsent for explicit recovery; the
+		// remaining entries wait until the blocker clears. Nobody is waiting on
+		// a return value here, so the person learns about it the only way that
+		// is visible: as a turn error in their transcript (INV §8).
 		c.emit(as, EvError, ErrorData{Scope: "protocol", Message: "queued message failed to send: " + err.Error(), Fatal: false})
 	}
-}
-
-// restoreRefusedHeld puts back a reserved successor that history admission
-// refused before submission. A newer hold is never replaced; the refused
-// message is then recorded as failed instead (INV §5).
-func (as *agentState) restoreRefusedHeld(message Message) bool {
-	as.mu.Lock()
-	defer as.mu.Unlock()
-	if as.stopping || as.stopped || !as.turn.held.message().empty() {
-		return false
-	}
-	as.turn.held = hold(message, as.seq)
-	if message.HeldID != "" {
-		// Nothing reached the provider: the client's held_id stays valid.
-		as.turn.held.HeldID = message.HeldID
-	}
-	return true
 }
 
 func (c *ChatRuntime) Stop(ctx context.Context, agentID string) (stopErr error) {
@@ -1805,11 +1704,10 @@ func (c *ChatRuntime) Stop(ctx context.Context, agentID string) (stopErr error) 
 	as.mu.Lock()
 	pendingIDs := as.pendingIDsLocked(nil)
 	turnID := as.turn.execTurnID
-	held, steer := as.turn.held, as.turn.steerFallback
-	as.turn.held = heldMessage{}
+	steer := as.turn.steerFallback
 	as.turn.steerFallback = heldMessage{}
 	as.mu.Unlock()
-	_ = c.messageTransition(agentID, held.RequestID, "released")
+	c.releaseQueue(as)
 	steerDelivery := "unknown"
 	if steer.Ready {
 		steerDelivery = "released"
@@ -1910,6 +1808,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	actx, acancel := context.WithCancel(context.Background())
 	as := &agentState{
 		agentID: spec.Agent.AgentID,
+		store:   c.store,
 		edits:   &c.edits,
 		// A resumed agent carries its launch generation exactly like Start and both
 		// terminal paths (INV §4): the crash callback is matched against the
@@ -2715,13 +2614,12 @@ func (c *ChatRuntime) onTransportClosed(as *agentState) {
 	cancelEscalated := as.turn.cancelEscalated
 	cancelled := cancelEscalated || activeTurn && as.turn.cancelledTurnSeq != 0 && as.turn.cancelledTurnSeq == as.turn.turnSeq
 	outcome := resolveTurnOutcome(TurnUnknown, cancelled, true, false, nil)
-	_ = c.messageTransition(as.agentID, as.turn.held.RequestID, "released")
+	c.releaseQueue(as)
 	steerDelivery := "unknown"
 	if as.turn.steerFallback.Ready {
 		steerDelivery = "released"
 	}
 	_ = c.messageTransition(as.agentID, as.turn.steerFallback.RequestID, steerDelivery)
-	as.turn.held = heldMessage{}
 	as.turn.steerFallback = heldMessage{}
 	as.stopped = true
 	as.turn.turnActive = false

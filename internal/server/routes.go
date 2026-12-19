@@ -170,6 +170,7 @@ func (s *Server) routeTable() []routeEntry {
 	api("POST /api/sessions/{id}/prompt", s.handlePrompt)
 	api("GET /api/sessions/{id}/prompt", s.handleGetPrompt)
 	api("DELETE /api/sessions/{id}/prompt", s.handleWithdrawPrompt)
+	api("PATCH /api/sessions/{id}/prompt", s.handleEditQueued)
 	api("POST /api/sessions/{id}/steer", s.handleSteer)
 	api("POST /api/sessions/{id}/annotations", s.handleAnnotations)
 	api("POST /api/sessions/{id}/annotations/validate", s.handleValidateAnnotations)

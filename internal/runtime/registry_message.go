@@ -8,6 +8,12 @@ func (r *Registry) SetMessageOutcomeHandler(fn func(string, string, string) erro
 	r.chat.SetMessageOutcomeHandler(fn)
 }
 
+// SetMessageTransitionObserver observes durable chat-queue transitions
+// (claim, write, settle, release) after they commit.
+func (r *Registry) SetMessageTransitionObserver(fn func(agentID, requestID, delivery string)) {
+	r.chat.SetMessageTransitionObserver(fn)
+}
+
 // SetTaskTurnPreparer installs the assignment builder for every task turn.
 func (r *Registry) SetTaskTurnPreparer(fn TaskTurnPreparer) {
 	if r != nil && r.chat != nil {
@@ -66,4 +72,17 @@ func (r *Registry) HeldSnapshot(id string) (Message, int64, string, error) {
 		return chat.HeldSnapshot(id)
 	}
 	return Message{}, 0, "", nil
+}
+
+// SendNow admits the displayed queue head as the next ordinary turn
+// (FS-03.R132, TS-01.R54).
+func (r *Registry) SendNow(ctx context.Context, id, requestID, heldID string, revision int64) error {
+	rt, err := r.ownerFor(id)
+	if err != nil {
+		return err
+	}
+	if chat, ok := rt.(*ChatRuntime); ok {
+		return chat.SendNow(ctx, id, requestID, heldID, revision)
+	}
+	return ErrNoHandle
 }

@@ -27,12 +27,23 @@ const attachmentMessageLimit = 64 << 10
 
 var errAttachmentBusy = errors.New("another message is being prepared; retry shortly")
 
+// errMessageTooLarge is proof that the message metadata or JSON body exceeded
+// its bound: a permanent refusal for that exact request (TS-03.R99).
+var errMessageTooLarge = errors.New("message exceeds the size limit")
+
+// draftSendHeader carries a draft-tracked Send's request ID ahead of its body.
+const draftSendHeader = "X-Chuck-Draft-Send-ID"
+
 func isMultipartMessageRoute(r *http.Request) bool {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "multipart/form-data" || r.Method != http.MethodPost {
+	if err != nil || media != "multipart/form-data" || r.Method != http.MethodPost && r.Method != http.MethodPatch {
 		return false
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if r.Method == http.MethodPatch {
+		// A queued edit carries new uploads under the same bound (TS-03.R99).
+		return len(parts) == 4 && parts[0] == "api" && parts[1] == "sessions" && parts[2] != "" && parts[3] == "prompt"
+	}
 	return len(parts) == 4 && parts[0] == "api" && parts[1] == "sessions" && parts[2] != "" && (parts[3] == "prompt" || parts[3] == "steer")
 }
 
@@ -235,6 +246,61 @@ type messageRequest struct {
 	AttachmentIDs     []string `json:"attachment_ids"`
 	RecoveryRequestID string   `json:"recovery_request_id"`
 	HeldID            string   `json:"held_id"`
+	// Admit "head" is Send now for the displayed head and revision
+	// (TS-03.R99).
+	Admit            string `json:"admit,omitempty"`
+	ExpectedRevision int64  `json:"expected_revision,omitempty"`
+	// TrackDraftAdmission marks a composer Send whose exact admission
+	// decision the browser may check later (TS-03.R99, TS-08.R186).
+	TrackDraftAdmission bool `json:"track_draft_admission,omitempty"`
+}
+
+// originalRequest is the immutable replay evidence of an accepted Send: the
+// action, recovery source, text and ordered attachment selectors with their
+// fingerprinted descriptor metadata, never bytes (TS-02.R73).
+type originalRequest struct {
+	Action            string                  `json:"action"`
+	RecoveryRequestID string                  `json:"recovery_request_id,omitempty"`
+	Text              string                  `json:"text"`
+	Attachments       []attachment.Descriptor `json:"attachments,omitempty"`
+}
+
+func originalRequestJSON(action, recoverySource string, msg runtime.Message) string {
+	data, err := json.Marshal(originalRequest{Action: action, RecoveryRequestID: recoverySource, Text: msg.Text, Attachments: msg.Attachments})
+	if err != nil {
+		return ""
+	}
+	return string(data)
+}
+
+// errRequestContentConflict reports a request ID reused for other content.
+var errRequestContentConflict = errors.New("request id already belongs to different content")
+
+// replayAttachments resolves a JSON replay's attachment IDs from the accepted
+// receipt's original-request evidence, before any retained file is opened, so
+// edits or pruning cannot turn an exact replay into an invalid upload
+// (TS-03.R99). It reports false when the request has no such evidence.
+func (s *Server) replayAttachments(agentID string, req *messageRequest) ([]attachment.Descriptor, bool, error) {
+	if !validRequestID(req.RequestID) {
+		return nil, false, nil
+	}
+	rec, err := s.stateStore.AcceptedAttachmentReceipt(agentID, req.RequestID)
+	if err != nil || rec.OriginalJSON == "" {
+		return nil, false, nil
+	}
+	var original originalRequest
+	if err := json.Unmarshal([]byte(rec.OriginalJSON), &original); err != nil {
+		return nil, false, nil
+	}
+	if len(original.Attachments) != len(req.AttachmentIDs) {
+		return nil, false, errRequestContentConflict
+	}
+	for i, d := range original.Attachments {
+		if d.ID != req.AttachmentIDs[i] {
+			return nil, false, errRequestContentConflict
+		}
+	}
+	return original.Attachments, true, nil
 }
 
 // Admission covers parsing and acceptance, limiting both temporary storage and
@@ -271,10 +337,14 @@ func validRequestID(id string) bool {
 
 func decodeMessageJSON(r io.Reader, out *messageRequest) error {
 	data, err := io.ReadAll(io.LimitReader(r, remoteBodyLimit+1))
+	var bodyLimit *http.MaxBytesError
+	if errors.As(err, &bodyLimit) || err == nil && len(data) > remoteBodyLimit {
+		return errMessageTooLarge
+	}
 	if err != nil {
 		return err
 	}
-	if len(data) > remoteBodyLimit || !utf8.Valid(data) {
+	if !utf8.Valid(data) {
 		return fmt.Errorf("invalid or oversized JSON metadata")
 	}
 	dec := json.NewDecoder(strings.NewReader(string(data)))
@@ -293,7 +363,9 @@ func attachmentAdmissionError(err error) *runtime.APIError {
 	var bodyLimit *http.MaxBytesError
 	var pathError *os.PathError
 	switch {
-	case errors.Is(err, errAttachmentBusy):
+	case errors.Is(err, errMessageTooLarge):
+		return apiError(runtime.CodeAttachmentLimit, "This message is too large to send. Shorten it and send again.")
+	case errors.Is(err, errAttachmentBusy), errors.Is(err, errRequestContentConflict):
 		return apiError(runtime.CodeConflict, err.Error())
 	case errors.As(err, &bodyLimit), errors.Is(err, attachment.ErrFileTooLarge), errors.Is(err, attachment.ErrTotalTooLarge), errors.Is(err, attachment.ErrTooManyFiles):
 		return apiError(runtime.CodeAttachmentLimit, "Choose up to 10 files, at most 10 MiB each and 25 MiB total")
@@ -309,6 +381,18 @@ func attachmentAdmissionError(err error) *runtime.APIError {
 // parseMessage streams uploads directly into bounded owned storage. Until a
 // receipt accepts them, every created blob is owned by this request's rollback.
 func (s *Server) parseMessage(w http.ResponseWriter, r *http.Request, claimed *bool, req *messageRequest) (runtime.Message, []string, error) {
+	return s.parseMessageMode(w, r, claimed, req, false)
+}
+
+// parseMessageParts parses a queued edit: retained attachment IDs are
+// returned unresolved in req for the caller to check against the entry, and
+// multipart may combine them with new uploads (TS-03.R99).
+func (s *Server) parseMessageParts(w http.ResponseWriter, r *http.Request, req *messageRequest, edit bool) (runtime.Message, []string, error) {
+	claimed := true
+	return s.parseMessageMode(w, r, &claimed, req, edit)
+}
+
+func (s *Server) parseMessageMode(w http.ResponseWriter, r *http.Request, claimed *bool, req *messageRequest, edit bool) (runtime.Message, []string, error) {
 	id := r.PathValue("id")
 	store := attachment.New(s.configStore.Home())
 	msg := runtime.Message{}
@@ -329,13 +413,16 @@ func (s *Server) parseMessage(w http.ResponseWriter, r *http.Request, claimed *b
 			return fail(fmt.Errorf("first part must be message metadata"))
 		}
 		data, err := io.ReadAll(io.LimitReader(part, attachmentMessageLimit+1))
-		if err != nil || len(data) > attachmentMessageLimit {
-			return fail(fmt.Errorf("message metadata exceeds 64 KiB"))
+		if err == nil && len(data) > attachmentMessageLimit {
+			return fail(fmt.Errorf("%w: message metadata exceeds 64 KiB", errMessageTooLarge))
+		}
+		if err != nil {
+			return fail(fmt.Errorf("message metadata could not be read"))
 		}
 		if err = decodeMessageJSON(strings.NewReader(string(data)), req); err != nil {
 			return fail(fmt.Errorf("invalid message metadata"))
 		}
-		if len(req.Files) == 0 || len(req.Files) > attachment.MaxFiles || len(req.AttachmentIDs) > 0 {
+		if len(req.Files) == 0 || len(req.Files) > attachment.MaxFiles || len(req.AttachmentIDs) > 0 && !edit {
 			return fail(attachment.ErrTooManyFiles)
 		}
 		if !validRequestID(req.RequestID) || !utf8.ValidString(req.Text) {
@@ -369,6 +456,9 @@ func (s *Server) parseMessage(w http.ResponseWriter, r *http.Request, claimed *b
 	} else {
 		r.Body = http.MaxBytesReader(w, r.Body, remoteBodyLimit)
 		if err := decodeMessageJSON(r.Body, req); err != nil {
+			if errors.Is(err, errMessageTooLarge) {
+				return fail(fmt.Errorf("%w: JSON body exceeds 1 MiB", errMessageTooLarge))
+			}
 			return fail(fmt.Errorf("invalid JSON body"))
 		}
 		if len(req.Files) > 0 {
@@ -377,7 +467,17 @@ func (s *Server) parseMessage(w http.ResponseWriter, r *http.Request, claimed *b
 		if len(req.AttachmentIDs) > attachment.MaxFiles {
 			return fail(attachment.ErrTooManyFiles)
 		}
-		if len(req.AttachmentIDs) > 0 && !*claimed {
+		replayed, isReplay, err := []attachment.Descriptor(nil), false, error(nil)
+		if !edit {
+			replayed, isReplay, err = s.replayAttachments(id, req)
+		}
+		if err != nil {
+			return fail(err)
+		}
+		if isReplay {
+			msg.Attachments = replayed
+		}
+		if len(req.AttachmentIDs) > 0 && !*claimed && !isReplay {
 			if !s.claimAttachmentUpload(id) {
 				return fail(errAttachmentBusy)
 			}
@@ -386,6 +486,9 @@ func (s *Server) parseMessage(w http.ResponseWriter, r *http.Request, claimed *b
 		seen := map[string]bool{}
 		var total int64
 		for _, assetID := range req.AttachmentIDs {
+			if isReplay || edit {
+				break
+			}
 			if seen[assetID] {
 				return fail(fmt.Errorf("duplicate attachment id"))
 			}
@@ -462,6 +565,14 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 		writeAPIError(w, apiError(runtime.CodeConflict, "attachments and prompts require a chat agent"))
 		return
 	}
+	// A draft-tracked Send names its request ID before the body, so a proven
+	// oversize refusal can be recorded against that exact decision
+	// (TS-03.R99, TS-08.R186).
+	draftID := r.Header.Get(draftSendHeader)
+	if draftID != "" && (action != "prompt" || !validRequestID(draftID)) {
+		writeAPIError(w, apiError(runtime.CodeValidation, "invalid draft Send ID"))
+		return
+	}
 	claimed := false
 	if isMultipartMessageRoute(r) && !s.claimAttachmentUpload(id) {
 		writeAPIError(w, apiError(runtime.CodeConflict, "another message is being prepared; retry shortly"))
@@ -484,10 +595,27 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 		}
 	}()
 	if err != nil {
+		if draftID != "" && errors.Is(err, errMessageTooLarge) {
+			decision, recordErr := s.stateStore.RecordDraftSendRefusal(id, draftID, "message_too_large")
+			if recordErr != nil {
+				writeAPIError(w, apiError(runtime.CodeInternal, "cannot record the refused Send; check its status before retrying"))
+				return
+			}
+			if decision == "accepted" {
+				if rec, readErr := s.stateStore.AcceptedAttachmentReceipt(id, draftID); readErr == nil {
+					s.writeAttachmentAcceptance(w, rec)
+					return
+				}
+			}
+		}
 		writeAPIError(w, attachmentAdmissionError(err))
 		return
 	}
-	if action == "prompt" && strings.TrimSpace(msg.Text) == "" && len(msg.Attachments) == 0 {
+	if draftID != "" && (msg.RequestID != draftID || !req.TrackDraftAdmission) || draftID == "" && req.TrackDraftAdmission {
+		writeAPIError(w, apiError(runtime.CodeValidation, "a draft-tracked Send carries the same request ID in its header and body"))
+		return
+	}
+	if action == "prompt" && req.Admit == "" && strings.TrimSpace(msg.Text) == "" && len(msg.Attachments) == 0 {
 		writeAPIError(w, apiError(runtime.CodeValidation, "text or attachments are required"))
 		return
 	}
@@ -498,8 +626,21 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 		writeAPIError(w, apiError(runtime.CodeValidation, "recovery Send requires distinct source and command request IDs"))
 		return
 	}
+	if req.Admit != "" {
+		if action != "prompt" || req.Admit != "head" || msg.Text != "" || len(msg.Attachments) > 0 || req.RecoveryRequestID != "" || req.TrackDraftAdmission ||
+			!validRequestID(msg.RequestID) || !validRequestID(req.HeldID) || req.ExpectedRevision <= 0 {
+			writeAPIError(w, apiError(runtime.CodeValidation, "Send now takes only request_id, held_id, expected_revision and admit"))
+			return
+		}
+		s.handleSendNow(w, r, id, msg.RequestID, req.HeldID, req.ExpectedRevision)
+		return
+	}
 	if req.HeldID != "" && (!promoting || !validRequestID(req.HeldID)) {
 		writeAPIError(w, apiError(runtime.CodeValidation, "held id requires empty Steer"))
+		return
+	}
+	if req.ExpectedRevision < 0 || req.ExpectedRevision > 0 && req.HeldID == "" {
+		writeAPIError(w, apiError(runtime.CodeValidation, "expected revision requires held id"))
 		return
 	}
 	receiptMessage := msg
@@ -638,7 +779,13 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 					return
 				}
 			}
-			if err := s.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{AgentID: id, RequestID: msg.RequestID, PayloadHash: hash, MessageJSON: string(data), Action: action}); err != nil {
+			if err := s.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{AgentID: id, RequestID: msg.RequestID, PayloadHash: hash, MessageJSON: string(data), Action: action,
+				OriginalJSON: originalRequestJSON(action, req.RecoveryRequestID, receiptMessage), DraftTracked: req.TrackDraftAdmission && action == "prompt"}); err != nil {
+				if errors.Is(err, state.ErrDraftSendRefused) {
+					finish()
+					writeAPIError(w, apiError(runtime.CodeConflict, "This Send was already refused; send the corrected draft with a new request."))
+					return
+				}
 				replay, accepted, replayErr := s.replayConversationInput(state.AttachmentReceipt{AgentID: id, RequestID: msg.RequestID, PayloadHash: hash}, err)
 				if accepted {
 					writeAcceptance(replay)
@@ -791,8 +938,12 @@ func acceptedInputOutcome(in state.AttachmentReceipt) (outcome, delivery string)
 // receiptDelivery reports only a submitted receipt as sent; an uncertain,
 // released or failed receipt keeps its own name so no caller reads it as sent.
 func receiptDelivery(delivery string) string {
-	if delivery == "submitted" {
+	switch delivery {
+	case "claimed", "writing", "submitted":
+		// Admitted to a provider turn; never a claim of consumption (TS-03.R99).
 		return "sent"
+	case "withdrawing":
+		return "released"
 	}
 	return delivery
 }
@@ -849,12 +1000,12 @@ func (s *Server) writeAttachmentAcceptance(w http.ResponseWriter, rec state.Atta
 	after := int64(0)
 	heldID := ""
 	if rec.Delivery == "held" {
-		current, currentAfter, currentID, _ := s.registry.HeldSnapshot(rec.AgentID)
-		if current.RequestID == rec.RequestID {
-			after, heldID = currentAfter, currentID
-		}
+		after, heldID = rec.AfterSeq, rec.QueueEntryID
 	}
 	body := map[string]any{"accepted": true, "agent_id": rec.AgentID, "request_id": rec.RequestID, "attachments": attachments, "attachment_delivery": rec.Delivery, "delivery": receiptDelivery(rec.Delivery), "after_seq": after, "held_id": heldID}
+	if rec.Revision > 0 {
+		body["revision"] = rec.Revision
+	}
 	if rec.Action == "steer" {
 		body["outcome"] = rec.Outcome
 	}

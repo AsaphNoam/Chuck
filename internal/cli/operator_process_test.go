@@ -189,8 +189,32 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 	if !bytes.Contains(hold, []byte("second line")) {
 		t.Fatalf("held text %s", hold)
 	}
-	run("", 0, "agent", "send", id, "--text", "replacement", "--json")
-	run("", 0, "agent", "withdraw", id, "--json")
+	run("", 0, "agent", "send", id, "--text", "second queued", "--json")
+	var queued struct {
+		Queue []struct {
+			HeldID   string `json:"held_id"`
+			Revision int64  `json:"revision"`
+			Text     string `json:"text"`
+		} `json:"chat_queue"`
+	}
+	if err := json.Unmarshal(run("", 0, "agent", "held", id, "--json"), &queued); err != nil || len(queued.Queue) != 2 || queued.Queue[1].Text != "second queued" {
+		t.Fatalf("ordered queue %+v err=%v", queued.Queue, err)
+	}
+	firstQueued, secondQueued := queued.Queue[0], queued.Queue[1]
+	edit := []string{"agent", "edit-queued", id, "--held-id", firstQueued.HeldID, "--expected-revision", fmt.Sprint(firstQueued.Revision), "--text", "revised first", "--request-id", "cli_edit_1", "--json"}
+	saved := run("", 0, edit...)
+	if !bytes.Contains(saved, []byte(`"revision":2`)) || !bytes.Contains(saved, []byte("revised first")) {
+		t.Fatalf("edit-queued %s", saved)
+	}
+	if retry := run("", 0, edit...); !bytes.Contains(retry, []byte(`"revision":2`)) {
+		t.Fatalf("edit-queued retry %s", retry)
+	}
+	run("", 1, "agent", "edit-queued", id, "--held-id", firstQueued.HeldID, "--expected-revision", "1", "--text", "stale", "--request-id", "cli_edit_2", "--json")
+	run("", 0, "agent", "withdraw", id, "--held-id", firstQueued.HeldID, "--revision", "2", "--json")
+	if err := json.Unmarshal(run("", 0, "agent", "held", id, "--json"), &queued); err != nil || len(queued.Queue) != 1 || queued.Queue[0].HeldID != secondQueued.HeldID || queued.Queue[0].Revision != 1 {
+		t.Fatalf("queue after withdraw %+v err=%v", queued.Queue, err)
+	}
+	run("", 0, "agent", "withdraw", id, "--held-id", secondQueued.HeldID, "--revision", "1", "--json")
 	steered := run("", 0, "agent", "steer", id, "--text", "correction", "--json")
 	if !bytes.Contains(steered, []byte(`"steered":true`)) && !bytes.Contains(steered, []byte(`"outcome":"steered"`)) {
 		t.Fatalf("steer %s", steered)

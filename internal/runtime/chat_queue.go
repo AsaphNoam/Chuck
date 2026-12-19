@@ -1,0 +1,449 @@
+package runtime
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"github.com/AsaphNoam/Chuck/internal/state"
+)
+
+// The person's chat follow-ups wait in the durable receipt store, at most
+// state.ChatQueueCapacity per conversation, and the per-agent turn gate drains
+// them oldest first (FS-03.R132–R135, TS-01.R54, TS-02.R73). The live
+// generation owns its entries: Stop, exit and replacement release them for
+// individual recovery and a restarted dashboard starts with an empty queue.
+
+func (as *agentState) queueGeneration() string {
+	if as.generation != "" {
+		return as.generation
+	}
+	return "g_live_" + as.agentID
+}
+
+// queueHeadLocked returns the oldest pending entry this generation owns.
+func (as *agentState) queueHeadLocked() (state.AttachmentReceipt, bool) {
+	if as.store == nil {
+		return state.AttachmentReceipt{}, false
+	}
+	head, err := as.store.ChatQueueHead(as.agentID)
+	if err != nil {
+		if !errors.Is(err, state.ErrNotFound) {
+			slog.Warn("runtime: read chat queue head", "agent", boundedMessageIdentity(as.agentID), "err", err)
+		}
+		return state.AttachmentReceipt{}, false
+	}
+	return head, head.QueueGeneration == as.queueGeneration()
+}
+
+func (as *agentState) queuePendingLocked() bool {
+	_, ok := as.queueHeadLocked()
+	return ok
+}
+
+// queuedMessage is the deliverable revision of a queue receipt.
+func queuedMessage(rec state.AttachmentReceipt) (Message, error) {
+	var m Message
+	if err := json.Unmarshal([]byte(rec.MessageJSON), &m); err != nil {
+		return Message{}, err
+	}
+	m.RequestID, m.HeldID, m.revision, m.afterSeq = rec.RequestID, rec.QueueEntryID, rec.Revision, rec.AfterSeq
+	return m, nil
+}
+
+// ensureMessageReceipt gives a person's message a durable prepared receipt
+// when its caller did not create one, so every queued entry has one owner.
+func (c *ChatRuntime) ensureMessageReceipt(as *agentState, m *Message) error {
+	if as.store == nil {
+		return nil
+	}
+	if m.RequestID == "" {
+		m.RequestID = "rt_" + rand.Text()
+	} else if _, err := as.store.AttachmentReceipt(as.agentID, m.RequestID); err == nil {
+		return nil
+	} else if !errors.Is(err, state.ErrNotFound) {
+		return err
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	return as.store.CreateAttachmentReceipt(state.AttachmentReceipt{AgentID: as.agentID, RequestID: m.RequestID, PayloadHash: "runtime:" + m.RequestID, MessageJSON: string(data), Action: "prompt"})
+}
+
+// SendMessageOrHold is the person's chat Send (FS-03.R132). A free gate with
+// no waiting entry starts the message at once; otherwise it joins the end of
+// the queue within capacity. It reports whether the message was queued.
+func (c *ChatRuntime) SendMessageOrHold(ctx context.Context, agentID string, message Message) (bool, error) {
+	as, err := c.lookup(agentID)
+	if err != nil {
+		return false, err
+	}
+	message = message.copy()
+	if _, err := c.messageContent(as, message); err != nil {
+		return false, err
+	}
+	// Refuse before queueing too: a refused Send keeps the person's draft,
+	// while a queued message would later fail out of sight (FS-03.R99).
+	if err := c.admitAgainstEdit(agentID, message.RequestID); err != nil {
+		return false, err
+	}
+	if err := as.journal.Admit(); err != nil {
+		return false, err
+	}
+	if err := c.ensureMessageReceipt(as, &message); err != nil {
+		return false, err
+	}
+	as.mu.Lock()
+	if as.turnUnavailableLocked() {
+		as.mu.Unlock()
+		return false, ErrNoHandle
+	}
+	// Rechecked under the turn lock: an Edit reserved after the check above
+	// refuses this input rather than queueing it (TS-01.R51).
+	if as.editBlocksLocked(message.RequestID) {
+		as.mu.Unlock()
+		return false, ErrEditInProgress
+	}
+	if !as.queuePendingLocked() && as.turn.steerFallback.message().empty() {
+		if turnID, claimed := as.claimTurnForLocked(message.RequestID); claimed {
+			if err := as.claimDirectLocked(&message, turnID); err != nil {
+				as.turn.turnActive = false
+				as.setExecTurnLocked("")
+				as.mu.Unlock()
+				return false, err
+			}
+			as.mu.Unlock()
+			return false, c.runMessageTurn(as, message, turnID)
+		}
+	}
+	if as.store == nil {
+		as.mu.Unlock()
+		return false, ErrTurnInFlight
+	}
+	if _, err := as.store.QueueChatInput(agentID, message.RequestID, state.ChatEnqueue{Generation: as.queueGeneration(), AfterSeq: as.seq}); err != nil {
+		as.mu.Unlock()
+		if errors.Is(err, state.ErrChatQueueFull) {
+			return false, ErrChatQueueFull
+		}
+		return false, err
+	}
+	slog.Info("runtime: message delivery transition", "agent", boundedMessageIdentity(agentID),
+		"request_id", boundedMessageIdentity(message.RequestID), "operation", "queue", "delivery", "held", "reason", "accepted")
+	// Waiting entries with a free gate: the blocker that stopped the drain has
+	// cleared (history admitted above), or this is the person's manual retry
+	// after a quota stop (FS-01.R43). The oldest entry starts, never this one
+	// ahead of it.
+	var next Message
+	nextTurn := ""
+	if !as.turn.turnActive && as.turn.steerFallback.message().empty() {
+		next, nextTurn = as.claimQueueHeadLocked("")
+	}
+	as.mu.Unlock()
+	if !next.empty() {
+		c.runReservedHeld(as, next, nextTurn)
+	}
+	return true, nil
+}
+
+// claimDirectLocked fences a direct Send's receipt to the turn it reserved.
+// A receipt that is not prepared keeps the legacy transition path.
+func (as *agentState) claimDirectLocked(m *Message, turnID string) error {
+	if as.store == nil || m.RequestID == "" {
+		return nil
+	}
+	ok, err := as.store.ClaimDirectChatInput(as.agentID, m.RequestID, turnID)
+	if err != nil {
+		return err
+	}
+	if ok {
+		m.claimTurn = turnID
+	}
+	return nil
+}
+
+// claimQueueHeadLocked claims the oldest waiting entry for a turn. With an
+// empty turnID it reserves the free gate for a new turn; otherwise the gate
+// already belongs to that turn and is transferred to the entry (INV §5).
+func (as *agentState) claimQueueHeadLocked(turnID string) (Message, string) {
+	return as.claimQueueEntryLocked(turnID, "", 0)
+}
+
+// claimQueueEntryLocked is claimQueueHeadLocked for an exact displayed head
+// when heldID is set; a changed head claims nothing.
+func (as *agentState) claimQueueEntryLocked(turnID, heldID string, revision int64) (Message, string) {
+	if as.store == nil || as.turnUnavailableLocked() {
+		return Message{}, ""
+	}
+	for range state.ChatQueueCapacity + 1 {
+		candidate := turnID
+		if candidate == "" {
+			candidate = fmt.Sprintf("t_%012d", as.turn.turnSeq+1)
+		}
+		rec, ok, err := as.store.ClaimChatQueueHead(as.agentID, state.ChatQueueClaim{Generation: as.queueGeneration(), TurnID: candidate, HeldID: heldID, Revision: revision})
+		if err != nil {
+			if !errors.Is(err, state.ErrChatQueueChanged) {
+				slog.Warn("runtime: claim chat queue head", "agent", boundedMessageIdentity(as.agentID), "err", err)
+			}
+			return Message{}, ""
+		}
+		if !ok {
+			return Message{}, ""
+		}
+		m, err := queuedMessage(rec)
+		if err != nil {
+			_, _ = as.store.ReleaseChatInputUnsent(as.agentID, rec.RequestID, candidate)
+			if heldID != "" {
+				return Message{}, ""
+			}
+			continue
+		}
+		if turnID == "" {
+			as.nextTurnIDLocked()
+			as.setExecTurnLocked(candidate)
+		}
+		as.turn.turnActive = true
+		as.turn.cancelEscalated = false
+		as.turn.resolved = map[string]struct{}{}
+		m.claimTurn = candidate
+		return m, candidate
+	}
+	return Message{}, ""
+}
+
+// observeTransition reports a committed queue transition (writing, settled,
+// released) so the server can republish the queue and recovery projections.
+// Production state is already written by the compare-and-set itself.
+func (c *ChatRuntime) observeTransition(agentID, requestID, delivery string) {
+	c.messageMu.RLock()
+	fn := c.transitionObserver
+	c.messageMu.RUnlock()
+	if fn != nil {
+		fn(agentID, requestID, delivery)
+	}
+}
+
+// SetMessageTransitionObserver observes committed queue transitions.
+func (c *ChatRuntime) SetMessageTransitionObserver(fn func(agentID, requestID, delivery string)) {
+	c.messageMu.Lock()
+	c.transitionObserver = fn
+	c.messageMu.Unlock()
+}
+
+// releaseClaimUnsent releases an exact claim nothing was written for.
+func (c *ChatRuntime) releaseClaimUnsent(as *agentState, requestID, claimTurn, reason string) {
+	if as.store == nil || claimTurn == "" {
+		return
+	}
+	if ok, err := as.store.ReleaseChatInputUnsent(as.agentID, requestID, claimTurn); err != nil {
+		slog.Warn("runtime: release unsent chat input", "agent", boundedMessageIdentity(as.agentID), "request_id", boundedMessageIdentity(requestID), "err", err)
+	} else if ok {
+		slog.Info("runtime: message delivery transition", "agent", boundedMessageIdentity(as.agentID),
+			"request_id", boundedMessageIdentity(requestID), "operation", "prompt", "delivery", "released", "reason", reason)
+		c.observeTransition(as.agentID, requestID, "released")
+	}
+}
+
+// settleWritten settles an exact writing receipt from the turn classifier.
+func (c *ChatRuntime) settleWritten(as *agentState, requestID, claimTurn, delivery, reason string) {
+	if as.store == nil || claimTurn == "" {
+		return
+	}
+	if ok, err := as.store.SettleChatInputWritten(as.agentID, requestID, claimTurn, delivery); err != nil {
+		slog.Warn("runtime: settle chat input", "agent", boundedMessageIdentity(as.agentID), "request_id", boundedMessageIdentity(requestID), "err", err)
+	} else if ok {
+		slog.Info("runtime: message delivery transition", "agent", boundedMessageIdentity(as.agentID),
+			"request_id", boundedMessageIdentity(requestID), "operation", "prompt", "delivery", delivery, "reason", reason)
+		c.observeTransition(as.agentID, requestID, delivery)
+	}
+}
+
+// markWriting is the pre-write commit (TS-01.R54 step 4). When its outcome
+// cannot be confirmed the exact receipt is reread: a surviving writing
+// receipt is a possible write, anything else was not written.
+func (c *ChatRuntime) markWriting(as *agentState, turnID, requestID, claimTurn string) bool {
+	if c.beforePromptWrite != nil {
+		c.beforePromptWrite(requestID)
+	}
+	// The final check: a Stop, exit or fence that won first leaves the claim
+	// unwritten.
+	if !as.canStartTurn(turnID) {
+		c.releaseClaimUnsent(as, requestID, claimTurn, "stopped_before_send")
+		return false
+	}
+	ok, err := as.store.MarkChatInputWriting(as.agentID, requestID, claimTurn)
+	if err == nil {
+		if ok {
+			c.observeTransition(as.agentID, requestID, "writing")
+		}
+		return ok
+	}
+	if rec, readErr := as.store.AttachmentReceipt(as.agentID, requestID); readErr == nil && rec.Delivery == "writing" && rec.ClaimTurnID == claimTurn {
+		c.settleWritten(as, requestID, claimTurn, "unknown", "writing_unconfirmed")
+		return false
+	}
+	c.releaseClaimUnsent(as, requestID, claimTurn, "writing_unconfirmed")
+	return false
+}
+
+// writtenDelivery classifies a written prompt's result: correlated output or
+// a successful completion proves consumption; anything else is uncertain
+// (TS-01.R54, FS-03.R100).
+func writtenDelivery(as *agentState, turnID string, result json.RawMessage) string {
+	if as.turnAnswered(turnID) {
+		return "submitted"
+	}
+	_, failed := decodeSessionFailureRecord(result)
+	if promptOutcome(result) == TurnCompleted && !failed {
+		return "submitted"
+	}
+	return "unknown"
+}
+
+// releaseQueue releases every waiting entry of this generation for
+// individual recovery after admission closed (FS-03.R134).
+func (c *ChatRuntime) releaseQueue(as *agentState) {
+	if as.store == nil {
+		return
+	}
+	ids, err := as.store.ReleaseChatQueue(as.agentID, as.queueGeneration())
+	if err != nil {
+		slog.Warn("runtime: release chat queue", "agent", boundedMessageIdentity(as.agentID), "err", err)
+		return
+	}
+	for _, id := range ids {
+		slog.Info("runtime: message delivery transition", "agent", boundedMessageIdentity(as.agentID),
+			"request_id", boundedMessageIdentity(id), "operation", "queue", "delivery", "released", "reason", "teardown")
+		c.observeTransition(as.agentID, id, "released")
+	}
+}
+
+// WithdrawHeld drops the agent's only waiting follow-up, if any.
+func (c *ChatRuntime) WithdrawHeld(agentID string) error {
+	_, _, err := c.WithdrawHeldExpected(agentID, "")
+	return err
+}
+
+// WithdrawHeldExpected withdraws one waiting entry for recovery. A legacy
+// call without an ID refuses when more than one entry could be meant
+// (TS-03.R99).
+func (c *ChatRuntime) WithdrawHeldExpected(agentID, expectedID string) (Message, bool, error) {
+	as, err := c.lookup(agentID)
+	if err != nil {
+		return Message{}, false, err
+	}
+	if as.store == nil {
+		return Message{}, false, nil
+	}
+	if expectedID == "" {
+		queue, err := as.store.ChatQueue(agentID)
+		if err != nil {
+			return Message{}, false, err
+		}
+		pending := []state.AttachmentReceipt{}
+		for _, rec := range queue {
+			if rec.Delivery == "held" {
+				pending = append(pending, rec)
+			}
+		}
+		if len(pending) == 0 {
+			return Message{}, false, nil
+		}
+		if len(pending) > 1 {
+			return Message{}, false, ErrHeldChanged
+		}
+		expectedID = pending[0].QueueEntryID
+	}
+	rec, _, _, err := as.store.WithdrawChatQueueEntry(agentID, state.ChatWithdrawal{HeldID: expectedID}, false)
+	if errors.Is(err, state.ErrChatQueueChanged) {
+		return Message{}, false, ErrHeldChanged
+	}
+	if err != nil {
+		return Message{}, false, err
+	}
+	slog.Info("runtime: message delivery transition", "agent", boundedMessageIdentity(agentID),
+		"request_id", boundedMessageIdentity(rec.RequestID), "operation", "withdraw", "delivery", "released", "reason", "withdrawn")
+	m, err := queuedMessage(rec)
+	return m, err == nil, err
+}
+
+// Held returns the head's text and the transcript sequence it followed.
+func (c *ChatRuntime) Held(agentID string) (string, int64, error) {
+	m, seq, err := c.HeldMessage(agentID)
+	return m.Text, seq, err
+}
+
+func (c *ChatRuntime) HeldMessage(agentID string) (Message, int64, error) {
+	m, seq, _, err := c.HeldSnapshot(agentID)
+	return m, seq, err
+}
+
+// HeldSnapshot projects the oldest waiting entry for legacy single-hold
+// readers (TS-03.R99).
+func (c *ChatRuntime) HeldSnapshot(agentID string) (Message, int64, string, error) {
+	as, err := c.lookup(agentID)
+	if err != nil {
+		return Message{}, 0, "", err
+	}
+	head, ok := as.queueHeadLocked()
+	if !ok {
+		return Message{}, 0, "", nil
+	}
+	m, err := queuedMessage(head)
+	if err != nil {
+		return Message{}, 0, "", nil
+	}
+	return m, head.AfterSeq, head.QueueEntryID, nil
+}
+
+// SendNow starts the displayed head as an ordinary turn when no turn holds the
+// gate, without capacity or steering capability (FS-03.R132, TS-01.R54). The
+// admission row lets a replay of requestID find the head it admitted. A turn
+// holding the gate refuses with ErrTurnActive; a stale head with
+// ErrHeldChanged.
+func (c *ChatRuntime) SendNow(ctx context.Context, agentID, requestID, heldID string, revision int64) error {
+	as, err := c.lookup(agentID)
+	if err != nil {
+		return err
+	}
+	if as.store == nil {
+		return ErrNothingHeld
+	}
+	if err := c.admitAgainstEdit(agentID, ""); err != nil {
+		return err
+	}
+	if err := as.journal.Admit(); err != nil {
+		return err
+	}
+	as.mu.Lock()
+	if as.turnUnavailableLocked() {
+		as.mu.Unlock()
+		return ErrNoHandle
+	}
+	head, ok := as.queueHeadLocked()
+	if !ok || head.QueueEntryID != heldID || head.Revision != revision {
+		as.mu.Unlock()
+		return ErrHeldChanged
+	}
+	if as.turn.turnActive || !as.turn.steerFallback.message().empty() {
+		as.mu.Unlock()
+		return ErrTurnActive
+	}
+	if _, err := as.store.RequestChatManualAdmission(agentID, state.ChatManualAdmission{RequestID: requestID, HeldID: heldID, Revision: revision, SendNow: true}); err != nil {
+		as.mu.Unlock()
+		if errors.Is(err, state.ErrChatQueueChanged) {
+			return ErrHeldChanged
+		}
+		return err
+	}
+	next, nextTurn := as.claimQueueEntryLocked("", heldID, revision)
+	as.mu.Unlock()
+	if next.empty() {
+		return ErrHeldChanged
+	}
+	c.runReservedHeld(as, next, nextTurn)
+	return nil
+}

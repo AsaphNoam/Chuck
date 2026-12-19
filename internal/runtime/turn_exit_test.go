@@ -25,12 +25,16 @@ type receiptLog struct {
 
 func trackReceipts(c *ChatRuntime) *receiptLog {
 	r := &receiptLog{m: map[string]string{}}
-	c.SetMessageOutcomeHandler(func(_ string, id, outcome string) error {
+	record := func(_ string, id, outcome string) {
 		r.mu.Lock()
 		r.m[id] = outcome
 		r.mu.Unlock()
+	}
+	c.SetMessageOutcomeHandler(func(agentID, id, outcome string) error {
+		record(agentID, id, outcome)
 		return nil
 	})
+	c.SetMessageTransitionObserver(record)
 	return r
 }
 
@@ -73,9 +77,9 @@ func TestStopBeforeSendReleasesSubmittedReceipt(t *testing.T) {
 		as.cancelMu.Unlock()
 		t.Fatalf("send held=%v err=%v", held, err)
 	}
-	if got := receipts.get("req-a"); got != "submitted" {
+	if rec, err := c.store.AttachmentReceipt(h.AgentID, "req-a"); err != nil || rec.Delivery != "claimed" || !rec.IndexPending {
 		as.cancelMu.Unlock()
-		t.Fatalf("receipt before Stop = %q, want submitted", got)
+		t.Fatalf("receipt before Stop = %+v %v, want claimed", rec, err)
 	}
 	if err := c.Stop(ctx, h.AgentID); err != nil {
 		as.cancelMu.Unlock()
@@ -99,31 +103,29 @@ func TestStopAfterSubmittedBeforeBeginReleasesReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var mu sync.Mutex
-	last := map[string]string{}
+	receipts := trackReceipts(c)
 	stopped := make(chan error, 1)
-	c.SetMessageOutcomeHandler(func(_ string, id, outcome string) error {
-		mu.Lock()
-		last[id] = outcome
-		mu.Unlock()
-		if id == "req-a" && outcome == "submitted" {
-			go func() { stopped <- c.Stop(ctx, h.AgentID) }()
-			waitFor(t, "Stop to begin", func() bool {
-				as.mu.Lock()
-				defer as.mu.Unlock()
-				return as.stopping
-			})
+	// Stop wins at the final check before the pre-write commit: nothing is
+	// written and the claim is released unsent (TS-01.R54 step 4).
+	c.beforePromptWrite = func(id string) {
+		if id != "req-a" {
+			return
 		}
-		return nil
-	})
+		go func() { stopped <- c.Stop(ctx, h.AgentID) }()
+		waitFor(t, "Stop to begin", func() bool {
+			as.mu.Lock()
+			defer as.mu.Unlock()
+			return as.stopping
+		})
+	}
 	_, _ = c.SendMessageOrHold(ctx, h.AgentID, Message{Text: "A", RequestID: "req-a"})
 	if err := <-stopped; err != nil {
 		t.Fatal(err)
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if last["req-a"] != "released" {
-		t.Fatalf("receipt after a refused begin = %q, want released", last["req-a"])
+	waitFor(t, "released receipt", func() bool { return receipts.get("req-a") == "released" })
+	rec, err := c.store.AttachmentReceipt(h.AgentID, "req-a")
+	if err != nil || rec.Delivery != "released" || rec.ReleaseReason != "unsent" {
+		t.Fatalf("receipt after a refused write = %+v %v, want released unsent", rec, err)
 	}
 }
 
@@ -314,12 +316,11 @@ func TestClaimedCompletionEndsTurnDespiteStop(t *testing.T) {
 	// Stop releases the held message after marking itself stopping; parking it
 	// there makes the completion run between Stop's start and its final end.
 	stopParked, resumeStop := make(chan struct{}), make(chan struct{})
-	c.SetMessageOutcomeHandler(func(_ string, id, outcome string) error {
-		if id == "held-b" && outcome == "released" {
+	c.SetMessageTransitionObserver(func(_ string, id, delivery string) {
+		if id == "held-b" && delivery == "released" {
 			close(stopParked)
 			<-resumeStop
 		}
-		return nil
 	})
 	stopped := make(chan error, 1)
 	go func() { stopped <- c.Stop(ctx, h.AgentID) }()

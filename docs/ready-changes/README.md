@@ -52,9 +52,6 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-- [`five-message-chat-queue.md`](five-message-chat-queue.md) — a five-entry chat queue with
-  per-message Edit, Withdraw and recovery, and a disclosure on desktop and phone.
-
 ### Antigravity support
 
 Select by scope. Each item owns a separate implementation and review unit.

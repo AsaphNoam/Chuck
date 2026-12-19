@@ -126,10 +126,33 @@ func TestQuotaUpdateCompletesOrdinaryTurnOnceAndSuppressesHeldSuccessor(t *testi
 		t.Fatalf("provider prompt count = %d, want held successor suppressed", promptCount)
 	}
 	as.mu.Lock()
-	blocked, retained := as.quotaBlocked, as.turn.held.Text
+	blocked := as.quotaBlocked
 	as.mu.Unlock()
+	retained, _, _ := c.Held(h.AgentID)
 	if !blocked || retained != "held successor" {
 		t.Fatalf("quota block/held text = %v/%q, want blocked with retained successor", blocked, retained)
+	}
+	// FS-03.R132: Send now on the displayed head is the person's manual retry.
+	// A stale revision records nothing; the exact head starts once.
+	head, _, heldID, err := c.HeldSnapshot(h.AgentID)
+	if err != nil || heldID == "" {
+		t.Fatalf("head = %+v %q %v", head, heldID, err)
+	}
+	if err := c.SendNow(ctx, h.AgentID, "now-stale", heldID, 9); !errors.Is(err, ErrHeldChanged) {
+		t.Fatalf("stale Send now = %v", err)
+	}
+	if err := c.SendNow(ctx, h.AgentID, "now-1", heldID, 1); err != nil {
+		t.Fatalf("Send now = %v", err)
+	}
+	if got := waitForPrompts(t, promptLog, 2); len(got) != 2 || got[1] != "held successor" {
+		t.Fatalf("provider prompts = %v", got)
+	}
+	admitted, admittedHeld, _, err := c.store.ChatQueueAdmission(h.AgentID, "now-1")
+	if err != nil || admitted.RequestID != head.RequestID || admittedHeld != heldID || admitted.Delivery == "held" {
+		t.Fatalf("Send now admission = %+v %q %v", admitted, admittedHeld, err)
+	}
+	if _, _, _, err := c.store.ChatQueueAdmission(h.AgentID, "now-stale"); err == nil {
+		t.Fatal("stale Send now recorded an admission")
 	}
 }
 

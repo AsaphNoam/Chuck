@@ -54,15 +54,21 @@ func TestMessageDeliveryDiagnostics(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, id := range []string{"old", "withdrawn", "steered"} {
-				if err := c.store.CreateAttachmentReceipt(state.AttachmentReceipt{AgentID: h.AgentID, RequestID: id, PayloadHash: "hash", MessageJSON: `{}`, Action: "prompt"}); err != nil {
+			for _, id := range []string{"withdrawn", "steered", "old"} {
+				message := Message{RequestID: id, Text: "private-message-body", Attachments: []attachment.Descriptor{file}}
+				data, _ := json.Marshal(message)
+				if err := c.store.CreateAttachmentReceipt(state.AttachmentReceipt{AgentID: h.AgentID, RequestID: id, PayloadHash: "hash", MessageJSON: string(data), Action: "prompt"}); err != nil {
 					t.Fatal(err)
 				}
-				if held, err := c.SendMessageOrHold(context.Background(), h.AgentID, Message{RequestID: id, Text: "private-message-body", Attachments: []attachment.Descriptor{file}}); err != nil || !held {
+				if held, err := c.SendMessageOrHold(context.Background(), h.AgentID, message); err != nil || !held {
 					t.Fatalf("queue %s: %v %v", id, held, err)
 				}
 				if id == "withdrawn" {
-					if err := c.WithdrawHeld(h.AgentID); err != nil {
+					_, _, heldID, err := c.HeldSnapshot(h.AgentID)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if _, _, err := c.WithdrawHeldExpected(h.AgentID, heldID); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -91,13 +97,13 @@ func TestMessageDeliveryDiagnostics(t *testing.T) {
 				}
 			}
 			want := map[string]string{
-				"old/queue/accepted": "held", "old/queue/replaced": "released",
+				"old/queue/accepted":                "held",
 				"withdrawn/withdraw/withdrawn":      "released",
 				"steered/steer/native_call_pending": "unknown",
 			}
 			final := "submitted"
 			if outcome == "reject" {
-				want["steered/steer/provider_refused"] = "held"
+				want["steered/steer/restored"] = "held"
 				final = "held"
 			} else if outcome == "lost_ack" {
 				want["steered/steer/provider_error"] = "unknown"

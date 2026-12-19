@@ -11,12 +11,13 @@ import (
 // turn; only the edit's own replacement may.
 func TestEditReservationExcludesTurnClaims(t *testing.T) {
 	c := &ChatRuntime{agents: map[string]*agentState{}}
-	as := &agentState{agentID: "a", edits: &c.edits}
+	st := queueTestStore(t, "a")
+	as := &agentState{agentID: "a", generation: "g1", store: st, edits: &c.edits}
 	c.agents["a"] = as
 
 	for name, busy := range map[string]func(){
 		"claimed turn":    func() { as.turn.turnActive = true },
-		"held input":      func() { as.turn.held = heldMessage{Text: "next"} },
+		"held input":      func() { queueTestEntry(t, st, "a", "g1", "next") },
 		"steer fallback":  func() { as.turn.steerFallback = heldMessage{Text: "steer"} },
 		"background work": func() { as.openTasks = 1 },
 	} {
@@ -29,6 +30,9 @@ func TestEditReservationExcludesTurnClaims(t *testing.T) {
 	}
 	as.turn = currentTurn{}
 	as.openTasks = 0
+	if _, err := st.ReleaseChatQueue("a", ""); err != nil {
+		t.Fatal(err)
+	}
 	if err := c.ReserveEdit("a", "edit-1"); err != nil {
 		t.Fatalf("idle reserve: %v", err)
 	}
