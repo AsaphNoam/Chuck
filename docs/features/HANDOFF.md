@@ -60,11 +60,11 @@ The Antigravity expansion design is complete. Its [implementation handoff](../re
 links the setup change, seven waiting units and their provider acceptance criteria.
 - **Antigravity quota design review closed (`084641a5`).** **AGY-QUOTA-DESIGN-1** through **-3**
   are closed as design findings. The [active unit](../ready-changes/antigravity-quota.md)
-  implements fixture-backed display and exercises shared recovery ownership with fake ACP.
+  completed fixture-backed display and shared recovery verification with fake ACP.
   Live display is unavailable until an isolated candidate proves the bounded passive read,
   ACP account/route equivalence and exact native model-group membership. Known-reset and
   isolated-check recovery each require their own packaged signed-in acceptance.
-  **Next owners** are the implementation agent for fixtures and the provider qualification
+  **Next owners** are the independent product reviewer and the provider qualification
   operator for the [FS-09.A61 gates](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
 ## Active change
@@ -252,6 +252,19 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Display Antigravity quota and recover interrupted work
+
+- Review `74a3545d..691b40e9` as one independent product unit. Use Codex with Fast requested.
+  Scope includes the [fixture-backed Antigravity quota unit](../ready-changes/antigravity-quota.md),
+  FS-09.R93/A61, TS-04.R131, shared HTTP/SSE and phone grouping, and TS-10.R39–R47.
+- Trace exact account/route/model-group attribution and loss of proof. Check both continuation
+  routes from the current owner through Resume, admission and settlement, including explicit
+  cancellation, ordinary approval and uncertainty after delivery. The fixture run and five
+  Chromium screenshots are in shared resources under `antigravity-quota/`.
+- Three independent signed-in qualifications and packaged Mac/paired-phone verification remain
+  with the provider qualification operator. See the
+  [FS-09.A61 gates](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
 ### Chuck standalone product website
 

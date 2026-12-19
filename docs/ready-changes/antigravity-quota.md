@@ -1,8 +1,8 @@
 # Display Antigravity quota and recover interrupted work
 
-**State:** In progress. Independent verification closed AGY-QUOTA-DESIGN-1 through -3 in
-`084641a5`. Fixture-backed projection and shared recovery work may proceed. Live display,
-known-reset recovery and isolated-check recovery qualify separately under FS-09.A61.
+**State:** Fixture-backed implementation awaits independent product review at `691b40e9`.
+Independent design verification closed AGY-QUOTA-DESIGN-1 through -3 in `084641a5`.
+Live display, known-reset recovery and isolated-check recovery qualify separately under FS-09.A61.
 
 **Why:** Complete the operator-requested Antigravity expansion.
 
@@ -67,9 +67,9 @@ group join, account/route binding, terminal failure carrier and reset/check sema
 At the pinned Chuck revision, `internal/runtime/session_failure.go` offers a negotiated decoder
 seam. Antigravity needs native evidence for that or another typed carrier. The existing routing,
 reset and isolated-check branches in `quota_snapshot.go`, `quota_reset.go`, `quota_check.go`
-and `internal/server/quota_check.go` supply shared ownership seams, with no qualified
-Antigravity behavior. `internal/server/quota_dispatch.go` currently checks selection for
-check-ready only. Both recovery routes need the new selection guard.
+and `internal/server/quota_check.go` supply shared ownership seams. The fixture implementation
+adds the selection guard for both recovery routes in `internal/server/quota_dispatch.go`.
+Native Antigravity recovery remains gated.
 
 ## Recovery transitions
 

@@ -66,7 +66,8 @@ Select by scope. Each item owns a separate implementation and review unit.
 ## Changes in progress
 
 - [Display Antigravity quota and recover interrupted work](antigravity-quota.md) — fixture-backed
-  projection and shared recovery. Three live qualifications remain open.
+  projection and shared recovery await independent product review. Three live qualifications
+  remain open.
 
 - [Set up Antigravity and select models](antigravity-setup.md) — installed setup and model
   selection implemented with fixtures. Packaged acceptance and additional ACP setting
