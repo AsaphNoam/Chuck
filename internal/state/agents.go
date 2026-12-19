@@ -7,6 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 )
 
@@ -348,24 +351,50 @@ func (s *Store) SetAgentsArchived(ids []string, archived bool) error {
 	return nil
 }
 
-// SetAgentsGroup relabels agents in one transaction, so a failed group rename
-// never leaves the group split (TS-03.R98).
-func (s *Store) SetAgentsGroup(ids []string, group string) error {
+// ErrGroupMembersChanged reports that a project group's active membership no
+// longer matches the set a rename selected.
+var ErrGroupMembersChanged = errors.New("state: group membership changed")
+
+// RenameProjectGroup relabels one project group's active members in one
+// transaction. It rechecks inside that transaction that the members of group
+// are exactly ids, so a concurrent rename or a member joining or leaving after
+// selection changes nothing and returns ErrGroupMembersChanged (TS-03.R98).
+// ids must be sorted.
+func (s *Store) RenameProjectGroup(project, group string, ids []string, to string) error {
 	if len(ids) == 0 {
-		return nil
+		return ErrGroupMembersChanged
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("state: begin group update: %w", err)
 	}
 	defer tx.Rollback()
-	for _, id := range ids {
-		result, err := tx.Exec(`UPDATE agents SET grp = ? WHERE agent_id = ?`, group, id)
-		if err != nil {
-			return fmt.Errorf("state: update agent group: %w", err)
+	rows, err := tx.Query(`SELECT agent_id, grp FROM agents WHERE project = ? AND archived = 0 ORDER BY agent_id`, project)
+	if err != nil {
+		return fmt.Errorf("state: read group members: %w", err)
+	}
+	var current []string
+	for rows.Next() {
+		var id, grp string
+		if err := rows.Scan(&id, &grp); err != nil {
+			rows.Close()
+			return fmt.Errorf("state: scan group member: %w", err)
 		}
-		if rows, _ := result.RowsAffected(); rows == 0 {
-			return ErrNotFound
+		if strings.TrimSpace(grp) == group {
+			current = append(current, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("state: iterate group members: %w", err)
+	}
+	rows.Close()
+	if !slices.Equal(current, ids) {
+		return ErrGroupMembersChanged
+	}
+	for _, id := range ids {
+		if _, err := tx.Exec(`UPDATE agents SET grp = ? WHERE agent_id = ?`, to, id); err != nil {
+			return fmt.Errorf("state: update agent group: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {

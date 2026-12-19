@@ -344,6 +344,16 @@ It recurred twice on 2026-12-19 in full suites for the Copy image fix, after 36.
 Isolated reruns took 7.9s and passed, and the whole `AgentScreen.test.tsx` file passed 106/106.
 That fix changed only the phone reader's dialog in `ui/src/remote`.
 
+### CLI-PIPELINE-STOP-1 — operator journey stale stop accepted (2026-12-19)
+
+`make test` on the group rename fix failed `TestOperatorBuiltBinaryRealServerJourney`
+(`internal/cli/operator_process_test.go:505`): `pipeline run stop --revision 2` exited 0, but the
+test expected 1. The test sets its “stale” revision to the observed revision + 1. The response
+showed the run had already advanced to that revision by itself, so the stop matched the live
+revision. Isolated reruns passed in both Go variants. Proposed repair: use a revision the run
+cannot reach, such as one below the observed revision. The same run timed out the FTS
+`internal/server` package at 10m under concurrent load. That package passed alone in 413s.
+
 ### SKILL-PICK-DUPLICATE-1 — leading letter doubles after a blue skill pick (2026-12-04)
 
 **Report (verbatim):** “using the skills dropdown autocomplete sometimes has a weird bug where
@@ -484,35 +494,16 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Rename a group from its header (`4cdb411b`, reviewed on `df20af21`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Must fix** **GROUP-RENAME-1** — Concurrent renames can both report a merge and leave
-  two groups. `internal/server/groups.go:360–411` claims and rechecks only the original
-  members. The HTTP probe paused `auth → billing` and `billing → auth` after both
-  claimed their disjoint source sets. Both returned 200 and swapped the members. Either
-  serial order would leave one merged group. Revalidate the complete source set at the
-  transactional write boundary and refuse a changed set, or provide equivalent serialization.
-  Verify the swap and an agent joining the source after selection (FS-02.R87, TS-03.R98,
-  TS-06.R35, INV §§5/15/17).
-- **Must fix** **GROUP-RENAME-2** — The route accepts a second JSON value after the
-  request object (`internal/server/groups.go:334–340`). Posting
-  `{"group":"auth","to":"billing"}{}` returned 200 and changed both stored member labels.
-  Require end of input after the single bounded object. Verify a validation response and
-  unchanged membership for trailing input (TS-03.R98, INV §§11/16/17).
-- **Must fix** **GROUP-RENAME-3** — A valid 256-character unbroken label overflows the
-  dialog title and the merge hint (`ui/src/components/groups/RenameGroupDialog.tsx:36–44`).
-  At 1024 px in Chromium, the 718 px dialog had horizontal scroll widths of 6454 px
-  for the title and 3321 px for the destination hint. The long destination pushes Cancel
-  and Rename out of view until the user scrolls horizontally. Wrap both labels within the
-  dialog and contain the form width. Verify that the title, hint and actions remain visible
-  together at the desktop minimum (FS-02.R87, TS-03.R56, INV §§8/13).
-
-Independent checks on `df20af21`: all 11 scoped dashboard tests and the isolated UI build
-passed. Existing rename tests and the remote route inventory passed. The two HTTP probes
-reproduced the defects in both Go variants. Chromium at 1024 px with the embedded UI and
-fake ACP passed menu, selected input, Escape, keyboard submit, merge and project isolation.
-The overflow screenshots, browser runner and API probe are in shared resources
-`group-rename-review/`. Next owner: scoped `/fix`.
+- **Worth fixing** **GROUP-HEADER-WIDTH-1** — A valid group label that is one grapheme cluster
+  (`Array(128).fill("😀").join("\u200D")`, 255 code points, TS-03.R56) renders unbroken in the
+  project group header (`ui/src/components/grid/CardGrid.tsx:418`,
+  `.agent-group-header > strong` in `ui/src/styles/features/dashboard.css`). At 1024 px in Chromium
+  the project page scrolls horizontally and the header cuts off the logo and the group's Stop and
+  Archive actions. The rename dialog now clips such labels (`.dialog-label`). Clip or wrap the header
+  label within the grid width and verify the header actions stay visible (FS-02, INV §§8/13).
+  Evidence: `group-rename-review/fix/emoji-destination.png` in shared resources.
 
 ### Menu failures behind modal surfaces (found while fixing Copy image, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

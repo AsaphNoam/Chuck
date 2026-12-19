@@ -440,6 +440,30 @@ input[type="radio"] {
   z-index: 41;
 }
 
+/* Titles and messages can quote a user label with no break opportunity (a
+   256-character group name, FS-02.R87). Wrap it inside the dialog so the
+   form and its actions keep the dialog width. */
+.dialog-content [data-slot="title"],
+.dialog-content .form-hint,
+.dialog-content .form-error {
+  overflow-wrap: anywhere;
+}
+
+/* A quoted label that is one grapheme cluster (joined emoji) cannot wrap;
+   clip it to the line so the field, notice and actions stay in view. */
+.dialog-label {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+.rename-group-dialog .config-form,
+.rename-group-dialog .form-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 [data-ui="dialog"][data-state="open"] {
   animation: ad-dialog-enter 140ms ease-out;
 }

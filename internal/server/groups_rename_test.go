@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,5 +133,113 @@ func TestProjectGroupRenameValidation(t *testing.T) {
 		} else if rec.Code != tc.want {
 			t.Fatalf("%s status = %d body=%s, want %d", tc.raw, rec.Code, rec.Body.String(), tc.want)
 		}
+	}
+}
+
+// pauseAfterSelection holds every rename between membership selection and its
+// store write (the start gate blocks on archiveMu) until each agent in claimed
+// carries a lifecycle claim, then runs during and releases the gate.
+func pauseAfterSelection(t *testing.T, srv *Server, claimed []string, requests []string, during func()) []*httptest.ResponseRecorder {
+	t.Helper()
+	results := make([]chan *httptest.ResponseRecorder, len(requests))
+	srv.archiveMu.Lock()
+	for i, raw := range requests {
+		results[i] = make(chan *httptest.ResponseRecorder, 1)
+		go func(out chan *httptest.ResponseRecorder, raw string) { out <- renameGroupRequest(t, srv, raw) }(results[i], raw)
+	}
+	reached := false
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && !reached; time.Sleep(time.Millisecond) {
+		srv.lifecycleMu.Lock()
+		reached = true
+		for _, id := range claimed {
+			reached = reached && srv.lifecycleBusy[id] != nil
+		}
+		srv.lifecycleMu.Unlock()
+	}
+	if reached && during != nil {
+		during()
+	}
+	srv.archiveMu.Unlock()
+	recs := make([]*httptest.ResponseRecorder, len(requests))
+	for i := range results {
+		recs[i] = <-results[i]
+	}
+	if !reached {
+		t.Fatalf("renames did not reach the store write together: %v", recs)
+	}
+	return recs
+}
+
+func assertConflictCode(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	var body struct {
+		Error struct{ Code string } `json:"error"`
+	}
+	if rec.Code != http.StatusConflict || json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.Error.Code != "conflict" {
+		t.Fatalf("status = %d body=%s, want conflict", rec.Code, rec.Body.String())
+	}
+}
+
+// GROUP-RENAME-1: auth→billing and billing→auth claim disjoint members. Either
+// serial order leaves one merged group, so the second write must refuse.
+func TestProjectGroupRenameConcurrentSwapLeavesOneGroup(t *testing.T) {
+	srv := testServer(t, true)
+	agents := seedRenameAgents(t, srv)
+	recs := pauseAfterSelection(t, srv, []string{"a_one", "a_two", "a_other_group"},
+		[]string{`{"group":"auth","to":"billing"}`, `{"group":"billing","to":"auth"}`}, nil)
+	ok, refused := 0, 0
+	for _, rec := range recs {
+		if rec.Code == http.StatusOK {
+			ok++
+		} else {
+			assertConflictCode(t, rec)
+			refused++
+		}
+	}
+	got := groupsOf(t, srv, agents)
+	one, two, other := strings.TrimSpace(got["a_one"]), strings.TrimSpace(got["a_two"]), strings.TrimSpace(got["a_other_group"])
+	if ok != 1 || refused != 1 || one != two || one != other {
+		t.Fatalf("ok=%d refused=%d groups=%v, want one merged group", ok, refused, got)
+	}
+}
+
+// GROUP-RENAME-1: an agent that joins the source group after selection makes
+// the rename a conflict that changes nobody, rather than leaving it behind.
+func TestProjectGroupRenameRefusesMemberJoinedAfterSelection(t *testing.T) {
+	srv := testServer(t, true)
+	agents := seedRenameAgents(t, srv)
+	joined := state.Agent{AgentID: "a_joined", Name: "a_joined", Role: "implementer", Project: "my-app", Backend: "claude", Model: "sonnet-4-6", Interface: "chat", CreatedAt: time.Now().UTC(), Group: "auth"}
+	recs := pauseAfterSelection(t, srv, []string{"a_one", "a_two"}, []string{`{"group":"auth","to":"login"}`}, func() {
+		if err := srv.stateStore.WriteAgent(joined); err != nil {
+			t.Error(err)
+		}
+	})
+	assertConflictCode(t, recs[0])
+	got := groupsOf(t, srv, append(agents, joined))
+	if got["a_one"] != "auth" || got["a_two"] != " auth " || got["a_joined"] != "auth" {
+		t.Fatalf("groups after refused rename = %v", got)
+	}
+}
+
+// GROUP-RENAME-2: input after the one request object is a validation error
+// that changes nobody.
+func TestProjectGroupRenameRejectsTrailingInput(t *testing.T) {
+	srv := testServer(t, true)
+	agents := seedRenameAgents(t, srv)
+	for _, raw := range []string{`{"group":"auth","to":"billing"}{}`, `{"group":"auth","to":"billing"} x`, `{"group":"auth","to":"billing"}[]`} {
+		rec := renameGroupRequest(t, srv, raw)
+		var body struct {
+			Error struct{ Code string } `json:"error"`
+		}
+		if json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.Error.Code != "validation" {
+			t.Fatalf("%s: status %d body %s, want validation", raw, rec.Code, rec.Body.String())
+		}
+		if got := groupsOf(t, srv, agents); got["a_one"] != "auth" || got["a_two"] != " auth " || got["a_other_group"] != "billing" {
+			t.Fatalf("%s changed membership: %v", raw, got)
+		}
+	}
+	// Trailing whitespace is still one value.
+	if rec := renameGroupRequest(t, srv, "{\"group\":\"auth\",\"to\":\"login\"}\n "); rec.Code != http.StatusOK {
+		t.Fatalf("trailing whitespace status = %d body=%s", rec.Code, rec.Body.String())
 	}
 }

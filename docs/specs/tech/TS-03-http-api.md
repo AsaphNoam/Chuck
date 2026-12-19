@@ -1702,12 +1702,15 @@ through the HTTP boundary, projection after reload and restart, redaction and CL
 (FS-03.A98–A100, FS-22.A11; INV §5/§8/§11/§14/§16/§22).
 
 **R98 — Atomic group rename.** For FS-02.R87, `POST /api/projects/{project}/groups/rename`
-accepts exactly `{group:string, to:string}`. Both are normalized like R57; `group` must be named
+accepts exactly one JSON object `{group:string, to:string}` of at most 16 KiB; unknown fields or
+any value after it is `validation`. Both are normalized like R57; `group` must be named
 (blank is `validation`), and a blank `to` or a `to` equal to `group` is `validation`. Resolve the
 non-archived members of project and group in stable id order; none is `group_not_found`. Take
 each member's lifecycle claim and start gate as the identity route does (R56), reread under them
 and abort with `conflict` on any contention or changed member, changing nothing. Write the new
-label to every member in one store transaction; a failed commit changes none. Then publish each
+label to every member in one store transaction that first rereads the project's non-archived
+members of `group`; if they differ from the selected set (a concurrent rename or a member joining
+or leaving), return `conflict` and change none. A failed commit changes none. Then publish each
 member's `state_update`. Returns `200 {project, group, to, agent_ids}`. Phone access is denied.
 Retained collapse preferences are not migrated.
 

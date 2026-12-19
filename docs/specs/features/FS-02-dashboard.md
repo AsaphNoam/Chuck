@@ -697,9 +697,14 @@ launch keeps the modal open with its error and stays on the dashboard.
 opens a dialog prefilled with the current label. Saving a valid, different, non-blank name (R81's validation)
 relabels every non-archived member of that group in this project at once, through TS-03.R98; other
 projects and archived agents keep the old label. A name already used in the project merges the two
-groups, and the dialog says so before saving. Ungrouped, archived projects and the all-projects grid
+groups, and the dialog says so before saving. The title and merge notice wrap a maximum-length
+label inside the dialog (a label that cannot break, such as joined emoji, is clipped), so the name field, notice and actions stay visible without horizontal
+scrolling at the desktop minimum. Ungrouped, archived projects and the all-projects grid
 offer no rename.
 A conflict or failure changes no member, keeps the dialog open with its error and the typed name.
+If the group's members change after the rename selects them, through another rename or an agent
+joining or leaving, the rename reports a conflict and changes nobody, so racing renames never
+leave a group split.
 The old label's collapse choice is not carried over (R82 applies to the new label). Phone has no
 rename.
 

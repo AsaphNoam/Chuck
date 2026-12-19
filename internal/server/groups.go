@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"sort"
 	"strings"
@@ -332,9 +333,9 @@ func (s *Server) handleProjectGroupRename(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var body groupRenameRequest
-	decoder := json.NewDecoder(r.Body)
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&body); err != nil || body.Group == nil || body.To == nil {
+	if err := decoder.Decode(&body); err != nil || decoder.Decode(new(any)) != io.EOF || body.Group == nil || body.To == nil {
 		writeAPIError(w, apiError(runtime.CodeValidation, "invalid JSON body"))
 		return
 	}
@@ -408,7 +409,12 @@ func (s *Server) handleProjectGroupRename(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	if err := s.stateStore.SetAgentsGroup(ids, to); err != nil {
+	// The transaction rechecks the complete source set, so a concurrent rename
+	// or a member joining after selection is a conflict, not a split.
+	if err := s.stateStore.RenameProjectGroup(project, group, ids, to); errors.Is(err, state.ErrGroupMembersChanged) {
+		conflict()
+		return
+	} else if err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}

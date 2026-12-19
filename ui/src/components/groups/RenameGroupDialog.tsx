@@ -33,15 +33,15 @@ export function RenameGroupDialog({ project, group, groups, onClose }: { project
     <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
-        <Dialog.Content className="dialog-content" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined}>
-          <Dialog.Title data-slot="title">Rename group “{group}”</Dialog.Title>
+        <Dialog.Content className="dialog-content rename-group-dialog" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined}>
+          <Dialog.Title data-slot="title">Rename group “<span className="dialog-label">{group}</span>”</Dialog.Title>
           <form className="config-form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
             <div className="form-field">
               <label htmlFor="rename-group">Name</label>
               <input id="rename-group" value={name} autoFocus onFocus={(event) => event.currentTarget.select()} onChange={(event) => setName(event.target.value)} disabled={pending} />
               {invalid
                 ? <span className="form-error" role="alert">{invalid}</span>
-                : merges && <span className="form-hint">“{to}” already exists in this project. Renaming merges this group into it.</span>}
+                : merges && <span className="form-hint">“<span className="dialog-label">{to}</span>” already exists in this project. Renaming merges this group into it.</span>}
             </div>
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="form-actions" data-slot="actions">
