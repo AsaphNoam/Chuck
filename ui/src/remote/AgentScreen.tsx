@@ -67,6 +67,7 @@ import { useInlinePicks } from "../components/chat/useInlinePicks";
 import { reconcileRecoverySettlement, refreshInputQueries, withdrawHeldMessage } from "../lib/heldMessage";
 import { useInputDelivery } from "../components/chat/useInputDelivery";
 import { RecoveryOffer } from "../components/chat/RecoveryOffer";
+import { ChatQueue } from "../components/chat/ChatQueue";
 import { addFiles, attachmentErrorForStorage, hasPersistedAttachmentDraft, isPreviewImage, persistAttachments, restoreAttachments, subscribeAttachmentDraft, touchAttachmentDraft, type DraftAttachment } from "../components/chat/attachments";
 import { AssistantImageRow, DraftAttachments, MessageAttachments } from "../components/chat/AttachmentView";
 import { ContextBar } from "../components/grid/ContextBar";
@@ -621,7 +622,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     enabled: diffSeq !== null,
   });
   const diffCard = useRef<HTMLElement | null>(null);
-  const { deliver, matchingRetry, retry: retryPhoneSend, sending } = useInputDelivery(agentId, {
+  const { deliver, matchingRetry, retry: retryPhoneSend, sending, trackedSends, checkTracked, retryTracked } = useInputDelivery(agentId, {
     acceptSteer: async (result, promotedId) => {
       await client.cancelQueries({ queryKey: ["held", agentId] });
       const requestId = result.request_id;
@@ -660,10 +661,10 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   }, []);
   const pendingCaret = useRef<number | null>(null);
   const inlinePicks = useInlinePicks();
-  const writeDraft = (next: string, caret: number, added?: InlinePick) => {
+  const writeDraft = (next: string, caret: number, added?: InlinePick, span?: { from: number; to: number }) => {
     const canonical = inlinePicks.edit(text, next, caret, added);
     setText(next);
-    setChatDraft(agentId, canonical);
+    setChatDraft(agentId, canonical, next === canonical ? span : undefined);
   };
   const commandSource = !offline && agent?.running && chat ? agentId : "";
   const autocomplete = useAutocomplete({
@@ -873,14 +874,17 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     }
   }
   const held = useQuery({
-    queryKey: ["held", agentId, rev, heldRev, agent?.state],
+    queryKey: ["held", agentId],
     queryFn: async ({ signal }) => {
-      const snapshot = await getHeldPrompt(agentId).catch(() => null);
-      if (!signal.aborted) void reconcileRecoverySettlement(agentId, snapshot?.recovery?.request_id);
+      const snapshot = await getHeldPrompt(agentId, undefined, signal);
+      if (!signal.aborted) void reconcileRecoverySettlement(agentId, snapshot.recovery?.request_id);
       return snapshot;
     },
     enabled: chat && !!agent && !offline,
   });
+  useEffect(() => {
+    if (chat && agent && !offline) void client.invalidateQueries({ queryKey: ["held", agentId] });
+  }, [agentId, agent?.state, chat, client, heldRev, offline, rev]);
 
   // Questions this screen has pinned as pending. A refetch after a lost answer
   // race may return a window that starts after the request; its resolution then
@@ -1403,7 +1407,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               latest={pending ? "" : latest} disabled={offline} onSettled={refresh} />
           )}
           <QueuedInput agentId={agentId} queued={queuedInput} phone />
-          {(heldText || heldAttachments.length > 0) && (
+          {held.data?.chat_queue ? <ChatQueue key={agentId} agentId={agentId} snapshot={held.data} phone offline={offline} busy={isBusy}
+            quotaBlocked={agent.running && !!agent.quota && agent.quota.continuation_state !== "cancelled"} steerable={agent.steering_available} /> : (heldText || heldAttachments.length > 0) && (
             <div className="phone-card">
               <p className="phone-card-kicker">Held until the current turn ends</p>
               {heldText && <p>{heldText}</p>}
@@ -1425,7 +1430,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               </div>
             </div>
           )}
-          {recovery && <RecoveryOffer key={recovery.request_id} agentId={agentId} recovery={recovery} phone offline={offline} />}
+          {!held.data?.recoveries && recovery && <RecoveryOffer key={recovery.request_id} agentId={agentId} recovery={recovery} phone offline={offline} />}
           {pull.state !== "idle" && (
             <div className="phone-pull-refresh" data-ui="phone-pull-refresh" data-state={pull.state} role="status" style={{ "--ad-phone-pull-travel": pullTravel } as CSSProperties}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1470,12 +1475,26 @@ export function AgentScreen({ agentId }: { agentId: string }) {
             >
               <input ref={attachmentPicker} className="ad-visually-hidden" type="file" multiple aria-label="Choose files to attach" onChange={(event) => { if (event.target.files) acceptPhoneFiles(event.target.files, "picker"); event.target.value = ""; }} />
               <DraftAttachments files={attachments} onRemove={(id) => saveAttachments(attachments.filter((file) => file.id !== id))} disabled={busy} />
+              {!!trackedSends.length && <div className="chat-queue-send-status phone-actions" role="status">
+                <span>A previous Send needs confirmation. You can keep editing unrelated text.</span>
+                <button type="button" disabled={busy || offline} onClick={() => void checkTracked()}>Check Send status</button>
+                {trackedSends.map((attempt, index) => <button key={attempt.requestId} type="button" disabled={busy || offline} onClick={() => void retryTracked(attempt)}>
+                  {trackedSends.length > 1 ? `Retry Send ${index + 1}` : "Retry exact Send"}
+                </button>)}
+              </div>}
               <div className="phone-composer-field">
               <Fragment key={composerInputVersion}>
               <label className="phone-field">
                 <VisuallyHidden>{agent.state === "waiting_input" && !pending ? "Reply" : "Message"}</VisuallyHidden>
                 <AutoGrowTextarea ref={attachComposer} rows={3} maxHeight="40vh" value={text} placeholder={offline ? "Reconnect to send a message" : "Ask for changes…"}
-                  onChange={(event) => { syncAfterEdit.current = true; writeDraft(event.target.value, event.target.selectionEnd); }}
+                  onChange={(event) => {
+                    syncAfterEdit.current = true;
+                    const next = event.target.value;
+                    const caret = event.target.selectionEnd;
+                    const data = (event.nativeEvent as InputEvent).data;
+                    const from = data ? Math.max(0, caret - data.length) : caret;
+                    writeDraft(next, caret, undefined, { from, to: text.length - (next.length - caret) });
+                  }}
                   onKeyDown={(event) => { if (!composing.current) autocomplete.onKeyDown(event); }}
                   onKeyUp={(event) => syncCommandTrigger(event.currentTarget)}
                   onClick={(event) => syncCommandTrigger(event.currentTarget)}

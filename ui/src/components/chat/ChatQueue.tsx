@@ -1,0 +1,179 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  editQueuedPrompt, getHeldPrompt, sendQueueHead, steerPrompt, unacceptedInputDelivery, withdrawPrompt,
+  type ChatQueueEntry, type HeldPrompt, type RecoveryPrompt,
+} from "../../api/client";
+import type { AttachmentDescriptor } from "../../api/types";
+import { readHeldRecovery, refreshInputQueries } from "../../lib/heldMessage";
+import { addFiles, newRequestId, type DraftAttachment } from "./attachments";
+import { DraftAttachments, MessageAttachments } from "./AttachmentView";
+import { activateQueueDraftStorage } from "./drafts";
+import { storeWithdrawnDraft } from "./queueDraft";
+import { RecoveryOffer } from "./RecoveryOffer";
+import { AutoGrowTextarea } from "../ui";
+
+type Edit = {
+  entry: ChatQueueEntry;
+  text: string;
+  retained: AttachmentDescriptor[];
+  files: DraftAttachment[];
+  requestId: string;
+};
+
+export function ChatQueue({ agentId, snapshot, phone = false, offline = false, busy = false, quotaBlocked = false, steerable = false }: {
+  agentId: string;
+  snapshot: HeldPrompt;
+  phone?: boolean;
+  offline?: boolean;
+  busy?: boolean;
+  quotaBlocked?: boolean;
+  steerable?: boolean;
+}) {
+  const client = useQueryClient();
+  const listId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const focus = useRef<HTMLElement>();
+  const filePicker = useRef<HTMLInputElement>(null);
+  const [expanded, setExpanded] = useState(true);
+  const [edit, setEdit] = useState<Edit>();
+  const [error, setError] = useState("");
+  const [storageError, setStorageError] = useState("");
+  const [working, setWorking] = useState(false);
+  const inFlight = useRef(false);
+  const [older, setOlder] = useState<RecoveryPrompt[]>([]);
+  const [cursor, setCursor] = useState<string>();
+  const nowIds = useRef(new Map<string, string>());
+  const entries = snapshot.chat_queue ?? [];
+  const pendingRows = entries.filter(entry => entry.delivery === "held");
+  const sendingRows = entries.filter(entry => entry.delivery === "claimed");
+  const first = pendingRows[0];
+  const canCollapse = pendingRows.length > 1;
+  const open = !canCollapse || expanded;
+  const attachedEdit = entries.some(row => row.held_id === edit?.entry.held_id);
+  const recoveries = snapshot.recoveries ?? [];
+  const shown = [...new Map([...recoveries, ...older].map(item => [item.request_id, item])).values()];
+
+  useEffect(() => {
+    activateQueueDraftStorage(agentId, reason => setStorageError(reason instanceof Error ? reason.message : "The chat draft could not be saved."));
+  }, [agentId, snapshot]);
+  useEffect(() => { if (!canCollapse) setExpanded(true); }, [canCollapse]);
+  useEffect(() => {
+    const live = new Set(entries.map(entry => `${entry.held_id}:${entry.revision}`));
+    for (const key of nowIds.current.keys()) if (!live.has(key)) nowIds.current.delete(key);
+  }, [entries]);
+  useLayoutEffect(() => {
+    if (focus.current && !focus.current.isConnected && document.activeElement === document.body) {
+      const next = root.current?.querySelector<HTMLElement>("button:not(:disabled), textarea:not(:disabled)");
+      const composer = root.current?.closest(".chat-panel, .agent-screen, .phone-agent, main")?.querySelector<HTMLElement>(".composer textarea, .phone-composer textarea");
+      (next ?? composer ?? document.querySelector<HTMLElement>(".composer textarea, .phone-composer textarea"))?.focus();
+      focus.current = undefined;
+    }
+  });
+
+  async function refresh() {
+    await refreshInputQueries(client, agentId);
+    if (!phone && !client.getQueryCache().findAll({ queryKey: ["held", agentId] }).some(query => query.isActive())) {
+      await readHeldRecovery(agentId, () => true, true);
+    }
+  }
+
+  async function perform(action: () => Promise<void>) {
+    if (inFlight.current || offline) return;
+    inFlight.current = true;
+    setWorking(true);
+    setError("");
+    try { await action(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "Could not update queued messages."); }
+    finally {
+      try { await refresh(); }
+      finally { inFlight.current = false; setWorking(false); }
+    }
+  }
+
+  function editRow(entry: ChatQueueEntry) {
+    setError("");
+    setEdit({ entry, text: entry.text, retained: entry.attachments, files: [], requestId: newRequestId() });
+  }
+
+  function changeEdit(change: Partial<Pick<Edit, "text" | "retained" | "files">>) {
+    setEdit(previous => previous && { ...previous, ...change, requestId: newRequestId() });
+  }
+
+  function editor(value: Edit, detached = false) {
+    return <div className="chat-queue-editor">
+      <p className={label}>{detached ? "The queued message is no longer available. Your unsaved edit is below." : "The saved version can still send until you save changes."}</p>
+      {error && <p className={phone ? "phone-error" : "transcript-held-error"} role="alert">{error}</p>}
+      <AutoGrowTextarea aria-label="Queued message text" rows={3} maxHeight="28vh" value={value.text} onChange={event => changeEdit({ text: event.target.value })} disabled={working} />
+      {value.retained.map(file => <div key={file.id} className={actions}>
+        <MessageAttachments agentId={agentId} attachments={[file]} />
+        <button type="button" className="ad-button-secondary" onClick={() => changeEdit({ retained: value.retained.filter(item => item.id !== file.id) })} disabled={working}>Remove {file.name}</button>
+      </div>)}
+      <DraftAttachments files={value.files} onRemove={id => changeEdit({ files: value.files.filter(file => file.id !== id) })} disabled={working} />
+      <input ref={filePicker} className="ad-visually-hidden" type="file" multiple aria-label="Choose files for the queued message" disabled={working} onChange={event => {
+        const files = Array.from(event.target.files ?? []);
+        event.target.value = "";
+        const picked = addFiles(value.files, files, "picker", { max_files: 10 - value.retained.length });
+        changeEdit({ files: picked.files });
+        setError(picked.errors.join(" "));
+      }} />
+      <div className={actions}>
+        <button type="button" className="ad-button-secondary" disabled={working} onClick={() => filePicker.current?.click()}>Attach files</button>
+        {!detached && <button type="button" className="ad-button-primary" disabled={working || offline || !value.text.trim() && !value.retained.length && !value.files.length} onClick={() => void perform(async () => {
+          await editQueuedPrompt(agentId, value.entry, value.text, value.retained.map(file => file.id), value.files, value.requestId);
+          setEdit(undefined);
+        })}>Save changes</button>}
+        <button type="button" className="ad-button-secondary" disabled={working} onClick={() => { setEdit(undefined); setError(""); }}>Cancel edit</button>
+      </div>
+    </div>;
+  }
+
+  const card = phone ? "phone-card" : "transcript-held";
+  const label = phone ? "phone-card-kicker" : "transcript-held-label";
+  const actions = phone ? "phone-actions" : "transcript-held-actions";
+  const row = (entry: ChatQueueEntry): ReactNode => {
+    const pending = entry.delivery === "held";
+    return <li className={card} key={entry.held_id}>
+      {(!canCollapse || !pending || entry.manual_admission) &&
+        <p className={label}>{!pending ? "Sending" : entry.manual_admission ? "Waiting to send" : "Queued"}</p>}
+      {entry.text && <p className="chat-queue-text">{entry.text}</p>}
+      <MessageAttachments agentId={agentId} attachments={entry.attachments} />
+      {pending && <div className={actions}>
+        <button type="button" className="ad-button-secondary" disabled={working || !!edit} onClick={() => editRow(entry)}>Edit</button>
+        <button type="button" className="ad-button-secondary" disabled={working || offline} onClick={() => void perform(async () => {
+          const reply = await withdrawPrompt(agentId, entry.held_id, entry.revision);
+          await storeWithdrawnDraft(agentId, reply);
+        })}>Withdraw</button>
+        {first === entry && !busy && !sendingRows.length && quotaBlocked && <button type="button" className="ad-button-primary" disabled={working || offline} onClick={() => void perform(async () => {
+          const key = `${entry.held_id}:${entry.revision}`;
+          const requestId = nowIds.current.get(key) ?? newRequestId();
+          nowIds.current.set(key, requestId);
+          const result = await sendQueueHead(agentId, entry, requestId);
+          if (unacceptedInputDelivery(result)) throw new Error("Check recovery for this message’s delivery outcome.");
+        })}>Send now</button>}
+        {first === entry && busy && steerable && phone && <button type="button" className="ad-button-secondary" disabled={working || offline} onClick={() => void perform(async () => {
+          await steerPrompt(agentId, "", [], entry.request_id, entry.held_id, entry.revision);
+        })}>Steer</button>}
+      </div>}
+      {edit?.entry.held_id === entry.held_id && editor(edit, !pending)}
+    </li>;
+  };
+  const more = cursor ?? snapshot.recoveries_cursor;
+  return <div className="chat-queue" ref={root} onFocusCapture={event => { focus.current = event.target; }}>
+    {!!sendingRows.length && <ul className="chat-queue-list" aria-label="Sending messages">{sendingRows.map(row)}</ul>}
+    {canCollapse && <button type="button" className="tool-toggle chat-queue-toggle" aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(!expanded)}>
+      <span aria-hidden="true">{expanded ? "▾ " : "▸ "}</span>Queued messages ({pendingRows.length})
+    </button>}
+    {!!pendingRows.length && <ol id={listId} className="chat-queue-list" hidden={!open} aria-label="Queued messages">{pendingRows.map(row)}</ol>}
+    {edit && !attachedEdit && <div className={card}>{editor(edit, true)}</div>}
+    {(storageError || error && (!edit || !open && attachedEdit)) &&
+      <p className={phone ? "phone-error" : "transcript-held-error"} role="alert">{storageError || error}</p>}
+    {shown.map(recovery => <RecoveryOffer key={recovery.request_id} agentId={agentId} recovery={recovery} phone={phone} offline={offline}
+      onSettled={() => setOlder(items => items.filter(item => item.request_id !== recovery.request_id))} />)}
+    {more && <button type="button" className="ad-button-secondary" disabled={working || offline} onClick={() => void perform(async () => {
+      const page = await getHeldPrompt(agentId, more);
+      setOlder(items => [...items, ...(page.recoveries ?? [])]);
+      setCursor(page.recoveries_cursor ?? "");
+    })}>Load older recovered messages</button>}
+  </div>;
+}

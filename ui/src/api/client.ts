@@ -271,26 +271,43 @@ export type PromptResult = { accepted: true; agent_id: string; delivery: PromptD
 export type RecoveryPrompt = { text: string; request_id: string; attachments?: AttachmentDescriptor[]; delivery?: string };
 /** A person's message retained for the agent's assignment and not yet delivered (GOAL-LED-11). */
 export type QueuedPrompt = { request_id: string; text: string; assignment_task_id: string; attachments: AttachmentDescriptor[] };
-export type HeldPrompt = { agent_id: string; text: string; after_seq: number; held_id?: string; request_id?: string; attachments?: AttachmentDescriptor[]; recovery?: RecoveryPrompt; queued?: QueuedPrompt[] };
-export type WithdrawnPrompt = { accepted: true; agent_id: string; withdrawn: boolean; message?: { held_id?: string; text: string; attachments: AttachmentDescriptor[]; request_id?: string } };
+export type ChatQueueEntry = { held_id: string; request_id: string; revision: number; after_seq: number; text: string; attachments: AttachmentDescriptor[]; delivery: "held" | "claimed"; manual_admission?: boolean };
+export type HeldPrompt = { agent_id: string; text: string; after_seq: number; held_id?: string; request_id?: string; attachments?: AttachmentDescriptor[]; recovery?: RecoveryPrompt; queued?: QueuedPrompt[]; chat_queue?: ChatQueueEntry[]; recoveries?: RecoveryPrompt[]; recoveries_cursor?: string };
+export type WithdrawnPrompt = { accepted: true; agent_id: string; withdrawn: boolean; message?: { held_id?: string; text: string; attachments: AttachmentDescriptor[]; request_id?: string }; handoff_token?: string; handoff_expires_at?: string };
 export type PromptFile = { name: string; blob: Blob };
 
-function multipartBody(text: string, files: PromptFile[], requestId: string) {
+function multipartBody(text: string, files: PromptFile[], requestId: string, extra = {}) {
   const form = new FormData();
   const declared = files.map((file, index) => ({ part: `file_${index}`, name: file.name }));
-  form.append("message", JSON.stringify({ request_id: requestId, text, files: declared }));
+  form.append("message", JSON.stringify({ request_id: requestId, text, files: declared, ...extra }));
   files.forEach((file, index) => form.append(`file_${index}`, file.blob, file.name));
   return form;
 }
 
-export function sendPrompt(agentId: string, text: string, files: PromptFile[] = [], requestId?: string) {
-  const url = `/api/sessions/${encodeURIComponent(agentId)}/prompt`;
+export function encodePrompt(text: string, files: PromptFile[], requestId: string, tracked = false): RequestInit {
+  const extra = tracked ? { track_draft_admission: true } : {};
+  const headers: Record<string, string> = tracked ? { "X-Chuck-Draft-Send-ID": requestId } : {};
   if (files.length) {
-    return json<PromptResult>(url, { method: "POST", body: multipartBody(text, files, requestId ?? crypto.randomUUID()) });
+    if (files.length > 10) throw new Error("A message can include up to 10 files.");
+    if (files.some(file => file.blob.size > 10 * 1024 * 1024)) throw new Error("Each file must be 10 MiB or smaller.");
+    if (files.reduce((total, file) => total + file.blob.size, 0) > 25 * 1024 * 1024) throw new Error("The combined files must be 25 MiB or smaller.");
+    const body = multipartBody(text, files, requestId, extra);
+    if (new TextEncoder().encode(String(body.get("message"))).length > 64 * 1024) {
+      throw new Error("Message metadata exceeds 64 KiB. Shorten the message or remove files.");
+    }
+    return { method: "POST", headers, body };
   }
-  return json<PromptResult>(url, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, request_id: requestId ?? crypto.randomUUID() }),
-  });
+  const body = JSON.stringify({ text, request_id: requestId, ...extra });
+  if (new TextEncoder().encode(body).length > 1024 * 1024) throw new Error("Message exceeds 1 MiB. Shorten the message.");
+  return { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body };
+}
+
+export function dispatchPrompt(agentId: string, request: RequestInit) {
+  return json<PromptResult>(`/api/sessions/${encodeURIComponent(agentId)}/prompt`, request);
+}
+
+export async function sendPrompt(agentId: string, text: string, files: PromptFile[] = [], requestId?: string) {
+  return dispatchPrompt(agentId, encodePrompt(text, files, requestId ?? crypto.randomUUID()));
 }
 
 export function sendRecoveredPrompt(agentId: string, recovery: RecoveryPrompt, requestId: string) {
@@ -306,8 +323,19 @@ export function sendRecoveredPrompt(agentId: string, recovery: RecoveryPrompt, r
   });
 }
 
-export function getHeldPrompt(agentId: string) {
-  return json<HeldPrompt>(`/api/sessions/${encodeURIComponent(agentId)}/prompt`);
+export function getHeldPrompt(agentId: string, cursor?: string, signal?: AbortSignal) {
+  const query = cursor ? `?recoveries_cursor=${encodeURIComponent(cursor)}` : "";
+  return json<HeldPrompt>(`/api/sessions/${encodeURIComponent(agentId)}/prompt${query}`, { signal });
+}
+
+export type DraftAdmission = "accepted" | "refused" | "unresolved";
+
+export async function getDraftAdmission(agentId: string, requestId: string) {
+  const result = await json<{ draft_admission: DraftAdmission }>(
+    `/api/sessions/${encodeURIComponent(agentId)}/prompt?recovery_request_id=${encodeURIComponent(requestId)}`,
+    { signal: AbortSignal.timeout(5000) },
+  );
+  return result.draft_admission ?? "unresolved";
 }
 
 export async function getPromptRecoveryStatus(agentId: string, requestId: string) {
@@ -329,11 +357,33 @@ export function unacceptedInputDelivery(result: PromptResult | SteerResult) {
 }
 
 /** Withdraws the agent's held follow-up. A no-op when nothing is held. */
-export function withdrawPrompt(agentId: string, heldId?: string) {
-  const suffix = heldId ? `?held_id=${encodeURIComponent(heldId)}` : "";
-  return json<WithdrawnPrompt>(`/api/sessions/${encodeURIComponent(agentId)}/prompt${suffix}`, { method: "DELETE" });
+export function withdrawPrompt(agentId: string, heldId?: string, revision?: number) {
+  const query = new URLSearchParams();
+  if (heldId) query.set("held_id", heldId);
+  if (revision !== undefined) {
+    query.set("revision", String(revision));
+    query.set("handoff", "draft");
+  }
+  return json<WithdrawnPrompt>(`/api/sessions/${encodeURIComponent(agentId)}/prompt${query.size ? `?${query}` : ""}`, { method: "DELETE" });
 }
 
+export function settleDraftHandoff(agentId: string, requestId: string, token: string, release = false) {
+  const query = new URLSearchParams({ recovery_request_id: requestId, handoff_token: token });
+  if (release) query.set("handoff", "release");
+  return json<unknown>(`/api/sessions/${encodeURIComponent(agentId)}/prompt?${query}`, { method: "DELETE" });
+}
+
+export function sendQueueHead(agentId: string, head: ChatQueueEntry, requestId: string) {
+  return dispatchPrompt(agentId, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "", admit: "head", held_id: head.held_id, expected_revision: head.revision, request_id: requestId }) });
+}
+
+export function editQueuedPrompt(agentId: string, entry: ChatQueueEntry, text: string, retained: string[], files: PromptFile[], requestId: string) {
+  const fields = { held_id: entry.held_id, expected_revision: entry.revision, attachment_ids: retained };
+  return json<{ held_id: string; revision: number }>(`/api/sessions/${encodeURIComponent(agentId)}/prompt`, files.length
+    ? { method: "PATCH", body: multipartBody(text, files, requestId, fields) }
+    : { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request_id: requestId, text, ...fields }) });
+}
 export function dismissPromptRecovery(agentId: string, requestId: string) {
   return json<unknown>(`/api/sessions/${encodeURIComponent(agentId)}/prompt?recovery_request_id=${encodeURIComponent(requestId)}`, { method: "DELETE" });
 }
@@ -350,13 +400,13 @@ export function localImageURL(agentId: string, path: string) {
  * which is the only way to send one (TS-03.R39). */
 export type SteerResult = { accepted: true; agent_id: string; outcome: SteerOutcome; request_id?: string; attachments?: AttachmentDescriptor[]; attachment_delivery?: PromptResult["attachment_delivery"] };
 
-export function steerPrompt(agentId: string, text: string, files: PromptFile[] = [], requestId?: string, heldId?: string) {
+export function steerPrompt(agentId: string, text: string, files: PromptFile[] = [], requestId?: string, heldId?: string, revision?: number) {
   const url = `/api/sessions/${encodeURIComponent(agentId)}/steer`;
   if (files.length) {
     return json<SteerResult>(url, { method: "POST", body: multipartBody(text, files, requestId ?? crypto.randomUUID()) });
   }
   return json<SteerResult>(url, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, request_id: heldId ? requestId : requestId ?? crypto.randomUUID(), held_id: heldId }),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, request_id: heldId ? requestId : requestId ?? crypto.randomUUID(), held_id: heldId, expected_revision: revision }),
   });
 }
 

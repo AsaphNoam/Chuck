@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { QUEUED_FOR_ASSIGNMENT_NOTICE, admittedAttachmentDelivery, sendPrompt, steerPrompt, unacceptedInputDelivery, type PromptResult, type SteerResult } from "../../api/client";
-import { chatDraftRevision, discardChatDraft, getChatDraft, republishChatDraft } from "./drafts";
+import { QUEUED_FOR_ASSIGNMENT_NOTICE, admittedAttachmentDelivery, dispatchPrompt, encodePrompt, getDraftAdmission, steerPrompt, unacceptedInputDelivery, type DraftAdmission, type PromptResult, type SteerResult } from "../../api/client";
+import { activateQueueDraftStorage, chatDraftRevision, discardChatDraft, getChatDraft, republishChatDraft, setChatDraft } from "./drafts";
 import {
   attachmentErrorForStorage, chatDraftRequestId, clearPendingAttachmentSend, isDefiniteSendRefusal,
   persistPendingAttachmentSend, removeAcceptedAttachments, restoreAttachments, restorePendingAttachmentSend,
-  subscribePendingSendCleared, type DraftAttachment, type PendingAttachmentSend,
+  newRequestId, subscribePendingSendCleared, type DraftAttachment, type PendingAttachmentSend,
 } from "./attachments";
 import { renewDraftRequestId } from "./draftIndex";
 import { OUTCOME_TOAST_MS, useUiStore } from "../../store/uiStore";
+import { currentQueuedDraft, refreshTrackedSends, reserveQueuedSend, subscribeTrackedSends, trackedSendText, type TrackedSend } from "./queueDraft";
 
 function sameAttachmentSet(left: DraftAttachment[], right: DraftAttachment[]) {
   return left.length === right.length && left.every((file) => right.some((candidate) => candidate.id === file.id));
@@ -38,6 +39,12 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
   const currentAgent = useRef(agentId);
   currentAgent.current = agentId;
   const { setAttachmentError } = view;
+  const [trackedSends, setTrackedSends] = useState<TrackedSend[]>([]);
+  useEffect(() => subscribeTrackedSends(agentId, setTrackedSends), [agentId]);
+  useEffect(() => {
+    if (typeof indexedDB !== "undefined") activateQueueDraftStorage(agentId, reason =>
+      setAttachmentError(reason instanceof Error ? reason.message : "The chat draft could not be opened."));
+  }, [agentId, setAttachmentError]);
   useEffect(() => {
     let current = true;
     let cleared: string | undefined;
@@ -64,7 +71,7 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
 
   const deliver = async (text: string, files: DraftAttachment[], steer = false, options: {
     retry?: PendingAttachmentSend;
-    held?: { id: string; requestId?: string };
+    held?: { id: string; requestId?: string; revision?: number };
   } = {}) => {
     if (active.current.has(agentId)) {
       view.setNotice("Wait for the current send to finish.");
@@ -81,7 +88,8 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
     };
     const promoting = !!options.held;
     const hasFiles = pending.files.length > 0;
-    const persist = hasFiles || !!options.retry || (!!match && !promoting && (!steer || view.phone));
+    const managed = currentQueuedDraft(agentId) && !pending.steer && !options.retry;
+    let persist = !managed && (hasFiles || !!options.retry || (!!match && !promoting && (!steer || view.phone)));
     const ownsView = () => currentAgent.current === agentId;
     const error = (message: string) => { if (ownsView()) view.setError(message); };
     const storageError = (message = attachmentErrorForStorage()) => { if (ownsView()) view.setAttachmentError(message); };
@@ -90,7 +98,16 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
     setInFlight((running) => ({ ...running, [agentId]: true }));
     view.setError(null);
     view.setNotice(null);
-    if (!view.phone && !pending.steer && !persist) view.clearDraft();
+    let promptRequest: RequestInit | undefined;
+    try {
+      if (!pending.steer) promptRequest = encodePrompt(pending.text, pending.files, pending.requestId);
+    } catch (reason) {
+      error(reason instanceof Error ? reason.message : "The message exceeds the submission limits.");
+      active.current.delete(agentId);
+      setInFlight(({ [agentId]: _, ...running }) => running);
+      return;
+    }
+    if (!managed && !view.phone && !pending.steer && !persist) view.clearDraft();
     if (persist) {
       setRetry(pending);
       try { await persistPendingAttachmentSend(agentId, pending); } catch { storageError(); }
@@ -112,9 +129,29 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
       let prompt: PromptResult | undefined;
       let steered: SteerResult | undefined;
       if (pending.steer) {
-        steered = await steerPrompt(agentId, promoting ? "" : pending.text, requestFiles, options.held ? options.held.requestId : pending.requestId, options.held?.id);
+        steered = await steerPrompt(agentId, promoting ? "" : pending.text, requestFiles, options.held ? options.held.requestId : pending.requestId, options.held?.id, options.held?.revision);
+      } else if (managed) {
+        const requestId = newRequestId();
+        const prepared = await reserveQueuedSend(agentId, pending.text, pending.files, requestId, pending.requestId);
+        if (!prepared) return;
+        if (!prepared.request) {
+          error("The draft changed. Review the composer before sending.");
+          return;
+        }
+        if (prepared.send) {
+          await dispatchTracked(prepared.send, prepared.request);
+          return;
+        }
+        pending.text = prepared.text;
+        pending.revision = chatDraftRevision(agentId);
+        if (hasFiles) {
+          persist = true;
+          setRetry(pending);
+          try { await persistPendingAttachmentSend(agentId, pending); } catch { storageError(); }
+        }
+        prompt = await dispatchPrompt(agentId, prepared.request);
       } else {
-        prompt = await sendPrompt(agentId, pending.text, requestFiles, pending.requestId);
+        prompt = await dispatchPrompt(agentId, promptRequest!);
       }
       const status = (prompt ?? steered)?.attachment_delivery;
       const unsuccessful = unacceptedInputDelivery((prompt ?? steered)!);
@@ -133,7 +170,8 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
       if (prompt) projection.acceptPrompt?.(prompt, pending, beforeSeq);
       if (steered) await projection.acceptSteer(steered, options.held?.id);
       if (!promoting && chatDraftRevision(agentId) === pending.revision) {
-        discardChatDraft(agentId);
+        if (managed) setChatDraft(agentId, "");
+        else discardChatDraft(agentId);
         if (ownsView()) view.clearDraft();
       }
       if (hasFiles) {
@@ -177,7 +215,7 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
         } else {
           error(view.phone ? message : `Could not send — ${message}. Your message is still available to retry.`);
         }
-      } else if (view.phone) {
+      } else if (view.phone || managed) {
         error(message);
       } else if (pending.steer) {
         if (code === "held_changed") projection.refreshRecovery();
@@ -198,5 +236,47 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
     }
   };
 
-  return { deliver, matchingRetry, retry, sending: agentId in inFlight };
+  async function dispatchTracked(send: TrackedSend, request = encodePrompt(trackedSendText(send), send.files, send.requestId, true)) {
+    let decision: DraftAdmission = "unresolved";
+    let message: string | null = null;
+    try {
+      const response = await dispatchPrompt(agentId, request);
+      decision = "accepted";
+      if (!unacceptedInputDelivery(response)) {
+        projection.acceptPrompt?.(response, { ...send, text: trackedSendText(send), steer: false }, projection.beforeSend?.() ?? 0);
+      } else {
+        message = "This message is available in recovery. Check its delivery outcome there.";
+      }
+    } catch (reason) {
+      decision = await getDraftAdmission(agentId, send.requestId).catch(() => "unresolved");
+      if (decision !== "accepted") message = reason instanceof Error ? reason.message : "Could not confirm the previous Send.";
+    } finally {
+      if (currentAgent.current === agentId) view.setError(message);
+      await checkTracked(new Map([[send.requestId, decision]]));
+      projection.refreshRecovery();
+    }
+  }
+
+  async function checkTracked(confirmed?: ReadonlyMap<string, DraftAdmission>) {
+    try { await refreshTrackedSends(agentId, confirmed); }
+    catch { if (currentAgent.current === agentId) view.setAttachmentError("The Send status could not be saved. Check it again before retrying."); }
+  }
+
+  async function retryTracked(send: TrackedSend) {
+    if (active.current.has(agentId)) return;
+    active.current.add(agentId);
+    setInFlight(running => ({ ...running, [agentId]: true }));
+    view.setError(null);
+    try {
+      const decision: DraftAdmission = await getDraftAdmission(agentId, send.requestId).catch(() => "unresolved");
+      if (decision === "unresolved") await dispatchTracked(send);
+      else await checkTracked(new Map([[send.requestId, decision]]));
+    }
+    finally {
+      active.current.delete(agentId);
+      setInFlight(({ [agentId]: _, ...running }) => running);
+    }
+  }
+
+  return { deliver, matchingRetry, retry, sending: agentId in inFlight, trackedSends, checkTracked, retryTracked };
 }

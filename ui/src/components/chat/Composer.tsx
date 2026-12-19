@@ -50,8 +50,12 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const held = useHeldStore((state) => state.byAgent[agentId]);
-  const heldId = useHeldStore((state) => state.heldIdByAgent[agentId]);
-  const heldRequestId = useHeldStore((state) => state.requestIdByAgent[agentId]);
+  const queue = useHeldStore((state) => state.queueSnapshotByAgent[agentId]?.chat_queue);
+  const head = queue?.[0]?.delivery === "held" ? queue[0] : undefined;
+  const legacyHeldId = useHeldStore((state) => state.heldIdByAgent[agentId]);
+  const legacyHeldRequestId = useHeldStore((state) => state.requestIdByAgent[agentId]);
+  const heldId = queue ? head?.held_id : legacyHeldId;
+  const heldRequestId = queue ? head?.request_id : legacyHeldRequestId;
   const queuedInput = undeliveredQueued(useHeldStore((state) => state.queuedByAgent[agentId]) ?? NO_QUEUED, useTranscriptStore((state) => state.byAgent[agentId]));
   const hold = useHeldStore((state) => state.acceptHold);
   const releaseHeld = useHeldStore((state) => state.release);
@@ -76,15 +80,15 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
     setText(next);
   }, [resetEditing, resetAutocomplete]);
 
-  const { deliver, matchingRetry, retry, sending } = useInputDelivery(agentId, {
+  const { deliver, matchingRetry, retry, sending, trackedSends, checkTracked, retryTracked } = useInputDelivery(agentId, {
     beforeSend: () => latestTranscriptSeq(agentId),
     acceptPrompt: (result, pending, beforeSeq) => {
       const requestId = result.request_id ?? pending.requestId;
       const attachments = result.attachments ?? [];
       if (result.delivery === "held") {
-        hold(agentId, pending.text, result.after_seq, attachments, result.held_id, requestId);
-        if (result.request_id && !result.held_id) void readHeldRecovery(agentId, () => true, true);
-      } else if (result.delivery !== "queued" && (!pending.files.length || admittedAttachmentDelivery(result.attachment_delivery))
+        if (!queue) hold(agentId, pending.text, result.after_seq, attachments, result.held_id, requestId);
+        if (queue || result.request_id && !result.held_id) void readHeldRecovery(agentId, () => true, true);
+      } else if (result.delivery !== "queued" && result.attachment_delivery !== "claimed" && (!pending.files.length || admittedAttachmentDelivery(result.attachment_delivery))
           && !alreadyDelivered(agentId, pending.text, beforeSeq, requestId)) {
         append(agentId, { kind: "user_text", text: pending.text, attachments, message_id: requestId, echo_after_seq: beforeSeq });
       }
@@ -198,7 +202,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
     if (offline || (!typed && files.length === 0 && !heldId)) return;
     if (!filesReady) { setAttachmentError("Restoring attachments… wait before steering."); return; }
     if (capabilityError) { setError(capabilityError); return; }
-    void deliver(typed, files, true, !typed && !files.length ? { held: { id: heldId, requestId: heldRequestId } } : {});
+    void deliver(typed, files, true, !typed && !files.length && heldId ? { held: { id: heldId, requestId: heldRequestId, revision: head?.revision } } : {});
   };
 
   const withdraw = async () => {
@@ -246,6 +250,13 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
       onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDraggingFiles(false); acceptFiles(event.dataTransfer.files, "drop"); }}>
       <input ref={pickerRef} className="ad-visually-hidden" type="file" multiple aria-label="Choose files to attach" onChange={(event) => { if (event.target.files) acceptFiles(event.target.files, "picker"); event.target.value = ""; }} />
       <DraftAttachments files={files} onRemove={(id) => saveFiles(files.filter((file) => file.id !== id))} disabled={sending} />
+      {!!trackedSends.length && <div className="chat-queue-send-status" role="status">
+        <span>A previous Send needs confirmation. You can keep editing unrelated text.</span>
+        <button type="button" className="ad-button-secondary" disabled={sending || offline} onClick={() => void checkTracked()}>Check Send status</button>
+        {trackedSends.map((attempt, index) => <button key={attempt.requestId} type="button" className="ad-button-secondary" disabled={sending || offline} onClick={() => void retryTracked(attempt)}>
+          {trackedSends.length > 1 ? `Retry Send ${index + 1}` : "Retry exact Send"}
+        </button>)}
+      </div>}
       <div className="composer-input">
         <AutoGrowTextarea
           ref={textareaRef}
@@ -290,7 +301,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
         {busy && steerable && (!queuedInput.length || heldId || draft.trim() || files.length > 0) && (
           <button type="button" className="ad-button-secondary" title={offline ? OFFLINE_REASON : sending ? "Wait for the current send to finish." : undefined} disabled={offline || sending || !!capabilityError || (matchingRetry(draft, files)?.retryable === false)} onClick={() => void steer()}>Steer</button>
         )}
-        {held && (
+        {!queue && held && (
           <button type="button" className="ad-button-secondary" onClick={() => void withdraw()}>Withdraw queued</button>
         )}
         {busy && (

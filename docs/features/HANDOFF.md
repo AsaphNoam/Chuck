@@ -90,8 +90,16 @@ items: FS-03.R132–R135, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99,
   provisional until a turn claim or queue admission; assignment and paused-run input commit
   the exact decision with the receipt. The focused state/runtime/server race pass includes
   both sides of the quota reservation, FIFO, and a paired-phone lost oversize refusal.
-- **Next, slice 3 (TS-08.R186).** Desktop and phone queue disclosure, edit, Send now,
-  recoveries, IndexedDB draft handoff and tracked Send; labeled screenshots.
+- **Slice 3 (2026-12-19, TS-08.R186).** Desktop and phone share the ordered queue, disclosure,
+  revisioned editor, head controls and paged recoveries. The browser draft record commits
+  withdrawal slots and exact Send reservations before acknowledging or dispatching. Desktop
+  refreshes canonical history if prompt visibility arrives behind an already loaded cursor.
+  All 1,671 UI tests and the production UI build passed. Chromium verified desktop and
+  paired-phone disclosure, a live count change while collapsed, Save and stale Save, text
+  handoff, PNG plus oversized multipart preflight, reload and exact recovery from a dropped
+  acceptance reply, and independent recovery after Stop. A stale tab saved its text and a
+  newer withdrawal while exact status was unavailable. Screenshots and the browser script
+  are in shared project resources under `five-message-chat-queue/`.
 - **Backend acceptance checkpoint (2026-12-19).** Focused FTS5 race checks passed for marker
   sync failure with a readable marker and transport shutdown after marker sync, for direct
   Send and Send now. A cancelled write-slot wait emits no frame; a short frame offers uncertain
@@ -101,8 +109,8 @@ items: FS-03.R132–R135, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99,
   replay, typed full/stale refusals and immediate withdrawal recovery. Migration verification
   replays the new provisional flag from the old checkpoint, and manual quota cancellation now
   uses the shared quota writer.
-- **Owed evidence.** Rendered desktop and paired-phone acceptance, two-tab fault injection and
-  the remaining runtime search, restart and quota combinations in the ready change.
+- **Next.** Finish the admission-before-sync and hard-restart checkpoint, rerun quota controls
+  on both rendered surfaces and record the remaining fault-matrix evidence before review.
 
 Native rewind Edit and cursor Fork from here: NATIVE-REWIND-1 through -4 are fixed and passed
 the independent fix check. Slice 4 waits on the packaged Claude/Codex receipts and the rendered

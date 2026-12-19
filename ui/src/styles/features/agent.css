@@ -1257,6 +1257,61 @@ a.agent-mini-card:focus-visible {
   margin: 0;
 }
 
+.chat-queue,
+.chat-queue-list,
+.chat-queue-editor {
+  display: grid;
+  gap: var(--ad-space-2);
+  min-width: 0;
+}
+
+.chat-queue:empty,
+.chat-queue-list[hidden] {
+  display: none;
+}
+
+.chat-queue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chat-queue-list .transcript-held {
+  margin-bottom: 0;
+}
+
+.chat-queue > button {
+  justify-self: start;
+}
+
+.chat-queue .chat-queue-toggle {
+  padding: var(--ad-space-2);
+  font-weight: 600;
+}
+
+.chat-queue-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-queue-editor {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.chat-queue-editor textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-queue-send-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ad-space-2);
+  font-size: var(--ad-size-compact);
+}
+
 .spinner {
   animation: ad-spin 0.7s linear infinite;
   border: var(--ad-border-thick) solid var(--ad-border-default);
@@ -2923,9 +2978,13 @@ a.agent-mini-card:focus-visible {
   padding: var(--ad-space-6) var(--ad-conversation-inset) var(--ad-space-8);
 }
 
-.chat-panel .transcript-view :is(.transcript-item, .tool-run, .runtime-child, .turn-activity-toggle, .turn-activity-content, .turn-outcome, .transcript-pending, .transcript-held, .turn-end) {
+.chat-panel .transcript-view :is(.transcript-item, .tool-run, .runtime-child, .turn-activity-toggle, .turn-activity-content, .turn-outcome, .transcript-pending, .transcript-held, .turn-end, .chat-queue) {
   margin-inline: auto;
   max-width: var(--ad-reading-measure);
+}
+
+.chat-panel .transcript-view .chat-queue .transcript-held {
+  margin-inline: 0;
 }
 
 .chat-panel .transcript-view .transcript-item:is([data-variant="diff"], [data-variant="unknown"]) {

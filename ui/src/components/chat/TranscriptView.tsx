@@ -47,6 +47,7 @@ import { readWithdrawnRecovery, withdrawHeldMessage } from "../../lib/heldMessag
 import { WorkingIndicator } from "./WorkingIndicator";
 import { useUiStore } from "../../store/uiStore";
 import { RecoveryOffer } from "./RecoveryOffer";
+import { ChatQueue } from "./ChatQueue";
 import { QueuedInput } from "./QueuedInput";
 
 const NO_QUEUED: never[] = [];
@@ -92,6 +93,9 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
   const heldAttachments = useHeldStore((state) => state.attachmentsByAgent[agentId] ?? []);
   const queuedInput = undeliveredQueued(useHeldStore((state) => state.queuedByAgent[agentId]) ?? NO_QUEUED, events);
   const recovery = useHeldStore((state) => state.recoveryByAgent[agentId]);
+  const queue = useHeldStore((state) => state.queueSnapshotByAgent[agentId]);
+  const agent = useAgentStore(state => state.agents[agentId]);
+  const connection = useUiStore(state => state.connection);
   const recoveryUnread = useHeldStore((state) => state.recoveryUnreadByAgent[agentId]);
   const reasoning = useReasoningStore((state) => state.byAgent[agentId]?.spans);
 
@@ -295,7 +299,10 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
             </p>
           )}
           {busy && <WorkingIndicator tool={currentToolLabel(events)} />}
-          {held !== undefined && <HeldMessage agentId={agentId} text={held} attachments={heldAttachments} />}
+          {queue?.chat_queue ? <ChatQueue key={agentId} agentId={agentId} snapshot={queue} busy={busy}
+            offline={connection === "down" || connection === "reconnecting"}
+            quotaBlocked={!!agent?.running && !!agent.quota && agent.quota.continuation_state !== "cancelled"} />
+            : held !== undefined && <HeldMessage agentId={agentId} text={held} attachments={heldAttachments} />}
           <QueuedInput agentId={agentId} queued={queuedInput} />
           {forkActionsEnabled && editAgent?.edit_operation?.phase === "rewinding" && editingSeq === null && (
             // A sent rewind awaiting the provider's answer or read-back (FS-01.R63).
@@ -313,7 +320,7 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
               onEdit={() => setEditingSeq(editRecovery.message_seq)}
             />
           )}
-          {recovery && <RecoveryOffer key={recovery.request_id} agentId={agentId} recovery={recovery} />}
+          {!queue?.recoveries && recovery && <RecoveryOffer key={recovery.request_id} agentId={agentId} recovery={recovery} />}
           {!recovery && recoveryUnread && (
             <div className="transcript-held" data-ui="transcript" data-variant="held">
               <p className="transcript-held-error" role="alert">{recoveryUnread > 1 ? "Still could not load the withdrawn message — try again shortly." : "Withdrawn, but the message and its attachments could not be loaded."}</p>

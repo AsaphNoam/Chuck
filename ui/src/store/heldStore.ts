@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { QueuedPrompt } from "../api/client";
+import type { HeldPrompt, QueuedPrompt } from "../api/client";
 import type { AttachmentDescriptor } from "../api/types";
 
 // The queued follow-up (FS-03.R48) is live state on both sides. The runtime holds
@@ -33,6 +33,8 @@ interface HeldStoreState {
   setRecovery: (agentId: string, recovery: { text: string; request_id: string; attachments?: AttachmentDescriptor[]; delivery?: string } | null) => void;
   markRecoveryUnread: (agentId: string) => void;
   queuedByAgent: Record<string, QueuedPrompt[]>;
+  queueSnapshotByAgent: Record<string, HeldPrompt>;
+  setQueueSnapshot: (agentId: string, snapshot: HeldPrompt) => void;
   setQueued: (agentId: string, queued: QueuedPrompt[]) => void;
 }
 
@@ -46,6 +48,8 @@ export const useHeldStore = create<HeldStoreState>((set, get) => ({
   recoveryUnreadByAgent: {},
   holdRevisionByAgent: {},
   queuedByAgent: {},
+  queueSnapshotByAgent: {},
+  setQueueSnapshot: (agentId, snapshot) => set((state) => ({ queueSnapshotByAgent: { ...state.queueSnapshotByAgent, [agentId]: snapshot } })),
   setQueued: (agentId, queued) => set((state) => ({ queuedByAgent: { ...state.queuedByAgent, [agentId]: queued } })),
   acceptHold: (agentId, ...held) => {
     set((state) => ({ holdRevisionByAgent: { ...state.holdRevisionByAgent, [agentId]: (state.holdRevisionByAgent[agentId] ?? 0) + 1 } }));

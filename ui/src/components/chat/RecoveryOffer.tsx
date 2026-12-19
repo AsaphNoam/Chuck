@@ -7,11 +7,12 @@ import { MessageAttachments } from "./AttachmentView";
 import { saveRecoveryAttempt } from "./recoveryAttempts";
 import { newRequestId } from "./attachments";
 
-export function RecoveryOffer({ agentId, recovery, phone = false, offline = false }: {
+export function RecoveryOffer({ agentId, recovery, phone = false, offline = false, onSettled }: {
   agentId: string;
   recovery: NonNullable<HeldPrompt["recovery"]>;
   phone?: boolean;
   offline?: boolean;
+  onSettled?: () => void;
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,6 +49,7 @@ export function RecoveryOffer({ agentId, recovery, phone = false, offline = fals
         if (store.recoveryByAgent[agentId]?.request_id === recovery.request_id) store.setRecovery(agentId, null);
       }
       await settleRecoveryLocally(agentId, recovery.request_id).catch(() => undefined);
+      onSettled?.();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : phone ? String(reason) : dismiss ? "Could not dismiss this message." : "Could not restore this message.");
     } finally {

@@ -137,7 +137,8 @@ export async function readHeldRecovery(agentId: string, isCurrent = () => true, 
     if (read.stale || !isCurrent()) return;
     // A Send accepted a hold after this read began; the snapshot cannot know
     // about it, so it leaves the local hold alone.
-    if (includeHold && (useHeldStore.getState().holdRevisionByAgent[agentId] ?? 0) === holdRevision) {
+    if (snapshot.chat_queue) useHeldStore.getState().setQueueSnapshot(agentId, snapshot);
+    if (includeHold && !snapshot.chat_queue && (useHeldStore.getState().holdRevisionByAgent[agentId] ?? 0) === holdRevision) {
       if (snapshot.text || snapshot.attachments?.length) useHeldStore.getState().hold(agentId, snapshot.text, snapshot.after_seq, snapshot.attachments, snapshot.held_id, snapshot.request_id);
       else useHeldStore.getState().release(agentId);
     }

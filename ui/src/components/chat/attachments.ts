@@ -117,6 +117,35 @@ function openDB(): Promise<IDBDatabase> {
   });
 }
 
+// Draft handoffs share the draft database. A read/modify/write keeps the
+// transfer, editable text and any Send reservation under one tab-safe fence.
+export async function updateChatDraftRecord<T>(agentId: string, update: (record: T | undefined) => T): Promise<T> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("drafts", "readwrite");
+    const store = tx.objectStore("drafts");
+    const key = `chat:${agentId}`;
+    const read = store.get(key);
+    let next: T;
+    let failure: unknown;
+    read.onsuccess = () => {
+      try {
+        next = update(read.result as T | undefined);
+        store.put(next, key);
+      } catch (reason) {
+        failure = reason;
+        tx.abort();
+      }
+    };
+    tx.oncomplete = () => { db.close(); resolve(next); };
+    tx.onabort = () => { db.close(); reject(failure ?? tx.error ?? new Error("Chat draft could not be saved")); };
+  });
+}
+
+export function readChatDraftRecord<T>(agentId: string) {
+  return transact<T | undefined>("readonly", (store) => store.get(`chat:${agentId}`));
+}
+
 function storageUnavailable(error: unknown) {
   return error instanceof Error && error.message === "IndexedDB is unavailable";
 }

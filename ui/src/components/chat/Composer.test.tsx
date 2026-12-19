@@ -133,9 +133,9 @@ describe("Composer autocomplete", () => {
       .toEqual([expect.objectContaining({ seq: 7, text: "read this" })]);
   });
 
-  // TS-03.R99: the reply acknowledges admission at the claim, before the write,
-  // so a raw claimed receipt is a sent attachment message, not an uncertain one.
-  it("treats a claimed attachment reply as sent", async () => {
+  // TS-03.R99 admits the Send at the claim. TS-01.R54 hides the prompt
+  // until the writing boundary can publish the canonical event.
+  it("clears the admitted draft and waits for canonical visibility", async () => {
     server.use(http.post("/api/sessions/:id/prompt", () =>
       HttpResponse.json({ accepted: true, agent_id: "a_1", delivery: "sent", after_seq: 0,
         request_id: "file-claimed", attachment_delivery: "claimed", attachments: [] }, { status: 202 })));
@@ -147,8 +147,7 @@ describe("Composer autocomplete", () => {
 
     await waitFor(() => expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(""));
     expect(screen.queryByText(/could not be confirmed/)).not.toBeInTheDocument();
-    expect(useTranscriptStore.getState().byAgent.a_1?.filter((event) => event.kind === "user_text"))
-      .toEqual([expect.objectContaining({ text: "claimed message" })]);
+    expect((useTranscriptStore.getState().byAgent.a_1 ?? []).filter((event) => event.kind === "user_text")).toEqual([]);
   });
 
   // FS-03.A64: a definite refusal consumed nothing, so it keeps the draft and

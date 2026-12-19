@@ -14,7 +14,7 @@ import { useAgentStore } from "../store/agentStore";
 import { useAnnotationStore } from "../store/annotationStore";
 import { useReasoningStore } from "../store/reasoningStore";
 import { openTurnKey } from "../components/chat/turnActivity";
-import { useTranscriptStore } from "../store/transcriptStore";
+import { matchesPromptDelivery, useTranscriptStore } from "../store/transcriptStore";
 import { useUiStore } from "../store/uiStore";
 import { discardChatDraft } from "../components/chat/drafts";
 import { ownerKey } from "../features/fileTabs/model";
@@ -258,9 +258,16 @@ class SseClient {
     const seq = (envelope.data as { seq?: number }).seq ?? 0;
     if (seq > 0) {
       const last = this.lastAgentSeq[agentId] ?? 0;
-      this.lastAgentSeq[agentId] = seq;
-      if (last > 0 && seq > last + 1 && this.openAgents.has(agentId)) {
-        void this.refetchTranscript(agentId).catch(() => undefined);
+      this.lastAgentSeq[agentId] = Math.max(last, seq);
+      if (this.openAgents.has(agentId)) {
+        const store = useTranscriptStore.getState();
+        const prompt = envelope.data.data ?? envelope.data;
+        const requestId = (prompt as { request_id?: string }).request_id;
+        // A JSON transcript read may have passed a hidden claimed prompt.
+        // The writing event can then arrive behind that view's cursor.
+        const latePrompt = (envelope.data.type ?? envelope.data.kind) === "user_text" && requestId && seq <= (store.appliedSeq[agentId] ?? 0)
+          && !(store.byAgent[agentId] ?? []).some(item => item.request_id === requestId && matchesPromptDelivery(item, "", requestId));
+        if (latePrompt || last > 0 && seq > last + 1) void this.refetchTranscript(agentId).catch(() => undefined);
       }
     }
     useTranscriptStore.getState().updatePreview(agentId, envelope.data);

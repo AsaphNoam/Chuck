@@ -54,11 +54,11 @@ export function useComposerEditing(
     return snapshot;
   };
 
-  const commit = (next: ComposerSnapshot) => {
+  const commit = (next: ComposerSnapshot, span?: { from: number; to: number }) => {
     const nextPicks = next.picks ?? picksRef.current;
     picksRef.current = nextPicks;
     setPicks(nextPicks);
-    setChatDraft(agentId, expandPicks(next.text, nextPicks));
+    setChatDraft(agentId, expandPicks(next.text, nextPicks), nextPicks.length ? undefined : span);
     pending.current = { next, agentId, revision: chatDraftRevision(agentId) };
     setText(next.text);
   };
@@ -125,7 +125,11 @@ export function useComposerEditing(
         hold: hold.current?.key === key ? hold.current : undefined,
       } : undefined);
     }
-    commit(after);
+    const { start, end } = before.selection;
+    const removed = before.text.length - after.text.length;
+    const from = start === end && type === "deleteContentBackward" ? Math.max(0, start - removed) : start;
+    const to = start === end && type === "deleteContentForward" ? end + removed : end;
+    commit(after, picksRef.current.length ? undefined : { from, to });
   };
 
   // replace applies one programmatic edit; addPick marks an accepted inline

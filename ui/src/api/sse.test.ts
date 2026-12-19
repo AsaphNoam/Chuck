@@ -173,6 +173,28 @@ describe("SseClient watchdog reconnect", () => {
     expect(client.getTranscript).toHaveBeenCalledTimes(1);
   });
 
+  it("reconciles a written prompt behind the loaded transcript cursor once", async () => {
+    const { sseClient } = await import("./sse");
+    const { getTranscript } = await import("./client");
+    const { useTranscriptStore } = await import("../store/transcriptStore");
+    const agent = "a_written";
+    const read = vi.mocked(getTranscript);
+    const placeholder = { seq: 8, type: "steer_resolution", ts: "t" };
+    read.mockResolvedValueOnce({ agent_id: agent, events: [placeholder] });
+    sseClient.connect();
+    sseClient.registerOpenAgent(agent);
+    await vi.waitFor(() => expect(useTranscriptStore.getState().appliedSeq[agent]).toBe(8));
+    read.mockClear();
+    const prompt = { seq: 7, type: "user_text", ts: "t", data: { text: "now visible", request_id: "exact-send" } };
+    read.mockResolvedValueOnce({ agent_id: agent, events: [prompt, placeholder] });
+    const envelope = JSON.stringify({ type: "new_message", agent_id: agent, data: prompt });
+    const es = FakeEventSource.instances[0];
+    es.emit("new_message", envelope);
+    await vi.waitFor(() => expect(useTranscriptStore.getState().byAgent[agent].some(event => event.request_id === "exact-send")).toBe(true));
+    es.emit("new_message", envelope);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   // FS-03.R99 / TS-03.R73 — a permission notification whose request never
   // reached history re-reads the open transcript, and the unsaved request
   // renders as an approvable prompt; a request already loaded does not re-read.

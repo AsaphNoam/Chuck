@@ -1,4 +1,5 @@
 import { ensureDraftIndexed, noteDraftChange, registerDraftEvictionListener } from "./draftIndex";
+import { currentQueuedDraft, openQueuedDraft, resetQueuedText, updateQueuedText } from "./queueDraft";
 
 const storageKey = "chuck-chat-drafts";
 const maxDrafts = 20;
@@ -20,7 +21,10 @@ const live: Record<string, string> = {};
 // Eviction from the 20-draft index drops the cached text too. Revisions are left
 // alone so an in-flight send's fence is unchanged.
 registerDraftEvictionListener((agentIds) => {
-  for (const agentId of agentIds) delete live[agentId];
+  for (const agentId of agentIds) {
+    delete live[agentId];
+    resetQueuedText(agentId);
+  }
 });
 const listeners = new Map<string, Set<(text: string) => void>>();
 
@@ -54,16 +58,29 @@ export function bumpChatDraftRevision(agentId: string): number {
 }
 
 export function getChatDraft(agentId: string): string {
+  if (currentQueuedDraft(agentId) && agentId in live) return live[agentId];
   const drafts = readDrafts();
   return drafts[agentId]?.text ?? "";
 }
 
-export function setChatDraft(agentId: string, text: string) {
+export function activateQueueDraftStorage(agentId: string, error: (error: unknown) => void) {
+  openQueuedDraft(agentId, live[agentId] ?? getChatDraft(agentId), text => {
+    live[agentId] = text;
+    bumpChatDraftRevision(agentId);
+    notifyDraft(agentId, text);
+  }, error);
+}
+
+export function setChatDraft(agentId: string, text: string, span?: { from: number; to: number }) {
   live[agentId] = text;
   try {
     noteDraftChange(agentId, { text: text !== "" });
   } catch {
     // Draft persistence remains best-effort, matching the existing text draft contract.
+  }
+  if (updateQueuedText(agentId, text, span)) {
+    bumpChatDraftRevision(agentId);
+    return true;
   }
   const drafts = readDrafts();
   if (text === "") {
@@ -82,6 +99,10 @@ export function discardChatDraft(agentId: string) {
     noteDraftChange(agentId, { text: false });
   } catch {
     // Keep the in-memory cleanup working when browser storage is unavailable.
+  }
+  if (currentQueuedDraft(agentId)) {
+    resetQueuedText(agentId);
+    return;
   }
   const drafts = readDrafts();
   delete drafts[agentId];
