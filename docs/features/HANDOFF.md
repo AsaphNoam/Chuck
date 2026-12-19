@@ -82,8 +82,9 @@ other route, and an accepted cancellation during Resume each dispatched zero ori
 The race checks passed for the Antigravity fixtures, room continuation, cancellation, restart and
 ordinary approval. The full suite exposed two stale quota fixtures. The legacy migration fixture
 now reapplies all quota schema upgrades, and the room restart fixture checks the provider boundary
-already recorded atomically by room admission. The full untagged suite and both state suites pass.
+already recorded atomically by room admission.
 The final projection check also rejects a repeated group ID across different native models.
+Both Go variants of `make test` and `make build` passed on the finished source.
 The signed-in and device gates remain in
 [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
@@ -259,7 +260,7 @@ None.
 
 ### Display Antigravity quota and recover interrupted work
 
-- Review `74a3545d..691b40e9` as one independent product unit. Use Codex with Fast requested.
+- Review `74a3545d..d73c0473` as one independent product unit. Use Codex with Fast requested.
   Scope includes the [fixture-backed Antigravity quota unit](../ready-changes/antigravity-quota.md),
   FS-09.R93/A61, TS-04.R131, shared HTTP/SSE and phone grouping, and TS-10.R39–R47.
   Include the group-ID guard and the quota migration and room restart fixture corrections from
