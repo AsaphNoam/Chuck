@@ -117,6 +117,12 @@ func (c *ChatRuntime) SendMessageOrHold(ctx context.Context, agentID string, mes
 				return false, err
 			}
 			as.mu.Unlock()
+			if message.claimTurn != "" {
+				// The receipt owns delivery from the claim forward. A slow or
+				// failed marker must not hold the admission reply (TS-03.R99).
+				go c.runReservedHeld(as, message, turnID)
+				return false, nil
+			}
 			return false, c.runMessageTurn(as, message, turnID)
 		}
 	}
@@ -146,7 +152,7 @@ func (c *ChatRuntime) SendMessageOrHold(ctx context.Context, agentID string, mes
 	as.mu.Unlock()
 	c.observeTransition(agentID, message.RequestID, "held")
 	if !next.empty() {
-		c.runReservedHeld(as, next, nextTurn)
+		go c.runReservedHeld(as, next, nextTurn)
 	}
 	return true, nil
 }
@@ -527,7 +533,7 @@ func (c *ChatRuntime) SendNow(ctx context.Context, agentID, requestID, heldID st
 		}
 		return ErrHeldChanged
 	}
-	c.runReservedHeld(as, next, nextTurn)
+	go c.runReservedHeld(as, next, nextTurn)
 	return nil
 }
 

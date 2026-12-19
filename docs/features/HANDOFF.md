@@ -109,8 +109,16 @@ items: FS-03.R132–R135, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99,
   replay, typed full/stale refusals and immediate withdrawal recovery. Migration verification
   replays the new provisional flag from the old checkpoint, and manual quota cancellation now
   uses the shared quota writer.
-- **Next.** Finish the admission-before-sync and hard-restart checkpoint, rerun quota controls
-  on both rendered surfaces and record the remaining fault-matrix evidence before review.
+- **Admission and restart checkpoint (2026-12-19).** An exact claim acknowledges admission
+  while marker sync is paused. After the writing fence the journal flushes the prompt to the
+  search index before clearing `index_pending`. Reindex preserves that boundary, and startup
+  appends one unsent settlement for an interrupted marker and removes any stale projection.
+  Six hard-restart runs covered direct Send and Send now at marker append, possible write and
+  injected index failure. Each checked the first reply, exact replay, transcript, project search
+  and recovery. Focused FTS5 race tests and the final built CLI journey passed. Rendered
+  desktop and paired-phone Send now on full queues and ordinary Send on a smaller queue
+  drained FIFO after quota with manual binding and the same runtime.
+- **Next.** Record the completed working-tree checks and route this single unit to review.
 
 Native rewind Edit and cursor Fork from here: NATIVE-REWIND-1 through -4 are fixed and passed
 the independent fix check. Slice 4 waits on the packaged Claude/Codex receipts and the rendered

@@ -502,7 +502,7 @@ func (j *Journal) PublishDeferred(evs []Event, live func(Event)) bool {
 	indexOK := true
 	for _, ev := range evs {
 		if ev.Type == EvUserPrompt && j.ix != nil {
-			if err := j.ix.OnEvent(j.agentID, ev); err != nil {
+			if err := j.ix.OnEventAndFlushContent(j.agentID, ev, ev.Seq, ev.Ts); err != nil {
 				slog.Error("runtime: index written prompt", "agent", j.agentID, "seq", ev.Seq, "err", err)
 				j.indexDegraded = true
 				indexOK = false

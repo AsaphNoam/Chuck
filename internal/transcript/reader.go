@@ -45,6 +45,9 @@ type ReadOptions struct {
 	// OnHistoricalAnnotation reports retained annotations with a transcript
 	// anchor superseded within this same prefix.
 	OnHistoricalAnnotation func(seq int64)
+	// OnWrittenPrompt identifies an admitted chat prompt that crossed its
+	// write fence. Reindexing uses its original search-document boundary.
+	OnWrittenPrompt func(seq int64)
 }
 
 // historyFold resolves controls against the same fixed prefix as the read.
@@ -439,6 +442,9 @@ func forEachBuffered(br *bufio.Reader, opts ReadOptions, hidden historyFold, vis
 						ev.Type = runtime.EvSteerResolution
 						ev.Data = nil
 					} else if _, pending := pendingPrompt(ev); pending {
+						if opts.OnWrittenPrompt != nil {
+							opts.OnWrittenPrompt(ev.Seq)
+						}
 						// A resolved prompt reads as ordinary history, so a copy
 						// (clone, fork prefix) never re-hides it elsewhere.
 						var prompt runtime.UserPromptData

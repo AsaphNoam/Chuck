@@ -250,27 +250,34 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 	if err := os.WriteFile(source, []byte("changed source"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	transcript := run("", 0, "agent", "transcript", id, "--json", "--include-meta")
-	var history struct {
+	type attachmentHistory struct {
 		Events []struct {
 			Data struct {
+				RequestID   string `json:"request_id"`
 				Attachments []struct {
 					ID string `json:"id"`
 				} `json:"attachments"`
 			} `json:"data"`
 		} `json:"events"`
 	}
-	if err := json.Unmarshal(transcript, &history); err != nil {
-		t.Fatal(err)
-	}
 	owned := ""
-	for _, ev := range history.Events {
-		if len(ev.Data.Attachments) > 0 {
-			owned = ev.Data.Attachments[0].ID
+	for deadline := time.Now().Add(5 * time.Second); owned == "" && time.Now().Before(deadline); {
+		var history attachmentHistory
+		if err := json.Unmarshal(run("", 0, "agent", "transcript", id, "--json", "--include-meta"), &history); err != nil {
+			t.Fatal(err)
+		}
+		for _, ev := range history.Events {
+			if ev.Data.RequestID == "cli-file-1" && len(ev.Data.Attachments) > 0 {
+				owned = ev.Data.Attachments[0].ID
+				break
+			}
+		}
+		if owned == "" {
+			time.Sleep(15 * time.Millisecond)
 		}
 	}
 	if owned == "" {
-		t.Fatalf("no durable attachment: %s", transcript)
+		t.Fatal("the written CLI prompt did not publish its durable attachment")
 	}
 	copy := filepath.Join(home, "download.txt")
 	run("", 0, "agent", "attachment", id, owned, "--output", copy, "--json")

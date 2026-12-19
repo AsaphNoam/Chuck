@@ -381,6 +381,7 @@ func TestChatQueueUnwrittenMarkerFaults(t *testing.T) {
 				events, unsubscribe := as.hub.Subscribe()
 				defer unsubscribe()
 				message := Message{Text: "private pre-write marker test", RequestID: "marker-request"}
+				admission := make(chan error, 1)
 				if sendNow {
 					if err := c.ensureMessageReceipt(as, &message); err != nil {
 						t.Fatal(err)
@@ -394,9 +395,9 @@ func TestChatQueueUnwrittenMarkerFaults(t *testing.T) {
 							t.Errorf("Send now replay: %+v %v", rec, err)
 						}
 					}()
-					go func() { _ = c.SendNow(ctx, h.AgentID, "admit-marker", row.QueueEntryID, row.Revision) }()
+					go func() { admission <- c.SendNow(ctx, h.AgentID, "admit-marker", row.QueueEntryID, row.Revision) }()
 				} else {
-					go func() { _, _ = c.SendMessageOrHold(ctx, h.AgentID, message) }()
+					go func() { _, err := c.SendMessageOrHold(ctx, h.AgentID, message); admission <- err }()
 				}
 				select {
 				case <-writer.appended:
@@ -409,6 +410,14 @@ func TestChatQueueUnwrittenMarkerFaults(t *testing.T) {
 				}
 				if rec, err := c.store.AttachmentReceipt(h.AgentID, message.RequestID); err != nil || rec.Delivery != "claimed" {
 					t.Fatalf("premature writing receipt: %+v %v", rec, err)
+				}
+				select {
+				case err := <-admission:
+					if err != nil {
+						t.Fatalf("admission failed while the marker was blocked: %v", err)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("the claimed receipt did not acknowledge admission before marker sync")
 				}
 			inspect:
 				for {

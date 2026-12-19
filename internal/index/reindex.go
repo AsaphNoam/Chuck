@@ -80,6 +80,7 @@ func reindexAgent(db *sql.DB, home, agentID string) error {
 	var lastContext float64
 	var lastCounts *state.ContextCounts
 	var updatedAt string
+	var writtenPromptSeq int64
 	// pendingFlush tracks whether events have been buffered since the last
 	// turn_end flush. It must trigger a final flush not only when NO turn_end
 	// was ever seen, but also when a completed turn is followed by a partial
@@ -87,7 +88,9 @@ func reindexAgent(db *sql.DB, home, agentID string) error {
 	// only in the in-memory buffer and is silently dropped from sessions_fts.
 	var pendingFlush bool
 	seenMeta := false
-	err = transcript.ForEachFilePrefix(home, agentID, limit, transcript.ReadOptions{IncludeMeta: true}, func(ev runtime.Event) error {
+	err = transcript.ForEachFilePrefix(home, agentID, limit, transcript.ReadOptions{IncludeMeta: true, OnWrittenPrompt: func(seq int64) {
+		writtenPromptSeq = seq
+	}}, func(ev runtime.Event) error {
 		if ev.Seq > lastSeq {
 			lastSeq = ev.Seq
 			updatedAt = ev.Ts
@@ -109,13 +112,13 @@ func reindexAgent(db *sql.DB, home, agentID string) error {
 				lastContext, lastCounts = 0, nil
 			}
 		}
-		if ev.Type == runtime.EvAnnotation {
+		switch {
+		case ev.Type == runtime.EvAnnotation || ev.Type == runtime.EvUserPrompt && ev.Seq == writtenPromptSeq:
 			if err := ix.OnEventAndFlushContent(agentID, ev, ev.Seq, ev.Ts); err != nil {
-				return classifyReplayError(agentID, fmt.Sprintf("annotation flush seq %d", ev.Seq), err)
+				return classifyReplayError(agentID, fmt.Sprintf("%s flush seq %d", ev.Type, ev.Seq), err)
 			}
 			pendingFlush = false
-		}
-		if ev.Type == runtime.EvTurnEnd {
+		case ev.Type == runtime.EvTurnEnd:
 			var d runtime.TurnEndData
 			if err := json.Unmarshal(ev.Data, &d); err != nil {
 				return sourceErr(err, fmt.Sprintf("index: malformed turn_end %s seq %d", agentID, ev.Seq))
@@ -125,7 +128,7 @@ func reindexAgent(db *sql.DB, home, agentID string) error {
 				return classifyReplayError(agentID, fmt.Sprintf("turn_end seq %d", ev.Seq), err)
 			}
 			pendingFlush = false
-		} else if ev.Type != runtime.EvAnnotation {
+		default:
 			if err := ix.OnEvent(agentID, ev); err != nil {
 				return classifyReplayError(agentID, fmt.Sprintf("event seq %d", ev.Seq), err)
 			}

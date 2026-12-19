@@ -1686,7 +1686,7 @@ func (c *ChatRuntime) runReservedHeld(as *agentState, message Message, turnID st
 	if message.empty() {
 		return
 	}
-	if message.claimTurn != "" {
+	if message.claimTurn != "" && message.HeldID != "" {
 		c.observeTransition(as.agentID, message.RequestID, "claimed")
 	}
 	if err := c.runMessageTurn(as, message, turnID); err != nil {

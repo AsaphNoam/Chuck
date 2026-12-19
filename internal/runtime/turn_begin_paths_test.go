@@ -151,6 +151,7 @@ func TestBeginTurnRecordsOriginForEveryEntryPath(t *testing.T) {
 				if held, err := a.c.SendMessageOrHold(ctx, a.id, Message{Text: "hello", RequestID: "req-hello"}); err != nil || held {
 					t.Fatalf("SendMessageOrHold idle = held %v err %v, want sent", held, err)
 				}
+				waitForChunk(t, a.ch, "working")
 				return outcome{kind: state.TurnOriginPerson, id: "req-hello"}, ""
 			},
 		},

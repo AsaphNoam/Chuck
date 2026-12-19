@@ -132,6 +132,11 @@ func TestQuotaUpdateCompletesOrdinaryTurnOnceAndSuppressesHeldSuccessor(t *testi
 	if !blocked || retained != "held successor" {
 		t.Fatalf("quota block/held text = %v/%q, want blocked with retained successor", blocked, retained)
 	}
+	waitFor(t, "interrupted turn releases its gate", func() bool {
+		as.mu.Lock()
+		defer as.mu.Unlock()
+		return !as.turn.turnActive
+	})
 	// FS-03.R132: Send now on the displayed head is the person's manual retry.
 	// A stale revision records nothing; the exact head starts once.
 	head, _, heldID, err := c.HeldSnapshot(h.AgentID)
@@ -157,9 +162,10 @@ func TestQuotaUpdateCompletesOrdinaryTurnOnceAndSuppressesHeldSuccessor(t *testi
 }
 
 func TestChatQueueManualAdmissionAcrossQuotaReservation(t *testing.T) {
-	for _, after := range []bool{false, true} {
+	for _, phase := range []string{"before_provider_started", "after_provider_started", "replacement_episode"} {
+		after := phase != "before_provider_started"
 		for _, sendNow := range []bool{false, true} {
-			t.Run(fmt.Sprintf("provider_started=%t/send_now=%t", after, sendNow), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/send_now=%t", phase, sendNow), func(t *testing.T) {
 				log := filepath.Join(t.TempDir(), "prompts.log")
 				c, h, _, as := startQuotaTestAgent(t, "stream_text", "FAKEACP_PROMPT_LOG="+log)
 				ctx := context.Background()
@@ -240,8 +246,16 @@ func TestChatQueueManualAdmissionAcrossQuotaReservation(t *testing.T) {
 					if err != nil || active.State != state.QuotaClaimed || !active.ProviderStarted {
 						t.Fatalf("active quota changed before exact settlement: %+v %v", active, err)
 					}
-					if err := c.store.HoldQuota(active.AgentID, active.EpisodeID, active.Revision, active.AttemptToken, "provider_start_failed"); err != nil {
-						t.Fatal(err)
+					if phase == "replacement_episode" {
+						_, err := c.store.ObserveQuota(state.QuotaObservation{AgentID: active.AgentID, EpisodeID: "replacement", SourceGeneration: as.generation,
+							ExecutingTurn: active.ContinuedTurn, Owner: state.QuotaOwner{Kind: "ordinary"}, ObservedAt: time.Now(), State: state.QuotaDisabled})
+						if err != nil {
+							t.Fatal(err)
+						}
+					} else {
+						if err := c.store.HoldQuota(active.AgentID, active.EpisodeID, active.Revision, active.AttemptToken, "provider_start_failed"); err != nil {
+							t.Fatal(err)
+						}
 					}
 					(&Registry{chat: c}).ReconsiderQuotaChatQueue(h.AgentID, as.generation)
 				}
@@ -256,6 +270,9 @@ func TestChatQueueManualAdmissionAcrossQuotaReservation(t *testing.T) {
 				settled, err := c.store.GetQuota(h.AgentID)
 				if err != nil || settled.State != state.QuotaCancelled || settled.ManualGeneration != as.generation || settled.ManualTurn == "" {
 					t.Fatalf("head did not get manual quota binding: %+v %v", settled, err)
+				}
+				if phase == "replacement_episode" && settled.EpisodeID != "replacement" {
+					t.Fatalf("pending admission did not follow replacement episode: %+v", settled)
 				}
 			})
 		}

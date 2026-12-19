@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
 // Chat follow-up queue resource extensions (FS-03.R132–R135, TS-03.R99).
@@ -389,31 +391,78 @@ func (s *Server) runChatHandoffExpiry(ctx context.Context) {
 	}
 }
 
-// repairChatIndexPending settles index_pending after a restart: a released
-// prompt has nothing to index, and a written one is indexed by replaying its
-// conversation through the reader fold. A failed replay leaves the flag set
-// for the next start (TS-01.R54, TS-02.R73).
+// repairChatIndexPending repairs each conversation through the same transcript
+// fold that serves history and search (TS-01.R54, TS-02.R73).
 func (s *Server) repairChatIndexPending() {
 	pending, err := s.stateStore.IndexPendingChatInputs(1000)
 	if err != nil {
 		s.log.Error("list chat prompts awaiting index", "err", err)
 		return
 	}
-	reindexed := map[string]bool{}
+	byAgent := map[string][]state.AttachmentReceipt{}
 	for _, rec := range pending {
-		switch rec.Delivery {
-		case "writing", "submitted", "unknown":
-			ok, done := reindexed[rec.AgentID]
-			if !done {
-				ok = s.indexer == nil || s.indexer.ReindexAgent(s.configStore.Home(), rec.AgentID) == nil
-				reindexed[rec.AgentID] = ok
-			}
-			if !ok {
-				continue
-			}
+		byAgent[rec.AgentID] = append(byAgent[rec.AgentID], rec)
+	}
+	for agentID, receipts := range byAgent {
+		if err := s.repairChatPromptHistory(agentID, receipts); err != nil {
+			s.log.Error("repair chat prompt history", "agent", agentID, "err", err)
+			continue
 		}
-		if err := s.stateStore.ClearChatIndexPending(rec.AgentID, rec.RequestID); err != nil {
-			s.log.Error("clear chat prompt index repair", "agent", rec.AgentID, "err", err)
+		for _, rec := range receipts {
+			if err := s.stateStore.ClearChatIndexPending(rec.AgentID, rec.RequestID); err != nil {
+				s.log.Error("clear chat prompt index repair", "agent", rec.AgentID, "err", err)
+			}
 		}
 	}
+}
+
+func (s *Server) repairChatPromptHistory(agentID string, receipts []state.AttachmentReceipt) error {
+	unsent := map[string]bool{}
+	for _, rec := range receipts {
+		if rec.Delivery == "released" && rec.ReleaseReason == "unsent" {
+			unsent[rec.RequestID] = false
+		}
+	}
+	home := s.configStore.Home()
+	if len(unsent) > 0 {
+		err := transcript.ForEachFile(home, agentID, transcript.ReadOptions{Raw: true, OnOversized: func(int64) error {
+			return errors.New("cannot inspect oversized prompt markers")
+		}}, func(ev runtime.Event) error {
+			if ev.Type != runtime.EvPromptWritten && ev.Type != runtime.EvPromptUnsent {
+				return nil
+			}
+			var marker runtime.PromptReceiptData
+			if err := json.Unmarshal(ev.Data, &marker); err != nil {
+				return err
+			}
+			if _, repairing := unsent[marker.RequestID]; repairing {
+				if ev.Type == runtime.EvPromptUnsent {
+					delete(unsent, marker.RequestID)
+				} else {
+					unsent[marker.RequestID] = true
+				}
+			}
+			return nil
+		})
+		if errors.Is(err, os.ErrNotExist) {
+			// A claim can be interrupted before any transcript record exists.
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		for _, rec := range receipts {
+			if !unsent[rec.RequestID] {
+				continue
+			}
+			data, _ := json.Marshal(runtime.PromptReceiptData{RequestID: rec.RequestID})
+			_, err := s.registry.Chat().CommitInactive(agentID, runtime.CommitRequest{
+				Event: runtime.Event{Type: runtime.EvPromptUnsent, Data: data}, Unpublished: true, IndexedByCaller: true,
+			})
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return s.indexer.ReindexAgent(home, agentID)
 }
