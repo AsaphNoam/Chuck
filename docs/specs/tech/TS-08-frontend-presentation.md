@@ -2596,7 +2596,8 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   Extend the R56 tail and R164 delivery seam with the TS-03.R99 ordered snapshot. A mutation
   reply, stream invalidation, reconnect or transcript match refreshes shared state by conversation
   and exact request identity. Fence reads started before a newer accepted mutation. The canonical
-  transcript echo retires only its own queue row. Keep assignment entries and recovery actions
+  transcript echo retires only its own queue row. The transcript projection hides a user event
+  once a `prompt_unsent` settlement for its request ID arrives (TS-01.R54). Keep assignment entries and recovery actions
   in their existing semantic sections. New recovery pages preserve targeting by receipt ID.
   Show the one-row state directly and use the existing disclosure control for two or more rows
   (FS-03.R133). Keep its count and expansion state available to assistive technology. When a
@@ -2610,6 +2611,14 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   clears the main composer. A full-queue refusal stays in the Send flow with the original draft
   and files intact. Verify keyboard and touch across desktop and phone, including stale Save,
   collapse while rows change, and attachment-bearing withdrawal.
+
+  Plain-text withdrawal from desktop or phone uses the TS-03.R99 draft handoff. The browser
+  stores the returned text in a local handoff slot keyed by agent and token, then acknowledges it.
+  The text enters the composer only after the acknowledgement succeeds, before any existing draft
+  text under FS-03.R90. If the acknowledgement is lost, the slot survives reload and the browser
+  retries the same token. On `handoff_expired`, it discards the slot without touching the draft
+  and shows the recovery. If local storage refuses the slot, it releases the handoff. This
+  replaces the current order, which writes the draft first and accepts any settled status.
 
 ## 3. Interfaces & data shapes
 

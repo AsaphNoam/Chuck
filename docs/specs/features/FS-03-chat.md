@@ -1147,15 +1147,22 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   can accept it. Cancel ends the current turn and keeps that same order. Each message carries its
   own text and attachments. A sixth Send reports **Queue full (5 of 5)** and leaves the composer
   and the five accepted messages intact. Retrying the same accepted Send never creates another
-  entry. This supersedes the single-held-message rule in R48.
+  entry. This supersedes the single-held-message rule in R48. When a quota stop leaves messages
+  waiting with no continuation running, an accepted Send joins the end of the queue and starts
+  the oldest waiting message as the person's manual retry (FS-01.R43). Empty Steer does the same
+  without adding a message, including when the queue is full. A continuation already running keeps
+  priority, and the queue resumes after it.
 - **R133 (planned) — Show and manage the pending chat queue.** Desktop and phone show waiting
   messages oldest first at the end of the transcript. With one message, show it directly. With
   two to five, show an initially expanded **Queued messages (N)** disclosure. Collapsing it hides
   the entries and keeps the live count visible. New sends and deliveries respect the disclosure
   choice while the list remains collapsible. With zero messages the section disappears. **Withdraw**
   removes the selected message from automatic delivery and frees a slot. Plain text returns to the
-  composer before any existing draft text, separated by a blank line (R90). A withdrawn message
-  with attachments appears in recovery with its text and files together. If the message already
+  composer before any existing draft text, separated by a blank line (R90). Until that browser
+  has saved the text in its draft, other devices cannot recover or resend it. If it does not
+  finish within two minutes, or Chuck restarts first, the text appears in recovery instead and
+  the late browser leaves its draft unchanged. A withdrawn message with attachments appears in
+  recovery with its text and files together. If the message already
   left the queue, Chuck reports that it is no longer pending and leaves other entries intact.
   When available, explicit Steer with an empty composer targets the oldest queued message. Steer with a new
   message keeps its current meaning under R50. Queued messages appear in history and search
@@ -1165,8 +1172,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   same queue. On Stop, archive, runtime exit, or dashboard restart, each remaining entry is
   available for individual recovery when the conversation is accessible. This replaces automatic
   draft restoration on Stop for queued entries. Recovery leaves the current composer intact and
-  requires an explicit resend. A message whose delivery was uncertain keeps R100's warning.
-  Recovery items have no place in the active queue until sent again. The separate assignment
+  requires an explicit resend. A message that Chuck had not yet written to the agent is
+  recovered as unsent and disappears from history and search. A message that may have reached the
+  agent stays in history and keeps R100's warning on recovery. Recovery items have no place in the active queue until sent again. The separate assignment
   queue and agent-initiated prompt admission retain their existing behavior.
 - **R135 (planned) — Edit a queued message in place.** On desktop and phone, **Edit** opens the
   selected row with its current text and attachments. The editor supports changing text and adding
@@ -2134,7 +2142,13 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   including collapse while the count changes, expansion by keyboard or touch, and withdrawal
   of a middle entry. Race withdrawal with delivery and verify that no different entry is affected.
   Stop or restart with multiple entries pending and verify each is independently recoverable
-  with its attachments, the existing draft is intact, and no entry sends on its own.
+  with its attachments, the existing draft is intact, and no entry sends on its own. Kill Chuck
+  after a delivered entry enters history but before it is written to the agent, and verify it is
+  recovered as unsent and absent from history and search. Kill Chuck after the agent receives it
+  but before any reply, and verify history keeps it and recovery warns that it may have been sent.
+  With two messages queued and Auto continue off, end a turn on quota, make the provider
+  available, then Send a third message. Verify the oldest starts, the others keep their order and
+  the runtime is unchanged. Repeat with empty Steer and a full queue.
 - **A103 (planned)** (R133, R135) — With three messages queued and a separate draft, edit
   the middle row's text and attachments. Save and verify its position, the other messages,
   and the separate draft. Cancel an editor with changes and verify the queued content is intact.
@@ -2142,6 +2156,10 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   reach the provider once if Save wins, and that a stale Save explains the outcome and preserves
   the attempted edit. Withdraw plain text into the nonempty composer and verify the two texts
   are preserved. Withdraw an attachment-bearing message and recover the text and files together.
+  Hold a text withdrawal before the browser saves it and verify a second device cannot recover
+  or resend it. Lose the browser's confirmation, then retry it and verify one copy remains. Close
+  the browser instead and verify the text reaches recovery after two minutes or a restart, and
+  that a browser returning late does not add it to its draft.
 
 - **A104** (R136) — Interleave two thought spans and two tool calls without a message between
   them. Desktop and phone show one disclosure and retain the chronological detail and tool

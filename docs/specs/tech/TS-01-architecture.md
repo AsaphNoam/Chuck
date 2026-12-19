@@ -887,20 +887,42 @@ settlement, so a definite provider refusal can restore the entry at the head. A 
 no-consumption Steer fallback transfers the same claim to the next ordinary turn.
 
 Queue claims fence the exact generation, turn and receipt revision before any provider write.
-A failure before handoff releases the claimed message for recovery. Once the gate can accept a
-turn again, it considers the next entry through the same path. A history or storage refusal that
-also prevents the next entry from starting leaves the rest available to withdraw or recover and
-surfaces the blocking error. The runtime retries admission only when the existing blocker clears.
-Uncertain provider consumption uses FS-03.R100 recovery and requires explicit resend. Reuse the prompt
-preparation and transcript path, correlating history by the original Send request ID.
+Every receipt-bearing prompt turn on this path, queued or direct, crosses three durable points in
+order. The claim records `claimed` before the canonical user event is appended. The runtime records
+`writing` immediately before the `session/prompt` transport write, after the user event is
+appended. The runtime records `submitted` at the first consumption evidence. That evidence is the
+prompt result or any provider output, permission request or tool call attributed to the turn. A failure, Stop or
+generation fence before `writing` releases the receipt as unsent. If the canonical user event
+was already appended, the release also appends a `prompt_unsent` settlement for the request ID.
+It removes that event from search before the recovery is published. Transcript projections hide
+a user event with a matching settlement, so history and search never show an unwritten prompt as
+sent (FS-03.R133–R134). A receipt that reached `writing` without consumption evidence settles
+`unknown` under FS-03.R100. Its user event stays in history and keeps the duplicate warning.
+Once the gate can accept a turn again, it considers the next entry through the same path. A
+history or storage refusal that also prevents the next entry from starting leaves the rest
+available to withdraw or recover and surfaces the blocking error. The runtime retries admission
+only when the existing blocker clears. Reuse the prompt preparation and transcript path,
+correlating history by the original Send request ID.
 
 The quota gate controls when the current generation can drain again. A quota continuation has
 priority and completion re-enters the same gate. Clearing the quota gate on a still-live agent
-reconsiders the head when ordinary turns are admissible. Stop, archive, transport exit and
-generation replacement close admission before releasing the old generation's remaining entries.
-Startup repairs orphaned receipts for recovery before serving sessions. Late callbacks can settle
-only the exact claim they owned. Whole-turn Edit continues to require a clear turn gate, including
-the absence of queued follow-ups (R51).
+reconsiders the head when ordinary turns are admissible. A blocked generation with an empty
+queue keeps the existing manual Send path. With pending entries, two operator actions admit the
+head. One is an accepted Send, which appends within capacity. The other is empty Steer for the
+displayed head and revision, which needs no capacity. Either action takes the turn gate and binds
+the head turn through the existing manual quota binding before any provider work. That binding
+cancels a scheduled, disabled or unknown-reset episode under FS-01.R43. In the same critical
+section, the gate clears the in-memory block only for the generation and turn that binding
+superseded. The durable quota transaction serializes with continuation admission. If a
+continuation has already claimed the episode or holds the gate, binding fails without side effects. The
+Send stays queued and the continuation's completion drains the head. A new quota failure on the
+head re-blocks the generation and leaves the remaining entries in order. Withdraw, edit and
+recovery Send never admit the head. Stop, archive, transport exit and generation replacement
+close admission before releasing the old generation's remaining entries.
+Startup repairs orphaned receipts before serving sessions. It releases `claimed` receipts as
+unsent, applying the same settlement and search removal. It settles `writing` receipts
+`unknown`. Late callbacks can settle only the exact claim they owned. Whole-turn Edit
+continues to require a clear turn gate, including the absence of queued follow-ups (R51).
 
 ## 3. Interfaces & data shapes
 

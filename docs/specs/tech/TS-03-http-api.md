@@ -1368,7 +1368,13 @@ and session calls retain their existing request shapes and behavior.
 
 **R99 (planned) — Extend the prompt resource for chat queue entries.** For FS-03.R132–R135,
 `POST /api/sessions/{id}/prompt` keeps the existing Send receipt and `delivery: "held"` outcome.
-Replay an accepted request by its original fingerprint before checking capacity. Capacity refusal
+Replay an accepted request by its original fingerprint before checking capacity. For a valid
+request ID, look up the accepted receipt before resolving JSON `attachment_ids` or recording
+uploads. When the receipt has TS-02.R73 original-request evidence, compare the action, recovery
+source, text and ordered attachment IDs with that evidence. Compute the fingerprint from the
+stored descriptors. An exact match replays the acceptance, even when edits or pruning removed the
+files. Any difference returns the existing request-ID content conflict, never an invalid upload.
+Multipart replay keeps hashing the uploaded bytes. Older receipts keep the current order. Capacity refusal
 returns `409 queue_full` before accepting the request, committing uploads or settling a source
 recovery. `GET` adds ordered `chat_queue` entries with `held_id`, `request_id`, `revision`,
 `after_seq`, text and attachment descriptors. Existing single-hold fields project the current
@@ -1377,12 +1383,24 @@ on the same resource. The existing `recovery` field and receipt-specific status 
 continue to work with older clients.
 
 `DELETE` with `held_id` withdraws that entry and returns its saved contents. Updated clients
-include the displayed revision. Empty Steer accepts the same selectors and can claim only the
+include the displayed revision. A client that will merge plain text into a local draft adds
+`handoff=draft`. The reply then carries `handoff_token` and `handoff_expires_at`, and the receipt
+stays `withdrawing` (TS-02.R73). That client acknowledges with `DELETE` carrying
+`recovery_request_id` and `handoff_token` only after it durably stores the text. A matching
+token returns success, including on retry. A missing, expired or different token returns
+`409 handoff_expired`, and the text remains in recovery. `DELETE` with `handoff_token` and
+`handoff=release` returns the text to recovery at once. Without `handoff`, or when the message
+has attachments, withdrawal releases it to recovery as before. Receipt status reports
+`withdrawing` as `pending`, so recovery Send and dismissal without the token refuse it with
+`409 recovery_changed`. Empty Steer accepts the same selectors and can claim only the
 head. For legacy calls omitting both selectors, keep the single-entry behavior and refuse with
 `409 held_changed` when more than one pending entry can be mistaken for the target. An explicit
 legacy `held_id` still selects that exact entry. Reject a stale revision or an entry already
 claimed by another action with `409 held_changed`. Dismissing a recovery continues to target its
-exact `recovery_request_id`.
+exact `recovery_request_id`. On a quota-blocked generation, Send and empty Steer admit the head
+under TS-01.R54. A new message is accepted with `delivery: "held"` even when the head starts.
+A failed manual quota binding leaves the request accepted and queued. A full queue still refuses
+Send, while empty Steer remains available.
 
 `PATCH /api/sessions/{id}/prompt` saves one queued edit. The request carries `held_id`,
 `expected_revision`, an edit `request_id`, and the new text and ordered attachment selection.

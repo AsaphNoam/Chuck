@@ -1146,30 +1146,51 @@ their phases.
 **R73 (planned) — Chat follow-ups extend the attachment receipt lifecycle.** Keep one durable
 receipt for each accepted Send. Associate pending chat receipts with the admitting runtime
 generation, an immutable queue entry ID and order, and a revision of the deliverable text and
-attachment references. Preserve the original request ID and fingerprint for Send replay even
-after an edit. Extend the existing receipt store additively, with existing records continuing
+attachment references. Extend the existing receipt store additively, with existing records continuing
 through their current startup and recovery paths. Assignment receipts retain their own owner and
 queries. Enumerate chat queue entries in acceptance order with a bound of five per conversation.
+
+At admission, store immutable original-request evidence beside the original request ID and
+fingerprint. That evidence holds the action, recovery source, text and ordered attachment
+selectors. Each selector holds the submitted attachment ID and the descriptor metadata covered
+by the fingerprint, never bytes. Edits change only the deliverable revision. Replay validation
+reads only this evidence and so does not depend on the current revision or retained files.
+Attachment ownership enumeration and startup pruning ignore it. Older receipts without the
+evidence keep their current replay path.
 
 Admission checks the bound and makes the full receipt pending in one transaction. Edit, withdrawal
 and delivery claim compare the expected identity and applicable revision against the current
 pending entry. Save atomically records the revised payload, request identity for replay of that
 revision and references to staged new uploads. Keep referenced files through the existing
 attachment lifecycle. On refusal discard provisional uploads via the established cleanup path.
-Increment the revision, retaining the same entry identity and order. No browser reply or stream
-event can change durable ownership. The reserved receipt remains tied to its exact claim until it
-is returned to pending by a definite Steer refusal or settles through the normal input-delivery
-path. Record the boundary before possible provider consumption so restart can distinguish
-definitely unsent entries from uncertain ones. Use the existing transcript and consumption
-evidence when settling uncertain claims.
+Increment the revision, retaining the same entry identity and order. Browser replies and stream
+events never change durable ownership. Only the exact handoff acknowledgement below can do so.
+The reserved receipt remains tied to its exact claim until a definite Steer refusal returns it to
+pending, or until it settles through the normal input-delivery path.
+
+Delivery adds two values before `submitted`. `claimed` means the exact claim exists and nothing
+has been written to the provider. `writing` is recorded durably before the transport write and
+means the provider may have read the prompt. `submitted` is recorded on consumption evidence
+(TS-01.R54). Each transition compares the exact claim, so late callbacks cannot move another
+claim. A release from `claimed` and its `prompt_unsent` transcript settlement form one ordered
+repair. The settlement is appended and search is updated before the receipt is released. Replay
+of the repair is idempotent by request ID. Existing `submitted` receipts are unchanged.
 
 Release never-submitted entries individually on teardown and release orphaned pending entries
-during startup. An interrupted claim without proof of submission or non-consumption becomes
-uncertain if the provider-write boundary was crossed or could have been crossed. Keep released,
-failed and uncertain receipts available by exact request ID, with bounded pages for discovery.
-A new accepted recovery attempt settles only its source receipt. Text withdrawal acknowledges
-the server copy after the recipient browser durably saves that exact text into its draft (FS-03.R90 and
-INV §19). Retain a recovery copy when that acknowledgement fails.
+during startup. Startup releases `claimed` receipts as unsent through the same repair and settles
+`writing` receipts `unknown`. Keep released, failed and uncertain receipts available by exact
+request ID, with bounded pages for discovery. A new accepted recovery attempt settles only its
+source receipt.
+
+A text withdrawal that requests draft handoff moves the entry to `withdrawing`. The move records a
+server-minted handoff token and a two-minute lease in the same compare-and-set. A `withdrawing`
+receipt is excluded from recovery discovery, recovery claims, dismissal and status `offered`.
+Acknowledgement with the exact token settles it as dismissed and records that token as the
+settler. A retry with the same token then replays success. Any other token, or an acknowledgement
+after expiry, is refused. An explicit release with the token returns the receipt to `released`.
+After lease expiry, receipt queries treat it as `released`. The next write or startup records
+that state. A server timer publishes the recovery change at expiry so other devices see it. Withdrawal without draft handoff, and every attachment-bearing withdrawal,
+releases directly as before (FS-03.R90/R133, INV §§5/19).
 
 ## 3. Interfaces & data shapes
 

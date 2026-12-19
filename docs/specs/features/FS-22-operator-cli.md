@@ -229,7 +229,11 @@ The full nonvisual scope and CLI contract in R2–R4 were confirmed on 2026-10-1
 - **A12 (planned)** (R15) — List several pending messages as JSON, revise one in place with an
   attachment, and check the returned order and revision. Retry a lost Save response. Withdraw
   the selected entry and verify no other entry was affected. A full queue and stale edit return
-  nonzero with the server's typed reason.
+  nonzero with the server's typed reason. Send JSON that reuses an attachment ID from another
+  queued message, edit the attachment out of both messages, restart so the file is pruned, and
+  replay the original command. Verify the original acceptance returns. A changed payload under
+  the same request ID returns a content conflict, not an invalid upload. Withdraw through the CLI
+  and verify the text is offered as a recovery at once.
 
 ## 6. Deviations & open decisions
 

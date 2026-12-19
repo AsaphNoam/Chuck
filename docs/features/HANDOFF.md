@@ -486,6 +486,12 @@ specs, live user state or unrelated dirty files changed.
 
 ### Five-message chat queue design (`8b357cdf`, reviewed 2026-12-19) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
+Revised in the spec commit that follows `b5e22b11`; findings stay open until an independent
+Codex Sol 6.2 High review verifies them. The revision adds durable `claimed`/`writing`/`submitted`
+points with a `prompt_unsent` settlement, head admission by Send or empty Steer through manual
+quota binding, replay from immutable original-request evidence, and a token-owned `withdrawing`
+handoff with a two-minute lease.
+
 - **Must fix** **CHAT-QUEUE-DESIGN-1** — Define which durable evidence settles a claimed
   message at the provider-write boundary. The reused path publishes and indexes the prompt and
   marks the receipt `submitted` before the provider call (`internal/runtime/chat.go:1312–1322`
