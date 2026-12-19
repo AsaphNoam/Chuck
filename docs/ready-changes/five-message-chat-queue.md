@@ -6,8 +6,8 @@ edit any pending message in place. Cancel, Stop and restart recovery, and editin
 runs are confirmed.
 **Relevant requirements:** FS-03.R132–R135/R100, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73,
 TS-03.R99, TS-08.R186, TS-13.R34, INV §2/§4/§5/§8/§9/§11/§14/§15/§16/§17/§18/§19/§20/§23.
-**Design review:** CHAT-QUEUE-DESIGN-2 and -3 are closed. The repairs for -1 and -4 from
-`c171dcc8` await independent Sol 6.2 High verification before implementation.
+**Design review:** CHAT-QUEUE-DESIGN-1 through -3 are closed. The repair for the remaining
+CHAT-QUEUE-DESIGN-4 cases from `c3ab299c` awaits independent Sol 6.2 High verification.
 
 ## Outcome
 
@@ -81,8 +81,14 @@ entries, with Edit and Withdraw available on each pending message.
   reply replays. Check exact attribution by removing part of X before Send and typing an
   identical string as ordinary text. Only the captured X ranges are consumed. Run refusal and
   uncertain controls, including the desktop draft restoration path. Lose an accepted reply
-  and retry the same Send. Fail the local cleanup write after acceptance, then retry cleanup
-  and confirm neither duplicate delivery nor loss of Y.
+  and retry the same Send. Fail B's cleanup write after acceptance and pause its retry. Save
+  from A without first refreshing its live composer. Verify that A reads the shared reservation
+  and exact receipt, X stays out, and Y and A's new edits survive reload. Repeat with the exact
+  status read unavailable. Verify A can save unrelated text but cannot include the reserved
+  ranges in Send. Restore status and verify cleanup once. Keep A open past pruning of X's
+  exhausted log entry, leave Y newer than A's baseline, then autosave A before delivering any
+  updates. Verify Y and A's edits survive reload, X stays absent and replaying X's old DELETE
+  reply adds nothing. Fail the write-ahead snapshot transaction and assert zero POSTs.
 
 ## Durable boundaries
 
@@ -96,8 +102,8 @@ entries, with Edit and Withdraw available on each pending message.
 | Settlement | Receipt `submitted` or `unknown` from the shared classifier and correlated output | Replay: `sent` or `delivery_uncertain` | Replay re-projects. History, search and recovery read the same receipt |
 | Manual admission | Head receipt `manual_admission_request_id`, Send now admission row, episode cancel and bind | Reply `sent` when admitted, `held` while pending | Any gate release on a live generation runs it against the current or replacement episode. Cleared by the head claim. Released with entries |
 | Draft handoff (server) | Per-withdrawal `withdrawing` receipt, token and lease | Excluded from recovery elsewhere | Exact-token acknowledgement replays success. Expiry or startup releases |
-| Draft handoff (browser) | Per-agent record: `revision`, token-keyed slots, applied-transfer log and draft, written once under a Web Lock | Composer is republished only after a successful merge write | Every write merges unseen logged transfers after its baseline. Reload retries the acknowledgement and applies unlogged slots once |
-| Send accepts draft text | Send snapshot owns the exact token ranges. One locked write consumes those ranges and keeps settled tokens | Newer unsent text survives. A stale tab drops consumed ranges from its live text and merges only unconsumed ranges it missed | Exact replay repeats the same cleanup. Failed cleanup retains the snapshot for retry |
+| Draft handoff (browser) | Per-agent IndexedDB transaction commits draft, slots, applied ranges and revision | Composer is republished after a successful merge | Reload retries acknowledgement and applies unlogged slots once |
+| Send with transferred text | Shared snapshot reserves exact ranges before POST. The exact server receipt owns the admission decision | Pending ranges are held for that request across tabs. Unrelated edits and transfers can save | Accepted status triggers atomic subtraction and snapshot removal. Definite refusal releases the reservation. Unresolved status permits only an exact retry of the reserved payload |
 
 ## Traced sequences
 
@@ -113,9 +119,13 @@ entries, with Edit and Withdraw available on each pending message.
 | Admitted continuation hits quota again | `observeQuotaTx` writes a replacement episode. The pending admission stays on the head | At gate release, the replacement is cancelled as inactive and the head starts once |
 | Tabs A and B share draft r0. A's acknowledgement is delayed, B applies (r1). A applies with unsaved text | r2 = A text, B text, A's live text. Log holds A and B | Reload shows both transfers once and A's text |
 | Stale B autosaves after r2 | r3 = A's unseen transfer, then B's live text, which contains B's transfer | Both transfers stay once. Typed text follows last-writer |
-| B submits X, then Y applies before the acceptance reply or replay | Accepted snapshot subtracts X's captured ranges. Y and newer edits survive. X's applied token stays logged | Stale A's autosave omits consumed X whether A saw it or not. Reload shows Y once, and X's DELETE reply replay does nothing |
+| B submits X, then Y applies before the acceptance reply or replay | Shared snapshot reserves X. Accepted receipt authorizes subtraction of X's captured ranges. Y and newer edits survive | Stale A's autosave omits consumed X whether A saw it or not. Reload shows Y once, and X's DELETE reply replay does nothing |
 | B submits only surviving fragments of X after editing | Accepted snapshot subtracts only those fragments. Omitted X ranges and any later transfer stay unconsumed | Stale saves cannot prepend or retain the consumed fragments. Identical ordinary text and unsent ranges keep their own ownership |
-| B's Send is refused or uncertain before acceptance, or the accepted cleanup write fails | Refusal or uncertainty consumes nothing. Failed cleanup keeps the accepted snapshot for the same local write | Refusal keeps draft text. Failed cleanup surfaces a storage error and retries idempotently |
+| B's cleanup write fails after acceptance. A saves while B is still blocked | A finds the pre-POST snapshot and reads the accepted receipt. A subtracts X in its own save | Reload keeps Y and A's edits. If A's status read fails, the reservation still prevents X from being drafted or sent |
+| Exhausted X is pruned while A still shows X. Y is newer than A's baseline | X no longer has an available range. Y's unconsumed ranges and merge revision remain | A saves ordinary edits and Y once. X cannot reappear through the stale draft or an expired DELETE reply |
+| B loses the response or is interrupted before POST | Exact receipt resolves accepted or refused. Missing evidence leaves the snapshot reserved | A can save unrelated text. Status or an explicit same-ID retry resolves the pending Send |
+| B's tracked Send is definitively refused | The exact receipt records refusal. A transaction releases withheld ranges once | The draft becomes available for a new Send, with newer edits preserved |
+| The originating draft is cleared or evicted while a Send is unresolved | The pending snapshot survives until settlement, scoped to its original draft identity | Late refusal leaves the replacement draft intact. Late acceptance can still clean up the original reservation |
 
 ## State and ownership
 
@@ -143,4 +153,4 @@ entries, with Edit and Withdraw available on each pending message.
 
 ## Waiting on
 
-Nothing.
+Independent Sol 6.2 High verification of CHAT-QUEUE-DESIGN-4.

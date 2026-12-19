@@ -516,29 +516,18 @@ head's pending admission survives `observeQuotaTx` replacing the episode and tok
 release claims it once against the current block. The ready change tests these barriers on a
 live generation and keeps the ordinary-turn `turn_active` control (FS-03.A102).
 
-- **Must fix** **CHAT-QUEUE-DESIGN-4** — While the consumption record is retained and cleanup
-  succeeds, the TS-08.R186 snapshot passes the stale-tab cases. B sends withdrawal X, Y applies
-  before the response, and accepted cleanup subtracts only X's submitted ranges. A's autosave
-  drops those ranges if A saw X and skips them if A missed X. Y survives once, local unsent edits
-  survive, and a replayed withdrawal cannot reapply X. The same subtraction handles a lost
-  reply followed by an accepted replay. A refused or unconfirmed Send leaves the draft available.
-  Two reachable paths still restore accepted text. First, after B gets an accepted reply, fail
-  its cleanup write and let stale A autosave before cleanup retries. The merge reads X as
-  active. Retaining the accepted snapshot for B or reload gives A no evidence to suppress X,
-  so A can save and send X again alongside Y. Second, leave A open with X, let B's cleanup
-  succeed and let the log prune X after the retention window while Y remains newer than A's
-  baseline. The specified fallback prepends the stored draft to A's live text. With X's
-  consumed ranges gone, this republishes X alongside Y and A's edits. The shipped draft has
-  no expiry (FS-03.R36), and FS-03.R133 promises that later saves preserve newer withdrawals
-  and edits without restoring accepted text. Specify how the merge sees accepted ranges
-  during cleanup recovery and how stale writers remain fenced or can reconcile after pruning.
-  Exercise each stale autosave before reconciliation can hide the result, then reload and
-  verify X stays gone and Y and the latest edits survive (FS-03.R133/A103, INV §§5/15/19/24).
+- **Must fix** **CHAT-QUEUE-DESIGN-4** — Repair prepared for both residual cases in `c3ab299c`.
+  A shared browser snapshot reserves the exact ranges before POST. The exact Send receipt
+  decides admission independently of browser cleanup. Verify that stale A can save while B's
+  accepted cleanup is still failing, including when the status read is unavailable. Also let
+  X's exhausted entry prune before stale A saves. Active merge evidence for Y remains, and A
+  drops its exhausted X ranges while keeping Y and unsent edits. Verify definite refusal,
+  lost reply, same-ID retry and expired token replay (FS-03.R133/A103, TS-02.R73, TS-03.R99,
+  TS-08.R186, INV §§5/15/19/24).
 
-Implementation waits on the design repair and independent verification of CHAT-QUEUE-DESIGN-4.
-The design owner has the next action. No product decision is open. The
-[ready change](../ready-changes/five-message-chat-queue.md) records the delivery and draft
-traces. Runtime and rendered acceptance remain owed at implementation.
+Implementation waits on independent Sol 6.2 High verification of CHAT-QUEUE-DESIGN-4.
+No product decision is open. The [ready change](../ready-changes/five-message-chat-queue.md)
+records the design traces. Runtime and rendered acceptance remain owed at implementation.
 
 ### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

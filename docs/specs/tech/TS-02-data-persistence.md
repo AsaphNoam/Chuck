@@ -1158,6 +1158,15 @@ reads only this evidence and so does not depend on the current revision or retai
 Attachment ownership enumeration and startup pruning ignore it. Older receipts without the
 evidence keep their current replay path.
 
+For a draft-tracked Send (TS-03.R99), exact status uses original-request admission evidence
+from this same receipt. Preserve the admission fact across delivery settlement, edit, queue
+release, recovery and restart. When an identifiable draft-tracked request is definitively
+refused before admission, record an exact-request refusal in the receipt store. Admission and
+refusal are mutually exclusive terminal decisions for that request ID. An exact retry of a
+refused ID remains refused. Retain the decision with the original-request replay evidence.
+Absence of a receipt or an unreadable receipt establishes neither decision. Refusal evidence
+owns no queue entry or attachments and does not change turn or quota state.
+
 Admission checks the bound and makes the full receipt pending in one transaction. Edit, withdrawal
 and delivery claim compare the expected identity and applicable revision against the current
 pending entry. Save atomically records the revised payload, request identity for replay of that

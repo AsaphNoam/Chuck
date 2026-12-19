@@ -2615,72 +2615,76 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   and files intact. Verify keyboard and touch across desktop and phone, including stale Save,
   collapse while rows change, and attachment-bearing withdrawal.
 
-  Plain-text withdrawal from desktop or phone uses the TS-03.R99 draft handoff. Its local state
-  lives in the existing per-agent draft record, which gains these fields:
-  - a monotonically increasing `revision`;
-  - a map of handoff slots keyed by token;
-  - an applied-transfer log with the token, apply revision and remaining text ranges in the
-    original transfer. A fully consumed transfer keeps its token and revision with no text;
-  - draft text with ranges identifying the originating transfer token and offsets wherever
-    transferred characters are still present.
-  Store the per-agent record under its own key so one `localStorage` write changes these
-  fields together. A Web Lock per agent serializes every
-  read-modify-write of the record across tabs when available. Each composer instance keeps a
-  `baseline`, the record revision its live text was last derived from or written at.
+  Plain-text withdrawal on desktop or phone uses the TS-03.R99 draft handoff. The per-agent
+  draft record holds a record identity and revision, exact-token handoff slots, an applied log
+  of remaining original transfer ranges with their merge revisions, draft text with origin
+  ranges, and write-ahead Send snapshots. Edit operations keep origin offsets for surviving
+  characters and mark inserted or replaced characters as ordinary text.
 
-  Apply and autosave use the same merge under the lock. First remove consumed transfer ranges
-  from the composer's live draft, even if it already saw those transfers. Keep typed and edited
-  characters, including edits whose autosave failed. Composer edits keep the origin of surviving
-  characters and treat inserted or replaced characters as ordinary draft text. Then prepend the
-  new slot text, if any, and the remaining ranges of unseen transfers whose apply revision is
-  greater than the composer's baseline, newest transfer first. Skip empty contributions and
-  join the parts with blank lines (FS-03.R90). The write increments `revision`,
-  sets the baseline to it, and republishes the result to that composer only after the write
-  succeeds. A transfer enters a composer's text only through this merge or through adopting the
-  stored record, which also advances the baseline. A delayed or missing cross-tab notification
-  therefore never causes a stale composer to drop or duplicate a transfer. Ordinary typed text
-  from another tab keeps the shipped last-writer behavior.
-  1. On the DELETE reply, add the slot `{token, text}` under its token. This write never replaces
-     or removes another token's slot. It is skipped for a token already in the log, so a replayed
-     DELETE reply cannot apply twice. A reply past its lease deadline cannot create a new slot,
-     even after the corresponding log entry has been pruned. Existing slots still retry their
-     exact acknowledgement. If the write fails, release the handoff so the server returns the
-     text to recovery.
-  2. Acknowledge with the token. A lost reply is retried with the same token, including after
-     reload, for every slot still present.
-  3. After a successful acknowledgement, for that exact token, run the merge with its slot text.
-     The same write logs the token with its full text range and removes the slot. If the
-     token is already logged, only remove the slot.
-  4. Send snapshots the exact outbound text, its origin ranges and its draft identity with
-     the request ID. Send with transfer ranges uses the existing pending-send persistence
-     before dispatch, including for text-only input. Any persisted retry carries the same
-     snapshot after reload.
-     The baseline only identifies unseen transfers. An accepted reply or accepted replay
-     subtracts precisely the captured token ranges from the log and stored draft in one
-     locked write. It clears the rest of the draft only if the submitted draft is still current
-     locally and in storage. A newer draft keeps its ordinary text and unconsumed transfer
-     ranges. Reconcile the current composer with the same subtraction, including when its
-     desktop view was temporarily hidden by Send. Send now has no composer snapshot and
-     consumes no draft text. A refusal, release or uncertain outcome without prior acceptance
-     leaves the ranges and draft available. Reapplying an accepted snapshot is idempotent.
-     Every logged token still blocks a replayed DELETE reply, even after its last range is gone.
-     If cleanup fails after acceptance, retain the exact cleanup snapshot, surface the storage
-     failure and retry the local write without issuing a new Send. Keep any persisted retry
-     until cleanup succeeds and record acceptance there when storage allows, so reload can
-     finish cleanup without resending. If the acknowledgement was lost, an explicit retry uses
-     the same request ID and snapshot. If browser storage is unavailable, the open page keeps
-     the snapshot and reports that its cleanup could not be saved.
+  Use the existing browser draft IndexedDB infrastructure for this record, with one
+  read-write transaction for every mutation. Import the existing text draft on first use,
+  then have all participating composers use this record. Once the import commits, the
+  record's identity also fences writers from the old store. Preserve the browser profile
+  scope and draft retention in FS-03.R36. Clearing or evicting editable text must keep
+  unresolved Send snapshots, unapplied slots and any token replay evidence still within
+  retention. A read failure is distinct from a confirmed
+  missing record. When the store cannot be read or written, keep unsaved edits live, report the
+  failure and defer any handoff or Send that requires durable transfer ownership.
 
-  Reload sees each slot either unapplied, and applies it once, or logged and gone. If a merge
-  write fails, keep the slot and leave the composer unchanged. Show that the withdrawn message is
-  waiting to be added to the draft, and retry on the next draft write, storage event or reload. A
-  slot is never dropped after a successful acknowledgement until it is applied. On
-  `handoff_expired`, remove only that token's unapplied slot without touching the draft, and show
-  the recovery. Keep log entries, consumed or active, for at least 24 hours. Pruning keeps the
-  oldest retained revision. A composer whose baseline predates it cannot know which transfers it missed. It
-  therefore merges the whole stored draft ahead of its live text, accepting duplicated text over
-  loss. This replaces the current helper, which writes the draft before dismissing and accepts
-  any settled status.
+  On the withdrawal reply, store an unapplied slot under its token before acknowledging.
+  A logged token, or a reply past its lease deadline, cannot create a new slot. If slot
+  persistence fails, release the handoff to server recovery. An existing slot can retry its
+  exact acknowledgement after reload. On successful acknowledgement, apply the slot and log
+  its token in the same transaction that removes it. A failed apply leaves the slot available
+  to retry. On `handoff_expired`, remove only its unapplied slot and show recovery.
+
+  Before dispatching a Send containing transfer ranges, reconcile the draft and commit a
+  shared snapshot of the exact outbound payload, its origin ranges, draft identity and
+  revision, and request ID. For these requests the shared snapshot is the pending-send retry
+  record. Commit it and its range reservation in the draft transaction before dispatch.
+  One range can be reserved by only one unresolved Send. A failure to record the
+  snapshot leaves the draft intact and sends nothing. Send now has no draft snapshot.
+
+  The shared snapshot reserves the submitted ranges. The exact server receipt is the
+  authority for acceptance or refusal (TS-03.R99). Every loader, apply, autosave and composer submission
+  checks snapshots from the shared record before admitting transfer ranges to the editable
+  draft or outbound payload. Read receipt status outside the transaction, then recheck the
+  record identity, revision and snapshots in the transaction. Recompute on concurrent change.
+  A snapshot inserted before that transaction can never be ignored because a status read
+  started earlier. The merge uses these outcomes:
+
+  - Accepted: subtract the captured token ranges from live text, the stored draft and the
+    log. Clear ordinary draft text only under the submitted-revision fence, preserving newer
+    text. Persist the subtraction and snapshot removal together. If cleanup fails, the
+    snapshot still fences its ranges for every tab, and the receipt still proves acceptance.
+    The next writer applies the same subtraction before saving. Report the storage error and
+    retry cleanup locally without a new Send.
+  - Refused: remove the reservation and make its unconsumed ranges available again once.
+    Give any ranges withheld from a saved draft a fresh merge revision in that transaction,
+    so tabs that advanced their baselines while those ranges were reserved can still recover
+    them. Restore the original draft when it is still current. Preserve newer text under
+    the existing revision fence. If the originating draft was cleared or evicted, keep the
+    pending attempt separately available until settlement. On refusal, retire its reservation
+    without restoring old ranges into the replacement draft.
+  - Unresolved or status unavailable: exclude the reserved ranges from editable text, merges
+    and other Send requests. Preserve them with the exact snapshot. Unrelated edits and
+    transfers can still save in a transaction that preserves that reservation. Show that the
+    previous Send needs confirmation. Recheck on reload or invalidation. Explicit retry uses
+    the same payload and request ID, including after interruption before the POST arrived.
+    An accepted receipt needs only local cleanup, even if its later delivery is uncertain.
+
+  Apply and autosave keep ordinary live edits and intersect tagged live characters with the
+  current log's available ranges. Then prepend the new slot, if any, and remaining unseen
+  ranges newer than the tab's baseline, newest first, excluding ranges already present by
+  token and offset. Use FS-03.R90 separators and publish the new baseline only after the
+  write commits. Keep every live or reserved range in the log for as long as it can be
+  merged. Prune only exhausted token entries, after at least 24 hours and after the handoff
+  lease. Within the same record identity, missing historical tags thus represent exhausted
+  transfers. An arbitrarily stale writer discards those tags, retains its ordinary edits,
+  and still finds newer unconsumed ranges by revision. If the draft identity changed after
+  clear or eviction, import only the stale tab's ordinary unsent edits and reconcile
+  transfer text from the current record. Legacy untagged text imports before queue handoffs
+  become available. Never reintroduce old tagged text by prepending the whole saved draft.
 
 ## 3. Interfaces & data shapes
 

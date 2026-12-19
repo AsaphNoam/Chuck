@@ -1444,6 +1444,20 @@ sequence. On committed queue or recovery changes, publish the existing
 `input_recovery_changed` invalidation for the affected conversation and receipt. GET remains
 the authoritative projection across reload and reconnect.
 
+For TS-08.R186, composer Send may mark the request `track_draft_admission` in JSON or multipart.
+The exact retry carries the same marker. The server records
+the admission decision by exact Send ID through TS-02.R73. The existing GET with
+`recovery_request_id` exposes an additive `draft_admission` value of `accepted`,
+`refused` or `unresolved` for that exact conversation and request. The first two are durable
+decisions. Missing evidence returns `unresolved`; a failed read remains an error. The lookup
+has no side effects. A later delivery release or uncertain delivery leaves an earlier
+`accepted` decision intact and the normal recovery receipt owns the delivered or recoverable
+input. The current delivery reply and replay still follow R99. A definite refusal for an
+identifiable tracked Send is returned after recording the refusal. Errors that cannot record
+the decision are resolved through exact status or an explicit retry of that request.
+Transfer tokens, ranges and draft revisions stay in the browser. Clients that omit the marker
+keep their existing behavior.
+
 ## 3. Interfaces & data shapes
 
 **R61 (planned) — Subscription quota is a scoped observation, not a probe.** FS-09.R80–R81 and

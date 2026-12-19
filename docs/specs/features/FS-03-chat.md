@@ -1169,7 +1169,10 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   left the queue, Chuck reports that it is no longer pending and leaves other entries intact.
   When Send accepts a draft with withdrawn text, later saves from another tab keep newer
   withdrawals and unsent edits without restoring the accepted text. Replaying the withdrawal
-  cannot add it again.
+  cannot add it again. If acceptance is still being checked, the affected withdrawn text is
+  kept with that Send for resolution and cannot be sent again from a stale draft. The composer
+  explains the pending check and keeps unrelated text editable. A definite refusal restores the
+  affected text. A lost reply can be checked or retried with the same request.
   When available, explicit Steer with an empty composer targets the oldest queued message. Steer with a new
   message keeps its current meaning under R50. Queued messages appear in history and search
   only after their own delivery (R118).
@@ -2204,9 +2207,15 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   unsent withdrawal appears once ahead of the first tab's text. Repeat with the first tab already
   showing the sent transfer before it falls stale. Replay the first withdrawal's reply and verify
   nothing is added. Repeat the Send after editing away part of the first transfer. Check that
-  cleanup consumes only the transfer text in the accepted request, and a refused or uncertain
-  Send preserves the draft. Lose an acceptance reply, retry the same request, and verify the
-  same cleanup without another delivery.
+  cleanup consumes only the transfer text in the accepted request. Fail the accepting tab's
+  cleanup and let the stale tab save before cleanup is retried. Reload and verify only the
+  later withdrawal and unsent edits remain in the draft. Repeat with the stale tab open until
+  the accepted transfer's merge evidence is pruned, then save before receiving any updates.
+  A definite refusal restores the reserved text once. With the acceptance reply lost and the
+  receipt check unavailable, verify the unresolved text stays recoverable but cannot be sent
+  from the stale draft. Restore the check or explicitly retry the same request and verify no
+  second delivery. Replay the old withdrawal after its token record has been pruned and verify
+  it adds nothing.
 
 - **A104** (R136) — Interleave two thought spans and two tool calls without a message between
   them. Desktop and phone show one disclosure and retain the chronological detail and tool
