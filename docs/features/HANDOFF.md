@@ -85,6 +85,7 @@ now reapplies all quota schema upgrades, and the room restart fixture checks the
 already recorded atomically by room admission.
 The final projection check also rejects a repeated group ID across different native models.
 Both Go variants of `make test` and `make build` passed on the finished source.
+Independent product review routed AGY-QUOTA-1 through -3 to `/fix`.
 The signed-in and device gates remain in
 [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
@@ -257,21 +258,6 @@ None.
   switch shows it above the composer.
 
 ## Review queue
-
-### Display Antigravity quota and recover interrupted work
-
-- Review `74a3545d..d73c0473` as one independent product unit. Use Codex with Fast requested.
-  Scope includes the [fixture-backed Antigravity quota unit](../ready-changes/antigravity-quota.md),
-  FS-09.R93/A61, TS-04.R131, shared HTTP/SSE and phone grouping, and TS-10.R39–R47.
-  Include the group-ID guard and the quota migration and room restart fixture corrections from
-  the closure run.
-- Trace exact account/route/model-group attribution and loss of proof. Check both continuation
-  routes from the current owner through Resume, admission and settlement, including explicit
-  cancellation, ordinary approval and uncertainty after delivery. The fixture run and five
-  Chromium screenshots are in shared resources under `antigravity-quota/`.
-- Three independent signed-in qualifications and packaged Mac/paired-phone verification remain
-  with the provider qualification operator. See the
-  [FS-09.A61 gates](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
 ### Chuck standalone product website
 
@@ -537,6 +523,47 @@ provider contracts for display, terminal exhaustion, reset and isolated check re
 [Acceptance gates](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
 ## Review findings
+
+### Display Antigravity quota and recover interrupted work (`74a3545d..d73c0473`, evidence `f91b5f3e`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **AGY-QUOTA-1** — A stopped Antigravity chat with a due legacy episode and
+  no recorded execution contract starts Resume without selection proof. The pre-wake check
+  recognizes Antigravity only through the old contract, while ordinary Resume can reconstruct
+  a legacy selection from the current catalog (`internal/server/quota_dispatch.go:437–443`,
+  `internal/server/contract.go:55–83`). The isolated fake ACP probe left the runtime running
+  with `needs_attention/selection_unavailable` and zero original prompts. Resolve the effective
+  provider at the pre-wake boundary using the same provider type that Resume will use. Verify
+  zero Resume and prompt calls for a due migrated legacy episode without proof, including a
+  missing contract and a catalog type change under the same backend ID (TS-04.R131,
+  TS-10.R43, INV §§5/6/15/20).
+- **Must fix** **AGY-QUOTA-2** — The isolated-check fixture grants Antigravity continuation
+  using a Codex check row. The final guard compares the current selection with the episode
+  digest, and treats the generic ready bit, a positive check count and an empty session
+  as sufficient. None binds the completed check to the Antigravity selection
+  (`internal/server/quota_dispatch.go:418–431`,
+  `internal/server/antigravity_quota_recovery_test.go:134–149`). The passing fixture
+  dispatches one original prompt with that Codex receipt. Carry evidence for the checked
+  route, selection and settled disposal through the existing check receipt boundary.
+  Exercise a matching synthetic Antigravity receipt and refuse a ready receipt from
+  another provider or selection even when the source and current work selections match.
+  The production Antigravity probe is still gated (TS-04.R131, TS-10.R46–R47,
+  TS-06.R35, INV §§11/15/17/20).
+- **Must fix** **AGY-QUOTA-3** — A valid 125-byte unbroken group label widens the phone page
+  from 360px to 893px, carrying the allowance, Stop and composer actions off screen. At
+  1024px the desktop disclosure has 894px of content in a 254px scroller and cuts off the
+  values. Constrain the group label in the shared details component and verify the quota
+  rows and phone actions at both widths (`ui/src/components/chat/SubscriptionQuotaDisclosure.tsx:58`,
+  FS-09.R93/A61, INV §§8/13).
+
+Independent review reran the scoped Go race fixtures with isolated homes and fake ACP.
+The existing checks passed for HTTP/SSE projection, separate continuation routes,
+cancel during Resume, ambiguous tool approval, quota migration, task restart and
+room settlement. The added legacy probe reproduced AGY-QUOTA-1. The 39 focused UI
+tests and five standard Chromium views passed. The additional 360px and 1024px captures
+reproduced AGY-QUOTA-3. Logs, the temporary Go probe and captures are in shared resources
+under `antigravity-quota-product-review/`. Route the whole unit to `/fix`. The provider
+qualification operator owns the separate display, known-reset and isolated-check receipts
+and packaged device verification in [FS-09.A61](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
