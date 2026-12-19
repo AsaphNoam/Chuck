@@ -889,29 +889,48 @@ no-consumption Steer fallback transfers the same claim to the next ordinary turn
 Queue claims fence the exact generation, turn and receipt revision before any provider write.
 Every receipt-bearing prompt turn on this path, queued or direct, crosses these durable points in
 order. The receipt is the single authority for delivery, visibility and search (TS-02.R73).
-1. The claim commits `claimed` and reserves the turn. This is the admission point. The HTTP
-   acknowledgement (TS-03.R99) may answer from here on and claims only admission.
+1. The claim commits `claimed` with `index_pending` set and reserves the turn. This is the
+   admission point. The HTTP acknowledgement (TS-03.R99) may answer from here on and claims
+   only admission.
 2. The canonical user event is appended with `delivery: "pending_write"`. Readers hide it.
-3. Immediately before the `session/prompt` transport write, the runtime commits `writing` with
-   `index_pending` set. It then appends a `prompt_written` marker for the request ID. The marker
-   must return `CommitCommitted` before any transport write. If it returns `CommitUncertain` or
-   `CommitNotWritten`, the marker may still be durable, but no frame has been sent. The runtime
-   then compares and sets `writing` to `released` with reason `unsent`, surfaces the history error,
-   and sends nothing. A committed marker whose index write failed still proceeds, and
-   `index_pending` stays set. A successful index clears it.
-4. The transport write follows. A wait for the write slot, a context error or a frame-write
-   error is treated as uncertain, because a partial frame may have reached the adapter. Such a
-   failure settles `unknown`. Only a consumption-free settlement path described below can settle
-   `submitted`.
+3. The runtime appends a `prompt_written` marker for the request ID and syncs it. The marker
+   must return `CommitCommitted`, meaning it was appended and synced. A line that was appended
+   but not yet synced, or that ends `CommitUncertain` or `CommitNotWritten`, proves nothing.
+   The receipt is still `claimed`, so readers hide the event even if they read the line before
+   the sync failed. On any non-committed result, the runtime releases the receipt as `unsent`,
+   surfaces the history error and sends nothing. The append defers index publication and live
+   publication to the receipt boundary.
+4. The transport write runs through `writeMessage` with a pre-write hook. Use the receipt-bearing
+   call's context for the slot wait and final cancellation check. After marshaling the frame,
+   acquiring the write slot and passing that final context check, the hook commits
+   `writing` against the exact claim. The hook also checks transport closure while it owns the
+   slot. The first byte is passed to the writer only after that commit succeeds. The
+   `writing` commit is the reader-visible proof that the marker was committed, and the point
+   after which a frame might reach the provider.
+   - Transport refusal before the hook commits is a definite non-write. That covers a transport
+     closed before `Call` registers the request, a marshal error, a slot wait or context error
+     before the hook, and a hook commit confirmed to have left the receipt `claimed`. The runtime
+     releases it as `unsent` with the same hiding as step 3. Recovery offers an ordinary
+     resend without a duplicate warning.
+   - Any error after the hook commits may have left a partial frame. That covers a writer error,
+     a closed pipe during the write, and cancellation that retires stdin mid-write. The receipt
+     settles `unknown`, and recovery carries the FS-03.R100 duplicate warning.
+   - If the hook cannot confirm the outcome of its receipt commit, it sends no bytes and
+     rereads the exact receipt before settlement. A surviving `writing` receipt follows the
+     possible-write repair. A surviving `claimed` receipt follows the unsent repair. The turn
+     remains fenced if the database is unavailable, until repair can establish which state won.
 5. The runtime settles the receipt from the shared turn classifier used for quota and session
    failures (TS-04.R86/R105).
 
 Readers resolve every pending-write user event against its receipt. The event is visible in
-history, the live projection and search only when the receipt is `writing`, `submitted` or
-`unknown` and the marker is present. A `released` receipt with reason `unsent` hides the event
-even when a marker survived a sync error. Legacy user events without a delivery field remain
-visible. Search applies the same receipt filter to results, so a stale index entry never surfaces
-an unsent prompt.
+history, the transcript API, the live projection and search only when the receipt is `writing`,
+`submitted` or `unknown` for that exact request. The stream signals visibility after the receipt
+commit. A tail reader that already advanced past the hidden event must reconcile it by request
+ID on invalidation or reconnect. A `claimed` or `released` (`unsent`) receipt hides the event
+and its marker regardless of what reached disk. Legacy user events without a delivery field
+remain visible. Only after the receipt reaches `writing` may the indexer add the prompt text
+to any searchable document, including shared documents used for matching and snippets. An index
+failure leaves `index_pending` set. Clear it only after successful index publication or repair.
 
 Consumption evidence is correlated provider output attributed to the turn. As in FS-03.R100, that
 output is assistant message or thought content, a tool call, a plan, or a permission request or
@@ -968,11 +987,11 @@ the head. Stop, archive, transport exit and generation replacement close admissi
 releasing the old generation's remaining entries.
 
 Startup repairs before serving sessions, with the receipt as the authority. It releases `claimed`
-receipts as unsent. For each `writing` receipt, it appends `prompt_written` if absent and settles
-the receipt `unknown`. For every receipt with `index_pending`, it reconciles the transcript and
-search index. Receipts that are `writing`, `unknown` or `submitted` with a present marker are
+receipts as unsent. It settles `writing` receipts `unknown`. Their markers already committed.
+For every receipt with `index_pending`, it reconciles the transcript and search index. Receipts
+that are `unknown` or `submitted` with a committed marker are
 re-indexed idempotently. Released `unsent` receipts get an idempotent `prompt_unsent` settlement
-if a marker exists and any index entry is removed. The flag is then cleared. Pending manual
+if any marker line exists, and any index entry is removed. The flag is then cleared. Pending manual
 admissions vanish with the released entries. Late callbacks can settle only the exact claim they
 owned. Whole-turn Edit continues to require a clear turn gate, including the absence of queued
 follow-ups (R51).

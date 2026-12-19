@@ -501,43 +501,22 @@ head's pending admission survives `observeQuotaTx` replacing the episode and tok
 release claims it once against the current block. The ready change tests these barriers on a
 live generation and keeps the ordinary-turn `turn_active` control (FS-03.A102).
 
-The remaining Must-fix cases block implementation. This review verified design traces against
-shipped boundaries. The planned queue still owes its runtime and rendered acceptance checks.
+The repairs for the remaining Must-fix cases in `c171dcc8` are ready for independent
+Sol 6.2 High verification. Implementation waits on that review. No product decision is open.
+The [ready change](../ready-changes/five-message-chat-queue.md) records the design traces.
+Runtime and rendered acceptance remain owed at implementation.
 
-- **Must fix** **CHAT-QUEUE-DESIGN-1** — Keep definite pre-write input out of history and
-  search. The admission reply at `claimed`, current-state replay by both IDs, and startup
-  index repair now answer `9ba90320`. The ready change covers admission at the pre-marker and
-  write-slot pauses, a metadata-only quota refusal, post-release filtering of a surviving marker,
-  and restart with a missing index entry. TS-01.R54 and TS-02.R73 still allow a pending-write
-  event to be visible when the receipt is `writing` and a marker is present. The transcript API
-  reads the file directly (`internal/server/sessions.go:769–808`). `Append` makes a complete
-  line readable before the journal's separate `Sync` (`internal/transcript/writer.go:89–145`,
-  `internal/runtime/journal.go:506–519`). A user who reloads between append and sync can see a
-  prompt whose sync fails and whose frame never starts. The eventual `released/unsent` filter
-  cannot prevent that observation. The write-slot trace also expects visibility before the
-  prompt owns the slot, and R54 treats all transport errors after the marker as uncertain. A
-  transport closed before `Call` reaches `writeMessage` refuses without touching the writer
-  (`internal/runtime/transport.go:216–241`). In that case recovery warns about a possible
-  duplicate despite a definite non-write. Specify the reader's proof of a committed marker
-  and the exact boundary that distinguishes pre-write refusal from a possible partial frame.
-  Pause after append and before sync, reload, and then fail sync. Separately close the transport
-  after the marker and before the frame, and compare that result with a partial frame failure.
-  Check history, search, exact replay, and recovery for Send and Send now (FS-03.R100/R134/A102,
-  INV §§9/15/19/20).
-- **Must fix** **CHAT-QUEUE-DESIGN-4** — Keep an applied token from restoring a draft that
-  was already sent. The TS-08.R186 merge passes the `9ba90320` sequence: B applies, A merges
-  B's unseen text with A's own transfer and unsaved edits, and B's stale autosave merges A's
-  unseen text once. The next stale write also keeps the last ordinary typed text (FS-03.A103).
-  The log still serves as both replay evidence and a source of text for every composer write.
-  Open A and B on an empty draft and suppress notifications. B withdraws text, sends it, and
-  the accepted reply clears B's draft (`ui/src/components/chat/useInputDelivery.ts:133–138`).
-  A has never seen that transfer. Its next autosave prepends the logged text to unrelated
-  new input, putting the already accepted message back in the composer where it can be sent
-  twice. Discarding the log on clear would also discard the evidence that the token already
-  applied. Specify how draft clear retires the text from stale merges while preserving token
-  replay, including a newer transfer that did not belong to the submitted revision. Verify an
-  accepted Send followed by a stale autosave and a replay of the earlier withdrawal reply
-  (FS-03.R90/R100/R133, INV §§5/15/19).
+- **Must fix** **CHAT-QUEUE-DESIGN-1** — The receipt stays `claimed` through marker append and sync and
+  while waiting for the write slot. The pre-write hook commits `writing` after sync. Live
+  history, transcript reload and indexing use that receipt as the visibility proof. Definite
+  refusal before the hook leaves unsent recovery. A possible partial frame keeps the
+  duplicate warning. Verify both request IDs, sync failure, slot refusal, partial frame and
+  restart, including index repair (FS-03.A102, TS-01.R54, TS-02.R73, TS-03.R99).
+- **Must fix** **CHAT-QUEUE-DESIGN-4** — The accepted Send snapshot carries the exact withdrawn text
+  ranges that went into the request. Cleanup consumes those ranges and keeps token replay
+  evidence. Verify later transfers and unsaved edits across stale tabs, including tabs that
+  already held the consumed text, and exercise refused Send and lost-reply replay
+  (FS-03.A103, TS-08.R186).
 
 ### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

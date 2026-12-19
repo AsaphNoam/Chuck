@@ -1167,6 +1167,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   the late browser leaves its draft unchanged. A withdrawn message with attachments appears in
   recovery with its text and files together. If the message already
   left the queue, Chuck reports that it is no longer pending and leaves other entries intact.
+  When Send accepts a draft with withdrawn text, later saves from another tab keep newer
+  withdrawals and unsent edits without restoring the accepted text. Replaying the withdrawal
+  cannot add it again.
   When available, explicit Steer with an empty composer targets the oldest queued message. Steer with a new
   message keeps its current meaning under R50. Queued messages appear in history and search
   only after their own delivery (R118).
@@ -1175,9 +1178,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   same queue. On Stop, archive, runtime exit, or dashboard restart, each remaining entry is
   available for individual recovery when the conversation is accessible. This replaces automatic
   draft restoration on Stop for queued entries. Recovery leaves the current composer intact and
-  requires an explicit resend. A message that Chuck had not yet written to the agent is
-  recovered as unsent and never appears in history or search. A message appears there only when
-  Chuck starts writing it to the agent. A message that may have reached the agent stays in history
+  requires an explicit resend. A definite refusal before writing starts leaves the message
+  unsent and absent from history and search. A message becomes eligible to appear there at the
+  point Chuck can begin writing it, after its history marker is saved. A message that may have reached the agent stays in history
   and keeps R100's warning on recovery, including after a quota or failure result with no reply.
   Recovery items have no place in the active queue until sent again. The separate assignment
   queue and agent-initiated prompt admission retain their existing behavior.
@@ -2159,9 +2162,9 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   write is held before it begins, verify history and search do not show the message. End a turn
   with a quota refusal and no reply, and verify recovery warns that it may have been sent.
   Repeat that refusal for a message started by Send now, and verify a retried Send now or
-  original Send reports possible delivery, not sent. Kill Chuck after delivery is recorded as
-  starting but before the message enters history. Verify that after restart the message shows
-  in history and search with the may-have-been-sent warning. Let a continuation reach the agent
+  original Send reports possible delivery, not sent. Kill Chuck after the possible-write
+  point and before the agent acknowledges the message. Verify that after restart it shows in
+  history and search with the may-have-been-sent warning. Let a continuation reach the agent
   and then stop without a turn while a manual retry is waiting, and verify the oldest message
   starts once and later continuations are not held back. Pause delivery before it reaches the
   agent for both Send and Send now. Verify the reply reports the message as accepted for
@@ -2169,7 +2172,14 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   is never sent, and verify history, search, recovery and a retried request all report it as
   unsent, including after restart. Use Send now just as a continuation is being started, and
   verify it waits instead of reporting the agent busy. Let that continuation hit the quota limit
-  again, and verify the oldest message still starts once.
+  again, and verify the oldest message still starts once. Reload after the history marker
+  is appended but before it is synced, then fail the sync. Verify the message remains hidden
+  and is recovered as unsent. Close the connection after the marker is saved but before writing
+  starts, and verify ordinary unsent recovery. Interrupt a write partway through and verify
+  possible-delivery recovery. Run each case for Send and Send now and check live history,
+  transcript reload, search, exact replay and recovery. Let a frame complete and verify one
+  visible and searchable message. Fail just its search index write and verify restart restores
+  search visibility.
 - **A103 (planned)** (R133, R135) — With three messages queued and a separate draft, edit
   the middle row's text and attachments. Save and verify its position, the other messages,
   and the separate draft. Cancel an editor with changes and verify the queued content is intact.
@@ -2188,6 +2198,15 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   complete one withdrawal in each tab while the first tab has unsaved text. Type in the second tab,
   then in the first, and reload. Verify both withdrawn texts appear once and the first tab's
   text, saved last, is kept. Typed text from different tabs still follows the last save.
+  With two tabs on an empty draft and updates delayed, withdraw a message in the second tab and
+  start sending it. Delay acceptance, then withdraw another message before accepting the Send.
+  Type in the first tab and reload. Verify that the sent text stays out of the draft and that the
+  unsent withdrawal appears once ahead of the first tab's text. Repeat with the first tab already
+  showing the sent transfer before it falls stale. Replay the first withdrawal's reply and verify
+  nothing is added. Repeat the Send after editing away part of the first transfer. Check that
+  cleanup consumes only the transfer text in the accepted request, and a refused or uncertain
+  Send preserves the draft. Lose an acceptance reply, retry the same request, and verify the
+  same cleanup without another delivery.
 
 - **A104** (R136) — Interleave two thought spans and two tool calls without a message between
   them. Desktop and phone show one disclosure and retain the chronological detail and tool

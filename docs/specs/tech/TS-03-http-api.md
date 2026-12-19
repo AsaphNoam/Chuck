@@ -1420,9 +1420,11 @@ turn is then reserved. This is before the marker and before any transport write.
 provider or consumed. `claimed`, `writing` and `submitted` all project as `sent`, and
 `attachment_delivery` reports the raw receipt value. A pending manual admission or a waiting
 entry projects as `held` with the head's `held_id`. Replay re-projects the current receipt. After
-a live marker failure, the release reason `unsent` returns the existing released envelope, and the
-entry is offered for recovery. `unknown` returns `delivery_uncertain`, and `failed` returns its
-existing envelope. A turn that later settles `unknown`, such as an `end_turn` quota refusal with
+a marker sync failure or a definite transport refusal before the `writing` commit, the release reason
+`unsent` returns the existing released envelope. The entry is then offered for an ordinary
+recovery without the duplicate warning. `unknown` returns `delivery_uncertain`, including after
+a possible partial frame. `failed` returns its existing envelope. A turn that later settles
+`unknown`, such as an `end_turn` quota refusal with
 failure metadata and no output, therefore replays as `delivery_uncertain` for both the original
 Send and the Send now request. The first reply's `sent` remained true at the time, since the
 message was admitted. History, search and recovery follow the receipt and never contradict a replay
