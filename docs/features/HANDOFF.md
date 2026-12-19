@@ -529,26 +529,62 @@ fallbacks, plus the shared recovery guards and settlement through fake ACP. The 
 provider contracts for display, terminal exhaustion, reset and isolated check remain open in
 [Acceptance gates](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
-## Review findings
+<a id="antigravity-history-design-review"></a>
 
-### Antigravity Clone, Fork and Edit design (FS-09.R94/A62, TS-04.R132) — **Fix model:** difficult — Codex Sol.
+## Antigravity history design verification
 
-**AGY-HISTORY-DESIGN-1 through -4** from `e8ac4997` are addressed in the
-[waiting design](../ready-changes/antigravity-history.md) and await independent Codex Sol 6.2
-High verification with Fast requested. The design requires per-route qualification and
-admission, a stable successful head and independently configured child, complete selected-turn
-proof, and same-session conversation-only rewind read-back. The waiting change records the
-refusal, interruption and lost-reply transitions. Independent verification precedes
-implementation.
+Independent review of `88ecf821` against `e8ac4997` closed all four findings in the Clone,
+Fork and Edit design (FS-09.R94/A62, TS-04.R132).
 
-The installed Darwin arm64 `agy` 1.5.20 initialize-only, credential-free probe returned ACP v1
-load, resume, list, close and additional directories, with neither fork nor AIR
-`sessionRewind`. Documented head fork (1.5.23) and per-turn fork (1.5.28) identify candidates.
-The provider qualification operator owns separate packaged signed-in FS-09.A62 receipts for
-each route. Fixture-backed slices confer no provider availability.
+Closed **AGY-HISTORY-DESIGN-1**. TS-04.R132 intersects qualification for the exact
+executable, interface and auth scope with live support and current source evidence. The same
+route decision informs projection and direct admission, with a recheck at the executing peer.
+Fresh start, Resume, reconnect and withdrawal republish support. Clone and latest-reply Fork
+share the head route. Earlier Fork has its own point and proof. Both Edits retain the native
+fork advertisement prerequisite and separately require original-context replacement or
+conversation-only rewind with read-back, respectively.
+
+Closed **AGY-HISTORY-DESIGN-2**. The lifecycle claim and idle-turn fence preserve the frozen
+prefix through publication. The provider must prove a stable successful native head. A child
+must belong to the attempt, be distinct from existing sessions, and pass boundary, frozen
+setup, fresh MCP and effective model checks on final open. The durable attempt owns cleanup
+across a lost reply or restart. Delete requires proved ownership in scope. Unresolved cleanup
+holds retries, and a lost publication response resolves to the committed child on refresh.
+
+Closed **AGY-HISTORY-DESIGN-3**. Each historical profile uses one qualified point format.
+The proof binds the source, active selected turn, complete native prefix and final child,
+including trailing tools. FS-09.A62 independently checks retained and excluded context with
+identical replies and injected cuts on both sides of the target. Missing or stale proof
+withholds that action while the other routes retain their own eligibility.
+
+Closed **AGY-HISTORY-DESIGN-4**. Antigravity reuses the R127 reservation and R69 receipt,
+with qualified same-session load that positively distinguishes the complete uncut and cut
+boundaries. A definite refusal or proved uncut history restores Edit again/Discard with zero
+replacement submissions. A proved cut commits one revision. Ambiguity holds the reservation
+and admits zero input. Restart reconciles running chats, Resume reconciles stopped chats,
+and a sent rewind survives Stop or Cancel. A lost replacement acknowledgement belongs to the
+ordinary receipt and requires explicit recovery.
+
+The [waiting design](../ready-changes/antigravity-history.md) can start with fixture-backed
+head Clone/latest-reply Fork and first-message Edit without a historical point or rewind.
+Later fixture slices can exercise the historical boundary and rewind recovery through wire,
+state and UI/API with separate test-only profiles. These slices still need implementation.
+The existing focused `sqlite_fts5` runtime, state and HTTP fake-ACP tests passed for Clone,
+Fork, cursor attribution, first-message Edit, rewind recovery and Antigravity setup and approvals.
+
+Native activation remains gated per route under
+[FS-09.A62](ACCEPTANCE-GATES.md#antigravity-history-activation). An isolated, initialize-only
+probe of the installed Darwin arm64 `agy` 1.5.20 on `acp --process-per-session` returned ACP v1
+load, resume, list, close and additional directories. Fork and AIR `sessionRewind` were absent.
+The release notes identify head fork (1.5.23) and per-turn fork (1.5.28) candidates. Those
+documented features still need the R132 interruption and final-session proofs. The CLI's
+transcript mode documents conversation-only rewind. An ACP write and read-back contract
+remains unproven. The provider qualification operator owns the four packaged signed-in receipts.
 [CLI changelog](https://antigravity.google/docs/changelog/?tab=cli) ·
 [ACP sessions](https://antigravity.google/docs/ide/extensions/acp/#sessions) ·
 [CLI conversation management](https://antigravity.google/docs/cli/conversations/)
+
+## Review findings
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

@@ -52,6 +52,32 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   needs one current-owner continuation with ordinary approvals and existing limits. Keep
   unqualified paths held. Use legitimate quota interruption without changing provider limits.
 
+<a id="antigravity-history-activation"></a>
+
+The provider qualification operator owns the following **Antigravity history gates**
+(FS-09.A62, TS-04.R132). Use packaged Chuck on a signed-in Mac with the identified `agy`
+executable, ACP interface and provider/auth scope, and an isolated disposable conversation
+and workspace. Record one native receipt per route. Keep each route unavailable until its
+receipt qualifies it.
+
+- **Head Clone and latest-reply Fork from here:** Prove a stable successful native head, an
+  independently resumable child with confirmed setup and scope, and attempt-owned cleanup or
+  non-persistence across lost replies and restart. Exercise both entry points.
+- **First-message Edit:** Prove the native fork advertisement prerequisite and fresh replacement
+  from the original frozen context with retained attachments. Verify one revised submission
+  and recoverable text after interrupted setup.
+- **Earlier Fork from here:** Qualify one historical point format and prove the final child's
+  complete selected turn, including the tool tail, against both adjacent boundaries. Apply the
+  head route's child ownership, setup and interruption requirements to this route as well.
+- **Later Edit:** Prove conversation-only rewind and complete same-session load that distinguishes
+  cut from uncut history. Check file/tool effects, interrupted writes and full restart for
+  running and stopped chats, and the zero-or-one replacement dispatch outcomes in FS-09.A62.
+
+The [fixture-backed implementation scope](../ready-changes/antigravity-history.md) covers
+Chuck's handling of these routes. The installed `agy` 1.5.20 initialize-only baseline lacks
+fork and AIR rewind advertisements. The [design review](HANDOFF.md#antigravity-history-design-review)
+records the evidence and candidate sequence.
+
 - **ACP adapter refresh (FS-09.A57–A59, TS-06.R37, TS-04.R119–R122):** credentialed runs on the
   packaged Claude ACP 0.115.1 / Codex ACP 2.13.0 stack (Claude Code 2.1.337, Codex 0.172.0)
   with each Bundle and one current Installed CLI, recording versions, platform, auth mode and
