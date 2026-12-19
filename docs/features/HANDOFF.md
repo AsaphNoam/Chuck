@@ -54,6 +54,9 @@ Follow the selected skill. Archives are not live queues.
   `docs/development.md` and `docs/operator-cli.md`. The AgentDeck cutover guide and compatibility
   shims were retired 2026-11-22 (FS-10.R25, FS-13.R24, TS-08.R58).
 
+The Antigravity expansion design is complete. Its [implementation handoff](../ready-changes/README.md#antigravity-support)
+links the eight waiting units and their provider acceptance criteria.
+
 ## Active change
 
 Pipeline result reader (human `/work`, 2026-12-18): implemented FS-14.R38's regular-text

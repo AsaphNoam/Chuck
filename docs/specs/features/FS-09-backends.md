@@ -480,6 +480,57 @@ Configuration-source federation for Claude/Codex is FS-08.
   Incompatible Installed/Bundle providers use R77's explicit repair and retry paths, preserving
   saved work and the chosen source instead of substituting a provider or fresh session.
 
+### Expanded Antigravity support
+
+Each planned extension below supersedes the corresponding Antigravity exclusions in R87–R88 and the
+existing interface contracts only when that extension ships. Support depends on the selected
+executable, interface and operation. A missing provider primitive leaves the corresponding work open
+with its required evidence recorded. Installed chat remains available.
+
+- **R92** (planned) — First chat and Settings offer explicit Antigravity creation, terminal-attached
+Google sign-in, readiness recheck and add-only discovery of selectable model IDs. Installed remains
+the default source. Existing catalog entries, selections, aliases and drafts survive failed checks
+and upgrades. A signed-in provider can still refuse a particular model. Effort, Fast and permission
+mode use the choices the selected model and interface can honor.
+
+- **R93** (planned) — Desktop and phone chat details, the phone agent bar and active-backend project
+rings show the applicable model group's allowance and reset when known. Details label count-only
+allowances and last observation. The phone groups running agents by backend, effective scope and
+model group. On a proven quota interruption an eligible agent, task, stage or room uses the existing
+continuation policy and cancellation controls.
+
+- **R94** (planned) — Clone creates an independent conversation at the latest completed turn. Fork
+from here creates one at the proven selected turn. Edit of the first sent message restores its
+original starting context. Editing a later eligible message rewinds that same native conversation
+and regenerates once. Files already changed remain as they are. Availability and recovery reasons
+distinguish the four operations.
+
+- **R95** (planned) — Follow-up formulation uses an isolated native branch when qualified, or a
+temporary fresh context on the originating provider and model with frozen excerpts. Busy parents may
+keep working. Capture and manual editing stay available when generation fails. Generated results
+belong only to the current requesting item and attempt.
+
+- **R96** (planned) — Expose supported Steer, questions, attachments, command and skill picks,
+context usage, thinking, notices, tool diffs, structured file reports, native child activity and
+targeted background Stop on their existing surfaces. Queued input and ordinary approvals remain
+usable on older builds. Tasks, stages and Think Tanks can use skills, mail, wake, approvals and
+scoped results through the configured chat backend.
+
+- **R97** (planned) — A qualified interactive Antigravity backend supports terminal launch, Stop,
+Resume and switching on supported drivers, including archive visibility, native session identity and
+hook-derived status. An unsupported combination returns terminal_unavailable with a reason before
+changing agent ownership.
+
+- **R98** (planned) — A person can explicitly preview, bind, refresh, override and unlink native
+Antigravity setup through the existing configuration-source controls. Show source provenance, scope
+and stale/unsupported fields. Personal sign-in remains provider-owned and plain opt-in chat
+continues to work with no binding.
+
+- **R99** (planned) — On release targets with an approved distributable runtime the operator can
+explicitly select Bundled Antigravity. Installed remains the default and is independently
+selectable. Settings identifies the selected source and version; a missing or incompatible selection
+gives a repair without silently switching sources.
+
 ## 3. States & transitions
 
 - **R20** — Saving Settings transitions the submitted catalog through validation → deterministic
@@ -961,6 +1012,55 @@ Configuration-source federation for Claude/Codex is FS-08.
   native resume without replacing the conversation or replaying the input. Verify explicit
   source repair followed by retry and confirm unrelated backends remain usable. Use focused
   storage/runtime regressions, real-adapter boundary checks and bounded native-provider runs.
+
+- **A60** (planned) (R92) — On a fresh Mac home select only Antigravity, sign in, choose a
+non-default model and launch. Repeat on an upgraded home with a custom backend ID, aliases and
+another default. Using recorded provider replies test missing binary, unknown auth, refused
+settings, timeout, catalog edit during discovery, repeat import and model readback after resume.
+Exercise the first-chat repair path and Settings with keyboard focus.
+
+- **A61** (planned) (R93) — Use sanitized fixtures and packaged signed-in usage reads to exercise
+group sharing, two model groups, separate routing, count only, zero, absent reset, stale data, model
+switch and unsupported CLI. Inspect desktop and phone, including stopped agents. Drive a quota
+interruption through cancel, restart, owner replacement and a late callback; prove at most one
+continuation. Show the work remains held for unknown evidence.
+
+- **A62** (planned) (R94) — Against a fork-capable build run idle and stopped Clone, first-message
+Edit with attachments, and a three-turn fork with similar replies and trailing tool output. Check
+retained and excluded context independently of visible text. On a rewind-capable build interrupt a
+later Edit after the request, reconcile by load, and verify one revised turn, same native ID and
+unchanged files. Cover old history, unsupported builds, busy and owned turns.
+
+- **A63** (planned) (R95) — Run fresh and branched receipts independently. Pin a statement corrected
+later and verify the generated result sees the correction. Exercise a busy/stopped parent, read-only
+retrieval, attempted writes/dispatch, cancellation, restart and superseded late completion. Verify
+the parent transcript, queue and provider history, absence of stray agents/children, and recovery
+after disposal failure.
+
+- **A64** (planned) (R96) — Close A56 on a packaged Mac. Trace one skill-based task through mail,
+wake, ordinary approval, result, dependent stage and a room participant/judge exchange; include an
+unrelated approval. With recorded frames and a qualified provider exercise Steer during tool
+execution and lost reply, question answer/cancel, attachment rejection, child replay/permissions,
+targeted Stop, context/compaction and file reporting. Inspect desktop and phone waiting states and
+absence of unsupported controls.
+
+- **A65** (planned) (R97) — For each advertised driver exercise detached output with zero/two
+viewers, mailbox delivery or explicit recipient exclusion, hook status, approval wait, turn-budget
+reset, Stop, Resume, switch both ways and abrupt exit. Verify a single archive identity, clean
+registrations/processes and failure rollback. Check capabilities/API/New Agent agree for an
+unsupported version or driver.
+
+- **A66** (planned) (R98) — Bind with a real isolated user/project fixture and test precedence
+against the CLI. Exercise preview/change-before-bind, trust boundary, escaping symlink,
+malformed/gone source, stale launch, concurrent refresh and unlink. Assert original native files are
+unchanged and test serialized local/phone results for redaction. Check one installed signed-in
+launch and resume with inherited and overridden models.
+
+- **A67** (planned) (R99) — Build a staged package for each qualifying target; verify recorded
+version/integrity, reject a missing/wrong-architecture/altered artifact, launch with sparse PATH,
+switch Installed/Bundled, update and roll back. Check old-manifest and installed-only upgrade
+behavior and prove the user's executable and sign-in survive. Record the distribution blocker by
+target if permission or artifacts are missing.
 
 ## 6. Deviations & open decisions
 

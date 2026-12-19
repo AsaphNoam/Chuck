@@ -2265,6 +2265,125 @@ receipts record the cached-input share. A Claude fork regression, the known upst
 system-prompt risk, is a finding at the next adapter refresh. Recheck the Codex limitation when
 `thread/fork` exposes cache inheritance; the ACP Wait-list tracks it.
 
+### Antigravity integration by operation
+
+These extensions build on R115–R117. Test the installed 1.5.20 baseline and an identified candidate
+with the relevant native operation. Record executable version, platform, interface, auth mode,
+redacted advertisements, normalized results and disposition per operation. Fake ACP verifies Chuck's
+refusal, race and recovery behavior. A packaged receipt verifies the provider effect. When a
+required primitive is absent, retain the existing refusal, record the missing upstream contract and
+keep the affected slice open. Other operations in that unit may ship independently.
+
+**R130 (planned) — Set up Antigravity and select models.** Use the item-scoped create operation and
+returned backend ID in both setup paths. Route readiness, login, discovery and launch through one
+effective executable/environment selection. Detect supported subcommands before calling them. Use
+bounded, noninteractive status for readiness and reserve interactive login for the operator's
+terminal; older installations retain the unknown-status/try-chat path. Read provider model IDs via a
+bounded structured catalog or advertised session options. Merge using the catalog revision and the
+existing add-only merge. Derive effort/Fast from verified per-interface delivery, apply model first,
+refresh options, confirm required settings before turn admission and retain normal-speed fallback
+for optional Fast. Negotiate permission mode per live session. Share the resulting support
+projection with launch forms, validation and CLI. First-chat creation goes through the same
+item-scoped API as Add backend. The saved-backend refresh handler owns recheck and explicit model
+import. Check-only leaves the catalog untouched. A stale catalog revision requires a reload before
+merging. Prefer the CLI's `login --status`, `login` and `models` commands when qualified. The
+status result establishes sign-in only. On older CLIs retain `agy acp --login` in the operator's
+terminal and a launch-time check. Never open an interactive login during a server-side refresh.
+
+**R131 (planned) — Display Antigravity quota and recover interrupted work.** Extend the in-memory
+quota store and normalized `subscription_quota` projection. Run `agy usage --json` via the
+selected executable on a qualified build (documented since 1.5.22), with the existing quota-read
+timeout, bounded output and one read in flight per effective scope. Triggers are start, turn end
+and eligible reset. Opening a view or selecting a stopped agent never starts a read. Map the
+confirmed native model to a provider-declared group. Isolate unprovable routing per agent and
+discard projections across selection changes. Extend the snapshot with `provider: "antigravity"`,
+an opaque process-local `scope_id`, and a bounded `model_group` identifier and display label.
+Neither field exposes credentials or routing. Windows may carry an optional `remaining_count`.
+Keep `five_hour`, `weekly` and `used_percent` compatible for existing clients. Never derive a percent from
+a count without a denominator. The desktop disclosure and both phone indicators consume the same
+projection. Retain stale windows on read failure. Recovery separately requires a typed exhausted
+signal and an applicable future reset or supported isolated recheck. Fence recheck/continuation by
+episode, generation, owner and attempt through existing quota state. A failed read or a timer firing
+cannot itself admit work.
+
+**R132 (planned) — Clone, fork and edit Antigravity conversations.** Reuse clone.go, edit.go and the
+ACP fork/cursor handlers. Negotiate ordinary session/fork independently of the recorded
+following-turn cursor or verified provider message-point format needed for historical forks. Load
+and compare the child's final replay fingerprint for a historical point. Apply the child's frozen
+persona/directories, fresh scoped MCP registration and confirmed model before admitting input. Keep
+first-message Edit on its original-context route. A later edit requires its own session-bound rewind
+cursor and a conversation-only operation. Use the existing durable rewind claim and replay
+reconciliation after lost acknowledgement. Legacy turns lacking the required point remain readable
+and report their actual available actions. On fork/setup failure tear down the candidate and remove
+partial clone records.
+
+**R133 (planned) — Generate follow-ups in isolated Antigravity sessions.** Add separate fresh and
+native profiles at SidecarRoutes. Freeze effective model, source revision, provider session and
+transcript head at admission. Use a scratch working directory and a provider-enforced profile that
+excludes inherited write tools, hooks, plugins and external MCP. Admit only attributable
+attempt-scoped read-only retrieval tools. Use the TS-15 bounded-excerpt fallback when retrieval is
+unavailable. A native fork also needs proven independent lifetime and exact disposal or
+non-persistence. Reuse the follow-up attempt and cleanup ledger, persist the disposal obligation
+before admitting the turn, fence delivery by revision/attempt and settle cleanup before fallback.
+Timeout, cancellation and restart own the same disposal. Interactive /btw inherits parent authority
+and is insufficient proof of isolation.
+
+**R134 (planned) — Support Antigravity chat controls and coordinated work.** Normalize Antigravity
+events at the existing ACP boundary. Decide each capability from the negotiated extension or
+validated event shape; replace live capabilities on reconnect. Route Steer through the existing
+consumption receipt including the idle race. Preserve child and tool IDs on permissions, diffs and
+async lifecycle events; await terminal evidence for targeted Stop. Reuse form elicitation,
+attachment bounds, real advertised MIME/model limits, and provider command snapshots. Only offer
+inline skill syntax demonstrated in a real project task. Keep thinking ephemeral, durable activities
+replayable and context usage distinct from quota. For tasks, pipelines and rooms verify the same
+scoped MCP inventory at launch and wake. R117 ordinary approval remains the route for ambiguous
+Chuck-tool identity. An exemption needs a provider-owned server/tool pair matched to the current
+generation and inventory. Any new transport remains under the separate FS-17 transport gate.
+
+**R135 (planned) — Supervise Antigravity terminal sessions and hooks.** Use a backend-owned
+interactive launch profile in the existing terminal runtime. Resolve the same executable/model,
+compose cwd, additional directories, additive persona, scoped coordination and native resume ID.
+Establish launch-scoped hook delivery without editing personal or project files; demonstrate turn
+start/end, session ID and waiting/exit signals on each declared driver. Map hook identity to the
+current registration/generation and feed the normal status, mailbox and turn-budget owners. Use the
+existing PTY hub, driver reconciliation and process-group teardown. Preflight target composition and
+hooks before switch commits; on failed preparation restore the source per the existing switch
+contract. Qualify chat-to-terminal and terminal-to-chat native history separately. Test xterm,
+tmux and iTerm2 with the same interactive argv and hook receiver. Qualify per-launch registration
+in an isolated fixture before offering this interface. If the CLI can load hooks only by changing
+the person's global or project configuration, record the missing launch-scoped mechanism.
+
+**R136 (planned) — Connect native Antigravity configuration.** Implement an Antigravity reader under
+internal/configsource using the FS-08 preview-token, approved roots, redaction, linked/mirrored
+generation and freshness contracts. Inventory documented user settings, workspace and user
+MCP/hooks, rules and skills as bounded metadata. Support only fields with demonstrated effective
+precedence on the chosen CLI. Apply trusted project scope and immutable launch snapshots; express
+unresolved fields as native passthrough. Source files are read-only and the native runtime continues
+to own execution of its configuration. Deduplicate scoped Chuck registration by identity. Exclude
+auth stores, arbitrary env values, server headers and hook command bodies from previews, mirrors,
+diagnostics and remote responses. Unlink restores catalog ownership through the normal binding
+transaction. Start the reader from documented user `~/.gemini/antigravity-cli/settings.json`,
+user `~/.gemini/config/{hooks,mcp_config}.json` and project `.agents/{hooks,mcp_config}.json`
+within approved roots. Reference executable customizations as metadata. Compare conflicting
+user/project values with the selected CLI in an isolated project before declaring precedence.
+Only an explicit source connection grants Chuck permission to inventory those files.
+
+**R137 (planned) — Offer an explicit bundled Antigravity runtime.** Extend providerexec, the staged
+release layout, component manifest and integrity verification for the exact OS/architecture
+artifact. Target the existing FS-10.R1 macOS arm64 release. Before assembly require a versioned official artifact, confirmed redistribution
+authorization and recorded provenance for each distributed target. Do not package via an unpinned
+installer or include login state. Select the resolved binary consistently for login, models, usage,
+chat and terminal. Qualify auth/home compatibility on source switches, separate release-managed
+upgrades/rollback from operator-owned installations and preserve installed-only homes and older
+manifests. Enable the Bundled option only for an available verified artifact. Keep public release
+and signing under the release workflow.
+
+Provider references for qualification include [ACP sessions](https://antigravity.google/docs/ide/extensions/acp/),
+[quota](https://antigravity.google/docs/cli/commands/usage/),
+[side questions](https://antigravity.google/docs/commands/btw/),
+[native settings](https://antigravity.google/docs/settings/), [hooks](https://antigravity.google/docs/hooks/?tab=cli)
+and [version history](https://antigravity.google/docs/changelog/?tab=cli).
+
 ## 3. Interfaces & data shapes
 
 R97's internal check operation accepts a sanitized frozen provider selection (backend type,
