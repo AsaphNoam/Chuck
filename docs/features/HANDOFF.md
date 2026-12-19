@@ -56,8 +56,8 @@ Follow the selected skill. Archives are not live queues.
   `docs/development.md` and `docs/operator-cli.md`. The AgentDeck cutover guide and compatibility
   shims were retired 2026-11-22 (FS-10.R25, FS-13.R24, TS-08.R58).
 
-The Antigravity expansion design is complete. Its [implementation handoff](../ready-changes/README.md#antigravity-support)
-links the eight waiting units and their provider acceptance criteria.
+The Antigravity expansion design is complete. Its [implementation handoff](../ready-changes/README.md)
+links the setup change, seven waiting units and their provider acceptance criteria.
 
 ## Active change
 
@@ -221,6 +221,27 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Set up Antigravity and select models
+
+[Ready change](../ready-changes/antigravity-setup.md) and implementation from `86f92df8` through
+the commit containing this entry (FS-04.R62–R64, FS-09.R92/A60, FS-10.R21, TS-03.R52/R53,
+TS-04.R130). First chat and Settings share item-scoped creation and saved selection.
+Terminal login uses the selected executable. Readiness is separate from revision-checked,
+add-only model import. First chat launches the selected model. Its confirmed model response
+refreshes the live permission-mode choices.
+
+Both `make test` variants passed with loopback enabled. `make dist`, all 1,684 UI tests,
+and the focused Antigravity race checks passed. Verification covers CLI argv selection,
+legacy and missing status, refusal and timeout,
+catalog revision races, repeat import, aliases, defaults, ordinary approvals and model readback
+after resume. In the desktop fixture, keyboard activation opens the repair card and restores the
+setup draft. Settings retains focus and the sibling draft during import. Evidence and screenshots
+are in shared resources under `antigravity-setup`.
+
+Independent implementation review is next. [Acceptance gates](ACCEPTANCE-GATES.md#other-gates)
+track signed-in packaged and physical Mac acceptance, real structured discovery, and provider
+qualification for ACP effort and Fast delivery.
 
 ### Chuck standalone product website
 

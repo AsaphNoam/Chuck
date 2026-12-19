@@ -463,7 +463,9 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
   The ordinary backend catalog reports that saved default to API clients. Completed setups
   and existing saved choices retain their current behavior. This replaces R17 and R21's
   default-only gate for fresh Claude/Codex setup. Other backend types retain their explicit
-  setup path.
+  setup path. Antigravity is explicitly added through R40 or selected by its saved backend ID
+  under FS-09.R92. First chat can check the selected model, import model choices, and try chat when
+  the installed CLI cannot report sign-in. A confirmed sign-in does not guarantee model access.
 
 - **R63** `(implemented 2026-11-24)` — First-run recovery distinguishes a missing executable, an incompatible
   installation, sign-in needed, and a check that could not complete. Each offers the relevant

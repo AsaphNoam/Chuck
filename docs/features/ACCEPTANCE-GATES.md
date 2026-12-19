@@ -24,6 +24,15 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   and Stop cleanup of both processes. Unattended Chuck-action settlement stays gated (TS-04.R117):
   no 1.5.20 permission frame proves origin.
 
+- **Antigravity setup and model selection (FS-09.A60, TS-04.R130):** On a physical Mac
+  with packaged Chuck and isolated Chuck homes, complete terminal-attached Google sign-in
+  and launch a non-default model. Repeat with a custom backend ID, provider-model aliases
+  and a different saved default. Record the installed 1.5.20 fallback and identify a signed-in
+  candidate for structured discovery. Confirm selectable model IDs, model and persona on
+  launch, model readback on resume, and effective permission choices. Effort and Fast stay
+  unavailable until the actual ACP interface demonstrates model-specific choices and readback.
+  Fixture evidence does not establish the newer CLI's structured model schema or model access.
+
 - **ACP adapter refresh (FS-09.A57–A59, TS-06.R37, TS-04.R119–R122):** credentialed runs on the
   packaged Claude ACP 0.115.1 / Codex ACP 2.13.0 stack (Claude Code 2.1.337, Codex 0.172.0)
   with each Bundle and one current Installed CLI, recording versions, platform, auth mode and

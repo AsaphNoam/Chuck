@@ -48,6 +48,11 @@ func hermeticProviders(t *testing.T) map[string]string {
 		t.Setenv(key, path)
 		paths[id] = path
 	}
+	agy := filepath.Join(dir, "agy")
+	if err := os.WriteFile(agy, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return paths
 }
 
@@ -148,6 +153,49 @@ func TestAuthUnknownProvider(t *testing.T) {
 	hermeticProviders(t)
 	if _, err := runAuthCmd(t, "openai"); err == nil {
 		t.Fatal("unknown provider should error")
+	}
+}
+
+func TestAntigravityAuthUsesSelectedModelEnvironment(t *testing.T) {
+	hermeticProviders(t)
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	marker := filepath.Join(dir, "args")
+	const agy = `#!/bin/sh
+case "$*" in
+  --help) [ "$FIXTURE" = modern ] && printf '  login  Sign in\n'; exit 0 ;;
+  'login --help') printf '  --status  Report sign-in\n' ;;
+  'login --status') exit 0 ;;
+  'acp --login'|login) printf '%s\n' "$*" > "$MARKER" ;;
+  *) exit 2 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "agy"), []byte(agy), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	readAuthCatalog = func() (config.BackendsConfig, bool, error) {
+		return config.BackendsConfig{Backends: map[string]config.Backend{
+			"custom-google": {
+				Type: "antigravity-acp", DefaultModel: "old",
+				Models: map[string]config.Model{
+					"old": {Env: map[string]string{"PATH": dir, "MARKER": marker}},
+					"new": {Env: map[string]string{"PATH": dir, "MARKER": marker, "FIXTURE": "modern"}},
+				},
+			},
+		}}, true, nil
+	}
+	for _, tc := range []struct{ alias, login string }{{"old", "acp --login"}, {"new", "login"}} {
+		out, err := runAuthCmd(t, "antigravity", "--backend", "custom-google", "--model", tc.alias)
+		if err != nil || !strings.Contains(out, "backend custom-google, model "+tc.alias) {
+			t.Fatalf("auth %s: %v (%s)", tc.alias, err, out)
+		}
+		if recorded, _ := os.ReadFile(marker); strings.TrimSpace(string(recorded)) != tc.login {
+			t.Fatalf("login argv = %q, want %s", recorded, tc.login)
+		}
+	}
+	out, err := runAuthCmd(t, "antigravity", "--check", "--backend", "custom-google", "--model", "old")
+	if !errors.Is(err, errAuthFailed) || !strings.Contains(out, "status is unknown") {
+		t.Fatalf("legacy status: %v (%s)", err, out)
 	}
 }
 

@@ -7,6 +7,7 @@ export function hasProviderSource(type: BackendType): type is "claude-acp" | "co
 }
 
 export function providerName(type: BackendType): string {
+  if (type === "antigravity-acp") return "Antigravity";
   return type === "codex-acp" ? "Codex" : "Claude Code";
 }
 
@@ -17,6 +18,7 @@ export function providerExecutableKey(type: BackendType): string {
 
 // Official installation entry points; Chuck never installs a provider.
 export function providerInstallURL(type: BackendType): string {
+  if (type === "antigravity-acp") return "https://antigravity.google";
   return type === "codex-acp" ? "https://developers.openai.com/codex/cli" : "https://code.claude.com/docs/en/setup";
 }
 
@@ -45,10 +47,20 @@ export function describeProviderRuntime(type: BackendType, rt: ProviderRuntime):
     case "bundle_unavailable":
       return { summary, problem: `The Chuck bundle for ${name} is not available in this installation. Choose Installed provider, or reinstall Chuck.` };
     case "missing":
+      if (type === "antigravity-acp") {
+        return { summary, problem: "The Antigravity CLI (agy) was not found on Chuck's PATH." };
+      }
       return rt.source === "detected"
         ? { summary, problem: `${name} was not found. Install it, set its executable path, or choose Chuck bundle.` }
         : { summary, problem: `The ${name} executable path was not found. Fix or clear it, or choose Chuck bundle.` };
     default:
       return { summary, problem: `The ${name} executable path is not usable. Use an absolute path or a command name, or choose Chuck bundle.` };
   }
+}
+
+export function antigravitySignInCommand(backendId: string, modelId?: string): string {
+  // Backend IDs created by Chuck are slugs. Quote the model as a single shell
+  // argument because existing catalogs can use arbitrary model aliases.
+  const arg = (value: string) => /^[a-zA-Z0-9_-]+$/.test(value) ? value : "'" + value.replace(/'/g, "'\\''") + "'";
+  return `chuck auth antigravity --backend ${arg(backendId)}${modelId ? ` --model ${arg(modelId)}` : ""}`;
 }

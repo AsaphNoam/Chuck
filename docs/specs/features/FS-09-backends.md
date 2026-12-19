@@ -487,7 +487,7 @@ existing interface contracts only when that extension ships. Support depends on 
 executable, interface and operation. A missing provider primitive leaves the corresponding work open
 with its required evidence recorded. Installed chat remains available.
 
-- **R92** (planned) — First chat and Settings offer explicit Antigravity creation, terminal-attached
+- **R92** (partially implemented, packaged provider acceptance owed) — First chat and Settings offer explicit Antigravity creation, terminal-attached
 Google sign-in, readiness recheck and add-only discovery of selectable model IDs. Installed remains
 the default source. Existing catalog entries, selections, aliases and drafts survive failed checks
 and upgrades. A signed-in provider can still refuse a particular model. Effort, Fast and permission

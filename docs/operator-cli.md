@@ -8,7 +8,7 @@
 | `chuck dashboard start [--port N] [--detach]` | start the server (foreground or backgrounded) |
 | `chuck dashboard stop` | stop the server via pidfile |
 | `chuck dashboard open` | open the UI in the default browser |
-| `chuck auth <claude\|codex> [--backend ID] [--model ID]` | sign in with the provider that backend/model launches (default backend otherwise) |
+| `chuck auth <claude\|codex\|antigravity> [--backend ID] [--model ID]` | sign in with the provider that backend/model launches (default backend otherwise) |
 | `chuck update [--check\|--yes\|--rollback]` | explicitly check, install, or roll back a release |
 | `chuck <role>@<project> [--backend B] [--model M] [--name N]` | launch an agent (resumes a single inactive match by default; `--new` forces a fresh one) |
 | `chuck resume <agent_id>` | resume a specific inactive persisted session |

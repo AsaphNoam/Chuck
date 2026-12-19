@@ -1,6 +1,11 @@
 # Set up Antigravity and select models
 
-**State:** Waiting to start
+**State:** Awaiting review for the installed setup slice. Provider qualification remains open.
+
+Installed setup, selected-item readiness, add-only import and model selection have fixture
+coverage. The packaged sign-in and candidate evidence remain in
+[ACCEPTANCE-GATES.md](../features/ACCEPTANCE-GATES.md). Effort and Fast require demonstrated ACP
+delivery before the shared launch support can expose them.
 
 **Why:** Complete the operator-requested Antigravity expansion.
 

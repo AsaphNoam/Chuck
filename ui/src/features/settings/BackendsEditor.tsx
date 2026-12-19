@@ -158,7 +158,7 @@ function setEnvPair(pairs: Pair[], key: string, value: string): Pair[] {
   return value === "" ? rest : [...rest, { key, value }];
 }
 
-function refreshSummary(res: RefreshProviderResponse): string {
+function refreshSummary(res: RefreshProviderResponse, antigravity: boolean): string {
   if (res.check_error) return `Provider check failed: ${res.check_error.message}`;
   if (!res.runtime || !res.credentials) return "Provider check did not return readiness details. Retry the check.";
   const version = res.runtime.version ? `Version ${res.runtime.version}` : res.runtime.state === "available" ? "Version unknown" : "Provider unavailable";
@@ -172,12 +172,13 @@ function refreshSummary(res: RefreshProviderResponse): string {
           ? "API key rejected"
           : res.credentials.status === "failed"
             ? "sign-in status unavailable"
-            : "sign-in not checked";
+            : antigravity ? "sign-in status unknown" : "sign-in not checked";
+  if (antigravity && res.catalog?.status === "disabled") return `${version} · ${signIn}.`;
   const models = {
     added: `${res.catalog?.added_count ?? 0} new model${res.catalog?.added_count === 1 ? "" : "s"} added`,
     unchanged: "no new models",
     disabled: "model import is off",
-    unavailable: "no local model list found",
+    unavailable: antigravity ? "model discovery unavailable. You can enter a model ID below" : "no local model list found",
   }[res.catalog?.status ?? "unavailable"];
   return `${version}; ${signIn}; ${models}.`;
 }
@@ -233,22 +234,24 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
     seedDraft(data);
   }, [data]);
 
+  const requestedBackendExists = requestedBackendId && data ? Boolean(data.backends[requestedBackendId]) : undefined;
   useEffect(() => {
-    if (!requestedBackendId || !data) return;
-    if (!data.backends[requestedBackendId]) {
+    if (!requestedBackendId || requestedBackendExists === undefined) return;
+    if (!requestedBackendExists) {
       setFocusedBackendId(null);
       setAdvancedBackendId(null);
       return;
     }
     setFocusedBackendId(requestedBackendId);
     setAdvancedBackendId(requestedBackendId);
-    const frame = requestAnimationFrame(() => {
-      const card = backendCards.current.get(requestedBackendId);
-      card?.scrollIntoView({ block: "center" });
-      card?.focus();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [requestedBackendId, data]);
+  }, [requestedBackendId, requestedBackendExists]);
+
+  useEffect(() => {
+    if (!focusedBackendId) return;
+    const card = backendCards.current.get(focusedBackendId);
+    card?.scrollIntoView({ block: "center" });
+    card?.focus();
+  }, [focusedBackendId]);
 
   const updateEntry = (id: string, patch: Partial<BackendEntry>) => {
     setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)));
@@ -362,7 +365,7 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
       else delete next[id];
       return next;
     });
-    const result = refreshSummary(res);
+    const result = refreshSummary(res, (submitted ?? savedBackends[id])?.type === "antigravity-acp");
     setRefreshMessages((prev) => ({ ...prev, [id]: submitted ? `${res.backend?.name ?? "Backend"} settings saved. ${result}` : result }));
     if (res.backend && submitted) {
       setSavedBackends((prev) => ({ ...prev, [id]: res.backend! }));
@@ -405,17 +408,17 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
     }
     setCatalogEtag(res.catalogEtag);
     setSavedBackends((prev) => ({ ...prev, [id]: committed }));
-    const added = Object.fromEntries(Object.entries(committed.models).filter(([modelId]) => !(modelId in before.models)));
+    const added = Object.fromEntries(Object.entries(committed.models).filter(([modelId]) => !Object.prototype.hasOwnProperty.call(before.models, modelId)));
     setEntries((prev) => prev.map((entry) => entry.id === id
       ? { ...entry, backend: { ...entry.backend, models: { ...added, ...entry.backend.models } } }
       : entry));
   };
 
-  const refreshSavedBackend = async (id: string, backend: Backend) => {
+  const refreshSavedBackend = async (id: string, backend: Backend, checkOnly = false) => {
     setRefreshing(id);
     setRefreshMessages((prev) => ({ ...prev, [id]: "" }));
     try {
-      const res = await refreshProvider.mutateAsync({ backendId: id, modelId: backend.default_model, catalogEtag });
+      const res = await refreshProvider.mutateAsync({ backendId: id, modelId: backend.default_model, catalogEtag, ...(checkOnly ? { checkOnly: true } : {}) });
       updateAfterProviderAction(id, undefined, res);
       await reconcileProviderCatalog(id, backend, res);
     } catch (e) {
@@ -531,7 +534,7 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
             </button>
           </div>
 
-          {hasProviderSource(backend.type) && (
+          {(hasProviderSource(backend.type) || backend.type === "antigravity-acp") && (
             <ProviderSection
               backendId={id}
               backend={backend}
@@ -546,11 +549,12 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
               refreshing={refreshing === id}
               otherRefreshing={refreshing !== null && refreshing !== id}
               actionMessage={refreshMessages[id] || null}
-              actionLabel={targetDirty ? "Save & check" : "Refresh provider"}
+              actionLabel={targetDirty ? "Save & check" : backend.type === "antigravity-acp" ? "Check again" : "Refresh provider"}
+              onImport={saved?.type === "antigravity-acp" ? () => void refreshSavedBackend(id, saved) : undefined}
               onAction={() => {
                 if (!targetDirty) {
                   const savedBackend = savedBackends[id];
-                  if (savedBackend) void refreshSavedBackend(id, savedBackend);
+                  if (savedBackend) void refreshSavedBackend(id, savedBackend, backend.type === "antigravity-acp");
                 } else if (canSaveAndCheck) {
                   void saveAndCheckBackend(id, backend);
                 }

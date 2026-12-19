@@ -162,6 +162,27 @@ func (as *agentState) setModes(modes SessionModes) {
 	as.modeMu.Unlock()
 }
 
+func (as *agentState) sessionModeRevision() uint64 {
+	as.modeMu.Lock()
+	defer as.modeMu.Unlock()
+	return as.modeRevision
+}
+
+// refreshModelModes consumes a confirmed model change's complete config list
+// while preserving a live update and any independent legacy modes list.
+func (as *agentState) refreshModelModes(raw json.RawMessage, revision uint64) {
+	if raw == nil {
+		return
+	}
+	modes, ok := decodeSessionModes(raw)
+	as.modeMu.Lock()
+	defer as.modeMu.Unlock()
+	if as.modeRevision == revision && (ok || as.modes.configID != "") {
+		as.modes = modes
+		as.modeRevision++
+	}
+}
+
 func (as *agentState) setCurrentMode(id string) {
 	as.modeMu.Lock()
 	if as.modes.offers(id) {

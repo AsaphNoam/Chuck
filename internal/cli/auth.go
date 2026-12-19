@@ -1,15 +1,18 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/AsaphNoam/Chuck/internal/backend/credcheck"
 	"github.com/AsaphNoam/Chuck/internal/backend/providerauth"
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
@@ -59,6 +62,11 @@ var errProviderUnavailable = errors.New("provider unavailable")
 // login-only exception; it never replaces executable selection for readiness.
 var authCommandFor = func(t authTarget) (*exec.Cmd, error) {
 	command, args := t.selection.Path, t.provider.LoginArgs
+	if t.provider.ID == "antigravity" {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		args = providerexec.AntigravityLoginArgs(ctx, t.selection, t.env)
+	}
 	if v := strings.TrimSpace(os.Getenv(t.provider.LoginEnvVar)); v != "" {
 		fields := strings.Fields(v)
 		path, err := exec.LookPath(fields[0])
@@ -176,17 +184,7 @@ func resolveAuthTarget(p authProvider, backendID, modelID string) (authTarget, e
 			layers = append(layers, map[string]string{"CODEX_HOME": home})
 		}
 	}
-	return authTarget{provider: p, backendID: backendID, modelID: modelID, selection: sel, env: mergeEnv(os.Environ(), layers...)}, nil
-}
-
-func mergeEnv(base []string, layers ...map[string]string) []string {
-	out := append([]string{}, base...)
-	for _, layer := range layers {
-		for k, v := range layer {
-			out = append(out, k+"="+v)
-		}
-	}
-	return out
+	return authTarget{provider: p, backendID: backendID, modelID: modelID, selection: sel, env: providerexec.Env(os.Environ(), layers...)}, nil
 }
 
 // describeAuthTarget names the target and executable before login starts.
@@ -206,6 +204,9 @@ func unavailableAuthTarget(t authTarget) string {
 		return fmt.Sprintf("The Chuck bundle for %s is not available in this installation. Choose Installed provider for this backend in Settings, or reinstall Chuck.", t.provider.Name)
 	case providerexec.StateMissing:
 		if t.selection.Source == providerexec.SourceDetected {
+			if t.provider.ID == "antigravity" {
+				return fmt.Sprintf("Antigravity CLI is not installed. Install it (%s), then retry.", providerInstallURL(t.provider.ID))
+			}
 			return fmt.Sprintf("%s is not installed. Install it (%s), then retry; or choose Chuck bundle for this backend in Settings.", t.provider.Name, providerInstallURL(t.provider.ID))
 		}
 		return fmt.Sprintf("The %s executable %q from %s was not found. Fix or clear that path in Settings, then retry.", t.provider.Name, t.selection.Override, t.selection.Provider.EnvKey)
@@ -215,18 +216,21 @@ func unavailableAuthTarget(t authTarget) string {
 }
 
 func providerInstallURL(id string) string {
+	if id == "antigravity" {
+		return "https://antigravity.google"
+	}
 	if id == "codex" {
 		return "https://developers.openai.com/codex/cli"
 	}
 	return "https://code.claude.com/docs/en/setup"
 }
 
-// newAuthCmd builds `chuck auth <claude|codex>`.
+// newAuthCmd builds the provider's terminal-attached sign-in command.
 func newAuthCmd() *cobra.Command {
 	var check bool
 	var backendID, modelID string
 	cmd := &cobra.Command{
-		Use:           "auth <claude|codex>",
+		Use:           "auth <claude|codex|antigravity>",
 		Short:         "Sign in to a provider by delegating to its own login flow",
 		Args:          cobra.ExactArgs(1),
 		SilenceErrors: true,
@@ -234,7 +238,7 @@ func newAuthCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			p, ok := providerauth.Lookup(strings.ToLower(args[0]))
 			if !ok {
-				return fmt.Errorf("unknown provider %q; use 'claude' or 'codex'", args[0])
+				return fmt.Errorf("unknown provider %q; choose %s", args[0], strings.Join(providerauth.IDs(), ", "))
 			}
 			target, err := resolveAuthTarget(p, backendID, modelID)
 			if err != nil {
@@ -260,6 +264,21 @@ func newAuthCmd() *cobra.Command {
 
 func runAuthCheck(cmd *cobra.Command, t authTarget) error {
 	p := t.provider
+	if p.ID == "antigravity" {
+		ctx, cancel := context.WithTimeout(cmd.Context(), credcheck.DefaultTimeout)
+		defer cancel()
+		result := credcheck.AntigravityStatus(ctx, t.selection, t.env)
+		switch result.Status {
+		case "ok":
+			fmt.Fprintln(cmd.OutOrStdout(), "Antigravity reports that you are signed in.")
+			return nil
+		case "failed":
+			fmt.Fprintln(cmd.OutOrStdout(), "Antigravity needs sign-in. Run 'chuck auth antigravity' for this backend.")
+		default:
+			fmt.Fprintln(cmd.OutOrStdout(), "Antigravity sign-in status is unknown. Try a chat or run 'chuck auth antigravity' for this backend.")
+		}
+		return errAuthFailed
+	}
 	c, err := authStatusCommandFor(t)
 	if err == nil {
 		err = c.Run()

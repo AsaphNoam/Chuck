@@ -750,8 +750,8 @@ click a rendered toast and its close control, and an `sse.test.ts` case that dis
 a stubbed `Notification` and asserts focus, route, and `close()`.
 
 **R52 — Provider runtime metadata is scoped and read-only.** GET/PUT backend responses
-add `provider_runtimes`, keyed first by configured backend id and then model id, for Claude/Codex
-only. Each entry is `{source:"detected"|"ambient"|"backend"|"model"|"bundled",
+add `provider_runtimes`, keyed first by configured backend id and then model id, for Claude, Codex
+and installed Antigravity. Each entry is `{source:"detected"|"ambient"|"backend"|"model"|"bundled",
 state:"available"|"missing"|"not_executable"|"invalid"|"bundle_unavailable", path?, version?, checked_at?}`. An available
 path with no version is unverified, not incompatible. Source identifies which configuration layer
 won (or the explicitly selected bundle); path identifies the launcher. TS-04.R75/R72 own resolution and observation freshness. Empty
@@ -1329,6 +1329,10 @@ variants retain the catalog `If-Match` guard, typed errors and the same result s
 `bundle_available` boolean in R52's runtime metadata reports whether the provider's packaged
 executable resolves. Opening a form performs no check except the first-run readiness flow and
 returning from a requested repair. No route or field is exposed through remote allowlists.
+
+For Antigravity, report the installed executable with no bundle alternative. Check-only and item
+save check readiness. A request with neither field explicitly imports models from the saved
+target's qualified catalog interface (TS-04.R130). It does not enable startup autosync.
 
 **R88 (implemented 2026-11-24) — Save & check writes one backend before probing its committed settings.** For
 FS-09.R84 and the explicit first-run bundle choice, reuse R87's backend-definition request with

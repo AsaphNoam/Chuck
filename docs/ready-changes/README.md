@@ -56,7 +56,6 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 Select by scope. Each item owns a separate implementation and review unit.
 
-- [Set up Antigravity and select models](antigravity-setup.md)
 - [Display Antigravity quota and recover interrupted work](antigravity-quota.md)
 - [Clone, fork and edit Antigravity conversations](antigravity-history.md)
 - [Generate follow-ups in isolated Antigravity sessions](antigravity-follow-ups.md)
@@ -66,6 +65,10 @@ Select by scope. Each item owns a separate implementation and review unit.
 - [Offer an explicit bundled Antigravity runtime](antigravity-distribution.md)
 
 ## Changes in progress
+
+- [Set up Antigravity and select models](antigravity-setup.md) — installed setup and model
+  selection implemented with fixtures. Packaged acceptance and additional ACP setting
+  qualification remain.
 
 - [`follow-ups-and-contextual-sidecars.md`](follow-ups-and-contextual-sidecars.md) — sidecar
   routes and the follow-up backend (service, CLI, agent tools, formulation) landed; desktop UI

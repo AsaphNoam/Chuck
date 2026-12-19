@@ -1,5 +1,7 @@
 package config
 
+import "maps"
+
 // Native model-catalog autosync (FS-09.R28/R45, TS-01.R14). One bounded startup
 // import reads the backends snapshot once, invokes only the pure local catalog
 // readers of the provider types that opted in, merges every successful candidate
@@ -105,6 +107,17 @@ func RefreshBackendModels(bc *BackendsConfig, backendID string) (enabled, availa
 	added = addModels(&backend, catalog, matchProvider)
 	bc.Backends[backendID] = backend
 	return true, true, added
+}
+
+// ImportAntigravityModels merges an explicit discovery from the saved target.
+// New entries inherit the model environment used to discover them, so their
+// next launch reaches the same executable and provider scope.
+func ImportAntigravityModels(backend *Backend, source Model, ids []string) int {
+	models := make(map[string]Model, len(ids))
+	for _, id := range ids {
+		models[id] = Model{Name: id, Model: id, Env: maps.Clone(source.Env), Efforts: []string{}}
+	}
+	return addModels(backend, models, true)
 }
 
 // AutoSyncBackends imports configured provider models into opted-in backends on

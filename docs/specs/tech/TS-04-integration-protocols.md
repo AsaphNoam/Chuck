@@ -94,10 +94,12 @@ the probe argv itself, the bounded result is `skipped`/`cli_incompatible`, not a
 private Codex CLI for `login status`; a successful native result is sufficient, otherwise a
 configured `OPENAI_API_KEY` is checked through the existing models endpoint. Raw status output,
 account identity, and credential values never cross the process/log/API boundary.
-Successful process exit alone is not native sign-in evidence. Claude accepts the pinned adapter's
+Claude requires native status content in addition to process exit. It accepts the pinned adapter's
 validated `loggedIn` JSON status, including its API-key and external-provider distinction, or
 recognized legacy status text. Unknown or empty successful output is unavailable; Claude reports
 `skipped`/`status_check_unavailable`, while Codex retains its configured API-key fallback.
+Antigravity uses the documented sign-in exit codes only after detecting the standalone status
+command (R130).
 
 **R17 — Pipeline tools extend the one scoped MCP authority.** The existing `/mcp`
 server adds `report_pipeline_stage_result`, `propose_pipeline_template`, and
@@ -2274,7 +2276,7 @@ refusal, race and recovery behavior. A packaged receipt verifies the provider ef
 required primitive is absent, retain the existing refusal, record the missing upstream contract and
 keep the affected slice open. Other operations in that unit may ship independently.
 
-**R130 (planned) — Set up Antigravity and select models.** Use the item-scoped create operation and
+**R130 (partially implemented, provider qualification owed) — Set up Antigravity and select models.** Use the item-scoped create operation and
 returned backend ID in both setup paths. Route readiness, login, discovery and launch through one
 effective executable/environment selection. Detect supported subcommands before calling them. Use
 bounded, noninteractive status for readiness and reserve interactive login for the operator's
@@ -2289,6 +2291,11 @@ import. Check-only leaves the catalog untouched. A stale catalog revision requir
 merging. Prefer the CLI's `login --status`, `login` and `models` commands when qualified. The
 status result establishes sign-in only. On older CLIs retain `agy acp --login` in the operator's
 terminal and a launch-time check. Never open an interactive login during a server-side refresh.
+Read command help before running optional verbs or flags. A structured catalog must advertise
+JSON output and return bounded model IDs. New entries inherit the saved model environment used
+for discovery, so launch reaches that same provider scope. A CLI that only offers human-readable
+output leaves import unavailable and manual model entry usable. Without verified ACP effort or
+Fast delivery, those controls stay unavailable in the shared support projection.
 
 **R131 (planned) — Display Antigravity quota and recover interrupted work.** Extend the in-memory
 quota store and normalized `subscription_quota` projection. Run `agy usage --json` via the

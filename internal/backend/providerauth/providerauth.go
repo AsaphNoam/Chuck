@@ -14,12 +14,10 @@
 // never crosses a process, log, or API boundary (TS-04.R15/R16).
 package providerauth
 
-// Provider describes one provider's sign-in surface. Argv values are fixed
-// literals in this file: nothing derived from a request, a backend name, a
-// model, an environment value, or provider output can contribute an argument
-// (TS-04.R16). The executable is not a literal: it is the provider the shared
-// resolver selects for the target backend/model (TS-04.R71), so sign-in,
-// readiness and launch always use the same Claude/Codex.
+// Provider describes one provider's sign-in surface. Commands use fixed
+// arguments (TS-04.R16) and the executable selected for the target
+// backend/model. Antigravity chooses between the fixed command forms after
+// help detection in providerexec.
 type Provider struct {
 	// ID is the lowercase provider selector (`chuck auth <id>`).
 	ID string
@@ -62,6 +60,11 @@ var providers = map[string]Provider{
 		StatusArgs:  []string{"login", "status"},
 		LoginEnvVar: "CHUCK_CODEX_LOGIN_CMD",
 	},
+	"antigravity": {
+		ID:          "antigravity",
+		Name:        "Antigravity",
+		BackendType: "antigravity-acp",
+	},
 }
 
 // Lookup returns the provider for a CLI selector.
@@ -79,9 +82,11 @@ func ForBackendType(backendType string) (Provider, bool) {
 		return providers["claude"], true
 	case "codex-acp":
 		return providers["codex"], true
+	case "antigravity-acp":
+		return providers["antigravity"], true
 	}
 	return Provider{}, false
 }
 
 // IDs returns the selectors accepted by `chuck auth`, in stable order.
-func IDs() []string { return []string{"claude", "codex"} }
+func IDs() []string { return []string{"claude", "codex", "antigravity"} }

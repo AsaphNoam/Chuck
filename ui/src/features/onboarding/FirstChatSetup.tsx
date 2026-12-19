@@ -1,25 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Link } from "react-router-dom";
-import { useBackends, useConfig, useCreateProject, useLaunchAgent, useProjects, usePutConfig, useRefreshProvider, configErrorMessage } from "../../api/config";
+import { useBackends, useConfig, useCreateBackend, useCreateProject, useLaunchAgent, useProjects, usePutConfig, useRefreshProvider, configErrorMessage } from "../../api/config";
 import type { Backend, RefreshProviderResponse } from "../../schemas/backends";
 import { BrowseDirectoryButton } from "../../components/ui";
 import { DEFAULT_PROJECT_COLOR } from "../../lib/projectColors";
-import { describeProviderRuntime, providerInstallURL, providerName } from "../../lib/providerRuntime";
+import { antigravitySignInCommand, describeProviderRuntime, providerInstallURL, providerName } from "../../lib/providerRuntime";
 import { backendSettingsHref, isProviderSetupErrorCode } from "../settings/backendSettingsLink";
 import { getCurrentSessions } from "../../api/client";
+import { backendIdFor } from "../settings/AddBackendDialog";
 
 type Check = { pending: boolean; result?: RefreshProviderResponse; error?: string; identity?: string };
 
-function readinessIdentity(backend: Backend): string {
-  return JSON.stringify({ type: backend.type, provider_mode: backend.provider_mode ?? "installed", env: backend.env ?? {}, default_model: backend.default_model, model: backend.models[backend.default_model] });
+function readinessIdentity(backend: Backend, modelId = backend.default_model): string {
+  return JSON.stringify({ type: backend.type, provider_mode: backend.provider_mode ?? "installed", env: backend.env ?? {}, modelId, model: backend.models[modelId] });
 }
+
+const seededProviders = ["claude", "codex"];
 
 export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) => void }) {
   const { data: catalog, refetch: refetchCatalog } = useBackends();
   const { data: config, refetch: refetchConfig } = useConfig();
   const projectsQuery = useProjects();
   const { mutateAsync: refreshProvider } = useRefreshProvider();
+  const addBackend = useCreateBackend();
   const create = useCreateProject();
   const launch = useLaunchAgent();
   const complete = usePutConfig();
@@ -29,6 +33,15 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
   const savedCatalog = useRef(catalog);
   savedCatalog.current = catalog;
   const [backend, setBackend] = useState("");
+  const [modelChoices, setModelChoices] = useState<Record<string, string>>({});
+  const providerInput = useRef<HTMLSelectElement>(null);
+  const addingBackendId = useRef<string>();
+  const [adding, setAdding] = useState(false);
+  const selected = catalog?.backends[backend];
+  const antigravity = selected?.type === "antigravity-acp";
+  const antigravityIds = Object.keys(catalog?.backends ?? {}).filter((id) => catalog?.backends[id]?.type === "antigravity-acp");
+  const modelId = selected && Object.prototype.hasOwnProperty.call(selected.models, modelChoices[backend] ?? "")
+    ? modelChoices[backend] : selected?.default_model;
   // Only the person's own choice is kept against a late result; an automatic preselection
   // yields to the configured default once it is ready (FS-04.R62).
   const backendChosen = useRef(false);
@@ -47,7 +60,7 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
   const repairTarget = useRef<string>();
   const eligible = (config?.onboarding.launchable_projects ?? []).filter((id) => projectsQuery.data?.[id] && !projectsQuery.data[id].archived);
 
-  const check = useCallback(async (id: string, bundled = false) => {
+  const check = useCallback(async (id: string, action: "check" | "bundle" | "import" = "check", chosenModel?: string) => {
     const current = savedCatalog.current;
     const generation = (generations.current[id] ?? 0) + 1;
     generations.current[id] = generation;
@@ -57,26 +70,32 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
     }
     setChecks((previous) => ({ ...previous, [id]: { pending: true } }));
     try {
-      const result = await refreshProvider({ backendId: id, catalogEtag: current.catalogEtag, ...(bundled ? { backend: { ...current.backends[id], provider_mode: "bundled" as const } } : { checkOnly: true }) });
+      const result = await refreshProvider({
+        backendId: id,
+        modelId: chosenModel,
+        catalogEtag: current.catalogEtag,
+        ...(action === "bundle" ? { backend: { ...current.backends[id], provider_mode: "bundled" as const } } : { checkOnly: action === "check" }),
+      });
       if (generations.current[id] !== generation) return;
-      setChecks((previous) => ({ ...previous, [id]: { pending: false, result, identity: readinessIdentity(result.backend ?? current.backends[id]) } }));
+      setChecks((previous) => ({ ...previous, [id]: { pending: false, result, identity: readinessIdentity(result.backend ?? current.backends[id], chosenModel) } }));
     } catch (failure) {
       if (generations.current[id] !== generation) return;
       setChecks((previous) => ({ ...previous, [id]: { pending: false, error: configErrorMessage(failure) } }));
+      if ((failure as { body?: { error?: { code?: string } } }).body?.error?.code === "backend_catalog_changed") void refetchCatalog();
     }
-  }, [refreshProvider]);
+  }, [refreshProvider, refetchCatalog]);
 
   useEffect(() => {
     if (!catalog || started.current) return;
     started.current = true;
-    const knownReady = ["claude", "codex"].filter((id) => {
+    const knownReady = seededProviders.filter((id) => {
       const entry = catalog.backends[id];
-      return entry && catalog.credentials?.[id]?.status === "ok" && catalog.provider_runtimes[id]?.[entry.default_model]?.state === "available";
+      return entry && entry.type !== "antigravity-acp" && catalog.credentials?.[id]?.status === "ok" && catalog.provider_runtimes[id]?.[entry.default_model]?.state === "available";
     });
     const preferred = knownReady.find((id) => catalog.backends[id].default) ?? knownReady[0];
     if (preferred) setBackend((previous) => previous || preferred);
-    for (const id of ["claude", "codex"]) {
-      if (catalog.backends[id]) void check(id);
+    for (const id of seededProviders) {
+      if (catalog.backends[id] && catalog.backends[id].type !== "antigravity-acp") void check(id);
     }
   }, [catalog, check]);
 
@@ -87,7 +106,9 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
       repairTarget.current = undefined;
       void refetchCatalog().then((result) => {
         if (result.data) savedCatalog.current = result.data;
-        return check(id);
+        const entry = result.data?.backends[id];
+        const choice = modelChoices[id];
+        return check(id, "check", entry && Object.prototype.hasOwnProperty.call(entry.models, choice ?? "") ? choice : undefined);
       });
     };
     window.addEventListener("focus", refresh);
@@ -104,7 +125,7 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
     const defaultId = Object.keys(catalog.backends).find((id) => catalog.backends[id].default);
     if (defaultId && defaultId !== backend && ready(defaultId)) { setBackend(defaultId); return; }
     if (backend) return;
-    const selected = ["claude", "codex"].find(ready);
+    const selected = seededProviders.find(ready);
     if (selected) setBackend(selected);
   }, [ready, catalog, backend, pending, launched]);
   useEffect(() => {
@@ -113,6 +134,37 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
       setProject(eligible.includes(config?.default_project ?? "") ? config!.default_project : eligible[0]);
     }
   }, [eligible, project, config]);
+
+  const addAntigravity = async () => {
+    if (!catalog || adding || pending) return;
+    setAdding(true);
+    setError(undefined);
+    const id = addingBackendId.current ?? backendIdFor("Antigravity", "antigravity-acp", Object.keys(catalog.backends));
+    addingBackendId.current = id;
+    try {
+      const created = await addBackend.mutateAsync({ backend_id: id, name: "Antigravity", type: "antigravity-acp", connect_native_configuration: false });
+      backendChosen.current = true;
+      setBackend(created.backend_id);
+      const latest = await refetchCatalog();
+      if (latest.data) savedCatalog.current = latest.data;
+      void check(created.backend_id);
+      requestAnimationFrame(() => providerInput.current?.focus());
+    } catch (failure) {
+      if ((failure as { body?: { error?: { code?: string } } }).body?.error?.code === "backend_exists") {
+        addingBackendId.current = undefined;
+        void refetchCatalog();
+      }
+      setError(configErrorMessage(failure));
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const agyCheck = antigravity ? checks[backend] : undefined;
+  const agyResult = antigravity && agyCheck?.identity === readinessIdentity(selected, modelId) ? agyCheck?.result : undefined;
+  const agyAvailable = agyResult?.runtime?.state === "available";
+  const agyUnknown = agyAvailable && agyResult?.credentials?.detail === "status_check_unavailable";
+  const canTryAntigravity = agyAvailable && !agyCheck?.pending && !agyResult?.check_error && (agyUnknown || agyResult?.credentials?.status === "ok");
 
   const finish = async (selection: { id: string; backend: string; project: string; etag?: string }) => {
     // The server fills the default only if the stored one is unusable (FS-04.R64).
@@ -142,19 +194,21 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
         }
       }
       phase = "launch";
-      const result = await launch.mutateAsync({ project: projectId, backend, role: config?.default_role || "default", interface: "chat" });
+      const result = await launch.mutateAsync({ project: projectId, backend, ...(antigravity && modelId ? { model: modelId } : {}), role: config?.default_role || "default", interface: "chat" });
       const confirmed = { id: result.agent.agent_id, backend, project: projectId, etag: catalog?.catalogEtag };
       setLaunched(confirmed);
       phase = "complete";
       await finish(confirmed);
     } catch (failure) {
       const typed = failure as { body?: { error?: { code?: string }; code?: string }; code?: string };
-      if (isProviderSetupErrorCode(typed.body?.error?.code ?? typed.body?.code ?? typed.code)) setLaunchRepair(backend);
+      const code = typed.body?.error?.code ?? typed.body?.code ?? typed.code;
+      const agyRefusal = phase === "launch" && antigravity && code === "runtime_start_failed";
+      if (isProviderSetupErrorCode(code) || agyRefusal) setLaunchRepair(backend);
       const status = (failure as { status?: number }).status;
       const fieldErrors = (failure as { body?: { errors?: Array<{ code?: string; message?: string }> } }).body?.errors;
       const unusableFolder = fieldErrors?.find((fieldError) => fieldError.code === "cwd_unusable");
       if (unusableFolder) setError(`Chuck can't use that folder. ${unusableFolder.message ?? ""}`.trim());
-      else if (phase !== "complete" && (!status || status >= 500)) {
+      else if (phase !== "complete" && !agyRefusal && (!status || status >= 500)) {
         setUncertain(true);
         void projectsQuery.refetch();
         if (phase === "launch") void getCurrentSessions().then(setRecoveryChats).catch((readFailure) => setError(`The chat launch outcome is unknown, and current chats could not be loaded: ${configErrorMessage(readFailure)}. Use Set up later to inspect your chats before starting another.`));
@@ -174,6 +228,7 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
     finally { claimed.current = false; setPending(false); }
   };
 
+  const ProviderDisclosure = antigravity ? "details" : "div";
   return <Dialog.Root open modal><Dialog.Portal>
     <Dialog.Overlay className="dialog-overlay onboarding-overlay" data-ui="dialog" data-slot="overlay" />
     <Dialog.Content className="dialog-content onboarding-wizard" data-ui="dialog" data-variant="onboarding" aria-describedby={undefined} onInteractOutside={(event) => event.preventDefault()} onEscapeKeyDown={(event) => event.preventDefault()}>
@@ -181,11 +236,13 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
         <Dialog.Title>Welcome to Chuck</Dialog.Title>
         <div className="wizard-step" data-ui="onboarding" data-slot="step" data-variant="launch">
           <h3>Start your first chat</h3>
-          <p className="wizard-step-desc">Use your existing Claude or Codex sign-in. Pick a project and start chatting.</p>
+          <p className="wizard-step-desc">Choose a provider and project for your first chat.</p>
+          <ProviderDisclosure className={antigravity ? "new-agent-options" : undefined}>
+            {antigravity && <summary>Claude and Codex setup</summary>}
           <div aria-live="polite">
-            {["claude", "codex"].map((id) => {
+            {seededProviders.map((id) => {
               const entry = catalog?.backends[id];
-              if (!entry) return null;
+              if (!entry || entry.type === "antigravity-acp") return null;
               const outcome = checks[id];
               const result = outcome?.result;
               const detail = result?.credentials?.detail;
@@ -197,32 +254,77 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
                 {!outcome?.pending && !ready(id) && <>
                   {detail === "not_logged_in" && <p className="form-hint">Run <code>chuck auth {id}</code> in your terminal, then check again.</p>}
                   {missing && <a href={providerInstallURL(entry.type)} target="_blank" rel="noopener">Install {providerName(entry.type)}</a>}
-                  {missing && result?.runtime?.bundle_available && <button type="button" onClick={() => void check(id, true)} disabled={pending}>Use Chuck bundle</button>}
+                  {missing && result?.runtime?.bundle_available && <button type="button" onClick={() => void check(id, "bundle")} disabled={pending}>Use Chuck bundle</button>}
                   <button type="button" onClick={() => void check(id)} disabled={pending}>Check again</button>
                   <a href={backendSettingsHref(id)} target="_blank" rel="noopener" onClick={() => { repairTarget.current = id; }} aria-label={`Open backend settings for ${providerName(entry.type)} in a new tab`}>Open backend settings ↗</a>
                 </>}
               </div>;
             })}
           </div>
-          <div className="form-field"><label htmlFor="first-chat-provider">Provider</label><select id="first-chat-provider" value={backend} onChange={(event) => { backendChosen.current = true; setBackend(event.target.value); }} disabled={pending || !!launched}>
+          </ProviderDisclosure>
+          {catalog && antigravityIds.length === 0 && <button type="button" onClick={() => void addAntigravity()} disabled={adding || pending || !!launched}>
+            {adding ? "Adding Antigravity…" : "Add Antigravity"}
+          </button>}
+          <div className="form-field"><label htmlFor="first-chat-provider">Provider</label><select ref={providerInput} id="first-chat-provider" value={backend} onChange={(event) => {
+            const id = event.target.value;
+            backendChosen.current = true;
+            setBackend(id);
+            const entry = catalog?.backends[id];
+            if (entry?.type === "antigravity-acp" && !checks[id]?.pending) {
+              const choice = modelChoices[id];
+              void check(id, "check", Object.prototype.hasOwnProperty.call(entry.models, choice ?? "") ? choice : undefined);
+            }
+          }} disabled={adding || pending || !!launched}>
             {!backend && <option value="">Waiting for a ready provider</option>}
-            {["claude", "codex"].filter((id) => ready(id) || id === backend).map((id) => <option key={id} value={id} disabled={!ready(id)}>{catalog?.backends[id]?.name || id}</option>)}
+            {seededProviders.filter((id) => !antigravityIds.includes(id) && (ready(id) || id === backend)).map((id) => <option key={id} value={id} disabled={!ready(id)}>{catalog?.backends[id]?.name || id}</option>)}
+            {antigravityIds.map((id) => <option key={id} value={id}>{catalog?.backends[id]?.name}</option>)}
           </select><p className="form-hint">Your selected provider becomes the default for new agents if the original default is unchanged.</p></div>
+          {antigravity && <div className="form-field">
+            <label htmlFor="first-chat-model">Model</label>
+            <select id="first-chat-model" value={modelId} disabled={pending || !!launched} onChange={(event) => {
+              const choice = event.target.value;
+              setModelChoices((previous) => ({ ...previous, [backend]: choice }));
+              setError(undefined);
+              setLaunchRepair(undefined);
+              void check(backend, "check", choice);
+            }}>
+              {Object.entries(selected.models).map(([id, model]) => <option key={id} value={id}>{model.name || id}</option>)}
+            </select>
+            <div aria-live="polite">
+              {agyResult?.runtime && <p className="form-hint">{describeProviderRuntime(selected.type, agyResult.runtime).summary}</p>}
+              <p className="form-hint">{agyCheck?.pending ? "Checking Antigravity…" :
+                agyCheck?.error || agyResult?.check_error?.message ||
+                (!agyResult ? "Check your installed Antigravity CLI." :
+                  agyResult.runtime?.state === "missing" ? "Install the Antigravity CLI (agy) and check again." :
+                  agyUnknown ? "This CLI could not report sign-in status. You can try first chat." :
+                  agyResult.credentials?.status === "ok" ? "Google sign-in confirmed. Model access is checked at launch." :
+                  "Sign in with Google, then check again.")}</p>
+              {agyResult?.catalog?.status === "added" && <p className="form-hint">Added {agyResult.catalog.added_count} models. Choose a model above.</p>}
+              {agyResult?.catalog?.status === "unchanged" && <p className="form-hint">No new models found.</p>}
+              {agyResult?.catalog?.status === "unavailable" && <p className="form-hint">Model discovery is unavailable. You can enter a model ID in backend settings.</p>}
+            </div>
+            {agyResult?.runtime?.state === "missing" && <a href={providerInstallURL(selected.type)} target="_blank" rel="noopener">Install Antigravity</a>}
+            {agyAvailable && agyResult?.credentials?.status !== "ok" && <p className="form-hint">To sign in with Google, run <code>{antigravitySignInCommand(backend, modelId === selected.default_model ? undefined : modelId)}</code> in your terminal.</p>}
+            <div className="form-actions">
+              <button type="button" onClick={() => { if (!agyCheck?.pending) void check(backend, "check", modelId); }} aria-disabled={agyCheck?.pending} disabled={pending || !!launched}>Check again</button>
+              <button type="button" onClick={() => { if (canTryAntigravity) void check(backend, "import", modelId); }} aria-disabled={!canTryAntigravity} disabled={pending || !!launched}>Import models</button>
+            </div>
+          </div>}
           {backend && catalog && !catalog.backends[backend] && <p className="form-error">The selected backend is unavailable. Choose another ready provider.</p>}
           <div className="form-field"><label htmlFor="first-chat-project">Project</label><select id="first-chat-project" value={project} onChange={(event) => { projectChosen.current = true; setProject(event.target.value); }} disabled={pending || !!createdProject || !!launched}>
             <option value="">Choose a folder for a new project</option>
             {eligible.map((id) => <option key={id} value={id}>{projectsQuery.data?.[id]?.title || id}</option>)}
           </select></div>
           {!project && <div className="form-field"><label htmlFor="first-chat-folder">Project folder</label><div className="field-with-action"><input id="first-chat-folder" value={folder} onChange={(event) => { projectChosen.current = true; setFolder(event.target.value); }} disabled={pending || !!createdProject || !!launched} placeholder="~/Projects/my-app" /><BrowseDirectoryButton label="Choose project folder" disabled={pending || !!createdProject || !!launched} onPicked={(path) => { projectChosen.current = true; setFolder(path); }} onError={setError} /></div></div>}
-          {backend && <details className="new-agent-options"><summary>Advanced</summary><p className="form-hint">Optionally link your native configuration or change provider settings before starting.</p><a href={backendSettingsHref(backend)} target="_blank" rel="noopener" onClick={() => { repairTarget.current = backend; }}>Open backend settings in a new tab</a></details>}
+          {backend && !antigravity && <details className="new-agent-options"><summary>Advanced</summary><p className="form-hint">Optionally link your native configuration or change provider settings before starting.</p><a href={backendSettingsHref(backend)} target="_blank" rel="noopener" onClick={() => { repairTarget.current = backend; }}>Open backend settings in a new tab</a></details>}
           {error && <p className="form-error" role="alert">{error}</p>}
-          {launchRepair && <a href={backendSettingsHref(launchRepair)} target="_blank" rel="noopener" onClick={() => { repairTarget.current = launchRepair; }}>Open backend settings in a new tab</a>}
+          {(launchRepair || antigravity) && <a href={backendSettingsHref(launchRepair || backend)} target="_blank" rel="noopener" onClick={() => { repairTarget.current = launchRepair || backend; }}>Open backend settings in a new tab</a>}
           {uncertain && <div className="form-info"><p>Check existing projects and chats before retrying.</p><a href="/settings?tab=projects" target="_blank" rel="noopener">Open Projects in a new tab</a>{recoveryChats.map(({ agent }) => <p key={agent.agent_id}><Link to={`/agent/${agent.agent_id}`} target="_blank">Open {agent.name || agent.agent_id}</Link></p>)}</div>}
           {launched && <p className="form-info">Your chat is ready. <Link to={`/agent/${launched.id}`} target="_blank">Open chat</Link>. Retry finishing setup to keep it from reopening.</p>}
           {projectNeedsRepair && <p className="form-hint"><a href="/settings?tab=projects" target="_blank" rel="noopener">Open project settings in a new tab</a>. <button type="button" onClick={() => { void refetchConfig().then((result) => { if (result.data?.onboarding.launchable_projects?.includes(createdProject)) { setProjectNeedsRepair(false); setError(undefined); } }); }}>Check repaired folder</button></p>}
-          <div className="form-actions" data-slot="actions"><button type="button" className="ad-button-primary" onClick={() => void start()} disabled={pending || uncertain || projectNeedsRepair || (!launched && (!ready(backend) || (!project && !folder.trim()))) }>{pending ? launched ? "Finishing setup…" : "Starting chat…" : launched ? "Finish setup" : "Start chat"}</button></div>
+          <div className="form-actions" data-slot="actions"><button type="button" className="ad-button-primary" onClick={() => void start()} disabled={adding || pending || uncertain || projectNeedsRepair || (!launched && (!(antigravity ? canTryAntigravity : ready(backend)) || (!project && !folder.trim()))) }>{pending ? launched ? "Finishing setup…" : "Starting chat…" : launched ? "Finish setup" : agyUnknown ? "Try first chat" : "Start chat"}</button></div>
         </div>
-        <div className="onboarding-actions" data-slot="footer"><button type="button" className="btn-link" onClick={() => void later()} disabled={pending}>Set up later</button></div>
+        <div className="onboarding-actions" data-slot="footer"><button type="button" className="btn-link" onClick={() => void later()} disabled={adding || pending}>Set up later</button></div>
       </div>
     </Dialog.Content>
   </Dialog.Portal></Dialog.Root>;

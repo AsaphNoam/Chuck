@@ -30,8 +30,8 @@ func providerLaunchLayer(be config.Backend, model config.Model) (map[string]stri
 		// child-env override to pin (TS-04.R115).
 		if !sel.Available() {
 			ae := apiError(runtime.CodeProviderExecutableMissing, fmt.Sprintf(
-				"%s (%s) is not installed or not on Chuck's PATH. Install it (%s), sign in by running `%s`, then retry.",
-				sel.Provider.Name, sel.Provider.Command, providerInstallGuidance[sel.Provider.ID], sel.Provider.Command))
+				"%s (`%s`) is not installed or not on Chuck's PATH. Install it (%s), run `chuck auth %s` in a terminal, then retry.",
+				sel.Provider.Name, sel.Provider.Command, providerInstallGuidance[sel.Provider.ID], sel.Provider.ID))
 			ae.Details = map[string]any{"provider": sel.Provider.ID, "source": sel.Source}
 			return nil, sel, ae
 		}

@@ -143,8 +143,7 @@ export function AddBackendDialog({
               {type === "antigravity-acp" && (
                 <>
                   {" "}
-                  It uses your installed <code>agy</code> and its Google sign-in; run <code>agy</code> in a
-                  terminal to sign in first.
+                  It uses your installed <code>agy</code> and its Google sign-in. Follow the sign-in instructions on the backend card.
                 </>
               )}
             </p>

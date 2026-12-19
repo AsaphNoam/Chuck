@@ -89,8 +89,10 @@ func (s *Server) publishProviderObservation(backendID, modelID string, obs provi
 // observation. It only resolves and stats: no provider command runs.
 func (s *Server) providerRuntimeFor(backendID, modelID string, sel providerexec.Selection) providerRuntime {
 	out := providerRuntime{Source: sel.Source, State: sel.State, Path: sel.Path}
-	bundle, _ := providerexec.Resolve(providerexec.Input{BackendType: map[string]string{"claude": "claude-acp", "codex": "codex-acp"}[sel.Provider.ID], Mode: config.ProviderModeBundled, ProcessEnv: os.Environ()})
-	out.BundleAvailable = bundle.Available()
+	if sel.Provider.EnvKey != "" {
+		bundle, _ := providerexec.Resolve(providerexec.Input{BackendType: sel.Provider.ID + "-acp", Mode: config.ProviderModeBundled, ProcessEnv: os.Environ()})
+		out.BundleAvailable = bundle.Available()
+	}
 	if !sel.Available() {
 		return out
 	}
@@ -103,12 +105,18 @@ func (s *Server) providerRuntimeFor(backendID, modelID string, sel providerexec.
 	return out
 }
 
-// providerRuntimes is the GET/PUT projection for every Claude/Codex
+func supportsProviderRefresh(backendType string) bool {
+	_, managed := providerexec.ForBackendType(backendType)
+	_, direct := providerexec.AdapterForBackendType(backendType)
+	return managed || direct
+}
+
+// providerRuntimes is the GET/PUT projection for every checkable
 // backend/model. Empty maps are {} (INV §11).
 func (s *Server) providerRuntimes(b config.BackendsConfig) map[string]map[string]providerRuntime {
 	out := map[string]map[string]providerRuntime{}
 	for backendID, be := range b.Backends {
-		if _, ok := providerexec.ForBackendType(be.Type); !ok {
+		if !supportsProviderRefresh(be.Type) {
 			continue
 		}
 		models := map[string]providerRuntime{}
@@ -178,8 +186,8 @@ func (s *Server) handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeNotFound, "unknown backend: "+backendID))
 		return
 	}
-	if _, supported := providerexec.ForBackendType(be.Type); !supported {
-		writeAPIError(w, apiError(runtime.CodeValidation, "provider refresh is available for Claude and Codex backends"))
+	if !supportsProviderRefresh(be.Type) {
+		writeAPIError(w, apiError(runtime.CodeValidation, "this backend type does not support provider refresh"))
 		return
 	}
 	var committed *config.Backend
@@ -270,10 +278,6 @@ func (s *Server) handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeNotFound, "unknown model: "+modelID))
 		return
 	}
-	if _, ok := providerexec.ForBackendType(be.Type); !ok {
-		writeAPIError(w, apiError(runtime.CodeValidation, "provider refresh is available for Claude and Codex backends"))
-		return
-	}
 	original := backendCatalogETag(current)
 	if committed == nil && r.Header.Get("If-Match") != original {
 		writeAPIError(w, apiError(runtime.CodeBackendCatalogChanged, "backend catalog changed; reload it before refreshing"))
@@ -304,11 +308,24 @@ func (s *Server) handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), credcheck.DefaultTimeout)
 	defer cancel()
 	sel, _ := providerexec.ForBackend(be, model)
+	env := composeEnv(os.Environ(), be.Env, model.Env)
 	obs := providerObservation{identity: executableIdentity(sel), checkedAt: time.Now()}
 	if sel.Available() {
-		obs.version = providerexec.ProbeVersion(ctx, sel.Path, composeEnv(os.Environ(), be.Env, model.Env))
+		obs.version = providerexec.ProbeVersion(ctx, sel.Path, env)
 	}
-	credentials := s.credCheck(ctx, be, model, credcheck.MergeEnv(be.Env, model.Env))
+	antigravity := sel.Provider.ID == "antigravity"
+	var credentials credcheck.CredResult
+	if antigravity {
+		credentials = credcheck.AntigravityStatus(ctx, sel, env)
+	} else {
+		credentials = s.credCheck(ctx, be, model, credcheck.MergeEnv(be.Env, model.Env))
+	}
+	importAntigravity := antigravity && !req.CheckOnly && committed == nil
+	var modelIDs []string
+	var modelsAvailable bool
+	if importAntigravity && credentials.Detail != "not_logged_in" {
+		modelIDs, modelsAvailable = providerexec.AntigravityModels(ctx, sel, env)
+	}
 	observedRuntime := s.providerRuntimeFor(backendID, modelID, sel)
 	observedRuntime.Version, observedRuntime.CheckedAt = obs.version, obs.checkedAt.UTC().Format(time.RFC3339)
 	checkedRuntime, checkedCredentials = &observedRuntime, &credentials
@@ -326,7 +343,13 @@ func (s *Server) handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 	}
 	catalog := refreshCatalogResult{Status: "disabled"}
 	enabled, available, added := false, false, 0
-	if !req.CheckOnly {
+	if importAntigravity {
+		enabled, available = true, modelsAvailable
+		if modelsAvailable {
+			added = config.ImportAntigravityModels(&be, model, modelIDs)
+			latest.Backends[backendID] = be
+		}
+	} else if !antigravity && !req.CheckOnly {
 		enabled, available, added = config.RefreshBackendModels(&latest, backendID)
 	}
 	switch {

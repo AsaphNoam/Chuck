@@ -2273,6 +2273,8 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   A later response cannot change the selection or write status for a newer check.
   On completion, navigate to the confirmed chat. If only the completion write fails, keep
   the setup form mounted with the chat link and a completion retry that never relaunches.
+  On the Antigravity path, keep the selected model and repair actions beside the provider
+  selector. Keep the Claude and Codex checks reachable through a disclosure.
 
 - **R166** `(implemented 2026-11-24)` — Settings displays FS-09.R84's provider action with target-scoped
   dirty tracking. Refresh reads a saved target even when other drafts are dirty. Save & check

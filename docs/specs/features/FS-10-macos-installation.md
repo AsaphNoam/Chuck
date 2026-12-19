@@ -79,15 +79,16 @@ person's provider credentials or Chuck configuration.
   variables; no `AGENTDECK_*` input is honored.
 
 - **R20 — retired 2026-10-03:** Installed-only setup replaced by explicit-bundle alternative R23.
-- **R21** — `chuck auth claude|codex` delegates to the same selected
+- **R21** — `chuck auth claude|codex|antigravity` delegates to the same selected
   provider selection used by the matching backend/default model. Optional `--backend <id>` and
   `--model <id>` select a configured target; a provider/type mismatch or ambiguous backend requires
   correction rather than guessing. The command identifies its target/executable before interactive
   login, inherits that target's provider environment and writes no credentials itself. A missing CLI
   offers install guidance rather than starting login. Dashboard/onboarding still never run login:
   Settings shows the target-specific command and its backend card's Refresh provider, which re-probes
-  a saved backend/model without opening a login flow; onboarding's existing readiness check reuses
-  Validate & Continue to re-probe the provider instead. Fresh installation without a backend catalog
+  a saved backend/model without opening a login flow. First chat and Settings expose **Check again**
+  for Antigravity. The terminal command selects supported Google sign-in tooling under TS-04.R130.
+  Fresh installation without a backend catalog
   uses ambient provider selection without creating or rewriting configuration.
 - **R22 — retired 2026-10-03:** Installed-only update ownership replaced by two-source R24.
 - **R23** — Packaged Chuck supplies one managed Claude provider and one managed

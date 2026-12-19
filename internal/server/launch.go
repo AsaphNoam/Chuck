@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/AsaphNoam/Chuck/internal/backend"
+	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/hooks"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -776,29 +777,7 @@ func composeChildEnv(backendType, home string, backendEnv, modelEnv, hookEnv, re
 // composeEnv layers env: process env, then backend env, then per-model env (later
 // wins on key collision), returning a deduped []string of "K=V" (techspec §6.2).
 func composeEnv(base []string, layers ...map[string]string) []string {
-	merged := map[string]string{}
-	order := []string{}
-	add := func(k, v string) {
-		if _, seen := merged[k]; !seen {
-			order = append(order, k)
-		}
-		merged[k] = v
-	}
-	for _, kv := range base {
-		if i := strings.IndexByte(kv, '='); i >= 0 {
-			add(kv[:i], kv[i+1:])
-		}
-	}
-	for _, layer := range layers {
-		for k, v := range layer {
-			add(k, v)
-		}
-	}
-	out := make([]string, 0, len(order))
-	for _, k := range order {
-		out = append(out, k+"="+merged[k])
-	}
-	return out
+	return providerexec.Env(base, layers...)
 }
 
 // mintHookToken mints a per-launch one-time token (techspec §6.4).

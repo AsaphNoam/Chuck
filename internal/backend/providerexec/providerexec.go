@@ -68,7 +68,7 @@ func ForBackendType(backendType string) (Provider, bool) {
 
 // adapters are installed CLIs that are their own ACP adapter, so Chuck launches
 // the resolved executable directly (TS-04.R115). They use the same discovery
-// as providers but have no override key, bundle or native-login verb.
+// as providers but have no override key or bundle.
 var adapters = map[string]Provider{
 	"antigravity-acp": {ID: "antigravity", Name: "Antigravity CLI", Command: "agy"},
 }
@@ -213,6 +213,9 @@ func Resolve(in Input) (Selection, bool) {
 // environment — the entry point every process start, readiness probe and
 // sign-in shares (TS-04.R71).
 func ForBackend(be config.Backend, model config.Model) (Selection, bool) {
+	if direct, ok := AdapterForBackend(be, model); ok {
+		return direct, true
+	}
 	home, _ := os.UserHomeDir()
 	return Resolve(Input{
 		BackendType: be.Type,
@@ -222,6 +225,34 @@ func ForBackend(be config.Backend, model config.Model) (Selection, bool) {
 		ModelEnv:    model.Env,
 		Home:        home,
 	})
+}
+
+// Env layers process, backend and model environment in launch order.
+// Later layers win on a collision.
+func Env(base []string, layers ...map[string]string) []string {
+	merged := map[string]string{}
+	order := []string{}
+	add := func(k, v string) {
+		if _, seen := merged[k]; !seen {
+			order = append(order, k)
+		}
+		merged[k] = v
+	}
+	for _, kv := range base {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			add(k, v)
+		}
+	}
+	for _, layer := range layers {
+		for k, v := range layer {
+			add(k, v)
+		}
+	}
+	out := make([]string, 0, len(order))
+	for _, k := range order {
+		out = append(out, k+"="+merged[k])
+	}
+	return out
 }
 
 // BundledPath is the release-relative native provider executable inside the

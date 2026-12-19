@@ -110,6 +110,24 @@ func TestAntigravityStartPassesAddDirsAndConfirmsModel(t *testing.T) {
 	}
 }
 
+func TestAntigravityUsesPermissionModesFromConfirmedModel(t *testing.T) {
+	c, spec, _ := newAntigravityTest(t,
+		"FAKEACP_MODE_OPTIONS=default,plan", "FAKEACP_MODEL_DROPS=mode")
+	ctx := context.Background()
+	h, err := c.Start(ctx, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Stop(ctx, h.AgentID) })
+	modes, err := c.SessionModes(h.AgentID)
+	if err != nil || len(modes.Options) != 0 {
+		t.Fatalf("permission mode absent from the selected model's rebuilt list: %+v, %v", modes, err)
+	}
+	if _, err := c.SetSessionMode(ctx, h.AgentID, "plan"); !errors.Is(err, ErrSettingUnsupported) {
+		t.Fatalf("stale permission mode request = %v", err)
+	}
+}
+
 // A load reverts to the provider default; the saved model must be reapplied
 // and read back before the runtime opens for turns (TS-04.R116).
 func TestAntigravityResumeReappliesModelAfterLoadReset(t *testing.T) {
@@ -305,7 +323,7 @@ func TestAntigravityStartRequiresAppendCapability(t *testing.T) {
 func TestAntigravityAuthRefusalGuidance(t *testing.T) {
 	c, spec, _ := newAntigravityTest(t, "FAKEACP_NEW_AUTH_REQUIRED=1")
 	_, err := c.Start(context.Background(), spec)
-	if err == nil || !strings.Contains(err.Error(), "sign-in is required; run `agy`") || strings.Contains(err.Error(), "Authentication required") {
+	if err == nil || !strings.Contains(err.Error(), "sign-in is required; run `chuck auth antigravity`") || strings.Contains(err.Error(), "Authentication required") {
 		t.Fatalf("err = %v, want bounded agy sign-in guidance", err)
 	}
 }
