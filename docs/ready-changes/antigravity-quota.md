@@ -1,6 +1,6 @@
 # Display Antigravity quota and recover interrupted work
 
-**State:** Fixture-backed implementation awaits independent product review at `d73c0473`.
+**State:** The fixture-backed AGY-QUOTA-1 through -3 repairs passed the independent fix check.
 Independent design verification closed AGY-QUOTA-DESIGN-1 through -3 in `084641a5`.
 Live display, known-reset recovery and isolated-check recovery qualify separately under FS-09.A61.
 

@@ -48,10 +48,7 @@ func (s *Server) quotaCheckSpec(agentID string) (runtime.QuotaCheckSpec, error) 
 	if err != nil {
 		return runtime.QuotaCheckSpec{}, err
 	}
-	backends, err := s.configStore.ReadBackends()
-	if errors.Is(err, config.ErrNotFound) || errors.Is(err, config.ErrCorrupt) {
-		backends, err = config.DefaultBackends(), nil
-	}
+	backends, err := s.resumeBackends()
 	if err != nil {
 		return runtime.QuotaCheckSpec{}, err
 	}

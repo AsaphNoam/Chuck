@@ -22,11 +22,12 @@ const (
 // the exact probe session/process was disposed. Intervention marks a resetless
 // quota result naming a credit, plan or spend-cap requirement.
 type QuotaCheckResult struct {
-	Outcome      string
-	ResetAt      *time.Time
-	ResetSource  string
-	Intervention bool
-	Cleaned      bool
+	Outcome              string
+	ResetAt              *time.Time
+	ResetSource          string
+	Intervention         bool
+	Cleaned              bool
+	AntigravitySelection AntigravityQuotaSelection
 }
 
 // StartQuotaCheck charges the chain's allowance once, before the provider
@@ -67,7 +68,7 @@ func (s *Store) StartEligibleQuotaCheck(q QuotaIntent, backend string, budget in
 }
 
 func startQuotaCheckTx(tx *sql.Tx, agentID, episode string, revision int64, token, backend string) error {
-	if backend != "claude-acp" && backend != "codex-acp" {
+	if backend != "claude-acp" && backend != "codex-acp" && backend != "antigravity-acp" {
 		return ErrQuotaConflict
 	}
 	res, err := tx.Exec(`UPDATE quota_intents SET revision=revision+1, check_started=1, checks_started=checks_started+1, check_backend=?, updated_at=?
@@ -95,7 +96,11 @@ func (s *Store) ResolveQuotaCheckCleanup(agentID, session string) error {
 	if session == "" {
 		return nil
 	}
-	_, err := s.db.Exec(`UPDATE quota_intents SET revision=revision+1, check_session='', check_backend='', updated_at=? WHERE agent_id=? AND check_session=?`,
+	// The active Antigravity attempt still needs its creating provider for
+	// receipt validation after the exact cleanup reference is cleared.
+	_, err := s.db.Exec(`UPDATE quota_intents SET revision=revision+1, check_session='',
+check_backend=CASE WHEN state='claimed' AND check_started=1 AND check_backend='antigravity-acp' THEN check_backend ELSE '' END,
+updated_at=? WHERE agent_id=? AND check_session=?`,
 		formatTime(timeNow()), agentID, session)
 	return err
 }
@@ -117,11 +122,17 @@ func (s *Store) FinishQuotaCheck(agentID, episode string, revision int64, token 
 	state, action, reason := QuotaNeedsAttention, QuotaActionCheck, ""
 	var resetAt, due *time.Time
 	ready, source := false, ""
+	var checked AntigravityQuotaSelection
 	switch {
-	case !r.Cleaned:
+	case !r.Cleaned || q.CheckSession != "":
 		reason = "check_cleanup_failed"
+	case (q.AntigravitySelection != "" || q.CheckBackend == "antigravity-acp") &&
+		(q.CheckBackend != "antigravity-acp" || q.AntigravitySelection.Route() != AntigravityQuotaIsolatedCheck ||
+			r.AntigravitySelection != q.AntigravitySelection):
+		reason = "selection_unavailable"
 	case r.Outcome == QuotaCheckReady:
 		state, action, ready, due = QuotaScheduled, QuotaActionContinue, true, &now
+		checked = q.AntigravitySelection
 	case r.Outcome == QuotaCheckQuota && r.ResetAt != nil && r.ResetAt.After(now) && (r.ResetSource == "structured" || r.ResetSource == "text"):
 		d := r.ResetAt.Add(QuotaResetBuffer)
 		state, action, resetAt, due, source = QuotaScheduled, QuotaActionContinue, r.ResetAt, &d, r.ResetSource
@@ -143,9 +154,9 @@ func (s *Store) FinishQuotaCheck(agentID, episode string, revision int64, token 
 		reason = "check_failed"
 	}
 	res, err := tx.Exec(`UPDATE quota_intents SET state=?, next_action=?, reason_code=?, reset_at=COALESCE(?, reset_at), due_at=?, reset_source=CASE WHEN ?<>'' THEN ? ELSE reset_source END,
-check_ready=?, check_started=0, attempt_token='', revision=revision+1, updated_at=?
+check_ready=?, antigravity_checked_selection=?, check_started=0, attempt_token='', revision=revision+1, updated_at=?
 WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt_token=? AND check_started=1`,
-		state, action, reason, formatOptionalTime(resetAt), formatOptionalTime(due), source, source, ready, formatTime(now),
+		state, action, reason, formatOptionalTime(resetAt), formatOptionalTime(due), source, source, ready, checked, formatTime(now),
 		agentID, episode, revision, token)
 	if err := quotaCASResult(res, err); err != nil {
 		return err

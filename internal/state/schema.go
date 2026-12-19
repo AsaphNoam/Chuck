@@ -1237,6 +1237,10 @@ UPDATE follow_up_sources SET seq_to = seq_from WHERE seq_from > 0 AND seq_to = 0
 		version: 92,
 		apply:   migrateAntigravityQuotaSelection,
 	},
+	{
+		version: 93,
+		apply:   migrateAntigravityQuotaCheckReceipt,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {
@@ -1604,6 +1608,28 @@ DROP TABLE quota_intents;
 INSERT INTO quota_intents SELECT * FROM temp.quota_intents_v91;
 DROP TABLE temp.quota_intents_v91;
 ALTER TABLE quota_intents ADD COLUMN antigravity_selection TEXT NOT NULL DEFAULT '' CHECK(length(antigravity_selection) <= 80);
+CREATE INDEX idx_quota_intents_due ON quota_intents(due_at, agent_id)
+  WHERE state IN ('scheduled','deferred') AND due_at IS NOT NULL;`)
+	return err
+}
+
+// Existing ready rows have no attributed Antigravity check result.
+func migrateAntigravityQuotaCheckReceipt(tx *sql.Tx) error {
+	var ddl string
+	if err := tx.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='quota_intents'`).Scan(&ddl); err != nil {
+		return err
+	}
+	const oldCheck = "check_backend IN ('','claude-acp','codex-acp')"
+	if !strings.Contains(ddl, oldCheck) {
+		return fmt.Errorf("state: quota_intents check_backend check not found")
+	}
+	ddl = strings.Replace(ddl, oldCheck, "check_backend IN ('','claude-acp','codex-acp','antigravity-acp')", 1)
+	_, err := tx.Exec(`CREATE TEMP TABLE quota_intents_v92 AS SELECT * FROM quota_intents;
+DROP TABLE quota_intents;
+` + ddl + `;
+INSERT INTO quota_intents SELECT * FROM temp.quota_intents_v92;
+DROP TABLE temp.quota_intents_v92;
+ALTER TABLE quota_intents ADD COLUMN antigravity_checked_selection TEXT NOT NULL DEFAULT '' CHECK(length(antigravity_checked_selection) <= 80);
 CREATE INDEX idx_quota_intents_due ON quota_intents(due_at, agent_id)
   WHERE state IN ('scheduled','deferred') AND due_at IS NOT NULL;`)
 	return err

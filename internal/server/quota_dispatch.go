@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -330,30 +331,46 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		}
 		unlockPolicy()
 		resumeCtx := ctx
-		var beforeResume func() error
 		if q.AntigravitySelection != "" {
 			var cancel context.CancelFunc
 			resumeCtx, cancel = context.WithCancel(ctx)
 			defer cancel()
 			go s.watchUnstartedQuotaClaim(resumeCtx, q, cancel)
-			beforeResume = func() error {
-				lockPolicy()
-				defer unlockPolicy()
-				current, err := s.stateStore.GetQuota(q.AgentID)
-				if err != nil || current.Revision != q.Revision || current.AttemptToken != q.AttemptToken ||
-					current.EpisodeID != q.EpisodeID || current.State != state.QuotaClaimed {
-					passSettled = true
-					return errQuotaSelectionChanged
-				}
-				if reason := s.quotaContinuationSelection(q, ""); reason != "" {
-					hold(reason)
+		}
+		beforeResume := func(backend config.Backend) error {
+			if q.AntigravitySelection == "" {
+				// Use the backend captured by Resume even if the catalog
+				// changed after the dispatcher's earlier check.
+				if backend.Type == "antigravity-acp" {
+					lockPolicy()
+					defer unlockPolicy()
+					hold("selection_unavailable")
 					passSettled = true
 					return errQuotaSelectionChanged
 				}
 				return nil
 			}
+			lockPolicy()
+			defer unlockPolicy()
+			current, err := s.stateStore.GetQuota(q.AgentID)
+			if err != nil || current.Revision != q.Revision || current.AttemptToken != q.AttemptToken ||
+				current.EpisodeID != q.EpisodeID || current.State != state.QuotaClaimed {
+				passSettled = true
+				return errQuotaSelectionChanged
+			}
+			if backend.Type != "antigravity-acp" {
+				hold("selection_unavailable")
+				passSettled = true
+				return errQuotaSelectionChanged
+			}
+			if reason := s.quotaContinuationSelection(q, ""); reason != "" {
+				hold(reason)
+				passSettled = true
+				return errQuotaSelectionChanged
+			}
+			return nil
 		}
-		if ae := s.resumeSessionWithHooks(resumeCtx, q.AgentID, resumeOverride{}, beforeResume, func() error {
+		if ae := s.resumeSessionWithSelection(resumeCtx, q.AgentID, resumeOverride{}, beforeResume, func() error {
 			lockPolicy()
 			cfg, err := s.configStore.ReadConfig()
 			if err != nil {
@@ -380,7 +397,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 				return nil
 			}
 			return start()
-		}); ae != nil {
+		}, nil); ae != nil {
 			if passSettled {
 				return
 			}
@@ -423,6 +440,9 @@ func (s *Server) quotaContinuationSelection(q state.QuotaIntent, generation stri
 			if q.CheckSession != "" || q.ChecksStarted == 0 {
 				return "check_cleanup_failed"
 			}
+			if q.AntigravityCheckedSelection != proof {
+				return "selection_unavailable"
+			}
 		}
 		if proof.Route() != want || s.antigravityQuotaSelection == nil ||
 			s.antigravityQuotaSelection(q.AgentID, generation, want) != proof {
@@ -430,15 +450,24 @@ func (s *Server) quotaContinuationSelection(q state.QuotaIntent, generation stri
 		}
 		return ""
 	}
-	// Existing Claude and Codex readiness remains bound to their check receipt.
-	if q.CheckReady && !s.quotaCheckStillMatches(q) {
-		return "check_unsupported"
-	}
-	// Legacy episodes have no Antigravity proof, including ones recorded
-	// before the provider-specific terminal carrier gate.
+	// Legacy episodes have no Antigravity proof. For stopped work, the
+	// current catalog determines the provider even with a frozen contract.
 	if snap, err := s.stateStore.ReadSession(q.AgentID); err == nil &&
 		snap.ExecutionContract != nil && snap.ExecutionContract.BackendType == "antigravity-acp" {
 		return "selection_unavailable"
+	}
+	if generation == "" {
+		agent, err := s.stateStore.ReadAgent(q.AgentID)
+		backends, catalogErr := s.resumeBackends()
+		if err == nil && catalogErr == nil && backends.Backends[agent.Backend].Type == "antigravity-acp" {
+			return "selection_unavailable"
+		}
+	} else if live, ok := s.registry.QuotaCheckSelection(q.AgentID); ok && live.BackendType == "antigravity-acp" {
+		return "selection_unavailable"
+	}
+	// Existing Claude and Codex readiness remains bound to their check receipt.
+	if q.CheckReady && !s.quotaCheckStillMatches(q) {
+		return "check_unsupported"
 	}
 	return ""
 }

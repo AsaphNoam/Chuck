@@ -685,6 +685,7 @@ a.agent-mini-card:focus-visible {
 
 .subscription-quota-body p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 /* On the desktop header the open quota floats over the page instead of growing

@@ -1033,12 +1033,17 @@ Exercise the first-chat repair path and Settings with keyboard focus.
 evidence and sanitized fixtures. Exercise group sharing, two groups, two account/route scopes
 under one backend, count only, zero, absent reset, stale data, API-key and unsupported CLI.
 Inspect the four surfaces and the shared API projection, including stopped chat with zero reads.
+Render a long unbroken group label in desktop and phone details. The quota values and phone
+Stop and composer controls remain within the viewport.
 Switch confirmed model or account with a read in flight and assert the old allowance disappears.
 Separately capture packaged signed-in terminal exhaustion and authoritative reset or a qualified
 isolated check, then observe one continuation under the current work owner. Exercise chat, task,
 task-backed stage, room and room-backed stage through restart, accepted and refused controls,
 selection change, cancellation and late results. Assert the owner and actual dispatch count.
 Unknown evidence stays held and ordinary approvals still apply.
+Assert zero Resume and prompt calls for due stopped episodes without selection proof, including a
+missing execution contract and a catalog provider-type change. A synthetic ready receipt for a
+different provider, selection or recovery route, or with outstanding disposal, must grant no wake.
 
 - **A62** (planned) (R94) — Against a fork-capable build run idle and stopped Clone, first-message
 Edit with attachments, and a three-turn fork with similar replies and trailing tool output. Check

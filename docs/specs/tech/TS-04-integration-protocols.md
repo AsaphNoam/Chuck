@@ -2364,7 +2364,10 @@ authority.
   provider-enforced exclusion of ambient tools, hooks and MCP, a real target-model turn with a
   typed result and exact disposal or proven non-persistence. Save cleanup responsibility before the
   probe turn. Use the existing hourly interval, six-check chain budget and bounded disposal.
-  Only current success with cleanup settled grants one continuation. Ambiguous reset/selection
+  Only current success with cleanup settled grants one continuation. Persist the independently
+  confirmed check selection on the exact finished attempt, requiring the Antigravity provider
+  and isolated-check route and a match to the episode's source selection. Legacy ready rows
+  without that receipt grant no Antigravity continuation. Ambiguous reset/selection
   evidence grants no authority, explicit intervention stays manual, and absent primitives leave
   recovery held. A signed-in receipt must confirm the real terminal carrier and the chosen
   reset or isolated-check route through one current-owner continuation.
@@ -2374,7 +2377,10 @@ authority.
   interface, account/route, confirmed native model and group. If safe durable equivalence is unavailable,
   restored work holds for attention. For both known reset and check-ready routes, revalidate
   policy, episode/revision/attempt, current task/stage/room owner and selection against the same
-  live or frozen Resume composition that will execute. Revalidate before wake/check and again
+  live or frozen Resume composition that will execute. Stopped legacy work uses the provider
+  type that Resume resolves from the current catalog, including when a backend ID has been retained
+  across a type change. An Antigravity Resume requires qualified selection proof before wake.
+  Revalidate before wake/check and again
   after Resume handshake and confirmed selection, under the existing owner/claim admission
   guards immediately before original-work delivery. An accepted control invalidates the captured
   claim/context and a refused control leaves it eligible. If provider account continuity cannot

@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,11 +13,94 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 func fixtureAntigravitySelection(route string) state.AntigravityQuotaSelection {
 	return state.AntigravityQuotaSelection(route + ":" + strings.Repeat("a", 64))
+}
+
+func fixtureQuotaBackend(t *testing.T, s *Server, backendType string, env map[string]string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Symlink(buildFakeACP(t), filepath.Join(dir, "agy")); err != nil {
+		t.Fatal(err)
+	}
+	env["PATH"] = dir + ":/usr/bin:/bin"
+	env["FAKEACP_ANTIGRAVITY"] = "1"
+	catalog, err := s.configStore.ReadBackends()
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog.Backends["quota-fixture"] = config.Backend{
+		Type: backendType, Name: "Quota fixture", DefaultModel: "flash",
+		Models: map[string]config.Model{"flash": {Name: "Flash", Model: "gemini-3.8-flash", Env: env}},
+	}
+	if err := s.configStore.WriteBackends(catalog); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func launchQuotaFixture(t *testing.T, ts *httptest.Server) string {
+	t.Helper()
+	resp, body := post(t, ts.URL+"/api/sessions", map[string]string{
+		"role": "impl", "project": "tmpproj", "backend": "quota-fixture",
+	})
+	var launched sessionResponse
+	if resp.StatusCode != http.StatusCreated || json.Unmarshal(body, &launched) != nil {
+		t.Fatalf("launch: %d %s", resp.StatusCode, body)
+	}
+	return launched.Agent.AgentID
+}
+
+func TestAntigravityLegacyQuotaHoldsBeforeResume(t *testing.T) {
+	for _, initialType := range []string{"antigravity-acp", "claude-acp"} {
+		t.Run(initialType, func(t *testing.T) {
+			s, ts, prompts := activationTestServer(t)
+			load := filepath.Join(t.TempDir(), "load.json")
+			env := map[string]string{"FAKEACP_LOAD_DUMP": load, "FAKEACP_PROMPT_LOG": prompts}
+			fixtureQuotaBackend(t, s, initialType, env)
+			id := launchQuotaFixture(t, ts)
+			gen := s.registry.Generation(id)
+			if ae := s.stopAgent(context.Background(), id); ae != nil {
+				t.Fatal(ae)
+			}
+			if initialType == "antigravity-acp" {
+				agent, err := s.stateStore.ReadAgent(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				snap, err := s.stateStore.ReadSession(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				snap.ExecutionContract, snap.LaunchConfig = nil, nil
+				if err := s.stateStore.RestoreSwitchSource(agent, snap); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				fixtureQuotaBackend(t, s, "antigravity-acp", env)
+			}
+			waitRunning(t, s, id, false)
+			due := time.Now().UTC().Add(-time.Second)
+			q, err := s.stateStore.ObserveOwnedQuota(state.QuotaObservation{
+				AgentID: id, EpisodeID: "migrated-due", SourceGeneration: gen,
+				ExecutingTurn: "legacy-turn", ObservedAt: due.Add(-2 * time.Minute),
+				State: state.QuotaScheduled, ResetAt: quotaResetFor(due), DueAt: &due,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.startQuotaContinuation(context.Background(), q)
+			got, err := s.stateStore.GetQuota(id)
+			_, loadErr := os.Stat(load)
+			if err != nil || got.State != state.QuotaNeedsAttention || got.ReasonCode != "selection_unavailable" ||
+				s.registry.Owns(id) || !errors.Is(loadErr, os.ErrNotExist) || promptCount(t, prompts) != 0 {
+				t.Fatalf("legacy episode crossed Resume: %+v, read=%v, load=%v", got, err, loadErr)
+			}
+		})
+	}
 }
 
 func TestAntigravityQuotaCancelFencesPendingResume(t *testing.T) {
@@ -25,7 +110,11 @@ func TestAntigravityQuotaCancelFencesPendingResume(t *testing.T) {
 	s, ts, prompts := activationTestServer(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	id := launchThenStop(t, s, ts)
+	fixtureQuotaBackend(t, s, "antigravity-acp", map[string]string{"FAKEACP_LOAD_DUMP": dump, "FAKEACP_LOAD_HANG": "1"})
+	id := launchQuotaFixture(t, ts)
+	if ae := s.stopAgent(ctx, id); ae != nil {
+		t.Fatal(ae)
+	}
 	proof := fixtureAntigravitySelection(state.AntigravityQuotaKnownReset)
 	s.antigravityQuotaSelection = func(agentID, generation, route string) state.AntigravityQuotaSelection {
 		if agentID == id && generation == "" && route == state.AntigravityQuotaKnownReset {
@@ -92,19 +181,26 @@ func TestAntigravityQuotaContinuationQualificationAndResume(t *testing.T) {
 		name, route, qualified string
 		changeAfterResume      bool
 		allow                  bool
+		checkFault             string
 	}{
-		{"known reset qualifies", state.AntigravityQuotaKnownReset, state.AntigravityQuotaKnownReset, false, true},
-		{"check qualifies", state.AntigravityQuotaIsolatedCheck, state.AntigravityQuotaIsolatedCheck, false, true},
-		{"known reset alone cannot qualify check", state.AntigravityQuotaIsolatedCheck, state.AntigravityQuotaKnownReset, false, false},
-		{"check alone cannot qualify known reset", state.AntigravityQuotaKnownReset, state.AntigravityQuotaIsolatedCheck, false, false},
-		{"no verifier after restart", state.AntigravityQuotaKnownReset, "", false, false},
-		{"known reset selection changes on Resume", state.AntigravityQuotaKnownReset, state.AntigravityQuotaKnownReset, true, false},
-		{"check selection changes on Resume", state.AntigravityQuotaIsolatedCheck, state.AntigravityQuotaIsolatedCheck, true, false},
+		{"known reset qualifies", state.AntigravityQuotaKnownReset, state.AntigravityQuotaKnownReset, false, true, ""},
+		{"check qualifies", state.AntigravityQuotaIsolatedCheck, state.AntigravityQuotaIsolatedCheck, false, true, ""},
+		{"wrong provider receipt", state.AntigravityQuotaIsolatedCheck, state.AntigravityQuotaIsolatedCheck, false, false, "provider"},
+		{"wrong selection receipt", state.AntigravityQuotaIsolatedCheck, state.AntigravityQuotaIsolatedCheck, false, false, "selection"},
+		{"wrong recovery route receipt", state.AntigravityQuotaIsolatedCheck, state.AntigravityQuotaIsolatedCheck, false, false, "route"},
+		{"unresolved disposal", state.AntigravityQuotaIsolatedCheck, state.AntigravityQuotaIsolatedCheck, false, false, "disposal"},
+		{"known reset alone cannot qualify check", state.AntigravityQuotaIsolatedCheck, state.AntigravityQuotaKnownReset, false, false, ""},
+		{"check alone cannot qualify known reset", state.AntigravityQuotaKnownReset, state.AntigravityQuotaIsolatedCheck, false, false, ""},
+		{"no verifier after restart", state.AntigravityQuotaKnownReset, "", false, false, ""},
+		{"known reset selection changes on Resume", state.AntigravityQuotaKnownReset, state.AntigravityQuotaKnownReset, true, false, ""},
+		{"check selection changes on Resume", state.AntigravityQuotaIsolatedCheck, state.AntigravityQuotaIsolatedCheck, true, false, ""},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			ctx := context.Background()
 			s, ts, prompts := activationTestServer(t)
-			id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+			load := filepath.Join(t.TempDir(), "load.json")
+			fixtureQuotaBackend(t, s, "antigravity-acp", map[string]string{"FAKEACP_LOAD_DUMP": load, "FAKEACP_PROMPT_LOG": prompts})
+			id := launchQuotaFixture(t, ts)
 			gen := s.registry.Generation(id)
 			if ae := s.stopAgent(ctx, id); ae != nil {
 				t.Fatal(ae)
@@ -138,12 +234,30 @@ func TestAntigravityQuotaContinuationQualificationAndResume(t *testing.T) {
 					t.Fatal(err)
 				}
 				q = read()
-				if err := s.stateStore.StartQuotaCheck(id, q.EpisodeID, q.Revision, q.AttemptToken, "codex-acp"); err != nil {
+				backend, checked := "antigravity-acp", proof
+				switch scenario.checkFault {
+				case "provider":
+					backend = "codex-acp"
+				case "selection":
+					checked = state.AntigravityQuotaSelection(scenario.route + ":" + strings.Repeat("b", 64))
+				case "route":
+					checked = fixtureAntigravitySelection(state.AntigravityQuotaKnownReset)
+				}
+				if err := s.stateStore.StartQuotaCheck(id, q.EpisodeID, q.Revision, q.AttemptToken, backend); err != nil {
 					t.Fatal(err)
 				}
 				q = read()
+				if err := s.stateStore.RecordQuotaCheckSession(id, q.EpisodeID, q.Revision, q.AttemptToken, "isolated-probe"); err != nil {
+					t.Fatal(err)
+				}
+				if scenario.checkFault != "disposal" {
+					if err := s.stateStore.ResolveQuotaCheckCleanup(id, "isolated-probe"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				q = read()
 				if err := s.stateStore.FinishQuotaCheck(id, q.EpisodeID, q.Revision, q.AttemptToken,
-					state.QuotaCheckResult{Outcome: state.QuotaCheckReady, Cleaned: true}); err != nil {
+					state.QuotaCheckResult{Outcome: state.QuotaCheckReady, Cleaned: true, AntigravitySelection: checked}); err != nil {
 					t.Fatal(err)
 				}
 				q = read()
@@ -168,8 +282,14 @@ func TestAntigravityQuotaContinuationQualificationAndResume(t *testing.T) {
 			s.startQuotaContinuation(ctx, q)
 			if !scenario.allow {
 				got := read()
-				if got.State != state.QuotaNeedsAttention || got.ReasonCode != "selection_unavailable" ||
+				wantReason := "selection_unavailable"
+				if scenario.checkFault == "disposal" {
+					wantReason = "check_cleanup_failed"
+				}
+				_, loadErr := os.Stat(load)
+				if got.State != state.QuotaNeedsAttention || got.ReasonCode != wantReason ||
 					got.ProviderStarted || promptCount(t, prompts) != 0 || got.Owner.Kind != "ordinary" ||
+					(!scenario.changeAfterResume && !errors.Is(loadErr, os.ErrNotExist)) ||
 					afterResume != scenario.changeAfterResume || s.registry.Owns(id) != scenario.changeAfterResume {
 					t.Fatalf("unqualified continuation escaped: %+v, after Resume %v", got, afterResume)
 				}

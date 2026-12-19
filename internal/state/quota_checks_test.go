@@ -93,11 +93,11 @@ func TestQuotaCheckReadyThenRenewedQuotaHolds(t *testing.T) {
 	if err := st.RecordQuotaCheckSession(id, q.EpisodeID, q.Revision, q.AttemptToken, "probe-session"); err != nil {
 		t.Fatal(err)
 	}
-	q, _ = st.GetQuota(id)
-	if err := st.FinishQuotaCheck(id, q.EpisodeID, q.Revision, q.AttemptToken, QuotaCheckResult{Outcome: QuotaCheckReady, Cleaned: true}); err != nil {
+	if err := st.ResolveQuotaCheckCleanup(id, "probe-session"); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ResolveQuotaCheckCleanup(id, "probe-session"); err != nil {
+	q, _ = st.GetQuota(id)
+	if err := st.FinishQuotaCheck(id, q.EpisodeID, q.Revision, q.AttemptToken, QuotaCheckResult{Outcome: QuotaCheckReady, Cleaned: true}); err != nil {
 		t.Fatal(err)
 	}
 	q, _ = st.GetQuota(id)
@@ -202,7 +202,7 @@ func TestQuotaCheckMigrationFromV53(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.db.Exec(`DROP TABLE quota_intents; DELETE FROM schema_migrations WHERE version IN (54, 74, 92)`); err != nil {
+	if _, err := s.db.Exec(`DROP TABLE quota_intents; DELETE FROM schema_migrations WHERE version IN (54, 74, 92, 93)`); err != nil {
 		t.Fatal(err)
 	}
 	for _, m := range migrations {

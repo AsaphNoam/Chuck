@@ -178,6 +178,22 @@ func (s *Server) resumeSessionWithHooks(ctx context.Context, id string, override
 }
 
 func (s *Server) resumeSessionWithHooksAndNotice(ctx context.Context, id string, override resumeOverride, before, after func() error, notice *worktreeStartNotice) *runtime.APIError {
+	var beforeSelection func(config.Backend) error
+	if before != nil {
+		beforeSelection = func(config.Backend) error { return before() }
+	}
+	return s.resumeSessionWithSelection(ctx, id, override, beforeSelection, after, notice)
+}
+
+func (s *Server) resumeBackends() (config.BackendsConfig, error) {
+	backends, err := s.configStore.ReadBackends()
+	if errors.Is(err, config.ErrNotFound) || errors.Is(err, config.ErrCorrupt) {
+		return config.DefaultBackends(), nil
+	}
+	return backends, err
+}
+
+func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, override resumeOverride, before func(config.Backend) error, after func() error, notice *worktreeStartNotice) *runtime.APIError {
 	if !s.claimLifecycle(id) {
 		return apiError(runtime.CodeConflict, "a resume is already in progress")
 	}
@@ -253,13 +269,9 @@ func (s *Server) resumeSessionWithHooksAndNotice(ctx context.Context, id string,
 	}
 
 	// 5. Re-resolve env secrets from backends.json (snapshot stores key names only).
-	backends, err := s.configStore.ReadBackends()
+	backends, err := s.resumeBackends()
 	if err != nil {
-		if errors.Is(err, config.ErrNotFound) || errors.Is(err, config.ErrCorrupt) {
-			backends = config.DefaultBackends()
-		} else {
-			return apiError(runtime.CodeInternal, "read backends: "+err.Error())
-		}
+		return apiError(runtime.CodeInternal, "read backends: "+err.Error())
 	}
 	backend, ok := backends.Backends[backendID]
 	if !ok {
@@ -350,7 +362,7 @@ func (s *Server) resumeSessionWithHooksAndNotice(ctx context.Context, id string,
 	// first resume side effect (hook token, MCP registration, hook-settings file).
 	// All preceding validation must leave the claimed opportunity releasable.
 	if before != nil {
-		if err := before(); err != nil {
+		if err := before(backend); err != nil {
 			var ae *runtime.APIError
 			if errors.As(err, &ae) {
 				return ae
