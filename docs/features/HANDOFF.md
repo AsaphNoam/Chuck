@@ -254,16 +254,6 @@ None.
 
 ## Review queue
 
-### Desktop New agent opens the launched agent
-
-- **Scope:** human-requested `/work`: a successful dashboard **New agent** launch now
-  navigates to `/agent/<id>` (`CardGrid` passes `onLaunched`); failure keeps the modal and
-  its error. Governing requirement: new FS-02.R86/A67. No new visible UI.
-- **Checks:** `make check-specs` ok; `npm test -- CardGrid` 45/45 (new A67 case fails
-  without the fix); `tsc -b` ok. Full UI suite 1626/1627 and `npm run build` fail only in
-  the concurrent uncommitted Follow-ups edits (`FollowUps.test.tsx` Retry case;
-  `followups.css` raw-font lint), which were preserved, not touched. Next owner: scoped review.
-
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based page in `website/`, revised into a conversation
@@ -493,6 +483,28 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Desktop New agent opens the launched agent (`4dcb12e8`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **NEW-AGENT-NAV-1** — `CardGrid.tsx:468` navigates when `POST /api/sessions`
+  returns the new agent ID. If the independently delivered state event has yet to reach the
+  hydrated dashboard store, `ChatPanel.tsx:221–232` shows **Agent not found** for the confirmed
+  launch. With fake ACP and a one-second hold on agent state events, Chromium received HTTP 201,
+  opened the returned agent URL, showed **Agent not found**, and then displayed the chat when
+  the event arrived. Reconcile the launch confirmation with the conversation's state before
+  showing a missing target. Exercise the production chat route with the response arriving
+  first, including a genuine missing-agent deep link. The current A67 component test uses a
+  route probe and cannot detect the false missing state (FS-02.R86/A67, TS-06.R35, INV §§8/17/20).
+- **Worth fixing** **NEW-AGENT-NAV-2** — `CardGrid.tsx:468` builds the same encoded agent URL
+  as `agentConversationPath` in `ui/src/lib/agentConversation.ts`. Reuse that helper for the
+  launch destination and keep the A67 check against the public route (INV §2).
+
+Review on `22f0e5a1`: `make check-specs`, `git diff --check`, 95 focused UI tests, the full
+UI suite (1,662 tests) and `npm run build` passed. Chromium at 1024 px with the real server and
+fake ACP confirmed launch from the empty state and project context menu, Back to the project,
+and a server refusal that preserved the form and displayed the reason. The delayed-event run
+and screenshots are in shared resources under `desktop-new-agent-review/`. Live providers
+were outside the exercised scope. Next owner: `/fix`.
 
 ### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
