@@ -7,7 +7,7 @@ runs are confirmed.
 **Relevant requirements:** FS-03.R132–R135/R100, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73,
 TS-03.R99, TS-08.R186, TS-13.R34, INV §2/§4/§5/§8/§9/§11/§14/§15/§16/§17/§18/§19/§20/§23.
 **Design review:** CHAT-QUEUE-DESIGN-1 through -3 are closed. The repair for the remaining
-CHAT-QUEUE-DESIGN-4 cases from `c3ab299c` awaits independent Sol 6.2 High verification.
+CHAT-QUEUE-DESIGN-4 case from `271b653d` awaits independent Sol 6.2 High verification.
 
 ## Outcome
 
@@ -89,6 +89,19 @@ entries, with Edit and Withdraw available on each pending message.
   exhausted log entry, leave Y newer than A's baseline, then autosave A before delivering any
   updates. Verify Y and A's edits survive reload, X stays absent and replaying X's old DELETE
   reply adds nothing. Fail the write-ahead snapshot transaction and assert zero POSTs.
+- On desktop and paired phone, withdraw plain text X, paste 65 KiB of log text and attach
+  a small valid PNG. Confirm the shared encoder rejects the final multipart `message`
+  metadata before reserving X or issuing a POST. Reload, shorten the draft and Send once.
+  Confirm X and its image are accepted once. Check exact-limit and one-byte-over encodings
+  using multibyte text, escaped characters and file declarations. Check the JSON-only bound
+  against the full encoded body.
+- Bypass the local preflight in an HTTP fixture with a tracked POST. Drop the server's
+  permanent oversize refusal before JSON decoding and reload. Exact status must find the
+  refusal by the early ID, restore X once and allow one corrected Send with a new ID.
+  Repeat at the paired-phone JSON guard. Race a refusal with an admission under the same
+  ID and assert one durable decision. Interrupt the body before any bound is proven and
+  lose that reply. Missing status keeps the reservation and permits only same-ID replay
+  of the exact payload. Verify a later attempt-level error cannot undo an earlier admission.
 
 ## Durable boundaries
 
@@ -125,6 +138,9 @@ entries, with Edit and Withdraw available on each pending message.
 | Exhausted X is pruned while A still shows X. Y is newer than A's baseline | X no longer has an available range. Y's unconsumed ranges and merge revision remain | A saves ordinary edits and Y once. X cannot reappear through the stale draft or an expired DELETE reply |
 | B loses the response or is interrupted before POST | Exact receipt resolves accepted or refused. Missing evidence leaves the snapshot reserved | A can save unrelated text. Status or an explicit same-ID retry resolves the pending Send |
 | B's tracked Send is definitively refused | The exact receipt records refusal. A transaction releases withheld ranges once | The draft becomes available for a new Send, with newer edits preserved |
+| Final encoded payload fails a deterministic client limit | Draft and files remain in browser storage. No reservation or POST | The person shortens the draft and Sends once after reload |
+| Size limit rejects a tracked POST before body decoding and the reply is lost | Authorized early ID names the same receipt. Terminal refusal fences that ID against admission | Exact lookup restores X once and a corrected Send uses a fresh ID |
+| POST or reply is interrupted without durable refusal | The reservation remains in the shared snapshot. An absent receipt establishes no decision | Unrelated text stays editable. Status or exact replay can resolve the request |
 | The originating draft is cleared or evicted while a Send is unresolved | The pending snapshot survives until settlement, scoped to its original draft identity | Late refusal leaves the replacement draft intact. Late acceptance can still clean up the original reservation |
 
 ## State and ownership

@@ -2638,8 +2638,19 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   its token in the same transaction that removes it. A failed apply leaves the slot available
   to retry. On `handoff_expired`, remove only its unapplied slot and show recovery.
 
-  Before dispatching a Send containing transfer ranges, reconcile the draft and commit a
-  shared snapshot of the exact outbound payload, its origin ranges, draft identity and
+  Before dispatching a Send containing transfer ranges, reconcile the draft and prepare
+  its exact outbound payload and request ID using the shared desktop and phone Send encoder.
+  Check the UTF-8 byte length of the final serialized JSON, including the request ID,
+  tracking marker, escaping and file declarations. For a multipart Send check the exact
+  `message` part against the 64 KiB limit (TS-03.R63). For JSON-only Send check the full JSON
+  body against the 1 MiB limit (TS-03.R99). Enforce deterministic file count and raw byte
+  limits from the selected files. Actual multipart framing and content validation remain
+  server checks. Dispatch uses the checked metadata unchanged. On a local limit failure,
+  report what needs shortening or removing, keep the draft and files editable, and skip
+  the reservation and POST. Revalidate the draft revision and range eligibility before
+  committing; rebuild and check the payload again if they changed.
+
+  Commit a shared snapshot of the checked payload, its origin ranges, draft identity and
   revision, and request ID. For these requests the shared snapshot is the pending-send retry
   record. Commit it and its range reservation in the draft transaction before dispatch.
   One range can be reserved by only one unresolved Send. A failure to record the
@@ -2672,6 +2683,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
     previous Send needs confirmation. Recheck on reload or invalidation. Explicit retry uses
     the same payload and request ID, including after interruption before the POST arrived.
     An accepted receipt needs only local cleanup, even if its later delivery is uncertain.
+    A missing receipt, timeout, unreadable reply or rejection of a later attempt alone
+    cannot release an ambiguous earlier dispatch. Use only the durable refusal for the
+    exact ID to restore text once a POST may have started.
 
   Apply and autosave keep ordinary live edits and intersect tagged live characters with the
   current log's available ranges. Then prepend the new slot, if any, and remaining unseen

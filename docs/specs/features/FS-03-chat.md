@@ -1172,7 +1172,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   cannot add it again. If acceptance is still being checked, the affected withdrawn text is
   kept with that Send for resolution and cannot be sent again from a stale draft. The composer
   explains the pending check and keeps unrelated text editable. A definite refusal restores the
-  affected text. A lost reply can be checked or retried with the same request.
+  affected text. A draft that exceeds a known encoding limit stays editable with its files and
+  withdrawn text, so the person can correct it and Send again. A lost reply can be checked or
+  retried with the same request.
   When available, explicit Steer with an empty composer targets the oldest queued message. Steer with a new
   message keeps its current meaning under R50. Queued messages appear in history and search
   only after their own delivery (R118).
@@ -2216,6 +2218,13 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   from the stale draft. Restore the check or explicitly retry the same request and verify no
   second delivery. Replay the old withdrawal after its token record has been pruned and verify
   it adds nothing.
+  On desktop and paired phone, withdraw plain text, paste 65 KiB of log text and attach a small
+  valid PNG in an image-capable chat. Send, reload, shorten the text and Send once. Verify the
+  first attempt explains the limit and makes no request, the reload keeps the text and image
+  editable, and the corrected Send accepts the withdrawal exactly once. Separately drop the
+  reply to a permanent refusal before the body is decoded. Verify reload can restore the
+  withdrawn text once after checking refusal. With an ambiguous interruption instead, verify
+  the original request stays reserved for status or exact retry.
 
 - **A104** (R136) — Interleave two thought spans and two tool calls without a message between
   them. Desktop and phone show one disclosure and retain the chronological detail and tool

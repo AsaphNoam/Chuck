@@ -1444,9 +1444,23 @@ sequence. On committed queue or recovery changes, publish the existing
 `input_recovery_changed` invalidation for the affected conversation and receipt. GET remains
 the authoritative projection across reload and reconnect.
 
-For TS-08.R186, composer Send may mark the request `track_draft_admission` in JSON or multipart.
-The exact retry carries the same marker. The server records
-the admission decision by exact Send ID through TS-02.R73. The existing GET with
+For TS-08.R186, composer Send may mark the request `track_draft_admission` in JSON or multipart
+and carry the same request ID in `X-Chuck-Draft-Send-ID`. An exact retry carries both. After
+route authorization and conversation scoping, validate the header's request ID before
+reading the body. A decoded tracked body must carry the same ID and marker. A mismatch
+rejects the attempt without settling either ID. The header lets the authorized POST record
+a permanent refusal before body decoding, including the multipart message-part size limit
+and the paired-phone JSON body bound. Apply the same receipt rule in the phone guard
+when that guard enforces the bound. The limits are 64 KiB for the multipart `message`
+part (R63) and 1 MiB for the JSON body.
+
+The server records the admission decision by exact Send ID through TS-02.R73. A permanent
+pre-decode refusal with a validated early ID compares and sets terminal refusal against the
+same admission decision used by normal Send. If admission already won, preserve its receipt;
+if refusal won, no delayed or retried POST with that ID can admit. Proof that a body exceeded
+the size bound is a permanent refusal. An interrupted body read, attempt-level upload
+contention, failure before identification or failed receipt write supplies no durable refusal.
+The guards and parser retain their existing bounds. The existing GET with
 `recovery_request_id` exposes an additive `draft_admission` value of `accepted`,
 `refused` or `unresolved` for that exact conversation and request. The first two are durable
 decisions. Missing evidence returns `unresolved`; a failed read remains an error. The lookup

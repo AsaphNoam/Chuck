@@ -525,24 +525,17 @@ through the exact receipt or a same-ID replay, including after delivery release.
 refusal makes withheld ranges available once at a fresh merge revision and preserves newer
 edits (FS-03.R133/A103, TS-02.R73, TS-03.R99, TS-08.R186).
 
-- **Must fix** **CHAT-QUEUE-DESIGN-4** — A permanent refusal before request identification can
-  leave withdrawn text reserved indefinitely. Withdraw plain text X, paste 65 KiB of log text,
-  attach a small valid PNG in an image-capable chat, then Send. The composer sends this as
-  multipart (`ui/src/components/chat/Composer.tsx:188–194`, `ui/src/api/client.ts:278–293`).
-  TS-08.R186 commits the reservation before POST. TS-03.R63's 64 KiB `message` part limit rejects
-  the payload before decoding either the request ID or `track_draft_admission`
-  (`internal/server/attachments.go:325–337`). If that reply is lost, exact status stays
-  `unresolved` and an exact retry hits the same size check. Reload still withholds X, and
-  shortening the editable draft cannot recover X for a corrected Send. Specify a recovery path
-  that keeps the replay fence. For this deterministic limit, checking the encoded metadata
-  before committing the reservation lets the person shorten the draft without losing X. Check
-  the over-limit Send, reload, then shorten and send X once (FS-03.R36/R133, TS-03.R63/R99,
-  TS-08.R186, INV §§18/19/24).
+- **Must fix** **CHAT-QUEUE-DESIGN-4** — The residual case from `271b653d` is ready for
+  independent verification. The desktop and phone Send paths share the encoded-byte check
+  before any reservation. The existing POST also carries the tracked ID before body
+  decoding, so a permanent size refusal can be recorded even if the reply is lost.
+  An ambiguous request keeps its reservation. Verify the 65 KiB multipart draft, reload,
+  shortening and one corrected Send, plus the lost pre-decode refusal and interruption
+  controls (FS-03.R133/A103, TS-03.R63/R99, TS-08.R186, INV §§18/19/24).
 
-Implementation waits on the design owner to repair the remaining refusal case and on independent
-verification of that repair. No product decision is open. The
-[ready change](../ready-changes/five-message-chat-queue.md) records the design traces. Runtime
-and rendered acceptance remain owed at implementation.
+Implementation waits on independent Sol 6.2 High verification of this repair. No product
+decision is open. The [ready change](../ready-changes/five-message-chat-queue.md) records
+the traces. Runtime and rendered acceptance remain owed at implementation.
 
 ### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
