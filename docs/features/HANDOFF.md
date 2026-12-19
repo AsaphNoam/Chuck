@@ -254,20 +254,6 @@ None.
 
 ## Review queue
 
-### Copy image in the file viewer
-
-- **Scope:** human-requested `/work`: right-clicking a displayed image in any file viewer
-  (chat reader, project Files, Think Tank, phone) opens the viewer menu with **Copy image**
-  first, then the existing file actions. `copyImage` in `ui/src/lib/copyText.ts` shares
-  copyText's availability check and Copy failed toast; non-PNG images are redrawn as PNG.
-  Governing requirements: new FS-03.R138/A106.
-- **Checks:** `make check-specs` ok; `FileViewer.test.tsx` 32/32; `tsc -b` and `vite build`
-  ok. Full UI suite 1630/1631 and `npm run build` fail only on the concurrent Follow-ups
-  Retry case and `followups.css` raw-font lint (preserved, untouched). Rendered check
-  `ui/scripts/copy-image-render.mjs` (Chromium, stubbed API): PNG and JPEG both read back
-  from the clipboard as 120×80 PNG; screenshots in shared resources `copy-image/`.
-  Safari not exercised. Next owner: scoped review.
-
 ### Rename a group from its header
 
 - **Scope:** human-requested `/work`: right-clicking a named group header on a scoped
@@ -513,6 +499,46 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Copy image in the file viewer (`4e033f6a`, reviewed at `ca11abce`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+FS-03.R138/A106 covers the shared viewer in desktop chat, Project Files, Think Tank and phone.
+Independent Chromium verification used the working-tree Vite UI with stubbed APIs. Desktop
+PNG and JPEG read back as 120×80 PNGs, with Copy image first and the existing file actions after it.
+`npm test -- FileViewer` passed 38 tests, and `make check-specs` and `git diff --check` passed.
+Shared project resources `copy-image-review/` contains the browser probe, report and screenshots.
+Native Safari, physical phone input and the Think Tank journey were not exercised. The next owner
+is `/fix` for the whole unit.
+
+- **Must fix** **COPY-IMAGE-1** — In the phone reader, right-clicking a decoded image
+  mounts the menu outside the native modal dialog, where it is inert and covered
+  (`ui/src/remote/AgentScreen.tsx:231–248`, `ui/src/components/ui/PointerContextMenu.tsx`).
+  Chromium at 390px showed the dialog intercepting clicks at the Copy image button's
+  coordinates. Use the existing menu portal destination and verify a real click writes an
+  image, with Escape dismissing the menu before the reader (FS-03.R138, FS-20.R56,
+  INV §§10/13).
+- **Must fix** **COPY-IMAGE-2** — Copy failure feedback goes to the desktop toast store
+  (`ui/src/components/chat/FileViewer.tsx:253,320`). The phone has no toast renderer; invoking
+  the action with ClipboardItem unavailable produced no visible failure there. The Project Files
+  dialog covers the desktop toast (`ui/src/styles/features/shell.css:308`,
+  `ui/src/styles/components/primitives.css:426`); Chromium rendered it behind the open preview
+  despite preserving the clipboard. Provide visible feedback in the active surface and verify
+  the blocked write with the reader still open in phone, Project Files and focused chat.
+  The existing component test checks toast store state; extend verification to what the operator
+  can see (FS-03.R138/A106, TS-08.R173, TS-06.R35, INV §§8/13/17).
+- **Must fix** **COPY-IMAGE-3** — The image menu passes the loaded file's path through the
+  link parser again (`ui/src/components/chat/FileViewer.tsx:321`,
+  `ui/src/lib/linkActions.ts`). In Project Files, Copy path on `design#final.png` wrote
+  `design` to the clipboard, and the same parsed path is passed to Finder. Compose the existing
+  file actions with the literal loaded path. Verify Copy path and the scoped reveal target for
+  a name containing a literal delimiter (FS-03.R119/R138, TS-08.R173, INV §§2/10).
+- **Must fix** **COPY-IMAGE-4** — When a 2D canvas context is unavailable, JPEG conversion
+  skips drawing and still encodes the canvas (`ui/src/lib/copyText.ts:20–28`). Forcing that
+  failure in Chromium replaced sentinel clipboard contents with a transparent PNG, without
+  Copy failed. Treat a missing context as conversion failure. Verify the original clipboard
+  contents survive, and strengthen the rendered success check to read a known pixel.
+  The existing size check passes for a blank PNG (FS-03.R138/A106, TS-06.R35,
+  INV §§8/17/20).
 
 ### ARCH-POST028 — combined review of `0622c467` after `v0.28.0` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
