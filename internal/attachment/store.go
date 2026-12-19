@@ -217,6 +217,13 @@ func (s *Store) Remove(agentID, id string) error {
 // before uploads/runtime output start, with ownership collected from durable
 // transcript events and request receipts. Corrupt manifests fail closed.
 func (s *Store) PruneUnowned(agentID string, keep map[string]bool) error {
+	return s.PruneSuperseded(agentID, keep, nil)
+}
+
+// PruneSuperseded also removes original queued uploads superseded by a saved
+// edit, once no retained receipt or event owns the bytes. Original request
+// descriptors remain available for JSON replay after the blob is pruned.
+func (s *Store) PruneSuperseded(agentID string, keep, superseded map[string]bool) error {
 	if !validAgentID(agentID) {
 		return ErrInvalidAgent
 	}
@@ -246,10 +253,12 @@ func (s *Store) PruneUnowned(agentID string, keep map[string]bool) error {
 			}
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(dir, entry.Name(), "pending")); os.IsNotExist(err) {
-			continue
-		} else if err != nil {
-			return err
+		if !superseded[entry.Name()] {
+			if _, err := os.Lstat(filepath.Join(dir, entry.Name(), "pending")); os.IsNotExist(err) {
+				continue
+			} else if err != nil {
+				return err
+			}
 		}
 		f, _, err := s.Open(agentID, entry.Name())
 		if err != nil {

@@ -244,7 +244,7 @@ func (s *Store) ClaimChatQueueHead(agentID string, c ChatQueueClaim) (Attachment
 	}
 	if !c.Steer {
 		if head.ManualAdmissionRequestID != "" {
-			active, err := cancelChatQuotaTx(tx, agentID, c.Generation)
+			active, err := cancelChatQuotaTx(tx, agentID)
 			if err != nil {
 				return head, false, err
 			}
@@ -557,7 +557,7 @@ func requestChatManualAdmissionTx(tx *sql.Tx, agentID string, m ChatManualAdmiss
 		}
 	}
 	if m.Generation != "" {
-		if _, err := cancelChatQuotaTx(tx, agentID, m.Generation); err != nil {
+		if _, err := cancelChatQuotaTx(tx, agentID); err != nil {
 			return AttachmentReceipt{}, err
 		}
 	}
@@ -566,7 +566,7 @@ func requestChatManualAdmissionTx(tx *sql.Tx, agentID string, m ChatManualAdmiss
 
 // cancelChatQuotaTx arbitrates manual admission against the current episode,
 // including a replacement created while the head waited on a continuation.
-func cancelChatQuotaTx(tx *sql.Tx, agentID, generation string) (active bool, err error) {
+func cancelChatQuotaTx(tx *sql.Tx, agentID string) (active bool, err error) {
 	q, err := scanQuota(tx.QueryRow(quotaSelect+` WHERE agent_id=?`, agentID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
@@ -574,19 +574,12 @@ func cancelChatQuotaTx(tx *sql.Tx, agentID, generation string) (active bool, err
 	if err != nil {
 		return false, err
 	}
-	if q.SourceGeneration != generation && q.ContinuedGeneration != generation && q.ManualGeneration != generation {
-		return false, nil
-	}
 	if q.State == QuotaClaimed && q.ProviderStarted {
 		return true, nil
 	}
-	if !quotaControlCancellable(q.State) {
-		return false, nil
-	}
 	// Settled attempts can retain provider_started; it only gates a live claim.
-	_, err = tx.Exec(`UPDATE quota_intents SET state='cancelled', revision=revision+1, due_at=NULL, updated_at=? WHERE agent_id=? AND episode_id=? AND revision=?`,
-		formatTime(timeNow()), agentID, q.EpisodeID, q.Revision)
-	if err == nil && q.Owner.Kind == "room" {
+	cancelled, err := cancelQuotaEpisodeTx(tx, quotaControlSnapshot(q), true)
+	if err == nil && cancelled && q.Owner.Kind == "room" {
 		err = releaseQuotaRoomHoldTx(tx, q.Owner.RoomID)
 	}
 	return false, err

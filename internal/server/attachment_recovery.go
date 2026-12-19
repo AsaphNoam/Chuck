@@ -77,6 +77,7 @@ func (s *Server) recoverMovedAttachments(store *attachment.Store) error {
 
 func (s *Server) recoverConversationAttachments(store *attachment.Store, id string) error {
 	keep := map[string]bool{}
+	superseded := map[string]bool{}
 	if strings.HasPrefix(id, "tt-") {
 		room, err := s.stateStore.ReadThinkTankByCommandID(strings.TrimPrefix(id, "tt-"))
 		if err != nil {
@@ -109,14 +110,23 @@ func (s *Server) recoverConversationAttachments(store *attachment.Store, id stri
 		}
 		// A receipt moved to another owner still names bytes this
 		// conversation accepted; they stay with it as the original.
-		rows, err := s.stateStore.DB().Query(`SELECT message_json FROM attachment_receipts WHERE agent_id=? OR source_agent_id=?`, id, id)
+		rows, err := s.stateStore.DB().Query(`SELECT message_json, CASE WHEN revision>1 AND queue_entry_id<>'' THEN original_json ELSE '' END
+FROM attachment_receipts WHERE agent_id=? OR source_agent_id=?`, id, id)
 		if err != nil {
 			return err
 		}
 		for rows.Next() {
-			var raw string
-			if err = rows.Scan(&raw); err == nil {
+			var raw, original string
+			if err = rows.Scan(&raw, &original); err == nil {
 				err = collect([]byte(raw))
+			}
+			if err == nil && original != "" {
+				var request originalRequest
+				if err = json.Unmarshal([]byte(original), &request); err == nil {
+					for _, descriptor := range request.Attachments {
+						superseded[descriptor.ID] = true
+					}
+				}
 			}
 			if err != nil {
 				rows.Close()
@@ -131,7 +141,7 @@ func (s *Server) recoverConversationAttachments(store *attachment.Store, id stri
 			return err
 		}
 	}
-	return store.PruneUnowned(id, keep)
+	return store.PruneSuperseded(id, keep, superseded)
 }
 
 func collectAttachmentIDs(value any, keep map[string]bool) {

@@ -144,6 +144,7 @@ func (c *ChatRuntime) SendMessageOrHold(ctx context.Context, agentID string, mes
 		next, nextTurn = as.claimQueueHeadLocked("")
 	}
 	as.mu.Unlock()
+	c.observeTransition(agentID, message.RequestID, "held")
 	if !next.empty() {
 		c.runReservedHeld(as, next, nextTurn)
 	}

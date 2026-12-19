@@ -143,7 +143,7 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 			if !json.Valid(bytes.TrimSpace(diag.Bytes())) {
 				t.Fatalf("diagnostic is not one JSON value: %s", diag.String())
 			}
-			return nil
+			return append(json.RawMessage(nil), diag.Bytes()...)
 		}
 		if diag.Len() != 0 {
 			t.Fatalf("success diagnostic %s", diag.String())
@@ -201,20 +201,41 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 		t.Fatalf("ordered queue %+v err=%v", queued.Queue, err)
 	}
 	firstQueued, secondQueued := queued.Queue[0], queued.Queue[1]
-	edit := []string{"agent", "edit-queued", id, "--held-id", firstQueued.HeldID, "--expected-revision", fmt.Sprint(firstQueued.Revision), "--text", "revised first", "--request-id", "cli_edit_1", "--json"}
+	queuedFile := filepath.Join(home, "queue-edit.txt")
+	if err := os.WriteFile(queuedFile, []byte("Attachment added to the queue revision"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	edit := []string{"agent", "edit-queued", id, "--held-id", firstQueued.HeldID, "--expected-revision", fmt.Sprint(firstQueued.Revision), "--text", "revised first", "--attach", queuedFile, "--request-id", "cli_edit_1", "--json"}
 	saved := run("", 0, edit...)
-	if !bytes.Contains(saved, []byte(`"revision":2`)) || !bytes.Contains(saved, []byte("revised first")) {
+	if !bytes.Contains(saved, []byte(`"revision":2`)) || !bytes.Contains(saved, []byte("revised first")) || !bytes.Contains(saved, []byte("queue-edit.txt")) {
 		t.Fatalf("edit-queued %s", saved)
 	}
 	if retry := run("", 0, edit...); !bytes.Contains(retry, []byte(`"revision":2`)) {
 		t.Fatalf("edit-queued retry %s", retry)
 	}
-	run("", 1, "agent", "edit-queued", id, "--held-id", firstQueued.HeldID, "--expected-revision", "1", "--text", "stale", "--request-id", "cli_edit_2", "--json")
+	if stale := run("", 1, "agent", "edit-queued", id, "--held-id", firstQueued.HeldID, "--expected-revision", "1", "--text", "stale", "--request-id", "cli_edit_2", "--json"); !bytes.Contains(stale, []byte("held_changed")) {
+		t.Fatalf("stale edit reason: %s", stale)
+	}
 	run("", 0, "agent", "withdraw", id, "--held-id", firstQueued.HeldID, "--revision", "2", "--json")
 	if err := json.Unmarshal(run("", 0, "agent", "held", id, "--json"), &queued); err != nil || len(queued.Queue) != 1 || queued.Queue[0].HeldID != secondQueued.HeldID || queued.Queue[0].Revision != 1 {
 		t.Fatalf("queue after withdraw %+v err=%v", queued.Queue, err)
 	}
 	run("", 0, "agent", "withdraw", id, "--held-id", secondQueued.HeldID, "--revision", "1", "--json")
+	if recovered := run("", 0, "agent", "held", id, "--json"); !bytes.Contains(recovered, []byte(`"recovery"`)) || !bytes.Contains(recovered, []byte("second queued")) {
+		t.Fatalf("CLI withdrawal was not offered for recovery: %s", recovered)
+	}
+	for i := range 5 {
+		run("", 0, "agent", "send", id, "--text", fmt.Sprintf("capacity probe %d", i), "--json")
+	}
+	if full := run("", 1, "agent", "send", id, "--text", "one too many", "--json"); !bytes.Contains(full, []byte("queue_full")) {
+		t.Fatalf("queue full reason: %s", full)
+	}
+	if err := json.Unmarshal(run("", 0, "agent", "held", id, "--json"), &queued); err != nil || len(queued.Queue) != 5 {
+		t.Fatalf("capacity list %+v %v", queued, err)
+	}
+	for _, entry := range queued.Queue {
+		run("", 0, "agent", "withdraw", id, "--held-id", entry.HeldID, "--revision", fmt.Sprint(entry.Revision), "--json")
+	}
 	steered := run("", 0, "agent", "steer", id, "--text", "correction", "--json")
 	if !bytes.Contains(steered, []byte(`"steered":true`)) && !bytes.Contains(steered, []byte(`"outcome":"steered"`)) {
 		t.Fatalf("steer %s", steered)

@@ -109,9 +109,14 @@ type quotaControlDB interface {
 }
 
 func cancelQuotaSnapshotTx(db quotaControlDB, snapshot QuotaControlSnapshot) (bool, error) {
+	return cancelQuotaEpisodeTx(db, snapshot, false)
+}
+
+func cancelQuotaEpisodeTx(db quotaControlDB, snapshot QuotaControlSnapshot, allowSettled bool) (bool, error) {
 	var revision int64
-	err := db.QueryRow(`SELECT revision FROM quota_intents WHERE agent_id=? AND episode_id=? AND source_generation=? AND executing_turn=? AND attempt_token=? AND provider_started=0 AND state IN (?,?,?,?,?,?)`,
-		snapshot.AgentID, snapshot.EpisodeID, snapshot.SourceGeneration, snapshot.ExecutingTurn, snapshot.AttemptToken,
+	const cancellable = ` AND (provider_started=0 OR (? AND state<>'claimed')) AND state IN (?,?,?,?,?,?)`
+	err := db.QueryRow(`SELECT revision FROM quota_intents WHERE agent_id=? AND episode_id=? AND source_generation=? AND executing_turn=? AND attempt_token=?`+cancellable,
+		snapshot.AgentID, snapshot.EpisodeID, snapshot.SourceGeneration, snapshot.ExecutingTurn, snapshot.AttemptToken, allowSettled,
 		QuotaDisabled, QuotaUnknownReset, QuotaScheduled, QuotaDeferred, QuotaClaimed, QuotaNeedsAttention).Scan(&revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
@@ -120,9 +125,9 @@ func cancelQuotaSnapshotTx(db quotaControlDB, snapshot QuotaControlSnapshot) (bo
 		return false, err
 	}
 	res, err := db.Exec(`UPDATE quota_intents SET state='cancelled', revision=revision+1, due_at=NULL, updated_at=?
-	WHERE agent_id=? AND episode_id=? AND revision=? AND source_generation=? AND executing_turn=? AND attempt_token=? AND provider_started=0 AND state IN (?,?,?,?,?,?)`,
+	WHERE agent_id=? AND episode_id=? AND revision=? AND source_generation=? AND executing_turn=? AND attempt_token=?`+cancellable,
 		formatTime(timeNow()), snapshot.AgentID, snapshot.EpisodeID, revision, snapshot.SourceGeneration, snapshot.ExecutingTurn,
-		snapshot.AttemptToken, QuotaDisabled, QuotaUnknownReset, QuotaScheduled, QuotaDeferred, QuotaClaimed, QuotaNeedsAttention)
+		snapshot.AttemptToken, allowSettled, QuotaDisabled, QuotaUnknownReset, QuotaScheduled, QuotaDeferred, QuotaClaimed, QuotaNeedsAttention)
 	if err != nil {
 		return false, err
 	}

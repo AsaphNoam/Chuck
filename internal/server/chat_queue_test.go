@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,6 +11,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 func queueRequest(t *testing.T, method, url string, body any) (*http.Response, map[string]any) {
@@ -199,5 +203,89 @@ func TestDraftTrackedOversizeRefusalIsDurable(t *testing.T) {
 	}
 	if _, body := queueRequest(t, http.MethodGet, url+"?recovery_request_id=d3", nil); body["draft_admission"] != "accepted" {
 		t.Fatalf("accepted decision = %v", body["draft_admission"])
+	}
+}
+
+func TestChatQueueAttachmentReuseReplaysAfterStartupPrunesOriginalBytes(t *testing.T) {
+	srv, h, id, _ := busyAttachmentTestServer(t)
+	path := "/api/sessions/" + id + "/prompt"
+	part := uploadPart{field: "asset1", name: "reused.txt", data: []byte("original queued bytes")}
+	response, body := postAttachmentMessage(t, h, path, messageMetadata(t, "owner", "first queued", part), part)
+	if response.StatusCode != http.StatusAccepted {
+		t.Fatalf("owner Send: %d %s", response.StatusCode, body)
+	}
+	asset := decodeAttachmentAcceptance(t, body).Attachments[0]
+	original := map[string]any{"request_id": "reuse", "text": "second queued", "attachment_ids": []string{asset.ID}}
+	if response, body = postJSONHandler(t, h, path, original); response.StatusCode != http.StatusAccepted {
+		t.Fatalf("reused attachment Send: %d %s", response.StatusCode, body)
+	}
+	for _, requestID := range []string{"owner", "reuse"} {
+		rec, err := srv.stateStore.AttachmentReceipt(id, requestID)
+		if err != nil || rec.Delivery != "held" {
+			t.Fatalf("pending entry: %+v %v", rec, err)
+		}
+		data, _ := json.Marshal(map[string]any{"request_id": "edit-" + requestID, "held_id": rec.QueueEntryID, "expected_revision": rec.Revision, "text": "without the attachment"})
+		saved := serveLocal(t, h, http.MethodPatch, path, bytes.NewReader(data))
+		if saved.Code != http.StatusOK {
+			t.Fatalf("revise %s: %d %s", requestID, saved.Code, saved.Body)
+		}
+	}
+	srv.registry.Shutdown(context.Background())
+	reopened, err := state.Open(srv.configStore.Home())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reopened.Close() })
+	cfg, err := srv.configStore.ReadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted := New(srv.configStore, reopened, runtime.NewRegistry(reopened), cfg, srv.log)
+	h = restarted.routes()
+	if got := doGET(t, h, "/api/sessions/"+id+"/attachments/"+asset.ID); got.Code != http.StatusNotFound {
+		t.Fatalf("superseded blob reads after startup: %d", got.Code)
+	}
+	if response, body = postJSONHandler(t, h, path, original); response.StatusCode != http.StatusAccepted || !bytes.Contains(body, []byte(`"delivery":"released"`)) {
+		t.Fatalf("original replay after prune: %d %s", response.StatusCode, body)
+	}
+	original["text"] = "different text using the pruned ID"
+	if response, body = postJSONHandler(t, h, path, original); response.StatusCode != http.StatusConflict || !bytes.Contains(body, []byte("different content")) {
+		t.Fatalf("changed replay after prune: %d %s", response.StatusCode, body)
+	}
+}
+
+func TestChatQueueExpiredHandoffReturnsOneRecoveryAfterRestart(t *testing.T) {
+	srv, ts, id, _ := busyChatServer(t, nil)
+	path := "/api/sessions/" + id + "/prompt"
+	url := ts.URL + path
+	_, queued := queueRequest(t, http.MethodPost, url, map[string]any{"request_id": "expire-me", "text": "one recoverable message"})
+	heldID, _ := queued["held_id"].(string)
+	if heldID == "" {
+		t.Fatalf("queue reply: %v", queued)
+	}
+	response, withdrawn := queueRequest(t, http.MethodDelete, url+"?handoff=draft&revision=1&held_id="+heldID, nil)
+	token, _ := withdrawn["handoff_token"].(string)
+	if response.StatusCode != http.StatusOK || token == "" {
+		t.Fatalf("draft handoff: %d %v", response.StatusCode, withdrawn)
+	}
+	exact := "?recovery_request_id=expire-me"
+	if _, status := queueRequest(t, http.MethodGet, url+exact, nil); status["recovery_status"] != "pending" {
+		t.Fatalf("handoff was not fenced: %v", status)
+	}
+	if response, body := queueRequest(t, http.MethodDelete, url+exact, nil); response.StatusCode != http.StatusConflict || queueErrorCode(body) != "recovery_changed" {
+		t.Fatalf("dismiss while fenced: %d %v", response.StatusCode, body)
+	}
+	if _, err := srv.stateStore.DB().Exec(`UPDATE attachment_receipts SET handoff_expires_at=? WHERE agent_id=? AND request_id=?`, time.Now().Add(-time.Second).UTC().Format(time.RFC3339Nano), id, "expire-me"); err != nil {
+		t.Fatal(err)
+	}
+	srv.registry.Shutdown(context.Background())
+	if err := srv.stateStore.ReleaseRestartedAttachments(); err != nil {
+		t.Fatal(err)
+	}
+	if response, body := queueRequest(t, http.MethodDelete, url+exact+"&handoff_token="+token, nil); response.StatusCode != http.StatusConflict || queueErrorCode(body) != "handoff_expired" {
+		t.Fatalf("late acknowledgement: %d %v", response.StatusCode, body)
+	}
+	if _, status := queueRequest(t, http.MethodGet, url+exact, nil); status["recovery_status"] != "offered" || len(status["recoveries"].([]any)) != 1 {
+		t.Fatalf("not exactly one recovery: %v", status)
 	}
 }

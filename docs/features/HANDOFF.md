@@ -92,9 +92,17 @@ items: FS-03.R132–R135, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99,
   both sides of the quota reservation, FIFO, and a paired-phone lost oversize refusal.
 - **Next, slice 3 (TS-08.R186).** Desktop and phone queue disclosure, edit, Send now,
   recoveries, IndexedDB draft handoff and tracked Send; labeled screenshots.
-- **Owed evidence.** Runtime marker/transport fault injection; HTTP lost-reply and handoff
-  expiry fault injection; FS-22.A12's attachment reuse/prune/replay; desktop and phone
-  acceptance.
+- **Backend acceptance checkpoint (2026-12-19).** Focused FTS5 race checks passed for marker
+  sync failure with a readable marker and transport shutdown after marker sync, for direct
+  Send and Send now. A cancelled write-slot wait emits no frame; a short frame offers uncertain
+  recovery. The runtime now publishes queue admission changes across devices. HTTP checks
+  cover expired-handoff recovery and late acknowledgement, and reuse, pruning and exact JSON
+  replay across a reopened store and server. The built CLI verified attachment revision,
+  replay, typed full/stale refusals and immediate withdrawal recovery. Migration verification
+  replays the new provisional flag from the old checkpoint, and manual quota cancellation now
+  uses the shared quota writer.
+- **Owed evidence.** Rendered desktop and paired-phone acceptance, two-tab fault injection and
+  the remaining runtime search, restart and quota combinations in the ready change.
 
 Native rewind Edit and cursor Fork from here: NATIVE-REWIND-1 through -4 are fixed and passed
 the independent fix check. Slice 4 waits on the packaged Claude/Codex receipts and the rendered

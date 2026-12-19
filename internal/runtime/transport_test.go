@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -369,5 +370,34 @@ func TestTransportCallBeforeWriteFencesTheFirstByte(t *testing.T) {
 		return nil
 	}); !errors.Is(err, errTransportClosed) {
 		t.Fatalf("closed transport err = %v", err)
+	}
+}
+
+func TestTransportCancelableClaimWaitsForWriteSlot(t *testing.T) {
+	var wire bytes.Buffer
+	tr := NewTransport(&wire, nil, nil)
+	tr.writeSlot <- struct{}{}
+	defer func() { <-tr.writeSlot }()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		_, err := tr.CallBeforeWrite(ctx, "session/prompt", nil, func() error {
+			return errors.New("slot cancellation reached the pre-write hook")
+		})
+		done <- err
+	}()
+	waitFor(t, "registered Call waiting on the write slot", func() bool {
+		tr.mu.Lock()
+		defer tr.mu.Unlock()
+		return len(tr.pending) == 1
+	})
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) || wire.Len() != 0 {
+			t.Fatalf("cancelled call wrote %d bytes, error %v", wire.Len(), err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancelled call still waiting on a busy write slot")
 	}
 }

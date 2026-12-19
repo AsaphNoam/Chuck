@@ -12,6 +12,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"image"
 	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -320,6 +321,165 @@ func (w *messageTestWriter) Sync() error {
 func (w *messageTestWriter) Close() error   { return w.file.Close() }
 func (w *messageTestWriter) Discard() error { w.file.Close(); return os.Remove(w.file.Name()) }
 func (w *messageTestWriter) NextSeq() int64 { return 1 }
+
+type markerFaultWriter struct {
+	*messageTestWriter
+	marker    bool
+	appended  chan struct{}
+	proceed   chan struct{}
+	failSync  bool
+	afterSync func()
+}
+
+func (w *markerFaultWriter) Append(event Event) error {
+	w.marker = event.Type == EvPromptWritten
+	return w.messageTestWriter.Append(event)
+}
+
+func (w *markerFaultWriter) Sync() error {
+	if !w.marker {
+		return w.messageTestWriter.Sync()
+	}
+	close(w.appended)
+	<-w.proceed
+	if w.failSync {
+		return errors.New("injected marker sync failure")
+	}
+	err := w.messageTestWriter.Sync()
+	w.afterSync()
+	return err
+}
+
+func TestChatQueueUnwrittenMarkerFaults(t *testing.T) {
+	for _, sendNow := range []bool{false, true} {
+		for _, failSync := range []bool{false, true} {
+			t.Run(fmt.Sprintf("send_now=%t/sync_failure=%t", sendNow, failSync), func(t *testing.T) {
+				c, spec := newChatTest(t, "stream_text")
+				home := t.TempDir()
+				path := filepath.Join(home, "log.ndjson")
+				file, err := os.Create(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				writer := &markerFaultWriter{messageTestWriter: &messageTestWriter{file: file}, appended: make(chan struct{}), proceed: make(chan struct{}), failSync: failSync}
+				proceed := sync.OnceFunc(func() { close(writer.proceed) })
+				defer proceed()
+				c.SetPersistence(home, func(string, string, *SessionMetaData) (TranscriptWriter, error) { return writer, nil }, &removalIndexer{})
+				dump := filepath.Join(home, "provider-prompt.json")
+				spec.Env = append(spec.Env, "FAKEACP_PROMPT_DUMP="+dump)
+				ctx := context.Background()
+				h, err := c.Start(ctx, spec)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = c.Stop(ctx, h.AgentID) })
+				as, err := c.lookup(h.AgentID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				writer.afterSync = func() { as.transport.shutdown(errors.New("injected shutdown before Call")) }
+				events, unsubscribe := as.hub.Subscribe()
+				defer unsubscribe()
+				message := Message{Text: "private pre-write marker test", RequestID: "marker-request"}
+				if sendNow {
+					if err := c.ensureMessageReceipt(as, &message); err != nil {
+						t.Fatal(err)
+					}
+					row, err := c.store.QueueChatInput(h.AgentID, message.RequestID, state.ChatEnqueue{Generation: as.queueGeneration()})
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer func() {
+						if rec, _, _, err := c.store.ChatQueueAdmission(h.AgentID, "admit-marker"); err != nil || rec.Delivery != "released" {
+							t.Errorf("Send now replay: %+v %v", rec, err)
+						}
+					}()
+					go func() { _ = c.SendNow(ctx, h.AgentID, "admit-marker", row.QueueEntryID, row.Revision) }()
+				} else {
+					go func() { _, _ = c.SendMessageOrHold(ctx, h.AgentID, message) }()
+				}
+				select {
+				case <-writer.appended:
+				case <-time.After(5 * time.Second):
+					t.Fatal("marker did not reach sync barrier")
+				}
+				raw, err := os.ReadFile(path)
+				if err != nil || !bytes.Contains(raw, []byte(`"type":"prompt_written"`)) {
+					t.Fatalf("marker not readable at sync barrier: %s %v", raw, err)
+				}
+				if rec, err := c.store.AttachmentReceipt(h.AgentID, message.RequestID); err != nil || rec.Delivery != "claimed" {
+					t.Fatalf("premature writing receipt: %+v %v", rec, err)
+				}
+			inspect:
+				for {
+					select {
+					case event := <-events:
+						if event.Type == EvUserPrompt {
+							t.Fatal("claimed prompt reached the live stream")
+						}
+					default:
+						break inspect
+					}
+				}
+				proceed()
+				waitFor(t, "release of unwritten marker", func() bool {
+					rec, err := c.store.AttachmentReceipt(h.AgentID, message.RequestID)
+					return err == nil && rec.Delivery == "released" && rec.ReleaseReason == "unsent"
+				})
+				if _, err := os.Stat(dump); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("an unwritten prompt reached the provider")
+				}
+			})
+		}
+	}
+}
+
+type partialPromptWriter struct {
+	io.Writer
+	entered chan struct{}
+}
+
+func (w partialPromptWriter) Write(frame []byte) (int, error) {
+	if bytes.Contains(frame, []byte(`"method":"session/prompt"`)) {
+		written, err := w.Writer.Write(frame[:len(frame)/2])
+		close(w.entered)
+		return written, err
+	}
+	return w.Writer.Write(frame)
+}
+
+func TestChatQueuePartialFrameKeepsPossibleDelivery(t *testing.T) {
+	c, h, events, as := startQuotaTestAgent(t, "stream_text")
+	tr := as.transport
+	tr.writeSlot <- struct{}{}
+	entered := make(chan struct{})
+	tr.w = partialPromptWriter{Writer: tr.w, entered: entered}
+	<-tr.writeSlot
+	requestID := "partial-frame"
+	if _, err := c.SendMessageOrHold(t.Context(), h.AgentID, Message{Text: "a partially written prompt", RequestID: requestID}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the partial frame did not reach the writer")
+	}
+	waitFor(t, "possible-delivery settlement", func() bool {
+		rec, err := c.store.AttachmentReceipt(h.AgentID, requestID)
+		return err == nil && rec.Delivery == "unknown"
+	})
+	select {
+	case event := <-events:
+		if event.Type != EvUserPrompt || !bytes.Contains(event.Data, []byte(requestID)) {
+			t.Fatalf("the writing receipt did not publish its prompt: %+v", event)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing visible prompt")
+	}
+	if status, err := c.store.AttachmentRecoveryStatus(h.AgentID, requestID); err != nil || status != "offered" {
+		t.Fatalf("partial prompt recovery %q %v", status, err)
+	}
+}
 
 func TestReceiptFailureAfterDurableMessageNeverRequestsByteRollback(t *testing.T) {
 	c, spec := newChatTest(t, "stream_text")

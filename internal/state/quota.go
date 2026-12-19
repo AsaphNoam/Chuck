@@ -511,6 +511,9 @@ func bindQuotaManualTurnTx(tx *sql.Tx, agentID, generation, turn string) error {
 	if err != nil {
 		return err
 	}
+	if q.ManualGeneration == generation && q.ManualTurn == turn {
+		return nil
+	}
 	if q.Owner.Kind == "task" {
 		var assignedGeneration string
 		err := tx.QueryRow(`SELECT assigned_generation FROM tasks WHERE task_id=? AND assigned_agent_id=? AND state IN (?,?) AND pending_release=0 AND pending_yield=0`+taskRunOpenClause,

@@ -287,11 +287,15 @@ func (t *Transport) writeMessageBefore(ctx context.Context, msg rpcMessage, befo
 	b = append(b, '\n')
 
 	if t.isolatedStdin == nil {
-		ctx = context.Background()
-	} else if _, hasDeadline := ctx.Deadline(); !hasDeadline {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, QuotaCheckCleanupGrace)
-		defer cancel()
+		if beforeWrite == nil {
+			ctx = context.Background()
+		}
+	} else {
+		if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, QuotaCheckCleanupGrace)
+			defer cancel()
+		}
 	}
 	select {
 	case t.writeSlot <- struct{}{}:
@@ -310,8 +314,9 @@ func (t *Transport) writeMessageBefore(ctx context.Context, msg rpcMessage, befo
 			return err
 		}
 	}
+	var written int
 	if t.isolatedStdin == nil {
-		_, err = t.w.Write(b)
+		written, err = t.w.Write(b)
 	} else {
 		// Cancellation can leave an incomplete frame in the pipe. Retire the
 		// input stream before releasing the slot, then let the owner reap the
@@ -321,7 +326,7 @@ func (t *Transport) writeMessageBefore(ctx context.Context, msg rpcMessage, befo
 			_ = t.isolatedStdin.Close()
 			close(closed)
 		})
-		_, err = t.w.Write(b)
+		written, err = t.w.Write(b)
 		if !stop() {
 			<-closed
 			return ctx.Err()
@@ -329,6 +334,9 @@ func (t *Transport) writeMessageBefore(ctx context.Context, msg rpcMessage, befo
 	}
 	if err != nil {
 		return fmt.Errorf("runtime: write frame: %w", err)
+	}
+	if written != len(b) {
+		return fmt.Errorf("runtime: write frame: %w", io.ErrShortWrite)
 	}
 	return nil
 }
