@@ -2158,6 +2158,12 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   attention before reaching the agent, and verify the oldest message still starts once. While the
   write is held before it begins, verify history and search do not show the message. End a turn
   with a quota refusal and no reply, and verify recovery warns that it may have been sent.
+  Repeat that refusal for a message started by Send now, and verify a retried Send now or
+  original Send reports possible delivery, not sent. Kill Chuck after delivery is recorded as
+  starting but before the message enters history. Verify that after restart the message shows
+  in history and search with the may-have-been-sent warning. Let a continuation reach the agent
+  and then stop without a turn while a manual retry is waiting, and verify the oldest message
+  starts once and later continuations are not held back.
 - **A103 (planned)** (R133, R135) — With three messages queued and a separate draft, edit
   the middle row's text and attachments. Save and verify its position, the other messages,
   and the separate draft. Cancel an editor with changes and verify the queued content is intact.
@@ -2168,7 +2174,11 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   Hold a text withdrawal before the browser saves it and verify a second device cannot recover
   or resend it. Lose the browser's confirmation, then retry it and verify one copy remains. Close
   the browser instead and verify the text reaches recovery after two minutes or a restart, and
-  that a browser returning late does not add it to its draft.
+  that a browser returning late does not add it to its draft. Delay the browser's confirmation
+  of one withdrawal, withdraw a different message in a second tab, and reload. Verify each
+  withdrawn text appears in the draft once. Make draft saving fail, type more text, restore
+  saving, and complete a withdrawal. Verify the withdrawn text and the newer typed text are both
+  kept, each once.
 
 - **A104** (R136) — Interleave two thought spans and two tool calls without a message between
   them. Desktop and phone show one disclosure and retain the chronological detail and tool

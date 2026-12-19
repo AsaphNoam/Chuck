@@ -1405,11 +1405,22 @@ queued. A full queue still refuses Send.
 Add an ordinary-turn head admission to `POST /prompt` for **Send now** on an idle generation. The
 request has empty text, no attachments, a new `request_id`, `held_id`, `expected_revision` and
 `admit: "head"`. Accept it only for the current head and revision while no turn is active. It
-needs no free capacity and no steering capability. It runs the TS-01.R54 manual admission and
-returns the head's receipt with `delivery: "submitted"` once its turn starts. It returns
-`delivery: "held"` when the admission is deferred behind a started continuation. A request ID
-replay returns the same result. A busy turn returns `409 turn_active`, so clients keep using
-empty Steer under its capability gate. A non-head or stale revision returns `409 held_changed`.
+needs no free capacity and no steering capability. The same transaction that runs the TS-01.R54
+manual admission records this request ID on the head receipt as its admission request. Replay
+by that request ID finds the head receipt and projects its current state. It never returns a
+result stored at first reply.
+
+Every prompt acceptance reply, including Send now, projects the receipt state at reply time under
+R74. `writing` and `submitted` both project as `delivery: "sent"`, which keeps its existing meaning
+of handed to the provider, not proof of consumption. `attachment_delivery` reports `writing`
+verbatim. `claimed` is never replied. The handler answers after the turn reaches `writing` or a
+pre-write outcome. `unknown` returns `delivery_uncertain`, and `released` or `failed` return
+their existing envelopes. A turn that later settles `unknown`, such as an `end_turn` quota
+refusal with failure metadata and no output, therefore replays as `delivery_uncertain` for both
+the original Send and the Send now request, and the recovery offer remains. Send now returns
+`delivery: "held"` with the head's `held_id` while the admission waits on an active attempt.
+A busy turn returns `409 turn_active`, so clients keep using empty Steer under its capability
+gate. A non-head or stale revision returns `409 held_changed` and records nothing.
 `admit` combined with text, attachments or recovery fields is a validation error. Paired phones
 already have this method under TS-13.R5.
 

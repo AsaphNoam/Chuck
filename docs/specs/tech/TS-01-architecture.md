@@ -892,10 +892,14 @@ Every receipt-bearing prompt turn on this path, queued or direct, crosses durabl
 2. The canonical user event is appended with `delivery: "pending_write"`. Live projections,
    transcript reads and search exclude a pending-write user event. The queue row stays visible
    as sending.
-3. Immediately before the `session/prompt` transport write, the runtime records `writing`. In the
-   same ordered step, it appends a `prompt_written` marker for the request ID. That marker makes the
-   event visible in history, publishes it live and indexes it for search. The pending row retires
-   only then.
+3. Immediately before the `session/prompt` transport write, the runtime commits `writing` to
+   the receipt. That receipt commit is the authoritative possible-write point. It then appends a
+   `prompt_written` marker for the request ID. The marker makes the event visible in history,
+   publishes it live and indexes it for search. The pending row retires only then. The transport
+   write starts only after both succeed. If the marker append fails, nothing has been written. The
+   runtime compares and sets `writing` to `released`, surfaces the history error, and leaves the
+   event hidden, as with any pre-write failure. A crash after the receipt commit and before the
+   marker is repaired at startup, as described below.
 4. The runtime settles the receipt from the shared turn classifier used for quota and session
    failures (TS-04.R86/R105).
 
@@ -928,25 +932,35 @@ capability (TS-03.R99). Native Steer keeps its busy and capability gates (FS-03.
 during a busy turn keeps its approved promotion meaning.
 
 Manual admission is one state transaction, `RequestQuotaManualAdmission`. Under the turn gate it
-compares the episode, the blocked generation and turn, and the head receipt and revision. If no
-continuation attempt has reached `provider_started`, it cancels the episode under FS-01.R43. That
-includes a scheduled, disabled, unknown-reset, deferred or needs-attention episode, and one
-claimed by a dispatcher that has not started the provider. The cancellation invalidates the
+compares the episode, the blocked generation and turn, and the head receipt and revision. An
+active attempt is an episode in `claimed` whose current attempt token has `provider_started`.
+`provider_started` on an episode in any other state names a settled attempt and is ignored. If no
+attempt is active, the transaction cancels the episode under FS-01.R43. That includes a
+scheduled, disabled, unknown-reset, deferred or needs-attention episode, a held episode that
+still carries `provider_started`, and one claimed by a dispatcher that has not started the
+provider. The cancellation invalidates the
 attempt token, so a later dispatcher admission fails its compare-and-set without a turn. The same
 transaction binds the head turn manually. The gate then clears the in-memory block for that
-generation and turn, and the head turn starts. If a continuation has reached `provider_started`,
-the transaction records a durable `manual_admission_requested` mark for the generation and
-changes nothing else. The Send stays queued. Every exit from the continuation re-enters the gate.
-That includes completion, and also a post-start runtime refusal, deferral or hold that produced no
-turn end. Re-entering the gate consumes the mark: it drains the head after a successful
-continuation, or runs the manual admission above otherwise. Replacement or teardown of the
-generation drops the mark. A new quota failure on the head re-blocks the generation and leaves
+generation and turn, and the head turn starts. If an attempt is active, the transaction records a
+durable `manual_admission_requested` mark for that exact attempt token and changes nothing else.
+The Send stays queued. Each transaction that settles the exact attempt clears the mark in the
+same commit and returns whether it was set. Those transactions are completion, deferral, hold,
+cancellation and post-start refusal. With the mark set, the server runs manual admission after
+the commit. The episode is then no longer `claimed`, so admission takes the cancel-and-bind
+branch and cannot set the mark again. After a successful continuation, the turn end hands the gate
+to the head first, and manual admission finds the head already claimed and does nothing. The
+episode row serializes both transactions. A manual request that commits after settlement sees no
+active attempt and admits directly. Replacement or teardown of the generation drops the mark. A new quota failure on the head re-blocks the generation and leaves
 the remaining entries in order. Withdraw, edit and recovery Send never admit the head. Stop,
 archive, transport exit and generation replacement close admission before releasing the old
 generation's remaining entries.
 
-Startup repairs orphaned receipts before serving sessions. It releases `claimed` receipts as
-unsent and appends the same settlement, and it settles `writing` receipts `unknown`. Late
+Startup repairs orphaned receipts before serving sessions, with the receipt as the authority.
+It releases `claimed` receipts as unsent and appends the same settlement idempotently by request
+ID. For each `writing` receipt, it appends `prompt_written` if absent, so the possibly read
+prompt becomes visible and indexed, then settles the receipt `unknown`. A marker without a
+`writing` or later receipt cannot occur. The marker is appended only after that commit. Startup
+also clears every `manual_admission_requested` mark. Late
 callbacks can settle only the exact claim they owned. Whole-turn Edit continues to require a
 clear turn gate, including the absence of queued follow-ups (R51).
 

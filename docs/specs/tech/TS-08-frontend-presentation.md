@@ -2616,24 +2616,33 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   collapse while rows change, and attachment-bearing withdrawal.
 
   Plain-text withdrawal from desktop or phone uses the TS-03.R99 draft handoff. Its local state
-  lives in the existing per-agent draft record, so one `localStorage` write changes the draft, the
-  handoff slot and the applied-token set together. A Web Lock per agent serializes this
-  read-modify-write across tabs when available.
-  1. On the DELETE reply, write the slot `{token, text}` into the record. If that write fails,
-     release the handoff so the server returns the text to recovery.
+  lives in the existing per-agent draft record as the draft text, a map of handoff slots keyed by
+  token, and an applied-token set. One `localStorage` write changes them together. A Web Lock per
+  agent serializes every read-modify-write of the record across tabs when available. That includes
+  ordinary draft autosave, which rewrites only the draft text and preserves the slots and applied
+  tokens.
+  1. On the DELETE reply, add the slot `{token, text}` under its token. This write never replaces
+     or removes another token's slot, and it is skipped for an already applied token, so a
+     replayed DELETE reply cannot apply twice. If the write fails, release the handoff so the
+     server returns the text to recovery.
   2. Acknowledge with the token. A lost reply is retried with the same token, including after
-     reload.
-  3. After a successful acknowledgement, in one write: if the token is not in the applied set,
-     prepend the slot text to the draft currently stored for that agent (FS-03.R90), add the
-     token to the applied set and remove the slot. If the token is already applied, only remove
-     the slot.
-  Reload therefore sees either the slot unapplied, and applies it once, or the token applied with
-  the slot gone. Text typed since stays after the inserted text. If the step 3 write fails, keep
-  the slot and the live composer text, show that the draft could not be saved, and retry on the
-  next draft write or reload. The slot is never dropped after a successful acknowledgement until
-  it is applied. On `handoff_expired`, remove an unapplied slot without touching the draft and
-  show the recovery. Retain applied tokens for 24 hours, bounded per agent. This replaces the
-  current helper, which writes the draft before dismissing and accepts any settled status.
+     reload, for every slot still present.
+  3. After a successful acknowledgement, in one write, for that exact token only: if it is not
+     applied, prepend its slot text to the base draft (FS-03.R90), add it to the applied set and
+     remove its slot. If it is already applied, only remove its slot. The base draft is the acting
+     tab's live composer text when one exists. That text includes edits whose autosave failed.
+     Otherwise the base is the stored draft. Publish the result to the live composer only after
+     the write succeeds.
+
+  Reload sees each slot either unapplied, and applies it once, or applied and gone. Overlapping
+  withdrawals keep separate slots and apply in acknowledgement order, each prepended to the
+  current text. If a step 3 write fails, keep the slot and leave the composer unchanged, so a
+  later autosave cannot persist the text outside the slot. Show that the withdrawn message is
+  waiting to be added to the draft, and retry on the next draft write, storage event or reload.
+  A slot is never dropped after a successful acknowledgement until it is applied. On
+  `handoff_expired`, remove only that token's unapplied slot without touching the draft, and show
+  the recovery. Keep applied tokens for at least 24 hours. This replaces the current helper,
+  which writes the draft before dismissing and accepts any settled status.
 
 ## 3. Interfaces & data shapes
 

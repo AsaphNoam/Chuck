@@ -1170,34 +1170,43 @@ pending, or until it settles through the normal input-delivery path.
 
 Delivery adds two values before `submitted`. `claimed` means the exact claim exists and nothing
 has been written to the provider. `writing` is recorded durably before the transport write and
-means the provider may have read the prompt. The canonical user event is stored as pending-write
-while the receipt is `claimed`. A `prompt_written` marker makes it visible, in the same ordered
-step as `writing`. The search indexer skips pending-write user events and indexes the event at
+means the provider may have read the prompt. The receipt is the authority for both values. The
+canonical user event is stored as pending-write while the receipt is `claimed`. A
+`prompt_written` marker, appended after the `writing` commit and before the transport write,
+makes the event visible. The marker never precedes the receipt. A `writing` receipt without a
+marker is the only partial state. Startup repairs it by appending the marker before settling the
+receipt `unknown` (TS-01.R54). A marker append failure during a live turn releases the receipt
+before any write. The search indexer skips pending-write user events and indexes the event at
 its marker. Settlement to `submitted` or `unknown` follows the TS-01.R54 classifier. Each
 transition compares the exact claim, so late callbacks cannot move another claim. A release from
 `claimed` appends its `prompt_unsent` settlement before releasing the receipt. Replay of that
 repair is idempotent by request ID. Existing `submitted` receipts and user events without a
 delivery field remain visible as before.
 
-The quota episode gains an additive, generation-scoped `manual_admission_requested` mark. TS-01.R54
-owns how it is written and consumed. Defer, hold and post-start refusal transitions return
-whether a mark is present, in the same transaction, so the server re-enters the gate.
+The quota episode gains an additive `manual_admission_requested` mark bound to the exact attempt
+token. It can be set only while the episode is `claimed` with that token and `provider_started`.
+Completion, deferral, hold, cancellation and post-start refusal of that token each clear the mark
+in the same statement that settles the attempt, and report whether it was set. No other path
+clears it except startup and generation teardown. TS-01.R54 owns the follow-up admission.
 
 Release never-submitted entries individually on teardown and release orphaned pending entries
-during startup. Startup releases `claimed` receipts as unsent through the same repair and settles
-`writing` receipts `unknown`. Keep released, failed and uncertain receipts available by exact
+during startup. Startup releases `claimed` receipts as unsent through the same repair. It
+completes any missing marker for `writing` receipts and then settles them `unknown`. Keep released, failed and uncertain receipts available by exact
 request ID, with bounded pages for discovery. A new accepted recovery attempt settles only its
 source receipt.
 
 A text withdrawal that requests draft handoff moves the entry to `withdrawing`. The move records a
 server-minted handoff token and a two-minute lease in the same compare-and-set. A `withdrawing`
 receipt is excluded from recovery discovery, recovery claims, dismissal and status `offered`.
+Each withdrawal has its own receipt, token and lease, so overlapping withdrawals in one
+conversation never share or replace ownership.
 Acknowledgement with the exact token settles it as dismissed and records that token as the
 settler. A retry with the same token then replays success. Any other token, or an acknowledgement
 after expiry, is refused. An explicit release with the token returns the receipt to `released`.
 After lease expiry, receipt queries treat it as `released`. The next write or startup records
-that state. A server timer publishes the recovery change at expiry so other devices see it. Withdrawal without draft handoff, and every attachment-bearing withdrawal,
-releases directly as before (FS-03.R90/R133, INV §§5/19).
+that state. A server timer publishes the recovery change at expiry so other devices see it.
+Withdrawal without draft handoff, and every attachment-bearing withdrawal, releases directly as
+before (FS-03.R90/R133, INV §§5/19).
 
 ## 3. Interfaces & data shapes
 

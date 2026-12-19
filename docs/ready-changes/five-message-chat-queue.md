@@ -6,7 +6,7 @@ edit any pending message in place. Cancel, Stop and restart recovery, and editin
 runs are confirmed.
 **Relevant requirements:** FS-03.R132–R135/R100, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73,
 TS-03.R99, TS-08.R186, TS-13.R34, INV §2/§4/§5/§8/§9/§11/§14/§15/§16/§17/§18/§19/§20/§23.
-**Design review:** CHAT-QUEUE-DESIGN-3 is closed. The revisions for -1, -2 and -4 await independent verification.
+**Design review:** CHAT-QUEUE-DESIGN-3 is closed. The residual revisions for -1, -2 and -4 after `feb68b22` await independent verification.
 
 ## Outcome
 
@@ -39,14 +39,24 @@ entries, with Edit and Withdraw available on each pending message.
   the receipt is `unknown`, the prompt stays in history and recovery warns. Apply the same checks
   to a direct Send on the shared path. Inject a fake-ACP `end_turn` result that carries quota
   failure metadata and no turn output. Verify `unknown`, the recovery offer and the source
-  request ID on the quota episode.
+  request ID on the quota episode. Start the head with **Send now** and inject the same result.
+  The first reply may read `sent` (handed to the provider). Replay of both the Send now request ID
+  and the original Send must return `delivery_uncertain`. Kill Chuck, or fail the transcript
+  append, after the `writing` commit and before `prompt_written`. After a crash, startup appends
+  the marker, the prompt is visible and searchable, and the receipt is `unknown`. After a live
+  append failure, the receipt is `released`, the event stays hidden and no frame reaches the
+  fake adapter.
 - With Auto continue off, queue two messages and end a turn on quota. Then Send a third message.
   Repeat with **Send now** on a full queue on desktop and phone for an agent without steering.
   Verify that the head starts once under a manual binding and the episode is cancelled. The order
   and runtime generation must be unchanged. Race manual admission against a dispatcher claim
   before `provider_started` and verify that the dispatcher cannot start. Race it after
   `provider_started` where the attempt defers, holds or is refused without a turn end, and
-  verify the head then starts once.
+  verify the head then starts once. Hold after `provider_started` and before any frame while
+  Send or Send now is pending. Verify the hold clears the token-bound mark in the same commit,
+  the head starts once, and a second manual request against the held episode cancels and binds
+  instead of re-marking. Also commit the manual request just after the hold and verify direct
+  admission.
 - After edits and pruning, replay original JSON and change its payload. Expect the original
   acceptance and a content conflict, as specified in FS-22.A12.
 - Hold the handoff acknowledgement while a second device tries recovery, dismissal and Send, and
@@ -54,7 +64,24 @@ entries, with Edit and Withdraw available on each pending message.
   and send a late acknowledgement. Check one recoverable copy and an unchanged late draft. After
   a successful acknowledgement, reload before and after the single local apply write, with newer
   draft text typed. Verify one copy ahead of the newer text. Make the apply write fail and verify
-  the slot survives and applies once later.
+  the slot survives and applies once later. Accept the first acknowledgement and delay its reply,
+  withdraw a different row in a second tab, reload, and verify that both slots survive and each
+  text applies once. Replay a DELETE reply for an applied token and verify no new slot. Fail
+  autosave, type newer text, restore storage and complete a transfer. Verify that the withdrawn
+  text precedes the newer live text, each once.
+
+## Durable boundaries
+
+| Boundary | Authoritative state | Readers see | Restart or replay reconciliation |
+|---|---|---|---|
+| Send accepted into the queue | Pending receipt and original-request evidence (one transaction) | Queue row; no history | Startup releases it for recovery; replay by original evidence (-3 closure) |
+| Head claim | Receipt `claimed` | Row shows sending; pending-write user event hidden from history, live stream and search | Startup releases as unsent and appends `prompt_unsent` idempotently |
+| Possible write | Receipt `writing` commit, followed by the `prompt_written` marker | After the marker: visible, indexed, row retired | Missing marker appended at startup, then `unknown`. A live append failure releases before the write |
+| Settlement | Receipt `submitted` or `unknown` from the shared classifier and correlated output | Reply/replay project current receipt: `sent` for writing/submitted, `delivery_uncertain` for unknown | Replay re-projects; never returns a stored first reply |
+| Send now admission | `RequestQuotaManualAdmission`: episode cancel+bind, or token-bound mark; admission request ID recorded on head receipt | `sent`/`held`/`delivery_uncertain` projected from the head receipt | Mark cleared by the exact attempt's settling commit, by teardown or by startup. Replay finds the head receipt by admission request ID |
+| Active continuation attempt | Episode `claimed` with its token and `provider_started` | Head waits; queue visible | Any settlement of that token consumes the mark and admits the head. A held episode with `provider_started` is not active |
+| Draft handoff (server) | Per-withdrawal `withdrawing` receipt, token and lease | Excluded from recovery elsewhere | Exact-token acknowledgement replays success. Expiry or startup releases |
+| Draft handoff (browser) | Per-agent draft record: token-keyed slots, applied set and draft, written once under a Web Lock | Composer updated only after the apply write | Reload retries the acknowledgement per slot and applies unapplied slots once. Live composer text is the merge base |
 
 ## State and ownership
 

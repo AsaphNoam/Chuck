@@ -494,6 +494,14 @@ and pruned files. FS-22.A12 covers both exact replay and content conflict after 
 
 Implementation waits on the remaining Must-fix cases below.
 
+The follow-up spec commit after `feb68b22` revised the residual cases, which remain open until
+independent Codex Sol 6.2 High verification. The receipt `writing` commit is the authority, and
+startup appends any missing `prompt_written` before settling `unknown`. Replies and Send now
+replay project the current receipt. An active attempt means `claimed` plus `provider_started`. A
+token-bound mark is cleared by the exact attempt's settling commit. Browser handoff slots are keyed
+by token and merge into the live composer text. The ready change records every durable boundary.
+No product decision is pending.
+
 - **Must fix** **CHAT-QUEUE-DESIGN-1** — Reconcile the durable write boundary and the receipt
   reply. Verified that TS-01.R54 now uses the shared classifier and correlated output, preserves
   recovery for a typed quota failure without output, and hides the pending-write echo from
