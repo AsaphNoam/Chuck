@@ -254,25 +254,6 @@ None.
 
 ## Review queue
 
-### Rename a group from its header
-
-- **Scope:** human-requested `/work`: right-clicking a named group header on a scoped
-  project page adds **Rename group** to the R77 menu; the dialog relabels all active
-  members through new `POST /api/projects/{project}/groups/rename` (claims every member,
-  rereads, one `SetAgentsGroup` transaction; phone-denied). Renaming onto an existing label
-  merges, with a hint. Governing requirements: new FS-02.R87/A68, TS-03.R98.
-- **Checks:** `make check-specs` ok; Go `internal/server` and `internal/state` pass in
-  both variants (`make test` default run; `-tags sqlite_fts5` direct), new
-  `groups_rename_test.go` also under `-race`. `make test` overall fails only on
-  `TestClaudeProberUsesTheSelectedExecutable`, which also fails on clean HEAD
-  (`not_logged_in`, environmental). UI: `tsc -b` ok; full suite 1629/1630, the failure
-  being the concurrent Follow-ups Retry case (passes on clean HEAD). `make embed` in the
-  main checkout is blocked by concurrent `followups.css` raw-font lint; a clean HEAD+change
-  worktree embedded and passed a real-server browser check (`TestGroupBrowserFixture`):
-  screenshots and script in shared resources `group-rename/`.
-- **Integration:** concurrent Follow-ups/spec edits preserved and unstaged. Next owner:
-  scoped review.
-
 ### Desktop New agent opens the launched agent
 
 - **Scope:** human-requested `/work`: a successful dashboard **New agent** launch now
@@ -502,6 +483,36 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Rename a group from its header (`4cdb411b`, reviewed on `df20af21`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **GROUP-RENAME-1** — Concurrent renames can both report a merge and leave
+  two groups. `internal/server/groups.go:360–411` claims and rechecks only the original
+  members. The HTTP probe paused `auth → billing` and `billing → auth` after both
+  claimed their disjoint source sets. Both returned 200 and swapped the members. Either
+  serial order would leave one merged group. Revalidate the complete source set at the
+  transactional write boundary and refuse a changed set, or provide equivalent serialization.
+  Verify the swap and an agent joining the source after selection (FS-02.R87, TS-03.R98,
+  TS-06.R35, INV §§5/15/17).
+- **Must fix** **GROUP-RENAME-2** — The route accepts a second JSON value after the
+  request object (`internal/server/groups.go:334–340`). Posting
+  `{"group":"auth","to":"billing"}{}` returned 200 and changed both stored member labels.
+  Require end of input after the single bounded object. Verify a validation response and
+  unchanged membership for trailing input (TS-03.R98, INV §§11/16/17).
+- **Must fix** **GROUP-RENAME-3** — A valid 256-character unbroken label overflows the
+  dialog title and the merge hint (`ui/src/components/groups/RenameGroupDialog.tsx:36–44`).
+  At 1024 px in Chromium, the 718 px dialog had horizontal scroll widths of 6454 px
+  for the title and 3321 px for the destination hint. The long destination pushes Cancel
+  and Rename out of view until the user scrolls horizontally. Wrap both labels within the
+  dialog and contain the form width. Verify that the title, hint and actions remain visible
+  together at the desktop minimum (FS-02.R87, TS-03.R56, INV §§8/13).
+
+Independent checks on `df20af21`: all 11 scoped dashboard tests and the isolated UI build
+passed. Existing rename tests and the remote route inventory passed. The two HTTP probes
+reproduced the defects in both Go variants. Chromium at 1024 px with the embedded UI and
+fake ACP passed menu, selected input, Escape, keyboard submit, merge and project isolation.
+The overflow screenshots, browser runner and API probe are in shared resources
+`group-rename-review/`. Next owner: scoped `/fix`.
 
 ### Menu failures behind modal surfaces (found while fixing Copy image, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
