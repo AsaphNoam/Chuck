@@ -2596,9 +2596,12 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   Extend the R56 tail and R164 delivery seam with the TS-03.R99 ordered snapshot. A mutation
   reply, stream invalidation, reconnect or transcript match refreshes shared state by conversation
   and exact request identity. Fence reads started before a newer accepted mutation. The canonical
-  transcript echo retires only its own queue row. The transcript projection hides a user event
-  once a `prompt_unsent` settlement for its request ID arrives (TS-01.R54). Keep assignment entries and recovery actions
-  in their existing semantic sections. New recovery pages preserve targeting by receipt ID.
+  transcript echo retires only its own queue row. The echo counts only when it is visible.
+  A pending-write user event neither renders nor retires the row. The row shows as sending until
+  `prompt_written` makes the event visible, and a `prompt_unsent` settlement returns it to
+  recovery (TS-01.R54). On an idle quota-blocked generation, the head row offers **Send now**
+  through the TS-03.R99 head admission. When busy, it keeps the existing capability-gated empty
+  Steer. Keep assignment entries and recovery actions in their existing semantic sections. New recovery pages preserve targeting by receipt ID.
   Show the one-row state directly and use the existing disclosure control for two or more rows
   (FS-03.R133). Keep its count and expansion state available to assistive technology. When a
   focused control disappears on withdrawal or delivery, focus the next remaining row action,
@@ -2612,13 +2615,25 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   and files intact. Verify keyboard and touch across desktop and phone, including stale Save,
   collapse while rows change, and attachment-bearing withdrawal.
 
-  Plain-text withdrawal from desktop or phone uses the TS-03.R99 draft handoff. The browser
-  stores the returned text in a local handoff slot keyed by agent and token, then acknowledges it.
-  The text enters the composer only after the acknowledgement succeeds, before any existing draft
-  text under FS-03.R90. If the acknowledgement is lost, the slot survives reload and the browser
-  retries the same token. On `handoff_expired`, it discards the slot without touching the draft
-  and shows the recovery. If local storage refuses the slot, it releases the handoff. This
-  replaces the current order, which writes the draft first and accepts any settled status.
+  Plain-text withdrawal from desktop or phone uses the TS-03.R99 draft handoff. Its local state
+  lives in the existing per-agent draft record, so one `localStorage` write changes the draft, the
+  handoff slot and the applied-token set together. A Web Lock per agent serializes this
+  read-modify-write across tabs when available.
+  1. On the DELETE reply, write the slot `{token, text}` into the record. If that write fails,
+     release the handoff so the server returns the text to recovery.
+  2. Acknowledge with the token. A lost reply is retried with the same token, including after
+     reload.
+  3. After a successful acknowledgement, in one write: if the token is not in the applied set,
+     prepend the slot text to the draft currently stored for that agent (FS-03.R90), add the
+     token to the applied set and remove the slot. If the token is already applied, only remove
+     the slot.
+  Reload therefore sees either the slot unapplied, and applies it once, or the token applied with
+  the slot gone. Text typed since stays after the inserted text. If the step 3 write fails, keep
+  the slot and the live composer text, show that the draft could not be saved, and retry on the
+  next draft write or reload. The slot is never dropped after a successful acknowledgement until
+  it is applied. On `handoff_expired`, remove an unapplied slot without touching the draft and
+  show the recovery. Retain applied tokens for 24 hours, bounded per agent. This replaces the
+  current helper, which writes the draft before dismissing and accepts any settled status.
 
 ## 3. Interfaces & data shapes
 

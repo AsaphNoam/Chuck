@@ -887,42 +887,68 @@ settlement, so a definite provider refusal can restore the entry at the head. A 
 no-consumption Steer fallback transfers the same claim to the next ordinary turn.
 
 Queue claims fence the exact generation, turn and receipt revision before any provider write.
-Every receipt-bearing prompt turn on this path, queued or direct, crosses three durable points in
-order. The claim records `claimed` before the canonical user event is appended. The runtime records
-`writing` immediately before the `session/prompt` transport write, after the user event is
-appended. The runtime records `submitted` at the first consumption evidence. That evidence is the
-prompt result or any provider output, permission request or tool call attributed to the turn. A failure, Stop or
-generation fence before `writing` releases the receipt as unsent. If the canonical user event
-was already appended, the release also appends a `prompt_unsent` settlement for the request ID.
-It removes that event from search before the recovery is published. Transcript projections hide
-a user event with a matching settlement, so history and search never show an unwritten prompt as
-sent (FS-03.R133–R134). A receipt that reached `writing` without consumption evidence settles
-`unknown` under FS-03.R100. Its user event stays in history and keeps the duplicate warning.
-Once the gate can accept a turn again, it considers the next entry through the same path. A
-history or storage refusal that also prevents the next entry from starting leaves the rest
-available to withdraw or recover and surfaces the blocking error. The runtime retries admission
-only when the existing blocker clears. Reuse the prompt preparation and transcript path,
-correlating history by the original Send request ID.
+Every receipt-bearing prompt turn on this path, queued or direct, crosses durable points in order.
+1. The claim records `claimed`.
+2. The canonical user event is appended with `delivery: "pending_write"`. Live projections,
+   transcript reads and search exclude a pending-write user event. The queue row stays visible
+   as sending.
+3. Immediately before the `session/prompt` transport write, the runtime records `writing`. In the
+   same ordered step, it appends a `prompt_written` marker for the request ID. That marker makes the
+   event visible in history, publishes it live and indexes it for search. The pending row retires
+   only then.
+4. The runtime settles the receipt from the shared turn classifier used for quota and session
+   failures (TS-04.R86/R105).
+
+Consumption evidence is correlated provider output attributed to the turn. As in FS-03.R100, that
+output is assistant message or thought content, a tool call, a plan, or a permission request or
+question. Failure records, rate-limit
+or usage updates, notices and the prompt result itself are not consumption. A turn the classifier
+completes as success settles `submitted`. Correlated output during the turn also settles `submitted`,
+whatever the terminal outcome. A turn classified as quota, terminal failure, unknown or provider
+error settles `unknown` when it has no correlated output. That includes an `end_turn` result
+carrying typed failure metadata. The receipt then keeps the FS-03.R100/FS-01.R42 recovery offer.
+Quota evidence still names the receipt, so a successful continuation settles it through the
+existing source-request path. A failure, Stop or generation fence before `writing` releases the
+receipt as unsent and appends a `prompt_unsent` settlement for the request ID. The event was
+never visible or indexed, so no search removal is needed. A receipt that reached `writing`
+without consumption evidence settles `unknown` under FS-03.R100. Its user event stays visible
+with the duplicate warning. Once the gate can accept a turn again, it considers the next entry
+through the same path. A history or storage refusal that also prevents the next entry from
+starting leaves the rest available to withdraw or recover and surfaces the blocking error. The
+runtime retries admission only when the existing blocker clears. Reuse the prompt preparation and
+transcript path, correlating history by the original Send request ID.
 
 The quota gate controls when the current generation can drain again. A quota continuation has
-priority and completion re-enters the same gate. Clearing the quota gate on a still-live agent
+priority and its completion re-enters the same gate. Clearing the quota gate on a still-live agent
 reconsiders the head when ordinary turns are admissible. A blocked generation with an empty
-queue keeps the existing manual Send path. With pending entries, two operator actions admit the
-head. One is an accepted Send, which appends within capacity. The other is empty Steer for the
-displayed head and revision, which needs no capacity. Either action takes the turn gate and binds
-the head turn through the existing manual quota binding before any provider work. That binding
-cancels a scheduled, disabled or unknown-reset episode under FS-01.R43. In the same critical
-section, the gate clears the in-memory block only for the generation and turn that binding
-superseded. The durable quota transaction serializes with continuation admission. If a
-continuation has already claimed the episode or holds the gate, binding fails without side effects. The
-Send stays queued and the continuation's completion drains the head. A new quota failure on the
-head re-blocks the generation and leaves the remaining entries in order. Withdraw, edit and
-recovery Send never admit the head. Stop, archive, transport exit and generation replacement
-close admission before releasing the old generation's remaining entries.
+queue keeps the existing manual Send path. With pending entries, two operator actions request
+manual admission of the head. One is an accepted Send, which appends within capacity. The other
+is **Send now** for the displayed head and revision, which needs no capacity or steering
+capability (TS-03.R99). Native Steer keeps its busy and capability gates (FS-03.R50). Empty Steer
+during a busy turn keeps its approved promotion meaning.
+
+Manual admission is one state transaction, `RequestQuotaManualAdmission`. Under the turn gate it
+compares the episode, the blocked generation and turn, and the head receipt and revision. If no
+continuation attempt has reached `provider_started`, it cancels the episode under FS-01.R43. That
+includes a scheduled, disabled, unknown-reset, deferred or needs-attention episode, and one
+claimed by a dispatcher that has not started the provider. The cancellation invalidates the
+attempt token, so a later dispatcher admission fails its compare-and-set without a turn. The same
+transaction binds the head turn manually. The gate then clears the in-memory block for that
+generation and turn, and the head turn starts. If a continuation has reached `provider_started`,
+the transaction records a durable `manual_admission_requested` mark for the generation and
+changes nothing else. The Send stays queued. Every exit from the continuation re-enters the gate.
+That includes completion, and also a post-start runtime refusal, deferral or hold that produced no
+turn end. Re-entering the gate consumes the mark: it drains the head after a successful
+continuation, or runs the manual admission above otherwise. Replacement or teardown of the
+generation drops the mark. A new quota failure on the head re-blocks the generation and leaves
+the remaining entries in order. Withdraw, edit and recovery Send never admit the head. Stop,
+archive, transport exit and generation replacement close admission before releasing the old
+generation's remaining entries.
+
 Startup repairs orphaned receipts before serving sessions. It releases `claimed` receipts as
-unsent, applying the same settlement and search removal. It settles `writing` receipts
-`unknown`. Late callbacks can settle only the exact claim they owned. Whole-turn Edit
-continues to require a clear turn gate, including the absence of queued follow-ups (R51).
+unsent and appends the same settlement, and it settles `writing` receipts `unknown`. Late
+callbacks can settle only the exact claim they owned. Whole-turn Edit continues to require a
+clear turn gate, including the absence of queued follow-ups (R51).
 
 ## 3. Interfaces & data shapes
 

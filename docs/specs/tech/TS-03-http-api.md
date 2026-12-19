@@ -1397,10 +1397,21 @@ head. For legacy calls omitting both selectors, keep the single-entry behavior a
 `409 held_changed` when more than one pending entry can be mistaken for the target. An explicit
 legacy `held_id` still selects that exact entry. Reject a stale revision or an entry already
 claimed by another action with `409 held_changed`. Dismissing a recovery continues to target its
-exact `recovery_request_id`. On a quota-blocked generation, Send and empty Steer admit the head
-under TS-01.R54. A new message is accepted with `delivery: "held"` even when the head starts.
-A failed manual quota binding leaves the request accepted and queued. A full queue still refuses
-Send, while empty Steer remains available.
+exact `recovery_request_id`. On a quota-blocked generation, Send requests manual admission of
+the head under TS-01.R54. A new message is accepted with `delivery: "held"` even when the head
+starts. When manual admission defers to a started continuation, the request stays accepted and
+queued. A full queue still refuses Send.
+
+Add an ordinary-turn head admission to `POST /prompt` for **Send now** on an idle generation. The
+request has empty text, no attachments, a new `request_id`, `held_id`, `expected_revision` and
+`admit: "head"`. Accept it only for the current head and revision while no turn is active. It
+needs no free capacity and no steering capability. It runs the TS-01.R54 manual admission and
+returns the head's receipt with `delivery: "submitted"` once its turn starts. It returns
+`delivery: "held"` when the admission is deferred behind a started continuation. A request ID
+replay returns the same result. A busy turn returns `409 turn_active`, so clients keep using
+empty Steer under its capability gate. A non-head or stale revision returns `409 held_changed`.
+`admit` combined with text, attachments or recovery fields is a validation error. Paired phones
+already have this method under TS-13.R5.
 
 `PATCH /api/sessions/{id}/prompt` saves one queued edit. The request carries `held_id`,
 `expected_revision`, an edit `request_id`, and the new text and ordered attachment selection.

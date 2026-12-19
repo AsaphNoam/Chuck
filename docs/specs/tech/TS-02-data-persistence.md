@@ -1170,11 +1170,18 @@ pending, or until it settles through the normal input-delivery path.
 
 Delivery adds two values before `submitted`. `claimed` means the exact claim exists and nothing
 has been written to the provider. `writing` is recorded durably before the transport write and
-means the provider may have read the prompt. `submitted` is recorded on consumption evidence
-(TS-01.R54). Each transition compares the exact claim, so late callbacks cannot move another
-claim. A release from `claimed` and its `prompt_unsent` transcript settlement form one ordered
-repair. The settlement is appended and search is updated before the receipt is released. Replay
-of the repair is idempotent by request ID. Existing `submitted` receipts are unchanged.
+means the provider may have read the prompt. The canonical user event is stored as pending-write
+while the receipt is `claimed`. A `prompt_written` marker makes it visible, in the same ordered
+step as `writing`. The search indexer skips pending-write user events and indexes the event at
+its marker. Settlement to `submitted` or `unknown` follows the TS-01.R54 classifier. Each
+transition compares the exact claim, so late callbacks cannot move another claim. A release from
+`claimed` appends its `prompt_unsent` settlement before releasing the receipt. Replay of that
+repair is idempotent by request ID. Existing `submitted` receipts and user events without a
+delivery field remain visible as before.
+
+The quota episode gains an additive, generation-scoped `manual_admission_requested` mark. TS-01.R54
+owns how it is written and consumed. Defer, hold and post-start refusal transitions return
+whether a mark is present, in the same transaction, so the server re-enters the gate.
 
 Release never-submitted entries individually on teardown and release orphaned pending entries
 during startup. Startup releases `claimed` receipts as unsent through the same repair and settles

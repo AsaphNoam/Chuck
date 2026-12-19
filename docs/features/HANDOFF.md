@@ -493,6 +493,15 @@ receipt before resolving JSON attachment IDs makes replay independent of the rev
 and pruned files. FS-22.A12 covers both exact replay and content conflict after pruning.
 The three findings below still block implementation.
 
+The follow-up spec commit after `d4682fd4` revised findings -1, -2 and -4, which remain open
+until independent Codex Sol 6.2 High verification. The pending-write user event becomes visible
+and indexed only at `prompt_written` with `writing`. Receipts now settle from the shared turn
+classifier and correlated output. Manual admission (`RequestQuotaManualAdmission`) cancels a
+continuation that has not started, and otherwise leaves a `manual_admission_requested` mark that
+every continuation exit consumes. An idle-head **Send now** uses `admit: "head"` without capacity
+or steering. The browser applies the draft handoff, applied token and slot removal in one locked
+local write.
+
 - **Must fix** **CHAT-QUEUE-DESIGN-1** — Define consumption and sent visibility separately.
   The new durable `claimed`/`writing` boundary and `prompt_unsent` repair cover the original
   pre-write crash. TS-01.R54 still treats any prompt result as consumption. Pinned Claude ACP

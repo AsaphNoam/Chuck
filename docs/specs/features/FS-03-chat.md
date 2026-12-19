@@ -1149,9 +1149,12 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   and the five accepted messages intact. Retrying the same accepted Send never creates another
   entry. This supersedes the single-held-message rule in R48. When a quota stop leaves messages
   waiting with no continuation running, an accepted Send joins the end of the queue and starts
-  the oldest waiting message as the person's manual retry (FS-01.R43). Empty Steer does the same
-  without adding a message, including when the queue is full. A continuation already running keeps
-  priority, and the queue resumes after it.
+  the oldest waiting message as the person's manual retry (FS-01.R43). While no turn is running,
+  **Send now** on the oldest message does the same without adding a message. It works on desktop
+  and phone, when the queue is full, and for agents that cannot steer. A continuation that has
+  already reached the agent keeps priority. The oldest message starts after it finishes, even if
+  it ends without a reply. A scheduled or waiting continuation that has not yet reached the agent
+  is cancelled by the manual retry.
 - **R133 (planned) — Show and manage the pending chat queue.** Desktop and phone show waiting
   messages oldest first at the end of the transcript. With one message, show it directly. With
   two to five, show an initially expanded **Queued messages (N)** disclosure. Collapsing it hides
@@ -1173,8 +1176,10 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   available for individual recovery when the conversation is accessible. This replaces automatic
   draft restoration on Stop for queued entries. Recovery leaves the current composer intact and
   requires an explicit resend. A message that Chuck had not yet written to the agent is
-  recovered as unsent and disappears from history and search. A message that may have reached the
-  agent stays in history and keeps R100's warning on recovery. Recovery items have no place in the active queue until sent again. The separate assignment
+  recovered as unsent and never appears in history or search. A message appears there only when
+  Chuck starts writing it to the agent. A message that may have reached the agent stays in history
+  and keeps R100's warning on recovery, including after a quota or failure result with no reply.
+  Recovery items have no place in the active queue until sent again. The separate assignment
   queue and agent-initiated prompt admission retain their existing behavior.
 - **R135 (planned) — Edit a queued message in place.** On desktop and phone, **Edit** opens the
   selected row with its current text and attachments. The editor supports changing text and adding
@@ -2143,12 +2148,16 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   of a middle entry. Race withdrawal with delivery and verify that no different entry is affected.
   Stop or restart with multiple entries pending and verify each is independently recoverable
   with its attachments, the existing draft is intact, and no entry sends on its own. Kill Chuck
-  after a delivered entry enters history but before it is written to the agent, and verify it is
+  after an entry is recorded for delivery but before it is written to the agent, and verify it is
   recovered as unsent and absent from history and search. Kill Chuck after the agent receives it
   but before any reply, and verify history keeps it and recovery warns that it may have been sent.
   With two messages queued and Auto continue off, end a turn on quota, make the provider
   available, then Send a third message. Verify the oldest starts, the others keep their order and
-  the runtime is unchanged. Repeat with empty Steer and a full queue.
+  the runtime is unchanged. Repeat with **Send now** on a full queue on desktop and phone for an
+  agent without steering. Race the manual retry against a continuation that is deferred or needs
+  attention before reaching the agent, and verify the oldest message still starts once. While the
+  write is held before it begins, verify history and search do not show the message. End a turn
+  with a quota refusal and no reply, and verify recovery warns that it may have been sent.
 - **A103 (planned)** (R133, R135) — With three messages queued and a separate draft, edit
   the middle row's text and attachments. Save and verify its position, the other messages,
   and the separate draft. Cancel an editor with changes and verify the queued content is intact.

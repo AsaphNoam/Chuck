@@ -6,7 +6,7 @@ edit any pending message in place. Cancel, Stop and restart recovery, and editin
 runs are confirmed.
 **Relevant requirements:** FS-03.R132–R135/R100, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73,
 TS-03.R99, TS-08.R186, TS-13.R34, INV §2/§4/§5/§8/§9/§11/§14/§15/§16/§17/§18/§19/§20/§23.
-**Design review:** CHAT-QUEUE-DESIGN-1–4 revisions await independent verification.
+**Design review:** CHAT-QUEUE-DESIGN-3 is closed. The revisions for -1, -2 and -4 await independent verification.
 
 ## Outcome
 
@@ -32,20 +32,29 @@ entries, with Edit and Withdraw available on each pending message.
   Stop during provider admission, restart across the provider-write boundary, quota release, and
   callbacks from a replaced generation. Verify request identity through receipts and the
   transcript, including edit retries and two identical messages.
-- Kill Chuck after the user event is appended but before `writing`. Verify that the receipt is
-  released, the transcript has a `prompt_unsent` settlement and search no longer finds the
-  prompt. Kill it after the fake adapter receives the frame but before any reply. Verify that
+- Hold the writer before `writing` and read live history, the transcript API and search. The
+  prompt must be absent and the row must show as sending. Kill Chuck there and verify that the
+  receipt is released, the transcript has a `prompt_unsent` settlement and search never found
+  the prompt. Kill it after the fake adapter receives the frame but before any reply. Verify that
   the receipt is `unknown`, the prompt stays in history and recovery warns. Apply the same checks
-  to a direct Send on the shared path.
-- With Auto continue off, queue two messages and end a turn on quota. Then Send a third message
-  or use empty Steer with a full queue. Verify that the head starts once under a manual binding
-  and the disabled episode is cancelled. The order and runtime generation must be unchanged.
-  Race the same action against an admitted continuation and verify that the message stays queued.
+  to a direct Send on the shared path. Inject a fake-ACP `end_turn` result that carries quota
+  failure metadata and no turn output. Verify `unknown`, the recovery offer and the source
+  request ID on the quota episode.
+- With Auto continue off, queue two messages and end a turn on quota. Then Send a third message.
+  Repeat with **Send now** on a full queue on desktop and phone for an agent without steering.
+  Verify that the head starts once under a manual binding and the episode is cancelled. The order
+  and runtime generation must be unchanged. Race manual admission against a dispatcher claim
+  before `provider_started` and verify that the dispatcher cannot start. Race it after
+  `provider_started` where the attempt defers, holds or is refused without a turn end, and
+  verify the head then starts once.
 - After edits and pruning, replay original JSON and change its payload. Expect the original
   acceptance and a content conflict, as specified in FS-22.A12.
 - Hold the handoff acknowledgement while a second device tries recovery, dismissal and Send, and
   expect `409 recovery_changed`. Then retry a lost acknowledgement, let the lease expire, restart,
-  and send a late acknowledgement. Check one recoverable copy and an unchanged late draft.
+  and send a late acknowledgement. Check one recoverable copy and an unchanged late draft. After
+  a successful acknowledgement, reload before and after the single local apply write, with newer
+  draft text typed. Verify one copy ahead of the newer text. Make the apply write fail and verify
+  the slot survives and applies once later.
 
 ## State and ownership
 
@@ -55,18 +64,18 @@ entries, with Edit and Withdraw available on each pending message.
 | Pending → Save ahead of claim or withdrawal | Same pending receipt and position, with a new revision | Updated text and files. Lost response can replay the revision. |
 | Pending → Withdraw (CLI, attachments, or no draft handoff) | Released recovery receipt | Frees one slot. The message is offered for recovery. |
 | Pending → Withdraw with draft handoff | `withdrawing` receipt with handoff token and two-minute lease | Frees one slot. Other clients cannot recover, dismiss or resend it. |
-| Withdrawing → acknowledgement with exact token (or its retry) | Dismissed, settled by that token | The issuing browser merges its stored slot into the draft. |
+| Withdrawing → acknowledgement with exact token (or its retry) | Dismissed, settled by that token | The issuing browser applies its stored slot once, in the same local write that records the token as applied. |
 | Withdrawing → lease expiry, token release or restart | Released recovery receipt | Recovery is offered everywhere. A late acknowledgement gets `handoff_expired` and leaves the draft unchanged. |
 | Pending head → turn end or Cancel on a usable runtime | Receipt claimed by the successor turn through the existing gate | Oldest message starts one next turn. A competing edit or withdrawal reports a conflict. |
 | Pending head → empty Steer | Claim keeps its slot through resolution. Definite refusal restores the same receipt at the head. No-consumption fallback transfers the claim to the next turn | Report actual steering outcome or refusal. Ambiguous consumption requires explicit recovery. |
-| Pending head → claim | `claimed` receipt fenced to generation, turn and revision, then canonical user event | History shows the prompt while delivery proceeds. |
-| Claimed → history or provider admission definitely fails, Stop or fence before write | Released or failed receipt. Any appended user event gets a `prompt_unsent` settlement and search removal first. A blocker shared by the queue prevents further claims until it clears | Delivery error and recovery as unsent. The prompt leaves history and search. Later entries remain available to withdraw. |
-| Claimed → transport write begins | `writing` recorded durably before the write | None yet. |
-| Writing → prompt result, provider output, permission request or tool call | `submitted` | Sequence the original request ID once. |
-| Writing → ambiguous failure, timeout, exit or restart without evidence | `unknown` | The prompt stays in history. Recovery offers resend with a duplicate warning. |
+| Pending head → claim | `claimed` receipt fenced to generation, turn and revision, then a pending-write user event | The row shows as sending. History and search do not show the prompt yet. |
+| Claimed → history or provider admission definitely fails, Stop or fence before write | Released or failed receipt after a `prompt_unsent` settlement. A blocker shared by the queue prevents further claims until it clears | Delivery error and recovery as unsent. The prompt never appeared in history or search. Later entries remain available to withdraw. |
+| Claimed → transport write begins | `writing` and a `prompt_written` marker, recorded before the write | The prompt appears in history and search, and the row retires. |
+| Writing → correlated assistant output, tool call or permission request, or a classifier success | `submitted` | Sequence the original request ID once. |
+| Writing → quota, typed terminal failure, error or unknown outcome without correlated output; timeout, exit or restart | `unknown`; quota evidence still names it | The prompt stays in history. Recovery offers resend with a duplicate warning. |
 | Pending → quota blocks current generation | Pending receipts stay with the live generation. Quota continuation has priority | Waiting messages stay visible. Gate opening or continuation completion reconsiders the head. |
-| Quota-blocked with pending entries → accepted Send or empty Steer on head | Manual quota binding of the head turn cancels the episode and clears the matching block; the Send is appended within capacity | Oldest message starts; the new one waits in order. |
-| Same, but a continuation already claimed the episode or gate | Binding refused without side effects; the Send stays pending | Continuation runs; its completion drains the head. |
+| Quota-blocked with pending entries → accepted Send or **Send now** on the idle head | `RequestQuotaManualAdmission` cancels any episode whose continuation has not reached `provider_started` and binds the head turn. The Send is appended within capacity | The oldest message starts and a new one waits in order. A full queue and agents without steering work through Send now. |
+| Same, but a continuation has reached `provider_started` | `manual_admission_requested` mark only. The Send stays pending | The continuation runs. Its completion, deferral, hold or refusal re-enters the gate, which drains or manually admits the head. |
 | Pending → Stop, archive, exit, replacement or dashboard restart | Pending entries release individually. Startup releases `claimed` with unsent settlement and makes `writing` `unknown` | Recover unsent entries explicitly. A replacement or restart starts with an empty runnable queue. |
 | Claimed or terminal → stale action or late callback | Receipt compare-and-set preserves the winning revision, claim or terminal outcome | Late work cannot change another entry or generation. An editor keeps its unsaved changes. |
 | Accepted Send → replay after edit or pruning | Original-request evidence, independent of revision and files | Exact replay returns the original acceptance. A changed payload conflicts. |
