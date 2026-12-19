@@ -11,9 +11,13 @@
 .project-chat-excerpt { grid-column: 1 / -1; color: var(--ad-text-muted); overflow-wrap: anywhere; }
 /* FS-02.R89: the project summary reads on the title row, on the title's baseline. */
 .grid-toolbar .ad-page-header-title { align-items: baseline; }
-.grid-toolbar-summary { color: var(--ad-text-muted); font-size: var(--ad-size-body); white-space: nowrap; }
+/* The summary wraps between its parts within the title column, so dense counts and long titles
+   never reach the actions at the desktop floor (FS-02.R89, TS-08.R156). */
+.grid-toolbar-summary { color: var(--ad-text-muted); font-size: var(--ad-size-body); min-width: 0; }
+.grid-toolbar-summary > span { white-space: nowrap; }
 /* FS-05.R55: the search dialog anchors near the top so loading results never shift the field. */
-.project-chat-dialog { top: 14vh; transform: translateX(-50%); width: min(40rem, calc(100vw - var(--ad-space-8))); max-height: calc(86vh - var(--ad-space-8)); display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--ad-space-3); }
+.project-chat-dialog { top: 14vh; transform: translateX(-50%); width: min(40rem, calc(100vw - var(--ad-space-8))); max-height: calc(86vh - var(--ad-space-8)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--ad-space-3); }
+.project-chat-actions { display: flex; justify-content: flex-end; }
 .project-chat-search-dialog { flex: none; width: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--ad-space-3); min-height: 0; }
 .project-chat-search-dialog .project-chat-popup { position: static; width: auto; max-height: none; overflow: auto; padding: 0; border: 0; box-shadow: none; background: transparent; }
 .project-chat-search-dialog .project-chat-popup .form-info { color: var(--ad-text-muted); font-size: var(--ad-size-compact); margin: 0 0 var(--ad-space-2); }
@@ -36,13 +40,19 @@
   border-bottom: var(--ad-border-thin) solid var(--ad-border-default);
   display: grid;
   gap: var(--ad-space-3);
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   padding-bottom: var(--ad-space-3);
+}
+
+/* Both the empty and populated headers wrap a long title inside its column (TS-08.R156). */
+.grid-toolbar .ad-page-header-copy {
+  min-width: 0;
 }
 
 .grid-toolbar h1 {
   font-size: 1.875rem;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 /* FS-02.R85: quieter project actions, a divider, then Files and New agent as

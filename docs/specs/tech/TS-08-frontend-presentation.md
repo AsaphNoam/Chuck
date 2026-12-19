@@ -2094,11 +2094,14 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   content-persistence exception to R141, without changing saved-tab descriptor compatibility.
 
 - **R156 — Project search belongs to its existing feature owner.**
-  FS-05.R46–R53 extend the scoped project heading using the existing field, popup/keyboard and
+  FS-05.R46–R55 extend the scoped project heading using the existing field, dialog/keyboard and
   semantic-token seams; feature code owns query/debounce, result paging, routing and errors.
+  The page renders one search owner per project, outside the grid's empty/populated branches, so
+  the open dialog, focus and last query survive agent-count changes and reset with the project.
   Debounce by 250 ms, abort superseded reads and guard completion by project/query generation.
   Render one compact row per chat with its actual name, lifecycle state and plain-text excerpt;
-  preserve the grid, launch controls and long project-name readability at the desktop floor.
+  preserve the grid, launch controls and long project-name readability at the desktop floor; the
+  header's title and FS-02.R89 summary stay within their column and never overlap its controls.
   Support the declared keyboard flow, loading, empty, retry and location-unavailable states;
   clearing/dismissing a search leaves the grid state intact. Load more uses the rendered result
   count; detect duplicate/reordered boundaries and refresh the head using the Archive's existing

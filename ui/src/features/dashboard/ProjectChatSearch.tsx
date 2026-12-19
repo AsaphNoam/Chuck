@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate } from "react-router-dom";
 import { searchArchiveProject } from "../../api/client";
 import type { ArchiveResult } from "../../api/types";
+import { Button } from "../../components/ui";
 
 export function searchResultPath(row: ArchiveResult) {
   const path = `/${row.archived ? "archive" : "agent"}/${encodeURIComponent(row.agent_id)}`;
@@ -11,33 +12,42 @@ export function searchResultPath(row: ArchiveResult) {
   return `${path}?${new URLSearchParams({ search_doc: String(ref.document_id), search_rev: ref.content_sha256, search_start: String(ref.start_byte), search_end: String(ref.end_byte) })}`;
 }
 
-/** The header's Search chats icon and ⌘K open the field in a dialog (FS-05.R55). Keyed by
- *  project at the owning heading: no prior project's query or result survives navigation. */
-export function ProjectChatSearch({ project, projectTitle }: { project: string; projectTitle?: string }) {
-  const [open, setOpen] = useState(false);
+/** The header's Search chats icon (FS-05.R55). It only asks the page's one search owner to
+ *  open, so the owner and its query survive the header remounting between grid states. */
+export const ProjectChatSearchButton = forwardRef<HTMLButtonElement, { onOpen: () => void }>(function ProjectChatSearchButton({ onOpen }, ref) {
+  return <button ref={ref} type="button" className="ad-button-icon" aria-label="Search chats" title="Search chats (⌘K)" aria-keyshortcuts="Meta+K Control+K" aria-haspopup="dialog" onClick={onOpen}>
+    <svg className="ad-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></svg>
+  </button>;
+});
+
+/** The page's one search owner (FS-05.R55): ⌘K, the dialog and the last query. Render it once
+ *  per project page, keyed by project, outside anything that remounts with the grid's agent
+ *  count, so no prior project's query survives navigation and no agent change closes it. */
+export function ProjectChatSearch({ project, projectTitle, open, onOpenChange, returnFocusRef }: { project: string; projectTitle?: string; open: boolean; onOpenChange: (open: boolean) => void; returnFocusRef: RefObject<HTMLElement | null> }) {
   const [query, setQuery] = useState("");
+  const openRef = useRef(onOpenChange);
+  openRef.current = onOpenChange;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || event.altKey || event.shiftKey || !(event.metaKey || event.ctrlKey)) return;
       // Another dialog keeps its own keyboard; the shortcut does nothing over it.
       if (event.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
       event.preventDefault();
-      setOpen(true);
+      openRef.current(true);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-  return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <Dialog.Trigger asChild>
-      <button type="button" className="ad-button-icon" aria-label="Search chats" title="Search chats (⌘K)" aria-keyshortcuts="Meta+K Control+K">
-        <svg className="ad-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></svg>
-      </button>
-    </Dialog.Trigger>
+  return <Dialog.Root open={open} onOpenChange={onOpenChange}>
     <Dialog.Portal>
       <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
-      <Dialog.Content className="dialog-content project-chat-dialog" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined}>
+      <Dialog.Content className="dialog-content project-chat-dialog" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined}
+        onCloseAutoFocus={(event) => { event.preventDefault(); returnFocusRef.current?.focus(); }}>
         <Dialog.Title data-slot="title">Search chats in {projectTitle || project}</Dialog.Title>
-        <ProjectChatSearchField project={project} inDialog initialQuery={query} onQueryChange={setQuery} onChoose={() => setOpen(false)} />
+        <ProjectChatSearchField project={project} inDialog initialQuery={query} onQueryChange={setQuery} onChoose={() => onOpenChange(false)} />
+        <div className="project-chat-actions" data-slot="actions">
+          <Dialog.Close asChild><Button type="button">Cancel</Button></Dialog.Close>
+        </div>
       </Dialog.Content>
     </Dialog.Portal>
   </Dialog.Root>;

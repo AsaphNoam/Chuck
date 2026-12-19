@@ -514,41 +514,6 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Project header: search dialog and inline state summary (option D), `08995e7d` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** **PROJECT-HEADER-D-1** — The empty and populated header branches each mount
-  their own search dialog (`ui/src/components/grid/CardGrid.tsx:384–401`), whose local state
-  owns the open dialog and last query (`ui/src/features/dashboard/ProjectChatSearch.tsx:16–19`).
-  Archiving the last agent via the API closed an active search on the unchanged project
-  route and reopening showed a blank field. Keep one project-keyed search owner across both
-  grid states. Verify open-dialog focus and query retention through both first-agent and last-agent
-  updates, and query reset when changing projects (FS-05.R55/A34, INV §§1/2/10).
-- **Must fix** **PROJECT-HEADER-D-2** — At 1024 px, the nonwrapping summary exceeds the title
-  column and overlaps the Search chats and Think Tank controls (`ui/src/styles/features/dashboard.css:12–14,34–40`).
-  Chromium showed this with the short project name `Review` and one agent in each supported
-  summary state. The document width still measured 1024 px. Verify disjoint control and text bounds
-  with dense counts and long titles at the desktop floor while retaining inline placement when
-  space permits (FS-02.R89/A70, TS-08.R156, INV §13).
-- **Must fix** **PROJECT-HEADER-D-3** — The dialog has no Cancel control
-  (`ui/src/features/dashboard/ProjectChatSearch.tsx:35–42`). Pointer users can dismiss by
-  clicking the backdrop, but R55 also promises an explicit Cancel action. Verify Cancel with
-  pointer and keyboard, focus return, and retained text. Reconcile the superseded dropdown
-  wording in FS-05.R46 and TS-08.R156 with the inline-results dialog (FS-05.R55/A34, INV §10).
-- **Worth fixing** **PROJECT-HEADER-D-4** — The project-search browser journey fills the removed
-  header field before opening the dialog (`ui/scripts/project-search-journey.mjs:29–35,134–154`).
-  It cannot reach retained passage, retry or scroll assertions from the shipped entry point.
-  Exercise the dialog in those existing scenarios. Keep the independent passage and row oracles,
-  allowing subpixel scroll rounding when comparing visibility bounds (TS-06.R35, INV §§10/17).
-
-Reviewed on `025fdf49`. The focused UI tests passed (18/18) and `npm run build` passed.
-Embedded Chromium with the real FTS5 server, isolated state and fake ACP verified shortcuts,
-New agent suppression, Escape focus return, query retention across ordinary reopen, and exact
-passage selection. The temporary journey with the dialog entry and one-pixel tolerance passed
-retained sources, live reading, retry, keyboard scrolling and unavailable-source recovery.
-Captured Core at 1024/1440 px and all skins at the desktop floor. The dense header used
-controlled state events. Evidence is in shared resources `project-header-option-d-review/`.
-Next owner: `/fix` for the whole unit.
-
 ### ARCH-POST028 — combined review of `0622c467` after `v0.28.0` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Worth fixing** **ARCH-POST028-12** — A queue release or assignment transfer before the

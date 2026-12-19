@@ -26,13 +26,50 @@ const cases = fixture.cases;
 assert(Array.isArray(cases) && cases.length, "ready fixture must supply independently authored cases");
 const originalConfig = await api("/api/config");
 let context;
-async function search(page, query) {
+// The shipped entry point: the header's Search chats icon opens the dialog (FS-05.R55).
+async function openSearch(page) {
   await page.goto(`${base}/project/${encodeURIComponent(project)}`);
+  await page.getByRole("button", { name: "Search chats", exact: true }).click();
+  await page.getByRole("dialog", { name: /^Search chats in / }).waitFor();
   const field = page.getByRole("combobox", { name: "Search chats", exact: true });
+  assert(await field.evaluate((element) => document.activeElement === element), "dialog focuses its field");
+  return field;
+}
+async function search(page, query) {
+  const field = await openSearch(page);
   await field.fill(query);
   await page.locator(".project-chat-popup").waitFor();
   await page.getByRole("option").first().waitFor();
   return field;
+}
+// Bounds compare with a pixel of tolerance for subpixel layout rounding.
+const within = (inner, outer) => inner.y >= outer.y - 1 && inner.y + inner.height <= outer.y + outer.height + 1;
+const disjoint = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
+// FS-02.R89/TS-08.R156: title, summary and header controls never overlap. "short" swaps in a
+// short title; "dense" a long title and all seven state parts; "unbroken" a 105-character title
+// with no break opportunity (controlled text, real CSS).
+async function assertHeaderBounds(page, label, mode) {
+  const boxes = await page.locator(".grid-toolbar").evaluate((header, mode) => {
+    const title = header.querySelector("h1"), summary = header.querySelector('[data-slot="summary"]');
+    if (mode === "short" && title) title.textContent = "Review";
+    if (mode === "unbroken" && title) title.textContent = "x".repeat(105);
+    if (mode === "dense" && title && summary) {
+      title.textContent = "Payments reconciliation and settlement platform migration";
+      const parts = ["7 agents", "1 waiting", "1 error", "1 busy", "1 idle", "1 done", "1 unknown", "1 stopped"];
+      summary.replaceChildren(...parts.flatMap((part, index) => { const span = document.createElement("span"); span.textContent = part; return index ? [" · ", span] : [span]; }));
+    }
+    const rect = (element) => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; };
+    return {
+      text: [title, summary].filter(Boolean).map(rect),
+      controls: [...header.querySelectorAll(".ad-page-header-actions button, .ad-page-header-actions a")].map(rect),
+      overflow: document.documentElement.scrollWidth > innerWidth,
+    };
+  }, mode);
+  // Only the empty-project header has no summary (FS-02.R89).
+  assert(boxes.text.length === (label.includes("empty") ? 1 : 2), `${label}: header shows a title${label.includes("empty") ? " only" : " and summary"}`);
+  for (const text of boxes.text) for (const control of boxes.controls) assert(disjoint(text, control), `${label}: header text ${JSON.stringify(text)} clears control ${JSON.stringify(control)}`);
+  assert.equal(boxes.overflow, false, `${label}: no horizontal page overflow`);
+  return boxes;
 }
 async function target(page, item) {
   await page.locator("[data-search-passage]").first().waitFor();
@@ -57,6 +94,28 @@ try {
       if (request.method() !== "GET" && /\/api\/sessions\/(?:[^/]+\/)?(?:resume|restore|archive|stop|start)(?:\?|$)/.test(new URL(request.url()).pathname)) lifecycle.push(request.url());
     });
     const first = cases[0];
+    await page.goto(`${base}/project/${encodeURIComponent(project)}`);
+    await page.locator('.grid-toolbar [data-slot="summary"]').waitFor();
+    await assertHeaderBounds(page, label);
+    // Inline placement when space permits: a short title keeps the real summary on its row.
+    const short = await assertHeaderBounds(page, `${label} short`, "short");
+    assert(short.text[1].y < short.text[0].y + short.text[0].height, `${label}: summary stays on the title row`);
+    await assertHeaderBounds(page, `${label} dense`, "dense");
+    await assertHeaderBounds(page, `${label} unbroken`, "unbroken");
+    await page.screenshot({ path: join(out, `${label}-dense-header.png`) });
+    // Cancel by keyboard returns focus to the icon and keeps the text for the next opening.
+    const cancelField = await openSearch(page);
+    await cancelField.fill(first.query);
+    const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+    await cancel.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert(await page.getByRole("button", { name: "Search chats", exact: true }).evaluate((element) => document.activeElement === element), `${label}: Cancel returns focus to Search chats`);
+    await page.getByRole("button", { name: "Search chats", exact: true }).click();
+    assert.equal(await page.getByRole("combobox", { name: "Search chats", exact: true }).inputValue(), first.query, `${label}: reopening keeps the query`);
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    record(`${label}: header bounds, inline summary and keyboard Cancel`);
     const field = await search(page, first.query);
     await page.screenshot({ path: join(out, `${label}-dropdown.png`), fullPage: true });
     assert.equal(await page.locator("html").getAttribute("data-skin") || "", skin);
@@ -131,8 +190,7 @@ try {
       await route.fulfill({ status: 503, json: { error: { message: "Controlled temporary search failure" } } });
     } else await route.continue();
   });
-  await page.goto(`${base}/project/${encodeURIComponent(project)}`);
-  await page.getByRole("combobox", { name: "Search chats" }).fill(first.query);
+  await (await openSearch(page)).fill(first.query);
   await page.getByRole("alert").filter({ hasText: "Controlled temporary" }).waitFor();
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await page.getByRole("option").filter({ hasText: first.name }).waitFor();
@@ -149,8 +207,7 @@ try {
       await route.fulfill({ json: { results: manyRows, total: manyRows.length, search_mode: "full_text" } });
     } else await route.continue();
   });
-  await page.goto(`${base}/project/${encodeURIComponent(project)}`);
-  const keyboardField = page.getByRole("combobox", { name: "Search chats" });
+  const keyboardField = await openSearch(page);
   await keyboardField.fill("keyboardfixture");
   const keyboardPopup = page.locator(".project-chat-popup");
   await keyboardPopup.waitFor();
@@ -161,7 +218,7 @@ try {
     const [rowBox, popupBox, focused] = await Promise.all([
       option.boundingBox(), keyboardPopup.boundingBox(), keyboardField.evaluate((element) => document.activeElement === element),
     ]);
-    assert(rowBox && popupBox && rowBox.y >= popupBox.y && rowBox.y + rowBox.height <= popupBox.y + popupBox.height,
+    assert(rowBox && popupBox && within(rowBox, popupBox),
       `active keyboard option ${index} is inside visible popup`);
     assert(focused, "keyboard focus remains in search field");
   };
@@ -233,6 +290,18 @@ try {
   assert.equal(await page.locator("[data-search-passage]").count(), 0);
   record("controlled metadata-only build shape: normal chat opening without passage claim");
   assert.deepEqual(lifecycle, [], "search navigation sends no lifecycle mutation");
+
+  // Last: archiving every agent leaves the empty-project header, whose title must also wrap
+  // inside its column at the desktop floor (TS-08.R156). Real archive mutations, controlled title.
+  await page.unroute(archivePattern);
+  await page.goto(`${base}/project/${encodeURIComponent(project)}`);
+  await page.locator(".grid-view").waitFor();
+  for (const id of new Set([...cases.map((item) => item.agent_id), fixture.live_agent].filter(Boolean))) await api(`/api/sessions/${id}/archive`, {});
+  await page.locator(".grid-view").waitFor({ state: "detached" });
+  await page.locator(".grid-toolbar").waitFor();
+  await assertHeaderBounds(page, "1024 empty header unbroken", "unbroken");
+  await page.screenshot({ path: join(out, "1024-empty-unbroken-header.png") });
+  record("empty-project header keeps an unbroken title clear of its controls");
   assert.deepEqual(errors, [], "no browser runtime errors");
   record("all result opens preserve session lifecycle");
 } catch (error) {

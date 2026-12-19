@@ -1,6 +1,6 @@
 import { DndContext, pointerWithin, rectIntersection, useDroppable, type DragEndEvent, type DragOverEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, rectSortingStrategy } from "@dnd-kit/sortable";
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getLayout, putLayout, updateAgentIdentity } from "../../api/client";
 import type { AgentState, AgentStatus } from "../../api/types";
@@ -16,7 +16,7 @@ import { NewAgentModal } from "../../features/launch/NewAgentModal";
 import { ThinkTankSetupDialog } from "../../features/thinktank/ThinkTankSetupDialog";
 import { useProjects, useRoles } from "../../api/config";
 import { projectTitle as projectTitleFor } from "../../lib/labels";
-import { ProjectChatSearch } from "../../features/dashboard/ProjectChatSearch";
+import { ProjectChatSearch, ProjectChatSearchButton } from "../../features/dashboard/ProjectChatSearch";
 import { personaIdentityLabel } from "../../lib/personas";
 import { agentStateSummary, countNoun } from "../../lib/agentStateCounts";
 import { useTasks } from "../../api/tasks";
@@ -86,6 +86,10 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
   const [initialGroup, setInitialGroup] = useState("");
   const [showThinkTank, setShowThinkTank] = useState(false);
   const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
+  // FS-05.R55: the project whose search dialog is open. A different project reads closed, and the
+  // one owner below keeps the query while the header remounts between empty and populated grids.
+  const [searchingProject, setSearchingProject] = useState<string | null>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!openersRef) return;
     openersRef.current = { newAgent: (group = "") => { setInitialGroup(group); setShowNewAgent(true); }, thinkTank: () => setShowThinkTank(true), renameGroup: setRenamingGroup };
@@ -187,6 +191,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
     const shown = ids.map((id) => agents[id]).filter((agent) => agent && !agent.archived);
     return shown.length ? [countNoun(shown.length, "agent"), agentStateSummary(shown)].filter(Boolean).join(" · ") : "";
   }, [agents, ids, projectID]);
+  const projectSearchButton = projectID && <ProjectChatSearchButton ref={searchButtonRef} onOpen={() => setSearchingProject(projectID)} />;
 
   const grouped = useMemo(() => {
     const groups = groupAgents(ids.map((id) => agents[id]).filter(Boolean));
@@ -384,7 +389,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
   const body =
     ids.length === 0 ? (
 		<>
-			{projectID && <PageHeader className="grid-toolbar" title={projectTitle ?? ""} actions={toolbarActions(filesButton, <><ProjectChatSearch key={projectID} project={projectID} projectTitle={projectTitle} /><TaskAttentionLink projectID={projectID} /></>)} />}
+			{projectID && <PageHeader className="grid-toolbar" title={projectTitle ?? ""} actions={toolbarActions(filesButton, <>{projectSearchButton}<TaskAttentionLink projectID={projectID} /></>)} />}
 			<EmptyState onNewAgent={() => setShowNewAgent(true)} actions={thinkTankAction} compact={Boolean(projectID && hasRooms)} />
 		</>
     ) : (
@@ -392,10 +397,10 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
       <PageHeader
         className="grid-toolbar"
         title={projectTitle ?? "Agents"}
-        titleAccessory={projectSummary ? <span className="grid-toolbar-summary" data-slot="summary">{projectSummary}</span> : undefined}
+        titleAccessory={projectSummary ? <span className="grid-toolbar-summary" data-slot="summary">{projectSummary.split(" · ").map((part, index) => <Fragment key={index}>{index ? " · " : ""}<span>{part}</span></Fragment>)}</span> : undefined}
         actions={toolbarActions(
           <>{filesButton}<Button variant="primary" type="button" className="grid-toolbar-main" onClick={() => setShowNewAgent(true)}>New agent</Button></>,
-          <>{projectID && <ProjectChatSearch key={projectID} project={projectID} projectTitle={projectTitle} />}<TaskAttentionLink projectID={projectID} />{toolbarThinkTank}{hasExpandedOnGrid && <IconButton type="button" aria-label="Collapse all" title="Collapse all" onClick={collapseAll}><CollapseAllIcon /></IconButton>}<DensityMenu /></>,
+          <>{projectSearchButton}<TaskAttentionLink projectID={projectID} />{toolbarThinkTank}{hasExpandedOnGrid && <IconButton type="button" aria-label="Collapse all" title="Collapse all" onClick={collapseAll}><CollapseAllIcon /></IconButton>}<DensityMenu /></>,
         )}
         data-slot="header"
       />
@@ -459,6 +464,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
   return (
     <>
       {body}
+      {projectID && <ProjectChatSearch key={projectID} project={projectID} projectTitle={projectTitle} open={searchingProject === projectID} onOpenChange={(open) => setSearchingProject(open ? projectID : null)} returnFocusRef={searchButtonRef} />}
       <NewAgentModal open={showNewAgent} onClose={() => { setShowNewAgent(false); setInitialGroup(""); }} fixedProject={fixedProject} initialGroup={initialGroup} onLaunched={(id) => navigate(`/agent/${encodeURIComponent(id)}`)} />
       {fixedProject && <ThinkTankSetupDialog open={showThinkTank} onClose={() => setShowThinkTank(false)} originProject={fixedProject} />}
       {groupActions.feedback}

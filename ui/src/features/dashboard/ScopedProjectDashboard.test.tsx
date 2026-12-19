@@ -2,7 +2,7 @@ import React from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { ScopedProjectDashboard } from "./ProjectDashboard";
@@ -248,5 +248,66 @@ describe("ScopedProjectDashboard background menu (FS-02.R77)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(bodies).toEqual([{ group: "Planning", to: "Design" }, { group: "Planning", to: "Design" }]);
+  });
+});
+
+// FS-05.R55/A34: one project-keyed search owner survives the grid switching between its empty
+// and populated headers, and a different project starts with an empty query.
+describe("ScopedProjectDashboard chat search owner (FS-05.R55)", () => {
+  const agent = {
+    agent_id: "a1", name: "alpha", role: "implementer", project: "app", backend: "claude", model: "sonnet",
+    interface: "chat" as const, created_at: "2026-07-29T00:00:00Z", running: true, state: "idle" as const,
+    detail: "", context_pct: 0, updated_at: 1, archived: false,
+  };
+  function GoTo({ to }: { to: string }) { const navigate = useNavigate(); return <button type="button" onClick={() => navigate(to)}>Go {to}</button>; }
+
+  it("keeps the open dialog, focus and query through first- and last-agent updates and resets across projects", async () => {
+    server.use(
+      http.get("/api/projects", () => HttpResponse.json({
+        app: { title: "App", color: [100, 116, 139], cwd: "/tmp/app", add_dirs: [], context_prompt: "", archived: false },
+        other: { title: "Other", color: [100, 116, 139], cwd: "/tmp/other", add_dirs: [], context_prompt: "", archived: false },
+      })),
+      http.get("/api/archive/projects/:project", () => HttpResponse.json({ results: [], total: 0, search_mode: "full_text" })),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/project/app"]}>
+          <GoTo to="/project/other" />
+          <Routes><Route path="project/:project" element={<ScopedProjectDashboard />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Search chats" }));
+    const field = () => screen.getByRole("combobox", { name: "Search chats" });
+    fireEvent.change(field(), { target: { value: "deploy" } });
+    const kept = (empty: boolean) => {
+      expect(screen.getByRole("dialog", { name: "Search chats in App" })).toBeInTheDocument();
+      expect(field()).toHaveValue("deploy");
+      expect(field()).toHaveFocus();
+      expect(document.querySelector(".grid-view") === null).toBe(empty);
+    };
+    kept(true);
+
+    // First agent: the header moves from the empty branch to the populated grid.
+    act(() => useAgentStore.setState({ agents: { a1: agent }, order: ["a1"] }));
+    await waitFor(() => expect(document.querySelector(".grid-view")).not.toBeNull());
+    kept(false);
+
+    // Last agent archived: the header moves back to the empty branch.
+    act(() => useAgentStore.setState((state) => ({ agents: { a1: { ...state.agents.a1, archived: true } } })));
+    await waitFor(() => expect(document.querySelector(".grid-view")).toBeNull());
+    kept(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Search chats" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Search chats" }));
+    expect(field()).toHaveValue("deploy");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Go /project/other" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Search chats" }));
+    expect(await screen.findByRole("dialog", { name: "Search chats in Other" })).toBeInTheDocument();
+    expect(field()).toHaveValue("");
   });
 });

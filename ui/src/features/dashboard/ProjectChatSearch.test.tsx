@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProjectChatSearch, ProjectChatSearchField } from "./ProjectChatSearch";
+import React, { useRef, useState } from "react";
+import { ProjectChatSearch, ProjectChatSearchButton, ProjectChatSearchField } from "./ProjectChatSearch";
 import { parseSearchReference, useSearchReference } from "./searchReference";
 
 function Location() { const location = useLocation(); return <output>{location.pathname}{location.search}</output>; }
@@ -113,14 +114,20 @@ describe("durable search reference", () => {
     expect(screen.getByRole("status")).toHaveTextContent("/agent/chat?tab=transcript");
   });
 });
-import React from "react";
+
+// The page wiring CardGrid uses: one owner, a separate header button (FS-05.R55).
+function SearchPage({ project = "project-a", projectTitle }: { project?: string; projectTitle?: string }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return <><ProjectChatSearchButton ref={button} onOpen={() => setOpen(true)} /><ProjectChatSearch project={project} projectTitle={projectTitle} open={open} onOpenChange={setOpen} returnFocusRef={button} /></>;
+}
 
 // FS-05.R55: an icon and ⌘K open the field in a dialog that keeps its query.
 describe("project chat search dialog", () => {
   it("opens from the icon or ⌘K, lists results in the dialog and keeps the query on reopen", async () => {
     vi.useFakeTimers();
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ results: [row], total: 1, search_mode: "full_text" })));
-    render(<MemoryRouter><ProjectChatSearch project="project-a" projectTitle="Project A" /><Location /></MemoryRouter>);
+    render(<MemoryRouter><SearchPage projectTitle="Project A" /><Location /></MemoryRouter>);
     expect(screen.queryByRole("combobox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Search chats" }));
     expect(screen.getByRole("dialog", { name: "Search chats in Project A" })).toBeInTheDocument();
@@ -129,9 +136,11 @@ describe("project chat search dialog", () => {
     fireEvent.change(field, { target: { value: "auth" } });
     await act(async () => { vi.advanceTimersByTime(250); });
     expect(screen.getByText("Authentication discussion")).toBeInTheDocument();
-    // Escape closes the dialog rather than only the results.
+    // Escape closes the dialog rather than only the results, and focus returns to the icon.
     fireEvent.keyDown(field, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(0); });
+    expect(screen.getByRole("button", { name: "Search chats" })).toHaveFocus();
 
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     expect(screen.getByRole("combobox", { name: "Search chats" })).toHaveValue("auth");
@@ -141,8 +150,23 @@ describe("project chat search dialog", () => {
     expect(screen.getByRole("status").textContent).toContain("/agent/chat?search_doc=");
   });
 
+  it("closes from Cancel, returns focus to the icon and keeps the text", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ results: [], total: 0, search_mode: "full_text" })));
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    const icon = screen.getByRole("button", { name: "Search chats" });
+    fireEvent.click(icon);
+    fireEvent.change(screen.getByRole("combobox", { name: "Search chats" }), { target: { value: "deploy" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(0); });
+    expect(icon).toHaveFocus();
+    fireEvent.click(icon);
+    expect(screen.getByRole("combobox", { name: "Search chats" })).toHaveValue("deploy");
+  });
+
   it("leaves ⌘K alone while another dialog is open", () => {
-    render(<MemoryRouter><div role="dialog" aria-label="New agent" /><ProjectChatSearch project="project-a" /></MemoryRouter>);
+    render(<MemoryRouter><div role="dialog" aria-label="New agent" /><SearchPage /></MemoryRouter>);
     const event = new KeyboardEvent("keydown", { key: "k", ctrlKey: true, cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);

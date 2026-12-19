@@ -167,7 +167,7 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
 
 - **R46 — Project search entry.** A compact Search chats field (placement superseded by R55) beside the name on a
   desktop project's scoped dashboard searches that project's chat names, session metadata and
-  R41's conversation text. Typing opens a compact results dropdown without replacing or filtering
+  R41's conversation text. Typing lists results (in R55's dialog) without replacing or filtering
   the dashboard grid. Results contain one row per matching chat with its name, running/stopped/
   archived state and a matching excerpt when conversation text matched. Other projects never enter
   this result set; the global Archive remains available for cross-project search.
@@ -508,9 +508,12 @@ R22's `active` validation remain binding.
 
 - **A34** (R55) — On a project page, the header shows a Search chats icon and no search field.
   Clicking it or pressing ⌘K opens the dialog with the field focused; typing lists results in the
-  dialog; Enter opens the selected chat. Escape closes it, focus returns, and reopening keeps the
-  query. ⌘K does nothing while the New agent dialog is open. *Verify:* `ProjectChatSearch.test.tsx`
-  and a rendered screenshot.
+  dialog; Enter opens the selected chat. Escape or Cancel (pointer or keyboard) closes it, focus
+  returns, and reopening keeps the query. Archiving the last agent or launching the first leaves an
+  open dialog, its focus and query in place; another project's dialog opens empty. ⌘K does nothing
+  while the New agent dialog is open. *Verify:* `ProjectChatSearch.test.tsx`,
+  `ScopedProjectDashboard.test.tsx`, `ui/scripts/project-search-journey.mjs` and a rendered
+  screenshot.
 
 ## 6. Deviations & open decisions
 
