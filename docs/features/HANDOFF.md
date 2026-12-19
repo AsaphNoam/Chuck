@@ -59,8 +59,8 @@ links the eight waiting units and their provider acceptance criteria.
 
 ## Active change
 
-Pipeline result reader (human `/work`, 2026-12-18): implemented FS-14.R38's regular-text
-result details and manifest-file reader modal. Complete; independent review is next, below.
+Pipeline result reader (`4e79a4f7`): independent review verified the archived-owner reader and
+error recovery. PIPELINE-RESULT-1 and -2 are in [Review findings](#review-findings) for `/fix`.
 
 Native rewind Edit and cursor Fork from here: NATIVE-REWIND-1 through -4 are fixed and passed
 the independent fix check. Slice 4 waits on the packaged Claude/Codex receipts and the rendered
@@ -256,22 +256,6 @@ None.
   switch shows it above the composer.
 
 ## Review queue
-
-### Pipeline result text and manifest reader
-
-- **Scope:** human `/work`, 2026-12-18; FS-14.R38. Result details and non-file outputs use
-  body text with preserved line breaks. Local manifest output paths open the existing read-only
-  file reader in a modal using the attempt's standing-owner identity. No owner leaves plain
-  text. Escape returns focus to the output link; missing files keep the run open with a reader
-  error. No Go contract changes.
-- **Checks:** `make check-specs`, all 1,647 UI tests, presentation checks, UI build and
-  `make embed` (through `make dist`) passed. The binary build passed with
-  `CHUCK_RUNTIME_ROOT` unset, `GOFLAGS=-p=1`, and isolated writable `GOCACHE` after
-  retrying the default-cache permission failure. Chromium at 1024px with stubbed APIs verified the
-  prose, reader, Escape/focus return and missing-file error. Screenshots and harness:
-  shared project resources `pipeline-result-reader/`. Browser evidence uses the working-tree
-  Vite UI and fixture APIs; live filesystem delivery is not claimed.
-- **Next:** independent `/review` of this unit. No product decisions pending.
 
 ### Project header: search dialog and inline state summary (option D)
 
@@ -539,6 +523,33 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Pipeline result text and manifest reader (`4e79a4f7`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **PIPELINE-RESULT-1** — Manifest output classification changes valid paths and
+  turns prose into a file action (`ui/src/features/pipelines/RunBrowser.tsx:225–229`,
+  `ui/src/components/chat/renderers/filePath.ts:24–46`). The name substring and single-line
+  shape turn a sentence in `manifest_summary` into a link. The bracket guard leaves an existing
+  `[manifest].txt` as text, and the shared chat link parser sends `reports/output` for both
+  `reports/output#2.txt` and `reports/output?2.txt`. The real session file endpoint reads all
+  three literal filenames successfully. Establish how a declared string output identifies a
+  manifest path, preserve literal filesystem names across the reader boundary, and verify that
+  retained manifests still open while manifest-related prose stays text. The added component
+  test covers one simple path and would pass with all these failures (FS-14.R38, FS-03.R64,
+  TS-06.R35, INV §§8/11/17/20).
+- **Must fix** **PIPELINE-RESULT-2** — A manifest link with a valid 204-character basename
+  expands the attempt grid past the viewport and clips the displayed path and timeline at both
+  1024px and 1440px (`ui/src/features/pipelines/RunBrowser.tsx:227–228`,
+  `ui/src/styles/features/pipelines.css:409–410`). The wrapping rule only applies to prose.
+  Verify containment and keyboard activation for the same long path at both widths
+  (FS-14.R56, FS-12.R71, TS-08.R149, INV §13).
+
+**Independent checks** — `make check-specs` and all 20 `RunBrowser.test.tsx` tests passed on
+`0baac69d`. Chromium used the built desktop UI, a fixture pipeline payload, and actual
+session-file reads from an isolated Chuck home. It verified line breaks, archived attempt
+ownership when the run names a different current owner, an ownerless plain-text path,
+missing and unreadable file errors, and keyboard focus return. Reproduction and screenshots
+are in shared project resources under `pipeline-result-reader-review/`.
 
 ### ARCH-POST028 — combined review of `0622c467` after `v0.28.0` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
