@@ -684,7 +684,7 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 	launch := LaunchSpec{BackendType: sel.BackendType, ModelID: sel.ModelID, Effort: sel.Effort, Fast: sel.Fast}
 	launch.Agent.Interface = "chat"
 	launch.Agent.AgentID = "sidecar"
-	applied, err := applySessionConfig(ctx, c.startupTimeout(), as.transport, as.adapter, launch, sess.SessionID, decodeSessionConfigOptions(newRes), nil)
+	applied, err := applySessionConfig(ctx, c.startupTimeout(), as, as.adapter, launch, sess.SessionID, decodeSessionConfigOptions(newRes), nil)
 	if err != nil || sel.Fast && !applied.Fast {
 		// Another model or tier would not be the originating selection (R2).
 		return fail(SidecarUnavailable, "The provider did not accept the originating model selection.")

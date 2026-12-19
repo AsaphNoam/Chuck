@@ -1,6 +1,6 @@
 # Set up Antigravity and select models
 
-**State:** Awaiting review for the installed setup slice. Provider qualification remains open.
+**State:** Installed setup review findings fixed. Provider qualification remains open.
 
 Installed setup, selected-item readiness, add-only import and model selection have fixture
 coverage. The packaged sign-in and candidate evidence remain in

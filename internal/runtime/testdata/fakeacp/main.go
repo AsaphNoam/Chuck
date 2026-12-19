@@ -576,8 +576,23 @@ func handle(msg *rpcMessage) {
 		if os.Getenv("FAKEACP_CONFIG_NO_REPLY") != "" && setParams.ConfigID != "model" {
 			return
 		}
+		if current := os.Getenv("FAKEACP_MODEL_MODE_BEFORE_REPLY"); current != "" && setParams.ConfigID == "model" {
+			emitUpdate(map[string]any{"sessionUpdate": "current_mode_update", "currentModeId": current})
+		}
 		// SetSessionConfigOptionResponse requires the full rebuilt option list.
 		respond(*msg.ID, map[string]any{"configOptions": fakeConfigOptions()})
+		if os.Getenv("FAKEACP_MODEL_MODES_AFTER_REPLY") != "" && setParams.ConfigID == "model" {
+			emitUpdate(map[string]any{"sessionUpdate": "config_option_update", "configOptions": []any{
+				map[string]any{"id": "mode", "category": "mode", "currentValue": "review",
+					"options": []map[string]string{{"value": "review"}, {"value": "plan"}}},
+			}})
+			emitUpdate(map[string]any{"sessionUpdate": "current_mode_update", "currentModeId": "plan"})
+		}
+		if os.Getenv("FAKEACP_MODEL_MODE_WITHDRAWAL") != "" && setParams.ConfigID == "model" {
+			emitUpdate(map[string]any{"sessionUpdate": "config_option_update", "configOptions": []any{
+				map[string]any{"id": "model", "category": "model", "currentValue": setParams.Value},
+			}})
+		}
 	case "session/fork":
 		// codex-acp 1.12 forkSession: history replays as session/update frames
 		// before the response, which carries the new session id (FS-01.A20).

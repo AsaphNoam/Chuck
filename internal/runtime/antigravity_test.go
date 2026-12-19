@@ -111,20 +111,80 @@ func TestAntigravityStartPassesAddDirsAndConfirmsModel(t *testing.T) {
 }
 
 func TestAntigravityUsesPermissionModesFromConfirmedModel(t *testing.T) {
-	c, spec, _ := newAntigravityTest(t,
-		"FAKEACP_MODE_OPTIONS=default,plan", "FAKEACP_MODEL_DROPS=mode")
+	ctx := context.Background()
+	for _, path := range []string{"start", "resume"} {
+		t.Run(path, func(t *testing.T) {
+			c, spec, _ := newAntigravityTest(t, "FAKEACP_MODE_OPTIONS=default,plan",
+				"FAKEACP_MODEL_DROPS=mode", "FAKEACP_MODEL_MODE_BEFORE_REPLY=default")
+			var h *Handle
+			var err error
+			if path == "start" {
+				h, err = c.Start(ctx, spec)
+			} else {
+				h, err = c.Resume(ctx, spec, "prior-session")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { c.Stop(ctx, h.AgentID) })
+			modes, err := c.SessionModes(h.AgentID)
+			if err != nil || modes.Current != "" || len(modes.Options) != 0 {
+				t.Fatalf("permission mode absent from the selected model's rebuilt list: %+v, %v", modes, err)
+			}
+			if _, err := c.SetSessionMode(ctx, h.AgentID, "plan"); !errors.Is(err, ErrSettingUnsupported) {
+				t.Fatalf("stale permission mode request = %v", err)
+			}
+		})
+	}
+}
+
+func TestAntigravityModelModesFollowLaterUpdates(t *testing.T) {
+	c, spec, _ := newAntigravityTest(t, "FAKEACP_MODE_OPTIONS=default,plan",
+		"FAKEACP_MODEL_DROPS=mode", "FAKEACP_MODEL_MODES_AFTER_REPLY=1")
 	ctx := context.Background()
 	h, err := c.Start(ctx, spec)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Stop(ctx, h.AgentID) })
-	modes, err := c.SessionModes(h.AgentID)
-	if err != nil || len(modes.Options) != 0 {
-		t.Fatalf("permission mode absent from the selected model's rebuilt list: %+v, %v", modes, err)
+
+	deadline := time.Now().Add(time.Second)
+	for {
+		modes, err := c.SessionModes(h.AgentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if modes.Current == "plan" && len(modes.Options) == 2 && modes.Options[0].ID == "review" && modes.Options[1].ID == "plan" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("want later advertised review and plan modes with plan current, got %+v", modes)
+		}
+		time.Sleep(time.Millisecond)
 	}
-	if _, err := c.SetSessionMode(ctx, h.AgentID, "plan"); !errors.Is(err, ErrSettingUnsupported) {
-		t.Fatalf("stale permission mode request = %v", err)
+}
+
+func TestAntigravityLaterFullAdvertisementWithdrawsMode(t *testing.T) {
+	c, spec, _ := newAntigravityTest(t, "FAKEACP_MODE_OPTIONS=default,plan", "FAKEACP_MODEL_MODE_WITHDRAWAL=1")
+	ctx := context.Background()
+	h, err := c.Resume(ctx, spec, "prior-session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Stop(ctx, h.AgentID) })
+	deadline := time.Now().Add(time.Second)
+	for {
+		modes, err := c.SessionModes(h.AgentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if modes.Current == "" && len(modes.Options) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("want mode withdrawn by later full advertisement, got %+v", modes)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
@@ -321,10 +381,29 @@ func TestAntigravityStartRequiresAppendCapability(t *testing.T) {
 }
 
 func TestAntigravityAuthRefusalGuidance(t *testing.T) {
-	c, spec, _ := newAntigravityTest(t, "FAKEACP_NEW_AUTH_REQUIRED=1")
-	_, err := c.Start(context.Background(), spec)
-	if err == nil || !strings.Contains(err.Error(), "sign-in is required; run `chuck auth antigravity`") || strings.Contains(err.Error(), "Authentication required") {
-		t.Fatalf("err = %v, want bounded agy sign-in guidance", err)
+	for _, tc := range []struct {
+		stage, refusal string
+		resume         bool
+	}{
+		{"session/new", "FAKEACP_NEW_AUTH_REQUIRED=1", false},
+		{"session/load", `FAKEACP_LOAD_REJECT_DATA={"details":"private_fixture"}`, true},
+		{"session/set_config_option", `FAKEACP_MODEL_REJECT_DATA={"details":"private_fixture"}`, false},
+	} {
+		t.Run(tc.stage, func(t *testing.T) {
+			c, spec, _ := newAntigravityTest(t, tc.refusal, "FAKEACP_REJECT_MESSAGE=Authentication required: private_fixture")
+			spec.Agent.Backend, spec.Agent.Model = "google-work", "flash-alias"
+			var err error
+			if tc.resume {
+				_, err = c.Resume(context.Background(), spec, "prior-session")
+			} else {
+				_, err = c.Start(context.Background(), spec)
+			}
+			const command = "chuck auth antigravity --backend='google-work' --model='flash-alias'"
+			if err == nil || !strings.Contains(err.Error(), tc.stage) || !strings.Contains(err.Error(), command) ||
+				strings.Contains(err.Error(), "Authentication required") || strings.Contains(err.Error(), "private_fixture") {
+				t.Fatalf("err = %v, want scoped and redacted sign-in guidance", err)
+			}
+		})
 	}
 }
 

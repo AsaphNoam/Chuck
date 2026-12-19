@@ -79,7 +79,7 @@ type Transport struct {
 
 	mu      sync.Mutex
 	nextID  int64
-	pending map[int64]chan rpcResult
+	pending map[int64]pendingRPC
 	closed  bool
 
 	onNotification func(method string, params json.RawMessage)
@@ -87,6 +87,11 @@ type Transport struct {
 
 	done chan struct{} // closed when the read loop exits
 	err  error         // read-loop terminal error (EOF or scanner error)
+}
+
+type pendingRPC struct {
+	result     chan rpcResult
+	onResponse func(json.RawMessage)
 }
 
 type rpcResult struct {
@@ -104,7 +109,7 @@ func NewTransport(w io.Writer, onNotification func(string, json.RawMessage), onR
 	return &Transport{
 		w:              w,
 		writeSlot:      make(chan struct{}, 1),
-		pending:        map[int64]chan rpcResult{},
+		pending:        map[int64]pendingRPC{},
 		onNotification: onNotification,
 		onRequest:      onRequest,
 		done:           make(chan struct{}),
@@ -182,7 +187,7 @@ func (t *Transport) dispatch(msg *rpcMessage) {
 // deliver routes a response to the waiting Call, if any.
 func (t *Transport) deliver(id int64, res rpcResult) {
 	t.mu.Lock()
-	ch, ok := t.pending[id]
+	call, ok := t.pending[id]
 	if ok {
 		delete(t.pending, id)
 	}
@@ -191,7 +196,10 @@ func (t *Transport) deliver(id int64, res rpcResult) {
 		slog.Warn("runtime: response for unknown request id", "id", id)
 		return
 	}
-	ch <- res
+	if res.err == nil && call.onResponse != nil {
+		call.onResponse(res.result)
+	}
+	call.result <- res
 }
 
 // shutdown closes done once and fails every pending Call.
@@ -204,11 +212,11 @@ func (t *Transport) shutdown(err error) {
 	t.closed = true
 	t.err = err
 	pending := t.pending
-	t.pending = map[int64]chan rpcResult{}
+	t.pending = map[int64]pendingRPC{}
 	t.mu.Unlock()
 
-	for _, ch := range pending {
-		ch <- rpcResult{err: errTransportClosed}
+	for _, call := range pending {
+		call.result <- rpcResult{err: errTransportClosed}
 	}
 	close(t.done)
 }
@@ -225,6 +233,16 @@ func (t *Transport) Call(ctx context.Context, method string, params any) (json.R
 // returned as is. Any error before the hook runs is likewise a definite
 // non-write; only an error after it succeeds may have left a partial frame.
 func (t *Transport) CallBeforeWrite(ctx context.Context, method string, params any, beforeWrite func() error) (json.RawMessage, error) {
+	return t.call(ctx, method, params, beforeWrite, nil)
+}
+
+// callOnResponse consumes a successful reply on the read goroutine, in wire
+// order with notifications. The callback must use only read-loop-safe state.
+func (t *Transport) callOnResponse(ctx context.Context, method string, params any, onResponse func(json.RawMessage)) (json.RawMessage, error) {
+	return t.call(ctx, method, params, nil, onResponse)
+}
+
+func (t *Transport) call(ctx context.Context, method string, params any, beforeWrite func() error, onResponse func(json.RawMessage)) (json.RawMessage, error) {
 	raw, err := marshalParams(params)
 	if err != nil {
 		return nil, err
@@ -238,7 +256,7 @@ func (t *Transport) CallBeforeWrite(ctx context.Context, method string, params a
 	}
 	t.nextID++
 	id := t.nextID
-	t.pending[id] = ch
+	t.pending[id] = pendingRPC{result: ch, onResponse: onResponse}
 	t.mu.Unlock()
 
 	msg := rpcMessage{JSONRPC: jsonrpcVersion, ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: raw}

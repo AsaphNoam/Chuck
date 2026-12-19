@@ -2284,7 +2284,12 @@ terminal; older installations retain the unknown-status/try-chat path. Read prov
 bounded structured catalog or advertised session options. Merge using the catalog revision and the
 existing add-only merge. Derive effort/Fast from verified per-interface delivery, apply model first,
 refresh options, confirm required settings before turn admission and retain normal-speed fallback
-for optional Fast. Negotiate permission mode per live session. Share the resulting support
+for optional Fast. Negotiate permission mode per live session. On start and resume, fold the
+confirmed model's rebuilt mode list in ACP wire order with permission-mode notifications.
+A current-mode update changes only the selection within the choices available at that point.
+A complete config list without a mode option withdraws any previous config-backed choices.
+For runtime sign-in refusals, name the saved backend and model catalog keys in the terminal
+recovery command so login uses the refused launch's selection. Share the resulting support
 projection with launch forms, validation and CLI. First-chat creation goes through the same
 item-scoped API as Add backend. The saved-backend refresh handler owns recheck and explicit model
 import. Check-only leaves the catalog untouched. A stale catalog revision requires a reload before

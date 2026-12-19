@@ -161,6 +161,7 @@ func TestAntigravityAuthUsesSelectedModelEnvironment(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	marker := filepath.Join(dir, "args")
+	otherMarker := filepath.Join(dir, "other-args")
 	const agy = `#!/bin/sh
 case "$*" in
   --help) [ "$FIXTURE" = modern ] && printf '  login  Sign in\n'; exit 0 ;;
@@ -175,25 +176,34 @@ esac
 	}
 	readAuthCatalog = func() (config.BackendsConfig, bool, error) {
 		return config.BackendsConfig{Backends: map[string]config.Backend{
-			"custom-google": {
+			"google-personal": {
+				Type: "antigravity-acp", Default: true, DefaultModel: "personal",
+				Models: map[string]config.Model{
+					"personal": {Env: map[string]string{"PATH": dir, "MARKER": otherMarker}},
+				},
+			},
+			"google-work": {
 				Type: "antigravity-acp", DefaultModel: "old",
 				Models: map[string]config.Model{
-					"old": {Env: map[string]string{"PATH": dir, "MARKER": marker}},
-					"new": {Env: map[string]string{"PATH": dir, "MARKER": marker, "FIXTURE": "modern"}},
+					"old":         {Env: map[string]string{"PATH": dir, "MARKER": marker}},
+					"flash-alias": {Model: "gemini-3.8-flash", Env: map[string]string{"PATH": dir, "MARKER": marker, "FIXTURE": "modern"}},
 				},
 			},
 		}}, true, nil
 	}
-	for _, tc := range []struct{ alias, login string }{{"old", "acp --login"}, {"new", "login"}} {
-		out, err := runAuthCmd(t, "antigravity", "--backend", "custom-google", "--model", tc.alias)
-		if err != nil || !strings.Contains(out, "backend custom-google, model "+tc.alias) {
+	for _, tc := range []struct{ alias, login string }{{"old", "acp --login"}, {"flash-alias", "login"}} {
+		out, err := runAuthCmd(t, "antigravity", "--backend=google-work", "--model="+tc.alias)
+		if err != nil || !strings.Contains(out, "backend google-work, model "+tc.alias) {
 			t.Fatalf("auth %s: %v (%s)", tc.alias, err, out)
 		}
 		if recorded, _ := os.ReadFile(marker); strings.TrimSpace(string(recorded)) != tc.login {
 			t.Fatalf("login argv = %q, want %s", recorded, tc.login)
 		}
 	}
-	out, err := runAuthCmd(t, "antigravity", "--check", "--backend", "custom-google", "--model", "old")
+	if _, err := os.Stat(otherMarker); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("explicit login reached the other backend: %v", err)
+	}
+	out, err := runAuthCmd(t, "antigravity", "--check", "--backend", "google-work", "--model", "old")
 	if !errors.Is(err, errAuthFailed) || !strings.Contains(out, "status is unknown") {
 		t.Fatalf("legacy status: %v (%s)", err, out)
 	}

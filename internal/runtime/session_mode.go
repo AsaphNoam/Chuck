@@ -128,7 +128,7 @@ func decodeSessionModes(raw json.RawMessage) (SessionModes, bool) {
 
 // decodeModeUpdate recognizes the two root session/update kinds that move the
 // mode: a full config_option_update, or a current_mode_update naming the new id.
-func decodeModeUpdate(params json.RawMessage) (modes SessionModes, current string, ok bool) {
+func decodeModeUpdate(params json.RawMessage, acceptWithdrawal bool) (modes SessionModes, current string, ok bool) {
 	var su struct {
 		Update json.RawMessage `json:"update"`
 	}
@@ -147,6 +147,9 @@ func decodeModeUpdate(params json.RawMessage) (modes SessionModes, current strin
 		return SessionModes{}, kind.CurrentModeID, kind.CurrentModeID != ""
 	case "config_option_update":
 		modes, found := decodeSessionModes(su.Update)
+		if !found && acceptWithdrawal {
+			_, found = decodeSessionConfigOptionsWithPresence(su.Update)
+		}
 		return modes, "", found
 	}
 	return SessionModes{}, "", false
@@ -162,22 +165,15 @@ func (as *agentState) setModes(modes SessionModes) {
 	as.modeMu.Unlock()
 }
 
-func (as *agentState) sessionModeRevision() uint64 {
+// replaceConfigModes applies a complete config list. An omitted mode option
+// withdraws a config-backed advertisement and preserves an independent legacy list.
+func (as *agentState) replaceConfigModes(modes SessionModes) {
 	as.modeMu.Lock()
 	defer as.modeMu.Unlock()
-	return as.modeRevision
-}
-
-// refreshModelModes consumes a confirmed model change's complete config list
-// while preserving a live update and any independent legacy modes list.
-func (as *agentState) refreshModelModes(raw json.RawMessage, revision uint64) {
-	if raw == nil {
-		return
-	}
-	modes, ok := decodeSessionModes(raw)
-	as.modeMu.Lock()
-	defer as.modeMu.Unlock()
-	if as.modeRevision == revision && (ok || as.modes.configID != "") {
+	if len(modes.Options) != 0 || as.modes.configID != "" {
+		if len(modes.Options) == 0 {
+			modes = SessionModes{}
+		}
 		as.modes = modes
 		as.modeRevision++
 	}
@@ -202,12 +198,15 @@ func (as *agentState) currentModes() SessionModes {
 
 // onModeUpdate consumes a root mode update; true means the frame was handled.
 func (as *agentState) onModeUpdate(params json.RawMessage) bool {
-	modes, current, ok := decodeModeUpdate(params)
+	acceptWithdrawal := as.adapter != nil && as.adapter.Type() == antigravityBackendType
+	modes, current, ok := decodeModeUpdate(params, acceptWithdrawal)
 	if !ok {
 		return false
 	}
 	if current != "" {
 		as.setCurrentMode(current)
+	} else if acceptWithdrawal {
+		as.replaceConfigModes(modes)
 	} else {
 		as.setModes(modes)
 	}

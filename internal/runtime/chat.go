@@ -586,7 +586,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		"clientCapabilities": clientCapabilitiesFor(offered),
 	})
 	if err != nil {
-		return nil, c.startupFailure(as, spec.BackendType, "initialize", err)
+		return nil, c.startupFailure(as, spec, "initialize", err)
 	}
 	if err := checkACPVersion(initRes); err != nil {
 		as.shutdown()
@@ -647,13 +647,11 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	if modes, ok := decodeSessionModes(newRes); ok {
 		as.setModes(modes)
 	}
-	modeRevision := as.sessionModeRevision()
-	applied, err := applySessionConfig(ctx, c.startupTimeout(), as.transport, ad, spec, sess.SessionID, configOptions, initialConfigEntries(as, spec))
+	applied, err := applySessionConfig(ctx, c.startupTimeout(), as, ad, spec, sess.SessionID, configOptions, initialConfigEntries(as, spec))
 	if err != nil {
 		failForked()
 		return nil, err
 	}
-	as.refreshModelModes(applied.modelConfig, modeRevision)
 	spec.recordAppliedFast(applied.Fast)
 	as.mu.Lock()
 	as.configOptions = configOptions
@@ -1921,7 +1919,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		"clientCapabilities": clientCapabilitiesFor(offered),
 	})
 	if err != nil {
-		return nil, c.startupFailure(as, spec.BackendType, "initialize", err)
+		return nil, c.startupFailure(as, spec, "initialize", err)
 	}
 	if err := checkACPVersion(initRes); err != nil {
 		as.shutdown()
@@ -1991,7 +1989,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 				resolvedSessionID = res.SessionID
 			}
 		case errors.Is(loadErr, context.DeadlineExceeded), errors.Is(loadErr, errTransportClosed):
-			return nil, c.startupFailure(as, spec.BackendType, "session/load", loadErr)
+			return nil, c.startupFailure(as, spec, "session/load", loadErr)
 		case claudeVersionTooOld(loadErr) != nil:
 			// A recognized provider incompatibility is not a missing rollout:
 			// replacing the session would hide it and abandon the conversation.
@@ -2000,7 +1998,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 			as.shutdown()
 			return nil, fmt.Errorf("runtime: Claude session/load: %w", withProviderGuidance(claudeVersionTooOld(loadErr), spec))
 		default:
-			return nil, c.startupFailure(as, spec.BackendType, "session/load", loadErr)
+			return nil, c.startupFailure(as, spec, "session/load", loadErr)
 		}
 	}
 	// Load has returned, so any further session/update is new activity. The
@@ -2041,13 +2039,11 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	as.mu.Lock()
 	as.sessionID = resolvedSessionID
 	as.mu.Unlock()
-	modeRevision := as.sessionModeRevision()
-	applied, err := applySessionConfig(ctx, c.startupTimeout(), as.transport, ad, spec, resolvedSessionID, configOptions, initialConfigEntries(as, spec))
+	applied, err := applySessionConfig(ctx, c.startupTimeout(), as, ad, spec, resolvedSessionID, configOptions, initialConfigEntries(as, spec))
 	if err != nil {
 		as.shutdown()
 		return nil, err
 	}
-	as.refreshModelModes(applied.modelConfig, modeRevision)
 	spec.recordAppliedFast(applied.Fast)
 	as.mu.Lock()
 	as.configOptions = configOptions
@@ -3888,19 +3884,20 @@ func (c *ChatRuntime) setupFailure(as *agentState, spec LaunchSpec, stage string
 		as.shutdown()
 		return fmt.Errorf("runtime: Claude %s: %w", stage, withProviderGuidance(tooOld, spec))
 	}
-	return c.startupFailure(as, spec.BackendType, stage, cause)
+	return c.startupFailure(as, spec, stage, cause)
 }
 
 // startupFailure terminates the not-yet-registered child and turns transport
 // EOF/timeout plus captured stderr into a bounded, non-secret recovery message.
 // Raw provider stderr must not cross the API boundary (TS-04.R12/R22).
-func (c *ChatRuntime) startupFailure(as *agentState, backendType, stage string, cause error) error {
+func (c *ChatRuntime) startupFailure(as *agentState, spec LaunchSpec, stage string, cause error) error {
 	as.shutdown()
 	select {
 	case <-as.stderrDone:
 	case <-time.After(250 * time.Millisecond):
 	}
 
+	backendType := spec.BackendType
 	provider := backendType
 	switch backendType {
 	case "claude-acp":
@@ -3919,7 +3916,7 @@ func (c *ChatRuntime) startupFailure(as *agentState, backendType, stage string, 
 		}
 		logStartupRefusal(as.agentID, backendType, stage, cause)
 		if backendType == antigravityBackendType && authRequired(cause) {
-			return &startupRefusal{text: fmt.Sprintf("runtime: Antigravity %s: sign-in is required; run `chuck auth antigravity` in a terminal, then retry", stage), cause: cause}
+			return &startupRefusal{text: fmt.Sprintf("runtime: Antigravity %s: %s", stage, antigravitySignInGuidance(spec)), cause: cause}
 		}
 		// The peer's message and data stay in the diagnostic: neither crosses
 		// the API (TS-04.R12/R22).
@@ -3934,6 +3931,20 @@ func (c *ChatRuntime) startupFailure(as *agentState, backendType, stage string, 
 		guidance = "agy exited before responding; run `agy` in a terminal to check its installation and sign-in, then retry"
 	}
 	return fmt.Errorf("runtime: %s %s failed: %s", provider, stage, guidance)
+}
+
+func antigravitySignInGuidance(spec LaunchSpec) string {
+	// The CLI takes catalog keys, which can differ from the provider model ID.
+	command := "chuck auth antigravity"
+	for _, flag := range []struct{ name, value string }{
+		{"backend", spec.Agent.Backend},
+		{"model", spec.Agent.Model},
+	} {
+		if flag.value != "" {
+			command += " --" + flag.name + "='" + strings.ReplaceAll(flag.value, "'", "'\\''") + "'"
+		}
+	}
+	return "sign-in is required; run `" + command + "` in a terminal, then retry"
 }
 
 // startupRefusal is a peer's startup refusal reduced to bounded guidance. Its
@@ -4504,46 +4515,53 @@ func foldConfigReply(result json.RawMessage, id, value string, advertised sessio
 	return fresh, nil
 }
 
-// applyAntigravityOption applies a required Antigravity start setting that only
+// applyAntigravityModel applies a required Antigravity model that only
 // the peer's fresh readback can confirm: a stale advertisement or an empty
 // success reply leaves it unconfirmed, so the start fails rather than running a
 // model the person did not choose (TS-04.R116). A failed call reports bounded
 // guidance with the stage; the peer's message and data reach only the
 // diagnostic (TS-04.R12).
-func applyAntigravityOption(ctx context.Context, transport *Transport, agentID, sessionID, id, value string, advertised sessionConfigAdvertisement) (json.RawMessage, error) {
+func applyAntigravityModel(ctx context.Context, as *agentState, spec LaunchSpec, sessionID, id string, advertised sessionConfigAdvertisement) error {
+	value := spec.ModelID
 	if id == "" {
-		return nil, fmt.Errorf("%w: %s", ErrSettingUnsupported, value)
+		return fmt.Errorf("%w: %s", ErrSettingUnsupported, value)
 	}
 	if !advertised.has(id) {
-		return nil, fmt.Errorf("%w: %s", ErrSettingUnavailable, id)
+		return fmt.Errorf("%w: %s", ErrSettingUnavailable, id)
 	}
 	const stage = "session/set_config_option"
-	result, err := callSetConfigOption(ctx, transport, sessionID, id, value)
+	var readbackErr error
+	_, err := as.transport.callOnResponse(ctx, stage, map[string]any{
+		"sessionId": sessionID, "configId": id, "value": value,
+	}, func(result json.RawMessage) {
+		fresh, err := foldConfigReply(result, id, value, advertised, false)
+		// A mismatch against the old advertisement cannot explain a silent reply.
+		switch {
+		case err != nil && (fresh || !errors.Is(err, ErrSettingIgnored)):
+			readbackErr = err
+		case !fresh || advertised[id] != value:
+			readbackErr = fmt.Errorf("%w: %s %q: the adapter did not report it applied; retry the start", ErrSettingUnconfirmed, id, value)
+		default:
+			modes, _ := decodeSessionModes(result)
+			as.replaceConfigModes(modes)
+		}
+	})
 	switch {
 	case err == nil:
+		return readbackErr
 	case errors.Is(err, context.DeadlineExceeded):
-		return nil, fmt.Errorf("%w: %s %q: %s timed out; run `agy` in a terminal to check its installation and sign-in, then retry", ErrSettingUnconfirmed, id, value, stage)
+		return fmt.Errorf("%w: %s %q: %s timed out; run `agy` in a terminal to check its installation and sign-in, then retry", ErrSettingUnconfirmed, id, value, stage)
 	case errors.Is(err, context.Canceled):
-		return nil, fmt.Errorf("%w: %s %q: the start was canceled during %s", ErrSettingUnconfirmed, id, value, stage)
+		return fmt.Errorf("%w: %s %q: the start was canceled during %s", ErrSettingUnconfirmed, id, value, stage)
 	case errors.Is(err, errTransportClosed):
-		return nil, fmt.Errorf("%w: %s %q: agy exited during %s; run `agy` in a terminal to check its installation and sign-in, then retry", ErrSettingUnconfirmed, id, value, stage)
+		return fmt.Errorf("%w: %s %q: agy exited during %s; run `agy` in a terminal to check its installation and sign-in, then retry", ErrSettingUnconfirmed, id, value, stage)
 	default:
-		logStartupRefusal(agentID, antigravityBackendType, stage, err)
+		logStartupRefusal(spec.Agent.AgentID, antigravityBackendType, stage, err)
 		if authRequired(err) {
-			return nil, fmt.Errorf("%w: %s %q: %s: sign-in is required; run `chuck auth antigravity` in a terminal, then retry", ErrSettingRejected, id, value, stage)
+			return fmt.Errorf("%w: %s %q: %s: %s", ErrSettingRejected, id, value, stage, antigravitySignInGuidance(spec))
 		}
-		return nil, fmt.Errorf("%w: %s %q: Antigravity refused it at %s; check the provider model string in Settings, then retry", ErrSettingRejected, id, value, stage)
+		return fmt.Errorf("%w: %s %q: Antigravity refused it at %s; check the provider model string in Settings, then retry", ErrSettingRejected, id, value, stage)
 	}
-	fresh, err := foldConfigReply(result, id, value, advertised, false)
-	// Without a rebuilt list, a mismatch is against the stale advertisement:
-	// the effective value is unknown, not ignored.
-	if err != nil && (fresh || !errors.Is(err, ErrSettingIgnored)) {
-		return nil, err
-	}
-	if !fresh || advertised[id] != value {
-		return nil, fmt.Errorf("%w: %s %q: the adapter did not report it applied; retry the start", ErrSettingUnconfirmed, id, value)
-	}
-	return result, nil
 }
 
 // applyRequiredOption applies a setting whose failure must not be absorbed:
@@ -4563,8 +4581,6 @@ func applyRequiredOption(ctx context.Context, caller settingCaller, transport *T
 // sessionConfigResult is what the ordered session-configuration step actually
 // achieved, as distinct from what the launch requested (FS-09.R54).
 type sessionConfigResult struct {
-	// modelConfig is Antigravity's complete config readback for the chosen model.
-	modelConfig json.RawMessage
 	// Fast is the fast mode that really applied, which the session snapshot
 	// freezes so an unwatched task- or pipeline-launched agent still records the
 	// truth.
@@ -4648,7 +4664,8 @@ func (spec *LaunchSpec) recordAppliedFast(fast bool) {
 // and recomputes fast capability, so either applied first is silently discarded.
 // Each call carries the startup bound so a peer that never answers cannot hold
 // the candidate process and its registration open (TS-04.R22/R116).
-func applySessionConfig(ctx context.Context, bound time.Duration, transport *Transport, ad backend.BackendAdapter, spec LaunchSpec, sessionID string, advertised sessionConfigAdvertisement, initial []map[string]string) (sessionConfigResult, error) {
+func applySessionConfig(ctx context.Context, bound time.Duration, as *agentState, ad backend.BackendAdapter, spec LaunchSpec, sessionID string, advertised sessionConfigAdvertisement, initial []map[string]string) (sessionConfigResult, error) {
+	transport := as.transport
 	bounded := func(apply func(context.Context) error) error {
 		callCtx, cancel := context.WithTimeout(ctx, bound)
 		defer cancel()
@@ -4669,9 +4686,7 @@ func applySessionConfig(ctx context.Context, bound time.Duration, transport *Tra
 	}
 	if spec.BackendType == antigravityBackendType && spec.ModelID != "" {
 		if err := bounded(func(ctx context.Context) error {
-			var err error
-			out.modelConfig, err = applyAntigravityOption(ctx, transport, spec.Agent.AgentID, sessionID, modelID, spec.ModelID, advertised)
-			return err
+			return applyAntigravityModel(ctx, as, spec, sessionID, modelID, advertised)
 		}); err != nil {
 			return sessionConfigResult{}, fmt.Errorf("runtime: Antigravity model %q was not applied: %w", spec.ModelID, err)
 		}
