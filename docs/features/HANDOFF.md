@@ -484,7 +484,22 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Five-message chat queue design (independent review of `82572c83`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Five-message chat queue design (independent review of `313ab705` against `c171dcc8`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Closed **CHAT-QUEUE-DESIGN-1**. TS-01.R54, TS-02.R73 and TS-03.R99 leave the receipt `claimed`
+through marker append, sync and the write-slot wait. The journal separates append from sync
+(`internal/runtime/journal.go:506–519`), and the transport can refuse before reaching the
+writer (`internal/runtime/transport.go:218–244,266–304`). A readable marker with failed sync,
+or a synced marker followed by registration, slot or final cancellation refusal, stays hidden
+and recovers as `unsent`. The pre-write hook commits `writing` after sync and after clearing
+those gates. Only that receipt makes the exact prompt visible in live history, transcript reads
+and search. That includes the invalidation for a tail cursor beyond the hidden event and
+exclusion from adjacent search snippets before the commit. A partial frame or restart from
+`writing` settles `unknown` without consumption evidence. A successful frame with consumption
+evidence settles `submitted`. A restart from `claimed` releases the receipt as unsent, and
+`index_pending` covers unsent cleanup and re-indexing after a failed index write. Original Send
+and Send now replay the same current receipt, including `delivery_uncertain` after a quota
+refusal with no correlated output. FS-03.A102 and the ready change cover these cases.
 
 Closed **CHAT-QUEUE-DESIGN-3**. TS-02.R73 and TS-03.R99 store the original text, action,
 recovery source and ordered selectors with the descriptor metadata used by
@@ -501,22 +516,29 @@ head's pending admission survives `observeQuotaTx` replacing the episode and tok
 release claims it once against the current block. The ready change tests these barriers on a
 live generation and keeps the ordinary-turn `turn_active` control (FS-03.A102).
 
-The repairs for the remaining Must-fix cases in `c171dcc8` are ready for independent
-Sol 6.2 High verification. Implementation waits on that review. No product decision is open.
-The [ready change](../ready-changes/five-message-chat-queue.md) records the design traces.
-Runtime and rendered acceptance remain owed at implementation.
+- **Must fix** **CHAT-QUEUE-DESIGN-4** — While the consumption record is retained and cleanup
+  succeeds, the TS-08.R186 snapshot passes the stale-tab cases. B sends withdrawal X, Y applies
+  before the response, and accepted cleanup subtracts only X's submitted ranges. A's autosave
+  drops those ranges if A saw X and skips them if A missed X. Y survives once, local unsent edits
+  survive, and a replayed withdrawal cannot reapply X. The same subtraction handles a lost
+  reply followed by an accepted replay. A refused or unconfirmed Send leaves the draft available.
+  Two reachable paths still restore accepted text. First, after B gets an accepted reply, fail
+  its cleanup write and let stale A autosave before cleanup retries. The merge reads X as
+  active. Retaining the accepted snapshot for B or reload gives A no evidence to suppress X,
+  so A can save and send X again alongside Y. Second, leave A open with X, let B's cleanup
+  succeed and let the log prune X after the retention window while Y remains newer than A's
+  baseline. The specified fallback prepends the stored draft to A's live text. With X's
+  consumed ranges gone, this republishes X alongside Y and A's edits. The shipped draft has
+  no expiry (FS-03.R36), and FS-03.R133 promises that later saves preserve newer withdrawals
+  and edits without restoring accepted text. Specify how the merge sees accepted ranges
+  during cleanup recovery and how stale writers remain fenced or can reconcile after pruning.
+  Exercise each stale autosave before reconciliation can hide the result, then reload and
+  verify X stays gone and Y and the latest edits survive (FS-03.R133/A103, INV §§5/15/19/24).
 
-- **Must fix** **CHAT-QUEUE-DESIGN-1** — The receipt stays `claimed` through marker append and sync and
-  while waiting for the write slot. The pre-write hook commits `writing` after sync. Live
-  history, transcript reload and indexing use that receipt as the visibility proof. Definite
-  refusal before the hook leaves unsent recovery. A possible partial frame keeps the
-  duplicate warning. Verify both request IDs, sync failure, slot refusal, partial frame and
-  restart, including index repair (FS-03.A102, TS-01.R54, TS-02.R73, TS-03.R99).
-- **Must fix** **CHAT-QUEUE-DESIGN-4** — The accepted Send snapshot carries the exact withdrawn text
-  ranges that went into the request. Cleanup consumes those ranges and keeps token replay
-  evidence. Verify later transfers and unsaved edits across stale tabs, including tabs that
-  already held the consumed text, and exercise refused Send and lost-reply replay
-  (FS-03.A103, TS-08.R186).
+Implementation waits on the design repair and independent verification of CHAT-QUEUE-DESIGN-4.
+The design owner has the next action. No product decision is open. The
+[ready change](../ready-changes/five-message-chat-queue.md) records the delivery and draft
+traces. Runtime and rendered acceptance remain owed at implementation.
 
 ### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
