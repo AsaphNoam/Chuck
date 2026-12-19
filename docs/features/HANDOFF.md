@@ -213,31 +213,6 @@ None.
 
 ## Review queue
 
-### Five-message chat queue
-
-- **Implementation** — `e5642293..ac46147f`, resumed under Chuck task `tk_9fbcee7d37a5a031`.
-  Review the seven implementation commits together.
-  [Ready change](../ready-changes/five-message-chat-queue.md). Governing items are
-  FS-03.R132–R135, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99, TS-08.R186
-  and TS-13.R34.
-- **Scope** — capacity-five FIFO, queue revisions and retrieval; exact claim, write,
-  transcript and search boundaries; manual quota and assignment admission; authorized draft
-  refusal; desktop and phone queue controls, durable cross-tab draft handoff and CLI edits.
-- **Evidence** — both complete Go suites, focused FTS5 race checks, the built CLI queue journey,
-  1,671 UI tests, spec checks and `make dist` passed. Sixteen hard restarts and no-output quota
-  results covered direct Send and Send now, including live marker sync failure, transport
-  closure and a deliberately short frame.
-  Rendered desktop and authenticated paired phone covered expanded and collapsed states,
-  revision conflicts, text and attachment withdrawals, sixth-draft retention, encoder refusal,
-  lost acceptance and Stop recovery. Desktop live history recovered the prompt once after its
-  cursor advanced past the hidden sequence.
-  Browser storage fault and quota journeys and HTTP exact-decision controls are recorded in
-  shared project resources under `five-message-chat-queue/README.md`, alongside screenshots,
-  runnable fixtures and logs. The paired phone used Chromium's iPhone 13 emulation with fake ACP.
-- **Review next** — take this single implementation unit through `$review`, focusing on the
-  write/index fence, quota gate release and exact browser ownership. Continue the remaining
-  variants listed in [acceptance gates](ACCEPTANCE-GATES.md).
-
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based page in `website/`, revised into a conversation
@@ -467,6 +442,69 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+<a id="five-message-chat-queue"></a>
+
+### Five-message chat queue implementation (`e5642293..ac46147f`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+The seven implementation commits remain one unit for `/fix`. The
+[ready change](../ready-changes/five-message-chat-queue.md) covers the capacity-five FIFO,
+revisions, write and search visibility, quota and assignment admission, desktop and phone
+draft handoff, and CLI operations. Governing items include FS-03.R36/R132–R135, FS-01.R43,
+FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99, TS-08.R186 and TS-13.R34.
+
+- **Must fix** **CHAT-QUEUE-1** — An ordinary Send can erase a newer unsent draft in another tab.
+  Tab A submitted a plain draft and the server admitted it. While A's reply was held, tab B
+  saved different text. Releasing A's reply cleared the shared IndexedDB text and reloading B
+  showed an empty composer. The ordinary branch checks only A's in-memory revision
+  (`ui/src/components/chat/useInputDelivery.ts:172`), then clears the shared draft through
+  `drafts.ts:76` and `queueDraft.ts:184–207`. Same-tab tests cannot distinguish the two
+  revisions. Capture the submitted shared identity and revision and compare them in the
+  acceptance cleanup transaction. Verify the newer draft and any later withdrawal survive
+  on reload (FS-03.R36/R133, TS-08.R186, INV §§5/15/17/19).
+- **Must fix** **CHAT-QUEUE-2** — A readable marker can expose a claimed prompt while receipt
+  status is unavailable. The server maps lookup failure to the same result as an absent receipt
+  (`internal/server/server.go:481–484`). The reader then treats the marker as visibility
+  proof (`internal/transcript/reader.go:182–196`). A focused test appended a marker without
+  committing `writing`, simulated the adapter's unavailable result and read the prompt back.
+  The offline `reindex` entry point also uses the marker path without installing a receipt
+  reader (`internal/cli/reindex.go:51–57`). On the writer side, `markWriting` also treats a
+  failed exact reread as grounds to attempt unsent settlement, then the caller completes the
+  turn and can reopen the gate even when settlement failed
+  (`internal/runtime/chat_queue.go:358–373`, `internal/runtime/chat.go:1404–1413`).
+  Require receipt authority for transcript and search rebuilds. Inject both an unavailable
+  receipt read with a readable marker and an unconfirmed writing commit. Assert no prompt
+  visibility or following turn based on missing evidence (FS-03.R134/A102, TS-01.R54,
+  TS-02.R73, INV §§2/9/15/17/19/20/24).
+- **Must fix** **CHAT-QUEUE-3** — A stale Send now can undo Stop. The handler calls `wakeAgent`
+  on `ErrNoHandle` before deciding whether the selected head still exists
+  (`internal/server/chat_queue.go:43–54`). The isolated HTTP journey stopped an agent with a
+  queued follow-up, then sent the stale selector. The reply was `409 held_changed` and the
+  agent had resumed from `done` to `idle`. Keep head admission on the live generation and
+  retain exact receipt replay after teardown. Add a Stop-versus-delayed-admission regression
+  observing the process or generation as well as the refusal code (FS-03.R132/R134,
+  TS-01.R54, TS-03.R99, INV §§4/5/17/19/23).
+- **Must fix** **CHAT-QUEUE-4** — An evicted text draft can reappear. Chromium saved the oldest
+  draft in one tab and closed it. A new tab created 20 more drafts and the retention index evicted
+  the oldest ID. Reopening its chat restored the evicted text from IndexedDB. The eviction
+  callback relies on `resetQueuedText`, which returns without updating the durable record when
+  the tab has no in-memory draft for that agent (`ui/src/components/chat/drafts.ts:23–28`,
+  `ui/src/components/chat/queueDraft.ts:243–254`). Verify eviction from an unopened tab while
+  preserving unresolved Send snapshots and unapplied withdrawal slots
+  (FS-03.R36, TS-08.R186, INV §§2/16/17/19).
+
+**Ownership inventory.** CHAT-QUEUE-1 and -4 share the browser draft boundary with the stale-writer
+cases in CHAT-QUEUE-DESIGN-4. Audit ordinary Send cleanup, clear, deletion, eviction and stale
+autosave against the same durable record used for handoffs and tracked Sends. The browser-local
+retention index and tab-local revision cannot independently settle shared text ownership.
+
+**Evidence.** Independent focused FTS5 runtime, HTTP, state and transcript tests passed, including
+the quota reservation race. The built CLI real-server journey passed. The Core desktop at
+1024 px and authenticated Chromium iPhone 13
+emulation passed the queue disclosure, revision, attachment, withdrawal, capacity and recovery
+journeys. The new regressions, logs and screenshots are in the shared project resources under
+`five-message-chat-queue/independent-review/`. The [acceptance gates](ACCEPTANCE-GATES.md)
+retain the native paired-device check.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
