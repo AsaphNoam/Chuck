@@ -531,88 +531,24 @@ provider contracts for display, terminal exhaustion, reset and isolated check re
 
 ## Review findings
 
-### Antigravity Clone, Fork and Edit design (`0baac69d`, FS-09.R94/A62, TS-04.R132) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Antigravity Clone, Fork and Edit design (FS-09.R94/A62, TS-04.R132) — **Fix model:** difficult — Codex Sol.
 
-- **Must fix** **AGY-HISTORY-DESIGN-1** — Specify how each qualified operation reaches both
-  the affordance and admission, including fresh start and Resume of a stopped chat after an
-  executable change. `internal/runtime/capabilities.go:104–127` projects any advertised fork
-  or AIR rewind, `internal/runtime/fork.go:65–94` rechecks the advertisement, and
-  `internal/state/edits.go:127–149` shares the fork prerequisite across both Edit routes.
-  With those seams alone, an operator who upgrades to a fork-advertising build can get Clone
-  before child setup qualifies, or first-message Edit before fresh-context replacement qualifies.
-  Keep the shipped fork prerequisite for Edit and qualify its original-context replacement
-  separately. Latest-reply Fork from here shares the head Clone route. Earlier Fork needs its own
-  qualified point and proof, and later Edit needs its own conversation-only rewind and recovery
-  proof. Exercise each combination and capability withdrawal in both the UI projection and
-  direct admission (R115/R132, FS-01.R36/R61/R63/R64, INV §§1/12/20).
-- **Must fix** **AGY-HISTORY-DESIGN-2** — Define the head-fork boundary, child identity and
-  setup checks before publication. `internal/transcript/clone.go:17–31` selects the latest
-  root end regardless of outcome for ordinary Clone. `internal/server/clone.go:59–130` claims
-  the source lifecycle and reads its status once before forking the native head. An operator
-  can clone after a cancelled or failed turn, or while a concurrent Send advances the native
-  head beyond the copied prefix. The shared fork path accepts any nonempty returned ID and
-  sends no Antigravity append metadata for a plain fork (`internal/runtime/fork.go:42–53,95–150`).
-  A response that returns the source ID can also direct failed-setup cleanup at the source.
-  Prove the completed boundary and independence, carry the frozen cwd/directories and persona,
-  and verify fresh child registration and model readback on the final opened session. Inject a
-  source advance, failed or cancelled head, source-ID echo, setup refusal and a dropped fork
-  reply. Define which candidate effects can be reconciled or disposed after restart. Process
-  teardown and local rollback cover Chuck state, while `session/delete` is best effort and needs
-  a known child ID. Keep the head gate closed where the provider cannot meet the boundary and
-  child contract (R65/R116/R132, FS-01.R36, TS-01.R35, INV §§4/5/15/23).
-- **Must fix** **AGY-HISTORY-DESIGN-3** — A matching last reply fingerprint can accept a wrong
-  historical boundary. `internal/runtime/fork.go:118–150` checks the SHA-256 of the last reply's
-  text, and a historical fork uses the following turn's same-session `fork` cursor or the
-  separately verified message-point path (`internal/server/clone.go:139–165`). A person forking
-  after a repeated reply can see the right copied transcript while the child retains an earlier
-  or later native turn. The hash also says nothing about tool results after that reply. Require
-  evidence that distinguishes the selected complete turn from either adjacent turn, and qualify
-  exactly one supported point format per route. Exercise identical replies, a deliberately wrong
-  cut and a trailing tool result with an independent retained/excluded context check. A review
-  probe combined `FAKEACP_SAME_REPLY` and `FAKEACP_FORK_WRONG_CUT` with `rewindServer`.
-  Fork from the middle turn returned HTTP 201 when native replay stopped one turn early.
-  Missing, legacy or wrong-session evidence must leave only the actions that still qualify
-  (FS-09.A62, R110/R126/R128/R132, INV §§17/20).
-- **Must fix** **AGY-HISTORY-DESIGN-4** — Require Antigravity read-back semantics as part of
-  later Edit qualification. An AIR advertisement and the selected turn's `rewind` cursor prove
-  neither that the write leaves files alone nor that `session/load` distinguishes pre-cut from
-  post-cut state. `internal/server/edit_rewind.go:266–320` can commit when identical replies
-  match and replay shows an earlier cursor while omitting the selected cursor. If a new adapter
-  omits that cursor from an otherwise unrewound replay, Chuck could send the replacement into
-  uncut history. Qualify complete, session-bound evidence and definite refusal semantics before
-  reusing the shared classifier. Test process loss just before and just after the cut, full Chuck
-  restart for running and stopped chats, and ambiguous, incomplete or failed load. The ambiguous
-  path keeps the edit reservation durable and admits zero input. Include Stop, Cancel, late
-  results and a lost replacement-prompt acknowledgement. A fork, Resume without replay or
-  interactive `/rewind` cannot substitute for this route (FS-01.R63, TS-04.R126/R127/R132,
-  TS-02.R69/R72, INV §§15/17/19/23/24).
+**AGY-HISTORY-DESIGN-1 through -4** from `e8ac4997` are addressed in the
+[waiting design](../ready-changes/antigravity-history.md) and await independent Codex Sol 6.2
+High verification with Fast requested. The design requires per-route qualification and
+admission, a stable successful head and independently configured child, complete selected-turn
+proof, and same-session conversation-only rewind read-back. The waiting change records the
+refusal, interruption and lost-reply transitions. Independent verification precedes
+implementation.
 
-The installed Darwin arm64 `agy` 1.5.20 reported ACP v1 load, resume, list, close and additional
-directories in an initialize-only probe with isolated data directories, a cleared environment and
-no credentials. It advertised neither fork nor AIR `sessionRewind`. Google first documents
-ACP head fork in 1.5.23 and per-turn fork in 1.5.28. Its ACP documentation describes a separate
-child and agent-message fork points. The CLI's interactive rewind can revert files.
+The installed Darwin arm64 `agy` 1.5.20 initialize-only, credential-free probe returned ACP v1
+load, resume, list, close and additional directories, with neither fork nor AIR
+`sessionRewind`. Documented head fork (1.5.23) and per-turn fork (1.5.28) identify candidates.
+The provider qualification operator owns separate packaged signed-in FS-09.A62 receipts for
+each route. Fixture-backed slices confer no provider availability.
 [CLI changelog](https://antigravity.google/docs/changelog/?tab=cli) ·
 [ACP sessions](https://antigravity.google/docs/ide/extensions/acp/#sessions) ·
 [CLI conversation management](https://antigravity.google/docs/cli/conversations/)
-
-The shipped owner is one edit transition per agent and request under the lifecycle claim and
-idle-turn reservation. First-message Edit stages the original context. An interrupted prepare
-aborts with recoverable text. Later Edit persists `rewinding` before the RPC. A definite failure
-retains the original history and text, while an unknown result reopens the same native session
-through chat load. Stop leaves read-back to Resume, and Cancel cannot withdraw a sent rewind.
-Commit persists the revision before handing input to the ordinary receipt under the same request
-ID. That receipt owns delivery uncertainty and requires explicit recovery. Reuse TS-02.R69/R72
-and TS-04.R127 for these transitions. Focused runtime/state tests and the existing fake-ACP
-server tests for Clone, cursor Fork, Edit and rewind passed. They exercise adapter exit,
-the startup recovery routine and Stop/Resume. A whole-process restart against a qualified
-  Antigravity build remains part of the provider acceptance gate.
-
-The design owner should resolve the four findings before the change starts. Fake ACP can
-independently exercise the head setup, rollback and refusal paths and first-message Edit using
-the shipped fresh-context route with retained attachments. Neither fixture slice depends on a
-historical point, rewind or retirement of the Claude/Codex compatibility path. Keep Antigravity
-provider actions gated until each has its own qualification and packaged FS-09.A62 receipt.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

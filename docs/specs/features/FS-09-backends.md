@@ -509,11 +509,27 @@ The operator sees the existing quota wait or attention state and retains ordinar
 Missing evidence, changed or unprovable selection and explicit provider intervention keep the
 work manual. The existing owner, approvals and no-replay behavior apply across restart.
 
-- **R94** (planned) — Clone creates an independent conversation at the latest completed turn. Fork
-from here creates one at the proven selected turn. Edit of the first sent message restores its
-original starting context. Editing a later eligible message rewinds that same native conversation
-and regenerates once. Files already changed remain as they are. Availability and recovery reasons
-distinguish the four operations.
+- **R94** (planned) — For Antigravity, the action shown and the submitted request must each
+meet the operation's qualification and the existing lifecycle and ownership checks
+(FS-01.R36/R61/R63/R64, TS-04.R132). Clone and Fork from here at the head share one route.
+They create an independently resumable conversation at the stable, successfully completed
+native head. A cancelled or failed head cannot use this route. Earlier Fork from here requires
+its own supported point and proof that the new conversation includes the entire selected turn,
+including trailing tool results, and excludes subsequent turns. First-message Edit requires
+native fork support and separately qualified replacement from the original starting context,
+with the original attachments. Later Edit requires native fork support and separately qualified
+conversation-only rewind and read-back of the same native conversation. Saving follows the
+existing Edit flow and regenerates once. History operations leave the operator's files alone
+and retain existing permission boundaries.
+
+Unavailable operations explain whether support is absent or unconfirmed, the selected boundary
+lacks proof, or work must settle. A stopped chat with stale support asks the operator to Resume
+to recheck. Withdrawal refreshes the actions and a stale submission is refused. Other qualified
+actions remain available where their own conditions hold. Failed fork setup leaves no visible
+child. While Edit awaits an unknown rewind outcome, retain the replacement text and block input
+and conflicting history actions. Resume retries read-back. A proved unchanged history offers
+Edit again and Discard. A proved cut completes the same edit; uncertain replacement delivery
+requires explicit recovery. Archive and Delete remain available under FS-01.R63.
 
 - **R95** (planned) — Follow-up formulation uses an isolated native branch when qualified, or a
 temporary fresh context on the originating provider and model with frozen excerpts. Busy parents may
@@ -1045,11 +1061,31 @@ Assert zero Resume and prompt calls for due stopped episodes without selection p
 missing execution contract and a catalog provider-type change. A synthetic ready receipt for a
 different provider, selection or recovery route, or with outstanding disposal, must grant no wake.
 
-- **A62** (planned) (R94) — Against a fork-capable build run idle and stopped Clone, first-message
-Edit with attachments, and a three-turn fork with similar replies and trailing tool output. Check
-retained and excluded context independently of visible text. On a rewind-capable build interrupt a
-later Edit after the request, reconcile by load, and verify one revised turn, same native ID and
-unchanged files. Cover old history, unsupported builds, busy and owned turns.
+- **A62** (planned) (R94) — Exercise each operation independently in fixtures and issue a
+separate packaged, signed-in Mac receipt for each enabled route on the identified ACP build
+and provider scope. Each receipt verifies the native effect and failure semantics required by
+TS-04.R132. An unsupported route stays unavailable. A fixture pass does not satisfy a packaged
+gate.
+  - Compare the UI/API action projection and direct requests on fresh start, stopped-chat
+    Resume after executable replacement, and capability withdrawal. Include an advertisement
+    without qualification, each route's missing prerequisite, old or foreign turn evidence,
+    busy or owned work, and stale submissions. Assert zero history mutation, replacement
+    prompts or child publication on refusal.
+  - Run idle and stopped Clone and latest-reply Fork from here. Check the independent child ID,
+    resumed child context, frozen setup, effective model and scoped approval behavior. Exercise
+    a racing Send, failed and cancelled heads, identity echo, setup refusal and lost fork
+    replies. Check source integrity and the candidate cleanup or reconciliation outcome.
+  - Edit the first message with attachments. Verify the original starting context, retained
+    attachments, one revised submission, and recovery of edited text after interrupted setup.
+  - Fork an earlier turn between distinguishable adjacent boundaries with identical displayed
+    replies and a trailing tool result. Independently check retained and excluded native
+    context. Inject cuts one turn early and one turn late and require zero child publication.
+  - Rewind a later message on the same native session. Check files and prior tool effects in a
+    disposable workspace before and after the operation. Interrupt just before and just after
+    the cut, including full Chuck restart for running and stopped chats. Exercise definite
+    refusal, incomplete, ambiguous and failed load, Stop, Cancel, late results and lost
+    replacement acknowledgement. Verify unchanged, cut and unknown histories produce the
+    specified recovery with respectively zero, at most one and zero replacement dispatches.
 
 - **A63** (planned) (R95) — Run fresh and branched receipts independently. Pin a statement corrected
 later and verify the generated result sees the correction. Exercise a busy/stopped parent, read-only

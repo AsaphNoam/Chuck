@@ -2391,16 +2391,100 @@ authority.
   digest. A missing current verifier holds the claim, including after restart. The fixture
   supplies equivalent evidence at preflight and admission without activating a native route.
 
-**R132 (planned) — Clone, fork and edit Antigravity conversations.** Reuse clone.go, edit.go and the
-ACP fork/cursor handlers. Negotiate ordinary session/fork independently of the recorded
-following-turn cursor or verified provider message-point format needed for historical forks. Load
-and compare the child's final replay fingerprint for a historical point. Apply the child's frozen
-persona/directories, fresh scoped MCP registration and confirmed model before admitting input. Keep
-first-message Edit on its original-context route. A later edit requires its own session-bound rewind
-cursor and a conversation-only operation. Use the existing durable rewind claim and replay
-reconciliation after lost acknowledgement. Legacy turns lacking the required point remain readable
-and report their actual available actions. On fork/setup failure tear down the candidate and remove
-partial clone records.
+**R132 (planned) — Clone, fork and edit Antigravity conversations.** Reuse the shared lifecycle,
+fork, edit and receipt owners. Apply these additional checks only to Antigravity.
+
+**Qualification and admission.** Runtime intersects the per-route FS-09.A62 qualification
+(exact launched executable identity, ACP interface and qualified provider/auth scope), the
+current peer's required advertisements and the evidence for the current source session and
+active revision. A version, fork bit or AIR rewind bit alone grants no action. A fixture
+profile exists only in the test harness. Share the normalized route decision between dashboard,
+message affordances and direct admission. Use the following route prerequisites in addition
+to the existing busy, permission, queue and owner guards:
+
+| Route | Required advertisement and qualified behavior | Required source evidence |
+|---|---|---|
+| Clone or latest-reply Fork from here | Native fork with head binding, independent child setup and disposal | Stable successful native head, with the selected reply at that head for message Fork |
+| Earlier Fork from here | Native fork with a separately qualified historical point, complete-turn proof and independent child setup and disposal | Exact active selected-turn evidence and the qualified point in the current native session |
+| First-message Edit | Native fork advertisement (FS-01.R61), plus R113 original-context replacement through qualified R116 fresh setup | Eligible first sent message and its frozen original start and attachments |
+| Later Edit | Native fork advertisement (FS-01.R61), plus qualified conversation-only rewind and complete same-session load read-back | Eligible latest message, its rewind cursor and distinct complete pre-cut and post-cut boundary evidence |
+
+First-message Edit stages a fresh context and does not call fork or rewind. The Edit fork
+prerequisite does not require the head Clone route to qualify. Resolve stopped-chat support
+against the current Resume selection without waking from a projection read. A saved snapshot
+can project support only while its executable/selection binding and qualification match.
+Unknown or changed binding withholds the action until Resume establishes current support.
+Fresh start, Resume, reconnect and full advertisement replacement rebuild the route projection;
+withdrawal invalidates stale affordances and publishes the new decisions. Under the lifecycle
+claim and turn reservation, recheck source identity, revision and prerequisites at admission and
+against the actual executing handshake before a history RPC or first-message candidate commit.
+A stopped fork's candidate handshake and a stopped Edit's resumed or staged handshake must
+match the route's requirements. Fail closed on a lost binding or withdrawn capability, and
+fence late replies by operation, native identity and generation. A pending rewind still owns
+recovery if the write capability disappears; only a qualified, equivalent load may decide it.
+
+**Fork boundary and child setup.** Freeze source session, generation, active revision and the
+complete prefix under the lifecycle claim plus the same idle admission fence used by input.
+Hold the fence across native fork and publication, covering Send, queue drain, mail/wake,
+background mutations to native history and lifecycle replacement. For the head route, require
+confirmed successful root settlement at the actual native head, including trailing tool results. A later failed or
+cancelled root cannot be skipped to select a head. Qualify a provider-bound snapshot or
+equivalent native boundary evidence that excludes an unobserved source advance; a local status
+sample is insufficient. Refuse when native history can advance beyond the frozen prefix
+without detection. For earlier Fork qualify exactly one point format for the route on that
+profile: either the following turn's same-session R126 fork cursor or an independently verified
+R110 provider message point. Send only that format and never fall back to a plain fork or
+another point on refusal.
+
+Require a newly allocated provider child positively attributable to this attempt in the
+qualified provider scope, distinct from the source and any existing session. Verify the final
+opened child's identity and boundary before publication. Bind boundary proof to the source
+native identity, selected root turn and prefix and to the final child. Use versioned native
+complete-turn evidence or a qualified complete ordered replay with stable boundary identities,
+covering the message, response and tool tail. It must distinguish the selected turn from both
+neighbors even when their reply text repeats. A last-reply fingerprint, a returned point alone,
+partial replay or an inherited/copied proof without current session attribution is insufficient.
+Keep the proof bounded and session/revision scoped alongside R126/TS-02.R72 provenance; legacy
+or superseded evidence does not acquire new authority. Replay stays out of the copied Chuck
+history. Carry the frozen cwd, directory list and persona using the qualified R116
+Antigravity append setup on the fork/final open sequence. Confirm the effective registration
+of the child's fresh scoped MCP credentials and read back the requested native model on the
+final session. Preserve R117 approvals and frozen awareness/permission policy. Commit the
+child's native ID, frozen prefix and lineage before publishing the child or admitting input.
+
+**Fork interruption.** Before sending the fork, record the attempt and its source binding
+and cleanup responsibility. An acknowledged child is recorded under that attempt before
+further setup. A failure or interruption before publication tears down only the attempt's
+process, registration and partial Chuck records through the shared generation-scoped rollback.
+Use bounded best-effort native deletion only with proved child identity and matching provider
+scope; retain the obligation if disposal is unresolved. A source-ID echo or unproved ID
+authorizes no deletion. For a lost fork reply or restart between fork and recording the child,
+qualification requires attempt-correlated lookup/disposal or proven non-persistence of an
+uncommitted candidate. An uncorrelated native listing cannot prove ownership. Recover the
+attempt before allowing a retry that could duplicate the fork. An unresolved attempt has no
+published child and reports the pending cleanup or unknown outcome. If publication committed
+and the client response was lost, the committed child and its lineage are discoverable on
+refresh. Client recovery must not resubmit Clone on transport loss. Keep the route closed if
+the provider cannot establish the head, child or interruption contract.
+
+**Later Edit and read-back.** Qualify the actual write as conversation-only, with no file
+restore, tool rerun or replacement-session side effect. Prove which replies are definite
+no-effect refusals and which success responses confirm the exact cut on the original native
+session. Other replies, timeouts and process loss are uncertain. Persist the R127
+`rewinding` transition with exact source, selected cursor, and both expected boundaries
+before dispatch (TS-02.R69/R72). Require a qualified `session/load` of the same native
+conversation to distinguish the full uncut head from the full preceding boundary, with
+authoritative replay completeness and positive, session-bound boundary evidence including
+the tool tail. Cursor omission and matching reply text are insufficient. Use the existing
+R127 recovery owner with this Antigravity classifier. Definite refusal or proved uncut
+history aborts with recoverable text. Confirmed cut completes the same durable decision
+before transferring the replacement to its ordinary receipt under the original request ID.
+Incomplete, conflicting, foreign or failed read-back retains `rewinding` and admits zero
+input. Stop leaves reconciliation to Resume; Cancel cannot withdraw a sent rewind. Startup
+reconciles chats that were running; stopped chats wait for Resume. Ignore late results from
+superseded owners. A lost replacement acknowledgement is delivery uncertainty under
+TS-02.R69, with no automatic resend. A fork, replay-free Resume or interactive
+`/rewind` cannot qualify this route. Other backends retain R110/R126–R129 behavior.
 
 **R133 (planned) — Generate follow-ups in isolated Antigravity sessions.** Add separate fresh and
 native profiles at SidecarRoutes. Freeze effective model, source revision, provider session and
