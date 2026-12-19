@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { dismissPromptRecovery, getHeldPrompt, getPromptRecoveryStatus, withdrawPrompt, type WithdrawnPrompt } from "../api/client";
-import { chatDraftRevision, discardChatDraft, getChatDraft, restoreChatDraft } from "../components/chat/drafts";
+import { chatDraftRevision, clearSentChatDraft, getChatDraft, restoreChatDraft } from "../components/chat/drafts";
 import { chatDraftRequestId, clearPendingAttachmentSend, removeAcceptedAttachments, restorePendingAttachmentSend } from "../components/chat/attachments";
 import { clearRecoveryAttempt, recoveryAttempts } from "../components/chat/recoveryAttempts";
 import { useHeldStore } from "../store/heldStore";
@@ -41,8 +41,8 @@ export async function settleRecoveryLocally(agentId: string, requestId: string) 
   const ownsDraft = () => chatDraftRequestId(agentId) === (pending.draftRequestId || pending.requestId)
     && getChatDraft(agentId) === pending.text && chatDraftRevision(agentId) === revision;
   try {
-    if (ownsDraft()) {
-      discardChatDraft(agentId);
+    if (pending.draftMark || ownsDraft()) {
+      await clearSentChatDraft(agentId, pending.text, pending.draftMark);
       if (pending.files.length) {
         await removeAcceptedAttachments(agentId, pending.files.map((file) => file.id), getChatDraft(agentId) !== "");
       }

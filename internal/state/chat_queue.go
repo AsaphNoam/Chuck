@@ -350,6 +350,18 @@ func (s *Store) ChatPromptVisible(agentID, requestID string) (visible, known boo
 	return delivery == "writing" || delivery == "submitted" || delivery == "unknown", true, nil
 }
 
+// ChatPromptVisibility is the transcript readers' receipt authority for
+// pending_write prompts (TS-01.R54). An exact receipt decides; with no
+// receipt the reader falls back to the synced marker. A receipt that cannot
+// be read hides the prompt: an unavailable store is never visibility proof.
+func (s *Store) ChatPromptVisibility(agentID, requestID string) (visible, decided bool) {
+	visible, known, err := s.ChatPromptVisible(agentID, requestID)
+	if err != nil {
+		return false, true
+	}
+	return visible, known
+}
+
 func (s *Store) chatTransition(query string, args ...any) (bool, error) {
 	res, err := s.db.Exec(query, args...)
 	if err != nil {

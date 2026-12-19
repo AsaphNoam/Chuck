@@ -1148,7 +1148,7 @@ func (c *ChatRuntime) runMessageTurnFrom(as *agentState, message Message, turnID
 	if !started {
 		// Nothing reached the provider: the exact claim is released unsent
 		// (TS-01.R54). Idempotent with beginTurn's own cleanup.
-		c.releaseClaimUnsent(as, message.RequestID, message.claimTurn, "not_started")
+		_ = c.releaseClaimUnsent(as, message.RequestID, message.claimTurn, "not_started")
 	}
 	if !started && err == nil {
 		return ErrNoHandle
@@ -1300,7 +1300,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		// A prepared prompt was already recorded submitted, but no provider
 		// frame carried it: release it for recovery (TS-01.R45, INV §19).
 		if prompt.claimTurn != "" {
-			c.releaseClaimUnsent(as, prompt.requestID, prompt.claimTurn, "not_started")
+			_ = c.releaseClaimUnsent(as, prompt.requestID, prompt.claimTurn, "not_started")
 		} else {
 			_ = c.messageTransitionReason(as.agentID, prompt.requestID, "released", "prompt", "not_started")
 		}
@@ -1371,7 +1371,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			// written to the provider: the already-submitted receipt is
 			// released for recovery, never left submitted (TS-01.R45, INV §19).
 			if prompt.claimTurn != "" {
-				c.releaseClaimUnsent(as, prompt.requestID, prompt.claimTurn, "stopped_before_send")
+				c.settleUnwrittenClaim(as, turnID, prompt.requestID, prompt.claimTurn, "stopped_before_send")
 			} else {
 				_ = c.messageTransitionReason(as.agentID, prompt.requestID, "released", "prompt", "stopped_before_send")
 			}
@@ -1385,14 +1385,14 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		// unconfirmed commit or any refusal before the hook sends nothing
 		// (TS-01.R54 step 4).
 		var beforeWrite func() error
-		hookRan, wrote := false, false
+		hookRan, wrote, unconfirmed := false, false, false
 		if prompt.claimTurn != "" {
 			beforeWrite = func() error {
 				hookRan = true
-				if !c.markWriting(as, turnID, prompt.requestID, prompt.claimTurn) {
+				wrote, unconfirmed = c.markWriting(as, turnID, prompt.requestID, prompt.claimTurn)
+				if !wrote {
 					return errPromptNotRecorded
 				}
-				wrote = true
 				c.publishWritten(as, prompt.requestID)
 				return nil
 			}
@@ -1402,8 +1402,17 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			c.afterPromptCall()
 		}
 		if prompt.claimTurn != "" && !wrote {
-			if !hookRan {
-				c.releaseClaimUnsent(as, prompt.requestID, prompt.claimTurn, "transport_refused")
+			// A refusal before the hook, or a writing commit whose outcome is
+			// unknown, holds the turn until the exact receipt is settled: the
+			// gate never reopens on missing evidence (TS-01.R54 step 4).
+			reason := "transport_refused"
+			if unconfirmed {
+				reason = "writing_unconfirmed"
+			} else if hookRan {
+				reason = "claim_no_longer_writable"
+			}
+			if !c.settleUnwrittenClaim(as, turnID, prompt.requestID, prompt.claimTurn, reason) {
+				return
 			}
 			if as.isStopped() || !as.canStartTurn(turnID) || errors.Is(err, errTransportClosed) {
 				return
@@ -1433,7 +1442,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			for _, requestID := range legacyIDs {
 				_ = c.messageTransitionReason(as.agentID, requestID, delivery, "prompt", reason)
 			}
-			c.settleWritten(as, prompt.requestID, prompt.claimTurn, delivery, reason)
+			_ = c.settleWritten(as, prompt.requestID, prompt.claimTurn, delivery, reason)
 			if errors.Is(err, errTransportClosed) || as.isStopped() {
 				return
 			}
@@ -1441,7 +1450,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			c.completePromptTurn(as, turnID, prompt.deliveryKey, inputIDs, nil, err)
 			return
 		}
-		c.settleWritten(as, prompt.requestID, prompt.claimTurn, writtenDelivery(as, turnID, res), "provider_result")
+		_ = c.settleWritten(as, prompt.requestID, prompt.claimTurn, writtenDelivery(as, turnID, res), "provider_result")
 		c.completePromptTurn(as, turnID, prompt.deliveryKey, inputIDs, res, nil)
 	}()
 	return true, nil

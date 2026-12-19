@@ -7,6 +7,7 @@ import (
 
 	persistindex "github.com/AsaphNoam/Chuck/internal/index"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
 // serverRunning reports whether a chuck server appears to be running by
@@ -53,6 +54,10 @@ func newReindexCmd() *cobra.Command {
 				return err
 			}
 			defer st.Close()
+			// The receipt store, not the delivery marker, decides whether a
+			// pending-write prompt enters rebuilt search (TS-01.R54).
+			transcript.SetPromptVisibility(st.ChatPromptVisibility)
+			defer transcript.SetPromptVisibility(nil)
 			if err := persistindex.Reindex(cfgStore.Home(), st.DB()); err != nil {
 				return err
 			}

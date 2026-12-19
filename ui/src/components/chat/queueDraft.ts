@@ -1,11 +1,12 @@
 import { encodePrompt, getDraftAdmission, settleDraftHandoff, type DraftAdmission, type WithdrawnPrompt } from "../../api/client";
-import { newRequestId, readChatDraftRecord, removeAcceptedAttachments, updateChatDraftRecord, type DraftAttachment } from "./attachments";
+import { deleteChatDraftRecord, newRequestId, readChatDraftRecord, removeAcceptedAttachments, updateChatDraftRecord, type DraftAttachment } from "./attachments";
 
 type Origin = { token: string; offset: number };
 type Piece = { text: string; origin?: Origin };
 type Range = { from: number; to: number };
 type Transfer = { token: string; text: string; expires: number; revision: number; available: Range[]; restored?: Range[] };
 type Slot = { token: string; requestId: string; expires: number; text: string; draftId: string };
+export type DraftMark = { draftId: string; revision: number };
 export type TrackedSend = { requestId: string; draftId: string; revision: number; pieces: Piece[]; files: DraftAttachment[] };
 type Draft = {
   id: string;
@@ -177,7 +178,7 @@ function autosave(agentId: string, current: Current) {
       if (current.savedEdits !== current.edits) autosave(agentId, current);
     }, reason => {
       current.saving = false;
-      current.error(reason);
+      if (currentDrafts.get(agentId) === current) current.error(reason);
     });
 }
 
@@ -187,6 +188,7 @@ async function mutate<T>(agentId: string, current: Current, change: (record: Dra
   let result: T;
   const acceptedFiles = new Set<string>();
   const next = await updateChatDraftRecord<Draft>(agentId, prior => {
+    if (currentDrafts.get(agentId) !== current) throw new Error("The conversation was removed.");
     const record = prior ?? { id: newRequestId(), revision: 0, pieces: current.pieces, transfers: [], slots: [], sends: [] };
     const baseline = current.draft;
     edit = current.edits;
@@ -206,6 +208,7 @@ async function mutate<T>(agentId: string, current: Current, change: (record: Dra
     record.transfers = record.transfers.filter(transfer => transfer.available.length || transfer.expires > Date.now());
     return record;
   });
+  if (currentDrafts.get(agentId) !== current) return result!;
   publishSends(agentId, next);
   if (edit! === current.edits) {
     const before = textOf(current.pieces);
@@ -252,6 +255,70 @@ export function resetQueuedText(agentId: string) {
     record.pieces = [];
     record.transfers = record.transfers.map(transfer => ({ ...transfer, available: [] }));
   })).catch(current.error);
+}
+
+// Clears submitted text only while the durable record still holds exactly what
+// was sent: the same text, draft and revision. Another
+// tab's later save or withdrawal changes the revision, so it survives.
+export function clearSentQueuedText(agentId: string, text: string, mark: DraftMark) {
+  const current = currentDrafts.get(agentId);
+  const edit = current?.edits;
+  const clear = (record: Draft) => {
+    if (edit !== current?.edits || current?.edits !== current?.savedEdits || textOf(record.pieces) !== text) return false;
+    if (record.id !== mark.draftId || record.revision !== mark.revision) return false;
+    record.revision++;
+    record.pieces = [];
+    return true;
+  };
+  if (current) return enqueue(current, () => mutate(agentId, current, clear));
+  let cleared = false;
+  return updateChatDraftRecord<Draft | undefined>(agentId, record => {
+    if (record) cleared = clear(record);
+    return record;
+  }).then(() => cleared);
+}
+
+// Captures the shared draft identity a Send submits, after this tab's pending
+// saves, when the durable text is exactly the submitted text.
+export function markQueuedDraft(agentId: string, text: string): Promise<DraftMark | undefined> {
+  const current = currentDrafts.get(agentId);
+  if (!current) return Promise.resolve(undefined);
+  return enqueue(current, () => mutate(agentId, current, record => {
+    const baseline = current.draft;
+    if (baseline?.id === record.id && baseline.revision === record.revision && textOf(record.pieces) === text) {
+      return { draftId: record.id, revision: record.revision };
+    }
+  }));
+}
+
+export function deleteQueuedDraft(agentId: string) {
+  const current = currentDrafts.get(agentId);
+  currentDrafts.delete(agentId);
+  if (current) return enqueue(current, () => deleteChatDraftRecord(agentId));
+  return deleteChatDraftRecord(agentId);
+}
+
+// Retention eviction removes the durable text even when this tab never opened
+// the draft. Unresolved Send snapshots and unapplied withdrawal slots stay so
+// their outcomes still settle once (FS-03.R36, TS-08.R186).
+export function evictQueuedText(agentId: string) {
+  const current = currentDrafts.get(agentId);
+  const clear = (record: Draft) => {
+    record.revision++;
+    record.pieces = [];
+    record.transfers = record.transfers.map(transfer => ({ ...transfer, available: [] }));
+  };
+  if (current) {
+    current.pieces = [];
+    current.edits++;
+    current.publish("");
+    void enqueue(current, () => mutate(agentId, current, clear)).catch(current.error);
+    return;
+  }
+  void updateChatDraftRecord<Draft | undefined>(agentId, prior => {
+    if (prior) clear(prior);
+    return prior;
+  }).catch(() => undefined);
 }
 
 export async function syncQueuedDraft(agentId: string) {
@@ -316,6 +383,12 @@ export function reserveQueuedSend(agentId: string, text: string, files: DraftAtt
   return enqueue(current, () => mutate(agentId, current, record => {
     if (submittedEdit !== current.edits) throw new Error("The draft changed. Review the composer before sending.");
     const baseline = current.draft;
+    // With no unsaved edit, this tab's view is its last baseline. If another
+    // tab saved, cleared or evicted the record since, the view is stale: show
+    // the durable draft instead of writing the old view back (FS-03.R36).
+    if (current.edits === current.savedEdits && baseline && (baseline.id !== record.id || baseline.revision !== record.revision)) {
+      return { request: undefined, send: undefined };
+    }
     const pieces = baseline?.id === record.id ? merge(record, current.pieces, baseline.revision) : record.pieces;
     if (textOf(pieces) !== submittedView) {
       // A server decision or another tab changed the sendable draft while
@@ -334,7 +407,7 @@ export function reserveQueuedSend(agentId: string, text: string, files: DraftAtt
       record.sends.push(send);
       return { request, send };
     }
-    return { request, send: undefined, text: outbound };
+    return { request, send: undefined, text: outbound, mark: { draftId: record.id, revision: record.revision } };
   }));
 }
 

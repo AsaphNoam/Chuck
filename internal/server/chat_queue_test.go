@@ -289,3 +289,50 @@ func TestChatQueueExpiredHandoffReturnsOneRecoveryAfterRestart(t *testing.T) {
 		t.Fatalf("not exactly one recovery: %v", status)
 	}
 }
+
+// CHAT-QUEUE-3 (FS-03.R132/R134, TS-03.R99): Stop owns the agent against a
+// delayed Send now. A stale head selector after Stop is refused without
+// starting a new generation, and the released entry stays recoverable.
+func TestStaleSendNowAfterStopDoesNotWakeAgent(t *testing.T) {
+	promptLog := filepath.Join(t.TempDir(), "prompts.log")
+	srv, ts, id, _ := busyChatServer(t, map[string]string{"FAKEACP_PROMPT_LOG": promptLog})
+	url := ts.URL + "/api/sessions/" + id + "/prompt"
+	resp, body := queueRequest(t, http.MethodPost, url, map[string]any{"request_id": "q1", "text": "queued follow-up"})
+	if resp.StatusCode != http.StatusAccepted || body["delivery"] != "held" {
+		t.Fatalf("queue: %d %v", resp.StatusCode, body)
+	}
+	heldID, _ := body["held_id"].(string)
+	if resp, body := queueRequest(t, http.MethodPost, ts.URL+"/api/sessions/"+id+"/stop", map[string]any{}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("stop: %d %v", resp.StatusCode, body)
+	}
+	waitStatus(t, srv, id, "done")
+	if srv.registry.Owns(id) {
+		t.Fatal("runtime handle survived Stop")
+	}
+
+	sendNow := map[string]any{"request_id": "late-now", "held_id": heldID, "expected_revision": 1, "admit": "head"}
+	for i := 0; i < 2; i++ {
+		if resp, body := queueRequest(t, http.MethodPost, url, sendNow); resp.StatusCode != http.StatusConflict || queueErrorCode(body) != "held_changed" {
+			t.Fatalf("stale Send now %d: %d %v", i, resp.StatusCode, body)
+		}
+	}
+	// Give a wrongly started resume time to surface before observing.
+	time.Sleep(300 * time.Millisecond)
+	if srv.registry.Owns(id) {
+		t.Fatal("stale Send now started a new runtime generation")
+	}
+	st, err := srv.stateStore.ReadStatus(id)
+	if err != nil || st.State != "done" {
+		t.Fatalf("status after stale Send now = %+v %v, want done", st, err)
+	}
+	if raw, _ := os.ReadFile(promptLog); strings.Contains(string(raw), "queued follow-up") {
+		t.Fatalf("released entry reached the provider: %q", raw)
+	}
+	rec, err := srv.stateStore.AttachmentReceipt(id, "q1")
+	if err != nil || rec.Delivery != "released" {
+		t.Fatalf("queued entry = %+v %v, want released for recovery", rec, err)
+	}
+	if _, err := srv.stateStore.AttachmentReceipt(id, "late-now"); err == nil {
+		t.Fatal("stale Send now recorded a receipt")
+	}
+}

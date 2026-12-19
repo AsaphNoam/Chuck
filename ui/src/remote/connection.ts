@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { AgentState, RuntimeActivity, TranscriptEvent } from "../api/types";
 import { openTurnKey } from "../components/chat/turnActivity";
 import { useAnnotationStore } from "../store/annotationStore";
-import { discardChatDraft } from "../components/chat/drafts";
+import { removeChatDraft } from "../components/chat/drafts";
 import { discardAttachmentDraft } from "../components/chat/attachments";
 import { useReasoningStore } from "../store/reasoningStore";
 import { ownerKey } from "../features/fileTabs/model";
@@ -343,7 +343,7 @@ function open(gen: number) {
     const agent = envelope?.data as AgentState | undefined;
     if (!agent?.agent_id) return;
     if (agent.removed) {
-      discardChatDraft(agent.agent_id);
+      removeChatDraft(agent.agent_id);
       void discardAttachmentDraft(agent.agent_id).catch(() => undefined);
       fileTabs.dropOwner(ownerKey("conversation", agent.agent_id));
     }

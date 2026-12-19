@@ -2625,7 +2625,14 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   read-write transaction for every mutation. Import the existing text draft on first use,
   then have all participating composers use this record. Once the import commits, the
   record's identity also fences writers from the old store. Preserve the browser profile
-  scope and draft retention in FS-03.R36. Clearing or evicting editable text must keep
+  scope and draft retention in FS-03.R36. An accepted ordinary Send or Steer clears editable
+  text in a write transaction only while its identity, revision and text still match the
+  submitted draft. The browser retry receipt keeps that identity and revision for exact
+  replay and recovery settlement. A missing mark or failed cleanup write leaves the shared
+  draft intact. A Send from a tab with no unsaved edit whose baseline has changed shows the
+  durable draft and asks the person to review it. Retention eviction clears the record's
+  editable text from whichever tab evicts it, and deleting a conversation removes its record
+  through the browser-side deletion event. Clearing or evicting editable text must keep
   unresolved Send snapshots, unapplied slots and any token replay evidence still within
   retention. A read failure is distinct from a confirmed
   missing record. When the store cannot be read or written, keep unsaved edits live, report the

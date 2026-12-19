@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { QUEUED_FOR_ASSIGNMENT_NOTICE, admittedAttachmentDelivery, dispatchPrompt, encodePrompt, getDraftAdmission, steerPrompt, unacceptedInputDelivery, type DraftAdmission, type PromptResult, type SteerResult } from "../../api/client";
-import { activateQueueDraftStorage, chatDraftRevision, discardChatDraft, getChatDraft, republishChatDraft, setChatDraft } from "./drafts";
+import { activateQueueDraftStorage, chatDraftRevision, clearSentChatDraft, discardChatDraft, getChatDraft, republishChatDraft } from "./drafts";
 import {
   attachmentErrorForStorage, chatDraftRequestId, clearPendingAttachmentSend, isDefiniteSendRefusal,
   persistPendingAttachmentSend, removeAcceptedAttachments, restoreAttachments, restorePendingAttachmentSend,
@@ -8,7 +8,7 @@ import {
 } from "./attachments";
 import { renewDraftRequestId } from "./draftIndex";
 import { OUTCOME_TOAST_MS, useUiStore } from "../../store/uiStore";
-import { currentQueuedDraft, refreshTrackedSends, reserveQueuedSend, subscribeTrackedSends, trackedSendText, type TrackedSend } from "./queueDraft";
+import { currentQueuedDraft, markQueuedDraft, refreshTrackedSends, reserveQueuedSend, subscribeTrackedSends, trackedSendText, type TrackedSend } from "./queueDraft";
 
 function sameAttachmentSet(left: DraftAttachment[], right: DraftAttachment[]) {
   return left.length === right.length && left.every((file) => right.some((candidate) => candidate.id === file.id));
@@ -80,7 +80,8 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
     const match = options.held ? null : matchingRetry(text, files);
     if ((options.retry ?? match)?.retryable === false) return;
     const draftRequestId = chatDraftRequestId(agentId);
-    const pending = options.retry ?? (!steer || view.phone ? match : null) ?? {
+    const retrying = options.retry ?? (!steer || view.phone ? match : null);
+    const pending = retrying ?? {
       text, files, steer,
       requestId: options.held?.requestId || (!options.held && draftRequestId) || crypto.randomUUID(),
       draftRequestId,
@@ -88,8 +89,8 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
     };
     const promoting = !!options.held;
     const hasFiles = pending.files.length > 0;
-    const managed = currentQueuedDraft(agentId) && !pending.steer && !options.retry;
-    let persist = !managed && (hasFiles || !!options.retry || (!!match && !promoting && (!steer || view.phone)));
+    const managed = currentQueuedDraft(agentId) && !pending.steer && !retrying;
+    let persist = !managed && (hasFiles || !!retrying);
     const ownsView = () => currentAgent.current === agentId;
     const error = (message: string) => { if (ownsView()) view.setError(message); };
     const storageError = (message = attachmentErrorForStorage()) => { if (ownsView()) view.setAttachmentError(message); };
@@ -106,6 +107,11 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
       active.current.delete(agentId);
       setInFlight(({ [agentId]: _, ...running }) => running);
       return;
+    }
+    // Steer captures its draft before dispatch. A retry reuses the original
+    // mark, since the current text may belong to a newer, identical draft.
+    if (!managed && !promoting && !retrying && currentQueuedDraft(agentId)) {
+      pending.draftMark = await markQueuedDraft(agentId, pending.text).catch(() => undefined);
     }
     if (!managed && !view.phone && !pending.steer && !persist) view.clearDraft();
     if (persist) {
@@ -143,6 +149,7 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
           return;
         }
         pending.text = prepared.text;
+        pending.draftMark = prepared.mark;
         pending.revision = chatDraftRevision(agentId);
         if (hasFiles) {
           persist = true;
@@ -169,10 +176,21 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
       }
       if (prompt) projection.acceptPrompt?.(prompt, pending, beforeSeq);
       if (steered) await projection.acceptSteer(steered, options.held?.id);
-      if (!promoting && chatDraftRevision(agentId) === pending.revision) {
-        if (managed) setChatDraft(agentId, "");
-        else discardChatDraft(agentId);
-        if (ownsView()) view.clearDraft();
+      // Hydration can change the tab-local revision before a restored retry.
+      // Its saved mark still identifies the original submission.
+      if (!promoting && (retrying?.draftMark || chatDraftRevision(agentId) === pending.revision)) {
+        if (currentQueuedDraft(agentId)) {
+          // The shared record decides inside its write whether this Send's
+          // draft is still current; the composer follows what it publishes
+          // (FS-03.R36/R133, TS-08.R186).
+          // A failed cleanup keeps the draft: clearing it unfenced could erase
+          // another tab's newer text.
+          const cleared = await clearSentChatDraft(agentId, pending.text, pending.draftMark).catch(() => null);
+          if (cleared === null) storageError("Message was sent, but the draft could not be cleared. Remove the sent text before sending again.");
+        } else {
+          discardChatDraft(agentId);
+          if (ownsView()) view.clearDraft();
+        }
       }
       if (hasFiles) {
         try { await removeAcceptedAttachments(agentId, pending.files.map((file) => file.id), getChatDraft(agentId) !== ""); }

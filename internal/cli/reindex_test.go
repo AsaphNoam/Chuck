@@ -2,10 +2,12 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/index"
@@ -149,5 +151,86 @@ func TestReindexCommandRefusesUninspectablePidfile(t *testing.T) {
 				t.Fatalf("state.db stat error = %v, want no database writer opened", err)
 			}
 		})
+	}
+}
+
+// CHAT-QUEUE-2 (TS-01.R54): the offline rebuild takes visibility from the
+// receipt store. A claimed prompt whose marker reached disk stays out of
+// search; once its receipt reaches writing the same rebuild indexes it.
+func TestReindexCommandUsesReceiptAuthorityForPendingPrompts(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("CHUCK_HOME", home)
+	cfg := config.NewWithHome(home)
+	if err := cfg.EnsureLayout(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.SeedIfAbsent(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := state.Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if mode, err := state.DetectSessionsFTS(st.DB()); err != nil || mode == state.SessionsFTSUnavailable {
+		t.Skipf("search writes unavailable in this build (%v)", err)
+	}
+	const id, text = "a_claim", "zanzibarquokka pending prompt"
+	m := runtime.SessionMetaData{Name: "Claimed", Backend: "claude", Interface: "chat", CreatedAt: "2026-12-19T10:00:00Z", Cwd: home}
+	if err := index.New(st.DB()).UpsertSessionMeta(id, m); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.WriteAgent(state.Agent{AgentID: id, Name: "Queue", Project: "p", Role: "r", Backend: "b", Model: "m", Interface: "chat", CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateAttachmentReceipt(state.AttachmentReceipt{AgentID: id, RequestID: "r1", PayloadHash: "h", MessageJSON: `{"text":"x"}`, Action: "prompt"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().Exec(`UPDATE attachment_receipts SET delivery='claimed',claim_turn_id='t1' WHERE agent_id=? AND request_id='r1'`, id); err != nil {
+		t.Fatal(err)
+	}
+	w, err := transcript.Open(home, id, &m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range []struct {
+		typ  string
+		data any
+	}{
+		{runtime.EvUserPrompt, runtime.UserPromptData{Text: text, RequestID: "r1", Delivery: runtime.PromptPendingWrite}},
+		{runtime.EvPromptWritten, runtime.PromptReceiptData{RequestID: "r1"}},
+	} {
+		raw, _ := json.Marshal(ev.data)
+		if err := w.Append(runtime.Event{AgentID: id, Seq: w.NextSeq(), Type: ev.typ, Data: raw, Ts: "2026-12-19T10:00:01Z"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	indexed := func() bool {
+		t.Helper()
+		root := NewRootCmd()
+		root.SetArgs([]string{"reindex"})
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&out)
+		if err := root.Execute(); err != nil {
+			t.Fatalf("reindex: %v (%s)", err, out.String())
+		}
+		var n int
+		if err := st.DB().QueryRow(`SELECT COUNT(*) FROM sessions_fts WHERE agent_id=? AND content LIKE '%zanzibarquokka%'`, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n > 0
+	}
+	if indexed() {
+		t.Fatal("reindex published a claimed prompt on its marker alone")
+	}
+	if _, err := st.DB().Exec(`UPDATE attachment_receipts SET delivery='writing' WHERE agent_id=? AND request_id='r1'`, id); err != nil {
+		t.Fatal(err)
+	}
+	if !indexed() {
+		t.Fatal("reindex omitted a prompt whose receipt reached writing")
 	}
 }

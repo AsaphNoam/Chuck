@@ -42,14 +42,15 @@ func (s *Server) handleSendNow(w http.ResponseWriter, r *http.Request, id, reque
 	}
 	err := s.registry.SendNow(r.Context(), id, requestID, heldID, revision)
 	if errors.Is(err, runtime.ErrNoHandle) {
-		woken, ae := s.wakeAgent(r.Context(), id)
-		if ae != nil {
-			writeAPIError(w, ae)
+		// Send now addresses the live generation's head. Stop and exit release
+		// that queue, so a stopped agent has no head to admit, and waking it
+		// would undo Stop. A request that won before teardown still replays
+		// its exact receipt (FS-03.R132/R134, TS-03.R99).
+		if head, admittedID, admittedRevision, rerr := s.stateStore.ChatQueueAdmission(id, requestID); rerr == nil && admittedID == heldID && admittedRevision == revision {
+			s.writeAttachmentAcceptance(w, head)
 			return
 		}
-		if woken {
-			err = s.registry.SendNow(r.Context(), id, requestID, heldID, revision)
-		}
+		err = runtime.ErrHeldChanged
 	}
 	if err != nil {
 		switch {

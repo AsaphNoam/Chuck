@@ -5,15 +5,17 @@ const attachmentStore = "drafts";
 
 export type DraftIndexEntry = { editedAt: number; text: boolean; attachments: boolean; pending?: boolean; requestId: string };
 export type DraftIndex = Record<string, DraftIndexEntry>;
-const evictionListeners = new Set<(agentIds: string[]) => void>();
+// `evicted` is true when the 20-draft retention bound dropped the drafts, and
+// false when the caller itself reported that the agent no longer has one.
+const evictionListeners = new Set<(agentIds: string[], evicted: boolean) => void>();
 
-export function registerDraftEvictionListener(listener: (agentIds: string[]) => void) {
+export function registerDraftEvictionListener(listener: (agentIds: string[], evicted: boolean) => void) {
   evictionListeners.add(listener);
   return () => { evictionListeners.delete(listener); };
 }
 
-function notifyEvicted(agentIds: string[]) {
-  evictionListeners.forEach((listener) => listener(agentIds));
+function notifyEvicted(agentIds: string[], evicted: boolean) {
+  evictionListeners.forEach((listener) => listener(agentIds, evicted));
 }
 
 export function chatDraftRequestId(agentId: string) {
@@ -47,12 +49,12 @@ export function noteDraftChange(agentId: string, change: { text?: boolean; attac
   if (removed) {
     pruneTextDrafts([agentId]);
     void deleteAttachmentDrafts([agentId]).catch(() => undefined);
-    notifyEvicted([agentId]);
+    notifyEvicted([agentId], false);
   }
   if (evicted.length) {
     pruneTextDrafts(evicted);
     void deleteAttachmentDrafts(evicted).catch(() => undefined);
-    notifyEvicted(evicted);
+    notifyEvicted(evicted, true);
   }
   return next.requestId;
 }
@@ -89,7 +91,7 @@ export function ensureDraftIndexed(agentId: string, draft: { text: boolean; edit
   if (evicted.length) {
     pruneTextDrafts(evicted);
     void deleteAttachmentDrafts(evicted).catch(() => undefined);
-    notifyEvicted(evicted);
+    notifyEvicted(evicted, true);
   }
   return !evicted.includes(agentId);
 }

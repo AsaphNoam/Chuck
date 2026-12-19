@@ -1,7 +1,8 @@
 # Five-message chat queue
 
-**State:** Implemented 2026-12-19. One unit awaits independent review in the
-[Review queue](../features/HANDOFF.md#five-message-chat-queue).
+**State:** Implemented 2026-12-19. Implementation review findings CHAT-QUEUE-1 through -4 and
+the defects found by the independent fix check are repaired and verified. The native paired-device
+gate in [ACCEPTANCE-GATES.md](../features/ACCEPTANCE-GATES.md) remains owed.
 **Why:** The operator asked to queue five follow-ups, collapse multiple pending messages, and
 edit any pending message in place. Cancel, Stop and restart recovery, and editing while delivery
 runs are confirmed.

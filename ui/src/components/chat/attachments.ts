@@ -131,7 +131,8 @@ export async function updateChatDraftRecord<T>(agentId: string, update: (record:
     read.onsuccess = () => {
       try {
         next = update(read.result as T | undefined);
-        store.put(next, key);
+        // An update that leaves no record writes nothing.
+        if (next !== undefined) store.put(next, key);
       } catch (reason) {
         failure = reason;
         tx.abort();
@@ -140,6 +141,11 @@ export async function updateChatDraftRecord<T>(agentId: string, update: (record:
     tx.oncomplete = () => { db.close(); resolve(next); };
     tx.onabort = () => { db.close(); reject(failure ?? tx.error ?? new Error("Chat draft could not be saved")); };
   });
+}
+
+// Removes the shared draft record for a deleted conversation.
+export function deleteChatDraftRecord(agentId: string) {
+  return transact<undefined>("readwrite", (store) => store.delete(`chat:${agentId}`));
 }
 
 export function readChatDraftRecord<T>(agentId: string) {
@@ -266,7 +272,9 @@ export function attachmentErrorForStorage() {
 }
 
 export type AttachmentMessage = { text: string; attachments: AttachmentDescriptor[] };
-export type PendingAttachmentSend = { text: string; files: DraftAttachment[]; requestId: string; draftRequestId?: string; steer: boolean; revision: number; retryable?: boolean };
+// draftMark is the shared draft identity and revision the Send submitted, so
+// its later cleanup cannot clear a newer revision saved by another tab.
+export type PendingAttachmentSend = { text: string; files: DraftAttachment[]; requestId: string; draftRequestId?: string; steer: boolean; revision: number; retryable?: boolean; draftMark?: { draftId: string; revision: number } };
 
 // A 4xx answer (other than a timeout) means the server refused the send before
 // consuming it, so the draft stays but there is no unconfirmed send to retry.
@@ -305,7 +313,9 @@ export async function restorePendingAttachmentSend(agentId: string): Promise<Pen
     return { id: file.id, name: file.name, type: file.type, size: file.blob.size, blob: file.blob };
   });
   if (total > maxMessageBytes) throw new Error("Saved message could not be restored safely.");
-  return { text: value.text, files, requestId: value.requestId, draftRequestId: value.draftRequestId, steer: value.steer === true, revision: value.revision, retryable: value.retryable !== false };
+  const mark = value.draftMark;
+  const draftMark = mark && typeof mark.draftId === "string" && Number.isFinite(mark.revision) ? { draftId: mark.draftId, revision: mark.revision } : undefined;
+  return { text: value.text, files, requestId: value.requestId, draftRequestId: value.draftRequestId, steer: value.steer === true, revision: value.revision, retryable: value.retryable !== false, draftMark };
 }
 
 export async function clearPendingAttachmentSend(agentId: string, requestId?: string) {

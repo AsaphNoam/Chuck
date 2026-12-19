@@ -1,5 +1,5 @@
 import { ensureDraftIndexed, noteDraftChange, registerDraftEvictionListener } from "./draftIndex";
-import { currentQueuedDraft, openQueuedDraft, resetQueuedText, updateQueuedText } from "./queueDraft";
+import { clearSentQueuedText, currentQueuedDraft, deleteQueuedDraft, evictQueuedText, openQueuedDraft, resetQueuedText, updateQueuedText, type DraftMark } from "./queueDraft";
 
 const storageKey = "chuck-chat-drafts";
 const maxDrafts = 20;
@@ -18,12 +18,14 @@ const revisions: Record<string, number> = {};
 // so a restore merges with this rather than a possibly stale or missing
 // persisted copy (FS-03.R90, INV §1).
 const live: Record<string, string> = {};
-// Eviction from the 20-draft index drops the cached text too. Revisions are left
-// alone so an in-flight send's fence is unchanged.
-registerDraftEvictionListener((agentIds) => {
+// Eviction from the 20-draft index drops the cached text and the shared durable
+// text, whichever tab evicts it, so it cannot reappear (FS-03.R36, TS-08.R186).
+// A caller's own removal already settled its draft. Revisions are left alone
+// so an in-flight send's fence is unchanged.
+registerDraftEvictionListener((agentIds, evicted) => {
   for (const agentId of agentIds) {
     delete live[agentId];
-    resetQueuedText(agentId);
+    if (evicted) evictQueuedText(agentId);
   }
 });
 const listeners = new Map<string, Set<(text: string) => void>>();
@@ -109,6 +111,36 @@ export function discardChatDraft(agentId: string) {
   bumpChatDraftRevision(agentId);
   writeDrafts(drafts);
   notifyDraft(agentId, "");
+}
+
+// A deleted conversation drops its draft from every store, including the
+// shared record a tab that never opened it still holds.
+export function removeChatDraft(agentId: string) {
+  void deleteQueuedDraft(agentId).catch(() => undefined);
+  discardChatDraft(agentId);
+}
+
+// An accepted Send clears only the draft it submitted. With shared draft
+// storage the clear is decided against the durable record inside its write,
+// so a newer draft or withdrawal saved by another tab survives (FS-03.R36/R133,
+// TS-08.R186). It reports whether the submitted draft was cleared.
+export async function clearSentChatDraft(agentId: string, text: string, mark: DraftMark | undefined) {
+  if (!mark && !currentQueuedDraft(agentId) && typeof indexedDB === "undefined") {
+    discardChatDraft(agentId);
+    return true;
+  }
+  // Without the submitted identity, a same-text newer revision is
+  // indistinguishable from the sent draft, so it is kept.
+  if (!mark) return false;
+  const cleared = await clearSentQueuedText(agentId, text, mark);
+  if (cleared) {
+    try {
+      noteDraftChange(agentId, { text: false });
+    } catch {
+      // The index is best-effort; the durable record is already settled.
+    }
+  }
+  return cleared;
 }
 
 // A withdrawn held message returns as the person's own text. Anything typed

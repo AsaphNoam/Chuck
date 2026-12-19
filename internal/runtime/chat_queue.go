@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -255,13 +256,16 @@ var errPromptNotRecorded = errors.New("runtime: prompt delivery not recorded")
 // releaseClaimUnsent releases an exact claim nothing was written for, and
 // appends a prompt_unsent settlement when the journal accepts it so
 // transcript-only readers also hide the claim's hidden event (TS-01.R54).
-func (c *ChatRuntime) releaseClaimUnsent(as *agentState, requestID, claimTurn, reason string) {
+func (c *ChatRuntime) releaseClaimUnsent(as *agentState, requestID, claimTurn, reason string) error {
 	if as.store == nil || claimTurn == "" {
-		return
+		return nil
 	}
-	if ok, err := as.store.ReleaseChatInputUnsent(as.agentID, requestID, claimTurn); err != nil {
+	ok, err := as.store.ReleaseChatInputUnsent(as.agentID, requestID, claimTurn)
+	if err != nil {
 		slog.Warn("runtime: release unsent chat input", "agent", boundedMessageIdentity(as.agentID), "request_id", boundedMessageIdentity(requestID), "err", err)
-	} else if ok {
+		return err
+	}
+	if ok {
 		slog.Info("runtime: message delivery transition", "agent", boundedMessageIdentity(as.agentID),
 			"request_id", boundedMessageIdentity(requestID), "operation", "prompt", "delivery", "released", "reason", reason)
 		hidden := as.takePendingWrite(requestID)
@@ -276,6 +280,100 @@ func (c *ChatRuntime) releaseClaimUnsent(as *agentState, requestID, claimTurn, r
 		}
 		c.observeTransition(as.agentID, requestID, "released")
 	}
+	return nil
+}
+
+// claimSettleRetry bounds the wait between attempts to establish an
+// unconfirmed claim's outcome; claimRepairWindow bounds how long a claim whose
+// turn Stop or exit took is still repaired live before restart repair owns it.
+const (
+	claimSettleInitial = 50 * time.Millisecond
+	claimSettleMax     = 2 * time.Second
+	claimRepairWindow  = 10 * time.Minute
+)
+
+// settleUnwrittenClaim establishes which state an unwritten claim reached
+// before its turn may end (TS-01.R54 step 4). A surviving writing receipt is
+// a possible write and settles unknown; a surviving claimed receipt is
+// released as unsent; any other state was settled by its owner. While the
+// receipt cannot be read or settled the turn stays fenced, so no following
+// turn starts on missing evidence. It reports false when Stop, exit or a
+// fence took the turn first; that owner settles the turn, and the claim keeps
+// being repaired after it so recovery does not wait for a restart.
+func (c *ChatRuntime) settleUnwrittenClaim(as *agentState, turnID, requestID, claimTurn, reason string) bool {
+	if as.store == nil || claimTurn == "" {
+		return true
+	}
+	wait := claimSettleInitial
+	for {
+		if c.trySettleUnwrittenClaim(as, requestID, claimTurn, reason) {
+			return true
+		}
+		if as.isStopped() || !as.canStartTurn(turnID) {
+			go c.repairStrandedClaim(as, requestID, claimTurn, reason)
+			return false
+		}
+		select {
+		case <-as.ctx.Done():
+			go c.repairStrandedClaim(as, requestID, claimTurn, reason)
+			return false
+		case <-as.transport.Done():
+			go c.repairStrandedClaim(as, requestID, claimTurn, reason)
+			return false
+		case <-time.After(wait):
+		}
+		wait = min(wait*2, claimSettleMax)
+	}
+}
+
+// trySettleUnwrittenClaim makes one attempt and reports whether the exact
+// claim's outcome is now durable.
+func (c *ChatRuntime) trySettleUnwrittenClaim(as *agentState, requestID, claimTurn, reason string) bool {
+	for attempt := 0; attempt < 2; attempt++ {
+		rec, err := as.store.AttachmentReceipt(as.agentID, requestID)
+		switch {
+		case errors.Is(err, state.ErrNotFound):
+			return true
+		case err != nil:
+			slog.Warn("runtime: reread unconfirmed chat claim", "agent", boundedMessageIdentity(as.agentID), "request_id", boundedMessageIdentity(requestID), "err", err)
+			return false
+		case rec.ClaimTurnID != claimTurn:
+			return true
+		case rec.Delivery == "writing":
+			if c.settleWritten(as, requestID, claimTurn, "unknown", reason) != nil {
+				return false
+			}
+			// Reread before publication in case the exact update lost.
+		case rec.Delivery == "unknown":
+			// The unknown receipt makes the prompt visible with its duplicate
+			// warning (FS-03.R100).
+			c.publishWritten(as, requestID)
+			return true
+		case rec.Delivery == "claimed":
+			if c.releaseClaimUnsent(as, requestID, claimTurn, reason) != nil {
+				return false
+			}
+			// Reread: the release, or a concurrent owner, settled it.
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+// repairStrandedClaim keeps settling a claim after Stop or exit took its turn,
+// so the message reaches recovery once the store recovers (FS-03.R134).
+func (c *ChatRuntime) repairStrandedClaim(as *agentState, requestID, claimTurn, reason string) {
+	deadline := time.Now().Add(claimRepairWindow)
+	wait := claimSettleInitial
+	for time.Now().Before(deadline) {
+		if c.trySettleUnwrittenClaim(as, requestID, claimTurn, reason) {
+			return
+		}
+		time.Sleep(wait)
+		wait = min(wait*2, claimSettleMax)
+	}
+	slog.Warn("runtime: unsettled chat claim left for restart repair", "agent", boundedMessageIdentity(as.agentID), "request_id", boundedMessageIdentity(requestID))
 }
 
 func (as *agentState) addPendingWrite(requestID string, ev Event) {
@@ -329,48 +427,44 @@ func (c *ChatRuntime) publishWritten(as *agentState, requestID string) {
 }
 
 // settleWritten settles an exact writing receipt from the turn classifier.
-func (c *ChatRuntime) settleWritten(as *agentState, requestID, claimTurn, delivery, reason string) {
+func (c *ChatRuntime) settleWritten(as *agentState, requestID, claimTurn, delivery, reason string) error {
 	if as.store == nil || claimTurn == "" {
-		return
+		return nil
 	}
-	if ok, err := as.store.SettleChatInputWritten(as.agentID, requestID, claimTurn, delivery); err != nil {
+	ok, err := as.store.SettleChatInputWritten(as.agentID, requestID, claimTurn, delivery)
+	if err != nil {
 		slog.Warn("runtime: settle chat input", "agent", boundedMessageIdentity(as.agentID), "request_id", boundedMessageIdentity(requestID), "err", err)
-	} else if ok {
+		return err
+	}
+	if ok {
 		slog.Info("runtime: message delivery transition", "agent", boundedMessageIdentity(as.agentID),
 			"request_id", boundedMessageIdentity(requestID), "operation", "prompt", "delivery", delivery, "reason", reason)
 		c.observeTransition(as.agentID, requestID, delivery)
 	}
+	return nil
 }
 
-// markWriting is the pre-write commit (TS-01.R54 step 4). When its outcome
-// cannot be confirmed the exact receipt is reread: a surviving writing
-// receipt is a possible write, anything else was not written.
-func (c *ChatRuntime) markWriting(as *agentState, turnID, requestID, claimTurn string) bool {
+// markWriting is the pre-write commit (TS-01.R54 step 4). It reports
+// whether the exact claim reached writing. A false result with unconfirmed
+// set means the commit outcome is unknown; the caller establishes it with
+// settleUnwrittenClaim after leaving the write slot, and no byte is sent.
+func (c *ChatRuntime) markWriting(as *agentState, turnID, requestID, claimTurn string) (wrote, unconfirmed bool) {
 	if c.beforePromptWrite != nil {
 		c.beforePromptWrite(requestID)
 	}
 	// The final check: a Stop, exit or fence that won first leaves the claim
 	// unwritten.
 	if !as.canStartTurn(turnID) {
-		c.releaseClaimUnsent(as, requestID, claimTurn, "stopped_before_send")
-		return false
+		return false, false
 	}
 	ok, err := as.store.MarkChatInputWriting(as.agentID, requestID, claimTurn)
-	if err == nil {
-		if ok {
-			c.observeTransition(as.agentID, requestID, "writing")
-		}
-		return ok
+	if err != nil {
+		return false, true
 	}
-	if rec, readErr := as.store.AttachmentReceipt(as.agentID, requestID); readErr == nil && rec.Delivery == "writing" && rec.ClaimTurnID == claimTurn {
-		c.settleWritten(as, requestID, claimTurn, "unknown", "writing_unconfirmed")
-		// The unknown receipt makes the prompt visible with its duplicate
-		// warning (FS-03.R100).
-		c.publishWritten(as, requestID)
-		return false
+	if ok {
+		c.observeTransition(as.agentID, requestID, "writing")
 	}
-	c.releaseClaimUnsent(as, requestID, claimTurn, "writing_unconfirmed")
-	return false
+	return ok, false
 }
 
 // writtenDelivery classifies a written prompt's result: correlated output or

@@ -478,10 +478,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		// Pending-write prompts follow their receipt in every transcript
 		// reader, and prompts whose index publication was interrupted are
 		// repaired before readers depend on search (TS-01.R54).
-		transcript.SetPromptVisibility(func(agentID, requestID string) (bool, bool) {
-			visible, known, err := s.stateStore.ChatPromptVisible(agentID, requestID)
-			return visible, known && err == nil
-		})
+		transcript.SetPromptVisibility(s.stateStore.ChatPromptVisibility)
 		s.repairChatIndexPending()
 		if s.attachmentStartupErr != nil {
 			s.log.Error("release held attachments after restart", "err", s.attachmentStartupErr)

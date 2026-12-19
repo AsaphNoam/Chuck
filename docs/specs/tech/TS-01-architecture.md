@@ -919,14 +919,19 @@ order. The receipt is the single authority for delivery, visibility and search (
      rereads the exact receipt before settlement. A surviving `writing` receipt follows the
      possible-write repair. A surviving `claimed` receipt follows the unsent repair. The turn
      remains fenced if the database is unavailable, until repair can establish which state won.
+     A writing receipt whose `unknown` settlement fails also keeps the turn fenced. If Stop or
+     exit takes the fenced turn, the runtime retries claim settlement for up to ten minutes
+     after teardown. Startup repair owns any claim that still needs settlement.
 5. The runtime settles the receipt from the shared turn classifier used for quota and session
    failures (TS-04.R86/R105).
 
 Readers resolve every pending-write user event against its receipt. The event is visible in
 history, the transcript API, the live projection and search only when the receipt is `writing`,
-`submitted` or `unknown` for that exact request. The stream signals visibility after the receipt
-commit. A tail reader that already advanced past the hidden event must reconcile it by request
-ID on invalidation or reconnect. A `claimed` or `released` (`unsent`) receipt hides the event
+`submitted` or `unknown` for that exact request. A receipt that cannot be read hides the event;
+only a confirmed missing receipt falls back to the marker. Every process that rebuilds history or
+search, including offline `chuck reindex`, reads the receipt store. The stream signals visibility
+after the receipt commit. A tail reader that already advanced past the hidden event must
+reconcile it by request ID on invalidation or reconnect. A `claimed` or `released` (`unsent`) receipt hides the event
 and its marker regardless of what reached disk. Legacy user events without a delivery field
 remain visible. Only after the receipt reaches `writing` may the indexer add the prompt text
 to any searchable document, including shared documents used for matching and snippets. An index

@@ -59,13 +59,16 @@ type historyFold struct {
 	pendingVisible map[string]bool
 }
 
-var promptVisibility atomic.Pointer[func(agentID, requestID string) (visible, known bool)]
+var promptVisibility atomic.Pointer[func(agentID, requestID string) (visible, decided bool)]
 
 // SetPromptVisibility installs the receipt resolver for pending_write user
 // events (TS-01.R54): the receipt, not the transcript, decides visibility.
-// Without a resolver, or for a receipt it does not know, a prompt is visible
-// once its synced marker is present and no prompt_unsent settlement follows.
-func SetPromptVisibility(fn func(agentID, requestID string) (visible, known bool)) {
+// The resolver's second result reports that it decided: an unreadable
+// receipt must decide hidden, never defer to the marker. Without a resolver,
+// or for a request with no receipt, a prompt is visible once its synced
+// marker is present and no prompt_unsent settlement follows. Every process
+// that rebuilds history or search from transcripts installs the resolver.
+func SetPromptVisibility(fn func(agentID, requestID string) (visible, decided bool)) {
 	if fn == nil {
 		promptVisibility.Store(nil)
 		return

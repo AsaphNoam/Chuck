@@ -67,6 +67,15 @@ desktop Edit journey in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). The Codex
 `default_mode_request_user_input` precondition and credentialed question checks remain
 in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
+<a id="five-message-chat-queue"></a>
+
+Five-message chat queue: **Fixed (2026-12-19).** CHAT-QUEUE-1 through -4 are closed. The
+independent fix check (Codex Sol 6.2 High) confirmed CHAT-QUEUE-3 and identified follow-up
+defects in draft ownership and receipt recovery. The resumed repair verified those follow-ups
+and retained FS-03.A103's last-save rule for actual edits. Evidence is in shared project
+resources (`five-message-chat-queue/fix-check/README.md`). The native paired-device gate in
+[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remains owed.
+
 [Follow-ups and contextual sidecars](../ready-changes/follow-ups-and-contextual-sidecars.md)
 is in progress.
 - **Done.** Runtime sidecar routes (TS-15): the Claude native fork, live-verified 2026-12-10;
@@ -443,69 +452,6 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-<a id="five-message-chat-queue"></a>
-
-### Five-message chat queue implementation (`e5642293..ac46147f`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-The seven implementation commits remain one unit for `/fix`. The
-[ready change](../ready-changes/five-message-chat-queue.md) covers the capacity-five FIFO,
-revisions, write and search visibility, quota and assignment admission, desktop and phone
-draft handoff, and CLI operations. Governing items include FS-03.R36/R132–R135, FS-01.R43,
-FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99, TS-08.R186 and TS-13.R34.
-
-- **Must fix** **CHAT-QUEUE-1** — An ordinary Send can erase a newer unsent draft in another tab.
-  Tab A submitted a plain draft and the server admitted it. While A's reply was held, tab B
-  saved different text. Releasing A's reply cleared the shared IndexedDB text and reloading B
-  showed an empty composer. The ordinary branch checks only A's in-memory revision
-  (`ui/src/components/chat/useInputDelivery.ts:172`), then clears the shared draft through
-  `drafts.ts:76` and `queueDraft.ts:184–207`. Same-tab tests cannot distinguish the two
-  revisions. Capture the submitted shared identity and revision and compare them in the
-  acceptance cleanup transaction. Verify the newer draft and any later withdrawal survive
-  on reload (FS-03.R36/R133, TS-08.R186, INV §§5/15/17/19).
-- **Must fix** **CHAT-QUEUE-2** — A readable marker can expose a claimed prompt while receipt
-  status is unavailable. The server maps lookup failure to the same result as an absent receipt
-  (`internal/server/server.go:481–484`). The reader then treats the marker as visibility
-  proof (`internal/transcript/reader.go:182–196`). A focused test appended a marker without
-  committing `writing`, simulated the adapter's unavailable result and read the prompt back.
-  The offline `reindex` entry point also uses the marker path without installing a receipt
-  reader (`internal/cli/reindex.go:51–57`). On the writer side, `markWriting` also treats a
-  failed exact reread as grounds to attempt unsent settlement, then the caller completes the
-  turn and can reopen the gate even when settlement failed
-  (`internal/runtime/chat_queue.go:358–373`, `internal/runtime/chat.go:1404–1413`).
-  Require receipt authority for transcript and search rebuilds. Inject both an unavailable
-  receipt read with a readable marker and an unconfirmed writing commit. Assert no prompt
-  visibility or following turn based on missing evidence (FS-03.R134/A102, TS-01.R54,
-  TS-02.R73, INV §§2/9/15/17/19/20/24).
-- **Must fix** **CHAT-QUEUE-3** — A stale Send now can undo Stop. The handler calls `wakeAgent`
-  on `ErrNoHandle` before deciding whether the selected head still exists
-  (`internal/server/chat_queue.go:43–54`). The isolated HTTP journey stopped an agent with a
-  queued follow-up, then sent the stale selector. The reply was `409 held_changed` and the
-  agent had resumed from `done` to `idle`. Keep head admission on the live generation and
-  retain exact receipt replay after teardown. Add a Stop-versus-delayed-admission regression
-  observing the process or generation as well as the refusal code (FS-03.R132/R134,
-  TS-01.R54, TS-03.R99, INV §§4/5/17/19/23).
-- **Must fix** **CHAT-QUEUE-4** — An evicted text draft can reappear. Chromium saved the oldest
-  draft in one tab and closed it. A new tab created 20 more drafts and the retention index evicted
-  the oldest ID. Reopening its chat restored the evicted text from IndexedDB. The eviction
-  callback relies on `resetQueuedText`, which returns without updating the durable record when
-  the tab has no in-memory draft for that agent (`ui/src/components/chat/drafts.ts:23–28`,
-  `ui/src/components/chat/queueDraft.ts:243–254`). Verify eviction from an unopened tab while
-  preserving unresolved Send snapshots and unapplied withdrawal slots
-  (FS-03.R36, TS-08.R186, INV §§2/16/17/19).
-
-**Ownership inventory.** CHAT-QUEUE-1 and -4 share the browser draft boundary with the stale-writer
-cases in CHAT-QUEUE-DESIGN-4. Audit ordinary Send cleanup, clear, deletion, eviction and stale
-autosave against the same durable record used for handoffs and tracked Sends. The browser-local
-retention index and tab-local revision cannot independently settle shared text ownership.
-
-**Evidence.** Independent focused FTS5 runtime, HTTP, state and transcript tests passed, including
-the quota reservation race. The built CLI real-server journey passed. The Core desktop at
-1024 px and authenticated Chromium iPhone 13
-emulation passed the queue disclosure, revision, attachment, withdrawal, capacity and recovery
-journeys. The new regressions, logs and screenshots are in the shared project resources under
-`five-message-chat-queue/independent-review/`. The [acceptance gates](ACCEPTANCE-GATES.md)
-retain the native paired-device check.
-
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Closed **CHAT-QUEUE-DESIGN-1**. TS-01.R54, TS-02.R73 and TS-03.R99 leave the receipt `claimed`
@@ -572,9 +518,8 @@ text, check status or replay the exact payload under its original ID. A later at
 cannot undo accepted admission (FS-03.R133/A103, TS-02.R73, TS-03.R63/R99, TS-08.R186,
 INV §§5/14/15/16/18/19/24).
 
-The design review is closed. The implemented
-[five-message chat queue](../ready-changes/five-message-chat-queue.md) has one
-[implementation review entry](#five-message-chat-queue) with its acceptance evidence.
+The design review is closed. The implementation review unit (CHAT-QUEUE-1 to -4) is fixed; see
+the [ready change](../ready-changes/five-message-chat-queue.md).
 
 ### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

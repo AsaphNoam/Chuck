@@ -16,7 +16,7 @@ import { useReasoningStore } from "../store/reasoningStore";
 import { openTurnKey } from "../components/chat/turnActivity";
 import { matchesPromptDelivery, useTranscriptStore } from "../store/transcriptStore";
 import { useUiStore } from "../store/uiStore";
-import { discardChatDraft } from "../components/chat/drafts";
+import { removeChatDraft } from "../components/chat/drafts";
 import { ownerKey } from "../features/fileTabs/model";
 import { fileTabs } from "../features/fileTabs/store";
 import { listDrafts, purgeOwnerDrafts, restoreDrafts } from "../features/fileTabs/drafts";
@@ -232,7 +232,7 @@ class SseClient {
       fileTabs.dropOwner(ownerKey("conversation", envelope.agent_id));
       useTranscriptStore.getState().discardAgent(envelope.agent_id);
       useReasoningStore.getState().discard(envelope.agent_id);
-      discardChatDraft(envelope.agent_id);
+      removeChatDraft(envelope.agent_id);
       return;
     }
     useAgentStore.getState().applyStateUpdate(envelope.data);

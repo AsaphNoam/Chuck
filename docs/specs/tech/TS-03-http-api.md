@@ -1409,7 +1409,9 @@ under the TS-01.R54 precedence. A free gate admits the head. A gate reserved by 
 quota continuation records a pending admission and returns `held`. That includes a reservation
 made before `provider_started` commits. Only a turn of any other kind returns `409 turn_active`,
 and clients then keep using empty Steer under its capability gate. A non-head or stale revision
-returns `409 held_changed` and records nothing. The admitting transaction writes the TS-02.R73
+returns `409 held_changed` and records nothing. With no live generation, Stop or exit has
+already released the queue, so Send now returns `409 held_changed` without waking the agent; an
+exact replay still projects its receipt. The admitting transaction writes the TS-02.R73
 admission row, so replay by this request ID finds the head receipt and projects its current
 state. It never returns a result stored at first reply.
 

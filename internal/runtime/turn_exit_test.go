@@ -3,8 +3,12 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -443,5 +447,148 @@ func TestClaimedPromptIsPublishedOnlyAfterWriting(t *testing.T) {
 	rec, err := c.store.AttachmentReceipt(h.AgentID, "req-v")
 	if err != nil || rec.Delivery != "submitted" || rec.IndexPending {
 		t.Fatalf("receipt = %+v %v, want submitted with index published", rec, err)
+	}
+}
+
+// CHAT-QUEUE-2 (TS-01.R54 step 4, FS-03.R134): when the pre-write commit
+// fails and the unsent release cannot be confirmed either, nothing is sent and
+// the turn stays fenced. The queued follow-up does not start on missing
+// evidence; once the store accepts the release, the claim settles unsent and
+// the follow-up runs once.
+func TestUnconfirmedWritingCommitFencesTheNextTurn(t *testing.T) {
+	t.Run("store recovers", func(t *testing.T) { testUnconfirmedWritingFence(t, "", false) })
+	t.Run("Stop while fenced", func(t *testing.T) { testUnconfirmedWritingFence(t, "stop", false) })
+	t.Run("EOF while fenced", func(t *testing.T) { testUnconfirmedWritingFence(t, "eof", false) })
+	t.Run("writing persisted but unconfirmed", func(t *testing.T) { testUnconfirmedWritingFence(t, "", true) })
+}
+
+// With persisted set, the writing commit lands but reports an error and the
+// unknown settlement is refused until the fault clears; otherwise the writing
+// commit and the unsent release are both refused.
+func testUnconfirmedWritingFence(t *testing.T, interrupt string, persisted bool) {
+	c, spec := newChatTest(t, "stream_text")
+	promptLog := filepath.Join(t.TempDir(), "prompts.log")
+	spec.Env = append(spec.Env, "FAKEACP_PROMPT_LOG="+promptLog)
+	ctx := context.Background()
+	h, err := c.Start(ctx, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Stop(ctx, h.AgentID) })
+	as, err := c.lookup(h.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	triggers := []string{
+		`CREATE TRIGGER inject_writing_failure BEFORE UPDATE ON attachment_receipts
+WHEN NEW.request_id='req-a' AND NEW.delivery='writing' BEGIN SELECT RAISE(ABORT, 'injected writing failure'); END`,
+		`CREATE TRIGGER inject_release_failure BEFORE UPDATE ON attachment_receipts
+WHEN NEW.request_id='req-a' AND NEW.delivery='released' BEGIN SELECT RAISE(ABORT, 'injected release failure'); END`,
+	}
+	settleFault, settledDelivery := "inject_release_failure", "released"
+	if persisted {
+		// RAISE(FAIL) keeps the row change but reports the statement failed.
+		triggers = []string{
+			`CREATE TRIGGER inject_writing_unconfirmed AFTER UPDATE ON attachment_receipts
+WHEN NEW.request_id='req-a' AND NEW.delivery='writing' BEGIN SELECT RAISE(FAIL, 'injected unconfirmed writing'); END`,
+			`CREATE TRIGGER inject_unknown_failure BEFORE UPDATE ON attachment_receipts
+WHEN NEW.request_id='req-a' AND NEW.delivery='unknown' BEGIN SELECT RAISE(ABORT, 'injected unknown failure'); END`,
+		}
+		settleFault, settledDelivery = "inject_unknown_failure", "unknown"
+	}
+	for _, trigger := range triggers {
+		if _, err := c.store.DB().Exec(trigger); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queued := make(chan error, 1)
+	c.beforePromptWrite = func(id string) {
+		if id != "req-a" {
+			return
+		}
+		held, err := c.SendMessageOrHold(ctx, h.AgentID, Message{Text: "follow-up B", RequestID: "req-b"})
+		if err == nil && !held {
+			err = errors.New("follow-up was not queued behind the active turn")
+		}
+		queued <- err
+	}
+	if _, err := c.SendMessageOrHold(ctx, h.AgentID, Message{Text: "message A", RequestID: "req-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-queued; err != nil {
+		t.Fatal(err)
+	}
+	// While the claim's outcome cannot be established, the gate stays closed.
+	time.Sleep(500 * time.Millisecond)
+	if raw, _ := os.ReadFile(promptLog); len(raw) != 0 {
+		t.Fatalf("provider received a prompt while the claim was unsettled: %q", raw)
+	}
+	wantUnsettled := "claimed"
+	if persisted {
+		wantUnsettled = "writing"
+	}
+	rec, err := c.store.AttachmentReceipt(h.AgentID, "req-a")
+	if err != nil || rec.Delivery != wantUnsettled {
+		t.Fatalf("unsettled claim = %+v %v, want %s", rec, err, wantUnsettled)
+	}
+	if rec, err := c.store.AttachmentReceipt(h.AgentID, "req-b"); err != nil || rec.Delivery != "held" {
+		t.Fatalf("follow-up = %+v %v, want held behind the fenced turn", rec, err)
+	}
+	if interrupt != "" {
+		// Teardown must finish while the store still refuses A's release.
+		if interrupt == "stop" {
+			stopped := make(chan error, 1)
+			go func() { stopped <- c.Stop(ctx, h.AgentID) }()
+			select {
+			case err := <-stopped:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("Stop blocked on the fenced turn")
+			}
+		} else {
+			if err := as.cmd.Process.Kill(); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-as.persistenceDone:
+			case <-time.After(5 * time.Second):
+				t.Fatal("EOF teardown blocked on the fenced turn")
+			}
+		}
+		waitFor(t, "follow-up release", func() bool {
+			rec, err := c.store.AttachmentReceipt(h.AgentID, "req-b")
+			return err == nil && rec.Delivery == "released"
+		})
+		if raw, _ := os.ReadFile(promptLog); len(raw) != 0 {
+			t.Fatalf("provider received a prompt after Stop: %q", raw)
+		}
+		// Once the store recovers, the stopped claim still reaches recovery
+		// without a restart.
+		if _, err := c.store.DB().Exec(`DROP TRIGGER inject_release_failure`); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "stopped claim released unsent", func() bool {
+			rec, err := c.store.AttachmentReceipt(h.AgentID, "req-a")
+			return err == nil && rec.Delivery == "released" && rec.ReleaseReason == "unsent"
+		})
+		return
+	}
+	// The store recovers: the claim settles and only B reaches the provider.
+	if _, err := c.store.DB().Exec(`DROP TRIGGER ` + settleFault); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "claim settlement", func() bool {
+		rec, err := c.store.AttachmentReceipt(h.AgentID, "req-a")
+		return err == nil && rec.Delivery == settledDelivery && (persisted || rec.ReleaseReason == "unsent")
+	})
+	waitFor(t, "follow-up delivery", func() bool {
+		raw, _ := os.ReadFile(promptLog)
+		return strings.Contains(string(raw), "follow-up B")
+	})
+	raw, _ := os.ReadFile(promptLog)
+	if strings.Contains(string(raw), "message A") || strings.Count(string(raw), "follow-up B") != 1 {
+		t.Fatalf("provider prompts = %q, want only follow-up B once", raw)
 	}
 }
