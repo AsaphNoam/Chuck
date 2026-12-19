@@ -484,7 +484,7 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Five-message chat queue design (independent review of `313ab705` against `c171dcc8`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Five-message chat queue design (independent review of `ddfc46e7` against `c3ab299c`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Closed **CHAT-QUEUE-DESIGN-1**. TS-01.R54, TS-02.R73 and TS-03.R99 leave the receipt `claimed`
 through marker append, sync and the write-slot wait. The journal separates append from sync
@@ -516,18 +516,33 @@ head's pending admission survives `observeQuotaTx` replacing the episode and tok
 release claims it once against the current block. The ready change tests these barriers on a
 live generation and keeps the ordinary-turn `turn_active` control (FS-03.A102).
 
-- **Must fix** **CHAT-QUEUE-DESIGN-4** — Repair prepared for both residual cases in `c3ab299c`.
-  A shared browser snapshot reserves the exact ranges before POST. The exact Send receipt
-  decides admission independently of browser cleanup. Verify that stale A can save while B's
-  accepted cleanup is still failing, including when the status read is unavailable. Also let
-  X's exhausted entry prune before stale A saves. Active merge evidence for Y remains, and A
-  drops its exhausted X ranges while keeping Y and unsent edits. Verify definite refusal,
-  lost reply, same-ID retry and expired token replay (FS-03.R133/A103, TS-02.R73, TS-03.R99,
-  TS-08.R186, INV §§5/15/19/24).
+Both stale-writer cases from `c3ab299c` pass the design trace. When B's accepted cleanup
+fails, stale A reads the shared pre-POST reservation and subtracts X on its own write. If exact
+status is unavailable, A still withholds X and can save Y and its unsent edits. After cleanup
+and pruning, missing X tags fail the range intersection while Y's available ranges and merge
+revision survive. The expired DELETE reply cannot recreate a slot. A lost reply can resolve
+through the exact receipt or a same-ID replay, including after delivery release. A recorded
+refusal makes withheld ranges available once at a fresh merge revision and preserves newer
+edits (FS-03.R133/A103, TS-02.R73, TS-03.R99, TS-08.R186).
 
-Implementation waits on independent Sol 6.2 High verification of CHAT-QUEUE-DESIGN-4.
-No product decision is open. The [ready change](../ready-changes/five-message-chat-queue.md)
-records the design traces. Runtime and rendered acceptance remain owed at implementation.
+- **Must fix** **CHAT-QUEUE-DESIGN-4** — A permanent refusal before request identification can
+  leave withdrawn text reserved indefinitely. Withdraw plain text X, paste 65 KiB of log text,
+  attach a small valid PNG in an image-capable chat, then Send. The composer sends this as
+  multipart (`ui/src/components/chat/Composer.tsx:188–194`, `ui/src/api/client.ts:278–293`).
+  TS-08.R186 commits the reservation before POST. TS-03.R63's 64 KiB `message` part limit rejects
+  the payload before decoding either the request ID or `track_draft_admission`
+  (`internal/server/attachments.go:325–337`). If that reply is lost, exact status stays
+  `unresolved` and an exact retry hits the same size check. Reload still withholds X, and
+  shortening the editable draft cannot recover X for a corrected Send. Specify a recovery path
+  that keeps the replay fence. For this deterministic limit, checking the encoded metadata
+  before committing the reservation lets the person shorten the draft without losing X. Check
+  the over-limit Send, reload, then shorten and send X once (FS-03.R36/R133, TS-03.R63/R99,
+  TS-08.R186, INV §§18/19/24).
+
+Implementation waits on the design owner to repair the remaining refusal case and on independent
+verification of that repair. No product decision is open. The
+[ready change](../ready-changes/five-message-chat-queue.md) records the design traces. Runtime
+and rendered acceptance remain owed at implementation.
 
 ### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
