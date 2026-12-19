@@ -321,3 +321,53 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	defer l.mu.Unlock()
 	return l.w.Write(p)
 }
+
+// TS-01.R54 step 4: the pre-write hook runs with the write slot held and
+// before the first byte. Its refusal writes nothing; a closed transport never
+// reaches it; a successful hook is followed by the frame.
+func TestTransportCallBeforeWriteFencesTheFirstByte(t *testing.T) {
+	var out strings.Builder
+	w := &lockedWriter{w: &out}
+	tr := NewTransport(w, nil, nil)
+	refused := errors.New("not recorded")
+	ran := 0
+	if _, err := tr.CallBeforeWrite(context.Background(), "session/prompt", map[string]any{}, func() error { ran++; return refused }); !errors.Is(err, refused) {
+		t.Fatalf("refused hook err = %v", err)
+	}
+	w.mu.Lock()
+	written := out.Len()
+	w.mu.Unlock()
+	if ran != 1 || written != 0 {
+		t.Fatalf("refused hook ran %d times and wrote %d bytes", ran, written)
+	}
+
+	respR, respW := io.Pipe()
+	go func() { _ = tr.Run(respR) }()
+	errc := make(chan error, 1)
+	go func() {
+		_, err := tr.CallBeforeWrite(context.Background(), "session/prompt", map[string]any{}, func() error {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			if out.Len() != 0 {
+				return errors.New("bytes preceded the hook")
+			}
+			return nil
+		})
+		errc <- err
+	}()
+	waitFor(t, "the frame after a successful hook", func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return strings.Contains(out.String(), `"method":"session/prompt"`)
+	})
+	_ = respW.Close()
+	if err := <-errc; !errors.Is(err, errTransportClosed) {
+		t.Fatalf("written call err = %v", err)
+	}
+	if _, err := tr.CallBeforeWrite(context.Background(), "session/prompt", map[string]any{}, func() error {
+		t.Fatal("hook ran on a closed transport")
+		return nil
+	}); !errors.Is(err, errTransportClosed) {
+		t.Fatalf("closed transport err = %v", err)
+	}
+}

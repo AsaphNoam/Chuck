@@ -492,11 +492,37 @@ func (j *Journal) commitLocked(req CommitRequest) Observation {
 	return obs
 }
 
+// PublishDeferred makes events committed Unpublished and IndexedByCaller
+// visible once their receipt allows it (TS-01.R54): it indexes the user
+// prompt, then hands each event to live and history publication in sequence
+// order. It reports whether indexing succeeded.
+func (j *Journal) PublishDeferred(evs []Event, live func(Event)) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	indexOK := true
+	for _, ev := range evs {
+		if ev.Type == EvUserPrompt && j.ix != nil {
+			if err := j.ix.OnEvent(j.agentID, ev); err != nil {
+				slog.Error("runtime: index written prompt", "agent", j.agentID, "seq", ev.Seq, "err", err)
+				j.indexDegraded = true
+				indexOK = false
+			}
+		}
+		if live != nil {
+			live(ev)
+		}
+		if j.publish != nil {
+			j.publish(ev)
+		}
+	}
+	return indexOK
+}
+
 // requiresSync lists the event types whose append is not accepted until
 // synced. Streaming deltas are never fsynced individually (TS-01.R39).
 func requiresSync(typ string) bool {
 	switch typ {
-	case EvTurnEnd, EvError, EvAnnotation, EvNotice, EvUserPrompt, EvPermissionResolved, EvSteerResolution,
+	case EvTurnEnd, EvError, EvAnnotation, EvNotice, EvUserPrompt, EvPromptWritten, EvPromptUnsent, EvPermissionResolved, EvSteerResolution,
 		EvQuestionRequest, EvQuestionResolved:
 		return true
 	}

@@ -75,10 +75,16 @@ items: FS-03.R132–R135, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99,
   CLI adds `withdraw --held-id --revision` and `edit-queued`. The current composer treats a raw
   `claimed`/`writing` reply as sent. `make test`, `make build`, UI tests/build/embed, spec
   checks and focused `-race` runs passed, including the built-binary CLI queue journey.
-- **Next, slice 2 (runtime fidelity).** Hidden `pending_write` event and synced
-  `prompt_written` marker; transport-level pre-write hook; history/search/reader visibility and
-  `index_pending` repair; quota-continuation reservation as manual admission; phone-guard early
-  refusal recording; tracked admission on the assignment-queue path.
+- **Slice 2a, write fence and visibility (2026-12-19).** The `writing` commit runs inside the
+  transport write slot (`CallBeforeWrite`). A claimed prompt is committed hidden
+  (`pending_write`) with a synced `prompt_written` marker. Both are published live, indexed and
+  `index_pending`-cleared only after `writing`; a release appends `prompt_unsent` and
+  publishes placeholders. Transcript readers resolve hidden prompts against the receipt through
+  a dedicated read-only connection, and startup reindexes interrupted prompts. `make test`,
+  `make build` and focused `-race` runs passed.
+- **Next, slice 2b.** Quota-continuation reservation as manual admission (pending admission,
+  unstarted-episode cancel, gate-release check); phone-guard early refusal recording; tracked
+  admission on the assignment-queue path.
 - **Then, slice 3 (TS-08.R186).** Desktop and phone queue disclosure, edit, Send now,
   recoveries, IndexedDB draft handoff and tracked Send; labeled screenshots.
 - **Owed evidence.** Runtime marker/transport fault injection; HTTP lost-reply and handoff

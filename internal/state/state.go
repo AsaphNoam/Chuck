@@ -17,7 +17,11 @@ import (
 type Store struct {
 	db      *sql.DB
 	history *sql.DB
-	home    string
+	// receipts is a separate read-only connection for prompt visibility,
+	// which transcript readers consult while another connection may hold a
+	// write transaction (TS-01.R54).
+	receipts *sql.DB
+	home     string
 	// scheduleZone is the zone schedule due times were last rebased to.
 	scheduleZone atomic.Pointer[time.Location]
 }
@@ -84,7 +88,14 @@ func Open(home string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("state: connect history db: %w", err)
 	}
-	return &Store{db: db, history: history, home: home}, nil
+	receipts, err := sql.Open("sqlite3", historyURI.String())
+	if err != nil {
+		history.Close()
+		db.Close()
+		return nil, fmt.Errorf("state: open receipt reader: %w", err)
+	}
+	receipts.SetMaxOpenConns(2)
+	return &Store{db: db, history: history, receipts: receipts, home: home}, nil
 }
 
 // Close closes both database handles.
@@ -92,7 +103,7 @@ func (s *Store) Close() error {
 	if s == nil || s.db == nil {
 		return nil
 	}
-	return errors.Join(s.history.Close(), s.db.Close())
+	return errors.Join(s.receipts.Close(), s.history.Close(), s.db.Close())
 }
 
 // DB exposes the underlying database for later phases and narrow tests.

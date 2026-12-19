@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -367,5 +368,80 @@ func assertChatStatusComposed(t *testing.T, c *ChatRuntime) {
 	}
 	for _, m := range mismatches {
 		t.Errorf("TS-01.R46 status composition: %s", m)
+	}
+}
+
+// TS-01.R54 steps 2–4: a claimed prompt's user event and synced marker are
+// committed before the write but reach live subscribers only after the
+// writing commit; the marker is published as a content-free placeholder, so
+// live sequence stays contiguous and no delivery bookkeeping leaks.
+func TestClaimedPromptIsPublishedOnlyAfterWriting(t *testing.T) {
+	c, spec := newChatTest(t, "stream_text")
+	ctx := context.Background()
+	h, err := c.Start(ctx, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch, unsub, err := c.Subscribe(h.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsub()
+	var seen []Event
+	drain := func() {
+		for {
+			select {
+			case ev := <-ch:
+				seen = append(seen, ev)
+			default:
+				return
+			}
+		}
+	}
+	c.beforePromptWrite = func(id string) {
+		if id != "req-v" {
+			return
+		}
+		drain()
+		for _, ev := range seen {
+			if ev.Type == EvUserPrompt || ev.Type == EvPromptWritten {
+				t.Errorf("%s published before the writing commit", ev.Type)
+			}
+		}
+	}
+	if _, err := c.SendMessageOrHold(ctx, h.AgentID, Message{Text: "visible later", RequestID: "req-v"}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.After(10 * time.Second)
+	for !slices.ContainsFunc(seen, func(ev Event) bool { return ev.Type == EvTurnEnd }) {
+		select {
+		case ev := <-ch:
+			seen = append(seen, ev)
+		case <-deadline:
+			t.Fatalf("no turn_end; saw %d events", len(seen))
+		}
+	}
+	prompts := 0
+	for i, ev := range seen {
+		if i > 0 && ev.Seq != seen[i-1].Seq+1 {
+			t.Fatalf("live sequence gap %d -> %d", seen[i-1].Seq, ev.Seq)
+		}
+		switch ev.Type {
+		case EvPromptWritten, EvPromptUnsent:
+			t.Fatalf("delivery marker published live: %+v", ev)
+		case EvUserPrompt:
+			prompts++
+			var d UserPromptData
+			if err := json.Unmarshal(ev.Data, &d); err != nil || d.Text != "visible later" || d.Delivery != "" {
+				t.Fatalf("published prompt %+v %v", d, err)
+			}
+		}
+	}
+	if prompts != 1 {
+		t.Fatalf("published prompts = %d, want 1", prompts)
+	}
+	rec, err := c.store.AttachmentReceipt(h.AgentID, "req-v")
+	if err != nil || rec.Delivery != "submitted" || rec.IndexPending {
+		t.Fatalf("receipt = %+v %v, want submitted with index published", rec, err)
 	}
 }

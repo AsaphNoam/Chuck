@@ -334,12 +334,16 @@ type agentState struct {
 	stopComplete           chan struct{} // explicit Stop owns process reap and permission cleanup
 	cancelMu               sync.Mutex    // serializes Cancel operations, which release mu during permission settlement
 	notices                []Event       // committed notices needed for generation-local deduplication
-	journal                *Journal
-	journals               *Journals
-	journalAttachment      uint64 // this generation's writer attachment, guarded by mu
-	journalClosed          bool   // teardown already closed this generation's journal, guarded by mu
-	journalRelease         sync.Once
-	persistenceDone        chan struct{} // closed after the exit teardown records a clean journal close
+	// pendingWrites holds each claimed prompt's hidden user event and marker
+	// until the writing commit publishes them or a release publishes their
+	// placeholders (TS-01.R54). Guarded by mu.
+	pendingWrites     map[string][]Event
+	journal           *Journal
+	journals          *Journals
+	journalAttachment uint64 // this generation's writer attachment, guarded by mu
+	journalClosed     bool   // teardown already closed this generation's journal, guarded by mu
+	journalRelease    sync.Once
+	persistenceDone   chan struct{} // closed after the exit teardown records a clean journal close
 	// commands is the latest ACP available-commands snapshot (TS-04.R24). It is
 	// replace-only live state, not a transcript event: each update overwrites it,
 	// an empty update clears it, and it dies with this agentState on stop/crash.
@@ -1199,8 +1203,25 @@ func (c *ChatRuntime) prepareMessageTurn(as *agentState, message Message, turnID
 	if !as.canStartTurn(turnID) {
 		return turnPrompt{deliveryKey: deliveryKey}, ErrNoHandle
 	}
-	recorded := c.emit(as, EvUserPrompt, message.promptData())
-	if recorded.Seq == 0 {
+	var recorded Event
+	if message.claimTurn != "" {
+		// A claimed prompt is recorded hidden, then a synced marker proves it
+		// durable; both stay unpublished and unindexed until the writing
+		// commit (TS-01.R54 steps 2–3). A marker that is not CommitCommitted
+		// proves nothing, so the claim is released unsent.
+		data := message.promptData()
+		data.Delivery = PromptPendingWrite
+		var ok bool
+		if recorded, ok = c.emitDeferred(as, EvUserPrompt, data); !ok {
+			return turnPrompt{deliveryKey: deliveryKey}, fmt.Errorf("runtime: could not retain the accepted message")
+		}
+		as.addPendingWrite(message.RequestID, recorded)
+		marker, ok := c.emitDeferred(as, EvPromptWritten, PromptReceiptData{RequestID: message.RequestID})
+		if !ok {
+			return turnPrompt{deliveryKey: deliveryKey}, fmt.Errorf("runtime: could not record the accepted message for delivery")
+		}
+		as.addPendingWrite(message.RequestID, marker)
+	} else if recorded = c.emit(as, EvUserPrompt, message.promptData()); recorded.Seq == 0 {
 		return turnPrompt{deliveryKey: deliveryKey}, fmt.Errorf("runtime: could not retain the accepted message")
 	}
 	as.beginTurnCursor(recorded.Seq)
@@ -1355,20 +1376,37 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		as.logTurnFast(turnID)
 		params := map[string]any{"sessionId": as.sessionID, "prompt": prompt.content}
 		as.fileReportMeta(params)
-		// The exact claim commits writing immediately before the provider
-		// write; a lost claim (Stop, fence) or unconfirmed commit sends nothing
+		// The exact claim commits writing inside the transport's write slot,
+		// immediately before the first byte. A lost claim (Stop, fence), an
+		// unconfirmed commit or any refusal before the hook sends nothing
 		// (TS-01.R54 step 4).
-		if prompt.claimTurn != "" && !c.markWriting(as, turnID, prompt.requestID, prompt.claimTurn) {
-			if as.isStopped() || !as.canStartTurn(turnID) {
+		var beforeWrite func() error
+		hookRan, wrote := false, false
+		if prompt.claimTurn != "" {
+			beforeWrite = func() error {
+				hookRan = true
+				if !c.markWriting(as, turnID, prompt.requestID, prompt.claimTurn) {
+					return errPromptNotRecorded
+				}
+				wrote = true
+				c.publishWritten(as, prompt.requestID)
+				return nil
+			}
+		}
+		res, err := as.transport.CallBeforeWrite(as.ctx, "session/prompt", params, beforeWrite)
+		if c.afterPromptCall != nil {
+			c.afterPromptCall()
+		}
+		if prompt.claimTurn != "" && !wrote {
+			if !hookRan {
+				c.releaseClaimUnsent(as, prompt.requestID, prompt.claimTurn, "transport_refused")
+			}
+			if as.isStopped() || !as.canStartTurn(turnID) || errors.Is(err, errTransportClosed) {
 				return
 			}
 			c.emit(as, EvError, ErrorData{Scope: "internal", Message: "The message could not be recorded for delivery and was not sent; recover it from the message notice.", Fatal: false})
 			c.completePromptTurn(as, turnID, prompt.deliveryKey, nil, nil, errors.New("runtime: message delivery could not be recorded"))
 			return
-		}
-		res, err := as.transport.Call(as.ctx, "session/prompt", params)
-		if c.afterPromptCall != nil {
-			c.afterPromptCall()
 		}
 		inputIDs := []string{prompt.requestID, carried.RequestID}
 		legacyIDs := inputIDs
@@ -2725,6 +2763,13 @@ func (c *ChatRuntime) emitIn(as *agentState, scope activityScope, typ string, da
 	return ev
 }
 
+// emitDeferred commits a required event that stays out of live publication
+// and the index until its receipt makes it visible (TS-01.R54 steps 2–3).
+// It returns the event only when the commit ended CommitCommitted.
+func (c *ChatRuntime) emitDeferred(as *agentState, typ string, data any) (Event, bool) {
+	return c.emitCheckedOpts(as, activityScope{}, typ, data, true, true)
+}
+
 // emitChecked is emitIn reporting durability. Every event commits through the
 // conversation journal, which serializes allocation, append and publication
 // (TS-01.R39); an event that does not commit never becomes live history. The
@@ -2732,6 +2777,10 @@ func (c *ChatRuntime) emitIn(as *agentState, scope activityScope, typ string, da
 // independently durable cleanup is not withheld by a transcript failure.
 // required only names callers that act on the result (a user prompt).
 func (c *ChatRuntime) emitChecked(as *agentState, scope activityScope, typ string, data any, required bool) (Event, bool) {
+	return c.emitCheckedOpts(as, scope, typ, data, required, false)
+}
+
+func (c *ChatRuntime) emitCheckedOpts(as *agentState, scope activityScope, typ string, data any, required, deferred bool) (Event, bool) {
 	raw, err := json.Marshal(data)
 	if err != nil {
 		slog.Error("runtime: marshal event payload", "type", typ, "err", err)
@@ -2778,6 +2827,9 @@ func (c *ChatRuntime) emitChecked(as *agentState, scope activityScope, typ strin
 		ctx = context.Background()
 	}
 	req := CommitRequest{Event: ev, Committed: as.retainCommitted}
+	if deferred {
+		req.Committed, req.Unpublished, req.IndexedByCaller = as.recordCommitted, true, true
+	}
 	if typ == EvTurnEnd {
 		last := as.lastContext()
 		req.Rollup = &TurnRollup{LastContextPct: last.pct, LastContext: last.counts}

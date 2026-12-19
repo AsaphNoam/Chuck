@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync/atomic"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 )
@@ -50,6 +51,45 @@ type ReadOptions struct {
 type historyFold struct {
 	revisions [][2]int64
 	steers    map[int64]string
+	// pendingVisible resolves each pending_write prompt's request ID: true
+	// once its receipt reached writing, submitted or unknown (TS-01.R54).
+	pendingVisible map[string]bool
+}
+
+var promptVisibility atomic.Pointer[func(agentID, requestID string) (visible, known bool)]
+
+// SetPromptVisibility installs the receipt resolver for pending_write user
+// events (TS-01.R54): the receipt, not the transcript, decides visibility.
+// Without a resolver, or for a receipt it does not know, a prompt is visible
+// once its synced marker is present and no prompt_unsent settlement follows.
+func SetPromptVisibility(fn func(agentID, requestID string) (visible, known bool)) {
+	if fn == nil {
+		promptVisibility.Store(nil)
+		return
+	}
+	promptVisibility.Store(&fn)
+}
+
+// pendingPrompt reports a pending_write user event's request ID.
+func pendingPrompt(ev runtime.Event) (string, bool) {
+	if ev.Type != runtime.EvUserPrompt || !bytes.Contains(ev.Data, []byte(runtime.PromptPendingWrite)) {
+		return "", false
+	}
+	var d runtime.UserPromptData
+	if json.Unmarshal(ev.Data, &d) != nil || d.Delivery != runtime.PromptPendingWrite {
+		return "", false
+	}
+	return d.RequestID, true
+}
+
+// hidesPrompt reports a pending_write prompt, or a delivery marker, that the
+// reader must not expose. Markers are delivery bookkeeping, never content.
+func (r historyFold) hidesPrompt(ev runtime.Event) bool {
+	if ev.Type == runtime.EvPromptWritten || ev.Type == runtime.EvPromptUnsent {
+		return true
+	}
+	requestID, ok := pendingPrompt(ev)
+	return ok && !r.pendingVisible[requestID]
 }
 
 // revisionKept are records a revision never hides: launch metadata, the
@@ -87,6 +127,7 @@ var revisionMarker = []byte(`"` + runtime.EvConversationRevision + `"`)
 // decoded.
 func scanHistoryFold(rd io.Reader) (historyFold, error) {
 	out := historyFold{steers: make(map[int64]string)}
+	prompts, written, unsent := map[string]string{}, map[string]bool{}, map[string]bool{}
 	br := bufio.NewReaderSize(rd, 64*1024)
 	for {
 		line, oversized, err := readLine(br)
@@ -95,6 +136,25 @@ func scanHistoryFold(rd io.Reader) (historyFold, error) {
 				var d runtime.ConversationRevisionData
 				if json.Unmarshal(ev.Data, &d) == nil && d.ReplacesFromSeq > 0 && d.ReplacesThroughSeq >= d.ReplacesFromSeq {
 					out.revisions = append(out.revisions, [2]int64{d.ReplacesFromSeq, d.ReplacesThroughSeq})
+				}
+			}
+		}
+		if !oversized && (bytes.Contains(line, []byte(runtime.PromptPendingWrite)) || bytes.Contains(line, []byte(`"prompt_`))) {
+			if ev, ok := decodeRecord(line); ok {
+				switch ev.Type {
+				case runtime.EvUserPrompt:
+					if requestID, pending := pendingPrompt(ev); pending {
+						prompts[requestID] = ev.AgentID
+					}
+				case runtime.EvPromptWritten, runtime.EvPromptUnsent:
+					var d runtime.PromptReceiptData
+					if json.Unmarshal(ev.Data, &d) == nil && d.RequestID != "" {
+						if ev.Type == runtime.EvPromptWritten {
+							written[d.RequestID] = true
+						} else {
+							unsent[d.RequestID] = true
+						}
+					}
 				}
 			}
 		}
@@ -107,12 +167,31 @@ func scanHistoryFold(rd io.Reader) (historyFold, error) {
 			}
 		}
 		if err == io.EOF {
+			out.pendingVisible = resolvePendingPrompts(prompts, written, unsent)
 			return out, nil
 		}
 		if err != nil {
 			return historyFold{}, fmt.Errorf("transcript: scan history controls: %w", err)
 		}
 	}
+}
+
+func resolvePendingPrompts(prompts map[string]string, written, unsent map[string]bool) map[string]bool {
+	if len(prompts) == 0 {
+		return nil
+	}
+	resolve := promptVisibility.Load()
+	visible := make(map[string]bool, len(prompts))
+	for requestID, agentID := range prompts {
+		if resolve != nil {
+			if v, known := (*resolve)(agentID, requestID); known {
+				visible[requestID] = v
+				continue
+			}
+		}
+		visible[requestID] = written[requestID] && !unsent[requestID]
+	}
+	return visible
 }
 
 // forEachActive folds the first limit bytes of f into active history: one
@@ -352,6 +431,22 @@ func forEachBuffered(br *bufio.Reader, opts ReadOptions, hidden historyFold, vis
 						opts.OnSuperseded(ev.Seq)
 					}
 					keep = false
+				}
+				if keep && !opts.Raw {
+					if hidden.hidesPrompt(ev) {
+						// Keep sequence continuity without exposing an unwritten
+						// prompt or a delivery marker (TS-01.R54).
+						ev.Type = runtime.EvSteerResolution
+						ev.Data = nil
+					} else if _, pending := pendingPrompt(ev); pending {
+						// A resolved prompt reads as ordinary history, so a copy
+						// (clone, fork prefix) never re-hides it elsewhere.
+						var prompt runtime.UserPromptData
+						if json.Unmarshal(ev.Data, &prompt) == nil {
+							prompt.Delivery = ""
+							ev.Data, _ = json.Marshal(prompt)
+						}
+					}
 				}
 				if keep && ev.Type == runtime.EvUserPrompt {
 					switch hidden.steers[ev.Seq] {

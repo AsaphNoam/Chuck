@@ -42,7 +42,7 @@ func TestConversationPromptCallSites(t *testing.T) {
 				}
 				method, ok := call.Fun.(*ast.SelectorExpr)
 				arg, literal := call.Args[1].(*ast.BasicLit)
-				if ok && method.Sel.Name == "Call" && literal && arg.Value == `"session/prompt"` {
+				if ok && (method.Sel.Name == "Call" || method.Sel.Name == "CallBeforeWrite") && literal && arg.Value == `"session/prompt"` {
 					got[path+":"+fn.Name.Name]++
 				}
 				return true

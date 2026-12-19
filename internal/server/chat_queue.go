@@ -362,3 +362,32 @@ func (s *Server) runChatHandoffExpiry(ctx context.Context) {
 		}
 	}
 }
+
+// repairChatIndexPending settles index_pending after a restart: a released
+// prompt has nothing to index, and a written one is indexed by replaying its
+// conversation through the reader fold. A failed replay leaves the flag set
+// for the next start (TS-01.R54, TS-02.R73).
+func (s *Server) repairChatIndexPending() {
+	pending, err := s.stateStore.IndexPendingChatInputs(1000)
+	if err != nil {
+		s.log.Error("list chat prompts awaiting index", "err", err)
+		return
+	}
+	reindexed := map[string]bool{}
+	for _, rec := range pending {
+		switch rec.Delivery {
+		case "writing", "submitted", "unknown":
+			ok, done := reindexed[rec.AgentID]
+			if !done {
+				ok = s.indexer == nil || s.indexer.ReindexAgent(s.configStore.Home(), rec.AgentID) == nil
+				reindexed[rec.AgentID] = ok
+			}
+			if !ok {
+				continue
+			}
+		}
+		if err := s.stateStore.ClearChatIndexPending(rec.AgentID, rec.RequestID); err != nil {
+			s.log.Error("clear chat prompt index repair", "agent", rec.AgentID, "err", err)
+		}
+	}
+}

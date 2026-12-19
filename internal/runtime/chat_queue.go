@@ -233,7 +233,13 @@ func (c *ChatRuntime) SetMessageTransitionObserver(fn func(agentID, requestID, d
 	c.messageMu.Unlock()
 }
 
-// releaseClaimUnsent releases an exact claim nothing was written for.
+// errPromptNotRecorded is the pre-write hook's refusal: the writing commit
+// did not succeed, so no byte of the prompt frame was written.
+var errPromptNotRecorded = errors.New("runtime: prompt delivery not recorded")
+
+// releaseClaimUnsent releases an exact claim nothing was written for, and
+// appends a prompt_unsent settlement when the journal accepts it so
+// transcript-only readers also hide the claim's hidden event (TS-01.R54).
 func (c *ChatRuntime) releaseClaimUnsent(as *agentState, requestID, claimTurn, reason string) {
 	if as.store == nil || claimTurn == "" {
 		return
@@ -243,7 +249,67 @@ func (c *ChatRuntime) releaseClaimUnsent(as *agentState, requestID, claimTurn, r
 	} else if ok {
 		slog.Info("runtime: message delivery transition", "agent", boundedMessageIdentity(as.agentID),
 			"request_id", boundedMessageIdentity(requestID), "operation", "prompt", "delivery", "released", "reason", reason)
+		hidden := as.takePendingWrite(requestID)
+		if unsent, ok := c.emitCheckedOpts(as, activityScope{}, EvPromptUnsent, PromptReceiptData{RequestID: requestID}, false, true); ok {
+			hidden = append(hidden, unsent)
+		}
+		if len(hidden) > 0 && as.journal != nil {
+			for i := range hidden {
+				hidden[i] = sequencePlaceholder(hidden[i])
+			}
+			as.journal.PublishDeferred(hidden, as.hub.Publish)
+		}
 		c.observeTransition(as.agentID, requestID, "released")
+	}
+}
+
+func (as *agentState) addPendingWrite(requestID string, ev Event) {
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	if as.pendingWrites == nil {
+		as.pendingWrites = map[string][]Event{}
+	}
+	as.pendingWrites[requestID] = append(as.pendingWrites[requestID], ev)
+}
+
+func (as *agentState) takePendingWrite(requestID string) []Event {
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	events := as.pendingWrites[requestID]
+	delete(as.pendingWrites, requestID)
+	return events
+}
+
+// sequencePlaceholder is the content-free record readers substitute for a
+// hidden prompt or delivery marker, keeping live sequence continuity.
+func sequencePlaceholder(ev Event) Event {
+	ev.Type, ev.Data = EvSteerResolution, nil
+	return ev
+}
+
+// publishWritten makes a claimed prompt's hidden user event and marker live
+// and searchable after the writing commit. index_pending clears only after
+// the index accepted the prompt; startup repair retries otherwise.
+func (c *ChatRuntime) publishWritten(as *agentState, requestID string) {
+	events := as.takePendingWrite(requestID)
+	if len(events) == 0 || as.journal == nil {
+		return
+	}
+	for i, ev := range events {
+		if ev.Type == EvUserPrompt {
+			var prompt UserPromptData
+			if json.Unmarshal(ev.Data, &prompt) == nil {
+				prompt.Delivery = ""
+				events[i].Data, _ = json.Marshal(prompt)
+			}
+			continue
+		}
+		events[i] = sequencePlaceholder(ev)
+	}
+	if as.journal.PublishDeferred(events, as.hub.Publish) && as.store != nil {
+		if err := as.store.ClearChatIndexPending(as.agentID, requestID); err != nil {
+			slog.Warn("runtime: clear chat index pending", "agent", boundedMessageIdentity(as.agentID), "request_id", boundedMessageIdentity(requestID), "err", err)
+		}
 	}
 }
 
@@ -283,6 +349,9 @@ func (c *ChatRuntime) markWriting(as *agentState, turnID, requestID, claimTurn s
 	}
 	if rec, readErr := as.store.AttachmentReceipt(as.agentID, requestID); readErr == nil && rec.Delivery == "writing" && rec.ClaimTurnID == claimTurn {
 		c.settleWritten(as, requestID, claimTurn, "unknown", "writing_unconfirmed")
+		// The unknown receipt makes the prompt visible with its duplicate
+		// warning (FS-03.R100).
+		c.publishWritten(as, requestID)
 		return false
 	}
 	c.releaseClaimUnsent(as, requestID, claimTurn, "writing_unconfirmed")

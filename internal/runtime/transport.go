@@ -216,6 +216,15 @@ func (t *Transport) shutdown(err error) {
 // Call sends a request and blocks until the response, ctx cancellation, or the
 // transport closing. Returns the raw result or the peer/transport error.
 func (t *Transport) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	return t.CallBeforeWrite(ctx, method, params, nil)
+}
+
+// CallBeforeWrite is Call with a hook run while the write slot is held, after
+// the frame is marshaled and the final context and closure checks pass, and
+// before the first byte (TS-01.R54 step 4). A hook error sends nothing and is
+// returned as is. Any error before the hook runs is likewise a definite
+// non-write; only an error after it succeeds may have left a partial frame.
+func (t *Transport) CallBeforeWrite(ctx context.Context, method string, params any, beforeWrite func() error) (json.RawMessage, error) {
 	raw, err := marshalParams(params)
 	if err != nil {
 		return nil, err
@@ -233,7 +242,7 @@ func (t *Transport) Call(ctx context.Context, method string, params any) (json.R
 	t.mu.Unlock()
 
 	msg := rpcMessage{JSONRPC: jsonrpcVersion, ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: raw}
-	if err := t.writeMessage(ctx, msg); err != nil {
+	if err := t.writeMessageBefore(ctx, msg, beforeWrite); err != nil {
 		t.mu.Lock()
 		delete(t.pending, id)
 		t.mu.Unlock()
@@ -266,6 +275,10 @@ func (t *Transport) Notify(method string, params any) error {
 // writeMessage owns the write slot through the final byte so frames never
 // interleave on stdin.
 func (t *Transport) writeMessage(ctx context.Context, msg rpcMessage) error {
+	return t.writeMessageBefore(ctx, msg, nil)
+}
+
+func (t *Transport) writeMessageBefore(ctx context.Context, msg rpcMessage, beforeWrite func() error) error {
 	msg.JSONRPC = jsonrpcVersion
 	b, err := json.Marshal(msg)
 	if err != nil {
@@ -288,6 +301,14 @@ func (t *Transport) writeMessage(ctx context.Context, msg rpcMessage) error {
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if beforeWrite != nil {
+		if t.isClosed() {
+			return errTransportClosed
+		}
+		if err := beforeWrite(); err != nil {
+			return err
+		}
 	}
 	if t.isolatedStdin == nil {
 		_, err = t.w.Write(b)

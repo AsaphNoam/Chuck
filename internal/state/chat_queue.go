@@ -266,6 +266,28 @@ func (s *Store) IndexPendingChatInputs(limit int) ([]AttachmentReceipt, error) {
 	return out, rows.Err()
 }
 
+// ClearChatIndexPending records that a written prompt reached the index, or
+// that a released prompt has nothing to index (TS-02.R73).
+func (s *Store) ClearChatIndexPending(agentID, requestID string) error {
+	_, err := s.db.Exec(`UPDATE attachment_receipts SET index_pending=0,updated_at=? WHERE agent_id=? AND request_id=? AND index_pending=1`, formatTime(time.Now().UTC()), agentID, requestID)
+	return err
+}
+
+// ChatPromptVisible resolves a pending_write user event against its receipt:
+// visible only once the receipt reached writing, submitted or unknown
+// (TS-01.R54). known is false when no receipt exists for the request.
+func (s *Store) ChatPromptVisible(agentID, requestID string) (visible, known bool, err error) {
+	var delivery string
+	err = s.receipts.QueryRow(`SELECT delivery FROM attachment_receipts WHERE agent_id=? AND request_id=?`, agentID, requestID).Scan(&delivery)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	return delivery == "writing" || delivery == "submitted" || delivery == "unknown", true, nil
+}
+
 func (s *Store) chatTransition(query string, args ...any) (bool, error) {
 	res, err := s.db.Exec(query, args...)
 	if err != nil {

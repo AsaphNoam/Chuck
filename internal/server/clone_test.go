@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -163,6 +164,11 @@ func TestCloneForksTheConversationIntoANewAgent(t *testing.T) {
 	if out.ForkedFromSeq != srcEvents[len(srcEvents)-1].Seq {
 		t.Fatalf("forked_from_seq = %d, source last = %d", out.ForkedFromSeq, srcEvents[len(srcEvents)-1].Seq)
 	}
+	// Sequence placeholders (a delivery marker, a retracted Steer) carry no
+	// content and are not copied (TS-01.R54).
+	srcEvents = slices.DeleteFunc(srcEvents, func(ev runtime.Event) bool {
+		return ev.Type == runtime.EvSteerResolution && len(ev.Data) == 0
+	})
 	if len(cloneEvents) != len(srcEvents)+1 || cloneEvents[len(cloneEvents)-1].Type != runtime.EvForkBoundary {
 		t.Fatalf("clone transcript = %+v", cloneEvents)
 	}

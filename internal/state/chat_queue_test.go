@@ -283,3 +283,61 @@ func TestDraftSendDecisionsAreExclusive(t *testing.T) {
 		t.Fatalf("decision after release %q", d)
 	}
 }
+
+// TS-01.R54: a pending-write prompt is visible only once its receipt reached
+// writing, submitted or unknown; index_pending lists settled prompts until
+// their index publication or repair clears it.
+func TestChatPromptVisibilityAndIndexPending(t *testing.T) {
+	s, id := openChatQueueStore(t)
+	if _, known, err := s.ChatPromptVisible(id, "missing"); known || err != nil {
+		t.Fatalf("missing receipt known=%v err=%v", known, err)
+	}
+	enqueueText(t, s, id, "r1", "m1")
+	enqueueText(t, s, id, "r2", "m2")
+	visible := func(requestID string) bool {
+		t.Helper()
+		v, known, err := s.ChatPromptVisible(id, requestID)
+		if !known || err != nil {
+			t.Fatalf("%s known=%v err=%v", requestID, known, err)
+		}
+		return v
+	}
+	claim := func(requestID, turn string) {
+		t.Helper()
+		if _, ok, err := s.ClaimChatQueueHead(id, ChatQueueClaim{Generation: "g1", TurnID: turn}); !ok || err != nil {
+			t.Fatalf("claim %s: %v %v", requestID, ok, err)
+		}
+	}
+	claim("r1", "t1")
+	if visible("r1") {
+		t.Fatal("claimed prompt visible")
+	}
+	if ok, err := s.MarkChatInputWriting(id, "r1", "t1"); !ok || err != nil {
+		t.Fatalf("writing: %v %v", ok, err)
+	}
+	if !visible("r1") {
+		t.Fatal("writing prompt hidden")
+	}
+	if ok, err := s.SettleChatInputWritten(id, "r1", "t1", "submitted"); !ok || err != nil {
+		t.Fatalf("settle: %v %v", ok, err)
+	}
+	claim("r2", "t2")
+	if ok, err := s.ReleaseChatInputUnsent(id, "r2", "t2"); !ok || err != nil {
+		t.Fatalf("release: %v %v", ok, err)
+	}
+	if visible("r2") {
+		t.Fatal("unsent prompt visible")
+	}
+	pending, err := s.IndexPendingChatInputs(10)
+	if err != nil || len(pending) != 2 {
+		t.Fatalf("index pending = %+v, %v", pending, err)
+	}
+	for _, r := range pending {
+		if err := s.ClearChatIndexPending(id, r.RequestID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if pending, err = s.IndexPendingChatInputs(10); err != nil || len(pending) != 0 {
+		t.Fatalf("after repair = %+v, %v", pending, err)
+	}
+}

@@ -127,6 +127,26 @@ type UserPromptData struct {
 	Text         string                  `json:"text"`
 	Attachments  []attachment.Descriptor `json:"attachments,omitempty"`
 	RequestID    string                  `json:"request_id,omitempty"`
+	// Delivery is "pending_write" for a claimed receipt's prompt: readers
+	// resolve it against the receipt and hide it until the receipt reaches
+	// writing, submitted or unknown (TS-01.R54). Legacy events omit it.
+	Delivery string `json:"delivery,omitempty"`
+}
+
+// PromptPendingWrite marks a user event recorded before its pre-write commit.
+const PromptPendingWrite = "pending_write"
+
+// EvPromptWritten is the synced marker that a claimed prompt's user event is
+// durable (TS-01.R54 step 3); EvPromptUnsent settles a claim released before
+// any write. Neither is conversation content.
+const (
+	EvPromptWritten = "prompt_written"
+	EvPromptUnsent  = "prompt_unsent"
+)
+
+// PromptReceiptData names the exact receipt a marker or settlement belongs to.
+type PromptReceiptData struct {
+	RequestID string `json:"request_id"`
 }
 
 const EvSteerResolution = "steer_resolution"
