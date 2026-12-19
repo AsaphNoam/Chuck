@@ -1229,6 +1229,10 @@ UPDATE follow_up_sources SET seq_to = seq_from WHERE seq_from > 0 AND seq_to = 0
 		version: 90,
 		apply:   migrateChatQueueReceipts,
 	},
+	{
+		version: 91,
+		sql:     `ALTER TABLE attachment_receipts ADD COLUMN draft_provisional INTEGER NOT NULL DEFAULT 0;`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

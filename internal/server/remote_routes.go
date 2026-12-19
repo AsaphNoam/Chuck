@@ -324,6 +324,9 @@ func (s *Server) remoteRoutes(domain string, whois func(context.Context, string)
 		if e.pattern == "POST /api/sessions/{id}/identity" {
 			h = remoteRequiredStringField("group", h)
 		}
+		if e.pattern == "POST /api/sessions/{id}/prompt" {
+			h = s.remotePromptBodyFilter(h)
+		}
 		authed.Handle(e.pattern, remoteProviderErrorFilter(h))
 	}
 	// Tailnet-only phone routes (TS-03.R46).
@@ -345,7 +348,17 @@ func (s *Server) remoteRoutes(domain string, whois func(context.Context, string)
 	// Everything under /api/ needs a paired device. Other GETs are the phone
 	// app itself, which an unpaired device may load to learn it must pair
 	// (FS-20.R7); it carries no agent, task, project, or transcript data.
-	api, static := s.remoteAuth(remoteBodyFilter(authed)), s.phoneStaticHandler()
+	bounded := remoteBodyFilter(authed)
+	api := s.remoteAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The matched prompt route bounds its own body after the mux has
+		// populated the conversation ID.
+		if _, pattern := authed.Handler(r); pattern == "POST /api/sessions/{id}/prompt" {
+			authed.ServeHTTP(w, r)
+			return
+		}
+		bounded.ServeHTTP(w, r)
+	}))
+	static := s.phoneStaticHandler()
 	outer.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/api/"):
@@ -470,6 +483,42 @@ func (s *Server) remoteAuth(next http.Handler) http.Handler {
 // remoteBodyLimit and refuses a larger one before any route filter or handler
 // runs (TS-13.R5/R6, INV §16).
 func remoteBodyFilter(next http.Handler) http.Handler {
+	return remoteBodyFilterOnOverrun(next, nil)
+}
+
+func (s *Server) remotePromptBodyFilter(next http.Handler) http.Handler {
+	bounded := remoteBodyFilterOnOverrun(next, func(w http.ResponseWriter, r *http.Request) bool {
+		requestID := r.Header.Get(draftSendHeader)
+		if requestID == "" {
+			return false
+		}
+		return s.recordDraftRefusal(w, r.PathValue("id"), requestID, "message_too_large")
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requestID := r.Header.Get(draftSendHeader); requestID != "" {
+			if !validRequestID(requestID) {
+				writeAPIError(w, apiError(runtime.CodeValidation, "invalid draft Send ID"))
+				return
+			}
+			a, err := s.stateStore.ReadAgent(r.PathValue("id"))
+			if errors.Is(err, state.ErrNotFound) {
+				writeAPIError(w, apiError(runtime.CodeNotFound, "no such agent"))
+				return
+			}
+			if err != nil {
+				writeAPIError(w, apiError(runtime.CodeInternal, "cannot read conversation"))
+				return
+			}
+			if a.Interface != "chat" {
+				writeAPIError(w, apiError(runtime.CodeConflict, "draft Send requires a chat agent"))
+				return
+			}
+		}
+		bounded.ServeHTTP(w, r)
+	})
+}
+
+func remoteBodyFilterOnOverrun(next http.Handler, onOverrun func(http.ResponseWriter, *http.Request) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			next.ServeHTTP(w, r)
@@ -486,6 +535,9 @@ func remoteBodyFilter(next http.Handler) http.Handler {
 			return
 		}
 		if len(body) > remoteBodyLimit {
+			if onOverrun != nil && onOverrun(w, r) {
+				return
+			}
 			writeRemoteError(w, http.StatusRequestEntityTooLarge, codeRemoteBodyTooLarge, "request body too large")
 			return
 		}

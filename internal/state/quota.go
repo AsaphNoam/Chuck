@@ -497,6 +497,13 @@ func (s *Store) BindQuotaManualTurn(agentID, generation, turn string) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := bindQuotaManualTurnTx(tx, agentID, generation, turn); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func bindQuotaManualTurnTx(tx *sql.Tx, agentID, generation, turn string) error {
 	q, err := scanQuota(tx.QueryRow(quotaSelect+` WHERE agent_id=?`, agentID))
 	if errors.Is(err, sql.ErrNoRows) || err == nil && q.State == QuotaContinued {
 		return nil
@@ -530,7 +537,7 @@ func (s *Store) BindQuotaManualTurn(agentID, generation, turn string) error {
 	if err := quotaCASResult(res, err); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 func (s *Store) HoldQuotaManualTurn(agentID, generation, turn string, revision int64) error {

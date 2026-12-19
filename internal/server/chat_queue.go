@@ -23,7 +23,11 @@ func heldChangedError() *runtime.APIError {
 // handleSendNow admits the displayed head as an ordinary turn. A replay by its
 // request ID projects the head receipt's current state.
 func (s *Server) handleSendNow(w http.ResponseWriter, r *http.Request, id, requestID, heldID string, revision int64) {
-	if head, _, _, err := s.stateStore.ChatQueueAdmission(id, requestID); err == nil {
+	if head, admittedID, admittedRevision, err := s.stateStore.ChatQueueAdmission(id, requestID); err == nil {
+		if admittedID != heldID || admittedRevision != revision {
+			writeAPIError(w, apiError(runtime.CodeConflict, errRequestContentConflict.Error()))
+			return
+		}
 		s.writeAttachmentAcceptance(w, head)
 		return
 	} else if !errors.Is(err, state.ErrNotFound) {
@@ -74,7 +78,7 @@ func chatQueueBody(queue []state.AttachmentReceipt) []map[string]any {
 		out = append(out, map[string]any{
 			"held_id": rec.QueueEntryID, "request_id": rec.RequestID, "revision": rec.Revision, "after_seq": rec.AfterSeq,
 			"text": m.Text, "attachments": append([]attachment.Descriptor{}, m.Attachments...),
-			"delivery": receiptDelivery(rec.Delivery), "manual_admission": rec.ManualAdmissionRequestID != "",
+			"delivery": rec.Delivery, "manual_admission": rec.ManualAdmissionRequestID != "",
 		})
 	}
 	return out
@@ -216,6 +220,28 @@ func (s *Server) handleWithdrawQueued(w http.ResponseWriter, r *http.Request, id
 
 func validHandoffToken(token string) bool {
 	return strings.HasPrefix(token, "hand_") && validRequestID(token)
+}
+
+func draftSendRefusedError() *runtime.APIError {
+	return apiError(runtime.CodeConflict, "This Send was already refused; send the corrected draft with a new request.")
+}
+
+// recordDraftRefusal writes the exact decision before a definite refusal is
+// returned. It handles the response itself when admission already won or
+// when the durable decision cannot be verified.
+func (s *Server) recordDraftRefusal(w http.ResponseWriter, agentID, requestID, reason string) bool {
+	decision, err := s.stateStore.RecordDraftSendRefusal(agentID, requestID, reason)
+	if err == nil && decision == "refused" {
+		return false
+	}
+	if err == nil && decision == "accepted" {
+		if rec, err := s.stateStore.AcceptedAttachmentReceipt(agentID, requestID); err == nil {
+			s.writeAttachmentAcceptance(w, rec)
+			return true
+		}
+	}
+	writeAPIError(w, apiError(runtime.CodeInternal, "cannot verify the Send decision; check its status before retrying"))
+	return true
 }
 
 // handleEditQueued implements PATCH /api/sessions/{id}/prompt: one queued

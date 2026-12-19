@@ -1288,9 +1288,12 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			err = errors.Join(err, endErr)
 		}
 		as.mu.Lock()
+		var next Message
+		var nextTurn string
 		if as.turn.execTurnID == turnID && !as.stopped {
 			as.turn.turnActive = false
 			as.setExecTurnLocked("")
+			next, nextTurn = as.claimQueueEntryLocked("", nil, true)
 		}
 		as.mu.Unlock()
 		c.clearInlineMail(as.agentID, prompt.deliveryKey)
@@ -1301,6 +1304,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		} else {
 			_ = c.messageTransitionReason(as.agentID, prompt.requestID, "released", "prompt", "not_started")
 		}
+		c.runReservedHeld(as, next, nextTurn)
 	}()
 	if !as.canStartTurn(turnID) {
 		return false, nil
@@ -1603,10 +1607,11 @@ func (c *ChatRuntime) finishTurn(as *agentState, turnID string, outcome TurnOutc
 	as.turn.execTurnID = ""
 	as.turn.quotaContinuation = false
 	as.releaseTurnToolInputsLocked("")
-	if !ended || as.quotaBlocked {
+	if !ended {
 		as.turn.turnActive = false
+		next, turn := as.claimQueueEntryLocked("", nil, true)
 		as.mu.Unlock()
-		return Message{}, ""
+		return next, turn
 	}
 	nextText, nextTurnID := as.reserveHeldSuccessorLocked()
 	as.mu.Unlock()
@@ -2213,6 +2218,9 @@ func (c *ChatRuntime) StartActivation(ctx context.Context, agentID, kind string,
 		}
 	}
 	turnID, claimed := as.claimTurnLocked()
+	if claimed {
+		as.turn.quotaContinuation = quotaContinuation
+	}
 	as.mu.Unlock()
 	if !claimed {
 		return false, nil

@@ -43,6 +43,7 @@ const chatQueueCounted = `queue_entry_id<>'' AND (delivery='held' OR (delivery='
 type ChatEnqueue struct {
 	Generation string
 	AfterSeq   int64
+	Manual     bool
 }
 
 func newHeldID() string { return "hold_" + rand.Text() }
@@ -70,7 +71,10 @@ func (s *Store) QueueChatInput(agentID, requestID string, e ChatEnqueue) (Attach
 	if err := tx.QueryRow(`SELECT COALESCE(MAX(queue_order),0) FROM attachment_receipts WHERE agent_id=?`, agentID).Scan(&maxOrder); err != nil {
 		return AttachmentReceipt{}, err
 	}
-	res, err := tx.Exec(`UPDATE attachment_receipts SET delivery='held',queue_generation=?,queue_entry_id=?,queue_order=?,revision=1,after_seq=?,updated_at=?
+	if err := admitPreparedDraftTx(tx, agentID, requestID); err != nil {
+		return AttachmentReceipt{}, err
+	}
+	res, err := tx.Exec(`UPDATE attachment_receipts SET delivery='held',draft_provisional=0,queue_generation=?,queue_entry_id=?,queue_order=?,revision=1,after_seq=?,updated_at=?
 WHERE agent_id=? AND request_id=? AND delivery='prepared' AND assignment_task_id='' AND queue_entry_id=''`,
 		e.Generation, newHeldID(), maxOrder+1, e.AfterSeq, formatTime(time.Now().UTC()), agentID, requestID)
 	if err != nil {
@@ -78,6 +82,11 @@ WHERE agent_id=? AND request_id=? AND delivery='prepared' AND assignment_task_id
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return AttachmentReceipt{}, ErrChatQueueChanged
+	}
+	if e.Manual {
+		if _, err := requestChatManualAdmissionTx(tx, agentID, ChatManualAdmission{RequestID: requestID, Generation: e.Generation}); err != nil {
+			return AttachmentReceipt{}, err
+		}
 	}
 	r, err := scanAttachmentReceipt(tx.QueryRow(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts WHERE agent_id=? AND request_id=?`, agentID, requestID))
 	if err != nil {
@@ -89,8 +98,33 @@ WHERE agent_id=? AND request_id=? AND delivery='prepared' AND assignment_task_id
 // ClaimDirectChatInput claims a prepared receipt for the turn a direct Send
 // reserved (TS-01.R54 step 1).
 func (s *Store) ClaimDirectChatInput(agentID, requestID, turnID string) (bool, error) {
-	return s.chatTransition(`UPDATE attachment_receipts SET delivery='claimed',claim_turn_id=?,index_pending=1,updated_at=? WHERE agent_id=? AND request_id=? AND delivery='prepared' AND assignment_task_id=''`,
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	if err := admitPreparedDraftTx(tx, agentID, requestID); err != nil {
+		return false, err
+	}
+	res, err := tx.Exec(`UPDATE attachment_receipts SET delivery='claimed',draft_provisional=0,claim_turn_id=?,index_pending=1,updated_at=? WHERE agent_id=? AND request_id=? AND delivery='prepared' AND assignment_task_id=''`,
 		turnID, formatTime(time.Now().UTC()), agentID, requestID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
+func admitPreparedDraftTx(tx *sql.Tx, agentID, requestID string) error {
+	var tracked bool
+	err := tx.QueryRow(`SELECT draft_provisional FROM attachment_receipts WHERE agent_id=? AND request_id=?`, agentID, requestID).Scan(&tracked)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	return decideDraftAdmission(tx, agentID, requestID, tracked)
 }
 
 // ChatQueue lists the conversation's waiting entries oldest first, including a
@@ -175,6 +209,9 @@ type ChatQueueClaim struct {
 	Generation, TurnID, HeldID string
 	Revision                   int64
 	Steer                      bool
+	Manual                     *ChatManualAdmission
+	QuotaBlocked               bool
+	PendingManualOnly          bool
 }
 
 // ClaimChatQueueHead fences the oldest pending entry to one generation, turn
@@ -198,6 +235,31 @@ func (s *Store) ClaimChatQueueHead(agentID string, c ChatQueueClaim) (Attachment
 	}
 	if head.QueueGeneration != c.Generation || c.HeldID != "" && (head.QueueEntryID != c.HeldID || head.Revision != c.Revision) {
 		return AttachmentReceipt{}, false, ErrChatQueueChanged
+	}
+	if c.Manual != nil {
+		head, err = requestChatManualAdmissionTx(tx, agentID, *c.Manual)
+		if err != nil {
+			return AttachmentReceipt{}, false, err
+		}
+	}
+	if !c.Steer {
+		if head.ManualAdmissionRequestID != "" {
+			active, err := cancelChatQuotaTx(tx, agentID, c.Generation)
+			if err != nil {
+				return head, false, err
+			}
+			if active {
+				if c.Manual != nil {
+					err = tx.Commit()
+				}
+				return head, false, err
+			}
+			if err := bindQuotaManualTurnTx(tx, agentID, c.Generation, c.TurnID); err != nil {
+				return AttachmentReceipt{}, false, err
+			}
+		} else if c.QuotaBlocked || c.PendingManualOnly {
+			return AttachmentReceipt{}, false, nil
+		}
 	}
 	turn := c.TurnID
 	if c.Steer {
@@ -446,7 +508,8 @@ func (s *Store) NextChatHandoffExpiry() (time.Time, bool, error) {
 // ChatManualAdmission records a request to admit the head manually while the
 // generation is quota-blocked (TS-01.R54, TS-02.R73).
 type ChatManualAdmission struct {
-	RequestID string
+	RequestID  string
+	Generation string
 	// HeldID and Revision address the displayed head for Send now. Empty for
 	// a Send, which coalesces onto the current head.
 	HeldID   string
@@ -478,7 +541,7 @@ func requestChatManualAdmissionTx(tx *sql.Tx, agentID string, m ChatManualAdmiss
 	if err != nil {
 		return AttachmentReceipt{}, err
 	}
-	if m.SendNow && (head.QueueEntryID != m.HeldID || head.Revision != m.Revision) {
+	if m.Generation != "" && head.QueueGeneration != m.Generation || m.SendNow && (head.QueueEntryID != m.HeldID || head.Revision != m.Revision) {
 		return AttachmentReceipt{}, ErrChatQueueChanged
 	}
 	if head.ManualAdmissionRequestID == "" {
@@ -493,7 +556,40 @@ func requestChatManualAdmissionTx(tx *sql.Tx, agentID string, m ChatManualAdmiss
 			return AttachmentReceipt{}, err
 		}
 	}
+	if m.Generation != "" {
+		if _, err := cancelChatQuotaTx(tx, agentID, m.Generation); err != nil {
+			return AttachmentReceipt{}, err
+		}
+	}
 	return head, nil
+}
+
+// cancelChatQuotaTx arbitrates manual admission against the current episode,
+// including a replacement created while the head waited on a continuation.
+func cancelChatQuotaTx(tx *sql.Tx, agentID, generation string) (active bool, err error) {
+	q, err := scanQuota(tx.QueryRow(quotaSelect+` WHERE agent_id=?`, agentID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if q.SourceGeneration != generation && q.ContinuedGeneration != generation && q.ManualGeneration != generation {
+		return false, nil
+	}
+	if q.State == QuotaClaimed && q.ProviderStarted {
+		return true, nil
+	}
+	if !quotaControlCancellable(q.State) {
+		return false, nil
+	}
+	// Settled attempts can retain provider_started; it only gates a live claim.
+	_, err = tx.Exec(`UPDATE quota_intents SET state='cancelled', revision=revision+1, due_at=NULL, updated_at=? WHERE agent_id=? AND episode_id=? AND revision=?`,
+		formatTime(timeNow()), agentID, q.EpisodeID, q.Revision)
+	if err == nil && q.Owner.Kind == "room" {
+		err = releaseQuotaRoomHoldTx(tx, q.Owner.RoomID)
+	}
+	return false, err
 }
 
 // ChatQueueAdmission resolves a Send now request ID to the head receipt it
@@ -514,19 +610,23 @@ func (s *Store) ChatQueueAdmission(agentID, requestID string) (AttachmentReceipt
 
 // admitDraftDecision records the exact accepted decision for a draft-tracked
 // Send in the admitting transaction. A recorded refusal wins (TS-02.R73).
-func admitDraftDecision(tx *sql.Tx, agentID, requestID string) error {
+func checkDraftRefusal(tx *sql.Tx, agentID, requestID string) error {
 	var decision string
 	err := tx.QueryRow(`SELECT decision FROM draft_send_decisions WHERE agent_id=? AND request_id=?`, agentID, requestID).Scan(&decision)
-	if err == nil {
-		if decision == "refused" {
-			return ErrDraftSendRefused
-		}
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
+	if err == nil && decision == "refused" {
+		return ErrDraftSendRefused
+	}
+	return err
+}
+
+func decideDraftAdmission(tx *sql.Tx, agentID, requestID string, tracked bool) error {
+	if err := checkDraftRefusal(tx, agentID, requestID); err != nil || !tracked {
 		return err
 	}
-	_, err = tx.Exec(`INSERT INTO draft_send_decisions(agent_id,request_id,decision,created_at) VALUES(?,?,'accepted',?)`, agentID, requestID, formatTime(time.Now().UTC()))
+	_, err := tx.Exec(`INSERT OR IGNORE INTO draft_send_decisions(agent_id,request_id,decision,created_at) VALUES(?,?,'accepted',?)`, agentID, requestID, formatTime(time.Now().UTC()))
 	return err
 }
 
@@ -548,7 +648,7 @@ func (s *Store) RecordDraftSendRefusal(agentID, requestID, reason string) (strin
 		return "", err
 	}
 	var exists int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM attachment_receipts WHERE (agent_id=? OR source_agent_id=?) AND request_id=?`, agentID, agentID, requestID).Scan(&exists); err != nil {
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM attachment_receipts WHERE (agent_id=? OR source_agent_id=?) AND request_id=? AND draft_provisional=0`, agentID, agentID, requestID).Scan(&exists); err != nil {
 		return "", err
 	}
 	if exists > 0 {

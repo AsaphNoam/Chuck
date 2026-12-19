@@ -605,6 +605,41 @@ func TestRemoteMutationBodyIsBounded(t *testing.T) {
 	}
 }
 
+func TestRemoteOversizeDraftSendKeepsExactRefusalAfterLostReply(t *testing.T) {
+	s := testServer(t, true)
+	id := seedRunningAgentWithRole(t, s, "operator")
+	h := s.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "n"}))
+	token := pairTestDevice(t, s, "d1", "n")
+	url := "/api/sessions/" + id + "/prompt"
+	big := strings.Repeat("x", remoteBodyLimit+1)
+	post := func(path, requestID, body, credential string) *httptest.ResponseRecorder {
+		r := phoneRequest(http.MethodPost, path, body, credential)
+		r.Header.Set(draftSendHeader, requestID)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if w := post(url, "lost", big, token); w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversize: %d %s", w.Code, w.Body)
+	}
+	status := httptest.NewRecorder()
+	h.ServeHTTP(status, phoneRequest(http.MethodGet, url+"?recovery_request_id=lost", "", token))
+	if status.Code != http.StatusOK || !strings.Contains(status.Body.String(), `"draft_admission":"refused"`) {
+		t.Fatalf("lost reply status: %d %s", status.Code, status.Body)
+	}
+	if w := post(url, "lost", `{"request_id":"lost","text":"short","track_draft_admission":true}`, token); w.Code != http.StatusConflict {
+		t.Fatalf("refused ID replay: %d %s", w.Code, w.Body)
+	}
+	post(url, "unpaired", big, "")
+	post("/api/sessions/"+id+"/steer", "wrong-route", big, token)
+	post("/api/sessions/no-such-agent/prompt", "wrong-agent", big, token)
+	for _, requestID := range []string{"unpaired", "wrong-route", "wrong-agent"} {
+		if got, err := s.stateStore.DraftSendDecision(id, requestID); err != nil || got != "unresolved" {
+			t.Fatalf("unauthorized refusal %s: %q %v", requestID, got, err)
+		}
+	}
+}
+
 func TestRemoteAdmissionCannotOutliveRevoke(t *testing.T) {
 	devices := newRemoteDevices()
 	validated := make(chan struct{})

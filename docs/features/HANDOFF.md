@@ -62,7 +62,7 @@ links the eight waiting units and their provider acceptance criteria.
 ## Active change
 
 [Five-message chat queue](../ready-changes/five-message-chat-queue.md) is in progress
-(claimed 2026-12-19, Chuck task `tk_92e8db0d8de483cf`), one review unit for all slices. Governing
+(resumed 2026-12-19, Chuck task `tk_9fbcee7d37a5a031`), one review unit for all slices. Governing
 items: FS-03.R132–R135, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99, TS-08.R186, TS-13.R34.
 - **Slice 1, backend and CLI (2026-12-19).** Migration 90 makes `attachment_receipts` the
   queue authority (claimed/writing/withdrawing, entry order and revision, original request,
@@ -82,10 +82,15 @@ items: FS-03.R132–R135, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99,
   publishes placeholders. Transcript readers resolve hidden prompts against the receipt through
   a dedicated read-only connection, and startup reindexes interrupted prompts. `make test`,
   `make build` and focused `-race` runs passed.
-- **Next, slice 2b.** Quota-continuation reservation as manual admission (pending admission,
-  unstarted-episode cancel, gate-release check); phone-guard early refusal recording; tracked
-  admission on the assignment-queue path.
-- **Then, slice 3 (TS-08.R186).** Desktop and phone queue disclosure, edit, Send now,
+- **Slice 2b (2026-12-19).** The quota runtime reservation identifies continuations before
+  provider admission. Manual requests record on the head, arbitrate with the current quota
+  episode, and reconsider after turn settlement, abandonment or a dispatcher hold. Manual
+  claim cancels and binds in the receipt transaction. The authorized phone prompt guard
+  records proven oversize refusal by exact ID. Migration 91 keeps tracked standalone receipts
+  provisional until a turn claim or queue admission; assignment and paused-run input commit
+  the exact decision with the receipt. The focused state/runtime/server race pass includes
+  both sides of the quota reservation, FIFO, and a paired-phone lost oversize refusal.
+- **Next, slice 3 (TS-08.R186).** Desktop and phone queue disclosure, edit, Send now,
   recoveries, IndexedDB draft handoff and tracked Send; labeled screenshots.
 - **Owed evidence.** Runtime marker/transport fault injection; HTTP lost-reply and handoff
   expiry fault injection; FS-22.A12's attachment reuse/prune/replay; desktop and phone

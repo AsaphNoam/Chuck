@@ -216,6 +216,13 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		return
 	}
 	started, passSettled, admitted := false, false, false
+	var reservationGeneration string
+	defer func() {
+		if !started && reservationGeneration != "" {
+			unlockPolicy()
+			s.registry.ReconsiderQuotaChatQueue(q.AgentID, reservationGeneration)
+		}
+	}()
 	if eligible, err := s.quotaWorkEligible(q); err != nil {
 		if errors.Is(err, state.ErrQuotaOwner) {
 			hold("owner_unavailable")
@@ -229,9 +236,10 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		return
 	}
 	start := func() error {
+		reservationGeneration = s.registry.Generation(q.AgentID)
 		kind := state.ActivationKindQuotaContinue
 		before := func(turn string) error {
-			if err := s.stateStore.AdmitQuotaTurn(q, s.registry.Generation(q.AgentID), turn); err != nil {
+			if err := s.stateStore.AdmitQuotaTurn(q, reservationGeneration, turn); err != nil {
 				return err
 			}
 			admitted = true
@@ -246,7 +254,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		var begun *state.ThinkTankAttempt
 		if q.Owner.Kind == "room" {
 			before = func(turn string) error {
-				a, err := s.beginQuotaRoomTurn(q, s.registry.Generation(q.AgentID), turn)
+				a, err := s.beginQuotaRoomTurn(q, reservationGeneration, turn)
 				if err != nil {
 					return err
 				}

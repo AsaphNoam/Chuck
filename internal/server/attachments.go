@@ -569,7 +569,7 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 	// oversize refusal can be recorded against that exact decision
 	// (TS-03.R99, TS-08.R186).
 	draftID := r.Header.Get(draftSendHeader)
-	if draftID != "" && (action != "prompt" || !validRequestID(draftID)) {
+	if draftID != "" && (action != "prompt" || agent.Interface != "chat" || !validRequestID(draftID)) {
 		writeAPIError(w, apiError(runtime.CodeValidation, "invalid draft Send ID"))
 		return
 	}
@@ -596,16 +596,8 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 	}()
 	if err != nil {
 		if draftID != "" && errors.Is(err, errMessageTooLarge) {
-			decision, recordErr := s.stateStore.RecordDraftSendRefusal(id, draftID, "message_too_large")
-			if recordErr != nil {
-				writeAPIError(w, apiError(runtime.CodeInternal, "cannot record the refused Send; check its status before retrying"))
+			if s.recordDraftRefusal(w, id, draftID, "message_too_large") {
 				return
-			}
-			if decision == "accepted" {
-				if rec, readErr := s.stateStore.AcceptedAttachmentReceipt(id, draftID); readErr == nil {
-					s.writeAttachmentAcceptance(w, rec)
-					return
-				}
 			}
 		}
 		writeAPIError(w, attachmentAdmissionError(err))
@@ -669,6 +661,7 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 	} else {
 		msg = receiptMessage
 	}
+	msg.Recovery = req.RecoveryRequestID != ""
 	receiptBearing := receiptMessage.RequestID != "" && (receiptMessage.Text != "" || len(receiptMessage.Attachments) > 0)
 	if receiptBearing && s.attachmentStartupErr != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, "attachment recovery is unavailable; restart after repairing storage"))
@@ -757,15 +750,20 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 				}
 			}
 			data, _ := json.Marshal(receiptMessage)
+			receipt := state.AttachmentReceipt{AgentID: id, RequestID: msg.RequestID, PayloadHash: hash, MessageJSON: string(data), Action: action,
+				OriginalJSON: originalRequestJSON(action, req.RecoveryRequestID, receiptMessage), DraftTracked: req.TrackDraftAdmission && action == "prompt"}
 			if action == "prompt" {
 				// Input for an assignment that must resume first is retained
 				// with that assignment and carried by its continuation turn,
 				// never answered with an empty wake and a refusal (TS-09.R69).
-				receipt := state.AttachmentReceipt{AgentID: id, RequestID: msg.RequestID, PayloadHash: hash, MessageJSON: string(data), Action: action}
 				admitted, queued, err := s.admitConversationInput(r.Context(), receipt, receiptMessage)
 				owned = queued
 				if err != nil {
 					finish()
+					if errors.Is(err, state.ErrDraftSendRefused) {
+						writeAPIError(w, draftSendRefusedError())
+						return
+					}
 					writePipelineError(w, err)
 					return
 				}
@@ -779,11 +777,10 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 					return
 				}
 			}
-			if err := s.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{AgentID: id, RequestID: msg.RequestID, PayloadHash: hash, MessageJSON: string(data), Action: action,
-				OriginalJSON: originalRequestJSON(action, req.RecoveryRequestID, receiptMessage), DraftTracked: req.TrackDraftAdmission && action == "prompt"}); err != nil {
+			if err := s.stateStore.CreateAttachmentReceipt(receipt); err != nil {
 				if errors.Is(err, state.ErrDraftSendRefused) {
 					finish()
-					writeAPIError(w, apiError(runtime.CodeConflict, "This Send was already refused; send the corrected draft with a new request."))
+					writeAPIError(w, draftSendRefusedError())
 					return
 				}
 				replay, accepted, replayErr := s.replayConversationInput(state.AttachmentReceipt{AgentID: id, RequestID: msg.RequestID, PayloadHash: hash}, err)
@@ -862,13 +859,26 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 				writeAPIError(w, apiError(runtime.CodeInternal, "cannot verify message acceptance"))
 				return
 			}
+			if rec.DraftProvisional && (errors.Is(err, runtime.ErrChatQueueFull) || errors.Is(err, runtime.ErrAttachmentCapability) || errors.Is(err, runtime.ErrEditInProgress)) {
+				if s.recordDraftRefusal(w, id, msg.RequestID, "admission_refused") {
+					return
+				}
+			}
 			if removeErr := s.stateStore.RemoveAttachmentReceipt(id, msg.RequestID); removeErr != nil {
+				if rec.DraftProvisional {
+					writeAPIError(w, apiError(runtime.CodeInternal, "cannot verify message acceptance"))
+					return
+				}
 				writeAcceptance(rec)
 				return
 			}
 			owned = false
 		}
 		finish()
+		if errors.Is(err, state.ErrDraftSendRefused) {
+			writeAPIError(w, draftSendRefusedError())
+			return
+		}
 		if errors.Is(err, runtime.ErrAttachmentCapability) {
 			writeAPIError(w, apiError(runtime.CodeAttachmentCapability, "This agent does not support native image input; select an image-capable runtime or remove the image"))
 			return

@@ -156,6 +156,112 @@ func TestQuotaUpdateCompletesOrdinaryTurnOnceAndSuppressesHeldSuccessor(t *testi
 	}
 }
 
+func TestChatQueueManualAdmissionAcrossQuotaReservation(t *testing.T) {
+	for _, after := range []bool{false, true} {
+		for _, sendNow := range []bool{false, true} {
+			t.Run(fmt.Sprintf("provider_started=%t/send_now=%t", after, sendNow), func(t *testing.T) {
+				log := filepath.Join(t.TempDir(), "prompts.log")
+				c, h, _, as := startQuotaTestAgent(t, "stream_text", "FAKEACP_PROMPT_LOG="+log)
+				ctx := context.Background()
+				now := time.Now().UTC()
+				due := now.Add(-time.Second)
+				reset := due.Add(-state.QuotaResetBuffer)
+				_, err := c.store.ObserveQuota(state.QuotaObservation{AgentID: h.AgentID, EpisodeID: "episode", SourceGeneration: as.generation,
+					ExecutingTurn: "previous", Owner: state.QuotaOwner{Kind: "ordinary"}, ObservedAt: reset.Add(-time.Second), ResetAt: &reset, DueAt: &due, State: state.QuotaScheduled})
+				if err != nil {
+					t.Fatal(err)
+				}
+				q, err := c.store.GetQuota(h.AgentID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := c.store.ClaimQuota(h.AgentID, q.EpisodeID, q.Revision, "attempt"); err != nil {
+					t.Fatal(err)
+				}
+				q, err = c.store.GetQuota(h.AgentID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				msg := Message{Text: "waiting head", RequestID: "waiting"}
+				if err := c.ensureMessageReceipt(as, &msg); err != nil {
+					t.Fatal(err)
+				}
+				head, err := c.store.QueueChatInput(h.AgentID, msg.RequestID, state.ChatEnqueue{Generation: as.queueGeneration()})
+				if err != nil {
+					t.Fatal(err)
+				}
+				as.mu.Lock()
+				as.quotaBlocked, as.quotaBlockedGeneration, as.quotaBlockedTurnID = true, as.generation, "previous"
+				as.mu.Unlock()
+				atBarrier, release := make(chan error, 1), make(chan struct{})
+				unblock := sync.OnceFunc(func() { close(release) })
+				defer unblock()
+				done := make(chan error, 1)
+				go func() {
+					_, err := c.StartActivation(ctx, h.AgentID, state.ActivationKindQuotaContinue, func(turn string) error {
+						var err error
+						if after {
+							err = c.store.AdmitQuotaTurn(q, as.generation, turn)
+						}
+						atBarrier <- err
+						<-release
+						if after {
+							return errors.New("injected refusal after provider admission")
+						}
+						return c.store.AdmitQuotaTurn(q, as.generation, turn)
+					})
+					done <- err
+				}()
+				select {
+				case err := <-atBarrier:
+					if err != nil {
+						t.Fatal(err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("quota turn did not reach reservation barrier")
+				}
+				if sendNow {
+					if err := c.SendNow(ctx, h.AgentID, "manual", head.QueueEntryID, head.Revision); err != nil {
+						t.Fatalf("Send now during reservation: %v", err)
+					}
+				} else if held, err := c.SendMessageOrHold(ctx, h.AgentID, Message{Text: "later", RequestID: "manual"}); err != nil || !held {
+					t.Fatalf("Send during reservation: held=%v, %v", held, err)
+				}
+				pending, err := c.store.ChatQueueHead(h.AgentID)
+				if err != nil || pending.RequestID != msg.RequestID || pending.ManualAdmissionRequestID != "manual" {
+					t.Fatalf("queued admission: %+v %v", pending, err)
+				}
+				unblock()
+				if err := <-done; !after && !errors.Is(err, state.ErrQuotaConflict) {
+					t.Fatalf("unstarted continuation won admission: %v", err)
+				}
+				if after {
+					active, err := c.store.GetQuota(h.AgentID)
+					if err != nil || active.State != state.QuotaClaimed || !active.ProviderStarted {
+						t.Fatalf("active quota changed before exact settlement: %+v %v", active, err)
+					}
+					if err := c.store.HoldQuota(active.AgentID, active.EpisodeID, active.Revision, active.AttemptToken, "provider_start_failed"); err != nil {
+						t.Fatal(err)
+					}
+					(&Registry{chat: c}).ReconsiderQuotaChatQueue(h.AgentID, as.generation)
+				}
+				count := 1
+				if !sendNow {
+					count++
+				}
+				got := waitForPrompts(t, log, count)
+				if len(got) != count || got[0] != msg.Text || !sendNow && got[1] != "later" {
+					t.Fatalf("provider writes out of order: %v", got)
+				}
+				settled, err := c.store.GetQuota(h.AgentID)
+				if err != nil || settled.State != state.QuotaCancelled || settled.ManualGeneration != as.generation || settled.ManualTurn == "" {
+					t.Fatalf("head did not get manual quota binding: %+v %v", settled, err)
+				}
+			})
+		}
+	}
+}
+
 func TestQuotaFailureIsNotInferredFromWarningOrRetry(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

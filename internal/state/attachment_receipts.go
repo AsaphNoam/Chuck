@@ -36,18 +36,20 @@ type AttachmentReceipt struct {
 	ReleaseReason                  string
 	ManualAdmissionRequestID       string
 	// DraftTracked records an exact draft-tracked admission decision with the
-	// receipt (TS-03.R99, TS-08.R186). It is an input only.
-	DraftTracked bool
+	// receipt (TS-03.R99, TS-08.R186). DraftProvisional is true until a
+	// standalone Send is admitted within the runtime turn gate.
+	DraftTracked     bool
+	DraftProvisional bool
 }
 
 const attachmentReceiptColumns = `agent_id,request_id,payload_hash,message_json,action,delivery,outcome,assignment_task_id,source_agent_id,origin_task_id,origin_question,claimed_task_id,
-queue_generation,queue_entry_id,queue_order,revision,after_seq,original_json,claim_turn_id,index_pending,release_reason,manual_admission_request_id`
+queue_generation,queue_entry_id,queue_order,revision,after_seq,original_json,claim_turn_id,index_pending,release_reason,manual_admission_request_id,draft_provisional`
 
 type receiptScanner interface{ Scan(...any) error }
 
 func receiptScanTargets(r *AttachmentReceipt) []any {
 	return []any{&r.AgentID, &r.RequestID, &r.PayloadHash, &r.MessageJSON, &r.Action, &r.Delivery, &r.Outcome, &r.AssignmentTaskID, &r.SourceAgentID, &r.OriginTaskID, &r.OriginQuestion, &r.ClaimedTaskID,
-		&r.QueueGeneration, &r.QueueEntryID, &r.QueueOrder, &r.Revision, &r.AfterSeq, &r.OriginalJSON, &r.ClaimTurnID, &r.IndexPending, &r.ReleaseReason, &r.ManualAdmissionRequestID}
+		&r.QueueGeneration, &r.QueueEntryID, &r.QueueOrder, &r.Revision, &r.AfterSeq, &r.OriginalJSON, &r.ClaimTurnID, &r.IndexPending, &r.ReleaseReason, &r.ManualAdmissionRequestID, &r.DraftProvisional}
 }
 
 func scanAttachmentReceipt(row receiptScanner) (AttachmentReceipt, error) {
@@ -67,7 +69,7 @@ func (s *Store) AttachmentReceipt(agentID, requestID string) (AttachmentReceipt,
 // requestID, including one since moved to its assignment's new owner, so a
 // replay of the original command never delivers it again (TS-09.R69).
 func (s *Store) AcceptedAttachmentReceipt(agentID, requestID string) (AttachmentReceipt, error) {
-	r, err := s.AttachmentReceipt(agentID, requestID)
+	r, err := scanAttachmentReceipt(s.db.QueryRow(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts WHERE agent_id=? AND request_id=? AND draft_provisional=0`, agentID, requestID))
 	if !errors.Is(err, ErrNotFound) {
 		return r, err
 	}
@@ -99,12 +101,10 @@ func (s *Store) CreateAttachmentReceipt(r AttachmentReceipt) error {
 		return err
 	}
 	defer tx.Rollback()
-	if r.DraftTracked {
-		if err := admitDraftDecision(tx, r.AgentID, r.RequestID); err != nil {
-			return err
-		}
+	if err := checkDraftRefusal(tx, r.AgentID, r.RequestID); err != nil {
+		return err
 	}
-	if _, err := tx.Exec(`INSERT INTO attachment_receipts(agent_id,request_id,payload_hash,message_json,action,delivery,updated_at,original_json) VALUES(?,?,?,?,?,'prepared',?,?)`, r.AgentID, r.RequestID, r.PayloadHash, r.MessageJSON, r.Action, formatTime(time.Now().UTC()), r.OriginalJSON); err != nil {
+	if _, err := tx.Exec(`INSERT INTO attachment_receipts(agent_id,request_id,payload_hash,message_json,action,delivery,updated_at,original_json,draft_provisional) VALUES(?,?,?,?,?,'prepared',?,?,?)`, r.AgentID, r.RequestID, r.PayloadHash, r.MessageJSON, r.Action, formatTime(time.Now().UTC()), r.OriginalJSON, r.DraftTracked); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -225,6 +225,9 @@ func (s *Store) ReleaseRestartedAttachments() error {
 		return err
 	}
 	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM attachment_receipts WHERE draft_provisional=1`); err != nil {
+		return err
+	}
 	if _, err = tx.Exec(`UPDATE attachment_receipts AS source SET dismissed=` + acceptedRecoverySuccessor + `, recovery_attempt_id='', recovery_attempt_hash=''
 WHERE recovery_attempt_id<>''`); err != nil {
 		return err
@@ -257,16 +260,30 @@ const queuedInputTaskClause = `(state IN ('waiting','starting') OR (state = 'rea
 // assignment exists; the caller then delivers the input ordinarily
 // (TS-09.R69, TS-10.R29, INV §5/§15).
 func (s *Store) QueueAssignmentInput(r AttachmentReceipt) (string, bool, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return "", false, err
+	}
+	defer tx.Rollback()
 	var taskID string
-	err := s.db.QueryRow(`INSERT INTO attachment_receipts(agent_id,request_id,payload_hash,message_json,action,delivery,updated_at,assignment_task_id)
-SELECT ?,?,?,?,?,'prepared',?,task_id FROM tasks
+	err = tx.QueryRow(`INSERT INTO attachment_receipts(agent_id,request_id,payload_hash,message_json,action,delivery,updated_at,assignment_task_id,original_json)
+SELECT ?,?,?,?,?,'prepared',?,task_id,? FROM tasks
 WHERE assigned_agent_id = ? AND `+queuedInputTaskClause+taskRunOpenClause+`
 ORDER BY updated_at DESC LIMIT 1
-RETURNING assignment_task_id`, r.AgentID, r.RequestID, r.PayloadHash, r.MessageJSON, r.Action, formatTime(time.Now().UTC()), r.AgentID).Scan(&taskID)
+RETURNING assignment_task_id`, r.AgentID, r.RequestID, r.PayloadHash, r.MessageJSON, r.Action, formatTime(time.Now().UTC()), r.OriginalJSON, r.AgentID).Scan(&taskID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
-	return taskID, err == nil, err
+	if err != nil {
+		return "", false, err
+	}
+	if err := decideDraftAdmission(tx, r.AgentID, r.RequestID, r.DraftTracked); err != nil {
+		return "", false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", false, err
+	}
+	return taskID, true, nil
 }
 
 // TakeQueuedAssignmentInput claims the oldest input queued for the agent's
@@ -430,14 +447,23 @@ ORDER BY assignment_task_id <> '', updated_at, rowid LIMIT 16`, agentID)
 // BindAssignmentInput records a person's input, prepared, for the assignment
 // whose turn will carry it (TS-09.R69).
 func (s *Store) BindAssignmentInput(r AttachmentReceipt, taskID string) error {
-	return bindAssignmentInput(s.db, r, taskID)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := bindAssignmentInput(tx, r, taskID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
-func bindAssignmentInput(db interface {
-	Exec(string, ...any) (sql.Result, error)
-}, r AttachmentReceipt, taskID string) error {
-	_, err := db.Exec(`INSERT INTO attachment_receipts(agent_id,request_id,payload_hash,message_json,action,delivery,updated_at,assignment_task_id,origin_task_id,origin_question) VALUES(?,?,?,?,?,'prepared',?,?,?,?)`,
-		r.AgentID, r.RequestID, r.PayloadHash, r.MessageJSON, r.Action, formatTime(time.Now().UTC()), taskID, r.OriginTaskID, r.OriginQuestion)
+func bindAssignmentInput(tx *sql.Tx, r AttachmentReceipt, taskID string) error {
+	if err := decideDraftAdmission(tx, r.AgentID, r.RequestID, r.DraftTracked); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`INSERT INTO attachment_receipts(agent_id,request_id,payload_hash,message_json,action,delivery,updated_at,assignment_task_id,origin_task_id,origin_question,original_json) VALUES(?,?,?,?,?,'prepared',?,?,?,?,?)`,
+		r.AgentID, r.RequestID, r.PayloadHash, r.MessageJSON, r.Action, formatTime(time.Now().UTC()), taskID, r.OriginTaskID, r.OriginQuestion, r.OriginalJSON)
 	return err
 }
 

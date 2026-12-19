@@ -201,7 +201,13 @@ func (c *ChatRuntime) ClearQuotaBlock(agentID, generation, turnID string) {
 	as.quotaBlocked = false
 	as.quotaBlockedGeneration = ""
 	as.quotaBlockedTurnID = ""
+	var next Message
+	var turn string
+	if !as.turn.turnActive {
+		next, turn = as.reserveHeldSuccessorLocked()
+	}
 	as.mu.Unlock()
+	c.runReservedHeld(as, next, turn)
 }
 
 func (r *Registry) ClearQuotaBlock(agentID, generation, turnID string) {
