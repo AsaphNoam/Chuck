@@ -84,6 +84,9 @@ func TestAntigravityQuotaProjectionRequiresCurrentExactBinding(t *testing.T) {
 	observation.Binding = binding
 	observation.Groups[1].Models = append(observation.Groups[1].Models, binding.Model)
 	assertUnavailable(t)
+	observation.Groups[1].Models = []string{"pro-native"}
+	observation.Groups[1].ID = "flash"
+	assertUnavailable(t)
 	c.antigravityQuota = func(*agentState) (antigravityQuotaBinding, antigravityQuotaObservation) {
 		t.Fatal("stopped projection called live source")
 		return antigravityQuotaBinding{}, antigravityQuotaObservation{}

@@ -57,7 +57,7 @@ Follow the selected skill. Archives are not live queues.
   shims were retired 2026-11-22 (FS-10.R25, FS-13.R24, TS-08.R58).
 
 The Antigravity expansion design is complete. Its [implementation handoff](../ready-changes/README.md)
-links the setup change, seven waiting units and their provider acceptance criteria.
+links the setup change, seven expansion units and their provider acceptance criteria.
 - **Antigravity quota design review closed (`084641a5`).** **AGY-QUOTA-DESIGN-1** through **-3**
   are closed as design findings. The [active unit](../ready-changes/antigravity-quota.md)
   completed fixture-backed display and shared recovery verification with fake ACP.
@@ -80,7 +80,11 @@ before original-work admission, and uses the existing task/room settlement. Fake
 dispatch and one confirmed notice per admitted chat. Missing or changed proof, a receipt from the
 other route, and an accepted cancellation during Resume each dispatched zero original turns.
 The race checks passed for the Antigravity fixtures, room continuation, cancellation, restart and
-ordinary approval. The signed-in and device gates remain in
+ordinary approval. The full suite exposed two stale quota fixtures. The legacy migration fixture
+now reapplies all quota schema upgrades, and the room restart fixture checks the provider boundary
+already recorded atomically by room admission. The full untagged suite and both state suites pass.
+The final projection check also rejects a repeated group ID across different native models.
+The signed-in and device gates remain in
 [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
 Native rewind Edit and cursor Fork from here: NATIVE-REWIND-1 through -4 are fixed and passed
@@ -258,6 +262,8 @@ None.
 - Review `74a3545d..691b40e9` as one independent product unit. Use Codex with Fast requested.
   Scope includes the [fixture-backed Antigravity quota unit](../ready-changes/antigravity-quota.md),
   FS-09.R93/A61, TS-04.R131, shared HTTP/SSE and phone grouping, and TS-10.R39–R47.
+  Include the group-ID guard and the quota migration and room restart fixture corrections from
+  the closure run.
 - Trace exact account/route/model-group attribution and loss of proof. Check both continuation
   routes from the current owner through Resume, admission and settlement, including explicit
   cancellation, ordinary approval and uncertainty after delivery. The fixture run and five

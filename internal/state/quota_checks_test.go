@@ -202,7 +202,7 @@ func TestQuotaCheckMigrationFromV53(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.db.Exec(`DROP TABLE quota_intents; DELETE FROM schema_migrations WHERE version = 54`); err != nil {
+	if _, err := s.db.Exec(`DROP TABLE quota_intents; DELETE FROM schema_migrations WHERE version IN (54, 74, 92)`); err != nil {
 		t.Fatal(err)
 	}
 	for _, m := range migrations {
@@ -233,15 +233,24 @@ VALUES(?,?,1,'g','t','{"kind":"ordinary"}',?,?,?,?,?)`
 		t.Fatal(err)
 	}
 	defer s.Close()
-	unknown, _ := s.GetQuota("a_unknown")
+	unknown, err := s.GetQuota("a_unknown")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if unknown.State != QuotaUnknownReset || unknown.DueAt != nil || unknown.NextAction != QuotaActionContinue || unknown.ChecksStarted != 0 || unknown.ChainID != "e1" {
 		t.Fatalf("old unknown row = %+v, want inert", unknown)
 	}
-	known, _ := s.GetQuota("a_known")
+	known, err := s.GetQuota("a_known")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if known.DueAt == nil || !known.DueAt.Equal(reset.Add(time.Minute)) {
 		t.Fatalf("known due = %v, want reset + 60s", known.DueAt)
 	}
-	kept, _ := s.GetQuota("a_later")
+	kept, err := s.GetQuota("a_later")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if kept.DueAt == nil || !kept.DueAt.Equal(later) {
 		t.Fatalf("later due = %v, want unchanged", kept.DueAt)
 	}

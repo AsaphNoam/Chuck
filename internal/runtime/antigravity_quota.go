@@ -69,8 +69,12 @@ func projectAntigravityQuota(out state.SubscriptionQuota, seed maphash.Seed, bac
 		return out
 	}
 	var group *antigravityQuotaGroup
+	matchingGroupIDs := 0
 	for i := range observation.Groups {
 		candidate := &observation.Groups[i]
+		if candidate.ID == live.Group {
+			matchingGroupIDs++
+		}
 		if !slices.Contains(candidate.Models, live.Model) {
 			continue
 		}
@@ -79,7 +83,8 @@ func projectAntigravityQuota(out state.SubscriptionQuota, seed maphash.Seed, bac
 		}
 		group = candidate
 	}
-	if group == nil || group.ID != live.Group || !validQuotaGroupText(group.ID) || !validQuotaGroupText(group.Label) {
+	if group == nil || group.ID != live.Group || matchingGroupIDs != 1 ||
+		!validQuotaGroupText(group.ID) || !validQuotaGroupText(group.Label) {
 		return out
 	}
 	out.ScopeID = fmt.Sprintf("%016x", maphash.String(seed, backendID+"\x00"+live.Scope))

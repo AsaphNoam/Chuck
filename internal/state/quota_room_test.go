@@ -519,9 +519,9 @@ func TestRecoverThinkTanksFencesQuotaContinuationWithoutGenericSettlement(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	q, _ = st.GetQuota(source.AgentID)
-	if err := st.MarkQuotaProviderStarted(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, resumed.Generation, resumed.TurnID); err != nil {
-		t.Fatal(err)
+	q, err = st.GetQuota(source.AgentID)
+	if err != nil || !q.ProviderStarted || q.ContinuedGeneration != resumed.Generation || q.ContinuedTurn != resumed.TurnID {
+		t.Fatalf("room admission did not atomically record the provider boundary: quota=%+v err=%v", q, err)
 	}
 	if err := st.RecoverQuotaClaims(); err != nil {
 		t.Fatal(err)
