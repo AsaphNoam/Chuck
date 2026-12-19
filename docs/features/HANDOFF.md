@@ -58,9 +58,9 @@ Follow the selected skill. Archives are not live queues.
 
 The Antigravity expansion design is complete. Its [implementation handoff](../ready-changes/README.md)
 links the setup change, seven waiting units and their provider acceptance criteria.
-- **Antigravity quota design reviewed (`76941da7`).** **AGY-QUOTA-DESIGN-1** through **-3**
-  are closed as design findings. The [waiting unit](../ready-changes/antigravity-quota.md) can
-  start fixture-backed display work and exercise shared recovery ownership with fake ACP.
+- **Antigravity quota design review closed (`084641a5`).** **AGY-QUOTA-DESIGN-1** through **-3**
+  are closed as design findings. The [active unit](../ready-changes/antigravity-quota.md)
+  implements fixture-backed display and exercises shared recovery ownership with fake ACP.
   Live display is unavailable until an isolated candidate proves the bounded passive read,
   ACP account/route equivalence and exact native model-group membership. Known-reset and
   isolated-check recovery each require their own packaged signed-in acceptance.
@@ -68,6 +68,11 @@ links the setup change, seven waiting units and their provider acceptance criter
   operator for the [FS-09.A61 gates](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
 ## Active change
+
+[Display Antigravity quota and recover interrupted work](../ready-changes/antigravity-quota.md)
+is claimed. First verify the fixture-backed subscription projection and the four displays. Then
+verify selection admission and settlement across the shared recovery owners. The signed-in and
+device gates remain in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
 Native rewind Edit and cursor Fork from here: NATIVE-REWIND-1 through -4 are fixed and passed
 the independent fix check. Slice 4 waits on the packaged Claude/Codex receipts and the rendered

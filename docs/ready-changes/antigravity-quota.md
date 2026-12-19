@@ -1,6 +1,8 @@
 # Display Antigravity quota and recover interrupted work
 
-**State:** Design revised for independent verification. Display and recovery qualify separately.
+**State:** In progress. Independent verification closed AGY-QUOTA-DESIGN-1 through -3 in
+`084641a5`. Fixture-backed projection and shared recovery work may proceed. Live display,
+known-reset recovery and isolated-check recovery qualify separately under FS-09.A61.
 
 **Why:** Complete the operator-requested Antigravity expansion.
 

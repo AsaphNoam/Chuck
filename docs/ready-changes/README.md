@@ -56,7 +56,6 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 Select by scope. Each item owns a separate implementation and review unit.
 
-- [Display Antigravity quota and recover interrupted work](antigravity-quota.md)
 - [Clone, fork and edit Antigravity conversations](antigravity-history.md)
 - [Generate follow-ups in isolated Antigravity sessions](antigravity-follow-ups.md)
 - [Support Antigravity chat controls and coordinated work](antigravity-chat-coordination.md)
@@ -65,6 +64,9 @@ Select by scope. Each item owns a separate implementation and review unit.
 - [Offer an explicit bundled Antigravity runtime](antigravity-distribution.md)
 
 ## Changes in progress
+
+- [Display Antigravity quota and recover interrupted work](antigravity-quota.md) — fixture-backed
+  projection and shared recovery. Three live qualifications remain open.
 
 - [Set up Antigravity and select models](antigravity-setup.md) — installed setup and model
   selection implemented with fixtures. Packaged acceptance and additional ACP setting
