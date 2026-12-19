@@ -4,9 +4,11 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/runtime"
 )
 
 func taskChatServer(t *testing.T, env map[string]string) (*Server, *httptest.Server, string) {
@@ -31,7 +33,13 @@ func taskChatServer(t *testing.T, env map[string]string) (*Server, *httptest.Ser
 	if resp, body := post(t, ts.URL+"/api/sessions/"+id+"/prompt", map[string]string{"text": "serve"}); resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("prompt status = %d: %s", resp.StatusCode, body)
 	}
-	waitStatus(t, srv, id, "idle")
+	// The reply acknowledges admission. Wait for the main turn to end
+	// while leaving its background task available to the caller.
+	waitFor(t, func() bool {
+		return slices.ContainsFunc(readEvents(t, srv, id), func(event runtime.Event) bool {
+			return event.Type == runtime.EvTurnEnd
+		})
+	})
 	return srv, ts, id
 }
 

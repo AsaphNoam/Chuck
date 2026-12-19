@@ -27,7 +27,7 @@ func TestClaimedMessageRetryPreservesCopiesAndRecovery(t *testing.T) {
 	if first.Delivery != "sent" || !map[string]bool{"claimed": true, "writing": true, "submitted": true}[first.AttachmentDelivery] {
 		t.Fatalf("admission projection %+v", first)
 	}
-	waitStatus(t, srv, id, "idle")
+	waitTurnReleased(t, srv, id)
 	receipt, err := srv.stateStore.AttachmentReceipt(id, "receipt-failure")
 	if err != nil || receipt.Delivery != "submitted" {
 		t.Fatalf("settled receipt %+v %v", receipt, err)

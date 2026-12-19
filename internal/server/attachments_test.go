@@ -270,7 +270,7 @@ func TestMultipartSendPersistsBytesAndRetryIsIdempotent(t *testing.T) {
 	if want.Name != part.name || want.Size != int64(len(part.data)) || want.Kind != attachment.KindFile || want.MIMEType == "" {
 		t.Fatalf("descriptor = %+v", want)
 	}
-	waitStatus(t, srv, id, "idle")
+	waitTurnReleased(t, srv, id)
 	events := readEvents(t, srv, id)
 	userEvents := 0
 	for _, ev := range events {

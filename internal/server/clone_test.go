@@ -88,7 +88,7 @@ func TestClonePreservesFrozenAwarenessAfterPersonaEdit(t *testing.T) {
 	if resp, body := post(t, ts.URL+"/api/sessions/"+src+"/prompt", map[string]string{"text": "hello"}); resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("prompt = %d %s", resp.StatusCode, body)
 	}
-	waitStatus(t, srv, src, "idle")
+	waitTurnReleased(t, srv, src)
 	on := true
 	role.ChuckAware = &on
 	if err := srv.configStore.WriteRole("unaware", role); err != nil {

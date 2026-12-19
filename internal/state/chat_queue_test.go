@@ -160,13 +160,13 @@ func TestChatQueueHandoffLease(t *testing.T) {
 	if ok, _ := s.DismissAttachmentRecovery(id, "r1"); ok {
 		t.Fatal("another device dismissed a withdrawing receipt")
 	}
-	if err := s.AcknowledgeChatHandoff(id, "r1", "wrong", time.Now()); !errors.Is(err, ErrChatHandoffExpired) {
+	if settled, err := s.AcknowledgeChatHandoff(id, "r1", "wrong", time.Now()); settled || !errors.Is(err, ErrChatHandoffExpired) {
 		t.Fatalf("wrong token: %v", err)
 	}
-	if err := s.AcknowledgeChatHandoff(id, "r1", token, time.Now()); err != nil {
+	if settled, err := s.AcknowledgeChatHandoff(id, "r1", token, time.Now()); !settled || err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AcknowledgeChatHandoff(id, "r1", token, time.Now().Add(time.Hour)); err != nil {
+	if settled, err := s.AcknowledgeChatHandoff(id, "r1", token, time.Now().Add(time.Hour)); settled || err != nil {
 		t.Fatalf("lost acknowledgement retry: %v", err)
 	}
 	if status, _ := s.AttachmentRecoveryStatus(id, "r1"); status != "settled" {
@@ -177,7 +177,7 @@ func TestChatQueueHandoffLease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AcknowledgeChatHandoff(id, "r2", token2, time.Now().Add(3*time.Minute)); !errors.Is(err, ErrChatHandoffExpired) {
+	if settled, err := s.AcknowledgeChatHandoff(id, "r2", token2, time.Now().Add(3*time.Minute)); settled || !errors.Is(err, ErrChatHandoffExpired) {
 		t.Fatalf("late acknowledgement: %v", err)
 	}
 	expired, err := s.ExpireChatHandoffs(time.Now().Add(3 * time.Minute))

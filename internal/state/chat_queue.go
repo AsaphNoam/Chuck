@@ -431,35 +431,39 @@ WHERE agent_id=? AND request_id=? AND delivery='held' AND revision=?`, delivery,
 
 // AcknowledgeChatHandoff settles a withdrawing receipt as dismissed once its
 // issuing browser durably stored the text. A retry with the settling token
-// replays success; any other token or an expired lease is refused.
-func (s *Store) AcknowledgeChatHandoff(agentID, requestID, token string, now time.Time) error {
+// replays success without a state change. The result reports whether this
+// call settled the handoff; any other token or an expired lease is refused.
+func (s *Store) AcknowledgeChatHandoff(agentID, requestID, token string, now time.Time) (bool, error) {
 	if token == "" {
-		return ErrChatHandoffExpired
+		return false, ErrChatHandoffExpired
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback()
 	var delivery, current, settled, expires string
 	err = tx.QueryRow(`SELECT delivery,handoff_token,handoff_settled_token,handoff_expires_at FROM attachment_receipts WHERE agent_id=? AND request_id=?`, agentID, requestID).Scan(&delivery, &current, &settled, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
-		return ErrChatHandoffExpired
+		return false, ErrChatHandoffExpired
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	if settled == token {
-		return nil
+		return false, nil
 	}
 	if delivery != "withdrawing" || current != token || expires <= formatTime(now) {
-		return ErrChatHandoffExpired
+		return false, ErrChatHandoffExpired
 	}
 	if _, err := tx.Exec(`UPDATE attachment_receipts SET delivery='released',dismissed=1,handoff_token='',handoff_expires_at='',handoff_settled_token=?,updated_at=? WHERE agent_id=? AND request_id=?`,
 		token, formatTime(now), agentID, requestID); err != nil {
-		return err
+		return false, err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // ReleaseChatHandoff returns a withdrawing receipt to recovery at once.

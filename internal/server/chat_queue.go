@@ -161,7 +161,8 @@ func (s *Server) handleWithdrawQueued(w http.ResponseWriter, r *http.Request, id
 			writeAPIError(w, apiError(runtime.CodeValidation, "invalid handoff action"))
 			return true
 		}
-		if err := s.stateStore.AcknowledgeChatHandoff(id, requestID, token, time.Now()); err != nil {
+		settled, err := s.stateStore.AcknowledgeChatHandoff(id, requestID, token, time.Now())
+		if err != nil {
 			if errors.Is(err, state.ErrChatHandoffExpired) {
 				writeAPIError(w, apiError(runtime.CodeHandoffExpired, "This withdrawal expired; the message is available in recovery instead."))
 				return true
@@ -169,7 +170,9 @@ func (s *Server) handleWithdrawQueued(w http.ResponseWriter, r *http.Request, id
 			writeAPIError(w, apiError(runtime.CodeInternal, "cannot acknowledge withdrawn message"))
 			return true
 		}
-		s.publishInputRecoveryChanged(id, requestID)
+		if settled {
+			s.publishInputRecoveryChanged(id, requestID)
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"accepted": true, "agent_id": id, "delivery": "dismissed"})
 		return true
 	}

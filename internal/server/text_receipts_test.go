@@ -46,6 +46,7 @@ func TestTextReceiptReplayAndConflict(t *testing.T) {
 	if res.StatusCode != http.StatusConflict {
 		t.Fatalf("changed payload: %d %s", res.StatusCode, body)
 	}
+	waitTurnReleased(t, srv, id)
 	events, err := transcript.ReadFile(srv.configStore.Home(), id, transcript.ReadOptions{})
 	if err != nil {
 		t.Fatal(err)
