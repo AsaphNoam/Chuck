@@ -61,65 +61,6 @@ links the eight waiting units and their provider acceptance criteria.
 
 ## Active change
 
-[Five-message chat queue](../ready-changes/five-message-chat-queue.md) is in progress
-(resumed 2026-12-19, Chuck task `tk_9fbcee7d37a5a031`), one review unit for all slices. Governing
-items: FS-03.R132–R135, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99, TS-08.R186, TS-13.R34.
-- **Slice 1, backend and CLI (2026-12-19).** Migration 90 makes `attachment_receipts` the
-  queue authority (claimed/writing/withdrawing, entry order and revision, original request,
-  release reason, manual admission, handoff lease) and adds admission and draft-decision tables.
-  The runtime drains the FIFO (capacity 5) by exact claim, a pre-write `writing` CAS that
-  rechecks the gate, and classifier settlement. Steer promotes only the head; Stop and exit
-  release the queue and publish `input_recovery_changed`. HTTP adds the ordered queue, paged
-  recoveries, `queue_full`, `turn_active`, `handoff_expired`, Send now, `PATCH /prompt`,
-  revisioned withdrawal with the draft handoff, tracked draft refusals and the phone allowlist.
-  CLI adds `withdraw --held-id --revision` and `edit-queued`. The current composer treats a raw
-  `claimed`/`writing` reply as sent. `make test`, `make build`, UI tests/build/embed, spec
-  checks and focused `-race` runs passed, including the built-binary CLI queue journey.
-- **Slice 2a, write fence and visibility (2026-12-19).** The `writing` commit runs inside the
-  transport write slot (`CallBeforeWrite`). A claimed prompt is committed hidden
-  (`pending_write`) with a synced `prompt_written` marker. Both are published live, indexed and
-  `index_pending`-cleared only after `writing`; a release appends `prompt_unsent` and
-  publishes placeholders. Transcript readers resolve hidden prompts against the receipt through
-  a dedicated read-only connection, and startup reindexes interrupted prompts. `make test`,
-  `make build` and focused `-race` runs passed.
-- **Slice 2b (2026-12-19).** The quota runtime reservation identifies continuations before
-  provider admission. Manual requests record on the head, arbitrate with the current quota
-  episode, and reconsider after turn settlement, abandonment or a dispatcher hold. Manual
-  claim cancels and binds in the receipt transaction. The authorized phone prompt guard
-  records proven oversize refusal by exact ID. Migration 91 keeps tracked standalone receipts
-  provisional until a turn claim or queue admission; assignment and paused-run input commit
-  the exact decision with the receipt. The focused state/runtime/server race pass includes
-  both sides of the quota reservation, FIFO, and a paired-phone lost oversize refusal.
-- **Slice 3 (2026-12-19, TS-08.R186).** Desktop and phone share the ordered queue, disclosure,
-  revisioned editor, head controls and paged recoveries. The browser draft record commits
-  withdrawal slots and exact Send reservations before acknowledging or dispatching. Desktop
-  refreshes canonical history if prompt visibility arrives behind an already loaded cursor.
-  All 1,671 UI tests and the production UI build passed. Chromium verified desktop and
-  paired-phone disclosure, a live count change while collapsed, Save and stale Save, text
-  handoff, PNG plus oversized multipart preflight, reload and exact recovery from a dropped
-  acceptance reply, and independent recovery after Stop. A stale tab saved its text and a
-  newer withdrawal while exact status was unavailable. Screenshots and the browser script
-  are in shared project resources under `five-message-chat-queue/`.
-- **Backend acceptance checkpoint (2026-12-19).** Focused FTS5 race checks passed for marker
-  sync failure with a readable marker and transport shutdown after marker sync, for direct
-  Send and Send now. A cancelled write-slot wait emits no frame; a short frame offers uncertain
-  recovery. The runtime now publishes queue admission changes across devices. HTTP checks
-  cover expired-handoff recovery and late acknowledgement, and reuse, pruning and exact JSON
-  replay across a reopened store and server. The built CLI verified attachment revision,
-  replay, typed full/stale refusals and immediate withdrawal recovery. Migration verification
-  replays the new provisional flag from the old checkpoint, and manual quota cancellation now
-  uses the shared quota writer.
-- **Admission and restart checkpoint (2026-12-19).** An exact claim acknowledges admission
-  while marker sync is paused. After the writing fence the journal flushes the prompt to the
-  search index before clearing `index_pending`. Reindex preserves that boundary, and startup
-  appends one unsent settlement for an interrupted marker and removes any stale projection.
-  Six hard-restart runs covered direct Send and Send now at marker append, possible write and
-  injected index failure. Each checked the first reply, exact replay, transcript, project search
-  and recovery. Focused FTS5 race tests and the final built CLI journey passed. Rendered
-  desktop and paired-phone Send now on full queues and ordinary Send on a smaller queue
-  drained FIFO after quota with manual binding and the same runtime.
-- **Next.** Record the completed working-tree checks and route this single unit to review.
-
 Native rewind Edit and cursor Fork from here: NATIVE-REWIND-1 through -4 are fixed and passed
 the independent fix check. Slice 4 waits on the packaged Claude/Codex receipts and the rendered
 desktop Edit journey in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). The Codex
@@ -271,6 +212,31 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Five-message chat queue
+
+- **Implementation** — `e5642293..ac46147f`, resumed under Chuck task `tk_9fbcee7d37a5a031`.
+  Review the seven implementation commits together.
+  [Ready change](../ready-changes/five-message-chat-queue.md). Governing items are
+  FS-03.R132–R135, FS-01.R43, FS-22.R15, TS-01.R54, TS-02.R73, TS-03.R99, TS-08.R186
+  and TS-13.R34.
+- **Scope** — capacity-five FIFO, queue revisions and retrieval; exact claim, write,
+  transcript and search boundaries; manual quota and assignment admission; authorized draft
+  refusal; desktop and phone queue controls, durable cross-tab draft handoff and CLI edits.
+- **Evidence** — both complete Go suites, focused FTS5 race checks, the built CLI queue journey,
+  1,671 UI tests, spec checks and `make dist` passed. Sixteen hard restarts and no-output quota
+  results covered direct Send and Send now, including live marker sync failure, transport
+  closure and a deliberately short frame.
+  Rendered desktop and authenticated paired phone covered expanded and collapsed states,
+  revision conflicts, text and attachment withdrawals, sixth-draft retention, encoder refusal,
+  lost acceptance and Stop recovery. Desktop live history recovered the prompt once after its
+  cursor advanced past the hidden sequence.
+  Browser storage fault and quota journeys and HTTP exact-decision controls are recorded in
+  shared project resources under `five-message-chat-queue/README.md`, alongside screenshots,
+  runnable fixtures and logs. The paired phone used Chromium's iPhone 13 emulation with fake ACP.
+- **Review next** — take this single implementation unit through `$review`, focusing on the
+  write/index fence, quota gate release and exact browser ownership. Continue the remaining
+  variants listed in [acceptance gates](ACCEPTANCE-GATES.md).
 
 ### Chuck standalone product website
 
@@ -568,10 +534,9 @@ text, check status or replay the exact payload under its original ID. A later at
 cannot undo accepted admission (FS-03.R133/A103, TS-02.R73, TS-03.R63/R99, TS-08.R186,
 INV §§5/14/15/16/18/19/24).
 
-The design review is closed and the approved
-[five-message chat queue](../ready-changes/five-message-chat-queue.md) can enter implementation.
-The independent verification named in the ready change is complete. Runtime, HTTP fault
-injection and rendered desktop and paired-phone acceptance remain owed at implementation.
+The design review is closed. The implemented
+[five-message chat queue](../ready-changes/five-message-chat-queue.md) has one
+[implementation review entry](#five-message-chat-queue) with its acceptance evidence.
 
 ### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

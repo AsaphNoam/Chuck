@@ -1,6 +1,7 @@
 # Five-message chat queue
 
-**State:** In progress (claimed 2026-12-19; see the handoff's Active change)
+**State:** Implemented 2026-12-19. One unit awaits independent review in the
+[Review queue](../features/HANDOFF.md#five-message-chat-queue).
 **Why:** The operator asked to queue five follow-ups, collapse multiple pending messages, and
 edit any pending message in place. Cancel, Stop and restart recovery, and editing while delivery
 runs are confirmed.
@@ -169,4 +170,5 @@ entries, with Edit and Withdraw available on each pending message.
 
 ## Waiting on
 
-Nothing. Implementation slices and owed evidence are tracked in the handoff's **Active change**.
+Independent review of the implementation range. Remaining acceptance variants are tracked in
+[ACCEPTANCE-GATES.md](../features/ACCEPTANCE-GATES.md#five-message-chat-queue).

@@ -4,6 +4,16 @@ Live list of native, provider, device and hosted checks that have not been run. 
 gate; remove an entry when its receipt exists. A gate that was run and failed is a finding in
 [HANDOFF.md](HANDOFF.md#review-findings), not an entry here ([handoff rules](CHANGE-STATE.md)).
 
+## Five-message chat queue
+
+- **FS-03.A102–A103, TS-08.R186:** Native paired-device interaction remains unverified for
+  queue disclosure, revision conflicts, attachment recovery, and reload during draft handoff
+  or a tracked Send. The rendered journeys used Chromium's iPhone 13 emulation through
+  authenticated phone routes. Desktop browser and isolated-provider receipts cover the
+  queue, draft, quota and delivery boundaries in the [review handoff](HANDOFF.md#five-message-chat-queue).
+
+## Other gates
+
 - **Antigravity chat (FS-09.A56, planned):** Run packaged Chuck with a personally
   signed-in, installed `agy`. Verify chosen model and persona, that a scoped task result under
   ordinary approvals waits for approval, unrelated-tool approval, cleanup and model restoration
