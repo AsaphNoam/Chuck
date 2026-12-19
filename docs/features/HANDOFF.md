@@ -484,7 +484,7 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Five-message chat queue design (`74912504`, independently reviewed 2026-12-19) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Five-message chat queue design (independent review of `82572c83`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Closed **CHAT-QUEUE-DESIGN-3**. TS-02.R73 and TS-03.R99 store the original text, action,
 recovery source and ordered selectors with the descriptor metadata used by
@@ -492,66 +492,52 @@ recovery source and ordered selectors with the descriptor metadata used by
 receipt before resolving JSON attachment IDs makes replay independent of the revised payload
 and pruned files. FS-22.A12 covers both exact replay and content conflict after pruning.
 
-Implementation waits on the remaining Must-fix cases below. This was a design review of the
-specifications and shipped seams. The planned queue still owes the acceptance checks.
+Closed **CHAT-QUEUE-DESIGN-2** against `9ba90320`. TS-01.R54, TS-02.R73 and TS-03.R99 give
+the current generation's quota reservation precedence over the ordinary busy refusal. Before
+`provider_started`, Send and Send now wait on the head and cancel the attempt, so
+`AdmitQuotaTurn` loses its compare-and-set. After `provider_started`, the same requests wait
+through exact settlement, and a request after the hold can take the free-gate path. The
+head's pending admission survives `observeQuotaTx` replacing the episode and token, and gate
+release claims it once against the current block. The ready change tests these barriers on a
+live generation and keeps the ordinary-turn `turn_active` control (FS-03.A102).
 
-The follow-up spec commit after `9ba90320` revises -1, -2 and -4, which remain open until
-independent Codex Sol 6.2 High verification. Replies acknowledge admission at `claimed`. A
-committed marker gates every frame. The receipt filters history and search, so an unsent
-release hides a surviving marker. `index_pending` drives startup re-indexing. A pending manual
-admission lives on the head receipt. Send now waits on any reservation by this generation's
-quota continuation and survives a replacement episode. Browser draft writes merge unseen
-logged transfers after a per-tab baseline. The ready change traces each sequence. No product
-decision is pending. The reply value `sent` keeps its shipped meaning of admitted, not written.
+The remaining Must-fix cases block implementation. This review verified design traces against
+shipped boundaries. The planned queue still owes its runtime and rendered acceptance checks.
 
-- **Must fix** **CHAT-QUEUE-DESIGN-1** — Align the wire reply with the transport boundary and
-  complete marker repair. Verified the `writing` receipt as the authority, startup repair of a
-  missing marker before `unknown`, and current-receipt replay by either ID, including
-  `delivery_uncertain` after a metadata-only quota refusal. TS-03.R99 still permits
-  `delivery: "sent"` at `writing` and defines it as handed to the provider. TS-01.R54 commits
-  `writing` before `prompt_written` and before the first byte. The handler can report `sent`
-  while the marker is blocked or before a live marker failure releases the receipt. Even after
-  the marker, the transport can wait for the write slot or fail the frame write
-  (`internal/runtime/transport.go:216–241,266–312`). Specify whether the reply acknowledges
-  admission or a completed local frame write, and bind first replies and in-flight replays to
-  that evidence. Also account for a marker that was appended but whose sync outcome or index
-  write was interrupted. The journal can report an uncertain append/sync or a committed event
-  with a failed index (`internal/runtime/journal.go:506–546`). Marker presence alone does not
-  establish search visibility, and a marker can survive a sync error with no frame sent. Define
-  how to keep a live unsent release hidden and repair search even when a marker already exists.
-  Pause before the marker and at the transport slot for both Send and Send now. Inject a marker
-  failure and interrupt after the append but before indexing, then verify reply, history, search
-  and replay agree (FS-03.R100/R134/A102, INV §§9/11/15/19/20).
-- **Must fix** **CHAT-QUEUE-DESIGN-2** — Specify which **Send now** requests may wait on the
-  continuation. Verified the held-exit transition itself. `HoldQuota` changes `claimed` to
-  `needs_attention` while retaining `provider_started` (`internal/state/quota.go:588–593`). Under
-  TS-01.R54 and TS-02.R73 the exact-token hold commits with the mark removed, then a still-live
-  generation can bind the head without re-marking. A request that commits after the hold takes
-  the same direct branch. TS-03.R99 both offers `held` behind a started continuation and refuses
-  an active turn. The runtime reserves its turn before calling `AdmitQuotaTurn`
-  (`internal/runtime/chat.go:2256–2287`, `internal/server/quota_dispatch.go:231–261`), so the
-  pre-frame `provider_started` barrier already has an active turn reservation. An operator who
-  clicks **Send now** on the last idle snapshot can get `turn_active` at the same barrier where
-  the design requires the request to be held. Specify the precedence between the exact
-  quota-attempt branch and the general busy refusal. Exercise both Send and Send now across
-  that barrier on a runtime that stays live, then verify the exact hold admits the head once.
-  Include a continuation that hits quota again: `observeQuotaTx` replaces the episode and resets
-  the token (`internal/state/quota.go:251–286`), so a pending manual admission must survive that
-  settlement through gate release against the new block (FS-01.R43, FS-03.R132/A102, INV §§5/18).
-- **Must fix** **CHAT-QUEUE-DESIGN-4** — Preserve applied text across stale live composers.
-  Verified exact-token slots, replay without a duplicate slot, and the live merge base for one
-  composer after a failed autosave. TS-08.R186 still replaces the stored draft from whichever
-  tab applies next. Both tabs open the same draft. A's acknowledgement succeeds and its reply
-  is delayed. B acknowledges and applies its withdrawal. A then gets its reply and applies from
-  its live text, which can also include newer edits whose autosave failed. Even with both writes
-  serialized under the Web Lock, A replaces the draft containing B's text. B's token is already
-  applied, its slot is gone and the server has dismissed it. The draft subscriptions and live
-  text are page-local in the shipped helper (`ui/src/components/chat/drafts.ts:16–44,61–76,93–100`).
-  Specify how the apply and subsequent autosaves preserve transfers added since the acting
-  composer's baseline while retaining its unsaved edits. Hold A's reply, let B apply, leave the
-  two live composers stale by delaying cross-tab notification, then let A apply with unsaved
-  text. Reload and verify both withdrawn texts and the newer text each appear once
-  (FS-03.R90/R133/A103, INV §§5/15/19).
+- **Must fix** **CHAT-QUEUE-DESIGN-1** — Keep definite pre-write input out of history and
+  search. The admission reply at `claimed`, current-state replay by both IDs, and startup
+  index repair now answer `9ba90320`. The ready change covers admission at the pre-marker and
+  write-slot pauses, a metadata-only quota refusal, post-release filtering of a surviving marker,
+  and restart with a missing index entry. TS-01.R54 and TS-02.R73 still allow a pending-write
+  event to be visible when the receipt is `writing` and a marker is present. The transcript API
+  reads the file directly (`internal/server/sessions.go:769–808`). `Append` makes a complete
+  line readable before the journal's separate `Sync` (`internal/transcript/writer.go:89–145`,
+  `internal/runtime/journal.go:506–519`). A user who reloads between append and sync can see a
+  prompt whose sync fails and whose frame never starts. The eventual `released/unsent` filter
+  cannot prevent that observation. The write-slot trace also expects visibility before the
+  prompt owns the slot, and R54 treats all transport errors after the marker as uncertain. A
+  transport closed before `Call` reaches `writeMessage` refuses without touching the writer
+  (`internal/runtime/transport.go:216–241`). In that case recovery warns about a possible
+  duplicate despite a definite non-write. Specify the reader's proof of a committed marker
+  and the exact boundary that distinguishes pre-write refusal from a possible partial frame.
+  Pause after append and before sync, reload, and then fail sync. Separately close the transport
+  after the marker and before the frame, and compare that result with a partial frame failure.
+  Check history, search, exact replay, and recovery for Send and Send now (FS-03.R100/R134/A102,
+  INV §§9/15/19/20).
+- **Must fix** **CHAT-QUEUE-DESIGN-4** — Keep an applied token from restoring a draft that
+  was already sent. The TS-08.R186 merge passes the `9ba90320` sequence: B applies, A merges
+  B's unseen text with A's own transfer and unsaved edits, and B's stale autosave merges A's
+  unseen text once. The next stale write also keeps the last ordinary typed text (FS-03.A103).
+  The log still serves as both replay evidence and a source of text for every composer write.
+  Open A and B on an empty draft and suppress notifications. B withdraws text, sends it, and
+  the accepted reply clears B's draft (`ui/src/components/chat/useInputDelivery.ts:133–138`).
+  A has never seen that transfer. Its next autosave prepends the logged text to unrelated
+  new input, putting the already accepted message back in the composer where it can be sent
+  twice. Discarding the log on clear would also discard the evidence that the token already
+  applied. Specify how draft clear retires the text from stale merges while preserving token
+  replay, including a newer transfer that did not belong to the submitted revision. Verify an
+  accepted Send followed by a stale autosave and a replay of the earlier withdrawal reply
+  (FS-03.R90/R100/R133, INV §§5/15/19).
 
 ### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
