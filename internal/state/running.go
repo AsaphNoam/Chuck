@@ -52,7 +52,11 @@ func decodeProcessBirth(us int64) time.Time {
 
 // WriteRunning inserts or updates a running entry.
 func (s *Store) WriteRunning(r RunningEntry) error {
-	_, err := s.db.Exec(`
+	return writeRunning(s.db, r)
+}
+
+func writeRunning(db statusExecer, r RunningEntry) error {
+	_, err := db.Exec(`
 INSERT INTO running(agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(agent_id) DO UPDATE SET

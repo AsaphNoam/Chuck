@@ -174,6 +174,7 @@ type Server struct {
 	// editControls holds each running Edit's Stop/Cancel control until its
 	// worker releases the lifecycle claim (TS-01.R51). Guarded by lifecycleMu.
 	editControls map[string]*editControl
+	forkControls map[string]*forkControl
 	// startCheckouts names the canonical checkout each claimed start entered,
 	// until its claim releases after durable registration; removingCheckouts
 	// refuses new starts there while a removal runs (TS-12.R15, INV §5).
@@ -409,6 +410,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		switching:                 map[string]bool{},
 		lifecycleBusy:             map[string]chan struct{}{},
 		editControls:              map[string]*editControl{},
+		forkControls:              map[string]*forkControl{},
 		startCheckouts:            map[string]string{},
 		removingCheckouts:         map[string]bool{},
 		projectArchiving:          map[string]bool{},
@@ -430,6 +432,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 	s.newRemoteNode = func() (remote.Node, error) {
 		return remote.NewTSNetNode(filepath.Join(cfgStore.Home(), "remote", "tailscale"), remoteHostname, log)
 	}
+	stateMgr.SetHistoryActions(s.projectAntigravityHistory)
 	if devRemoteNodeFactory != nil {
 		s.newRemoteNode = devRemoteNodeFactory
 	}

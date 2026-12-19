@@ -66,7 +66,11 @@ WHERE agent_id = ?`, id).Scan(
 
 // WriteAgent inserts or updates an agent.
 func (s *Store) WriteAgent(a Agent) error {
-	_, err := s.db.Exec(`
+	return writeAgent(s.db, a)
+}
+
+func writeAgent(db statusExecer, a Agent) error {
+	_, err := db.Exec(`
 INSERT INTO agents(agent_id, name, role, project, backend, model, effort, fast, interface, created_at, grp, archived)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(agent_id) DO UPDATE SET

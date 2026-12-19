@@ -63,6 +63,9 @@ func sessionForkParams(spec LaunchSpec, sourceSessionID string) map[string]any {
 // turn's standard cursor, then requires the fork's own replay to end at that
 // turn's message (TS-04.R110/R128).
 func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchSpec) (string, json.RawMessage, error) {
+	if spec.BackendType == antigravityBackendType {
+		return c.openAntigravityFork(ctx, as, spec)
+	}
 	if !as.capabilities().CanFork() {
 		return "", nil, ErrForkUnavailable
 	}
@@ -243,12 +246,22 @@ func (c *ChatRuntime) writeForkPrefix(as *agentState, plan *ForkPlan) error {
 			ev.ForkPoint = copied
 		}
 		// Clone history is persisted, not replayed as live activity.
-		obs := as.journal.Commit(CommitRequest{Event: ev, Committed: as.recordCommitted, Unpublished: true})
+		obs := as.journal.Commit(CommitRequest{Event: ev, Committed: as.recordCommitted, Unpublished: true, IndexedByCaller: plan.Antigravity != nil})
 		if !obs.Committed() || !obs.IndexOK {
 			return fmt.Errorf("runtime: write clone history at seq %d", obs.Event.Seq)
 		}
 	}
-	c.emit(as, EvForkBoundary, ForkBoundaryData{ForkedFromAgentID: plan.SourceAgentID, ForkedFromSeq: plan.SourceSeq})
+	lineage := ForkBoundaryData{ForkedFromAgentID: plan.SourceAgentID, ForkedFromSeq: plan.SourceSeq}
+	if plan.Antigravity == nil {
+		c.emit(as, EvForkBoundary, lineage)
+	} else {
+		data, _ := json.Marshal(lineage)
+		obs := as.journal.Commit(CommitRequest{Event: Event{Generation: as.generation, Type: EvForkBoundary, Data: data},
+			Committed: as.recordCommitted, Unpublished: true, IndexedByCaller: true, requireSync: true})
+		if !obs.Committed() {
+			return errors.New("runtime: could not persist the Antigravity fork boundary")
+		}
+	}
 	if len(selected) > 0 {
 		if err := attachment.New(home).Retain(as.agentID, selected); err != nil {
 			return err
@@ -277,11 +290,13 @@ func (c *ChatRuntime) discardForkPersistence(as *agentState) {
 // that turn_end (TS-02.R65) and never serialized to clients: Event carries it
 // as a json:"-" field that only the transcript writer and reader encode.
 type ForkPoint struct {
-	SessionID      string `json:"session_id"`
-	MessageID      string `json:"message_id"`
-	Fingerprint    string `json:"fingerprint"` // "sha256:<hex>" of the message text
-	AdapterName    string `json:"adapter_name,omitempty"`
-	AdapterVersion string `json:"adapter_version,omitempty"`
+	SessionID      string                   `json:"session_id"`
+	MessageID      string                   `json:"message_id"`
+	Fingerprint    string                   `json:"fingerprint"` // "sha256:<hex>" of the message text
+	AdapterName    string                   `json:"adapter_name,omitempty"`
+	AdapterVersion string                   `json:"adapter_version,omitempty"`
+	History        *CompleteHistoryBoundary `json:"complete_history,omitempty"`
+	HistoryBinding string                   `json:"history_binding,omitempty"`
 	// Copied marks a turn end copied into a clone; it carries no identity.
 	Copied bool `json:"copied,omitempty"`
 }

@@ -28,6 +28,11 @@ type Manager struct {
 	// subscriptionQuota resolves an agent's in-memory backend-scope quota
 	// snapshot at projection time (TS-03.R85); nil projects none.
 	subscriptionQuota func(agentID, backend string) *SubscriptionQuota
+	historyActions    func(*AgentState, string)
+}
+
+func (m *Manager) SetHistoryActions(fn func(*AgentState, string)) {
+	m.historyActions = fn
 }
 
 // SetSubscriptionQuotaProvider installs the scope snapshot lookup recompute
@@ -638,6 +643,9 @@ WHERE a.agent_id = ?`, agentID)
 		}
 	}
 	out.Edit = EditAvailability(out, nativeSession.String, out.EditOperation != nil)
+	if m.historyActions != nil {
+		m.historyActions(&out, nativeSession.String)
+	}
 	if out.EditRecovery, err = m.store.EditRecovery(agentID); err != nil {
 		return AgentStateUpdate{}, err
 	}

@@ -12,6 +12,20 @@ import (
 
 // recoverIncompleteLaunches runs before request handling and background starts.
 func (s *Server) recoverIncompleteLaunches() {
+	if pending, err := s.stateStore.PendingAntigravityForks(); err == nil {
+		for _, a := range pending {
+			if err := runtime.StopRecordedProcess(a.PID, a.ProcessBirth, runtime.StopGrace); err != nil {
+				s.log.Warn("reap unpublished Antigravity fork", "attempt", a.Attempt, "err", err)
+				continue
+			}
+			s.teardownAgentRegistration(a.CandidateAgent)
+			if err := s.indexer.RemovePrivateAntigravityFork(s.configStore.Home(), a.CandidateAgent); err != nil {
+				s.log.Warn("remove unpublished Antigravity fork", "attempt", a.Attempt, "err", err)
+			}
+		}
+	} else {
+		s.log.Warn("read interrupted Antigravity forks", "err", err)
+	}
 	if err := s.stateStore.RestoreInterruptedSwitches(); err != nil {
 		s.log.Warn("recover interrupted switches", "err", err)
 	}
@@ -58,6 +72,18 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 		start, startError = s.registry.Launch, launchStartError
 	}
 	handle, err := start(ctx, spec)
+	if spec.Fork != nil && spec.Fork.Antigravity != nil {
+		// Runtime commits the private prefix and applied identity together.
+		// An exit after publication leaves that committed child discoverable.
+		if err == nil {
+			s.touchState(id)
+			return nil, nil
+		}
+		if _, readErr := s.stateStore.ReadAgent(id); readErr == nil {
+			s.touchState(id)
+			return nil, nil
+		}
+	}
 	if err != nil {
 		if fresh {
 			_ = s.stateStore.DeleteRunning(id)

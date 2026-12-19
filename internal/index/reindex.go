@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
@@ -53,6 +54,10 @@ func Reindex(home string, db *sql.DB) error {
 // reindexAgent publishes one complete replacement. Source failures leave the
 // prior snapshot intact; fatalReindexError stops the remaining repair work.
 func reindexAgent(db *sql.DB, home, agentID string) error {
+	return reindexAgentAndCommit(db, home, agentID, nil)
+}
+
+func reindexAgentAndCommit(db *sql.DB, home, agentID string, commit func(*sql.Tx) error) error {
 	var prior int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE agent_id=?`, agentID).Scan(&prior); err != nil {
 		return fatalErr(agentID, "inspect prior snapshot", err)
@@ -169,6 +174,11 @@ func reindexAgent(db *sql.DB, home, agentID string) error {
 			return fatalErr(agentID, "restore retained fields", err)
 		}
 	}
+	if commit != nil {
+		if err := commit(tx); err != nil {
+			return fatalErr(agentID, "publish fork", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fatalErr(agentID, "commit reindex", err)
 	}
@@ -215,17 +225,18 @@ func isFatalReindexError(err error) bool {
 
 func reindexInventory(root string, db *sql.DB) ([]string, error) {
 	seen := map[string]bool{}
-	rows, err := db.Query(`SELECT agent_id FROM sessions`)
+	rows, err := db.Query(`SELECT agent_id, 0 FROM sessions UNION ALL SELECT candidate_agent, 1 FROM antigravity_fork_attempts`)
 	if err != nil {
 		return nil, fmt.Errorf("index: inventory sessions: %w", err)
 	}
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
+		var pending bool
+		if err := rows.Scan(&id, &pending); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("index: inventory sessions: %w", err)
 		}
-		seen[id] = true
+		seen[id] = !pending
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -237,8 +248,10 @@ func reindexInventory(root string, db *sql.DB) ([]string, error) {
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {
 		out := make([]string, 0, len(seen))
-		for id := range seen {
-			out = append(out, id)
+		for id, visible := range seen {
+			if visible {
+				out = append(out, id)
+			}
 		}
 		sort.Strings(out)
 		return out, nil
@@ -247,13 +260,15 @@ func reindexInventory(root string, db *sql.DB) ([]string, error) {
 		return nil, fmt.Errorf("index: read sessions dir: %w", err)
 	}
 	for _, e := range entries {
-		if e.IsDir() {
+		if _, known := seen[e.Name()]; e.IsDir() && !known {
 			seen[e.Name()] = true
 		}
 	}
 	out := make([]string, 0, len(seen))
-	for id := range seen {
-		out = append(out, id)
+	for id, visible := range seen {
+		if visible {
+			out = append(out, id)
+		}
 	}
 	sort.Strings(out)
 	return out, nil
@@ -349,4 +364,16 @@ func (ix *Indexer) ReindexAgent(home, agentID string) error {
 	delete(ix.content, agentID)
 	delete(ix.fileCalls, agentID)
 	return reindexAgent(ix.db, home, agentID)
+}
+
+func (ix *Indexer) PublishAntigravityFork(home, attempt string, agent state.Agent, r state.RunningEntry, st state.Status) error {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	return reindexAgentAndCommit(ix.db, home, agent.AgentID, func(tx *sql.Tx) error {
+		return state.PublishAntigravityFork(tx, attempt, agent, r, st)
+	})
+}
+
+func (ix *Indexer) RemovePrivateAntigravityFork(home, id string) error {
+	return errors.Join(attachment.New(home).DeleteConversation(id), transcript.Remove(home, id))
 }

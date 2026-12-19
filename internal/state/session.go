@@ -51,6 +51,17 @@ type SessionSnapshot struct {
 	RuntimeCapabilities RuntimeCapabilities
 }
 
+func (s *Store) ReplaceRuntimeCapabilities(id, generation, session string, caps RuntimeCapabilities) error {
+	data, err := json.Marshal(caps)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`UPDATE sessions SET runtime_capabilities_json=? WHERE agent_id=? AND last_session_id=?
+AND EXISTS(SELECT 1 FROM running WHERE agent_id=? AND generation=? AND session_id=?)`,
+		string(data), id, session, id, generation, session)
+	return err
+}
+
 // normalizeLaunchConfig returns the stored launch-config JSON as a RawMessage,
 // collapsing the empty/default document to nil so callers can treat "no binding"
 // uniformly.

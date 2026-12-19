@@ -2394,6 +2394,11 @@ authority.
 **R132 (planned) — Clone, fork and edit Antigravity conversations.** Reuse the shared lifecycle,
 fork, edit and receipt owners. Apply these additional checks only to Antigravity.
 
+The fake ACP profile exercises a versioned complete-prefix attestation, a conditional
+fork bound to the expected native head and an attempt-correlated cleanup handshake. Its
+historical point uses the following turn's cursor. These fixture wire shapes establish
+Chuck's evidence handling only. Native activation requires equivalent provider evidence.
+
 **Qualification and admission.** Runtime intersects the per-route FS-09.A62 qualification
 (exact launched executable identity, ACP interface and qualified provider/auth scope), the
 current peer's required advertisements and the evidence for the current source session and

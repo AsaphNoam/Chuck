@@ -136,6 +136,7 @@ func (s LaunchSpec) IsChuckAware() bool { return s.ChuckAware == nil || *s.Chuck
 // ForkPlan is Clone's launch input: the source's native session to fork, and
 // the durable copy of its visible transcript through the fork boundary.
 type ForkPlan struct {
+	Antigravity     *AntigravityForkPlan
 	SourceAgentID   string
 	SourceSessionID string
 	SourceSeq       int64

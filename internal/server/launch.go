@@ -161,6 +161,9 @@ func (s *Server) launchAgent(ctx context.Context, req launchRequest, options lau
 		id = agent.AgentID
 		return spec, ae
 	}, func(spec *runtime.LaunchSpec) *runtime.APIError {
+		if spec.Fork != nil && spec.Fork.Antigravity != nil {
+			return nil // the private fork publishes its identity with its lineage
+		}
 		if c := options.FollowUpCollection; c != nil {
 			bound, err := s.stateStore.BindFollowUpOrigin(spec.Agent.AgentID, c.CollectionID)
 			if err != nil || bound != c.CollectionID {

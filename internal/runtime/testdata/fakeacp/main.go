@@ -201,6 +201,10 @@ func handle(msg *rpcMessage) {
 		}
 		return
 	}
+	if dir := os.Getenv("FAKEACP_AGY_HISTORY"); dir != "" {
+		handleHistoryFixture(dir, msg)
+		return
+	}
 	switch msg.Method {
 	case "initialize":
 		if stderr := os.Getenv("FAKEACP_INIT_STDERR"); stderr != "" {

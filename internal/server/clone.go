@@ -61,7 +61,16 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 	if !s.claimLifecycle(sourceID) {
 		return cloneResponse{}, apiError(runtime.CodeTransitionInProgress, "another lifecycle change is in progress for this agent")
 	}
-	defer s.releaseLifecycle(sourceID)
+	var ctl *forkControl
+	defer func() {
+		s.lifecycleMu.Lock()
+		delete(s.forkControls, sourceID)
+		s.releaseLifecycleLocked(sourceID)
+		if ctl != nil {
+			close(ctl.done)
+		}
+		s.lifecycleMu.Unlock()
+	}()
 	if ae := s.rewindingGate(sourceID); ae != nil {
 		return cloneResponse{}, ae
 	}
@@ -70,6 +79,8 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 	if err != nil && !errors.Is(err, state.ErrNotFound) {
 		return cloneResponse{}, apiError(runtime.CodeInternal, "read source session")
 	}
+	running, _ := s.stateStore.ReadRunning(sourceID)
+	routes := s.antigravityHistoryRoutes(snap, source.Backend, source.Model, running.Generation)
 	busy := false
 	if status, err := s.stateStore.ReadStatus(sourceID); err == nil {
 		busy = state.CloneBusyState(status.State)
@@ -77,8 +88,42 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 	if busy && source.Interface == "chat" && !source.Archived {
 		return cloneResponse{}, apiError(runtime.CodeAgentBusy, state.CloneReasonBusy)
 	}
-	if aff := state.CloneAvailability(source.Interface, source.Archived, snap.RuntimeCapabilities, snap.LastSessionID, busy); !aff.Available {
+	caps := snap.RuntimeCapabilities
+	if routes != nil {
+		// Antigravity's point-specific decision runs after the common gates.
+		yes := true
+		caps.Fork, caps.AntigravityHistory = &yes, nil
+	}
+	if aff := state.CloneAvailability(source.Interface, source.Archived, caps, snap.LastSessionID, busy); !aff.Available {
 		return cloneResponse{}, cloneUnavailable(aff.Reason)
+	}
+	if routes != nil {
+		forkCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		ctl = &forkControl{cancel: cancel, done: make(chan struct{})}
+		s.lifecycleMu.Lock()
+		s.forkControls[sourceID] = ctl
+		s.lifecycleMu.Unlock()
+		ctx = forkCtx
+		reservation := mintHookToken()
+		chat := s.registry.Chat()
+		if err := chat.ReserveEdit(sourceID, reservation); err != nil {
+			return cloneResponse{}, apiError(runtime.CodeAgentBusy, state.CloneReasonBusy)
+		}
+		defer chat.ReleaseEdit(sourceID, reservation)
+		if _, err := s.stateStore.TaskAssignment(sourceID); !errors.Is(err, state.ErrNotFound) {
+			return cloneResponse{}, cloneUnavailable(state.EditReasonTask)
+		}
+		if _, err := s.stateStore.OpenEdit(sourceID); !errors.Is(err, state.ErrNotFound) {
+			return cloneResponse{}, cloneUnavailable(state.EditReasonEditing)
+		}
+		quota, err := s.stateStore.QuotaProjection(sourceID)
+		if err != nil {
+			return cloneResponse{}, apiError(runtime.CodeInternal, "read source quota")
+		}
+		if quota != nil && (quota.ContinuationState == state.QuotaScheduled || quota.ContinuationState == "waiting" || quota.ContinuationState == "starting") {
+			return cloneResponse{}, cloneUnavailable(state.EditReasonQuota)
+		}
 	}
 
 	// The fork boundary is the named completed turn, or the source's latest; the
@@ -97,6 +142,12 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 		SourceAgentID: sourceID, SourceSessionID: snap.LastSessionID, SourceSeq: boundary.Seq, Prefix: prefix,
 		HistoryPrimer: snap.HistoryPrimer,
 	}
+	if routes != nil {
+		if ae := s.forkAntigravityHistory(source, snap, routes, running.Generation, boundary, req, plan); ae != nil {
+			return cloneResponse{}, ae
+		}
+		plan.Antigravity.Publish = ctl.publish
+	}
 	composeText := ""
 	if req.ThroughSeq != 0 {
 		// Fork from here ends only at a completed turn, by the same gate the
@@ -108,8 +159,10 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 		if err != nil {
 			return cloneResponse{}, apiError(runtime.CodeInternal, "read source transcript")
 		}
-		if ae := s.planTurnFork(sourceID, snap, boundary, after, plan); ae != nil {
-			return cloneResponse{}, ae
+		if routes == nil {
+			if ae := s.planTurnFork(sourceID, snap, boundary, after, plan); ae != nil {
+				return cloneResponse{}, ae
+			}
 		}
 		if req.ComposeFromSeq != 0 {
 			text, ok := composeTextAfter(after, boundary.Seq, req.ComposeFromSeq)

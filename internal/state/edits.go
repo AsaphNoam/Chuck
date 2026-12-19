@@ -138,6 +138,8 @@ func EditAvailability(a AgentState, nativeSessionID string, open bool) CloneAffo
 		return CloneAffordance{Reason: EditReasonBackground}
 	case a.Quota != nil && (a.Quota.ContinuationState == QuotaScheduled || a.Quota.ContinuationState == "waiting" || a.Quota.ContinuationState == "starting"):
 		return CloneAffordance{Reason: EditReasonQuota}
+	case a.RuntimeCapabilities.AntigravityHistory != nil && !a.RuntimeCapabilities.AntigravityHistory.FirstEdit && !a.RuntimeCapabilities.AntigravityHistory.LaterEdit:
+		return CloneAffordance{Reason: AntigravityFirstEditUnavailable}
 	case a.RuntimeCapabilities.ForkUnknown():
 		return CloneAffordance{Reason: EditReasonForkUnknown}
 	case !a.RuntimeCapabilities.CanFork():

@@ -69,6 +69,13 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 ## Active change
 
+[Clone, fork and edit Antigravity conversations](../ready-changes/antigravity-history.md)
+is active. Head Clone and latest Fork passed the fake ACP and HTTP checkpoint, including
+stopped Fork, fresh child registration, effective model, source fencing, rollback, and
+attempt-correlated disposal after a lost reply. The focused FTS5 Antigravity history and
+existing Clone tests passed. Next are first-message Edit, earlier Fork, and later Edit.
+The four packaged activation gates remain with the provider qualification operator.
+
 [Display Antigravity quota and recover interrupted work](../ready-changes/antigravity-quota.md)
 has a verified display slice. The runtime fixtures exercised exact model membership, route and
 generation changes, stale observations, count-only zero and a fake ACP advertisement with zero

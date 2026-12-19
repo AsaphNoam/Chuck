@@ -311,6 +311,9 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 		}
 	}
 	outcome := resolveTurnOutcome(provider, cancelled, false, promptErr != nil || failed != nil || provider == TurnUnknown, td.Quota)
+	if outcome == TurnCompleted {
+		as.turn.historyBoundary = as.historyTurnBoundary(result)
+	}
 	as.mu.Unlock()
 	// TS-04.R111: with no structured or text reset, one snapshot read on this
 	// still-live process may supply the latest exhausted applicable reset. It

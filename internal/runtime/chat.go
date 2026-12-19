@@ -43,9 +43,10 @@ const defaultStartupCallTimeout = 30 * time.Second
 // backend.BackendAdapter; this file orchestrates process lifecycle, the hub, and
 // status writes.
 type ChatRuntime struct {
-	messageMu      sync.RWMutex
-	edits          editReservations
-	messageOutcome func(string, string, string) error
+	messageMu                   sync.RWMutex
+	edits                       editReservations
+	antigravityHistoryQualifier func(path string, args, env []string) AntigravityHistoryQualification
+	messageOutcome              func(string, string, string) error
 	// transitionObserver sees exact-claim receipt transitions (tests).
 	transitionObserver func(string, string, string)
 	store              *state.Store
@@ -371,7 +372,11 @@ type agentState struct {
 	// advertisement alone, never from the adapter version or the backend type.
 	steering bool
 	// caps is the negotiated native-session capability value (TS-04.R62).
-	caps SessionCapabilities
+	caps                 SessionCapabilities
+	historyQualification AntigravityHistoryQualification
+	historyReadBack      bool
+	historyReplay        *CompleteHistoryBoundary
+	historyResumeSession string
 	// spanOpen is, per activity (root = ""), the live reasoning span a thought
 	// chunk joins; spans numbers them within this generation (FS-03.R57).
 	spanOpen map[string]string
@@ -396,6 +401,7 @@ type agentState struct {
 // currentTurn contains the mutable state of the prompt and its queued successors.
 // All access is guarded by agentState.mu.
 type currentTurn struct {
+	historyBoundary *CompleteHistoryBoundary
 	// quotaReadInTurn marks a turn whose quota settlement already read the
 	// snapshot (TS-04.R111); guarded by mu.
 	quotaReadInTurn   bool
@@ -567,6 +573,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		backendID:      spec.Agent.Backend,
 	}
 	as.journals = c.journals
+	as.historyQualification = c.qualifyAntigravityHistory(spec, cmd)
 	as.journal = c.journals.Acquire(as.agentID)
 	as.transport = NewTransport(stdin,
 		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
@@ -603,7 +610,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		return nil, err
 	}
 	c.readAdapterIdentity(as, ad, initRes)
-	as.setCapabilities(negotiateCapabilities(initRes, offered))
+	as.setHistoryCapabilities(initRes)
 	var sess struct {
 		SessionID string `json:"sessionId"`
 	}
@@ -632,7 +639,9 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		newRes = res
 	}
 	failForked := func() {
-		if spec.Fork != nil {
+		if spec.isClone() && spec.Fork.Antigravity != nil {
+			c.abortAntigravityFork(as, spec)
+		} else if spec.Fork != nil {
 			c.deleteForkedSession(as, sess.SessionID)
 		}
 		if spec.isClone() {
@@ -673,21 +682,30 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 
 	// Persist running + initial status rows (state.db is the sole writer).
 	now := time.Now().UTC()
-	if err := c.store.WriteRunning(state.RunningEntry{
+	running := state.RunningEntry{
 		AgentID: as.agentID, PID: pgid, ProcessBirth: birth, SessionID: sess.SessionID,
 		Interface: "chat", HookToken: spec.HookToken, StartedAt: now, Generation: spec.Generation,
 		FastAvailable: applied.FastAvailable, SteeringAvailable: as.steeringSupported(),
-	}); err != nil {
-		failForked()
-		return nil, fmt.Errorf("runtime: write running: %w", err)
 	}
-	if err := c.writeStatus(as, state.Status{
+	status := state.Status{
 		AgentID: as.agentID, State: state.ComposeChatStatus(state.ChatProcessLive, state.ConversationTurn{}, false), Detail: "ready",
 		LastTrace: "SessionStart",
-	}); err != nil {
-		failForked()
-		_ = c.store.DeleteRunning(as.agentID)
-		return nil, fmt.Errorf("runtime: write status: %w", err)
+	}
+	if spec.isClone() && spec.Fork.Antigravity != nil {
+		if err := c.publishAntigravityFork(ctx, as, spec, running, status); err != nil {
+			failForked()
+			return nil, err
+		}
+	} else {
+		if err := c.store.WriteRunning(running); err != nil {
+			failForked()
+			return nil, fmt.Errorf("runtime: write running: %w", err)
+		}
+		if err := c.writeStatus(as, status); err != nil {
+			failForked()
+			_ = c.store.DeleteRunning(as.agentID)
+			return nil, fmt.Errorf("runtime: write status: %w", err)
+		}
 	}
 
 	c.mu.Lock()
@@ -1900,6 +1918,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		loadReplay: true,
 	}
 	as.journals = c.journals
+	as.historyQualification = c.qualifyAntigravityHistory(spec, cmd)
 	as.journal = c.journals.Acquire(as.agentID)
 	as.transport = NewTransport(stdin,
 		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
@@ -1938,7 +1957,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		return nil, err
 	}
 	c.readAdapterIdentity(as, ad, initRes)
-	as.setCapabilities(negotiateCapabilities(initRes, offered))
+	as.setHistoryCapabilities(initRes)
 
 	// Restore native context when an identity exists. A failed load must not
 	// replace that conversation with a fresh session (FS-01.R10/R14).
@@ -2409,6 +2428,11 @@ func (c *ChatRuntime) lookupByPID(pid int) (*agentState, error) {
 // onNotification dispatches a server→client notification. session/update frames
 // are mapped to normalized events; everything else is ignored this phase.
 func (c *ChatRuntime) onNotification(as *agentState, method string, params json.RawMessage) {
+	if method == "_chuck/historyCapabilities" && as.historyQualification.Routes.Binding != "" {
+		as.setHistoryCapabilities(params)
+		c.persistHistoryCapabilities(as)
+		return
+	}
 	if method == "$/cancel_request" {
 		c.onCancelRequest(as, params)
 		return
@@ -2829,6 +2853,14 @@ func (c *ChatRuntime) emitCheckedOpts(as *agentState, scope activityScope, typ s
 			ev.ForkPoint = &ForkPoint{SessionID: as.sessionID, MessageID: as.turn.liveMsg.id, Fingerprint: fp,
 				AdapterName: as.adapterInfo.Name, AdapterVersion: as.adapterInfo.Version}
 		}
+		if b := as.turn.historyBoundary; b != nil {
+			if ev.ForkPoint == nil {
+				ev.ForkPoint = &ForkPoint{SessionID: as.sessionID}
+			}
+			ev.ForkPoint.History = b
+			ev.ForkPoint.HistoryBinding = as.historyQualification.Routes.Binding
+			as.turn.historyBoundary = nil
+		}
 		as.turn.liveMsg.reset()
 	}
 	var cursor *state.TurnCursor
@@ -3068,8 +3100,8 @@ func (c *ChatRuntime) openPersistence(as *agentState, spec LaunchSpec, sessionID
 		_ = as.journal.Close(attachment, spec.isClone())
 		return errors.New("runtime: agent exited while opening its transcript")
 	}
-	if spec.EditStaged {
-		return nil // PublishStaged writes the snapshot once the edit commits
+	if spec.EditStaged || (spec.isClone() && spec.Fork.Antigravity != nil) {
+		return nil // the operation publishes its snapshot with the decision
 	}
 	if err := ix.UpsertSessionMeta(spec.Agent.AgentID, meta); err != nil {
 		as.closeJournal(spec.isClone()) // a failed clone leaves no transcript (INV §15)

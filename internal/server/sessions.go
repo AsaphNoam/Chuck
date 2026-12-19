@@ -881,6 +881,13 @@ func parseInt64Query(r *http.Request, key string) (int64, error) {
 // handleCancel implements POST /api/sessions/{id}/cancel (techspec §7.4).
 func (s *Server) handleCancel(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if cancelled, ae := s.interruptFork(r.Context(), id); ae != nil {
+		writeAPIError(w, ae)
+		return
+	} else if cancelled {
+		writeJSON(w, http.StatusAccepted, map[string]any{"cancelled": true})
+		return
+	}
 	var body struct {
 		Target    string `json:"target"`
 		EpisodeID string `json:"episode_id"`
@@ -987,6 +994,9 @@ func (s *Server) stopAgentExecution(ctx context.Context, id, generation string) 
 	// Stop must instead acquire the claim before any side effect, so it
 	// cannot interrupt an Edit that may replace the confirmed execution.
 	if generation == "" {
+		if _, ae := s.interruptFork(ctx, id); ae != nil {
+			return ae
+		}
 		if _, _, ae := s.interruptEdit(ctx, id, editStop); ae != nil {
 			return ae
 		}

@@ -117,8 +117,27 @@ type RuntimeCapabilities struct {
 	CompleteTurnFork bool `json:"complete_turn_fork"`
 	// SessionRewind is the peer's AIR in-place rewind advertisement
 	// (TS-04.R126/R127); legacy snapshots default to false.
-	SessionRewind bool `json:"session_rewind"`
+	SessionRewind      bool                      `json:"session_rewind"`
+	AntigravityHistory *AntigravityHistoryRoutes `json:"antigravity_history,omitempty"`
 }
+
+// AntigravityHistoryRoutes is the intersection of qualified behavior and
+// the executing peer's current advertisement (TS-04.R132).
+type AntigravityHistoryRoutes struct {
+	Binding        string `json:"binding,omitempty"`
+	HeadFork       bool   `json:"head_fork"`
+	HistoricalFork bool   `json:"historical_fork"`
+	FirstEdit      bool   `json:"first_edit"`
+	LaterEdit      bool   `json:"later_edit"`
+}
+
+const (
+	AntigravityHeadUnavailable       = "Clone and Fork at the latest reply require qualified Antigravity head fork support."
+	AntigravityHistoricalUnavailable = "Fork at an earlier reply requires qualified Antigravity historical fork support."
+	AntigravityFirstEditUnavailable  = "Editing the first message requires qualified Antigravity fresh conversation setup and a fork advertisement."
+	AntigravityLaterEditUnavailable  = "Editing a later message requires qualified Antigravity conversation rewind and a fork advertisement."
+	AntigravityBoundaryUnavailable   = "Chuck could not verify the complete Antigravity history at this conversation point."
+)
 
 // AttachmentCapabilities is the same bounded input affordance on session reads
 // and state snapshots; runtime negotiation remains authoritative at delivery.
@@ -181,6 +200,8 @@ func CloneAvailability(iface string, archived bool, caps RuntimeCapabilities, na
 		return CloneAffordance{Reason: CloneReasonNotChat}
 	case archived:
 		return CloneAffordance{Reason: CloneReasonArchived}
+	case caps.AntigravityHistory != nil && !caps.AntigravityHistory.HeadFork:
+		return CloneAffordance{Reason: AntigravityHeadUnavailable}
 	case caps.ForkUnknown():
 		return CloneAffordance{Reason: CloneReasonForkUnknown}
 	case !caps.CanFork():

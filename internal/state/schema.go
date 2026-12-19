@@ -1241,6 +1241,22 @@ UPDATE follow_up_sources SET seq_to = seq_from WHERE seq_from > 0 AND seq_to = 0
 		version: 93,
 		apply:   migrateAntigravityQuotaCheckReceipt,
 	},
+	{
+		version: 94,
+		sql: `CREATE TABLE antigravity_fork_attempts (
+ source_agent TEXT PRIMARY KEY,
+ source_session TEXT NOT NULL,
+ source_generation TEXT NOT NULL,
+ source_revision INTEGER NOT NULL,
+ source_seq INTEGER NOT NULL,
+ binding TEXT NOT NULL,
+ attempt TEXT NOT NULL UNIQUE,
+ candidate_agent TEXT NOT NULL UNIQUE,
+ child_session TEXT NOT NULL DEFAULT '',
+ pid INTEGER NOT NULL,
+ process_birth_us INTEGER NOT NULL
+);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

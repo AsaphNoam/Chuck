@@ -1,6 +1,6 @@
 # Clone, fork and edit Antigravity conversations
 
-**State:** Waiting to start
+**State:** In progress
 
 **Why:** Complete the operator-requested Antigravity expansion.
 
