@@ -222,27 +222,6 @@ None.
 
 ## Review queue
 
-### Set up Antigravity and select models
-
-[Ready change](../ready-changes/antigravity-setup.md) and implementation from `86f92df8` through
-the commit containing this entry (FS-04.R62–R64, FS-09.R92/A60, FS-10.R21, TS-03.R52/R53,
-TS-04.R130). First chat and Settings share item-scoped creation and saved selection.
-Terminal login uses the selected executable. Readiness is separate from revision-checked,
-add-only model import. First chat launches the selected model. Its confirmed model response
-refreshes the live permission-mode choices.
-
-Both `make test` variants passed with loopback enabled. `make dist`, all 1,684 UI tests,
-and the focused Antigravity race checks passed. Verification covers CLI argv selection,
-legacy and missing status, refusal and timeout,
-catalog revision races, repeat import, aliases, defaults, ordinary approvals and model readback
-after resume. In the desktop fixture, keyboard activation opens the repair card and restores the
-setup draft. Settings retains focus and the sibling draft during import. Evidence and screenshots
-are in shared resources under `antigravity-setup`.
-
-Independent implementation review is next. [Acceptance gates](ACCEPTANCE-GATES.md#other-gates)
-track signed-in packaged and physical Mac acceptance, real structured discovery, and provider
-qualification for ACP effort and Fast delivery.
-
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based page in `website/`, revised into a conversation
@@ -472,6 +451,42 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
+
+### Set up Antigravity and select models (`86f92df8..69686945`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+[Ready change](../ready-changes/antigravity-setup.md). Independent review routed the whole
+installed setup unit to `/fix` on 2026-12-19. Focused Antigravity CLI, server and runtime tests
+passed in both Go variants, including ordinary approval for the ambiguous Chuck-tool fixture.
+The focused refresh, mode and approval race checks and all 45 targeted first-chat and Settings
+UI tests passed. At 1024 × 900, isolated Chromium
+verified lost-create replay, keyboard repair focus, folder and sibling-draft retention,
+add-only import, non-default model launch and model readback after resume. The checked-in
+model-reply test covers a dropped mode option without an intervening notification. Review
+fixtures, logs and screenshots are in shared resources under `antigravity-setup-review`.
+
+- **Must fix** **AGY-SETUP-1** — A current-only permission notification can suppress the
+  confirmed model's full mode advertisement (`internal/runtime/session_mode.go:165–193`,
+  `internal/runtime/chat.go:650–656,2044–2050`). A fixture sends
+  `current_mode_update(default)` while handling the model change, then confirms the selected
+  model with a rebuilt list that omits permission modes. The notification increments the same
+  revision as a full advertisement and Chuck preserves the previous `default` and `plan`
+  choices. The live modes API returned both stale choices on start and resume. The control
+  run without that notification returned zero choices. Reconcile current-mode updates with
+  the authoritative option list in wire order and verify a newer full advertisement still
+  wins (FS-03.R88, TS-03.R70, TS-04.R130, INV §§1/5/17/20).
+- **Must fix** **AGY-SETUP-2** — Antigravity runtime refusals give an unscoped terminal
+  sign-in command (`internal/runtime/chat.go:3922,4533`). Starting a non-default model on
+  `google-work` returned `chuck auth antigravity`. With the other Antigravity backend set as
+  default, the same target resolver used by login chose that other backend's environment
+  (`internal/cli/auth.go:121–184`). The fixture's explicit backend and model selected the
+  intended environment. Carry the refused selection into terminal recovery guidance so
+  the command addresses the same saved backend and model. Verify with two configured
+  backends, a non-default model environment and a bounded synthetic auth refusal
+  (FS-10.R21, TS-04.R130, INV §§2/8/12).
+
+[Acceptance gates](ACCEPTANCE-GATES.md#other-gates) still track signed-in packaged and physical
+Mac acceptance, real structured model discovery and qualification for ACP effort and Fast.
+All review provider calls used fixtures in isolated homes.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
