@@ -484,7 +484,7 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Five-message chat queue design (independent review of `ddfc46e7` against `c3ab299c`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Closed **CHAT-QUEUE-DESIGN-1**. TS-01.R54, TS-02.R73 and TS-03.R99 leave the receipt `claimed`
 through marker append, sync and the write-slot wait. The journal separates append from sync
@@ -525,17 +525,35 @@ through the exact receipt or a same-ID replay, including after delivery release.
 refusal makes withheld ranges available once at a fresh merge revision and preserves newer
 edits (FS-03.R133/A103, TS-02.R73, TS-03.R99, TS-08.R186).
 
-- **Must fix** **CHAT-QUEUE-DESIGN-4** — The residual case from `271b653d` is ready for
-  independent verification. The desktop and phone Send paths share the encoded-byte check
-  before any reservation. The existing POST also carries the tracked ID before body
-  decoding, so a permanent size refusal can be recorded even if the reply is lost.
-  An ambiguous request keeps its reservation. Verify the 65 KiB multipart draft, reload,
-  shortening and one corrected Send, plus the lost pre-decode refusal and interruption
-  controls (FS-03.R133/A103, TS-03.R63/R99, TS-08.R186, INV §§18/19/24).
+Closed **CHAT-QUEUE-DESIGN-4** against `e8d0231d`. Desktop and phone already share
+`useInputDelivery` and `sendPrompt`. Withdraw X, paste 65 KiB of text and attach a valid PNG.
+The shared encoder checks the final UTF-8 multipart `message` bytes before reserving X or
+issuing a POST. Reload keeps X, the pasted text and the image editable. Shorten the pasted text
+and Send with one new request ID. Admission consumes X's captured ranges once. The encoding
+check exercised multipart at 65,536 and 65,537 bytes and JSON at 1,048,576 and 1,048,577 bytes
+through serialization, including multibyte text, escaping and multipart file declarations.
 
-Implementation waits on independent Sol 6.2 High verification of this repair. No product
-decision is open. The [ready change](../ready-changes/five-message-chat-queue.md) records
-the traces. Runtime and rendered acceptance remain owed at implementation.
+For a tracked POST that reaches a size guard, the validated early ID is scoped to the authorized
+prompt route and conversation before the body is read. A proven overrun commits terminal
+refusal against the same decision as admission. With the reply lost, reload reads exact
+`refused`, releases X's reservation and restores eligible ranges once, preserving newer edits.
+A corrected Send uses a fresh ID. Same-ID replay of the refused request remains refused. If
+admission won the race, its receipt survives and the browser cleans up the accepted ranges.
+The paired-phone JSON guard currently runs before the allowlisted mux
+(`internal/server/remote_routes.go:346,467–491`). Its refusal write must use the matched prompt
+route and conversation scope while retaining the body bound.
+
+An interruption before proof of oversize, upload contention, a failed receipt write or a
+mismatched header supplies no terminal refusal. If exact status is unresolved or unavailable,
+the snapshot still fences X across reload, autosave and other Sends. The user can edit unrelated
+text, check status or replay the exact payload under its original ID. A later attempt error
+cannot undo accepted admission (FS-03.R133/A103, TS-02.R73, TS-03.R63/R99, TS-08.R186,
+INV §§5/14/15/16/18/19/24).
+
+The design review is closed and the approved
+[five-message chat queue](../ready-changes/five-message-chat-queue.md) can enter implementation.
+The independent verification named in the ready change is complete. Runtime, HTTP fault
+injection and rendered desktop and paired-phone acceptance remain owed at implementation.
 
 ### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
