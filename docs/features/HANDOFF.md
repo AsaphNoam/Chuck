@@ -75,7 +75,10 @@ stopped Fork, fresh child registration, effective model, source fencing, rollbac
 attempt-correlated disposal after a lost reply. The focused FTS5 Antigravity history and
 existing Clone tests passed. First-message Edit passed the fake ACP and HTTP checkpoint for
 frozen fresh setup, retained attachments, one replacement receipt, a peer missing the
-fork prerequisite, and recoverable text after setup refusal. Next are earlier Fork and later Edit.
+fork prerequisite, and recoverable text after setup refusal. Earlier Fork passed with its own
+cursor-only route, duplicate displayed replies, independently inspected retained tool tails,
+and disposal of both neighboring wrong cuts. The focused Go suite and all 20 ForkActions
+tests passed. Next is later Edit with exact same-session write and load evidence.
 The four packaged activation gates remain with the provider qualification operator.
 
 [Display Antigravity quota and recover interrupted work](../ready-changes/antigravity-quota.md)

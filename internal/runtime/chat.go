@@ -1643,7 +1643,11 @@ func (c *ChatRuntime) finishTurn(as *agentState, turnID string, outcome TurnOutc
 		return next, turn
 	}
 	nextText, nextTurnID := as.reserveHeldSuccessorLocked()
+	history := as.caps.AntigravityHistory != nil
 	as.mu.Unlock()
+	if history {
+		c.touchState(as.agentID)
+	}
 	return nextText, nextTurnID
 }
 

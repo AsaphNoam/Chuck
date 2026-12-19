@@ -31,7 +31,7 @@ func (p AntigravityForkPlan) allowed(routes *state.AntigravityHistoryRoutes) boo
 func (c *ChatRuntime) openAntigravityFork(ctx context.Context, as *agentState, spec LaunchSpec) (string, json.RawMessage, error) {
 	fork, plan := spec.Fork, spec.Fork.Antigravity
 	if plan == nil || plan.Recheck == nil || plan.Publish == nil || !plan.allowed(as.capabilities().AntigravityHistory) || !plan.Recheck() ||
-		!plan.Head.Valid(fork.SourceSessionID) || !plan.Boundary.Valid(fork.SourceSessionID) ||
+		(!plan.Historical && !plan.Head.Valid(fork.SourceSessionID)) || !plan.Boundary.Valid(fork.SourceSessionID) ||
 		plan.Historical != (fork.CursorID != "") {
 		return "", nil, ErrForkUnavailable
 	}
@@ -54,11 +54,12 @@ func (c *ChatRuntime) openAntigravityFork(ctx context.Context, as *agentState, s
 		return "", nil, err
 	}
 	params := sessionLoadParams(spec, fork.SourceSessionID)
-	params["_meta"].(map[string]any)["chuckHistory"] = map[string]any{
-		"version": 1, "attemptId": attempt.Attempt, "expectedHead": plan.Head, "expectedBoundary": plan.Boundary,
-	}
+	proofRequest := map[string]any{"version": 1, "attemptId": attempt.Attempt, "expectedBoundary": plan.Boundary}
+	params["_meta"].(map[string]any)["chuckHistory"] = proofRequest
 	if plan.Historical {
 		params["cursorId"] = fork.CursorID
+	} else {
+		proofRequest["expectedHead"] = plan.Head
 	}
 	call := func(method string, params map[string]any) (json.RawMessage, error) {
 		as.mu.Lock()

@@ -1,7 +1,7 @@
 import type { AgentState, TranscriptEvent } from "../../api/types";
 
 /** The server's turn-end fork affordance (TS-03.R86). */
-export type ForkAffordance = { available: boolean; reason?: string };
+export type ForkAffordance = { available: boolean; reason?: string; historical?: { available: boolean; reason?: string } };
 
 /** The server's provider point before a root turn (TS-04.R126): a fork there
  * ends at the previous turn; a rewind there replaces the turn's message. */
@@ -98,8 +98,18 @@ export function forkThroughTurn(events: TranscriptEvent[], event: TranscriptEven
   const turnEnd = events.find((item) => isRootKind(item, "turn_end") && (item.seq as number) > seq);
   const action: ForkAction = { label: "Fork from here", available: false, throughSeq: turnEnd?.seq as number | undefined };
   if (!turnEnd) return { ...action, reason: UNFINISHED_TURN };
-  if (clone && !clone.available) return { ...action, reason: clone.reason };
   const target = turnEnd.fork_target as ForkTarget | undefined;
+  if (clone?.historical) {
+    const nextEnd = events.find((item) => isRootKind(item, "turn_end") && (item.seq as number) > (turnEnd.seq as number));
+    const gate = nextEnd ? clone.historical : clone;
+    if (!gate.available) return { ...action, reason: gate.reason };
+    const end = nextEnd ? target?.cursor : target?.plain;
+    if (!end?.available) return { ...action, reason: end?.reason ?? NO_FORK_INFO };
+    const point = nextEnd?.point as PointAffordance | undefined;
+    if (nextEnd && !point?.fork.available) return { ...action, reason: point?.fork.reason ?? NO_POINT_INFO };
+    return { ...action, available: true };
+  }
+  if (clone && !clone.available) return { ...action, reason: clone.reason };
   if (!target) return { ...action, reason: NO_FORK_INFO };
   if (!target.plain.available) return { ...action, reason: target.plain.reason };
   const boundary = turnEnd.seq as number;

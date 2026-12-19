@@ -177,8 +177,9 @@ func (c RuntimeCapabilities) ForkUnknown() bool { return c.Fork == nil }
 // CloneAffordance says whether Clone is offered and, when not, why. It is an
 // affordance only: the clone route revalidates against a fresh peer (TS-03.R43).
 type CloneAffordance struct {
-	Available bool   `json:"available"`
-	Reason    string `json:"reason"`
+	Available  bool             `json:"available"`
+	Reason     string           `json:"reason"`
+	Historical *CloneAffordance `json:"historical,omitempty"`
 }
 
 // Clone unavailability reasons: bounded, in-vocabulary text (INV §8).

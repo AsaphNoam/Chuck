@@ -66,7 +66,7 @@ export interface AgentState {
   runtime_capabilities?: RuntimeCapabilities;
   attachment_capabilities?: AttachmentCapabilities;
   /** Whether Clone is offered and, if not, why (FS-01.R36, TS-03.R43). */
-  clone?: { available: boolean; reason: string };
+  clone?: { available: boolean; reason: string; historical?: { available: boolean; reason: string } };
   /** Active conversation revision; an Edit names the one it saw (FS-01.R61). */
   history_revision?: number;
   /** Agent-level live gate for editing the last message (FS-01.R61). */

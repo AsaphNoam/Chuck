@@ -220,7 +220,7 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 			mode = readMode()
 		}
 		expected := fixtureBoundary(conversation)
-		if request.Meta.History.Head["prefix"] != expected["prefix"] || request.Meta.History.Head["root"] != expected["root"] {
+		if request.Cursor == "" && (request.Meta.History.Head["prefix"] != expected["prefix"] || request.Meta.History.Head["root"] != expected["root"]) {
 			refuse()
 			return
 		}

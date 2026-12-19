@@ -206,6 +206,12 @@ func (s *Server) decorateTurnEnd(ev *runtime.Event, sessions forkSessions) {
 		if !sessions.antigravity.LaterEdit {
 			ev.Point.Rewind = runtime.ForkAffordance{Reason: state.AntigravityLaterEditUnavailable}
 		}
+		if _, ok := antigravityBoundary(*ev, sessions.current, sessions.antigravity.Binding); ok {
+			ev.Target.Cursor = runtime.ForkAffordance{Available: true}
+		} else {
+			ev.Target.Plain = runtime.ForkAffordance{Reason: state.AntigravityBoundaryUnavailable}
+			ev.Target.Cursor = ev.Target.Plain
+		}
 	}
 	decorateTurnOutcome(ev)
 }

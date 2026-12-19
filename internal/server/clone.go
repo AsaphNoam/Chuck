@@ -143,7 +143,7 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 		HistoryPrimer: snap.HistoryPrimer,
 	}
 	if routes != nil {
-		if ae := s.forkAntigravityHistory(source, snap, routes, running.Generation, boundary, req, plan); ae != nil {
+		if ae := s.forkAntigravityHistory(source, snap, routes, running.Generation, boundary, plan); ae != nil {
 			return cloneResponse{}, ae
 		}
 		plan.Antigravity.Publish = ctl.publish

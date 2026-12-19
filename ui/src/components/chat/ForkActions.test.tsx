@@ -50,6 +50,13 @@ it("uses the first-message Edit decision independently of rewind support", () =>
   expect(editActionFor(transcript, transcript[0], agent)).toEqual({ seq: 1, available: true });
 });
 
+it("offers an earlier Antigravity fork when Clone at the head is unavailable", () => {
+  const history = events.map((event) => event.seq === 7 ? { ...event, point: { fork: ok, rewind: ok } } : event);
+  const clone = { available: false, reason: "Head qualification required.", historical: ok };
+  expect(forkThroughTurn(history, history[1], clone)).toMatchObject({ available: true, throughSeq: 3 });
+  expect(forkThroughTurn(history, history[8], clone)).toMatchObject({ available: false, reason: clone.reason });
+});
+
 function renderChat(forkActionsEnabled = true, transcript = events) {
   useAgentStore.setState({ agents: { a1: { agent_id: "a1", clone: ok } as never } });
   const queries = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });

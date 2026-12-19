@@ -330,7 +330,10 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 		workspaceID = options.Source.WorkspaceID
 	}
 	cwd := ""
-	if workspaceID == "" {
+	privateFork := options.Fork != nil && options.Fork.Antigravity != nil
+	if privateFork {
+		cwd = options.Source.Cwd
+	} else if workspaceID == "" {
 		if cwd, err = config.ExpandTilde(project.Cwd); err != nil {
 			return runtime.LaunchSpec{}, state.Agent{}, apiError(runtime.CodeValidation, "bad project cwd: "+err.Error())
 		}
@@ -362,6 +365,9 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 		return runtime.LaunchSpec{}, state.Agent{}, ae
 	}
 	addDirs = appendResourceDir(addDirs, resourceDir)
+	if privateFork {
+		addDirs = options.Source.AddDirs
+	}
 
 	// Configuration federation (Phase 7 §2.5): when this backend has an active
 	// source binding, resolve it FRESH at launch — the correctness boundary. A

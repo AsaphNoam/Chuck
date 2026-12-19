@@ -312,3 +312,55 @@ func TestAntigravityHistoryFirstEditRechecksDispatchedPeer(t *testing.T) {
 		t.Fatalf("withdrawn fork prerequisite reached candidate setup: %+v", done)
 	}
 }
+
+func TestAntigravityHistoryEarlierForkProvesExactCut(t *testing.T) {
+	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "historical-fixture", HistoricalFork: true})
+	source := f.launch(t)
+	id := source.Agent.AgentID
+	f.prompt(t, id, "retained neighbor")
+	selected := f.prompt(t, id, "selected turn")
+	head := f.prompt(t, id, "excluded neighbor")
+	view, err := f.srv.stateMgr.Touch(id)
+	if err != nil || view.Clone.Available || view.Clone.Historical == nil || !view.Clone.Historical.Available {
+		t.Fatalf("historical-only projection = %+v, %v", view.Clone, err)
+	}
+	f.call(t, id, "clone", cloneRequest{ThroughSeq: head.Seq}, http.StatusUnprocessableEntity)
+	if len(f.wire(t, "session/fork")) != 0 {
+		t.Fatal("head request used historical qualification")
+	}
+	if err := f.srv.configStore.WriteProject("tmpproj", config.Project{Title: "Changed project", Cwd: t.TempDir(), AddDirs: []string{t.TempDir()}}); err != nil {
+		t.Fatal(err)
+	}
+	through := cloneRequest{ThroughSeq: selected.Seq}
+	for _, mode := range []string{"early", "late"} {
+		f.mode(t, mode)
+		f.call(t, id, "clone", through, http.StatusUnprocessableEntity)
+	}
+	f.mode(t, "")
+	var child cloneResponse
+	raw := f.call(t, id, "clone", through, http.StatusCreated)
+	if json.Unmarshal(raw, &child) != nil || child.Running == nil || child.ForkedFromSeq != selected.Seq {
+		t.Fatalf("historical fork = %s", raw)
+	}
+	native, err := os.ReadFile(filepath.Join(f.dir, child.Running.SessionID+".json"))
+	var retained struct {
+		Turns []struct{ Input, ToolTail string }
+	}
+	if err != nil || json.Unmarshal(native, &retained) != nil || len(retained.Turns) != 2 ||
+		retained.Turns[0].Input != "retained neighbor" || retained.Turns[1].Input != "selected turn" || retained.Turns[1].ToolTail == "" {
+		t.Fatalf("provider retained the wrong history: %s (%v)", native, err)
+	}
+	childSnap, err := f.srv.stateStore.ReadSession(child.Agent.AgentID)
+	if err != nil || childSnap.Cwd != f.cwd || !slices.Contains(childSnap.AddDirs, f.extra) {
+		t.Fatalf("child lost its source workspace: %+v %v", childSnap, err)
+	}
+	forks := f.wire(t, "session/fork")
+	if len(forks) != 3 || len(f.wire(t, "session/delete")) != 2 {
+		t.Fatal("wrong cuts must each dispose one child")
+	}
+	for _, fork := range forks {
+		if !bytes.Contains(fork, []byte(`"cursorId":"before-`)) || bytes.Contains(fork, []byte("expectedHead")) || bytes.Contains(fork, []byte("messageFingerprint")) {
+			t.Fatalf("historical route sent an alternate point format: %s", fork)
+		}
+	}
+}

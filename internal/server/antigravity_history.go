@@ -119,10 +119,20 @@ func (s *Server) projectAntigravityHistory(out *state.AgentState, session string
 	out.RuntimeCapabilities.SessionRewind = routes.LaterEdit
 	out.Clone = state.CloneAvailability(out.Interface, out.Archived, out.RuntimeCapabilities, session, state.CloneBusyState(out.State))
 	out.Edit = state.EditAvailability(*out, session, out.EditOperation != nil)
+	historical := state.CloneAffordance{Reason: state.AntigravityHistoricalUnavailable}
+	if routes.HistoricalFork {
+		caps := out.RuntimeCapabilities
+		yes := true
+		caps.AntigravityHistory, caps.Fork = nil, &yes
+		historical = state.CloneAvailability(out.Interface, out.Archived, caps, session, state.CloneBusyState(out.State))
+	}
 	if out.EditOperation != nil {
 		out.Clone = state.CloneAffordance{Reason: state.EditReasonEditing}
+		historical = out.Clone
+		out.Clone.Historical = &historical
 		return
 	}
+	out.Clone.Historical = &historical
 	if out.Clone.Available {
 		_, head, err := transcript.CloneCompletedPrefix(s.configStore.Home(), out.AgentID, 0)
 		if _, ok := antigravityBoundary(head, session, routes.Binding); err != nil || !ok {
@@ -132,19 +142,35 @@ func (s *Server) projectAntigravityHistory(out *state.AgentState, session string
 }
 
 func (s *Server) forkAntigravityHistory(source state.Agent, snap state.SessionSnapshot, routes *state.AntigravityHistoryRoutes, generation string,
-	boundary runtime.Event, req cloneRequest, plan *runtime.ForkPlan) *runtime.APIError {
-	_, head, err := transcript.CloneCompletedPrefix(s.configStore.Home(), source.AgentID, 0)
+	boundary runtime.Event, plan *runtime.ForkPlan) *runtime.APIError {
+	after, err := transcript.ReadFile(s.configStore.Home(), source.AgentID, transcript.ReadOptions{SinceSeq: boundary.Seq})
 	if err != nil {
 		return apiError(runtime.CodeInternal, "read source head")
 	}
-	historical := head.Seq != boundary.Seq && req.ThroughSeq != 0
-	if historical {
-		return cloneUnavailable(state.AntigravityHistoricalUnavailable)
+	var next *runtime.Event
+	for i := range after {
+		if after[i].Type == runtime.EvTurnEnd && after[i].ActivityID == "" && after[i].Seq > boundary.Seq {
+			next = &after[i]
+			break
+		}
 	}
-	if !routes.HeadFork {
+	historical := next != nil
+	if historical {
+		if !routes.HistoricalFork {
+			return cloneUnavailable(state.AntigravityHistoricalUnavailable)
+		}
+		cursor, err := s.stateStore.ActiveTurnCursor(source.AgentID, next.TurnStartSeq)
+		if errors.Is(err, state.ErrNotFound) || err == nil && (!cursor.Fork || cursor.SessionID != snap.LastSessionID) {
+			return cloneUnavailable(runtime.ForkReasonNoCursor)
+		}
+		if err != nil {
+			return apiError(runtime.CodeInternal, "read Antigravity historical fork cursor")
+		}
+		plan.CursorID = cursor.CursorID
+	} else if !routes.HeadFork {
 		return cloneUnavailable(state.AntigravityHeadUnavailable)
 	}
-	nativeHead, ok := antigravityBoundary(head, snap.LastSessionID, routes.Binding)
+	nativeBoundary, ok := antigravityBoundary(boundary, snap.LastSessionID, routes.Binding)
 	if !ok {
 		return cloneUnavailable(state.AntigravityBoundaryUnavailable)
 	}
@@ -152,8 +178,8 @@ func (s *Server) forkAntigravityHistory(source state.Agent, snap state.SessionSn
 	if err != nil {
 		return apiError(runtime.CodeInternal, "read history revision")
 	}
-	plan.Antigravity = &runtime.AntigravityForkPlan{Binding: routes.Binding, Generation: generation,
-		Revision: revision, Head: nativeHead, Boundary: nativeHead, Recheck: func() bool {
+	plan.Antigravity = &runtime.AntigravityForkPlan{Binding: routes.Binding, Generation: generation, Historical: historical,
+		Revision: revision, Boundary: nativeBoundary, Recheck: func() bool {
 			if s.registry.Chat().OwnsWork(source.AgentID) {
 				return false
 			}
@@ -170,7 +196,10 @@ func (s *Server) forkAntigravityHistory(source state.Agent, snap state.SessionSn
 				return false
 			}
 			live := s.antigravityHistoryRoutes(current, source.Backend, source.Model, generation)
-			return live != nil && live.Binding == routes.Binding && live.HeadFork
+			return live != nil && live.Binding == routes.Binding && (historical && live.HistoricalFork || !historical && live.HeadFork)
 		}}
+	if !historical {
+		plan.Antigravity.Head = nativeBoundary
+	}
 	return nil
 }
