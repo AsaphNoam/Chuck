@@ -2305,6 +2305,11 @@ Fast delivery, those controls stay unavailable in the shared support projection.
 **R131 (planned) — Display Antigravity quota and recover interrupted work.** Qualify display
 and recovery by operation under R115–R117.
 
+The fixture projection consumes already captured account/route and selection proof. It has no
+production usage reader until FS-09.A61 qualifies a candidate. Fixture inputs define Chuck's
+projection boundary without presuming a native wire format or making a display receipt recovery
+authority.
+
 - **Display source.** Resolve installed `agy` through `providerLaunchLayer` and
   `providerexec.AdapterForBackend` using the dashboard's model-over-backend-over-inherited PATH
   and discovery fallbacks. Capture the executable actually launched as ACP, its resolved target
@@ -2376,6 +2381,9 @@ and recovery by operation under R115–R117.
   be established through the provider boundary, hold. Reconcile unstarted claims and uncertain
   delivery under TS-10.R43/R47, retaining exact check cleanup and never replaying uncertain work.
   Keep existing provider limits, linked room-attempt authority and R117 ordinary approvals.
+  The shared episode records the qualified recovery route with a bounded, non-secret selection
+  digest. A missing current verifier holds the claim, including after restart. The fixture
+  supplies equivalent evidence at preflight and admission without activating a native route.
 
 **R132 (planned) — Clone, fork and edit Antigravity conversations.** Reuse clone.go, edit.go and the
 ACP fork/cursor handlers. Negotiate ordinary session/fork independently of the recorded

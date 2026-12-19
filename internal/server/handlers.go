@@ -34,8 +34,9 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 // matched running entry (omitted if the agent has none).
 type sessionEntry struct {
 	state.Agent
-	Running *runningView           `json:"running,omitempty"`
-	Quota   *state.QuotaProjection `json:"quota,omitempty"`
+	Running           *runningView             `json:"running,omitempty"`
+	Quota             *state.QuotaProjection   `json:"quota,omitempty"`
+	SubscriptionQuota *state.SubscriptionQuota `json:"subscription_quota,omitempty"`
 }
 
 // runningView is the running sub-object embedded in a session entry. AgentID is
@@ -81,8 +82,9 @@ func (s *Server) handleSessions(w http.ResponseWriter, _ *http.Request) {
 			return
 		}
 		out = append(out, sessionEntry{
-			Agent: a,
-			Quota: quota,
+			Agent:             a,
+			Quota:             quota,
+			SubscriptionQuota: s.stateMgr.SubscriptionQuota(a.AgentID, a.Backend),
 			Running: &runningView{
 				PID:       r.PID,
 				SessionID: r.SessionID,

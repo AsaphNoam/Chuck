@@ -38,13 +38,14 @@ type launchRequest struct {
 
 // sessionResponse is the {agent, running, status} envelope (techspec §7.1/§7.2).
 type sessionResponse struct {
-	Agent       state.Agent                `json:"agent"`
-	Running     *state.RunningEntry        `json:"running,omitempty"`
-	Status      *state.Status              `json:"status,omitempty"`
-	Pipeline    *state.PipelineAssociation `json:"pipeline,omitempty"`
-	Workspace   *state.PipelineWorkspace   `json:"workspace,omitempty"`
-	Quota       *state.QuotaProjection     `json:"quota,omitempty"`
-	Attachments *attachmentCapabilities    `json:"attachment_capabilities,omitempty"`
+	Agent             state.Agent                `json:"agent"`
+	Running           *state.RunningEntry        `json:"running,omitempty"`
+	Status            *state.Status              `json:"status,omitempty"`
+	Pipeline          *state.PipelineAssociation `json:"pipeline,omitempty"`
+	Workspace         *state.PipelineWorkspace   `json:"workspace,omitempty"`
+	Quota             *state.QuotaProjection     `json:"quota,omitempty"`
+	SubscriptionQuota *state.SubscriptionQuota   `json:"subscription_quota,omitempty"`
+	Attachments       *attachmentCapabilities    `json:"attachment_capabilities,omitempty"`
 	// Worktree reports that this start had to re-materialize the project's owned
 	// checkout before it could run (FS-19.R7). Absent on every ordinary start.
 	Worktree *worktreeStartNotice `json:"worktree,omitempty"`
@@ -210,6 +211,7 @@ func (s *Server) readSession(id string) sessionResponse {
 	resp := sessionResponse{}
 	if a, err := s.stateStore.ReadAgent(id); err == nil {
 		resp.Agent = a
+		resp.SubscriptionQuota = s.stateMgr.SubscriptionQuota(a.AgentID, a.Backend)
 	}
 	if r, err := s.stateStore.ReadRunning(id); err == nil {
 		resp.Running = &r

@@ -5,8 +5,12 @@ package state
 // in memory only and never persisted (TS-04.R109). Missing fields are unknown,
 // never zero. The scope key and routing value are never serialized.
 type SubscriptionQuota struct {
-	// Provider is "claude" or "codex".
+	// Provider is "claude", "codex" or "antigravity".
 	Provider string `json:"provider"`
+	// ScopeID is an opaque, process-local grouping identifier. ModelGroup
+	// identifies the quota shared by exact native model members in that scope.
+	ScopeID    string                       `json:"scope_id,omitempty"`
+	ModelGroup *SubscriptionQuotaModelGroup `json:"model_group,omitempty"`
 	// Availability is "complete" (both windows known), "partial" or
 	// "unavailable".
 	Availability string                   `json:"availability"`
@@ -20,6 +24,11 @@ type SubscriptionQuota struct {
 	ReasonCode string `json:"reason_code,omitempty"`
 }
 
+type SubscriptionQuotaModelGroup struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
 // SubscriptionQuotaWindows holds the only two windows ever exposed.
 type SubscriptionQuotaWindows struct {
 	FiveHour SubscriptionQuotaWindow `json:"five_hour"`
@@ -28,9 +37,10 @@ type SubscriptionQuotaWindows struct {
 
 // SubscriptionQuotaWindow is one window; each field is individually optional.
 type SubscriptionQuotaWindow struct {
-	UsedPercent *float64 `json:"used_percent,omitempty"`
-	ResetAt     string   `json:"reset_at,omitempty"`
-	ObservedAt  string   `json:"observed_at,omitempty"`
+	UsedPercent    *float64 `json:"used_percent,omitempty"`
+	RemainingCount *int64   `json:"remaining_count,omitempty"`
+	ResetAt        string   `json:"reset_at,omitempty"`
+	ObservedAt     string   `json:"observed_at,omitempty"`
 }
 
 // Subscription quota reason codes (TS-03.R85).
@@ -39,4 +49,5 @@ const (
 	QuotaReasonNoSubscription     = "no_subscription"
 	QuotaReasonReadFailed         = "read_failed"
 	QuotaReasonReadTimeout        = "read_timeout"
+	QuotaReasonUnqualified        = "unqualified"
 )

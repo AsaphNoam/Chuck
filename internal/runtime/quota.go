@@ -261,13 +261,15 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 	}
 	// TS-04.R86/FS-01.R43: an accepted Cancel wins over late provider quota
 	// evidence, so the cancelled work is never re-armed for continuation.
-	if as.caps.SessionFailure && as.turn.turnQuota != nil && !cancelled {
-		q := *as.turn.turnQuota
-		td.Quota = &q
-	}
 	backendType := ""
 	if as.adapter != nil {
 		backendType = as.adapter.Type()
+	}
+	// Antigravity has no qualified terminal quota carrier yet. An AIR
+	// advertisement can describe a generic failure but cannot arm recovery.
+	if backendType != antigravityBackendType && as.caps.SessionFailure && as.turn.turnQuota != nil && !cancelled {
+		q := *as.turn.turnQuota
+		td.Quota = &q
 	}
 	// TS-04.R105: without AIR evidence for this turn, a verified quota carrier
 	// on the terminal RPC is the refusal. A current AIR record (including a

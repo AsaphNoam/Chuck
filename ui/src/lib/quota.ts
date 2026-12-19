@@ -1,4 +1,17 @@
 import { z } from "zod";
+import { useEffect, useState } from "react";
+
+/** Re-render once the earliest future reset passes; a later snapshot replaces it. */
+export function useQuotaResetWake(resets: (number | undefined)[]) {
+  const [wakes, setWakes] = useState(0);
+  const now = Date.now();
+  const next = resets.reduce<number | undefined>((soonest, at) => (at !== undefined && at > now && (soonest === undefined || at < soonest) ? at : soonest), undefined);
+  useEffect(() => {
+    if (next === undefined) return;
+    const timer = setTimeout(() => setWakes((n) => n + 1), Math.min(next - Date.now(), 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [next, wakes]);
+}
 
 export const quotaStateSchema = z.object({
   episode_id: z.string().min(1),

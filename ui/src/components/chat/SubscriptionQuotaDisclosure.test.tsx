@@ -74,6 +74,19 @@ describe("SubscriptionQuotaDisclosure (FS-09.A49/A52)", () => {
     expect(screen.getAllByRole("meter", { hidden: true })).toHaveLength(2);
   });
 
+  it("labels a group and real zero count without inventing a percentage", () => {
+    render(<SubscriptionQuotaDisclosure value={{
+      provider: "antigravity", availability: "partial", scope_id: "fixture",
+      model_group: { id: "flash", label: "Gemini Flash" }, checked_at: complete.checked_at,
+      windows: { five_hour: { remaining_count: 0, observed_at: complete.checked_at }, weekly: {} },
+    }} />);
+    fireEvent.click(screen.getByText("Subscription quota"));
+    expect(screen.getByText("Gemini Flash")).toBeVisible();
+    expect(screen.getByText("0 remaining (count only)")).toBeVisible();
+    expect(screen.getByText("Reset time unknown")).toBeVisible();
+    expect(screen.queryByRole("meter")).toBeNull();
+  });
+
   it.each([
     [{ reason_code: "no_subscription" as const, checked_at: "2026-11-12T10:00:00Z" }, "This sign-in has no subscription quota."],
     [{ reason_code: "unsupported_adapter" as const, checked_at: undefined }, "This adapter version cannot read subscription quota."],

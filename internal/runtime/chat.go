@@ -82,6 +82,8 @@ type ChatRuntime struct {
 	taskTurn TaskTurnPreparer
 	// quota is the in-memory backend-scope subscription snapshot store (TS-04.R109).
 	quota *quotaStore
+	// Installed only by fixtures until FS-09.A61 qualifies native evidence.
+	antigravityQuota func(*agentState) (antigravityQuotaBinding, antigravityQuotaObservation)
 
 	transcriptHome string
 	openTranscript TranscriptOpener
@@ -3606,7 +3608,7 @@ func (c *ChatRuntime) readAdapterIdentity(as *agentState, ad backend.BackendAdap
 	as.adapterInfo = decodeAdapterIdentity(initRes)
 	as.adapterInfo.Artifact = artifact
 	// Written once before the agent is registered, like adapterInfo.
-	as.quotaRead = decodeQuotaReadSupport(initRes)
+	as.quotaRead = ad.Type() != antigravityBackendType && decodeQuotaReadSupport(initRes)
 	as.initialOptions = decodeInitialOptionsSupport(initRes)
 	as.quotaScope = c.bindQuotaScope(as.agentID, as.backendID, ad.Type(), as.quotaSelection.Routing)
 }

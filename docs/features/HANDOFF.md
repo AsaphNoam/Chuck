@@ -70,9 +70,13 @@ links the setup change, seven waiting units and their provider acceptance criter
 ## Active change
 
 [Display Antigravity quota and recover interrupted work](../ready-changes/antigravity-quota.md)
-is claimed. First verify the fixture-backed subscription projection and the four displays. Then
-verify selection admission and settlement across the shared recovery owners. The signed-in and
-device gates remain in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md#antigravity-quota-activation).
+has a verified display slice. The runtime fixtures exercised exact model membership, route and
+generation changes, stale observations, count-only zero and a fake ACP advertisement with zero
+quota calls. The HTTP/SSE fixture exercised publication and loss of attribution. Chrome captured
+desktop details, phone details and the bar, grouped project rings and the stopped fallback in
+shared resources (`antigravity-quota/`). All 1,686 UI tests passed and the embedded FTS5 build
+passed. Next is the shared recovery checkpoint and independent product review. The signed-in
+and device gates remain in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
 Native rewind Edit and cursor Fork from here: NATIVE-REWIND-1 through -4 are fixed and passed
 the independent fix check. Slice 4 waits on the packaged Claude/Codex receipts and the rendered

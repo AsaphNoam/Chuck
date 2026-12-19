@@ -36,6 +36,15 @@ func (m *Manager) SetSubscriptionQuotaProvider(fn func(agentID, backend string) 
 	m.subscriptionQuota = fn
 }
 
+// SubscriptionQuota serves agent reads and live state from the same passive
+// projection. Resolving a snapshot makes no provider call.
+func (m *Manager) SubscriptionQuota(agentID, backend string) *SubscriptionQuota {
+	if m.subscriptionQuota == nil {
+		return nil
+	}
+	return m.subscriptionQuota(agentID, backend)
+}
+
 var errNoStateChange = errors.New("state: no state change")
 
 // NewManager wraps an opened Store. publisher may be nil.
@@ -610,9 +619,7 @@ WHERE a.agent_id = ?`, agentID)
 		return AgentStateUpdate{}, err
 	}
 	out.Quota = quota
-	if m.subscriptionQuota != nil {
-		out.SubscriptionQuota = m.subscriptionQuota(out.AgentID, out.Backend)
-	}
+	out.SubscriptionQuota = m.SubscriptionQuota(out.AgentID, out.Backend)
 
 	m.setKnown(agentID, true)
 	out.Clone = CloneAvailability(out.Interface, out.Archived, out.RuntimeCapabilities, nativeSession.String, CloneBusyState(out.State))

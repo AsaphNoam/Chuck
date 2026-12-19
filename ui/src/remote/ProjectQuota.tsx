@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import type { AgentState, SubscriptionQuota } from "../api/types";
 import { getRuntimeOptions } from "./api";
-import { QUOTA_WINDOW_LABEL, quotaWindowView, ResetCountdown, useQuotaResetWake, type QuotaWindowKey, type QuotaWindowView } from "./QuotaHpBar";
+import { QUOTA_WINDOW_LABEL, quotaWindowView, ResetCountdown, type QuotaWindowKey, type QuotaWindowView } from "./QuotaHpBar";
+import { useQuotaResetWake } from "../lib/quota";
 
 /** Outer ring 5-hour, inner ring Weekly (FS-20.R66); gaps in degrees. */
 const RINGS: { key: QuotaWindowKey; radius: number; gap: number }[] = [
@@ -12,23 +13,29 @@ const SIZE = 40;
 const SEGMENTS = 4;
 
 /**
- * One snapshot per backend with a running agent, the most recently checked
- * when several agents share it; backends with no known window are omitted
+ * One snapshot per active quota scope, the most recently checked when
+ * several agents share it. Antigravity scopes also group by native model
+ * group. Scopes with no known share are omitted
  * (FS-20.R66).
  */
-function activeProviderQuotas(agents: Iterable<AgentState>): [string, SubscriptionQuota][] {
-  const byBackend = new Map<string, SubscriptionQuota>();
+function activeProviderQuotas(agents: Iterable<AgentState>) {
+  const scopes = new Map<string, { key: string; backend: string; quota: SubscriptionQuota }>();
   for (const agent of agents) {
     const quota = agent.subscription_quota;
     if (!agent.running || !quota) continue;
-    const previous = byBackend.get(agent.backend);
+    const grouped = quota.provider === "antigravity";
+    if (grouped && (!quota.scope_id || !quota.model_group)) continue;
+    const key = JSON.stringify(grouped ? [agent.backend, quota.scope_id, quota.model_group?.id] : [agent.backend]);
+    const previous = scopes.get(key)?.quota;
     const checked = quota.checked_at ? Date.parse(quota.checked_at) : 0;
     const previousChecked = previous?.checked_at ? Date.parse(previous.checked_at) : 0;
-    if (!previous || checked > previousChecked) byBackend.set(agent.backend, quota);
+    if (!previous || checked > previousChecked) scopes.set(key, { key, backend: agent.backend, quota });
   }
-  return [...byBackend]
-    .filter(([, quota]) => RINGS.some(({ key }) => quotaWindowView(quota, key)))
-    .sort(([a], [b]) => a.localeCompare(b));
+  return [...scopes.values()]
+    .filter(({ quota }) => RINGS.some(({ key }) => quotaWindowView(quota, key)))
+    .sort((a, b) => a.backend.localeCompare(b.backend) ||
+      (a.quota.model_group?.label ?? "").localeCompare(b.quota.model_group?.label ?? "") ||
+      a.key.localeCompare(b.key));
 }
 
 /** A clockwise arc from the top, in degrees. */
@@ -84,7 +91,7 @@ function ProviderRings({ backend, quota }: { backend: string; quota: Subscriptio
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE} height={SIZE}>
         {views.map(({ key, radius, gap, view }) => view && <Ring key={key} backend={backend} windowKey={key} radius={radius} gap={gap} view={view} />)}
       </svg>
-      <span className="phone-project-quota-name">{backend}</span>
+      <span className="phone-project-quota-name" title={backend}>{quota.model_group?.label ?? backend}</span>
       <ResetCountdown at={nextReset} className="phone-project-quota-reset" />
     </li>
   );
@@ -98,7 +105,11 @@ export function ProjectQuota({ agents }: { agents: Iterable<AgentState> }) {
   const backendNames = new Map(options.data?.backends.map(({ id, name }) => [id, name || id]));
   return (
     <ul className="phone-project-quota" aria-label="Subscription quota">
-      {entries.map(([backend, quota]) => <ProviderRings key={backend} backend={backendNames.get(backend) ?? backend} quota={quota} />)}
+      {entries.map(({ key, backend, quota }) => {
+        const name = backendNames.get(backend) ?? backend;
+        const label = quota.model_group ? `${name} · ${quota.model_group.label}` : name;
+        return <ProviderRings key={key} backend={label} quota={quota} />;
+      })}
     </ul>
   );
 }

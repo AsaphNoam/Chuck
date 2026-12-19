@@ -491,6 +491,28 @@ describe("ProjectScreen quota summary", () => {
     expect(screen.queryByRole("list", { name: "Subscription quota" })).toBeNull();
   });
 
+  it("groups Antigravity by effective quota scope and model group", async () => {
+    const grouped = (scope: string, group: string, used: number, checked: string): SubscriptionQuota => ({
+      ...quota(used, 10, checked), provider: "antigravity", scope_id: scope,
+      model_group: { id: group, label: group },
+    });
+    useConnection.setState({ agents: {
+      a: withQuota("a", "antigravity", true, grouped("a", "Flash", 10, "2026-12-09T09:00:00Z")),
+      b: withQuota("b", "antigravity", true, grouped("a", "Flash", 30, "2026-12-09T10:00:00Z")),
+      c: withQuota("c", "antigravity", true, grouped("b", "Flash", 40, "2026-12-09T09:00:00Z")),
+      d: withQuota("d", "antigravity", true, grouped("a", "Pro", 50, "2026-12-09T09:00:00Z")),
+      e: withQuota("e", "antigravity", true, {
+        ...grouped("a", "Count", 0, ""), windows: { five_hour: { remaining_count: 4 }, weekly: {} },
+      }),
+    } });
+    renderScreen();
+    const summary = await screen.findByRole("list", { name: "Subscription quota" });
+    expect(within(summary).getAllByRole("listitem")).toHaveLength(3);
+    for (const [group, share] of [["Flash", 70], ["Flash", 60], ["Pro", 50]]) {
+      expect(within(summary).getByRole("meter", { name: new RegExp(`${group} 5-hour quota ${share}% left`) })).toBeInTheDocument();
+    }
+  });
+
   it("counts down to the nearer future reset of the two windows", async () => {
     const at = (ms: number) => new Date(Date.now() + ms).toISOString();
     const hour = 3_600_000;

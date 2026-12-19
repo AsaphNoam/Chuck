@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"hash/maphash"
 	"math"
 	"strings"
 	"sync"
@@ -27,11 +28,12 @@ type QuotaScopeResolver func(agentID string) (backendID, backendType, routing st
 // quotaStore is the one in-memory snapshot per backend quota scope
 // (FS-09.R83). It survives no server restart and is never persisted.
 type quotaStore struct {
-	mu       sync.Mutex
-	scopes   map[string]*quotaScope
-	agents   map[string]string // agentID -> scope key, kept after stop
-	resolver QuotaScopeResolver
-	timeout  time.Duration
+	mu        sync.Mutex
+	scopes    map[string]*quotaScope
+	agents    map[string]string // agentID -> scope key, kept after stop
+	resolver  QuotaScopeResolver
+	timeout   time.Duration
+	scopeSeed maphash.Seed
 }
 
 type quotaScope struct {
@@ -46,7 +48,7 @@ type quotaScope struct {
 
 func newQuotaStore() *quotaStore {
 	return &quotaStore{scopes: map[string]*quotaScope{}, agents: map[string]string{},
-		timeout: defaultQuotaReadTimeout}
+		timeout: defaultQuotaReadTimeout, scopeSeed: maphash.MakeSeed()}
 }
 
 // quotaProvider maps a backend type to the projected provider name, "" for a
@@ -57,6 +59,8 @@ func quotaProvider(backendType string) string {
 		return "claude"
 	case "codex-acp":
 		return "codex"
+	case antigravityBackendType:
+		return "antigravity"
 	}
 	return ""
 }
@@ -117,12 +121,19 @@ func (c *ChatRuntime) SubscriptionQuota(agentID string) *state.SubscriptionQuota
 		return nil
 	}
 	q.mu.Lock()
-	defer q.mu.Unlock()
 	sc := q.scopes[key]
 	if sc == nil {
+		q.mu.Unlock()
 		return nil
 	}
 	out := sc.snap
+	q.mu.Unlock()
+	if out.Provider == "antigravity" {
+		// Native Antigravity cannot use the packaged Claude/Codex read.
+		// Check the live fixture binding outside the shared store lock.
+		projected := c.antigravitySubscriptionQuota(agentID)
+		return &projected
+	}
 	return &out
 }
 
@@ -148,6 +159,10 @@ func decodeQuotaReadSupport(initRes json.RawMessage) bool {
 // adapter marks a never-read scope unsupported; an advertising one reads.
 func (c *ChatRuntime) quotaSessionOpened(as *agentState) {
 	if as.quotaScope == "" {
+		return
+	}
+	if as.quotaSelection.BackendType == antigravityBackendType {
+		c.touchState(as.agentID)
 		return
 	}
 	if !as.quotaRead {

@@ -408,15 +408,18 @@ export interface MailRecord {
 /** One subscription window; each field is individually optional (TS-03.R85). */
 export interface SubscriptionQuotaWindow {
   used_percent?: number;
+  remaining_count?: number;
   reset_at?: string;
   observed_at?: string;
 }
 
 /** A backend scope's provider quota snapshot, as delivered (TS-03.R85). */
 export interface SubscriptionQuota {
-  provider: "claude" | "codex";
+  provider: "claude" | "codex" | "antigravity";
+  scope_id?: string;
+  model_group?: { id: string; label: string };
   availability: "complete" | "partial" | "unavailable";
   windows: { five_hour: SubscriptionQuotaWindow; weekly: SubscriptionQuotaWindow };
   checked_at?: string;
-  reason_code?: "unsupported_adapter" | "no_subscription" | "read_failed" | "read_timeout";
+  reason_code?: "unsupported_adapter" | "no_subscription" | "read_failed" | "read_timeout" | "unqualified";
 }

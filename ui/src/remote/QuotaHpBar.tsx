@@ -1,12 +1,11 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import type { SubscriptionQuota } from "../api/types";
 import { VisuallyHidden } from "../components/ui";
+import { useQuotaResetWake } from "../lib/quota";
 
 /** Share left at or below which the bar turns amber, then red. */
 const LOW_LEFT = 25;
 const CRITICAL_LEFT = 10;
-/** setTimeout's largest delay; a later reset re-arms on wake. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 const MINUTE_MS = 60_000;
 
 export type QuotaWindowKey = "five_hour" | "weekly";
@@ -50,18 +49,6 @@ export function quotaWindowView(value: SubscriptionQuota | undefined, key: Quota
     stale: failed || (resetAt !== undefined && resetAt <= Date.now()),
     resetAt,
   };
-}
-
-/** Re-render once the earliest future reset passes; a later snapshot replaces it. */
-export function useQuotaResetWake(resets: (number | undefined)[]) {
-  const [wakes, setWakes] = useState(0);
-  const now = Date.now();
-  const next = resets.reduce<number | undefined>((soonest, at) => (at !== undefined && at > now && (soonest === undefined || at < soonest) ? at : soonest), undefined);
-  useEffect(() => {
-    if (next === undefined) return;
-    const timer = setTimeout(() => setWakes((n) => n + 1), Math.min(next - Date.now(), MAX_TIMER_MS));
-    return () => clearTimeout(timer);
-  }, [next, wakes]);
 }
 
 /** Time until a reset as its two largest units: `3d 5h`, `2h 14m` or `45m`, rounded up to the minute. */
@@ -112,7 +99,8 @@ export function QuotaHpBar({ value }: { value?: SubscriptionQuota }) {
   const shown = fiveHour ?? quotaWindowView(value, "weekly");
   useQuotaResetWake([shown?.resetAt]);
   if (!shown) return null;
-  const name = `${QUOTA_WINDOW_LABEL[key]} quota ${Math.round(shown.left)}% left${shown.stale ? " at last check, not current" : ""}`;
+  const group = value?.model_group;
+  const name = `${group ? `${group.label} ` : ""}${QUOTA_WINDOW_LABEL[key]} quota ${Math.round(shown.left)}% left${shown.stale ? " at last check, not current" : ""}`;
   return (
     <div className="phone-quota-hp-group">
       <div
