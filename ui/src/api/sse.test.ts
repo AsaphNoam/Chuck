@@ -1,8 +1,10 @@
 import { QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const serverAgents = vi.hoisted(() => new Set<string>());
 vi.mock("./client", () => ({
   getTranscript: vi.fn(async (id: string) => ({ agent_id: id, events: [] })),
+  agentExists: vi.fn(async (id: string) => serverAgents.has(id)),
 }));
 
 // A minimal fake EventSource that records instances and lets the test drive
@@ -353,6 +355,45 @@ describe("SseClient watchdog reconnect", () => {
     const agents = useAgentStore.getState().agents;
     expect(agents["a_keep"]).toBeDefined();
     expect(agents["a_gone"]).toBeUndefined();
+  });
+
+  // FS-02.R86/A67: the server may snapshot a reconnect before a launch it then
+  // confirms, so a hydration that omits a confirmed agent does not make it
+  // missing. Only the server's "no such agent" does, whichever reconnect asks.
+  it("keeps a confirmed launch through a hydration that omits it until the server denies it", async () => {
+    const { sseClient } = await import("./sse");
+    const { useAgentStore } = await import("../store/agentStore");
+    const { agentExists } = await import("./client");
+    serverAgents.clear();
+    serverAgents.add("a_new");
+    sseClient.connect();
+    const es = FakeEventSource.instances[0];
+    const upd = (id: string) =>
+      JSON.stringify({ type: "state_update", seq: 1, ts: 1, agent_id: id, data: { agent_id: id } });
+    const hydrated = JSON.stringify({ type: "state_update", seq: 2, ts: 2, agent_id: "", data: { hydrated: true } });
+
+    // Confirmed while a hydration runs that is then interrupted, and again
+    // around a complete hydration whose snapshot predates the launch.
+    es.onopen?.();
+    useAgentStore.getState().expectAgent("a_new");
+    useAgentStore.getState().expectAgent("a_gone");
+    es.onopen?.();
+    es.emit("state_update", hydrated);
+    expect(agentExists).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useAgentStore.getState().expected).toEqual({ a_new: true });
+
+    // Its live state then arrives after the marker and settles the wait.
+    es.emit("state_update", upd("a_new"));
+    expect(useAgentStore.getState().agents.a_new).toBeDefined();
+    expect(useAgentStore.getState().expected).toEqual({});
+
+    // A confirmed agent the server no longer has is settled by its denial.
+    useAgentStore.getState().expectAgent("a_later");
+    es.onopen?.();
+    es.emit("state_update", hydrated);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useAgentStore.getState().expected).toEqual({});
   });
 
   // J4: a permission prompt raises one toast, and it leaves once the agent

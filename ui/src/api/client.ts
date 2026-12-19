@@ -1,5 +1,6 @@
 import type { AnnotationBatch, ArchiveProjectGroup, ArchiveResult, AvailableCommand, AttachmentDescriptor, Capabilities, FileContent, Layout, QuestionRequest, TrackedFile, TranscriptEvent } from "./types";
 import type { ProjectResponse, WorktreeStatus } from "../schemas/project";
+import { useAgentStore } from "../store/agentStore";
 import { useUiStore } from "../store/uiStore";
 
 async function json<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
@@ -39,6 +40,28 @@ export interface WorktreeStartNotice {
 
 // reportWorktreeRecreated is the one place a start response's checkout
 // recreation reaches the person, so no start path re-materializes silently.
+// A create response confirms its agent before the agent's state event may have
+// reached this client; a desktop launch or clone records it so the chat route it
+// opens waits for that state instead of reporting the agent missing (FS-02.R86).
+// The phone keeps its own agent state and never records one.
+export function expectCreatedAgent<T extends { agent: { agent_id: string } }>(resp: T): T {
+  useAgentStore.getState().expectAgent(resp.agent.agent_id);
+  return resp;
+}
+
+// agentExists asks the server whether an agent is current: true or false, or
+// undefined when the answer could not be read.
+export async function agentExists(agentId: string): Promise<boolean | undefined> {
+  try {
+    const response = await fetch(`/api/sessions/${encodeURIComponent(agentId)}`);
+    if (response.ok) return true;
+    if (response.status === 404) return false;
+  } catch {
+    // An unreadable answer settles nothing; the next hydration asks again.
+  }
+  return undefined;
+}
+
 export function reportWorktreeRecreated<T extends { worktree?: WorktreeStartNotice }>(agentId: string, resp: T): T {
   const notice = resp.worktree;
   if (notice?.recreated) {

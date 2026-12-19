@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, act, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { CardGrid, mergeScopedOrder } from "./CardGrid";
@@ -83,7 +83,7 @@ afterEach(() => {
   dnd.items = [];
   dnd.onDragEnd = undefined;
   dnd.onDragOver = undefined;
-  act(() => useAgentStore.setState({ agents: {}, order: [], hydrated: false, hydrating: false }));
+  act(() => useAgentStore.setState({ agents: {}, order: [], expected: {}, hydrated: false, hydrating: false }));
   // The UI store outlives a mount; layoutRead() needs each case to start from the default.
   useUiStore.setState({ density: { perRow: 3, gap: 16 } });
 });
@@ -98,7 +98,8 @@ function agent(id: string, overrides: Partial<AgentState> = {}): AgentState {
 }
 
 function AgentRouteProbe() {
-  return <p data-testid="agent-route">{useParams().id}</p>;
+  const { pathname } = useLocation();
+  return <p data-testid="agent-route" data-path={pathname}>{useParams().id}</p>;
 }
 
 /** SEEDED_GAP marks seedGrid's layout response; the store default and other cases use 16 or 20. */
@@ -725,9 +726,9 @@ describe("CardGrid", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
     render(
       <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={["/projects/my-app"]}>
+        <MemoryRouter initialEntries={["/project/my-app"]}>
           <Routes>
-            <Route path="/projects/:id" element={<CardGrid projectID="my-app" fixedProject="my-app" projectTitle="My App" />} />
+            <Route path="/project/:project" element={<CardGrid projectID="my-app" fixedProject="my-app" projectTitle="My App" />} />
             <Route path="/agent/:id" element={<AgentRouteProbe />} />
           </Routes>
         </MemoryRouter>
@@ -738,11 +739,16 @@ describe("CardGrid", () => {
     fireEvent.click(screen.getByText("Launch"));
 
     if (ok) {
-      expect(await screen.findByTestId("agent-route")).toHaveTextContent("a 2");
+      const route = await screen.findByTestId("agent-route");
+      expect(route).toHaveTextContent("a 2");
+      expect(route).toHaveAttribute("data-path", "/agent/a%202");
+      // The chat it opens waits for this agent's state rather than calling it missing.
+      expect(useAgentStore.getState().expected).toEqual({ "a 2": true });
     } else {
       expect(await screen.findByText("runtime refused")).toBeInTheDocument();
       expect(screen.getByText("New agent")).toBeInTheDocument();
       expect(screen.queryByTestId("agent-route")).toBeNull();
+      expect(useAgentStore.getState().expected).toEqual({});
     }
   });
 

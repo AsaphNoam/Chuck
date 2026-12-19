@@ -690,7 +690,11 @@ indicator when applicable in its header. Its empty state offers **New agent** an
 
 **R86 — Open the launched agent.** A successful desktop dashboard **New agent** launch (R43, R73)
 closes the modal and opens the new agent's chat route, matching phone New agent (FS-20). A failed
-launch keeps the modal open with its error and stays on the dashboard.
+launch keeps the modal open with its error and stays on the dashboard. The launch confirmation can
+arrive before the agent's state; until that state, its removal or the server's report that no such
+agent exists, the chat route shows its loading state rather than **Agent not found**. A reconnect
+snapshot that omits the agent does not end the wait, because the server may have taken it before the
+launch. The same wait applies to an agent this desktop client just cloned or forked.
 
 **R87 — Rename a group.** On a scoped desktop project page, right-clicking a named group's header
 (its label or summary, not its buttons) adds **Rename group** to R77's menu, after **New agent**. It
@@ -1147,8 +1151,11 @@ Escape or an outside press. A69 supersedes this criterion's former More menu che
 1280 and 1024 px.
 
 **A67** (R86) — Launching from a scoped project dashboard's **New agent** lands on
-`/agent/<new id>`; a rejected launch leaves the modal open on the dashboard.
-*Verify:* `CardGrid.test.tsx`.
+`/agent/<new id>`; a rejected launch leaves the modal open on the dashboard. When the launch
+response precedes the agent's state, that route shows loading and then the chat, never **Agent not
+found**; a deep link to an agent that does not exist still shows **Agent not found**.
+*Verify:* `CardGrid.test.tsx`, `ChatPanel.test.tsx`, `agentStore.test.ts`, `sse.test.ts` and a
+Chromium run with fake ACP that delays agent state events, including across a reconnect.
 
 **A68** (R87) — Right-clicking a named group header on a project page and saving a new name moves
 all its active members to that label; the same label in another project is untouched; Ungrouped

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { cloneAgentAt } from "../../api/client";
+import { cloneAgentAt, expectCreatedAgent } from "../../api/client";
 import { useUiStore } from "../../store/uiStore";
 import { ConfirmDialog } from "../ui";
 import type { ForkAction } from "./forkActions";
@@ -17,6 +17,7 @@ export function ForkConfirmDialog({ agentId, action, onClose }: { agentId: strin
     if (!action?.throughSeq || pending) return;
     setPending(true);
     cloneAgentAt(agentId, { through_seq: action.throughSeq })
+      .then(expectCreatedAgent)
       .then((result) => {
         onClose();
         navigate(`/agent/${result.agent.agent_id}`);

@@ -18,7 +18,7 @@ const agent = {
 };
 
 beforeEach(() => {
-  useAgentStore.setState({ agents: {}, order: [], hydrating: false, hydrated: false });
+  useAgentStore.setState({ agents: {}, order: [], expected: {}, hydrating: false, hydrated: false });
 });
 
 describe("agentStore", () => {
@@ -45,5 +45,28 @@ describe("agentStore", () => {
     expect(useAgentStore.getState().agents.a_1.last_sent_at).toBe("t1");
     useAgentStore.getState().clearLastSentAt("a_1", "t1");
     expect(useAgentStore.getState().agents.a_1.last_sent_at).toBeUndefined();
+  });
+
+  // FS-02.R86: a confirmed launch is expected until its own state or removal
+  // settles it, or the server denies it. A hydration snapshot alone does not:
+  // it may predate the launch.
+  it("settles an expected agent by its state, its removal or the server's denial", () => {
+    const store = () => useAgentStore.getState();
+    store().expectAgent("a_1");
+    store().expectAgent("a_gone");
+    store().expectAgent("a_denied");
+    expect(store().expected).toEqual({ a_1: true, a_gone: true, a_denied: true });
+
+    store().applyStateUpdate(agent);
+    store().removeAgent("a_gone");
+    expect(store().expected).toEqual({ a_denied: true });
+
+    store().expectAgent("a_1");
+    store().hydrateBegin();
+    store().hydrateComplete(["a_1"]);
+    expect(store().expected).toEqual({ a_denied: true });
+
+    store().dropExpected("a_denied");
+    expect(store().expected).toEqual({});
   });
 });

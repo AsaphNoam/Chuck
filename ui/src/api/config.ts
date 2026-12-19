@@ -15,7 +15,7 @@ import type {
 } from "../schemas/backends";
 import { editableBackendsConfig, refreshProviderResponseSchema, withBackendSupport } from "../schemas/backends";
 import { configSchema, type Config } from "../schemas/config";
-import { reportWorktreeRecreated, type WorktreeStartNotice } from "./client";
+import { expectCreatedAgent, reportWorktreeRecreated, type WorktreeStartNotice } from "./client";
 
 // Query keys — used for cache invalidation.
 export const QUERY_KEYS = {
@@ -328,7 +328,7 @@ export function useLaunchAgent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(params),
-      }).then((resp) => reportWorktreeRecreated(resp.agent.agent_id, resp)),
+      }).then((resp) => reportWorktreeRecreated(resp.agent.agent_id, expectCreatedAgent(resp))),
   });
 }
 

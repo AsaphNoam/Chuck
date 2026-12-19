@@ -15,8 +15,18 @@ interface AgentStoreState {
    *  nothing back and an agent with no stored position takes the grid's deterministic
    *  fallback instead of its arrival order; only a removal drops an id. */
   order: string[];
+  /** expected names agents a create response confirmed before their state event
+   *  reached this client. A launch and its state event travel separately, so the
+   *  chat route waits on these instead of calling a confirmed launch missing. The
+   *  agent's own update or removal settles the wait. A hydration snapshot cannot:
+   *  the server may have taken it before the launch, so the SSE client asks the
+   *  server about any expected agent a hydration omits (FS-02.R86). */
+  expected: Record<string, true>;
   hydrating: boolean;
   hydrated: boolean;
+  expectAgent: (id: string) => void;
+  /** dropExpected settles a wait the server reported has no agent behind it. */
+  dropExpected: (id: string) => void;
   applyStateUpdate: (agent: AgentState) => void;
   hydrateBegin: () => void;
   hydrateComplete: (seenIds: string[]) => void;
@@ -30,8 +40,12 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
   observed: {},
   observedSeq: 0,
   order: [],
+  expected: {},
   hydrating: false,
   hydrated: false,
+  expectAgent: (id) =>
+    set((state) => (state.agents[id] || state.expected[id] ? state : { expected: { ...state.expected, [id]: true } })),
+  dropExpected: (id) => set((state) => ({ expected: withoutKey(state.expected, id) })),
   applyStateUpdate: (agent) =>
     set((state) => {
       const observedSeq = state.observedSeq + 1;
@@ -39,6 +53,7 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
         agents: { ...state.agents, [agent.agent_id]: agent },
         observed: { ...state.observed, [agent.agent_id]: observedSeq },
         observedSeq,
+        expected: withoutKey(state.expected, agent.agent_id),
       };
     }),
   hydrateBegin: () => set({ hydrating: true }),
@@ -58,7 +73,7 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
     set((state) => {
       const { [id]: _removed, ...agents } = state.agents;
       const { [id]: _removedSeq, ...observed } = state.observed;
-      return { agents, observed, order: state.order.filter((item) => item !== id) };
+      return { agents, observed, expected: withoutKey(state.expected, id), order: state.order.filter((item) => item !== id) };
     }),
   setOrder: (order) => set({ order: order ?? [] }),
   clearLastSentAt: (id, sentAt) =>
@@ -68,3 +83,9 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       return { agents: { ...state.agents, [id]: { ...agent, last_sent_at: undefined } } };
     }),
 }));
+
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in record)) return record;
+  const { [key]: _removed, ...rest } = record;
+  return rest;
+}

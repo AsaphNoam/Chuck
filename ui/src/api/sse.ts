@@ -1,4 +1,4 @@
-import { getTranscript } from "./client";
+import { agentExists, getTranscript } from "./client";
 import { QUERY_KEYS, queryClient } from "./config";
 import { REMOTE_QUERY_KEY } from "./remote";
 import { PIPELINE_QUERY_KEYS } from "./pipelines";
@@ -194,11 +194,26 @@ class SseClient {
     useReasoningStore.getState().discard(agentId);
   }
 
+  // The server snapshots and subscribes atomically, so an agent that exists but
+  // was absent from this hydration's snapshot still has its state queued on the
+  // stream. Only the server's "no such agent" settles a confirmed launch the
+  // snapshot omitted (FS-02.R86).
+  private confirmExpectedAgents() {
+    const { expected, agents } = useAgentStore.getState();
+    for (const id of Object.keys(expected)) {
+      if (agents[id]) continue;
+      void agentExists(id).then((exists) => {
+        if (exists === false && !useAgentStore.getState().agents[id]) useAgentStore.getState().dropExpected(id);
+      });
+    }
+  }
+
   private onStateUpdate(event: MessageEvent<string>) {
     const envelope = JSON.parse(event.data) as BusEvent<AgentState>;
     if (envelope.data.hydrated) {
       useAgentStore.getState().hydrateComplete(this.hydrationIds ?? []);
       this.hydrationIds = null;
+      this.confirmExpectedAgents();
       return;
     }
     if (envelope.agent_id && this.hydrationIds === null) {

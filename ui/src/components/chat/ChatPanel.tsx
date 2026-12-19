@@ -88,6 +88,7 @@ function AgentPanel({ id }: { id: string }) {
   const [params] = useSearchParams();
   const agent = useAgentStore((state) => state.agents[id]);
   const agentsHydrated = useAgentStore((state) => state.hydrated);
+  const agentExpected = useAgentStore((state) => id in state.expected);
   // Keep the previous list while id/name/state are unchanged so other agents'
   // streaming does not re-render the page (TS-08.R137).
   const siblingsRef = useRef<AgentSibling[]>([]);
@@ -216,8 +217,9 @@ function AgentPanel({ id }: { id: string }) {
   // A deep link or hard reload renders before the first agent hydration lands, so
   // an absent agent is not yet evidence the source is gone (FS-13.R16). Claiming
   // it early would offer a destructive discard for drafts whose live source is
-  // still arriving, so the missing-source recovery waits for hydration.
-  if (!agent && !agentsHydrated) {
+  // still arriving, so the missing-source recovery waits for hydration. A launch
+  // or clone this client just confirmed waits likewise for its state (FS-02.R86).
+  if (!agent && (!agentsHydrated || agentExpected)) {
     return (
       <section className="placeholder-view">
         <h1>Loading agent…</h1>

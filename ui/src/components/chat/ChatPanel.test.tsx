@@ -65,7 +65,7 @@ afterEach(() => {
   mocks.setSessionConfig.mockReset();
   mocks.useBackends.mockReset();
   mocks.useProjects.mockReset();
-  useAgentStore.setState({ agents: {}, order: [], hydrated: false, hydrating: false });
+  useAgentStore.setState({ agents: {}, order: [], expected: {}, hydrated: false, hydrating: false });
   useAnnotationStore.setState({ bySource: {}, overallBySource: {}, editedAt: {} });
   useHeldStore.setState({ byAgent: {}, afterSeqByAgent: {} });
   useTranscriptStore.setState({ byAgent: {}, rawByAgent: {}, pending: {}, appliedSeq: {} });
@@ -352,6 +352,41 @@ describe("ChatPanel missing-agent recovery", () => {
     expect(screen.getByRole("heading", { name: "Nova" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Discard pending annotations" })).not.toBeInTheDocument();
     expect(useAnnotationStore.getState().bySource.a_live).toHaveLength(1);
+  });
+
+  // FS-02.R86/A67: the launch response can reach the client before the agent's
+  // state event. The confirmed agent's chat waits for it; a deep link to an agent
+  // nobody launched here is still reported missing.
+  it("waits for a confirmed launch's state instead of reporting it missing", () => {
+    useAgentStore.setState({ agents: {}, order: [], hydrated: true, hydrating: false });
+    act(() => useAgentStore.getState().expectAgent("a_new"));
+
+    renderPanel("a_new");
+
+    expect(screen.getByText("Loading agent…")).toBeInTheDocument();
+    expect(screen.queryByText("Agent not found")).not.toBeInTheDocument();
+    act(() => useAgentStore.getState().applyStateUpdate(liveAgent("a_new") as never));
+    expect(screen.getByRole("heading", { name: "Nova" })).toBeInTheDocument();
+  });
+
+  it("reports a deep link to an unlaunched agent missing", () => {
+    useAgentStore.setState({ agents: {}, order: [], hydrated: true, hydrating: false });
+    act(() => useAgentStore.getState().expectAgent("a_other"));
+
+    renderPanel("a_typo");
+
+    expect(screen.getByText("Agent not found")).toBeInTheDocument();
+  });
+
+  it("reports a confirmed launch missing once it is removed before its state arrives", () => {
+    useAgentStore.setState({ agents: {}, order: [], hydrated: true, hydrating: false });
+    act(() => useAgentStore.getState().expectAgent("a_brief"));
+    renderPanel("a_brief");
+    expect(screen.getByText("Loading agent…")).toBeInTheDocument();
+
+    act(() => useAgentStore.getState().removeAgent("a_brief"));
+
+    expect(screen.getByText("Agent not found")).toBeInTheDocument();
   });
 
   // FS-12.A14 (R38) — the pane work added a focus-cycling binding to the card

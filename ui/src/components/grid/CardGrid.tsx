@@ -2,6 +2,7 @@ import { DndContext, pointerWithin, rectIntersection, useDroppable, type DragEnd
 import { SortableContext, arrayMove, rectSortingStrategy } from "@dnd-kit/sortable";
 import { Fragment, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { agentConversationPath } from "../../lib/agentConversation";
 import { getLayout, putLayout, updateAgentIdentity } from "../../api/client";
 import type { AgentState, AgentStatus } from "../../api/types";
 import { useAgentStore } from "../../store/agentStore";
@@ -465,7 +466,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
     <>
       {body}
       {projectID && <ProjectChatSearch key={projectID} project={projectID} projectTitle={projectTitle} open={searchingProject === projectID} onOpenChange={(open) => setSearchingProject(open ? projectID : null)} returnFocusRef={searchButtonRef} />}
-      <NewAgentModal open={showNewAgent} onClose={() => { setShowNewAgent(false); setInitialGroup(""); }} fixedProject={fixedProject} initialGroup={initialGroup} onLaunched={(id) => navigate(`/agent/${encodeURIComponent(id)}`)} />
+      <NewAgentModal open={showNewAgent} onClose={() => { setShowNewAgent(false); setInitialGroup(""); }} fixedProject={fixedProject} initialGroup={initialGroup} onLaunched={(id) => navigate(agentConversationPath(id))} />
       {fixedProject && <ThinkTankSetupDialog open={showThinkTank} onClose={() => setShowThinkTank(false)} originProject={fixedProject} />}
       {groupActions.feedback}
       {projectID && renamingGroup && <RenameGroupDialog key={renamingGroup} project={projectID} group={renamingGroup} groups={projectGroupLabels(agents, projectID)} onClose={() => setRenamingGroup(null)} />}
