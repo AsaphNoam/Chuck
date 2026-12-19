@@ -58,15 +58,14 @@ Follow the selected skill. Archives are not live queues.
 
 The Antigravity expansion design is complete. Its [implementation handoff](../ready-changes/README.md)
 links the setup change, seven waiting units and their provider acceptance criteria.
-- **Antigravity quota design:** The [waiting unit](../ready-changes/antigravity-quota.md)
-  addresses **AGY-QUOTA-DESIGN-1** through **-3** from `7a573b77` in FS-09.R93/A61 and
-  TS-04.R131, with phone and wire cross-references. The installed 1.5.20 probe reproduced
-  generic exit-zero help. Display may qualify independently with isolated native evidence of
-  same-account/route and exact model-group membership. No candidate has proved that attribution.
-  Recovery stays held pending packaged signed-in acceptance of real root-turn terminal
-  exhaustion, authoritative reset or a separately qualified isolated check, and a current-owner
-  continuation. **Next owner:** independent Codex Sol 6.2 High design verifier, Fast requested
-  for a new agent. Verify the revision before opening implementation.
+- **Antigravity quota design reviewed (`76941da7`).** **AGY-QUOTA-DESIGN-1** through **-3**
+  are closed as design findings. The [waiting unit](../ready-changes/antigravity-quota.md) can
+  start fixture-backed display work and exercise shared recovery ownership with fake ACP.
+  Live display is unavailable until an isolated candidate proves the bounded passive read,
+  ACP account/route equivalence and exact native model-group membership. Known-reset and
+  isolated-check recovery each require their own packaged signed-in acceptance.
+  **Next owners** are the implementation agent for fixtures and the provider qualification
+  operator for the [FS-09.A61 gates](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
 ## Active change
 
@@ -467,6 +466,41 @@ evidence; prompt delivery alone cannot establish improvement. History separates 
 (`90f27319`, expanded `0f89e683`) from goal-led
 recovery (`fb410fdb`); it does not establish when the reported inference began. No product code,
 specs, live user state or unrelated dirty files changed.
+
+## Antigravity quota design verification
+
+Closed **AGY-QUOTA-DESIGN-1**. TS-04.R131 traces the selected `ProviderExecutable` from
+`providerLaunchLayer` through launch composition to ACP. It requires a bounded standalone
+read, positive account/route equivalence across auth rebind and an exact native ID join to
+one model group. Lost attribution clears the old projection, even with a read in flight.
+Stopped views use attributable memory or show unavailable, with zero provider calls.
+The isolated Darwin arm64 `agy` 1.5.20 probe matched the recorded binary hash and reproduced
+identical 3,511-byte generic stderr help with status zero. Google documents standalone
+`agy usage --json` from 1.5.22 and excludes Gemini API-key sign-in.
+[Google model quota reference](https://antigravity.google/docs/cli/commands/usage/)
+
+Closed **AGY-QUOTA-DESIGN-2**. R131 qualifies terminal exhaustion on the current root
+turn before using the existing classifier and `ObserveOwnedQuota`. It requires applicable
+reset evidence for all blocking windows and keeps R96/R111 precedence. An optional snapshot
+can fill absent reset evidence or defer to a strictly later qualified reset. A separate check
+needs provider-enforced isolation, the same selection, a typed target-model result and exact
+cleanup or proven non-persistence. Uncertain evidence holds for attention. Existing limits
+apply, including reset plus 60 seconds and the hourly, six-check chain allowance.
+
+Closed **AGY-QUOTA-DESIGN-3**. R131 extends the check-ready selection guard in
+`internal/server/quota_dispatch.go` to both recovery paths. The durable episode binds the
+source selection and owner, with revalidation before wake and again after Resume at the
+original-work admission boundary. Accepted controls invalidate the claim and refused
+controls preserve it. Restart and late callbacks follow TS-10.R43/R47 with exact cleanup
+and no replay of uncertain delivery. The fixture matrix asserts dispatch count and current
+chat, task, stage and room ownership. R117 ordinary approvals still apply, including when
+a Chuck tool's origin is ambiguous.
+
+FS-20.R64/R66 and TS-03.R85 now refer to the planned group projection. Design review is complete.
+Fixture-backed work can cover the shared API/SSE projection, all four displays and disabled
+fallbacks, plus the shared recovery guards and settlement through fake ACP. The signed-in
+provider contracts for display, terminal exhaustion, reset and isolated check remain open in
+[Acceptance gates](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
 ## Review findings
 

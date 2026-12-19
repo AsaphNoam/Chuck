@@ -33,6 +33,23 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   unavailable until the actual ACP interface demonstrates model-specific choices and readback.
   Fixture evidence does not establish the newer CLI's structured model schema or model access.
 
+<a id="antigravity-quota-activation"></a>
+
+- **Antigravity quota display (FS-09.A61, TS-04.R131):** In an isolated environment, use the
+  exact selected executable and a dedicated signed-in subscription profile where needed.
+  Verify bounded structured `agy usage --json`, positive standalone-to-ACP account and quota
+  route equivalence across rebind, and exact native model-group membership. Record redacted
+  evidence and verify zero conversation, model-turn and approval effects. Live display stays
+  unavailable on unqualified routes. Display can activate independently of recovery.
+- **Antigravity quota recovery (FS-09.A61, TS-04.R131):** On packaged Chuck with an isolated
+  signed-in profile, capture real typed terminal subscription exhaustion on the current root
+  turn. For known-reset recovery, prove the applicable reset for all blocking windows and
+  selection continuity through Resume. For isolated-check recovery, separately prove the
+  same account/route and model/group, provider-enforced isolation from ambient tools, hooks and
+  MCP, a real target-model result and exact cleanup or proven non-persistence. Each enabled path
+  needs one current-owner continuation with ordinary approvals and existing limits. Keep
+  unqualified paths held. Use legitimate quota interruption without changing provider limits.
+
 - **ACP adapter refresh (FS-09.A57–A59, TS-06.R37, TS-04.R119–R122):** credentialed runs on the
   packaged Claude ACP 0.115.1 / Codex ACP 2.13.0 stack (Claude Code 2.1.337, Codex 0.172.0)
   with each Bundle and one current Installed CLI, recording versions, platform, auth mode and
