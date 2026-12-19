@@ -23,7 +23,13 @@ async function pngBlob(image: Blob): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = bitmap.width;
   canvas.height = bitmap.height;
-  canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+  // Without a 2D context nothing is drawn, so encoding would copy a blank image.
+  const context = canvas.getContext("2d");
+  if (!context) {
+    bitmap.close();
+    throw new Error("The image could not be converted.");
+  }
+  context.drawImage(bitmap, 0, 0);
   bitmap.close();
   return new Promise((resolve, reject) => canvas.toBlob((png) => png ? resolve(png) : reject(new Error("The image could not be converted.")), "image/png"));
 }

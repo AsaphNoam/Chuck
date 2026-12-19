@@ -6,7 +6,7 @@ import { MenuPortalContext, PointerContextMenu, type PointerMenuState } from "..
 import type { FileLink } from "../../components/chat/renderers/filePath";
 import { fileActions, isHtmlPath } from "../../lib/linkActions";
 import { openProjectFileTab } from "../../lib/projectFileTab";
-import { useRevealSupported } from "../../lib/revealInFinder";
+import { RevealInFinderScope, useRevealSupported } from "../../lib/revealInFinder";
 import { useUiStore } from "../../store/uiStore";
 
 // The project Files dialog owns browse and preview for one project's shared
@@ -300,9 +300,14 @@ function FolderGone({ onShowAll }: { onShowAll: () => void }) {
 function ProjectFilePreview({ projectId, link, onBack, onOpenFile }: { projectId: string; link: FileLink; onBack: () => void; onOpenFile: (link: FileLink) => void }) {
   const loader = useCallback((path: string) => getProjectResourceFile(projectId, path), [projectId]);
   const reader = useFileReader({ agentId: "", link, load: loader });
+  // The preview's Open in Finder uses the catalog row's project scope (FS-03.R119/R138).
+  const revealSupported = useRevealSupported();
+  const reveal = useMemo(() => revealSupported ? (path: string) => revealProjectFileInFinder(projectId, path) : undefined, [revealSupported, projectId]);
   return (
     <div className="project-files-preview">
-      <FileViewerView reader={reader} variant="focused" onClose={onBack} closeLabel="Back to files" onOpenFile={onOpenFile} />
+      <RevealInFinderScope reveal={reveal}>
+        <FileViewerView reader={reader} variant="focused" onClose={onBack} closeLabel="Back to files" onOpenFile={onOpenFile} />
+      </RevealInFinderScope>
     </div>
   );
 }

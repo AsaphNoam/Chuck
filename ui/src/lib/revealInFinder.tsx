@@ -31,6 +31,11 @@ export function RevealInFinderProvider({ agentId, children }: { agentId: string;
   return <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>;
 }
 
+/** Binds Open in Finder to another read boundary, such as a project's resources. */
+export function RevealInFinderScope({ reveal, children }: { reveal: RevealInFinder | undefined; children: ReactNode }) {
+  return <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>;
+}
+
 export function useRevealInFinder(): RevealInFinder | undefined {
   return useContext(RevealContext);
 }

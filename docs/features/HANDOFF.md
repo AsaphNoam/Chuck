@@ -359,6 +359,9 @@ The full local UI suite (`6cc83db5` plus the pipeline manifest reader repair) fa
 loaded history” after 40.5s. It could not find “Gap question 9400”. Two isolated reruns
 passed, and the next full suite passed 1,654/1,654. The repair did not touch `ui/src/remote`.
 It is a recovery test, so it stays open until its cause is explained (TS-09, INV §19).
+It recurred twice on 2026-12-19 in full suites for the Copy image fix, after 36.6s and 37.4s.
+Isolated reruns took 7.9s and passed, and the whole `AgentScreen.test.tsx` file passed 106/106.
+That fix changed only the phone reader's dialog in `ui/src/remote`.
 
 ### SKILL-PICK-DUPLICATE-1 — leading letter doubles after a blue skill pick (2026-12-04)
 
@@ -500,45 +503,16 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Copy image in the file viewer (`4e033f6a`, reviewed at `ca11abce`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Menu failures behind modal surfaces (found while fixing Copy image, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-FS-03.R138/A106 covers the shared viewer in desktop chat, Project Files, Think Tank and phone.
-Independent Chromium verification used the working-tree Vite UI with stubbed APIs. Desktop
-PNG and JPEG read back as 120×80 PNGs, with Copy image first and the existing file actions after it.
-`npm test -- FileViewer` passed 38 tests, and `make check-specs` and `git diff --check` passed.
-Shared project resources `copy-image-review/` contains the browser probe, report and screenshots.
-Native Safari, physical phone input and the Think Tank journey were not exercised. The next owner
-is `/fix` for the whole unit.
-
-- **Must fix** **COPY-IMAGE-1** — In the phone reader, right-clicking a decoded image
-  mounts the menu outside the native modal dialog, where it is inert and covered
-  (`ui/src/remote/AgentScreen.tsx:231–248`, `ui/src/components/ui/PointerContextMenu.tsx`).
-  Chromium at 390px showed the dialog intercepting clicks at the Copy image button's
-  coordinates. Use the existing menu portal destination and verify a real click writes an
-  image, with Escape dismissing the menu before the reader (FS-03.R138, FS-20.R56,
-  INV §§10/13).
-- **Must fix** **COPY-IMAGE-2** — Copy failure feedback goes to the desktop toast store
-  (`ui/src/components/chat/FileViewer.tsx:253,320`). The phone has no toast renderer; invoking
-  the action with ClipboardItem unavailable produced no visible failure there. The Project Files
-  dialog covers the desktop toast (`ui/src/styles/features/shell.css:308`,
-  `ui/src/styles/components/primitives.css:426`); Chromium rendered it behind the open preview
-  despite preserving the clipboard. Provide visible feedback in the active surface and verify
-  the blocked write with the reader still open in phone, Project Files and focused chat.
-  The existing component test checks toast store state; extend verification to what the operator
-  can see (FS-03.R138/A106, TS-08.R173, TS-06.R35, INV §§8/13/17).
-- **Must fix** **COPY-IMAGE-3** — The image menu passes the loaded file's path through the
-  link parser again (`ui/src/components/chat/FileViewer.tsx:321`,
-  `ui/src/lib/linkActions.ts`). In Project Files, Copy path on `design#final.png` wrote
-  `design` to the clipboard, and the same parsed path is passed to Finder. Compose the existing
-  file actions with the literal loaded path. Verify Copy path and the scoped reveal target for
-  a name containing a literal delimiter (FS-03.R119/R138, TS-08.R173, INV §§2/10).
-- **Must fix** **COPY-IMAGE-4** — When a 2D canvas context is unavailable, JPEG conversion
-  skips drawing and still encodes the canvas (`ui/src/lib/copyText.ts:20–28`). Forcing that
-  failure in Chromium replaced sentinel clipboard contents with a transparent PNG, without
-  Copy failed. Treat a missing context as conversion failure. Verify the original clipboard
-  contents survive, and strengthen the rendered success check to read a known pixel.
-  The existing size check passes for a blank PNG (FS-03.R138/A106, TS-06.R35,
-  INV §§8/17/20).
+- **Worth fixing** **MODAL-TOAST-1** — The file viewer now reports its own menu failures
+  inside the reader (FS-03.R138). Two sibling menus still report through the desktop toast, which
+  renders below dialogs (`ui/src/styles/features/shell.css:308`,
+  `ui/src/styles/components/primitives.css:426`). The saved file-tab menu shows inside Focus file
+  (`ui/src/features/fileTabs/FileTabs.tsx:265`). The Project Files row menu shows inside its
+  dialog (`ui/src/features/dashboard/ProjectFilesDialog.tsx:122`). A failed Copy path or Open in
+  Finder from either is hidden behind the open dialog. Report in the active surface. Verify a
+  blocked write is visible with each dialog open (TS-08.R173, INV §§8/13).
 
 ### ARCH-POST028 — combined review of `0622c467` after `v0.28.0` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

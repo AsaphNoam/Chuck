@@ -100,6 +100,16 @@ describe("file tabs on a conversation (FS-03.A80–A82)", () => {
     expect(reads).not.toContain("page.html");
   });
 
+  // FS-03.R119: a saved tab's path is literal, so a `#` in the name is kept.
+  it("acts on a saved tab's literal path from its menu", async () => {
+    const tabs = [{ id: "one", path: "a.md", source: "s1" }, { id: "two", path: "design#final.html", source: "s2" }];
+    const openBrowserFor = vi.fn().mockResolvedValue({ path: "design#final.html" });
+    render(<FileTabsReader tabs={tabs} active={tabs[0]} jumps={{}} onSelect={() => {}} onClose={() => {}} onMove={() => {}} contextFor={(tab) => tab.source!} openBrowserFor={openBrowserFor} renderView={(_reader, strip) => strip} />);
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "design#final.html" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open in browser" }));
+    expect(openBrowserFor).toHaveBeenCalledWith(tabs[1], "design#final.html");
+  });
+
   it("keeps the trail, returns from memory with its mode, and closes by the neighbour rule", async () => {
     render(<App />);
     fireEvent.click(link("A"));

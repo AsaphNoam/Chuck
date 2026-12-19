@@ -180,18 +180,135 @@ describe("FileViewer", () => {
       expect(png.type).toBe("image/png");
       expect(png.size).toBe("image".length);
 
-      // Without image clipboard support the action reports rather than doing nothing.
+      // Without image clipboard support the action reports inside the viewer, where a
+      // modal reader or the phone can show it; no desktop toast is involved.
+      const toastsBefore = useUiStore.getState().toasts.length;
       vi.stubGlobal("ClipboardItem", undefined);
       fireEvent.contextMenu(screen.getByRole("img", { name: "image.png" }), { clientX: 10, clientY: 10 });
       fireEvent.click(screen.getByRole("button", { name: "Copy image" }));
-      expect(useUiStore.getState().toasts.at(-1)).toMatchObject({ title: "Copy failed" });
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Copy failed");
+      expect(alert.closest('[data-ui="file-viewer"]')).not.toBeNull();
+      expect(useUiStore.getState().toasts).toHaveLength(toastsBefore);
       expect(write).toHaveBeenCalledTimes(1);
-      cleanup();
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+      expect(screen.queryByRole("alert")).toBeNull();
     } finally {
+      cleanup();
       vi.unstubAllGlobals();
       Reflect.deleteProperty(navigator, "clipboard");
       URL.createObjectURL = oldCreate;
       URL.revokeObjectURL = oldRevoke;
+    }
+  });
+
+  // FS-03.R138: the failure belongs to the open file's reader, so a write that rejects
+  // after the view moved (Focus file back to chat) still shows in the new view.
+  it("shows a Copy image failure that lands after the view is remounted", async () => {
+    const oldCreate = URL.createObjectURL;
+    const oldRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:copy-image");
+    URL.revokeObjectURL = vi.fn();
+    let reject: (error: Error) => void = () => {};
+    const write = vi.fn(() => new Promise<void>((_resolve, fail) => { reject = fail; }));
+    vi.stubGlobal("ClipboardItem", class { constructor(public data: Record<string, Promise<Blob>>) {} });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
+    server.use(http.get("/api/sessions/:id/file", () => HttpResponse.json(fileBody({ path: "image.png", content: "", line_count: 0, image: { mime_type: "image/png", data: "aW1hZ2U=" } }))));
+    let move: () => void = () => {};
+    function Moving() {
+      const reader = useFileReader({ agentId: "a_1", link: { path: "image.png" } });
+      const [place, setPlace] = React.useState<"focused" | "docked">("focused");
+      move = () => setPlace("docked");
+      return <FileViewerView key={place} variant={place} reader={reader} />;
+    }
+    try {
+      render(<Moving />);
+      fireEvent.contextMenu(await screen.findByRole("img", { name: "image.png" }), { clientX: 10, clientY: 10 });
+      fireEvent.click(screen.getByRole("button", { name: "Copy image" }));
+      await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
+      React.act(() => move());
+      expect(document.querySelector('[data-variant="docked"]')).not.toBeNull();
+      React.act(() => reject(new Error("Write blocked")));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Copy failed: Write blocked");
+    } finally {
+      cleanup();
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(navigator, "clipboard");
+      URL.createObjectURL = oldCreate;
+      URL.revokeObjectURL = oldRevoke;
+    }
+  });
+
+  // FS-03.R138: a JPEG that cannot be drawn is a conversion failure, not a blank PNG.
+  it("reports Copy failed and writes nothing when a JPEG cannot be drawn for conversion", async () => {
+    const oldCreate = URL.createObjectURL;
+    const oldRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:copy-image");
+    URL.revokeObjectURL = vi.fn();
+    const toBlob = vi.spyOn(HTMLCanvasElement.prototype, "toBlob");
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const written: Blob[] = [];
+    // The real clipboard awaits each item's data before replacing its contents.
+    const write = vi.fn(async (items: Array<{ data: Record<string, Promise<Blob>> }>) => { written.push(await items[0].data["image/png"]); });
+    vi.stubGlobal("ClipboardItem", class { constructor(public data: Record<string, Promise<Blob>>) {} });
+    vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 4, height: 3, close: vi.fn() })));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
+    try {
+      server.use(http.get("/api/sessions/:id/file", () => HttpResponse.json(fileBody({ path: "photo.jpg", content: "", line_count: 0, image: { mime_type: "image/jpeg", data: "aW1hZ2U=" } }))));
+      render(<FileViewer agentId="a_1" link={{ path: "photo.jpg" }} onClose={vi.fn()} />);
+      fireEvent.contextMenu(await screen.findByRole("img", { name: "photo.jpg" }), { clientX: 10, clientY: 10 });
+      fireEvent.click(screen.getByRole("button", { name: "Copy image" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Copy failed: The image could not be converted.");
+      expect(written).toEqual([]);
+      expect(toBlob).not.toHaveBeenCalled();
+    } finally {
+      cleanup();
+      getContext.mockRestore();
+      toBlob.mockRestore();
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(navigator, "clipboard");
+      URL.createObjectURL = oldCreate;
+      URL.revokeObjectURL = oldRevoke;
+    }
+  });
+
+  // FS-03.R119/R138: the loaded file's path is literal, so a `#` in its name is kept
+  // by Copy path and by the reveal target, from the image menu and the path header.
+  it("keeps a literal # in the loaded file's name for Copy path and Open in Finder", async () => {
+    resetRevealSupportedForTest();
+    const oldCreate = URL.createObjectURL;
+    const oldRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:copy-image");
+    URL.revokeObjectURL = vi.fn();
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const reveals: string[] = [];
+    let capabilities = false;
+    server.use(
+      http.get("/api/capabilities", () => { capabilities = true; return HttpResponse.json({ reveal_in_finder: true }); }),
+      http.post("/api/sessions/:id/file/reveal-in-finder", async ({ request }) => {
+        reveals.push(((await request.json()) as { path: string }).path);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.get("/api/sessions/:id/file", () => HttpResponse.json(fileBody({ path: "design#final.png", content: "", line_count: 0, image: { mime_type: "image/png", data: "aW1hZ2U=" } }))),
+    );
+    try {
+      render(<RevealInFinderProvider agentId="a_1"><FileViewer agentId="a_1" link={{ path: "design#final.png" }} onClose={vi.fn()} /></RevealInFinderProvider>);
+      const image = await screen.findByRole("img", { name: "design#final.png" });
+      await waitFor(() => expect(capabilities).toBe(true));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fireEvent.contextMenu(image, { clientX: 10, clientY: 10 });
+      fireEvent.click(screen.getByRole("button", { name: "Copy path" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("design#final.png"));
+      fireEvent.contextMenu(screen.getByTitle("design#final.png"), { clientX: 10, clientY: 10 });
+      fireEvent.click(screen.getByRole("button", { name: "Open in Finder" }));
+      await waitFor(() => expect(reveals).toEqual(["design#final.png"]));
+    } finally {
+      cleanup();
+      Reflect.deleteProperty(navigator, "clipboard");
+      URL.createObjectURL = oldCreate;
+      URL.revokeObjectURL = oldRevoke;
+      resetRevealSupportedForTest();
     }
   });
 

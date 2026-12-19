@@ -299,6 +299,18 @@ describe("Project Files dialog", () => {
     await waitFor(() => expect(files).toHaveFocus());
   });
 
+  // FS-03.R119/R138: the preview's file menu reveals the literal file in the project's scope.
+  it("reveals the previewed file, with a literal # in its name, from the preview's menu", async () => {
+    catalogBody = { ...catalog, entries: [entry("notes#v2.md")] };
+    const dialog = await openFiles();
+    fireEvent.click(dialog.querySelector('tr[data-path="notes#v2.md"]')!);
+    await within(dialog).findByRole("button", { name: "Back to files" });
+    await within(dialog).findByRole("heading", { name: "Plan" });
+    fireEvent.contextMenu(dialog.querySelector<HTMLElement>(".file-viewer-path")!, { clientX: 5, clientY: 6 });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Open in Finder" }));
+    await waitFor(() => expect(reveals).toEqual(["notes#v2.md"]));
+  });
+
   it("closes the preview's own file menu on Escape before the dialog", async () => {
     const dialog = await openFiles();
     fireEvent.click(dialog.querySelector('tr[data-path="page.html"]')!);

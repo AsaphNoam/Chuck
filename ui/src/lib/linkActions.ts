@@ -57,13 +57,19 @@ export function fileActions(pushError: PushError, { path, copyPath = path, open,
   ];
 }
 
-export function webLinkActions(href: string, pushError: PushError, onOpenInBrowser?: OpenInBrowser, onRevealInFinder?: OpenInBrowser) {
-  const file = classifyFileLink(href);
-  if (file) return fileActions(pushError, {
-    path: file.path,
-    open: onOpenInBrowser && isHtmlPath(file.path) && !window.location.pathname.startsWith("/phone") ? { label: "Open in browser", run: onOpenInBrowser } : undefined,
+/** The file actions for a path that is already literal, such as the file a viewer
+ *  loaded; a `#` or `:12` in its name stays part of the name (FS-03.R119/R138). */
+export function pathActions(path: string, pushError: PushError, onOpenInBrowser?: OpenInBrowser, onRevealInFinder?: OpenInBrowser) {
+  return fileActions(pushError, {
+    path,
+    open: onOpenInBrowser && isHtmlPath(path) && !window.location.pathname.startsWith("/phone") ? { label: "Open in browser", run: onOpenInBrowser } : undefined,
     reveal: onRevealInFinder,
   });
+}
+
+export function webLinkActions(href: string, pushError: PushError, onOpenInBrowser?: OpenInBrowser, onRevealInFinder?: OpenInBrowser) {
+  const file = classifyFileLink(href);
+  if (file) return pathActions(file.path, pushError, onOpenInBrowser, onRevealInFinder);
   return [
     // Opened synchronously from the menu click so the browser treats it as user-initiated.
     { label: "Open in new tab", select: () => { window.open(href, "_blank", "noopener,noreferrer"); } },

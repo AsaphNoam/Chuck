@@ -36,6 +36,7 @@ import { DiffBlock } from "../components/chat/renderers/DiffBlock";
 import { AnnotationCard, annotationTargetId } from "../components/chat/renderers/AnnotationCard";
 import { AnnotationJumpContext, AnnotationLinkContext, useAnnotationNavigation, useAnnotationSource } from "../components/chat/annotationNavigation";
 import { FileViewerView } from "../components/chat/FileViewer";
+import { MenuPortalContext } from "../components/ui/PointerContextMenu";
 import type { FileLink } from "../components/chat/renderers/filePath";
 import { FileTabsNotice, FileTabsReader } from "../features/fileTabs/FileTabs";
 import { ownerKey, pathKey } from "../features/fileTabs/model";
@@ -245,7 +246,39 @@ function ReaderModal({ open, dialogRef, onCancel, children }: {
       document.body.style.overflow = previous;
     };
   }, [open, dialogRef]);
-  return <dialog ref={dialogRef} className="phone-file-preview" onCancel={onCancel} aria-label="File content">{children}</dialog>;
+  // Menus mount inside the modal dialog, where they stay reachable; Escape then
+  // closes the open menu before the reader (FS-20.R56, TS-08.R129). The flag lives
+  // only for the Escape keydown that raised it, wherever focus is.
+  const [content, setContent] = useState<HTMLDialogElement | null>(null);
+  const menuAtEscape = useRef(false);
+  const setRef = useCallback((element: HTMLDialogElement | null) => {
+    (dialogRef as { current: HTMLDialogElement | null }).current = element;
+    setContent(element);
+  }, [dialogRef]);
+  useEffect(() => {
+    if (!open || !content) return;
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      menuAtEscape.current = Boolean(content.querySelector(".context-menu"));
+      if (!menuAtEscape.current) return;
+      event.preventDefault();
+      setTimeout(() => { menuAtEscape.current = false; });
+    };
+    document.addEventListener("keydown", keydown, true);
+    return () => document.removeEventListener("keydown", keydown, true);
+  }, [open, content]);
+  return (
+    <dialog ref={setRef} className="phone-file-preview" aria-label="File content"
+      onCancel={(event) => {
+        if (menuAtEscape.current) {
+          event.preventDefault();
+          return;
+        }
+        onCancel();
+      }}>
+      <MenuPortalContext.Provider value={content}>{children}</MenuPortalContext.Provider>
+    </dialog>
+  );
 }
 
 // The question ids the runtime holds for the open agent; undefined until read.

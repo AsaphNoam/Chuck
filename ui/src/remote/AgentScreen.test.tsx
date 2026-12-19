@@ -1701,6 +1701,52 @@ describe("AgentScreen management and views", () => {
   });
 
   // The reader preserves saved tabs and the tracked-file link restriction.
+  // FS-03.R138, FS-20.R56: the image menu mounts inside the modal reader, so it can be
+  // clicked; its failure shows there; and Escape closes the menu before the reader.
+  it("keeps the image menu and its Copy failed inside the phone reader, closing the menu first on Escape", async () => {
+    const oldCreate = URL.createObjectURL;
+    const oldRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:phone-image");
+    URL.revokeObjectURL = vi.fn();
+    vi.stubGlobal("ClipboardItem", undefined);
+    server.use(
+      http.get("/api/sessions/a1/files", () => HttpResponse.json({ agent_id: "a1", files: [{ path: "diagram.png", edit_count: 1, last_ts: "2026-10-02T00:00:00Z", has_diff: false, diff_refs: [] }] })),
+      http.get("/api/sessions/a1/file", () => HttpResponse.json({ path: "diagram.png", content: "", line_count: 0, truncated: false, language: "", image: { mime_type: "image/png", data: "aW1hZ2U=" } })),
+    );
+    try {
+      renderScreen();
+      fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+      const row = (await screen.findByText("diagram.png")).closest("li")!;
+      fireEvent.click(within(row).getByRole("button", { name: "Open file" }));
+      const reader = await screen.findByRole("dialog", { name: "File content" });
+      const image = await within(reader).findByRole("img", { name: "diagram.png" });
+
+      fireEvent.contextMenu(image, { clientX: 10, clientY: 10 });
+      const menu = document.querySelector(".context-menu")!;
+      expect(reader).toContainElement(menu as HTMLElement);
+      fireEvent.click(within(reader).getByRole("button", { name: "Copy image" }));
+      expect(within(reader).getByRole("alert")).toHaveTextContent("Copy failed");
+
+      fireEvent.contextMenu(image, { clientX: 10, clientY: 10 });
+      const copy = within(reader).getByRole("button", { name: "Copy image" });
+      const escape = fireEvent.keyDown(copy, { key: "Escape" });
+      expect(escape).toBe(false);
+      fireEvent(reader, new Event("cancel", { cancelable: true }));
+      expect(document.querySelector(".context-menu")).toBeNull();
+      expect(screen.getByRole("dialog", { name: "File content" })).toBe(reader);
+
+      // With no menu open, Escape closes the reader as before.
+      fireEvent.keyDown(within(reader).getByRole("img", { name: "diagram.png" }), { key: "Escape" });
+      fireEvent(reader, new Event("cancel", { cancelable: true }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument());
+    } finally {
+      cleanup();
+      vi.unstubAllGlobals();
+      URL.createObjectURL = oldCreate;
+      URL.revokeObjectURL = oldRevoke;
+    }
+  });
+
   it("opens tracked files as saved tabs in the reader and refuses untracked links", async () => {
     const paths: string[] = [];
     server.use(

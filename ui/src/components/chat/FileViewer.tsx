@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { getFileContent, probeFileContent } from "../../api/client";
 import type { FileContent, FileProbe } from "../../api/types";
 import { useFileFreshness } from "../../features/fileTabs/useFileFreshness";
@@ -10,10 +10,9 @@ import type { FileLink } from "./renderers/filePath";
 import type { AnnotationDraft } from "../../api/types";
 import { clipAnnotationExcerpt } from "../../lib/annotations";
 import { useRevealInFinder } from "../../lib/revealInFinder";
-import { claimWebLink, isHtmlPath, webLinkActions, type OpenInBrowser } from "../../lib/linkActions";
+import { claimWebLink, isHtmlPath, pathActions, webLinkActions, type OpenInBrowser } from "../../lib/linkActions";
 import { copyImage } from "../../lib/copyText";
 import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextMenu";
-import { useUiStore } from "../../store/uiStore";
 import { HtmlPreview } from "./HtmlPreview";
 import { CsvTable } from "./CsvTable";
 import { isCsvPath, parseCsv, type CsvSort } from "../../lib/csv";
@@ -74,6 +73,13 @@ export function useFileReader({ agentId, link, load, probe, editor, selected = t
   cancelPending?: () => void;
 }) {
   const [view, setView] = useState<ViewState>({ status: "loading" });
+  // A file-menu failure belongs to the open file, not one presentation of it, so a
+  // copy that fails after the view moves between chat and Focus file still shows
+  // (FS-03.R138, INV §8).
+  const [menuFailure, setMenuFailure] = useState<{ title: string; body: string } | null>(null);
+  const reportMenuFailure = useCallback((title: string, body: string) => setMenuFailure({ title, body }), []);
+  const clearMenuFailure = useCallback(() => setMenuFailure(null), []);
+  useEffect(() => { setMenuFailure(null); }, [link?.path]);
   const [rendered, setRenderedState] = useState(initialView?.rendered ?? true);
   const [reloadKey, setReloadKey] = useState(0);
   // A tab's read that its limiter dropped before it started; it reads again
@@ -191,6 +197,9 @@ export function useFileReader({ agentId, link, load, probe, editor, selected = t
   return {
     link,
     view,
+    menuFailure,
+    reportMenuFailure,
+    clearMenuFailure,
     rendered,
     freshness: { ...freshness, changing: freshness.changing || reading, stale: readError || freshness.stale },
     editing,
@@ -250,7 +259,9 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
   const link = reader.link as FileLink;
   const bodyRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<PointerMenuState | null>(null);
-  const pushError = useUiStore((state) => state.pushError);
+  // Menu failures show inside the viewer: a toast is hidden behind a modal
+  // reader and the phone has no toast area (FS-03.R138, INV §8).
+  const { menuFailure, reportMenuFailure, clearMenuFailure } = reader;
   const revealInFinder = useRevealInFinder();
   const editorIdentity = reader.editor?.identity;
   const recoveredDraft = editorIdentity ? getDraft(editorIdentity) : undefined;
@@ -307,7 +318,10 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
   // Rendered only the path (FS-13.R25).
   const currentSelection = () => !reader.editing && view.status === "loaded" && !view.file.image && !showFormatted && !showHtml && !showTable ? selectionDraft(bodyRef.current, view.file.path, showRendered) : null;
 
-  const openFileMenu = (x: number, y: number, target = shownPath) => setMenu({ x, y, actions: webLinkActions(target, pushError, onOpenInBrowser, revealInFinder) });
+  // The loaded file's own path is literal; only a claimed link is parsed (FS-03.R119).
+  const openFileMenu = (x: number, y: number, link?: string) => setMenu({ x, y, actions: link
+    ? webLinkActions(link, reportMenuFailure, onOpenInBrowser, revealInFinder)
+    : pathActions(shownPath, reportMenuFailure, onOpenInBrowser, revealInFinder) });
   useEffect(() => { setMenu(null); }, [shownPath, view.status, rendered]);
 
   const openSelectionMenu = (event: MouseEvent<HTMLDivElement>) => {
@@ -317,8 +331,8 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
       // A displayed image adds Copy image ahead of the file actions (FS-03.R138).
       event.preventDefault();
       setMenu({ x: event.clientX, y: event.clientY, actions: [
-        { label: "Copy image", select: () => { void copyImage(imageBlob(image), pushError); } },
-        ...webLinkActions(shownPath, pushError, onOpenInBrowser, revealInFinder),
+        { label: "Copy image", select: () => { clearMenuFailure(); void copyImage(imageBlob(image), reportMenuFailure); } },
+        ...pathActions(shownPath, reportMenuFailure, onOpenInBrowser, revealInFinder),
       ] });
     } else if (selected && onSelectionMenu) {
       event.preventDefault();
@@ -327,7 +341,7 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
       // A right-click on a rendered link is claimed here, so the one menu that
       // opens acts on the linked file, not the file being read (FS-03.R119, INV §2).
       event.preventDefault();
-      openFileMenu(event.clientX, event.clientY, claimWebLink(event) ?? shownPath);
+      openFileMenu(event.clientX, event.clientY, claimWebLink(event));
     }
   };
 
@@ -378,6 +392,11 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
           }}>{closeLabel}</button>}
         </div>}
       </header>
+      {menuFailure && (
+        <p className="file-viewer-error file-viewer-menu-failure" role="alert">
+          {menuFailure.title}: {menuFailure.body} <button type="button" className="ad-button-secondary" onClick={clearMenuFailure}>Dismiss</button>
+        </p>
+      )}
       {selectionHint && view.status === "loaded" && <p className="file-viewer-meta" role="status">Select text in the file to annotate it.</p>}
       {view.status === "loaded" && (!mobile || view.file.truncated || reader.freshness.available || reader.freshness.stale) && (
         <p className="file-viewer-meta" data-slot="metadata">
@@ -416,7 +435,7 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
         ) : view.status === "loaded" && (view.file.image ? (
           <FileImage key={view.readAt.getTime()} image={view.file.image} path={view.file.path} />
         ) : showHtml ? (
-          <HtmlPreview key={view.readAt.getTime()} content={view.file.content} path={view.file.path} onContextMenu={onOpenInBrowser || revealInFinder ? openFileMenu : undefined} />
+          <HtmlPreview key={view.readAt.getTime()} content={view.file.content} path={view.file.path} onContextMenu={onOpenInBrowser || revealInFinder ? (x, y) => openFileMenu(x, y) : undefined} />
         ) : showTable ? (
           <CsvTable rows={csvTable.rows} columns={csvTable.columns} sort={csvSort} onSort={(sort) => setCsvSortState({ path: shownPath, sort })} />
         ) : showRendered ? (

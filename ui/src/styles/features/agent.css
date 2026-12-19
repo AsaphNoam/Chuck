@@ -2335,6 +2335,17 @@ a.agent-mini-card:focus-visible {
   margin: 0;
 }
 
+/* A file-menu failure sits under the header, where every reader surface shows it
+   (FS-03.R138). */
+.file-viewer-menu-failure {
+  align-items: baseline;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--ad-space-2);
+  padding: var(--ad-space-2) var(--ad-space-3);
+}
+
 /* The cited line is marked so it is found rather than hunted for (FS-03.R52). */
 .file-viewer-body [data-file-marked="true"] {
   background: var(--ad-highlight);

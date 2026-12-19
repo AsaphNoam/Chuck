@@ -359,6 +359,9 @@ const readerMarkdown = [
 function matrixReader(): FileReader {
   return {
     freshness: { changing: false, available: false, stale: null },
+    menuFailure: null,
+    reportMenuFailure: () => undefined,
+    clearMenuFailure: () => undefined,
     editing: false,
     editor: undefined,
     setEditing: () => undefined,

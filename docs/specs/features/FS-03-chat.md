@@ -1350,11 +1350,13 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   navigating away. Paired phone clients and unsupported hosts cannot invoke the action. The
   project browser uses the same action with its project scope (FS-11.R15–R16).
 - **R138 — Copy an image from the file viewer.** Right-clicking a displayed image in the file
-  viewer opens the viewer's file menu with **Copy image** first, followed by R119's actions.
-  Copy image places the displayed image on the clipboard as PNG, converting JPEG, WebP or GIF
-  (its first frame). A browser without image clipboard access, or a failed conversion or write,
-  reports **Copy failed** and changes nothing. An image that failed to display offers no Copy
-  image.
+  viewer opens the viewer's file menu with **Copy image** first, followed by R119's actions
+  for the loaded file's literal path. Copy image places the displayed image on the clipboard as
+  PNG, converting JPEG, WebP or GIF (its first frame). A browser without image clipboard access,
+  or a failed conversion or write, reports **Copy failed** and changes nothing. The viewer's
+  file-menu failures show inside the viewer, in desktop chat, Focus file, Project Files, Think
+  Tank and the phone reader alike. On the phone the menu opens inside the reader, and Escape
+  closes it before the reader. An image that failed to display offers no Copy image.
 - **R120 — Render CSV as a table in the existing viewer.** Complete readable `.csv`
   files offer **Table** and **Source**, defaulting to Table for an uncited file that can be parsed.
   Display cells as literal text, preserving quoted commas, embedded newlines, escaped quotes,
@@ -2156,8 +2158,11 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   and phone integration tests plus rendered desktop/phone fixtures. Durable replay retains the
   child records while presenting the same concise activity.
 - **A106** (R138) — Right-click a PNG and a JPEG in the desktop file viewer and choose Copy
-  image; each pastes as an image. Without image clipboard support the menu reports Copy failed.
-  Verify with `FileViewer.test.tsx` and a rendered browser check.
+  image; each pastes as the displayed image. Without image clipboard support, or when the
+  image cannot be converted, Copy failed shows in the open reader and the clipboard keeps its
+  contents, including in Project Files and the phone reader. Copy path on `design#final.png`
+  copies that name. Verify with `FileViewer.test.tsx`, `AgentScreen.test.tsx` and
+  `ui/scripts/copy-image-render.mjs`.
 
 ## 6. Deviations & open decisions
 
