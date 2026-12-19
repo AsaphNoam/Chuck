@@ -484,59 +484,58 @@ specs, live user state or unrelated dirty files changed.
 
 ## Review findings
 
-### Five-message chat queue design (`8b357cdf`, reviewed 2026-12-19) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Five-message chat queue design (`a2acf0bf`, independently reviewed 2026-12-19) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Revised in the spec commit that follows `b5e22b11`; findings stay open until an independent
-Codex Sol 6.2 High review verifies them. The revision adds durable `claimed`/`writing`/`submitted`
-points with a `prompt_unsent` settlement, head admission by Send or empty Steer through manual
-quota binding, replay from immutable original-request evidence, and a token-owned `withdrawing`
-handoff with a two-minute lease.
+Closed **CHAT-QUEUE-DESIGN-3**. TS-02.R73 and TS-03.R99 store the original text, action,
+recovery source and ordered selectors with the descriptor metadata used by
+`messagePayloadHash` (`internal/server/attachments.go:422–438,536–540`). Looking up that
+receipt before resolving JSON attachment IDs makes replay independent of the revised payload
+and pruned files. FS-22.A12 covers both exact replay and content conflict after pruning.
+The three findings below still block implementation.
 
-- **Must fix** **CHAT-QUEUE-DESIGN-1** — Define which durable evidence settles a claimed
-  message at the provider-write boundary. The reused path publishes and indexes the prompt and
-  marks the receipt `submitted` before the provider call (`internal/runtime/chat.go:1312–1322`
-  and `internal/runtime/chat.go:1435–1454`). Startup leaves submitted receipts alone
-  (`internal/state/attachment_receipts.go:173–190`).
-  A dashboard crash in that window can leave the operator with a searchable sent message and no
-  recovery for a prompt the adapter never read. A canonical user event proves Chuck recorded the
-  prompt. Specify how queue claims keep the required durable intent and how transcript, search
-  and receipt status distinguish pre-write, possible write and confirmed consumption. Kill Chuck
-  after history append but before the write, then after a frame reaches the adapter but before any
-  reply. Check for recoverable unsent input and explicit uncertainty respectively (FS-03.R48/R100/R133–R134,
-  TS-01.R54, TS-02.R73, INV §§9/15/19/20).
-- **Must fix** **CHAT-QUEUE-DESIGN-2** — Define manual Send when quota blocks an idle runtime
-  with pending follow-ups. TS-01.R54 preserves the queue behind quota and requires later Sends to
-  queue behind it. With Auto continue already off, a quota failure still sets the runtime block
-  and creates a disabled episode with no scheduled continuation (`internal/runtime/quota.go:272–292`,
-  `internal/server/quota.go:83–100`). The existing manual Send can start a turn and bind that
-  episode (`internal/runtime/chat.go:748–769,1193–1206,1301–1308`). The planned path can leave
-  the operator's retry waiting behind a head with no wake-up. Specify which deliberate action
-  can admit the head and how it arbitrates with continuation while preserving FIFO and draft
-  ownership. Queue two messages, trigger quota with Auto continue off, make the provider
-  available, then exercise the operator's manual recovery without replacing the runtime
-  (FS-01.R43, FS-03.R132, INV §§5/8/18).
-- **Must fix** **CHAT-QUEUE-DESIGN-3** — Keep original Send replay verifiable after attachments
-  are edited out. TS-02.R73 keeps the original fingerprint and revises the deliverable references.
-  The current JSON parser resolves every `attachment_ids` entry before looking up the receipt
-  (`internal/server/attachments.go:387–402,476–489,536–576`). Startup prunes copies without a
-  reference in a receipt or transcript (`internal/server/attachment_recovery.go:91–122`).
-  A CLI caller can Send using an attachment ID from another pending row and lose the response.
-  If another client edits the attachment out of both rows before they deliver, startup can prune
-  the copy and reject the caller's exact replay as an invalid upload. Preserve enough original
-  request evidence to validate replay independently of revised file ownership. Test the original
-  JSON replay and a changed payload after the removed blob is pruned (TS-03.R74/R99, TS-02.R73,
-  INV §§15/19).
-- **Must fix** **CHAT-QUEUE-DESIGN-4** — Give text withdrawal an exclusive handoff through
-  draft acknowledgement. The design releases a recovery receipt at withdrawal and later
-  acknowledges it after the browser merges the text into its composer. Released receipts are
-  immediately discoverable and claimable by a recovery Send
-  (`internal/state/attachment_receipts.go:95–100,127–133`). The shared browser helper writes the
-  draft before dismissing the receipt and treats an already-settled receipt as success
-  (`ui/src/lib/heldMessage.ts:69–81`). If a second device recovers and sends during that interval,
-  the withdrawing browser can keep the same text in its composer as fresh input. Define who
-  can claim a withdrawal in progress and how it becomes recoverable if the issuing browser
-  disappears. Hold the DELETE response while another device attempts recovery, then check a
-  lost acknowledgement and a browser that never returns (FS-03.R90/R133, TS-02.R73, INV §§5/18/19).
+- **Must fix** **CHAT-QUEUE-DESIGN-1** — Define consumption and sent visibility separately.
+  The new durable `claimed`/`writing` boundary and `prompt_unsent` repair cover the original
+  pre-write crash. TS-01.R54 still treats any prompt result as consumption. Pinned Claude ACP
+  0.115.1 and Codex ACP 2.13.0 both return `end_turn` with typed terminal failure metadata.
+  Chuck already classifies that shape as a failure (`internal/runtime/quota.go:226–245,293–305`).
+  An ordinary or queued prompt refused on quota can therefore be marked submitted and lose the
+  recovery offer required by FS-03.R100 and FS-01.R42. Also, the planned projection retires the
+  pending row at the canonical echo and hides the prompt only after `prompt_unsent` arrives
+  (TS-08.R186). With the writer held before `writing`, that echo can show a sent bubble before
+  any provider write, contrary to FS-03.R133. Use the shared turn classifier and correlated
+  output for receipt settlement, and define when live history and search may expose the
+  pre-write record. In addition to the two crash checks, hold the write open while reading
+  history/search, then inject a metadata-bearing quota result without turn output and verify
+  an uncertain recovery offer (TS-01.R54, TS-02.R73, TS-04.R86, INV §§15/19/20).
+- **Must fix** **CHAT-QUEUE-DESIGN-2** — Give a full, quota-blocked queue a reachable manual
+  action and handle a continuation claim that never starts. TS-01.R54 names the head and
+  preserves FIFO, but the existing manual binder only records a turn and does not guard against
+  a claimed episode or cancel a schedule (`internal/state/quota.go:491–530`). The dispatcher
+  claims before runtime admission and can defer or hold without a turn completion
+  (`internal/server/quota_dispatch.go:167–201,339–347`). A Send that lost to that claim can
+  fill the queue and leave the operator waiting for a completion that never comes. Empty Steer
+  is the only capacity-independent action in the design, while the existing controls require
+  busy plus steering capability and the runtime rejects unsupported steering
+  (`ui/src/components/chat/Composer.tsx:290`, `ui/src/remote/AgentScreen.tsx:1412,1510`,
+  `internal/runtime/chat.go:865–871`). Define atomic manual binding/cancellation versus
+  provider admission, re-evaluation if dispatch never starts, and how the idle head action
+  reaches an ordinary turn while preserving the capability gate for native Steer. Verify on
+  desktop and phone with a full queue and Auto continue off, and race a manual request against
+  a continuation claim that ends in deferral or needs attention (FS-01.R43, FS-03.R50/R132,
+  TS-03.R99, INV §§5/8/18).
+- **Must fix** **CHAT-QUEUE-DESIGN-4** — Make the acknowledging browser apply the draft
+  transfer once. The token and lease in TS-02.R73 exclude other devices until acknowledgement
+  or release. TS-08.R186 persists a handoff slot, replays a lost acknowledgement and prepends
+  the text after success, but leaves the merge and slot retirement as separate effects.
+  The current draft helper prepends unconditionally through a best-effort write with no
+  operation identity (`ui/src/components/chat/drafts.ts:61–76,93–101,131–137`). A browser
+  closed after persisting the merge but before removing the slot can prepend it again on reload.
+  Removing the slot first, or dropping it after a failed draft write, can lose the only
+  recoverable copy after the server dismisses the receipt. Specify durable, idempotent local
+  application keyed by the handoff token, including failed draft persistence. Exercise reload
+  after a successful server acknowledgement on either side of the local draft write, and
+  verify one copy and preservation of newer draft text (FS-03.R90/R133/A103, TS-08.R186,
+  INV §§5/15/19).
 
 ### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
