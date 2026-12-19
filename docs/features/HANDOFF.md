@@ -495,6 +495,15 @@ and pruned files. FS-22.A12 covers both exact replay and content conflict after 
 Implementation waits on the remaining Must-fix cases below. This was a design review of the
 specifications and shipped seams. The planned queue still owes the acceptance checks.
 
+The follow-up spec commit after `9ba90320` revises -1, -2 and -4, which remain open until
+independent Codex Sol 6.2 High verification. Replies acknowledge admission at `claimed`. A
+committed marker gates every frame. The receipt filters history and search, so an unsent
+release hides a surviving marker. `index_pending` drives startup re-indexing. A pending manual
+admission lives on the head receipt. Send now waits on any reservation by this generation's
+quota continuation and survives a replacement episode. Browser draft writes merge unseen
+logged transfers after a per-tab baseline. The ready change traces each sequence. No product
+decision is pending. The reply value `sent` keeps its shipped meaning of admitted, not written.
+
 - **Must fix** **CHAT-QUEUE-DESIGN-1** — Align the wire reply with the transport boundary and
   complete marker repair. Verified the `writing` receipt as the authority, startup repair of a
   missing marker before `unknown`, and current-receipt replay by either ID, including

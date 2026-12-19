@@ -2163,7 +2163,13 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   starting but before the message enters history. Verify that after restart the message shows
   in history and search with the may-have-been-sent warning. Let a continuation reach the agent
   and then stop without a turn while a manual retry is waiting, and verify the oldest message
-  starts once and later continuations are not held back.
+  starts once and later continuations are not held back. Pause delivery before it reaches the
+  agent for both Send and Send now. Verify the reply reports the message as accepted for
+  delivery, while history and search do not show it yet. Fail the history write so the message
+  is never sent, and verify history, search, recovery and a retried request all report it as
+  unsent, including after restart. Use Send now just as a continuation is being started, and
+  verify it waits instead of reporting the agent busy. Let that continuation hit the quota limit
+  again, and verify the oldest message still starts once.
 - **A103 (planned)** (R133, R135) — With three messages queued and a separate draft, edit
   the middle row's text and attachments. Save and verify its position, the other messages,
   and the separate draft. Cancel an editor with changes and verify the queued content is intact.
@@ -2178,7 +2184,10 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   of one withdrawal, withdraw a different message in a second tab, and reload. Verify each
   withdrawn text appears in the draft once. Make draft saving fail, type more text, restore
   saving, and complete a withdrawal. Verify the withdrawn text and the newer typed text are both
-  kept, each once.
+  kept, each once. With two tabs open on the same draft and updates between them delayed,
+  complete one withdrawal in each tab while the first tab has unsaved text. Type in the second tab,
+  then in the first, and reload. Verify both withdrawn texts appear once and the first tab's
+  text, saved last, is kept. Typed text from different tabs still follows the last save.
 
 - **A104** (R136) — Interleave two thought spans and two tool calls without a message between
   them. Desktop and phone show one disclosure and retain the chronological detail and tool

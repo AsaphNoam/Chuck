@@ -887,82 +887,95 @@ settlement, so a definite provider refusal can restore the entry at the head. A 
 no-consumption Steer fallback transfers the same claim to the next ordinary turn.
 
 Queue claims fence the exact generation, turn and receipt revision before any provider write.
-Every receipt-bearing prompt turn on this path, queued or direct, crosses durable points in order.
-1. The claim records `claimed`.
-2. The canonical user event is appended with `delivery: "pending_write"`. Live projections,
-   transcript reads and search exclude a pending-write user event. The queue row stays visible
-   as sending.
-3. Immediately before the `session/prompt` transport write, the runtime commits `writing` to
-   the receipt. That receipt commit is the authoritative possible-write point. It then appends a
-   `prompt_written` marker for the request ID. The marker makes the event visible in history,
-   publishes it live and indexes it for search. The pending row retires only then. The transport
-   write starts only after both succeed. If the marker append fails, nothing has been written. The
-   runtime compares and sets `writing` to `released`, surfaces the history error, and leaves the
-   event hidden, as with any pre-write failure. A crash after the receipt commit and before the
-   marker is repaired at startup, as described below.
-4. The runtime settles the receipt from the shared turn classifier used for quota and session
+Every receipt-bearing prompt turn on this path, queued or direct, crosses these durable points in
+order. The receipt is the single authority for delivery, visibility and search (TS-02.R73).
+1. The claim commits `claimed` and reserves the turn. This is the admission point. The HTTP
+   acknowledgement (TS-03.R99) may answer from here on and claims only admission.
+2. The canonical user event is appended with `delivery: "pending_write"`. Readers hide it.
+3. Immediately before the `session/prompt` transport write, the runtime commits `writing` with
+   `index_pending` set. It then appends a `prompt_written` marker for the request ID. The marker
+   must return `CommitCommitted` before any transport write. If it returns `CommitUncertain` or
+   `CommitNotWritten`, the marker may still be durable, but no frame has been sent. The runtime
+   then compares and sets `writing` to `released` with reason `unsent`, surfaces the history error,
+   and sends nothing. A committed marker whose index write failed still proceeds, and
+   `index_pending` stays set. A successful index clears it.
+4. The transport write follows. A wait for the write slot, a context error or a frame-write
+   error is treated as uncertain, because a partial frame may have reached the adapter. Such a
+   failure settles `unknown`. Only a consumption-free settlement path described below can settle
+   `submitted`.
+5. The runtime settles the receipt from the shared turn classifier used for quota and session
    failures (TS-04.R86/R105).
+
+Readers resolve every pending-write user event against its receipt. The event is visible in
+history, the live projection and search only when the receipt is `writing`, `submitted` or
+`unknown` and the marker is present. A `released` receipt with reason `unsent` hides the event
+even when a marker survived a sync error. Legacy user events without a delivery field remain
+visible. Search applies the same receipt filter to results, so a stale index entry never surfaces
+an unsent prompt.
 
 Consumption evidence is correlated provider output attributed to the turn. As in FS-03.R100, that
 output is assistant message or thought content, a tool call, a plan, or a permission request or
-question. Failure records, rate-limit
-or usage updates, notices and the prompt result itself are not consumption. A turn the classifier
-completes as success settles `submitted`. Correlated output during the turn also settles `submitted`,
-whatever the terminal outcome. A turn classified as quota, terminal failure, unknown or provider
-error settles `unknown` when it has no correlated output. That includes an `end_turn` result
-carrying typed failure metadata. The receipt then keeps the FS-03.R100/FS-01.R42 recovery offer.
-Quota evidence still names the receipt, so a successful continuation settles it through the
-existing source-request path. A failure, Stop or generation fence before `writing` releases the
-receipt as unsent and appends a `prompt_unsent` settlement for the request ID. The event was
-never visible or indexed, so no search removal is needed. A receipt that reached `writing`
-without consumption evidence settles `unknown` under FS-03.R100. Its user event stays visible
-with the duplicate warning. Once the gate can accept a turn again, it considers the next entry
-through the same path. A history or storage refusal that also prevents the next entry from
-starting leaves the rest available to withdraw or recover and surfaces the blocking error. The
-runtime retries admission only when the existing blocker clears. Reuse the prompt preparation and
-transcript path, correlating history by the original Send request ID.
+question. Failure records, rate-limit or usage updates, notices and the prompt result itself are
+not consumption. A turn the classifier completes as success settles `submitted`. Correlated
+output during the turn also settles `submitted`, whatever the terminal outcome. A turn classified
+as quota, terminal failure, unknown or provider error settles `unknown` when it has no correlated
+output. That includes an `end_turn` result carrying typed failure metadata. The receipt then keeps
+the FS-03.R100/FS-01.R42 recovery offer. Quota evidence still names the receipt, so a successful
+continuation settles it through the existing source-request path. A failure, Stop or generation
+fence before `writing` releases the receipt as unsent and appends a `prompt_unsent` settlement
+when the journal accepts it. A receipt that reached `writing` without consumption evidence settles
+`unknown` under FS-03.R100. Its user event stays visible with the duplicate warning. Once the gate
+can accept a turn again, it considers the next entry through the same path. A history or storage
+refusal that also prevents the next entry from starting leaves the rest available to withdraw or
+recover and surfaces the blocking error. The runtime retries admission only when the existing
+blocker clears. Reuse the prompt preparation and transcript path, correlating history by the
+original Send request ID.
 
 The quota gate controls when the current generation can drain again. A quota continuation has
 priority and its completion re-enters the same gate. Clearing the quota gate on a still-live agent
-reconsiders the head when ordinary turns are admissible. A blocked generation with an empty
-queue keeps the existing manual Send path. With pending entries, two operator actions request
-manual admission of the head. One is an accepted Send, which appends within capacity. The other
-is **Send now** for the displayed head and revision, which needs no capacity or steering
-capability (TS-03.R99). Native Steer keeps its busy and capability gates (FS-03.R50). Empty Steer
-during a busy turn keeps its approved promotion meaning.
+reconsiders the head when ordinary turns are admissible. A blocked generation with an empty queue
+keeps the existing manual Send path. With pending entries, two operator actions request manual
+admission of the head. One is an accepted Send, which appends within capacity. The other is
+**Send now** for the displayed head and revision, which needs no capacity or steering capability
+(TS-03.R99). Native Steer keeps its busy and capability gates (FS-03.R50). Empty Steer during a
+busy turn keeps its approved promotion meaning.
 
-Manual admission is one state transaction, `RequestQuotaManualAdmission`. Under the turn gate it
-compares the episode, the blocked generation and turn, and the head receipt and revision. An
-active attempt is an episode in `claimed` whose current attempt token has `provider_started`.
-`provider_started` on an episode in any other state names a settled attempt and is ignored. If no
-attempt is active, the transaction cancels the episode under FS-01.R43. That includes a
-scheduled, disabled, unknown-reset, deferred or needs-attention episode, a held episode that
-still carries `provider_started`, and one claimed by a dispatcher that has not started the
-provider. The cancellation invalidates the
-attempt token, so a later dispatcher admission fails its compare-and-set without a turn. The same
-transaction binds the head turn manually. The gate then clears the in-memory block for that
-generation and turn, and the head turn starts. If an attempt is active, the transaction records a
-durable `manual_admission_requested` mark for that exact attempt token and changes nothing else.
-The Send stays queued. Each transaction that settles the exact attempt clears the mark in the
-same commit and returns whether it was set. Those transactions are completion, deferral, hold,
-cancellation and post-start refusal. With the mark set, the server runs manual admission after
-the commit. The episode is then no longer `claimed`, so admission takes the cancel-and-bind
-branch and cannot set the mark again. After a successful continuation, the turn end hands the gate
-to the head first, and manual admission finds the head already claimed and does nothing. The
-episode row serializes both transactions. A manual request that commits after settlement sees no
-active attempt and admits directly. Replacement or teardown of the generation drops the mark. A new quota failure on the head re-blocks the generation and leaves
-the remaining entries in order. Withdraw, edit and recovery Send never admit the head. Stop,
-archive, transport exit and generation replacement close admission before releasing the old
-generation's remaining entries.
+A manual request is evaluated under the turn gate in this precedence:
+1. **Gate free.** `RequestQuotaManualAdmission` runs as one state transaction. It cancels the
+   current episode under FS-01.R43 unless an attempt is active, binds the head turn manually and
+   claims the head. The gate clears the in-memory block for that generation, and the head starts.
+   An active attempt is an episode in `claimed` whose current token has `provider_started`. A
+   settled episode that still carries `provider_started` is not active.
+2. **Gate reserved by this generation's quota continuation**, from the runtime turn reservation
+   through the attempt's settlement, whether or not `provider_started` has committed. The
+   request records a pending manual admission on the head receipt (TS-02.R73) and returns
+   `held`. If the attempt has not committed `provider_started`, the same transaction cancels the
+   episode, so `AdmitQuotaTurn` fails its compare-and-set and the reservation is abandoned
+   without a frame. A started attempt runs to its own settlement.
+3. **Gate held by any other turn.** Send is appended, and that turn's end drains the head. Send
+   now returns `409 turn_active`.
 
-Startup repairs orphaned receipts before serving sessions, with the receipt as the authority.
-It releases `claimed` receipts as unsent and appends the same settlement idempotently by request
-ID. For each `writing` receipt, it appends `prompt_written` if absent, so the possibly read
-prompt becomes visible and indexed, then settles the receipt `unknown`. A marker without a
-`writing` or later receipt cannot occur. The marker is appended only after that commit. Startup
-also clears every `manual_admission_requested` mark. Late
-callbacks can settle only the exact claim they owned. Whole-turn Edit continues to require a
-clear turn gate, including the absence of queued follow-ups (R51).
+Every release of the turn gate on a live generation checks the head for a pending manual
+admission before re-blocking or idling. That covers turn end, an abandoned reservation, a hold
+or deferral without a turn, and a provider-start refusal. If one is pending, the gate runs
+step 1 against the current episode. That episode may be a replacement written by
+`observeQuotaTx` when the continuation hit quota again. Step 1 cancels it as an inactive episode
+and starts the head once. After a successful continuation, the turn end claims the head through
+the ordinary drain. Any head claim clears the pending admission. Replacement or teardown releases
+the entries and their pending admission. A new quota failure on the head re-blocks the
+generation and leaves the remaining entries in order. Withdraw, edit and recovery Send never admit
+the head. Stop, archive, transport exit and generation replacement close admission before
+releasing the old generation's remaining entries.
+
+Startup repairs before serving sessions, with the receipt as the authority. It releases `claimed`
+receipts as unsent. For each `writing` receipt, it appends `prompt_written` if absent and settles
+the receipt `unknown`. For every receipt with `index_pending`, it reconciles the transcript and
+search index. Receipts that are `writing`, `unknown` or `submitted` with a present marker are
+re-indexed idempotently. Released `unsent` receipts get an idempotent `prompt_unsent` settlement
+if a marker exists and any index entry is removed. The flag is then cleared. Pending manual
+admissions vanish with the released entries. Late callbacks can settle only the exact claim they
+owned. Whole-turn Edit continues to require a clear turn gate, including the absence of queued
+follow-ups (R51).
 
 ## 3. Interfaces & data shapes
 

@@ -1168,31 +1168,37 @@ events never change durable ownership. Only the exact handoff acknowledgement be
 The reserved receipt remains tied to its exact claim until a definite Steer refusal returns it to
 pending, or until it settles through the normal input-delivery path.
 
-Delivery adds two values before `submitted`. `claimed` means the exact claim exists and nothing
-has been written to the provider. `writing` is recorded durably before the transport write and
-means the provider may have read the prompt. The receipt is the authority for both values. The
-canonical user event is stored as pending-write while the receipt is `claimed`. A
-`prompt_written` marker, appended after the `writing` commit and before the transport write,
-makes the event visible. The marker never precedes the receipt. A `writing` receipt without a
-marker is the only partial state. Startup repairs it by appending the marker before settling the
-receipt `unknown` (TS-01.R54). A marker append failure during a live turn releases the receipt
-before any write. The search indexer skips pending-write user events and indexes the event at
-its marker. Settlement to `submitted` or `unknown` follows the TS-01.R54 classifier. Each
-transition compares the exact claim, so late callbacks cannot move another claim. A release from
-`claimed` appends its `prompt_unsent` settlement before releasing the receipt. Replay of that
-repair is idempotent by request ID. Existing `submitted` receipts and user events without a
-delivery field remain visible as before.
+Delivery adds two values before `submitted`. `claimed` means the exact claim exists, the turn is
+admitted and nothing has been written to the provider. `writing` is committed durably before the
+marker and transport write, and means the provider may have read the prompt. The receipt is the
+single authority for delivery state, transcript visibility and search visibility. The receipt
+gains an additive `index_pending` flag, set in the `writing` commit and cleared after the marker
+is indexed or a startup reconciliation finishes. It also gains a release reason, where `unsent`
+marks a release before any frame. The canonical user event is stored as pending-write. A
+`prompt_written` marker, appended after the `writing` commit, can make it visible only while the
+receipt is `writing`, `submitted` or `unknown`. A marker can be durable while the receipt is
+`released` with reason `unsent`, when the append reported an uncertain sync. Readers then hide the
+event, and startup appends `prompt_unsent` and removes the index entry (TS-01.R54). The search
+indexer skips pending-write user events, indexes at the marker, and filters results by receipt
+state. Settlement to `submitted` or `unknown` follows the TS-01.R54 classifier. Each transition
+compares the exact claim, so late callbacks cannot move another claim. Repairs are idempotent by
+request ID. Existing `submitted` receipts and user events without a delivery field remain visible
+as before.
 
-The quota episode gains an additive `manual_admission_requested` mark bound to the exact attempt
-token. It can be set only while the episode is `claimed` with that token and `provider_started`.
-Completion, deferral, hold, cancellation and post-start refusal of that token each clear the mark
-in the same statement that settles the attempt, and report whether it was set. No other path
-clears it except startup and generation teardown. TS-01.R54 owns the follow-up admission.
+A pending chat receipt gains an additive `manual_admission_request_id`. It records the first
+accepted Send now or Send that requested manual admission while that receipt was the head. Later
+requests coalesce onto it. Each Send now request ID gets an additive admission row naming the
+head receipt, written in the same transaction and retained with that receipt, so its replay finds
+the head after the field clears. A Send keeps its own receipt. It is set only in the `RequestQuotaManualAdmission` transaction and cleared by the
+transaction that claims the receipt. It lives on the queue entry rather than the quota episode,
+so it survives `observeQuotaTx` replacing the episode and resetting its token. It is released
+with the entry on teardown and at startup. TS-01.R54 owns its precedence and consumption.
 
 Release never-submitted entries individually on teardown and release orphaned pending entries
 during startup. Startup releases `claimed` receipts as unsent through the same repair. It
-completes any missing marker for `writing` receipts and then settles them `unknown`. Keep released, failed and uncertain receipts available by exact
-request ID, with bounded pages for discovery. A new accepted recovery attempt settles only its
+completes any missing marker for `writing` receipts, settles them `unknown` and reconciles every
+`index_pending` receipt. Keep released, failed and uncertain receipts available by exact request
+ID, with bounded pages for discovery. A new accepted recovery attempt settles only its
 source receipt.
 
 A text withdrawal that requests draft handoff moves the entry to `withdrawing`. The move records a

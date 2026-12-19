@@ -2616,33 +2616,45 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   collapse while rows change, and attachment-bearing withdrawal.
 
   Plain-text withdrawal from desktop or phone uses the TS-03.R99 draft handoff. Its local state
-  lives in the existing per-agent draft record as the draft text, a map of handoff slots keyed by
-  token, and an applied-token set. One `localStorage` write changes them together. A Web Lock per
-  agent serializes every read-modify-write of the record across tabs when available. That includes
-  ordinary draft autosave, which rewrites only the draft text and preserves the slots and applied
-  tokens.
+  lives in the existing per-agent draft record, which gains these fields:
+  - a monotonically increasing `revision`;
+  - a map of handoff slots keyed by token;
+  - an applied-transfer log of `{token, text, revision}`.
+  One `localStorage` write changes them together. A Web Lock per agent serializes every
+  read-modify-write of the record across tabs when available. Each composer instance keeps a
+  `baseline`, the record revision its live text was last derived from or written at.
+
+  Every write from a composer passes through one merge, whether it is an apply or an ordinary
+  autosave. Under the lock, it reads the record and collects the log entries whose revision is
+  greater than its baseline and that it did not write itself. Those are transfers the stale tab
+  has not seen. The stored draft becomes the new slot text, if any, then those unseen transfer
+  texts newest first, then the composer's live text. That live text includes edits whose autosave
+  failed. Blank lines separate the parts, as under FS-03.R90. The write increments `revision`,
+  sets the baseline to it, and republishes the result to that composer only after the write
+  succeeds. A transfer enters a composer's text only through this merge or through adopting the
+  stored record, which also advances the baseline. A delayed or missing cross-tab notification
+  therefore never causes a stale composer to drop or duplicate a transfer. Ordinary typed text
+  from another tab keeps the shipped last-writer behavior.
   1. On the DELETE reply, add the slot `{token, text}` under its token. This write never replaces
-     or removes another token's slot, and it is skipped for an already applied token, so a
-     replayed DELETE reply cannot apply twice. If the write fails, release the handoff so the
-     server returns the text to recovery.
+     or removes another token's slot. It is skipped for a token already in the log, so a replayed
+     DELETE reply cannot apply twice. If the write fails, release the handoff so the server
+     returns the text to recovery.
   2. Acknowledge with the token. A lost reply is retried with the same token, including after
      reload, for every slot still present.
-  3. After a successful acknowledgement, in one write, for that exact token only: if it is not
-     applied, prepend its slot text to the base draft (FS-03.R90), add it to the applied set and
-     remove its slot. If it is already applied, only remove its slot. The base draft is the acting
-     tab's live composer text when one exists. That text includes edits whose autosave failed.
-     Otherwise the base is the stored draft. Publish the result to the live composer only after
-     the write succeeds.
+  3. After a successful acknowledgement, for that exact token, run the merge with its slot text.
+     The same write appends `{token, text, revision}` to the log and removes the slot. If the
+     token is already logged, only remove the slot.
 
-  Reload sees each slot either unapplied, and applies it once, or applied and gone. Overlapping
-  withdrawals keep separate slots and apply in acknowledgement order, each prepended to the
-  current text. If a step 3 write fails, keep the slot and leave the composer unchanged, so a
-  later autosave cannot persist the text outside the slot. Show that the withdrawn message is
-  waiting to be added to the draft, and retry on the next draft write, storage event or reload.
-  A slot is never dropped after a successful acknowledgement until it is applied. On
+  Reload sees each slot either unapplied, and applies it once, or logged and gone. If a merge
+  write fails, keep the slot and leave the composer unchanged. Show that the withdrawn message is
+  waiting to be added to the draft, and retry on the next draft write, storage event or reload. A
+  slot is never dropped after a successful acknowledgement until it is applied. On
   `handoff_expired`, remove only that token's unapplied slot without touching the draft, and show
-  the recovery. Keep applied tokens for at least 24 hours. This replaces the current helper,
-  which writes the draft before dismissing and accepts any settled status.
+  the recovery. Keep log entries for at least 24 hours. Pruning keeps the oldest retained
+  revision. A composer whose baseline predates it cannot know which transfers it missed. It
+  therefore merges the whole stored draft ahead of its live text, accepting duplicated text over
+  loss. This replaces the current helper, which writes the draft before dismissing and accepts
+  any settled status.
 
 ## 3. Interfaces & data shapes
 

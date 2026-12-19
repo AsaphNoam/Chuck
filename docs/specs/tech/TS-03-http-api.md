@@ -1402,25 +1402,31 @@ the head under TS-01.R54. A new message is accepted with `delivery: "held"` even
 starts. When manual admission defers to a started continuation, the request stays accepted and
 queued. A full queue still refuses Send.
 
-Add an ordinary-turn head admission to `POST /prompt` for **Send now** on an idle generation. The
-request has empty text, no attachments, a new `request_id`, `held_id`, `expected_revision` and
-`admit: "head"`. Accept it only for the current head and revision while no turn is active. It
-needs no free capacity and no steering capability. The same transaction that runs the TS-01.R54
-manual admission records this request ID on the head receipt as its admission request. Replay
-by that request ID finds the head receipt and projects its current state. It never returns a
-result stored at first reply.
+Add an ordinary-turn head admission to `POST /prompt` for **Send now**. The request has empty
+text, no attachments, a new `request_id`, `held_id`, `expected_revision` and `admit: "head"`. It
+needs no free capacity and no steering capability. The current head and revision are evaluated
+under the TS-01.R54 precedence. A free gate admits the head. A gate reserved by this generation's
+quota continuation records a pending admission and returns `held`. That includes a reservation
+made before `provider_started` commits. Only a turn of any other kind returns `409 turn_active`,
+and clients then keep using empty Steer under its capability gate. A non-head or stale revision
+returns `409 held_changed` and records nothing. The admitting transaction writes the TS-02.R73
+admission row, so replay by this request ID finds the head receipt and projects its current
+state. It never returns a result stored at first reply.
 
-Every prompt acceptance reply, including Send now, projects the receipt state at reply time under
-R74. `writing` and `submitted` both project as `delivery: "sent"`, which keeps its existing meaning
-of handed to the provider, not proof of consumption. `attachment_delivery` reports `writing`
-verbatim. `claimed` is never replied. The handler answers after the turn reaches `writing` or a
-pre-write outcome. `unknown` returns `delivery_uncertain`, and `released` or `failed` return
-their existing envelopes. A turn that later settles `unknown`, such as an `end_turn` quota
-refusal with failure metadata and no output, therefore replays as `delivery_uncertain` for both
-the original Send and the Send now request, and the recovery offer remains. Send now returns
-`delivery: "held"` with the head's `held_id` while the admission waits on an active attempt.
-A busy turn returns `409 turn_active`, so clients keep using empty Steer under its capability
-gate. A non-head or stale revision returns `409 held_changed` and records nothing.
+Every prompt acceptance reply, including Send now, acknowledges admission and projects the
+receipt at reply time under R74. The handler answers once the receipt is `claimed`, and the
+turn is then reserved. This is before the marker and before any transport write. In a reply,
+`delivery: "sent"` means admitted to a provider turn for delivery. It never means written to the
+provider or consumed. `claimed`, `writing` and `submitted` all project as `sent`, and
+`attachment_delivery` reports the raw receipt value. A pending manual admission or a waiting
+entry projects as `held` with the head's `held_id`. Replay re-projects the current receipt. After
+a live marker failure, the release reason `unsent` returns the existing released envelope, and the
+entry is offered for recovery. `unknown` returns `delivery_uncertain`, and `failed` returns its
+existing envelope. A turn that later settles `unknown`, such as an `end_turn` quota refusal with
+failure metadata and no output, therefore replays as `delivery_uncertain` for both the original
+Send and the Send now request. The first reply's `sent` remained true at the time, since the
+message was admitted. History, search and recovery follow the receipt and never contradict a replay
+made at the same time. This matches the shipped reply, which answers before the provider call.
 `admit` combined with text, attachments or recovery fields is a validation error. Paired phones
 already have this method under TS-13.R5.
 
