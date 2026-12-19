@@ -1509,6 +1509,9 @@ serialized. No refresh route, query parameter or agent tool exists, and reading 
 makes no provider call. The quota-recovery projection of R72 accepts `reset_source:"snapshot"`
 (FS-01.R59).
 
+The planned Antigravity projection follows TS-04.R131, including a process-local grouping ID
+distinct from the private scope key and a confirmed model-group identifier and label.
+
 **R86 (implemented 2026-11-12) — Clone accepts a Chuck turn boundary.** For FS-01.R58, `POST
 /api/sessions/{agent_id}/clone` accepts an optional body `{through_seq, compose_from_seq}`.
 `through_seq` is the transcript sequence of a completed root turn's end event in the source;

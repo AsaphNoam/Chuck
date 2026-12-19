@@ -494,10 +494,20 @@ and upgrades. A signed-in provider can still refuse a particular model. Effort, 
 mode use the choices the selected model and interface can honor.
 
 - **R93** (planned) — Desktop and phone chat details, the phone agent bar and active-backend project
-rings show the applicable model group's allowance and reset when known. Details label count-only
-allowances and last observation. The phone groups running agents by backend, effective scope and
-model group. On a proven quota interruption an eligible agent, task, stage or room uses the existing
-continuation policy and cancellation controls.
+rings use one passive quota observation for the confirmed native model's provider group on the
+same effective account and route. Details label the group, count-only allowances and last
+observation. The phone groups running agents by backend, proven account/route scope and model
+group, with meters only for known shares. Stopped chat details use a still-attributable cached
+observation or show unavailable. Opening a view starts no read or conversation. A failed read
+may leave a labelled stale observation while attribution holds. An unsupported or unprovable
+selection shows unavailable, including after account rebind or model change.
+
+Display qualifies independently of recovery. Eligible interrupted chat, task, stage and room
+work uses the existing continuation policy and cancellation controls only on qualified terminal
+exhaustion with an authoritative applicable reset or independently qualified same-selection check.
+The operator sees the existing quota wait or attention state and retains ordinary manual controls.
+Missing evidence, changed or unprovable selection and explicit provider intervention keep the
+work manual. The existing owner, approvals and no-replay behavior apply across restart.
 
 - **R94** (planned) — Clone creates an independent conversation at the latest completed turn. Fork
 from here creates one at the proven selected turn. Edit of the first sent message restores its
@@ -1019,11 +1029,16 @@ another default. Using recorded provider replies test missing binary, unknown au
 settings, timeout, catalog edit during discovery, repeat import and model readback after resume.
 Exercise the first-chat repair path and Settings with keyboard focus.
 
-- **A61** (planned) (R93) — Use sanitized fixtures and packaged signed-in usage reads to exercise
-group sharing, two model groups, separate routing, count only, zero, absent reset, stale data, model
-switch and unsupported CLI. Inspect desktop and phone, including stopped agents. Drive a quota
-interruption through cancel, restart, owner replacement and a late callback; prove at most one
-continuation. Show the work remains held for unknown evidence.
+- **A61** (planned) (R93) — Qualify display on the selected executable with isolated provider
+evidence and sanitized fixtures. Exercise group sharing, two groups, two account/route scopes
+under one backend, count only, zero, absent reset, stale data, API-key and unsupported CLI.
+Inspect the four surfaces and the shared API projection, including stopped chat with zero reads.
+Switch confirmed model or account with a read in flight and assert the old allowance disappears.
+Separately capture packaged signed-in terminal exhaustion and authoritative reset or a qualified
+isolated check, then observe one continuation under the current work owner. Exercise chat, task,
+task-backed stage, room and room-backed stage through restart, accepted and refused controls,
+selection change, cancellation and late results. Assert the owner and actual dispatch count.
+Unknown evidence stays held and ordinary approvals still apply.
 
 - **A62** (planned) (R94) — Against a fork-capable build run idle and stopped Clone, first-message
 Edit with attachments, and a three-turn fork with similar replies and trailing tool output. Check

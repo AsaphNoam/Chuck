@@ -2302,21 +2302,80 @@ for discovery, so launch reaches that same provider scope. A CLI that only offer
 output leaves import unavailable and manual model entry usable. Without verified ACP effort or
 Fast delivery, those controls stay unavailable in the shared support projection.
 
-**R131 (planned) — Display Antigravity quota and recover interrupted work.** Extend the in-memory
-quota store and normalized `subscription_quota` projection. Run `agy usage --json` via the
-selected executable on a qualified build (documented since 1.5.22), with the existing quota-read
-timeout, bounded output and one read in flight per effective scope. Triggers are start, turn end
-and eligible reset. Opening a view or selecting a stopped agent never starts a read. Map the
-confirmed native model to a provider-declared group. Isolate unprovable routing per agent and
-discard projections across selection changes. Extend the snapshot with `provider: "antigravity"`,
-an opaque process-local `scope_id`, and a bounded `model_group` identifier and display label.
-Neither field exposes credentials or routing. Windows may carry an optional `remaining_count`.
-Keep `five_hour`, `weekly` and `used_percent` compatible for existing clients. Never derive a percent from
-a count without a denominator. The desktop disclosure and both phone indicators consume the same
-projection. Retain stale windows on read failure. Recovery separately requires a typed exhausted
-signal and an applicable future reset or supported isolated recheck. Fence recheck/continuation by
-episode, generation, owner and attempt through existing quota state. A failed read or a timer firing
-cannot itself admit work.
+**R131 (planned) — Display Antigravity quota and recover interrupted work.** Qualify display
+and recovery by operation under R115–R117.
+
+- **Display source.** Resolve installed `agy` through `providerLaunchLayer` and
+  `providerexec.AdapterForBackend` using the dashboard's model-over-backend-over-inherited PATH
+  and discovery fallbacks. Capture the executable actually launched as ACP, its resolved target
+  identity, working directory and effective auth/profile/routing inputs from the composed launch.
+  Use that executable and equivalent effective context for the standalone read. Probe for the
+  actual `usage` verb and `--json` support with bounded noninteractive help, rejecting generic
+  exit-zero help. Require bounded, successfully decoded output with validated group/window IDs,
+  units, values and reset instants when present. Use the R109 deadline, output bound and single
+  read in flight per proven backend/account-route scope. Start, terminal turn and eligible reset
+  are the only triggers. Exclude API-key routes and leave unknown auth or response shape
+  unavailable. A conversation command, model turn, interactive login or approval is outside this
+  read path. Pin the exact candidate binary identity/version/platform and provider contract or
+  sanitized native receipt. Versioned documentation establishes a candidate, while isolated
+  provider evidence must demonstrate command behavior, attribution and exact model mapping.
+- **Attribution and projection.** Require positive provider evidence of the same effective
+  account and quota route for standalone usage and the live ACP session, either through comparable
+  provider identity/route evidence or a qualified binding that constrains both to the same profile
+  and detects or excludes rebind. Matching launch environment, path, profile name, backend ID or
+  signed-in status alone is insufficient. Join the current provider-confirmed native model ID to
+  exactly one provider-declared group using membership from the source or a provider-pinned exact
+  ID mapping for that build and route. Reject ambiguous, missing and alias-only matches.
+  Capture launch generation and account/route/model/group binding at read admission, revalidate
+  at publication, and invalidate subscriptions on reconnect, rebind, selection change or lost
+  proof. Discard late results from superseded bindings. Keep stale windows on read failure only
+  with positive attribution. Resolve a stopped projection from matching in-memory data only
+  when the stopped selection remains provably bound. Projection reads never start a process.
+  All four surfaces use the same normalized `subscription_quota` with
+  `provider: "antigravity"`, an opaque process-local `scope_id` and a bounded `model_group`
+  identifier and label. Keep `five_hour`, `weekly` and `used_percent` compatible and allow
+  optional `remaining_count`. Derive a share only with a known denominator. Never expose
+  account, route, credentials or internal keys. The observations and grouping IDs live in
+  memory only and grant no recovery authority.
+- **Recovery source.** Qualify the exact typed terminal carrier from a packaged signed-in
+  receipt on the identified build/interface and normalize it at the existing ACP terminal
+  classifier before generic settlement. Require current root RPC/turn, session and generation
+  attribution and an exhausted subscription quota outcome. Warnings, recovered retries,
+  ordinary throttling, context/output caps, child frames and old generations carry no such
+  authority. Reuse `ObserveOwnedQuota` and TS-10.R39–R47 once qualified. Require provider-proven
+  reset semantics for that account, route, model/group and all blocking windows. Use the latest
+  applicable future reset plus the existing 60-second buffer. Follow R96/R111 precedence
+  (qualified structured failure evidence, then qualified terminal text, then optional snapshot).
+  Text needs independently proven terminal reset semantics and unambiguous applicability.
+  Conflicting or incomplete failure evidence, old timestamps and explicit intervention do not
+  become automatic retries. An optional snapshot reset needs separate provider qualification
+  that the complete set of applicable blocking windows is known, their exhaustion is explicit
+  (including provider-defined exhausted zero counts), and their reset instants are authoritative.
+  Require a matching observation from at or after the interruption. Apply R111 only to fill
+  absent failure reset evidence or to defer a due action to a strictly later reset. A display
+  success, expired observation or timer alone never grants readiness.
+- **Isolated check.** If an authoritative reset is unavailable, only separately qualified R97
+  isolation can authorize a check. Require the same account/route and confirmed native model/group,
+  provider-enforced exclusion of ambient tools, hooks and MCP, a real target-model turn with a
+  typed result and exact disposal or proven non-persistence. Save cleanup responsibility before the
+  probe turn. Use the existing hourly interval, six-check chain budget and bounded disposal.
+  Only current success with cleanup settled grants one continuation. Ambiguous reset/selection
+  evidence grants no authority, explicit intervention stays manual, and absent primitives leave
+  recovery held. A signed-in receipt must confirm the real terminal carrier and the chosen
+  reset or isolated-check route through one current-owner continuation.
+- **Admission and restart.** Store the minimum non-secret provider-backed selection evidence and
+  provenance with the durable episode, source generation/turn and current owner. A process-local
+  display scope ID cannot reconstruct that proof. Bind authority to the qualified executable,
+  interface, account/route, confirmed native model and group. If safe durable equivalence is unavailable,
+  restored work holds for attention. For both known reset and check-ready routes, revalidate
+  policy, episode/revision/attempt, current task/stage/room owner and selection against the same
+  live or frozen Resume composition that will execute. Revalidate before wake/check and again
+  after Resume handshake and confirmed selection, under the existing owner/claim admission
+  guards immediately before original-work delivery. An accepted control invalidates the captured
+  claim/context and a refused control leaves it eligible. If provider account continuity cannot
+  be established through the provider boundary, hold. Reconcile unstarted claims and uncertain
+  delivery under TS-10.R43/R47, retaining exact check cleanup and never replaying uncertain work.
+  Keep existing provider limits, linked room-attempt authority and R117 ordinary approvals.
 
 **R132 (planned) — Clone, fork and edit Antigravity conversations.** Reuse clone.go, edit.go and the
 ACP fork/cursor handlers. Negotiate ordinary session/fork independently of the recorded

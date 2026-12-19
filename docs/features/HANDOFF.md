@@ -58,6 +58,15 @@ Follow the selected skill. Archives are not live queues.
 
 The Antigravity expansion design is complete. Its [implementation handoff](../ready-changes/README.md)
 links the setup change, seven waiting units and their provider acceptance criteria.
+- **Antigravity quota design:** The [waiting unit](../ready-changes/antigravity-quota.md)
+  addresses **AGY-QUOTA-DESIGN-1** through **-3** from `7a573b77` in FS-09.R93/A61 and
+  TS-04.R131, with phone and wire cross-references. The installed 1.5.20 probe reproduced
+  generic exit-zero help. Display may qualify independently with isolated native evidence of
+  same-account/route and exact model-group membership. No candidate has proved that attribution.
+  Recovery stays held pending packaged signed-in acceptance of real root-turn terminal
+  exhaustion, authoritative reset or a separately qualified isolated check, and a current-owner
+  continuation. **Next owner:** independent Codex Sol 6.2 High design verifier, Fast requested
+  for a new agent. Verify the revision before opening implementation.
 
 ## Active change
 
@@ -192,11 +201,6 @@ None.
   display change is deferred. The operator approved using existing evidence only.
 
 ## Design consistency notes
-
-- Antigravity quota design review (2026-12-20): FS-20.R64/R66 and TS-03.R85 still describe the
-  shipped Claude/Codex quota shapes. Cross-reference planned FS-09.R93 and TS-04.R131 so readers
-  can find Antigravity's per-backend/scope/group rings and process-local grouping identifier
-  within the phone and wire contracts.
 
 - Sidecar post-start review (2026-12-10): FS-24's Claude provider paragraph and TS-15 §5's
   opening feasibility language predate the private Claude fork receipt later in TS-15.
@@ -465,56 +469,6 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
-
-### Antigravity quota and recovery design (independent review of `d1f6d8be`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-**Design blocked.** The [waiting unit](../ready-changes/antigravity-quota.md) has three
-open Must-fix findings. Fixture and source evidence, the isolated 1.5.20 help probe, and
-the proposed acceptance cases are in shared project resources under
-`antigravity-quota-design-review/README.md`. Packaged signed-in FS-09.A61 reads and a
-real interruption/recovery receipt are owed independently. The design owner should
-resolve the findings before opening implementation. Display can qualify and ship
-independently of recovery under TS-04's Antigravity operation rules.
-
-- **Must fix** (difficult) — **AGY-QUOTA-DESIGN-1.** TS-04.R131 needs an operational source
-  qualification and attribution rule. On the installed 1.5.20 binary, `usage --help`
-  returned generic help with exit zero. Google documents the structured command from
-  1.5.22 and excludes Gemini API-key sign-in. The current quota routing resolver returns
-  empty routing for Antigravity, and the snapshot resolver keys by backend plus routing.
-  Even a per-agent cache can display the wrong allowance if standalone usage resolves a
-  different account from the live ACP session after re-login or a profile change. Qualify
-  command support, bounded structured response, auth/routing equivalence and exact native
-  model-to-group mapping on the selected executable. Use an unavailable result when
-  attribution fails. Test two routes under one backend, a confirmed group change with a
-  delayed read, API-key/unsupported routes, and the stopped-agent projection without a
-  provider read (FS-09.R83/R93, INV §§1/12/20). [Google model quota reference](https://antigravity.google/docs/cli/commands/usage/)
-- **Must fix** (difficult) — **AGY-QUOTA-DESIGN-2.** TS-04.R131 leaves the Antigravity
-  terminal failure carrier, applicable reset authority and recheck capability unqualified.
-  The provider-specific RPC classifier and reset resolver cover Claude and Codex, and
-  server check admission and runtime isolation/disposal also exclude Antigravity. A usage
-  observation or a synthetic terminal frame can leave a real interrupted operator without
-  recovery, or a wrongly accepted reset can wake quota-held work early. Require a captured
-  current root-turn terminal exhaustion and provider-proven reset semantics, or a separately
-  qualified same-selection isolated check with exact cleanup. Specify how any optional
-  snapshot reset proves all applicable blocking windows and precedence, keeping ambiguous
-  or stale evidence and explicit intervention manual. Exercise failure versus warnings,
-  conflicting or incomplete resets, and one positive current-owner continuation. Keep
-  recovery gated if the required carrier or operation is absent (FS-01.R40/R48/R49/R59,
-  TS-04.R96/R97/R111, TS-10.R45–R47).
-- **Must fix** (difficult) — **AGY-QUOTA-DESIGN-3.** The waiting unit needs the
-  Antigravity-specific ownership transitions around the shared quota intent. The dispatcher
-  checks selection equivalence for a ready isolated check, while the known-reset path
-  rechecks policy, work ownership and the claim without that selection check. A stopped
-  chat can therefore still have the same durable task or room owner when the provider
-  account or confirmed group that supplied the reset no longer matches what Resume will use.
-  Define how authoritative evidence remains attributable across restart, stopped resume and
-  selection changes, and when that uncertainty holds for attention. Map each changed wait,
-  claim and dispatch to the existing settlement and cancellation edges. Cover accepted and
-  refused Stop/owner controls, cancel during a read/check or resume, old completion after
-  replacement, and restart before and after uncertain provider delivery. Assert the current
-  work owner and actual provider dispatch count, including task-backed and room-backed
-  stages. Keep the existing owner/cancel CAS, ordinary approvals and no-replay boundary
-  (FS-01.R43/R44, TS-04.R117, TS-10.R39–R47, INV §§5/15/18/23).
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

@@ -580,6 +580,9 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   heading is unchanged when nothing is known. Stale values follow R64. Showing the rings starts no
   runtime and no read (FS-09.R83).
 
+  Planned Antigravity phone bar and rings follow FS-09.R93, using the confirmed model group
+  and proven scope for the R64 bar and grouping rings by backend, scope and model group.
+
 ## 5. Acceptance criteria
 
 - **A1 (planned)** (R1–R4, R29) — Turning remote control on joins the tailnet, shows each connection
