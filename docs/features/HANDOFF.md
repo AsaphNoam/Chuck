@@ -59,9 +59,6 @@ links the eight waiting units and their provider acceptance criteria.
 
 ## Active change
 
-Pipeline result reader (`4e79a4f7`): independent review verified the archived-owner reader and
-error recovery. PIPELINE-RESULT-1 and -2 are in [Review findings](#review-findings) for `/fix`.
-
 Native rewind Edit and cursor Fork from here: NATIVE-REWIND-1 through -4 are fixed and passed
 the independent fix check. Slice 4 waits on the packaged Claude/Codex receipts and the rendered
 desktop Edit journey in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). The Codex
@@ -384,6 +381,13 @@ failed `FirstChatSetup.test.tsx:64` after **Use Chuck bundle**. The provider fie
 1,646/1,646, and a focused run passed 9/9. Diagnose the hosted failure before classifying it
 as a product defect or changing the fixture.
 
+### UI-REMOTE-GAPS-1 — remote live-gap recovery test timed out in the full suite (2026-12-19)
+
+The full local UI suite (`6cc83db5` plus the pipeline manifest reader repair) failed `src/remote/AgentScreen.test.tsx` “recovers two successive live gaps without losing the
+loaded history” after 40.5s. It could not find “Gap question 9400”. Two isolated reruns
+passed, and the next full suite passed 1,654/1,654. The repair did not touch `ui/src/remote`.
+It is a recovery test, so it stays open until its cause is explained (TS-09, INV §19).
+
 ### SKILL-PICK-DUPLICATE-1 — leading letter doubles after a blue skill pick (2026-12-04)
 
 **Report (verbatim):** “using the skills dropdown autocomplete sometimes has a weird bug where
@@ -523,33 +527,6 @@ recovery (`fb410fdb`); it does not establish when the reported inference began. 
 specs, live user state or unrelated dirty files changed.
 
 ## Review findings
-
-### Pipeline result text and manifest reader (`4e79a4f7`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** **PIPELINE-RESULT-1** — Manifest output classification changes valid paths and
-  turns prose into a file action (`ui/src/features/pipelines/RunBrowser.tsx:225–229`,
-  `ui/src/components/chat/renderers/filePath.ts:24–46`). The name substring and single-line
-  shape turn a sentence in `manifest_summary` into a link. The bracket guard leaves an existing
-  `[manifest].txt` as text, and the shared chat link parser sends `reports/output` for both
-  `reports/output#2.txt` and `reports/output?2.txt`. The real session file endpoint reads all
-  three literal filenames successfully. Establish how a declared string output identifies a
-  manifest path, preserve literal filesystem names across the reader boundary, and verify that
-  retained manifests still open while manifest-related prose stays text. The added component
-  test covers one simple path and would pass with all these failures (FS-14.R38, FS-03.R64,
-  TS-06.R35, INV §§8/11/17/20).
-- **Must fix** **PIPELINE-RESULT-2** — A manifest link with a valid 204-character basename
-  expands the attempt grid past the viewport and clips the displayed path and timeline at both
-  1024px and 1440px (`ui/src/features/pipelines/RunBrowser.tsx:227–228`,
-  `ui/src/styles/features/pipelines.css:409–410`). The wrapping rule only applies to prose.
-  Verify containment and keyboard activation for the same long path at both widths
-  (FS-14.R56, FS-12.R71, TS-08.R149, INV §13).
-
-**Independent checks** — `make check-specs` and all 20 `RunBrowser.test.tsx` tests passed on
-`0baac69d`. Chromium used the built desktop UI, a fixture pipeline payload, and actual
-session-file reads from an isolated Chuck home. It verified line breaks, archived attempt
-ownership when the run names a different current owner, an ownerless plain-text path,
-missing and unreadable file errors, and keyboard focus return. Reproduction and screenshots
-are in shared project resources under `pipeline-result-reader-review/`.
 
 ### ARCH-POST028 — combined review of `0622c467` after `v0.28.0` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

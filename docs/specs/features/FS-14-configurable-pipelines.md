@@ -310,8 +310,12 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   stage rather than being collapsed into one. Each entry names its stage, visit number, effective
   runtime, reported outcome or attempt state, result summary, and its result details and checks. An
   attempt that produced no result says so rather than appearing complete. Result details use
-  regular body text with preserved line breaks. A manifest output naming a local file opens
-  that file in a read-only reader modal scoped to the attempt's standing owner; missing or
+  regular body text with preserved line breaks. An output is a manifest only when its slug name is
+  `manifest` or ends in `-manifest`, `-manifest-path` or `-manifest-file` (so `output-manifest`
+  qualifies and `manifest-summary` does not); its whole single-line, unpadded value is the file's literal name,
+  with `#`, `?`, brackets and `:` kept as filename characters. A manifest opens that file in a
+  read-only reader modal scoped to the attempt's standing owner; a long path wraps within the
+  attempt rather than widening the timeline; missing or
   inaccessible files show the reader's error without leaving the run. Other output values
   remain readable as text. An attempt without an owner identity keeps the path as plain text.
 - **R39** — Each timeline entry also shows compact agent cards: the stage agent

@@ -409,6 +409,9 @@
 .pipeline-attempt-body { animation: pipeline-disclosure-in 140ms ease-out; border-top: var(--ad-border-thin) solid var(--ad-border-default); display: grid; gap: var(--ad-space-4); padding: var(--ad-space-4); }
 .pipeline-result-summary { color: var(--ad-text-secondary); font-size: 0.875rem; line-height: 1.7; }
 .pipeline-result-details { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pipeline-attempt-body > * { min-width: 0; }
+.pipeline-manifest-link { background: none; border: 0; color: var(--ad-text-primary); cursor: pointer; overflow-wrap: anywhere; padding: 0; text-align: left; text-decoration: underline; text-decoration-color: var(--ad-action-primary); text-decoration-thickness: var(--ad-border-thick); text-underline-offset: var(--ad-space-1); }
+.pipeline-manifest-link:hover { color: var(--ad-action-secondary); }
 .pipeline-unreported { border-left: var(--ad-space-1) solid var(--ad-state-waiting); color: var(--ad-text-muted); padding-left: var(--ad-space-3); }
 .pipeline-room-source { color: var(--ad-text-muted); margin: 0; }
 .pipeline-think-tank { border-top: var(--ad-border-thin) solid var(--ad-border-default); display: grid; gap: var(--ad-space-3); padding-top: var(--ad-space-3); }

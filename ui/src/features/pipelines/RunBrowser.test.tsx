@@ -43,13 +43,55 @@ it("reads result details and opens a manifest without leaving the run", async ()
   }));
   renderRun();
   expect((await screen.findByText("Checked the build. Ready for review.")).tagName).toBe("P");
-  fireEvent.click(screen.getByRole("link", { name: "reports/manifest.txt" }));
+  fireEvent.click(screen.getByRole("button", { name: "reports/manifest.txt" }));
   const modal = await screen.findByRole("dialog", { name: "Output manifest" });
   expect(await within(modal).findByText("Delivered artifact")).toBeInTheDocument();
   expect(within(modal).queryByRole("textbox")).not.toBeInTheDocument();
   fireEvent.keyDown(modal, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  expect(screen.getByRole("link", { name: "reports/manifest.txt" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "reports/manifest.txt" })).toHaveFocus();
+});
+
+// FS-14.R38 (PIPELINE-RESULT-1): only an output named as a manifest is a path, and
+// that path reaches the reader byte-for-byte. `#`, `?`, brackets and a `:12`
+// suffix are ordinary filename characters, not URL parts or line citations.
+it.each([
+  ["manifest", "[manifest].txt"],
+  ["output-manifest", "reports/output#2.txt"],
+  ["delivery-manifest-file", "reports/output?2.txt"],
+  ["manifest-path", "notes/report.md:12"],
+  ["review-manifest-path", "reports/a b.txt"],
+  ["manifest", "{draft} manifest.txt"],
+])("opens output %s at the literal path %s", async (name, path) => {
+  server.use(http.get("/api/pipeline-runs/run_1", () => HttpResponse.json({ ...detail, stage_tasks: [{ ...stageTask,
+    result: { outcome: "success", summary: "Finished", outputs: { [name]: path } },
+  }] })));
+  const requested: string[] = [];
+  server.use(http.get("/api/sessions/a_live/file", ({ request }) => {
+    requested.push(new URL(request.url).searchParams.get("path") ?? "");
+    return HttpResponse.json({ path, content: "Delivered artifact", language: "text" });
+  }));
+  renderRun();
+  fireEvent.click(await screen.findByRole("button", { name: path }));
+  const modal = await screen.findByRole("dialog", { name: "Output manifest" });
+  expect(await within(modal).findByText("Delivered artifact")).toBeInTheDocument();
+  expect(requested).toEqual([path]);
+});
+
+it("keeps manifest-related prose and ownerless paths as text", async () => {
+  server.use(http.get("/api/pipeline-runs/run_1", () => HttpResponse.json({ ...detail, stage_tasks: [
+    { ...stageTask, result: { outcome: "success", summary: "Finished", outputs: {
+      "manifest-summary": "The manifest lists three reports.",
+      "manifests-checked": "reports/manifest.txt",
+      manifest: " reports/padded.txt",
+    } } },
+    { ...stageTask, task_id: "task_0", attempt_number: 0, standing_owner: { ...stageTask.standing_owner, agent_id: "" }, result: { outcome: "success", summary: "Earlier", outputs: { manifest: "reports/ownerless.txt" } } },
+  ] })));
+  renderRun();
+  for (const text of ["The manifest lists three reports.", "reports/manifest.txt", "reports/padded.txt", "reports/ownerless.txt"]) {
+    expect((await screen.findByText(text)).tagName).toBe("P");
+  }
+  expect(screen.queryByRole("button", { name: /reports\// })).not.toBeInTheDocument();
 });
 
 it("renders only durable stage-task provenance", async () => {

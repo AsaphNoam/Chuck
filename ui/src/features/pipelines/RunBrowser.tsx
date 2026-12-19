@@ -1,7 +1,7 @@
 import { AutoGrowTextarea, ConfirmDialog } from "../../components/ui";
 import * as Dialog from "@radix-ui/react-dialog";
 import { FileViewer } from "../../components/chat/FileViewer";
-import { classifyFileLink, type FileLink } from "../../components/chat/renderers/filePath";
+import { type FileLink } from "../../components/chat/renderers/filePath";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -204,9 +204,20 @@ function decisionLabel(decision: NonNullable<PipelineRunDetail["stage_tasks"][nu
   return `Next: ${titles.get(decision.stage_id) || "Untitled stage"}`;
 }
 
+/** manifestOutputPath reads a declared output as a manifest path only when the
+ *  output's slug name is `manifest` or ends in `-manifest`, `-manifest-path` or
+ *  `-manifest-file`, so `manifest-summary` stays prose. The value is the file's
+ *  literal name: no URL, fragment, query or line-suffix parsing, because `#`,
+ *  `?`, `[` and `:` are ordinary filename characters (FS-14.R38). Padded or
+ *  multi-line values are prose. */
+export function manifestOutputPath(name: string, value: string): FileLink | null {
+  if (!/(^|-)manifest(-(path|file))?$/.test(name) || !value || value.trim() !== value || /[\r\n]/.test(value)) return null;
+  return { path: value };
+}
+
 function StageTask({ task, tasks, titles, title, current }: { task: PipelineRunDetail["stage_tasks"][number]; tasks: PipelineRunDetail["stage_tasks"]; titles: Map<string, string>; title: string; current: boolean }) {
   const [file, setFile] = useState<FileLink | null>(null);
-  const fileTrigger = useRef<HTMLAnchorElement | null>(null);
+  const fileTrigger = useRef<HTMLButtonElement | null>(null);
   const outcome = task.result?.outcome || task.state;
   const room = task.room;
   const decisionOnly = decisionOnlyLabel(task, tasks);
@@ -223,9 +234,9 @@ function StageTask({ task, tasks, titles, title, current }: { task: PipelineRunD
         {task.coordinator && <section><h4>Coordinator report to standing owner</h4><p>{task.coordinator.report_summary || "No coordinator report recorded."}</p></section>}
         {task.result?.details && <section><h4>Result details</h4><p className="pipeline-result-details">{task.result.details}</p></section>}
         {Object.entries(task.result?.outputs ?? {}).map(([name, value]) => {
-          const link = /manifest/i.test(name) && !/[\r\n]/.test(value) && !/^[\s]*[\[{]/.test(value) ? classifyFileLink(value) : null;
+          const link = manifestOutputPath(name, value);
           return <section key={name}><h4>Output · {name}</h4>{link && task.standing_owner.agent_id
-            ? <a href={value} onClick={(event) => { event.preventDefault(); fileTrigger.current = event.currentTarget; setFile(link); }}>{value}</a>
+            ? <button type="button" className="pipeline-manifest-link" onClick={(event) => { fileTrigger.current = event.currentTarget; setFile(link); }}>{value}</button>
             : <p className="pipeline-result-details">{value}</p>}</section>;
         })}
         <Dialog.Root open={Boolean(file)} onOpenChange={(open) => { if (!open) setFile(null); }}>
