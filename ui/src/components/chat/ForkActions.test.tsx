@@ -8,7 +8,7 @@ import type { TranscriptEvent } from "../../api/types";
 import { useAgentStore } from "../../store/agentStore";
 import { useUiStore } from "../../store/uiStore";
 import { clearChatDraftCacheForTests } from "./drafts";
-import { forkThroughTurn } from "./forkActions";
+import { editActionFor, forkThroughTurn } from "./forkActions";
 import { TranscriptView } from "./TranscriptView";
 
 const initialUi = useUiStore.getState();
@@ -36,6 +36,19 @@ const events: TranscriptEvent[] = [
   { kind: "assistant_text", seq: 9, text: "reply three" },
   { kind: "turn_end", seq: 10, stop_reason: "end_turn", fork: ok, fork_target: target },
 ];
+
+it("uses the first-message Edit decision independently of rewind support", () => {
+  const unavailable = { available: false, reason: "Fresh setup is unavailable." };
+  const agent = { edit: ok, runtime_capabilities: {
+    subagents: false, background_tasks: false, background_task_stop: false, file_change_reports: false,
+    antigravity_history: { head_fork: false, historical_fork: false, first_edit: false, later_edit: true },
+  } };
+  const transcript = [...events.slice(0, 2), { ...events[2], point: { fork: ok, rewind: ok, first_edit: unavailable } }];
+  expect(editActionFor(transcript, transcript[0], agent)).toEqual({ seq: 1, ...unavailable });
+  transcript[2] = { ...events[2], point: { fork: unavailable, rewind: unavailable, first_edit: ok } };
+  agent.runtime_capabilities.antigravity_history.first_edit = true;
+  expect(editActionFor(transcript, transcript[0], agent)).toEqual({ seq: 1, available: true });
+});
 
 function renderChat(forkActionsEnabled = true, transcript = events) {
   useAgentStore.setState({ agents: { a1: { agent_id: "a1", clone: ok } as never } });

@@ -325,7 +325,8 @@ type editPlan struct {
 	rewind *state.TurnCursor
 	// primer is the first-message candidate's startup bridge: the one the
 	// message was sent under, never a later switch's rebuilt bridge.
-	primer string
+	primer           string
+	antigravityFirst *runtime.AntigravityFirstEdit
 }
 
 // firstMessagePrimer returns the bridge a first message was sent under
@@ -454,13 +455,23 @@ func (s *Server) validateEdit(agent state.Agent, req editRequest) (editPlan, run
 		return none, runtime.Message{}, snap, apiError(runtime.CodeInternal, "read the selected message")
 	}
 	plan := editPlan{from: latest.Seq, through: tail}
+	history := view.RuntimeCapabilities.AntigravityHistory
 	if previousEnd == nil {
+		if history != nil {
+			if reason := antigravityFirstEditReason(history, *endAfter, latest.Seq, snap.LastSessionID); reason != "" {
+				return none, runtime.Message{}, snap, editUnavailable(reason)
+			}
+			plan.antigravityFirst = &runtime.AntigravityFirstEdit{Binding: history.Binding, OriginalSession: snap.LastSessionID}
+		}
 		primer, ok := firstMessagePrimer(events, latest.Seq, snap.HistoryPrimer)
 		if !ok {
 			return none, runtime.Message{}, snap, editUnavailable(editReasonNoContext)
 		}
 		plan.primer = primer
 	} else {
+		if history != nil && !history.LaterEdit {
+			return none, runtime.Message{}, snap, editUnavailable(state.AntigravityLaterEditUnavailable)
+		}
 		// A later message rewinds the current provider session in place at
 		// its own turn's cursor; there is no fork fallback (TS-04.R127).
 		cursor, ae := s.rewindPoint(id, snap, latest.Seq, original.Text)
@@ -524,7 +535,17 @@ func (s *Server) runEdit(ctx context.Context, ctl *editControl, agent state.Agen
 		abort(ctx.Err().Error())
 		return
 	}
-	revision, err := s.stateStore.DecideEdit(id, requestID, plan.from, plan.through, candidateSession)
+	var revision int64
+	decide := func() error {
+		var err error
+		revision, err = s.stateStore.DecideEdit(id, requestID, plan.from, plan.through, candidateSession)
+		return err
+	}
+	if plan.antigravityFirst != nil {
+		err = s.registry.Chat().DecideAntigravityFirstEdit(id, candidateSession, *plan.antigravityFirst, decide)
+	} else {
+		err = decide()
+	}
 	ctl.decided = err == nil
 	ctl.mu.Unlock()
 	if err != nil {
@@ -599,6 +620,7 @@ func (s *Server) prepareEditCandidate(ctx context.Context, agent state.Agent, sn
 		}
 		spec.Fork = plan.fork
 		spec.EditStaged = true
+		spec.AntigravityFirstEdit = plan.antigravityFirst
 		return nil
 	})
 	if stopErr != nil {
@@ -624,6 +646,7 @@ func (s *Server) abortEdit(agent state.Agent, snap state.SessionSnapshot, reques
 	id := agent.AgentID
 	s.log.Warn("edit aborted", "agent", id, "request_id", requestID, "reason", clipDetail(reason))
 	if s.registry.Owns(id) {
+		s.registry.Chat().DiscardAntigravityFirstEdit(id)
 		if err := s.registry.Stop(ctx, id); err != nil && !errors.Is(err, runtime.ErrNoHandle) {
 			s.log.Error("stop edit candidate", "agent", id, "err", err)
 		}

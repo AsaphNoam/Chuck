@@ -67,6 +67,13 @@ AND NOT EXISTS(SELECT 1 FROM antigravity_fork_attempts WHERE child_session=? AND
 	return requireForkRow(res, err)
 }
 
+func (s *Store) NativeSessionUnused(session string) bool {
+	var unused bool
+	err := s.db.QueryRow(`SELECT NOT EXISTS(SELECT 1 FROM sessions WHERE last_session_id=?)
+AND NOT EXISTS(SELECT 1 FROM antigravity_fork_attempts WHERE child_session=?)`, session, session).Scan(&unused)
+	return err == nil && unused
+}
+
 func (s *Store) ClearAntigravityFork(attempt string) error {
 	res, err := s.db.Exec(`DELETE FROM antigravity_fork_attempts WHERE attempt=?`, attempt)
 	return requireForkRow(res, err)

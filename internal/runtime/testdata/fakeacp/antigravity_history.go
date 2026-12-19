@@ -21,10 +21,11 @@ type fixtureTurn struct {
 }
 
 type fixtureConversation struct {
-	ID      string
-	Source  string
-	Attempt string
-	Turns   []fixtureTurn
+	ID        string
+	Source    string
+	Attempt   string
+	FreshEdit string
+	Turns     []fixtureTurn
 }
 
 func fixtureBoundary(c fixtureConversation) map[string]any {
@@ -93,6 +94,7 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 		Source           string            `json:"sourceSessionId"`
 		Attempt          string            `json:"attemptId"`
 		Cursor           string            `json:"cursorId"`
+		FreshEdit        string            `json:"freshEditId"`
 		Scope            string            `json:"scope"`
 		ConversationOnly bool              `json:"conversationOnly"`
 		Cwd              string            `json:"cwd"`
@@ -104,8 +106,9 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 		} `json:"prompt"`
 		Meta struct {
 			History struct {
-				Attempt string         `json:"attemptId"`
-				Head    map[string]any `json:"expectedHead"`
+				Attempt   string         `json:"attemptId"`
+				FreshEdit string         `json:"freshEditId"`
+				Head      map[string]any `json:"expectedHead"`
 			} `json:"chuckHistory"`
 			Antigravity struct {
 				SystemPrompt struct {
@@ -134,10 +137,15 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 			refuse()
 			return
 		}
-		conversation = fixtureConversation{ID: fmt.Sprintf("session-%d", os.Getpid())}
+		conversation = fixtureConversation{ID: fmt.Sprintf("session-%d", os.Getpid()), FreshEdit: request.Meta.History.FreshEdit}
 		fixtureSave(dir, conversation)
 		activeSession.Store(conversation.ID)
-		respond(id, map[string]any{"sessionId": conversation.ID, "configOptions": setup("fixture-default")})
+		res := map[string]any{"sessionId": conversation.ID, "configOptions": setup("fixture-default")}
+		if conversation.FreshEdit != "" {
+			withHistory(res, map[string]any{"attemptId": conversation.FreshEdit, "allocated": true, "registered": true})
+		} else {
+			respond(id, res)
+		}
 	case "session/load":
 		if !exists || mode == "fail-load" || (conversation.Attempt != "" && mode == "refuse-load") ||
 			request.Cwd == "" || request.Meta.Antigravity.SystemPrompt.Append == "" || len(request.MCP) != 1 {
@@ -243,6 +251,17 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 		}
 		withHistory(map[string]any{"sessionId": child.ID}, receipt)
 	case "_chuck/historyForkLookup", "session/delete":
+		if msg.Method == "session/delete" && request.FreshEdit != "" {
+			if !exists || conversation.FreshEdit != request.FreshEdit {
+				refuse()
+				return
+			}
+			if err := os.Remove(filepath.Join(dir, conversation.ID+".json")); err != nil {
+				panic(err)
+			}
+			respond(id, map[string]any{})
+			return
+		}
 		child, found := fixtureLoad(dir, "child-"+request.Attempt)
 		if mode == "refuse-lookup" || found && (child.Source != request.Source || child.Attempt != request.Attempt) {
 			refuse()

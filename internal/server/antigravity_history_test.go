@@ -140,7 +140,7 @@ func TestAntigravityHistoryHeadFork(t *testing.T) {
 	launched := f.launch(t)
 	id := launched.Agent.AgentID
 	head := f.prompt(t, id, "source-only history")
-	if state, err := f.srv.stateMgr.Touch(id); err != nil || !state.Clone.Available || state.Edit.Available {
+	if state, err := f.srv.stateMgr.Touch(id); err != nil || !state.Clone.Available || state.RuntimeCapabilities.AntigravityHistory.FirstEdit {
 		t.Fatalf("head-only state = %+v (%v)", state, err)
 	}
 	raw := f.call(t, id, "clone", cloneRequest{}, http.StatusCreated)
@@ -248,5 +248,67 @@ func TestAntigravityHistoryForkFenceAndLostReply(t *testing.T) {
 	if len(f.wire(t, "session/fork")) != 2 || len(f.wire(t, "session/delete")) != 1 ||
 		fileExists(filepath.Join(f.dir, "child-"+attempt.Attempt+".json")) {
 		t.Fatal("retry failed to reconcile and dispose the exact lost child")
+	}
+}
+
+func TestAntigravityHistoryFirstEdit(t *testing.T) {
+	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "fresh-fixture", FirstEdit: true})
+	source := f.launch(t)
+	id := source.Agent.AgentID
+	part := uploadPart{field: "asset1", name: "kept.txt", data: []byte("retained attachment bytes")}
+	resp, raw := postAttachmentMessage(t, f.srv.routes(), "/api/sessions/"+id+"/prompt",
+		messageMetadata(t, "source", "original first message", part), part)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("seed attachment = %d %s", resp.StatusCode, raw)
+	}
+	waitTurnReleased(t, f.srv, id)
+	first, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
+	f.call(t, id, "clone", nil, http.StatusUnprocessableEntity)
+	request := editRequest{RequestID: "edit-refused", MessageSeq: first.Seq, Text: "recover my first edit"}
+	f.mode(t, "refuse-fresh")
+	f.call(t, id, "edit-last", request, http.StatusAccepted)
+	done := waitEdit(t, f.srv, id, request.RequestID, settled)
+	if done.Phase != state.EditAborted || len(f.wire(t, "session/prompt")) != 1 {
+		t.Fatalf("refused candidate = %+v", done)
+	}
+	recovery, err := f.srv.stateStore.EditRecovery(id)
+	if err != nil || recovery == nil || recovery.Text != request.Text {
+		t.Fatalf("recovery = %+v %v", recovery, err)
+	}
+	waitTurnReleased(t, f.srv, id)
+	f.mode(t, "")
+	request.RequestID, request.Text = "edit-first", "revised original"
+	f.call(t, id, "edit-last", request, http.StatusAccepted)
+	done = waitEdit(t, f.srv, id, request.RequestID, settled)
+	waitTurnReleased(t, f.srv, id)
+	f.call(t, id, "edit-last", request, http.StatusAccepted)
+	now, err := f.srv.stateStore.ReadSession(id)
+	if err != nil || now.LastSessionID == source.Running.SessionID || done.Revision != 1 ||
+		len(f.wire(t, "session/fork")) != 0 || len(f.wire(t, "_session/rewind")) != 0 {
+		t.Fatalf("first edit = %+v (session %q, err %v)", done, now.LastSessionID, err)
+	}
+	prompts := f.wire(t, "session/prompt")
+	if len(prompts) != 2 || !bytes.Contains(prompts[1], []byte("revised original")) || !bytes.Contains(prompts[1], []byte("kept.txt")) {
+		t.Fatalf("replacement or attachment missing: %s", prompts)
+	}
+	var data runtime.UserPromptData
+	active, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
+	_ = json.Unmarshal(active.Data, &data)
+	if data.Text != request.Text || len(data.Attachments) != 1 || data.Attachments[0].ID != decodeAttachmentAcceptance(t, raw).Attachments[0].ID {
+		t.Fatalf("revised history failed to retain the original attachment: %+v", data)
+	}
+}
+
+func TestAntigravityHistoryFirstEditRechecksDispatchedPeer(t *testing.T) {
+	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "fresh-fixture", FirstEdit: true})
+	id := f.launch(t).Agent.AgentID
+	f.prompt(t, id, "first")
+	first, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
+	f.mode(t, "no-fork")
+	request := editRequest{RequestID: "edit-no-fork", MessageSeq: first.Seq, Text: "keep my changed text"}
+	f.call(t, id, "edit-last", request, http.StatusAccepted)
+	done := waitEdit(t, f.srv, id, request.RequestID, settled)
+	if done.Phase != state.EditAborted || len(f.wire(t, "session/new")) != 1 || len(f.wire(t, "session/prompt")) != 1 {
+		t.Fatalf("withdrawn fork prerequisite reached candidate setup: %+v", done)
 	}
 }

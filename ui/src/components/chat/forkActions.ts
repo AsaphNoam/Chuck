@@ -5,7 +5,7 @@ export type ForkAffordance = { available: boolean; reason?: string };
 
 /** The server's provider point before a root turn (TS-04.R126): a fork there
  * ends at the previous turn; a rewind there replaces the turn's message. */
-export type PointAffordance = { fork: ForkAffordance; rewind: ForkAffordance };
+export type PointAffordance = { fork: ForkAffordance; rewind: ForkAffordance; first_edit?: ForkAffordance };
 
 /** The server's own eligibility of a root turn as a fork's end (TS-03.R91):
  * plain for the latest turn, cursor for a fork at the following turn's point. */
@@ -64,9 +64,16 @@ export function editActionFor(events: TranscriptEvent[], event: TranscriptEvent,
   const endsAfter = events.filter((item) => isRootKind(item, "turn_end") && (item.seq as number) > seq);
   if (endsAfter.length === 0) return no("Wait for this turn to finish.");
   if (endsAfter.length > 1) return no(LATER_TURN);
+  const point = endsAfter[0].point as PointAffordance | undefined;
+  const history = agent.runtime_capabilities?.antigravity_history;
+  if (history) {
+    const route = previous ? point?.rewind : point?.first_edit;
+    if (!route?.available) return no(route?.reason ?? NO_POINT_INFO);
+    if (previous ? !history.later_edit : !history.first_edit) return no("Antigravity support changed. Reload this conversation to check Edit again.");
+    return { seq, available: true };
+  }
   if (events.some((item) => isRootKind(item, "user_text") && (item.seq as number) < seq)) {
     if (agent.runtime_capabilities?.session_rewind !== true) return no(NO_REWIND);
-    const point = endsAfter[0].point as PointAffordance | undefined;
     if (!point) return no(NO_POINT_INFO);
     if (!point.rewind.available) {
       return no(String(event.text ?? "").trimStart().startsWith("/") ? SLASH_MESSAGE : point.rewind.reason);

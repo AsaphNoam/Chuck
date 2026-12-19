@@ -2040,7 +2040,15 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		as.mu.Lock()
 		as.context = contextReading{}
 		as.mu.Unlock()
-		newRes, err := c.startupCall(ctx, as.transport, "session/new", withInitialConfig(sessionNewParams(spec), initialConfigEntries(as, spec)))
+		params := withInitialConfig(sessionNewParams(spec), initialConfigEntries(as, spec))
+		if edit := spec.AntigravityFirstEdit; edit != nil {
+			if !edit.allowed(as.capabilities().AntigravityHistory) {
+				as.shutdown()
+				return nil, errors.New(state.AntigravityFirstEditUnavailable)
+			}
+			params["_meta"].(map[string]any)["chuckHistory"] = map[string]any{"version": 1, "freshEditId": spec.Generation}
+		}
+		newRes, err := c.startupCall(ctx, as.transport, "session/new", params)
 		if err != nil {
 			return nil, c.setupFailure(as, spec, "session/new", err)
 		}
@@ -2052,6 +2060,20 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 			return nil, fmt.Errorf("runtime: session/new returned no sessionId")
 		}
 		resolvedSessionID = sess.SessionID
+		if edit := spec.AntigravityFirstEdit; edit != nil {
+			r := readHistoryReceipt(newRes)
+			if r.Scope != as.historyQualification.Scope || r.Attempt != spec.Generation || !r.Allocated || r.Source != "" ||
+				sess.SessionID == edit.OriginalSession || len(sess.SessionID) > state.MaxCursorBytes ||
+				!c.store.NativeSessionUnused(sess.SessionID) {
+				as.shutdown()
+				return nil, errors.New("runtime: could not verify the Antigravity Edit candidate identity")
+			}
+			if !r.Registered {
+				c.deleteAntigravityFirstEdit(as, sess.SessionID)
+				as.shutdown()
+				return nil, errors.New("runtime: could not verify the Antigravity Edit candidate setup")
+			}
+		}
 		configOptions.replace(decodeSessionConfigOptions(newRes))
 		if modes, ok := decodeSessionModes(newRes); ok {
 			as.setModes(modes)
@@ -2060,9 +2082,15 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	as.mu.Lock()
 	as.sessionID = resolvedSessionID
 	as.mu.Unlock()
+	failResumeSetup := func() {
+		if spec.AntigravityFirstEdit != nil {
+			c.deleteAntigravityFirstEdit(as, resolvedSessionID)
+		}
+		as.shutdown()
+	}
 	applied, err := applySessionConfig(ctx, c.startupTimeout(), as, ad, spec, resolvedSessionID, configOptions, initialConfigEntries(as, spec))
 	if err != nil {
-		as.shutdown()
+		failResumeSetup()
 		return nil, err
 	}
 	spec.recordAppliedFast(applied.Fast)
@@ -2073,7 +2101,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 
 	// Re-open the existing transcript in append mode (Open skips seq:0 meta for existing files).
 	if err := c.openPersistence(as, spec, resolvedSessionID); err != nil {
-		as.shutdown()
+		failResumeSetup()
 		return nil, err
 	}
 
@@ -2102,11 +2130,11 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		// reconciliation, but carries no session id, so nothing can retain
 		// the candidate's selection before the edit commits (TS-01.R51).
 		as.mu.Lock()
-		as.staged = &stagedStart{meta: resumedMeta, running: running, status: status}
+		as.staged = &stagedStart{meta: resumedMeta, running: running, status: status, freshEdit: spec.AntigravityFirstEdit}
 		as.mu.Unlock()
 		running.SessionID = ""
 		if err := c.store.WriteRunning(running); err != nil {
-			as.shutdown()
+			failResumeSetup()
 			return nil, fmt.Errorf("runtime: write running: %w", err)
 		}
 		c.mu.Lock()
@@ -2135,9 +2163,10 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 
 // stagedStart is an Edit candidate's deferred start publication.
 type stagedStart struct {
-	meta    SessionMetaData
-	running state.RunningEntry
-	status  state.Status
+	meta      SessionMetaData
+	running   state.RunningEntry
+	status    state.Status
+	freshEdit *AntigravityFirstEdit
 }
 
 // PublishStaged publishes a staged Edit candidate once the edit has committed
@@ -2852,6 +2881,12 @@ func (c *ChatRuntime) emitCheckedOpts(as *agentState, scope activityScope, typ s
 		if fp := as.turn.liveMsg.fingerprint(); fp != "" {
 			ev.ForkPoint = &ForkPoint{SessionID: as.sessionID, MessageID: as.turn.liveMsg.id, Fingerprint: fp,
 				AdapterName: as.adapterInfo.Name, AdapterVersion: as.adapterInfo.Version}
+		}
+		if routes := as.caps.AntigravityHistory; routes != nil && routes.Binding != "" {
+			if ev.ForkPoint == nil {
+				ev.ForkPoint = &ForkPoint{SessionID: as.sessionID}
+			}
+			ev.ForkPoint.HistoryBinding = routes.Binding
 		}
 		if b := as.turn.historyBoundary; b != nil {
 			if ev.ForkPoint == nil {

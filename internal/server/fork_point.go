@@ -116,10 +116,11 @@ func pointAffordance(ev runtime.Event, sessions forkSessions) *runtime.PointAffo
 // the fork's replay fingerprint still proves the turn. cursor and rewind
 // are the conversation's selectable points and the runtime's rewind report.
 type forkSessions struct {
-	current string
-	lineage []state.EditLineageStep // newest first
-	cursor  func(int64) (state.TurnCursor, bool)
-	rewind  bool
+	antigravity *state.AntigravityHistoryRoutes
+	current     string
+	lineage     []state.EditLineageStep // newest first
+	cursor      func(int64) (state.TurnCursor, bool)
+	rewind      bool
 }
 
 // holds reports whether a fork point in session at seq is in the current
@@ -148,6 +149,11 @@ func (s *Server) currentForkSessions(agentID string, fullHistory bool) forkSessi
 	}
 	out := s.forkSessionsFor(agentID, snap.LastSessionID)
 	out.rewind = snap.RuntimeCapabilities.SessionRewind
+	running, _ := s.stateStore.ReadRunning(agentID)
+	out.antigravity = s.antigravityHistoryRoutes(snap, snap.Backend, snap.Model, running.Generation)
+	if out.antigravity != nil {
+		out.rewind = out.antigravity.LaterEdit
+	}
 	if fullHistory {
 		// The unwindowed desktop response can use every cursor in one read.
 		cursors, err := s.stateStore.ActiveTurnCursors(agentID)
@@ -194,6 +200,13 @@ func (s *Server) decorateTurnEnd(ev *runtime.Event, sessions forkSessions) {
 	ev.Fork = forkAffordance(*ev, sessions)
 	ev.Point = pointAffordance(*ev, sessions)
 	ev.Target = forkTarget(*ev)
+	if ev.Point != nil && sessions.antigravity != nil {
+		reason := antigravityFirstEditReason(sessions.antigravity, *ev, ev.TurnStartSeq, sessions.current)
+		ev.Point.FirstEdit = &runtime.ForkAffordance{Available: reason == "", Reason: reason}
+		if !sessions.antigravity.LaterEdit {
+			ev.Point.Rewind = runtime.ForkAffordance{Reason: state.AntigravityLaterEditUnavailable}
+		}
+	}
 	decorateTurnOutcome(ev)
 }
 

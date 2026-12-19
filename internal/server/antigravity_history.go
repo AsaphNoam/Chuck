@@ -98,6 +98,17 @@ func antigravityBoundary(ev runtime.Event, session, binding string) (runtime.Com
 	return *fp.History, true
 }
 
+func antigravityFirstEditReason(routes *state.AntigravityHistoryRoutes, end runtime.Event, messageSeq int64, session string) string {
+	if !routes.FirstEdit {
+		return state.AntigravityFirstEditUnavailable
+	}
+	fp := end.ForkPoint
+	if fp == nil || fp.Copied || fp.SessionID != session || fp.HistoryBinding != routes.Binding || end.TurnStartSeq != messageSeq {
+		return editReasonNoContext
+	}
+	return ""
+}
+
 func (s *Server) projectAntigravityHistory(out *state.AgentState, session string) {
 	snap, _ := s.stateStore.ReadSession(out.AgentID)
 	routes := s.antigravityHistoryRoutes(snap, out.Backend, out.Model, out.Generation)

@@ -108,7 +108,8 @@ type LaunchSpec struct {
 	// EditStaged keeps a last-message Edit's candidate unpublished until the
 	// edit commits (TS-01.R51): Resume defers its session snapshot,
 	// session_meta, running session id and status to PublishStaged.
-	EditStaged bool
+	EditStaged           bool
+	AntigravityFirstEdit *AntigravityFirstEdit
 }
 
 // Provider-preparation purposes (TS-01.R40): execution intent for one process

@@ -101,8 +101,9 @@ type ForkAffordance struct {
 // forking the conversation there, ending at the previous turn, and rewinding
 // the turn's message in place.
 type PointAffordance struct {
-	Fork   ForkAffordance `json:"fork"`
-	Rewind ForkAffordance `json:"rewind"`
+	FirstEdit *ForkAffordance `json:"first_edit,omitempty"`
+	Fork      ForkAffordance  `json:"fork"`
+	Rewind    ForkAffordance  `json:"rewind"`
 }
 
 // ForkTarget says whether a Fork from here can end at this root turn: plain,

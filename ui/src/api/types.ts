@@ -26,6 +26,12 @@ export interface RuntimeCapabilities {
   complete_turn_fork?: boolean;
   /** The runtime can rewind its conversation in place for a later Edit (FS-01.R63). */
   session_rewind?: boolean;
+  antigravity_history?: {
+    head_fork: boolean;
+    historical_fork: boolean;
+    first_edit: boolean;
+    later_edit: boolean;
+  };
 }
 
 export interface AttachmentCapabilities {

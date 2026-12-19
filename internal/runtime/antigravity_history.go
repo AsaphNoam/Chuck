@@ -1,12 +1,66 @@
 package runtime
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"os/exec"
 
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
+
+type AntigravityFirstEdit struct {
+	Binding         string
+	OriginalSession string
+}
+
+func (e AntigravityFirstEdit) allowed(routes *state.AntigravityHistoryRoutes) bool {
+	return routes != nil && e.Binding != "" && routes.Binding == e.Binding && routes.FirstEdit
+}
+
+func (c *ChatRuntime) DecideAntigravityFirstEdit(id, session string, edit AntigravityFirstEdit, decide func() error) error {
+	as, err := c.lookup(id)
+	if err != nil {
+		return err
+	}
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	if as.stopped || as.stopping || as.staged == nil || as.sessionID != session ||
+		as.staged.freshEdit == nil || *as.staged.freshEdit != edit || !edit.allowed(as.caps.AntigravityHistory) {
+		return errors.New(state.AntigravityFirstEditUnavailable)
+	}
+	err = decide()
+	if err == nil {
+		as.staged.freshEdit = nil // the committed Edit now owns this session
+		caps := as.caps
+		as.staged.meta.RuntimeCapabilities = &caps
+	}
+	return err
+}
+
+func (c *ChatRuntime) DiscardAntigravityFirstEdit(id string) {
+	as, err := c.lookup(id)
+	if err != nil {
+		return
+	}
+	as.mu.Lock()
+	session := as.sessionID
+	private := as.staged != nil && as.staged.freshEdit != nil
+	as.mu.Unlock()
+	if private {
+		c.deleteAntigravityFirstEdit(as, session)
+	}
+}
+
+func (c *ChatRuntime) deleteAntigravityFirstEdit(as *agentState, session string) {
+	ctx, cancel := context.WithTimeout(context.Background(), forkDeleteTimeout)
+	defer cancel()
+	_, err := as.transport.Call(ctx, "session/delete", map[string]any{"sessionId": session, "freshEditId": as.generation})
+	if err != nil {
+		slog.Warn("discard Antigravity Edit candidate", "agent", as.agentID, "generation", as.generation, "err", err)
+	}
+}
 
 // AntigravityHistoryQualification binds one executable, ACP interface and
 // auth scope to independently qualified operations. Only tests install a

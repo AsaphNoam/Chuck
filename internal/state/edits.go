@@ -140,9 +140,9 @@ func EditAvailability(a AgentState, nativeSessionID string, open bool) CloneAffo
 		return CloneAffordance{Reason: EditReasonQuota}
 	case a.RuntimeCapabilities.AntigravityHistory != nil && !a.RuntimeCapabilities.AntigravityHistory.FirstEdit && !a.RuntimeCapabilities.AntigravityHistory.LaterEdit:
 		return CloneAffordance{Reason: AntigravityFirstEditUnavailable}
-	case a.RuntimeCapabilities.ForkUnknown():
+	case a.RuntimeCapabilities.AntigravityHistory == nil && a.RuntimeCapabilities.ForkUnknown():
 		return CloneAffordance{Reason: EditReasonForkUnknown}
-	case !a.RuntimeCapabilities.CanFork():
+	case a.RuntimeCapabilities.AntigravityHistory == nil && !a.RuntimeCapabilities.CanFork():
 		return CloneAffordance{Reason: EditReasonNoFork}
 	case nativeSessionID == "":
 		return CloneAffordance{Reason: EditReasonNoSession}
