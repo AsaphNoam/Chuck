@@ -2,6 +2,7 @@ package state
 
 import (
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -74,7 +75,28 @@ type QuotaObservation struct {
 	Check bool
 	// SourceRequestIDs are the exact input receipts the interrupted prompt
 	// carried; they bind to the episode's chain (FS-01.R42).
-	SourceRequestIDs []string
+	SourceRequestIDs     []string
+	AntigravitySelection AntigravityQuotaSelection
+}
+
+// AntigravityQuotaSelection records the independently qualified operation
+// and a digest of its non-secret provider-backed selection evidence.
+type AntigravityQuotaSelection string
+
+const (
+	AntigravityQuotaKnownReset    = "known_reset"
+	AntigravityQuotaIsolatedCheck = "isolated_check"
+)
+
+func (s AntigravityQuotaSelection) Route() string {
+	route, digest, found := strings.Cut(string(s), ":")
+	if !found || (route != AntigravityQuotaKnownReset && route != AntigravityQuotaIsolatedCheck) || len(digest) != 64 {
+		return ""
+	}
+	if _, err := hex.DecodeString(digest); err != nil {
+		return ""
+	}
+	return route
 }
 
 type QuotaIntent struct {
@@ -101,14 +123,15 @@ type QuotaIntent struct {
 	UpdatedAt           time.Time  `json:"updated_at"`
 	// The recovery chain survives renewed quota from its own admitted
 	// continuation; checks_started is its allowance (TS-02.R50).
-	ChainID       string `json:"chain_id"`
-	NextAction    string `json:"next_action"`
-	ChecksStarted int    `json:"checks_started"`
-	ResetSource   string `json:"reset_source,omitempty"`
-	CheckStarted  bool   `json:"check_started"`
-	CheckReady    bool   `json:"check_ready"`
-	CheckBackend  string `json:"check_backend,omitempty"`
-	CheckSession  string `json:"check_session,omitempty"`
+	ChainID              string                    `json:"chain_id"`
+	NextAction           string                    `json:"next_action"`
+	ChecksStarted        int                       `json:"checks_started"`
+	ResetSource          string                    `json:"reset_source,omitempty"`
+	CheckStarted         bool                      `json:"check_started"`
+	CheckReady           bool                      `json:"check_ready"`
+	CheckBackend         string                    `json:"check_backend,omitempty"`
+	CheckSession         string                    `json:"check_session,omitempty"`
+	AntigravitySelection AntigravityQuotaSelection `json:"-"`
 }
 
 func validateQuotaOwner(owner QuotaOwner) ([]byte, error) {
@@ -223,6 +246,13 @@ func observeQuotaTx(tx *sql.Tx, in QuotaObservation) (QuotaIntent, error) {
 		(in.ResetSource != "" && in.ResetSource != "structured" && in.ResetSource != "text" && in.ResetSource != "snapshot") {
 		return QuotaIntent{}, ErrQuotaConflict
 	}
+	if in.AntigravitySelection != "" {
+		route := in.AntigravitySelection.Route()
+		if route == "" || (in.Check && route != AntigravityQuotaIsolatedCheck) ||
+			(in.State == QuotaScheduled && route != AntigravityQuotaKnownReset) {
+			return QuotaIntent{}, ErrQuotaConflict
+		}
+	}
 	if err := validateQuotaOwnerTx(tx, in.Owner); err != nil {
 		return QuotaIntent{}, err
 	}
@@ -232,6 +262,9 @@ func observeQuotaTx(tx *sql.Tx, in QuotaObservation) (QuotaIntent, error) {
 	}
 	exists := err == nil
 	if exists && old.EpisodeID == in.EpisodeID {
+		if old.AntigravitySelection != in.AntigravitySelection {
+			return QuotaIntent{}, ErrQuotaConflict
+		}
 		// Later trustworthy evidence may fill an unknown reset (or replace a
 		// pending check) for this exact interrupted turn. Cancellation/disable/
 		// attempt receipts are never resurrected by a duplicate observation.
@@ -270,16 +303,16 @@ WHERE agent_id=? AND episode_id=? AND revision=? AND (state='unknown_reset' OR s
 		}
 	}
 	now := timeNow()
-	_, err = tx.Exec(`INSERT INTO quota_intents(agent_id, episode_id, revision, source_generation, executing_turn, owner_json, observed_at, reset_at, due_at, state, reason_code, attempt_token, provider_started, continued_generation, continued_turn, notice_key, notice_confirmed, success_confirmed, manual_generation, manual_turn, updated_at, chain_id, next_action, checks_started, reset_source)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 0, '', '', '', 0, 0, '', '', ?, ?, ?, ?, ?)
+	_, err = tx.Exec(`INSERT INTO quota_intents(agent_id, episode_id, revision, source_generation, executing_turn, owner_json, observed_at, reset_at, due_at, state, reason_code, attempt_token, provider_started, continued_generation, continued_turn, notice_key, notice_confirmed, success_confirmed, manual_generation, manual_turn, updated_at, chain_id, next_action, checks_started, reset_source, antigravity_selection)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 0, '', '', '', 0, 0, '', '', ?, ?, ?, ?, ?, ?)
 ON CONFLICT(agent_id) DO UPDATE SET episode_id=excluded.episode_id, revision=excluded.revision,
 source_generation=excluded.source_generation, executing_turn=excluded.executing_turn, owner_json=excluded.owner_json,
 observed_at=excluded.observed_at, reset_at=excluded.reset_at, due_at=excluded.due_at, state=excluded.state,
 reason_code=excluded.reason_code, attempt_token='', provider_started=0, continued_generation='', continued_turn='', notice_key='', notice_confirmed=0, success_confirmed=0, manual_generation='', manual_turn='', updated_at=excluded.updated_at,
 chain_id=excluded.chain_id, next_action=excluded.next_action, checks_started=excluded.checks_started, reset_source=excluded.reset_source,
-check_started=0, check_ready=0`,
+check_started=0, check_ready=0, antigravity_selection=excluded.antigravity_selection`,
 		in.AgentID, in.EpisodeID, revision, in.SourceGeneration, in.ExecutingTurn, string(owner), formatTime(in.ObservedAt), formatOptionalTime(in.ResetAt), formatOptionalTime(due), state, reason, formatTime(now),
-		chainID, action, checks, in.ResetSource)
+		chainID, action, checks, in.ResetSource, in.AntigravitySelection)
 	if err != nil {
 		return QuotaIntent{}, fmt.Errorf("state: write quota observation: %w", err)
 	}
@@ -335,14 +368,14 @@ func (s *Store) GetQuota(agentID string) (QuotaIntent, error) {
 	return q, err
 }
 
-const quotaSelect = `SELECT agent_id, episode_id, revision, source_generation, executing_turn, owner_json, observed_at, reset_at, due_at, state, reason_code, attempt_token, provider_started, continued_generation, continued_turn, notice_key, notice_confirmed, success_confirmed, manual_generation, manual_turn, updated_at, chain_id, next_action, checks_started, reset_source, check_started, check_ready, check_backend, check_session FROM quota_intents`
+const quotaSelect = `SELECT agent_id, episode_id, revision, source_generation, executing_turn, owner_json, observed_at, reset_at, due_at, state, reason_code, attempt_token, provider_started, continued_generation, continued_turn, notice_key, notice_confirmed, success_confirmed, manual_generation, manual_turn, updated_at, chain_id, next_action, checks_started, reset_source, check_started, check_ready, check_backend, check_session, antigravity_selection FROM quota_intents`
 
 func scanQuota(row interface{ Scan(...any) error }) (QuotaIntent, error) {
 	var q QuotaIntent
 	var owner, observed, updated string
 	var resetNull, dueNull sql.NullString
 	err := row.Scan(&q.AgentID, &q.EpisodeID, &q.Revision, &q.SourceGeneration, &q.ExecutingTurn, &owner, &observed, &resetNull, &dueNull, &q.State, &q.ReasonCode, &q.AttemptToken, &q.ProviderStarted, &q.ContinuedGeneration, &q.ContinuedTurn, &q.NoticeKey, &q.NoticeConfirmed, &q.SuccessConfirmed, &q.ManualGeneration, &q.ManualTurn, &updated,
-		&q.ChainID, &q.NextAction, &q.ChecksStarted, &q.ResetSource, &q.CheckStarted, &q.CheckReady, &q.CheckBackend, &q.CheckSession)
+		&q.ChainID, &q.NextAction, &q.ChecksStarted, &q.ResetSource, &q.CheckStarted, &q.CheckReady, &q.CheckBackend, &q.CheckSession, &q.AntigravitySelection)
 	if err != nil {
 		return QuotaIntent{}, err
 	}
@@ -474,7 +507,7 @@ func markQuotaProviderStartedTx(db execer, agentID, episode string, revision int
 	if generation == "" || turn == "" {
 		return ErrQuotaConflict
 	}
-	res, err := db.Exec(`UPDATE quota_intents SET revision=revision+1, provider_started=1, continued_generation=?, continued_turn=?, updated_at=? WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt_token=? AND next_action='continue' AND check_started=0`, generation, turn, formatTime(timeNow()), agentID, episode, revision, token)
+	res, err := db.Exec(`UPDATE quota_intents SET revision=revision+1, provider_started=1, continued_generation=?, continued_turn=?, updated_at=? WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt_token=? AND next_action='continue' AND check_started=0 AND provider_started=0`, generation, turn, formatTime(timeNow()), agentID, episode, revision, token)
 	return quotaCASResult(res, err)
 }
 
@@ -690,7 +723,7 @@ func (s *Store) RecoverQuotaClaims() error {
 
 func validQuotaReason(reason string) bool {
 	switch reason {
-	case "busy", "capacity", "store_failure", "owner_unavailable", "project_ineligible", "archived", "provider_start_failed", "uncertain_delivery", "non_quota_failure", "invalid_owner",
+	case "busy", "capacity", "store_failure", "owner_unavailable", "project_ineligible", "archived", "provider_start_failed", "uncertain_delivery", "non_quota_failure", "invalid_owner", "selection_unavailable",
 		"check_unsupported", "check_failed", "check_timeout", "check_exhausted", "check_interrupted", "check_cleanup_failed", "check_ready_but_quota":
 		return true
 	}

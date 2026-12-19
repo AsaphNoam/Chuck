@@ -107,6 +107,9 @@ type Server struct {
 	quotaCleanupBusy   bool   // a cleanup sweep runs off the shared dispatch loop
 	quotaChecked       map[string]string
 	quotaCleanupSpecs  map[string]runtime.QuotaCheckSpec
+	// Fixture verifier for R131. A native verifier needs its own FS-09.A61
+	// qualification for each route. Empty generation denotes frozen Resume.
+	antigravityQuotaSelection func(agentID, generation, route string) state.AntigravityQuotaSelection
 	// thinkTankKick nudges the Think Tank progression dispatcher.
 	thinkTankKick chan struct{}
 	// thinkTankSlots bounds rooms progressing at once; thinkTankRooms keeps

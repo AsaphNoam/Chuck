@@ -40,7 +40,9 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   Verify bounded structured `agy usage --json`, positive standalone-to-ACP account and quota
   route equivalence across rebind, and exact native model-group membership. Record redacted
   evidence and verify zero conversation, model-turn and approval effects. Live display stays
-  unavailable on unqualified routes. Display can activate independently of recovery.
+  unavailable on unqualified routes. Display can activate independently of recovery. Working-tree
+  Chromium covers the four fixture-backed surfaces. Repeat the enabled display on the packaged
+  Mac and paired phone when the native attribution receipt is available.
 - **Antigravity quota recovery (FS-09.A61, TS-04.R131):** On packaged Chuck with an isolated
   signed-in profile, capture real typed terminal subscription exhaustion on the current root
   turn. For known-reset recovery, prove the applicable reset for all blocking windows and

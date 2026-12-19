@@ -17,8 +17,6 @@ const (
 	quotaControlResponseLimit = 2 << 20
 )
 
-var errQuotaControlBodyTooLarge = fmt.Errorf("quota control request body exceeds limit")
-
 // quotaControlResponse buffers the small JSON response until its owner mutation
 // and the captured quota CAS have both completed.
 type quotaControlResponse struct {
@@ -154,10 +152,6 @@ func (s *Server) quotaControlHandler(capture quotaControlCapture, next http.Hand
 		defer release()
 		snapshots, err := capture(r)
 		if err != nil {
-			if err == errQuotaControlBodyTooLarge {
-				writeAPIError(w, apiError(runtime.CodeValidation, "request body exceeds size limit"))
-				return
-			}
 			writeAPIError(w, apiError(runtime.CodeInternal, "quota owner could not be read"))
 			return
 		}
@@ -299,23 +293,29 @@ func (s *Server) wrapQuotaControl(pattern string, next http.Handler) http.Handle
 		"POST /api/sessions/{id}/resume", "POST /api/sessions/{id}/switch-runtime", "POST /api/sessions/{id}/archive":
 		capture = s.quotaAgentCapture
 	case "POST /api/sessions/{id}/cancel":
-		capture = func(r *http.Request) ([]state.QuotaControlSnapshot, error) {
+		turnControl := s.quotaControlHandler(s.quotaAgentCapture, next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			body, err := io.ReadAll(io.LimitReader(r.Body, quotaControlRequestLimit+1))
 			if err != nil {
-				return nil, err
+				writeAPIError(w, apiError(runtime.CodeValidation, "cancel body could not be read"))
+				return
 			}
 			if len(body) > quotaControlRequestLimit {
-				return nil, errQuotaControlBodyTooLarge
+				writeAPIError(w, apiError(runtime.CodeValidation, "request body exceeds size limit"))
+				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 			var request struct {
 				Target string `json:"target"`
 			}
-			if err := json.Unmarshal(body, &request); err != nil || request.Target != "turn" {
-				return nil, nil
+			if json.Unmarshal(body, &request) == nil && request.Target == "turn" {
+				turnControl.ServeHTTP(w, r)
+				return
 			}
-			return s.quotaAgentCapture(r)
-		}
+			// The explicit quota target already arbitrates by exact episode
+			// and revision under configMu. Let it invalidate a pending Resume.
+			next.ServeHTTP(w, r)
+		})
 	case "POST /api/projects/{project}/archive":
 		capture = s.quotaProjectCapture
 		scope = []string{"project"}

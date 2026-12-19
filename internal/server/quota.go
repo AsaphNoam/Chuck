@@ -84,8 +84,13 @@ func (s *Server) settleQuotaTurnEvidence(agentID, generation, turnID string, evi
 	}
 	observed := time.Now().UTC()
 	status := state.QuotaUnknownReset
+	selection := evidence.AntigravitySelection
+	route := selection.Route()
+	verified := selection == "" || route != "" && s.antigravityQuotaSelection != nil &&
+		s.antigravityQuotaSelection(agentID, generation, route) == selection
 	var resetAt, dueAt *time.Time
-	if evidence.ResetAt != nil && evidence.ResetAt.After(observed) {
+	if evidence.ResetAt != nil && evidence.ResetAt.After(observed) &&
+		(selection == "" || verified && route == state.AntigravityQuotaKnownReset && !evidence.Intervention) {
 		// Continuation waits past the displayed (rounded) reset minute (FS-01.R48).
 		reset, due := evidence.ResetAt.UTC(), evidence.ResetAt.UTC().Add(state.QuotaResetBuffer)
 		resetAt, dueAt = &reset, &due
@@ -101,8 +106,10 @@ func (s *Server) settleQuotaTurnEvidence(agentID, generation, turnID string, evi
 		ResetAt: resetAt, DueAt: dueAt, ResetSource: resetSource(resetAt, evidence.ResetSource),
 		// Without a reliable reset, bounded isolated checks may authorize the
 		// continuation; explicit credit/plan/spend-cap errors stay manual.
-		Check:            status == state.QuotaUnknownReset && !evidence.Intervention,
-		SourceRequestIDs: evidence.SourceRequestIDs,
+		Check: status == state.QuotaUnknownReset && !evidence.Intervention &&
+			(selection == "" || verified && route == state.AntigravityQuotaIsolatedCheck && evidence.ResetAt == nil),
+		SourceRequestIDs:     evidence.SourceRequestIDs,
+		AntigravitySelection: selection,
 	})
 	if err != nil {
 		return err

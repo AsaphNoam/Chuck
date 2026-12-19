@@ -32,9 +32,16 @@ func TestQuotaRoomContinuationKeepsRoomContract(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	reset, due := now.Add(-2*time.Minute), now.Add(-time.Minute)
+	proof := fixtureAntigravitySelection(state.AntigravityQuotaKnownReset)
+	s.antigravityQuotaSelection = func(agentID, generation, route string) state.AntigravityQuotaSelection {
+		if agentID == id && generation == gen && route == state.AntigravityQuotaKnownReset {
+			return proof
+		}
+		return ""
+	}
 	q, err := s.stateStore.ObserveOwnedQuota(state.QuotaObservation{AgentID: id, EpisodeID: "room-continuation",
 		SourceGeneration: gen, ExecutingTurn: "quota-source", ObservedAt: now.Add(-3 * time.Minute),
-		ResetAt: &reset, DueAt: &due, State: state.QuotaScheduled})
+		ResetAt: &reset, DueAt: &due, State: state.QuotaScheduled, AntigravitySelection: proof})
 	if err != nil {
 		t.Fatal(err)
 	}

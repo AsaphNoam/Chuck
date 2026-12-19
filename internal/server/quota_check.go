@@ -148,22 +148,7 @@ func (s *Server) runQuotaCheck(ctx context.Context, q state.QuotaIntent) {
 	defer cancel()
 	// Any accepted cancellation, disable, supersession or deletion moves the
 	// row off this exact claim; stop the provider check promptly when it does.
-	go func() {
-		tick := time.NewTicker(500 * time.Millisecond)
-		defer tick.Stop()
-		for {
-			select {
-			case <-checkCtx.Done():
-				return
-			case <-tick.C:
-				fresh, err := s.stateStore.GetQuota(q.AgentID)
-				if errors.Is(err, state.ErrNotFound) || err == nil && (fresh.State != state.QuotaClaimed || fresh.AttemptToken != started.AttemptToken) {
-					cancel()
-					return
-				}
-			}
-		}
-	}()
+	go s.watchUnstartedQuotaClaim(checkCtx, started, cancel)
 	cleanupSpec := spec
 	spec.OnSessionCreated = func(sessionID string) error {
 		fresh, err := s.stateStore.GetQuota(q.AgentID)
@@ -198,6 +183,27 @@ func (s *Server) runQuotaCheck(ctx context.Context, q state.QuotaIntent) {
 			Outcome: out.Outcome, ResetAt: out.ResetAt, ResetSource: out.ResetSource, Intervention: out.Intervention, Cleaned: out.Cleaned,
 		}); err != nil && !errors.Is(err, state.ErrQuotaConflict) {
 			s.log.Error("record quota check", "err", err)
+		}
+	}
+}
+
+func (s *Server) watchUnstartedQuotaClaim(ctx context.Context, q state.QuotaIntent, cancel context.CancelFunc) {
+	tick := time.NewTicker(500 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			fresh, err := s.stateStore.GetQuota(q.AgentID)
+			if errors.Is(err, state.ErrNotFound) || err == nil &&
+				(fresh.State != state.QuotaClaimed || fresh.EpisodeID != q.EpisodeID || fresh.AttemptToken != q.AttemptToken) {
+				cancel()
+				return
+			}
+			if err == nil && fresh.ProviderStarted {
+				return
+			}
 		}
 	}
 }
@@ -256,6 +262,10 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 	}
 	if ae := s.projectArchiveGate(a.Project, "project is archived"); ae != nil {
 		return hold("project_ineligible")
+	}
+	if fresh.AntigravitySelection != "" {
+		// The Claude/Codex probe has no Antigravity isolation or disposal proof.
+		return hold("check_unsupported")
 	}
 	if specErr != nil || spec.BackendType != "claude-acp" && spec.BackendType != "codex-acp" {
 		return hold("check_unsupported")

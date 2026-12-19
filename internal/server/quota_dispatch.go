@@ -9,6 +9,8 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
+var errQuotaSelectionChanged = errors.New("quota continuation selection changed or unqualified")
+
 func (s *Server) dispatchQuotaContinuations(ctx context.Context) {
 	if s.registry == nil {
 		return
@@ -185,6 +187,10 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		if fresh.State != state.QuotaClaimed || fresh.EpisodeID != q.EpisodeID || fresh.Revision != q.Revision || fresh.AttemptToken != q.AttemptToken {
 			return
 		}
+		q = fresh
+	}
+	if q.ProviderStarted || q.NextAction != state.QuotaActionContinue {
+		return
 	}
 	defer func() { _, _ = s.stateMgr.Touch(q.AgentID) }()
 	hold := func(reason string) {
@@ -209,10 +215,8 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		hold("project_ineligible")
 		return
 	}
-	if q.CheckReady && !s.quotaCheckStillMatches(q) {
-		// A check authorizes only the provider/account/model selection it
-		// tested; an edited or unprovable selection stays manual (TS-10.R46).
-		hold("check_unsupported")
+	if reason := s.quotaContinuationSelection(q, s.registry.Generation(q.AgentID)); reason != "" {
+		hold(reason)
 		return
 	}
 	started, passSettled, admitted := false, false, false
@@ -238,7 +242,18 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 	start := func() error {
 		reservationGeneration = s.registry.Generation(q.AgentID)
 		kind := state.ActivationKindQuotaContinue
+		selectionRefusal := func() error {
+			if reason := s.quotaContinuationSelection(q, reservationGeneration); reason != "" {
+				hold(reason)
+				passSettled = true
+				return errQuotaSelectionChanged
+			}
+			return nil
+		}
 		before := func(turn string) error {
+			if err := selectionRefusal(); err != nil {
+				return err
+			}
 			if err := s.stateStore.AdmitQuotaTurn(q, reservationGeneration, turn); err != nil {
 				return err
 			}
@@ -254,6 +269,9 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		var begun *state.ThinkTankAttempt
 		if q.Owner.Kind == "room" {
 			before = func(turn string) error {
+				if err := selectionRefusal(); err != nil {
+					return err
+				}
 				a, err := s.beginQuotaRoomTurn(q, reservationGeneration, turn)
 				if err != nil {
 					return err
@@ -269,6 +287,9 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		started, err = s.registry.StartActivation(ctx, q.AgentID, kind, before)
 		if !started {
 			s.abandonThinkTankStart(q.AgentID, begun, err)
+		}
+		if errors.Is(err, errQuotaSelectionChanged) {
+			return nil
 		}
 		return err
 	}
@@ -308,7 +329,31 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			s.eventBus.Publish("task_capacity_update", nil, nil)
 		}
 		unlockPolicy()
-		if ae := s.resumeSessionWithHooks(ctx, q.AgentID, resumeOverride{}, nil, func() error {
+		resumeCtx := ctx
+		var beforeResume func() error
+		if q.AntigravitySelection != "" {
+			var cancel context.CancelFunc
+			resumeCtx, cancel = context.WithCancel(ctx)
+			defer cancel()
+			go s.watchUnstartedQuotaClaim(resumeCtx, q, cancel)
+			beforeResume = func() error {
+				lockPolicy()
+				defer unlockPolicy()
+				current, err := s.stateStore.GetQuota(q.AgentID)
+				if err != nil || current.Revision != q.Revision || current.AttemptToken != q.AttemptToken ||
+					current.EpisodeID != q.EpisodeID || current.State != state.QuotaClaimed {
+					passSettled = true
+					return errQuotaSelectionChanged
+				}
+				if reason := s.quotaContinuationSelection(q, ""); reason != "" {
+					hold(reason)
+					passSettled = true
+					return errQuotaSelectionChanged
+				}
+				return nil
+			}
+		}
+		if ae := s.resumeSessionWithHooks(resumeCtx, q.AgentID, resumeOverride{}, beforeResume, func() error {
 			lockPolicy()
 			cfg, err := s.configStore.ReadConfig()
 			if err != nil {
@@ -318,21 +363,27 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			}
 			if !cfg.AutoContinue {
 				passSettled = true // disabling automatic continuation owns settlement
+				if q.AntigravitySelection != "" {
+					unlockPolicy()
+					s.stopInvalidatedQuotaResume(q.AgentID)
+				}
 				return nil
 			}
 			current, err := s.stateStore.GetQuota(q.AgentID)
 			if err != nil || current.Revision != q.Revision || current.EpisodeID != q.EpisodeID ||
 				current.AttemptToken != q.AttemptToken || current.State != state.QuotaClaimed {
 				passSettled = true // another action changed the episode
-				return nil
-			}
-			if q.CheckReady && !s.quotaCheckStillMatches(q) {
-				hold("check_unsupported")
-				passSettled = true
+				if q.AntigravitySelection != "" {
+					unlockPolicy()
+					s.stopInvalidatedQuotaResume(q.AgentID)
+				}
 				return nil
 			}
 			return start()
 		}); ae != nil {
+			if passSettled {
+				return
+			}
 			if ae.Code == runtime.CodeConflict {
 				deferBusy()
 			} else {
@@ -354,6 +405,42 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		}
 		deferBusy()
 	}
+}
+
+func (s *Server) stopInvalidatedQuotaResume(agentID string) {
+	if err := s.stopFailedStart(agentID); err == nil {
+		s.teardownAgentRegistration(agentID)
+	}
+}
+
+// quotaContinuationSelection is used before wake and at the original-turn
+// admission boundary. Each Antigravity route needs independent evidence.
+func (s *Server) quotaContinuationSelection(q state.QuotaIntent, generation string) string {
+	if proof := q.AntigravitySelection; proof != "" {
+		want := state.AntigravityQuotaKnownReset
+		if q.CheckReady {
+			want = state.AntigravityQuotaIsolatedCheck
+			if q.CheckSession != "" || q.ChecksStarted == 0 {
+				return "check_cleanup_failed"
+			}
+		}
+		if proof.Route() != want || s.antigravityQuotaSelection == nil ||
+			s.antigravityQuotaSelection(q.AgentID, generation, want) != proof {
+			return "selection_unavailable"
+		}
+		return ""
+	}
+	// Existing Claude and Codex readiness remains bound to their check receipt.
+	if q.CheckReady && !s.quotaCheckStillMatches(q) {
+		return "check_unsupported"
+	}
+	// Legacy episodes have no Antigravity proof, including ones recorded
+	// before the provider-specific terminal carrier gate.
+	if snap, err := s.stateStore.ReadSession(q.AgentID); err == nil &&
+		snap.ExecutionContract != nil && snap.ExecutionContract.BackendType == "antigravity-acp" {
+		return "selection_unavailable"
+	}
+	return ""
 }
 
 // quotaWorkEligible has no owner/runtime side effects. Both check admission
@@ -402,6 +489,10 @@ func (s *Server) beginQuotaRoomTurn(q state.QuotaIntent, generation, turn string
 // applicable window exhausted with a strictly later reset moves the wait there,
 // charging no check and waking nothing. Any other outcome changes nothing.
 func (s *Server) postponeToSnapshotReset(q state.QuotaIntent) bool {
+	if q.AntigravitySelection != "" {
+		// No independently qualified Antigravity snapshot reset source.
+		return false
+	}
 	spec, err := s.quotaCheckSpec(q.AgentID)
 	if err != nil {
 		return false

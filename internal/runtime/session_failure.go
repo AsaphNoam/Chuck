@@ -3,6 +3,8 @@ package runtime
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 const (
@@ -23,6 +25,9 @@ type QuotaEvidence struct {
 	// SourceRequestIDs are the exact person input receipts the interrupted
 	// prompt carried. They bind to the recovery chain, never to the transcript.
 	SourceRequestIDs []string `json:"-"`
+	// A qualified Antigravity terminal decoder also supplies the operation
+	// and durable selection digest. The display projection cannot set this.
+	AntigravitySelection state.AntigravityQuotaSelection `json:"-"`
 }
 
 // SessionFailureRecord is the safe correlation subset of an AIR failure. A

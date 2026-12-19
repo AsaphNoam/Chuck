@@ -1233,6 +1233,10 @@ UPDATE follow_up_sources SET seq_to = seq_from WHERE seq_from > 0 AND seq_to = 0
 		version: 91,
 		sql:     `ALTER TABLE attachment_receipts ADD COLUMN draft_provisional INTEGER NOT NULL DEFAULT 0;`,
 	},
+	{
+		version: 92,
+		apply:   migrateAntigravityQuotaSelection,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {
@@ -1577,6 +1581,29 @@ DROP TABLE quota_intents;
 ` + ddl + `;
 INSERT INTO quota_intents SELECT * FROM temp.quota_intents_v73;
 DROP TABLE temp.quota_intents_v73;
+CREATE INDEX idx_quota_intents_due ON quota_intents(due_at, agent_id)
+  WHERE state IN ('scheduled','deferred') AND due_at IS NOT NULL;`)
+	return err
+}
+
+// migrateAntigravityQuotaSelection keeps existing episode and cleanup receipts
+// while widening the closed hold reason and adding the selection binding.
+func migrateAntigravityQuotaSelection(tx *sql.Tx) error {
+	var ddl string
+	if err := tx.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='quota_intents'`).Scan(&ddl); err != nil {
+		return err
+	}
+	const oldCheck = "'check_ready_but_quota'))"
+	if !strings.Contains(ddl, oldCheck) {
+		return fmt.Errorf("state: quota_intents reason_code check not found")
+	}
+	ddl = strings.Replace(ddl, oldCheck, "'check_ready_but_quota','selection_unavailable'))", 1)
+	_, err := tx.Exec(`CREATE TEMP TABLE quota_intents_v91 AS SELECT * FROM quota_intents;
+DROP TABLE quota_intents;
+` + ddl + `;
+INSERT INTO quota_intents SELECT * FROM temp.quota_intents_v91;
+DROP TABLE temp.quota_intents_v91;
+ALTER TABLE quota_intents ADD COLUMN antigravity_selection TEXT NOT NULL DEFAULT '' CHECK(length(antigravity_selection) <= 80);
 CREATE INDEX idx_quota_intents_due ON quota_intents(due_at, agent_id)
   WHERE state IN ('scheduled','deferred') AND due_at IS NOT NULL;`)
 	return err

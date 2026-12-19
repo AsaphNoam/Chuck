@@ -9,6 +9,7 @@ const reasonLabels: Record<string, string> = {
   project_ineligible: "The project is unavailable",
   archived: "The agent is archived",
   provider_start_failed: "The provider could not start",
+  selection_unavailable: "The interrupted provider selection could not be verified. Continue manually.",
   uncertain_delivery: "Delivery status is uncertain",
   non_quota_failure: "Continuation stopped after a non-quota failure",
   invalid_owner: "The owning work is unavailable",

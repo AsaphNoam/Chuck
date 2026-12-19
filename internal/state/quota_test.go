@@ -185,6 +185,13 @@ func TestQuotaRestartRecoverySeparatesUncertainDelivery(t *testing.T) {
 	if err := st.MarkQuotaProviderStarted(started.AgentID, started.EpisodeID, current.Revision, current.AttemptToken, "g2", "t2"); err != nil {
 		t.Fatal(err)
 	}
+	current, err := st.GetQuota(started.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.MarkQuotaProviderStarted(current.AgentID, current.EpisodeID, current.Revision, current.AttemptToken, "g3", "t3"); !errors.Is(err, ErrQuotaConflict) {
+		t.Fatalf("a current revision replayed an already admitted effect: %v", err)
+	}
 	if err := st.RecoverQuotaClaims(); err != nil {
 		t.Fatal(err)
 	}
