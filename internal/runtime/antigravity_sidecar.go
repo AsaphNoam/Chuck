@@ -15,12 +15,30 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/backend"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 const antigravitySidecarScratch = "chuck-agy-sidecar-"
 const antigravitySidecarExcerptProfile = "read-only-excerpts-v1"
+
+// RemoveAntigravitySidecarScratch sweeps legacy scratch with no ledger owner.
+// Owed paths are released only by reconciliation after process ownership has
+// been checked and any provider allocation settled.
+func RemoveAntigravitySidecarScratch(owner string, owed []state.SidecarCleanup) (int, error) {
+	keep := make(map[string]bool)
+	for _, c := range owed {
+		if a := c.Allocation; a != nil {
+			keep[a.Scratch] = true
+			if a.Recovery != nil {
+				keep[a.Recovery.Scratch] = true
+			}
+		}
+	}
+	return removeSidecarScratch(antigravitySidecarScratch, owner, keep)
+}
 
 // AntigravitySidecarSelection is the exact invocation a route receipt binds.
 // Environment is a fingerprint; the qualifier and ledger receive no secrets.
@@ -57,9 +75,24 @@ type AntigravitySidecarPlan struct {
 	Cleanup                     state.SidecarCleanup
 	Admit                       func(native bool, effect func() error) error
 	Reserve                     func(state.SidecarCleanup) error
+	Update                      func(state.SidecarCleanup, state.SidecarAllocation) error
 	RecordChild                 func(state.SidecarCleanup, string) error
 	VerifyChild                 func(state.SidecarCleanup) error
 	Settle                      func(state.SidecarCleanup) error
+}
+
+// WithIdleAntigravitySidecarOrigin serializes the native publication fence
+// with an ordinary turn claim. The consumer holds the lifecycle lock and
+// supplies a local head check and commit; no provider call runs under this lock.
+func (c *ChatRuntime) WithIdleAntigravitySidecarOrigin(id, generation, session string, publish func() bool) bool {
+	as, err := c.lookup(id)
+	if err != nil {
+		return generation == "" && publish()
+	}
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	return as.generation == generation && as.sessionID == session && !as.stopping && !as.stopped &&
+		!as.ownsWorkLocked() && publish()
 }
 
 // sidecarExecutableIdentity detects both in-place changes and replacement
@@ -225,7 +258,7 @@ func (c *ChatRuntime) runAntigravitySidecarRoute(ctx context.Context, spec Sidec
 		return out
 	}
 	plan := spec.Antigravity
-	if plan == nil || plan.Admit == nil || plan.Reserve == nil || plan.RecordChild == nil || plan.VerifyChild == nil || plan.Settle == nil ||
+	if plan == nil || plan.Admit == nil || plan.Reserve == nil || plan.Update == nil || plan.RecordChild == nil || plan.VerifyChild == nil || plan.Settle == nil ||
 		spec.Revalidate == nil || spec.Retrieval != nil {
 		return fail(SidecarUnavailable, "Antigravity follow-up generation requires a qualified isolated route.")
 	}
@@ -251,47 +284,68 @@ func (c *ChatRuntime) runAntigravitySidecarRoute(ctx context.Context, spec Sidec
 	if err != nil {
 		return fail(SidecarUnavailable, "The Antigravity adapter is unavailable.")
 	}
-	cwd, err := os.MkdirTemp("", antigravitySidecarScratch+spec.ScratchOwner+"-")
-	if err != nil {
-		return fail(SidecarFailed, "Chuck could not create the temporary workspace.")
+	if !validScratchOwner(spec.ScratchOwner) {
+		return fail(SidecarFailed, "The temporary workspace owner is unavailable.")
 	}
+	a := plan.Cleanup
+	a.Session = rand.Text()
+	cwd := filepath.Join(os.TempDir(), antigravitySidecarScratch+spec.ScratchOwner+"-"+a.Session)
 	cmd, err := c.isolatedCommand(ad, spec.Selection, cwd)
 	if err != nil {
-		out.Cleaned = os.RemoveAll(cwd) == nil
 		return fail(SidecarUnavailable, "The Antigravity adapter is unavailable.")
 	}
 	binding, q := c.antigravitySidecarBinding(spec.Selection, route, cmd)
 	if binding != want {
-		out.Cleaned = os.RemoveAll(cwd) == nil
 		return fail(SidecarUnavailable, errAntigravitySidecarReceipt.Error())
 	}
-	sink := &sidecarSink{provider: spec.Selection.BackendType}
-	as, err := startIsolatedCommand(cmd, ad, cmd.Start, sink.onNotification, sink.onRequest)
-	if err != nil {
-		out.Cleaned = os.RemoveAll(cwd) == nil
-		return fail(SidecarFailed, "The isolated Antigravity adapter could not start.")
-	}
-	a := plan.Cleanup
-	a.Session = rand.Text()
 	a.Allocation = &state.SidecarAllocation{Route: route, Binding: binding, Source: spec.Provenance.SessionID,
-		ModelID: spec.Selection.ModelID, Effort: spec.Selection.Effort, Fast: spec.Selection.Fast,
-		PID: as.pgid, Birth: ProcessBirth(as.pgid), Scratch: cwd}
-	reserved := false
+		ModelID: spec.Selection.ModelID, Effort: spec.Selection.Effort, Fast: spec.Selection.Fast, Scratch: cwd, BeforeAllocation: true}
+	if err := plan.Admit(native, func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return plan.Reserve(a)
+	}); err != nil {
+		if ctx.Err() != nil {
+			return failAntigravitySidecarContext(out, ctx.Err())
+		}
+		return fail(SidecarStale, sidecarStaleReason)
+	}
+	update := func(next state.SidecarAllocation) error {
+		if err := plan.Update(a, next); err != nil {
+			return err
+		}
+		a.Allocation = &next
+		return nil
+	}
+	sink := &sidecarSink{provider: spec.Selection.BackendType}
 	recheck := func() bool {
 		now, _ := c.antigravitySidecarBinding(spec.Selection, route, cmd)
 		return now == binding
 	}
-	out = driveAntigravitySidecar(ctx, as, spec, out, q, &a, sink, recheck, &reserved)
+	as, birth, err := startOwnedAntigravitySidecar(cmd, ad, sink, func(pid int, birth time.Time) error {
+		next := *a.Allocation
+		next.PID, next.Birth = pid, birth
+		return update(next)
+	}, func() bool { return ctx.Err() == nil && recheck() })
+	if err != nil {
+		out = fail(SidecarFailed, "The isolated Antigravity adapter could not start.")
+	} else {
+		out = driveAntigravitySidecar(ctx, as, spec, out, q, &a, sink, recheck, func() error {
+			next := *a.Allocation
+			next.BeforeAllocation = false
+			return update(next)
+		})
+	}
 	disposed := true
-	if reserved {
+	if !a.Allocation.BeforeAllocation {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), QuotaCheckCleanupGrace)
 		disposed = disposeAntigravitySidecar(cleanupCtx, as, q, a, plan.RecordChild)
 		cancel()
 	}
-	as.shutdown()
-	out.Cleaned = disposed && ClassifyProcess(as.pgid, a.Allocation.Birth) == ProcessExited && !LeaderlessGroup(as.pgid)
+	out.Cleaned = stopOwnedAntigravitySidecar(as, birth) && disposed
 	if out.Cleaned {
-		out.Cleaned = os.RemoveAll(cwd) == nil && (!reserved || plan.Settle(a) == nil)
+		out.Cleaned = os.RemoveAll(cwd) == nil && plan.Settle(a) == nil
 	}
 	switch {
 	case !out.Cleaned:
@@ -302,6 +356,7 @@ func (c *ChatRuntime) runAntigravitySidecarRoute(ctx context.Context, spec Sidec
 		return fail(SidecarIsolation, "Antigravity attempted a tool or permission the sidecar does not offer.")
 	case out.Status == SidecarSucceeded && !spec.Revalidate(native):
 		out.Status, out.Reason = SidecarStale, sidecarStaleReason
+		out.nativeResultFenced = native
 	}
 	if out.Status != SidecarSucceeded {
 		out.Text, out.Clipped = "", false
@@ -318,8 +373,53 @@ func failAntigravitySidecarContext(out SidecarOutcome, err error) SidecarOutcome
 	return out
 }
 
+// The bootstrap shares the adapter's eventual PID and process group. It
+// exits on EOF if Chuck dies before recording birth and releasing exec.
+func startOwnedAntigravitySidecar(cmd *exec.Cmd, ad backend.BackendAdapter, sink *sidecarSink,
+	record func(int, time.Time) error, recheck func() bool) (*agentState, time.Time, error) {
+	if err := os.Mkdir(cmd.Dir, 0o700); err != nil {
+		return nil, time.Time{}, err
+	}
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	defer reader.Close()
+	defer writer.Close()
+	args := append([]string{"-p", "-c", `IFS= read -r ready <&3 && [ "$ready" = start ] || exit 1
+exec 3<&-
+exec "$@"`, "chuck-sidecar", cmd.Path}, cmd.Args[1:]...)
+	bootstrap := exec.Command("/bin/sh", args...)
+	bootstrap.Dir, bootstrap.Env, bootstrap.SysProcAttr = cmd.Dir, cmd.Env, cmd.SysProcAttr
+	bootstrap.ExtraFiles = []*os.File{reader}
+	as, err := startIsolatedCommand(bootstrap, ad, bootstrap.Start, sink.onNotification, sink.onRequest)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	birth := ProcessBirth(as.pgid)
+	if birth.IsZero() {
+		return as, birth, errors.New("Antigravity sidecar process birth is unavailable")
+	}
+	if err := record(as.pgid, birth); err != nil {
+		return as, birth, err
+	}
+	if !recheck() {
+		return as, birth, errAntigravitySidecarReceipt
+	}
+	_, err = io.WriteString(writer, "start\n")
+	return as, birth, err
+}
+
+func stopOwnedAntigravitySidecar(as *agentState, birth time.Time) bool {
+	if as == nil {
+		return true
+	}
+	as.shutdown()
+	return ClassifyProcess(as.pgid, birth) == ProcessExited && !LeaderlessGroup(as.pgid)
+}
+
 func driveAntigravitySidecar(ctx context.Context, as *agentState, spec SidecarSpec, out SidecarOutcome, q AntigravitySidecarQualification,
-	a *state.SidecarCleanup, sink *sidecarSink, recheck func() bool, reserved *bool) SidecarOutcome {
+	a *state.SidecarCleanup, sink *sidecarSink, recheck func() bool, beforeAllocation func() error) SidecarOutcome {
 	plan := spec.Antigravity
 	native := out.Route == SidecarRouteNative
 	fail := func(status SidecarStatus, reason string) SidecarOutcome {
@@ -364,16 +464,7 @@ func driveAntigravitySidecar(ctx context.Context, as *agentState, spec SidecarSp
 		meta["expectedHead"] = plan.SourceCut
 	}
 	raw, err := as.transport.CallBeforeWrite(ctx, method, params, func() error {
-		return admit(func() error {
-			if a.Allocation.Birth.IsZero() {
-				return errors.New("Antigravity sidecar process birth is unavailable")
-			}
-			if err := plan.Reserve(*a); err != nil {
-				return err
-			}
-			*reserved = true
-			return nil
-		})
+		return admit(beforeAllocation)
 	})
 	if err != nil {
 		return callFailure(err)
@@ -415,7 +506,7 @@ func driveAntigravitySidecar(ctx context.Context, as *agentState, spec SidecarSp
 	}
 	raw, err = as.transport.CallBeforeWrite(ctx, "session/prompt", map[string]any{"sessionId": child,
 		"prompt": []map[string]any{{"type": "text", "text": prompt}}}, func() error {
-		return admit(func() error {
+		err := admit(func() error {
 			if err := plan.VerifyChild(*a); err != nil {
 				return err
 			}
@@ -427,6 +518,10 @@ func driveAntigravitySidecar(ctx context.Context, as *agentState, spec SidecarSp
 			sink.sessionID = child
 			return nil
 		})
+		// After admission the pipe may have received a partial or complete
+		// frame even if the request returns an error or no terminal result.
+		out.promptMayHaveRun = err == nil
+		return err
 	})
 	if sink.toolAttempted() {
 		return fail(SidecarIsolation, "Antigravity attempted a tool or permission the sidecar does not offer.")
@@ -438,6 +533,7 @@ func driveAntigravitySidecar(ctx context.Context, as *agentState, spec SidecarSp
 	if native && result.Status == SidecarSucceeded {
 		proof, confirmed := inspect()
 		if !confirmed || !proof.provesCut(plan.SourceCut, child) {
+			out.nativeResultFenced = !spec.Revalidate(true) && spec.Revalidate(false)
 			return fail(SidecarStale, "Antigravity could not revalidate the native context at completion.")
 		}
 	}
@@ -474,25 +570,43 @@ func disposeAntigravitySidecar(ctx context.Context, as *agentState, q Antigravit
 
 // CleanupAntigravitySidecar reconciles one allocation under its creating
 // binding. It can inspect or dispose, and never rebuilds an allocation.
-func (c *ChatRuntime) CleanupAntigravitySidecar(ctx context.Context, sel QuotaCheckSpec,
-	a state.SidecarCleanup, recordChild func(state.SidecarCleanup, string) error) error {
+func (c *ChatRuntime) CleanupAntigravitySidecar(ctx context.Context, owner string, a state.SidecarCleanup,
+	selection func() (QuotaCheckSpec, error), update func(state.SidecarCleanup, state.SidecarAllocation) error,
+	recordChild func(state.SidecarCleanup, string) error) error {
 	p := a.Allocation
-	if p == nil || p.PID <= 0 || p.Birth.IsZero() || filepath.Dir(p.Scratch) != filepath.Clean(os.TempDir()) ||
-		!strings.HasPrefix(filepath.Base(p.Scratch), antigravitySidecarScratch) || p.ModelID != sel.ModelID {
+	if p == nil || !validScratchOwner(owner) || filepath.Dir(p.Scratch) != filepath.Clean(os.TempDir()) ||
+		!strings.HasPrefix(filepath.Base(p.Scratch), antigravitySidecarScratch+owner+"-") {
 		return errors.New("Antigravity allocation ownership is unavailable")
 	}
-	if err := StopRecordedProcess(p.PID, p.Birth, StopGrace); err != nil {
+	if err := stopRecordedSidecar(p.PID, p.Birth); err != nil {
 		return err
+	}
+	if p.BeforeAllocation {
+		return os.RemoveAll(p.Scratch)
+	}
+	cwd := p.Scratch + "-reconcile"
+	if previous := p.Recovery; previous != nil {
+		if previous.Scratch != cwd {
+			return errors.New("Antigravity reconciliation scratch ownership is unavailable")
+		}
+		if err := stopRecordedSidecar(previous.PID, previous.Birth); err != nil {
+			return err
+		}
+		if err := os.RemoveAll(previous.Scratch); err != nil {
+			return err
+		}
+	}
+	sel, err := selection()
+	if err != nil {
+		return err
+	}
+	if p.ModelID != sel.ModelID {
+		return errAntigravitySidecarReceipt
 	}
 	ad, err := c.adapterFor(sel.BackendType)
 	if err != nil {
 		return err
 	}
-	cwd, err := os.MkdirTemp("", antigravitySidecarScratch+"reconcile-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(cwd)
 	cmd, err := c.isolatedCommand(ad, sel, cwd)
 	if err != nil {
 		return err
@@ -501,20 +615,50 @@ func (c *ChatRuntime) CleanupAntigravitySidecar(ctx context.Context, sel QuotaCh
 	if binding == "" || binding != p.Binding {
 		return errAntigravitySidecarReceipt
 	}
-	sink := &sidecarSink{provider: sel.BackendType}
-	as, err := startIsolatedCommand(cmd, ad, cmd.Start, sink.onNotification, sink.onRequest)
-	if err != nil {
+	next := *p
+	next.Recovery = &state.SidecarLocalProcess{Scratch: cwd}
+	if err := update(a, next); err != nil {
 		return err
 	}
-	birth := ProcessBirth(as.pgid)
+	a.Allocation = &next
+	sink := &sidecarSink{provider: sel.BackendType}
+	recheck := func() bool {
+		current, _ := c.antigravitySidecarBinding(sel, p.Route, cmd)
+		return current == binding
+	}
+	as, birth, err := startOwnedAntigravitySidecar(cmd, ad, sink, func(pid int, birth time.Time) error {
+		started := next
+		started.Recovery = &state.SidecarLocalProcess{Scratch: cwd, PID: pid, Birth: birth}
+		if err := update(a, started); err != nil {
+			return err
+		}
+		a.Allocation = &started
+		return nil
+	}, func() bool { return ctx.Err() == nil && recheck() })
 	cleanupCtx, cancel := context.WithTimeout(ctx, QuotaCheckCleanupGrace)
 	defer cancel()
-	current, _ := c.antigravitySidecarBinding(sel, p.Route, cmd)
-	disposed := current == binding && initializeAntigravitySidecar(cleanupCtx, as, q, p.Route, "") &&
+	disposed := err == nil && recheck() && initializeAntigravitySidecar(cleanupCtx, as, q, p.Route, "") && recheck() &&
 		disposeAntigravitySidecar(cleanupCtx, as, q, a, recordChild)
-	as.shutdown()
-	if !disposed || ClassifyProcess(as.pgid, birth) != ProcessExited || LeaderlessGroup(as.pgid) {
+	if !stopOwnedAntigravitySidecar(as, birth) {
+		return errors.New("Antigravity reconciliation process is still owed")
+	}
+	if err := os.RemoveAll(cwd); err != nil {
+		return err
+	}
+	if !disposed {
 		return errors.New("Antigravity allocation disposal is unconfirmed")
 	}
 	return os.RemoveAll(p.Scratch)
+}
+
+func stopRecordedSidecar(pid int, birth time.Time) error {
+	// A reserved scratch with no recorded PID could only have started the
+	// bootstrap. Its gate cannot have opened, and dies with the owner pipe.
+	if pid == 0 && birth.IsZero() {
+		return nil
+	}
+	if pid <= 0 || birth.IsZero() {
+		return errors.New("Antigravity sidecar process identity is unavailable")
+	}
+	return StopRecordedProcess(pid, birth, StopGrace)
 }

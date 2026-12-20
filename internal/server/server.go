@@ -226,6 +226,9 @@ type Server struct {
 	// afterQuotaAdmission runs after a quota continuation's provider boundary
 	// commits; tests race a Stop there. Nil in production.
 	afterQuotaAdmission func(agentID string)
+	// beforeFollowUpPublication lets tests change the origin or cancel the
+	// attempt after the isolated runtime has returned and settled.
+	beforeFollowUpPublication func(runtime.SidecarOutcome)
 
 	// primerSummarizer is the one-shot target-backend summary seam for backend
 	// switches. The default implementation is gated until live CLI invocation is

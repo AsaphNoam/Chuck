@@ -1,6 +1,7 @@
 package state
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -612,7 +613,12 @@ type FollowUpGenerationResult struct {
 // attempt was pinned to; otherwise the attempt settles as superseded and
 // nothing is overwritten (TS-16.R8). applied reports whether prose was written.
 func (s *Store) FinishFollowUpGeneration(itemID, attempt string, r FollowUpGenerationResult) (bool, error) {
-	tx, err := s.db.Begin()
+	return s.FinishFollowUpGenerationContext(context.Background(), itemID, attempt, r)
+}
+
+// FinishFollowUpGenerationContext also fences a result waiting for SQLite.
+func (s *Store) FinishFollowUpGenerationContext(ctx context.Context, itemID, attempt string, r FollowUpGenerationResult) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
@@ -648,10 +654,11 @@ func (s *Store) FinishFollowUpGeneration(itemID, attempt string, r FollowUpGener
 			}
 			provenance = string(raw)
 		}
-		_, err = tx.Exec(`UPDATE follow_ups SET title = ?, description = ?, revision = revision + 1, updated_at = ?, gen_state = 'completed',
+		_, err = tx.ExecContext(ctx, `UPDATE follow_ups SET title = ?, description = ?, revision = revision + 1, updated_at = ?, gen_state = 'completed',
  gen_route = ?, gen_updated_at = ?, gen_provenance_json = ? WHERE item_id = ?`, r.Title, r.Description, now, r.Route, now, provenance, itemID)
 		if err == nil {
-			return true, tx.Commit()
+			err = tx.Commit()
+			return err == nil, err
 		}
 	}
 	if err != nil {

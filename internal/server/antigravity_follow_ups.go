@@ -24,7 +24,7 @@ func (s *Server) antigravityFollowUpPlan(ctx context.Context, f state.FollowUp, 
 		Cleanup: state.SidecarCleanup{Attempt: f.Generation.Attempt, Consumer: "follow-up", OwnerID: f.ItemID,
 			BackendType: spec.Selection.BackendType, BackendID: origin.backend, ModelKey: origin.model, SourceCwd: spec.Selection.SourceCwd},
 		Reserve: s.stateStore.ReserveFollowUpSidecar, RecordChild: s.stateStore.RecordSidecarAllocationChild,
-		VerifyChild: s.stateStore.VerifySidecarAllocation,
+		Update: s.stateStore.UpdateSidecarAllocation, VerifyChild: s.stateStore.VerifySidecarAllocation,
 		Settle: func(a state.SidecarCleanup) error {
 			return s.stateStore.ResolveSidecarCleanup(a.Attempt, a.Session)
 		},

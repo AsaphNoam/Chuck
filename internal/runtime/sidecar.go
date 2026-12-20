@@ -114,16 +114,23 @@ func validScratchOwner(owner string) bool {
 // directories carrying owner's tag and nothing else: other homes' and
 // untagged directories, and symlinks, are left alone (TS-15.R8/R9).
 func RemoveSidecarScratch(owner string) (int, error) {
+	return removeSidecarScratch(sidecarScratchPrefix, owner, nil)
+}
+
+func removeSidecarScratch(prefix, owner string, keep map[string]bool) (int, error) {
 	if !validScratchOwner(owner) {
 		return 0, fmt.Errorf("runtime: invalid sidecar scratch owner %q", owner)
 	}
-	matches, err := filepath.Glob(filepath.Join(os.TempDir(), sidecarScratchPrefix+owner+"-*"))
+	matches, err := filepath.Glob(filepath.Join(os.TempDir(), prefix+owner+"-*"))
 	if err != nil {
 		return 0, err
 	}
 	removed := 0
 	var errs []error
 	for _, dir := range matches {
+		if keep[dir] {
+			continue
+		}
 		info, err := os.Lstat(dir)
 		if err != nil || !info.IsDir() {
 			continue
@@ -229,8 +236,10 @@ type SidecarOutcome struct {
 	Provenance    SidecarProvenance `json:"provenance"`
 	// SessionID is private operational data for cleanup reconciliation; it
 	// stays out of consumer and public projections (R9).
-	SessionID string `json:"-"`
-	Cleaned   bool   `json:"cleaned"`
+	SessionID          string `json:"-"`
+	Cleaned            bool   `json:"cleaned"`
+	promptMayHaveRun   bool
+	nativeResultFenced bool
 }
 
 // SidecarRoutes reports the isolated routes the pinned adapter for backendType
@@ -487,6 +496,9 @@ func (c *ChatRuntime) RunSidecar(ctx context.Context, spec SidecarSpec) SidecarO
 		return run(ctx, spec, false)
 	}
 	out := run(ctx, spec, true)
+	if spec.Selection.BackendType == antigravityBackendType {
+		return c.ContinueAntigravitySidecarFresh(ctx, spec, out, false)
+	}
 	// A native fence that fails while the frozen identity still holds means
 	// the parent only advanced or was busy: the native snapshot may hold later
 	// turns, but the frozen prefix is intact, so the fresh route can use it.
@@ -499,6 +511,30 @@ func (c *ChatRuntime) RunSidecar(ctx context.Context, spec SidecarSpec) SidecarO
 		out.NativeFailure = reason
 	}
 	return out
+}
+
+// ContinueAntigravitySidecarFresh keeps the original attempt and input. The
+// consumer can discard a confirmed native result at its publication fence.
+func (c *ChatRuntime) ContinueAntigravitySidecarFresh(ctx context.Context, spec SidecarSpec, out SidecarOutcome, publicationFenced bool) SidecarOutcome {
+	if out.Route != SidecarRouteNative || !out.Cleaned {
+		return out
+	}
+	if err := ctx.Err(); err != nil {
+		return failAntigravitySidecarContext(out, err)
+	}
+	if publicationFenced && out.Status == SidecarSucceeded {
+		out.Status, out.Reason = SidecarStale, sidecarStaleReason
+		out.Text, out.Clipped = "", false
+		out.nativeResultFenced = true
+	}
+	prePrompt := !out.promptMayHaveRun &&
+		(out.Status == SidecarUnavailable || out.Status == SidecarFailed || out.Status == SidecarStale)
+	if (!prePrompt && !out.nativeResultFenced) || spec.Revalidate == nil || !spec.Revalidate(false) {
+		return out
+	}
+	fresh := c.runAntigravitySidecarRoute(ctx, spec, false)
+	fresh.NativeFailure = out.Reason
+	return fresh
 }
 
 func sidecarTimeout(spec SidecarSpec) time.Duration {

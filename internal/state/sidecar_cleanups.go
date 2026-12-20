@@ -39,9 +39,18 @@ type SidecarAllocation struct {
 	Fast                                            bool
 	PID                                             int
 	Birth                                           time.Time
+	// Older rows lack this flag and may already owe provider disposal.
+	BeforeAllocation bool                 `json:",omitempty"`
+	Recovery         *SidecarLocalProcess `json:",omitempty"`
 }
 
-// ReserveFollowUpSidecar commits the exact allocation before provider write.
+type SidecarLocalProcess struct {
+	Scratch string
+	PID     int
+	Birth   time.Time
+}
+
+// ReserveFollowUpSidecar commits the exact allocation before local startup.
 // A superseded attempt or any earlier owed disposal blocks the reservation.
 func (s *Store) ReserveFollowUpSidecar(c SidecarCleanup) error {
 	if c.Allocation == nil || c.Allocation.Child != "" {
@@ -73,12 +82,17 @@ func (s *Store) RecordSidecarAllocationChild(c SidecarCleanup, child string) err
 	if c.Allocation.Child != "" && c.Allocation.Child != child {
 		return ErrFollowUpConflict
 	}
+	after := *c.Allocation
+	after.Child = child
+	return s.UpdateSidecarAllocation(c, after)
+}
+
+// UpdateSidecarAllocation advances ownership without replacing newer evidence.
+func (s *Store) UpdateSidecarAllocation(c SidecarCleanup, after SidecarAllocation) error {
 	before, err := json.Marshal(c.Allocation)
 	if err != nil {
 		return err
 	}
-	after := *c.Allocation
-	after.Child = child
 	raw, err := json.Marshal(after)
 	if err != nil {
 		return err

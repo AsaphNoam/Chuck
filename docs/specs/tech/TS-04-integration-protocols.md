@@ -2546,6 +2546,11 @@ head eligibility before prompt and result acceptance. An Edit, rewind, generatio
 or selection change invalidates the attempt, including any fallback.
 
 **Allocation and disposal ownership.** Extend the TS-15.R8 cleanup ledger for this provider.
+Reserve exact local scratch before creating it. Keep the adapter behind a startup gate until
+its PID and birth are durable, including adapters started by reconciliation. Distinguish
+local-only startup from an allocation that may have reached the provider. Restart cleans up
+local-only ownership without provider access, and preserves ledger-owned scratch for
+reconciliation.
 Before any effect that can allocate (including `session/new` or `session/fork`), atomically
 check the current attempt and persist a unique allocation identity for the item, attempt and route,
 with the creating binding and source-session exclusion. Admit only a route that proves
@@ -2568,7 +2573,12 @@ obligation and surface the blocker. Settlement is conditional on the allocation 
 idempotent across a crash after remote disposal but before the ledger update. Commit native
 settlement before reserving fresh; an attempt-wide completion must not clear another allocation.
 While cleanup is owed, suppress fallback and block item retry at both request and effect
-admission, even after supersession. Never replay an ambiguous allocation or prompt.
+admission, even after supersession. Preserve whether the formulation frame may have been
+emitted independently of teardown. An unconfirmed emitted prompt cannot authorize fresh
+fallback. A definite pre-prompt refusal can fall back after settlement. A confirmed native
+result discarded at the final parent-head fence can continue on fresh under the original
+attempt, deadline and frozen prefix, with independent fresh qualification.
+Hold the native source's idle turn fence across its final head check and result commit.
 
 **Cancellation and result fencing.** Use TS-15.R9 and TS-16.R7–R8: cancellation, timeout, editing,
 resolve or supersession revoke the old attempt's retrieval and delivery authority, while cleanup

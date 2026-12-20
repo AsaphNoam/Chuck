@@ -201,6 +201,10 @@ func handleAntigravitySidecarFixture(dir string, msg *rpcMessage) bool {
 			answer = "Use three attempts"
 		}
 		emitChunk(fmt.Sprintf(`{"title":%q,"description":"Check the settled retry policy."}`, answer))
+		if child.Registration == "native" && mode() == "unconfirmed-native-terminal" {
+			respond(id, map[string]any{})
+			break
+		}
 		respond(id, map[string]any{"stopReason": "end_turn"})
 	case "_chuck/sidecarLookup", "_chuck/sidecarDispose":
 		if mode() == "echo-source" || mode() == "uncertain-lookup" ||

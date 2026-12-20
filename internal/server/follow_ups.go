@@ -659,6 +659,11 @@ func (s *Server) startFollowUpWorker(ctx context.Context) {
 	} else if n > 0 {
 		s.log.Info("sidecar: removed interrupted temporary directories", "removed", n)
 	}
+	if owed, err := s.stateStore.PendingSidecarCleanups(); err != nil {
+		s.log.Warn("sidecar: cannot identify owed Antigravity scratch", "err", err)
+	} else if _, err := runtime.RemoveAntigravitySidecarScratch(s.sidecarScratchOwner(), owed); err != nil {
+		s.log.Warn("sidecar: remove abandoned Antigravity scratch", "err", err)
+	}
 	go func() {
 		ticker := time.NewTicker(followUpWorkerInterval)
 		defer ticker.Stop()
@@ -713,11 +718,17 @@ func (s *Server) reconcileSidecarCleanups(ctx context.Context) {
 		if running || !c.LastTriedAt.IsZero() && time.Since(c.LastTriedAt) < sidecarCleanupRetry {
 			continue
 		}
-		spec, err := s.sidecarCleanupSpec(c)
-		if err == nil && c.Allocation != nil {
-			err = s.registry.Chat().CleanupAntigravitySidecar(ctx, spec, c, s.stateStore.RecordSidecarAllocationChild)
-		} else if err == nil {
-			err = s.registry.CleanupSidecarSession(ctx, spec, c.Session)
+		var err error
+		if c.Allocation != nil {
+			err = s.registry.Chat().CleanupAntigravitySidecar(ctx, s.sidecarScratchOwner(), c,
+				func() (runtime.QuotaCheckSpec, error) { return s.sidecarCleanupSpec(c) },
+				s.stateStore.UpdateSidecarAllocation, s.stateStore.RecordSidecarAllocationChild)
+		} else {
+			var spec runtime.QuotaCheckSpec
+			spec, err = s.sidecarCleanupSpec(c)
+			if err == nil {
+				err = s.registry.CleanupSidecarSession(ctx, spec, c.Session)
+			}
 		}
 		if err != nil {
 			s.log.Warn("sidecar: temporary session cleanup failed; it stays owed", "attempt", c.Attempt, "backend", c.BackendType, "err", err)
@@ -1074,15 +1085,18 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 		currentOrigin, err := s.readFollowUpOriginIdentity(f.OriginAgentID)
 		return err == nil && currentOrigin == origin
 	}
-	nativeHeadCurrent := func() bool {
+	idleHeadCurrent := func() bool {
 		if origin.generation != "" {
 			status, err := s.stateStore.ReadStatus(f.OriginAgentID)
-			if err != nil || status.State != "idle" || antigravity && s.registry.Chat().OwnsWork(f.OriginAgentID) {
+			if err != nil || status.State != "idle" {
 				return false
 			}
 		}
 		currentHead, err := refs.TranscriptHead(f.OriginAgentID)
 		return err == nil && currentHead == head
+	}
+	nativeHeadCurrent := func() bool {
+		return !(antigravity && origin.generation != "" && s.registry.Chat().OwnsWork(f.OriginAgentID)) && idleHeadCurrent()
 	}
 	spec.Revalidate = func(native bool) bool {
 		return !s.lifecycleInFlight(f.OriginAgentID) && matchesOrigin() && (!native || nativeHeadCurrent())
@@ -1104,6 +1118,23 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 		}
 	}
 	out := s.registry.RunSidecar(ctx, spec)
+	if s.beforeFollowUpPublication != nil {
+		s.beforeFollowUpPublication(out)
+	}
+	// A successful native result can lose only its head eligibility while
+	// waiting to publish. Continue once, with the same input and deadline,
+	// after releasing the lifecycle lock and after native settlement.
+	if s.publishFollowUpGeneration(ctx, f, origin, out, antigravity, matchesOrigin, idleHeadCurrent, finish) {
+		out = s.registry.Chat().ContinueAntigravitySidecarFresh(ctx, spec, out, true)
+		s.publishFollowUpGeneration(ctx, f, origin, out, antigravity, matchesOrigin, idleHeadCurrent, finish)
+	}
+}
+
+// publishFollowUpGeneration returns true only when a settled native result
+// needs the fresh continuation.
+func (s *Server) publishFollowUpGeneration(ctx context.Context, f state.FollowUp, origin followUpOrigin, out runtime.SidecarOutcome,
+	antigravity bool, matchesOrigin, idleHeadCurrent func() bool, finish func(state.FollowUpGenerationResult)) bool {
+	attempt := f.Generation.Attempt
 	s.log.Debug("follow-ups: sidecar finished", "item", f.ItemID, "attempt", attempt,
 		"status", out.Status, "route", out.Route, "native_failure", out.NativeFailure, "backend", out.Backend,
 		"model", out.ModelID, "provenance", out.Provenance, "usage", out.Usage, "cleaned", out.Cleaned)
@@ -1115,28 +1146,62 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 	route := out.Route
 	if out.Status != runtime.SidecarSucceeded {
 		finish(state.FollowUpGenerationResult{Route: route, Error: out.Reason})
-		return
-	}
-	title, desc, err := parseFollowUpProse(out.Text)
-	if err != nil {
-		finish(state.FollowUpGenerationResult{Route: route, Error: err.Error()})
-		return
+		return false
 	}
 	// Serialize the final identity check and result commit with Edit, rewind
 	// and switch admission. The store independently fences item mutations.
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
-	if _, busy := s.lifecycleBusy[f.OriginAgentID]; busy || !matchesOrigin() ||
-		antigravity && out.Route == runtime.SidecarRouteNative && !nativeHeadCurrent() {
+	finishExpired := func() {
+		reason := "The formulation was cancelled."
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			reason = "The formulation did not finish within its time bound."
+		}
+		finish(state.FollowUpGenerationResult{Route: route, Error: reason})
+	}
+	if ctx.Err() != nil {
+		finishExpired()
+		return false
+	}
+	if _, busy := s.lifecycleBusy[f.OriginAgentID]; busy || !matchesOrigin() {
 		finish(state.FollowUpGenerationResult{Route: route, Error: "The originating conversation changed. Retry to use its current context."})
-		return
+		return false
 	}
-	result := state.FollowUpGenerationResult{Title: title, Description: desc, Route: route}
-	if antigravity {
-		result.Provenance = &state.FollowUpProvenance{Revision: out.Provenance.Revision, Head: out.Provenance.Head,
-			Backend: out.Backend, ModelID: out.ModelID}
+	publish := func() {
+		if ctx.Err() != nil {
+			finishExpired()
+			return
+		}
+		title, desc, err := parseFollowUpProse(out.Text)
+		if err != nil {
+			finish(state.FollowUpGenerationResult{Route: route, Error: err.Error()})
+			return
+		}
+		result := state.FollowUpGenerationResult{Title: title, Description: desc, Route: route}
+		if antigravity {
+			result.Provenance = &state.FollowUpProvenance{Revision: out.Provenance.Revision, Head: out.Provenance.Head,
+				Backend: out.Backend, ModelID: out.ModelID}
+		}
+		if _, err := s.stateStore.FinishFollowUpGenerationContext(ctx, f.ItemID, attempt, result); err != nil {
+			if ctx.Err() != nil {
+				finishExpired()
+			} else {
+				s.log.Error("follow-ups: publish formulation", "item", f.ItemID, "err", err)
+			}
+		}
 	}
-	finish(result)
+	if antigravity && out.Route == runtime.SidecarRouteNative {
+		admitted := s.registry.Chat().WithIdleAntigravitySidecarOrigin(f.OriginAgentID, origin.generation, origin.session, func() bool {
+			if !idleHeadCurrent() {
+				return false
+			}
+			publish()
+			return true
+		})
+		return !admitted
+	}
+	publish()
+	return false
 }
 
 // ---- agent tool adapter (messaging.FollowUpControl) ----

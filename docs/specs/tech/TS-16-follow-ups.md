@@ -122,7 +122,8 @@ becomes interrupted and explicitly retryable. Retry deduplicates by request ID.
 
 **R8 — Guarded result application.** Accept only the typed terminal title/description
 result for the matching item and current attempt. Apply it transactionally only while the item
-remains open and its revision matches the attempt's expected revision. Any explicit human/agent
+remains open, its revision matches the attempt's expected revision, and its context has not
+been cancelled or reached its deadline while waiting to publish. Any explicit human/agent
 edit, source change, resolve or reopen invalidates an older result. Settle the attempt as
 superseded in the mutation transaction, revoke retrieval, and dispose the child. Show the
 current prose or retained raw capture immediately; an open raw capture can be retried manually.

@@ -5,11 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -148,6 +151,8 @@ func TestAntigravityFollowUpRouteAdmission(t *testing.T) {
 		{name: "native only", qualify: fixtureNative, routes: []string{"native"}, prompts: 1, result: "native"},
 		{name: "both prefer native", qualify: fixtureFresh | fixtureNative, routes: []string{"native"}, prompts: 1, result: "native"},
 		{name: "refused native without fresh qualification", mode: "refuse-native", qualify: fixtureNative, routes: []string{"native"}},
+		{name: "refused native with fresh qualification", mode: "refuse-native", qualify: fixtureNative | fixtureFresh, routes: []string{"native", "fresh"}, prompts: 1, result: "fresh"},
+		{name: "unconfirmed native prompt", mode: "unconfirmed-native-terminal", qualify: fixtureNative | fixtureFresh, routes: []string{"native"}, prompts: 1},
 		{name: "latest correction withheld in child", mode: "missing-correction", qualify: fixtureFresh | fixtureNative, routes: []string{"native", "fresh"}, prompts: 1, result: "fresh"},
 		{name: "tool tail withheld under identical prose", mode: "missing-tool-tail", qualify: fixtureNative, routes: []string{"native"}},
 		{name: "dependent native lifetime", mode: "dependent-child", qualify: fixtureNative, routes: []string{"native"}},
@@ -206,6 +211,10 @@ func TestAntigravityFollowUpRouteAdmission(t *testing.T) {
 						native = frame.Params.Meta.Sidecar.AllocationID
 					case "_chuck/sidecarDispose":
 						disposed = frame.Params.AllocationID
+					case "_chuck/sidecarLookup":
+						if tc.mode == "refuse-native" && fileExists(filepath.Join(f.dir, "disposed-"+frame.Params.AllocationID)) {
+							disposed = frame.Params.AllocationID
+						}
 					case "session/new":
 						fresh = frame.Params.Meta.Sidecar.AllocationID
 						if native == "" || disposed != native || fresh == native {
@@ -395,12 +404,10 @@ func TestAntigravityFollowUpReconcilesExactAllocationAfterRestart(t *testing.T) 
 			recovered := New(f.srv.configStore, reopened, runtime.NewRegistry(reopened), config.DefaultConfig(), f.srv.log)
 			recovered.registry.Chat().SetAntigravitySidecarQualifier(f.qualifySidecar)
 			reconcileOffset := len(f.wire(t))
-			sel, err := recovered.sidecarCleanupSpec(a)
-			if err != nil {
-				t.Fatal(err)
-			}
 			f.sidecarMode(t, "scope-mismatch")
-			if err := recovered.registry.Chat().CleanupAntigravitySidecar(t.Context(), sel, a, reopened.RecordSidecarAllocationChild); err == nil {
+			if err := recovered.registry.Chat().CleanupAntigravitySidecar(t.Context(), recovered.sidecarScratchOwner(), a,
+				func() (runtime.QuotaCheckSpec, error) { return recovered.sidecarCleanupSpec(a) },
+				reopened.UpdateSidecarAllocation, reopened.RecordSidecarAllocationChild); err == nil {
 				t.Fatal("changed account settled an owed allocation")
 			}
 			f.sidecarMode(t, "")
@@ -512,5 +519,293 @@ func TestAntigravityFollowUpTimeoutDoesNotReplay(t *testing.T) {
 	}
 	if owed, err := f.srv.stateStore.PendingSidecarCleanups(); err != nil || len(owed) != 0 {
 		t.Fatalf("timeout cleanup = %+v %v", owed, err)
+	}
+}
+
+func TestAntigravityFollowUpFinalPublicationFence(t *testing.T) {
+	for _, name := range []string{"append", "edit", "deadline", "cancel"} {
+		t.Run(name, func(t *testing.T) {
+			f := newAntigravityFollowUpFixture(t)
+			f.route.Store(fixtureNative | fixtureFresh)
+			offset := len(f.wire(t))
+			item := f.capture(t, name)
+			head, err := f.srv.sidecarRetrieval.refs.TranscriptHead(f.agent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			if name == "deadline" {
+				cancel()
+				ctx, cancel = context.WithTimeout(t.Context(), 3*time.Second)
+			}
+			defer cancel()
+			atPublication := make(chan runtime.SidecarOutcome, 1)
+			release := make(chan struct{})
+			unblock := sync.OnceFunc(func() { close(release) })
+			defer unblock()
+			f.srv.beforeFollowUpPublication = func(out runtime.SidecarOutcome) {
+				atPublication <- out
+				<-release
+			}
+			f.srv.dispatchFollowUpGenerations(ctx)
+			select {
+			case out := <-atPublication:
+				if out.Status != runtime.SidecarSucceeded || out.Route != "native" || !out.Cleaned {
+					t.Fatalf("fixture reached publication without a settled native result: %+v", out)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("fixture never reached publication")
+			}
+			switch name {
+			case "append":
+				f.prompt(t, f.agent, "late parent correction: five attempts")
+			case "edit":
+				store := f.srv.stateStore
+				const edit = "edit-at-formulation-publication"
+				if err := store.CreateEdit(state.EditTransition{AgentID: f.agent, RequestID: edit, MessageSeq: 1}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := store.DecideEdit(f.agent, edit, 1, 1, ""); err != nil {
+					t.Fatal(err)
+				}
+				if err := store.FinishEdit(f.agent, edit); err != nil {
+					t.Fatal(err)
+				}
+			case "cancel":
+				cancel()
+			case "deadline":
+				<-ctx.Done()
+			}
+			unblock()
+			done := waitAntigravityFollowUp(t, f, item)
+			frames := f.wire(t)[offset:]
+			routes, prompts := sidecarFrameCounts(t, frames)
+			if name == "append" {
+				p := done.Generation.Provenance
+				if !slices.Equal(routes, []string{"native", "fresh"}) || prompts != 2 || done.Generation.State != "completed" ||
+					done.Generation.Route != "fresh" || done.Title != "Use three attempts" || p == nil || p.Head != head {
+					t.Fatalf("late append lost frozen continuation: %v/%d %+v", routes, prompts, done)
+				}
+				for _, frame := range frames {
+					if frame.Method == "session/prompt" && strings.HasPrefix(frame.Params.SessionID, "sidecar-") &&
+						strings.Contains(frame.Params.Prompt[0].Text, "late parent correction") {
+						t.Fatal("fresh prompt incorporated a turn after the frozen head")
+					}
+				}
+			} else {
+				reason := map[string]string{"edit": "originating conversation changed", "cancel": "cancelled", "deadline": "time bound"}[name]
+				if !slices.Equal(routes, []string{"native"}) || prompts != 1 || done.Generation.State != "failed" ||
+					!strings.Contains(done.Generation.Error, reason) || done.Revision != item.Revision ||
+					done.Title != item.Title || done.Description != item.Description {
+					t.Fatalf("late publication escaped the fence: %v/%d %+v", routes, prompts, done)
+				}
+			}
+		})
+	}
+}
+
+func TestAntigravityFollowUpNativePublicationSerializesOrdinaryTurn(t *testing.T) {
+	f := newAntigravityFollowUpFixture(t)
+	origin, err := f.srv.readFollowUpOrigin(f.agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := f.srv.sidecarRetrieval.refs
+	frozen, err := refs.TranscriptHead(f.agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := make(chan struct{})
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	published := make(chan bool, 1)
+	go func() {
+		f.srv.lifecycleMu.Lock()
+		defer f.srv.lifecycleMu.Unlock()
+		published <- f.srv.registry.Chat().WithIdleAntigravitySidecarOrigin(f.agent, origin.generation, origin.session, func() bool {
+			close(checked)
+			<-release
+			head, err := refs.TranscriptHead(f.agent)
+			return err == nil && head == frozen
+		})
+	}()
+	select {
+	case <-checked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("fixture never entered the native publication fence")
+	}
+	type sendResult struct {
+		held bool
+		err  error
+	}
+	ordinary := make(chan sendResult, 1)
+	go func() {
+		held, err := f.srv.registry.SendMessageOrHold(t.Context(), f.agent, runtime.Message{Text: "ordinary parent turn during native commit"})
+		ordinary <- sendResult{held, err}
+	}()
+	select {
+	case result := <-ordinary:
+		t.Fatalf("ordinary turn crossed the native commit fence: %+v", result)
+	case <-time.After(100 * time.Millisecond):
+	}
+	unblock()
+	if !<-published {
+		t.Fatal("ordinary turn changed the head inside the publication fence")
+	}
+	select {
+	case result := <-ordinary:
+		if result.err != nil || result.held {
+			t.Fatalf("ordinary turn did not send after publication: %+v", result)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("ordinary turn did not proceed after publication")
+	}
+	waitTurnReleased(t, f.srv, f.agent)
+	if head, err := refs.TranscriptHead(f.agent); err != nil || head <= frozen {
+		t.Fatalf("ordinary turn did not extend the parent: %d -> %d (%v)", frozen, head, err)
+	}
+}
+
+func TestAntigravityFollowUpCrashDuringInitialize(t *testing.T) {
+	const marker = "CHUCK_FIXTURE_SIDECAR_CRASH_FILE"
+	const crashExit = 42
+	type crashFixture struct{ Home, ProviderHome, Dir, Executable, ItemID string }
+	pinTestEnvironment := func(t *testing.T, dir string) {
+		// TestMain normally gives each process different inert executables.
+		// Keep even these unused environment keys stable across this restart.
+		t.Setenv("CLAUDE_CODE_EXECUTABLE", filepath.Join(dir, "unused-claude"))
+		t.Setenv("CODEX_PATH", filepath.Join(dir, "unused-codex"))
+	}
+	if report := os.Getenv(marker); report != "" {
+		pinTestEnvironment(t, filepath.Dir(report))
+		f := newAntigravityFollowUpFixture(t)
+		f.route.Store(fixtureFresh)
+		f.call(t, f.agent, "stop", nil, http.StatusOK)
+		recovery := os.Getenv("CHUCK_FIXTURE_SIDECAR_CRASH_PHASE") == "reconcile"
+		if recovery {
+			f.sidecarMode(t, "dispose-fails")
+		} else {
+			f.sidecarMode(t, "hold-initialize")
+		}
+		item := f.capture(t, "sidecar crash")
+		if recovery {
+			item = waitAntigravityFollowUp(t, f, item)
+			rt := f.srv.followUps()
+			for deadline := time.Now().Add(3 * time.Second); ; {
+				rt.mu.Lock()
+				_, running := rt.running[item.Generation.Attempt]
+				rt.mu.Unlock()
+				if !running {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("formulation did not release cleanup ownership")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			f.sidecarMode(t, "hold-initialize")
+			go f.srv.reconcileSidecarCleanups(t.Context())
+		} else {
+			f.srv.dispatchFollowUpGenerations(t.Context())
+		}
+		f.waitHeld(t, "initialize")
+		data, err := json.Marshal(crashFixture{f.srv.configStore.Home(), os.Getenv("HOME"), f.dir, f.executable, item.ItemID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(report, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		// Exit without defers or graceful shutdown while the peer is
+		// processing initialize and its process is still owned.
+		os.Exit(crashExit)
+	}
+	for _, phase := range []string{"startup", "reconcile"} {
+		t.Run(phase, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("TMPDIR", tmp)
+			pinTestEnvironment(t, tmp)
+			report := filepath.Join(tmp, "crash.json")
+			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestAntigravityFollowUpCrashDuringInitialize$")
+			cmd.Env = append(os.Environ(), marker+"="+report, "CHUCK_FIXTURE_SIDECAR_CRASH_PHASE="+phase)
+			output, err := cmd.CombinedOutput()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != crashExit {
+				t.Fatalf("fixture did not crash during initialize: %v\n%s", err, output)
+			}
+			var info crashFixture
+			data, err := os.ReadFile(report)
+			if err != nil || json.Unmarshal(data, &info) != nil {
+				t.Fatalf("fixture crash receipt: %s %v", data, err)
+			}
+			t.Setenv("HOME", info.ProviderHome)
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(info.ProviderHome, "config"))
+			t.Setenv("XDG_DATA_HOME", filepath.Join(info.ProviderHome, "data"))
+			store, err := state.Open(info.Home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			srv := New(config.NewWithHome(info.Home), store, runtime.NewRegistry(store), config.DefaultConfig(), slog.Default())
+			f := &antigravityFollowUpFixture{antigravityHistoryFixture: antigravityHistoryFixture{srv: srv, dir: info.Dir, executable: info.Executable}}
+			f.route.Store(fixtureFresh)
+			owed, err := store.PendingSidecarCleanups()
+			if err != nil || len(owed) != 1 || owed[0].Allocation == nil {
+				t.Fatalf("initialize reached peer without durable ownership: %+v %v", owed, err)
+			}
+			a := owed[0].Allocation
+			pid, birth := a.PID, a.Birth
+			if phase == "reconcile" {
+				if a.BeforeAllocation || a.Recovery == nil || !fileExists(a.Recovery.Scratch) {
+					t.Fatalf("reconciliation initialize lacked scratch ownership: %+v", a)
+				}
+				pid, birth = a.Recovery.PID, a.Recovery.Birth
+			} else if !a.BeforeAllocation || a.Child != "" {
+				t.Fatalf("pre-allocation crash crossed provider allocation boundary: %+v", a)
+			}
+			if pid <= 0 || birth.IsZero() || !fileExists(a.Scratch) {
+				t.Fatalf("incomplete local startup ownership: %+v", a)
+			}
+			foreign := filepath.Join(tmp, "chuck-agy-sidecar-"+runtime.SidecarScratchOwner(t.TempDir())+"-foreign")
+			abandoned := filepath.Join(tmp, "chuck-agy-sidecar-"+srv.sidecarScratchOwner()+"-abandoned")
+			for _, dir := range []string{foreign, abandoned} {
+				if err := os.Mkdir(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			offset := len(f.wire(t))
+			f.sidecarMode(t, "")
+			if phase == "reconcile" {
+				srv.registry.Chat().SetAntigravitySidecarQualifier(f.qualifySidecar)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			srv.startFollowUpWorker(ctx)
+			for deadline := time.Now().Add(5 * time.Second); ; {
+				owed, err = store.PendingSidecarCleanups()
+				if err != nil || time.Now().After(deadline) {
+					t.Fatalf("restart did not settle local ownership: %+v %v", owed, err)
+				}
+				if len(owed) == 0 {
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			if fileExists(a.Scratch) || fileExists(abandoned) || !fileExists(foreign) ||
+				a.Recovery != nil && fileExists(a.Recovery.Scratch) || runtime.ClassifyProcess(pid, birth) != runtime.ProcessExited {
+				t.Fatalf("restart did not release exactly its local resources: %+v", a)
+			}
+			frames := f.wire(t)[offset:]
+			routes, prompts := sidecarFrameCounts(t, frames)
+			if len(routes) != 0 || prompts != 0 || phase == "startup" && len(frames) != 0 {
+				t.Fatalf("restart replayed work or contacted provider before allocation: %+v", frames)
+			}
+			item, err := store.ReadFollowUp(info.ItemID)
+			if err != nil || item.Revision != 1 || phase == "startup" && item.Generation.State != "interrupted" ||
+				phase == "reconcile" && item.Generation.State != "failed" {
+				t.Fatalf("restart replayed formulation or lost its capture: %+v %v", item, err)
+			}
+		})
 	}
 }
