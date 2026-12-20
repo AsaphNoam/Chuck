@@ -160,18 +160,19 @@ func (l *Layout) PendingRecovery() bool {
 func (l *Layout) PendingRecoveryReport() string {
 	var b strings.Builder
 	b.WriteString("Chuck has pending release recovery.")
-	current, previous, err := l.rawPair()
-	if err != nil {
-		fmt.Fprintf(&b, "\nEffective selection: unreadable (%v).", err)
-	} else {
-		label := func(name string) string {
-			if _, err := l.checkedSelection(name); err != nil {
-				return selectionLabel(name) + " (unverified: " + err.Error() + ")"
-			}
-			return selectionLabel(name)
+	// Each pointer is read on its own, so one unreadable pointer cannot hide
+	// the other.
+	label := func(which string) string {
+		name, err := readReleasePointer(l.statePath(which), "../versions/")
+		if err != nil {
+			return "unreadable (" + err.Error() + ")"
 		}
-		fmt.Fprintf(&b, "\nEffective selection: current %s, previous %s.", label(current), label(previous))
+		if _, err := l.checkedSelection(name); err != nil {
+			return selectionLabel(name) + " (unverified: " + err.Error() + ")"
+		}
+		return selectionLabel(name)
 	}
+	fmt.Fprintf(&b, "\nEffective selection: current %s, previous %s.", label("current"), label("previous"))
 	if intent, err := l.readIntent(); err != nil {
 		fmt.Fprintf(&b, "\nPending intent: unreadable (%v).", err)
 	} else {

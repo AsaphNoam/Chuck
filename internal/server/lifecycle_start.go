@@ -280,10 +280,16 @@ func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.API
 func (s *Server) launchSpecFromSelection(in startSpec, hookEnv map[string]string) runtime.LaunchSpec {
 	snap, backend, model := in.session, in.backend, in.model
 	contract := snap.ExecutionContract
-	var identity string
+	var identity, admitted string
 	if backend.Type == "antigravity-acp" {
-		// One identity is recorded and rechecked at the final handoff.
+		// One identity is recorded and rechecked at the final handoff. An
+		// available Installed file whose bytes cannot be read is admitted as
+		// unverifiable, which the final boundary refuses.
 		identity = in.provider.AntigravityExecutionIdentity()
+		admitted = identity
+		if admitted == "" && in.provider.Available() && in.provider.Source != providerexec.SourceBundled {
+			admitted = providerexec.AntigravityIdentityUnverifiable
+		}
 	}
 	if backend.Type == "antigravity-acp" && contract != nil {
 		updated := *contract
@@ -309,7 +315,7 @@ func (s *Server) launchSpecFromSelection(in startSpec, hookEnv map[string]string
 		ProviderExecutable:           in.provider.Path,
 		ProviderSource:               in.provider.Source,
 		AntigravityBundleDigest:      in.provider.Digest,
-		AntigravityExecutionIdentity: identity,
+		AntigravityExecutionIdentity: admitted,
 		SkipPerms:                    snap.SkipPermissions,
 		LastSessionID:                snap.LastSessionID,
 		LastContextPct:               snap.LastContextPct,

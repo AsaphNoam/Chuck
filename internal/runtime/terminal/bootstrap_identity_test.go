@@ -1,13 +1,14 @@
 package terminal
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
+	rt "github.com/AsaphNoam/Chuck/internal/runtime"
 )
 
 func installedLauncher(t *testing.T, marker string) (string, string) {
@@ -50,8 +51,10 @@ func TestBootstrapRefusesInstalledAntigravityChangedDuringHandoff(t *testing.T) 
 		t.Fatalf("await: %v", err)
 	}
 	replaceLauncher(t, launcher, marker)
-	if err := launch.admit(); err == nil || !strings.Contains(err.Error(), "changed after preflight") {
-		t.Fatalf("admit = %v, want Installed identity refusal", err)
+	err = launch.admit()
+	var typed *rt.APIError
+	if !errors.As(err, &typed) || typed.Code != rt.CodeProviderExecutableInvalid {
+		t.Fatalf("admit = %v, want typed Installed identity refusal", err)
 	}
 	time.Sleep(100 * time.Millisecond)
 	for _, path := range []string{marker, marker + ".updated"} {
@@ -91,8 +94,10 @@ func TestBootstrapChecksInstalledAntigravityBeforeHandshake(t *testing.T) {
 	}
 	defer launch2.cleanup()
 	startInOwnedView(t, command2, true)
-	if _, err := launch2.await(5 * time.Second); err == nil || !strings.Contains(err.Error(), "changed after preflight") {
-		t.Fatalf("await = %v, want Installed identity refusal", err)
+	_, err = launch2.await(5 * time.Second)
+	var typed *rt.APIError
+	if !errors.As(err, &typed) || typed.Code != rt.CodeProviderExecutableInvalid {
+		t.Fatalf("await = %v, want typed Installed identity refusal", err)
 	}
 	time.Sleep(100 * time.Millisecond)
 	if _, err := os.Stat(marker + ".updated"); err == nil {

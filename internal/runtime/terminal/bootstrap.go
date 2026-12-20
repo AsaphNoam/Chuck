@@ -162,6 +162,9 @@ func (l *ownedLaunch) await(timeout time.Duration) (bootstrapHandshake, error) {
 				return h, fmt.Errorf("terminal: bootstrap handshake does not match this launch")
 			}
 			if h.Error != "" {
+				if typed := antigravityRefusal(h.Error); typed != nil {
+					return h, typed
+				}
 				return h, fmt.Errorf("terminal: bootstrap refused: %s", h.Error)
 			}
 			return h, nil
@@ -223,6 +226,9 @@ func awaitExec(result *os.File, timeout time.Duration) error {
 		switch {
 		case err == io.EOF || (err == nil && n == 0):
 			if len(report) > 0 {
+				if typed := antigravityRefusal(string(report)); typed != nil {
+					return typed
+				}
 				return fmt.Errorf("terminal: launch exec failed: %s", strings.TrimSpace(string(report)))
 			}
 			return nil
@@ -319,7 +325,7 @@ func RunBootstrap(recordPath string) error {
 		err = executableFile(path)
 	}
 	if err == nil {
-		err = providerexec.AdmitAntigravityInstalled(rec.AntigravitySource, rec.Argv[0], path, rec.AntigravityIdentity)
+		_, err = providerexec.AdmitAntigravityInstalled(rec.AntigravitySource, rec.Argv[0], path, rec.AntigravityIdentity)
 	}
 	if err != nil {
 		h.Error = err.Error()
@@ -335,7 +341,7 @@ func RunBootstrap(recordPath string) error {
 	}
 	// On success exec closes the writer; on failure the parent reads why.
 	// Admission can wait on the driver; recheck the frozen Installed file.
-	err = providerexec.AdmitAntigravityInstalled(rec.AntigravitySource, rec.Argv[0], path, rec.AntigravityIdentity)
+	path, err = providerexec.AdmitAntigravityInstalled(rec.AntigravitySource, rec.Argv[0], path, rec.AntigravityIdentity)
 	var argv, env []string
 	if err == nil {
 		argv, env, err = providerexec.AntigravityChild(rec.Argv, rec.Env, rec.AntigravityBundleDigest)
@@ -481,4 +487,14 @@ func lookPathIn(name string, env []string) (string, error) {
 		}
 	}
 	return exec.LookPath(name)
+}
+
+// antigravityRefusal keeps the Installed identity refusal typed across the
+// bootstrap process boundary, so Launch, Resume and Switch report the same
+// executable-changed error as a chat start.
+func antigravityRefusal(report string) error {
+	if strings.TrimSpace(report) != providerexec.ErrAntigravityExecutableChanged.Error() {
+		return nil
+	}
+	return &rt.APIError{Code: rt.CodeProviderExecutableInvalid, Message: providerexec.ErrAntigravityExecutableChanged.Error()}
 }

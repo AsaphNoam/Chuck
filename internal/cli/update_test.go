@@ -342,4 +342,23 @@ func TestUpdateCheckReportsPendingRecoveryWithUnreadableSelection(t *testing.T) 
 			t.Errorf("check changed %s: %s -> %s", k, v, after[k])
 		}
 	}
+
+	// An unreadable previous pointer must not hide the known current.
+	prev := filepath.Join(state, "previous")
+	if err := os.Remove(prev); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../elsewhere/target", prev); err != nil {
+		t.Fatal(err)
+	}
+	buf.Reset()
+	if err := runUpdate(root, layout, f, true, false); err != nil {
+		t.Fatalf("check with broken previous: %v\n%s", err, buf.String())
+	}
+	out = buf.String()
+	for _, want := range []string{"Effective selection: current 1.0.0 (unverified: verify " + old, "previous unreadable (", "Pending intent:"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("broken-previous output missing %q:\n%s", want, out)
+		}
+	}
 }

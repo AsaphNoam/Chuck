@@ -122,3 +122,31 @@ func TestAntigravitySwitchRestoreRefusesLauncherChangedDuringHandoff(t *testing.
 		t.Fatalf("source session not preserved for recovery: %+v %v", snap.LastSessionID, err)
 	}
 }
+
+// An available Installed launcher whose bytes cannot be read at preflight has
+// no verifiable identity. The start is refused at the final boundary instead
+// of running with an empty recorded identity.
+func TestAntigravityInstalledStartRefusesUnverifiableLauncher(t *testing.T) {
+	srv, desktop, session := antigravityChatServer(t, map[string]string{}, runtime.AntigravityChatQualification{})
+	id := session.Agent.AgentID
+	url := desktop.URL + "/api/sessions/" + id
+	backends, err := srv.configStore.ReadBackends()
+	if err != nil {
+		t.Fatal(err)
+	}
+	agy := filepath.Join(strings.SplitN(backends.Backends["agy-fixture"].Env["PATH"], ":", 2)[0], "agy")
+	if response, body := post(t, url+"/stop", nil); response.StatusCode != http.StatusOK {
+		t.Fatalf("stop: %d %s", response.StatusCode, body)
+	}
+	if err := os.Chmod(agy, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(agy, 0o700) })
+	response, body := post(t, url+"/resume", nil)
+	if response.StatusCode == http.StatusOK || !strings.Contains(string(body), runtime.CodeProviderExecutableInvalid) {
+		t.Fatalf("unverifiable Installed launcher started: %d %s", response.StatusCode, body)
+	}
+	if row, err := srv.stateStore.ReadRunning(id); err == nil {
+		t.Fatalf("refused start recorded a running generation: %+v", row)
+	}
+}

@@ -69,19 +69,32 @@ func AntigravityInstalledIdentity(source, launcher string) string {
 }
 
 func antigravityIdentity(source, launcher, digest string) string {
+	identity, _ := antigravityPhysicalIdentity(source, launcher, digest)
+	return identity
+}
+
+// antigravityPhysicalIdentity resolves the launcher once and hashes that
+// physical path, returning both so a caller can execute exactly the file it
+// verified rather than resolving the launcher again.
+func antigravityPhysicalIdentity(source, launcher, digest string) (string, string) {
 	path, err := filepath.EvalSymlinks(launcher)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	if digest == "" {
 		digest, err = release.ChecksumFile(path)
 		if err != nil {
-			return ""
+			return "", ""
 		}
 	}
 	sum := sha256.Sum256([]byte(source + "\x00" + launcher + "\x00" + path + "\x00" + digest))
-	return hex.EncodeToString(sum[:])
+	return hex.EncodeToString(sum[:]), path
 }
+
+// AntigravityIdentityUnverifiable is recorded for an available Installed
+// selection whose bytes could not be read at preflight. It never matches a
+// computed identity, so the final admission refuses the start.
+const AntigravityIdentityUnverifiable = "unverifiable"
 
 // ErrAntigravityExecutableChanged refuses an Installed child whose launcher
 // no longer resolves to the admitted physical file and bytes.
@@ -89,27 +102,30 @@ var ErrAntigravityExecutableChanged = errors.New("The admitted Installed Antigra
 
 // AdmitAntigravityInstalled rechecks the frozen Installed identity at the
 // final child or terminal permit boundary (TS-04.R137). launcher is the
-// selection's path the identity was recorded for; execPath is the path about
-// to be executed, which may be the launcher's resolved target. Both must reach
-// the admitted physical file. Installed keeps its own updater, so the check
-// runs at each handoff rather than protecting the file. Bundled identity is
-// checked by AntigravityChild. An empty identity means the caller has no
-// frozen Installed selection to enforce.
-func AdmitAntigravityInstalled(source, launcher, execPath, identity string) error {
+// selection's path the identity was recorded for; execPath is the path the
+// caller intended to execute, which may be the launcher's resolved target.
+// It returns the physical file whose bytes were just verified; the caller
+// executes that path, so a launcher retargeted after the check cannot
+// substitute another file. Installed keeps its own updater, so the check runs
+// at each handoff rather than protecting the file. Bundled identity is checked
+// by AntigravityChild. An empty identity means the caller has no frozen
+// Installed selection to enforce and returns execPath unchanged.
+func AdmitAntigravityInstalled(source, launcher, execPath, identity string) (string, error) {
 	if identity == "" || source == SourceBundled {
-		return nil
+		return execPath, nil
 	}
-	if AntigravityInstalledIdentity(source, launcher) != identity {
-		return ErrAntigravityExecutableChanged
+	got, physical := antigravityPhysicalIdentity(source, launcher, "")
+	if got == "" || got != identity {
+		return "", ErrAntigravityExecutableChanged
 	}
-	want, err := filepath.EvalSymlinks(launcher)
-	if err != nil {
-		return ErrAntigravityExecutableChanged
+	if execPath != launcher && execPath != physical {
+		// The intended path only names the file; the verified physical path
+		// is what runs, so resolving it here cannot redirect execution.
+		if resolved, err := filepath.EvalSymlinks(execPath); err != nil || resolved != physical {
+			return "", ErrAntigravityExecutableChanged
+		}
 	}
-	if got, err := filepath.EvalSymlinks(execPath); err != nil || got != want {
-		return ErrAntigravityExecutableChanged
-	}
-	return nil
+	return physical, nil
 }
 
 // RunAntigravityCommand applies the same final admission to probes, sign-in
