@@ -105,10 +105,9 @@ implemented in `bf0c00cb..e3e46456`. `/fix` closed WRITER-1, RECOVERY-1, SOURCE-
 in `d2800104..5580ccbb` ([closure](#antigravity-distribution-review)). Same-home predecessor dashboard
 startup remains blocked by [state database compatibility](#antigravity-predecessor-state-compatibility).
 
-Desktop stopped-agent recency (`428e1b85`, FS-02.R45/A28 and FS-12.R37/A13) was reviewed on
-`cfc8c542`. The whole unit is queued for
-[`/fix`](#desktop-stopped-agent-recency-review) because the desktop stream supplies no
-message timestamps to the grid.
+Desktop stopped-agent recency (`428e1b85`, FS-02.R45/A28 and FS-12.R37/A13): `/fix` closed
+STOPPED-RECENCY-1 and -2 in `9caf9dd8..18403184`
+([closure](#desktop-stopped-agent-recency-review)). STOPPED-RECENCY-VERIFY-1 stays open.
 
 <a id="connect-native-antigravity-configuration"></a>
 <a id="antigravity-configuration-implementation-review"></a>
@@ -1268,40 +1267,24 @@ the Installed recheck. The production gates and STATE-1 stay open.
 
 <a id="desktop-stopped-agent-recency-review"></a>
 
-### Desktop stopped-agent message recency — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Independent review of `428e1b85` on `cfc8c542`, FS-02.R45/R53/R74/A28 and FS-12.R37/A13.
-
-- **Must fix** **STOPPED-RECENCY-1** (INV §§1/2/10/11/17). Desktop stopped cards fall back
-  to agent ID even when their conversations have different message times. The real
-  `/api/events` handler seeds folded history and annotates live messages with recency only for
-  phone requests (`internal/server/sse.go:60–85,107–149`). The desktop client installs no
-  recency listener and stores the inner `state_update.data` (`ui/src/api/sse.ts:89–90,238`).
-  A Go stream probe with a stopped chat and a persisted prompt observed a recency seed and
-  a newer assistant timestamp on the phone stream. The desktop stream hydrated and delivered
-  the assistant event with neither timestamp. Chromium replay of desktop wire shapes showed
-  ID order after hydration and no movement on the new message. The original grid test and
-  Chromium harness inject timestamps into inner state updates that the desktop producer never
-  sends. Share the existing message-time authority and reconcile TS-08.R118's phone-only
-  delivery contract with FS-02.R45. Verify the real desktop producer-to-grid path at cold
-  load, live delivery, reconnect and revision, including late history results, unchanged
-  phone behavior and zero layout writes for recency changes.
-- **Worth fixing** **STOPPED-RECENCY-2** (INV §8). A collapsed stopped card still exposes
-  the tooltip “Drag to reorder” and accessible name “Reorder [name]”
-  (`ui/src/components/grid/AgentCard.tsx:49–53`). The same-group operation is refused and
-  the grip remains usable for R74 group moves. Label the stopped grip for the move it supports.
-  Check the accessible name and tooltip in both lifecycle states and preserve cross-group drag.
-
-**Verified on current main.** 84 focused CardGrid, AgentCard and phone ProjectScreen tests
-passed. Chromium with injected timestamps at 1024px verified section order with Ungrouped
-last, agent-ID ties, missing timestamps, manual running order, Resume restoring manual position,
-and the refused cursor without a stopped-neighbor sorting preview. A stopped card moved
-to a collapsed group containing a running card. Those actions and the recency update made
-zero layout writes. A running reorder saved the flat order once and survived reload. The
-`634bf30c` group-header fix clipped the unbreakable label without horizontal page overflow
-and kept both group actions visible. The existing phone SSE test passed alongside the Go
-wire probe. Evidence is in shared project resources `stopped-recency-review/`. The whole
-unit goes to `/fix`. The separate phone transcript-refresh finding remains open below.
+**Closed by `/fix` (2026-12-20):** STOPPED-RECENCY-1 and -2 from `b8a33ad8` (review of
+`428e1b85`) in `9caf9dd8` and `18403184`. Desktop and phone `/api/events` streams now carry
+the same `message_recency` seed and live `last_message_at` (renamed from `phone_recency`). One
+reducer feeds the desktop agent store and the shared worker, which replays current values to a
+joining tab. Each stream generation starts without recency, and archive or removal drops it. A
+collapsed stopped card's grip reads “Move [name] to another group”. TS-03.R8, TS-08.R118 and
+FS-02.A28 were updated. The independent fix check (Codex `gpt-6.2-sol` High, Fast off, task
+`tk_8680053b4e7f728a`) confirmed -2 and found two recency residuals: stale values after
+reconnect and an archived value replayed by the worker. Both were repaired in `18403184`, and
+the updated tests fail on `9caf9dd8`. Checks: `make test` with both Go variants on `9caf9dd8`,
+`make dist`, 1,725 UI tests, `make check-specs`, `go test -race` for the SSE tests, and
+`git diff --check`. Chromium replayed captured real desktop wire at 1024px and passed 17 of 17
+assertions: initial load, live delivery, revision, reconnect, group scope, Resume, cross-group
+drag, group-header overflow, grip names and zero layout writes. Evidence is in shared project
+resources `stopped-recency-fix/`. Limits: the browser replay uses a fake EventSource with
+SharedWorker removed. Worker join replay is covered by a unit test and the reviewer's Chromium
+run. `TestClaudeProberUsesTheSelectedExecutable` fails on clean HEAD when `CHUCK_RUNTIME_ROOT`
+is set by an installed runtime, so the Go suites ran with it unset.
 
 ### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
