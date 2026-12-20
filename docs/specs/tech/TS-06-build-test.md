@@ -414,6 +414,54 @@ notices, config rebuilds, failures and background work; do not author both sides
 Run ordinary Go/build closure and relevant focused race/assembly checks once at implementation
 closure. No product UI change or screenshot matrix is introduced by this compatibility refresh.
 
+**R38 (planned) — Keep the optional Antigravity component immutable across release transitions.**
+Extend R15 for one optional Antigravity executable at a fixed path inside the version's runtime.
+Before real assembly require redistribution authorization for the exact `darwin-arm64` artifact,
+an official version and build pin, the source artifact digest and recorded provenance. Record the
+Chuck release version, target, component version and build, relative executable path, size and
+SHA-256 of its bytes in the internal manifest. Verify agreement with the approved pin at assembly
+and with the verified archive at staging. Keep legacy and installed-only layouts valid when both
+the component declaration and payload are absent.
+
+Use one component verifier for package assembly, staging, activation, reuse, rollback and
+Bundled process admission. Verify that the fixed path and directory chain are inside the physical
+version root, the payload is a regular executable of the declared architecture, and its size and
+digest match. Reject symlink or hard-link aliases and missing, undeclared, mismatched or altered
+payloads. Under the existing install lock, durably retain the archive-verified identity per
+version in release-owned admission metadata before pointer publication. Bind installed checks to
+that identity, including when checking a retained version without its original archive. Reuse a
+same-version directory only after its identity and bytes match the incoming verified archive.
+A mismatch refuses reuse without overwriting the directory. An interrupted stage may resume or
+discard its own unpublished work. It cannot replace a published directory or confer availability.
+
+Before Bundle can be offered or exec admitted, enforce a macOS write boundary that covers the
+Bundled process tree and any updater helpers. Protect release executables, manifests, admission
+metadata and the directory entries and pointers that can replace them. The protection must deny
+in-place writes, unlink, rename and replacement for both running and retained releases. Set it
+before handing off to the provider and preserve it across supported terminal drivers. Verify that
+the checking-to-exec handoff selects the same protected file, including when the managed path is
+replaced during preflight. Ordinary file mode bits under a shared owner are insufficient. If
+protection or the TS-04.R137 updater receipt cannot be established, leave Bundled unavailable for
+that artifact or route. The boundary governs Chuck-managed invocations. Identity verification
+detects out-of-band changes before reuse, activation, rollback or a subsequent Bundled start.
+
+Validate the destination under the install lock before changing either pointer. A pre-commit
+failure preserves `current` and `previous`. If interruption or a write error leaves pointer
+publication uncertain, recover the verified pointer pair from the durable transition intent and
+observed `current` under the same lock. Settle `previous` for the observed commit before a new
+transition, and report the effective version or an explicit recovery error. A corrupt rollback
+target refuses before pointer publication. A verified legacy rollback target is allowed with the
+FS-09.R101 disclosure. Running dashboards stay rooted in their own physical release. Repair can
+select another verified Chuck release or explicitly save Installed. It cannot rewrite a retained
+release in place or invoke a native updater.
+
+Fixture qualification uses Chuck-owned dummy artifacts and disposable roots only. Exercise both
+Installed and Bundled, including an updater-capable marker that attempts writes and directory
+replacement, and verify identities after competing and interrupted operations. Production assembly,
+Bundled enablement and signed-in route qualification have the separate gates in this requirement
+and TS-04.R137. Production receipts cannot be derived from fixtures. Signing and publication
+remain release operations.
+
 ## 3. Interfaces & data shapes
 
 The canonical commands are below; select the applicable ones through R5 and [completion checks](../../features/CHECKS.md) rather

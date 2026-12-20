@@ -2864,15 +2864,65 @@ No host config operation writes native source files. Provider startup can have i
 The FS-09.A66 receipt must establish whether the tested route preserves the original setup files,
 including any startup normalization. A route that writes those files does not qualify.
 
-**R137 (planned) — Offer an explicit bundled Antigravity runtime.** Extend providerexec, the staged
-release layout, component manifest and integrity verification for the exact OS/architecture
-artifact. Target the existing FS-10.R1 macOS arm64 release. Before assembly require a versioned official artifact, confirmed redistribution
-authorization and recorded provenance for each distributed target. Do not package via an unpinned
-installer or include login state. Select the resolved binary consistently for login, models, usage,
-chat and terminal. Qualify auth/home compatibility on source switches, separate release-managed
-upgrades/rollback from operator-owned installations and preserve installed-only homes and older
-manifests. Enable the Bundled option only for an available verified artifact. Keep public release
-and signing under the release workflow.
+**R137 (planned) — Offer an explicit bundled Antigravity runtime.** Use one `providerexec` selection
+and child-admission path across readiness/probes, `chuck auth` checks and login, model refresh and
+import, qualified usage, ACP and terminal, including Launch, Resume and both Switch directions.
+Apply TS-06.R38 before offering Bundled or starting a Bundled child. Resolve from the physical
+running release root and ignore Installed overrides in this mode. Bind results and readiness to
+the selected executable identity. Carry that identity through lifecycle preflight to actual exec,
+including terminal driver handoff, and recheck it before releasing execution. Switch preflights
+both target and exact source restoration before touching the live generation. A late target failure
+uses the existing rollback with the frozen source identity. If restoration cannot prove that
+identity, preserve the archive and expose the recovery failure. Continue to apply every existing
+operation receipt, capability and lifecycle guard (INV §6).
+
+Apply the qualified Bundled updater suppression after all process, profile, backend, model and
+driver environment layers, including for probes and sign-in. Pass it only to the Bundled child
+and its descendants. Establish background and explicit native update behavior for the exact target,
+version, build and executable digest before enabling. The provider's documented
+`AGY_CLI_DISABLE_AUTO_UPDATE=true` is a candidate. Review pinned documentation and available static
+evidence, then obtain a separately authorized, bounded run of the exact packaged candidate in a
+disposable macOS tree and isolated provider home. Demonstrate that an update is offered and the
+background path is exercised with suppression off in a sacrificial copy, then exercise it with the
+final Bundled environment. Exercise explicit update from every reachable native entry point,
+including commands inside an interactive terminal and any exposed chat/ACP command path. Prove the
+provider and any update helper cannot install or activate a different executable for the managed
+invocation under the real write protection in TS-06.R38. Disabling a Chuck button, a reported
+success or failure, and an unchanged digest without a proven update opportunity cannot establish
+this behavior. Record the tested argv or native command, effective updater setting, protected
+targets, attempted effects and before/after identity. Unknown behavior or a route that can replace
+or redirect the runtime keeps Bundled unavailable for that artifact. Native update failures in
+Bundled mode direct the operator to Chuck update. Installed keeps its own environment and updater.
+
+Separately qualify packaged Installed and Bundled against provider-owned sign-in and native setup
+in both switch directions, using an isolated signed-in home and workspace. Check auth/home and
+session compatibility for each supported operation, including applicable Launch and Resume route
+receipts. Keep credentials, provider files and raw auth output out of archives and receipts.
+
+**R138 (planned) — Keep Antigravity opt-in readable by preceding catalogs.** Keep `backends.json`
+at schema 2. At the storage boundary only, encode the explicit Bundled choice in the same backend
+row as `env.CHUCK_ANTIGRAVITY_BUNDLE_SELECTION` with value `v1:<backend-id>` and omit that row's
+`provider_mode` (or persist `installed`). The preceding release validates the row as Installed and
+round-trips backend `env` on Settings saves. The marker contains only catalog metadata. Legacy
+Settings can show it under Backend env and legacy children may receive it as an inert variable.
+Qualification must confirm that it has no native effect. New readers project it as Bundled only
+for its exact Antigravity backend ID and type, strip it from public env fields and all child
+environments, and ignore ambient or model values as selection authority. Requests use the existing
+`provider_mode` field. Ordinary env edits cannot set the marker in a supporting release. An invalid
+marker on an Antigravity row gives a repair for that row, with the catalog still readable. Explicit
+Installed clears it. A marker copied to another ID cannot opt that backend in.
+
+Commit the marker and the catalog in one atomic config write using the existing catalog admission,
+lock and version check. Derive Settings/API, CLI and runtime choices through the same decode.
+Unrelated edits, refresh/import and binding writes preserve the stored choice, including unavailable
+or unreadable choices. For an existing Antigravity row, omission in a save retains the saved choice.
+An explicit Installed save, deletion or conversion to a different backend type in a supporting
+release removes the marker in the same write. A legacy deletion drops the row and its marker. A
+legacy edit of the marker itself is an edit of compatibility data. Disclose its purpose in the
+rollback guidance. App update and rollback leave the catalog file alone. Failed validation or
+pre-commit writes retain the prior catalog. If commit durability is uncertain after rename,
+re-read and reconcile the actual catalog before acknowledging success or retry, with no credential
+probe or provider start based on an uncommitted selection.
 
 Provider references for qualification include [ACP sessions](https://antigravity.google/docs/ide/extensions/acp/),
 [quota](https://antigravity.google/docs/cli/commands/usage/),

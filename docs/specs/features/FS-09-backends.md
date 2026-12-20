@@ -608,10 +608,24 @@ agent preserves unrelated private work.
   provider-owned, existing permission policy applies, and plain opt-in chat remains available
   with no binding. Connected starts and model delivery require the applicable A66 receipt.
 
-- **R99** (planned) — On release targets with an approved distributable runtime the operator can
-explicitly select Bundled Antigravity. Installed remains the default and is independently
-selectable. Settings identifies the selected source and version; a missing or incompatible selection
-gives a repair without silently switching sources.
+- **R99** (planned) — On release targets with an approved, qualified runtime the operator can
+  explicitly save Bundled Antigravity in the existing backend Settings. Installed is the default
+  and remains independently selectable. The choice applies to subsequent process starts. Settings
+  identifies the saved source and available version, explains that Bundled updates with Chuck,
+  and offers source-specific repair. A saved Bundled choice whose runtime is missing, invalid or
+  unqualified stays visible. Operations that need that runtime refuse before starting it, even
+  when Installed is available. The operator can repair Chuck or explicitly save Installed and
+  retry. Source changes and application rollback leave provider-owned executables, sign-in and
+  native session data with the provider. Session compatibility still depends on the selected runtime.
+
+- **R101** (planned) — Before starting a rollback to a Chuck release that predates Bundled
+  Antigravity, disclose that the older release will use Installed while the saved choice remains
+  dormant. The older Settings and API retain the full catalog. Upgrading again restores the saved
+  Bundled choice on the surviving backend and retains edits saved while downgraded, including
+  models, defaults and overrides. Deleting and recreating a backend with the same ID through
+  Settings does not carry the opt-in to the new definition. A failed save leaves the previous
+  choice and catalog available for retry. If a save's result is uncertain, reload the persisted
+  catalog before retrying.
 
 ## 3. States & transitions
 
@@ -1237,11 +1251,22 @@ implementation but cannot activate a production route.
   the original setup files during each operation. Bound native execution requires the applicable
   signed-in receipt. Fixtures qualify Chuck behavior only.
 
-- **A67** (planned) (R99) — Build a staged package for each qualifying target; verify recorded
-version/integrity, reject a missing/wrong-architecture/altered artifact, launch with sparse PATH,
-switch Installed/Bundled, update and roll back. Check old-manifest and installed-only upgrade
-behavior and prove the user's executable and sign-in survive. Record the distribution blocker by
-target if permission or artifacts are missing.
+- **A67** (planned) (R99) — Use Chuck-owned dummy binaries, fake ACP and disposable release and
+  home trees to verify source selection, failure and explicit repair across Settings checks, auth,
+  model import, qualified usage, and ACP and terminal starts. Prove Installed default, sparse PATH
+  behavior, and update, reuse and rollback with old and new manifests. Refuse unverified managed
+  bytes even when Installed works. Preserve the Installed executable, updater settings and fake
+  sign-in sentinels. Separately record target-specific distribution approval and exact-build
+  updater and signed-in provider qualification under TS-04.R137 and TS-06.R38 before production
+  enablement. A fixture result qualifies Chuck behavior only.
+
+- **A69** (planned) (R101) — Put a mixed customized catalog through the new Settings save, the
+  actual preceding Chuck release's startup and Settings read/save, and a restart into the new
+  release, using the same disposable Chuck home. Exercise v0.29.0 and the immediate predecessor
+  if different. Edit an opted-in backend's models or overrides and a different backend while
+  downgraded. Check the downgrade disclosure, effective Installed, restored Bundled intent, and
+  the complete catalog including edits and defaults. Exercise removal and recreation at the same
+  ID, explicit return to Installed, stale writes and save failures at the persistence boundary.
 
 ## 6. Deviations & open decisions
 

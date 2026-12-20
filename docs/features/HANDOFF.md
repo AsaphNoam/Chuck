@@ -1012,9 +1012,9 @@ the applicable [signed-in FS-09.A66 receipt](ACCEPTANCE-GATES.md#antigravity-con
 
 Independent review of the [ready change](../ready-changes/antigravity-distribution.md) at
 `bcf020a0` on 2026-12-20. FS-09.R99/A67 and TS-04.R137 fit the existing release and provider
-seams. Fixture-only qualification can proceed with synthetic artifacts, marker executables and
-disposable install roots and homes. The two design findings below block feature enablement.
-Real archive inclusion has a separate permission blocker. R99/A67 and R137 stay planned.
+seams. The design revisions below address the two findings from `5caeaea3`. Independent
+verification is pending. Implementation stays waiting and all requirements stay planned.
+Real archive inclusion has a separate permission blocker.
 
 **Per-target evidence.** `darwin-arm64` is the sole Chuck release target under FS-10.R1,
 TS-06.R13 and `internal/release/layout.go`. Google publishes CLI `1.6.1`, build
@@ -1044,31 +1044,22 @@ are outside the Chuck release scope. [Antigravity terms](https://antigravity.goo
 [Google software terms](https://policies.google.com/terms?hl=en#toc-software) ·
 [Supported third-party use](https://antigravity.google/docs/faq/).
 
-- **Must fix** **AGY-DISTRIBUTION-DESIGN-1** — Selecting Bundled and then rolling back to
-  the pre-feature binary can hide the entire saved backend catalog. Both `v0.29.0` and the
-  reviewed checkout reject `provider_mode: bundled` on `antigravity-acp` in `internal/config/validate.go`.
-  `internal/config/backends.go` turns this into `ErrCorrupt`, and the save path in
-  `internal/server/config_handlers.go` can accept a replacement based on the default catalog.
-  FS-10.R24 permits disclosed legacy selection behavior on rollback. Catalog replacement can
-  lose unrelated definitions and defaults. Specify a compatible durable selection or an explicit
-  rollback admission/recovery path before exposing the choice. Test the actual preceding reader
-  with a mixed customized catalog after saving Bundled, rolling back, opening Settings, saving
-  an unrelated edit and returning to the new release. Preserve opted-in choices and unrelated
-  rows through the supported transition (FS-09.R99/A67, TS-04.R137, INV §§3/11/15/24).
-- **Must fix** **AGY-DISTRIBUTION-DESIGN-2** — An operator can start the Bundled CLI from
-  Chuck and trigger its documented background updater. The ready change relies on immutable
-  release directories. `internal/release/stage.go` reuses an existing version directory and
-  `internal/release/pointers.go` checks that the previous directory exists before rollback.
-  If a bundled invocation replaces the executable, the operator can run bytes outside the
-  recorded release and roll back to a changed binary. Specify updater suppression on every
-  Bundled child and verify that exposed native update entry points cannot replace the managed
-  file. Google's `AGY_CLI_DISABLE_AUTO_UPDATE=true` is a candidate for background suppression.
-  Its pinned behavior and explicit update behavior need qualification. Verify enforcement after
-  environment layering for probes, login, models, usage, ACP and terminal. Check release files
-  through update, reuse and rollback with Installed update settings preserved
-  (FS-10.R7/R24, TS-06.R16/R19/R30, TS-04.R137, INV §§2/6/12/17).
-  [Provider updater documentation](https://antigravity.google/docs/cli/troubleshooting/) ·
-  [Explicit CLI update](https://antigravity.google/docs/cli/reference/).
+**AGY-DISTRIBUTION-DESIGN-1 repair awaiting verification.** The older reader rejects an
+Antigravity `provider_mode: bundled` and can fall back to a default catalog. The revised design
+stores the opt-in as an inert, row-bound marker in the existing v2 document. The preceding
+Settings serializer round-trips backend env. The marker is visible in legacy Backend env and
+older children can receive it. The new reader projects the source and keeps the marker out of
+child environments. Verify the prior reader and save path against the mixed-catalog journey,
+including same-row edits, deletion/recreation and persistence faults (FS-09.R101/A69, TS-04.R138).
+
+**AGY-DISTRIBUTION-DESIGN-2 repair awaiting verification.** The revised design verifies immutable
+executable identity at assembly, staging, reuse, rollback and exec. Require write protection
+for native update attempts and exact-artifact evidence for both background and explicit update
+behavior. Apply qualified suppression after all child environment layers. Keep Installed updater
+settings intact. Verify pointer recovery, refusal and exact-source Switch restoration semantics
+(FS-09.R99/A67, TS-04.R137, TS-06.R38).
+[Provider updater documentation](https://antigravity.google/docs/cli/troubleshooting/) ·
+[Explicit CLI update](https://antigravity.google/docs/cli/reference/).
 
 **Fixture qualification.** Reuse `providerexec`, Settings' provider section and the existing
 `PackageRelease`/`StageArchive` admission flow. The direct Antigravity resolver currently ignores
@@ -1095,11 +1086,17 @@ Keychain access, auth/home compatibility and preservation of native sign-in in b
 directions remain owed in separately authorized pinned-provider qualification. Keep credentials
 provider-owned and outside archives. [Google CLI authentication](https://antigravity.google/docs/install/?tab=cli).
 
-Next owners are `/design-feature` for the two findings, engineering for independent fixture
-qualification, and the release owner for the grant and provider qualification. Review checks
-at `bcf020a0` plus this handoff edit: `git diff --check` passed. `make check-specs` reports the
-two pre-existing `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model
-mapping). No installer, vendor executable or sign-in flow ran during review.
+**Next owner.** Independent Sol 6.2 High `/review-design` should verify both revisions against
+`5caeaea3`. The operator's confirmed Installed default and fixture-only scope stand. No further
+operator decision was needed for this design revision. After design verification, engineering
+owns fixture qualification with Chuck-owned dummy artifacts. The release owner owns the
+redistribution grant and the provider qualification operator owns the separately authorized
+updater, write-protection and signed-in evidence. Those gates remain open.
+
+**Design revision checks.** The changed specs and ready change pass file-local checks.
+`git diff --check` passes. `make check-specs` still reports the two existing
+`STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping). The
+stopped-recency finding remains separate. No installer, vendor executable or sign-in flow ran.
 
 ### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** standard
 
