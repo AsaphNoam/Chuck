@@ -2601,16 +2601,53 @@ and migration 98 records the successful attempt's frozen revision, byte head and
 selection with the published route. The fixture extension supplies no production qualification.
 
 **R134 (planned) — Support Antigravity chat controls and coordinated work.** Normalize Antigravity
-events at the existing ACP boundary. Decide each capability from the negotiated extension or
-validated event shape; replace live capabilities on reconnect. Route Steer through the existing
-consumption receipt including the idle race. Preserve child and tool IDs on permissions, diffs and
-async lifecycle events; await terminal evidence for targeted Stop. Reuse form elicitation,
-attachment bounds, real advertised MIME/model limits, and provider command snapshots. Only offer
-inline skill syntax demonstrated in a real project task. Keep thinking ephemeral, durable activities
-replayable and context usage distinct from quota. For tasks, pipelines and rooms verify the same
-scoped MCP inventory at launch and wake. R117 ordinary approval remains the route for ambiguous
-Chuck-tool identity. An exemption needs a provider-owned server/tool pair matched to the current
-generation and inventory. Any new transport remains under the separate FS-17 transport gate.
+events at the existing ACP boundary. Use existing mappers for validated inbound frames under the
+applicable negotiation and session scope. Qualify each optional outbound control independently
+with operation-specific proof for the exact selected executable and ACP contract plus a live
+advertisement in the executing generation. Enforce both at projection and admission. Replace
+capabilities on reconnect and withdraw the operation when either prerequisite ceases to match.
+Event parsing supplies no outbound qualification. Reuse form elicitation and attachment bounds,
+including the executing session/model's advertised MIME and size limits. Replace provider command
+snapshots wholesale. Only offer inline skill syntax demonstrated in a real project task. Keep
+thinking ephemeral, durable activities replayable and context usage distinct from quota.
+
+For Steer, require proof of the R51 host-owned idle fallback with no provider consumption and
+no provider-started successor. An advertisement and the generic non-Codex artifact check are
+insufficient. Use the existing Steer consumption receipt. The idle fallback spends the reserved
+input once via the host-owned successor. A lost acknowledgement with uncertain consumption
+stays with that receipt without automatic replay. Queued Send remains available when Steer is
+unqualified or withdrawn.
+
+Preserve normalized child, activity and tool IDs on permissions, diffs and async lifecycle events.
+Async activity projection and targeted Stop are independent. Qualify the Stop method, exact
+session/task address convention and correlated terminal carrier. Desktop and phone take the
+generation from the live projection that offered the action and send it with the normalized
+`task_id` and applicable `activity_id`. For Antigravity the TS-03.R44 request requires this
+`generation` field. Retain the existing request contract for other providers. At the TS-03.R44 entry
+point and runtime dispatch, require that binding and the current registration, qualified
+capability, matching live activity and retained running and stoppable eligibility. Check them
+under the existing claim or generation fence at the effect boundary (INV §§5/23). Send only on
+the captured transport with the admitted address. Refuse missing, stale, unknown, mismatched,
+terminal or non-stoppable targets without a provider call. A provider acceptance only starts
+the wait. Settle once on the matching generation and activity's terminal evidence under R64.
+Refusal or an expired wait preserves the last reported state and uses the shared failure/retry
+feedback. Recheck eligibility on retry. Discard old-generation updates after replacement.
+
+For tasks, pipelines and rooms, verify the same scoped MCP inventory at launch and wake. Keep
+R117 ordinary approvals, the independently authenticated generation-bound HTTP authorization
+and the separate host human decision for peer Stop. Any optional single-use exemption requires
+the provider-owned server/tool pair in the current registration's inventory. Use durable mail
+activation for wake, and the existing task/attempt/generation/turn authority for accepting a task
+report. Advance a stage through the accepted result and cleanup gate. Advance a room through
+its current owned turn and use the published judge result for room-backed stage settlement.
+Commit through the existing owners before replying or releasing effects. On cancellation, exit
+or restart, resume owed release from the durable record or apply the existing interruption
+transition when the report never committed. A late report, reply or callback from a superseded
+owner cannot settle replacement work. Use the shared task release, room cleanup and
+generation-scoped registration teardown. Preserve unrelated turns on borrowed agents.
+Provider approval and tool output confer no settlement authority. This reuses FS-06.R24–R27,
+FS-16.R4/R17/R61, FS-14.R70–R71/R83–R84 and FS-21.R42 (INV §§4/6/15/18/19/23).
+Any new transport remains under the separate FS-17 transport gate.
 
 **R135 (planned) — Supervise Antigravity terminal sessions and hooks.** Use a backend-owned
 interactive launch profile in the existing terminal runtime. Resolve the same executable/model,

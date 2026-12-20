@@ -266,12 +266,6 @@ None.
 
 ## Design consistency notes
 
-- Antigravity chat controls (2026-12-20): make the ready change's implementation order explicit.
-  Isolated fixture work can proceed once the design findings close. The provider qualification
-  operator owns the packaged signed-in A56 receipt and the A64 coordination journey and optional
-  operation receipts. Use the existing A56 gate and record A64 separately at implementation
-  handoff. Fixture and recorded-frame evidence establish Chuck behavior only.
-
 - Sidecar post-start review (2026-12-10): FS-24's Claude provider paragraph and TS-15 §5's
   opening feasibility language predate the private Claude fork receipt later in TS-15.
   Reconcile those statements when updating the implementation specifications. This is a
@@ -664,69 +658,31 @@ native route also owes complete child context and independent lifetime proof. Th
 qualification operator owns both gates. [CLI changelog](https://antigravity.google/docs/changelog/?tab=cli) ·
 [ACP sessions](https://antigravity.google/docs/ide/extensions/acp/#sessions)
 
+## Antigravity chat controls and coordinated work design verification
+
+The [waiting change](../ready-changes/antigravity-chat-coordination.md) addresses the design
+findings in `8730d7da` through planned FS-09.R96/A64 and TS-04.R134.
+
+- **AGY-CHAT-DESIGN-1** — Outbound controls require separate executable/ACP proof and a
+  current advertisement. The Steer matrix covers zero calls when unqualified or withdrawn,
+  queued Send, the host-owned no-consumption idle fallback, and the lost-reply receipt.
+- **AGY-CHAT-DESIGN-2** — Background Stop carries the issuing generation and normalized
+  target to admission, checks current stoppable eligibility, and settles only on correlated
+  terminal evidence. The defensive fake-ACP Stop overlay from the review records the current
+  non-stoppable and reused-ID failures as negative controls for implementation.
+- **AGY-CHAT-DESIGN-3** — The ready change names the existing mail, task, stage and room
+  owners and requires approval and result/release interruption checks, with late-owner
+  fencing and protection for unrelated work on borrowed agents.
+
+Source and existing defensive fixture evidence informed the design repair. Review logs and
+the Stop negative controls are in shared project resources under
+`antigravity-chat-coordination-design-review/`. The repair passed `make check-specs` and
+`git diff --check`. Independent **Codex Sol 6.2 High** design verification against
+`8730d7da` is the next action before isolated implementation. The provider qualification
+operator owns the open packaged signed-in FS-09.A56 and separate FS-09.A64 coordination and
+optional operation receipts.
+
 ## Review findings
-
-### Antigravity chat controls and coordinated work (design review at `4d099a16`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-The [waiting change](../ready-changes/antigravity-chat-coordination.md) remains blocked by
-the following findings on FS-09.R96/A64 and TS-04.R134.
-
-- **Must fix** — **AGY-CHAT-DESIGN-1** — Qualify outbound controls separately from event parsing.
-  R134 permits a negotiated extension or a validated event shape to decide each capability.
-  A Steer advertisement can currently pass `SteerDigestVerified` for Antigravity without artifact
-  proof (`internal/backend/adapter.go:445–458`, `internal/runtime/chat.go:3718–3726`).
-  If the selected executable ends the active turn during Steer and handles idle input itself,
-  the person can get a provider-started turn outside Chuck's reserved successor. TS-04.R51/R101
-  and INV §19 require proof of the host-owned, no-consumption idle fallback. Require a live
-  advertisement and operation-specific proof for the selected executable and ACP contract. Re-evaluate
-  the active generation on reconnect. Verify that advertised-but-unqualified and withdrawn
-  Steer cause zero Steer RPCs while queued Send still delivers. In a qualified fixture, hold the
-  idle and lost-reply barriers and count consumption once, leaving uncertain delivery under its
-  existing receipt. Apply the same evidence distinction to async activity versus targeted Stop.
-  Validated standard inbound frames can use their existing mappers under the applicable
-  negotiation and scope. Keep command snapshots replace-only, inline skill syntax gated on a
-  demonstrated real project task, and attachment limits tied to the executing session/model.
-
-- **Must fix** — **AGY-CHAT-DESIGN-2** — Bind targeted Stop to a stoppable activity in the issuing generation.
-  R134 preserves child and tool IDs and awaits terminal evidence, but the proposed reuse has an
-  admission gap. `internal/runtime/tasks.go:84–100,132–152` emits `can_stop` without retaining it
-  in the task reference and admits Stop for any running reference. The HTTP request names the
-  task but carries no generation fence (`internal/server/sessions.go:1158–1173`). A delayed
-  desktop or phone request can stop a replacement task after Resume if the provider reuses its
-  raw ID. Two isolated fake-ACP overlay checks reproduced the non-stoppable and stale-target
-  cases. Preserve normalized activity and tool IDs, require independent proof of the Stop method,
-  address and terminal carrier, and check current generation plus target eligibility at admission.
-  Verify zero calls for a stale, unknown or non-stoppable target and a single correlated terminal
-  update for the chosen task. Keep acceptance distinct from terminal settlement and preserve the
-  last reported state on refusal or missing terminal evidence (FS-03.R59, TS-03.R44, TS-04.R64,
-  INV §§11/18/23).
-
-- **Must fix** — **AGY-CHAT-DESIGN-3** — Verify coordinated work at interruption and recovery boundaries.
-  R134 and A64 check inventory and describe the successful trace. A matching inventory and an
-  approval card establish neither who can settle the report nor which runtime must be released.
-  A task creator or run operator cancelling while an Antigravity report is awaiting approval,
-  or restarting after a report commits but before its reply or release, needs a single durable
-  outcome and correct dependent/room state. Require the existing owners in the design and cover
-  their change of generation in the Antigravity fake-ACP integration: mail uses its durable
-  activation, task reports use task/attempt/generation/turn authority, stage progress uses its
-  accepted result and cleanup gate, and room progress uses the current turn and published judge
-  result. Interrupt at approval and result/release, retry or deliver a late old-owner callback,
-  and verify one settlement or explicit interruption, no duplicate wake/successor, and preservation
-  of unrelated private work on a borrowed agent. Reuse the shipped owner paths and registration
-  teardown; no provider-specific settlement is required (FS-06.R24–R27, FS-16.R4/R17/R61,
-  FS-14.R70–R71/R83–R84, FS-21.R42, INV §§6/18/19/23).
-
-R117 already enforces the required ordinary-approval default for Antigravity. Its flattened
-name and title are display data. Any optional exemption requires the provider-owned server/tool
-pair in the current registration's inventory and a single-use allow option. The scoped HTTP
-token authenticates the caller independently, and peer Stop still needs the host's human decision.
-The Antigravity ordinary-approval fixture and the shared permission deny/cancel, child scope and host
-Stop controls passed. The isolated runtime/server/state fixtures also passed queue and reload,
-negotiation and no-advertisement, Steer lost receipt, child activity, mail wake, task reporting and
-restart, pipeline handoff and room participant/judge/Stop controls. These fixtures exercise existing
-seams. Packaged signed-in FS-09.A56 and FS-09.A64 remain owed, including real skill invocation,
-an unrelated approval and native operation-specific evidence. Shared project resources
-(`antigravity-chat-coordination-design-review/`) contain the fixture logs and Stop reproducer.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

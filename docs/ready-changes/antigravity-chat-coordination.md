@@ -6,7 +6,9 @@
 
 **Relevant requirements:** [FS-09.R96/A64](../specs/features/FS-09-backends.md#expanded-antigravity-support),
 [TS-04.R134](../specs/tech/TS-04-integration-protocols.md#antigravity-integration-by-operation),
-FS-03.R50/R57–R61/R88/R124–R130, FS-06, FS-09.A56, FS-14, FS-16, FS-18, FS-21, TS-04.R117–R118. INV §§1, 6, 11, 17, 19.
+FS-03.R50/R57–R61/R88/R124–R130, FS-06.R24–R27, FS-09.A56, FS-14.R70–R71/R83–R84,
+FS-16.R4/R17/R61, FS-18, FS-21.R42, TS-03.R44, TS-04.R51/R64/R117–R118.
+INV §§1, 4–6, 11, 15, 17–19, 23.
 
 ## Outcome
 
@@ -18,13 +20,15 @@ configured chat backend.
 
 ## Included work
 
-First close the supervised packaged path. Then qualify optional controls and event projections by
-capability family, including the ordinary-approval and no-advertisement cases. Keep the published
-agent operating instructions aligned with verified skill invocation.
+After independent design verification, implement and exercise the isolated fixture matrix.
+Use the existing packaged A56 gate before production activation. Record the A64 signed-in
+coordination journey and each optional operation's qualification separately. Keep unsupported
+controls disabled and the published operating instructions aligned with verified skill invocation.
 
 Implementation touches internal/runtime/{capabilities,chat,permission,question}.go,
 internal/server/files_commands.go, the command/skill and activity projections and the existing
-task/pipeline/room integration fixtures.
+task/pipeline/room integration fixtures. Carry the issuing generation through the existing
+background Stop projection and HTTP route to the runtime admission check.
 
 ## Dependencies
 
@@ -33,9 +37,27 @@ units add quota, source binding or terminal support.
 
 ## How we will know it works
 
-Close FS-09.A56 on a packaged Mac. Trace one skill-based task through mail, wake, ordinary approval,
-result, dependent stage and a room participant/judge exchange; include an unrelated approval. With
-recorded frames and a qualified provider exercise Steer during tool execution and lost reply,
-question answer/cancel, attachment rejection, child replay/permissions, targeted Stop,
-context/compaction and file reporting. Inspect desktop and phone waiting states and absence of
-unsupported controls.
+Exercise the following transitions in the Antigravity fake-ACP integration with wire-call counts,
+durable record and cleanup assertions, and desktop/phone feedback. Reuse the existing owners.
+
+| Event or barrier | Next state and durable owner | Observable result |
+| --- | --- | --- |
+| Missing, unqualified or withdrawn Steer advertisement, including reconnect | Existing queue owns any held Send. No Steer receipt advances. | Zero Steer RPCs. Queued Send delivers. |
+| Qualified Steer reaches idle, or its acknowledgement is lost | Existing consumption receipt owns the input. Proven idle non-consumption hands it to the reserved host turn. Uncertain consumption stays on the receipt. | Count one consumption in the proven path. No second dispatch for the uncertain input. |
+| Stop arrives after Resume with a reused raw ID, or names a missing, terminal or non-stoppable target | Current registration and activity keep their last state. | Zero Stop RPCs and a refusal. |
+| Qualified Stop accepts, refuses or loses terminal evidence | The normalized activity history owns settlement. An accepted request waits for its correlated terminal event. Refusal or timeout keeps the last reported state. | One terminal update for the chosen target. A bounded error or retry on missing evidence. Old-generation frames cannot settle the replacement. |
+| Mail wake is interrupted or the callback arrives after replacement | The existing durable mail activation claim settles or recovers under its own identity. | No duplicate wake or replay of ambiguously delivered input. |
+| Task creator cancels, run operator stops, or runtime exits/restarts while the report awaits ordinary approval | Cancellation or interruption settles through the task/run/room owner. Pending permission and old registration are retired through shared teardown. No accepted result exists. | No dependent release or stage successor from the pending report. Room/run shows the existing stop or recovery state. |
+| Restart after report or judge result commits and before reply or release | Task/attempt/generation/turn result, accepted stage result with cleanup obligation, or current room turn with published judge result remains authoritative. Recovery reconciles owed release. | One committed result. Only the valid next dependent, stage or room transition occurs, after applicable cleanup. |
+| Retry or old-owner callback after cancel, restart or replacement | The current durable owner fences the stale attempt or turn. Cleanup belongs to the exact recorded claim and generation. | No second settlement, wake or successor. Created/woken runtimes are released through shared teardown. Unrelated private turns on borrowed agents survive. |
+
+Check validated frames, form answer/cancel, attachment bounds, replace-only command snapshots,
+child replay/permissions, context/compaction and file reporting. Verify ordinary approval and
+an unrelated approval, current scoped inventory at launch/wake, and existing peer Stop authority.
+Use the review's defensive Stop cases as negative controls and keep fixtures isolated.
+
+Close FS-09.A56 on a packaged Mac with a personally signed-in, pinned executable. Record separate
+FS-09.A64 receipts for real project skill invocation through mail, wake, ordinary approval,
+result, dependent stage and room participant/judge exchange, including an unrelated approval,
+and for each supported optional operation. Record the selected executable and negotiated ACP
+contract with each native operation's evidence. Both signed-in gates are open.

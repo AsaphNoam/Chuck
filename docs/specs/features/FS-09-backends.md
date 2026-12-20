@@ -544,7 +544,16 @@ context. Only the current item and attempt may receive a generated result.
 context usage, thinking, notices, tool diffs, structured file reports, native child activity and
 targeted background Stop on their existing surfaces. Queued input and ordinary approvals remain
 usable on older builds. Tasks, stages and Think Tanks can use skills, mail, wake, approvals and
-scoped results through the configured chat backend.
+scoped results through the configured chat backend. Each outbound control is available only
+while its operation is independently qualified and advertised for the current session. Inbound
+activity can remain visible without a corresponding control. Desktop, phone and API background
+Stop apply only to the selected running, stoppable activity from the issuing generation. Stale or
+ineligible requests are refused. Acceptance shows a pending Stop until a correlated terminal event
+settles it. Refusal or a missing terminal event keeps the last reported activity state and uses
+the shared error and recovery feedback. Coordinated results use the existing scoped callers and
+ordinary approval flow. Cancellation or restart preserves one committed outcome or exposes an
+explicit interruption through the existing task, run or room recovery flow. Releasing a borrowed
+agent preserves unrelated private work.
 
 - **R97** (planned) — A qualified interactive Antigravity backend supports terminal launch, Stop,
 Resume and switching on supported drivers, including archive visibility, native session identity and
@@ -1106,12 +1115,25 @@ with no stray sessions and no publication by a superseded attempt. Verify any na
 fallback waits for confirmed disposal and uses its own receipt. Fixture evidence supports the
 implementation but cannot activate a production route.
 
-- **A64** (planned) (R96) — Close A56 on a packaged Mac. Trace one skill-based task through mail,
-wake, ordinary approval, result, dependent stage and a room participant/judge exchange; include an
-unrelated approval. With recorded frames and a qualified provider exercise Steer during tool
-execution and lost reply, question answer/cancel, attachment rejection, child replay/permissions,
-targeted Stop, context/compaction and file reporting. Inspect desktop and phone waiting states and
-absence of unsupported controls.
+- **A64** (planned) (R96) — In defensive fake-ACP integration, assert zero Steer RPCs on
+  unqualified or withdrawn support while queued Send delivers. For qualified Steer, hold the
+  idle and lost-reply barriers and check single consumption and the durable uncertain receipt.
+  Assert zero Stop RPCs for stale, unknown, terminal or non-stoppable targets, including after
+  Resume with a reused raw ID. Verify a qualified Stop's acceptance, single correlated terminal
+  update, and refusal and missing-terminal feedback. Inspect desktop and phone waiting states
+  and unavailable controls. Exercise question answer/cancel, attachment rejection, child
+  replay/permissions, context/compaction and file reporting against validated frames.
+  Interrupt scoped coordination at approval and after durable result commit but before reply
+  or release. Across cancellation, restart and late old-owner callbacks, verify one settlement
+  or explicit interruption, no duplicate wake or successor, correct dependent and room state,
+  and preservation of unrelated private work on a borrowed agent.
+  For packaged signed-in acceptance, close A56 and separately trace real project skill
+  invocation through mail, wake, ordinary approval, result, dependent stage and room
+  participant/judge exchange, including an unrelated approval. Record native evidence separately
+  for each optional operation on the selected executable and ACP contract, including the Steer
+  idle and lost-reply behavior and targeted Stop address and terminal carrier where supported.
+  Fixture and recorded-frame evidence verifies Chuck behavior. Each production control requires
+  its own native qualification.
 
 - **A65** (planned) (R97) — For each advertised driver exercise detached output with zero/two
 viewers, mailbox delivery or explicit recipient exclusion, hook status, approval wait, turn-budget
