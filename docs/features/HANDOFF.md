@@ -86,6 +86,12 @@ links the setup change, seven expansion units and their provider acceptance crit
   [Design verification handoff](#antigravity-configuration-design-review) ·
   [FS-09.A66 gate](ACCEPTANCE-GATES.md#antigravity-configuration-activation)
 
+- **Antigravity bundled runtime design review closed.** Independent verification of `ef9b8b6a`
+  against `56cbb7c8` closed **AGY-DISTRIBUTION-DESIGN-2**. **-1** remains closed. Engineering
+  can start fixture implementation. Exact-artifact redistribution, native updater and write
+  protection, and signed-in qualification remain open.
+  [Design verification handoff](#antigravity-bundled-runtime-design)
+
 ## Active change
 
 Desktop stopped-agent recency (human `/work`, 2026-12-20): implemented FS-02.R45/A28;
@@ -1000,16 +1006,14 @@ the applicable [signed-in FS-09.A66 receipt](ACCEPTANCE-GATES.md#antigravity-con
 [ACP route](https://antigravity.google/docs/ide/extensions/acp/) ·
 [Customization discovery](https://antigravity.google/docs/customization-discovery/?tab=cli)
 
-## Review findings
-
 <a id="antigravity-bundled-runtime-design"></a>
 
-### Antigravity bundled runtime design — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+## Antigravity bundled runtime design verification
 
-Independent design verification on 2026-12-20 compared `9636d28c` with the findings in
-`5caeaea3` for the [ready change](../ready-changes/antigravity-distribution.md).
-**AGY-DISTRIBUTION-DESIGN-1 is closed. AGY-DISTRIBUTION-DESIGN-2 has a revised design awaiting
-independent verification.** Implementation stays waiting and the requirements stay planned.
+Independent design verification on 2026-12-20 compared `ef9b8b6a` with the residual finding
+in `56cbb7c8` and traced the tagged `v0.29.0` code at `79bd249a`.
+**AGY-DISTRIBUTION-DESIGN-2 is closed at design level.** This satisfies the pending review in
+the [ready change](../ready-changes/antigravity-distribution.md). The requirements stay planned.
 
 **Per-target evidence.** `darwin-arm64` is the sole Chuck release target under FS-10.R1,
 TS-06.R13 and `internal/release/layout.go`. Google publishes CLI `1.6.1`, build
@@ -1051,24 +1055,47 @@ before acknowledging or starting a probe. Legacy Settings shows the marker and l
 can inherit it. FS-09.R101/A69 cover disclosure and the real predecessor read/save/return journey,
 including delete/recreate, stale writes and persistence faults. The fixture journey remains owed.
 
-- **Must fix** **AGY-DISTRIBUTION-DESIGN-2** — A user who rolls back to `v0.29.0` and runs
-  `chuck update --rollback` again can publish the retained Bundled release even if its
-  Antigravity component fails verification. The stable shim dispatches to `current/bin/chuck`
-  (`internal/release/wrapper.go` at `v0.29.0`), so the second command uses the older
-  `internal/cli/update.go` and `Layout.Rollback` in `internal/release/pointers.go`. That code
-  checks directory existence, swaps `current` and `previous`, and can report success. It has no
-  component verifier or transition-intent recovery. The same predecessor's `StageArchive`
-  and `InstallWithLock` can publish or reuse a new version without recording its archive-verified
-  component identity. The supporting resolver can refuse Bundled execution after publication.
-  The user can still land on a broken or unadmitted release because the pointers have changed.
-  Specify which capable writer owns the first upgrade, return from the predecessor and recovery
-  of an interrupted downgrade once the stable command resolves to the older release. Prove the
-  path through the actual predecessor's stable command with dummy artifacts, including an altered
-  retained destination, same-version reuse and interruption after `current` changes. A refused
-  destination must preserve both pointers, and recovery must settle the effective pair before
-  another transition (FS-10.R7/R24, TS-06.R18/R38, INV §§5/9/15/17/23/24).
+**Predecessor command and first activation.** The tagged shim execs `current/bin/chuck` and
+the wrapper resolves the physical release root before execing `libexec/chuck`. The legacy
+`update --rollback` holds `install.lock`, checks that the old `previous` directory exists and
+writes `current` before `previous`. For an update, `InstallWithLock` reaches `StageArchive`
+before pointer or shim publication. `StageArchive` requires the extracted internal
+`manifest.json` before it checks the same-version destination. With only `runtime-manifest.json`
+in the supporting archive, the legacy updater refuses before either pointer changes, including
+when a same-name directory already exists. The external manifest and `libexec/chuck` entrypoint
+let the supporting bootstrap reuse the checksum and locked `release install` handoff. The
+incoming verified Chuck binary owns initial activation and seals the separate effective pair
+before publishing the shim. [Tagged shim](https://github.com/AsaphNoam/Chuck/blob/79bd249a/internal/release/wrapper.go#L20-L55) ·
+[Tagged rollback](https://github.com/AsaphNoam/Chuck/blob/79bd249a/internal/release/pointers.go#L64-L91) ·
+[Tagged stage ordering](https://github.com/AsaphNoam/Chuck/blob/79bd249a/internal/release/stage.go#L19-L64) ·
+[Tagged layout check](https://github.com/AsaphNoam/Chuck/blob/79bd249a/internal/release/manifest.go#L13-L31) ·
+[Tagged bootstrap](https://github.com/AsaphNoam/Chuck/blob/79bd249a/scripts/release/install.sh#L207-L232)
 
-**Verified parts of AGY-DISTRIBUTION-DESIGN-2.** Supporting writers have a defined verifier
+**Downgrade and return.** With the fixture Bundled release current and the predecessor previous,
+the retained writer verifies the predecessor baseline and records both pairs before publication.
+If interrupted after `current` changes, both raw effective pointers temporarily select the
+predecessor. Ordinary commands then run the predecessor while `update` still reaches the
+verified writer outside either version root. The writer or supporting installer observes the
+committed predecessor identity under lock, sets `previous` to the Bundled release, and reports
+recovery without applying the requested move. A later explicit rollback can return to an intact
+Bundled release. Changed retained bytes or conflicting same-version archive or directory bytes
+refuse before either pointer or writer selection changes. Legacy pointer edits cannot change the
+sealed effective pair. The installer restores the shim from the sealed record if needed.
+[FS-10.R28/R29](../specs/features/FS-10-macos-installation.md) ·
+[TS-06.R38/R39](../specs/tech/TS-06-build-test.md#2-design--constraints)
+
+**Dummy acceptance.** FS-10.A16 and the ready-change plan specify the actual tagged stable
+command before cutover and writer dispatch after downgrade, with dummy release components and
+local archives. The checks cover intact return, altered retained bytes, both forms of
+same-version conflict and idempotent verified reuse. They read the raw partial pair, then
+independently check the settled pair and writer identity from disk through stable-command and
+outer-installer recovery. Recovery faults, a lock contender and a stale writer exercise ownership.
+The installer reports recovery only and does not start the dashboard. Expected identities come
+from the prepared fixtures. The fixture runs are implementation acceptance and remain owed.
+[FS-10.A16](../specs/features/FS-10-macos-installation.md#5-acceptance-criteria) ·
+[Fixture scenarios](../ready-changes/antigravity-distribution.md#how-we-will-know-it-works)
+
+**Provider qualification.** Supporting writers have a defined verifier
 from assembly through staging, reuse, rollback and process admission. The physical release root,
 archive-verified identity, protected directory entries and exec handoff address path replacement.
 Qualification requires a real background update opportunity, explicit update attempts on every
@@ -1106,19 +1133,7 @@ Keychain access, auth/home compatibility and preservation of native sign-in in b
 directions remain owed in separately authorized pinned-provider qualification. Keep credentials
 provider-owned and outside archives. [Google CLI authentication](https://antigravity.google/docs/install/?tab=cli).
 
-**Revised updater contract.** FS-10.R28/R29/A16 and TS-06.R39 specify the first upgrade through
-the supporting release's documented bootstrap. The published checksum and bootstrap entrypoint
-stay compatible. The revised private archive layout is refused by the legacy updater before
-staging reuse. The stable command routes update and rollback to a verified writer outside the
-selected version. The writer retains its own pointer pair and owns recovery under the install
-lock, including after `current` selects `v0.29.0` and before `previous` settles. The same invocation
-reports the recovered pair without replaying the move. The original source choice and the gates
-above still apply. The one-time installer step and use of application rollback for same-root
-downgrades are specified for the operator in FS-10.R28.
-
-**Next owner.** Independent `/review-design` with Codex Sol 6.2 High owns verification of
-AGY-DISTRIBUTION-DESIGN-2 against `56cbb7c8` and tagged `v0.29.0` (`79bd249a`). Engineering can
-start after independent closure of the Must-fix finding. Its qualification scope is the real
+**Next owner.** Engineering can start fixture implementation. Its acceptance scope is the real
 predecessor catalog and stable command journey, package and pointer checks, Settings and resolver
 admission, and lifecycle checks with Chuck-owned dummy binaries and archives, fake ACP and
 disposable homes.
@@ -1127,15 +1142,11 @@ real assembly. The provider qualification operator still owns separately authori
 updater and write-protection evidence, plus packaged signed-in home/session compatibility and
 operation-specific receipts before real routes are enabled.
 
-**Independent review checks.** Static comparison against `v0.29.0` and `9636d28c`, and review of
-the cited Google documentation. `git diff --check` passed. `make check-specs` reports the same
-two existing `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
-The separate phone full-suite failure and isolated passing rerun remain recorded below.
+**Independent review checks.** Static comparison of `ef9b8b6a` with `56cbb7c8` and tagged source
+at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the two existing
+`STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
-**Revision checks.** Static comparison of the predecessor bootstrap, wrapper/shim, stage/reuse
-ordering and pointer writes at `79bd249a`. Scoped spec/plan checks and `git diff --check` passed.
-The full spec check still reports the two separate stopped-recency formatting findings. The
-dummy transition fixture is implementation acceptance and remains owed.
+## Review findings
 
 ### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** standard
 
