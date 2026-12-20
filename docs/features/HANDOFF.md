@@ -1182,6 +1182,42 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 ## Review findings
 
+### ANN-RECIPIENT-OVERFLOW-1 — another-agent annotation footer overflow — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+Investigation 2026-12-20, source `d2800104`. Operator report: selecting “Another agent”
+makes the annotation UI bigger and pushes “New agent” off screen. Supplied screenshots show
+desktop Core styling and `Architecture Consultant (blankslate · Chuck)`; exact browser,
+viewport, zoom and incident binary revision were not supplied. **Must fix; confirmed source
+defect and browser reproduction; probable attribution to this screenshot's installed build.**
+
+Trigger: open the agent annotation tray at a narrow docked width, then select Another agent.
+`AnnotationTray.tsx:98` mounts a native select whose options include full name/persona/project.
+`ui/src/styles/features/annotation-drawer.css:76` makes the footer a grid with an implicit auto
+column; the select retains its intrinsic minimum width. Its longest option widens the shared
+column, including the recipient segments, switches and Send. The tray clips that overflow.
+FS-13.R18/R20 require reachable delivery controls in both tray forms; R22 defines segmented
+recipients (TS-08.R53, INV §13). No requirement gap or delivery/backend failure was found.
+
+Isolated Vite/Chromium with mocked APIs reproduced the supplied recipient label. At 1024×900,
+the tray stayed 288px wide: selecting Another agent enlarged its footer column from 254px to
+330px, with scroll width 362px in a 286px viewport. New agent's center stopped hit-testing.
+This occurs before choosing a recipient because native selects size from all options. Replacing
+the option label with Riley removed the overflow. Browser-only `min-width:0; max-width:100%`
+on the select also restored the 254px column and New agent hit-testing. A bounded grid column
+plus the select constraint likewise worked. At 1600×1000 the wider 460px tray already fit this
+label. A 760px viewport reproduced the overflowing recipient state as well; do not use its
+initial pre-toggle position as settled layout evidence. No page errors or live API mutations.
+The outer tray did not grow in the measured reproduction; its contents did.
+
+Evidence: shared resources `annotation-recipient-overflow/` contains `probe.mjs`,
+`geometry.json`, and before/intervention screenshots. Current stylesheet history ends at
+`2b650d16`; no intervening repair found. Product and spec files remain read-only.
+Next owner: `/fix ANN-RECIPIENT-OVERFLOW-1`. Bound the footer/select to available width;
+verify real pointer reach for all three targets, both switches and Send with long labels,
+docked/overlay layouts, short heights and supported skins. Preserve vertical footer scrolling.
+Investigation checks: browser reproduction and diagnostic controls passed; documentation
+checks are recorded in the commit.
+
 <a id="antigravity-predecessor-state-compatibility"></a>
 <a id="antigravity-distribution-review"></a>
 
