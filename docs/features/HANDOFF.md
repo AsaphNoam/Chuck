@@ -74,8 +74,8 @@ links the setup change, seven expansion units and their provider acceptance crit
   Both production routes remain unavailable pending their own packaged signed-in receipts.
   The provider qualification operator owns the two [FS-09.A63 gates](ACCEPTANCE-GATES.md#antigravity-follow-up-activation).
 
-- **Antigravity terminal design review closed.** [Fixture-backed implementation is eligible](#antigravity-terminal-design-verification).
-  The provider qualification operator owns the separate signed-in FS-09.A65 gates.
+- **Antigravity terminal safeguards implemented.** [Independent implementation review is queued](#antigravity-terminal-supervision-and-hooks).
+  The provider qualification operator owns the separate [signed-in FS-09.A65 and external-driver FS-07.A12 gates](ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
 ## Active change
 
@@ -100,8 +100,10 @@ UI tests passed. The iTerm2 race fixture now holds the unadmitted bootstrap whil
 its machine mark. Its earlier premature fixture cleanup removed the view before the check. Three
 repeat race runs and both terminal package variants passed. Full verification found an unused
 generation-blind store writer left after teardown moved to a generation-scoped deletion.
-The corrected state, index and terminal packages passed under FTS5. The full Go closure is running
-before the final embed refresh. Evidence is in shared resources (`antigravity-terminal/`).
+The corrected state, index and terminal packages passed under FTS5. Both complete Go variants
+passed in package batches with 15-minute package deadlines, and the focused FTS5 race checks
+passed. A substituted executable at the same path was refused before the bootstrap permit.
+Evidence is in shared resources (`antigravity-terminal/`).
 The provider qualification operator owns the [signed-in route gates](ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
 <a id="support-antigravity-chat-controls-and-coordinated-work"></a>
@@ -371,6 +373,26 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Antigravity terminal supervision and hooks
+
+- **Range.** `a3ef6fe6..80d80785` implements the fixture-backed
+  [terminal lifecycle unit](../ready-changes/antigravity-terminal.md) (FS-09.R97/A65,
+  TS-04.R135, FS-07.R25/A12).
+- **Review.** Check saved-driver Resume and exact Switch rollback, source checkpoint recovery,
+  process/view ownership before startup admission, and teardown after partial writes or exit.
+  Check root/turn correlation, retired registration refusal, ordinary approvals and the
+  per-item and per-operation refusal across API and desktop. Positive native lifecycle evidence
+  uses isolated PTYs and normalized provider/driver fixtures.
+- **Verification.** Both Go variants passed in package batches with `go test -timeout=15m`
+  and `go test -timeout=15m -tags sqlite_fts5`. The focused FTS5 race checks, `npm test`
+  (1,690 tests), `make embed` and `make build` passed. Chromium verified Launch, Switch and
+  Resume on the final embed. The shared `antigravity-terminal/` evidence includes logs,
+  rendered screenshots, an executable substitution overlay, and the browser fixture.
+- **Next.** The supervisor dispatches the independent review. Request Fast for any new Codex
+  worker. The provider qualification operator owns the separate
+  [A65 and A12 receipts](ACCEPTANCE-GATES.md#antigravity-terminal-activation). All native
+  Antigravity terminal operations remain unavailable pending those receipts.
 
 ### Chuck standalone product website
 

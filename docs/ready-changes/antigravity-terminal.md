@@ -1,6 +1,8 @@
 # Supervise Antigravity terminal sessions and hooks
 
-**State:** In progress. Independent design verification closed all five findings in `a3ef6fe6`.
+**State:** Fixture-backed implementation verified in `a3ef6fe6..80d80785`. Independent
+implementation review queued. All native operations await their separate
+[signed-in and external-driver receipts](../features/ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
 **Why:** Complete the operator-requested Antigravity expansion.
 
