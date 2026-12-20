@@ -106,6 +106,7 @@ export const providerRuntimeSchema = z.object({
   version: z.string().optional(),
   checked_at: z.string().optional(),
   bundle_available: z.boolean().optional(),
+  problem: z.string().optional(),
 });
 
 export type ProviderRuntime = z.infer<typeof providerRuntimeSchema>;

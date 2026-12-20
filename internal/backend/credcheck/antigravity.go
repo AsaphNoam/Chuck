@@ -18,6 +18,9 @@ func (antigravityProber) Check(ctx context.Context, be config.Backend, model con
 // AntigravityStatus checks account sign-in independently of model access.
 func AntigravityStatus(ctx context.Context, sel providerexec.Selection, env []string) CredResult {
 	if !sel.Available() {
+		if sel.Source == providerexec.SourceBundled {
+			return CredResult{Status: "skipped", Detail: "bundle_unavailable"}
+		}
 		return CredResult{Status: "skipped", Detail: "cli_not_installed"}
 	}
 	if signedIn, known := providerexec.AntigravitySignIn(ctx, sel, env); known {

@@ -35,7 +35,8 @@ const SOURCE_LABELS: Record<ProviderRuntime["source"], string> = {
 // version is "not checked", never an incompatibility.
 export function describeProviderRuntime(type: BackendType, rt: ProviderRuntime): { summary: string; problem?: string } {
   const name = providerName(type);
-  const parts = [`${SOURCE_LABELS[rt.source]} ${name}`];
+  const label = type === "antigravity-acp" && rt.source === "bundled" ? "Bundled" : SOURCE_LABELS[rt.source];
+  const parts = [`${label} ${name}`];
   if (rt.path) parts.push(rt.path);
   if (rt.state === "available") {
     parts.push(rt.version ? `version ${rt.version}${rt.checked_at ? `, last checked ${new Date(rt.checked_at).toLocaleTimeString()}` : ""}` : "version not checked");
@@ -45,7 +46,9 @@ export function describeProviderRuntime(type: BackendType, rt: ProviderRuntime):
     case "available":
       return { summary };
     case "bundle_unavailable":
-      return { summary, problem: `The Chuck bundle for ${name} is not available in this installation. Choose Installed provider, or reinstall Chuck.` };
+      return { summary, problem: rt.problem ?? (type === "antigravity-acp"
+        ? "Bundled Antigravity is unavailable. Choose Installed Antigravity and save, or repair the Chuck release."
+        : `The Chuck bundle for ${name} is not available in this installation. Choose Installed provider, or reinstall Chuck.`) };
     case "missing":
       if (type === "antigravity-acp") {
         return { summary, problem: "The Antigravity CLI (agy) was not found on Chuck's PATH." };

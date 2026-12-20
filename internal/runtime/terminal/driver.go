@@ -30,7 +30,8 @@ type TabSpec struct {
 	Bind func(*Tab) error
 	View func(*Tab) error
 	// Gate requires xterm to use the owned bootstrap before running the CLI.
-	Gate bool
+	Gate                    bool
+	AntigravityBundleDigest string
 }
 
 func (s TabSpec) admit(launch *ownedLaunch, tab *Tab) error {

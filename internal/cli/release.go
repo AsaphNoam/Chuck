@@ -40,7 +40,7 @@ func newReleaseWrapperCmd() *cobra.Command {
 }
 
 func newReleaseManifestCmd() *cobra.Command {
-	var dir, version, node, claudeACP, codexACP, claudeCLI, codexCLI, antigravity string
+	var dir, version, node, claudeACP, codexACP, claudeCLI, codexCLI, antigravity, agyExecutable string
 	cmd := &cobra.Command{
 		Use:   "manifest",
 		Short: "Write the internal identity manifest into an assembled version directory",
@@ -63,6 +63,14 @@ func newReleaseManifestCmd() *cobra.Command {
 					return err
 				}
 			}
+			if agyExecutable != "" {
+				if m.Antigravity == nil {
+					return fmt.Errorf("Antigravity assembly requires an artifact identity")
+				}
+				if err := release.StageAntigravity(dir, agyExecutable, *m.Antigravity); err != nil {
+					return err
+				}
+			}
 			return release.WriteInternalManifest(dir, m)
 		},
 	}
@@ -74,6 +82,7 @@ func newReleaseManifestCmd() *cobra.Command {
 	cmd.Flags().StringVar(&claudeCLI, "claude", "", "bundled Claude Code version (explicit Bundle choice)")
 	cmd.Flags().StringVar(&codexCLI, "codex", "", "bundled Codex CLI version (explicit Bundle choice)")
 	cmd.Flags().StringVar(&antigravity, "antigravity-manifest", "", "identity of the approved staged Antigravity component")
+	cmd.Flags().StringVar(&agyExecutable, "antigravity-executable", "", "local Antigravity executable to verify and stage")
 	for _, flag := range []string{"dir", "version", "node", "claude-acp", "codex-acp", "claude", "codex"} {
 		_ = cmd.MarkFlagRequired(flag)
 	}

@@ -312,6 +312,10 @@ func (r *Runtime) start(ctx context.Context, spec rt.LaunchSpec, sessionID strin
 			(spec.ProviderSource != "" && spec.ProviderSource != profile.selection.Source) {
 			return nil, rt.ErrTerminalUnavailable
 		}
+		if spec.ProviderSource == "bundled" && spec.AntigravityBundleDigest == "" {
+			return nil, rt.ErrTerminalUnavailable
+		}
+		input.AntigravityBundleDigest = spec.AntigravityBundleDigest
 		b, err = r.reserveAntigravityBinding(spec, sessionID, profile)
 		if err != nil {
 			return nil, err

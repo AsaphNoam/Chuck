@@ -73,7 +73,8 @@ func (s *Server) quotaCheckSpec(agentID string) (runtime.QuotaCheckSpec, error) 
 	env := s.quotaCheckEnv(be, model, providerEnv)
 	return runtime.QuotaCheckSpec{BackendType: be.Type, ModelID: contract.ProviderModelID(), Effort: a.Effort, Fast: a.Fast,
 		ProviderExecutable: provider.Path, ProviderSource: provider.Source,
-		Env: env, SourceCwd: snap.Cwd, Routing: runtime.QuotaCheckRouting(be.Type, env, snap.Cwd)}, nil
+		AntigravityBundleDigest: provider.Digest,
+		Env:                     env, SourceCwd: snap.Cwd, Routing: runtime.QuotaCheckRouting(be.Type, env, snap.Cwd)}, nil
 }
 
 // quotaScope resolves a stopped agent's subscription quota scope from the

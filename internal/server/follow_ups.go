@@ -772,7 +772,8 @@ func (s *Server) sidecarCleanupSpec(c state.SidecarCleanup) (runtime.QuotaCheckS
 	}
 	env := s.quotaCheckEnv(be, model, providerEnv)
 	sel := runtime.QuotaCheckSpec{BackendType: be.Type, Env: env, SourceCwd: c.SourceCwd,
-		Routing: runtime.QuotaCheckRouting(be.Type, env, c.SourceCwd), ProviderExecutable: provider.Path, ProviderSource: provider.Source}
+		Routing: runtime.QuotaCheckRouting(be.Type, env, c.SourceCwd), ProviderExecutable: provider.Path, ProviderSource: provider.Source,
+		AntigravityBundleDigest: provider.Digest}
 	if c.Allocation != nil {
 		sel.ModelID, sel.Effort, sel.Fast = c.Allocation.ModelID, c.Allocation.Effort, c.Allocation.Fast
 	}

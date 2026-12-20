@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/backend"
+	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
@@ -209,18 +210,38 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	// token, both keyed by the unchanged agent_id; doing that here would let the
 	// old-artifact cleanup (step 2) wipe the target's just-created registration.
 	var targetSetup, rollbackSetup func(context.Context) error
-	if ae := s.validateSwitchTargetFor(r.Context(), target, resumeID, &targetSetup); ae != nil {
+	var targetProvider switchRuntimeSelection
+	if ae := s.validateSwitchTargetFor(r.Context(), target, resumeID, &targetSetup, &targetProvider); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
 	boundRollback := previousSnapshot.ExecutionContract != nil && previousSnapshot.ExecutionContract.Setup.Provider == "antigravity"
-	if sourceDriver != "" || targetDriver != "" || boundRollback {
+	sourceProvider := frozenSwitchRuntime(previousSnapshot)
+	if sourceDriver != "" || targetDriver != "" || boundRollback || sourceProvider.source != "" {
 		if prev.SessionID == "" {
 			writeAPIError(w, apiError(runtime.CodeTerminalUnavailable, "source has no native conversation to restore"))
 			return
 		}
-		if ae := s.validateSwitchTargetFor(r.Context(), agent, prev.SessionID, &rollbackSetup); ae != nil {
+		if ae := s.validateSwitchTargetFor(r.Context(), agent, prev.SessionID, &rollbackSetup, &sourceProvider); ae != nil {
 			writeAPIError(w, apiError(ae.Code, "cannot restore source: "+ae.Message))
+			return
+		}
+	}
+	for _, check := range []struct {
+		agent    state.Agent
+		driver   string
+		provider switchRuntimeSelection
+	}{
+		{agent, sourceDriver, sourceProvider},
+		{target, targetDriver, targetProvider},
+	} {
+		if check.agent.Interface != "terminal" || check.provider.source == "" {
+			continue
+		}
+		_, selected := terminal.Eligibility(s.antigravityTerminal, check.agent.Backend, check.agent.Model,
+			effectiveTerminalDriver(check.driver), terminal.Resume)
+		if selected.Executable != check.provider.path || selected.Source != check.provider.source {
+			writeAPIError(w, apiError(runtime.CodeTerminalUnavailable, "The Antigravity terminal receipt does not cover the executable required for this switch. Restore that source in Settings and retry."))
 			return
 		}
 	}
@@ -277,7 +298,7 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	// than leave the agent dead with no running row — the same recovery step 5 uses.
 	var worktreeNotice worktreeStartNotice
 	ae, stopErr := s.startRuntimeClaimed(ctx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
-		return s.composeSwitchSpecContext(ctx, target, resumeID, &worktreeNotice)
+		return s.composeSwitchSpecContext(ctx, target, resumeID, &worktreeNotice, targetProvider)
 	}, func(spec *runtime.LaunchSpec) *runtime.APIError {
 		spec.Driver = targetDriver
 		if agent.Interface == "chat" && target.Interface == "terminal" {
@@ -397,7 +418,7 @@ func (s *Server) rollbackSwitch(w http.ResponseWriter, prevAgent state.Agent, pr
 	// Compose from the pre-switch snapshot: a target startup may already have
 	// written its own metadata (bridge, launch object, contract) before failing.
 	ae, stopErr := s.startRuntimeClaimed(rollbackCtx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
-		spec, ae := s.composeSwitchSpecFrom(rollbackCtx, prevAgent, prevSessionID, previousSnapshot, nil)
+		spec, ae := s.composeSwitchSpecFrom(rollbackCtx, prevAgent, prevSessionID, previousSnapshot, nil, frozenSwitchRuntime(previousSnapshot))
 		if ae != nil {
 			return runtime.LaunchSpec{}, apiError(ae.Code, "recompose previous: "+ae.Message)
 		}
@@ -414,7 +435,7 @@ func (s *Server) rollbackSwitch(w http.ResponseWriter, prevAgent state.Agent, pr
 		s.failSwitch(w, prevAgent.AgentID, ae.Message)
 		return
 	}
-	if exact {
+	if exact || frozenSwitchRuntime(previousSnapshot).source != "" {
 		row, err := s.stateStore.ReadRunning(prevAgent.AgentID)
 		if err != nil || row.Interface != prevAgent.Interface || row.SessionID != prevSessionID ||
 			row.Generation == "" || row.Generation == previous.Generation ||
@@ -537,10 +558,43 @@ func (s *Server) stopSwitchSource(requestCtx, stopCtx context.Context, agent sta
 }
 
 func (s *Server) validateSwitchTarget(target state.Agent) *runtime.APIError {
-	return s.validateSwitchTargetFor(context.Background(), target, "", nil)
+	return s.validateSwitchTargetFor(context.Background(), target, "", nil, nil)
 }
 
-func (s *Server) validateSwitchTargetFor(ctx context.Context, target state.Agent, resumeID string, cutover *func(context.Context) error) *runtime.APIError {
+type switchRuntimeSelection struct {
+	source, identity, path string
+}
+
+func frozenSwitchRuntime(snap state.SessionSnapshot) switchRuntimeSelection {
+	if c := snap.ExecutionContract; c != nil && c.BackendType == "antigravity-acp" {
+		return switchRuntimeSelection{source: c.ProviderRuntimeSource, identity: c.ProviderRuntimeIdentity}
+	}
+	return switchRuntimeSelection{}
+}
+
+func switchProvider(be config.Backend, model config.Model, pin *switchRuntimeSelection) (map[string]string, providerexec.Selection, *runtime.APIError) {
+	if pin != nil && pin.source != "" {
+		if be.Type != "antigravity-acp" {
+			return nil, providerexec.Selection{}, apiError(runtime.CodeProviderExecutableInvalid, "The admitted Antigravity backend changed.")
+		}
+		be.ProviderMode = config.ProviderModeInstalled
+		if pin.source == providerexec.SourceBundled {
+			be.ProviderMode = config.ProviderModeBundled
+		}
+	}
+	env, sel, ae := providerLaunchLayer(be, model)
+	if ae != nil || pin == nil || be.Type != "antigravity-acp" {
+		return env, sel, ae
+	}
+	identity := sel.AntigravityExecutionIdentity()
+	if identity == "" || (pin.source != "" && (pin.source != sel.Source || pin.identity != identity)) {
+		return nil, sel, apiError(runtime.CodeProviderExecutableInvalid, "The admitted Antigravity executable changed. Repair the selected source in Settings.")
+	}
+	*pin = switchRuntimeSelection{source: sel.Source, identity: identity, path: sel.Path}
+	return env, sel, nil
+}
+
+func (s *Server) validateSwitchTargetFor(ctx context.Context, target state.Agent, resumeID string, cutover *func(context.Context) error, pin *switchRuntimeSelection) *runtime.APIError {
 	snap, err := s.stateStore.ReadSession(target.AgentID)
 	if err != nil {
 		if errors.Is(err, state.ErrNotFound) {
@@ -584,7 +638,7 @@ func (s *Server) validateSwitchTargetFor(ctx context.Context, target state.Agent
 		}
 	}
 	// A missing target provider must not stop the working runtime (TS-04.R71).
-	providerEnv, provider, ae := providerLaunchLayer(be, model)
+	providerEnv, provider, ae := switchProvider(be, model, pin)
 	if ae != nil {
 		return ae
 	}
@@ -631,7 +685,7 @@ func (s *Server) composeSwitchSpec(target state.Agent, resumeID string) (runtime
 	return s.composeSwitchSpecContext(context.Background(), target, resumeID, nil)
 }
 
-func (s *Server) composeSwitchSpecContext(ctx context.Context, target state.Agent, resumeID string, notice *worktreeStartNotice) (runtime.LaunchSpec, *runtime.APIError) {
+func (s *Server) composeSwitchSpecContext(ctx context.Context, target state.Agent, resumeID string, notice *worktreeStartNotice, pinned ...switchRuntimeSelection) (runtime.LaunchSpec, *runtime.APIError) {
 	snap, err := s.stateStore.ReadSession(target.AgentID)
 	if errors.Is(err, state.ErrNotFound) {
 		return runtime.LaunchSpec{}, apiError(runtime.CodeValidation, "no persisted session to switch")
@@ -639,13 +693,13 @@ func (s *Server) composeSwitchSpecContext(ctx context.Context, target state.Agen
 	if err != nil {
 		return runtime.LaunchSpec{}, apiError(runtime.CodeInternal, err.Error())
 	}
-	return s.composeSwitchSpecFrom(ctx, target, resumeID, snap, notice)
+	return s.composeSwitchSpecFrom(ctx, target, resumeID, snap, notice, pinned...)
 }
 
 // composeSwitchSpecFrom builds the switch/rollback spec from an explicit
 // snapshot. Rollback passes the previous identity's pre-switch snapshot, so a
 // failed target start cannot leak its metadata into the restored runtime.
-func (s *Server) composeSwitchSpecFrom(ctx context.Context, target state.Agent, resumeID string, snap state.SessionSnapshot, notice *worktreeStartNotice) (runtime.LaunchSpec, *runtime.APIError) {
+func (s *Server) composeSwitchSpecFrom(ctx context.Context, target state.Agent, resumeID string, snap state.SessionSnapshot, notice *worktreeStartNotice, pinned ...switchRuntimeSelection) (runtime.LaunchSpec, *runtime.APIError) {
 	backends, err := s.configStore.ReadBackends()
 	if err != nil {
 		if errors.Is(err, config.ErrNotFound) || errors.Is(err, config.ErrCorrupt) {
@@ -675,7 +729,11 @@ func (s *Server) composeSwitchSpecFrom(ctx context.Context, target state.Agent, 
 
 	// validateSwitchTarget already proved the provider selectable before the
 	// stop; re-resolve here because this is the actual process start.
-	providerEnv, provider, pae := providerLaunchLayer(be, model)
+	var pin *switchRuntimeSelection
+	if len(pinned) != 0 {
+		pin = &pinned[0]
+	}
+	providerEnv, provider, pae := switchProvider(be, model, pin)
 	if pae != nil {
 		return runtime.LaunchSpec{}, pae
 	}

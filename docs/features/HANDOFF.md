@@ -102,8 +102,12 @@ version, and recovers the sealed pointer pair. The tagged v0.29.0 fixture refuse
 layout before stage or reuse. The stable command and supporting installer settled the exact raw
 partial pairs at the three publication points. Malformed intent, changed bytes, same-version
 conflict and stale writer dispatch refused. Evidence is in shared project resources
-`antigravity-distribution/release.log`. Next are provider admission, catalog round trip and
-rendered Settings. Production qualification remains open.
+`antigravity-distribution/release-final.log`. Provider admission, rendered Settings, ACP and
+xterm lifecycle passed with the isolated dummy runtime. The tagged predecessor catalog round
+trip passed with a compatible disposable state database. Application rollback left the real
+fixture home intact, and the predecessor refused to open its newer state database. Record the
+independent database compatibility finding in the product review. Production qualification
+remains open.
 
 Desktop stopped-agent recency (human `/work`, 2026-12-20): implemented FS-02.R45/A28;
 running cards retain manual order, stopped cards use mobile message recency within each group.
@@ -1159,9 +1163,9 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 ## Review findings
 
-### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** standard
+### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Worth fixing:** the full UI run during desktop stopped-recency work failed
+- **Worth fixing** the full UI run during desktop stopped-recency work failed
   `AgentScreen > releases superseded live windows during sustained refreshes and on navigation`
   waiting for `Q 6` (`ui/src/remote/AgentScreen.test.tsx:1147`). The other 1,701 tests passed;
   the unchanged failing case passed alone (962ms). Cause remains unresolved; a passing isolated

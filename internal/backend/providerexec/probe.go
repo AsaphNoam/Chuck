@@ -24,6 +24,10 @@ var versionPattern = regexp.MustCompile(`\b[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za
 // incompatible, and never a launch veto (TS-04.R72, INV §12). A parsed version
 // proves neither authentication nor feature support.
 func ProbeVersion(ctx context.Context, path string, env []string) string {
+	return ProbeSelectedVersion(ctx, Selection{Path: path}, env)
+}
+
+func ProbeSelectedVersion(ctx context.Context, sel Selection, env []string) string {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	select {
@@ -34,13 +38,13 @@ func ProbeVersion(ctx context.Context, path string, env []string) string {
 	defer func() { <-probeSlots }()
 
 	out := &cappedBuffer{limit: probeOutputCap}
-	cmd := exec.CommandContext(ctx, path, "--version")
+	cmd := exec.CommandContext(ctx, sel.Path, "--version")
 	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = out, out
 	// A timed-out child is killed; WaitDelay bounds a grandchild holding the
 	// pipes open.
 	cmd.WaitDelay = 250 * time.Millisecond
-	if err := cmd.Run(); err != nil || ctx.Err() != nil || out.truncated {
+	if err := RunAntigravityCommand(cmd, sel.Digest, cmd.Run); err != nil || ctx.Err() != nil || out.truncated {
 		return ""
 	}
 	return versionPattern.FindString(string(out.buf))

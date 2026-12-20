@@ -2,14 +2,94 @@ package providerexec
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/AsaphNoam/Chuck/internal/release"
 )
+
+const antigravityUpdaterEnv = "AGY_CLI_DISABLE_AUTO_UPDATE"
+
+func (s Selection) Overlay() map[string]string {
+	if s.Provider.ID == "antigravity" {
+		if s.Source == SourceBundled {
+			return map[string]string{antigravityUpdaterEnv: "true"}
+		}
+		return nil
+	}
+	return map[string]string{s.Provider.EnvKey: s.Path}
+}
+
+// AntigravityChild is the final command admission after all environment
+// layers, including terminal-driver overlays. A missing protection policy
+// refuses execution even when the selected path still exists.
+func AntigravityChild(argv, env []string, digest string) ([]string, []string, error) {
+	env = Env(env)
+	if digest == "" {
+		return argv, env, nil
+	}
+	// A terminal bootstrap starts with the launch record's environment, not
+	// the dashboard's. Derive the root from the admitted physical payload.
+	if len(argv) == 0 {
+		return nil, nil, fmt.Errorf("Bundled Antigravity command is missing")
+	}
+	root := filepath.Dir(filepath.Dir(filepath.Dir(argv[0])))
+	if release.BundledPath(root, "antigravity") != argv[0] {
+		return nil, nil, fmt.Errorf("Bundled Antigravity executable changed after preflight. Repair the Chuck installation or choose Installed.")
+	}
+	_, protection, err := release.SelectedAntigravity(root, digest)
+	if err != nil {
+		return nil, nil, err
+	}
+	return append(protection, argv...), Env(env, map[string]string{antigravityUpdaterEnv: "true"}), nil
+}
+
+// AntigravityExecutionIdentity is persisted without an executable path. The
+// switch restore check requires the same source, resolved path and bytes.
+func (s Selection) AntigravityExecutionIdentity() string {
+	if s.Provider.ID != "antigravity" || !s.Available() {
+		return ""
+	}
+	path, err := filepath.EvalSymlinks(s.Path)
+	if err != nil {
+		return ""
+	}
+	digest := s.Digest
+	if digest == "" {
+		digest, err = release.ChecksumFile(path)
+		if err != nil {
+			return ""
+		}
+	}
+	sum := sha256.Sum256([]byte(s.Source + "\x00" + s.Path + "\x00" + path + "\x00" + digest))
+	return hex.EncodeToString(sum[:])
+}
+
+// RunAntigravityCommand applies the same final admission to probes, sign-in
+// and ACP. Keep the original command identity for lifecycle evidence.
+func RunAntigravityCommand(cmd *exec.Cmd, digest string, run func() error) error {
+	path, args := cmd.Path, cmd.Args
+	argv := []string{path}
+	if len(args) > 1 {
+		argv = append(argv, args[1:]...)
+	}
+	argv, env, err := AntigravityChild(argv, cmd.Environ(), digest)
+	if err != nil {
+		return err
+	}
+	cmd.Path, cmd.Args, cmd.Env = argv[0], argv, env
+	defer func() { cmd.Path, cmd.Args = path, args }()
+	return run()
+}
 
 // Antigravity's top-level help advertises subcommands as a standalone token
 // followed by a description. An unknown subcommand can return top-level help
@@ -99,7 +179,7 @@ func agyRead(ctx context.Context, sel Selection, env []string, limit int, args .
 	cmd.WaitDelay = 250 * time.Millisecond
 	out := &cappedBuffer{limit: limit}
 	cmd.Stdout = out
-	err := cmd.Run()
+	err := RunAntigravityCommand(cmd, sel.Digest, cmd.Run)
 	if ctx.Err() != nil || out.truncated {
 		return nil, -1
 	}

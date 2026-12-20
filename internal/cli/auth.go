@@ -67,7 +67,7 @@ var authCommandFor = func(t authTarget) (*exec.Cmd, error) {
 		defer cancel()
 		args = providerexec.AntigravityLoginArgs(ctx, t.selection, t.env)
 	}
-	if v := strings.TrimSpace(os.Getenv(t.provider.LoginEnvVar)); v != "" {
+	if v := strings.TrimSpace(os.Getenv(t.provider.LoginEnvVar)); v != "" && t.selection.Source != providerexec.SourceBundled {
 		fields := strings.Fields(v)
 		path, err := exec.LookPath(fields[0])
 		if err != nil {
@@ -201,6 +201,9 @@ func describeAuthTarget(t authTarget) string {
 func unavailableAuthTarget(t authTarget) string {
 	switch t.selection.State {
 	case providerexec.StateBundleUnavailable:
+		if t.selection.Problem != "" {
+			return t.selection.Problem
+		}
 		return fmt.Sprintf("The Chuck bundle for %s is not available in this installation. Choose Installed provider for this backend in Settings, or reinstall Chuck.", t.provider.Name)
 	case providerexec.StateMissing:
 		if t.selection.Source == providerexec.SourceDetected {
@@ -305,7 +308,7 @@ func runAuth(cmd *cobra.Command, t authTarget) error {
 		fmt.Fprintf(out, "Your installation still works; retry with 'chuck auth %s'.\n", p.ID)
 		return errAuthFailed
 	}
-	switch classifyAuth(c.Run()) {
+	switch classifyAuth(providerexec.RunAntigravityCommand(c, t.selection.Digest, c.Run)) {
 	case authSuccess:
 		fmt.Fprintf(out, "Signed in to %s.\n", p.Name)
 		return nil

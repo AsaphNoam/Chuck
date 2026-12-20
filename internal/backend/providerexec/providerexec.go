@@ -14,10 +14,10 @@ package providerexec
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/release"
 )
 
 // RuntimeRootEnv names the managed runtime root the release wrapper publishes
@@ -68,7 +68,7 @@ func ForBackendType(backendType string) (Provider, bool) {
 
 // adapters are installed CLIs that are their own ACP adapter, so Chuck launches
 // the resolved executable directly (TS-04.R115). They use the same discovery
-// as providers but have no override key or bundle.
+// as providers but have no executable override key.
 var adapters = map[string]Provider{
 	"antigravity-acp": {ID: "antigravity", Name: "Antigravity CLI", Command: "agy"},
 }
@@ -90,6 +90,19 @@ func ResolveAdapter(in Input) (Selection, bool) {
 		return Selection{}, false
 	}
 	process := envMap(in.ProcessEnv)
+	if in.Mode == config.ProviderModeBundled {
+		sel := Selection{Provider: p, Mode: in.Mode, Source: SourceBundled, State: StateBundleUnavailable}
+		if in.InvalidBundle {
+			sel.Problem = "Antigravity's saved source needs repair. Choose Installed in Settings to clear it."
+			return sel, true
+		}
+		root := process[RuntimeRootEnv]
+		if component, _, err := release.SelectedAntigravity(root, ""); err == nil {
+			sel.Path = release.BundledPath(root, p.ID)
+			sel.State, sel.Version, sel.Digest = StateAvailable, component.Version, component.SHA256
+		}
+		return sel, true
+	}
 	pathEnv := process["PATH"]
 	if v, ok := in.BackendEnv["PATH"]; ok {
 		pathEnv = v
@@ -109,22 +122,25 @@ func ResolveAdapter(in Input) (Selection, bool) {
 func AdapterForBackend(be config.Backend, model config.Model) (Selection, bool) {
 	home, _ := os.UserHomeDir()
 	return ResolveAdapter(Input{
-		BackendType: be.Type,
-		ProcessEnv:  os.Environ(),
-		BackendEnv:  be.Env,
-		ModelEnv:    model.Env,
-		Home:        home,
+		BackendType:   be.Type,
+		Mode:          be.EffectiveProviderMode(),
+		InvalidBundle: be.InvalidAntigravityBundleSelection(),
+		ProcessEnv:    os.Environ(),
+		BackendEnv:    be.Env,
+		ModelEnv:      model.Env,
+		Home:          home,
 	})
 }
 
 // Input is everything resolution depends on. ProcessEnv is the dashboard's
 // own environment (os.Environ), BackendEnv/ModelEnv are the saved layers.
 type Input struct {
-	BackendType string
-	Mode        string // "" | "installed" | "bundled"
-	ProcessEnv  []string
-	BackendEnv  map[string]string
-	ModelEnv    map[string]string
+	BackendType   string
+	Mode          string // "" | "installed" | "bundled"
+	InvalidBundle bool
+	ProcessEnv    []string
+	BackendEnv    map[string]string
+	ModelEnv      map[string]string
 	// Home is the user's home directory for the fixed discovery fallbacks.
 	Home string
 }
@@ -136,8 +152,11 @@ type Selection struct {
 	Source   string
 	// Path is the absolute launcher path, preserved as found (a symlink is not
 	// pinned to its target). Empty when nothing usable was found.
-	Path  string
-	State string
+	Path    string
+	State   string
+	Version string
+	Digest  string
+	Problem string
 	// Override is the raw winning override value, when one won.
 	Override string
 }
@@ -233,6 +252,9 @@ func Env(base []string, layers ...map[string]string) []string {
 	merged := map[string]string{}
 	order := []string{}
 	add := func(k, v string) {
+		if k == config.AntigravityBundleMarker {
+			return
+		}
 		if _, seen := merged[k]; !seen {
 			order = append(order, k)
 		}
@@ -260,38 +282,13 @@ func Env(base []string, layers ...map[string]string) []string {
 // binary and Codex's platform vendor binary. Empty without a managed root or
 // on a platform the release does not package.
 func BundledPath(root, providerID string) string {
-	if root == "" {
-		return ""
-	}
-	rel := BundledRelPath(providerID, runtime.GOOS, runtime.GOARCH)
-	if rel == "" {
-		return ""
-	}
-	return filepath.Join(root, rel)
+	return release.BundledPath(root, providerID)
 }
 
 // BundledRelPath is the path below the managed runtime root. Release assembly
 // verifies the same paths so the layout and the resolver cannot disagree.
 func BundledRelPath(providerID, goos, goarch string) string {
-	if goos != "darwin" {
-		return ""
-	}
-	var npmArch, triple string
-	switch goarch {
-	case "arm64":
-		npmArch, triple = "arm64", "aarch64-apple-darwin"
-	case "amd64":
-		npmArch, triple = "x64", "x86_64-apple-darwin"
-	default:
-		return ""
-	}
-	switch providerID {
-	case "claude":
-		return filepath.Join("node_modules", "@anthropic-ai", "claude-agent-sdk-darwin-"+npmArch, "claude")
-	case "codex":
-		return filepath.Join("node_modules", "@openai", "codex-darwin-"+npmArch, "vendor", triple, "bin", "codex")
-	}
-	return ""
+	return release.BundledRelPath(providerID, goos, goarch)
 }
 
 // SystemDirs are the common package-manager locations searched after PATH and

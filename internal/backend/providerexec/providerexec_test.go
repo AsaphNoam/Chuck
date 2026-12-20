@@ -6,9 +6,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/AsaphNoam/Chuck/internal/config"
 )
 
 func writeExe(t *testing.T, path string) string {
@@ -309,7 +312,7 @@ func TestResolveThenStartObservesLauncherRetargetWithoutSignalingTheRunningProce
 
 // TS-04.R115: the directly launched Antigravity CLI uses the shared discovery,
 // so a packaged launch with a sparse PATH finds the official ~/.local/bin/agy;
-// it is not a Claude/Codex provider and has no override key or bundle.
+// it is a directly launched adapter with no executable override key.
 func TestResolveAdapterFindsOfficialInstallWithSparsePath(t *testing.T) {
 	saved := SystemDirs
 	SystemDirs = nil
@@ -329,5 +332,30 @@ func TestResolveAdapterFindsOfficialInstallWithSparsePath(t *testing.T) {
 	}
 	if _, ok := ResolveAdapter(Input{BackendType: "claude-acp"}); ok {
 		t.Error("ResolveAdapter claimed a provider-backed type")
+	}
+}
+
+func TestAntigravityOptInRequiresAnAdmittedBundle(t *testing.T) {
+	installed := writeExe(t, filepath.Join(t.TempDir(), "agy"))
+	runtimeRoot := t.TempDir()
+	input := Input{BackendType: "antigravity-acp", ProcessEnv: []string{
+		"PATH=" + filepath.Dir(installed), RuntimeRootEnv + "=" + runtimeRoot,
+		config.AntigravityBundleMarker + "=v1:spoofed",
+	}}
+	sel, _ := ResolveAdapter(input)
+	if !sel.Available() || sel.Path != installed || sel.Source != SourceDetected {
+		t.Fatalf("Installed selection changed: %+v", sel)
+	}
+	input.Mode = config.ProviderModeBundled
+	sel, _ = ResolveAdapter(input)
+	if sel.State != StateBundleUnavailable || sel.Source != SourceBundled || sel.Path != "" {
+		t.Fatalf("unqualified Bundled selection: %+v", sel)
+	}
+	env := Env(append(input.ProcessEnv, "AGY_CLI_DISABLE_AUTO_UPDATE=ambient"),
+		map[string]string{config.AntigravityBundleMarker: "v1:model", "AGY_CLI_DISABLE_AUTO_UPDATE": "false"})
+	if slices.Contains(env, config.AntigravityBundleMarker+"=v1:model") ||
+		slices.Contains(env, config.AntigravityBundleMarker+"=v1:spoofed") ||
+		!slices.Contains(env, "AGY_CLI_DISABLE_AUTO_UPDATE=false") {
+		t.Fatalf("Installed environment changed: %v", env)
 	}
 }

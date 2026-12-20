@@ -29,13 +29,16 @@ func providerLaunchLayer(be config.Backend, model config.Model) (map[string]stri
 		// The resolved adapter executable itself is launched; there is no
 		// child-env override to pin (TS-04.R115).
 		if !sel.Available() {
+			if sel.Source == providerexec.SourceBundled {
+				return nil, sel, providerSelectionError(sel)
+			}
 			ae := apiError(runtime.CodeProviderExecutableMissing, fmt.Sprintf(
 				"%s (`%s`) is not installed or not on Chuck's PATH. Install it (%s), run `chuck auth %s` in a terminal, then retry.",
 				sel.Provider.Name, sel.Provider.Command, providerInstallGuidance[sel.Provider.ID], sel.Provider.ID))
 			ae.Details = map[string]any{"provider": sel.Provider.ID, "source": sel.Source}
 			return nil, sel, ae
 		}
-		return nil, sel, nil
+		return sel.Overlay(), sel, nil
 	}
 	sel, ok := providerexec.ForBackend(be, model)
 	if !ok {
@@ -44,7 +47,7 @@ func providerLaunchLayer(be config.Backend, model config.Model) (map[string]stri
 	if ae := providerSelectionError(sel); ae != nil {
 		return nil, sel, ae
 	}
-	return map[string]string{sel.Provider.EnvKey: sel.Path}, sel, nil
+	return sel.Overlay(), sel, nil
 }
 
 // providerSelectionError maps an unusable selection to its typed, source-aware
@@ -60,6 +63,9 @@ func providerSelectionError(sel providerexec.Selection) *runtime.APIError {
 	case providerexec.StateBundleUnavailable:
 		code = runtime.CodeBundledProviderMissing
 		msg = fmt.Sprintf("The Chuck bundle for %s is not available in this Chuck installation. Choose Installed provider for this backend in Settings, or reinstall Chuck.", p.Name)
+		if sel.Problem != "" {
+			msg = sel.Problem
+		}
 	case providerexec.StateMissing:
 		if sel.Source == providerexec.SourceDetected {
 			code = runtime.CodeProviderExecutableMissing

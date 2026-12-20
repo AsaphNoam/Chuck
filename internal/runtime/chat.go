@@ -211,6 +211,12 @@ func (c *ChatRuntime) startCmd(cmd *exec.Cmd, spec *LaunchSpec) error {
 
 func (c *ChatRuntime) startCmdContext(ctx context.Context, cmd *exec.Cmd, spec *LaunchSpec) error {
 	if spec.BackendType == antigravityBackendType {
+		if spec.ProviderSource == providerexec.SourceBundled && spec.AntigravityBundleDigest == "" {
+			return invalidAntigravityStart("Bundled Antigravity has no admitted release identity. Repair it in Settings.")
+		}
+		start := func() error {
+			return providerexec.RunAntigravityCommand(cmd, spec.AntigravityBundleDigest, cmd.Start)
+		}
 		if spec.ExecutionContract != nil && spec.ExecutionContract.Setup.Provider == "antigravity" && spec.AntigravityConfig == nil {
 			return invalidAntigravityStart("Connected Antigravity startup requires verified source admission.")
 		}
@@ -227,12 +233,12 @@ func (c *ChatRuntime) startCmdContext(ctx context.Context, cmd *exec.Cmd, spec *
 			if err != nil {
 				return err
 			}
-			err = cmd.Start()
+			err = start()
 			release()
 			if err != nil {
 				return boundAntigravityStartError(*spec, err)
 			}
-		} else if err := cmd.Start(); err != nil {
+		} else if err := start(); err != nil {
 			return err
 		}
 		if spec.sidecarExecutorIdentity != "" && spec.sidecarExecutorIdentity != sidecarExecutableIdentity(cmd.Path) {

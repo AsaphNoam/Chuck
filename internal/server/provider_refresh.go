@@ -31,6 +31,7 @@ type providerRuntime struct {
 	Version         string `json:"version,omitempty"`
 	CheckedAt       string `json:"checked_at,omitempty"`
 	BundleAvailable bool   `json:"bundle_available"`
+	Problem         string `json:"problem,omitempty"`
 }
 
 // providerObservation is a version a Refresh provider accepted for one
@@ -55,7 +56,7 @@ func providerObsKey(backendID, modelID string) string { return backendID + "\x00
 // executableIdentity names the selection and the file it reaches, so an
 // observation is never reused after a symlink retarget or in-place update.
 func executableIdentity(sel providerexec.Selection) string {
-	id := sel.Source + "\x00" + sel.Path
+	id := sel.Source + "\x00" + sel.Path + "\x00" + sel.Digest
 	if target, err := filepath.EvalSymlinks(sel.Path); err == nil {
 		id += "\x00" + target
 		if info, err := os.Stat(target); err == nil {
@@ -88,9 +89,15 @@ func (s *Server) publishProviderObservation(backendID, modelID string, obs provi
 // providerRuntimeFor projects one selection, attaching a fresh matching
 // observation. It only resolves and stats: no provider command runs.
 func (s *Server) providerRuntimeFor(backendID, modelID string, sel providerexec.Selection) providerRuntime {
-	out := providerRuntime{Source: sel.Source, State: sel.State, Path: sel.Path}
+	out := providerRuntime{Source: sel.Source, State: sel.State, Path: sel.Path, Version: sel.Version, Problem: sel.Problem}
 	if sel.Provider.EnvKey != "" {
 		bundle, _ := providerexec.Resolve(providerexec.Input{BackendType: sel.Provider.ID + "-acp", Mode: config.ProviderModeBundled, ProcessEnv: os.Environ()})
+		out.BundleAvailable = bundle.Available()
+	}
+	if sel.Provider.ID == "antigravity" {
+		bundle, _ := providerexec.ResolveAdapter(providerexec.Input{
+			BackendType: "antigravity-acp", Mode: config.ProviderModeBundled, ProcessEnv: os.Environ(),
+		})
 		out.BundleAvailable = bundle.Available()
 	}
 	if !sel.Available() {
@@ -100,7 +107,10 @@ func (s *Server) providerRuntimeFor(backendID, modelID string, sel providerexec.
 	obs, ok := s.providerObs[providerObsKey(backendID, modelID)]
 	s.providerObsMu.Unlock()
 	if ok && time.Since(obs.checkedAt) <= providerObservationTTL && obs.identity == executableIdentity(sel) {
-		out.Version, out.CheckedAt = obs.version, obs.checkedAt.UTC().Format(time.RFC3339)
+		if out.Version == "" {
+			out.Version = obs.version
+		}
+		out.CheckedAt = obs.checkedAt.UTC().Format(time.RFC3339)
 	}
 	return out
 }
@@ -312,7 +322,7 @@ func (s *Server) handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 	env := composeEnv(os.Environ(), be.Env, model.Env)
 	obs := providerObservation{identity: executableIdentity(sel), checkedAt: time.Now()}
 	if sel.Available() {
-		obs.version = providerexec.ProbeVersion(ctx, sel.Path, env)
+		obs.version = providerexec.ProbeSelectedVersion(ctx, sel, env)
 	}
 	antigravity := sel.Provider.ID == "antigravity"
 	var credentials credcheck.CredResult

@@ -18,6 +18,7 @@ import (
 	toml "github.com/pelletier/go-toml/v2"
 
 	"github.com/AsaphNoam/Chuck/internal/backend"
+	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
 )
 
@@ -41,15 +42,16 @@ const (
 // OnSessionCreated must durably record the probe session before any prompt;
 // an error refuses further effects.
 type QuotaCheckSpec struct {
-	BackendType        string
-	ModelID            string
-	Effort             string
-	Fast               bool
-	Env                []string
-	SourceCwd          string
-	Routing            string // QuotaCheckRouting of this selection
-	ProviderExecutable string
-	ProviderSource     string
+	BackendType             string
+	ModelID                 string
+	Effort                  string
+	Fast                    bool
+	Env                     []string
+	SourceCwd               string
+	Routing                 string // QuotaCheckRouting of this selection
+	ProviderExecutable      string
+	ProviderSource          string
+	AntigravityBundleDigest string
 	// ExecutorIdentity is frozen at Antigravity process start when sidecar
 	// qualification is installed.
 	ExecutorIdentity string
@@ -60,7 +62,8 @@ func quotaSelectionOf(spec LaunchSpec) QuotaCheckSpec {
 	return QuotaCheckSpec{BackendType: spec.BackendType, ModelID: spec.ModelID,
 		Env: append([]string(nil), spec.QuotaCheckEnv...), SourceCwd: spec.Cwd,
 		ProviderExecutable: spec.ProviderExecutable, ProviderSource: spec.ProviderSource, ExecutorIdentity: spec.sidecarExecutorIdentity,
-		Routing: QuotaCheckRouting(spec.BackendType, spec.QuotaCheckEnv, spec.Cwd)}
+		AntigravityBundleDigest: spec.AntigravityBundleDigest,
+		Routing:                 QuotaCheckRouting(spec.BackendType, spec.QuotaCheckEnv, spec.Cwd)}
 }
 
 // QuotaCheckSelection returns the live process's frozen check selection, so a
@@ -228,6 +231,9 @@ func (c *ChatRuntime) startIsolatedProcess(ad backend.BackendAdapter, spec Quota
 		return nil, err
 	}
 	start := cmd.Start
+	if spec.BackendType == antigravityBackendType {
+		start = func() error { return providerexec.RunAntigravityCommand(cmd, spec.AntigravityBundleDigest, cmd.Start) }
+	}
 	if spec.BackendType == "codex-acp" {
 		start = func() error {
 			env, err := isolate(cmd.Env)
@@ -247,8 +253,12 @@ func (c *ChatRuntime) startIsolatedProcess(ad backend.BackendAdapter, spec Quota
 
 func (c *ChatRuntime) isolatedCommand(ad backend.BackendAdapter, spec QuotaCheckSpec, cwd string) (*exec.Cmd, error) {
 	cmd, err := c.spawnCmd(ad, LaunchSpec{BackendType: spec.BackendType, ModelID: spec.ModelID, Cwd: cwd, Env: spec.Env,
-		ProviderExecutable: spec.ProviderExecutable, ProviderSource: spec.ProviderSource})
+		ProviderExecutable: spec.ProviderExecutable, ProviderSource: spec.ProviderSource,
+		AntigravityBundleDigest: spec.AntigravityBundleDigest})
 	if err == nil && spec.BackendType == antigravityBackendType {
+		if spec.ProviderSource == providerexec.SourceBundled && spec.AntigravityBundleDigest == "" {
+			return nil, errQuotaCheckUnsupported
+		}
 		cmd.Env = slices.DeleteFunc(cmd.Env, func(v string) bool { return strings.HasPrefix(v, "CHUCK_") })
 	}
 	return cmd, err

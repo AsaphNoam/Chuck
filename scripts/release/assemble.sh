@@ -10,6 +10,8 @@ cd "$ROOT"
 VERSION="${VERSION:-${1:-}}"
 NODE_TARBALL="${NODE_TARBALL:-}"
 NODE_VERSION="${NODE_VERSION:-22.22.0}"
+ANTIGRAVITY_EXECUTABLE="${ANTIGRAVITY_EXECUTABLE:-}"
+ANTIGRAVITY_COMPONENT="${ANTIGRAVITY_COMPONENT:-}"
 # Published by nodejs.org for node-v22.22.0-darwin-arm64.tar.gz. This pin keeps
 # the private runtime input reproducible; changing it is a deliberate release
 # dependency update and requires refreshing the matching Node archive.
@@ -49,6 +51,10 @@ die() { echo "error: $*" >&2; exit 1; }
 [ -n "$VERSION" ] || die "set VERSION or pass the release version as the first argument"
 [ -n "$NODE_TARBALL" ] || die "set NODE_TARBALL to a verified Node ${NODE_VERSION} darwin-arm64 tarball"
 [ -f "$NODE_TARBALL" ] || die "NODE_TARBALL does not exist: $NODE_TARBALL"
+if [ -n "$ANTIGRAVITY_EXECUTABLE" ] || [ -n "$ANTIGRAVITY_COMPONENT" ]; then
+  [ -f "$ANTIGRAVITY_EXECUTABLE" ] && [ -f "$ANTIGRAVITY_COMPONENT" ] \
+    || die "Antigravity staging needs both the approved executable and its component manifest"
+fi
 command -v go >/dev/null || die "Go is required to assemble a release"
 command -v npm >/dev/null || die "npm is required to build the embedded UI"
 
@@ -180,11 +186,15 @@ case "$CLAUDE_CLI_VERSION" in
 esac
 
 "$stage/libexec/chuck" release wrapper --dir "$stage"
-# Production assembly is installed-only for Antigravity while redistribution
-# approval is outstanding. The supporting manifest still cuts over the writer.
+antigravity_args=()
+if [ -n "$ANTIGRAVITY_EXECUTABLE" ]; then
+  antigravity_args=(--antigravity-executable "$ANTIGRAVITY_EXECUTABLE" --antigravity-manifest "$ANTIGRAVITY_COMPONENT")
+fi
+# The release verifier checks the compiled artifact approval before staging
+# any optional Antigravity bytes. The provider executable is never run here.
 "$stage/libexec/chuck" release manifest --dir "$stage" --version "$VERSION" \
   --node "$NODE_VERSION" --claude-acp "$CLAUDE_ACP_COMPONENT_VERSION" --codex-acp "$CODEX_ACP_COMPONENT_VERSION" \
-  --claude "$CLAUDE_CLI_VERSION" --codex "$CODEX_CLI_VERSION"
+  --claude "$CLAUDE_CLI_VERSION" --codex "$CODEX_CLI_VERSION" ${antigravity_args[@]+"${antigravity_args[@]}"}
 
 mkdir -p "$OUT_DIR"
 "$stage/libexec/chuck" release package --dir "$stage" --output-dir "$OUT_DIR" --version "$VERSION"

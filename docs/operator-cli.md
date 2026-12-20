@@ -41,6 +41,8 @@ be preserved by installing into a separate `CHUCK_APP_ROOT`.
 Predecessor versions run Installed Antigravity. Keep
 `CHUCK_ANTIGRAVITY_BUNDLE_SELECTION` in the backend's environment settings while
 downgraded to preserve its saved choice when you return to a supporting release.
+If a predecessor reports a newer state database, return to a compatible Chuck
+release with the stable command. Application rollback preserves the database.
 
 ## Operator commands
 

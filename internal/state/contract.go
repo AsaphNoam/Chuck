@@ -33,7 +33,9 @@ type ExecutionContract struct {
 	// AuthOrigin names the personal authentication selector; never a secret.
 	AuthOrigin string `json:"auth_origin"`
 	// NativeHome names who owns the native session storage.
-	NativeHome string `json:"native_home"`
+	NativeHome              string `json:"native_home"`
+	ProviderRuntimeSource   string `json:"provider_runtime_source,omitempty"`
+	ProviderRuntimeIdentity string `json:"provider_runtime_identity,omitempty"`
 }
 
 // ModelChoice is the provider model decision, separate from the catalogue key.

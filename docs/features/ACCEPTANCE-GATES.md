@@ -338,6 +338,21 @@ Keep each route unavailable until its own receipt qualifies it.
   bootstrap tests do not close this. Also unverified: iTerm2 shells that do not lead their own
   foreground group would now refuse launch (fail-closed) rather than run.
 
+<a id="antigravity-distribution-activation"></a>
+
+- **Antigravity redistribution (FS-09.A67, TS-06.R38).** The release owner needs a
+  redistribution grant and exact official version, build, provenance and artifact
+  digest for `darwin-arm64` before assembly can accept real bytes.
+- **Bundled Antigravity updater and write protection (TS-04.R137, TS-06.R38).**
+  The provider qualification operator needs a proven update opportunity, updater
+  suppression and write-protection receipts for the exact artifact and process routes.
+  Exercise explicit and background attempts, the protected release tree and writer,
+  and the verification-to-exec boundary on each supported driver.
+- **Bundled Antigravity signed-in operations (FS-09.A67, TS-04.R137).** The provider
+  qualification operator owns the separate packaged Installed and Bundled receipts
+  for account and native-session compatibility and supported operations. Fixture
+  identities and receipts are ineligible for production.
+
 - **FS-16.A33 — task reporting under real provider policy:** run a credentialed sequential
   workflow (Claude `/work` → Codex `$review` → Claude `/fix` as tasks); each assignee must read
   its task and record `report_task_result` without supervisor prompting, and a late native

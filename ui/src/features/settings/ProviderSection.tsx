@@ -97,6 +97,23 @@ export function ProviderSection({
       {antigravity && !targetDirty && runtime?.state === "available" && <p className="backend-provider-hint">
         To sign in with Google, run <code>{antigravitySignInCommand(backendId)}</code> in your terminal, then check again.
       </p>}
+      {antigravity && (
+        <div className="backend-provider-modes" role="radiogroup" aria-label="Antigravity runtime">
+          <label className="backend-autosync-label">
+            <input type="radio" name={`provider-mode-${backendId}`} checked={!bundled} onChange={() => onModeChange("installed")} />
+            Installed Antigravity (default)
+          </label>
+          <label className="backend-autosync-label">
+            <input type="radio" name={`provider-mode-${backendId}`} checked={bundled} disabled={!bundled && !runtime?.bundle_available} onChange={() => onModeChange("bundled")} />
+            Bundled Antigravity
+          </label>
+          <p className="backend-provider-hint">
+            {!runtime?.bundle_available && !bundled
+              ? "This Chuck release has no qualified Antigravity bundle."
+              : "A saved choice applies to the next process start. Update Bundled Antigravity through Chuck."}
+          </p>
+        </div>
+      )}
       {!antigravity && <details className="backend-provider-advanced" open={advancedOpen}>
         <summary>Advanced provider settings</summary>
       <div className="backend-provider-modes" role="radiogroup" aria-label={`${name} provider`}>

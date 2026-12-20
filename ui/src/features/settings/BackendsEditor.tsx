@@ -517,8 +517,8 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
               value={backend.type}
               onChange={(e) => {
                 const type = e.target.value as Backend["type"];
-                // Provider mode belongs only to Claude/Codex (TS-03.R54).
-                updateBackend(id, hasProviderSource(type) ? { type } : { type, provider_mode: undefined });
+                // A source belongs to the selected provider type.
+                updateBackend(id, { type, provider_mode: undefined });
               }}
               className="backend-type-select"
             >

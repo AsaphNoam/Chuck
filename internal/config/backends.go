@@ -27,10 +27,13 @@ func (s *Store) ReadBackends() (BackendsConfig, error) {
 	}
 	dropRemovedBackends(&b)
 	for id, row := range b.Backends {
-		if marker, exists := row.Env[AntigravityBundleMarker]; exists && row.Type == "antigravity-acp" {
-			row.ProviderMode = ProviderModeBundled
-			if marker != "v1:"+id {
-				row.antigravityBundleMarker = &marker
+		if row.Type == "antigravity-acp" {
+			marker, exists := row.Env[AntigravityBundleMarker]
+			if exists || row.ProviderMode == ProviderModeBundled {
+				row.ProviderMode = ProviderModeBundled
+				if marker != "v1:"+id {
+					row.antigravityBundleMarker = &marker
+				}
 			}
 		}
 		b.Backends[id] = cleanBackendEnv(row)

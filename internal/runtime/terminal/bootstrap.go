@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	rt "github.com/AsaphNoam/Chuck/internal/runtime"
 )
 
@@ -46,11 +47,12 @@ var bootstrapExecutable = os.Executable
 // launchRecord is the owner-only, one-use input of one bootstrap. Only its
 // path appears in driver command text; secrets stay in the file.
 type launchRecord struct {
-	Version int      `json:"version"`
-	Nonce   string   `json:"nonce"`
-	Argv    []string `json:"argv"`
-	Env     []string `json:"env"`
-	Cwd     string   `json:"cwd"`
+	Version                 int      `json:"version"`
+	Nonce                   string   `json:"nonce"`
+	Argv                    []string `json:"argv"`
+	Env                     []string `json:"env"`
+	Cwd                     string   `json:"cwd"`
+	AntigravityBundleDigest string   `json:"antigravity_bundle_digest,omitempty"`
 }
 
 // bootstrapHandshake is the bootstrap's nonce-bound report of the process it
@@ -98,7 +100,8 @@ func prepareOwnedLaunch(spec TabSpec) (*ownedLaunch, string, error) {
 		return nil, "", fmt.Errorf("terminal: launch directory: %w", err)
 	}
 	l := &ownedLaunch{dir: dir, nonce: hex.EncodeToString(raw[:]), executable: exe}
-	data, err := json.Marshal(launchRecord{Version: 1, Nonce: l.nonce, Argv: spec.Command, Env: spec.Env, Cwd: spec.Cwd})
+	data, err := json.Marshal(launchRecord{Version: 1, Nonce: l.nonce, Argv: spec.Command, Env: spec.Env, Cwd: spec.Cwd,
+		AntigravityBundleDigest: spec.AntigravityBundleDigest})
 	if err == nil && len(data) > bootstrapRecordLimit {
 		err = fmt.Errorf("terminal: launch record exceeds %d bytes", bootstrapRecordLimit)
 	}
@@ -325,7 +328,13 @@ func RunBootstrap(recordPath string) error {
 		return err
 	}
 	// On success exec closes the writer; on failure the parent reads why.
-	err = syscall.Exec(path, rec.Argv, rec.Env)
+	argv, env, err := providerexec.AntigravityChild(rec.Argv, rec.Env, rec.AntigravityBundleDigest)
+	if err == nil {
+		if rec.AntigravityBundleDigest != "" {
+			path = argv[0]
+		}
+		err = syscall.Exec(path, argv, env)
+	}
 	_, _ = result.WriteString(err.Error())
 	_ = result.Close()
 	return err

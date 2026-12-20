@@ -279,29 +279,37 @@ func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.API
 // before a process generation, hook token or MCP registration exists.
 func (s *Server) launchSpecFromSelection(in startSpec, hookEnv map[string]string) runtime.LaunchSpec {
 	snap, backend, model := in.session, in.backend, in.model
+	contract := snap.ExecutionContract
+	if backend.Type == "antigravity-acp" && contract != nil {
+		updated := *contract
+		updated.ProviderRuntimeSource = in.provider.Source
+		updated.ProviderRuntimeIdentity = in.provider.AntigravityExecutionIdentity()
+		contract = &updated
+	}
 	return runtime.LaunchSpec{
-		Agent:              in.agent,
-		Cwd:                snap.Cwd,
-		WorkspaceID:        snap.WorkspaceID,
-		AddDirs:            snap.AddDirs,
-		SystemPrompt:       snap.SystemPrompt,
-		HistoryPrimer:      snap.HistoryPrimer,
-		ChuckAware:         &snap.ChuckAware,
-		BackendType:        backend.Type,
-		ModelID:            snap.ExecutionContract.ProviderModelID(),
-		Effort:             snap.Effort,
-		Fast:               snap.Fast,
-		Driver:             in.driver,
-		Env:                composeChildEnv(backend.Type, s.configStore.Home(), backend.Env, model.Env, hookEnv, projectResourcesEnv(in.resourceDir), in.providerEnv),
-		QuotaCheckEnv:      s.quotaCheckEnv(backend, model, in.providerEnv),
-		ProviderExecutable: in.provider.Path,
-		ProviderSource:     in.provider.Source,
-		SkipPerms:          snap.SkipPermissions,
-		LastSessionID:      snap.LastSessionID,
-		LastContextPct:     snap.LastContextPct,
-		LastContext:        snap.LastContext,
-		LaunchConfig:       snap.LaunchConfig,
-		ExecutionContract:  snap.ExecutionContract,
-		Fork:               in.fork,
+		Agent:                   in.agent,
+		Cwd:                     snap.Cwd,
+		WorkspaceID:             snap.WorkspaceID,
+		AddDirs:                 snap.AddDirs,
+		SystemPrompt:            snap.SystemPrompt,
+		HistoryPrimer:           snap.HistoryPrimer,
+		ChuckAware:              &snap.ChuckAware,
+		BackendType:             backend.Type,
+		ModelID:                 snap.ExecutionContract.ProviderModelID(),
+		Effort:                  snap.Effort,
+		Fast:                    snap.Fast,
+		Driver:                  in.driver,
+		Env:                     composeChildEnv(backend.Type, s.configStore.Home(), backend.Env, model.Env, hookEnv, projectResourcesEnv(in.resourceDir), in.providerEnv),
+		QuotaCheckEnv:           s.quotaCheckEnv(backend, model, in.providerEnv),
+		ProviderExecutable:      in.provider.Path,
+		ProviderSource:          in.provider.Source,
+		AntigravityBundleDigest: in.provider.Digest,
+		SkipPerms:               snap.SkipPermissions,
+		LastSessionID:           snap.LastSessionID,
+		LastContextPct:          snap.LastContextPct,
+		LastContext:             snap.LastContext,
+		LaunchConfig:            snap.LaunchConfig,
+		ExecutionContract:       contract,
+		Fork:                    in.fork,
 	}
 }

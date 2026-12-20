@@ -74,6 +74,7 @@ type LaunchSpec struct {
 	// ProviderSource is the winning selection source ("bundled" for an
 	// explicit Chuck bundle), so failures name the right repair.
 	ProviderSource          string
+	AntigravityBundleDigest string
 	sidecarExecutorIdentity string
 	chatQualification       AntigravityChatQualification
 	SkipPerms               bool // effective skip_permissions after role/global resolution

@@ -3,6 +3,7 @@ package release
 import (
 	"debug/macho"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -23,13 +24,17 @@ type AntigravityComponent struct {
 
 func verifyAntigravity(dir string, component *AntigravityComponent) error {
 	path := filepath.Join(dir, antigravityComponentPath)
-	info, err := os.Lstat(path)
-	if component == nil && os.IsNotExist(err) {
-		return nil
-	}
 	if component == nil {
+		if _, err := os.Lstat(path); os.IsNotExist(err) {
+			return nil
+		}
 		return fmt.Errorf("release layout: undeclared Antigravity payload")
 	}
+	return verifyAntigravityFile(path, *component)
+}
+
+func verifyAntigravityFile(path string, component AntigravityComponent) error {
+	info, err := os.Lstat(path)
 	if err != nil {
 		return fmt.Errorf("release layout: Antigravity payload: %w", err)
 	}
@@ -53,10 +58,43 @@ func verifyAntigravity(dir string, component *AntigravityComponent) error {
 	if err != nil || digest != component.SHA256 {
 		return fmt.Errorf("release layout: Antigravity executable digest changed")
 	}
-	if !approvedAntigravityArtifact(*component) {
+	if !approvedAntigravityArtifact(component) {
 		return fmt.Errorf("release layout: Antigravity artifact lacks redistribution approval")
 	}
 	return nil
+}
+
+// StageAntigravity copies only a pinned, approved executable into the private
+// assembly tree. Manifest creation and packaging recheck the copied bytes.
+func StageAntigravity(dir, source string, component AntigravityComponent) error {
+	if !approvedAntigravityArtifact(component) {
+		return fmt.Errorf("release layout: Antigravity artifact lacks redistribution approval")
+	}
+	source, err := filepath.Abs(source)
+	if err != nil {
+		return err
+	}
+	if err := verifyAntigravityFile(source, component); err != nil {
+		return err
+	}
+	dest := filepath.Join(dir, antigravityComponentPath)
+	if _, err := os.Lstat(dest); !os.IsNotExist(err) {
+		return fmt.Errorf("Antigravity assembly destination already exists or is unreadable")
+	}
+	for _, dir := range []string{filepath.Dir(filepath.Dir(dest)), filepath.Dir(dest)} {
+		if err := ensureReleaseDir(dir); err != nil {
+			return err
+		}
+	}
+	f, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return publishFile(dest, 0o755, func(w io.Writer) error {
+		_, err := io.CopyN(w, f, component.Size)
+		return err
+	})
 }
 
 // SelectedAntigravity verifies the physical release and its archive admission.
