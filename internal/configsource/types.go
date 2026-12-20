@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	ProviderClaude = "claude-code"
-	ProviderCodex  = "codex"
+	ProviderClaude      = "claude-code"
+	ProviderCodex       = "codex"
+	ProviderAntigravity = "antigravity"
 
 	ModeLinked   = "linked"
 	ModeMirrored = "mirrored"
@@ -37,6 +38,7 @@ type Candidate struct {
 }
 
 type Effective struct {
+	Antigravity   *AntigravityView `json:"antigravity,omitempty"`
 	Model         *string          `json:"model,omitempty"`
 	FallbackModel *string          `json:"fallback_model,omitempty"`
 	Effort        *string          `json:"effort,omitempty"`
@@ -59,6 +61,7 @@ type Model struct {
 }
 
 type Asset struct {
+	Count         int    `json:"count,omitempty"`
 	Kind          string `json:"kind"`
 	Name          string `json:"name,omitempty"`
 	Path          string `json:"path"`
@@ -88,6 +91,30 @@ type Report struct {
 	Fingerprints  []Fingerprint `json:"fingerprints"`
 	ApprovedRoots []string      `json:"approved_roots"`
 	SourceDigest  string        `json:"source_digest"`
+	antigravity   *antigravityProof
+}
+
+// AntigravityView contains only classified source information. Native labels,
+// arbitrary filenames and the launch proof never enter the projection.
+type AntigravityView struct {
+	ModelStatus   string `json:"model_status"`
+	ReservedMCP   bool   `json:"reserved_mcp,omitempty"`
+	ProjectStatus string `json:"project_status,omitempty"`
+}
+
+type antigravityProof struct {
+	home       string
+	digest     string
+	modelLabel string
+	watches    []string
+}
+
+func (r Report) AntigravitySetup() (home, digest, modelLabel string) {
+	if r.antigravity == nil {
+		return "", "", ""
+	}
+	p := r.antigravity
+	return p.home, p.digest, p.modelLabel
 }
 
 type SourceFile struct {

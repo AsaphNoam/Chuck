@@ -90,9 +90,11 @@ links the setup change, seven expansion units and their provider acceptance crit
 <a id="connect-native-antigravity-configuration"></a>
 
 [Connect native Antigravity configuration](../ready-changes/antigravity-federation.md)
-is claimed from `fc4546fd`. Implement the confined reader and manifest ownership first, then
-bound ACP admission and the Settings, onboarding and desktop Launch flows. Verify with disposable
-trees and fake ACP. Signed-in FS-09.A66 remains with the provider qualification operator.
+is claimed from `fc4546fd`. The confined reader passed disposable-tree checks for project
+scope, content redaction, link and type refusal, root and file substitution, inventory bounds
+and cancellation. Next verify manifest ownership and bound ACP startup through the Settings,
+onboarding and desktop Launch flows. Signed-in FS-09.A66 remains with the provider
+qualification operator.
 
 <a id="supervise-antigravity-terminal-sessions-and-hooks"></a>
 
