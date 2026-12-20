@@ -236,13 +236,14 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const support = backendsData?.backend_support;
   const chatSupport = launchSupportFor(support, selectedBackend?.type, "chat");
   const terminalSupport = launchSupportFor(support, selectedBackend?.type, "terminal");
+  const antigravity = selectedBackend?.type === "antigravity-acp";
   const terminalReason = antigravityTerminalReason(backendsData, backendId, "launch");
   const interfaceSupport = agentInterface === "terminal" ? terminalSupport : chatSupport;
   const chatSupportMissing = !!selectedBackend && !chatSupport;
-  const terminalSupportMissing = !!selectedBackend && !terminalSupport;
+  const terminalSupportMissing = !!selectedBackend && !antigravity && !terminalSupport;
   const supportMissing = chatSupportMissing || terminalSupportMissing;
   // Room participants and judges are chat agents (FS-21.R34).
-  const canTerminal = !onConfigure && terminalAvailable && !terminalReason && !!terminalSupport?.available;
+  const canTerminal = !onConfigure && (antigravity ? !terminalReason : terminalAvailable && !!terminalSupport?.available);
   const offerEffort = effortLevels.length > 0 && !!interfaceSupport?.effort;
   const offerFast = !!selectedModel?.fast && !!interfaceSupport?.fast;
   const defaultEffort = selectedModel?.default_effort ?? "";
@@ -256,8 +257,8 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   // support keeps it for re-verification instead of silently changing it.
   useEffect(() => {
     const knownNoTerminal = !terminalAvailable || (!!terminalSupport && !terminalSupport.available);
-    if (knownNoTerminal && !terminalReason && agentInterface === "terminal") setAgentInterface("chat");
-  }, [terminalAvailable, terminalSupport, terminalReason, agentInterface]);
+    if (knownNoTerminal && !antigravity && agentInterface === "terminal") setAgentInterface("chat");
+  }, [terminalAvailable, terminalSupport, antigravity, agentInterface]);
   useEffect(() => {
     if (interfaceSupport && !interfaceSupport.fast) setFast(false);
   }, [interfaceSupport]);

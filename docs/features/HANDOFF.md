@@ -94,8 +94,12 @@ The startup slice reserves view ownership and binds the proved group before rele
 bootstrap. Isolated PTY and driver fixtures exercised failed binding and running writes,
 retirement, recovery before driver reply, interrupted Switch checkpoints, and the native root
 and approval sequence. FTS5 focused server and terminal tests passed. Chromium captured the
-disabled Launch, Switch and Resume controls. All 1,689 UI tests and the embed build passed.
-The final Go closure is in progress. Evidence is in shared resources (`antigravity-terminal/`).
+disabled Launch, Switch and Resume controls. The desktop Launch fixture verified two Antigravity
+items with different verdicts and a Resume receipt that supplies no Launch authority. All 1,690
+UI tests passed. The iTerm2 race fixture now holds the unadmitted bootstrap while recovery checks
+its machine mark. Its earlier premature fixture cleanup removed the view before the check. Three
+repeat race runs and both terminal package variants passed. The full Go closure is running before
+the final embed refresh. Evidence is in shared resources (`antigravity-terminal/`).
 The provider qualification operator owns the [signed-in route gates](ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
 <a id="support-antigravity-chat-controls-and-coordinated-work"></a>

@@ -264,9 +264,8 @@ func TestITermRecoveryClosesReservedViewBeforeDriverReply(t *testing.T) {
 		t.Fatalf("fixture view creation: %q %v", out, err)
 	}
 	view := filepath.Join(f.dir, "iterm-"+fields[1]+".json")
-	// The fixture discards the driver's reply and revokes the bootstrap before
-	// creating a new runtime over the retained generation reservation.
-	launch.cleanup()
+	// Discard the driver's reply while the bootstrap is still waiting for
+	// permission. A restarted runtime has only the stored reservation.
 	if err := New(f.store).Stop(context.Background(), agentID); err != nil {
 		t.Fatal(err)
 	}

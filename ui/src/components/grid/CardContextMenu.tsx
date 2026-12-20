@@ -70,21 +70,22 @@ export function CardContextMenu() {
   // Missing support withholds a Terminal switch for retry rather than silently
   // retargeting it to chat.
   const terminalSupport = launchSupportFor(backends?.backend_support, selectedBackend?.type, "terminal");
+  const targetAntigravity = selectedBackend?.type === "antigravity-acp";
   const targetTerminalReason = antigravityTerminalReason(backends, runtime.backend, "chat_to_terminal");
   const sourceTerminalReason = dialog?.agent.interface === "terminal"
     ? antigravityTerminalReason(backends, dialog.agent.backend, runtime.interface === "chat" ? "terminal_to_chat" : "resume")
     : undefined;
   const resumeReason = agent?.interface === "terminal" ? antigravityTerminalReason(backends, agent.backend, "resume") : undefined;
-  const terminalSupportMissing = !!selectedBackend && !terminalSupport;
-  const terminalOK = terminalAvailable && !targetTerminalReason && !!terminalSupport?.available;
+  const terminalSupportMissing = !!selectedBackend && !targetAntigravity && !terminalSupport;
+  const terminalOK = targetAntigravity ? !targetTerminalReason : terminalAvailable && !!terminalSupport?.available;
   const knownNoTerminal = !terminalAvailable || (!!terminalSupport && !terminalSupport.available);
   const terminalUnverified = runtime.interface === "terminal" && (terminalSupportMissing || !!targetTerminalReason);
 
   useEffect(() => {
-    if (runtime.interface === "terminal" && selectedBackend && knownNoTerminal && !targetTerminalReason && !sourceTerminalReason) {
+    if (runtime.interface === "terminal" && selectedBackend && knownNoTerminal && !targetAntigravity && !sourceTerminalReason) {
       setRuntime((current) => ({ ...current, interface: "chat" }));
     }
-  }, [runtime.interface, selectedBackend, knownNoTerminal, targetTerminalReason, sourceTerminalReason]);
+  }, [runtime.interface, selectedBackend, knownNoTerminal, targetAntigravity, sourceTerminalReason]);
 
   const openDialog = (kind: DialogKind) => {
     if (!agent) return;

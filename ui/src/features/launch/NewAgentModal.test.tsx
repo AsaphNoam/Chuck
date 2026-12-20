@@ -475,6 +475,33 @@ describe("NewAgentModal", () => {
     await waitFor(() => expect(screen.getByRole("radio", { name: /Terminal/i })).toBeDisabled());
   });
 
+  it("reads the Antigravity Launch verdict for the selected item and preserves a refused Terminal choice", async () => {
+    const fixture = backendsFixture();
+    const first = { name: "Antigravity one", type: "antigravity-acp", default: false, default_model: "flash",
+      models: { flash: { name: "Flash", model: "gemini-fixture" } } };
+    server.use(http.get("/api/backends", () => HttpResponse.json({
+      ...fixture,
+      backends: { ...fixture.backends, one: first, two: { ...first, name: "Antigravity two" } },
+      terminal_operations: {
+        one: { launch: { available: true } },
+        two: { launch: { available: false, reason: "This item's Terminal receipt is stale." }, resume: { available: true } },
+      },
+    })));
+    renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
+    await openOptions();
+    const terminal = screen.getByRole("radio", { name: /Terminal/i });
+    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "one" } });
+    expect(terminal).toBeEnabled();
+    fireEvent.click(terminal);
+    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "two" } });
+    expect(await screen.findByText("This item's Terminal receipt is stale.")).toBeInTheDocument();
+    expect(terminal).toBeDisabled();
+    expect(terminal).toBeChecked();
+    expect(screen.getByRole("button", { name: "Launch" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "Chat" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Launch" })).toBeEnabled());
+  });
+
   it("offers no optional choices and a retry when support metadata is missing, keeping ordinary chat launchable", async () => {
     let posted: Record<string, unknown> | undefined;
     server.use(
