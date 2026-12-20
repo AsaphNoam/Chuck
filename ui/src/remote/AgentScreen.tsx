@@ -1270,6 +1270,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const recovery = held.data && typeof held.data === "object" && "recovery" in held.data ? (held.data as { recovery?: { text: string; request_id: string; attachments?: AttachmentDescriptor[]; delivery?: string } }).recovery : undefined;
   const releaseBlocked = matchingRetry(draftText, attachments)?.retryable === false;
   const status = agentStatus(agent);
+  const attachmentsUnavailable = agent.attachment_capabilities?.files === false && agent.attachment_capabilities.image_input === false;
   const resumeInChat = !agent.running && chat && tab === "chat";
   const resumeButton = (
     <button type="button" className={resumeInChat ? "ad-button-primary" : "ad-button-secondary"} disabled={offline || busy} onClick={() => void act(() => resumeAgent(agentId))}>Resume</button>
@@ -1526,7 +1527,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
                 {attachments.some((file) => isPreviewImage(file) && agent.attachment_capabilities?.image_input === false) && <p className="phone-error">This runtime does not accept image input. Remove the image or switch runtime.</p>}
                 {attachments.some((file) => !isPreviewImage(file) && agent.attachment_capabilities?.files === false) && <p className="phone-error">This runtime cannot read uploaded files. Remove the file or switch runtime.</p>}
               <div className="phone-actions phone-composer-actions">
-                <button type="button" className="ad-button-icon" aria-label="Attach files" title="Attach files" disabled={offline || busy} onClick={() => attachmentPicker.current?.click()}><PhoneIcon name="paperclip" size={18} /></button>
+                <button type="button" className="ad-button-icon" aria-label="Attach files" title={attachmentsUnavailable ? "Attachments are unavailable for this session" : "Attach files"} disabled={offline || busy || attachmentsUnavailable} onClick={() => attachmentPicker.current?.click()}><PhoneIcon name="paperclip" size={18} /></button>
                 {isBusy && <button type="button" aria-label="Cancel turn" disabled={offline || busy} onClick={() => void act(() => cancelTurn(agentId, { target: "turn" }))}>Cancel</button>}
                 {agent.steering_available && isBusy && (!queuedInput.length || draftText.trim() || attachments.length > 0) && (
                   <button type="button" disabled={!attachmentsReady || offline || busy || releaseBlocked || (!draftText.trim() && attachments.length === 0) || attachments.some((file) => isPreviewImage(file) ? agent.attachment_capabilities?.image_input === false : agent.attachment_capabilities?.files === false)} onClick={() => sendPhoneMessage(true)}>

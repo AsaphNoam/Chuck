@@ -1891,8 +1891,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   running event's `ts`. Its popover reuses `TaskRow`'s Stop/stopping/error behavior and existing
   popover/focus primitives. Selecting a row scrolls to and focuses the related tool-call row.
   `markBackgrounded` and the tool-call label stay unchanged; row names come from R147's
-  `toolLine` label. The phone composer renders no
-  indicator. `AgentCard` shows FS-02.R83's count from the agent state's `background_running`,
+  `toolLine` label. The Antigravity phone composer shares the indicator and uses the
+  live generation when Stop is available (FS-09.R96, TS-13.R35). `AgentCard` shows
+  FS-02.R83's count from the agent state's `background_running`,
   desktop only. Hooks: `runtime-activity` keeps the `task` slot and replaces `task-list` with
   `running-indicator`. No new dependency, token family or entrance motion is added. Proof:
   FS-03.A83 and FS-02.A64 component tests, plus a 1024px/1440px desktop and dashboard-pane render

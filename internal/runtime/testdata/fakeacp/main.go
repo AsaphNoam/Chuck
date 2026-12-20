@@ -478,11 +478,15 @@ func handle(msg *rpcMessage) {
 		// FAKEACP_LOAD_INITIAL_SKIP refuses these ids on session/load only, so a
 		// fork's replay load can report values its fork response confirmed.
 		applyInitialOptions(msg.Params, os.Getenv("FAKEACP_LOAD_INITIAL_SKIP"))
+		emptyLoadReply := os.Getenv("FAKEACP_LOAD_EMPTY") != "" || os.Getenv("FAKEACP_AGY_CHAT") != ""
 		if os.Getenv("FAKEACP_ANTIGRAVITY") != "" {
 			var load struct {
 				SessionID string `json:"sessionId"`
 			}
 			_ = json.Unmarshal(msg.Params, &load)
+			if !emptyLoadReply {
+				load.SessionID = "fake-sess-loaded"
+			}
 			activeSession.Store(load.SessionID)
 		}
 		if sessionNotFound(msg.Params) {
@@ -506,7 +510,7 @@ func handle(msg *rpcMessage) {
 		} else {
 			emitLoadHistory()
 		}
-		if os.Getenv("FAKEACP_LOAD_EMPTY") != "" || os.Getenv("FAKEACP_ANTIGRAVITY") != "" {
+		if emptyLoadReply {
 			// ACP session/load keeps the requested sessionId authoritative; the
 			// pinned codex-acp adapter therefore returns an empty result on success.
 			respond(*msg.ID, map[string]any{"configOptions": fakeConfigOptions()})

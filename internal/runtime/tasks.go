@@ -142,9 +142,10 @@ func taskStateFor(state string) (string, bool) {
 }
 
 type BackgroundTaskTarget struct {
-	TaskID     string `json:"task_id"`
-	ActivityID string `json:"activity_id"`
-	Generation string `json:"generation"`
+	TaskID        string `json:"task_id"`
+	ActivityID    string `json:"activity_id"`
+	Generation    string `json:"generation"`
+	QualifiedOnly bool   `json:"-"` // paired phones use only the TS-04.R134 route
 }
 
 func (c *ChatRuntime) StopBackgroundTask(ctx context.Context, agentID, taskID string) error {
@@ -159,6 +160,9 @@ func (c *ChatRuntime) StopBackgroundTaskTarget(ctx context.Context, agentID stri
 		return err
 	}
 	strict := as.adapter.Type() == antigravityBackendType
+	if target.QualifiedOnly && !strict {
+		return ErrBackgroundTaskControlUnavailable
+	}
 	check := func(ref *taskRef) error {
 		if as.stopping || as.stopped || (strict && (target.Generation == "" || target.Generation != as.generation)) {
 			return ErrUnknownBackgroundTask

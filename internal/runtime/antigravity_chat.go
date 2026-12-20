@@ -43,7 +43,7 @@ func (c *ChatRuntime) WithTaskReportTurn(agentID, generation, turn string, accep
 	}
 	as.mu.Lock()
 	defer as.mu.Unlock()
-	if generation == "" || as.generation != generation || turn == "" || as.turn.execTurnID != turn ||
+	if !as.strictReports || generation == "" || as.generation != generation || turn == "" || as.turn.execTurnID != turn ||
 		as.turn.begunTurnID != turn || as.turnUnavailableLocked() || !as.turn.turnActive ||
 		as.turn.promptSettlement != nil || as.turn.cancelledTurnSeq == as.turn.turnSeq {
 		return ErrTaskReportTurn

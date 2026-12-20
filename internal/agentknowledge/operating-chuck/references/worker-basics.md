@@ -8,6 +8,10 @@ The assignment and its current execution handle arrive inline in the turn. `get_
 
 ## Reporting the result
 
+When the inline assignment supplies an `execution_turn` for an ordinary report, use it
+with that assignment's `execution_handle`. Keep the pair on the originating report through
+ordinary approval. Report new work under the binding of the turn that performed it.
+
 Keep routine progress and user-requested adjustments in the final result. Follow the tool result: validation, conflict, stale-generation and retry classifications are more authoritative than conversational claims.
 
 ## Messaging peers

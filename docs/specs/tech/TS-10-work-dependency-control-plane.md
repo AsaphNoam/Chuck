@@ -332,7 +332,8 @@ parallel copy of them.
   attempt id and is rechecked with token identity/generation. It is required for stage reports and
   waits, and validated when supplied for ordinary task reports; existing standalone report clients
   remain valid without it. This closes same-agent/same-runtime stale-report races without treating
-  an opaque id as authorization.
+  an opaque id as authorization. Ordinary reports through a qualified Antigravity registration
+  require the originating handle and turn under TS-04.R134.
 - **R32** (shipped 2026-09-13) — **Cancellation is scoped and replayable.** Task create/admit/repair/wake
   joins run/stage closure in its transaction. Run cleanup pages lineage, not agent creator history,
   and commits cancellations and release intents through the shared helper before effects. For a
@@ -802,8 +803,8 @@ get_task: task_id; bounded result and provenance, including deleted-result tombs
 retry_task: task_id, expected_revision
 rearm_task: task_id, expected_revision, arms[]
 wait_for_tasks: execution_handle, observations[{task_id,after_revision}]
-report_task_result: outcome, summary, details?, checks?, outputs?, execution_handle?
-get_assigned_task: existing fields + execution_handle, stage?, inputs{}, output_declarations[],
+report_task_result: outcome, summary, details?, checks?, outputs?, execution_handle?, execution_turn?
+get_assigned_task: existing fields + execution_handle, execution_turn?, stage?, inputs{}, output_declarations[],
                    prior_results[], observed_changes[], continuation_reason?
 observed_changes[] (R53): task_id, after_revision, revision, state?, outcome?, summary?,
                    attention_reason?, deleted?, changed

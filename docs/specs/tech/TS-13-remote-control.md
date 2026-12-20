@@ -411,6 +411,12 @@ and sends. Native phone picker/paste limitations report capability honestly with
   acknowledgement and release use the already allowed prompt `DELETE`. Exercise authorized,
   unpaired and revoked devices, the upload limit and a revision race against desktop.
 
+- **R35 (fixture-backed) — Paired phones can stop qualified Antigravity background commands.**
+  Allow `POST /api/sessions/{id}/background-task-stop` with `task_id`, `generation` and optional
+  `activity_id` through the paired-device guard and bounded JSON filter. Reuse TS-03.R44
+  and TS-04.R134's live target claim and terminal evidence. Phone requests require the
+  qualified Antigravity route. Packaged provider activation follows FS-09.A56/A64.
+
 ## 3. Interfaces & data shapes
 
 Loopback-only: `GET /api/remote`, `PUT /api/remote` `{enabled, keep_awake}`, `POST

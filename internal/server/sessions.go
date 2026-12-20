@@ -1160,6 +1160,7 @@ func questionError(err error) *runtime.APIError {
 func (s *Server) handleBackgroundTaskStop(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var body runtime.BackgroundTaskTarget
+	body.QualifiedOnly = remoteFrom(r.Context()) != nil
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil || body.TaskID == "" || len(body.TaskID) > 512 || len(body.Generation) > 128 || len(body.ActivityID) > 128 {
 		writeAPIError(w, apiError(runtime.CodeValidation, "task_id is required"))
 		return

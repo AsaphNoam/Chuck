@@ -949,7 +949,8 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   stopped keeps R59's targeted **Stop** with R59's stopping, terminal-update and retryable-error
   behavior; there is no stop-all. A task that ends leaves the popover on its terminal update and
   the popover closes when none remain. Finished tasks have no list: the related tool call keeps
-  its in-background/finished label (R67). The phone shows no indicator. Native child activity
+  its in-background/finished label (R67). The paired phone shows the indicator for
+  Antigravity under FS-09.R96. Native child activity
   stays nested in the transcript (R58) and is not listed. Lifecycle events, retention, replay,
   resume/clone fencing and Stop authority are unchanged; only R59's list presentation is
   replaced.

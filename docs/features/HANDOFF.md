@@ -81,9 +81,13 @@ has its control and report paths wired. The focused FTS5 fake-ACP and scoped MCP
 passed for Steer withdrawal, queued Send, one idle successor, an uncertain lost reply,
 generation-bound Stop, forms, scoped activity, and ordinary reports across cancellation
 and same-generation reassignment. A repeated report and a report from an earlier turn
-under the same handle were refused. Chromium verified desktop pending Stop and retry.
-Finish the paired-phone run, recover the post-commit report boundary, and run closure
-checks before queuing one review unit. The provider qualification operator owns the
+under the same handle were refused. Chromium verified pending Stop, timeout feedback
+and terminal settlement through the desktop and paired-phone handlers. The recovery
+fixture held the reply after commit, reopened the store and recovered release and the
+dependent. It also interrupted an ordinary approval before a task report could arrive.
+The scoped FTS5 race suite, 1,689 UI tests and spec checks passed. Finish both Go
+variants and the final embedded build before queuing one review unit. The provider
+qualification operator owns the
 open [signed-in A56 and A64 checks](ACCEPTANCE-GATES.md#antigravity-chat-control-and-coordination-activation).
 
 <a id="generate-follow-ups-in-isolated-antigravity-sessions"></a>

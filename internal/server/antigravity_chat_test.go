@@ -5,14 +5,21 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -38,10 +45,12 @@ func antigravityChatServer(t *testing.T, env map[string]string, proof runtime.An
 	env["FAKEACP_ANTIGRAVITY"] = "1"
 	env["FAKEACP_AGY_CHAT"] = "1"
 	env["FAKEACP_CAPS"] = "1"
-	configured := config.DefaultBackends()
-	configured.Backends["agy-fixture"] = config.Backend{
-		Type: "antigravity-acp", Name: "Antigravity fixture", DefaultModel: "flash", Env: env,
-		Models: map[string]config.Model{"flash": {Name: "Flash", Model: "gemini-3.8-flash"}},
+	configured := config.BackendsConfig{Version: 2, Backends: map[string]config.Backend{
+		"agy-fixture": {
+			Type: "antigravity-acp", Name: "Antigravity fixture", Default: true, DefaultModel: "flash", Env: env,
+			Models: map[string]config.Model{"flash": {Name: "Flash", Model: "gemini-3.8-flash"}},
+		},
+	},
 	}
 	if err := srv.configStore.WriteBackends(configured); err != nil {
 		t.Fatal(err)
@@ -63,6 +72,7 @@ func antigravityChatServer(t *testing.T, env map[string]string, proof runtime.An
 		return runtime.AntigravityChatQualification{}
 	})
 	ts := httptest.NewServer(srv.routes())
+	srv.cfg.Port = ts.Listener.Addr().(*net.TCPAddr).Port
 	t.Cleanup(ts.Close)
 	t.Cleanup(func() { srv.registry.Shutdown(context.Background()) })
 	res, raw := post(t, ts.URL+"/api/sessions", map[string]string{"role": "impl", "project": "tmpproj", "backend": "agy-fixture"})
@@ -73,18 +83,68 @@ func antigravityChatServer(t *testing.T, env map[string]string, proof runtime.An
 	return srv, ts, session
 }
 
+func TestAntigravityChatPairedPhoneStopsOnlyTheBoundTarget(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "stop.log")
+	srv, desktop, session := antigravityChatServer(t, map[string]string{
+		"FAKEACP_SCENARIO": "task_flow", "FAKEACP_STOP_LOG": log,
+	}, runtime.AntigravityChatQualification{Stop: true})
+	id := session.Agent.AgentID
+	res, raw := post(t, desktop.URL+"/api/sessions/"+id+"/prompt", map[string]string{"text": "start fixture command"})
+	if res.StatusCode != http.StatusAccepted {
+		t.Fatalf("prompt = %d %s", res.StatusCode, raw)
+	}
+	waitFor(t, func() bool {
+		return slices.ContainsFunc(readEvents(t, srv, id), func(event runtime.Event) bool {
+			return event.Type == runtime.EvTurnEnd
+		})
+	})
+	phone := srv.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "fixture-phone"}))
+	token := pairTestDevice(t, srv, "fixture-phone", "fixture-phone")
+	path := "/api/sessions/" + id + "/background-task-stop"
+	gen := srv.registry.Generation(id)
+	send := func(token, body string, want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		phone.ServeHTTP(w, phoneRequest(http.MethodPost, path, body, token))
+		if w.Code != want {
+			t.Fatalf("phone Stop = %d, want %d: %s", w.Code, want, w.Body)
+		}
+	}
+	current := `{"task_id":"task_1","generation":"` + gen + `"}`
+	send("", current, http.StatusUnauthorized)
+	send(token, `{"task_id":"task_1","generation":"prior"}`, http.StatusNotFound)
+	send(token, `{"task_id":"task_1"}`, http.StatusNotFound)
+	send(token, `{"task_id":"task_1","generation":"`+gen+`","sessionId":"overridden"}`, http.StatusBadRequest)
+	if _, err := os.Stat(log); !os.IsNotExist(err) {
+		t.Fatalf("refused phone action reached ACP: %v", err)
+	}
+	send(token, current, http.StatusAccepted)
+	send(token, current, http.StatusNotFound)
+	wire, err := os.ReadFile(log)
+	if err != nil || strings.Count(string(wire), "\n") != 1 {
+		t.Fatalf("target did not settle exactly once: %q %v", wire, err)
+	}
+}
+
 func TestAntigravityChatOrdinaryReportRetainsOriginThroughApproval(t *testing.T) {
 	dir := t.TempDir()
-	srv, ts, session := antigravityChatServer(t, map[string]string{"FAKEACP_AGY_REPORT_DIR": dir},
+	fresh, load := filepath.Join(dir, "new.json"), filepath.Join(dir, "load.json")
+	srv, ts, session := antigravityChatServer(t, map[string]string{
+		"FAKEACP_AGY_REPORT_DIR": dir, "FAKEACP_NEW_RAW_DUMP": fresh, "FAKEACP_LOAD_DUMP": load,
+	},
 		runtime.AntigravityChatQualification{Reports: true})
 	agent := session.Agent.AgentID
 	generation := srv.registry.Generation(agent)
-	token := readMessagingToken(t, srv, agent)
+	token := antigravityChatWireToken(t, fresh, ts.URL)
 	identity, ok := srv.messaging.LookupSession(token)
 	if !ok || !identity.StrictReports || identity.Generation != generation {
 		t.Fatalf("registration = %+v", identity)
 	}
 	cs := connectContextMCP(t, ts, token)
+	list, err := cs.ListTools(t.Context(), nil)
+	if err != nil || len(list.Tools) != len(srv.messaging.ToolNames()) {
+		t.Fatalf("fixture did not receive the scoped tool inventory: %v", err)
+	}
 	waitPermission := func() {
 		t.Helper()
 		waitStatus(t, srv, agent, "waiting_input")
@@ -205,6 +265,9 @@ func TestAntigravityChatOrdinaryReportRetainsOriginThroughApproval(t *testing.T)
 		t.Fatalf("work result = %+v %v", work, err)
 	}
 	waitTaskState(t, srv, dependent.TaskID, state.TaskReady)
+	if _, err := srv.stateStore.CancelTask(dependent.TaskID); err != nil {
+		t.Fatal(err)
+	}
 	if body, isError := callContextTool(t, cs, "report_task_result", args); !isError {
 		t.Fatalf("repeat accepted: %v", body)
 	}
@@ -219,4 +282,128 @@ func TestAntigravityChatOrdinaryReportRetainsOriginThroughApproval(t *testing.T)
 	if live := srv.registry.Generation(agent); live != generation {
 		t.Fatalf("borrowed agent was released with its task: %q", live)
 	}
+
+	// Retain the post-commit boundary with the result reply and dependent
+	// notification both held. The restarted owner must discover both debts.
+	interrupted := start("exit at ordinary approval")
+	process, err := srv.stateStore.ReadRunning(agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.StopRecordedProcess(process.PID, process.ProcessBirth, runtime.StopGrace); err != nil {
+		t.Fatal(err)
+	}
+	waitTaskState(t, srv, interrupted.TaskID, state.TaskInterrupted)
+	waitFor(t, func() bool {
+		_, known := srv.messaging.LookupSession(token)
+		return !known && !srv.registry.Owns(agent)
+	})
+	noResult(interrupted)
+	if _, err := os.Stat(path(interrupted)); !os.IsNotExist(err) {
+		t.Fatalf("interrupted tool crossed approval: %v", err)
+	}
+	waking := newAgentTask(t, srv, agent, "recover committed result")
+	waiter := newDependentTask(t, srv, "wait for recovered result", state.SourceTask, waking.TaskID)
+	srv.dispatchReadyTasks(t.Context())
+	woken := waitTaskState(t, srv, waking.TaskID, state.TaskRunning)
+	waitPermission()
+	if woken.AssignedGeneration == generation || woken.RuntimeClaim != state.ClaimWoke {
+		t.Fatalf("wake did not bind a new generation: %+v", woken)
+	}
+	wokenToken := antigravityChatWireToken(t, load, ts.URL)
+	if wokenToken == token {
+		t.Fatal("wake reused the old scoped registration")
+	}
+	if _, known := srv.messaging.LookupSession(token); known {
+		t.Fatal("old MCP registration survived Stop")
+	}
+	wokenMCP := connectContextMCP(t, ts, wokenToken)
+	wokenTools, err := wokenMCP.ListTools(t.Context(), nil)
+	if err != nil || len(wokenTools.Tools) != len(list.Tools) {
+		t.Fatalf("wake dropped the scoped tool inventory: %v", err)
+	}
+	wakeArgs := approved(woken)
+	committed := make(chan struct{})
+	reply := make(chan struct{})
+	releaseReply := sync.OnceFunc(func() { close(reply) })
+	defer releaseReply()
+	srv.messaging.SetTaskResultSink(func(string) {
+		close(committed)
+		<-reply
+	})
+	callCtx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := wokenMCP.CallTool(callCtx, &mcp.CallToolParams{Name: "report_task_result", Arguments: wakeArgs})
+		result <- err
+	}()
+	select {
+	case <-committed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("report never committed")
+	}
+	cancel()
+	select {
+	case err := <-result:
+		if err == nil {
+			t.Fatal("cancelled MCP caller received a reply")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("MCP cancellation did not return")
+	}
+	releaseReply()
+	pending, err := srv.stateStore.ReadTask(woken.TaskID)
+	if err != nil || !pending.PendingRelease || pending.Outcome != state.OutcomeSuccess {
+		t.Fatalf("lost reply left no durable result and release: %+v %v", pending, err)
+	}
+	waitTaskState(t, srv, waiter.TaskID, state.TaskArmed)
+	srv.registry.SetEventSink(nil)
+	srv.registry.Shutdown(t.Context())
+	srv.teardownAgentRegistration(agent)
+	reopened, err := state.Open(srv.configStore.Home())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	restarted := New(srv.configStore, reopened, runtime.NewRegistry(reopened), srv.cfg, srv.log)
+	if err := restarted.recoverTasks(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := reopened.ReadTask(woken.TaskID)
+	if err != nil || recovered.PendingRelease || recovered.Outcome != state.OutcomeSuccess || recovered.State != state.TaskFinished {
+		t.Fatalf("restart did not preserve the one committed result and finish release: %+v %v", recovered, err)
+	}
+	wokenDependent, err := reopened.ReadTask(waiter.TaskID)
+	if err != nil || wokenDependent.State != state.TaskReady {
+		t.Fatalf("restart did not release the dependent from the durable result: %+v %v", wokenDependent, err)
+	}
+}
+
+func antigravityChatWireToken(t *testing.T, file, serverURL string) string {
+	t.Helper()
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frame struct {
+		Servers []struct {
+			Name, Type, URL string
+			Headers         []struct{ Name, Value string }
+		} `json:"mcpServers"`
+	}
+	if json.Unmarshal(raw, &frame) != nil || len(frame.Servers) != 1 {
+		t.Fatal("want exactly one scoped server in the provider session request")
+	}
+	server := frame.Servers[0]
+	if server.Name != messagingMCPName || server.Type != "http" || server.URL != serverURL+"/mcp" {
+		t.Fatal("invalid scoped server in provider session request")
+	}
+	for _, header := range server.Headers {
+		if header.Name == messaging.TokenHeader && header.Value != "" {
+			return header.Value
+		}
+	}
+	t.Fatal("scoped server was sent without a token")
+	return ""
 }

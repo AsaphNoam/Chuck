@@ -174,6 +174,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
       ? "This runtime does not accept image input. Remove the image or choose a runtime that supports it."
       : "This runtime cannot read uploaded files. Remove the file or choose a runtime that supports it."
     : null;
+  const attachmentsUnavailable = attachmentCapabilities?.files === false && attachmentCapabilities.image_input === false;
 
   // A receipt-bearing hold is restored through its server recovery offer.
   // Older holds without receipts still return to an empty composer.
@@ -296,7 +297,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
       )}
       <div className="composer-actions">
         <RunningTasks key={agentId} agentId={agentId} />
-        <button type="button" className="ad-button-icon composer-attach" aria-label="Attach files" title="Attach files" disabled={sending} onClick={() => pickerRef.current?.click()}><PaperclipIcon /></button>
+        <button type="button" className="ad-button-icon composer-attach" aria-label="Attach files" title={attachmentsUnavailable ? "Attachments are unavailable for this session" : "Attach files"} disabled={sending || attachmentsUnavailable} onClick={() => pickerRef.current?.click()}><PaperclipIcon /></button>
         <button type="submit" className="composer-icon ad-button-icon-primary" aria-label="Send" title={offline ? OFFLINE_REASON : "Send"} disabled={offline || !filesReady || sending || (!draft.trim() && files.length === 0) || !!capabilityError || (matchingRetry(draft, files)?.retryable === false)}>{!variant && <span className="composer-send-label">Send</span>}<SendIcon /></button>
         {busy && steerable && (!queuedInput.length || heldId || draft.trim() || files.length > 0) && (
           <button type="button" className="ad-button-secondary" title={offline ? OFFLINE_REASON : sending ? "Wait for the current send to finish." : undefined} disabled={offline || sending || !!capabilityError || (matchingRetry(draft, files)?.retryable === false)} onClick={() => void steer()}>Steer</button>

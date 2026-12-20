@@ -388,10 +388,10 @@ func TestAntigravityChatStopBindsGenerationAndTarget(t *testing.T) {
 }
 
 func TestAntigravityChatStopRefusalAndMissingEvidenceStayRetryable(t *testing.T) {
-	for _, behavior := range []string{"refuse", "no-evidence"} {
+	for _, behavior := range []string{"unqualified", "refuse", "no-evidence"} {
 		t.Run(behavior, func(t *testing.T) {
 			wire := filepath.Join(t.TempDir(), "stop.ndjson")
-			c, spec := newAntigravityChatFixture(t, "task_flow", AntigravityChatQualification{Stop: true},
+			c, spec := newAntigravityChatFixture(t, "task_flow", AntigravityChatQualification{Stop: behavior != "unqualified"},
 				"FAKEACP_TASK_STOP="+behavior, "FAKEACP_STOP_LOG="+wire)
 			id := spec.Agent.AgentID
 			if _, err := c.Start(t.Context(), spec); err != nil {
@@ -402,16 +402,25 @@ func TestAntigravityChatStopRefusalAndMissingEvidenceStayRetryable(t *testing.T)
 			if err := c.SendPrompt(t.Context(), id, "serve"); err != nil {
 				t.Fatal(err)
 			}
-			drainTurn(t, ch)
+			if events := drainTurn(t, ch); len(taskStates(events)) == 0 {
+				t.Fatal("the independent inbound activity advertisement did not publish tasks")
+			}
+			want := ErrBackgroundTaskStopRefused
+			if behavior == "unqualified" {
+				want = ErrBackgroundTaskControlUnavailable
+			}
 			for range 2 {
 				ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
 				err := c.StopBackgroundTaskTarget(ctx, id, BackgroundTaskTarget{TaskID: "task_1", Generation: spec.Generation})
 				cancel()
-				if !errors.Is(err, ErrBackgroundTaskStopRefused) {
+				if !errors.Is(err, want) {
 					t.Fatalf("Stop = %v", err)
 				}
 			}
 			raw, err := os.ReadFile(wire)
+			if behavior == "unqualified" && os.IsNotExist(err) {
+				return
+			}
 			if err != nil || strings.Count(string(raw), "\n") != 2 {
 				t.Fatalf("Stop was not retried on the same running task: %q, %v", raw, err)
 			}
