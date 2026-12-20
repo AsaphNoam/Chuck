@@ -560,10 +560,31 @@ contract. Cancellation or restart preserves one committed outcome or exposes an
 explicit interruption through the existing task, run or room recovery flow. Releasing a borrowed
 agent preserves unrelated private work.
 
-- **R97** (planned) — A qualified interactive Antigravity backend supports terminal launch, Stop,
-Resume and switching on supported drivers, including archive visibility, native session identity and
-hook-derived status. An unsupported combination returns terminal_unavailable with a reason before
-changing agent ownership.
+- **R97** (planned) — Offer Antigravity terminal Launch, Resume and Switch only for the selected
+  backend item, effective provider selection, actual driver and qualified operation. Omitted
+  drivers use the normal xterm default for Launch and a new terminal Switch target. Terminal
+  Resume uses the saved driver unless explicitly selected, and a Switch retaining the terminal
+  interface keeps its current driver unless explicitly changed. Archived entries without a saved
+  driver use the documented xterm default. Desktop controls and API preflight share the same
+  eligibility and reason. Missing or stale proof returns `terminal_unavailable` before changing
+  ownership. This is the planned Antigravity exception to FS-01.R15 and FS-07.R2. Cross-backend or
+  primer handoffs involving Antigravity terminal remain excluded.
+
+  A qualified generation honors the approved working directory, additional directories, model and
+  additive persona with launch-scoped hooks. User and project profiles, sign-in and ordinary
+  approvals retain their existing behavior. The operator answers approval prompts in the terminal.
+  Terminal agents remain excluded from mailbox recipients under FS-07.R19. Terminal admission
+  grants no chat-only coordination or unattended approval authority.
+
+  Launch reports success after confirming the root native conversation and effective inputs. Stop
+  preserves that identity and the archive. Resume and each supported Switch direction confirm the
+  requested conversation before claiming native history. Status and per-turn limits follow real
+  prompt, approval and completion boundaries. A target rejected during Switch preflight leaves the
+  source live. During cutover the UI/API expose pending startup or recovery. A late target failure
+  reports rollback only after restoring the source interface, driver, frozen inputs and native
+  conversation. Failed restoration leaves recoverable history and a reason. Unverified cleanup
+  keeps the current generation actionable through Stop/reconciliation and prevents a replacement
+  from starting. Viewer disconnect alone leaves the generation running.
 
 - **R98** (planned) — A person can explicitly preview, bind, refresh, override and unlink native
 Antigravity setup through the existing configuration-source controls. Show source provenance, scope
@@ -1157,11 +1178,27 @@ implementation but cannot activate a production route.
   Fixture and recorded-frame evidence verifies Chuck behavior. Each production control requires
   its own native qualification.
 
-- **A65** (planned) (R97) — For each advertised driver exercise detached output with zero/two
-viewers, mailbox delivery or explicit recipient exclusion, hook status, approval wait, turn-budget
-reset, Stop, Resume, switch both ways and abrupt exit. Verify a single archive identity, clean
-registrations/processes and failure rollback. Check capabilities/API/New Agent agree for an
-unsupported version or driver.
+- **A65** (planned) (R97) — Through normal API and desktop entry points, exercise two backend
+  items of the same type, missing/stale proof, changed executable or driver, omitted and saved
+  driver selection, and an installed but unqualified driver. Verify unavailable controls and
+  server refusal agree. Fixtures cover effective input mismatch, two concurrent registrations,
+  early/late or foreign callbacks, native ID mismatch or omission, multiple invocations in one
+  prompt, mailbox exclusion and one archive identity. Inject target refusal before source Stop,
+  failures after registration, driver proof and persistence, failed rollback, and abrupt exit with
+  a surviving descendant. Verify exact source restore, isolated cleanup, and recovery across
+  restart without overlapping generations.
+
+  Activation requires packaged signed-in evidence on the exact provider/driver selection under
+  TS-04.R135 for Launch with safe Stop and exit cleanup, Resume, chat-to-terminal Switch and
+  terminal-to-chat Switch individually. Capture effective inputs, launch-only registration,
+  ordinary approval wait and settlement, real turn reset and completion, native identity and
+  archive recovery where applicable. For xterm verify bounded drain and complete fan-out through
+  the Chuck PTY hub with zero and two viewers, plus detach. For tmux verify native output and
+  reattach on an existing server. For iTerm2 verify the actual native view and exact cleanup.
+  Verify detached observation and viewer behavior on the surface each driver provides, including
+  concurrent views where supported. External drivers additionally require FS-07.A12. Fixtures and
+  help output qualify no live operation. A missing receipt disables its operation and any route
+  that depends on it.
 
 - **A66** (planned) (R98) — Bind with a real isolated user/project fixture and test precedence
 against the CLI. Exercise preview/change-before-bind, trust boundary, escaping symlink,

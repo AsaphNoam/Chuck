@@ -2700,18 +2700,99 @@ settled binding before any result, output, release, or dependent write or public
 existing cancellation, turn-end and generation teardown paths for pending approvals. Reuse the
 durable result and cleanup intent for committed reports across a lost reply or restart under R134.
 
-**R135 (planned) — Supervise Antigravity terminal sessions and hooks.** Use a backend-owned
-interactive launch profile in the existing terminal runtime. Resolve the same executable/model,
-compose cwd, additional directories, additive persona, scoped coordination and native resume ID.
-Establish launch-scoped hook delivery without editing personal or project files; demonstrate turn
-start/end, session ID and waiting/exit signals on each declared driver. Map hook identity to the
-current registration/generation and feed the normal status, mailbox and turn-budget owners. Use the
-existing PTY hub, driver reconciliation and process-group teardown. Preflight target composition and
-hooks before switch commits; on failed preparation restore the source per the existing switch
-contract. Qualify chat-to-terminal and terminal-to-chat native history separately. Test xterm,
-tmux and iTerm2 with the same interactive argv and hook receiver. Qualify per-launch registration
-in an isolated fixture before offering this interface. If the CLI can load hooks only by changing
-the person's global or project configuration, record the missing launch-scoped mechanism.
+**R135 (planned) — Supervise Antigravity terminal sessions and hooks.** Apply FS-09.R97/A65
+through the existing launch, registration, terminal and switch owners.
+
+- **Eligibility.** Use one resolver and verdict with reason for projection and admission. Evaluate
+  the selected backend item and composed selection against a receipt binding the resolved
+  executable identity (including path, fingerprint, version and Installed/Bundled source),
+  platform, applicable model/launch and auth profile semantics, actual driver identity and
+  availability/control contract, operation and applicable ACP/native history contract. Resolve
+  defaults and saved drivers before evaluation. `/api/backends` and `/api/capabilities` provide
+  display inputs through that verdict, with New Agent, Resume and both Switch directions consuming
+  the applicable result instead of composing type and installation booleans. Unknown or changed
+  evidence refuses. Under the lifecycle claim, revalidate source generation, selected inputs and
+  executable/driver proof before source teardown, and bind execution to the checked identities.
+  A substitution detected during start fails the start and follows cutover recovery. Never use a
+  different binary, driver, model or history route to make the request succeed. Every start route
+  requires the driver/provider's safe Stop and cleanup proof, and each handoff requires its exact
+  source restoration route. Loss of admission proof for a new start leaves Stop available for
+  an already-owned generation subject to its process proof.
+
+- **Launch inputs and registration.** Compose a provider-owned interactive profile via the shared
+  LaunchSpec resolvers. Use provider-native argv/env for the resolved executable, cwd, approved
+  additional roots, model, additive persona and native resume request. The Claude flag builder and
+  Claude settings file are not valid Antigravity carriers. Require native readback or validated
+  observable evidence for every required effective input and the approved hook delivery mechanism.
+  Missing delivery, including additive persona or launch-only hooks, keeps the operation closed.
+  Use only per-launch child settings or private temporary Chuck-owned artifacts with scoped access.
+  Preserve ambient provider configuration and account selection. Neither preflight nor activation
+  edits user/project settings, overrides the account, installs a persistent plugin, or injects
+  approval shortcuts. Mint scoped hook credentials before spawn and bind them to the agent,
+  generation and expected provider contract. Any authorized coordination registration uses its own
+  existing scoped authority and only the approved tools, with the same generation lifetime. Prove
+  scope and effective loading before admitting such tools. Preserve mailbox recipient exclusion
+  and existing terminal/chat-only boundaries. Redact tokens, private paths and launch secrets from
+  public capability/status output and driver-visible identifiers.
+
+- **Startup, identity and status.** Set up a pending startup binding before the child can emit
+  hooks. Accept only authenticated, generation-matching startup evidence while pending. Retain at
+  most one root identity candidate per startup, bound by the existing hook ingress body limit and
+  a bounded startup deadline covering driver handshake and provider evidence. Permit idempotent
+  duplicates, reject conflicts and discard the binding on expiry, cancellation or teardown.
+  Require a provider-proved root association, with
+  `conversationId` parsed as the native ID. A token plus a nonempty ID is insufficient. Join the
+  candidate with proved process ownership and effective inputs before committing eligibility to
+  publish success. Fresh Launch commits one root ID to the session. Resume and chat-to-terminal
+  require effective root ID equal to the requested saved ID. Terminal-to-chat requires an ACP
+  restore acknowledgement for the same ID and effective selection before reporting `native_resume`.
+  Persist the verified identity with the existing archive owner. Later session events cannot
+  replace it. Reject nested, foreign and stale events before any identity, status or budget write.
+
+  The qualified provider event map requires correlated root prompt acceptance, approval wait and
+  resolution, and authoritative turn completion/interruption. Feed one stable root turn ID per
+  accepted prompt to `terminalTurnID`/`resetTurnBudgetTx` exactly once. Map the proved approval
+  signal to `waiting_input`, settle it through terminal input and move back to current-turn status
+  on correlated provider evidence. Only a matching end settles the turn and republishes idle.
+  `PreInvocation` is model-call evidence and cannot open a turn or reset limits. Process exit comes
+  from the driver/process owner and interrupts outstanding state after cleanup, without synthesizing
+  a successful turn. Ignore duplicates, obsolete turns and delayed generations. Do not infer
+  these boundaries from timing, screen text or a generic launch/Stop hook. If the native contract
+  cannot supply the required correlations, keep dependent operations unavailable.
+
+- **Switch.** While the source is live, build a side-effect-free target plan through the same
+  composer, including selection, launch inputs, hook/registration prerequisites, driver and native
+  history direction. Capture the source's interface, actual driver, frozen provider/model and
+  launch inputs, native ID, archive checkpoint and generation. Validate exact restoration as part
+  of preflight. Refusal sends no Cancel/Stop, writes no replacement state and creates no target
+  registration or process. The exclusive lifecycle claim spans recheck, source teardown, target
+  start and any rollback. Commit the target projection only after proof. After a late failure,
+  settle target teardown before starting the saved source with a new generation, fresh scoped
+  credentials and the exact saved inputs, using the same identity confirmation as a normal start.
+  Return `switch_failed_rolled_back` only after that restore commits. If restore fails, preserve
+  the original archive and report the stage and reason. Block competing starts while ownership or
+  cleanup is unresolved. Never downgrade to a primer or silently substitute xterm.
+
+- **Cleanup.** Use one idempotent generation-scoped path for Stop, Switch, failed start/Resume,
+  failed rollback, shutdown and unsolicited exit. Own the exact view, process-group proof, startup
+  and registration artifacts as each is acquired. Reuse the shared driver/bootstrap proof and
+  restart reconciliation. Reserve recoverable startup ownership before opening a view. Key that
+  reservation by the unique generation machine handle so a crash before a driver reply can resolve
+  the exact view. Gate child execution on a durable binding of the view and proved group. If that
+  write fails, the blocked child exits on refusal, timeout or loss of its host handshake, and the
+  reservation remains available to reconcile the view. The binding survives later session
+  persistence or `WriteRunning` failure. Revoke hook/MCP admission when retiring the generation,
+  release its temporary artifacts and pending status, then use live Stop's identity checks and
+  bounded termination for the owned group. Leader exit is not group death. Close only the exact
+  owned view and PTY hub; viewer detach does not call teardown. Treat a missing owned view as
+  closed only with driver evidence. If process proof, group death or view cleanup is uncertain,
+  retain its durable ownership and recovery reason for Stop and reconciliation across restart.
+  Do not signal reused PIDs or close a replacement view. Clear ownership and publish terminal
+  status only after cleanup is proved. Remove a failed fresh launch's partial archive under
+  FS-01.R28 after confirmed stop, and preserve any preexisting history and committed native ID.
+  Reconcile partial writes idempotently before admitting a retry. A late callback can neither
+  retire a replacement generation nor affect another agent. Keep xterm's single-reader bounded
+  PTY hub. External drivers use their native views and the R102 ownership contract.
 
 **R136 (planned) — Connect native Antigravity configuration.** Implement an Antigravity reader under
 internal/configsource using the FS-08 preview-token, approved roots, redaction, linked/mirrored
