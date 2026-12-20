@@ -2821,20 +2821,41 @@ through the existing launch, registration, terminal and switch owners.
   retire a replacement generation nor affect another agent. Keep xterm's single-reader bounded
   PTY hub. External drivers use their native views and the R102 ownership contract.
 
-**R136 (planned) — Connect native Antigravity configuration.** Implement an Antigravity reader under
-internal/configsource using the FS-08 preview-token, approved roots, redaction, linked/mirrored
-generation and freshness contracts. Inventory documented user settings, workspace and user
-MCP/hooks, rules and skills as bounded metadata. Support only fields with demonstrated effective
-precedence on the chosen CLI. Apply trusted project scope and immutable launch snapshots; express
-unresolved fields as native passthrough. Source files are read-only and the native runtime continues
-to own execution of its configuration. Deduplicate scoped Chuck registration by identity. Exclude
-auth stores, arbitrary env values, server headers and hook command bodies from previews, mirrors,
-diagnostics and remote responses. Unlink restores catalog ownership through the normal binding
-transaction. Start the reader from documented user `~/.gemini/antigravity-cli/settings.json`,
-user `~/.gemini/config/{hooks,mcp_config}.json` and project `.agents/{hooks,mcp_config}.json`
-within approved roots. Reference executable customizations as metadata. Compare conflicting
-user/project values with the selected CLI in an isolated project before declaring precedence.
-Only an explicit source connection grants Chuck permission to inventory those files.
+**R136 (planned) — Connect native Antigravity configuration.** Apply TS-07.R20–R24 through the
+existing federation manager and the shared ACP start path. The reader allowlist starts with user
+`~/.gemini/antigravity-cli/settings.json`, user `~/.gemini/config/{hooks,mcp_config}.json`, project
+`.agents/{hooks,mcp_config}.json`, and metadata for the documented `rules/` and `skills/` layouts
+under the approved `.gemini/config/` and `.agents/` directories. Scope detection may check the
+presence of relevant unsupported discovery entries at allowlisted locations without reading or
+following them. Provider-specific precedence needs evidence for the exact ACP route and field.
+The personal settings file is the only native model-setting input in this reader allowlist.
+Trusted workspace customizations may affect native startup within the approved scope. A model-like
+key in a workspace customization file does not supply a model override. Compare conflicting
+personal/workspace customizations for each supported precedence claim, including the personal-only
+case, before reporting the winning layer.
+
+Before registration or Switch teardown, prove that the selected executable and actual composed
+child inputs can deliver the admitted setup within its approved boundary. Do not qualify a route
+from discovery, `--help`, an interactive trust decision from another surface, or a successful RPC
+envelope. A native declaration of `chuck-messaging` blocks the bound start with `409 source_conflict`
+unless exact generation-scoped registration identity equivalence is proved. In the qualified case,
+register it once. Keep R116's prompt, working directory, additional directories and scoped MCP
+contract, R117's ordinary approval policy and provider-owned sign-in. This extension does not
+enable any other Antigravity operation.
+
+For explicit or override models, apply the resolved provider ID with R116's session-scoped
+configuration and fresh readback. For inheritance, send no model selection at executable or ACP
+startup and require a fresh effective model ID from the correlated `session/new` or `session/load`
+result or a qualified readback of that same session. Where a configured native value is expected,
+the observed model must match the qualified precedence result. Where native setup leaves the
+model unset, accept the provider-reported default on a fresh selection. On ordinary continuation,
+require the observed ID to equal the frozen ID even if `session/load` reverts to a different
+provider default. Missing or mismatched readback refuses before publishing a successful start or
+dispatching any first turn, including automated turns. Tear down a failed candidate through the
+existing generation owner and use the existing Switch rollback when teardown already occurred.
+No host config operation writes native source files. Provider startup can have its own effects.
+The FS-09.A66 receipt must establish whether the tested route preserves the original setup files,
+including any startup normalization. A route that writes those files does not qualify.
 
 **R137 (planned) — Offer an explicit bundled Antigravity runtime.** Extend providerexec, the staged
 release layout, component manifest and integrity verification for the exact OS/architecture

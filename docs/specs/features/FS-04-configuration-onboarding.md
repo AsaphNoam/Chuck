@@ -368,6 +368,7 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
   latch, Set up later, and completion writes keep their existing contracts. Returning/resuming
   onboarding derives the selected configured backend and its actual type before deciding whether
   Config applies; it never silently links a different provider through a hard-coded fallback.
+  The planned Antigravity extension uses FS-08.R38's separate Preview and Connect actions.
 
 ## 3. States & transitions
 

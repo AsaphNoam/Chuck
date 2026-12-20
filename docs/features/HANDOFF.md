@@ -78,10 +78,10 @@ links the setup change, seven expansion units and their provider acceptance crit
   **AGY-TERMINAL-1** through **-5** after an independent fix check. All native operations remain
   unavailable. The provider qualification operator owns the separate [signed-in FS-09.A65 and external-driver FS-07.A12 gates](ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
-- **Antigravity configuration design review found five Must fixes.** Fixture implementation
-  waits for design closure. The design owner should resolve **AGY-FEDERATION-DESIGN-1** through
-  **-5**. The provider qualification operator owns the separate signed-in launch and resume gate.
-  [Review findings](#antigravity-configuration-design-review) ·
+- **Antigravity configuration design revised.** **AGY-FEDERATION-DESIGN-1** through **-5**
+  await independent Codex Sol 6.2 High verification before fixture implementation. The provider
+  qualification operator owns the separate signed-in launch and resume gate.
+  [Design revision](#antigravity-configuration-design-review) ·
   [FS-09.A66 gate](ACCEPTANCE-GATES.md#antigravity-configuration-activation)
 
 ## Active change
@@ -893,107 +893,30 @@ external drivers. [Hook reference](https://antigravity.google/docs/hooks/?tab=cl
 
 <a id="antigravity-configuration-design-review"></a>
 
-### Connect native Antigravity configuration (independent design review at `c6f8d610`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Connect native Antigravity configuration (revision awaiting verification) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-The [waiting change](../ready-changes/antigravity-federation.md) can reuse the source manager,
-manifest, preview token and execution contract. The recorded isolated `agy` 1.5.20 help advertises
-model and session-only settings flags. Effective ACP precedence and workspace trust still need
-operation-specific evidence. Keep the fixture matrix independent of the signed-in gate. The
-following decisions must be in the design before fixture implementation starts.
+The [waiting change](../ready-changes/antigravity-federation.md) addresses the five Must fixes
+recorded in `e31553bc`. Fixture implementation waits for independent Codex Sol 6.2 High
+verification of this revision.
 
-- **Must fix** **AGY-FEDERATION-DESIGN-1** — Define the admission and model-selection contract
-  for the actual Antigravity ACP child. On launch or Resume after a setup, executable or workspace
-  change, a bound operator could see inherited provenance while the child loads different setup.
-  `composeFederation` checks the discovered root, and the child-environment check is Claude-only.
-  Antigravity `session/load` can revert to the provider default, and startup verifies model
-  delivery only when a model ID is supplied. Reuse the execution contract to distinguish explicit
-  provider model ID, binding override, native omission and the unbound catalog path. Specify what
-  ordinary continuation preserves, what explicit refresh resolves at the frozen cwd, and how
-  inherited startup establishes the effective model. Define a shared fail-closed admission for
-  bound native execution against the selected executable, composed environment and actual cwd,
-  including changed or missing proof before registration or Switch teardown. Plain unbound chat
-  retains its existing path. Verify user-only and trusted-project precedence with distinct
-  values, a provider-model alias, unset and reset overrides, same-identity Resume and refreshed
-  Resume. Verify untrusted or unknown project setup stays unapplied, and a native declaration
-  with Chuck's reserved MCP ID cannot shadow or duplicate scoped registration. Use the existing
-  `source_conflict` refusal unless identity equivalence is established. Current Google docs
-  describe separate CLI trust and kind-specific workspace discovery, including repository
-  ancestors. The CLI settings docs also describe startup normalization. Distinguish Chuck's
-  no-write operations from possible writes by the CLI during an isolated acceptance run and
-  record whether the qualified ACP path preserves the original setup files (FS-08.R16–R21/R37,
-  FS-09.R88/R98/A66, TS-02.R53, TS-04.R136, TS-07.R19, INV §§6/12/20/24).
-  [`config_sources.go`](../../internal/server/config_sources.go#L566) ·
-  [`chat.go`](../../internal/runtime/chat.go#L4380) ·
-  [Workspace trust](https://antigravity.google/docs/workspace-trust/) ·
-  [Customization discovery](https://antigravity.google/docs/customization-discovery/?tab=cli) ·
-  [Settings](https://antigravity.google/docs/settings/)
+- **Must fix** **AGY-FEDERATION-DESIGN-1** — FS-08.R39–R40, TS-04.R136 and TS-07.R22 cover actual-child
+  admission, effective-model readback, provider-ID precedence, frozen continuation and explicit
+  refresh at the saved cwd. Reserved MCP conflicts block unless identity equivalence is proved.
+- **Must fix** **AGY-FEDERATION-DESIGN-2** — TS-07.R20 confines read and fingerprint work at open,
+  persists only personal roots and bounds each operation's inventory, bytes, concurrency and
+  lifetime.
+- **Must fix** **AGY-FEDERATION-DESIGN-3** — FS-08.R38 and TS-07.R21 require deliberate Preview and Connect
+  actions and an atomic, preview-bound, source-only commit.
+- **Must fix** **AGY-FEDERATION-DESIGN-4** — FS-08.R42 and TS-07.R23 fence refresh and publication by
+  binding ownership, scope and order, including first-failure stale status.
+- **Must fix** **AGY-FEDERATION-DESIGN-5** — FS-08.R41 and TS-07.R24 define allowlisted reports and
+  diagnostics, existing phone authorization and evidence-gated override controls.
 
-- **Must fix** **AGY-FEDERATION-DESIGN-2** — Define and enforce the reader's per-operation roots
-  and resource bounds. A backend-global binding previewed for project A must give a later launch
-  in project B only B's project scope. Preview currently copies `Report.ApprovedRoots` into the
-  persisted binding, and the comparison resolver includes its current project in that report.
-  The shared fingerprint helper checks a path and then opens it separately with unbounded
-  `os.ReadFile`. A misplaced, replaced or oversized native entry could make an operator's
-  refresh read outside consent or stall. Persist only the approved personal roots for the
-  allowlisted paths in R136, keep project approval local to each resolution, and enforce
-  confinement at open with bounded regular-file reads and bounded inventory. Treat unsupported
-  manifests, ancestor scope or native execution outside the approved boundary as unproven.
-  Verify user-only resolution, A-to-B launch, escaping and replaced paths, and non-regular and
-  oversized entries using disposable fixtures (FS-08.R6/R7, TS-04.R136, TS-07.R2/R4,
-  INV §§14/16).
-  [`manager.go`](../../internal/configsource/manager.go#L182) ·
-  [`codex.go`](../../internal/configsource/codex.go#L84) ·
-  [`security.go`](../../internal/configsource/security.go#L19)
-
-- **Must fix** **AGY-FEDERATION-DESIGN-3** — Specify which explicit action grants preview authority
-  and what the token commits. The existing panel immediately binds after preview and asks for
-  automatic model sync, while the local import path has no Antigravity reader. Adding the provider
-  mapping alone could connect without showing Antigravity's scoped preview and report a misleading
-  import outcome. The bind handler also checks the token's provider only after consuming it, and
-  the shared digest covers file fingerprints alone. Preserve the existing token seam with an
-  inspectable, explicit Antigravity connection, source-only bind unless a separate qualified
-  import is selected, and a check for backend compatibility before one-use consumption. Define
-  how the token captures the approved selection, trust decision and relevant file set and how bind
-  revalidates them under the binding transaction. Verify discovery or onboarding skip performs
-  no inventory, wrong provider spends no valid consent, and changes to the source or its applicable
-  scope require a new preview (FS-08.R2–R5/R25, FS-09.R98/A66, TS-07.R3/R13/R16/R17, INV §§5/15).
-  [`ConfigSourcePanel.tsx`](../../ui/src/features/settings/ConfigSourcePanel.tsx#L190) ·
-  [`config_sources.go`](../../internal/server/config_sources.go#L224) ·
-  [`modelautosync.go`](../../internal/config/modelautosync.go#L63) ·
-  [`security.go`](../../internal/configsource/security.go#L56)
-
-- **Must fix** **AGY-FEDERATION-DESIGN-4** — Define ownership of the refresh result after unlink
-  or rebind. Manual refresh and watcher refresh read the binding, resolve outside its mutation
-  lock and install or mark a generation stale without checking that binding again. Unlink correctly
-  removes the manifest entry and calls `ForgetBackend`, but an older refresh can subsequently
-  republish the detached source or overwrite the replacement's health. The panel also accepts
-  late refresh results independently of unlink. Fence success, failure, watcher state, mirror and
-  publication against the current binding and refresh order. Give a failed first resolve a
-  repairable stale status even when no last-known-good generation exists. Test held refreshes
-  completing after unlink, after rebind and after a newer refresh, and verify that future launches
-  use the replacement or catalog without hot-mutating running sessions (FS-08.R15/R16/R25–R27,
-  TS-07.R7–R9, INV §§1/5/23).
-  [`manager.go`](../../internal/configsource/manager.go#L157) ·
-  [`watch.go`](../../internal/configsource/watch.go#L138) ·
-  [`config_sources.go`](../../internal/server/config_sources.go#L393) ·
-  [`ConfigSourcePanel.tsx`](../../ui/src/features/settings/ConfigSourcePanel.tsx#L229)
-
-- **Must fix** **AGY-FEDERATION-DESIGN-5** — Carry safe provenance and unsupported state to the
-  operator. The refresh handler discards `Report`. The panel shows `Effective` without the
-  preview's skipped or passthrough report and exposes effort override without Antigravity
-  federation evidence. An operator could treat a configured or visible value as active, or have
-  no repair detail when its project layer is skipped. Specify a bounded, allowlisted projection
-  for preview and refresh with field scope, provenance, stale health, and skipped/unsupported
-  reasons. Gate override fields on demonstrated delivery. The source error mapper exposes
-  classified error strings, so require sanitized diagnostics at the reader boundary. Test
-  credential-free sentinels for auth, env, headers and hook bodies across successful and failed
-  local responses, phone denial and any allowed projections, SSE, caches, session snapshots and
-  logs. Preserve the existing phone route policy (FS-08.R4/R14/R24/R28, FS-09.R98/A66,
-  TS-04.R136, TS-07.R8–R10, INV §§8/11/14/20/22).
-  [`config_sources.go`](../../internal/server/config_sources.go#L336) ·
-  [`sourceAPIError`](../../internal/server/config_sources.go#L740) ·
-  [`ConfigSourcePanel.tsx`](../../ui/src/features/settings/ConfigSourcePanel.tsx#L318) ·
-  [`remote_routes.go`](../../internal/server/remote_routes.go#L163)
+FS-08.A15 and FS-09.A66 map the fixtures to the review findings. The provider qualification operator
+owns the separate [signed-in FS-09.A66 gate](ACCEPTANCE-GATES.md#antigravity-configuration-activation).
+No material operator decision is pending for the design revision. Native scope, fresh model
+readback and source-file preservation remain qualification evidence. Verification for this
+documentation revision uses `make check-specs`, `git diff --check` and scoped link checks.
 
 ### COMPACT-WAIT-1 — provider commands inside waiting assignments — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

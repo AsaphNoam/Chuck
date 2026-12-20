@@ -8,7 +8,8 @@
 
 This spec owns the architecture for read-only discovery and composition of Claude Code/Codex native
 configuration: authority, provider resolvers, preview consent, binding persistence, effective views,
-freshness/watch behavior, cache, launch freezing, and redaction. FS-08 owns user-visible behavior.
+freshness/watch behavior, cache, launch freezing, and redaction. R20–R24 specify the planned
+Antigravity extension. FS-08 owns user-visible behavior.
 
 ## 2. Design & constraints
 
@@ -159,6 +160,121 @@ checks the composed child environment through `preflightClaudeChildProfile`: an 
 or model `CLAUDE_CONFIG_DIR`, or `HOME` when that is unset, that selects a root other than the
 discovered personal root refuses with `source_invalid` before registration. Unbound starts keep
 their environment's own selection.
+
+**R20 (planned) — Antigravity reads use per-operation confinement.** Persist only the canonical,
+approved personal roots for the TS-04.R136 allowlist, never the whole home or a project root.
+Resolve with those roots and, only for that operation, the canonical root of the authorized
+project at the operation's cwd. An omitted project in preview or refresh supplies no project root.
+Add directories, checkout ancestry, imported references and roots stored in reports or session
+snapshots grant no authority. Apply project entries only with positive evidence of the selected
+CLI's trust for that exact scope. Without it, skip the layer with a typed reason without opening
+its entries. Detecting trust is read-only and must itself use a qualified, bounded source of
+evidence. Unknown trust supplies no approval.
+
+Use one reader for inventory, parsing, fingerprints and revalidation. Walk bounded names relative
+to verified root handles with confinement and component identity checks at open. Reject redirected
+roots, symlinks and entries replaced during the read. Use nonblocking, no-follow opens and admit
+only regular files verified on the opened handle before reading. Reject multiply linked inputs
+whose provenance cannot be confined. Read and fingerprint the same bounded bytes, then recheck
+identity and stability before accepting the result. Never follow imports or discovery manifests.
+An unsupported manifest, extra discovery scope or unverified ancestor can be reported as unproven.
+It cannot justify native execution. Optional absent entries are recorded as absent. A missing
+required file, malformed data, unapproved path or exhausted limit makes the resolution incomplete
+and ineligible for launch with a typed repair reason.
+
+Initial ceilings per resolution are 256 KiB per parsed file, 2 MiB total bytes read, 256 entries
+visited across all roots, and three directory levels below each listed customization directory.
+The same budgets include bytes used by fingerprinting and validation. Bound parsing depth to 32
+and enforce budgets before allocations or recursive work. Give each resolve a two-second deadline
+and at most four concurrent reader jobs process-wide, including previews, bind rechecks and
+watchers. Coalesce background work and refuse overflow with a bounded retry reason. A cancel or
+timeout retires the result even if a filesystem call returns later. An outstanding read continues
+to occupy its slot until it exits. Limits return explicit incomplete status, with no truncated
+generation admitted as complete.
+
+**R21 (planned) — Antigravity preview and bind have separate claims.** The explicit preview
+request names a saved target backend. Scope is shown before the read. Use the existing preview
+route and its opaque, expiring one-use token. Token state commits the target backend/provider and
+binding revision, canonical personal roots, mode, claims, profile selection, selected project
+identity and canonical path (or absence), CLI trust decision and scope evidence, and a deterministic
+digest over that selection and the relevant entries including absence, identities and fingerprints.
+An explicit project is preview context only. The supported selection is the standard personal
+setup and no named profile. The normal UI uses Linked and makes no automatic bind call.
+
+Under R17's catalog mutation lock, check the saved backend, provider and target match before
+claiming the token. Reject incompatible backends or unsupported options without spending consent.
+Re-read current project selection and trust evidence, re-resolve with R20, and compare the complete
+preview selection and inventory at the manifest commit boundary. A changed selection, trust,
+binding revision, root or file set invalidates the preview and requires a new one. One claimant can
+atomically replace the owner-only source manifest. Consume the token on commit. Refusal or failed
+manifest write leaves the previous catalog, binding and generations intact. An unchanged live
+token may be retried after a write failure. Source bind accepts no model sync request or effort
+override for Antigravity. A separate qualified import would require its own explicit action.
+Catalog item creation does not perform this connection. Publish only after the manifest commit.
+After an interrupted response, the read of the manifest-backed binding gives the committed result.
+
+**R22 (planned) — Antigravity admission covers the actual child.** Use one check for bound
+Antigravity ACP starts, including Launch, Resume/wake, Switch targets and rollback, and other
+start paths relying on the frozen setup. Its inputs are the selected executable identity/version
+and operation-qualified route, final args, composed child environment and its effective personal
+setup and auth origin, actual canonical cwd and startup discovery roots, CLI workspace trust,
+binding ownership and read proof. Account for ambient/backend/model selectors, repository ancestry,
+add-directory discovery and unsupported manifests in determining the child's setup footprint.
+Require proof of equivalent inputs at the start boundary, including executable and source
+substitution. A fresh resolve alone does not prove what the child opens. If the route cannot bind
+approved inputs to the child through startup, or cannot keep untrusted or out-of-scope setup
+unapplied, refuse `source_invalid` or `approval_required` before registration or Switch teardown.
+Recheck proof at spawn and before publishing the confirmed start. Serialize these claims with
+binding changes and fence candidate work and callbacks when proof is lost during startup. Bound
+routes with no operation-specific receipt stay unavailable in production.
+
+For a fresh selection use the explicit provider ID, then the normalized binding override, then
+native omission. Keep catalog keys separate from provider IDs and distinguish configured values
+from R136's confirmed effective ID. Store the confirmed ID for both choice kinds in TS-02.R53's
+execution contract, including the observed ID alongside a native choice. Store only redacted scoped
+setup proof and current-choice provenance. For ordinary continuation revalidate current authority
+and the frozen setup proof, then preserve the model choice kind and ID, regardless of changes to
+catalog aliases or binding overrides. An override-only edit replaces the refresh owner under R23
+while preserving the source approval identity. Unlink or re-approval creates a new authority
+identity even for the same path. An explicit model selection on continuation changes only that
+choice. If the original authority was removed or replaced, the effective setup changed, or a
+legacy record lacks proof, require explicit refresh or repair. For `config_refresh:true`, resolve
+the current binding and precedence at the frozen cwd with existing project authorization. If
+unlinked, use the existing catalog path and clear bound provenance on success. Commit a replacement
+contract only after successful start confirmation. Keep permissions, auth origin, conversation
+identity and native session ownership under their existing contracts. Unbound starts do not enter
+the Antigravity federation admission path.
+
+**R23 (planned) — Antigravity refresh has a binding owner and an order.** Give each committed
+binding incarnation a distinct identity, including replacements with identical contents. Serialize
+ownership changes with manifest mutation. Fence every resolution (manual, watcher, sweep,
+hydration or launch) with the binding identity, current scope identity, and ordered attempt for
+that backend/scope. Recheck all three at effect time. Only the latest current attempt may install
+success or failure, schedule watches, install a mirror or publish an update. A superseded launch
+resolution may retry under current authority within its budget or return a typed conflict. It
+cannot serve obsolete launch input. Successful unlink, prune or replacement invalidates pending
+claims, watches and the old cache before returning. In-flight reads retire their results and can
+start no further reads under revoked authority. Failed unlink leaves the prior owner intact.
+An owned timeout can install a typed stale status at its deadline. The late read adds no effects.
+The first failed resolve installs stale health with no effective view. Later failures can retain
+only the current owner's last-known-good display. On restart derive ownership from the manifest
+and hydrate before watching. The panel ignores responses and invalidations older than its current
+binding and request order, and clears pending preview/refresh state when the owner changes.
+
+**R24 (planned) — Antigravity reports are allowlisted at the reader boundary.** Preview and
+refresh share a bounded projection containing scope (personal/project), allowlisted field and
+asset kinds, fixed relative path labels for known locations, status, provenance, and typed skipped
+or unsupported reasons. Expose a model selector only after matching it to a recognized provider
+model ID. Asset counts use the inventory bound and arbitrary filenames and selectors are omitted.
+Separate native configured values, Chuck override, provider-confirmed effective and unknown.
+Arbitrary native keys and unclassified values contribute only a fixed unsupported/passthrough reason. Cache and
+session projections take only the allowlisted subset needed by their readers. Per-file fingerprints
+stay private to host resolution. Retain a scope and digest for continuation checks in the internal
+session contract. Use fixed diagnostic codes and bounded messages from the reader onward,
+including parse, path, limit and child failures. Exclude source
+bodies, auth stores or values, environment values, MCP headers and endpoint data, and hook bodies
+from serialized output and diagnostic causes. SSE uses only its existing identity, generation,
+health and changed-field envelope. Keep existing local and paired-phone guards and projections.
 
 ## 3. Interfaces & data shapes
 

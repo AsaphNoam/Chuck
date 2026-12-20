@@ -14,7 +14,8 @@ for the Codex child only (R32). The feature covers discovery, preview and consen
 operation, freshness, launch/resume semantics, and the Settings/onboarding experience.
 
 Federation is optional. An unbound backend continues to use `backends.json` exactly as described by
-FS-04 and FS-09. OpenCode and Antigravity do not participate in federation.
+FS-04 and FS-09. OpenCode does not participate. R38–R42 specify the planned Antigravity extension
+to the shipped provider rules.
 
 ## 2. Behavior
 
@@ -195,6 +196,39 @@ Normal resume uses a persisted effective model choice, not the catalogue label; 
 model reset means native inheritance for a bound source, and empty effort reset falls through
 the existing effort precedence/default. This correction does not implement arbitrary setup mirroring.
 
+- **R38** (planned) — For a saved `antigravity-acp` backend, Settings and optional onboarding
+  offer **Preview native configuration**. This explicit action authorizes one read-only assessment
+  of the displayed personal scope and any expressly selected API project scope. Discovery,
+  opening the panel, and advancing or skipping onboarding do not inventory source files. The
+  ordinary preview is user-only and works without a configured project. Inspect the scope,
+  configured values and skipped fields before selecting **Connect**. Connect uses the displayed
+  preview's one-use token and stores a backend-global binding. It leaves model sync and the
+  catalog alone. A changed selection, source or trust scope requires a new preview. Canceling or
+  abandoning preview leaves the current binding as it was. Antigravity's ordinary UI uses Linked.
+- **R39** (planned) — A bound Antigravity start chooses the explicit provider model ID selected
+  for that start, then a nonempty binding model override, then native inheritance with no model
+  override sent. Reset clears the binding override for subsequent fresh starts. A bound start
+  reports the model only after confirmation from its own ACP session. Ordinary Resume and
+  same-identity Switch keep the frozen effective model and setup, subject to revalidating that
+  the child can still use them. An explicit model selection for the continuation changes the
+  model and preserves the setup. **Resume with latest setup** explicitly resolves the current
+  selection at the saved working directory and replaces the frozen selection only after a
+  successful start. When unlinked, this action uses the ordinary catalog selection. Ordinary
+  continuation of a previously bound session whose approval or setup is no longer valid refuses
+  with repair guidance. New, unbound chat uses the ordinary catalog path.
+- **R40** (planned) — A project layer requires its own proved Antigravity CLI trust and scope.
+  Untrusted or unknown project layers are skipped. Bound execution may proceed with personal
+  setup alone only when the selected ACP route is proved to exclude those layers. Missing or
+  changed setup proof blocks the affected start and keeps the source inspectable. Bound execution
+  requires the signed-in qualification in FS-09.A66. Source connection grants no sign-in,
+  permission change, trust change or native file write authority.
+- **R41** (planned) — Preview and refresh show the same allowlisted source report. Distinguish
+  configured values, Chuck overrides, confirmed effective values, and unknown values. Show safe
+  field scope, provenance, skipped or unsupported reasons, and health with a repair action.
+  Offer only overrides with verified session delivery for that field. An effort override is
+  unavailable in this change. Native passthrough does not establish that an asset ran or that a
+  configured model is available to the account. Existing phone authorization and field policy apply.
+
 ## 3. States & transitions
 
 - **R25** — An unbound backend uses `backends.json`. Preview leaves it unbound. A successful token
@@ -206,6 +240,12 @@ the existing effort precedence/default. This correction does not implement arbit
 - **R27** — Unlink deletes the binding, drops its in-memory generations, returns `204`, and restores
   ordinary `backends.json` behavior for future launches. It does not modify native files or running
   sessions.
+- **R42** (planned) — Antigravity refresh and watch results belong to the binding and scope they
+  resolved, in refresh order. A failed first resolve shows a repairable stale binding even without
+  an earlier good view. A later failure may keep the prior redacted view marked stale. Only the
+  current owner can publish a result. Unlink or replacement retires the old view, and a late
+  success or failure cannot restore it. New launches use the current binding or catalog. Running
+  sessions keep their admitted setup and model.
 
 ## 4. Edge cases & errors
 
@@ -292,6 +332,13 @@ the existing effort precedence/default. This correction does not implement arbit
 sentinels prove actual supported setup or preflight refusal, never misleading success. Exercise
 empty/nonempty/absent model and effort overrides, edited catalogue defaults, legacy snapshots,
 resume/switch/rollback and native ancestor project layers. Credentialed adoption remains separate.
+
+- **A15** (planned) (R38–R42) — Exercise Settings, optional onboarding and the existing API with
+  disposable files and fake ACP as specified by FS-09.A66. Verify preview and Connect are separate
+  operator actions, Skip causes no inventory, changed scope requires a new preview, and refresh
+  gives a repair path even on first failure. Verify no obsolete report reappears after unlink,
+  replacement or a later refresh. Verify inherited, overridden, skipped, unknown and stale states
+  remain distinguishable in the applicable responses and on screen.
 
 ## 6. Deviations & open decisions
 

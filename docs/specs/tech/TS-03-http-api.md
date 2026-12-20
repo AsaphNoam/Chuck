@@ -328,6 +328,11 @@ is the authoritative resulting catalog. The request/response schemas, mocks, que
 SSE invalidation change in lockstep under R11/R13. All routes remain under the existing `localOnly`
 guard; no new configuration-source endpoint or provider credential transport is introduced.
 
+The planned Antigravity extension uses the same routes under TS-07.R20–R24. Antigravity preview
+names a saved `backend_id`. Bind expressly confirms that token with model sync disabled. Preview
+and refresh supply the allowlisted report, and a failed refresh supplies typed repair detail
+owned by the current binding. Existing paired-phone route authorization applies.
+
 **R23** — `POST /api/backends` is an item-scoped create operation and the only route
 added by this change. Its body is
 `{backend_id:<valid-id>,name:<display-name>,type:<backend-type>,connect_native_configuration?:boolean}`.

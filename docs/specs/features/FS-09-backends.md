@@ -603,9 +603,10 @@ agent preserves unrelated private work.
   from starting. Viewer disconnect alone leaves the generation running.
 
 - **R98** (planned) — A person can explicitly preview, bind, refresh, override and unlink native
-Antigravity setup through the existing configuration-source controls. Show source provenance, scope
-and stale/unsupported fields. Personal sign-in remains provider-owned and plain opt-in chat
-continues to work with no binding.
+  Antigravity setup through the existing configuration-source controls under FS-08.R38–R42.
+  Show source provenance, scope and stale/unsupported fields. Personal sign-in remains
+  provider-owned, existing permission policy applies, and plain opt-in chat remains available
+  with no binding.
 
 - **R99** (planned) — On release targets with an approved distributable runtime the operator can
 explicitly select Bundled Antigravity. Installed remains the default and is independently
@@ -1225,11 +1226,16 @@ implementation but cannot activate a production route.
   help output qualify no live operation. A missing receipt disables its operation and any route
   that depends on it.
 
-- **A66** (planned) (R98) — Bind with a real isolated user/project fixture and test precedence
-against the CLI. Exercise preview/change-before-bind, trust boundary, escaping symlink,
-malformed/gone source, stale launch, concurrent refresh and unlink. Assert original native files are
-unchanged and test serialized local/phone results for redaction. Check one installed signed-in
-launch and resume with inherited and overridden models.
+- **A66** (planned) (R98) — Verify FS-08.A15 and TS-04.R136 using disposable personal/project
+  trees, fake ACP and the defensive fixture matrix in the
+  [native configuration change](../../ready-changes/antigravity-federation.md). Assert contained
+  and bounded reads, transactional consent, current binding ownership, effective model and scope
+  checks, native file preservation, and allowlisted serialized results and diagnostics.
+  Separately, qualify installed Launch and Resume with packaged Chuck and an isolated signed-in
+  home and workspace, for both inherited and overridden models. Record executable identity and
+  route, actual user/project scope and precedence, effective model readback, and preservation of
+  the original setup files during each operation. Bound native execution requires the applicable
+  signed-in receipt. Fixtures qualify Chuck behavior only.
 
 - **A67** (planned) (R99) — Build a staged package for each qualifying target; verify recorded
 version/integrity, reject a missing/wrong-architecture/altered artifact, launch with sparse PATH,
