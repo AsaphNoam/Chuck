@@ -80,8 +80,8 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 - **Antigravity configuration design review closed.** Independent verification of `48325deb`
   against `fa16b6b6` closed **AGY-FEDERATION-DESIGN-1** and **-3**. Findings **-2**, **-4**
-  and **-5** remain closed. The disposable-tree and fake-ACP implementation is
-  [queued for independent review](#antigravity-configuration-implementation-review).
+  and **-5** remain closed. Independent review of the disposable-tree and fake-ACP
+  implementation recorded [AGY-FEDERATION-1 through -6](#antigravity-configuration-implementation-review).
   The provider qualification operator owns the open signed-in Launch and Resume gate.
   [Design verification handoff](#antigravity-configuration-design-review) ·
   [FS-09.A66 gate](ACCEPTANCE-GATES.md#antigravity-configuration-activation)
@@ -91,9 +91,9 @@ links the setup change, seven expansion units and their provider acceptance crit
 <a id="connect-native-antigravity-configuration"></a>
 
 [Connect native Antigravity configuration](../ready-changes/antigravity-federation.md)
-completed fixture implementation in `fc4546fd..d23704cf`. The next action is the
-[independent implementation review](#antigravity-configuration-implementation-review).
-The supervisor owns dispatch. The provider qualification operator owns the
+completed fixture implementation in `fc4546fd..d23704cf`. The next action is `/fix` for the
+[whole reviewed unit](#antigravity-configuration-implementation-review). The supervisor owns
+dispatch. The provider qualification operator owns the
 [signed-in acceptance gate](ACCEPTANCE-GATES.md#antigravity-configuration-activation).
 
 <a id="supervise-antigravity-terminal-sessions-and-hooks"></a>
@@ -399,33 +399,6 @@ None.
   switch shows it above the composer.
 
 ## Review queue
-
-<a id="antigravity-configuration-implementation-review"></a>
-
-### Connect native Antigravity configuration — implementation review
-
-- Review `fc4546fd..d23704cf` as one unit. The range includes the confined reader,
-  source consent and refresh ownership, Settings and onboarding, desktop model selection,
-  and preflight and confirmation in the bound ACP lifecycle. Governing requirements are
-  FS-08.R38–R42/A15, FS-09.R98/A66, FS-04.R49, TS-02.R53, TS-03.R22, TS-04.R136
-  and TS-07.R20–R24. The [ready change](../ready-changes/antigravity-federation.md)
-  records the defensive fixture matrix.
-- Disposable trees and HTTP exercised allowlisted reads, file substitution, bounded
-  inventory and cancellation, separate consent, manifest write failure and retry,
-  target recreation, revocation and late refresh. Fake ACP exercised omitted and
-  explicit selections, model readback, ordinary and refreshed Resume, Switch preflight,
-  startup revocation, scoped messaging, ordinary approval, Stop and abrupt exit.
-  The refusal trace fixture verified typed diagnostics without the provider error body.
-- Both Go variants passed in package batches. The final server and CLI packages passed
-  with 15-minute deadlines after the default run timed out during the server suite.
-  Focused FTS5 race checks, the embedded build, all 1,701 UI tests, the spec checks and
-  `git diff --check` passed.
-  In Chrome, onboarding Skip sent no source mutation, Preview preceded Connect, and Apply
-  and Reset used conditional revisions. A stale desktop selection kept the form input and
-  succeeded after reload. Evidence and five screenshots are in shared project resources
-  under `antigravity-federation/`.
-- The supervisor owns independent review dispatch. Production Launch and Resume require the
-  separately owned [signed-in FS-09.A66 receipts](ACCEPTANCE-GATES.md#antigravity-configuration-activation).
 
 ### Desktop chat header quota meter
 
@@ -995,6 +968,85 @@ the applicable [signed-in FS-09.A66 receipt](ACCEPTANCE-GATES.md#antigravity-con
 [Customization discovery](https://antigravity.google/docs/customization-discovery/?tab=cli)
 
 ## Review findings
+
+<a id="antigravity-configuration-implementation-review"></a>
+
+### Connect native Antigravity configuration — review of `fc4546fd..d23704cf` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Independent review completed for the whole unit queued by `af102b14`. Requirements and fixture
+matrix are in the [ready change](../ready-changes/antigravity-federation.md). Route all six findings
+through one `/fix` unit.
+
+- **Must fix** **AGY-FEDERATION-1** — A refused bound Resume can replace the archive contract.
+  `internal/runtime/chat.go:2275,2318,3349` publishes session metadata before the running/status
+  writes and before Registry accepts the generation (`internal/runtime/registry.go:265,302`).
+  An isolated running-write failure returned a refusal after the archive had already changed
+  from inherited to the new override. The same startup split also puts transport exit and
+  publication in different ownership paths (`internal/runtime/chat.go:2892`). Use one owned
+  commit point for the confirmed contract and admitted generation. Retain the previous archive
+  and settle candidate teardown on a failed write, cancellation or exit. Cover faults through
+  the applied-identity write, and hold exit at the publication boundary as well as before
+  model readback (TS-02.R53, TS-07.R22, TS-04.R136, INV §§4–6/15/17/19).
+- **Must fix** **AGY-FEDERATION-2** — Switch can stop the source after its setup proof expires.
+  The source and target checks release their claims before the cutover
+  (`internal/server/switch.go:211,221,255–279`, `internal/runtime/antigravity_config.go:32–35`).
+  A binding or setup change while Switch waits for the active turn can leave the target
+  ineligible by the time the old process stops. If the source used revoked authority too,
+  rollback can also refuse. The existing test changes inputs before Switch begins. Carry the
+  checked target and rollback authorities to the cutover and revalidate before old-runtime
+  teardown, then keep the spawn and confirmation checks. Exercise a normal binding change
+  before cutover and verify the original generation remains live (TS-07.R22, TS-04.R136,
+  INV §§4–6/15/17/23).
+- **Must fix** **AGY-FEDERATION-3** — Frozen Resume scope overwrites the current project report.
+  `internal/server/resume.go:328–335` correctly resolves at the saved cwd, but
+  `internal/server/antigravity_config_start.go:96` publishes through the project refresh owner.
+  `internal/configsource/manager.go:187–204` checks the saved and current project's token and
+  records the current project as the claim, while `antigravity_manager.go:167–214` installs
+  the result and watches for the cwd actually read. The fixture moved the project, resumed at
+  the saved cwd and observed the old workspace assets in the moved project's GET. Own launch
+  evidence by actual operation scope and publish a current-project refresh only for its exact
+  authorized scope. Invalidate obsolete project views and watches on scope change. Check the
+  report, watch set and SSE before and after a moved-project Resume (FS-08.R42, TS-07.R20/R23,
+  INV §§1/5/17/20/23).
+- **Must fix** **AGY-FEDERATION-4** — Project-context consent has an unguarded commit interval.
+  `internal/configsource/antigravity_manager.go:86–115` checks the project after resolving,
+  but `internal/server/antigravity_config_sources.go:170–212` holds only the catalog claim
+  through manifest replacement. Project edits use a separate claim
+  (`internal/server/config_handlers.go:460–481`). The consent check also omits archival state
+  when issuing the token (`internal/server/antigravity_config_sources.go:110–119`). A concurrent
+  scope change can issue stale consent or let Connect commit for a preview whose project scope
+  has changed. Use the project lifecycle and mutation owner to order the final scope check
+  with token issuance and manifest commit. A typed refusal should preserve the prior revision
+  and approval (FS-08.R38, TS-03.R22, TS-07.R21, INV §§5/15/17/19/23).
+- **Must fix** **AGY-FEDERATION-5** — New Agent can turn a pending binding read into a catalog choice.
+  `ui/src/features/launch/NewAgentModal.tsx:233–245,302–311,505–510` permits submission while
+  the source query is pending. Chromium with the read held open submitted the catalog default
+  as explicit without a binding revision, and the fake ACP Launch succeeded. Wait for authoritative
+  binding status or preserve the untouched choice through submission. Verify delayed and failed
+  reads, deliberate selection of the default, and successful unbound Launch (FS-08.R39/A15,
+  TS-03.R22, TS-07.R22, INV §§5/8/11/17/20).
+- **Must fix** **AGY-FEDERATION-6** — Bound ACP diagnostics can retain unclassified provider text.
+  `internal/runtime/transport.go:139–146,176–184` logs raw protocol fragments before the
+  bound-source callback can suppress them. The normal exit path also projects raw stderr through
+  status and transcript (`internal/runtime/chat.go:2973–2991`). The existing refusal trace
+  covers a well-formed RPC error only. Apply a bound-session diagnostic policy at the transport
+  and exit boundaries, including malformed input, with fixed reasons and generation correlation.
+  Verify the same policy in logs and retained local and permitted phone projections
+  (TS-07.R24, TS-04.R136, INV §§8/14/17/22).
+
+The focused `go test -count=1` reader, ownership and server fixtures passed under both Go
+variants, including `-race -tags sqlite_fts5` with the existing fixture overlay. They exercise
+descriptor-relative reads, bounds and cancellation, redacted reports, explicit consent and catalog
+retirement, refresh supersession, model omission/readback, late revocation, ordinary approval,
+and admitted Stop and exit. `npm test -- NewAgentModal ConfigSourcePanel SourceStep` passed
+53 tests. Chromium at 1024 × 900 exercised onboarding
+Skip, separate Preview and Connect, Apply and Reset, and stale-launch reload with retained input.
+The three added observations use the existing disposable harness and are retained with the browser
+captures under `antigravity-configuration-review/` in shared resources. Findings 2, 4 and 6 are
+source-confirmed. A browser check at the initial sandbox boundary could not bind loopback, and
+the isolated browser rerun succeeded with command-scoped approval.
+
+The provider qualification operator owns the open [signed-in FS-09.A66 Launch and Resume receipts](ACCEPTANCE-GATES.md#antigravity-configuration-activation).
 
 ### COMPACT-WAIT-1 — provider commands inside waiting assignments — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
