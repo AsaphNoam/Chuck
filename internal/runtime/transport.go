@@ -236,6 +236,10 @@ func (t *Transport) CallBeforeWrite(ctx context.Context, method string, params a
 	return t.call(ctx, method, params, beforeWrite, nil)
 }
 
+// paramsAtWrite serializes live parameters after admission, inside the write
+// slot. Ordinary parameters are still serialized before the admission hook.
+type paramsAtWrite func() (json.RawMessage, error)
+
 // callOnResponse consumes a successful reply on the read goroutine, in wire
 // order with notifications. The callback must use only read-loop-safe state.
 func (t *Transport) callOnResponse(ctx context.Context, method string, params any, onResponse func(json.RawMessage)) (json.RawMessage, error) {
@@ -243,9 +247,14 @@ func (t *Transport) callOnResponse(ctx context.Context, method string, params an
 }
 
 func (t *Transport) call(ctx context.Context, method string, params any, beforeWrite func() error, onResponse func(json.RawMessage)) (json.RawMessage, error) {
-	raw, err := marshalParams(params)
-	if err != nil {
-		return nil, err
+	prepare, deferred := params.(paramsAtWrite)
+	var raw json.RawMessage
+	if !deferred {
+		var err error
+		raw, err = marshalParams(params)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	ch := make(chan rpcResult, 1)
@@ -260,7 +269,7 @@ func (t *Transport) call(ctx context.Context, method string, params any, beforeW
 	t.mu.Unlock()
 
 	msg := rpcMessage{JSONRPC: jsonrpcVersion, ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: raw}
-	if err := t.writeMessageBefore(ctx, msg, beforeWrite); err != nil {
+	if err := t.writeMessageBefore(ctx, msg, beforeWrite, prepare); err != nil {
 		t.mu.Lock()
 		delete(t.pending, id)
 		t.mu.Unlock()
@@ -293,19 +302,29 @@ func (t *Transport) Notify(method string, params any) error {
 // writeMessage owns the write slot through the final byte so frames never
 // interleave on stdin.
 func (t *Transport) writeMessage(ctx context.Context, msg rpcMessage) error {
-	return t.writeMessageBefore(ctx, msg, nil)
+	return t.writeMessageBefore(ctx, msg, nil, nil)
 }
 
-func (t *Transport) writeMessageBefore(ctx context.Context, msg rpcMessage, beforeWrite func() error) error {
+func encodeRPCFrame(msg rpcMessage) ([]byte, error) {
 	msg.JSONRPC = jsonrpcVersion
 	b, err := json.Marshal(msg)
 	if err != nil {
-		return fmt.Errorf("runtime: marshal frame: %w", err)
+		return nil, fmt.Errorf("runtime: marshal frame: %w", err)
 	}
-	b = append(b, '\n')
+	return append(b, '\n'), nil
+}
 
+func (t *Transport) writeMessageBefore(ctx context.Context, msg rpcMessage, beforeWrite func() error, prepare paramsAtWrite) error {
+	var b []byte
+	var err error
+	if prepare == nil {
+		b, err = encodeRPCFrame(msg)
+		if err != nil {
+			return err
+		}
+	}
 	if t.isolatedStdin == nil {
-		if beforeWrite == nil {
+		if beforeWrite == nil && prepare == nil {
 			ctx = context.Background()
 		}
 	} else {
@@ -324,11 +343,23 @@ func (t *Transport) writeMessageBefore(ctx context.Context, msg rpcMessage, befo
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if beforeWrite != nil {
+	if beforeWrite != nil || prepare != nil {
 		if t.isClosed() {
 			return errTransportClosed
 		}
+	}
+	if beforeWrite != nil {
 		if err := beforeWrite(); err != nil {
+			return err
+		}
+	}
+	if prepare != nil {
+		msg.Params, err = prepare()
+		if err != nil {
+			return err
+		}
+		b, err = encodeRPCFrame(msg)
+		if err != nil {
 			return err
 		}
 	}

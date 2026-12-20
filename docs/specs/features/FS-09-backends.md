@@ -1125,9 +1125,16 @@ implementation but cannot activate a production route.
   idle and lost-reply barriers and check single consumption and the durable uncertain receipt.
   Assert zero Stop RPCs for stale, unknown, terminal or non-stoppable targets, including after
   Resume with a reused raw ID. Verify a qualified Stop's acceptance, single correlated terminal
-  update, and refusal and missing-terminal feedback. Inspect desktop and phone waiting states
+  update, and refusal and missing-terminal feedback. Fail the terminal append and sync
+  separately. Verify bounded failure feedback, the retained running state, and zero repeat
+  Stop calls for the provider-reported terminal target. After a complete append with failed sync,
+  desktop and paired-phone transcript reloads retain the running row until history recovery.
+  Inspect desktop and phone waiting states
   and unavailable controls. Exercise question answer/cancel, attachment rejection, child
-  replay/permissions, context/compaction and file reporting against validated frames.
+  replay/permissions, context/compaction and file reporting against validated frames. Verify
+  a qualified prompt requests a report. Withdraw the offer while a prompt waits for the ACP
+  write slot, then verify ordinary prompt delivery without the request, refusal of a delayed
+  report from the previous turn, and ordinary file reference delivery.
   Interrupt scoped coordination at approval and after durable result commit but before reply
   or release. Across cancellation, restart and late old-owner callbacks, verify one settlement
   or explicit interruption, no duplicate wake or successor, correct dependent and room state,

@@ -39,11 +39,9 @@ type FileReportData struct {
 	Reason           string   `json:"reason,omitempty"`
 }
 
-// fileReportMeta adds the report request to a root prompt's params when the
+// fileReportMetaLocked adds the report request to a root prompt's params when the
 // session negotiated reports, remembering the one request id it will accept.
-func (as *agentState) fileReportMeta(params map[string]any) {
-	as.mu.Lock()
-	defer as.mu.Unlock()
+func (as *agentState) fileReportMetaLocked(params map[string]any) {
 	if !as.caps.FileChangeReports || (as.adapter != nil && as.adapter.Type() == antigravityBackendType && !as.requestFileReports) {
 		return
 	}

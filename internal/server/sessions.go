@@ -770,6 +770,14 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeInternal, "read history revision"))
 		return
 	}
+	journals := s.registry.Journals()
+	journal := journals.Acquire(id)
+	defer journals.Release(journal)
+	opts := transcript.ReadOptions{
+		IncludeMeta:    includeMeta,
+		ResumeMarkers:  true,
+		UnconfirmedSeq: journal.UnconfirmedSeq,
+	}
 	// A tailnet read is always windowed, even when the phone names no limit
 	// (FS-20.R13); loopback callers opt in with limit or before_seq.
 	remote := remoteFrom(r.Context()) != nil
@@ -782,7 +790,7 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 			tw.hostPending = func(toolCallID string) bool { return chat.PermissionPending(id, toolCallID) }
 		}
 		ctx := r.Context()
-		if err := transcript.ForEachFileContext(ctx, s.configStore.Home(), id, transcript.ReadOptions{IncludeMeta: includeMeta, ResumeMarkers: true}, tw.visit); err != nil {
+		if err := transcript.ForEachFileContext(ctx, s.configStore.Home(), id, opts, tw.visit); err != nil {
 			if ctx.Err() != nil {
 				return
 			}
@@ -808,11 +816,8 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, body)
 		return
 	}
-	events, err := transcript.ReadFile(s.configStore.Home(), id, transcript.ReadOptions{
-		SinceSeq:      sinceSeq,
-		IncludeMeta:   includeMeta,
-		ResumeMarkers: true,
-	})
+	opts.SinceSeq = sinceSeq
+	events, err := transcript.ReadFile(s.configStore.Home(), id, opts)
 	if err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return

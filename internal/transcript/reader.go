@@ -24,6 +24,11 @@ type ReadOptions struct {
 	// reduced to its resumed_at boundary. Chat reads need the generation fence
 	// that closes rows the previous runtime owned (FS-03.R11, TS-04.R64).
 	ResumeMarkers bool
+	// UnconfirmedSeq queries the journal after pinning the file prefix.
+	// ReadFile and ForEachFileContext exclude that sequence and its suffix
+	// from both the history fold and event replay. Zero means no cutoff.
+	UnconfirmedSeq func() (int64, error)
+	beforeSeq      int64
 	// OnOversized, when set, is called once for each physical record the reader
 	// skipped for exceeding maxRecordSize, with the sequence of the last event
 	// parsed before it (0 before the first). It is an additive diagnostic: the
@@ -131,14 +136,14 @@ var revisionMarker = []byte(`"` + runtime.EvConversationRevision + `"`)
 // fold applies before any since-seq filter, including to a reader starting
 // after the boundary it needs. Only records naming the revision type are
 // decoded.
-func scanHistoryFold(rd io.Reader) (historyFold, error) {
+func scanHistoryFold(rd io.Reader, beforeSeq int64) (historyFold, error) {
 	out := historyFold{steers: make(map[int64]string)}
 	prompts, written, unsent := map[string]string{}, map[string]bool{}, map[string]bool{}
 	br := bufio.NewReaderSize(rd, 64*1024)
 	for {
 		line, oversized, err := readLine(br)
 		if !oversized && bytes.Contains(line, revisionMarker) {
-			if ev, ok := decodeRecord(line); ok && ev.Type == runtime.EvConversationRevision {
+			if ev, ok := decodeRecord(line); ok && (beforeSeq == 0 || ev.Seq < beforeSeq) && ev.Type == runtime.EvConversationRevision {
 				var d runtime.ConversationRevisionData
 				if json.Unmarshal(ev.Data, &d) == nil && d.ReplacesFromSeq > 0 && d.ReplacesThroughSeq >= d.ReplacesFromSeq {
 					out.revisions = append(out.revisions, [2]int64{d.ReplacesFromSeq, d.ReplacesThroughSeq})
@@ -146,7 +151,7 @@ func scanHistoryFold(rd io.Reader) (historyFold, error) {
 			}
 		}
 		if !oversized && (bytes.Contains(line, []byte(runtime.PromptPendingWrite)) || bytes.Contains(line, []byte(`"prompt_`))) {
-			if ev, ok := decodeRecord(line); ok {
+			if ev, ok := decodeRecord(line); ok && (beforeSeq == 0 || ev.Seq < beforeSeq) {
 				switch ev.Type {
 				case runtime.EvUserPrompt:
 					if requestID, pending := pendingPrompt(ev); pending {
@@ -165,7 +170,7 @@ func scanHistoryFold(rd io.Reader) (historyFold, error) {
 			}
 		}
 		if !oversized && bytes.Contains(line, []byte(`"steer_resolution"`)) {
-			if ev, ok := decodeRecord(line); ok && ev.Type == runtime.EvSteerResolution {
+			if ev, ok := decodeRecord(line); ok && (beforeSeq == 0 || ev.Seq < beforeSeq) && ev.Type == runtime.EvSteerResolution {
 				var d runtime.SteerResolutionData
 				if json.Unmarshal(ev.Data, &d) == nil && d.PromptSeq > 0 && d.PromptSeq < ev.Seq {
 					out.steers[d.PromptSeq] = d.Outcome
@@ -210,7 +215,7 @@ func forEachActive(ctx context.Context, f *os.File, limit int64, opts ReadOption
 	if opts.Raw {
 		return forEachFrom(prefix(), opts, historyFold{}, visit)
 	}
-	hidden, err := scanHistoryFold(prefix())
+	hidden, err := scanHistoryFold(prefix(), opts.beforeSeq)
 	if err != nil {
 		return err
 	}
@@ -334,7 +339,7 @@ func ForEachFilePrefixContext(ctx context.Context, home, agentID string, limit i
 	}
 	var hidden historyFold
 	if !opts.Raw {
-		if hidden, err = scanHistoryFold(cancelableReader{ctx: ctx, reader: io.NewSectionReader(f, 0, limit)}); err != nil {
+		if hidden, err = scanHistoryFold(cancelableReader{ctx: ctx, reader: io.NewSectionReader(f, 0, limit)}, 0); err != nil {
 			return err
 		}
 	}
@@ -383,6 +388,12 @@ func (r *Reader) forEach(ctx context.Context, opts ReadOptions, visit func(runti
 	if err != nil {
 		return fmt.Errorf("transcript: read prefix: %w", err)
 	}
+	if opts.UnconfirmedSeq != nil {
+		opts.beforeSeq, err = opts.UnconfirmedSeq()
+		if err != nil {
+			return errors.New("transcript: read committed history boundary")
+		}
+	}
 	return forEachActive(ctx, f, limit, opts, visit)
 }
 
@@ -421,6 +432,9 @@ func forEachBuffered(br *bufio.Reader, opts ReadOptions, hidden historyFold, vis
 		}
 		if !oversized && len(line) > 0 {
 			if ev, ok := decodeRecord(line); ok {
+				if opts.beforeSeq > 0 && ev.Seq >= opts.beforeSeq {
+					return nil
+				}
 				lastSeq = ev.Seq
 				keep := true
 				if !opts.IncludeMeta && (ev.Seq == 0 || ev.Type == runtime.EvSessionMeta) {

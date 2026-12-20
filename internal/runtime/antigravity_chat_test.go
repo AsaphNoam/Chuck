@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -300,6 +301,211 @@ func TestAntigravityChatScopedActivityAndFileReport(t *testing.T) {
 		case <-deadline:
 			t.Fatal("fixture turn did not settle")
 		}
+	}
+}
+
+func TestAntigravityChatFileReportWithdrawalBeforeWrite(t *testing.T) {
+	dump := filepath.Join(t.TempDir(), "provider-prompt.json")
+	c, spec := newAntigravityChatFixture(t, "stream_text", AntigravityChatQualification{FileReports: true},
+		"FAKEACP_PROMPT_DUMP="+dump)
+	h, err := c.Start(t.Context(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, unsubscribe, err := c.Subscribe(h.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+	as, err := c.lookup(h.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SendPrompt(t.Context(), h.AgentID, "qualified input"); err != nil {
+		t.Fatal(err)
+	}
+	drainTurn(t, events)
+	wire, err := os.ReadFile(dump)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var initial struct {
+		Meta struct {
+			JetBrains struct {
+				Air struct {
+					Request struct {
+						ID string `json:"requestId"`
+					} `json:"agentFileChangeReportRequest"`
+				} `json:"air"`
+			} `json:"jetbrains"`
+		} `json:"_meta"`
+	}
+	if err := json.Unmarshal(wire, &initial); err != nil || initial.Meta.JetBrains.Air.Request.ID == "" {
+		t.Fatalf("qualified prompt did not request a report: %s (%v)", wire, err)
+	}
+	as.transport.writeSlot <- struct{}{}
+	held := true
+	defer func() {
+		if held {
+			<-as.transport.writeSlot
+		}
+	}()
+	if err := c.SendPrompt(t.Context(), h.AgentID, "ordinary input"); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(time.Millisecond) {
+		as.transport.mu.Lock()
+		pending := len(as.transport.pending)
+		as.transport.mu.Unlock()
+		if pending == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("prompt did not reach the pre-write barrier")
+		}
+	}
+	offer, err := json.Marshal(map[string]string{"sessionId": h.SessionID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.onNotification(as, "_chuck/chatCapabilities", offer)
+	late := json.RawMessage(fmt.Sprintf(`{"sessionId":%q,"update":{"sessionUpdate":"session_info_update","_meta":{"jetbrains":{"air":{"agentFileChangeReport":{"version":1,"requestId":%q,"status":"reported","paths":["previous.go"]}}}}}}`,
+		h.SessionID, initial.Meta.JetBrains.Air.Request.ID))
+	c.onNotification(as, "session/update", late)
+	<-as.transport.writeSlot
+	held = false
+	for _, event := range drainTurn(t, events) {
+		if event.Type == EvFileReport {
+			t.Errorf("previous turn's report was accepted: %s", event.Data)
+		}
+	}
+	wire, err = os.ReadFile(dump)
+	if err != nil || !bytes.Contains(wire, []byte("ordinary input")) {
+		t.Fatalf("ordinary prompt was lost: %s %v", wire, err)
+	}
+	if bytes.Contains(wire, []byte("agentFileChangeReportRequest")) {
+		t.Fatalf("withdrawn file-report request reached the provider: %s", wire)
+	}
+}
+
+type stopJournalWriter struct {
+	*messageTestWriter
+	fault            string
+	terminalAppended bool
+	settled          chan struct{}
+}
+
+func (w *stopJournalWriter) Append(event Event) error {
+	var task BackgroundTaskData
+	if event.Type != EvBackgroundTaskState || json.Unmarshal(event.Data, &task) != nil ||
+		task.TaskID != "task_1" || task.State != "stopped" {
+		return w.messageTestWriter.Append(event)
+	}
+	if w.fault == "append" {
+		close(w.settled)
+		return errors.New("fixture terminal append failure")
+	}
+	w.terminalAppended = true
+	return w.messageTestWriter.Append(event)
+}
+
+func (w *stopJournalWriter) Sync() error {
+	if w.terminalAppended {
+		close(w.settled)
+		w.terminalAppended = false
+		if w.fault == "sync" {
+			return errors.New("fixture terminal sync failure")
+		}
+	}
+	return w.messageTestWriter.Sync()
+}
+
+func TestAntigravityChatStopRequiresDurableTerminal(t *testing.T) {
+	for _, fault := range []string{"none", "append", "sync"} {
+		t.Run(fault, func(t *testing.T) {
+			home := t.TempDir()
+			wire := filepath.Join(home, "stop.ndjson")
+			c, spec := newAntigravityChatFixture(t, "task_flow", AntigravityChatQualification{Stop: true}, "FAKEACP_STOP_LOG="+wire)
+			file, err := os.Create(filepath.Join(home, "fixture.ndjson"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writer := &stopJournalWriter{messageTestWriter: &messageTestWriter{file: file}, fault: fault, settled: make(chan struct{})}
+			c.SetPersistence(home, func(string, string, *SessionMetaData) (TranscriptWriter, error) {
+				return writer, nil
+			}, &removalIndexer{})
+			h, err := c.Start(t.Context(), spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			events, unsubscribe, err := c.Subscribe(h.AgentID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer unsubscribe()
+			if err := c.SendPrompt(t.Context(), h.AgentID, "start fixture command"); err != nil {
+				t.Fatal(err)
+			}
+			drainTurn(t, events)
+			as, err := c.lookup(h.AgentID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			as.mu.Lock()
+			before := as.openTasks
+			as.mu.Unlock()
+			if before == 0 {
+				t.Fatal("fixture did not announce running work")
+			}
+			target := BackgroundTaskTarget{TaskID: "task_1", Generation: spec.Generation}
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			err = c.StopBackgroundTaskTarget(ctx, h.AgentID, target)
+			select {
+			case <-writer.settled:
+			default:
+				t.Fatal("Stop returned before attempting the required terminal append/sync")
+			}
+			wantRetry, terminals, running := ErrBackgroundTaskStopRefused, 0, before
+			if fault == "none" {
+				if err != nil {
+					t.Fatalf("Stop with synced evidence: %v", err)
+				}
+				wantRetry, terminals, running = ErrUnknownBackgroundTask, 1, before-1
+			} else if !errors.Is(err, ErrBackgroundTaskStopRefused) || ctx.Err() != nil {
+				t.Fatalf("Stop after %s failure: %v (deadline: %v)", fault, err, ctx.Err())
+			}
+			if err := c.StopBackgroundTaskTarget(ctx, h.AgentID, target); !errors.Is(err, wantRetry) {
+				t.Fatalf("Retry: %v, want %v", err, wantRetry)
+			}
+			raw, err := os.ReadFile(wire)
+			if err != nil || bytes.Count(raw, []byte("\n")) != 1 {
+				t.Fatalf("expected exactly one provider Stop: %s %v", raw, err)
+			}
+			as.mu.Lock()
+			open := as.openTasks
+			as.mu.Unlock()
+			if open != running {
+				t.Fatalf("running count = %d, want %d", open, running)
+			}
+			var published int
+		drain:
+			for {
+				select {
+				case event := <-events:
+					var task BackgroundTaskData
+					if event.Type == EvBackgroundTaskState && json.Unmarshal(event.Data, &task) == nil &&
+						task.TaskID == target.TaskID && task.State == "stopped" {
+						published++
+					}
+				default:
+					break drain
+				}
+			}
+			if published != terminals {
+				t.Fatalf("published %d terminal events, want %d", published, terminals)
+			}
+		})
 	}
 }
 

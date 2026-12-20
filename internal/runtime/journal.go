@@ -427,6 +427,25 @@ func (j *Journal) Health() (broken error, indexDegraded bool) {
 	return j.broken, j.indexDegraded
 }
 
+// UnconfirmedSeq returns the first sequence excluded from chat hydration
+// while a failed append is awaiting recovery. Call after pinning the file
+// prefix, so an append in that prefix has completed its commit attempt.
+func (j *Journal) UnconfirmedSeq() (int64, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.broken != nil && j.reserved > 0 {
+		return j.reserved, nil
+	}
+	if j.w != nil {
+		return 0, nil
+	}
+	health, err := j.readHealthLocked()
+	if health.State == HistoryDegraded {
+		return health.ReservedSeq, err
+	}
+	return 0, err
+}
+
 // CommitRequest is one event offered to the journal.
 type CommitRequest struct {
 	// Event carries the producer's captured generation, turn and scope. The

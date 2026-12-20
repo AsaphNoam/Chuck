@@ -22,15 +22,19 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
-func antigravityChatServer(t *testing.T, env map[string]string, proof runtime.AntigravityChatQualification) (*Server, *httptest.Server, sessionResponse) {
+func antigravityChatServer(t *testing.T, env map[string]string, proof runtime.AntigravityChatQualification, prepare ...func(*Server)) (*Server, *httptest.Server, sessionResponse) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 	srv := testServer(t, true)
+	for _, fn := range prepare {
+		fn(srv)
+	}
 	fake := buildFakeACP(t)
 	binary, err := os.ReadFile(fake)
 	if err != nil {
@@ -124,6 +128,100 @@ func TestAntigravityChatPairedPhoneStopsOnlyTheBoundTarget(t *testing.T) {
 	if err != nil || strings.Count(string(wire), "\n") != 1 {
 		t.Fatalf("target did not settle exactly once: %q %v", wire, err)
 	}
+}
+
+type terminalSyncFaultWriter struct {
+	*transcript.Writer
+	terminal bool
+}
+
+func (w *terminalSyncFaultWriter) Append(e runtime.Event) error {
+	if antigravityFixtureTaskState(e) == "stopped" {
+		w.terminal = true
+	}
+	return w.Writer.Append(e)
+}
+
+func (w *terminalSyncFaultWriter) Sync() error {
+	if w.terminal {
+		w.terminal = false
+		return errors.New("fixture task terminal sync failure")
+	}
+	return w.Writer.Sync()
+}
+
+func antigravityFixtureTaskState(event runtime.Event) string {
+	var data runtime.BackgroundTaskData
+	if event.Type == runtime.EvBackgroundTaskState && json.Unmarshal(event.Data, &data) == nil && data.TaskID == "task_1" {
+		return data.State
+	}
+	return ""
+}
+
+func TestAntigravityChatTerminalSyncFailurePreservesReloadProjection(t *testing.T) {
+	srv, desktop, session := antigravityChatServer(t, map[string]string{
+		"FAKEACP_SCENARIO": "task_flow",
+	}, runtime.AntigravityChatQualification{Stop: true}, func(srv *Server) {
+		srv.registry.SetPersistence(srv.configStore.Home(), func(home, id string, meta *runtime.SessionMetaData) (runtime.TranscriptWriter, error) {
+			writer, err := transcript.Open(home, id, meta)
+			if err != nil {
+				return nil, err
+			}
+			return &terminalSyncFaultWriter{Writer: writer}, nil
+		}, srv.indexer)
+	})
+	id := session.Agent.AgentID
+	path := "/api/sessions/" + id
+	res, raw := post(t, desktop.URL+path+"/prompt", map[string]string{"text": "start fixture command"})
+	if res.StatusCode != http.StatusAccepted {
+		t.Fatalf("prompt = %d %s", res.StatusCode, raw)
+	}
+	waitFor(t, func() bool {
+		return slices.ContainsFunc(readEvents(t, srv, id), func(event runtime.Event) bool { return event.Type == runtime.EvTurnEnd })
+	})
+	res, raw = post(t, desktop.URL+path+"/background-task-stop",
+		map[string]string{"task_id": "task_1", "generation": srv.registry.Generation(id)})
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("Stop after sync failure = %d %s", res.StatusCode, raw)
+	}
+	disk, err := transcript.ReadFile(srv.configStore.Home(), id, transcript.ReadOptions{Raw: true})
+	if err != nil || !slices.ContainsFunc(disk, func(e runtime.Event) bool { return antigravityFixtureTaskState(e) == "stopped" }) {
+		t.Fatalf("fixture did not write a complete unconfirmed terminal record: %v", err)
+	}
+	phone := srv.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "fixture-phone"}))
+	token := pairTestDevice(t, srv, "fixture-phone", "fixture-phone")
+	check := func(label string) {
+		t.Helper()
+		for _, surface := range []struct {
+			name    string
+			handler http.Handler
+			request *http.Request
+		}{
+			{"desktop", srv.routes(), newLocalRequest(http.MethodGet, path+"/transcript", nil)},
+			{"paired phone", phone, phoneRequest(http.MethodGet, path+"/transcript", "", token)},
+		} {
+			response := httptest.NewRecorder()
+			surface.handler.ServeHTTP(response, surface.request)
+			var body struct{ Events []runtime.Event }
+			if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &body) != nil {
+				t.Fatalf("%s %s transcript = %d %s", label, surface.name, response.Code, response.Body.String())
+			}
+			var states []string
+			for _, event := range body.Events {
+				if value := antigravityFixtureTaskState(event); value != "" {
+					states = append(states, value)
+				}
+			}
+			if !slices.Equal(states, []string{"running"}) {
+				t.Errorf("%s %s task states = %v, want only the committed running state", label, surface.name, states)
+			}
+		}
+	}
+	check("live")
+	if err := srv.registry.Stop(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	check("after detach")
 }
 
 func TestAntigravityChatOrdinaryReportRetainsOriginThroughApproval(t *testing.T) {

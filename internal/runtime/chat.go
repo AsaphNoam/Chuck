@@ -1453,7 +1453,19 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		}
 		as.logTurnFast(turnID)
 		params := map[string]any{"sessionId": as.sessionID, "prompt": prompt.content}
-		as.fileReportMeta(params)
+		var wireParams any = params
+		if as.adapter.Type() == antigravityBackendType {
+			wireParams = paramsAtWrite(func() (json.RawMessage, error) {
+				as.mu.Lock()
+				defer as.mu.Unlock()
+				as.fileReportMetaLocked(params)
+				return marshalParams(params)
+			})
+		} else {
+			as.mu.Lock()
+			as.fileReportMetaLocked(params)
+			as.mu.Unlock()
+		}
 		// The exact claim commits writing inside the transport's write slot,
 		// immediately before the first byte. A lost claim (Stop, fence), an
 		// unconfirmed commit or any refusal before the hook sends nothing
@@ -1482,7 +1494,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 				return checkAntigravityAttachmentInput(as.caps, files)
 			}
 		}
-		res, err := as.transport.CallBeforeWrite(as.ctx, "session/prompt", params, beforeWrite)
+		res, err := as.transport.CallBeforeWrite(as.ctx, "session/prompt", wireParams, beforeWrite)
 		if c.afterPromptCall != nil {
 			c.afterPromptCall()
 		}
@@ -1744,6 +1756,7 @@ func (d *promptDecision) done() {
 
 func (as *agentState) setExecTurnLocked(turnID string) {
 	as.turn.execTurnID = turnID
+	as.turn.fileReportRequest = ""
 	as.turn.quotaContinuation = false
 	as.releaseTurnToolInputsLocked(turnID)
 	as.turn.turnQuota = nil
@@ -3037,6 +3050,9 @@ func (c *ChatRuntime) emitCheckedOpts(as *agentState, scope activityScope, typ s
 		ctx = context.Background()
 	}
 	req := CommitRequest{Event: ev, Committed: as.retainCommitted}
+	if task, ok := data.(BackgroundTaskData); ok && typ == EvBackgroundTaskState && task.Generation != "" && task.State != "running" {
+		req.requireSync = true
+	}
 	if deferred {
 		req.Committed, req.Unpublished, req.IndexedByCaller = as.recordCommitted, true, true
 	}

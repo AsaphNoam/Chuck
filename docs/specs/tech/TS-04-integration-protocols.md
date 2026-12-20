@@ -2641,9 +2641,15 @@ capability, matching live activity and retained running and stoppable eligibilit
 under the existing claim or generation fence at the effect boundary (INV §§5/23). Send only on
 the captured transport with the admitted address. Refuse missing, stale, unknown, mismatched,
 terminal or non-stoppable targets without a provider call. A provider acceptance only starts
-the wait. Settle once on the matching generation and activity's terminal evidence under R64.
-Refusal or an expired wait preserves the last reported state and uses the shared failure/retry
-feedback. Recheck eligibility on retry. Discard old-generation updates after replacement.
+the wait. Settle once after the matching generation and activity's terminal event under R64
+appends and syncs in the journal. Refusal, an expired wait or an unconfirmed journal write
+preserves the last published state and uses the shared failure feedback. Recheck eligibility
+on retry. If the provider already reported a terminal state and its commit was unconfirmed,
+refuse the retry without another provider call. Discard old-generation updates after replacement.
+
+Serialize the structured file-report request only when the current session still offers it
+inside the admitted ACP write slot. When the offer is absent or withdrawn, deliver the ordinary
+prompt without requesting a report. Ordinary file references retain their existing behavior.
 
 For tasks, pipelines and rooms, verify the same scoped MCP inventory at launch and wake. Keep
 R117 ordinary approvals, the independently authenticated generation-bound HTTP authorization

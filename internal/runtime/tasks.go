@@ -53,12 +53,13 @@ type BackgroundTaskData struct {
 // child) is not kept: both pinned adapters register tasks per root session and
 // stop only through it (TASK-STOP-1), so Stop always addresses as.sessionID.
 type taskRef struct {
-	rawID    string
-	scope    activityScope
-	running  bool
-	canStop  bool
-	stopping bool
-	done     chan struct{}
+	rawID        string
+	scope        activityScope
+	running      bool
+	canStop      bool
+	stopping     bool
+	terminalSeen bool
+	done         chan struct{}
 }
 
 // onAsyncTaskUpdate handles async-task lifecycle updates, reporting whether
@@ -111,23 +112,28 @@ func (c *ChatRuntime) onAsyncTaskUpdate(as *agentState, scope activityScope, par
 		data.State, data.Name, data.CanStop = "running", strutil.ClipRunes(u.Name, maxTaskName), u.CanStop
 	default:
 		state, terminal := taskStateFor(u.State)
-		if !known || !ref.running || !terminal {
+		if !known || !ref.running || ref.terminalSeen || !terminal {
 			as.mu.Unlock()
 			return true
 		}
-		ref.running = false
-		as.openTasks--
-		as.finishedTasks = append(as.finishedTasks, id)
-		if len(as.finishedTasks) > maxTerminalTasks {
-			delete(as.tasks, as.finishedTasks[0])
-			as.finishedTasks = as.finishedTasks[1:]
-		}
+		ref.terminalSeen = true
 		data.State = state
 	}
 	as.mu.Unlock()
-	event := c.emitIn(as, scope, EvBackgroundTaskState, data)
-	if ref != nil && event.Seq != 0 {
+	_, committed := c.emitChecked(as, scope, EvBackgroundTaskState, data, false)
+	if ref != nil {
+		as.mu.Lock()
+		if committed || data.Generation == "" {
+			ref.running = false
+			as.openTasks--
+			as.finishedTasks = append(as.finishedTasks, id)
+			if len(as.finishedTasks) > maxTerminalTasks {
+				delete(as.tasks, as.finishedTasks[0])
+				as.finishedTasks = as.finishedTasks[1:]
+			}
+		}
 		close(ref.done)
+		as.mu.Unlock()
 	}
 	c.republishLive(as) // the card's running count (TS-04.R104)
 	return true
@@ -172,6 +178,11 @@ func (c *ChatRuntime) StopBackgroundTaskTarget(ctx context.Context, agentID stri
 		}
 		if ref == nil || !ref.running || (strict && (!ref.canStop || ref.scope.ActivityID != target.ActivityID)) {
 			return ErrUnknownBackgroundTask
+		}
+		// The provider already reported a terminal state. If its journal
+		// write did not commit, preserve the projection and never resend Stop.
+		if ref.terminalSeen {
+			return ErrBackgroundTaskStopRefused
 		}
 		return nil
 	}
@@ -227,6 +238,12 @@ func (c *ChatRuntime) StopBackgroundTaskTarget(ctx context.Context, agentID stri
 	if strict {
 		select {
 		case <-ref.done:
+			as.mu.Lock()
+			running := ref.running
+			as.mu.Unlock()
+			if running {
+				return ErrBackgroundTaskStopRefused
+			}
 		case <-as.ctx.Done():
 			return ErrBackgroundTaskStopRefused
 		case <-callCtx.Done():

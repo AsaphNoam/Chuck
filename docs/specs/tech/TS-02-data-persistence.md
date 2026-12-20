@@ -733,6 +733,9 @@ history-gap notice, never invented deltas. Latch uncertainty before another comm
 the complete tail, truncates only a torn suffix and records one gap notice using the reserved next
 identity without reusing an accepted sequence. Persist bounded history health/reason and reserved
 sequence in SQLite session metadata through a forward migration, independently of the failing log.
+Desktop and paired-phone chat transcript hydration pin the file prefix, then consult the journal
+before folding or replaying it. While degradation awaits recovery, exclude the uncertain sequence
+and its suffix, even when the file contains a complete line at that sequence.
 Before a writer can admit native work or an inactive mutation, persist an open-writer generation/
 operation marker; clear it only after clean final flush. A surviving open marker after restart
 requires tail validation and explicit gap recovery even if recording the later failure also failed.
