@@ -94,8 +94,22 @@ dependent. Shared mail, stage, standalone report and room checks passed.
 
 Both Go variants, the focused FTS5 race suite, 1,689 UI tests and the embedded build passed at
 implementation. Evidence and desktop and phone screenshots are in shared project resources
-(`antigravity-chat-coordination/`). The independent review routed the whole unit to
-[/fix](#agy-chat-review). The provider qualification operator owns the
+(`antigravity-chat-coordination/`).
+
+**AGY-CHAT-1 and AGY-CHAT-2** from `c1faf2f1` closed together in `c1b92ea8`.
+Qualified Stop settles after the correlated terminal event appends and syncs. Injected append
+and sync failures preserve the running state and return bounded feedback. A repeated Stop
+sends no provider request after terminal evidence arrives. The independent fix check (Codex
+`gpt-6.2-sol` High, Fast requested, Chuck task `tk_9494ad31359b56df`) found that reload exposed
+a complete but unconfirmed terminal line. The repair fences desktop and paired-phone hydration
+at the journal boundary, verified while live and after detach.
+
+Fake ACP received the structured file-report request with a current offer and received ordinary
+input without it after withdrawal at the write slot. A delayed report from the previous turn
+was refused. Ordinary file references and approvals passed. Both complete Go variants, the focused
+FTS5 race checks, 11 Stop UI tests, the build, spec checks and `git diff --check` passed.
+Evidence is in shared resources (`antigravity-chat-coordination-fix/`).
+The provider qualification operator owns the
 open [signed-in A56 and A64 checks](ACCEPTANCE-GATES.md#antigravity-chat-control-and-coordination-activation).
 
 <a id="generate-follow-ups-in-isolated-antigravity-sessions"></a>
@@ -752,40 +766,6 @@ a later turn under the same handle and durable result, release and dependent ass
 The provider qualification operator owns the open signed-in FS-09.A56/A64 checks before activation.
 
 ## Review findings
-
-<a id="agy-chat-review"></a>
-
-### Support Antigravity chat controls and coordinated work (`6117342d..0b7426f5`, handoff `9c332494`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** **AGY-CHAT-1** — A qualified Stop returns success when the provider's terminal
-  update fails to append to Chuck's transcript. `onAsyncTaskUpdate` retires the live target
-  before commit and closes the Stop waiter on a nonzero sequence
-  (`internal/runtime/tasks.go:118–131`). The journal assigns a sequence to failed writes too
-  (`internal/runtime/journal.go:464–493`). The browser keeps the running row and the request
-  remains visually stuck at “Stopping…”. The isolated fake-ACP probe failed only the target's
-  terminal append and observed a successful Stop. Use the journal commit outcome for
-  settlement and reconcile live eligibility with the retained activity. Verify append and
-  sync failure, bounded feedback, and one terminal event on normal completion
-  (FS-09.R96/A64, TS-04.R64/R134, INV §§8/15/17/20).
-- **Must fix** **AGY-CHAT-2** — A prompt waiting for the ACP write slot can still carry a
-  structured file-report request after the current session withdraws its offer.
-  `beginTurn` prepares the metadata before the writer claim
-  (`internal/runtime/chat.go:1455–1460`, `internal/runtime/filereport.go:44–59`).
-  The isolated probe held the write slot, applied the withdrawal, released the slot,
-  and read the obsolete request in the fake provider's received JSON. Check the report
-  offer when serializing the admitted write and keep ordinary prompt delivery available.
-  Verify that qualified prompts carry the request, the racing withdrawn offer sends the
-  prompt alone, and ordinary file references still work
-  (FS-09.R96/A64, TS-04.R134, INV §§1/5/17/20).
-
-The independent FTS5 race checks passed for Steer, scoped activity, generation-bound Stop,
-ordinary approval, same-generation and same-handle report refusal, standalone reports,
-lost-reply recovery, and the shared mail, task, stage and room owners. Chromium exercised the
-desktop at 1024px and the paired phone at 360px, including pending state, timeout feedback,
-Retry and terminal settlement. The whole unit is ready for `/fix`. Logs, screenshots and both
-failing Go probes are in shared resources (`antigravity-chat-coordination-review/`).
-The provider qualification operator owns
-the open packaged signed-in [A56 and A64 receipts](ACCEPTANCE-GATES.md#antigravity-chat-control-and-coordination-activation).
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
