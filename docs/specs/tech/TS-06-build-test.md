@@ -479,7 +479,8 @@ digest before dispatch. Invoke the checked physical file. Chuck appends new writ
 changes the selection by atomic replacement, so an in-flight dispatch keeps a complete writer.
 Extend R38's provider write boundary to protect the writer, its selection record, the shim and
 their directory entries. Other application commands still enter the selected version's physical
-wrapper. A supporting version's direct update entry delegates to the same writer. The supporting
+wrapper. A supporting version's direct update entry delegates to the writer of the application
+root that physically contains it and refuses an override that names another root. The supporting
 installer uses that writer once provisioned. Bind the writer to the shim's application root.
 Writer selection and recovery run independently of provider selection and never invoke a provider.
 A missing or invalid writer refuses mutation and directs
@@ -537,7 +538,8 @@ distinct non-success status to the bootstrap shell with the settled pair and ret
 shell only reports installation and starts the dashboard after actual activation. Intent and
 pointer publication sync the relevant parent directories (INV §§5/9/15/23/24).
 Ordinary `--check` stays read-only and reports the active
-release and any pending recovery with the repair action. If output is lost after intent clearing,
+release and any pending recovery with the repair action. It reads pending state before any release
+manifest, so pending recovery reports the raw selection, marked unverified when needed, and the intent. If output is lost after intent clearing,
 the operator checks the effective selection before requesting a distinct rollback.
 
 Exercise FS-10.A16 from actual predecessor code and stable shim, with dummy-only releases and

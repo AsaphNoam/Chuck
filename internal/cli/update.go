@@ -25,7 +25,7 @@ func newUpdateCmd() *cobra.Command {
 		Use:   "update",
 		Short: "Update Chuck to the latest release, or roll back",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			layout, err := release.Open()
+			layout, err := release.OpenForUpdate()
 			if err != nil {
 				return err
 			}
@@ -146,13 +146,15 @@ func runUpdate(cmd *cobra.Command, layout *release.Layout, f release.Fetcher, ch
 	}
 
 	out := cmd.OutOrStdout()
+	// Pending state is read before any manifest, so an unreadable selection
+	// cannot hide the intent and repair action (TS-06.R39).
+	if check && layout.PendingRecovery() {
+		fmt.Fprintln(out, layout.PendingRecoveryReport())
+		return nil
+	}
 	cur, hasCur, err := layout.CurrentVersion()
 	if err != nil {
 		return err
-	}
-	if check && layout.PendingRecovery() {
-		fmt.Fprintf(out, "Chuck %s has pending release recovery. Run 'chuck update' or the supporting Chuck installer to settle it.\n", cur)
-		return nil
 	}
 	if !hasCur {
 		return errors.New("no Chuck release is installed; run the installer first")

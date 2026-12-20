@@ -240,3 +240,106 @@ func TestUpdateContenderExitsBeforeReleaseLookup(t *testing.T) {
 		t.Fatalf("contending update resolved release metadata %d time(s)", fetcher.latestCalls)
 	}
 }
+
+// recoverySnapshot captures every byte and pointer an ordinary check must not
+// change: intent, committed pair, raw pointers and writer selection.
+func recoverySnapshot(t *testing.T, appRoot string) map[string]string {
+	t.Helper()
+	state := filepath.Join(appRoot, "release-state")
+	got := map[string]string{}
+	entries, err := os.ReadDir(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		p := filepath.Join(state, e.Name())
+		if target, err := os.Readlink(p); err == nil {
+			got[e.Name()] = "-> " + target
+			continue
+		}
+		sum, err := release.ChecksumFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[e.Name()] = sum
+	}
+	return got
+}
+
+// An interrupted rollback whose effective selection has an unreadable
+// manifest still reports the raw selection, pending intent and repair action,
+// and the check changes nothing (TS-06.R39, AGY-DISTRIBUTION-RECOVERY-1).
+func TestUpdateCheckReportsPendingRecoveryWithUnreadableSelection(t *testing.T) {
+	appRoot := t.TempDir()
+	t.Setenv("CHUCK_APP_ROOT", appRoot)
+	layout := release.NewLayout(appRoot)
+	for _, v := range []string{"1.0.0", "2.0.0"} {
+		archive, manifest := buildArchive(t, v)
+		if _, err := layout.Install(archive, manifestOf(t, manifest)); err != nil {
+			t.Fatalf("install %s: %v", v, err)
+		}
+	}
+	state := filepath.Join(layout.Root(), "release-state")
+	var pair struct {
+		Current, Previous json.RawMessage
+	}
+	data, err := os.ReadFile(filepath.Join(state, "pair.json"))
+	if err != nil || json.Unmarshal(data, &pair) != nil {
+		t.Fatalf("read pair: %v %s", err, data)
+	}
+	// Rollback committed current to 1.0.0 and was interrupted before
+	// settling previous; the intent remains.
+	intent := []byte(`{"before":{"current":` + string(pair.Current) + `,"previous":` + string(pair.Previous) +
+		`},"after":{"current":` + string(pair.Previous) + `,"previous":` + string(pair.Current) + `}}`)
+	if err := os.WriteFile(filepath.Join(state, "intent.json"), intent, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := release.VersionDirName("1.0.0")
+	if err := os.Remove(filepath.Join(state, "current")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../versions/"+old, filepath.Join(state, "current")); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(layout.VersionDir(old), "runtime-manifest.json")
+	if err := os.Chmod(manifest, 0o200); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(manifest, 0o644) })
+	if _, _, err := layout.CurrentVersion(); err == nil {
+		t.Fatal("fixture: the effective manifest is still readable")
+	}
+
+	before := recoverySnapshot(t, appRoot)
+	f := &observedFetcher{}
+	root := NewRootCmd()
+	var buf strings.Builder
+	root.SetOut(&buf)
+	root.SetErr(&buf)
+	if err := runUpdate(root, layout, f, true, false); err != nil {
+		t.Fatalf("check: %v\n%s", err, buf.String())
+	}
+	out := buf.String()
+	for _, want := range []string{
+		"pending release recovery",
+		"Effective selection: current 1.0.0 (unverified: verify " + old,
+		"Pending intent: current 2.0.0, previous 1.0.0 -> current 1.0.0, previous 2.0.0.",
+		"Run 'chuck update' or the supporting Chuck installer",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("check output missing %q:\n%s", want, out)
+		}
+	}
+	if f.latestCalls != 0 {
+		t.Errorf("check with pending recovery contacted the release source %d times", f.latestCalls)
+	}
+	after := recoverySnapshot(t, appRoot)
+	if len(before) != len(after) {
+		t.Fatalf("check changed release state entries:\nbefore %v\nafter  %v", before, after)
+	}
+	for k, v := range before {
+		if after[k] != v {
+			t.Errorf("check changed %s: %s -> %s", k, v, after[k])
+		}
+	}
+}

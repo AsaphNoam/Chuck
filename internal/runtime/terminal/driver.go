@@ -32,6 +32,10 @@ type TabSpec struct {
 	// Gate requires xterm to use the owned bootstrap before running the CLI.
 	Gate                    bool
 	AntigravityBundleDigest string
+	// Installed Antigravity source and admitted identity, rechecked by the
+	// bootstrap before handshake and again before exec (TS-04.R137).
+	AntigravitySource   string
+	AntigravityIdentity string
 }
 
 func (s TabSpec) admit(launch *ownedLaunch, tab *Tab) error {

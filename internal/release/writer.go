@@ -104,7 +104,7 @@ func (l *Layout) publishWriter(s writerSelection) error {
 // RunningWriter checks the executing file path, rather than trusting a
 // caller-controlled environment marker to identify the dispatched writer.
 func (l *Layout) RunningWriter() (bool, error) {
-	exe, err := os.Executable()
+	exe, err := executablePath()
 	if err != nil {
 		return false, err
 	}

@@ -75,9 +75,13 @@ type LaunchSpec struct {
 	// explicit Chuck bundle), so failures name the right repair.
 	ProviderSource          string
 	AntigravityBundleDigest string
-	sidecarExecutorIdentity string
-	chatQualification       AntigravityChatQualification
-	SkipPerms               bool // effective skip_permissions after role/global resolution
+	// AntigravityExecutionIdentity is the identity admitted at lifecycle
+	// preflight. Installed starts recheck it at the final child and terminal
+	// permit boundaries (TS-04.R137).
+	AntigravityExecutionIdentity string
+	sidecarExecutorIdentity      string
+	chatQualification            AntigravityChatQualification
+	SkipPerms                    bool // effective skip_permissions after role/global resolution
 	// AutoApproveTools is the current code-derived set of Chuck MCP tool
 	// identities allowed once without entering the human permission gate.
 	AutoApproveTools map[string]struct{}

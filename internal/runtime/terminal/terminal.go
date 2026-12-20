@@ -316,6 +316,7 @@ func (r *Runtime) start(ctx context.Context, spec rt.LaunchSpec, sessionID strin
 			return nil, rt.ErrTerminalUnavailable
 		}
 		input.AntigravityBundleDigest = spec.AntigravityBundleDigest
+		input.AntigravitySource, input.AntigravityIdentity = spec.ProviderSource, spec.AntigravityExecutionIdentity
 		b, err = r.reserveAntigravityBinding(spec, sessionID, profile)
 		if err != nil {
 			return nil, err

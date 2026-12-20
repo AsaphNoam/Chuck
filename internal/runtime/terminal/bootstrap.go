@@ -53,6 +53,8 @@ type launchRecord struct {
 	Env                     []string `json:"env"`
 	Cwd                     string   `json:"cwd"`
 	AntigravityBundleDigest string   `json:"antigravity_bundle_digest,omitempty"`
+	AntigravitySource       string   `json:"antigravity_source,omitempty"`
+	AntigravityIdentity     string   `json:"antigravity_identity,omitempty"`
 }
 
 // bootstrapHandshake is the bootstrap's nonce-bound report of the process it
@@ -101,7 +103,8 @@ func prepareOwnedLaunch(spec TabSpec) (*ownedLaunch, string, error) {
 	}
 	l := &ownedLaunch{dir: dir, nonce: hex.EncodeToString(raw[:]), executable: exe}
 	data, err := json.Marshal(launchRecord{Version: 1, Nonce: l.nonce, Argv: spec.Command, Env: spec.Env, Cwd: spec.Cwd,
-		AntigravityBundleDigest: spec.AntigravityBundleDigest})
+		AntigravityBundleDigest: spec.AntigravityBundleDigest, AntigravitySource: spec.AntigravitySource,
+		AntigravityIdentity: spec.AntigravityIdentity})
 	if err == nil && len(data) > bootstrapRecordLimit {
 		err = fmt.Errorf("terminal: launch record exceeds %d bytes", bootstrapRecordLimit)
 	}
@@ -315,6 +318,9 @@ func RunBootstrap(recordPath string) error {
 		// fail instead of publishing a view that exits at once.
 		err = executableFile(path)
 	}
+	if err == nil {
+		err = providerexec.AdmitAntigravityInstalled(rec.AntigravitySource, rec.Argv[0], rec.AntigravityIdentity)
+	}
 	if err != nil {
 		h.Error = err.Error()
 		_ = writeHandshake(handshake, h)
@@ -328,7 +334,12 @@ func RunBootstrap(recordPath string) error {
 		return err
 	}
 	// On success exec closes the writer; on failure the parent reads why.
-	argv, env, err := providerexec.AntigravityChild(rec.Argv, rec.Env, rec.AntigravityBundleDigest)
+	// Admission can wait on the driver; recheck the frozen Installed file.
+	err = providerexec.AdmitAntigravityInstalled(rec.AntigravitySource, rec.Argv[0], rec.AntigravityIdentity)
+	var argv, env []string
+	if err == nil {
+		argv, env, err = providerexec.AntigravityChild(rec.Argv, rec.Env, rec.AntigravityBundleDigest)
+	}
 	if err == nil {
 		if rec.AntigravityBundleDigest != "" {
 			path = argv[0]

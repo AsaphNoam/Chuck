@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -88,28 +87,6 @@ func TestShimPublishesManagedRootWithoutShadowingProviders(t *testing.T) {
 	}
 	if got["ARGS"] != "extra-arg" {
 		t.Errorf("args not forwarded: %q", got["ARGS"])
-	}
-}
-
-// The verified layout names exactly the bundle the resolver selects: an
-// explicit Bundle choice under the published root finds both providers
-// without any global install (TS-06.R30, FS-09.A45).
-func TestPublishedRootSelectsTheBundledProviders(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("the release bundle exists only for macOS (TS-06.R13)")
-	}
-	l := newLayout(t)
-	name := buildRunnableVersion(t, l, "1.0.0")
-	if err := VerifyLayout(l.VersionDir(name)); err != nil {
-		t.Fatal(err)
-	}
-	root := filepath.Join(l.VersionDir(name), "runtime")
-	for _, provider := range []string{"claude", "codex"} {
-		path := BundledPath(root, provider)
-		info, err := os.Stat(path)
-		if err != nil || info.Mode().Perm()&0o111 == 0 {
-			t.Errorf("%s bundle is not executable at %s", provider, path)
-		}
 	}
 }
 

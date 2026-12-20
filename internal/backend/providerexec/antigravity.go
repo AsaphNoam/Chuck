@@ -59,19 +59,47 @@ func (s Selection) AntigravityExecutionIdentity() string {
 	if s.Provider.ID != "antigravity" || !s.Available() {
 		return ""
 	}
-	path, err := filepath.EvalSymlinks(s.Path)
+	return antigravityIdentity(s.Source, s.Path, s.Digest)
+}
+
+// AntigravityInstalledIdentity computes the identity an Installed selection
+// with this source and launcher would record now.
+func AntigravityInstalledIdentity(source, launcher string) string {
+	return antigravityIdentity(source, launcher, "")
+}
+
+func antigravityIdentity(source, launcher, digest string) string {
+	path, err := filepath.EvalSymlinks(launcher)
 	if err != nil {
 		return ""
 	}
-	digest := s.Digest
 	if digest == "" {
 		digest, err = release.ChecksumFile(path)
 		if err != nil {
 			return ""
 		}
 	}
-	sum := sha256.Sum256([]byte(s.Source + "\x00" + s.Path + "\x00" + path + "\x00" + digest))
+	sum := sha256.Sum256([]byte(source + "\x00" + launcher + "\x00" + path + "\x00" + digest))
 	return hex.EncodeToString(sum[:])
+}
+
+// ErrAntigravityExecutableChanged refuses an Installed child whose launcher
+// no longer resolves to the admitted physical file and bytes.
+var ErrAntigravityExecutableChanged = errors.New("The admitted Installed Antigravity executable changed after preflight. Retry, or repair the selected source in Settings.")
+
+// AdmitAntigravityInstalled rechecks the frozen Installed identity at the
+// final child or terminal permit boundary (TS-04.R137). Installed keeps its
+// own updater, so the check runs at each handoff rather than protecting the
+// file. Bundled identity is checked by AntigravityChild. An empty identity
+// means the caller has no frozen Installed selection to enforce.
+func AdmitAntigravityInstalled(source, launcher, identity string) error {
+	if identity == "" || source == SourceBundled {
+		return nil
+	}
+	if AntigravityInstalledIdentity(source, launcher) != identity {
+		return ErrAntigravityExecutableChanged
+	}
+	return nil
 }
 
 // RunAntigravityCommand applies the same final admission to probes, sign-in

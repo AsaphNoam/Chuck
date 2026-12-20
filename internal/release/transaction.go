@@ -152,6 +152,37 @@ func (l *Layout) PendingRecovery() bool {
 	return !os.IsNotExist(err)
 }
 
+// PendingRecoveryReport describes pending recovery without consulting any
+// release manifest, so a corrupt or unreadable selection still reports the raw
+// pointers, the recorded intent and the repair action (TS-06.R39). It is
+// read-only. The effective selection is labeled unverified when its admitted
+// identity no longer checks.
+func (l *Layout) PendingRecoveryReport() string {
+	var b strings.Builder
+	b.WriteString("Chuck has pending release recovery.")
+	current, previous, err := l.rawPair()
+	if err != nil {
+		fmt.Fprintf(&b, "\nEffective selection: unreadable (%v).", err)
+	} else {
+		label := func(name string) string {
+			if _, err := l.checkedSelection(name); err != nil {
+				return selectionLabel(name) + " (unverified: " + err.Error() + ")"
+			}
+			return selectionLabel(name)
+		}
+		fmt.Fprintf(&b, "\nEffective selection: current %s, previous %s.", label(current), label(previous))
+	}
+	if intent, err := l.readIntent(); err != nil {
+		fmt.Fprintf(&b, "\nPending intent: unreadable (%v).", err)
+	} else {
+		fmt.Fprintf(&b, "\nPending intent: current %s, previous %s -> current %s, previous %s.",
+			selectionLabel(intent.Before.Current.Name), selectionLabel(intent.Before.Previous.Name),
+			selectionLabel(intent.After.Current.Name), selectionLabel(intent.After.Previous.Name))
+	}
+	b.WriteString("\nRun 'chuck update' or the supporting Chuck installer to settle it, or use a separate application root if recovery cannot complete.")
+	return b.String()
+}
+
 func (l *Layout) recoveryError(err error) error {
 	current, _, _ := l.rawPair()
 	return fmt.Errorf("release recovery for %s: %w; retry with the supporting Chuck installer or use a separate application root", selectionLabel(current), err)

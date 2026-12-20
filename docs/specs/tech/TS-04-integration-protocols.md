@@ -2870,7 +2870,9 @@ import, qualified usage, ACP and terminal, including Launch, Resume and both Swi
 Apply TS-06.R38 before offering Bundled or starting a Bundled child. Resolve from the physical
 running release root and ignore Installed overrides in this mode. Bind results and readiness to
 the selected executable identity. Carry that identity through lifecycle preflight to actual exec,
-including terminal driver handoff, and recheck it before releasing execution. Switch preflights
+including terminal driver handoff, and recheck it before releasing execution. Installed rechecks
+the launcher's resolved path and bytes and refuses a mismatch with the executable-changed error;
+it keeps its own updater. Switch preflights
 both target and exact source restoration before touching the live generation. A late target failure
 uses the existing rollback with the frozen source identity. If restoration cannot prove that
 identity, preserve the archive and expose the recovery failure. Continue to apply every existing
