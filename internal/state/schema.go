@@ -1297,6 +1297,10 @@ CREATE INDEX idx_sidecar_cleanup_owner ON sidecar_cleanups(consumer, owner_id);`
 		sql: `ALTER TABLE follow_ups ADD COLUMN gen_provenance_json TEXT NOT NULL DEFAULT ''
 CHECK(length(CAST(gen_provenance_json AS BLOB)) <= 4096);`,
 	},
+	{
+		version: 99,
+		sql:     `ALTER TABLE sessions ADD COLUMN terminal_driver TEXT NOT NULL DEFAULT '';`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

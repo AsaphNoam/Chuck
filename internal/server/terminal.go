@@ -9,21 +9,34 @@ import (
 	"github.com/coder/websocket"
 )
 
-// terminalSupported reports whether a backend type can run under the terminal
-// interface. Only claude-acp has a verified interactive-CLI hook-registration
-// path; codex/opencode/antigravity would launch a statusless terminal agent that
-// silently drops the composed spec, so the launch/resume/switch composers reject
-// terminal for them with 422 terminal_unavailable (§6 capability honesty). All
-// three composers call this gate, which delegates to the adapter launch-support
-// owner (TS-01.R36).
-func terminalSupported(backendType string) bool {
-	return backend.SupportsTerminal(backendType)
+func antigravityTerminalRefusal(item, driver string, operation terminal.Operation) *runtime.APIError {
+	verdict := antigravityTerminalVerdict(item, driver, operation)
+	return apiError(runtime.CodeTerminalUnavailable, verdict.Reason)
 }
 
-// terminalUnsupportedReason is the UI-facing reason a backend type cannot run in
-// the terminal interface, used by all three composers' terminal gate.
-func terminalUnsupportedReason(backendType string) string {
-	return backendType + " terminal is not supported (no verified hook-registration or CLI-flag path; only claude-acp has one)"
+func antigravityTerminalVerdict(item, driver string, operation terminal.Operation) terminal.Verdict {
+	selection := terminal.Selection{BackendID: item, Driver: effectiveTerminalDriver(driver)}
+	return terminal.AntigravityVerdict(selection, operation, nil)
+}
+
+type terminalOperations map[terminal.Operation]terminal.Verdict
+
+func antigravityTerminalOperations(item, driver string) terminalOperations {
+	operations := terminalOperations{}
+	for _, op := range []terminal.Operation{terminal.Launch, terminal.Resume, terminal.ChatToTerminal, terminal.TerminalToChat} {
+		operations[op] = antigravityTerminalVerdict(item, driver, op)
+	}
+	return operations
+}
+
+func terminalAdmission(item, backendType string, operation terminal.Operation, driver string) *runtime.APIError {
+	if backendType == "antigravity-acp" {
+		return antigravityTerminalRefusal(item, driver, operation)
+	}
+	if !backend.SupportsTerminal(backendType) {
+		return apiError(runtime.CodeTerminalUnavailable, backendType+" terminal has no verified hook-registration or CLI launch path")
+	}
+	return validateTerminalDriver(driver)
 }
 
 func effectiveTerminalDriver(driver string) string {
@@ -69,8 +82,16 @@ func terminalDriverReason(caps terminal.Capabilities, driver string) string {
 func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		terminal.Capabilities
-		RevealInFinder bool `json:"reveal_in_finder"`
-	}{terminal.Probe(), revealSupported})
+		AntigravityTerminal map[string]terminalOperations `json:"antigravity_terminal"`
+		RevealInFinder      bool                          `json:"reveal_in_finder"`
+	}{
+		Capabilities: terminal.Probe(), RevealInFinder: revealSupported,
+		AntigravityTerminal: map[string]terminalOperations{
+			"xterm":  antigravityTerminalOperations("", "xterm"),
+			"tmux":   antigravityTerminalOperations("", "tmux"),
+			"iterm2": antigravityTerminalOperations("", "iterm2"),
+		},
+	})
 }
 
 // handleTerminalWS implements GET /api/sessions/{id}/terminal/ws (techspec

@@ -8,6 +8,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -26,6 +27,7 @@ type resumeOverride struct {
 	Backend   string `json:"backend"`
 	Model     string `json:"model"`
 	Effort    string `json:"effort"`
+	Driver    string `json:"driver"`
 	// ConfigRefresh selects "Resume with latest setup" (Phase 7 §2.5): re-resolve
 	// the source fresh and freeze the new high-level object instead of the frozen
 	// snapshot. Absent/false preserves the snapshot's frozen federation config.
@@ -280,6 +282,17 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 	if !ok {
 		return apiError(runtime.CodeValidation, "unknown backend: "+backendID)
 	}
+	if backend.Type == "antigravity-acp" && agent.Interface == "terminal" && iface == "chat" {
+		return antigravityTerminalRefusal(backendID, snap.TerminalDriver, terminal.TerminalToChat)
+	}
+	if iface == "terminal" {
+		if override.Driver != "" {
+			snap.TerminalDriver = override.Driver
+		}
+		if ae := terminalAdmission(backendID, backend.Type, terminal.Resume, snap.TerminalDriver); ae != nil {
+			return ae
+		}
+	}
 	model, ok := backend.Models[modelKey]
 	if !ok {
 		return apiError(runtime.CodeValidation, "unknown model: "+modelKey)
@@ -531,12 +544,12 @@ func (s *Server) composeResumeSpecWithGeneration(agent state.Agent, snap state.S
 }
 
 func (s *Server) composeResumeSpecContext(ctx context.Context, agent state.Agent, snap state.SessionSnapshot, be config.Backend, model config.Model, generation string, notice *worktreeStartNotice) (runtime.LaunchSpec, *runtime.APIError) {
-	// Only claude-acp supports the terminal interface; a resume that lands (or is
-	// overridden to) terminal on any other backend would produce a statusless
-	// agent, so reject it here — the third of the three composers that gate on
-	// terminalSupported (launch/switch/resume drift hot spot, §4).
-	if agent.Interface == "terminal" && !terminalSupported(be.Type) {
-		return runtime.LaunchSpec{}, apiError(runtime.CodeTerminalUnavailable, terminalUnsupportedReason(be.Type))
+	driver := ""
+	if agent.Interface == "terminal" {
+		driver = effectiveTerminalDriver(snap.TerminalDriver)
+		if ae := terminalAdmission(agent.Backend, be.Type, terminal.Resume, driver); ae != nil {
+			return runtime.LaunchSpec{}, ae
+		}
 	}
 	// Continue the frozen effective selection rather than the catalogue key's
 	// current model (TS-01.R40).
@@ -575,7 +588,7 @@ func (s *Server) composeResumeSpecContext(ctx context.Context, agent state.Agent
 	snap.Effort, snap.Fast, snap.ExecutionContract = agent.Effort, agent.Fast, contract
 	return s.buildLaunchSpec(startSpec{
 		agent: agent, session: snap, backend: be, model: model, provider: provider,
-		providerEnv: providerEnv, resourceDir: resourceDir, generation: generation,
+		providerEnv: providerEnv, resourceDir: resourceDir, generation: generation, driver: driver,
 	})
 }
 

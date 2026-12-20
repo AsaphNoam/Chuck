@@ -502,6 +502,7 @@ type SessionMetaData struct {
 	Effort          string   `json:"effort"`
 	Fast            bool     `json:"fast"`
 	Interface       string   `json:"interface"`
+	TerminalDriver  string   `json:"terminal_driver,omitempty"`
 	Group           string   `json:"group,omitempty"`
 	Cwd             string   `json:"cwd"`
 	WorkspaceID     string   `json:"workspace_id,omitempty"`

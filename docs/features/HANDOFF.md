@@ -84,9 +84,13 @@ links the setup change, seven expansion units and their provider acceptance crit
 [Supervise Antigravity terminal sessions and hooks](../ready-changes/antigravity-terminal.md)
 is claimed after independent design closure in `a3ef6fe6`. The first slice carries the recorded
 driver and native ID into Switch rollback, and shares owned teardown between Stop and abrupt
-exit. The FTS5 Switch/server fixture set, terminal package and spec checks passed. The rollback
+exit. The FTS5 Switch/server fixture set, focused race checks, terminal package and spec checks passed. The rollback
 fixture observed the exact requested driver at the runtime boundary while using a disposable PTY.
-Next are saved-driver Resume and the fixture-backed admission, identity and startup boundaries.
+The second slice records the actual driver in session metadata and uses it for Resume unless
+explicitly overridden. Both terminal Switch directions and Launch/Resume preflight refuse Antigravity
+with the projected reason. Isolated FTS5 HTTP verified the two catalog items, zero source change
+on refusal and Stop after loss of eligibility. State, index and terminal package checks passed.
+Next are the startup and correlated hook boundaries.
 All signed-in route gates remain with the provider qualification operator.
 
 <a id="support-antigravity-chat-controls-and-coordinated-work"></a>

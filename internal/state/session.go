@@ -10,17 +10,18 @@ import (
 // SessionSnapshot holds the frozen launch config stored in the sessions table.
 // Resume rebuilds a LaunchSpec from this snapshot (not from current role/project files).
 type SessionSnapshot struct {
-	AgentID   string
-	Name      string
-	Role      string
-	Project   string
-	Backend   string
-	Model     string
-	Effort    string
-	Fast      bool
-	Interface string
-	Group     string
-	Cwd       string
+	AgentID        string
+	Name           string
+	Role           string
+	Project        string
+	Backend        string
+	Model          string
+	Effort         string
+	Fast           bool
+	Interface      string
+	TerminalDriver string
+	Group          string
+	Cwd            string
 	// WorkspaceID is the frozen pipeline run workspace of Cwd, empty outside
 	// one (TS-12.R14). Resume and switch re-resolve readiness through it.
 	WorkspaceID   string
@@ -96,13 +97,13 @@ func (s *Store) ReadSession(agentID string) (SessionSnapshot, error) {
 SELECT agent_id, name, role, project, backend, model, effort, fast, interface, grp, cwd, system_prompt, chuck_aware,
        env_keys, skip_permissions, add_dirs, launch_config_json, last_session_id, last_seq, last_context_pct,
        last_context_used, last_context_size, created_at, runtime_capabilities_json, history_primer, execution_contract_json,
-       workspace_id
+       workspace_id, terminal_driver
 FROM sessions WHERE agent_id = ?`, agentID).Scan(
 		&snap.AgentID, &snap.Name, &snap.Role, &snap.Project,
 		&snap.Backend, &snap.Model, &snap.Effort, &snap.Fast, &snap.Interface, &snap.Group,
 		&snap.Cwd, &snap.SystemPrompt, &snap.ChuckAware, &envKeysJSON, &snap.SkipPermissions, &addDirsJSON, &launchConfigJSON,
 		&snap.LastSessionID, &snap.LastSeq, &snap.LastContextPct, &lastUsed, &lastSize, &snap.CreatedAt,
-		&capabilitiesJSON, &snap.HistoryPrimer, &contractJSON, &snap.WorkspaceID,
+		&capabilitiesJSON, &snap.HistoryPrimer, &contractJSON, &snap.WorkspaceID, &snap.TerminalDriver,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SessionSnapshot{}, ErrNotFound
@@ -129,7 +130,7 @@ func (s *Store) ListInactiveSessions(role, project string) ([]SessionSnapshot, e
 	q := `
 SELECT s.agent_id, s.name, s.role, s.project, s.backend, s.model, s.effort, s.fast, s.interface, s.grp,
        s.cwd, s.system_prompt, s.chuck_aware, s.env_keys, s.skip_permissions, s.add_dirs, s.launch_config_json,
-       s.last_session_id, s.last_seq, s.last_context_pct, s.last_context_used, s.last_context_size, s.created_at, s.history_primer
+       s.last_session_id, s.last_seq, s.last_context_pct, s.last_context_used, s.last_context_size, s.created_at, s.history_primer, s.terminal_driver
 FROM sessions s
 LEFT JOIN running r ON r.agent_id = s.agent_id
 WHERE r.agent_id IS NULL`
@@ -158,7 +159,7 @@ WHERE r.agent_id IS NULL`
 			&snap.AgentID, &snap.Name, &snap.Role, &snap.Project,
 			&snap.Backend, &snap.Model, &snap.Effort, &snap.Fast, &snap.Interface, &snap.Group,
 			&snap.Cwd, &snap.SystemPrompt, &snap.ChuckAware, &envKeysJSON, &snap.SkipPermissions, &addDirsJSON, &launchConfigJSON,
-			&snap.LastSessionID, &snap.LastSeq, &snap.LastContextPct, &lastUsed, &lastSize, &snap.CreatedAt, &snap.HistoryPrimer,
+			&snap.LastSessionID, &snap.LastSeq, &snap.LastContextPct, &lastUsed, &lastSize, &snap.CreatedAt, &snap.HistoryPrimer, &snap.TerminalDriver,
 		); err != nil {
 			return nil, fmt.Errorf("state: scan inactive session: %w", err)
 		}

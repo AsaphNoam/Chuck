@@ -10,6 +10,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/backend"
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -126,6 +127,18 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	}
 	if target.Interface != "chat" && target.Interface != "terminal" {
 		writeAPIError(w, apiError(runtime.CodeInvalidField, "invalid interface: "+target.Interface))
+		return
+	}
+	if agent.Interface == "terminal" && s.backendType(agent.Backend) == "antigravity-acp" {
+		op := terminal.Resume
+		if target.Interface == "chat" {
+			op = terminal.TerminalToChat
+		}
+		writeAPIError(w, antigravityTerminalRefusal(agent.Backend, req.Driver, op))
+		return
+	}
+	if target.Interface == "terminal" && s.backendType(target.Backend) == "antigravity-acp" {
+		writeAPIError(w, antigravityTerminalRefusal(target.Backend, req.Driver, terminal.ChatToTerminal))
 		return
 	}
 
@@ -345,6 +358,9 @@ func (s *Server) rollbackSwitch(w http.ResponseWriter, prevAgent state.Agent, pr
 	// Put the previous selection and native session back together before the
 	// rollback start, which may fail before it writes a snapshot of its own.
 	restored := previousSnapshot
+	if prevAgent.Interface == "terminal" {
+		restored.TerminalDriver = effectiveTerminalDriver(previous.Driver)
+	}
 	if prevSessionID != "" {
 		restored.LastSessionID = prevSessionID // the ID the rollback start resumes
 	}
@@ -399,6 +415,7 @@ func (s *Server) appendRestoredSessionMeta(a state.Agent, snap state.SessionSnap
 		ChuckAware: &aware, EnvKeys: snap.EnvKeys, SkipPermissions: snap.SkipPermissions, AddDirs: snap.AddDirs,
 		LaunchConfig: snap.LaunchConfig, ExecutionContract: snap.ExecutionContract, RuntimeCapabilities: &caps,
 		CreatedAt: snap.CreatedAt, SessionID: snap.LastSessionID,
+		TerminalDriver: snap.TerminalDriver,
 	})
 	if err != nil {
 		return err
@@ -464,8 +481,10 @@ func (s *Server) validateSwitchTarget(target state.Agent) *runtime.APIError {
 	// Only claude-acp supports the terminal interface; reject a terminal switch to
 	// any other backend rather than land a statusless agent that drops the composed
 	// spec (mirrors the launch guard, §6 capability honesty).
-	if target.Interface == "terminal" && !terminalSupported(be.Type) {
-		return apiError(runtime.CodeTerminalUnavailable, terminalUnsupportedReason(be.Type))
+	if target.Interface == "terminal" {
+		if ae := terminalAdmission(target.Backend, be.Type, terminal.ChatToTerminal, ""); ae != nil {
+			return ae
+		}
 	}
 	// A missing target provider must not stop the working runtime (TS-04.R71).
 	providerEnv, _, ae := providerLaunchLayer(be, be.Models[target.Model])

@@ -226,11 +226,11 @@ func (s *Store) RestoreSwitchSource(a Agent, snap SessionSnapshot) error {
 	if _, err := tx.Exec(`
 UPDATE sessions SET backend = ?, model = ?, effort = ?, fast = ?, interface = ?, history_primer = ?,
     launch_config_json = ?, execution_contract_json = ?, runtime_capabilities_json = ?,
-    last_session_id = ?, last_context_pct = ?, last_context_used = ?, last_context_size = ?
+    last_session_id = ?, last_context_pct = ?, last_context_used = ?, last_context_size = ?, terminal_driver = ?
 WHERE agent_id = ?`,
 		snap.Backend, snap.Model, snap.Effort, snap.Fast, snap.Interface, snap.HistoryPrimer,
 		launchConfig, contract, string(capabilities),
-		snap.LastSessionID, snap.LastContextPct, used, size, a.AgentID); err != nil {
+		snap.LastSessionID, snap.LastContextPct, used, size, snap.TerminalDriver, a.AgentID); err != nil {
 		return fmt.Errorf("state: restore session snapshot: %w", err)
 	}
 	if err := tx.Commit(); err != nil {

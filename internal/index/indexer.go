@@ -138,8 +138,8 @@ func (ix *Indexer) UpsertSessionMeta(agentID string, meta runtime.SessionMetaDat
 		defer tx.Rollback()
 	}
 	_, err = tx.Exec(`
-INSERT INTO sessions(agent_id, name, role, project, backend, model, effort, fast, interface, grp, cwd, system_prompt, chuck_aware, env_keys, skip_permissions, add_dirs, launch_config_json, runtime_capabilities_json, forked_from_agent_id, forked_from_seq, last_session_id, created_at, updated_at, history_primer, execution_contract_json, workspace_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, 0), ?, ?, ?, ?, ?, ?)
+INSERT INTO sessions(agent_id, name, role, project, backend, model, effort, fast, interface, grp, cwd, system_prompt, chuck_aware, env_keys, skip_permissions, add_dirs, launch_config_json, runtime_capabilities_json, forked_from_agent_id, forked_from_seq, last_session_id, created_at, updated_at, history_primer, execution_contract_json, workspace_id, terminal_driver)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(agent_id) DO UPDATE SET
   name=excluded.name,
   role=excluded.role,
@@ -149,6 +149,7 @@ ON CONFLICT(agent_id) DO UPDATE SET
 	 effort=excluded.effort,
 	 fast=excluded.fast,
   interface=excluded.interface,
+  terminal_driver=excluded.terminal_driver,
   grp=excluded.grp,
   cwd=excluded.cwd,
   workspace_id=CASE WHEN excluded.workspace_id <> '' THEN excluded.workspace_id ELSE sessions.workspace_id END,
@@ -169,7 +170,7 @@ ON CONFLICT(agent_id) DO UPDATE SET
   last_context_size=CASE WHEN ? THEN NULL ELSE sessions.last_context_size END,
   updated_at=CASE WHEN `+storedTS+` > excluded.updated_at THEN `+storedTS+` ELSE excluded.updated_at END`,
 		agentID, meta.Name, meta.Role, meta.Project, meta.Backend, meta.Model, meta.Effort, meta.Fast, meta.Interface,
-		meta.Group, meta.Cwd, meta.SystemPrompt, chuckAware, string(envKeys), meta.SkipPermissions, string(addDirs), launchConfig, capabilities, meta.ForkedFromAgentID, meta.ForkedFromSeq, meta.SessionID, now, now, meta.HistoryPrimer, contract, meta.WorkspaceID, meta.ResetContext, meta.ResetContext, meta.ResetContext)
+		meta.Group, meta.Cwd, meta.SystemPrompt, chuckAware, string(envKeys), meta.SkipPermissions, string(addDirs), launchConfig, capabilities, meta.ForkedFromAgentID, meta.ForkedFromSeq, meta.SessionID, now, now, meta.HistoryPrimer, contract, meta.WorkspaceID, meta.TerminalDriver, meta.ResetContext, meta.ResetContext, meta.ResetContext)
 	if err != nil {
 		return fmt.Errorf("index: upsert session meta: %w", err)
 	}

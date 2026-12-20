@@ -574,9 +574,10 @@ func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 // the catalog ETag; a client echoing it on PUT is ignored by the decoder.
 type backendsResponse struct {
 	config.BackendsConfig
-	Credentials    map[string]credcheck.CredResult             `json:"credentials,omitempty"`
-	CodexRuntime   config.CodexRuntime                         `json:"codex_runtime"`
-	BackendSupport map[string]map[string]backend.LaunchSupport `json:"backend_support"`
+	Credentials        map[string]credcheck.CredResult             `json:"credentials,omitempty"`
+	CodexRuntime       config.CodexRuntime                         `json:"codex_runtime"`
+	BackendSupport     map[string]map[string]backend.LaunchSupport `json:"backend_support"`
+	TerminalOperations map[string]terminalOperations               `json:"terminal_operations,omitempty"`
 	// ProviderRuntimes is read-only next-start metadata (TS-03.R52); like
 	// BackendSupport it is never persisted or hashed into the ETag.
 	ProviderRuntimes map[string]map[string]providerRuntime `json:"provider_runtimes"`
@@ -586,6 +587,7 @@ type backendsResponse struct {
 // and successful PUT backends body, so the support projection cannot drift.
 func (s *Server) newBackendsResponse(b config.BackendsConfig, credentials map[string]credcheck.CredResult) backendsResponse {
 	support := make(map[string]map[string]backend.LaunchSupport, len(backend.Types()))
+	operations := make(map[string]terminalOperations)
 	for _, typ := range backend.Types() {
 		byInterface := make(map[string]backend.LaunchSupport, len(backend.Interfaces))
 		for _, agentInterface := range backend.Interfaces {
@@ -593,12 +595,18 @@ func (s *Server) newBackendsResponse(b config.BackendsConfig, credentials map[st
 		}
 		support[typ] = byInterface
 	}
+	for id, item := range b.Backends {
+		if item.Type == "antigravity-acp" {
+			operations[id] = antigravityTerminalOperations(id, "")
+		}
+	}
 	return backendsResponse{
-		BackendsConfig:   b,
-		Credentials:      credentials,
-		CodexRuntime:     config.CurrentCodexRuntime(),
-		BackendSupport:   support,
-		ProviderRuntimes: s.providerRuntimes(b),
+		BackendsConfig:     b,
+		Credentials:        credentials,
+		CodexRuntime:       config.CurrentCodexRuntime(),
+		BackendSupport:     support,
+		TerminalOperations: operations,
+		ProviderRuntimes:   s.providerRuntimes(b),
 	}
 }
 

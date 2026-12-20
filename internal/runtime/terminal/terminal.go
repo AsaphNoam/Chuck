@@ -178,6 +178,7 @@ func (r *Runtime) openPersistence(a *termAgent, spec rt.LaunchSpec, sessionID st
 		return nil
 	}
 	meta := rt.NewSessionMeta(spec, sessionID)
+	meta.TerminalDriver = a.tab.Driver
 	// A terminal runtime appends nothing after its session record, so it holds
 	// no writer: later notices for this conversation commit through the shared
 	// journal like any inactive append (TS-01.R39).
@@ -276,6 +277,9 @@ func (a *termAgent) exitSignal() <-chan struct{} {
 // Start launches the CLI under the driver, records the running row (tty, driver,
 // driver_ids), and schedules the race-guarded initial idle (§3.1).
 func (r *Runtime) Start(ctx context.Context, spec rt.LaunchSpec) (*rt.Handle, error) {
+	if spec.BackendType == "antigravity-acp" {
+		return nil, rt.ErrTerminalUnavailable
+	}
 	drv, err := r.driverFor(spec.Driver)
 	if err != nil {
 		return nil, err
@@ -320,6 +324,9 @@ func (r *Runtime) Start(ctx context.Context, spec rt.LaunchSpec) (*rt.Handle, er
 // Resume re-launches under the driver in resume form on the same agent_id. Used
 // by switch-runtime (6.4) and Phase 4 archive resume when the target is terminal.
 func (r *Runtime) Resume(ctx context.Context, spec rt.LaunchSpec, sessionID string) (*rt.Handle, error) {
+	if spec.BackendType == "antigravity-acp" {
+		return nil, rt.ErrTerminalUnavailable
+	}
 	// Without the native ID the CLI would silently start a fresh conversation
 	// under this agent's continuity (FS-07.R16–R17/R25).
 	if sessionID == "" {

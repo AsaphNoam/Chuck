@@ -18,6 +18,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/hooks"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -300,19 +301,9 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 	if iface != "chat" && iface != "terminal" {
 		return runtime.LaunchSpec{}, state.Agent{}, apiError(runtime.CodeValidation, "invalid interface: "+iface)
 	}
-	// Only claude-acp has a verified interactive-CLI hook path; codex/opencode/
-	// antigravity terminal launches would be statusless and silently drop the
-	// composed spec, so reject them rather than land them (§6 capability honesty).
-	// Claude terminal is honored in the terminal runtime.
-	if iface == "terminal" && !terminalSupported(backend.Type) {
-		return runtime.LaunchSpec{}, state.Agent{}, apiError(runtime.CodeTerminalUnavailable, terminalUnsupportedReason(backend.Type))
-	}
-	// An explicitly-requested terminal driver must be available on this host; an
-	// unavailable optional driver (e.g. iterm2 off macOS) is a 422 with a reason so
-	// the UI can disable it (§3.5). Chat launches ignore the driver field.
 	driver := req.Driver
 	if iface == "terminal" {
-		if ae := validateTerminalDriver(driver); ae != nil {
+		if ae := terminalAdmission(backendID, backend.Type, terminal.Launch, driver); ae != nil {
 			return runtime.LaunchSpec{}, state.Agent{}, ae
 		}
 	}
