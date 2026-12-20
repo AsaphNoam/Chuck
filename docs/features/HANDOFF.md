@@ -78,11 +78,12 @@ links the setup change, seven expansion units and their provider acceptance crit
   **AGY-TERMINAL-1** through **-5** after an independent fix check. All native operations remain
   unavailable. The provider qualification operator owns the separate [signed-in FS-09.A65 and external-driver FS-07.A12 gates](ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
-- **Antigravity configuration design verification found residual blockers.** **AGY-FEDERATION-DESIGN-2**,
-  **-4** and **-5** are closed. Fixture implementation waits for the design owner to resolve
-  model selection in Launch (**-1**) and consent across override edits and target replacement
-  (**-3**). The provider qualification operator owns the separate signed-in launch and resume gate.
-  [Independent verification](#antigravity-configuration-design-review) ·
+- **Antigravity configuration design revision awaits independent verification.** **AGY-FEDERATION-DESIGN-2**,
+  **-4** and **-5** are closed. The planned specs and ready change address Launch model choice
+  and native label readback (**-1**) and consent across override edits and target replacement
+  (**-3**). Fixture implementation waits for independent Sol 6.2 High verification.
+  The provider qualification operator owns the separate signed-in Launch and Resume gate.
+  [Design verification handoff](#antigravity-configuration-design-review) ·
   [FS-09.A66 gate](ACCEPTANCE-GATES.md#antigravity-configuration-activation)
 
 ## Active change
@@ -894,43 +895,29 @@ external drivers. [Hook reference](https://antigravity.google/docs/hooks/?tab=cl
 
 <a id="antigravity-configuration-design-review"></a>
 
-### Connect native Antigravity configuration (independent verification of `e80aa3d0` against `e31553bc`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Connect native Antigravity configuration — residual design verification — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Fixture implementation of the [waiting change](../ready-changes/antigravity-federation.md) remains
-blocked on two findings. The design owner owns the revision.
+The [waiting change](../ready-changes/antigravity-federation.md) and planned specs address the two
+residual findings from `fa16b6b6`. Independent Sol 6.2 High verification owns closure before
+fixture implementation. No material operator decision remains. This documentation slice
+passed `make check-specs` and `git diff --check`.
 
-- **Must fix** **AGY-FEDERATION-DESIGN-1** — The revision specifies actual-child admission, readback on
-  new/load, frozen choice, saved-cwd refresh and reserved MCP conflict. The normal desktop Launch
-  still needs a contract for selecting the binding's model or native inheritance. New Agent fills
-  the catalog default when the backend changes and sends it in `model` on submit. The shared
-  composer treats every nonempty `model` as explicit. A person who connects a source, sets an
-  override or resets to native, and opens New Agent can therefore only send a catalog choice.
-  The existing fake ACP matrix can pass with an omitted API field while that journey bypasses the
-  source. Define and exercise the desktop choice that uses the binding and the deliberate catalog
-  choice, including an explicit choice of the same catalog default. Give all three values distinct
-  fixture IDs and inspect the request and fresh readback. Also test the native settings representation.
-  Google's current schema stores `model` as a display label and permits the CLI to fall back if
-  unavailable. The fixture must distinguish a qualified label-to-provider-ID match from an unset
-  value and a configured label that is ambiguous or unavailable. Only the unset case admits a
-  fresh default without a match (FS-08.R39–R41, TS-04.R136, TS-07.R22/R24, INV §§8/17/20/24).
+- **Must fix** **AGY-FEDERATION-DESIGN-1** — Revision awaits verification. Desktop New Agent submits
+  **Use connected configuration** with an omitted model and distinguishes it from a deliberate
+  choice of the catalog default. The fixture traces distinct override, catalog and inherited
+  provider IDs from form submission to fresh ACP readback. For inheritance, require a qualified
+  native label-to-ID match when set and accept a fresh default only when unset
+  (FS-08.R39–R41/A15, TS-03.R22, TS-04.R136, TS-07.R22/R24, INV §§8/17/20/24).
   [Desktop defaults](../../ui/src/features/launch/NewAgentModal.tsx#L138) ·
   [Launch request](../../ui/src/features/launch/NewAgentModal.tsx#L272) ·
   [Execution choice](../../internal/server/launch.go#L390) ·
   [Provider settings schema](https://antigravity.google/schemas/v1/settings.json)
-- **Must fix** **AGY-FEDERATION-DESIGN-3** — Separate Preview and Connect, source-only commit, and
-  manifest-write retry are specified. The authority transition for changing or resetting only the
-  override is still undefined at the shared route. Today Apply/Reset previews the same source and
-  sends the same bind request shape as Connect. R22 requires an override-only edit to keep source
-  approval and a re-approval of identical source to replace it. If both use the same claim, a
-  routine Reset may strand a stopped session at ordinary Resume, or a new approval may revive an
-  obsolete frozen proof. Define the observable mutation intent and persist the approval identity
-  needed across restart. Also fence a pending preview across catalog removal and recreation of its
-  still-unbound target. The catalog accepts reused backend IDs, and the token's backend/provider
-  and absent binding revision can match before and after recreation. Specify which target identity
-  change invalidates that consent under the catalog lock. Verify Apply and Reset followed by restart
-  preserve ordinary Resume, same-source re-approval requires explicit refresh, and a held token
-  for a removed unbound backend cannot connect a replacement with the same ID and type
-  (FS-08.R38/R39, TS-03.R22, TS-07.R21–R23, INV §§5/15/23).
+- **Must fix** **AGY-FEDERATION-DESIGN-3** — Revision awaits verification of separate override-only and
+  Connect intents. Apply and Reset preserve durable source approval through restart and ordinary
+  Resume. Identical-source re-approval replaces that approval and requires explicit refresh.
+  Catalog deletion retires a preview's target incarnation under the mutation lock. A held
+  token for an unbound item cannot connect a replacement with the same ID and type
+  (FS-08.R38/R39/A15, TS-03.R22, TS-07.R21–R23, INV §§5/15/23).
   [Apply/Reset](../../ui/src/features/settings/ConfigSourcePanel.tsx#L246) ·
   [Bind request](../../internal/server/config_sources.go#L173) ·
   [Source manifest](../../internal/config/sources.go#L17) ·

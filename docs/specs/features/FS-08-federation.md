@@ -205,12 +205,29 @@ the existing effort precedence/default. This correction does not implement arbit
   preview's one-use token and stores a backend-global binding. It leaves model sync and the
   catalog alone. A changed selection, source or trust scope requires a new preview. Canceling or
   abandoning preview leaves the current binding as it was. Antigravity's ordinary UI uses Linked.
+  Connect re-approves the source even when its scope and contents are identical. Deleting or
+  retargeting the saved backend invalidates its pending preview, including when a replacement
+  reuses its ID and provider. Show the changed-target refusal and require a new preview.
+  On a current binding, **Apply model override** saves the chosen model and **Reset to native**
+  clears it. These edits require neither Preview nor Connect. They preserve the source approval
+  and the frozen choice for ordinary Resume. Re-approval preserves any existing model override,
+  renews source approval, and requires **Resume with latest setup** for sessions frozen under
+  the prior approval. A stale edit refuses and asks the operator to reload the current binding.
 - **R39** (planned) — A bound Antigravity start chooses the explicit provider model ID selected
   for that start, then a nonempty binding model override, then native inheritance with no model
   override sent. Reset clears the binding override for subsequent fresh starts. A bound start
-  reports the model only after confirmation from its own ACP session. Ordinary Resume and
-  same-identity Switch keep the frozen effective model and setup, subject to revalidating that
-  the child can still use them. An explicit model selection for the continuation changes the
+  reports the model only after confirmation from its own ACP session. For desktop **New Agent**
+  on a bound Antigravity chat backend, the Model picker defaults to **Use connected configuration**.
+  It indicates when a saved override applies and otherwise indicates native inheritance. The
+  operator can deliberately choose any eligible catalog entry, including the catalog default, or
+  return to the connected choice. A catalog refresh alone does not turn the connected choice
+  into a catalog selection or discard an eligible deliberate choice. If the displayed binding
+  changes before submission is admitted, show a refusal, retain unrelated form input, and let the
+  operator retry with current setup. An ambiguous or unavailable configured native model blocks
+  inheritance with safe repair guidance. A fresh provider default is accepted only when the
+  native model is unset. Ordinary Resume and same-identity Switch keep the frozen effective
+  model and setup, subject to revalidating that the child can still use them.
+  An explicit model selection for the continuation changes the
   model and preserves the setup. **Resume with latest setup** explicitly resolves the current
   selection at the saved working directory and replaces the frozen selection only after a
   successful start. When unlinked, this action uses the ordinary catalog selection. Ordinary
@@ -338,7 +355,12 @@ resume/switch/rollback and native ancestor project layers. Credentialed adoption
   operator actions, Skip causes no inventory, changed scope requires a new preview, and refresh
   gives a repair path even on first failure. Verify no obsolete report reappears after unlink,
   replacement or a later refresh. Verify inherited, overridden, skipped, unknown and stale states
-  remain distinguishable in the applicable responses and on screen.
+  remain distinguishable in the applicable responses and on screen. Drive desktop New Agent from
+  Connect through Apply and Reset. Check the submitted selection and ACP-confirmed IDs for the
+  binding override, a deliberate catalog default and native inheritance, using distinct IDs.
+  Verify matching, unset, ambiguous and unavailable native labels. Verify ordinary Resume after
+  Apply or Reset and restart, explicit refresh after identical-source re-approval, and stale
+  preview refusal after an unbound target is deleted and recreated with the same ID and type.
 
 ## 6. Deviations & open decisions
 

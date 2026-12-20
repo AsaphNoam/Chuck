@@ -2846,9 +2846,16 @@ enable any other Antigravity operation.
 For explicit or override models, apply the resolved provider ID with R116's session-scoped
 configuration and fresh readback. For inheritance, send no model selection at executable or ACP
 startup and require a fresh effective model ID from the correlated `session/new` or `session/load`
-result or a qualified readback of that same session. Where a configured native value is expected,
-the observed model must match the qualified precedence result. Where native setup leaves the
-model unset, accept the provider-reported default on a fresh selection. On ordinary continuation,
+result or a qualified readback of that same session. The native settings
+[`model` field](https://antigravity.google/schemas/v1/settings.json) stores a display label.
+For a nonempty configured label, require a unique match to an available provider ID from
+qualified label-to-ID evidence for the executing ACP route, version and account. The
+observed ID must equal that match. A Chuck catalog alias or the child's current ID alone
+supplies no label mapping. Missing evidence, ambiguous or unavailable labels, and a fallback
+to a different model refuse with a bounded `source_invalid` reason. Refuse in preflight
+when known there, or before admission when proof requires the candidate's session.
+Only an absent field or the schema's empty string is unset. Accept a freshly reported
+provider default for a fresh inherited selection in that case. On ordinary continuation,
 require the observed ID to equal the frozen ID even if `session/load` reverts to a different
 provider default. Missing or mismatched readback refuses before publishing a successful start or
 dispatching any first turn, including automated turns. Tear down a failed candidate through the

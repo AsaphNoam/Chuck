@@ -194,24 +194,45 @@ generation admitted as complete.
 
 **R21 (planned) — Antigravity preview and bind have separate claims.** The explicit preview
 request names a saved target backend. Scope is shown before the read. Use the existing preview
-route and its opaque, expiring one-use token. Token state commits the target backend/provider and
-binding revision, canonical personal roots, mode, claims, profile selection, selected project
+route and its opaque, expiring one-use token. Token state commits the target backend/provider,
+catalog item incarnation and binding revision (including absence), canonical personal roots,
+mode, claims, profile selection, selected project
 identity and canonical path (or absence), CLI trust decision and scope evidence, and a deterministic
 digest over that selection and the relevant entries including absence, identities and fingerprints.
 An explicit project is preview context only. The supported selection is the standard personal
 setup and no named profile. The normal UI uses Linked and makes no automatic bind call.
 
-Under R17's catalog mutation lock, check the saved backend, provider and target match before
-claiming the token. Reject incompatible backends or unsupported options without spending consent.
+Under R17's catalog mutation lock, capture the saved item's incarnation and binding revision
+before preview reads and recheck both before issuing consent. Use a process-local incarnation
+per live catalog item because tokens are process-local. Successful removal or provider retarget
+retires the incarnation under the same lock as the catalog mutation, including when no binding
+exists. Item creation and whole-catalog insertion give a recreated item a fresh incarnation even
+when its ID, type and contents match. Same-item catalog edits keep the incarnation. A fully
+rolled-back save keeps it. If restoration cannot be proved, retire consent for the affected item.
+At Connect, check the saved backend ID, provider, incarnation and binding revision under that
+lock before claiming the token and through manifest commit. Reject incompatible backends or
+unsupported options without spending consent for a different valid target.
 Re-read current project selection and trust evidence, re-resolve with R20, and compare the complete
 preview selection and inventory at the manifest commit boundary. A changed selection, trust,
 binding revision, root or file set invalidates the preview and requires a new one. One claimant can
-atomically replace the owner-only source manifest. Consume the token on commit. Refusal or failed
+atomically replace the owner-only source manifest with a new source approval identity and a new
+binding revision, even for identical re-approval. Preserve the current model override when
+re-approving a bound source. A first connection has no override. Consume the token on commit. Refusal or failed
 manifest write leaves the previous catalog, binding and generations intact. An unchanged live
 token may be retried after a write failure. Source bind accepts no model sync request or effort
 override for Antigravity. A separate qualified import would require its own explicit action.
 Catalog item creation does not perform this connection. Publish only after the manifest commit.
 After an interrupted response, the read of the manifest-backed binding gives the committed result.
+
+For TS-03.R22's separate override-only mutation, use the same lock and require the current saved
+Antigravity binding and its exact revision. Validate a non-null model against qualified session
+delivery for its provider ID. Apply or clear only the override, preserving the approved roots,
+scope and source approval identity. This path performs no preview, token claim, inventory for
+consent or source re-approval. A successful write installs a new binding revision and retires the
+old refresh owner under R23 before publication. A rejected request or failed write leaves both
+identities and the effective view intact. Persist the source approval identity and binding revision
+in the owner-only manifest. Hydration on restart preserves both; only the revision is projected
+for conditional writes and Launch.
 
 **R22 (planned) — Antigravity admission covers the actual child.** Use one check for bound
 Antigravity ACP starts, including Launch, Resume/wake, Switch targets and rollback, and other
@@ -229,11 +250,17 @@ binding changes and fence candidate work and callbacks when proof is lost during
 routes with no operation-specific receipt stay unavailable in production.
 
 For a fresh selection use the explicit provider ID, then the normalized binding override, then
-native omission. Keep catalog keys separate from provider IDs and distinguish configured values
-from R136's confirmed effective ID. Store the confirmed ID for both choice kinds in TS-02.R53's
+native omission. For desktop New Agent carry the connected choice separately from any catalog
+default used for display or ordinary catalog composition. At the shared composer, resolve a
+deliberate catalog key to the provider ID. An omitted `model` supplies no explicit choice even
+if catalog composition populated a default. Check a supplied `config_source_revision` under the
+same admission claim as binding ownership, including if the binding is now absent. Distinguish
+catalog keys, configured values and the effective ID confirmed under TS-04.R136.
+Store the confirmed ID for both choice kinds in TS-02.R53's
 execution contract, including the observed ID alongside a native choice. Store only redacted scoped
-setup proof and current-choice provenance. For ordinary continuation revalidate current authority
-and the frozen setup proof, then preserve the model choice kind and ID, regardless of changes to
+setup proof, its source approval identity, and current-choice provenance. The setup proof does
+not include the mutable override or binding revision. For ordinary continuation revalidate current
+authority and the frozen setup proof, then preserve the model choice kind and ID, regardless of changes to
 catalog aliases or binding overrides. An override-only edit replaces the refresh owner under R23
 while preserving the source approval identity. Unlink or re-approval creates a new authority
 identity even for the same path. An explicit model selection on continuation changes only that

@@ -329,9 +329,24 @@ SSE invalidation change in lockstep under R11/R13. All routes remain under the e
 guard; no new configuration-source endpoint or provider credential transport is introduced.
 
 The planned Antigravity extension uses the same routes under TS-07.R20–R24. Antigravity preview
-names a saved `backend_id`. Bind expressly confirms that token with model sync disabled. Preview
-and refresh supply the allowlisted report, and a failed refresh supplies typed repair detail
-owned by the current binding. Existing paired-phone route authorization applies.
+names a saved `backend_id`. For Antigravity, the source PUT body has two explicit forms:
+
+- `{operation:"connect",preview_token:<token>}` confirms or renews source approval.
+- `{operation:"set_model_override",binding_revision:<revision>,model:<provider-id|null>}`
+  changes only the override on the current binding. An explicit null resets it.
+
+Reject missing, mixed or unsupported fields and intents. The redacted binding view supplies an
+opaque `binding_revision` for conditional edits. A stale revision or a consent token for a retired
+backend incarnation returns `409 approval_required` with reload or new-preview guidance,
+respectively. Preview and refresh supply the allowlisted report, and a failed refresh supplies
+typed repair detail owned by the current binding. Existing paired-phone route authorization applies.
+
+In the existing desktop chat Launch request, the bound Antigravity picker includes
+`config_source_revision` from the binding view. **Use connected configuration** omits `model`.
+A deliberate catalog selection sends its existing catalog key in `model`, including when it is
+the default key. The server checks the supplied revision against the current binding at admission
+and refuses a stale selection with `409 approval_required`; it must not fall through to unbound
+Launch. Existing callers that omit the revision retain normal current-authority resolution.
 
 **R23** — `POST /api/backends` is an item-scoped create operation and the only route
 added by this change. Its body is

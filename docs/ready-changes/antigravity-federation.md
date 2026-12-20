@@ -1,6 +1,7 @@
 # Connect native Antigravity configuration
 
-**State:** Awaiting independent design verification of AGY-FEDERATION-DESIGN-1 through -5 before fixture implementation.
+**State:** Awaiting independent Sol 6.2 High verification of residual AGY-FEDERATION-DESIGN-1
+and -3 before fixture implementation. Independent closures of -2, -4 and -5 stand.
 
 **Why:** Complete the operator-requested Antigravity expansion.
 
@@ -16,6 +17,9 @@ A person can inspect a scoped preview, then explicitly connect native Antigravit
 Settings or optional onboarding. They can refresh, apply or reset a supported model override, and
 unlink. Reports distinguish configured, overridden, confirmed, skipped and stale state. Personal
 sign-in remains provider-owned, and plain opt-in chat continues to work with no binding.
+In desktop New Agent, a bound chat backend offers **Use connected configuration** alongside
+deliberate catalog choices. Applying or clearing the model override controls the next connected
+Launch. Re-approving the source is a separate Preview and Connect action.
 
 ## Included work
 
@@ -44,14 +48,18 @@ candidate discovery and trust behavior. [Customization discovery](https://antigr
 | Event and current state | Next state and owner | Observable result |
 |---|---|---|
 | Open, discover, or skip | Current manifest stays authoritative | Discovery metadata only and no inventory. |
-| Explicit preview | Current manifest plus expiring in-memory consent for one target | Scoped report and Connect action. Cancel or restart discards pending consent without binding. |
+| Explicit preview | Current manifest plus expiring in-memory consent for one catalog item incarnation and binding revision | Scoped report and Connect action. Cancel or restart discards pending consent without binding. |
 | Confirm preview with invalid target, stale inputs, expired token, or failed write | Previous manifest and generations survive | Typed refusal. Changed inputs or expired consent require a new preview. A transient write failure is retryable while consent remains valid. |
-| Confirm and commit | Manifest owns a new binding incarnation | One successful bind. A lost response can be reconciled by reading current binding status. Catalog and model sync stay as they were. |
+| Catalog deletion or provider retarget with a held preview, including for an unbound item | Catalog lock retires the target incarnation. Recreation gets a fresh incarnation. | Old consent refuses even when ID and provider match again. The replacement requires its own preview. |
+| Connect commits, including identical-source re-approval | Manifest owns a new binding revision and source approval identity | One source-only bind. Any existing override is preserved. A lost response can be reconciled by reading current binding status. Prior frozen approval requires explicit refresh. |
+| Apply or Reset commits against the current binding revision | Manifest owns a new binding revision with the same source approval, including after restart | The next connected Launch uses the updated override or native inheritance. Ordinary Resume keeps its frozen model and setup if still valid. |
+| Override edit is stale, invalid or fails to commit | Current manifest, approval and refresh owner survive | Typed refusal. A stale editor reloads the current binding before retrying. |
 | First owned resolve fails after commit or restart | Manifest binding with stale health and no effective view | Repair and refresh, or unlink. Dependent start is blocked. |
 | Current resolve succeeds or fails | Current binding owns new health and result | Publish changed allowed fields. On failure, mark any last-known-good display stale. |
 | Resolve canceled, timed out, or superseded | Current owner survives | Canceled or superseded results cannot publish. An owned timeout gives typed incomplete health. |
 | Unlink/rebind/prune commits while resolve or start is pending | Manifest owns removal or replacement and retires old claims | Drop old watch/cache/UI state. Refuse an unconfirmed candidate under revoked authority. Running sessions retain their frozen contract. |
 | Bound start or ordinary continuation fails admission or readback | Original conversation and contract survive | Fail before registration/teardown when preflight proof is missing. Reap a failed candidate, roll back Switch if needed and dispatch no turn to it. |
+| Binding changes after desktop New Agent displays a bound model choice | Current manifest remains authoritative | The stale selection refuses with reload guidance. The form keeps unrelated input for retry. |
 | Refresh Resume succeeds at the saved cwd | Session owns the newly confirmed contract | The current binding or explicitly selected catalog path supplies the newly confirmed provenance. |
 | Stop, cancellation or abrupt exit during startup | Existing launch generation owns cleanup and retains recoverable history | Fence the candidate's late replies and keep the last admitted contract. |
 
@@ -73,3 +81,27 @@ qualification operator separately records actual scope/precedence, effective mod
 native setup file preservation, including any startup normalization, for packaged installed
 Launch and Resume with inherited and overridden choices. Fake ACP and CLI help qualify no live
 operation.
+
+### Residual finding regression evidence
+
+- **AGY-FEDERATION-DESIGN-1:** Drive the normal desktop New Agent flow after Connect, Apply and
+  Reset. Use distinct provider IDs for the catalog default, saved override and model named by
+  the native label. Inspect the actual desktop request and fake ACP traffic. The connected
+  choice omits `model`, a deliberate selection of the default sends its catalog key, and
+  returning to connected restores omission. Assert the same-session effective ID in each case
+  and ensure a catalog refetch does not replace the operator's choice. Race unlink or rebind
+  with submit and verify stale refusal and retained form input. In native settings, use a label
+  distinct from both the catalog alias and provider ID. Exercise a unique available mapping,
+  absent and empty settings, an ambiguous label, an unavailable label with fallback, and a
+  qualified label whose fresh model report disagrees. Only the unset cases accept an otherwise
+  unmatched fresh default. Check bounded repair detail and no first turn on refusal.
+- **AGY-FEDERATION-DESIGN-3:** Capture distinct Settings Apply/Reset and Connect request bodies.
+  Freeze a stopped session, Apply then restart and test ordinary Resume. Repeat after Reset.
+  Inspect the persisted manifest for an unchanged approval identity and new revisions. Re-approve
+  identical source, restart and verify ordinary Resume requires **Resume with latest setup**.
+  Hold a preview for a saved unbound target across deletion and recreation with the same ID and
+  type. Exercise whole-catalog replacement and item creation, and race a held preview read with
+  replacement before token issuance. Assert typed refusal, no binding or publication for the
+  replacement, and success after a fresh Preview and Connect. Race two edits with the same
+  revision and a held Connect against an override commit, and inject a failed override write to
+  prove the old revision, approval and view survive.
