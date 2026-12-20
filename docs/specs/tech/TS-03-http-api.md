@@ -925,8 +925,8 @@ declarations are not a guarantee that a model can interpret every file. Typed up
 `attachment_limit`, `attachment_type`, `attachment_capability`, and `attachment_storage` with their
 documented 413, 422, 422, and 500 statuses.
 On the qualified Antigravity route (TS-04.R134), include `mime_types` and clamp
-`max_file_bytes` to the executing model's advertised allowance. When both image and file
-input are unavailable, disable attaching while keeping saved draft files removable.
+`max_file_bytes` to the executing model's advertised allowance. Ordinary uploads
+on a legacy Antigravity session use the bounded local reference and ordinary file permissions.
 Binary reads set verified Content-Type, `nosniff`, and private no-store caching; files outside
 native image types use attachment disposition. Local-image reads occur only after explicit user
 activation, never from transcript parsing or scrolling. These routes inherit existing guards.

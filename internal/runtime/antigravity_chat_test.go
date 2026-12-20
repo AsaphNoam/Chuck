@@ -177,11 +177,15 @@ func TestAntigravityChatAttachmentLimitsUseExecutingModel(t *testing.T) {
 		return file
 	}
 	image := put("small.png", imageBytes(t))
+	notes := put("notes.txt", []byte("ordinary local reference"))
 	large := put("large.png", append(imageBytes(t), make([]byte, 1024)...))
 	other := put("unsupported.pdf", []byte("%PDF-1.7\nfixture"))
 	as, _ := c.lookup(id)
 	if content, err := c.messageContent(as, Message{Attachments: []attachment.Descriptor{image}}); err != nil || len(content) != 1 || content[0]["type"] != "image" {
 		t.Fatalf("qualified image = %v %v", content, err)
+	}
+	if content, err := c.messageContent(as, Message{Attachments: []attachment.Descriptor{notes}}); err != nil || len(content) != 2 || content[0]["type"] != "resource_link" {
+		t.Fatalf("qualified file link = %v %v", content, err)
 	}
 	for _, file := range []attachment.Descriptor{large, other} {
 		if _, err := c.SendMessageOrHold(t.Context(), id, Message{Attachments: []attachment.Descriptor{file}}); !attachmentInputRefused(err) {
@@ -193,6 +197,10 @@ func TestAntigravityChatAttachmentLimitsUseExecutingModel(t *testing.T) {
 	as.mu.Unlock()
 	if _, err := c.SendMessageOrHold(t.Context(), id, Message{Attachments: []attachment.Descriptor{image}}); !attachmentInputRefused(err) {
 		t.Fatalf("previous model's offer admitted image: %v", err)
+	}
+	if content, err := c.messageContent(as, Message{Attachments: []attachment.Descriptor{notes}}); err != nil ||
+		len(content) != 2 || content[0]["type"] != "resource_link" || content[1]["type"] != "text" {
+		t.Fatalf("ordinary fallback file reference = %v %v", content, err)
 	}
 }
 

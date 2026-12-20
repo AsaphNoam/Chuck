@@ -85,7 +85,10 @@ under the same handle were refused. Chromium verified pending Stop, timeout feed
 and terminal settlement through the desktop and paired-phone handlers. The recovery
 fixture held the reply after commit, reopened the store and recovered release and the
 dependent. It also interrupted an ordinary approval before a task report could arrive.
-The scoped FTS5 race suite, 1,689 UI tests and spec checks passed. Finish both Go
+The broad suite exposed an attachment regression in the existing first Edit fixture.
+The repaired path preserves the local resource link and ordinary file-tool instructions.
+The FTS5 race rerun passed first Edit, the new attachment checks and coordinated-work
+fixtures. All 1,689 UI tests passed. Finish both Go
 variants and the final embedded build before queuing one review unit. The provider
 qualification operator owns the
 open [signed-in A56 and A64 checks](ACCEPTANCE-GATES.md#antigravity-chat-control-and-coordination-activation).

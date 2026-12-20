@@ -933,7 +933,7 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 			if !as.steering || as.turnUnavailableLocked() {
 				return ErrSteeringUnsupported
 			}
-			return as.checkAttachmentInputLocked(message.Attachments)
+			return checkAntigravityAttachmentInput(as.caps, message.Attachments)
 		}
 	}
 	res, callErr := as.transport.CallBeforeWrite(ctx, steeringMethod, map[string]any{
@@ -1479,7 +1479,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			beforeWrite = func() error {
 				as.mu.Lock()
 				defer as.mu.Unlock()
-				return as.checkAttachmentInputLocked(files)
+				return checkAntigravityAttachmentInput(as.caps, files)
 			}
 		}
 		res, err := as.transport.CallBeforeWrite(as.ctx, "session/prompt", params, beforeWrite)

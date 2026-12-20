@@ -66,9 +66,6 @@ export function isPreviewImage(file: Pick<DraftAttachment, "type">) {
 }
 
 export function addFiles(current: DraftAttachment[], files: FileList | File[], source: "picker" | "paste" | "drop" = "picker", limits?: Partial<AttachmentCapabilities>) {
-  if (limits?.files === false && limits.image_input === false) {
-    return { files: current, errors: ["Attachments are unavailable for this session."] };
-  }
   const countLimit = limits?.max_files ?? maxFiles;
   const fileLimit = limits?.max_file_bytes ?? maxFileBytes;
   const totalLimit = limits?.max_total_bytes ?? maxMessageBytes;

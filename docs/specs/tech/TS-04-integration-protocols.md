@@ -2618,6 +2618,11 @@ at initialize and can replace its live snapshot in a session-scoped
 and terminal task update. Image proof covers the advertised model, MIME types and byte
 limit. This profile has no production qualification entry.
 
+Ordinary uploaded files remain available as bounded local references through the
+agent's usual file permissions. The existing resource link and text reference
+identify the saved local copy. A session with qualified attachment support applies
+the executing model's active MIME and byte limits.
+
 For Steer, require proof of the R51 host-owned idle fallback with no provider consumption and
 no provider-started successor. An advertisement and the generic non-Codex artifact check are
 insufficient. Use the existing Steer consumption receipt. The idle fallback spends the reserved

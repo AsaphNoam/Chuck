@@ -126,16 +126,15 @@ func (as *agentState) applyAntigravityChatOffer(raw json.RawMessage, caps Sessio
 		offer.StopTerminal == "async_task_state_update"
 	input := offer.Attachments
 	bounded := qualified && input.ModelID != "" && input.ModelID == as.chatModel &&
-		input.MaxBytes > 0 && input.MaxBytes <= attachment.MaxFileBytes &&
+		input.MaxBytes > 0 &&
 		len(input.MIMETypes) > 0 && len(input.MIMETypes) <= 32 &&
 		!slices.ContainsFunc(input.MIMETypes, func(value string) bool { return len(value) == 0 || len(value) > 127 })
 	image := bounded && q.Images && caps.ImageInput != nil && *caps.ImageInput
 	files := bounded && q.Files && input.Files
 	as.caps.ImageInput = &image
-	as.caps.FileInput = &files
 	as.caps.AttachmentInput = nil
 	if image || files {
-		as.caps.AttachmentInput = &state.AttachmentInput{ModelID: input.ModelID, MIMETypes: input.MIMETypes, MaxBytes: input.MaxBytes}
+		as.caps.AttachmentInput = &state.AttachmentInput{ModelID: input.ModelID, MIMETypes: input.MIMETypes, MaxBytes: min(input.MaxBytes, attachment.MaxFileBytes)}
 	}
 }
 
@@ -148,16 +147,19 @@ func (as *agentState) updateAttachmentModelLocked(model string) bool {
 		return false
 	}
 	no := false
-	as.caps.ImageInput, as.caps.FileInput, as.caps.AttachmentInput = &no, &no, nil
+	as.caps.ImageInput, as.caps.AttachmentInput = &no, nil
 	return true
 }
 
-func (as *agentState) checkAttachmentInputLocked(files []attachment.Descriptor) error {
-	caps := as.caps
+func checkAntigravityAttachmentInput(caps SessionCapabilities, files []attachment.Descriptor) error {
 	for _, file := range files {
-		if caps.AttachmentInput == nil || !slices.Contains(caps.AttachmentInput.MIMETypes, file.MIMEType) ||
-			(file.Kind == "image" && (caps.ImageInput == nil || !*caps.ImageInput)) ||
-			(file.Kind != "image" && (caps.FileInput == nil || !*caps.FileInput)) {
+		if file.Kind == "image" && (caps.ImageInput == nil || !*caps.ImageInput) {
+			return NewAPIError(CodeAttachmentCapability, "This session does not support that attachment type")
+		}
+		if caps.AttachmentInput == nil {
+			continue
+		}
+		if !slices.Contains(caps.AttachmentInput.MIMETypes, file.MIMEType) {
 			return NewAPIError(CodeAttachmentCapability, "This session does not support that attachment type")
 		}
 		if file.Size > caps.AttachmentInput.MaxBytes {

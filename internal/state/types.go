@@ -106,7 +106,6 @@ func contextCountsColumns(c *ContextCounts) (any, any) {
 // unsupported. Other capabilities default to false.
 type RuntimeCapabilities struct {
 	ImageInput         *bool            `json:"image_input,omitempty"`
-	FileInput          *bool            `json:"file_input,omitempty"`
 	AttachmentInput    *AttachmentInput `json:"attachment_input,omitempty"`
 	Fork               *bool            `json:"fork,omitempty"`
 	Subagents          bool             `json:"subagents"`
@@ -166,7 +165,7 @@ func AttachmentCapabilitiesFor(iface string, caps RuntimeCapabilities) *Attachme
 	if iface != "chat" {
 		return nil
 	}
-	out := &AttachmentCapabilities{ImageInput: caps.ImageInput, Files: caps.FileInput == nil || *caps.FileInput, MaxFiles: attachment.MaxFiles, MaxFileBytes: attachment.MaxFileBytes, MaxTotalBytes: attachment.MaxTotalBytes, MaxPixels: attachment.MaxPixels}
+	out := &AttachmentCapabilities{ImageInput: caps.ImageInput, Files: true, MaxFiles: attachment.MaxFiles, MaxFileBytes: attachment.MaxFileBytes, MaxTotalBytes: attachment.MaxTotalBytes, MaxPixels: attachment.MaxPixels}
 	if input := caps.AttachmentInput; input != nil {
 		out.MaxFileBytes = min(out.MaxFileBytes, input.MaxBytes)
 		out.MIMETypes = input.MIMETypes

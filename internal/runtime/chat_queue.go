@@ -461,7 +461,7 @@ func (c *ChatRuntime) markWriting(as *agentState, turnID, requestID, claimTurn s
 		return false, false, nil
 	}
 	if as.adapter.Type() == antigravityBackendType {
-		if err := as.checkAttachmentInputLocked(files); err != nil {
+		if err := checkAntigravityAttachmentInput(as.caps, files); err != nil {
 			as.mu.Unlock()
 			return false, false, err
 		}

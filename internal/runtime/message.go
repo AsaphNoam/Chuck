@@ -171,11 +171,9 @@ func (c *ChatRuntime) messageContent(as *agentState, m Message) ([]map[string]an
 	if len(m.Attachments) > 10 {
 		return nil, NewAPIError(CodeAttachmentLimit, "Too many attachments")
 	}
+	caps := as.capabilities()
 	if as.adapter.Type() == antigravityBackendType {
-		as.mu.Lock()
-		err := as.checkAttachmentInputLocked(m.Attachments)
-		as.mu.Unlock()
-		if err != nil {
+		if err := checkAntigravityAttachmentInput(caps, m.Attachments); err != nil {
 			return nil, err
 		}
 	}
@@ -197,7 +195,6 @@ func (c *ChatRuntime) messageContent(as *agentState, m Message) ([]map[string]an
 			f.Close()
 			return nil, NewAPIError(CodeAttachmentLimit, "Attachment bytes exceed limits")
 		}
-		caps := as.capabilities()
 		if actual.Kind == "image" {
 			if imageInput := caps.ImageInput; imageInput == nil || !*imageInput {
 				f.Close()
@@ -211,9 +208,6 @@ func (c *ChatRuntime) messageContent(as *agentState, m Message) ([]map[string]an
 			blocks = append(blocks, map[string]any{"type": "image", "data": base64.StdEncoding.EncodeToString(b), "mimeType": actual.MIMEType})
 		} else {
 			f.Close()
-			if caps.FileInput != nil && !*caps.FileInput {
-				return nil, NewAPIError(CodeAttachmentCapability, "This session does not support file attachments")
-			}
 			path, err := attachment.New(home).Path(as.agentID, d.ID)
 			if err != nil {
 				return nil, NewAPIError(CodeAttachmentStorage, "Uploaded attachment is unavailable")
