@@ -78,10 +78,11 @@ links the setup change, seven expansion units and their provider acceptance crit
   **AGY-TERMINAL-1** through **-5** after an independent fix check. All native operations remain
   unavailable. The provider qualification operator owns the separate [signed-in FS-09.A65 and external-driver FS-07.A12 gates](ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
-- **Antigravity configuration design revised.** **AGY-FEDERATION-DESIGN-1** through **-5**
-  await independent Codex Sol 6.2 High verification before fixture implementation. The provider
-  qualification operator owns the separate signed-in launch and resume gate.
-  [Design revision](#antigravity-configuration-design-review) ·
+- **Antigravity configuration design verification found residual blockers.** **AGY-FEDERATION-DESIGN-2**,
+  **-4** and **-5** are closed. Fixture implementation waits for the design owner to resolve
+  model selection in Launch (**-1**) and consent across override edits and target replacement
+  (**-3**). The provider qualification operator owns the separate signed-in launch and resume gate.
+  [Independent verification](#antigravity-configuration-design-review) ·
   [FS-09.A66 gate](ACCEPTANCE-GATES.md#antigravity-configuration-activation)
 
 ## Active change
@@ -893,30 +894,77 @@ external drivers. [Hook reference](https://antigravity.google/docs/hooks/?tab=cl
 
 <a id="antigravity-configuration-design-review"></a>
 
-### Connect native Antigravity configuration (revision awaiting verification) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Connect native Antigravity configuration (independent verification of `e80aa3d0` against `e31553bc`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-The [waiting change](../ready-changes/antigravity-federation.md) addresses the five Must fixes
-recorded in `e31553bc`. Fixture implementation waits for independent Codex Sol 6.2 High
-verification of this revision.
+Fixture implementation of the [waiting change](../ready-changes/antigravity-federation.md) remains
+blocked on two findings. The design owner owns the revision.
 
-- **Must fix** **AGY-FEDERATION-DESIGN-1** — FS-08.R39–R40, TS-04.R136 and TS-07.R22 cover actual-child
-  admission, effective-model readback, provider-ID precedence, frozen continuation and explicit
-  refresh at the saved cwd. Reserved MCP conflicts block unless identity equivalence is proved.
-- **Must fix** **AGY-FEDERATION-DESIGN-2** — TS-07.R20 confines read and fingerprint work at open,
-  persists only personal roots and bounds each operation's inventory, bytes, concurrency and
-  lifetime.
-- **Must fix** **AGY-FEDERATION-DESIGN-3** — FS-08.R38 and TS-07.R21 require deliberate Preview and Connect
-  actions and an atomic, preview-bound, source-only commit.
-- **Must fix** **AGY-FEDERATION-DESIGN-4** — FS-08.R42 and TS-07.R23 fence refresh and publication by
-  binding ownership, scope and order, including first-failure stale status.
-- **Must fix** **AGY-FEDERATION-DESIGN-5** — FS-08.R41 and TS-07.R24 define allowlisted reports and
-  diagnostics, existing phone authorization and evidence-gated override controls.
+- **Must fix** **AGY-FEDERATION-DESIGN-1** — The revision specifies actual-child admission, readback on
+  new/load, frozen choice, saved-cwd refresh and reserved MCP conflict. The normal desktop Launch
+  still needs a contract for selecting the binding's model or native inheritance. New Agent fills
+  the catalog default when the backend changes and sends it in `model` on submit. The shared
+  composer treats every nonempty `model` as explicit. A person who connects a source, sets an
+  override or resets to native, and opens New Agent can therefore only send a catalog choice.
+  The existing fake ACP matrix can pass with an omitted API field while that journey bypasses the
+  source. Define and exercise the desktop choice that uses the binding and the deliberate catalog
+  choice, including an explicit choice of the same catalog default. Give all three values distinct
+  fixture IDs and inspect the request and fresh readback. Also test the native settings representation.
+  Google's current schema stores `model` as a display label and permits the CLI to fall back if
+  unavailable. The fixture must distinguish a qualified label-to-provider-ID match from an unset
+  value and a configured label that is ambiguous or unavailable. Only the unset case admits a
+  fresh default without a match (FS-08.R39–R41, TS-04.R136, TS-07.R22/R24, INV §§8/17/20/24).
+  [Desktop defaults](../../ui/src/features/launch/NewAgentModal.tsx#L138) ·
+  [Launch request](../../ui/src/features/launch/NewAgentModal.tsx#L272) ·
+  [Execution choice](../../internal/server/launch.go#L390) ·
+  [Provider settings schema](https://antigravity.google/schemas/v1/settings.json)
+- **Must fix** **AGY-FEDERATION-DESIGN-3** — Separate Preview and Connect, source-only commit, and
+  manifest-write retry are specified. The authority transition for changing or resetting only the
+  override is still undefined at the shared route. Today Apply/Reset previews the same source and
+  sends the same bind request shape as Connect. R22 requires an override-only edit to keep source
+  approval and a re-approval of identical source to replace it. If both use the same claim, a
+  routine Reset may strand a stopped session at ordinary Resume, or a new approval may revive an
+  obsolete frozen proof. Define the observable mutation intent and persist the approval identity
+  needed across restart. Also fence a pending preview across catalog removal and recreation of its
+  still-unbound target. The catalog accepts reused backend IDs, and the token's backend/provider
+  and absent binding revision can match before and after recreation. Specify which target identity
+  change invalidates that consent under the catalog lock. Verify Apply and Reset followed by restart
+  preserve ordinary Resume, same-source re-approval requires explicit refresh, and a held token
+  for a removed unbound backend cannot connect a replacement with the same ID and type
+  (FS-08.R38/R39, TS-03.R22, TS-07.R21–R23, INV §§5/15/23).
+  [Apply/Reset](../../ui/src/features/settings/ConfigSourcePanel.tsx#L246) ·
+  [Bind request](../../internal/server/config_sources.go#L173) ·
+  [Source manifest](../../internal/config/sources.go#L17) ·
+  [Catalog replacement](../../internal/server/config_handlers.go#L656) ·
+  [Backend creation](../../internal/server/backend_create.go#L119)
 
-FS-08.A15 and FS-09.A66 map the fixtures to the review findings. The provider qualification operator
-owns the separate [signed-in FS-09.A66 gate](ACCEPTANCE-GATES.md#antigravity-configuration-activation).
-No material operator decision is pending for the design revision. Native scope, fresh model
-readback and source-file preservation remain qualification evidence. Verification for this
-documentation revision uses `make check-specs`, `git diff --check` and scoped link checks.
+Closed **AGY-FEDERATION-DESIGN-2**. The reader contract in TS-07.R20 and TS-04.R136 replaces the
+separate path check and read with scoped handles and common bounded bytes for parse and
+fingerprint. The matrix checks user-only opens, A-to-B scope, root/component/file substitution,
+links and non-regular entries, malformed/oversized input, budgets, cancellation and unproved
+discovery. An omitted project supplies no project authority.
+[Existing reader seam](../../internal/configsource/security.go#L21)
+
+Closed **AGY-FEDERATION-DESIGN-4**. FS-08.R42 and TS-07.R23 give successful and failed resolutions the
+same owner and order check, including cache, watches and publication. The matrix holds results
+across unlink, identical rebind and a newer request, checks first-failure repair after bind and
+restart, and races revoke against a start while preserving already-admitted sessions.
+[Existing manager](../../internal/configsource/manager.go#L157) ·
+[Watcher refresh](../../internal/configsource/watch.go#L138)
+
+Closed **AGY-FEDERATION-DESIGN-5**. FS-08.R41, TS-03.R22 and TS-07.R24 require a shared allowlisted
+report and fixed diagnostics, evidence-gated model controls, and the existing phone policy.
+The sentinels cover success and failure, cache and snapshot output, events and logs. The existing
+remote route guard denies source routes. [Refresh response seam](../../internal/server/config_sources.go#L336) ·
+[Remote route guard](../../internal/server/remote_routes.go#L163)
+
+The lifecycle trace covered canceled preview, commit failure and lost response, first hydration
+failure, superseded or timed-out resolution, revoke before confirmation, failed readback before
+any turn, Switch rollback, and startup Stop/exit through the existing generation owner. The
+recorded isolated `agy` 1.5.20 help is CLI flag evidence. The production child still owes actual
+scope, fresh readback and native file preservation to the provider qualification operator under
+the open [signed-in FS-09.A66 gate](ACCEPTANCE-GATES.md#antigravity-configuration-activation).
+[ACP route](https://antigravity.google/docs/ide/extensions/acp/) ·
+[Customization discovery](https://antigravity.google/docs/customization-discovery/?tab=cli)
 
 ### COMPACT-WAIT-1 — provider commands inside waiting assignments — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
