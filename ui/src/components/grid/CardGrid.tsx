@@ -25,7 +25,7 @@ import { useSchedules } from "../../api/schedules";
 import { scheduleNeedsAttention } from "../../schemas/schedule";
 import { needsAttention } from "../../features/tasks/taskWork";
 import { Button, IconButton, PageHeader } from "../ui";
-import { groupAgents, ungroupedLabel } from "../../lib/groups";
+import { groupAgents, mostRecentMessageFirst, ungroupedLabel } from "../../lib/groups";
 import { useGroupActions } from "../groups/GroupActions";
 import { RenameGroupDialog } from "../groups/RenameGroupDialog";
 import { projectGroupLabels } from "../ui/GroupPicker";
@@ -195,7 +195,8 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
   const projectSearchButton = projectID && <ProjectChatSearchButton ref={searchButtonRef} onOpen={() => setSearchingProject(projectID)} />;
 
   const grouped = useMemo(() => {
-    const groups = groupAgents(ids.map((id) => agents[id]).filter(Boolean));
+    const groups = groupAgents(ids.map((id) => agents[id]).filter(Boolean), (a, b) =>
+      Number(b.running) - Number(a.running) || (a.running ? 0 : mostRecentMessageFirst(a, b)));
     // Clearing membership remains reachable by drag even when everyone is grouped.
     if (dragging && !groups.some((group) => group.key === "_ungrouped")) groups.push({ key: "_ungrouped", label: ungroupedLabel(groups.map((group) => group.key)), agents: [] });
     return groups;
@@ -318,7 +319,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
     const source = agents[String(active.id)];
     const crossGroup = !!source && destination !== null && destination !== (source.group?.trim() || "_ungrouped");
     setDropGroup(crossGroup ? destination : null);
-    setRefusedDrop(!!source && !!over && !crossGroup && !!agents[String(over.id)] && source.running !== agents[String(over.id)].running);
+    setRefusedDrop(!!source && !!over && active.id !== over.id && !crossGroup && !!agents[String(over.id)] && (!source.running || source.running !== agents[String(over.id)].running));
   };
 
   const destinationGroup = (id: string | null) => {
@@ -346,10 +347,8 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
       return;
     }
     if (!agents[overID]) return;
-    // Manual drag order cannot override the running-first boundary (FS-02.R45), so a
-    // drop onto the other block reorders nothing and writes no layout — returning here
-    // keeps both `arrayMove` and the persisted order untouched.
-    if (agents[activeID]?.running !== agents[overID]?.running) return;
+    // Manual order cannot override running-first or stopped-message recency (FS-02.R45).
+    if (!source.running || source.running !== agents[overID]?.running) return;
     const oldIndex = ids.indexOf(activeID);
     const newIndex = ids.indexOf(overID);
     // The flat manual order stays the source for the move, so a same-block drag commits
@@ -431,7 +430,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
                       {[true, false].map((running) => (
                         // SortableContext renders no element of its own, so the cards
                         // below stay direct children of the grid track.
-                        <SortableContext key={running ? "running" : "stopped"} items={blockIDs(group.agents, running)} strategy={rectSortingStrategy}>
+                        <SortableContext key={running ? "running" : "stopped"} items={blockIDs(group.agents, running)} strategy={running ? rectSortingStrategy : () => null}>
                           {group.agents.filter((agent) => agent.running === running).map((agent) => (
                             <LiveAgentCard
                               key={agent.agent_id}

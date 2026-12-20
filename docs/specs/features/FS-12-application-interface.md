@@ -75,7 +75,8 @@ Requirements are user-observable.
 - **R37** — R10's "without changing order" clause is narrowed to the five live
   `state` values it was written about: `busy`, `idle`, `waiting_input`, `done`, and `error` still
   express themselves through salience alone and never reorder cards. Whether an agent is running is
-  a separate axis and may order cards, as FS-02.R45 specifies. Grouping and action behavior remain
+  a separate axis and may order cards, as FS-02.R45 specifies; stopped cards also follow that
+  requirement's message-recency order. Grouping and action behavior remain
   unchanged by either axis, so raising a card's salience still never moves it and never changes what
   its menu offers.
 - **R11** — Task-group headers, collapse controls, state summaries, density controls,
@@ -722,8 +723,8 @@ Requirements are user-observable.
   `ui/src/presentation/VisualMatrix.tsx`.
 
 - **A13** (R37) — A card whose agent is `waiting_input` or `error` renders its
-  higher-salience treatment while holding its position, and a card's position changes only when its
-  `running` value changes. *Verify by* the FS-02.A28 grid cases together with the existing card
+  higher-salience treatment while holding its position when only salience changes. Lifecycle and
+  stopped-message recency follow FS-02.R45. *Verify by* the FS-02.A28 grid cases together with the existing card
   salience fixtures in the visual matrix.
 
 - **A14** (R38) — The agent screen's composer, send/cancel control, and

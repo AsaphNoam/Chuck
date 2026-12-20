@@ -852,16 +852,35 @@ describe("CardGrid", () => {
     return orders;
   }
 
-  it("renders running agents before stopped ones and keeps the manual order inside each block", async () => {
+  it("keeps running manual order and sorts stopped agents by latest message", async () => {
     seedGrid(["a_1", "a_2", "a_3", "a_4"], {
-      a_1: agent("a_1", { running: false }),
+      a_1: agent("a_1", { running: false, last_message_at: 10 }),
       a_2: agent("a_2"),
-      a_3: agent("a_3", { running: false }),
+      a_3: agent("a_3", { running: false, last_message_at: 20 }),
       a_4: agent("a_4"),
     });
     renderWithQuery(<CardGrid />);
 
-    await waitFor(() => expect(renderedIDs()).toEqual(["a_2", "a_4", "a_1", "a_3"]));
+    await waitFor(() => expect(renderedIDs()).toEqual(["a_2", "a_4", "a_3", "a_1"]));
+  });
+
+  it("updates stopped recency without saving and restores manual position on resume", async () => {
+    const orders = capturedLayoutOrders();
+    seedGrid(["a_3", "a_2", "a_1", "a_4"], {
+      a_1: agent("a_1", { running: false }),
+      a_2: agent("a_2", { running: false, last_message_at: 20 }),
+      a_3: agent("a_3", { running: false, last_message_at: 20 }),
+      a_4: agent("a_4", { last_message_at: 100 }),
+    });
+    renderWithQuery(<CardGrid />);
+    await layoutRead();
+    await waitFor(() => expect(renderedIDs()).toEqual(["a_4", "a_2", "a_3", "a_1"]));
+    act(() => useAgentStore.getState().applyStateUpdate(agent("a_1", { running: false, last_message_at: 30 })));
+    await waitFor(() => expect(renderedIDs()).toEqual(["a_4", "a_1", "a_2", "a_3"]));
+    expect(orders).toHaveLength(0);
+    act(() => useAgentStore.getState().applyStateUpdate(agent("a_3", { last_message_at: 20 })));
+    await waitFor(() => expect(renderedIDs()).toEqual(["a_3", "a_4", "a_1", "a_2"]));
+    expect(useAgentStore.getState().order).toEqual(["a_3", "a_2", "a_1", "a_4"]);
   });
 
   it("moves only the flipped card across the running boundary on a state_update", async () => {
@@ -947,7 +966,7 @@ describe("CardGrid", () => {
       .toEqual(["alpha", "Ungrouped"]);
   });
 
-  it("commits the flat manual order for a drag inside one block", async () => {
+  it("does not save a layout for a same-group stopped-agent drag", async () => {
     const orders = capturedLayoutOrders();
     seedGrid(["a_1", "a_2", "a_3", "a_4"], {
       a_1: agent("a_1", { running: false }),
@@ -959,12 +978,12 @@ describe("CardGrid", () => {
     await layoutRead();
     await waitFor(() => expect(renderedIDs()).toEqual(["a_2", "a_4", "a_1", "a_3"]));
 
-    // Both stopped: a same-block drop, committed against the flat manual order exactly
-    // as it was before the running-first split existed.
+    // Recency owns the stopped block, so manual reorder is refused.
     act(() => dnd.onDragEnd?.({ active: { id: "a_1" }, over: { id: "a_3" } }));
 
-    await waitFor(() => expect(orders.at(-1)).toEqual(["a_2", "a_3", "a_1", "a_4"]));
-    await waitFor(() => expect(renderedIDs()).toEqual(["a_2", "a_4", "a_3", "a_1"]));
+    expect(useAgentStore.getState().order).toEqual(["a_1", "a_2", "a_3", "a_4"]);
+    expect(renderedIDs()).toEqual(["a_2", "a_4", "a_1", "a_3"]);
+    expect(orders).toHaveLength(0);
   });
 
   // FS-02.A28's "cards in the other block hold their positions" clause. dnd-kit

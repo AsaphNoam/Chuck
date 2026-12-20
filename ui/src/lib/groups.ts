@@ -2,6 +2,10 @@ import type { AgentState } from "../api/types";
 
 export const UNGROUPED_KEY = "_ungrouped";
 
+export function mostRecentMessageFirst(a: AgentState, b: AgentState) {
+  return (b.last_message_at ?? 0) - (a.last_message_at ?? 0) || a.agent_id.localeCompare(b.agent_id);
+}
+
 /**
  * Label for agents with no group. A valid named group may itself be called
  * "Ungrouped"; qualify the no-group label then so the two scopes never share

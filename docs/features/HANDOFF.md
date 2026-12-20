@@ -88,6 +88,10 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 ## Active change
 
+Desktop stopped-agent recency (human `/work`, 2026-12-20): implemented FS-02.R45/A28;
+running cards retain manual order, stopped cards use mobile message recency within each group.
+Same-group stopped reorders are refused; cross-group moves remain available. Review unit below.
+
 <a id="connect-native-antigravity-configuration"></a>
 
 [Connect native Antigravity configuration](../ready-changes/antigravity-federation.md)
@@ -399,6 +403,21 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Desktop stopped-agent message recency
+
+- **Scope:** human `/work`, 2026-12-20, FS-02.R45/A28 and FS-12.R37/A13. Each group's
+  running cards retain manual order. Stopped cards use the mobile comparator: last message
+  descending, missing timestamp zero, then agent id. No layout is saved by recency changes.
+  Resume restores manual position. Same-group stopped reorders are refused without sorting
+  previews or layout writes; cross-group moves remain available. Mobile behavior is unchanged.
+- **Evidence:** focused desktop/mobile checks passed. Full UI run: 1,701 passed, one unrelated
+  phone-window failure (STOPPED-RECENCY-VERIFY-1 below); isolated rerun passed. Spec checks passed.
+  `make dist` passed (presentation checks, UI build/embed and binary). Chromium against the built
+  isolated loopback server at 1280px verified running manual order, stopped recency, a live
+  timestamp update, reload and zero layout writes with fixture SSE/API. Screenshot and harness:
+  shared project resources `stopped-recency/desktop-order.png` and `verify.mjs`.
+- **Next:** independent `/review` of this unit; retain the separate phone verification finding.
 
 ### Desktop chat header quota meter
 
@@ -968,6 +987,18 @@ the applicable [signed-in FS-09.A66 receipt](ACCEPTANCE-GATES.md#antigravity-con
 [Customization discovery](https://antigravity.google/docs/customization-discovery/?tab=cli)
 
 ## Review findings
+
+### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** standard
+
+- **Worth fixing:** the full UI run during desktop stopped-recency work failed
+  `AgentScreen > releases superseded live windows during sustained refreshes and on navigation`
+  waiting for `Q 6` (`ui/src/remote/AgentScreen.test.tsx:1147`). The other 1,701 tests passed;
+  the unchanged failing case passed alone (962ms). Cause remains unresolved; a passing isolated
+  rerun does not close the refresh/retention verification gap. No phone transcript code changed.
+  Logs: `/tmp/stopped-tests.log` and `/tmp/stopped-unrelated.log`; copy retained in shared
+  project resources `stopped-recency/`. Next owner: focused `/investigate-bug` of test timing
+  and refresh completion under full-suite load; do not classify it as a product regression
+  without a reproduction.
 
 <a id="antigravity-configuration-implementation-review"></a>
 

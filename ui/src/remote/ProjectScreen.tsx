@@ -10,7 +10,7 @@ import { navigate } from "./router";
 import { PhoneIcon } from "./PhoneIcon";
 import { PhoneSheet } from "./PhoneSheet";
 import { useGroupActions } from "../components/groups/GroupActions";
-import { groupAgents } from "../lib/groups";
+import { groupAgents, mostRecentMessageFirst } from "../lib/groups";
 import { personaLabel } from "../lib/personas";
 import { agentStateSummary, countNoun } from "../lib/agentStateCounts";
 import { agentStatus } from "../lib/agentStatus";
@@ -109,9 +109,7 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
   const home = useQuery({ queryKey: ["home", revision], queryFn: getHome, placeholderData: (previous) => previous });
   const project = useMemo(() => deriveDashboardProjects(projects.data, agents).find((item) => item.id === projectID), [agents, projectID, projects.data]);
   const groupActions = useGroupActions({ project: projectID, projectTitle: project?.title, disabled: offline });
-  const groups = useMemo(() => groupAgents(project?.agents ?? [], (a, b) =>
-    (b.last_message_at ?? 0) - (a.last_message_at ?? 0) || a.agent_id.localeCompare(b.agent_id),
-  ), [project?.agents]);
+  const groups = useMemo(() => groupAgents(project?.agents ?? [], mostRecentMessageFirst), [project?.agents]);
   const choices = usePhoneGroupChoices((state) => state.choices);
   const toggleGroup = usePhoneGroupChoices((state) => state.toggle);
   const [actionAgent, setActionAgent] = useState<string | null>(null);

@@ -357,7 +357,8 @@ this requirement's former scoped-header entry point.
 
 - **R45** — Within each group section of an agent card grid, running agents are
   placed before agents that are not running, and the persisted manual order (R12) is preserved
-  within each of those two blocks. `running` is the sole test, matching the dimmed stopped treatment
+  within the running block. Stopped agents are ordered by `last_message_at` descending (missing
+  timestamps count as zero), then agent id, matching mobile message recency. `running` is the sole test, matching the dimmed stopped treatment
   in R6; the five live `state` values in R3 do not affect placement, so a `busy` and an `idle`
   running agent keep their relative manual order. Group sections keep the order R18 gives them, with
   Ungrouped last, and this rule reorders cards only inside a section. The split is applied when the
@@ -366,14 +367,17 @@ this requirement's former scoped-header entry point.
   and per-group collapse state it holds today (R14), a drag still commits and persists the manual
   order it produced, and the same shared preferences continue to drive every scoped project grid
   (R36). Because the manual order is one flat list shared by every project view, a drag inside one
-  block is recorded in that shared list and does not become a per-project or per-status preference.
+  running block is recorded in that shared list and does not become a per-project or per-status preference.
   During that drag, only cards in the same running/stopped block shift to show the possible drop;
   cards in the other block hold their positions. Dropping onto a card in the other block performs no
   reorder and does not save the layout, because manual drag order cannot override the running-first
-  boundary. The existing separate cross-group drag behavior is unchanged.
+  boundary. Stopped agents cannot be manually reordered within a group: such a drag shows no
+  sorting preview, is marked refused, and saves no layout. Their saved manual positions remain
+  available if they resume. The existing separate cross-group drag behavior is unchanged.
 
 - **R53** — A drag that cannot be dropped says so while it is still in flight.
-  While a dragged card is over a card in the other running/stopped block, the grid marks the drag
+  While a dragged card is over a card in the other running/stopped block, or a stopped card is
+  over another card in its own group, the grid marks the drag
   refused and the pointer states it, so the person learns the drop will not land before releasing
   it rather than only from an unexplained snap-back (R45). The mark clears when the pointer returns
   to the card's own block and when the drag ends or is cancelled. Nothing else about the drag
@@ -858,11 +862,15 @@ picker and launches with the route project's id; the general modal continues to 
 
 - **A28** (R45) — In a group containing running and stopped agents in interleaved
   manual order, the grid renders every running agent before every stopped one while preserving the
-  manual order inside each block; flipping one agent's `running` via a `state_update` moves only that
-  card across the boundary and leaves both blocks otherwise unchanged; during a drag inside one
+  manual order inside the running block and most-recent-message order inside the stopped block
+  (agent id breaks timestamp ties; missing timestamps count as zero). A stopped agent's message
+  update reorders it without saving layout; resuming restores its manual running position.
+  Flipping one agent's `running` via a `state_update` moves only that
+  card across the boundary and leaves both blocks otherwise unchanged; during a drag inside the running
   block, only that block's cards shift, and the completed drag produces the same `PUT /api/layout`
   order payload it produces today and survives reload; a drop onto the other block leaves both the
-  displayed order and persisted layout unchanged; and the Ungrouped section stays last. *Verify by*
+  displayed order and persisted layout unchanged; so does a same-group stopped-card reorder;
+  and the Ungrouped section stays last. *Verify by*
   new render, drag-geometry, payload, and no-request cases in
   `ui/src/components/grid/CardGrid.test.tsx` beside the existing scoped-reorder case, and by **J5** in
   `docs/features/USABILITY-REVIEW.md` for the live start/stop and drag behavior in a real browser.
