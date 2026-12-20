@@ -88,7 +88,8 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 - **Antigravity bundled runtime design review closed.** Independent verification of `ef9b8b6a`
   against `56cbb7c8` closed **AGY-DISTRIBUTION-DESIGN-2**. **-1** remains closed. The
-  [fixture implementation review](#antigravity-distribution-review) has open findings.
+  [fixture implementation review](#antigravity-distribution-review) findings except
+  **AGY-DISTRIBUTION-STATE-1** are closed after an independent fix check (`d2800104..5580ccbb`).
   Exact-artifact redistribution, native updater and write
   protection, and signed-in qualification remain open.
   [Design verification handoff](#antigravity-bundled-runtime-design)
@@ -99,8 +100,8 @@ Shared user-file reader (human `/work`, 2026-12-20): FS-03.R82 implemented. Sent
 attachments open the read-only viewer modal from their retained uploaded bytes. Review unit below.
 
 [Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
-implemented in `bf0c00cb..e3e46456`. Independent product review completed with
-[findings for /fix](#antigravity-distribution-review). Same-home predecessor dashboard
+implemented in `bf0c00cb..e3e46456`. `/fix` closed WRITER-1, RECOVERY-1, SOURCE-1 and VERIFY-1
+in `d2800104..5580ccbb` ([closure](#antigravity-distribution-review)). Same-home predecessor dashboard
 startup remains blocked by [state database compatibility](#antigravity-predecessor-state-compatibility).
 
 Desktop stopped-agent recency (human `/work`, 2026-12-20): implemented FS-02.R45/A28;
@@ -1246,52 +1247,21 @@ resources under `antigravity-distribution/verification.md`. The
   predecessor start. Keep the same-home gate open until the actual tagged predecessor and
   immediate predecessor, if different, pass the full journey.
 
-- **Must fix** AGY-DISTRIBUTION-WRITER-1 (INV §§2/10/24) — TS-06.R39 requires direct supporting
-  update commands to use the retained writer. The physical wrapper exports the runtime root,
-  while update resolves the application root from the environment or default home
-  (`internal/release/wrapper.go`, `internal/release/layout.go`, `internal/cli/update.go`).
-  In the copied custom-root fixture, stable `update --check` and the direct command with
-  `CHUCK_APP_ROOT` both found 0.30.0. The same physical version command without the override
-  reported no installed release. A direct command can address the default root instead of its
-  own installation. Bind managed direct update to its verified physical application root
-  before delegation and verify with two disposable roots and an unset or conflicting override.
-
-- **Must fix** AGY-DISTRIBUTION-RECOVERY-1 (INV §§8/9/22/24) — `internal/cli/update.go`
-  reads the current manifest before checking for pending recovery. In a disposable interrupted
-  rollback with the predecessor current and the intent present, `update --check` correctly
-  reported pending recovery until the selected manifest was unreadable. It then returned only
-  a parse error, omitting the raw selection, pending intent and repair action promised by
-  TS-06.R39. Read pending state independently of manifest parsing, label the effective
-  selection as unverified if needed and retain the read-only behavior. Assert the diagnostic
-  and compare intent, pointers and writer selection directly before and after the check.
-
-- **Must fix** AGY-DISTRIBUTION-SOURCE-1 (INV §§5/6/12/23) — Installed Antigravity's resolved
-  path and byte identity are hashed into the execution contract by
-  `internal/server/lifecycle_start.go` and compared during Switch composition in
-  `internal/server/switch.go`. The final ACP and terminal handoffs carry only the Bundled
-  digest. For Installed, `AntigravityChild` returns the command unchanged and the terminal
-  bootstrap checks only that the path is executable (`internal/backend/providerexec/antigravity.go`,
-  `internal/runtime/chat.go`, `internal/runtime/terminal/bootstrap.go`). An ordinary Installed
-  CLI update during handoff can therefore run a different file and leave the originally
-  resolved identity recorded as the admitted source. TS-04.R137 requires the exact source
-  across preflight, exec and restoration. Carry and revalidate the frozen Installed identity
-  at the existing child and terminal permit boundaries while retaining Installed's updater
-  behavior. Check with a disposable launcher that changes during handoff and verify a typed
-  refusal and the existing Switch recovery behavior.
-
-- **Worth fixing** AGY-DISTRIBUTION-VERIFY-1 (INV §§6/9/17/23) — The catalog fixture exits on
-  either side of rename and verifies restart readback. It supplies no returned post-rename
-  sync error to exercise reconciliation and the response/no-probe behavior of both Settings
-  save paths. The dummy updater fixture counts denial lines and prints the final executable
-  hash. It should assert each attempted write or replacement and compare fixture-derived
-  before/after digests and directory entries for running/retained releases and writer state.
-  The packaged-root test now checks that the Claude and Codex paths exist, losing its prior
-  assertion that the resolver selects them over Installed overrides
-  (`internal/release/wrapper_test.go`). Keep that assertion through an external test package
-  or the existing resolver tests. Apply TS-06.R35 with a disk or child-process oracle.
-
-The writer, recovery diagnostic, final Installed identity check and fixture repairs can
-proceed independently through `/fix` while state compatibility awaits the operator.
+**Closed by `/fix` (2026-12-20):** AGY-DISTRIBUTION-WRITER-1, -RECOVERY-1, -SOURCE-1 and
+-VERIFY-1 in `d2800104`, `fb25d37a`, `5fdf5ad9` and `5580ccbb`. A managed update entry binds to the
+application root that physically contains it and refuses a conflicting override. `update --check`
+reads pending state before any manifest, then reports each pointer, the intent and the repair. The
+Installed identity is carried to the ACP start and terminal bootstrap, rechecked before handshake
+and exec, and refused with typed `provider_executable_invalid` when unreadable or changed. The
+verified physical file is the one executed. Sync-fault and dummy-updater disk oracles, with a
+negative control, replace the counting fixtures. The resolver assertion returned through an
+external test package. The independent fix check (Codex `gpt-6.2-sol` High, Fast off, task
+`tk_e8f207c8e2ef37d9`) confirmed WRITER-1 and VERIFY-1. It found residuals in RECOVERY-1 and
+SOURCE-1, and its reproductions passed after `5fdf5ad9`. Both Go variants, `make build`,
+`make check-specs` and `git diff --check` pass at `5580ccbb`. Evidence is in shared project
+resources under `antigravity-distribution-fix/verification.md`. Limits: the protection profile
+is the dummy overlay. Sidecar, quota and follow-up children keep their own selection checks without
+the Installed recheck. The production gates and STATE-1 stay open.
 
 ### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
