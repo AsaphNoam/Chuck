@@ -422,6 +422,14 @@ func (s *Store) MutateFollowUp(req FollowUpRequest, itemID string, expected int6
 		if status != "open" || cur.Generation.State == "pending" || cur.Generation.State == "running" {
 			return cur, false, "", fmt.Errorf("%w: only an open item without a running formulation can retry", ErrFollowUpInvalid)
 		}
+		var owed bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sidecar_cleanups
+ WHERE consumer = 'follow-up' AND owner_id = ? AND allocation_json <> '')`, itemID).Scan(&owed); err != nil {
+			return cur, false, "", err
+		}
+		if owed {
+			return cur, false, "", ErrFollowUpCleanupOwed
+		}
 		sets = append(sets, "gen_state = 'pending'", "gen_attempt = ''", "gen_error = ''", "gen_route = ''", "gen_session = ''", "gen_updated_at = ?")
 		args = append(args, formatTime(now))
 	}
@@ -547,8 +555,9 @@ func (s *Store) ClaimFollowUpGeneration(itemID string) (FollowUp, bool, error) {
 		return FollowUp{}, false, err
 	}
 	res, err := s.db.Exec(`UPDATE follow_ups SET gen_state = 'running', gen_attempt = ?, gen_expected_revision = revision,
- gen_error = '', gen_route = '', gen_session = '', gen_updated_at = ? WHERE item_id = ? AND gen_state = 'pending' AND status = 'open'`,
-		attempt, formatTime(timeNow()), itemID)
+ gen_error = '', gen_route = '', gen_session = '', gen_updated_at = ? WHERE item_id = ? AND gen_state = 'pending' AND status = 'open'
+ AND NOT EXISTS (SELECT 1 FROM sidecar_cleanups WHERE consumer = 'follow-up' AND owner_id = ? AND allocation_json <> '')`,
+		attempt, formatTime(timeNow()), itemID, itemID)
 	if err != nil {
 		return FollowUp{}, false, fmt.Errorf("state: claim follow-up generation: %w", err)
 	}
@@ -606,6 +615,14 @@ func (s *Store) FinishFollowUpGeneration(itemID, attempt string, r FollowUpGener
 	case cur.Status != "open" || cur.Revision != cur.Generation.ExpectedRevision:
 		_, err = tx.Exec(`UPDATE follow_ups SET gen_state = 'superseded', gen_route = ?, gen_updated_at = ? WHERE item_id = ?`, r.Route, now, itemID)
 	default:
+		var owed bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sidecar_cleanups
+ WHERE consumer = 'follow-up' AND owner_id = ? AND allocation_json <> '')`, itemID).Scan(&owed); err != nil {
+			return false, err
+		}
+		if owed {
+			return false, ErrFollowUpConflict
+		}
 		_, err = tx.Exec(`UPDATE follow_ups SET title = ?, description = ?, revision = revision + 1, updated_at = ?, gen_state = 'completed',
  gen_route = ?, gen_updated_at = ? WHERE item_id = ?`, r.Title, r.Description, now, r.Route, now, itemID)
 		if err == nil {

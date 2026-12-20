@@ -31,6 +31,63 @@ func capture(t *testing.T, st *Store, c FollowUpCollection, id string, generate 
 	return f
 }
 
+func TestFollowUpSidecarAllocationSurvivesSupersessionAndRestart(t *testing.T) {
+	st, home, c := followUpFixture(t)
+	f := capture(t, st, c, "capture", true)
+	f, ok, err := st.ClaimFollowUpGeneration(f.ItemID)
+	if err != nil || !ok {
+		t.Fatalf("claim = %t, %v", ok, err)
+	}
+	a := SidecarCleanup{Attempt: f.Generation.Attempt, OwnerID: f.ItemID, Session: "alloc-native",
+		BackendType: "antigravity-acp", Allocation: &SidecarAllocation{Route: "native", Binding: "creating-scope", Source: "parent"}}
+	if err := st.ReserveFollowUpSidecar(a); err != nil {
+		t.Fatal(err)
+	}
+	fresh := a
+	fresh.Session = "alloc-fresh"
+	if err := st.ReserveFollowUpSidecar(fresh); !errors.Is(err, ErrFollowUpConflict) {
+		t.Fatalf("unsettled native allowed a second allocation: %v", err)
+	}
+	if applied, err := st.FinishFollowUpGeneration(f.ItemID, a.Attempt, FollowUpGenerationResult{Title: "too soon"}); applied || !errors.Is(err, ErrFollowUpConflict) {
+		t.Fatalf("publication while cleanup owed: %t, %v", applied, err)
+	}
+	title := "Manual title"
+	edited, _, _, err := st.MutateFollowUp(req(c, "operator", "edit", "edit", "edit"), f.ItemID, f.Revision, FollowUpMutation{Title: &title})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ResolveSidecarAttempt(a.Attempt); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	st, err = Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	owed, err := st.PendingSidecarCleanups()
+	if err != nil || len(owed) != 1 || owed[0].Session != a.Session || owed[0].Allocation.Child != "" {
+		t.Fatalf("after restart = %+v, %v", owed, err)
+	}
+	retry := req(c, "operator", "retry", "retry", "retry")
+	if _, _, _, err := st.MutateFollowUp(retry, f.ItemID, edited.Revision, FollowUpMutation{Retry: true}); !errors.Is(err, ErrFollowUpCleanupOwed) {
+		t.Fatalf("retry while cleanup owed: %v", err)
+	}
+	if err := st.RecordSidecarAllocationChild(a, "child"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ResolveSidecarCleanup(a.Attempt, a.Session); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordSidecarAllocationChild(a, "late"); !errors.Is(err, ErrFollowUpConflict) {
+		t.Fatalf("late callback recreated cleanup: %v", err)
+	}
+	retried, _, _, err := st.MutateFollowUp(retry, f.ItemID, edited.Revision, FollowUpMutation{Retry: true})
+	if err != nil || retried.Generation.State != "pending" || retried.Title != title {
+		t.Fatalf("retry after settlement = %+v, %v", retried, err)
+	}
+}
+
 // TS-16.R1: a token names exactly one collection; a recreated project with
 // the same slug and a new token gets a separate collection, and both remain.
 func TestFollowUpCollectionsBindByTokenNotSlug(t *testing.T) {

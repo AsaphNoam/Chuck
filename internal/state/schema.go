@@ -1268,6 +1268,30 @@ ALTER TABLE edit_transitions ADD COLUMN rewind_startup INTEGER NOT NULL DEFAULT 
 		sql: `ALTER TABLE edit_transitions ADD COLUMN fresh_candidate_json TEXT NOT NULL DEFAULT ''
 CHECK(length(CAST(fresh_candidate_json AS BLOB)) <= 4096);`,
 	},
+	{
+		version: 97,
+		sql: `ALTER TABLE sidecar_cleanups RENAME TO sidecar_cleanups_v87;
+CREATE TABLE sidecar_cleanups (
+ attempt TEXT NOT NULL CHECK(length(CAST(attempt AS BLOB)) BETWEEN 1 AND 128),
+ consumer TEXT NOT NULL,
+ owner_id TEXT NOT NULL,
+ session TEXT NOT NULL CHECK(length(CAST(session AS BLOB)) BETWEEN 1 AND 256),
+ backend_type TEXT NOT NULL CHECK(backend_type IN ('claude-acp','codex-acp','antigravity-acp')),
+ backend_id TEXT NOT NULL,
+ model_key TEXT NOT NULL,
+ source_cwd TEXT NOT NULL DEFAULT '',
+ tries INTEGER NOT NULL DEFAULT 0,
+ last_error TEXT NOT NULL DEFAULT '',
+ last_tried_at TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL,
+ allocation_json TEXT NOT NULL DEFAULT '' CHECK(length(CAST(allocation_json AS BLOB)) <= 8192),
+ CHECK((backend_type = 'antigravity-acp') = (allocation_json <> '')),
+ PRIMARY KEY(attempt, session)
+);
+INSERT INTO sidecar_cleanups SELECT *, '' FROM sidecar_cleanups_v87;
+DROP TABLE sidecar_cleanups_v87;
+CREATE INDEX idx_sidecar_cleanup_owner ON sidecar_cleanups(consumer, owner_id);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

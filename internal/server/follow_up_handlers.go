@@ -32,6 +32,10 @@ func (s *Server) writeFollowUpError(w http.ResponseWriter, err error, current *s
 		ae := apiError(runtime.CodeConflict, "This request id was already used for different content.")
 		ae.Details = map[string]any{"code": "request_conflict"}
 		writeAPIError(w, ae)
+	case errors.Is(err, state.ErrFollowUpCleanupOwed):
+		ae := apiError(runtime.CodeConflict, "An earlier Antigravity formulation still needs cleanup. You can edit this follow-up while Chuck retries cleanup.")
+		ae.Details = map[string]any{"code": "cleanup_owed"}
+		writeAPIError(w, ae)
 	case errors.Is(err, state.ErrFollowUpInvalid):
 		ae := apiError(runtime.CodeConflict, "The follow-up cannot make that change from its current state.")
 		ae.Details = map[string]any{"code": "invalid_state"}

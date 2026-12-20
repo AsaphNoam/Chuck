@@ -1,6 +1,7 @@
 # Generate follow-ups in isolated Antigravity sessions
 
-**State:** Waiting for independent design verification
+**State:** In progress on main. Independent design verification in `a3c15798` closed
+AGY-FOLLOWUP-DESIGN-1 through -3 and cleared fixture-backed implementation.
 
 **Why:** Complete the operator-requested Antigravity expansion.
 

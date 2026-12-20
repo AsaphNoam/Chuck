@@ -2,9 +2,12 @@ package state
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 )
+
+var ErrFollowUpCleanupOwed = errors.New("the earlier formulation still needs Antigravity cleanup")
 
 // SidecarCleanup is one owed disposal of a sidecar's temporary provider
 // session (TS-15.R8). It names the backend configuration that created the
@@ -23,6 +26,73 @@ type SidecarCleanup struct {
 	LastError   string
 	LastTriedAt time.Time
 	CreatedAt   time.Time
+	// Allocation changes the row's session key to a unique allocation ID.
+	// Its separately recorded Child is private, verified provider evidence.
+	Allocation *SidecarAllocation
+}
+
+// SidecarAllocation is the creating scope and local ownership evidence for
+// an R133 provider effect. Binding is an opaque identity, with no credentials.
+type SidecarAllocation struct {
+	Route, Binding, Source, ModelID, Scratch, Child string
+	PID                                             int
+	Birth                                           time.Time
+}
+
+// ReserveFollowUpSidecar commits the exact allocation before provider write.
+// A superseded attempt or any earlier owed disposal blocks the reservation.
+func (s *Store) ReserveFollowUpSidecar(c SidecarCleanup) error {
+	if c.Allocation == nil || c.Allocation.Child != "" {
+		return ErrFollowUpInvalid
+	}
+	raw, err := json.Marshal(c.Allocation)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.Exec(`INSERT INTO sidecar_cleanups
+ (attempt, consumer, owner_id, session, backend_type, backend_id, model_key, source_cwd, created_at, allocation_json)
+ SELECT ?, 'follow-up', item_id, ?, ?, ?, ?, ?, ?, ?
+ FROM follow_ups WHERE item_id = ? AND gen_attempt = ? AND gen_state = 'running' AND status = 'open'
+ AND revision = gen_expected_revision AND NOT EXISTS (
+ SELECT 1 FROM sidecar_cleanups WHERE consumer = 'follow-up' AND owner_id = follow_ups.item_id)`,
+		c.Attempt, c.Session, c.BackendType, c.BackendID, c.ModelKey, c.SourceCwd, formatTime(timeNow()), string(raw), c.OwnerID, c.Attempt)
+	return requireSidecarRow(res, err)
+}
+
+// RecordSidecarAllocationChild updates only the original still-owed allocation.
+// An item mutation can revoke delivery without releasing cleanup ownership.
+func (s *Store) RecordSidecarAllocationChild(c SidecarCleanup, child string) error {
+	if c.Allocation == nil || child == "" || child == c.Allocation.Source || len(child) > MaxCursorBytes {
+		return ErrFollowUpInvalid
+	}
+	if c.Allocation.Child != "" && c.Allocation.Child != child {
+		return ErrFollowUpConflict
+	}
+	before, err := json.Marshal(c.Allocation)
+	if err != nil {
+		return err
+	}
+	after := *c.Allocation
+	after.Child = child
+	raw, err := json.Marshal(after)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.Exec(`UPDATE sidecar_cleanups SET allocation_json = ?
+ WHERE attempt = ? AND session = ? AND allocation_json = ?`, string(raw), c.Attempt, c.Session, string(before))
+	return requireSidecarRow(res, err)
+}
+
+func requireSidecarRow(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return ErrFollowUpConflict
+	}
+	return nil
 }
 
 // RecordSidecarCleanup retains c before anything else learns of its session.
@@ -54,7 +124,7 @@ func (s *Store) FollowUpCleanupsOwed(collectionID string) (int, error) {
 // ResolveSidecarAttempt removes every session of attempt once the attempt
 // confirmed all of them disposed.
 func (s *Store) ResolveSidecarAttempt(attempt string) error {
-	_, err := s.db.Exec(`DELETE FROM sidecar_cleanups WHERE attempt = ?`, attempt)
+	_, err := s.db.Exec(`DELETE FROM sidecar_cleanups WHERE attempt = ? AND allocation_json = ''`, attempt)
 	return err
 }
 
@@ -71,17 +141,22 @@ func (s *Store) FailSidecarCleanup(attempt, session, reason string) error {
 	return err
 }
 
-const sidecarCleanupSelect = `SELECT attempt, consumer, owner_id, session, backend_type, backend_id, model_key, source_cwd, tries, last_error, last_tried_at, created_at FROM sidecar_cleanups`
+const sidecarCleanupSelect = `SELECT attempt, consumer, owner_id, session, backend_type, backend_id, model_key, source_cwd, tries, last_error, last_tried_at, created_at, allocation_json FROM sidecar_cleanups`
 
 func scanSidecarCleanups(rows *sql.Rows) ([]SidecarCleanup, error) {
 	defer rows.Close()
 	var out []SidecarCleanup
 	for rows.Next() {
 		var c SidecarCleanup
-		var tried, created string
+		var tried, created, allocation string
 		if err := rows.Scan(&c.Attempt, &c.Consumer, &c.OwnerID, &c.Session, &c.BackendType, &c.BackendID, &c.ModelKey, &c.SourceCwd,
-			&c.Tries, &c.LastError, &tried, &created); err != nil {
+			&c.Tries, &c.LastError, &tried, &created, &allocation); err != nil {
 			return nil, err
+		}
+		if allocation != "" {
+			if err := json.Unmarshal([]byte(allocation), &c.Allocation); err != nil {
+				return nil, err
+			}
 		}
 		if tried != "" {
 			c.LastTriedAt, _ = parseTime(tried)
