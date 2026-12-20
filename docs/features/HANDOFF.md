@@ -854,6 +854,44 @@ external drivers. [Hook reference](https://antigravity.google/docs/hooks/?tab=cl
 
 ## Review findings
 
+### COMPACT-WAIT-1 — provider commands inside waiting assignments — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Investigation 2026-12-20 at `8e8fb6c7`, preserving unrelated checkout edits. Report:
+“Looks like when I tried to compact here it didn't work, why?” on Task Orchestrator
+`a_0e76dc`, annotated checkpoint sequence 36746. **Confirmed incident cause; Must fix.**
+The exact `/compact` input at sequence 36711 (07:12:18Z, request
+`61b2e00c-b176-42b5-a4d0-cbf91080fd20`) was carried into a waiting task continuation.
+The native Codex rollout records three input blocks: task continuation, queued-person-input
+preamble, then `/compact`. Installed Codex ACP 2.13.0 `PromptCommands.parseCommand` checks
+only the first block. It therefore returned no command and the model answered with a queue
+checkpoint instead of compacting. This is command delivery failure, not just stale display.
+
+Reachable seam: `internal/runtime/message.go:87` (`appendQueuedAssignmentInput`), called by
+`internal/runtime/chat.go` for assignment turns. FS-03.R33 and TS-04.R24 promise provider
+command submission; waiting-assignment attribution (TS-09.R69, FS-14.R100) currently changes
+its invocation semantics (INV §§11/19/20). Preserve both command execution and assignment
+ownership; do not simply move an arbitrary later block first or discard queued input.
+No explicit requirement defines provider-command arbitration with a retained task wait:
+record that contract clarification separately from this confirmed delivery defect.
+
+Evidence: retained transcript and native rollout for session
+`01a230ba-eac3-75a0-a11e-64abe0851215`; the same failure occurred on December 12 at
+25492–25585 (context 81.12% → 81.29%). December 8's standalone attempt at 11137–11141
+completed “Compact conversation” (75.82% → 13.40%). Today's pre-attempt context was 90.41%.
+A local probe extracted the installed adapter's actual parser and replayed today's recorded
+block shape: standalone `/compact` parsed, incident input returned null. Bounded output:
+shared resources `compact-wait-investigation/parser-probe.json`. No live provider mutation,
+Claude reproduction, or end-to-end disposable waiting-task reproduction was performed.
+The observed fork metadata identifies the incident adapter; current managed installation is
+v0.29.0 (the older installed-runtime note above is stale). No newer repair was identified in
+the current seam's history. Product/spec files remain unchanged.
+
+Next owner: `/fix COMPACT-WAIT-1`. Verify advertised commands during a retained task wait,
+normal idle chat, receipt recovery and task ownership, with Codex and Claude adapter evidence.
+Do not count an assistant summary or successful prompt RPC as completed compaction.
+Investigation validation: installed-parser replay passed; `make check-specs` and
+`git diff --check` recorded in the investigation commit.
+
 ### Misc folder attachment investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Investigation 2026-12-20, checkout `8e8fb6c7` with unrelated implementation edits preserved.
