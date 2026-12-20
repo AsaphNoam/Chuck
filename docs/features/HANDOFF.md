@@ -67,15 +67,11 @@ links the setup change, seven expansion units and their provider acceptance crit
   The provider qualification operator owns the remaining
   [FS-09.A61 gates](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
-- **Antigravity Follow-ups design:** The [ready change](../ready-changes/antigravity-follow-ups.md)
-  and TS-04.R133 address **AGY-FOLLOWUP-DESIGN-1** through **-3** from `b60670f4`.
-  Codex Sol 6.2 High owns independent verification of the revision containing this entry.
-  Verify separate exact-selection admission and model readback, durable allocation and
-  per-route settlement across a lost reply or restart, and proof of the complete native cut
-  through the tool tail. Implementation remains queued. The Darwin arm64 `agy` 1.5.20
-  initialize-only baseline advertised close and lacked fork. Both production routes remain
-  unavailable. The provider qualification operator owns the two independent
-  [signed-in FS-09.A63 gates](ACCEPTANCE-GATES.md#antigravity-follow-up-activation).
+- **Antigravity Follow-ups design review closed.** Independent [verification](#antigravity-follow-ups-design-verification)
+  of `db8946b3` closed **AGY-FOLLOWUP-DESIGN-1** through **-3** from `b60670f4`.
+  The [unit](../ready-changes/antigravity-follow-ups.md) can enter fixture-backed implementation.
+  Both production routes remain unavailable pending their own packaged signed-in receipts.
+  The provider qualification operator owns the two [FS-09.A63 gates](ACCEPTANCE-GATES.md#antigravity-follow-up-activation).
 
 ## Active change
 
@@ -603,6 +599,46 @@ remains unproven. The provider qualification operator owns the four packaged sig
 [CLI changelog](https://antigravity.google/docs/changelog/?tab=cli) ·
 [ACP sessions](https://antigravity.google/docs/ide/extensions/acp/#sessions) ·
 [CLI conversation management](https://antigravity.google/docs/cli/conversations/)
+
+## Antigravity Follow-ups design verification
+
+Independent review of `db8946b3` against `b60670f4` (FS-09.R95/A63, TS-04.R133).
+
+- Closed **AGY-FOLLOWUP-DESIGN-1**. The current type-only `SidecarRoutes` and shared fresh guard
+  in `internal/runtime/sidecar.go` give Antigravity neither route. R133 requires independent
+  native and fresh receipts and admission checks at allocation and prompt. The resolved executable
+  must reach the shared isolated launcher and match the bound executor, ACP interface, profile and
+  account scope. The allocated session must confirm the exact effective model before prompting.
+  Receipt withdrawal or an executable, account or model mismatch fences the affected route.
+- Closed **AGY-FOLLOWUP-DESIGN-2**. The current `sidecar_cleanups` record starts at the returned
+  session ID and the worker clears rows by attempt. R133 requires an allocation reservation
+  before the provider call, positive child ownership under the creating scope and durable
+  settlement per allocation. Verified non-persistence or correlated, idempotent disposal can
+  settle a lost reply. A source-ID echo confers no deletion authority. Definitive absence must
+  exclude delayed allocation. The worker hands owed cleanup to the reconciler, and uncertainty
+  blocks retry and fallback. Native settlement precedes the fresh reservation.
+- Closed **AGY-FOLLOWUP-DESIGN-3**. The local Follow-ups revision, session and byte-head checks
+  still fence stale delivery. R133 additionally requires the provider-bound complete source cut
+  through the tool tail, tied to the exact private child under a lifecycle fence or atomic provider
+  snapshot proof. The result rechecks native head eligibility. A busy or advanced parent can use
+  independently qualified fresh execution over the frozen prefix after settlement. Edit, rewind
+  and selection or generation replacement make the attempt stale.
+
+The implementation owner can build the fake-ACP, state and HTTP matrix for admission and model
+readback, exact boundary and disposal, crash recovery and retry fencing, restricted retrieval or
+excerpt-only execution, and one guarded publication. Reuse the Follow-ups worker, isolated sink,
+cleanup ledger and revocable `/mcp/sidecar` grants. Keep capture and manual editing available.
+Adjacent fixtures exercise these seams on existing sidecars and R132 history operations. The
+Antigravity sidecar fixture matrix remains implementation work.
+
+Production activation remains blocked on separate packaged signed-in **fresh** and **native**
+[FS-09.A63 receipts](ACCEPTANCE-GATES.md#antigravity-follow-up-activation). The recorded Darwin
+arm64 `agy` 1.5.20 initialize-only baseline advertised close and lacked fork. Google documents
+ACP fork from 1.5.23 and per-turn fork from 1.5.28. Provider-enforced isolation, effective model,
+and disposal across a lost allocation reply and restart remain unproved for both routes. The
+native route also owes complete child context and independent lifetime proof. The provider
+qualification operator owns both gates. [CLI changelog](https://antigravity.google/docs/changelog/?tab=cli) ·
+[ACP sessions](https://antigravity.google/docs/ide/extensions/acp/#sessions)
 
 ## Review findings
 
