@@ -12,7 +12,7 @@ import (
 // Encoding/json orders map keys, so equivalent catalog values produce the same
 // validator without adding mutable revision state to backends.json.
 func backendCatalogETag(backends config.BackendsConfig) string {
-	body, err := json.Marshal(backends)
+	body, err := json.Marshal(backends.StorageProjection())
 	if err != nil {
 		// BackendsConfig has no unsupported JSON values. Keep a fixed fallback in
 		// case a future field changes that invariant rather than leaking an error.

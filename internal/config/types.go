@@ -67,11 +67,17 @@ type Backend struct {
 	// imports configured user-level Claude settings (FS-09.R45). Ignored for other
 	// backend types.
 	AutoSyncModels bool `json:"autosync_models,omitempty"`
-	// ProviderMode selects which Claude/Codex executable future processes use:
+	// ProviderMode selects which Claude, Codex or Antigravity executable future processes use:
 	// the user's installed CLI (empty or "installed", the default) or the single
 	// provider bundled with the running release ("bundled") (FS-09.R75,
 	// TS-03.R54). Other backend types may only omit it or say "installed".
-	ProviderMode string `json:"provider_mode,omitempty"`
+	ProviderMode            string `json:"provider_mode,omitempty"`
+	antigravityBundleMarker *string
+}
+
+// InvalidAntigravityBundleSelection reports an unreadable compatibility marker.
+func (b Backend) InvalidAntigravityBundleSelection() bool {
+	return b.Type == "antigravity-acp" && b.antigravityBundleMarker != nil
 }
 
 const (

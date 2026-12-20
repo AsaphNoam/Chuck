@@ -217,6 +217,7 @@ func (s *Server) handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		latest.Backends[backendID] = *req.Backend
+		latest.RetainAntigravitySelections(current)
 		if validation := config.ValidateBackendsConfig(&latest); validation != nil {
 			s.catalogMu.Unlock()
 			writeValidationError(w, validation)

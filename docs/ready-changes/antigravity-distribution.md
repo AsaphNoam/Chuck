@@ -1,6 +1,6 @@
 # Offer an explicit bundled Antigravity runtime
 
-**State:** Waiting to start
+**State:** In progress
 
 **Why:** Complete the operator-requested Antigravity expansion.
 
@@ -33,9 +33,8 @@ and provider source/repair controls.
 
 ## Dependencies
 
-AGY-DISTRIBUTION-DESIGN-1 was independently closed in `56cbb7c8`. Independent Sol 6.2 High
-verification of the revised AGY-DISTRIBUTION-DESIGN-2 contract is pending. Resolve that review
-before starting implementation.
+AGY-DISTRIBUTION-DESIGN-1 was independently closed in `56cbb7c8`.
+Independent verification in `bf0c00cb` closed AGY-DISTRIBUTION-DESIGN-2 and cleared fixture work.
 
 The release owner needs documented redistribution authorization and a pinned official artifact
 for `darwin-arm64` before assembling a real archive. Other targets are outside this release scope.

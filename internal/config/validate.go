@@ -250,11 +250,11 @@ func ValidateBackendsConfig(b *BackendsConfig) *ValidationErrors {
 		switch bk.ProviderMode {
 		case "", ProviderModeInstalled:
 		case ProviderModeBundled:
-			if bk.Type != "claude-acp" && bk.Type != "codex-acp" {
+			if bk.Type != "claude-acp" && bk.Type != "codex-acp" && bk.Type != "antigravity-acp" {
 				errs = append(errs, FieldError{
 					Field:   fmt.Sprintf("backends.%s.provider_mode", id),
 					Code:    "unsupported",
-					Message: "a Chuck bundle is available only for Claude and Codex backends",
+					Message: "this backend type does not support a Chuck bundle",
 				})
 			}
 		default:

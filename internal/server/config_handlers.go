@@ -686,6 +686,7 @@ func (s *Server) handlePutBackends(w http.ResponseWriter, r *http.Request) {
 			"backend catalog changed; reload it before saving"))
 		return
 	}
+	body.RetainAntigravitySelections(current)
 	err := s.configStore.WriteBackends(body)
 	if err == nil {
 		restoreProved := false

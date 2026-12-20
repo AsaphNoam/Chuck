@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,14 @@ import (
 // target. On any failure the temp file is removed and no partial file is ever
 // visible under the real name.
 func writeJSONAtomic(path string, v any) error {
+	return writeJSON(path, v, false)
+}
+
+func writeJSONAtomicSynced(path string, v any) error {
+	return writeJSON(path, v, true)
+}
+
+func writeJSON(path string, v any, requireSync bool) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("config: mkdir %s: %w", dir, err)
@@ -57,9 +66,24 @@ func writeJSONAtomic(path string, v any) error {
 	// Fsync the parent directory so the rename itself is durable — otherwise a
 	// hard crash right after rename can lose a just-written config even though the
 	// temp file's contents were synced.
-	if d, err := os.Open(dir); err == nil {
-		_ = d.Sync()
-		_ = d.Close()
+	sync := func() error {
+		d, err := os.Open(dir)
+		if err != nil {
+			return err
+		}
+		defer d.Close()
+		return d.Sync()
+	}
+	if err := sync(); err != nil && requireSync {
+		// Rename already published a complete document. Confirm its identity
+		// before retrying the durability operation or returning uncertainty.
+		actual, readErr := os.ReadFile(path)
+		if readErr == nil && bytes.Equal(actual, data) {
+			if retryErr := sync(); retryErr == nil {
+				return nil
+			}
+		}
+		return fmt.Errorf("config: reconcile publication of %s: %w", path, err)
 	}
 	return nil
 }
