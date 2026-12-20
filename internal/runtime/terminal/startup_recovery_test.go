@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -202,6 +204,14 @@ func TestAntigravityTerminalExecutionRefusesChangedAdmission(t *testing.T) {
 			e.selection.Fingerprint = "replaced-executable"
 			e.mu.Unlock()
 		},
+		// A receipt for the replacement still refuses: only the admitted
+		// selection may execute (TS-06.R35).
+		"executable changed under a matching receipt": func(e *fixtureEvidence) {
+			e.mu.Lock()
+			e.selection.Fingerprint = "replaced-executable"
+			e.mu.Unlock()
+			e.setReceipts(e.receipt(Launch))
+		},
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -226,4 +236,84 @@ func TestAntigravityTerminalExecutionRefusesChangedAdmission(t *testing.T) {
 			t.Fatalf("Launch admission resumed: %v", err)
 		}
 	})
+}
+
+// AGY-TERMINAL-3: a CLI whose exec fails after admission (here a missing
+// script interpreter) fails the start instead of publishing an exited view.
+func TestXtermExecFailureAfterAdmissionFailsStart(t *testing.T) {
+	f := newDriverFixture(t)
+	spec, _ := antigravityTerminalFixture(t, f)
+	spec.BackendType = "claude-acp"
+	script := filepath.Join(t.TempDir(), "cli")
+	if err := os.WriteFile(script, []byte("#!/nonexistent/interpreter\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f.r.SetCommand(script)
+	if _, err := f.r.Start(t.Context(), spec); err == nil || !strings.Contains(err.Error(), "exec") {
+		t.Fatalf("failed exec started: %v", err)
+	}
+	if _, err := f.store.ReadRunning(spec.Agent.AgentID); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("failed exec published running ownership: %v", err)
+	}
+	if _, err := f.store.ReadTerminalStart(spec.Agent.AgentID); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("failed exec kept its reservation: %v", err)
+	}
+}
+
+// AGY-TERMINAL-2: when the restoring transcript record also fails, the
+// visible archive is already the committed one while cleanup stays pending.
+func TestFailedArchiveRecordKeepsCommittedIndex(t *testing.T) {
+	f := newDriverFixture(t)
+	spec, root := antigravityTerminalFixture(t, f)
+	home := t.TempDir()
+	ix := index.New(f.store.DB())
+	var refuse atomic.Bool
+	f.r.SetPersistence(home, func(home, agentID string, meta *rt.SessionMetaData) (rt.TranscriptWriter, error) {
+		if refuse.Load() && meta.SystemPrompt == "previous committed persona" {
+			return nil, errors.New("fixture refuses the restoring record")
+		}
+		return transcript.Open(home, agentID, meta)
+	}, ix)
+	apply := func() {
+		if err := f.r.ApplyAntigravityEvent(spec.Agent.AgentID, spec.HookToken, root); err != nil {
+			t.Error(err)
+		}
+	}
+	f.r.SetDriver(startingPTY{after: apply})
+	spec.SystemPrompt = "previous committed persona"
+	if _, err := f.r.Start(t.Context(), spec); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.r.Stop(t.Context(), spec.Agent.AgentID); err != nil {
+		t.Fatal(err)
+	}
+	before, err := f.store.ReadSession(spec.Agent.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.DB().Exec(`CREATE TRIGGER refuse_running BEFORE INSERT ON running
+		BEGIN SELECT RAISE(FAIL, 'fixture refuses the running row'); END;`); err != nil {
+		t.Fatal(err)
+	}
+	refuse.Store(true)
+	spec.Generation, spec.HookToken = spec.Generation+"-resume", spec.HookToken+"-resume"
+	root.Generation = spec.Generation
+	spec.SystemPrompt = "candidate persona"
+	admitTerminal(&spec, f.r.antigravityEvidence, Resume)
+	if _, err := f.r.Resume(context.Background(), spec, before.LastSessionID); !errors.Is(err, rt.ErrTerminalCleanupPending) {
+		t.Fatalf("failed restore record did not keep cleanup pending: %v", err)
+	}
+	if after, err := f.store.ReadSession(spec.Agent.AgentID); err != nil || after.SystemPrompt != before.SystemPrompt {
+		t.Fatalf("visible archive exposed the candidate: %+v %v", after, err)
+	}
+	refuse.Store(false)
+	if err := f.r.Stop(context.Background(), spec.Agent.AgentID); err != nil {
+		t.Fatal(err)
+	}
+	if err := ix.ReindexAgent(home, spec.Agent.AgentID); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := f.store.ReadSession(spec.Agent.AgentID); err != nil || after.SystemPrompt != before.SystemPrompt {
+		t.Fatalf("Stop retry did not record the committed archive: %+v %v", after, err)
+	}
 }

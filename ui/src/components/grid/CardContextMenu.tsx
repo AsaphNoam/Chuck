@@ -71,11 +71,17 @@ export function CardContextMenu() {
   // retargeting it to chat.
   const terminalSupport = launchSupportFor(backends?.backend_support, selectedBackend?.type, "terminal");
   const targetAntigravity = selectedBackend?.type === "antigravity-acp";
-  const targetTerminalReason = antigravityTerminalReason(backends, runtime.backend, "chat_to_terminal");
+  // Each verdict names the exact item, model and driver the request uses; a
+  // terminal source also needs its Resume restore plan (FS-09.R97).
+  const sourceDriver = dialog?.agent.driver || dialog?.agent.terminal_driver;
+  const targetTerminalReason = dialog?.agent.interface === "terminal"
+    ? antigravityTerminalReason(backends, runtime.backend, "resume", runtime.model, sourceDriver)
+    : antigravityTerminalReason(backends, runtime.backend, "chat_to_terminal", runtime.model);
   const sourceTerminalReason = dialog?.agent.interface === "terminal"
-    ? antigravityTerminalReason(backends, dialog.agent.backend, runtime.interface === "chat" ? "terminal_to_chat" : "resume")
+    ? (runtime.interface === "chat" ? antigravityTerminalReason(backends, dialog.agent.backend, "terminal_to_chat", dialog.agent.model, sourceDriver) : undefined) ||
+      antigravityTerminalReason(backends, dialog.agent.backend, "resume", dialog.agent.model, sourceDriver)
     : undefined;
-  const resumeReason = agent?.interface === "terminal" ? antigravityTerminalReason(backends, agent.backend, "resume") : undefined;
+  const resumeReason = agent?.interface === "terminal" ? antigravityTerminalReason(backends, agent.backend, "resume", agent.model, agent.terminal_driver) : undefined;
   const terminalSupportMissing = !!selectedBackend && !targetAntigravity && !terminalSupport;
   const terminalOK = targetAntigravity ? !targetTerminalReason : terminalAvailable && !!terminalSupport?.available;
   const knownNoTerminal = !terminalAvailable || (!!terminalSupport && !terminalSupport.available);

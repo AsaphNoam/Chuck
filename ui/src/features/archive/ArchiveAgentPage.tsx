@@ -44,7 +44,8 @@ export function ArchiveAgentPage() {
   const { data: projects } = useProjects();
   const { data: backends } = useBackends();
   const resumeReason = !agent?.archived && (agent?.interface ?? metadata?.interface) === "terminal"
-    ? antigravityTerminalReason(backends, agent?.backend ?? backend, "resume")
+    ? antigravityTerminalReason(backends, agent?.backend ?? backend, "resume", agent?.model ?? model,
+      agent?.terminal_driver || textField(metadata?.terminal_driver))
     : undefined;
   const projectTitle = projectTitleFor(projects, project);
 

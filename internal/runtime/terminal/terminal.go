@@ -601,10 +601,15 @@ func (r *Runtime) restoreArchive(agentID string, prior *state.TerminalStartPrior
 		return nil
 	}
 	meta := rt.RestoredSessionMeta(prior.Agent, prior.Snapshot)
+	// The index is restored first, so the visible archive is the committed
+	// one even when the transcript record must be retried by Stop or restart.
+	if err := ix.UpsertSessionMeta(agentID, meta); err != nil {
+		return fmt.Errorf("%w: restore the committed archive: %v", rt.ErrTerminalCleanupPending, err)
+	}
 	if err := journals.Record(agentID, func() (rt.TranscriptWriter, error) {
 		return open(home, agentID, &meta)
 	}, ix); err != nil {
-		return fmt.Errorf("%w: restore the committed archive: %v", rt.ErrTerminalCleanupPending, err)
+		return fmt.Errorf("%w: record the restored archive: %v", rt.ErrTerminalCleanupPending, err)
 	}
 	if err := ix.UpsertSessionMeta(agentID, meta); err != nil {
 		return fmt.Errorf("%w: restore the committed archive: %v", rt.ErrTerminalCleanupPending, err)

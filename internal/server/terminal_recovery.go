@@ -43,7 +43,11 @@ func (s *Server) recoverTerminalSwitch(id string) error {
 	}
 	row, err := s.stateStore.ReadRunning(id)
 	if err == nil && row.Generation == c.Generation {
-		return s.stateStore.DeleteTerminalSwitch(id)
+		if err := s.stateStore.DeleteTerminalSwitch(id); err != nil {
+			return err
+		}
+		s.touchState(id)
+		return nil
 	}
 	if err != nil && !errors.Is(err, state.ErrNotFound) {
 		return err
@@ -57,6 +61,11 @@ func (s *Server) recoverTerminalSwitch(id string) error {
 	if err := s.appendRestoredSessionMeta(c.Source, c.Snapshot); err != nil {
 		return err
 	}
+	// Publish only after the checkpoint is gone, so the dashboard never
+	// keeps a recovery that Stop already completed.
+	if err := s.stateStore.DeleteTerminalSwitch(id); err != nil {
+		return err
+	}
 	s.touchState(id)
-	return s.stateStore.DeleteTerminalSwitch(id)
+	return nil
 }

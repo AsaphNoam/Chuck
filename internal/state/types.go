@@ -295,6 +295,9 @@ type AgentState struct {
 	// TerminalRecovery is terminal cleanup a failed start or switch still
 	// owes. Stop retries it without opening a new generation (FS-09.A65).
 	TerminalRecovery *TerminalRecovery `json:"terminal_recovery,omitempty"`
+	// TerminalDriver is the driver saved with the last terminal session; a
+	// Resume without an explicit driver uses it (FS-09.R97).
+	TerminalDriver string `json:"terminal_driver,omitempty"`
 
 	State      string  `json:"state"`
 	Detail     string  `json:"detail"`

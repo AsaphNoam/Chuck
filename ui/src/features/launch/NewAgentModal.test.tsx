@@ -478,13 +478,21 @@ describe("NewAgentModal", () => {
   it("reads the Antigravity Launch verdict for the selected item and preserves a refused Terminal choice", async () => {
     const fixture = backendsFixture();
     const first = { name: "Antigravity one", type: "antigravity-acp", default: false, default_model: "flash",
-      models: { flash: { name: "Flash", model: "gemini-fixture" } } };
+      models: { flash: { name: "Flash", model: "gemini-fixture" }, pro: { name: "Pro", model: "gemini-pro-fixture" } } };
     server.use(http.get("/api/backends", () => HttpResponse.json({
       ...fixture,
       backends: { ...fixture.backends, one: first, two: { ...first, name: "Antigravity two" } },
+      // The item default alone says nothing about another model (FS-09.R97).
       terminal_operations: {
         one: { launch: { available: true } },
-        two: { launch: { available: false, reason: "This item's Terminal receipt is stale." }, resume: { available: true } },
+        two: { launch: { available: true } },
+      },
+      terminal_selections: {
+        one: {
+          flash: { xterm: { launch: { available: true } } },
+          pro: { xterm: { launch: { available: false, reason: "No Terminal receipt covers this model." } } },
+        },
+        two: { flash: { xterm: { launch: { available: false, reason: "This item's Terminal receipt is stale." }, resume: { available: true } } } },
       },
     })));
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
@@ -492,6 +500,11 @@ describe("NewAgentModal", () => {
     const terminal = screen.getByRole("radio", { name: /Terminal/i });
     fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "one" } });
     expect(terminal).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "pro" } });
+    expect(await screen.findByText("No Terminal receipt covers this model.")).toBeInTheDocument();
+    expect(terminal).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "flash" } });
+    await waitFor(() => expect(terminal).toBeEnabled());
     fireEvent.click(terminal);
     fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "two" } });
     expect(await screen.findByText("This item's Terminal receipt is stale.")).toBeInTheDocument();

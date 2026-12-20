@@ -524,7 +524,7 @@ SELECT
     r.pid, r.session_id, r.tty, r.driver, r.started_at, r.generation, r.fast_available, r.steering_available,
     st.state, st.detail, st.last_trace, st.busy_since, st.context_pct, st.context_used, st.context_size, st.background_running,
     s.runtime_capabilities_json, s.last_session_id, h.state, h.reason,
-    ts.generation, ts.reason, sw.agent_id
+    ts.generation, ts.reason, sw.agent_id, s.terminal_driver
 FROM agents a
 LEFT JOIN running r ON r.agent_id = a.agent_id
 LEFT JOIN status st ON st.agent_id = a.agent_id
@@ -542,14 +542,14 @@ WHERE a.agent_id = ?`, agentID)
 	var contextPct sql.NullFloat64
 	var contextUsed, contextSize, backgroundRunning sql.NullInt64
 	var capabilities, nativeSession, historyState, historyReason sql.NullString
-	var startGeneration, startReason, switchPending sql.NullString
+	var startGeneration, startReason, switchPending, savedDriver sql.NullString
 	err := row.Scan(
 		&out.AgentID, &out.Name, &out.Role, &out.Project, &out.Backend, &out.Model, &out.Effort, &out.Fast,
 		&out.Interface, &out.Group, &out.CreatedAt, &out.Archived,
 		&pid, &sessionID, &tty, &driver, &startedAt, &generation, &fastAvailable, &steeringAvailable,
 		&state, &detail, &lastTrace, &busySince, &contextPct, &contextUsed, &contextSize, &backgroundRunning,
 		&capabilities, &nativeSession, &historyState, &historyReason,
-		&startGeneration, &startReason, &switchPending,
+		&startGeneration, &startReason, &switchPending, &savedDriver,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		if !m.isKnown(agentID) {
@@ -597,6 +597,7 @@ WHERE a.agent_id = ?`, agentID)
 		out.HistoryReason = historyReason.String
 	}
 	out.AttachmentCapabilities = AttachmentCapabilitiesFor(out.Interface, out.RuntimeCapabilities)
+	out.TerminalDriver = savedDriver.String
 	switch {
 	case startGeneration.Valid && !pid.Valid:
 		reason := startReason.String

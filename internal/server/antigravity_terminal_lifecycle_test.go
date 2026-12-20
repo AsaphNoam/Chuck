@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,6 +27,8 @@ type serverTerminalEvidence struct {
 	mu       sync.Mutex
 	receipts []terminal.Receipt
 	roots    int
+	// fingerprint, when set, reports a host executable that changes later.
+	fingerprint func() string
 }
 
 func (e *serverTerminalEvidence) Selection(item, model, driver string) (terminal.Selection, bool) {
@@ -41,8 +44,12 @@ func (e *serverTerminalEvidence) Selection(item, model, driver string) (terminal
 	if ae != nil {
 		return terminal.Selection{}, false
 	}
+	fingerprint := "fixture-executable"
+	if e.fingerprint != nil {
+		fingerprint = e.fingerprint()
+	}
 	return terminal.Selection{
-		BackendID: item, Executable: provider.Path, Fingerprint: "fixture-executable", Version: "fixture-v1",
+		BackendID: item, Executable: provider.Path, Fingerprint: fingerprint, Version: "fixture-v1",
 		Source: provider.Source, Platform: "fixture", Model: model, LaunchContract: "fixture-inputs",
 		AuthContract: "provider-owned", HistoryContract: "fixture-root", Driver: driver,
 		DriverIdentity: driver + "-fixture", DriverContract: "owned fixture",
@@ -154,6 +161,18 @@ func TestAntigravityTerminalEligibilityAtAPIBoundary(t *testing.T) {
 	if v := verdictFor(t, desktop.URL, "agy-fixture", terminal.Launch); !v.Available {
 		t.Fatalf("qualified item displayed as refused: %+v", v)
 	}
+	{
+		w := httptest.NewRecorder()
+		srv.routes().ServeHTTP(w, newLocalRequest(http.MethodGet, "/api/backends", nil))
+		var projection backendsResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &projection); err != nil {
+			t.Fatal(err)
+		}
+		byDriver := projection.TerminalSelections["agy-fixture"]["flash"]
+		if !byDriver["xterm"][terminal.Launch].Available || byDriver["tmux"][terminal.Launch].Available {
+			t.Fatalf("per-driver projection disagrees with receipts: %+v", byDriver)
+		}
+	}
 	refusal := verdictFor(t, desktop.URL, "agy-refused", terminal.Launch)
 	if refusal.Available || refusal.Reason == "" {
 		t.Fatalf("refused item displayed as available: %+v", refusal)
@@ -208,8 +227,17 @@ func TestAntigravityTerminalEligibilityAtAPIBoundary(t *testing.T) {
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("saved-driver Resume: %d %s", response.StatusCode, body)
 	}
-	if resumed, err := srv.stateStore.ReadRunning(id); err != nil || resumed.SessionID != row.SessionID || resumed.Driver != "xterm" {
+	resumed, err := srv.stateStore.ReadRunning(id)
+	if err != nil || resumed.SessionID != row.SessionID || resumed.Driver != "xterm" {
 		t.Fatalf("Resume did not reopen the saved root: %+v %v", resumed, err)
+	}
+	// FS-09.R97: cross-backend or primer handoffs stay excluded even when
+	// both directions hold receipts.
+	evidence.allow(terminal.Resume, terminal.TerminalToChat)
+	response, body = post(t, url+"/switch-runtime", map[string]string{"interface": "chat", "backend": "agy-refused"})
+	wantTerminalRefusal(t, response, body, "same backend item")
+	if current, err := srv.stateStore.ReadRunning(id); err != nil || current.Generation != resumed.Generation {
+		t.Fatalf("refused cross-item switch changed the source: %+v %v", current, err)
 	}
 	if response, body := post(t, url+"/stop", nil); response.StatusCode != http.StatusOK {
 		t.Fatalf("stop: %d %s", response.StatusCode, body)
@@ -282,13 +310,15 @@ func TestPendingTerminalCleanupIsRecoverableThroughStop(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	srv, ts := switchTestServer(t)
+	// Read what the dashboard stream publishes; never force a recompute.
 	recovery := func(id string) *state.TerminalRecovery {
 		t.Helper()
-		update, err := srv.stateMgr.Touch(id)
-		if err != nil {
-			t.Fatal(err)
+		for _, update := range srv.eventBus.Snapshot() {
+			if update.AgentID == id {
+				return update.TerminalRecovery
+			}
 		}
-		return update.TerminalRecovery
+		return nil
 	}
 
 	response, body := post(t, ts.URL+"/api/sessions", map[string]string{
@@ -345,6 +375,7 @@ func TestPendingTerminalCleanupIsRecoverableThroughStop(t *testing.T) {
 	if err := srv.stateStore.SaveTerminalSwitch(state.TerminalSwitchCheckpoint{Source: a, Snapshot: snap, Generation: "interrupted"}); err != nil {
 		t.Fatal(err)
 	}
+	srv.touchState(chat) // the interrupted Switch published its cutover
 	if got := recovery(chat); got == nil || got.Phase != "switch" {
 		t.Fatalf("pending switch recovery not projected: %+v", got)
 	}
@@ -356,5 +387,96 @@ func TestPendingTerminalCleanupIsRecoverableThroughStop(t *testing.T) {
 	}
 	if got := recovery(chat); got != nil {
 		t.Fatalf("recovered switch still projected: %+v", got)
+	}
+}
+
+// AGY-TERMINAL-2: a terminal Resume whose final applied-identity write fails
+// after its running commit restores the committed archive.
+func TestTerminalResumeIdentityFailureRestoresArchive(t *testing.T) {
+	srv, ts := switchTestServer(t)
+	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	if response, body := post(t, ts.URL+"/api/sessions/"+id+"/stop", nil); response.StatusCode != http.StatusOK {
+		t.Fatalf("stop: %d %s", response.StatusCode, body)
+	}
+	before, err := srv.stateStore.ReadSession(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	installAppliedIdentityFailure(t, srv, "NEW.interface = 'terminal'")
+	response, body := post(t, ts.URL+"/api/sessions/"+id+"/resume", map[string]string{"interface": "terminal"})
+	if response.StatusCode < 400 {
+		t.Fatalf("Resume succeeded despite the identity failure: %s", body)
+	}
+	after, err := srv.stateStore.ReadSession(id)
+	if err != nil || after.Interface != before.Interface || after.TerminalDriver != before.TerminalDriver ||
+		after.LastSessionID != before.LastSessionID {
+		t.Fatalf("failed Resume replaced the archive: before %+v after %+v %v", before, after, err)
+	}
+	if a, err := srv.stateStore.ReadAgent(id); err != nil || a.Interface != "chat" {
+		t.Fatalf("failed Resume changed the identity: %+v %v", a, err)
+	}
+}
+
+// AGY-TERMINAL-4: a terminal-to-chat target claims native history only for
+// the exact requested conversation.
+func TestTerminalToChatSwitchRequiresExactTargetID(t *testing.T) {
+	t.Setenv("FAKEACP_LOAD_EMPTY", "")
+	srv, ts := switchTestServer(t)
+	response, body := post(t, ts.URL+"/api/sessions", map[string]string{"role": "impl", "project": "tmpproj", "interface": "terminal"})
+	var launched sessionResponse
+	if response.StatusCode != http.StatusCreated || json.Unmarshal(body, &launched) != nil {
+		t.Fatalf("terminal launch: %d %s", response.StatusCode, body)
+	}
+	id := launched.Agent.AgentID
+	waitFor(t, func() bool { _, err := srv.stateStore.ReadRunning(id); return err == nil })
+	if _, err := srv.stateStore.DB().Exec(`UPDATE running SET session_id = 'terminal-root' WHERE agent_id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	response, body = post(t, ts.URL+"/api/sessions/"+id+"/switch-runtime", map[string]string{"interface": "chat"})
+	if response.StatusCode == http.StatusOK {
+		t.Fatalf("replacement conversation reported native_resume: %s", body)
+	}
+	if row, err := srv.stateStore.ReadRunning(id); err == nil && (row.Interface != "terminal" || row.SessionID != "terminal-root") {
+		t.Fatalf("replacement conversation stayed active: %+v", row)
+	}
+}
+
+// AGY-TERMINAL-4: a Switch executes only the selection its preflight
+// admitted, even when another selection gains a receipt during teardown.
+func TestAntigravitySwitchBindsPreflightSelection(t *testing.T) {
+	srv, desktop, chat := antigravityChatServer(t, map[string]string{}, runtime.AntigravityChatQualification{})
+	id := chat.Agent.AgentID
+	evidence := &serverTerminalEvidence{t: t, srv: srv}
+	evidence.fingerprint = func() string {
+		if _, err := srv.stateStore.ReadRunning(id); err != nil {
+			return "replaced-at-teardown" // the source has stopped
+		}
+		return "fixture-executable"
+	}
+	var receipts []terminal.Receipt
+	for _, fingerprint := range []string{"fixture-executable", "replaced-at-teardown"} {
+		evidence.fingerprint = func() string { return fingerprint }
+		sel, _ := evidence.Selection("agy-fixture", "flash", "xterm")
+		receipts = append(receipts, terminal.Receipt{Selection: sel, Operation: terminal.ChatToTerminal, SafeCleanup: true, ExactSourceRestore: true})
+	}
+	evidence.fingerprint = func() string {
+		if _, err := srv.stateStore.ReadRunning(id); err != nil {
+			return "replaced-at-teardown"
+		}
+		return "fixture-executable"
+	}
+	evidence.receipts = receipts
+	srv.setAntigravityTerminalEvidence(evidence)
+	before, err := srv.stateStore.ReadRunning(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, body := post(t, desktop.URL+"/api/sessions/"+id+"/switch-runtime", map[string]string{"interface": "terminal"})
+	if response.StatusCode == http.StatusOK || !strings.Contains(string(body), "changed after preflight") {
+		t.Fatalf("substituted selection launched: %d %s", response.StatusCode, body)
+	}
+	row, err := srv.stateStore.ReadRunning(id)
+	if err != nil || row.Interface != "chat" || row.SessionID != before.SessionID {
+		t.Fatalf("source not restored after refused substitution: %+v %v", row, err)
 	}
 }

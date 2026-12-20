@@ -260,6 +260,36 @@ describe("CardContextMenu error surfacing", () => {
     await waitFor(() => expect(stopped).toBe(""));
   });
 
+  // FS-09.R97: Resume uses the saved driver and current model, not the item default.
+  it("reads the Antigravity Resume verdict for the saved driver and model", async () => {
+    const agy = { name: "Antigravity", type: "antigravity-acp", default_model: "flash",
+      models: { flash: { name: "Flash", model: "f" }, pro: { name: "Pro", model: "p" } } };
+    server.use(http.get("/api/backends", () => HttpResponse.json({
+      ...switchBackends(),
+      backends: { ...switchBackends().backends, agy },
+      terminal_operations: { agy: { resume: { available: true } } },
+      terminal_selections: { agy: {
+        flash: { xterm: { resume: { available: true } }, tmux: { resume: { available: false, reason: "No tmux Resume receipt." } } },
+        pro: { xterm: { resume: { available: false, reason: "No Pro Resume receipt." } } },
+      } },
+    })));
+    const stopped = { ...agent, backend: "agy", model: "flash", interface: "terminal", running: false, terminal_driver: "tmux" };
+    useAgentStore.setState({ agents: { a_1: stopped } });
+    renderMenu();
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Resume$/i })).toHaveAttribute("title", "No tmux Resume receipt."));
+    expect(screen.getByRole("button", { name: /^Resume$/i })).toBeDisabled();
+    cleanup();
+    useAgentStore.setState({ agents: { a_1: { ...stopped, terminal_driver: "xterm" } } });
+    useUiStore.setState({ contextMenu: { agentId: "a_1", x: 0, y: 0 } });
+    renderMenu();
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Resume$/i })).toBeEnabled());
+    cleanup();
+    useAgentStore.setState({ agents: { a_1: { ...stopped, model: "pro", terminal_driver: "xterm" } } });
+    useUiStore.setState({ contextMenu: { agentId: "a_1", x: 0, y: 0 } });
+    renderMenu();
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Resume$/i })).toHaveAttribute("title", "No Pro Resume receipt."));
+  });
+
   it("keeps Stop disabled for a stopped card without pending cleanup", () => {
     useAgentStore.setState({ agents: { a_1: { ...agent, running: false } } });
     renderMenu();

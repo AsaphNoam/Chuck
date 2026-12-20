@@ -237,7 +237,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const chatSupport = launchSupportFor(support, selectedBackend?.type, "chat");
   const terminalSupport = launchSupportFor(support, selectedBackend?.type, "terminal");
   const antigravity = selectedBackend?.type === "antigravity-acp";
-  const terminalReason = antigravityTerminalReason(backendsData, backendId, "launch");
+  const terminalReason = antigravityTerminalReason(backendsData, backendId, "launch", modelId || selectedBackend?.default_model);
   const interfaceSupport = agentInterface === "terminal" ? terminalSupport : chatSupport;
   const chatSupportMissing = !!selectedBackend && !chatSupport;
   const terminalSupportMissing = !!selectedBackend && !antigravity && !terminalSupport;

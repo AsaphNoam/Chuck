@@ -2714,7 +2714,8 @@ through the existing launch, registration, terminal and switch owners.
   evidence refuses. Under the lifecycle claim, revalidate source generation, selected inputs and
   executable/driver proof before source teardown, and bind execution to the checked identities:
   the claim records the admitted operation and selection, and the terminal runtime re-resolves the
-  same evidence and refuses any difference before reserving a start.
+  same evidence and refuses any difference before reserving a start. A Switch carries its
+  preflight selection through source teardown, and the claim refuses a different current one.
   A substitution detected during start fails the start and follows cutover recovery. Never use a
   different binary, driver, model or history route to make the request succeed. Every start route
   requires the driver/provider's safe Stop and cleanup proof, and each handoff requires its exact
@@ -2724,7 +2725,9 @@ through the existing launch, registration, terminal and switch owners.
   The desktop backend response projects `terminal_operations` by Antigravity backend item and
   operation (`launch`, `resume`, `chat_to_terminal`, `terminal_to_chat`), with the default
   terminal driver resolved for a new target. Each entry carries `available` and a refusal reason
-  when unavailable. The capability response includes the per-driver Antigravity qualification
+  when unavailable. `terminal_selections` carries the same verdicts by item, catalog model and
+  driver, so New Agent, Resume and Switch read the exact model and saved or selected driver they
+  submit. Dashboard agent state carries the saved `terminal_driver`. The capability response includes the per-driver Antigravity qualification
   gate alongside host installation availability. These read-only fields carry no receipt
   evidence or launch secrets. Resume accepts a `driver` override and otherwise reads the driver
   recorded by the last terminal session metadata. Missing metadata on older archives uses xterm.
@@ -2780,7 +2783,9 @@ through the existing launch, registration, terminal and switch owners.
   settle target teardown before starting the saved source with a new generation, fresh scoped
   credentials and the exact saved inputs, using the same identity confirmation as a normal start.
   For a chat or terminal source, confirm the same interface, native ID and terminal driver on a
-  fresh generation. A different native ID is settled as a failed restore.
+  fresh generation. A different native ID is settled as a failed restore. A target claims
+  `native_resume` only when its running conversation is the requested ID; otherwise it is
+  stopped and the source restored.
   Return `switch_failed_rolled_back` only after that restore commits. If restore fails, preserve
   the original archive and report the stage and reason. Block competing starts while ownership or
   cleanup is unresolved. Never downgrade to a primer or silently substitute xterm.
@@ -2804,8 +2809,11 @@ through the existing launch, registration, terminal and switch owners.
   `switch`) and `reason`. Stop retries the cleanup without opening a generation. A failed fresh
   Launch that leaves cleanup pending names its agent in `details.agent_id`. A Resume reservation
   carries the committed archive snapshot; the archive stays authoritative until the running row
-  commits, and every cleanup path restores it, before any pending view cleanup, so reindex does
-  not adopt candidate metadata.
+  commits, and every cleanup path restores it, index first and then the transcript record, before
+  any pending view cleanup, so reindex does not adopt candidate metadata. If the applied identity
+  write fails after the running row commits, the start is stopped and the prior archive restored.
+  The bootstrap holds a close-on-exec confirmation channel through exec, so admission completes
+  only after the CLI replaced it; a failed exec fails the start.
   Do not signal reused PIDs or close a replacement view. Clear ownership and publish terminal
   status only after cleanup is proved. Remove a failed fresh launch's partial archive under
   FS-01.R28 after confirmed stop, and preserve any preexisting history and committed native ID.

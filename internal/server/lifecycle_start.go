@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
@@ -85,6 +86,17 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 		return ae, nil // the composer owns partial registration
 	}
 	id := spec.Agent.AgentID
+	// A terminal start commits its running row before the applied identity.
+	// Keep the committed archive to restore if that last write fails.
+	var priorAgent *state.Agent
+	var priorSession state.SessionSnapshot
+	if !fresh && spec.Agent.Interface == "terminal" {
+		if a, err := s.stateStore.ReadAgent(id); err == nil {
+			if snap, err := s.stateStore.ReadSession(id); err == nil {
+				priorAgent, priorSession = &a, snap
+			}
+		}
+	}
 	if prepare != nil {
 		if ae := prepare(&spec); ae != nil {
 			s.teardownAgentRegistration(id)
@@ -145,6 +157,14 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 		stopErr := s.stopFailedStart(id)
 		if fresh && stopErr == nil {
 			s.discardFreshLaunch(id)
+		}
+		if priorAgent != nil && stopErr == nil {
+			if err := s.stateStore.RestoreSwitchSource(*priorAgent, priorSession); err != nil {
+				stopErr = fmt.Errorf("restore the committed archive: %w", err)
+			} else if err := s.appendRestoredSessionMeta(*priorAgent, priorSession); err != nil {
+				s.log.Warn("record restored archive", "agent_id", id, "err", err)
+			}
+			s.touchState(id)
 		}
 		return apiError(runtime.CodeInternal, "write applied session configuration: "+err.Error()), stopErr
 	}

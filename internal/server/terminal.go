@@ -57,7 +57,8 @@ func (s *Server) terminalAdmission(item, model, backendType string, operation te
 
 // admitAntigravityTerminal is the lifecycle claim's verdict. It stamps the
 // admitted operation and exact selection, which the runtime re-resolves
-// from the same evidence before any process starts.
+// from the same evidence before any process starts. A selection admitted by
+// an earlier preflight must still be the current one.
 func (s *Server) admitAntigravityTerminal(spec *runtime.LaunchSpec, fresh bool) *runtime.APIError {
 	if spec.Agent.Interface != "terminal" || spec.BackendType != "antigravity-acp" {
 		return nil
@@ -73,36 +74,62 @@ func (s *Server) admitAntigravityTerminal(spec *runtime.LaunchSpec, fresh bool) 
 	if !verdict.Available {
 		return apiError(runtime.CodeTerminalUnavailable, verdict.Reason)
 	}
-	spec.TerminalOperation, spec.TerminalAdmission = string(op), terminal.AdmissionKey(op, selected)
+	key := terminal.AdmissionKey(op, selected)
+	if spec.TerminalAdmission != "" && spec.TerminalAdmission != key {
+		return apiError(runtime.CodeTerminalUnavailable, "The Antigravity terminal selection changed after preflight.")
+	}
+	spec.TerminalOperation, spec.TerminalAdmission = string(op), key
 	return nil
 }
 
 // antigravitySwitchAdmission admits the exact Switch direction on the
 // resolved drivers and the restore plan for an Antigravity terminal source.
-func (s *Server) antigravitySwitchAdmission(source, target state.Agent, sourceDriver, targetDriver string) *runtime.APIError {
+// It returns the admitted target selection for the lifecycle claim.
+func (s *Server) antigravitySwitchAdmission(source, target state.Agent, sourceDriver, targetDriver string, primer bool) (string, *runtime.APIError) {
 	sourceTerminal := source.Interface == "terminal" && s.backendType(source.Backend) == "antigravity-acp"
 	targetTerminal := target.Interface == "terminal" && s.backendType(target.Backend) == "antigravity-acp"
+	if !sourceTerminal && !targetTerminal {
+		return "", nil
+	}
+	// FS-09.R97: cross-backend or primer handoffs stay excluded.
+	if source.Backend != target.Backend || primer {
+		return "", apiError(runtime.CodeTerminalUnavailable, "An Antigravity terminal Switch keeps the same backend item and native conversation.")
+	}
+	var key string
+	admit := func(item, model, driver string, op terminal.Operation) *runtime.APIError {
+		verdict, selected := terminal.Eligibility(s.antigravityTerminal, item, model, effectiveTerminalDriver(driver), op)
+		if !verdict.Available {
+			return apiError(runtime.CodeTerminalUnavailable, verdict.Reason)
+		}
+		if op != terminal.TerminalToChat {
+			key = terminal.AdmissionKey(op, selected)
+		}
+		return nil
+	}
 	switch {
 	case sourceTerminal && target.Interface == "chat":
-		if ae := s.antigravityTerminalRefusal(source.Backend, source.Model, sourceDriver, terminal.TerminalToChat); ae != nil {
-			return ae
+		if ae := admit(source.Backend, source.Model, sourceDriver, terminal.TerminalToChat); ae != nil {
+			return "", ae
 		}
 	case targetTerminal && source.Interface == "chat":
-		if ae := s.antigravityTerminalRefusal(target.Backend, target.Model, targetDriver, terminal.ChatToTerminal); ae != nil {
-			return ae
+		if ae := admit(target.Backend, target.Model, targetDriver, terminal.ChatToTerminal); ae != nil {
+			return "", ae
 		}
 	case targetTerminal:
-		if ae := s.antigravityTerminalRefusal(target.Backend, target.Model, targetDriver, terminal.Resume); ae != nil {
-			return ae
+		if ae := admit(target.Backend, target.Model, targetDriver, terminal.Resume); ae != nil {
+			return "", ae
 		}
 	}
 	if sourceTerminal {
 		// A failed cutover restores this source through a terminal Resume.
-		if ae := s.antigravityTerminalRefusal(source.Backend, source.Model, sourceDriver, terminal.Resume); ae != nil {
-			return apiError(ae.Code, "cannot restore source: "+ae.Message)
+		target := key
+		verdict, _ := terminal.Eligibility(s.antigravityTerminal, source.Backend, source.Model, effectiveTerminalDriver(sourceDriver), terminal.Resume)
+		if !verdict.Available {
+			return "", apiError(runtime.CodeTerminalUnavailable, "cannot restore source: "+verdict.Reason)
 		}
+		key = target
 	}
-	return nil
+	return key, nil
 }
 
 func effectiveTerminalDriver(driver string) string {

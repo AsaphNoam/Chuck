@@ -255,7 +255,7 @@ function AgentPanel({ id }: { id: string }) {
   const runtimeChanged = runtime.backend !== currentRuntime.backend || runtime.model !== currentRuntime.model;
   const runtimeListed = !!selectedBackend && !!selectedModel;
   const editableRuntime = agent.running && agent.interface === "chat";
-  const terminalResumeReason = agent.interface === "terminal" ? antigravityTerminalReason(backends, agent.backend, "resume") : undefined;
+  const terminalResumeReason = agent.interface === "terminal" ? antigravityTerminalReason(backends, agent.backend, "resume", agent.model, agent.terminal_driver) : undefined;
   const currentModel = backends?.backends[agent.backend]?.models[agent.model];
   const stagedRuntime = runtime.backend !== agent.backend || runtime.model !== agent.model;
   const quota = decodeQuotaState(agent.quota);

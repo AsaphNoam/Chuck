@@ -578,6 +578,9 @@ type backendsResponse struct {
 	CodexRuntime       config.CodexRuntime                         `json:"codex_runtime"`
 	BackendSupport     map[string]map[string]backend.LaunchSupport `json:"backend_support"`
 	TerminalOperations map[string]terminalOperations               `json:"terminal_operations,omitempty"`
+	// TerminalSelections is the same verdict per item, catalog model and
+	// driver, so a control reflects the exact selection it would submit.
+	TerminalSelections map[string]map[string]map[string]terminalOperations `json:"terminal_selections,omitempty"`
 	// ProviderRuntimes is read-only next-start metadata (TS-03.R52); like
 	// BackendSupport it is never persisted or hashed into the ETag.
 	ProviderRuntimes map[string]map[string]providerRuntime `json:"provider_runtimes"`
@@ -588,6 +591,7 @@ type backendsResponse struct {
 func (s *Server) newBackendsResponse(b config.BackendsConfig, credentials map[string]credcheck.CredResult) backendsResponse {
 	support := make(map[string]map[string]backend.LaunchSupport, len(backend.Types()))
 	operations := make(map[string]terminalOperations)
+	selections := make(map[string]map[string]map[string]terminalOperations)
 	for _, typ := range backend.Types() {
 		byInterface := make(map[string]backend.LaunchSupport, len(backend.Interfaces))
 		for _, agentInterface := range backend.Interfaces {
@@ -598,6 +602,14 @@ func (s *Server) newBackendsResponse(b config.BackendsConfig, credentials map[st
 	for id, item := range b.Backends {
 		if item.Type == "antigravity-acp" {
 			operations[id] = s.antigravityTerminalOperations(id, item.DefaultModel, "")
+			byModel := map[string]map[string]terminalOperations{}
+			for model := range item.Models {
+				byModel[model] = map[string]terminalOperations{}
+				for _, driver := range []string{"xterm", "tmux", "iterm2"} {
+					byModel[model][driver] = s.antigravityTerminalOperations(id, model, driver)
+				}
+			}
+			selections[id] = byModel
 		}
 	}
 	return backendsResponse{
@@ -606,6 +618,7 @@ func (s *Server) newBackendsResponse(b config.BackendsConfig, credentials map[st
 		CodexRuntime:       config.CurrentCodexRuntime(),
 		BackendSupport:     support,
 		TerminalOperations: operations,
+		TerminalSelections: selections,
 		ProviderRuntimes:   s.providerRuntimes(b),
 	}
 }

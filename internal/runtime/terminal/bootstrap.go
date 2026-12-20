@@ -105,6 +105,9 @@ func prepareOwnedLaunch(spec TabSpec) (*ownedLaunch, string, error) {
 	if err == nil {
 		err = writeExclusive(l.recordPath(), data)
 	}
+	if err == nil {
+		err = unix.Mkfifo(l.execPath(), 0o600)
+	}
 	if err != nil {
 		l.cleanup()
 		return nil, "", fmt.Errorf("terminal: write launch record: %w", err)
@@ -127,6 +130,10 @@ func checkRecordBounds(argv, env []string) error {
 func (l *ownedLaunch) recordPath() string    { return filepath.Join(l.dir, "launch.json") }
 func (l *ownedLaunch) handshakePath() string { return filepath.Join(l.dir, "handshake.json") }
 func (l *ownedLaunch) permitPath() string    { return filepath.Join(l.dir, "permit") }
+
+// execPath is a FIFO whose close-on-exec write end the bootstrap holds while
+// it execs the CLI: EOF without data proves the exec replaced it.
+func (l *ownedLaunch) execPath() string { return filepath.Join(l.dir, "exec") }
 
 func (l *ownedLaunch) cleanup() {
 	if l != nil {
@@ -165,7 +172,15 @@ func (l *ownedLaunch) await(timeout time.Duration) (bootstrapHandshake, error) {
 
 // admit is called only after the driver independently verifies the handshake
 // and the lifecycle owner has saved the process and view binding.
+//
+// It returns only after the CLI exec is confirmed: the bootstrap opens the
+// exec FIFO before consuming the permit, and a failed exec reports there.
 func (l *ownedLaunch) admit() error {
+	result, err := os.OpenFile(l.execPath(), os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return fmt.Errorf("terminal: open exec confirmation: %w", err)
+	}
+	defer result.Close()
 	tmp := l.permitPath() + ".tmp"
 	if err := writeExclusive(tmp, []byte(l.nonce)); err != nil {
 		return err
@@ -173,35 +188,80 @@ func (l *ownedLaunch) admit() error {
 	if err := os.Rename(tmp, l.permitPath()); err != nil {
 		return err
 	}
+	consumed := false
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); {
 		if _, err := os.Stat(l.permitPath()); errors.Is(err, os.ErrNotExist) {
-			return nil
+			consumed = true
+			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	return fmt.Errorf("terminal: bootstrap did not consume admission")
+	if !consumed {
+		return fmt.Errorf("terminal: bootstrap did not consume admission")
+	}
+	return awaitExec(result, bootstrapExecWait)
 }
 
-func awaitAdmission(recordPath, nonce string) error {
+// bootstrapExecWait bounds the wait for an admitted exec to replace the
+// bootstrap.
+var bootstrapExecWait = 5 * time.Second
+
+func awaitExec(result *os.File, timeout time.Duration) error {
+	var report []byte
+	buf := make([]byte, 512)
+	for deadline := time.Now().Add(timeout); ; {
+		n, err := result.Read(buf)
+		if n > 0 && len(report) < bootstrapHandshakeMax {
+			report = append(report, buf[:n]...)
+		}
+		switch {
+		case err == io.EOF || (err == nil && n == 0):
+			if len(report) > 0 {
+				return fmt.Errorf("terminal: launch exec failed: %s", strings.TrimSpace(string(report)))
+			}
+			return nil
+		case err != nil && !errors.Is(err, syscall.EAGAIN) && !errors.Is(err, os.ErrDeadlineExceeded):
+			return fmt.Errorf("terminal: exec confirmation: %w", err)
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("terminal: launch exec was not confirmed within %s", timeout)
+		}
+		if n == 0 {
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
+// awaitAdmission returns the close-on-exec exec-confirmation writer once the
+// parent's permit matches. The writer opens before the permit is consumed.
+func awaitAdmission(recordPath, nonce string) (*os.File, error) {
 	dir := filepath.Dir(recordPath)
 	path := filepath.Join(dir, "permit")
 	for deadline := time.Now().Add(bootstrapAdmissionWait); time.Now().Before(deadline); {
 		raw, err := readOwnerFile(path, bootstrapHandshakeMax)
 		if err == nil {
 			if string(raw) != nonce {
-				return fmt.Errorf("terminal: admission does not match launch")
+				return nil, fmt.Errorf("terminal: admission does not match launch")
 			}
-			return os.Remove(path)
+			result, err := os.OpenFile(filepath.Join(dir, "exec"), os.O_WRONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+			if err != nil {
+				return nil, fmt.Errorf("terminal: exec confirmation: %w", err)
+			}
+			if err := os.Remove(path); err != nil {
+				result.Close()
+				return nil, err
+			}
+			return result, nil
 		}
 		if !errors.Is(err, os.ErrNotExist) {
-			return err
+			return nil, err
 		}
 		if _, err := os.Stat(dir); err != nil {
-			return fmt.Errorf("terminal: launch admission withdrawn")
+			return nil, fmt.Errorf("terminal: launch admission withdrawn")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	return fmt.Errorf("terminal: no launch admission before deadline")
+	return nil, fmt.Errorf("terminal: no launch admission before deadline")
 }
 
 // verifyOwnedProcess independently corroborates a handshake against the OS:
@@ -260,10 +320,15 @@ func RunBootstrap(recordPath string) error {
 	if err := writeHandshake(handshake, h); err != nil {
 		return err
 	}
-	if err := awaitAdmission(recordPath, rec.Nonce); err != nil {
+	result, err := awaitAdmission(recordPath, rec.Nonce)
+	if err != nil {
 		return err
 	}
-	return syscall.Exec(path, rec.Argv, rec.Env)
+	// On success exec closes the writer; on failure the parent reads why.
+	err = syscall.Exec(path, rec.Argv, rec.Env)
+	_, _ = result.WriteString(err.Error())
+	_ = result.Close()
+	return err
 }
 
 func proveForeground(h *bootstrapHandshake) error {

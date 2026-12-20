@@ -78,6 +78,8 @@ export interface AgentState {
   edit_recovery?: { request_id: string; message_seq: number; text: string; reason?: string };
   /** Terminal cleanup a failed start or switch still owes; Stop retries it (FS-09.A65). */
   terminal_recovery?: { phase: "startup" | "switch"; reason: string };
+  /** Driver saved with the last terminal session; Resume uses it by default. */
+  terminal_driver?: string;
   interface: string;
   group?: string;
   created_at: string;

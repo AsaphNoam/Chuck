@@ -167,12 +167,6 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Admit the exact direction on the saved source and resolved target
-	// drivers, with the source's restore plan, before any source effect.
-	if ae := s.antigravitySwitchAdmission(agent, target, sourceDriver, targetDriver); ae != nil {
-		writeAPIError(w, ae)
-		return
-	}
 	previousSnapshot, err := s.stateStore.ReadSession(id)
 	if errors.Is(err, state.ErrNotFound) {
 		writeAPIError(w, apiError(runtime.CodeValidation, "no persisted session to switch"))
@@ -199,6 +193,14 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	if usePrimer {
 		resumeID = ""
 		handoff = "primer"
+	}
+	// Admit the exact direction on the saved source and resolved target
+	// drivers, with the source's restore plan, before any source effect. The
+	// lifecycle claim must find this same selection after source teardown.
+	targetAdmission, ae := s.antigravitySwitchAdmission(agent, target, sourceDriver, targetDriver, usePrimer)
+	if ae != nil {
+		writeAPIError(w, ae)
+		return
 	}
 
 	// Validate the target backend/model/session snapshot exist before tearing
@@ -311,6 +313,7 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		if agent.Interface == "chat" && target.Interface == "terminal" {
 			spec.TerminalOperation = string(terminal.ChatToTerminal)
 		}
+		spec.TerminalAdmission = targetAdmission
 		// Preserve the frozen selection on interface-only switches. Record
 		// an explicit choice when switching the backend or model.
 		if target.Backend != agent.Backend || target.Model != agent.Model {
@@ -340,6 +343,17 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	if ae != nil {
 		s.rollbackSwitch(w, agent, prev, previousSnapshot, terminalCutover, errors.New(ae.Message))
 		return
+	}
+	if terminalCutover && resumeID != "" {
+		// Native history is claimed only for the exact requested conversation.
+		if row, err := s.stateStore.ReadRunning(id); err != nil || row.Interface != target.Interface || row.SessionID != resumeID {
+			if stopErr := s.stopFailedStart(id); stopErr != nil {
+				s.failSwitch(w, id, "stop unconfirmed switch target: "+stopErr.Error())
+				return
+			}
+			s.rollbackSwitch(w, agent, prev, previousSnapshot, terminalCutover, errors.New("the target did not confirm the requested native conversation"))
+			return
+		}
 	}
 	if terminalCutover {
 		if err := s.stateStore.DeleteTerminalSwitch(id); err != nil {

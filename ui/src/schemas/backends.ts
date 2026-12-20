@@ -128,6 +128,7 @@ export type BackendsResponse = z.infer<typeof backendsResponseSchema> & {
   backend_support: BackendSupport;
   provider_runtimes: ProviderRuntimes;
   terminal_operations?: TerminalOperations;
+  terminal_selections?: TerminalSelections;
 };
 
 type TerminalOperation = "launch" | "resume" | "chat_to_terminal" | "terminal_to_chat";
@@ -139,14 +140,23 @@ const terminalOperations = z.record(z.string(), z.object({
   terminal_to_chat: terminalVerdict.optional(),
 }));
 type TerminalOperations = z.infer<typeof terminalOperations>;
+// item -> catalog model -> driver -> operation verdicts (FS-09.R97).
+const terminalSelections = z.record(z.string(), z.record(z.string(), terminalOperations));
+type TerminalSelections = z.infer<typeof terminalSelections>;
 
+/** The server's verdict for the exact item, model and driver a control would
+ * submit. An omitted driver is the xterm default; Resume passes the saved one. */
 export function antigravityTerminalReason(
   backends: BackendsResponse | undefined,
   item: string,
   operation: TerminalOperation,
+  model?: string,
+  driver?: string,
 ): string | undefined {
   if (backends?.backends[item]?.type !== "antigravity-acp") return;
-  const verdict = backends.terminal_operations?.[item]?.[operation];
+  const verdict = model
+    ? backends.terminal_selections?.[item]?.[model]?.[driver || "xterm"]?.[operation]
+    : backends.terminal_operations?.[item]?.[operation];
   if (verdict?.available) return;
   return verdict?.reason || "Antigravity terminal eligibility could not be verified.";
 }
@@ -158,13 +168,15 @@ export function withBackendSupport<T extends object>(res: T): T & {
   backend_support: BackendSupport;
   provider_runtimes: ProviderRuntimes;
   terminal_operations?: TerminalOperations;
+  terminal_selections?: TerminalSelections;
 } {
-  const wire = res as { backend_support?: unknown; provider_runtimes?: unknown; terminal_operations?: unknown };
+  const wire = res as { backend_support?: unknown; provider_runtimes?: unknown; terminal_operations?: unknown; terminal_selections?: unknown };
   return {
     ...res,
     backend_support: parseBackendSupport(wire.backend_support),
     provider_runtimes: parseProviderRuntimes(wire.provider_runtimes),
     terminal_operations: terminalOperations.safeParse(wire.terminal_operations).data,
+    terminal_selections: terminalSelections.safeParse(wire.terminal_selections).data,
   };
 }
 
