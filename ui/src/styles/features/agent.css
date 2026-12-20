@@ -606,9 +606,10 @@ a.agent-mini-card:focus-visible {
   }
 }
 
-/* A stopped chat's Resume (up to "Resuming…") and its gap take about 7rem more of
-   the same row, so its header switches to the heading row earlier (FS-09.R100). */
-@container chat-header (min-width: 56rem) and (max-width: 63.99rem) {
+/* A stopped chat's Resume and its gap take about 7rem more of the same row and
+   "Resuming…" about 8rem, so its header switches to the heading row earlier, with
+   room for wider skin type (FS-09.R100). */
+@container chat-header (min-width: 56rem) and (max-width: 65.99rem) {
   .chat-header:has(> .resume-btn) [data-slot="context"] {
     flex-direction: column;
     gap: var(--ad-space-2);
