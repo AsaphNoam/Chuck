@@ -53,6 +53,8 @@ func TestSwitchFailureIsLogged(t *testing.T) {
 		{"rollback failed", runtime.CodeSwitchFailed, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// The fake chat peer restores the exact requested native ID (TS-04.R135).
+			t.Setenv("FAKEACP_LOAD_EMPTY", "1")
 			srv, ts := switchTestServer(t)
 			id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 			var logs bytes.Buffer

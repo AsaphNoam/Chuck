@@ -286,13 +286,15 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 		return apiError(runtime.CodeValidation, "unknown backend: "+backendID)
 	}
 	if backend.Type == "antigravity-acp" && agent.Interface == "terminal" && iface == "chat" {
-		return antigravityTerminalRefusal(backendID, snap.TerminalDriver, terminal.TerminalToChat)
+		if ae := s.antigravityTerminalRefusal(backendID, modelKey, snap.TerminalDriver, terminal.TerminalToChat); ae != nil {
+			return ae
+		}
 	}
 	if iface == "terminal" {
 		if override.Driver != "" {
 			snap.TerminalDriver = override.Driver
 		}
-		if ae := terminalAdmission(backendID, backend.Type, terminal.Resume, snap.TerminalDriver); ae != nil {
+		if ae := s.terminalAdmission(backendID, modelKey, backend.Type, terminal.Resume, snap.TerminalDriver); ae != nil {
 			return ae
 		}
 	}
@@ -550,7 +552,7 @@ func (s *Server) composeResumeSpecContext(ctx context.Context, agent state.Agent
 	driver := ""
 	if agent.Interface == "terminal" {
 		driver = effectiveTerminalDriver(snap.TerminalDriver)
-		if ae := terminalAdmission(agent.Backend, be.Type, terminal.Resume, driver); ae != nil {
+		if ae := s.terminalAdmission(agent.Backend, agent.Model, be.Type, terminal.Resume, driver); ae != nil {
 			return runtime.LaunchSpec{}, ae
 		}
 	}

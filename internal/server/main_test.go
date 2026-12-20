@@ -1,9 +1,12 @@
 package server
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
 )
 
 // TestMain makes provider selection hermetic: launch tests use a fake ACP
@@ -12,6 +15,12 @@ import (
 // suite neither depends on nor finds a developer's installed CLIs. Tests of
 // selection itself override these with t.Setenv.
 func TestMain(m *testing.M) {
+	// Terminal views exec the current binary's hidden bootstrap before the CLI.
+	if len(os.Args) == 3 && os.Args[1] == terminal.BootstrapCommand {
+		err := terminal.RunBootstrap(os.Args[2])
+		fmt.Fprintln(os.Stderr, "bootstrap:", err)
+		os.Exit(1)
+	}
 	dir, err := os.MkdirTemp("", "chuck-providers-")
 	if err != nil {
 		panic(err)

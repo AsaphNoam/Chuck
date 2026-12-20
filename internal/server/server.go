@@ -55,8 +55,11 @@ type Server struct {
 	registry         *runtime.Registry
 	// taskGeneration is the task dispatcher's generation lookup. Tests replace
 	// it to cover a runtime disappearing between wake and durable confirmation.
-	taskGeneration       func(string) string
-	terminal             *terminal.Runtime
+	taskGeneration func(string) string
+	terminal       *terminal.Runtime
+	// antigravityTerminal is the one Antigravity terminal evidence source for
+	// display, the lifecycle claim and execution. Production leaves it nil.
+	antigravityTerminal  terminal.AntigravityEvidence
 	cfg                  config.Config
 	log                  *slog.Logger
 	browserDiag          browserDiagLimiter

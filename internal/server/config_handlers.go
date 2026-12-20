@@ -597,7 +597,7 @@ func (s *Server) newBackendsResponse(b config.BackendsConfig, credentials map[st
 	}
 	for id, item := range b.Backends {
 		if item.Type == "antigravity-acp" {
-			operations[id] = antigravityTerminalOperations(id, "")
+			operations[id] = s.antigravityTerminalOperations(id, item.DefaultModel, "")
 		}
 	}
 	return backendsResponse{

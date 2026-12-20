@@ -133,19 +133,6 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeInvalidField, "invalid interface: "+target.Interface))
 		return
 	}
-	if agent.Interface == "terminal" && s.backendType(agent.Backend) == "antigravity-acp" {
-		op := terminal.Resume
-		if target.Interface == "chat" {
-			op = terminal.TerminalToChat
-		}
-		writeAPIError(w, antigravityTerminalRefusal(agent.Backend, req.Driver, op))
-		return
-	}
-	if target.Interface == "terminal" && s.backendType(target.Backend) == "antigravity-acp" {
-		writeAPIError(w, antigravityTerminalRefusal(target.Backend, req.Driver, terminal.ChatToTerminal))
-		return
-	}
-
 	// The switch operates on a live agent (cancel → stop → resume). No running row
 	// → nothing to switch.
 	prev, err := s.stateStore.ReadRunning(id)
@@ -179,6 +166,12 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, ae)
 			return
 		}
+	}
+	// Admit the exact direction on the saved source and resolved target
+	// drivers, with the source's restore plan, before any source effect.
+	if ae := s.antigravitySwitchAdmission(agent, target, sourceDriver, targetDriver); ae != nil {
+		writeAPIError(w, ae)
+		return
 	}
 	previousSnapshot, err := s.stateStore.ReadSession(id)
 	if errors.Is(err, state.ErrNotFound) {
@@ -315,6 +308,9 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		return s.composeSwitchSpecContext(ctx, target, resumeID, &worktreeNotice)
 	}, func(spec *runtime.LaunchSpec) *runtime.APIError {
 		spec.Driver = targetDriver
+		if agent.Interface == "chat" && target.Interface == "terminal" {
+			spec.TerminalOperation = string(terminal.ChatToTerminal)
+		}
 		// Preserve the frozen selection on interface-only switches. Record
 		// an explicit choice when switching the backend or model.
 		if target.Backend != agent.Backend || target.Model != agent.Model {
@@ -342,7 +338,7 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ae != nil {
-		s.rollbackSwitch(w, agent, prev, previousSnapshot, errors.New(ae.Message))
+		s.rollbackSwitch(w, agent, prev, previousSnapshot, terminalCutover, errors.New(ae.Message))
 		return
 	}
 	if terminalCutover {
@@ -351,7 +347,7 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 				s.failSwitch(w, id, "stop unpublished switch target: "+stopErr.Error())
 				return
 			}
-			s.rollbackSwitch(w, agent, prev, previousSnapshot, errors.New("could not commit terminal switch checkpoint"))
+			s.rollbackSwitch(w, agent, prev, previousSnapshot, terminalCutover, errors.New("could not commit terminal switch checkpoint"))
 			return
 		}
 	}
@@ -384,7 +380,12 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 // rollbackSwitch re-launches the previous identity after a failed Resume (§5.4).
 // If rollback also fails, it leaves the status row at error and returns 500
 // switch_failed.
-func (s *Server) rollbackSwitch(w http.ResponseWriter, prevAgent state.Agent, previous state.RunningEntry, previousSnapshot state.SessionSnapshot, cause error) {
+//
+// A terminal cutover reports a rollback only after the exact source returns:
+// the same interface, native conversation and driver on a fresh generation
+// (FS-01.R26/R28, TS-04.R135). Anything else is settled and the original
+// archive kept with the failure reason.
+func (s *Server) rollbackSwitch(w http.ResponseWriter, prevAgent state.Agent, previous state.RunningEntry, previousSnapshot state.SessionSnapshot, exact bool, cause error) {
 	prevSessionID := previous.SessionID
 	rollbackCtx, cancel := context.WithTimeout(context.Background(), switchRollbackTimeout)
 	defer cancel()
@@ -427,10 +428,11 @@ func (s *Server) rollbackSwitch(w http.ResponseWriter, prevAgent state.Agent, pr
 		s.failSwitch(w, prevAgent.AgentID, ae.Message)
 		return
 	}
-	if prevAgent.Interface == "terminal" {
+	if exact {
 		row, err := s.stateStore.ReadRunning(prevAgent.AgentID)
-		if err != nil || row.Interface != "terminal" || row.Driver != restored.TerminalDriver ||
-			row.SessionID != prevSessionID || row.Generation == previous.Generation {
+		if err != nil || row.Interface != prevAgent.Interface || row.SessionID != prevSessionID ||
+			row.Generation == "" || row.Generation == previous.Generation ||
+			(prevAgent.Interface == "terminal" && row.Driver != restored.TerminalDriver) {
 			if err := s.stopFailedStart(prevAgent.AgentID); err != nil {
 				s.failSwitch(w, prevAgent.AgentID, "stop unconfirmed rollback: "+err.Error())
 				return
@@ -442,7 +444,10 @@ func (s *Server) rollbackSwitch(w http.ResponseWriter, prevAgent state.Agent, pr
 			if err := s.appendRestoredSessionMeta(prevAgent, restored); err != nil {
 				s.log.Warn("record restored switch source", "agent_id", prevAgent.AgentID, "err", err)
 			}
-			s.failSwitch(w, prevAgent.AgentID, "rollback did not confirm the source terminal driver and conversation")
+			if err := s.stateStore.DeleteTerminalSwitch(prevAgent.AgentID); err != nil {
+				s.log.Warn("commit restored switch archive", "agent_id", prevAgent.AgentID, "err", err)
+			}
+			s.failSwitch(w, prevAgent.AgentID, "rollback did not confirm the source interface, driver and conversation; the original conversation is kept: "+cause.Error())
 			return
 		}
 	}
@@ -464,16 +469,7 @@ func (s *Server) logSwitchFailure(agentID, code, reason string) {
 // agent's newest session record, through the same journal and index path a
 // start uses.
 func (s *Server) appendRestoredSessionMeta(a state.Agent, snap state.SessionSnapshot) error {
-	aware, caps := snap.ChuckAware, snap.RuntimeCapabilities
-	data, err := json.Marshal(runtime.SessionMetaData{
-		Name: a.Name, Role: a.Role, Project: a.Project, Group: a.Group,
-		Backend: snap.Backend, Model: snap.Model, Effort: snap.Effort, Fast: snap.Fast, Interface: snap.Interface,
-		Cwd: snap.Cwd, WorkspaceID: snap.WorkspaceID, SystemPrompt: snap.SystemPrompt, HistoryPrimer: snap.HistoryPrimer,
-		ChuckAware: &aware, EnvKeys: snap.EnvKeys, SkipPermissions: snap.SkipPermissions, AddDirs: snap.AddDirs,
-		LaunchConfig: snap.LaunchConfig, ExecutionContract: snap.ExecutionContract, RuntimeCapabilities: &caps,
-		CreatedAt: snap.CreatedAt, SessionID: snap.LastSessionID,
-		TerminalDriver: snap.TerminalDriver,
-	})
+	data, err := json.Marshal(runtime.RestoredSessionMeta(a, snap))
 	if err != nil {
 		return err
 	}
@@ -538,8 +534,10 @@ func (s *Server) validateSwitchTarget(target state.Agent) *runtime.APIError {
 	// Only claude-acp supports the terminal interface; reject a terminal switch to
 	// any other backend rather than land a statusless agent that drops the composed
 	// spec (mirrors the launch guard, §6 capability honesty).
-	if target.Interface == "terminal" {
-		if ae := terminalAdmission(target.Backend, be.Type, terminal.ChatToTerminal, ""); ae != nil {
+	// Antigravity terminal directions and restore plans are admitted on
+	// their resolved drivers by antigravitySwitchAdmission.
+	if target.Interface == "terminal" && be.Type != "antigravity-acp" {
+		if ae := s.terminalAdmission(target.Backend, target.Model, be.Type, terminal.ChatToTerminal, ""); ae != nil {
 			return ae
 		}
 	}

@@ -76,6 +76,8 @@ export interface AgentState {
   edit_operation?: { request_id: string; phase: string; reason?: string };
   /** The newest edit that did not apply and whose text was not yet taken back (FS-01.R61). */
   edit_recovery?: { request_id: string; message_seq: number; text: string; reason?: string };
+  /** Terminal cleanup a failed start or switch still owes; Stop retries it (FS-09.A65). */
+  terminal_recovery?: { phase: "startup" | "switch"; reason: string };
   interface: string;
   group?: string;
   created_at: string;

@@ -134,7 +134,7 @@ export function CardContextMenu() {
         Open chat
       </button>
       <button type="button" data-slot="item" onClick={() => openDialog("rename")}>Rename</button>
-      <button type="button" data-slot="item" disabled={!agent.running} title={agent.running ? undefined : "Agent is not running"} onClick={() => openDialog("stop")}>Stop</button>
+      <button type="button" data-slot="item" disabled={!agent.running && !agent.terminal_recovery} title={agent.running ? undefined : agent.terminal_recovery?.reason ?? "Agent is not running"} onClick={() => openDialog("stop")}>Stop</button>
       {!agent.running && (
         <button type="button" data-slot="item" disabled={!!resumeReason} title={resumeReason} onClick={() => {
           resumeAgent(agent.agent_id).catch((err) => pushError("Resume failed", err instanceof Error ? err.message : String(err)));
@@ -192,7 +192,9 @@ export function CardContextMenu() {
           onCancel={closeDialog}
           onConfirm={() => stopAgent(dialog.agent.agent_id).then(closeDialog).catch((err) => reportError("Stop failed", err))}
         >
-          <p>This stops the running agent. Its session remains available to resume later.</p>
+          {dialog.agent.terminal_recovery && !dialog.agent.running
+            ? <p>{dialog.agent.terminal_recovery.reason} Stop retries the cleanup without starting the agent.</p>
+            : <p>This stops the running agent. Its session remains available to resume later.</p>}
           {dialogError && <p className="form-error">{dialogError}</p>}
         </ConfirmDialog>
       )}

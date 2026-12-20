@@ -3367,6 +3367,21 @@ func NewSessionMeta(spec LaunchSpec, sessionID string) SessionMetaData {
 	return runtimeMeta(spec, sessionID)
 }
 
+// RestoredSessionMeta is the session record that makes a frozen snapshot the
+// conversation's newest selection again, in the index and on reindex.
+func RestoredSessionMeta(a state.Agent, snap state.SessionSnapshot) SessionMetaData {
+	aware, caps := snap.ChuckAware, snap.RuntimeCapabilities
+	return SessionMetaData{
+		Name: a.Name, Role: a.Role, Project: a.Project, Group: a.Group,
+		Backend: snap.Backend, Model: snap.Model, Effort: snap.Effort, Fast: snap.Fast, Interface: snap.Interface,
+		Cwd: snap.Cwd, WorkspaceID: snap.WorkspaceID, SystemPrompt: snap.SystemPrompt, HistoryPrimer: snap.HistoryPrimer,
+		ChuckAware: &aware, EnvKeys: snap.EnvKeys, SkipPermissions: snap.SkipPermissions, AddDirs: snap.AddDirs,
+		LaunchConfig: snap.LaunchConfig, ExecutionContract: snap.ExecutionContract, RuntimeCapabilities: &caps,
+		CreatedAt: snap.CreatedAt, SessionID: snap.LastSessionID,
+		TerminalDriver: snap.TerminalDriver,
+	}
+}
+
 func runtimeMeta(spec LaunchSpec, sessionID string) SessionMetaData {
 	var sha string
 	if spec.SystemPrompt != "" {

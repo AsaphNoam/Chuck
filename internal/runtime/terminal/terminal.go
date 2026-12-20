@@ -37,7 +37,7 @@ type Runtime struct {
 	agents              map[string]*termAgent
 	touch               func(string)
 	onExit              func(string, string)
-	antigravityProfile  func(rt.LaunchSpec, string, string) (antigravityProfile, error)
+	antigravityEvidence AntigravityEvidence
 	antigravityBindings map[string]*antigravityBinding
 
 	// Persistence (mirrors the chat runtime): opening a per-agent transcript and
@@ -302,21 +302,14 @@ func (r *Runtime) start(ctx context.Context, spec rt.LaunchSpec, sessionID strin
 	var input TabSpec
 	var b *antigravityBinding
 	if spec.BackendType == "antigravity-acp" {
-		if r.antigravityProfile == nil {
-			return nil, rt.ErrTerminalUnavailable
-		}
-		profile, err := r.antigravityProfile(spec, sessionID, drv.Name())
+		profile, err := r.resolveAntigravityProfile(spec, sessionID, drv.Name())
 		if err != nil {
 			return nil, err
 		}
 		input = profile.tab
-		if len(input.Command) == 0 || input.Command[0] != profile.selection.Executable ||
-			input.Cwd != spec.Cwd || profile.selection.Driver != drv.Name() || profile.selection.BackendID != spec.Agent.Backend ||
-			profile.selection.Model != spec.ModelID ||
+		if len(input.Command) == 0 || input.Command[0] != profile.selection.Executable || input.Cwd != spec.Cwd ||
 			(spec.ProviderExecutable != "" && spec.ProviderExecutable != profile.selection.Executable) ||
-			(spec.ProviderSource != "" && spec.ProviderSource != profile.selection.Source) ||
-			(sessionID == "" && profile.operation != Launch) ||
-			(sessionID != "" && profile.operation != Resume && profile.operation != ChatToTerminal) {
+			(spec.ProviderSource != "" && spec.ProviderSource != profile.selection.Source) {
 			return nil, rt.ErrTerminalUnavailable
 		}
 		b, err = r.reserveAntigravityBinding(spec, sessionID, profile)
@@ -331,11 +324,23 @@ func (r *Runtime) start(ctx context.Context, spec rt.LaunchSpec, sessionID strin
 		input = r.tabSpec(spec, sessionID != "", sessionID)
 	}
 
-	if err := r.store.ReserveTerminalStart(id, spec.Generation, drv.Name(), input.Handle, sessionID == ""); err != nil {
+	// A Resume keeps the committed archive authoritative until its running
+	// row commits; the reservation carries it through failure and restart.
+	var prior *state.TerminalStartPrior
+	if sessionID != "" {
+		var err error
+		if prior, err = r.committedArchive(spec.Agent); err != nil {
+			r.retireAntigravityBinding(id, spec.Generation)
+			return nil, err
+		}
+	}
+	if err := r.store.ReserveTerminalStart(id, spec.Generation, drv.Name(), input.Handle, sessionID == "", prior); err != nil {
 		r.retireAntigravityBinding(id, spec.Generation)
 		return nil, fmt.Errorf("%w: could not reserve terminal start", rt.ErrTerminalCleanupPending)
 	}
-	input.Gate = b != nil
+	// Every xterm child waits in the owned bootstrap until its process and
+	// view are durably bound, so a refused write or lost host never runs it.
+	input.Gate = true
 	input.View = func(tab *Tab) error {
 		return r.store.BindTerminalStart(terminalRow(spec, tab, ""))
 	}
@@ -351,23 +356,28 @@ func (r *Runtime) start(ctx context.Context, spec rt.LaunchSpec, sessionID strin
 
 	tab, err := startOwnedTab(drv, input)
 	var a *termAgent
+	persisted := false // candidate metadata reached the archive
 	if tab != nil {
 		a = newTermAgent(spec, tab, drv)
 	}
 	fail := func(cause error) (*rt.Handle, error) {
 		r.retireAntigravityBinding(id, spec.Generation)
 		var cleanup error
-		if a != nil {
+		if persisted {
+			// The committed archive is authoritative again before any view
+			// cleanup, which may remain pending.
+			cleanup = r.restoreArchive(id, prior)
+		}
+		if cleanup == nil && a != nil {
 			cleanup = r.closeOwned(a)
-			if cleanup == nil {
-				cleanup = r.store.DeleteTerminalStart(id, spec.Generation)
-			}
-		} else if errors.Is(cause, errViewUncertain) {
+		}
+		if cleanup == nil && a == nil && errors.Is(cause, errViewUncertain) {
 			cleanup = r.stopPending(id)
-		} else {
-			cleanup = r.store.DeleteTerminalStart(id, spec.Generation)
+		} else if cleanup == nil {
+			cleanup = r.releaseStart(id, spec.Generation)
 		}
 		if cleanup != nil {
+			_ = r.store.MarkTerminalStartPending(id, spec.Generation, cleanupReason(cause, cleanup))
 			return nil, fmt.Errorf("%w: %v: %v", rt.ErrTerminalCleanupPending, cause, cleanup)
 		}
 		return nil, cause
@@ -392,6 +402,7 @@ func (r *Runtime) start(ctx context.Context, spec rt.LaunchSpec, sessionID strin
 		b.mu.Unlock()
 	}
 
+	persisted = true
 	if err := r.openPersistence(a, spec, sessionID); err != nil {
 		return fail(err)
 	}
@@ -554,16 +565,89 @@ func (r *Runtime) stopPending(agentID string) error {
 	if tab.Driver == "tmux" && tab.tmuxName == "" {
 		tab.tmuxName = (TabSpec{Handle: start.Handle}).tmuxSession()
 	}
-	if recovery, ok := drv.(interface{ CloseReserved(string) error }); ok && tab.itermWindowID == "" && tab.PGID == 0 {
-		if err := recovery.CloseReserved(start.Handle); err != nil {
-			return rt.ErrTerminalCleanupPending
-		}
-		return r.store.DeleteTerminalStart(agentID, start.Generation)
-	}
-	if err := r.closeOwned(&termAgent{agentID: agentID, generation: start.Generation, driver: drv, tab: tab}); err != nil {
+	pending := func(err error) error {
+		_ = r.store.MarkTerminalStartPending(agentID, start.Generation, cleanupReason(nil, err))
+		r.touchState(agentID)
 		return err
 	}
-	return r.store.DeleteTerminalStart(agentID, start.Generation)
+	defer r.touchState(agentID)
+	if err := r.restoreArchive(agentID, start.Prior); err != nil {
+		return pending(err)
+	}
+	if recovery, ok := drv.(interface{ CloseReserved(string) error }); ok && tab.itermWindowID == "" && tab.PGID == 0 {
+		if err := recovery.CloseReserved(start.Handle); err != nil {
+			return pending(rt.ErrTerminalCleanupPending)
+		}
+	} else if err := r.closeOwned(&termAgent{agentID: agentID, generation: start.Generation, driver: drv, tab: tab}); err != nil {
+		return pending(err)
+	}
+	if err := r.releaseStart(agentID, start.Generation); err != nil {
+		return pending(err)
+	}
+	return nil
+}
+
+// restoreArchive makes the committed archive a failed Resume started from
+// the newest session record again, in the index and on reindex. A failure
+// keeps the reservation, so Stop and restart recovery retry it.
+func (r *Runtime) restoreArchive(agentID string, prior *state.TerminalStartPrior) error {
+	if prior == nil {
+		return nil
+	}
+	r.mu.Lock()
+	home, open, ix, journals := r.transcriptHome, r.openTranscript, r.indexer, r.journals
+	r.mu.Unlock()
+	if home == "" || open == nil || ix == nil {
+		return nil
+	}
+	meta := rt.RestoredSessionMeta(prior.Agent, prior.Snapshot)
+	if err := journals.Record(agentID, func() (rt.TranscriptWriter, error) {
+		return open(home, agentID, &meta)
+	}, ix); err != nil {
+		return fmt.Errorf("%w: restore the committed archive: %v", rt.ErrTerminalCleanupPending, err)
+	}
+	if err := ix.UpsertSessionMeta(agentID, meta); err != nil {
+		return fmt.Errorf("%w: restore the committed archive: %v", rt.ErrTerminalCleanupPending, err)
+	}
+	return nil
+}
+
+// releaseStart releases a reservation whose view and archive are settled.
+func (r *Runtime) releaseStart(agentID, generation string) error {
+	if err := r.store.DeleteTerminalStart(agentID, generation); err != nil {
+		return fmt.Errorf("%w: release terminal start: %v", rt.ErrTerminalCleanupPending, err)
+	}
+	return nil
+}
+
+// committedArchive freezes the stopped conversation's identity and snapshot
+// before a Resume can write candidate metadata.
+func (r *Runtime) committedArchive(agent state.Agent) (*state.TerminalStartPrior, error) {
+	snap, err := r.store.ReadSession(agent.AgentID)
+	if errors.Is(err, state.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("terminal: read committed archive: %w", err)
+	}
+	if committed, err := r.store.ReadAgent(agent.AgentID); err == nil {
+		agent = committed
+	} else if !errors.Is(err, state.ErrNotFound) {
+		return nil, fmt.Errorf("terminal: read committed identity: %w", err)
+	}
+	return &state.TerminalStartPrior{Agent: agent, Snapshot: snap}, nil
+}
+
+// cleanupReason is the bounded operator-facing reason cleanup remains owed.
+func cleanupReason(cause, cleanup error) string {
+	reason := "Terminal cleanup is pending"
+	if cleanup != nil {
+		reason += ": " + cleanup.Error()
+	}
+	if cause != nil {
+		reason += " (after " + cause.Error() + ")"
+	}
+	return strutil.ClipRunes(reason, 512)
 }
 
 func (r *Runtime) cleanup(a *termAgent, detail string) error {

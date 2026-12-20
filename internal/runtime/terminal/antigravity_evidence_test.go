@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -104,7 +105,87 @@ func TestAntigravityTerminalJoinsRootAndOwnedProcessBeforePublishing(t *testing.
 	}
 }
 
+// fixtureEvidence is a synthetic host evidence source. Tests change its
+// receipts or selection between admission and execution.
+type fixtureEvidence struct {
+	mu        sync.Mutex
+	selection Selection // the xterm selection; Driver is substituted per request
+	receipts  []Receipt
+	command   []string
+	env       []string
+	root      AntigravityEvent
+}
+
+func (e *fixtureEvidence) Selection(item, model, driver string) (Selection, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if item != e.selection.BackendID || model != e.selection.Model {
+		return Selection{}, false
+	}
+	sel := e.selection
+	sel.Driver, sel.DriverIdentity = driver, driver+"-fixture"
+	return sel, true
+}
+
+func (e *fixtureEvidence) Receipts() []Receipt {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]Receipt(nil), e.receipts...)
+}
+
+func (e *fixtureEvidence) setReceipts(r ...Receipt) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.receipts = r
+}
+
+func (e *fixtureEvidence) setCommand(argv ...string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.command = argv
+}
+
+func (e *fixtureEvidence) Carrier(spec rt.LaunchSpec, saved string, sel Selection, op Operation) (AntigravityCarrier, error) {
+	e.mu.Lock()
+	command, env, root := append([]string(nil), e.command...), e.env, e.root
+	e.mu.Unlock()
+	return AntigravityCarrier{
+		Tab: TabSpec{Command: command, Cwd: spec.Cwd, Env: append(env, "HOME="+filepath.Join(spec.Cwd, "empty"))},
+		ObserveSelection: func() Selection {
+			current, _ := e.Selection(sel.BackendID, sel.Model, sel.Driver)
+			return current
+		},
+		VerifyRoot: func(ev AntigravityEvent) bool {
+			return ev.RootProof == root.RootProof && ev.InputProof == root.InputProof && ev.ConversationID == root.ConversationID
+		},
+	}, nil
+}
+
+// receipt covers one operation on the xterm selection.
+func (e *fixtureEvidence) receipt(op Operation) Receipt {
+	sel, _ := e.Selection(e.selection.BackendID, e.selection.Model, "xterm")
+	return Receipt{Selection: sel, Operation: op, SafeCleanup: true, ExactSourceRestore: op == ChatToTerminal}
+}
+
+// admit stamps the spec the way the server's lifecycle claim does.
+func admitTerminal(spec *rt.LaunchSpec, e AntigravityEvidence, op Operation) {
+	_, sel := Eligibility(e, spec.Agent.Backend, spec.Agent.Model, effectiveDriver(spec.Driver), op)
+	spec.TerminalOperation, spec.TerminalAdmission = string(op), AdmissionKey(op, sel)
+}
+
+func effectiveDriver(d string) string {
+	if d == "" {
+		return "xterm"
+	}
+	return d
+}
+
 func antigravityTerminalFixture(t *testing.T, f *driverFixture) (rt.LaunchSpec, AntigravityEvent) {
+	spec, root, _ := antigravityTerminalEvidence(t, f)
+	return spec, root
+}
+
+func antigravityTerminalEvidence(t *testing.T, f *driverFixture) (rt.LaunchSpec, AntigravityEvent, *fixtureEvidence) {
 	t.Helper()
 	a := state.Agent{AgentID: "a_qualified", Name: "Fixture", Project: "p", Role: "dev", Backend: "agy",
 		Model: "flash", Interface: "terminal", CreatedAt: time.Now().UTC()}
@@ -115,28 +196,19 @@ func antigravityTerminalFixture(t *testing.T, f *driverFixture) (rt.LaunchSpec, 
 		HookToken: "scoped-fixture-token", Cwd: t.TempDir(), Driver: "xterm", ModelID: "flash"}
 	root := AntigravityEvent{Kind: "root_started", Generation: spec.Generation,
 		ConversationID: "fixture-root", RootProof: "verified-root-association", InputProof: "cwd-model-persona-and-roots"}
-	f.r.antigravityProfile = func(spec rt.LaunchSpec, saved, driver string) (antigravityProfile, error) {
-		sel := Selection{
+	e := &fixtureEvidence{
+		selection: Selection{
 			BackendID: a.Backend, Executable: "/bin/sh", Fingerprint: "fixture-executable", Version: "fixture-v1",
-			Source: "installed", Platform: "fixture", Model: spec.ModelID, LaunchContract: root.InputProof,
-			AuthContract: "provider-owned", HistoryContract: "fixture-root", Driver: driver,
-			DriverIdentity: driver + "-fixture", DriverContract: "owned fixture",
-		}
-		op := Launch
-		if saved != "" {
-			op = Resume
-		}
-		return antigravityProfile{
-			tab: TabSpec{Command: []string{"/bin/sh", "-c", "exec /bin/cat"}, Cwd: spec.Cwd,
-				Env: []string{"HOME=" + filepath.Join(spec.Cwd, "empty")}},
-			selection: sel, operation: op, receipts: []Receipt{{Selection: sel, Operation: op, SafeCleanup: true}},
-			observeSelection: func() Selection { return sel },
-			verifyRoot: func(e AntigravityEvent) bool {
-				return e.RootProof == root.RootProof && e.InputProof == root.InputProof && e.ConversationID == root.ConversationID
-			},
-		}, nil
+			Source: "installed", Platform: "fixture", Model: a.Model, LaunchContract: root.InputProof,
+			AuthContract: "provider-owned", HistoryContract: "fixture-root", DriverContract: "owned fixture",
+		},
+		command: []string{"/bin/sh", "-c", "exec /bin/cat"},
+		root:    root,
 	}
-	return spec, root
+	e.setReceipts(e.receipt(Launch), e.receipt(Resume), e.receipt(ChatToTerminal))
+	f.r.SetAntigravityEvidence(e)
+	admitTerminal(&spec, e, Launch)
+	return spec, root, e
 }
 
 func testAntigravityTerminalApproval(t *testing.T, f *driverFixture, spec rt.LaunchSpec, root AntigravityEvent) {
@@ -175,14 +247,9 @@ func testAntigravityTerminalApproval(t *testing.T, f *driverFixture, spec rt.Lau
 
 func TestAntigravityTerminalBindingFailureDoesNotExecProvider(t *testing.T) {
 	f := newDriverFixture(t)
-	spec, _ := antigravityTerminalFixture(t, f)
-	resolve := f.r.antigravityProfile
+	spec, _, evidence := antigravityTerminalEvidence(t, f)
 	marker := filepath.Join(spec.Cwd, "provider-ran")
-	f.r.antigravityProfile = func(spec rt.LaunchSpec, saved, driver string) (antigravityProfile, error) {
-		profile, err := resolve(spec, saved, driver)
-		profile.tab.Command = []string{"/bin/sh", "-c", `printf ran > "$1"; exec /bin/cat`, "fixture", marker}
-		return profile, err
-	}
+	evidence.setCommand("/bin/sh", "-c", `printf ran > "$1"; exec /bin/cat`, "fixture", marker)
 	if _, err := f.store.DB().Exec(`
 CREATE TRIGGER refuse_terminal_binding BEFORE UPDATE ON terminal_starts WHEN NEW.pid > 0
 BEGIN SELECT RAISE(FAIL, 'injected binding failure'); END;`); err != nil {
@@ -251,6 +318,7 @@ func TestAntigravityTerminalResumeRefusesMismatchedRoot(t *testing.T) {
 		}
 		cancel()
 	}})
+	admitTerminal(&spec, f.r.antigravityEvidence, Resume)
 	if _, err := f.r.Resume(ctx, spec, "saved-root"); err == nil {
 		t.Fatal("Resume succeeded using a different conversation")
 	}

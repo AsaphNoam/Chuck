@@ -238,6 +238,34 @@ describe("CardContextMenu error surfacing", () => {
     );
   });
 
+  // FS-09.A65: unpublished terminal ownership keeps a Stop that retries its
+  // cleanup, with the server's reason and no generation guard.
+  it("offers Stop to retry pending terminal cleanup on a stopped card", async () => {
+    const reason = "Terminal cleanup is pending: could not close the owned tmux view";
+    useAgentStore.setState({ agents: { a_1: { ...agent, interface: "terminal", running: false, terminal_recovery: { phase: "startup", reason } } } });
+    let stopped: string | null = null;
+    server.use(
+      http.post("/api/sessions/:id/stop", ({ request }) => {
+        stopped = new URL(request.url).search;
+        return HttpResponse.json({ stopped: true });
+      }),
+    );
+    renderMenu();
+    const stop = screen.getByRole("button", { name: /^Stop$/i });
+    expect(stop).toBeEnabled();
+    expect(stop).toHaveAttribute("title", reason);
+    fireEvent.click(stop);
+    expect(await screen.findByText(new RegExp(`${reason}.*retries the cleanup`))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stop agent" }));
+    await waitFor(() => expect(stopped).toBe(""));
+  });
+
+  it("keeps Stop disabled for a stopped card without pending cleanup", () => {
+    useAgentStore.setState({ agents: { a_1: { ...agent, running: false } } });
+    renderMenu();
+    expect(screen.getByRole("button", { name: /^Stop$/i })).toBeDisabled();
+  });
+
   // FS-01.A20: Clone is the explicit fork route, never a settings-only launch.
   it("clones through the fork route with no client-supplied settings", async () => {
     useAgentStore.setState({ agents: { a_1: { ...agent, clone: { available: true, reason: "" } } } });

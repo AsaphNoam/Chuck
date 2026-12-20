@@ -28,13 +28,13 @@ type AntigravityEvent struct {
 }
 
 // antigravityProfile is the launch-scoped, effective provider contract. There
-// is no shipped carrier. Fixtures supply their own resolver and verify their
-// own child read-back via the same pending and live admission paths.
+// is no shipped carrier. Fixtures supply evidence and verify their own child
+// read-back via the same pending and live admission paths.
 type antigravityProfile struct {
 	tab              TabSpec
 	selection        Selection
 	operation        Operation
-	receipts         []Receipt
+	evidence         AntigravityEvidence
 	observeSelection func() Selection
 	verifyRoot       func(AntigravityEvent) bool
 }
@@ -54,9 +54,41 @@ type antigravityBinding struct {
 }
 
 func (p antigravityProfile) eligible() bool {
-	return p.observeSelection != nil && p.verifyRoot != nil &&
-		p.selection == p.observeSelection() &&
-		AntigravityVerdict(p.selection, p.operation, p.receipts).Available
+	if p.observeSelection == nil || p.verifyRoot == nil || p.selection != p.observeSelection() {
+		return false
+	}
+	verdict, current := Eligibility(p.evidence, p.selection.BackendID, p.selection.Model, p.selection.Driver, p.operation)
+	return verdict.Available && current == p.selection
+}
+
+// resolveAntigravityProfile re-resolves the evidence the lifecycle claim
+// admitted and refuses any other operation or selection.
+func (r *Runtime) resolveAntigravityProfile(spec rt.LaunchSpec, sessionID, driver string) (antigravityProfile, error) {
+	r.mu.Lock()
+	evidence := r.antigravityEvidence
+	r.mu.Unlock()
+	op := Operation(spec.TerminalOperation)
+	if evidence == nil || (sessionID == "" && op != Launch) || (sessionID != "" && op != Resume && op != ChatToTerminal) {
+		return antigravityProfile{}, rt.ErrTerminalUnavailable
+	}
+	verdict, selected := Eligibility(evidence, spec.Agent.Backend, spec.Agent.Model, driver, op)
+	if !verdict.Available || AdmissionKey(op, selected) != spec.TerminalAdmission {
+		return antigravityProfile{}, rt.ErrTerminalUnavailable
+	}
+	carrier, err := evidence.Carrier(spec, sessionID, selected, op)
+	if err != nil {
+		return antigravityProfile{}, err
+	}
+	return antigravityProfile{tab: carrier.Tab, selection: selected, operation: op, evidence: evidence,
+		observeSelection: carrier.ObserveSelection, verifyRoot: carrier.VerifyRoot}, nil
+}
+
+// SetAntigravityEvidence installs the shared eligibility source. Production
+// leaves it unset.
+func (r *Runtime) SetAntigravityEvidence(e AntigravityEvidence) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.antigravityEvidence = e
 }
 
 func (b *antigravityBinding) apply(r *Runtime, agentID, token string, event AntigravityEvent) error {

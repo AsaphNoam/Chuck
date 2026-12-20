@@ -2712,7 +2712,9 @@ through the existing launch, registration, terminal and switch owners.
   display inputs through that verdict, with New Agent, Resume and both Switch directions consuming
   the applicable result instead of composing type and installation booleans. Unknown or changed
   evidence refuses. Under the lifecycle claim, revalidate source generation, selected inputs and
-  executable/driver proof before source teardown, and bind execution to the checked identities.
+  executable/driver proof before source teardown, and bind execution to the checked identities:
+  the claim records the admitted operation and selection, and the terminal runtime re-resolves the
+  same evidence and refuses any difference before reserving a start.
   A substitution detected during start fails the start and follows cutover recovery. Never use a
   different binary, driver, model or history route to make the request succeed. Every start route
   requires the driver/provider's safe Stop and cleanup proof, and each handoff requires its exact
@@ -2777,6 +2779,8 @@ through the existing launch, registration, terminal and switch owners.
   start and any rollback. Commit the target projection only after proof. After a late failure,
   settle target teardown before starting the saved source with a new generation, fresh scoped
   credentials and the exact saved inputs, using the same identity confirmation as a normal start.
+  For a chat or terminal source, confirm the same interface, native ID and terminal driver on a
+  fresh generation. A different native ID is settled as a failed restore.
   Return `switch_failed_rolled_back` only after that restore commits. If restore fails, preserve
   the original archive and report the stage and reason. Block competing starts while ownership or
   cleanup is unresolved. Never downgrade to a primer or silently substitute xterm.
@@ -2786,7 +2790,8 @@ through the existing launch, registration, terminal and switch owners.
   and registration artifacts as each is acquired. Reuse the shared driver/bootstrap proof and
   restart reconciliation. Reserve recoverable startup ownership before opening a view. Key that
   reservation by the unique generation machine handle so a crash before a driver reply can resolve
-  the exact view. Gate child execution on a durable binding of the view and proved group. If that
+  the exact view. Gate child execution on a durable binding of the view and proved group, for
+  every terminal start including ordinary xterm. If that
   write fails, the blocked child exits on refusal, timeout or loss of its host handshake, and the
   reservation remains available to reconcile the view. The binding survives later session
   persistence or `WriteRunning` failure. Revoke hook/MCP admission when retiring the generation,
@@ -2795,6 +2800,12 @@ through the existing launch, registration, terminal and switch owners.
   owned view and PTY hub; viewer detach does not call teardown. Treat a missing owned view as
   closed only with driver evidence. If process proof, group death or view cleanup is uncertain,
   retain its durable ownership and recovery reason for Stop and reconciliation across restart.
+  Dashboard agent state projects that pending `terminal_recovery` with its `phase` (`startup` or
+  `switch`) and `reason`. Stop retries the cleanup without opening a generation. A failed fresh
+  Launch that leaves cleanup pending names its agent in `details.agent_id`. A Resume reservation
+  carries the committed archive snapshot; the archive stays authoritative until the running row
+  commits, and every cleanup path restores it, before any pending view cleanup, so reindex does
+  not adopt candidate metadata.
   Do not signal reused PIDs or close a replacement view. Clear ownership and publish terminal
   status only after cleanup is proved. Remove a failed fresh launch's partial archive under
   FS-01.R28 after confirmed stop, and preserve any preexisting history and committed native ID.

@@ -236,6 +236,12 @@ func CloneBusyState(state string) bool {
 	return state == "busy" || state == "waiting_input"
 }
 
+// TerminalRecovery names the pending phase and its reason.
+type TerminalRecovery struct {
+	Phase  string `json:"phase"` // "startup" | "switch"
+	Reason string `json:"reason"`
+}
+
 // AgentState is the dashboard-ready merge of agent identity, running state, and
 // latest status. Timestamps are strings because this shape is sent directly to
 // the browser over SSE.
@@ -286,6 +292,9 @@ type AgentState struct {
 	// EditRecovery is the newest aborted edit whose replacement the person
 	// has not acknowledged (FS-01.R61).
 	EditRecovery *EditRecovery `json:"edit_recovery,omitempty"`
+	// TerminalRecovery is terminal cleanup a failed start or switch still
+	// owes. Stop retries it without opening a new generation (FS-09.A65).
+	TerminalRecovery *TerminalRecovery `json:"terminal_recovery,omitempty"`
 
 	State      string  `json:"state"`
 	Detail     string  `json:"detail"`

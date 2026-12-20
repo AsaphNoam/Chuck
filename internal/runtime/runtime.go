@@ -54,9 +54,14 @@ type LaunchSpec struct {
 	// ignored by the chat runtime. Empty defaults to the cross-platform xterm/PTY
 	// driver. The server validates availability against the capability probe before
 	// launch (§3.5), so an unavailable driver never reaches the runtime.
-	Driver     string
-	Env        []string // composed env layering (backend then per-model override), "K=V"
-	RuntimeEnv []string // process-only final env; empty means use the frozen Env
+	Driver string
+	// TerminalOperation and TerminalAdmission are the Antigravity terminal
+	// operation and selection the lifecycle claim admitted. The terminal
+	// runtime re-resolves the same evidence and refuses any difference.
+	TerminalOperation string
+	TerminalAdmission string
+	Env               []string // composed env layering (backend then per-model override), "K=V"
+	RuntimeEnv        []string // process-only final env; empty means use the frozen Env
 	// QuotaCheckEnv is this process's provider environment without hook,
 	// resource or coordination layers: the frozen selection an isolated quota
 	// check reuses while the process lives (TS-04.R97). Empty means unknown.

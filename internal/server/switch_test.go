@@ -1064,6 +1064,8 @@ func TestUnverifiedOrphanRefusesStopAndSwitch(t *testing.T) {
 // the previous runtime is restored, the identity is reverted, and the response is
 // 500 switch_failed_rolled_back (techspec §5.4).
 func TestSwitchRuntimeRollbackOnResumeFailure(t *testing.T) {
+	// The fake chat peer restores the exact requested native ID (TS-04.R135).
+	t.Setenv("FAKEACP_LOAD_EMPTY", "1")
 	srv, ts := switchTestServer(t)
 	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	// Make the terminal target fail to launch: a non-existent PTY binary.
@@ -1099,6 +1101,8 @@ func TestSwitchRuntimeRollbackOnResumeFailure(t *testing.T) {
 // row. Capture its PID before the refusal so a replacement row cannot hide a
 // leaked target process.
 func TestSwitchStopsStartedTargetBeforeRollback(t *testing.T) {
+	// The fake chat peer restores the exact requested native ID (TS-04.R135).
+	t.Setenv("FAKEACP_LOAD_EMPTY", "1")
 	srv, ts := switchTestServer(t)
 	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	oldMCPToken := readMessagingToken(t, srv, id)

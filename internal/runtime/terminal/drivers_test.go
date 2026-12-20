@@ -244,7 +244,7 @@ func TestITermRecoveryClosesReservedViewBeforeDriverReply(t *testing.T) {
 	peer := f.launch(t, "a_peer", "iterm2", filepath.Join(t.TempDir(), "out"))
 	const agentID, generation = "a_before_reply", "driver-reply-lost"
 	handle := machineHandle(agentID, generation)
-	if err := f.store.ReserveTerminalStart(agentID, generation, "iterm2", handle, true); err != nil {
+	if err := f.store.ReserveTerminalStart(agentID, generation, "iterm2", handle, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	launch, command, err := prepareOwnedLaunch(TabSpec{Cwd: t.TempDir(), Command: []string{"/bin/cat"}})

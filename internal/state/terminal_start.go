@@ -2,6 +2,7 @@ package state
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 )
 
@@ -11,12 +12,32 @@ type TerminalStart struct {
 	RunningEntry
 	Handle string
 	Fresh  bool
+	// Prior is the committed archive a Resume started from. It stays
+	// authoritative until the running row commits, and every cleanup path
+	// restores it before releasing the reservation.
+	Prior *TerminalStartPrior
+	// Reason is the last cleanup failure, shown with Stop.
+	Reason string
 }
 
-func (s *Store) ReserveTerminalStart(agentID, generation, driver, handle string, fresh bool) error {
-	result, err := s.db.Exec(`INSERT INTO terminal_starts(agent_id, generation, driver, handle, fresh)
-SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM running WHERE agent_id = ?)`,
-		agentID, generation, driver, handle, fresh, agentID)
+// TerminalStartPrior is the frozen identity and session snapshot of a
+// stopped conversation. It holds no environment values or credentials.
+type TerminalStartPrior struct {
+	Agent    Agent
+	Snapshot SessionSnapshot
+}
+
+func (s *Store) ReserveTerminalStart(agentID, generation, driver, handle string, fresh bool, prior *TerminalStartPrior) error {
+	var encoded []byte
+	if prior != nil {
+		var err error
+		if encoded, err = json.Marshal(prior); err != nil {
+			return err
+		}
+	}
+	result, err := s.db.Exec(`INSERT INTO terminal_starts(agent_id, generation, driver, handle, fresh, prior_session)
+SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM running WHERE agent_id = ?)`,
+		agentID, generation, driver, handle, fresh, encoded, agentID)
 	return terminalStartMutation(result, err)
 }
 
@@ -27,18 +48,39 @@ WHERE agent_id = ? AND generation = ? AND driver = ? AND pid = 0`,
 	return terminalStartMutation(result, err)
 }
 
+// MarkTerminalStartPending records why cleanup of this reservation remains
+// owed, so the dashboard can explain the Stop that retries it.
+func (s *Store) MarkTerminalStartPending(agentID, generation, reason string) error {
+	if len(reason) > 1024 {
+		reason = reason[:1024]
+	}
+	_, err := s.db.Exec(`UPDATE terminal_starts SET reason = ? WHERE agent_id = ? AND generation = ?`, reason, agentID, generation)
+	return err
+}
+
 func (s *Store) ReadTerminalStart(agentID string) (TerminalStart, error) {
 	var start TerminalStart
 	var birth int64
 	var ids string
+	var prior []byte
 	start.AgentID, start.Interface = agentID, "terminal"
-	err := s.db.QueryRow(`SELECT generation, driver, handle, pid, birth_us, driver_ids, tty, fresh FROM terminal_starts WHERE agent_id = ?`,
-		agentID).Scan(&start.Generation, &start.Driver, &start.Handle, &start.PID, &birth, &ids, &start.TTY, &start.Fresh)
+	err := s.db.QueryRow(`SELECT generation, driver, handle, pid, birth_us, driver_ids, tty, fresh, prior_session, reason
+FROM terminal_starts WHERE agent_id = ?`, agentID).Scan(&start.Generation, &start.Driver, &start.Handle, &start.PID,
+		&birth, &ids, &start.TTY, &start.Fresh, &prior, &start.Reason)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TerminalStart{}, ErrNotFound
 	}
+	if err != nil {
+		return TerminalStart{}, err
+	}
 	start.ProcessBirth, start.DriverIDs = decodeProcessBirth(birth), decodeDriverIDs(ids)
-	return start, err
+	if len(prior) > 0 {
+		start.Prior = &TerminalStartPrior{}
+		if err := json.Unmarshal(prior, start.Prior); err != nil {
+			return TerminalStart{}, err
+		}
+	}
+	return start, nil
 }
 
 func (s *Store) ListTerminalStarts() ([]string, error) {

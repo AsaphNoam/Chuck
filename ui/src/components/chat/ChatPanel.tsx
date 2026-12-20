@@ -327,7 +327,7 @@ function AgentPanel({ id }: { id: string }) {
   };
   const composer = agent.interface === "terminal" ? (
     <p className="terminal-readonly chat-composer" data-slot="composer">
-      {agent.running ? "Terminal agents receive input in the terminal tab." : terminalResumeReason || "This terminal agent is stopped. Resume to restart it."}
+      {agent.running ? "Terminal agents receive input in the terminal tab." : agent.terminal_recovery?.reason || terminalResumeReason || "This terminal agent is stopped. Resume to restart it."}
     </p>
   ) : (
     <div className="chat-composer" data-slot="composer">
@@ -342,8 +342,10 @@ function AgentPanel({ id }: { id: string }) {
   );
 
   const currentGeneration = agent.running ? agent.generation : undefined;
-  const stopUnavailable = !agent.running ? "The agent is stopped." : !currentGeneration ? "The current execution is unavailable." : undefined;
-  const staleStop = stopGeneration !== null && stopGeneration !== currentGeneration;
+  // Pending terminal cleanup has no generation; its Stop retries that cleanup.
+  const recovery = agent.running ? undefined : agent.terminal_recovery;
+  const stopUnavailable = recovery ? undefined : !agent.running ? "The agent is stopped." : !currentGeneration ? "The current execution is unavailable." : undefined;
+  const staleStop = stopGeneration !== null && (stopGeneration === "" ? !recovery : stopGeneration !== currentGeneration);
   const headerActions: PointerMenuState["actions"] = [{
     label: "Copy thread identity",
     select: () => copyText(agent.agent_id, pushError),
@@ -352,9 +354,9 @@ function AgentPanel({ id }: { id: string }) {
     disabled: !!stopUnavailable,
     description: stopUnavailable,
     select: () => {
-      if (!currentGeneration) return;
+      if (!currentGeneration && !recovery) return;
       setStopError("");
-      setStopGeneration(currentGeneration);
+      setStopGeneration(recovery ? "" : currentGeneration ?? null);
     },
   }];
 
@@ -478,17 +480,19 @@ function AgentPanel({ id }: { id: string }) {
         confirmDisabledReason="The confirmed execution has ended. Open Stop agent again to stop the current execution."
         onCancel={() => { if (!stopping) setStopGeneration(null); }}
         onConfirm={() => {
-          if (stopping || !stopGeneration || staleStop) return;
+          if (stopping || stopGeneration === null || staleStop) return;
           setStopping(true);
           setStopError("");
-          void stopAgent(id, stopGeneration).then(() => setStopGeneration(null)).catch((error: unknown) => {
+          void stopAgent(id, stopGeneration || undefined).then(() => setStopGeneration(null)).catch((error: unknown) => {
             const message = runtimeErrorMessage(error);
             setStopError(message);
             pushError("Stop failed", message);
           }).finally(() => setStopping(false));
         }}
       >
-        <p>This stops the running agent. Its session remains available to resume later.</p>
+        {stopGeneration === "" && recovery
+          ? <p>{recovery.reason} Stop retries the cleanup without starting the agent.</p>
+          : <p>This stops the running agent. Its session remains available to resume later.</p>}
         {stopError && <p className="form-error" role="alert">{stopError}</p>}
       </ConfirmDialog>
       <Tabs.Root value={shownTab} onValueChange={setTab} className="chat-tabs" data-slot="tabs">

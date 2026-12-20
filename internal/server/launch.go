@@ -303,7 +303,7 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 	}
 	driver := req.Driver
 	if iface == "terminal" {
-		if ae := terminalAdmission(backendID, backend.Type, terminal.Launch, driver); ae != nil {
+		if ae := s.terminalAdmission(backendID, modelID, backend.Type, terminal.Launch, driver); ae != nil {
 			return runtime.LaunchSpec{}, state.Agent{}, ae
 		}
 	}

@@ -1319,6 +1319,12 @@ CREATE TABLE terminal_switches (
   source_checkpoint BLOB NOT NULL
 );`,
 	},
+	{
+		version: 101,
+		sql: `ALTER TABLE terminal_starts ADD COLUMN prior_session BLOB;
+ALTER TABLE terminal_starts ADD COLUMN reason TEXT NOT NULL DEFAULT ''
+CHECK(length(CAST(reason AS BLOB)) <= 1024);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

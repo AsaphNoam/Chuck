@@ -247,6 +247,11 @@ func RunBootstrap(recordPath string) error {
 	if err == nil {
 		err = os.Chdir(rec.Cwd)
 	}
+	if err == nil {
+		// Refuse a missing CLI before admission, while the launch can still
+		// fail instead of publishing a view that exits at once.
+		err = executableFile(path)
+	}
 	if err != nil {
 		h.Error = err.Error()
 		_ = writeHandshake(handshake, h)
@@ -361,6 +366,17 @@ func writeHandshake(path string, h bootstrapHandshake) error {
 
 // lookPathIn resolves argv[0] against the record's PATH, not the bootstrap's
 // inherited one, so the exec matches the composed environment.
+func executableFile(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		return fmt.Errorf("%s is not an executable file", path)
+	}
+	return nil
+}
+
 func lookPathIn(name string, env []string) (string, error) {
 	if strings.Contains(name, "/") {
 		return name, nil

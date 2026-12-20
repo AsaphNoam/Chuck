@@ -91,6 +91,13 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 			return ae, nil
 		}
 	}
+	if ae := s.admitAntigravityTerminal(&spec, fresh); ae != nil {
+		s.teardownAgentRegistration(id)
+		if fresh {
+			s.discardFreshLaunch(id)
+		}
+		return ae, nil
+	}
 	start, startError := s.registry.Resume, resumeStartError
 	if fresh {
 		start, startError = s.registry.Launch, launchStartError
@@ -114,7 +121,11 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 		if spec.Agent.Interface == "terminal" {
 			s.teardownAgentRegistration(id)
 			if errors.Is(err, runtime.ErrTerminalCleanupPending) {
-				return apiError(runtime.CodeConflict, "Terminal startup cleanup is pending. Use Stop to retry."), err
+				ae := apiError(runtime.CodeConflict, "Terminal startup cleanup is pending. Use Stop to retry.")
+				// A fresh Launch keeps the agent that owns the cleanup; name it.
+				ae.Details = map[string]any{"agent_id": id}
+				s.touchState(id)
+				return ae, err
 			}
 			if fresh {
 				s.discardFreshLaunch(id)

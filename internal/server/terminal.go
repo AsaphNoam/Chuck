@@ -6,37 +6,103 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/backend"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
+	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/coder/websocket"
 )
 
-func antigravityTerminalRefusal(item, driver string, operation terminal.Operation) *runtime.APIError {
-	verdict := antigravityTerminalVerdict(item, driver, operation)
-	return apiError(runtime.CodeTerminalUnavailable, verdict.Reason)
+// setAntigravityTerminalEvidence installs one evidence source for display,
+// admission and the terminal runtime. Only fixtures call it.
+func (s *Server) setAntigravityTerminalEvidence(e terminal.AntigravityEvidence) {
+	s.antigravityTerminal = e
+	if s.terminal != nil {
+		s.terminal.SetAntigravityEvidence(e)
+	}
 }
 
-func antigravityTerminalVerdict(item, driver string, operation terminal.Operation) terminal.Verdict {
-	selection := terminal.Selection{BackendID: item, Driver: effectiveTerminalDriver(driver)}
-	return terminal.AntigravityVerdict(selection, operation, nil)
+func (s *Server) antigravityTerminalVerdict(item, model, driver string, operation terminal.Operation) terminal.Verdict {
+	verdict, _ := terminal.Eligibility(s.antigravityTerminal, item, model, effectiveTerminalDriver(driver), operation)
+	return verdict
+}
+
+func (s *Server) antigravityTerminalRefusal(item, model, driver string, operation terminal.Operation) *runtime.APIError {
+	verdict := s.antigravityTerminalVerdict(item, model, driver, operation)
+	if verdict.Available {
+		return nil
+	}
+	return apiError(runtime.CodeTerminalUnavailable, verdict.Reason)
 }
 
 type terminalOperations map[terminal.Operation]terminal.Verdict
 
-func antigravityTerminalOperations(item, driver string) terminalOperations {
+func (s *Server) antigravityTerminalOperations(item, model, driver string) terminalOperations {
 	operations := terminalOperations{}
 	for _, op := range []terminal.Operation{terminal.Launch, terminal.Resume, terminal.ChatToTerminal, terminal.TerminalToChat} {
-		operations[op] = antigravityTerminalVerdict(item, driver, op)
+		operations[op] = s.antigravityTerminalVerdict(item, model, driver, op)
 	}
 	return operations
 }
 
-func terminalAdmission(item, backendType string, operation terminal.Operation, driver string) *runtime.APIError {
+func (s *Server) terminalAdmission(item, model, backendType string, operation terminal.Operation, driver string) *runtime.APIError {
 	if backendType == "antigravity-acp" {
-		return antigravityTerminalRefusal(item, driver, operation)
+		if ae := s.antigravityTerminalRefusal(item, model, driver, operation); ae != nil {
+			return ae
+		}
+		return validateTerminalDriver(effectiveTerminalDriver(driver))
 	}
 	if !backend.SupportsTerminal(backendType) {
 		return apiError(runtime.CodeTerminalUnavailable, backendType+" terminal has no verified hook-registration or CLI launch path")
 	}
 	return validateTerminalDriver(driver)
+}
+
+// admitAntigravityTerminal is the lifecycle claim's verdict. It stamps the
+// admitted operation and exact selection, which the runtime re-resolves
+// from the same evidence before any process starts.
+func (s *Server) admitAntigravityTerminal(spec *runtime.LaunchSpec, fresh bool) *runtime.APIError {
+	if spec.Agent.Interface != "terminal" || spec.BackendType != "antigravity-acp" {
+		return nil
+	}
+	op := terminal.Operation(spec.TerminalOperation)
+	if fresh {
+		op = terminal.Launch
+	} else if op == "" {
+		op = terminal.Resume
+	}
+	driver := effectiveTerminalDriver(spec.Driver)
+	verdict, selected := terminal.Eligibility(s.antigravityTerminal, spec.Agent.Backend, spec.Agent.Model, driver, op)
+	if !verdict.Available {
+		return apiError(runtime.CodeTerminalUnavailable, verdict.Reason)
+	}
+	spec.TerminalOperation, spec.TerminalAdmission = string(op), terminal.AdmissionKey(op, selected)
+	return nil
+}
+
+// antigravitySwitchAdmission admits the exact Switch direction on the
+// resolved drivers and the restore plan for an Antigravity terminal source.
+func (s *Server) antigravitySwitchAdmission(source, target state.Agent, sourceDriver, targetDriver string) *runtime.APIError {
+	sourceTerminal := source.Interface == "terminal" && s.backendType(source.Backend) == "antigravity-acp"
+	targetTerminal := target.Interface == "terminal" && s.backendType(target.Backend) == "antigravity-acp"
+	switch {
+	case sourceTerminal && target.Interface == "chat":
+		if ae := s.antigravityTerminalRefusal(source.Backend, source.Model, sourceDriver, terminal.TerminalToChat); ae != nil {
+			return ae
+		}
+	case targetTerminal && source.Interface == "chat":
+		if ae := s.antigravityTerminalRefusal(target.Backend, target.Model, targetDriver, terminal.ChatToTerminal); ae != nil {
+			return ae
+		}
+	case targetTerminal:
+		if ae := s.antigravityTerminalRefusal(target.Backend, target.Model, targetDriver, terminal.Resume); ae != nil {
+			return ae
+		}
+	}
+	if sourceTerminal {
+		// A failed cutover restores this source through a terminal Resume.
+		if ae := s.antigravityTerminalRefusal(source.Backend, source.Model, sourceDriver, terminal.Resume); ae != nil {
+			return apiError(ae.Code, "cannot restore source: "+ae.Message)
+		}
+	}
+	return nil
 }
 
 func effectiveTerminalDriver(driver string) string {
@@ -87,9 +153,9 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 	}{
 		Capabilities: terminal.Probe(), RevealInFinder: revealSupported,
 		AntigravityTerminal: map[string]terminalOperations{
-			"xterm":  antigravityTerminalOperations("", "xterm"),
-			"tmux":   antigravityTerminalOperations("", "tmux"),
-			"iterm2": antigravityTerminalOperations("", "iterm2"),
+			"xterm":  s.antigravityTerminalOperations("", "", "xterm"),
+			"tmux":   s.antigravityTerminalOperations("", "", "tmux"),
+			"iterm2": s.antigravityTerminalOperations("", "", "iterm2"),
 		},
 	})
 }
