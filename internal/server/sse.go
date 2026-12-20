@@ -50,10 +50,10 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	// The desktop-only remote state (including the sign-in URL) never reaches a
 	// phone's stream (TS-03.R46, TS-13.R3).
 	phone := remoteFrom(ctx) != nil
-	visibleChats := make(map[string]*phoneRecencyJob)
-	pending := make(map[string]*phoneRecencyJob)
+	visibleChats := make(map[string]*recencyJob)
+	pending := make(map[string]*recencyJob)
 	queueRecency := func(id string) {
-		job := &phoneRecencyJob{agentID: id}
+		job := &recencyJob{agentID: id}
 		visibleChats[id] = job
 		pending[id] = job
 	}
@@ -67,7 +67,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		agentID := update.AgentID
 		ev := s.eventBus.NewEvent("state_update", &agentID, update)
-		if phone && update.Interface == "chat" && !update.Archived {
+		if update.Interface == "chat" && !update.Archived {
 			queueRecency(agentID)
 		}
 		writeBusSSE(w, ev)
@@ -75,21 +75,19 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	writeBusSSE(w, s.eventBus.HydratedMarker())
 	flusher.Flush()
 
-	var jobs chan *phoneRecencyJob
-	var results chan phoneRecencyResult
-	if phone {
-		scanCtx, cancel := context.WithCancel(ctx)
-		defer cancel()
-		jobs = make(chan *phoneRecencyJob)
-		results = make(chan phoneRecencyResult)
-		go s.readPhoneRecency(scanCtx, jobs, results)
-	}
+	// Desktop and phone order stopped conversations by the same message time
+	// (FS-02.R45), so both streams carry it (TS-08.R118).
+	scanCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	jobs := make(chan *recencyJob)
+	results := make(chan recencyResult)
+	go s.readRecency(scanCtx, jobs, results)
 	ticker := time.NewTicker(sseKeepalive)
 	defer ticker.Stop()
 
 	for {
-		var next *phoneRecencyJob
-		var send chan<- *phoneRecencyJob
+		var next *recencyJob
+		var send chan<- *recencyJob
 		for _, next = range pending {
 			send = jobs
 			break
@@ -112,7 +110,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			visibleChats[id] = nil
 			if result.at != nil {
 				at := max(*result.at, result.job.latestLive)
-				ev := s.eventBus.NewEvent("phone_recency", &id, nil)
+				ev := s.eventBus.NewEvent("message_recency", &id, nil)
 				ev.LastMessageAt = &at
 				writeBusSSE(w, ev)
 				flusher.Flush()
@@ -124,26 +122,24 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if phone && ev.Type == "remote_update" {
 				continue
 			}
-			if phone {
-				switch data := ev.Data.(type) {
-				case state.AgentStateUpdate:
-					id := data.AgentID
-					if data.Removed || data.Archived || data.Interface != "chat" {
-						delete(visibleChats, id)
-						delete(pending, id)
-					} else if _, visible := visibleChats[id]; !visible {
-						queueRecency(id)
-					}
-				case runtime.Event:
-					if job, visible := visibleChats[data.AgentID]; visible {
-						if data.Type == runtime.EvConversationRevision {
-							queueRecency(data.AgentID)
-						} else if at := conversationMessageTime(data); at != 0 {
-							if job != nil {
-								job.latestLive = max(job.latestLive, at)
-							}
-							ev.LastMessageAt = &at
+			switch data := ev.Data.(type) {
+			case state.AgentStateUpdate:
+				id := data.AgentID
+				if data.Removed || data.Archived || data.Interface != "chat" {
+					delete(visibleChats, id)
+					delete(pending, id)
+				} else if _, visible := visibleChats[id]; !visible {
+					queueRecency(id)
+				}
+			case runtime.Event:
+				if job, visible := visibleChats[data.AgentID]; visible {
+					if data.Type == runtime.EvConversationRevision {
+						queueRecency(data.AgentID)
+					} else if at := conversationMessageTime(data); at != 0 {
+						if job != nil {
+							job.latestLive = max(job.latestLive, at)
 						}
+						ev.LastMessageAt = &at
 					}
 				}
 			}

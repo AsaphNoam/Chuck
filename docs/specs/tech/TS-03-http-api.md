@@ -75,7 +75,8 @@ path through a server outage. That tab counts against the origin's connection po
 
 **R8 — SSE event types are versioned by payload contract.** Current types include `state_update`,
 `new_message`, `notification`, `config_source_update`, `pipeline_update`, `task_update`, `hydrated`,
-`ping`, and the live-only `runtime_activity` (R44). Unknown event types
+`ping`, the live-only `runtime_activity` (R44), and `message_recency`, which carries a chat's
+conversation message time in the envelope's `last_message_at` (TS-08.R118). Unknown event types
 are ignored by clients. Producers publish only after authoritative state is committed.
 
 **R9 — Slow subscribers cannot block the server.** Bus/subscription buffers are bounded (256

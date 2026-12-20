@@ -875,12 +875,89 @@ describe("CardGrid", () => {
     renderWithQuery(<CardGrid />);
     await layoutRead();
     await waitFor(() => expect(renderedIDs()).toEqual(["a_4", "a_2", "a_3", "a_1"]));
-    act(() => useAgentStore.getState().applyStateUpdate(agent("a_1", { running: false, last_message_at: 30 })));
+    act(() => useAgentStore.getState().setMessageRecency("a_1", 30));
     await waitFor(() => expect(renderedIDs()).toEqual(["a_4", "a_1", "a_2", "a_3"]));
     expect(orders).toHaveLength(0);
-    act(() => useAgentStore.getState().applyStateUpdate(agent("a_3", { last_message_at: 20 })));
+    act(() => useAgentStore.getState().applyStateUpdate(agent("a_3")));
     await waitFor(() => expect(renderedIDs()).toEqual(["a_3", "a_4", "a_1", "a_2"]));
     expect(useAgentStore.getState().order).toEqual(["a_3", "a_2", "a_1", "a_4"]);
+  });
+
+  // STOPPED-RECENCY-1: recency reaches the grid through the real desktop stream
+  // consumer in the wire shapes the server writes — never inside state_update.data.
+  it("orders stopped cards from desktop stream recency across live, revision and reconnect", async () => {
+    const streams: Array<{ onopen: (() => void) | null; emit: (type: string, body: unknown) => void }> = [];
+    class WireEventSource {
+      onopen: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private listeners: Record<string, Array<(event: MessageEvent<string>) => void>> = {};
+      constructor() { streams.push(this); }
+      addEventListener(type: string, cb: (event: MessageEvent<string>) => void) { (this.listeners[type] ??= []).push(cb); }
+      emit(type: string, body: unknown) {
+        (this.listeners[type] ?? []).forEach((cb) => cb({ data: JSON.stringify(body) } as MessageEvent<string>));
+      }
+      close() {}
+    }
+    vi.stubGlobal("EventSource", WireEventSource as unknown as typeof EventSource);
+    vi.stubGlobal("SharedWorker", undefined);
+    const orders = capturedLayoutOrders();
+    server.use(http.get("/api/layout", () =>
+      HttpResponse.json({ order: ["a_1", "a_2", "a_3", "a_4"], density: { perRow: 3, gap: SEEDED_GAP }, groups: {} })));
+    act(() => useAgentStore.setState({ agents: {}, observed: {}, order: ["a_1", "a_2", "a_3", "a_4"], hydrated: false }));
+    const { sseClient } = await import("../../api/sse");
+    const states = { a_1: agent("a_1", { running: false }), a_2: agent("a_2"), a_3: agent("a_3", { running: false }), a_4: agent("a_4", { running: false }) };
+    const hydrate = () => {
+      const es = streams[streams.length - 1];
+      act(() => {
+        es.onopen?.();
+        for (const state of Object.values(states)) es.emit("state_update", { type: "state_update", seq: 1, ts: 1, agent_id: state.agent_id, data: state });
+        es.emit("state_update", { type: "state_update", seq: 2, ts: 1, agent_id: "__hydrated__", data: { hydrated: true } });
+      });
+      return es;
+    };
+    const recency = (es: (typeof streams)[number], id: string, at: number) =>
+      act(() => es.emit("message_recency", { type: "message_recency", seq: 3, ts: 1, agent_id: id, data: null, last_message_at: at }));
+    const message = (es: (typeof streams)[number], id: string, type: string, at?: number) =>
+      act(() => es.emit("new_message", { type: "new_message", seq: 4, ts: 1, agent_id: id, data: { type, seq: 9, ts: "t", data: {} }, ...(at === undefined ? {} : { last_message_at: at }) }));
+    try {
+      sseClient.connect();
+      let es = hydrate();
+      renderWithQuery(<CardGrid />);
+      await layoutRead();
+      await waitFor(() => expect(renderedIDs()).toEqual(["a_2", "a_1", "a_3", "a_4"]));
+
+      // History seeds after hydration, then a live assistant message advances one card.
+      recency(es, "a_4", 30);
+      recency(es, "a_1", 10);
+      await waitFor(() => expect(renderedIDs()).toEqual(["a_2", "a_4", "a_1", "a_3"]));
+      message(es, "a_3", "assistant_text", 50);
+      message(es, "a_1", "tool_call");
+      await waitFor(() => expect(renderedIDs()).toEqual(["a_2", "a_3", "a_4", "a_1"]));
+      // A state update carries no message time and keeps the current value.
+      act(() => es.emit("state_update", { type: "state_update", seq: 5, ts: 1, agent_id: "a_3", data: { ...states.a_3, detail: "x" } }));
+      expect(renderedIDs()).toEqual(["a_2", "a_3", "a_4", "a_1"]);
+
+      // A revision clears recency until the server's next history read arrives.
+      message(es, "a_4", "conversation_revision");
+      await waitFor(() => expect(renderedIDs()).toEqual(["a_2", "a_3", "a_1", "a_4"]));
+      recency(es, "a_4", 5);
+      expect(useAgentStore.getState().agents.a_4.last_message_at).toBe(5);
+
+      // Reconnect rehydrates without losing order; the new seed replaces the old value.
+      act(() => { es.onerror?.(); });
+      es = hydrate();
+      expect(renderedIDs()).toEqual(["a_2", "a_3", "a_1", "a_4"]);
+      recency(es, "a_1", 60);
+      await waitFor(() => expect(renderedIDs()).toEqual(["a_2", "a_1", "a_3", "a_4"]));
+
+      // Resume returns a_1 to its manual slot in the running block.
+      act(() => es.emit("state_update", { type: "state_update", seq: 6, ts: 1, agent_id: "a_1", data: agent("a_1") }));
+      await waitFor(() => expect(renderedIDs()).toEqual(["a_1", "a_2", "a_3", "a_4"]));
+      expect(orders).toHaveLength(0);
+      expect(useAgentStore.getState().order).toEqual(["a_1", "a_2", "a_3", "a_4"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("moves only the flipped card across the running boundary on a state_update", async () => {

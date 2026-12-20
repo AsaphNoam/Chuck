@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 
+import { nextMessageRecency } from "../lib/messageRecency";
+
 type WorkerMessage =
   | { kind: "open" }
   | { kind: "error" }
@@ -15,10 +17,14 @@ let opened = false;
 // the size of the live agent set rather than growing with stream traffic.
 const snapshot = new Map<string, string>();
 let hydratedRow: string | null = null;
+// Message time arrives after the hydration marker, so a joining tab needs the
+// current value for each agent too (FS-02.R45).
+const recency = new Map<string, number>();
 
 const eventTypes = [
   "state_update",
   "new_message",
+  "message_recency",
   "input_recovery_changed",
   "runtime_activity",
   "notification",
@@ -50,14 +56,30 @@ function retain(data: string) {
     return;
   }
   if (!envelope.agent_id) return;
-  if (envelope.data?.removed) snapshot.delete(envelope.agent_id);
-  else snapshot.set(envelope.agent_id, data);
+  if (envelope.data?.removed) {
+    snapshot.delete(envelope.agent_id);
+    recency.delete(envelope.agent_id);
+  } else snapshot.set(envelope.agent_id, data);
+}
+
+function retainRecency(type: string, data: string) {
+  let envelope: { agent_id?: string | null; data?: unknown; last_message_at?: number };
+  try {
+    envelope = JSON.parse(data);
+  } catch {
+    return;
+  }
+  const id = envelope.agent_id;
+  if (!id) return;
+  const at = nextMessageRecency(type, envelope, recency.get(id));
+  if (at !== undefined) recency.set(id, at);
 }
 
 function connect() {
   if (source) source.close();
   opened = false;
   snapshot.clear();
+  recency.clear();
   hydratedRow = null;
   source = new EventSource("/api/events");
   source.onopen = () => {
@@ -65,6 +87,7 @@ function connect() {
     // snapshot from the previous one is derived state and must not survive it.
     opened = true;
     snapshot.clear();
+    recency.clear();
     hydratedRow = null;
     broadcast({ kind: "open" });
   };
@@ -76,6 +99,7 @@ function connect() {
     source!.addEventListener(type, (event) => {
       const data = (event as MessageEvent<string>).data;
       if (type === "state_update") retain(data);
+      else if (type === "message_recency" || type === "new_message") retainRecency(type, data);
       broadcast({ kind: "event", type, data });
     });
   }
@@ -92,6 +116,7 @@ function release(port: MessagePort) {
   source = null;
   opened = false;
   snapshot.clear();
+  recency.clear();
   hydratedRow = null;
 }
 
@@ -116,7 +141,11 @@ self.onconnect = (event) => {
   if (!opened) return;
   port.postMessage({ kind: "open" });
   for (const row of snapshot.values()) port.postMessage({ kind: "event", type: "state_update", data: row });
-  if (hydratedRow) port.postMessage({ kind: "event", type: "state_update", data: hydratedRow });
+  if (!hydratedRow) return;
+  port.postMessage({ kind: "event", type: "state_update", data: hydratedRow });
+  for (const [agent_id, last_message_at] of recency) {
+    port.postMessage({ kind: "event", type: "message_recency", data: JSON.stringify({ type: "message_recency", agent_id, data: null, last_message_at }) });
+  }
 };
 
 export {};

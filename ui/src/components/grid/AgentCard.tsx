@@ -49,8 +49,9 @@ export function AgentCard({ agent, lastLine, projectTitle, roleLabel = agent.rol
           {!expanded && <button
             type="button"
             className="drag-handle"
-            aria-label={`Reorder ${agent.name}`}
-            title="Drag to reorder"
+            // A stopped card keeps its recency place; its grip only moves it between groups (FS-02.R45/R74).
+            aria-label={agent.running ? `Reorder ${agent.name}` : `Move ${agent.name} to another group`}
+            title={agent.running ? "Drag to reorder" : "Drag to another group"}
             onClick={stop}
             onPointerDown={(event) => event.stopPropagation()}
             {...attributes}

@@ -83,7 +83,7 @@ export interface AgentState {
   interface: string;
   group?: string;
   created_at: string;
-  /** Latest root conversation message in epoch milliseconds, projected by the phone stream. */
+  /** Latest root conversation message in epoch milliseconds, projected by the desktop and phone streams. */
   last_message_at?: number;
   running: boolean;
   pid?: number;

@@ -370,7 +370,7 @@ function open(gen: number) {
     });
   });
   stream.addEventListener("runtime_activity", admitReasoning);
-  stream.addEventListener("phone_recency", (event) => {
+  stream.addEventListener("message_recency", (event) => {
     if (gen !== generation || hydratingAgents) return;
     const message = parse(event);
     const id = message?.agent_id;

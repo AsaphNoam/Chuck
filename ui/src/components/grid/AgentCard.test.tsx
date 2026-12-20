@@ -93,6 +93,31 @@ describe("AgentCard", () => {
     expect(screen.getByText("Pipeline run")).toBeInTheDocument();
   });
 
+  // STOPPED-RECENCY-2 — a stopped card cannot be reordered inside its group, so its
+  // grip names the group move it still supports (FS-02.R45/R74).
+  it("names the collapsed grip for the move each lifecycle state supports", () => {
+    const card = (running: boolean) => render(
+      <MemoryRouter>
+        <DndContext>
+          <SortableContext items={["a_1"]} strategy={rectSortingStrategy}>
+            <AgentCard agent={{
+              agent_id: "a_1", name: "Atlas", role: "implementer", project: "my-app",
+              backend: "claude", model: "sonnet", interface: "chat", state: "idle",
+              detail: "ready", running,
+            }} />
+          </SortableContext>
+        </DndContext>
+      </MemoryRouter>,
+    );
+    const running = card(true);
+    expect(screen.getByRole("button", { name: "Reorder Atlas" })).toHaveAttribute("title", "Drag to reorder");
+    running.unmount();
+    card(false);
+    const grip = screen.getByRole("button", { name: "Move Atlas to another group" });
+    expect(grip).toHaveAttribute("title", "Drag to another group");
+    expect(screen.queryByRole("button", { name: "Reorder Atlas" })).not.toBeInTheDocument();
+  });
+
   // FS-02.A34/A38/A41 — the boundary is the region, not a list of exempted controls: a
   // click and a right-click inside the pane's content reach neither the toggle nor
   // the card menu, the drag grip is withheld, and the header still collapses.

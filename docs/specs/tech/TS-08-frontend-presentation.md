@@ -1385,9 +1385,13 @@ R146 replaces the tail task-list slot with a composer-side running indicator.
   Ungrouped target appears during drag when all agents have named groups.
   A shared pure group projection supplies project membership/counts and defaults to running-first
   order on desktop. The phone orders each group by its latest conversation message timestamp,
-  with agent ID breaking ties. The phone event stream delivers state hydration and live updates
-  independently of transcript reads. It sends phone-only recency updates from folded history
-  after hydration, when a chat becomes visible, and after a conversation revision. Until a
+  with agent ID breaking ties; desktop stopped cards use the same value (FS-02.R45). Desktop and
+  phone event streams deliver state hydration and live updates independently of transcript reads.
+  Each stream sends `message_recency` from folded history after hydration, when a chat becomes
+  visible, and after a conversation revision, and stamps live `new_message` events with
+  `last_message_at`. Recency travels beside, never inside, `state_update.data`; a desktop state
+  update keeps the agent's last value. The desktop shared worker retains each agent's current
+  value and replays it to a joining tab after the hydration marker. Until a
   history result arrives, use the timestamps received since hydration or the latest revision.
   Clear superseded recency at revision, discard superseded reads, and merge current results
   with newer live messages. Serialize transcript scans across phone connections and cancel them on

@@ -28,6 +28,9 @@ interface AgentStoreState {
   /** dropExpected settles a wait the server reported has no agent behind it. */
   dropExpected: (id: string) => void;
   applyStateUpdate: (agent: AgentState) => void;
+  /** setMessageRecency records a stream-projected conversation message time.
+   *  It is view order input only, never layout (FS-02.R45). */
+  setMessageRecency: (id: string, at: number) => void;
   hydrateBegin: () => void;
   hydrateComplete: (seenIds: string[]) => void;
   removeAgent: (id: string) => void;
@@ -50,11 +53,17 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
     set((state) => {
       const observedSeq = state.observedSeq + 1;
       return {
-        agents: { ...state.agents, [agent.agent_id]: agent },
+        agents: { ...state.agents, [agent.agent_id]: withRecency(agent, state.agents[agent.agent_id]) },
         observed: { ...state.observed, [agent.agent_id]: observedSeq },
         observedSeq,
         expected: withoutKey(state.expected, agent.agent_id),
       };
+    }),
+  setMessageRecency: (id, at) =>
+    set((state) => {
+      const agent = state.agents[id];
+      if (!agent || !hasRecency(agent) || agent.last_message_at === at) return state;
+      return { agents: { ...state.agents, [id]: { ...agent, last_message_at: at } } };
     }),
   hydrateBegin: () => set({ hydrating: true }),
   hydrateComplete: (seenIds) =>
@@ -83,6 +92,17 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       return { agents: { ...state.agents, [id]: { ...agent, last_sent_at: undefined } } };
     }),
 }));
+
+function hasRecency(agent: AgentState) {
+  return !agent.archived && agent.interface === "chat";
+}
+
+// State updates do not carry message time; it arrives as its own projection, so
+// an update keeps the last value until the server's next read replaces it.
+function withRecency(agent: AgentState, previous: AgentState | undefined): AgentState {
+  const at = hasRecency(agent) ? agent.last_message_at ?? previous?.last_message_at : undefined;
+  return at === agent.last_message_at ? agent : { ...agent, last_message_at: at };
+}
 
 function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
   if (!(key in record)) return record;

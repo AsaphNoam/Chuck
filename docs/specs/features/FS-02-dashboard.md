@@ -867,6 +867,9 @@ picker and launches with the route project's id; the general modal continues to 
   manual order inside the running block and most-recent-message order inside the stopped block
   (agent id breaks timestamp ties; missing timestamps count as zero). A stopped agent's message
   update reorders it without saving layout; resuming restores its manual running position.
+  The timestamps reach the grid from the desktop event stream itself, at hydration, on live
+  messages, after a revision and after a reconnect. A collapsed stopped card's grip is named for
+  the group move it supports rather than a reorder.
   Flipping one agent's `running` via a `state_update` moves only that
   card across the boundary and leaves both blocks otherwise unchanged; during a drag inside the running
   block, only that block's cards shift, and the completed drag produces the same `PUT /api/layout`
@@ -874,7 +877,9 @@ picker and launches with the route project's id; the general modal continues to 
   displayed order and persisted layout unchanged; so does a same-group stopped-card reorder;
   and the Ungrouped section stays last. *Verify by*
   new render, drag-geometry, payload, and no-request cases in
-  `ui/src/components/grid/CardGrid.test.tsx` beside the existing scoped-reorder case, and by **J5** in
+  `ui/src/components/grid/CardGrid.test.tsx` beside the existing scoped-reorder case, the
+  desktop and phone stream cases in `internal/server/sse_test.go`, the grip-name case in
+  `AgentCard.test.tsx`, and by **J5** in
   `docs/features/USABILITY-REVIEW.md` for the live start/stop and drag behavior in a real browser.
 
 - **A35** (R53) — Dragging a running card over a stopped card marks the grid refused;

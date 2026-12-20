@@ -19,7 +19,8 @@ type Event struct {
 	TS      int64   `json:"ts"`
 	AgentID *string `json:"agent_id"`
 	Data    any     `json:"data"`
-	// Phone-only projection. Zero clears recency when the active history changes.
+	// Conversation message time for desktop and phone ordering (FS-02.R45). Zero
+	// clears recency when the active history changes.
 	LastMessageAt *int64 `json:"last_message_at,omitempty"`
 }
 

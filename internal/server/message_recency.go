@@ -41,7 +41,7 @@ func conversationMessageTime(ev runtime.Event) int64 {
 	return at.UnixMilli()
 }
 
-func (s *Server) phoneHistoryRecency(ctx context.Context, agentID string) *int64 {
+func (s *Server) historyRecency(ctx context.Context, agentID string) *int64 {
 	var latest int64
 	err := transcript.ForEachFileContext(ctx, s.configStore.Home(), agentID, transcript.ReadOptions{}, func(ev runtime.Event) error {
 		latest = max(latest, conversationMessageTime(ev))
@@ -49,7 +49,7 @@ func (s *Server) phoneHistoryRecency(ctx context.Context, agentID string) *int64
 	})
 	if err != nil {
 		if ctx.Err() == nil {
-			s.log.Warn("read phone conversation recency", "agent", agentID, "err", err)
+			s.log.Warn("read conversation recency", "agent", agentID, "err", err)
 		}
 		return nil
 	}
@@ -58,17 +58,17 @@ func (s *Server) phoneHistoryRecency(ctx context.Context, agentID string) *int64
 
 // The SSE loop owns latestLive and uses the job identity to discard history
 // read before a revision, removal, or change in visibility.
-type phoneRecencyJob struct {
+type recencyJob struct {
 	agentID    string
 	latestLive int64
 }
 
-type phoneRecencyResult struct {
-	job *phoneRecencyJob
+type recencyResult struct {
+	job *recencyJob
 	at  *int64
 }
 
-func (s *Server) readPhoneRecency(ctx context.Context, jobs <-chan *phoneRecencyJob, results chan<- phoneRecencyResult) {
+func (s *Server) readRecency(ctx context.Context, jobs <-chan *recencyJob, results chan<- recencyResult) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -77,14 +77,14 @@ func (s *Server) readPhoneRecency(ctx context.Context, jobs <-chan *phoneRecency
 			select {
 			case <-ctx.Done():
 				return
-			case s.phoneRecencyScan <- struct{}{}:
+			case s.recencyScan <- struct{}{}:
 			}
-			at := s.phoneHistoryRecency(ctx, job.agentID)
-			<-s.phoneRecencyScan
+			at := s.historyRecency(ctx, job.agentID)
+			<-s.recencyScan
 			select {
 			case <-ctx.Done():
 				return
-			case results <- phoneRecencyResult{job: job, at: at}:
+			case results <- recencyResult{job: job, at: at}:
 			}
 		}
 	}

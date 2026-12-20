@@ -23,6 +23,7 @@ import { listDrafts, purgeOwnerDrafts, restoreDrafts } from "../features/fileTab
 import { notificationAgentId, openAgentConversation } from "../lib/agentConversation";
 import { refreshInputQueries } from "../lib/heldMessage";
 import { pipelineAttentionText } from "../features/pipelines/pipelineLabels";
+import { nextMessageRecency, type RecencyEnvelope } from "../lib/messageRecency";
 
 function parseBusData(raw: string): unknown {
   try {
@@ -88,6 +89,11 @@ class SseClient {
     this.es.onerror = () => useUiStore.getState().setConnection("reconnecting");
     this.es.addEventListener("state_update", (event) => this.onStateUpdate(event as MessageEvent<string>));
     this.es.addEventListener("new_message", (event) => this.onNewMessage(event as MessageEvent<string>));
+    this.es.addEventListener("message_recency", (event) => {
+      try {
+        this.applyRecency("message_recency", JSON.parse((event as MessageEvent<string>).data) as RecencyEnvelope);
+      } catch { /* The next history read or message restores it. */ }
+    });
     this.es.addEventListener("input_recovery_changed", (event) => {
       try {
         const { agent_id } = JSON.parse((event as MessageEvent<string>).data) as BusEvent<unknown>;
@@ -249,6 +255,7 @@ class SseClient {
     const envelope = JSON.parse(event.data) as BusEvent<TranscriptEvent>;
     if (!envelope.agent_id) return;
     const agentId = envelope.agent_id;
+    this.applyRecency("new_message", envelope);
     // An edit replaced active history: drop this view and read the whole
     // transcript again, never since a seq (FS-01.R61, TS-03.R91).
     if (envelope.data.type === "conversation_revision" || envelope.data.kind === "conversation_revision") {
@@ -274,6 +281,13 @@ class SseClient {
     if (this.openAgents.has(agentId)) {
       useTranscriptStore.getState().appendMessage(agentId, envelope.data);
     }
+  }
+
+  private applyRecency(type: string, envelope: RecencyEnvelope) {
+    if (!envelope.agent_id) return;
+    const store = useAgentStore.getState();
+    const at = nextMessageRecency(type, envelope, store.agents[envelope.agent_id]?.last_message_at);
+    if (at !== undefined) store.setMessageRecency(envelope.agent_id, at);
   }
 
   private onConversationRevision(agentId: string, event: TranscriptEvent) {

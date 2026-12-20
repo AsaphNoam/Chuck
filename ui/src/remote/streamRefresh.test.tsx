@@ -76,7 +76,7 @@ it("hydrates message recency, advances it live, and refreshes it on reconnect", 
     stream.emit("state_update", { data: agent });
     stream.emit("state_update", { agent_id: "__hydrated__", data: { hydrated: true } });
   };
-  const seed = (at: number) => stream.emit("phone_recency", { agent_id: "a1", last_message_at: at });
+  const seed = (at: number) => stream.emit("message_recency", { agent_id: "a1", last_message_at: at });
   const recency = () => useConnection.getState().agents.a1.last_message_at;
   hydrate();
   expect(recency()).toBeUndefined();

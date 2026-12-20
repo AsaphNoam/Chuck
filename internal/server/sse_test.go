@@ -16,7 +16,19 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
-func TestPhoneSSERecencyKeepsHydrationAndLiveDeliveryIndependentOfHistory(t *testing.T) {
+// Desktop and phone streams carry the same conversation recency (FS-02.R45,
+// TS-08.R118); only the remote-control state stays desktop-only.
+func TestSSERecencyKeepsHydrationAndLiveDeliveryIndependentOfHistory(t *testing.T) {
+	for _, phone := range []bool{false, true} {
+		name := "desktop"
+		if phone {
+			name = "phone"
+		}
+		t.Run(name, func(t *testing.T) { testSSERecency(t, phone) })
+	}
+}
+
+func testSSERecency(t *testing.T, phone bool) {
 	s := testServer(t, false)
 	id := "a_recent"
 	s.eventBus.SetSnapshot(state.AgentStateUpdate{AgentState: state.AgentState{AgentID: id, Interface: "chat"}})
@@ -36,10 +48,14 @@ func TestPhoneSSERecencyKeepsHydrationAndLiveDeliveryIndependentOfHistory(t *tes
 	}
 	// Hold the history reader across hydration. The stream must publish its
 	// hydration marker and drain live events while the read is unavailable.
-	s.phoneRecencyScan <- struct{}{}
+	s.recencyScan <- struct{}{}
 
 	w := &stallingWriter{header: http.Header{}}
-	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), remoteCtxKey{}, &remoteRequest{}))
+	base := context.Background()
+	if phone {
+		base = context.WithValue(base, remoteCtxKey{}, &remoteRequest{})
+	}
+	ctx, cancel := context.WithCancel(base)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -66,8 +82,8 @@ func TestPhoneSSERecencyKeepsHydrationAndLiveDeliveryIndependentOfHistory(t *tes
 	if strings.Contains(body, `"last_message_at"`) {
 		t.Fatalf("tool traffic changed recency:\n%s", body)
 	}
-	<-s.phoneRecencyScan
-	if seed := waitForWire(`"last_message_at":1767225600000`); !strings.Contains(seed, "event: phone_recency") {
+	<-s.recencyScan
+	if seed := waitForWire(`"last_message_at":1767225600000`); !strings.Contains(seed, "event: message_recency") {
 		t.Fatalf("stream did not seed from the recorded prompt:\n%s", seed)
 	}
 
@@ -79,7 +95,7 @@ func TestPhoneSSERecencyKeepsHydrationAndLiveDeliveryIndependentOfHistory(t *tes
 		Ts: runtime.EventTime(time.UnixMilli(1767225720250)), Data: json.RawMessage(`{"delta":" there"}`)})
 	waitForWire(`"last_message_at":1767225720250`)
 
-	s.phoneRecencyScan <- struct{}{}
+	s.recencyScan <- struct{}{}
 	revision := runtime.Event{AgentID: id, Seq: 5, Type: runtime.EvConversationRevision,
 		Ts: "2026-01-01T00:03:00Z", Data: json.RawMessage(`{"revision":1,"replaces_from_seq":1,"replaces_through_seq":3}`)}
 	if err := log.Append(revision); err != nil {
@@ -87,8 +103,15 @@ func TestPhoneSSERecencyKeepsHydrationAndLiveDeliveryIndependentOfHistory(t *tes
 	}
 	s.publishHistory(revision)
 	waitForWire(`"type":"conversation_revision"`)
-	<-s.phoneRecencyScan
+	<-s.recencyScan
 	waitForWire(`"last_message_at":0`)
+
+	s.eventBus.Publish("remote_update", nil, map[string]any{})
+	s.eventBus.Publish("notification", nil, map[string]any{})
+	body = waitForWire("event: notification")
+	if got := strings.Contains(body, "event: remote_update"); got == phone {
+		t.Fatalf("remote_update delivered=%v on phone=%v stream", got, phone)
+	}
 }
 
 // stallingWriter passes the hydration burst through, then blocks its first
