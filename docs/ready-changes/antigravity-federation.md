@@ -1,8 +1,8 @@
 # Connect native Antigravity configuration
 
 **State:** Fixture implementation complete in `fc4546fd..d23704cf` after independent design
-clearance `fc4546fd`. One [independent implementation review](../features/HANDOFF.md#antigravity-configuration-implementation-review)
-is queued. Production bound execution still requires signed-in FS-09.A66 evidence.
+clearance `fc4546fd`. [Implementation findings AGY-FEDERATION-1 through -6](../features/HANDOFF.md#antigravity-configuration-implementation-review)
+are closed in `e06294c6`. Production bound execution still requires signed-in FS-09.A66 evidence.
 
 **Why:** Complete the operator-requested Antigravity expansion.
 
