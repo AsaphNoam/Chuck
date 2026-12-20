@@ -96,8 +96,8 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 ## Active change
 
-Shared user-file reader (human `/work`, 2026-12-20): FS-03.R82 implemented. Sent file
-attachments open the read-only viewer modal from their retained uploaded bytes. Review unit below.
+Shared user-file reader (FS-03.R82) reviewed against `a13237a3`. Three findings are routed to
+[`/fix`](#shared-user-file-reader-review).
 
 [Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
 implemented in `bf0c00cb..e3e46456`. `/fix` closed WRITER-1, RECOVERY-1, SOURCE-1 and VERIFY-1
@@ -433,31 +433,6 @@ None.
   switch shows it above the composer.
 
 ## Review queue
-
-### Shared user-file reader
-
-- **Scope:** human `/work`, 2026-12-20, FS-03.R82. Sent non-image attachments now have
-  a file-open button in the shared desktop/phone transcript renderer. It opens the existing
-  read-only viewer in a modal and reads the conversation-scoped uploaded copy, never an original
-  filesystem path. Reads are bounded to 1 MiB; invalid UTF-8/binary content reports an error.
-  Close/teardown abort reads. Escape returns focus; missing-file errors remain retryable by
-  closing and reopening. The uploaded-file modal omits Reload and uses an accessible × close
-  button (human controls follow-up, 2026-12-20); other readers retain their controls.
-  Image inspection and unsent draft attachments keep their existing behavior.
-- **Evidence:** all 1,705 UI tests passed, including attachment read-only/endpoint/focus and
-  missing-file recovery cases. Working-tree Vite/Chromium with fixture APIs verified the sent user
-  file and rendered Markdown reader at 1280px and 390px, Escape/focus return and no page errors.
-  Shared project resources `shared-file-reader/` contains the harness and screenshots. The narrow
-  view is desktop responsive evidence, not a paired-phone acceptance run.
-  Spec checks, presentation checks and UI build passed; regenerated embed uses the final file-tile
-  width fix (`make -o ui embed` after the completed UI build). No Go contract changed.
-  Controls follow-up screenshots/harness are in `shared-file-controls/`: 1280px/390px checks
-  verified no Reload, the × button's accessible Close name and click/focus return.
-  Rendered/Source styling follow-up reuses the annotation Send to selector's semantic surface,
-  border, radius and selected-state treatment (FS-12.R4, TS-08.R5). Shared file-reader display
-  mode buttons retain their existing behavior. Chromium fixture checks at 1280px/390px verified
-  selected states and keyboard switching; screenshots/harness: `reader-segmented-control/`.
-- **Next:** independent `/review` of this unit. No product decisions pending.
 
 ### Desktop stopped-agent message recency
 
@@ -1206,6 +1181,46 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+<a id="shared-user-file-reader-review"></a>
+
+### Shared user-file reader — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Reviewed `2678c2a8`, `8807b3cc` and `82a865b5` on `a13237a3` against FS-03.R82 and the
+shared presentation contract. The unit uses the conversation's retained upload endpoint and omits
+edit and Reload. The real Go route passed a disposable two-conversation fixture with the same
+filename in both conversations. Each retained copy returned its own bytes, and a request using
+the other conversation's attachment ID returned 404. Focused Go storage and HTTP tests passed.
+
+Chromium ran the current agent page at 1024px in Core, Sky & Grove and Studio, the expanded
+project dashboard chat at 1280px, and the phone app at 390px in Core with touch and reduced
+motion. The Markdown fixture verified the segmented
+selected states, keyboard switching, focus containment, Escape, backdrop and Close focus return,
+draft preservation, explicit missing/invalid UTF-8/binary errors and recovery on reopen. A pending
+GET was canceled on dismissal and on a conversation switch on both surfaces. The desktop
+oversized stream verified the 1 MiB clipping notice. The 143 focused UI tests and the existing
+Chromium dialog error regression for Focus file, Project Files and the phone saved-tab reader
+passed. Browser harness, results, Go overlay and screenshots are in shared project resources
+under `shared-file-reader-review/`. The browser used Vite with fixture APIs and a simulated paired
+state. Physical-device pairing, the packaged app and native Finder were outside this verification.
+
+- **Must fix** SHARED-FILE-1 (INV §§8/13/14) — On a Finder-capable desktop, right-click the name
+  in a sent upload's reader. `AttachmentView.tsx:80` passes an upload display name to
+  `FileViewer.tsx:325`, which inherits the workspace's **Open in Finder** and **Copy path**
+  actions. The popup also mounts outside the dialog and fails pointer hit testing. FS-03.R82
+  and R119 require actions to respect the originating file boundary. Restrict path actions to
+  reader sources that carry a real scoped path. Verify a same-named workspace fixture cannot
+  become the target of an upload action, and rerun the existing dialog-menu error regression.
+- **Must fix** SHARED-FILE-2 (INV §§10/13) — Open a sent HTML file and click inside its rendered
+  preview. When the iframe owns focus (`HtmlPreview.tsx:38`), Escape leaves the uploaded-file
+  dialog open on desktop and phone. FS-03.R82 promises dismissal and focus return. Verify with
+  benign HTML that Escape dismisses from the preview and returns focus to the originating tile
+  while preserving the preview sandbox and the shared reader's dialog error handling.
+- **Must fix** SHARED-FILE-3 (INV §13) — On a 390px touch viewport the uploaded-file × at
+  `FileViewer.tsx:395` measures 14.45 × 44 CSS px with no extended hit area. It uses the text
+  secondary button styling. FS-12.R68 requires a 44px touch target. Use the shared icon-button
+  sizing for the × and verify its accessible Close name, 44 × 44 hit area and focus return with
+  the mode selector present and with a read error.
 
 <a id="antigravity-predecessor-state-compatibility"></a>
 <a id="antigravity-distribution-review"></a>
