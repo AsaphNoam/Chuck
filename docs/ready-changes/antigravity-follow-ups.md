@@ -1,7 +1,9 @@
 # Generate follow-ups in isolated Antigravity sessions
 
-**State:** In progress on main. Independent design verification in `a3c15798` closed
-AGY-FOLLOWUP-DESIGN-1 through -3 and cleared fixture-backed implementation.
+**State:** Fixture implementation complete on main and queued for
+[independent product review](../features/HANDOFF.md#generate-follow-ups-in-isolated-antigravity-sessions).
+Design verification in `a3c15798` closed AGY-FOLLOWUP-DESIGN-1 through -3.
+The separate fresh and native FS-09.A63 activation gates remain open.
 
 **Why:** Complete the operator-requested Antigravity expansion.
 

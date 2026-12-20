@@ -69,23 +69,12 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 - **Antigravity Follow-ups design review closed.** Independent [verification](#antigravity-follow-ups-design-verification)
   of `db8946b3` closed **AGY-FOLLOWUP-DESIGN-1** through **-3** from `b60670f4`.
-  The [unit](../ready-changes/antigravity-follow-ups.md) can enter fixture-backed implementation.
+  The [fixture-backed implementation](#generate-follow-ups-in-isolated-antigravity-sessions)
+  is queued for independent product review.
   Both production routes remain unavailable pending their own packaged signed-in receipts.
   The provider qualification operator owns the two [FS-09.A63 gates](ACCEPTANCE-GATES.md#antigravity-follow-up-activation).
 
 ## Active change
-
-[Generate follow-ups in isolated Antigravity sessions](../ready-changes/antigravity-follow-ups.md)
-is claimed from the independently verified design in `a3c15798`. Migration 97 extends the
-cleanup ledger with one reservation per allocation. The FTS5 state Follow-ups suite verifies
-that supersession and restart preserve the obligation, retry and publication are fenced, and
-settlement restores retry without replacing manual text. The focused FTS5 Antigravity HTTP
-matrix verifies independent route admission, the exact binary and readbacks, complete native
-context, excerpt-only execution, guarded publication, and allocation recovery without replay.
-Migration 98 retains the result's frozen provenance. The embedded build and focused FTS5 race
-suite passed. The untagged suite caught the stale prompt-call inventory. The inventory now
-identifies the R133 private call and its HTTP fixture evidence, and the guard passed in both
-variants. Full package verification is in progress. Both FS-09.A63 activation receipts remain owed.
 
 [Clone, fork and edit Antigravity conversations](../ready-changes/antigravity-history.md)
 closed AGY-HISTORY-1 through -4 from `6c817576`. The independent check (Codex
@@ -295,6 +284,28 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Generate follow-ups in isolated Antigravity sessions
+
+- **Scope** — [ready change](../ready-changes/antigravity-follow-ups.md),
+  `a3c15798..74903049` (FS-09.R95/A63, TS-04.R133, TS-15.R1–R10, TS-16.R7–R8).
+  Independent fresh and native receipt bindings fence allocation and prompt admission.
+  The fixture profile uses frozen excerpts with an empty MCP inventory. Native also requires
+  the provider-confirmed source cut, including its tool tail, and the same cut on the
+  independently owned child. Migrations 97 and 98 persist per-allocation cleanup and the
+  published result's route provenance.
+- **Verification** — Both full Go variants, the FTS5 embedded build, the focused FTS5 race
+  suite for Follow-ups and sidecars, spec checks and whitespace checks passed. The initial
+  untagged run caught the stale prompt inventory. `74903049` adds the R133 private call to that
+  guard, which passed in both variants. Fake ACP and the Follow-ups HTTP routes verified
+  independent qualification, executable replacement, scope and model readback, busy and
+  advanced parents, stale revision, forbidden tools and approvals, and guarded publication.
+  State and HTTP checks verified exact cleanup after lost allocation and disposal replies,
+  disposal failure, restart, timeout and supersession, with retry fenced while cleanup is owed.
+- **Next owner** — The operator dispatches this independent product review. The provider
+  qualification operator owns the two open [FS-09.A63 gates](ACCEPTANCE-GATES.md#antigravity-follow-up-activation).
+  Production fresh and native remain unavailable pending their separate packaged signed-in
+  receipts.
 
 ### Chuck standalone product website
 
@@ -616,14 +627,14 @@ remains unproven. The provider qualification operator owns the four packaged sig
 
 Independent review of `db8946b3` against `b60670f4` (FS-09.R95/A63, TS-04.R133).
 
-- Closed **AGY-FOLLOWUP-DESIGN-1**. The current type-only `SidecarRoutes` and shared fresh guard
-  in `internal/runtime/sidecar.go` give Antigravity neither route. R133 requires independent
+- Closed **AGY-FOLLOWUP-DESIGN-1**. At design review, the type-only `SidecarRoutes` and shared fresh guard
+  in `internal/runtime/sidecar.go` gave Antigravity neither route. R133 requires independent
   native and fresh receipts and admission checks at allocation and prompt. The resolved executable
   must reach the shared isolated launcher and match the bound executor, ACP interface, profile and
   account scope. The allocated session must confirm the exact effective model before prompting.
   Receipt withdrawal or an executable, account or model mismatch fences the affected route.
-- Closed **AGY-FOLLOWUP-DESIGN-2**. The current `sidecar_cleanups` record starts at the returned
-  session ID and the worker clears rows by attempt. R133 requires an allocation reservation
+- Closed **AGY-FOLLOWUP-DESIGN-2**. At design review, the `sidecar_cleanups` record started at the returned
+  session ID and the worker cleared rows by attempt. R133 requires an allocation reservation
   before the provider call, positive child ownership under the creating scope and durable
   settlement per allocation. Verified non-persistence or correlated, idempotent disposal can
   settle a lost reply. A source-ID echo confers no deletion authority. Definitive absence must
@@ -636,12 +647,10 @@ Independent review of `db8946b3` against `b60670f4` (FS-09.R95/A63, TS-04.R133).
   independently qualified fresh execution over the frozen prefix after settlement. Edit, rewind
   and selection or generation replacement make the attempt stale.
 
-The implementation owner can build the fake-ACP, state and HTTP matrix for admission and model
-readback, exact boundary and disposal, crash recovery and retry fencing, restricted retrieval or
-excerpt-only execution, and one guarded publication. Reuse the Follow-ups worker, isolated sink,
-cleanup ledger and revocable `/mcp/sidecar` grants. Keep capture and manual editing available.
-Adjacent fixtures exercise these seams on existing sidecars and R132 history operations. The
-Antigravity sidecar fixture matrix remains implementation work.
+The review cleared implementation of the fake-ACP, state and HTTP matrix using the Follow-ups
+worker, isolated sink and cleanup ledger. It allowed independently qualified bounded retrieval
+or excerpt-only execution. The [review unit](#generate-follow-ups-in-isolated-antigravity-sessions)
+records the implemented profile and fixture evidence.
 
 Production activation remains blocked on separate packaged signed-in **fresh** and **native**
 [FS-09.A63 receipts](ACCEPTANCE-GATES.md#antigravity-follow-up-activation). The recorded Darwin
