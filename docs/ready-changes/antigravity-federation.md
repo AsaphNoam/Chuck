@@ -1,7 +1,7 @@
 # Connect native Antigravity configuration
 
-**State:** Awaiting independent Sol 6.2 High verification of residual AGY-FEDERATION-DESIGN-1
-and -3 before fixture implementation. Independent closures of -2, -4 and -5 stand.
+**State:** Claimed for fixture implementation after independent design clearance `fc4546fd`.
+Production bound execution still requires signed-in FS-09.A66 evidence.
 
 **Why:** Complete the operator-requested Antigravity expansion.
 

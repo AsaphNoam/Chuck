@@ -87,6 +87,13 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 ## Active change
 
+<a id="connect-native-antigravity-configuration"></a>
+
+[Connect native Antigravity configuration](../ready-changes/antigravity-federation.md)
+is claimed from `fc4546fd`. Implement the confined reader and manifest ownership first, then
+bound ACP admission and the Settings, onboarding and desktop Launch flows. Verify with disposable
+trees and fake ACP. Signed-in FS-09.A66 remains with the provider qualification operator.
+
 <a id="supervise-antigravity-terminal-sessions-and-hooks"></a>
 
 [Supervise Antigravity terminal sessions and hooks](../ready-changes/antigravity-terminal.md)
