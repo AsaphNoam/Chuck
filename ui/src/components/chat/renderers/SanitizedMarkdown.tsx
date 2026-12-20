@@ -102,7 +102,10 @@ function WebLink({ href, children, ...rest }: ComponentProps<"a"> & { href: stri
   );
 }
 
-export function SanitizedMarkdown({ text, onOpenFile, agentId, sourcePath, onOpenInBrowser }: { text: string; onOpenFile?: (link: FileLink) => void; agentId?: string; sourcePath?: string; onOpenInBrowser?: (path: string) => Promise<unknown> }) {
+export function SanitizedMarkdown({ text, onOpenFile, agentId, sourcePath, onOpenInBrowser, localLinks = true }: { text: string; onOpenFile?: (link: FileLink) => void; agentId?: string; sourcePath?: string; onOpenInBrowser?: (path: string) => Promise<unknown>;
+  /** False where the text has no workspace location, such as an uploaded copy:
+   *  a local link then names no reachable file and offers no file actions. */
+  localLinks?: boolean }) {
   const ranges = useSourceTextRanges(text);
   const rangesRef = useRef(ranges);
   rangesRef.current = ranges;
@@ -121,6 +124,8 @@ export function SanitizedMarkdown({ text, onOpenFile, agentId, sourcePath, onOpe
   revealRef.current = reveal;
   const agentRef = useRef(agentId);
   agentRef.current = agentId;
+  const localLinksRef = useRef(localLinks);
+  localLinksRef.current = localLinks;
   const sourcePathRef = useRef(sourcePath);
   sourcePathRef.current = sourcePath;
   const searchPlugin = useMemo(() => () => (tree: Root) => markMarkdownSource(tree,textRef.current,rangesRef.current), []);
@@ -161,6 +166,7 @@ export function SanitizedMarkdown({ text, onOpenFile, agentId, sourcePath, onOpe
         : classified;
       if (!link && href && WEB_LINK.test(href)) return <WebLink href={href} {...rest}>{children}</WebLink>;
       if (!link) return <a href={href} {...rest}>{children}</a>;
+      if (!localLinksRef.current) return <span data-local-link="unavailable">{children}</span>;
       if (!openRef.current) return <span className="file-link" data-file-path={link.path} onContextMenu={onPathContextMenu}>{children}</span>;
       return (
         <button
@@ -192,7 +198,7 @@ export function SanitizedMarkdown({ text, onOpenFile, agentId, sourcePath, onOpe
     >
       {text}
     </ReactMarkdown>
-  ), [text, rangesKey, sourcePath, agentId, hasViewer, searchPlugin, components]);
+  ), [text, rangesKey, sourcePath, agentId, hasViewer, localLinks, searchPlugin, components]);
   return (
     <>
       {markdown}

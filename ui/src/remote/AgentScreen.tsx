@@ -237,6 +237,8 @@ function ReaderModal({ open, dialogRef, onCancel, children }: {
   onCancel: () => void;
   children: ReactNode;
 }) {
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!open || !dialog) return;
@@ -262,7 +264,12 @@ function ReaderModal({ open, dialogRef, onCancel, children }: {
     const keydown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       menuAtEscape.current = Boolean(content.querySelector(".context-menu"));
-      if (!menuAtEscape.current) return;
+      if (!menuAtEscape.current) {
+        // An HTML preview replays Escape pressed inside its frame; a replayed key
+        // does not cancel a native dialog, so it closes the reader here (FS-03.R82).
+        if (!event.isTrusted && event.target instanceof HTMLIFrameElement && content.contains(event.target)) cancelRef.current();
+        return;
+      }
       event.preventDefault();
       setTimeout(() => { menuAtEscape.current = false; });
     };

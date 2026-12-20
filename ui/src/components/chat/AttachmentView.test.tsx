@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LocalImage, MessageAttachments } from "./AttachmentView";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RevealInFinderScope } from "../../lib/revealInFinder";
 
 afterEach(() => {
   cleanup();
@@ -39,6 +40,79 @@ describe("owned attachment previews", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Open file report.txt" }));
     expect(await screen.findByText("Recovered file")).toBeInTheDocument();
+  });
+
+  // SHARED-FILE-1: an upload's name is a display label, never a workspace path.
+  it("offers no workspace path actions for an uploaded file or the local links inside it", async () => {
+    const reveal = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response("[Local](./src/app.ts) and [Web](https://example.com/docs)", { status: 200 }))));
+    render(<QueryClientProvider client={new QueryClient()}><RevealInFinderScope reveal={reveal}>
+      <MessageAttachments agentId="a" attachments={[{ id: "f", name: "notes.md", mime_type: "text/markdown", size: 50, sha256: "hash", kind: "file" }]} />
+    </RevealInFinderScope></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Open file notes.md" }));
+    const dialog = await screen.findByRole("dialog", { name: "notes.md" });
+    const local = await within(dialog).findByText("Local");
+    expect(local.closest(".file-link,button")).toBeNull();
+    fireEvent.contextMenu(local);
+    fireEvent.contextMenu(within(dialog).getByText("notes.md", { selector: "bdi" }));
+    await Promise.resolve();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    fireEvent.contextMenu(within(dialog).getByRole("link", { name: "Web" }));
+    const menu = await within(dialog).findByRole("menu");
+    expect(within(menu).getAllByRole("button").map((item) => item.textContent)).toEqual(["Open in new tab", "Copy link"]);
+    expect(reveal).not.toHaveBeenCalled();
+    // MODAL-TOAST-1: a link action's failure shows inside the reader, not behind it.
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn().mockRejectedValue(new Error("Write blocked")) } });
+    fireEvent.click(within(menu).getByRole("button", { name: "Copy link" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/Write blocked/);
+  });
+
+  it("offers no workspace path actions from an uploaded HTML file's name", async () => {
+    const reveal = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response("<p>Hello</p>", { status: 200 }))));
+    render(<QueryClientProvider client={new QueryClient()}><RevealInFinderScope reveal={reveal}>
+      <MessageAttachments agentId="a" attachments={[{ id: "f", name: "page.html", mime_type: "text/html", size: 12, sha256: "hash", kind: "file" }]} />
+    </RevealInFinderScope></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Open file page.html" }));
+    const dialog = await screen.findByRole("dialog", { name: "page.html" });
+    await within(dialog).findByTitle("HTML preview: page.html");
+    fireEvent.contextMenu(within(dialog).getByText("page.html", { selector: "bdi" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  // SHARED-FILE-2: keys pressed inside the sandboxed preview reach Chuck only through its bridge.
+  it("dismisses an uploaded HTML preview on Escape pressed inside the frame and restores focus", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response("<p>Hello</p>", { status: 200 }))));
+    render(<QueryClientProvider client={new QueryClient()}><MessageAttachments agentId="a" attachments={[{ id: "f", name: "page.html", mime_type: "text/html", size: 12, sha256: "hash", kind: "file" }]} /></QueryClientProvider>);
+    const opener = screen.getByRole("button", { name: "Open file page.html" });
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: "page.html" });
+    const frame = await within(dialog).findByTitle("HTML preview: page.html") as HTMLIFrameElement;
+    expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+    const srcDoc = frame.getAttribute("srcdoc") ?? "";
+    expect(srcDoc.indexOf("Content-Security-Policy")).toBeLessThan(srcDoc.indexOf("chuck-html-escape"));
+    // Another window's message is not the preview's Escape.
+    window.dispatchEvent(new MessageEvent("message", { data: { type: "chuck-html-escape" }, source: window }));
+    await Promise.resolve();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    window.dispatchEvent(new MessageEvent("message", { data: { type: "chuck-html-escape" }, source: frame.contentWindow }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(opener).toHaveFocus();
+  });
+
+  // SHARED-FILE-3: the × uses the shared icon button, which is 44px on touch.
+  it("renders the uploaded reader's Close as the shared icon button, also after a read error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404, statusText: "Not Found" })));
+    render(<QueryClientProvider client={new QueryClient()}><MessageAttachments agentId="a" attachments={[{ id: "f", name: "report.md", mime_type: "text/markdown", size: 14, sha256: "hash", kind: "file" }]} /></QueryClientProvider>);
+    const opener = screen.getByRole("button", { name: "Open file report.md" });
+    fireEvent.click(opener);
+    expect(await screen.findByText(/404 Not Found/)).toBeInTheDocument();
+    const close = screen.getByRole("button", { name: "Close", exact: true });
+    expect(close).toHaveClass("ad-button-icon");
+    expect(close).not.toHaveClass("ad-button-secondary");
+    fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(opener).toHaveFocus();
   });
 
   it("loads an owned image into an inline thumbnail and reuses its object URL in the dialog", async () => {

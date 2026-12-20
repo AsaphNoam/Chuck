@@ -994,6 +994,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   and reports launch failures. It never opens automatically and is unavailable to phone clients.
   The room uses the selected retained source's working directory. This extends R52's read-only
   viewer with isolated execution and this one explicit host action; Markdown remains sanitized.
+  Escape pressed while the file's own preview document holds focus reaches the enclosing reader as
+  if pressed in Chuck's page, so a modal reader dismisses; the frame reports only the key, never
+  its content.
 
 - **R110 — File previews follow settled changes without hiding the current read.**
   Mounted desktop conversation, archive and Think Tank readers and permitted phone previews
@@ -1313,9 +1316,13 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   viewer modal on desktop and phone. It reads through the conversation-scoped attachment route,
   never the original file path. Text previews are bounded to 1 MiB; binary or invalid UTF-8 files
   show an explicit preview error. Close, Escape and backdrop dismissal return focus to the file
-  trigger without changing the chat or draft. This uploaded-file modal has no Reload button;
-  its close control is an × icon labelled **Close** for assistive technology. Closing and
-  reopening retries a missing or unreadable file.
+  trigger without changing the chat or draft, also while the file's rendered HTML document holds focus.
+  This uploaded-file modal has no Reload button; its close control is an × icon labelled
+  **Close** for assistive technology, with the shared 44px touch target. The filename is a
+  display label, not a workspace path: the modal offers no **Open in Finder**, **Copy path** or
+  **Open in browser** for it, and a relative link inside the copy names no file and offers no
+  file action. A web link keeps its own actions, and every menu opens inside the modal. Closing
+  and reopening retries a missing or unreadable file.
 - **R83 (implemented 2026-10-13) — Deliver the selected contents.** Send delivers text and the selected file/image
   contents as one message to the selected agent; attachment-only Send has the same meaning.
   Images reach image-capable runtimes as image input, not merely a filename. Other files are

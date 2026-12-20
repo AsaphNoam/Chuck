@@ -6,6 +6,7 @@ import { attachmentURL } from "../../api/client";
 import { isPreviewImage, type DraftAttachment } from "./attachments";
 import { MarkedSourceText, SearchEventContext, useSourceTextRanges } from "./searchPassage";
 import { useContext } from "react";
+import { MenuPortalContext } from "../ui/PointerContextMenu";
 
 type ViewItem = { name: string; size: number; kind: "image" | "file"; src?: string; draft?: DraftAttachment; partIndex?: number };
 
@@ -33,6 +34,7 @@ export function MessageAttachments({ agentId, attachments }: { agentId: string; 
 
 function SharedFileAttachment({ agentId, attachment, partIndex }: { agentId: string; attachment: AttachmentDescriptor; partIndex: number }) {
   const [open, setOpen] = useState(false);
+  const [content, setContent] = useState<HTMLDivElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -75,9 +77,17 @@ function SharedFileAttachment({ agentId, attachment, partIndex }: { agentId: str
     <Dialog.Root open={open} onOpenChange={(next) => { if (!next) close(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
-        <Dialog.Content className="dialog-content file-focus" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined} onCloseAutoFocus={(event) => { event.preventDefault(); trigger.current?.focus(); }}>
+        <Dialog.Content ref={setContent} className="dialog-content file-focus" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined}
+          onEscapeKeyDown={(event) => { if (content?.querySelector(".context-menu")) event.preventDefault(); }}
+          // React bubbles through the portal to the transcript message, whose menu would
+          // otherwise claim a right-click inside the reader and open behind the modal.
+          onContextMenu={(event) => event.stopPropagation()}
+          onCloseAutoFocus={(event) => { event.preventDefault(); trigger.current?.focus(); }}>
           <Dialog.Title className="ad-visually-hidden">{attachment.name}</Dialog.Title>
-          <div className="file-focus-body"><FileViewer agentId={agentId} link={{ path: attachment.name }} load={load} onClose={close} showReload={false} closeIcon /></div>
+          {/* The name is a display label, not a workspace path (FS-03.R82/R119); menus stay inside the modal. */}
+          <MenuPortalContext.Provider value={content}>
+            <div className="file-focus-body"><FileViewer agentId={agentId} link={{ path: attachment.name }} load={load} onClose={close} showReload={false} closeIcon pathScoped={false} /></div>
+          </MenuPortalContext.Provider>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

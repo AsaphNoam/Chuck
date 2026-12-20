@@ -96,8 +96,9 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 ## Active change
 
-Shared user-file reader (FS-03.R82) reviewed against `a13237a3`. Three findings are routed to
-[`/fix`](#shared-user-file-reader-review).
+Shared user-file reader (FS-03.R82): `/fix` closed SHARED-FILE-1 and -3 and the file-document
+case of SHARED-FILE-2. The navigated-preview residual of SHARED-FILE-2 is
+[blocked on a sandbox decision](#shared-user-file-reader-review).
 
 [Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
 implemented in `bf0c00cb..e3e46456`. `/fix` closed WRITER-1, RECOVERY-1, SOURCE-1 and VERIFY-1
@@ -370,7 +371,9 @@ is in progress.
 
 ## Decisions needing input
 
-None.
+SHARED-FILE-2 residual: Escape inside a preview that has navigated away from the uploaded or
+workspace HTML file cannot reach Chuck without weakening the sandbox. Options and consequences
+are in [Review findings](#shared-user-file-reader-review).
 
 ## Resolved decisions
 
@@ -1204,23 +1207,22 @@ passed. Browser harness, results, Go overlay and screenshots are in shared proje
 under `shared-file-reader-review/`. The browser used Vite with fixture APIs and a simulated paired
 state. Physical-device pairing, the packaged app and native Finder were outside this verification.
 
-- **Must fix** SHARED-FILE-1 (INV §§8/13/14) — On a Finder-capable desktop, right-click the name
-  in a sent upload's reader. `AttachmentView.tsx:80` passes an upload display name to
-  `FileViewer.tsx:325`, which inherits the workspace's **Open in Finder** and **Copy path**
-  actions. The popup also mounts outside the dialog and fails pointer hit testing. FS-03.R82
-  and R119 require actions to respect the originating file boundary. Restrict path actions to
-  reader sources that carry a real scoped path. Verify a same-named workspace fixture cannot
-  become the target of an upload action, and rerun the existing dialog-menu error regression.
-- **Must fix** SHARED-FILE-2 (INV §§10/13) — Open a sent HTML file and click inside its rendered
-  preview. When the iframe owns focus (`HtmlPreview.tsx:38`), Escape leaves the uploaded-file
-  dialog open on desktop and phone. FS-03.R82 promises dismissal and focus return. Verify with
-  benign HTML that Escape dismisses from the preview and returns focus to the originating tile
-  while preserving the preview sandbox and the shared reader's dialog error handling.
-- **Must fix** SHARED-FILE-3 (INV §13) — On a 390px touch viewport the uploaded-file × at
-  `FileViewer.tsx:395` measures 14.45 × 44 CSS px with no extended hit area. It uses the text
-  secondary button styling. FS-12.R68 requires a 44px touch target. Use the shared icon-button
-  sizing for the × and verify its accessible Close name, 44 × 44 hit area and focus return with
-  the mode selector present and with a read error.
+`/fix` (2026-12-20) closed SHARED-FILE-1 (upload readers offer no workspace path actions; link
+menus mount inside the modal and report failures there), SHARED-FILE-3 (shared 44px icon Close)
+and SHARED-FILE-2 for the file's own HTML document (the preview's Escape bridge; Focus file and
+the phone saved-tab reader share it). A fresh Codex gpt-6.2-sol High check confirmed both
+repairs and found two further defects. The hidden Copy link failure was repaired. The
+navigated-document case below needs a decision. Evidence: shared project resources
+`shared-file-reader-fix/` (harnesses, `review/` reproductions, screenshots).
+
+- **Must fix** SHARED-FILE-2 (INV §§10/13; blocked on human) — Follow an ordinary link inside a
+  sent HTML file's preview, click the loaded page and press Escape: the dialog stays open on
+  desktop and phone. Chuck can bridge keys only from the file's own `srcdoc`, and a document
+  the frame navigates to runs without the bridge. Tab still leaves the frame, then Escape dismisses
+  (verified on both surfaces), and Close and the backdrop work. Choose one: accept this as a
+  documented limit of R109's sandboxed in-frame navigation, or return the preview to the file
+  when it navigates. The second option gives up in-frame navigation. Blocking navigation needs
+  page-bypassable script and is not recommended. The sandbox and CSP are unchanged either way.
 
 <a id="antigravity-predecessor-state-compatibility"></a>
 <a id="antigravity-distribution-review"></a>
@@ -1452,6 +1454,10 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   at 360, 390 and 430px (TS-08.R180, INV §§13/17). The rendered suite went from 41/45 to 45/45.
 
 ## Blocked on human
+
+The operator decides SHARED-FILE-2's navigated-preview Escape (documented limit or return the
+preview to the file). Until then that unit stays open.
+[Shared user-file reader](#shared-user-file-reader-review).
 
 Same-home dashboard acceptance (FS-09.A69, FS-10.R28) is open for the Antigravity bundled
 runtime. The operator owns the decision to authorize a state compatibility design that keeps

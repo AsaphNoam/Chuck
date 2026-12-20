@@ -11,6 +11,7 @@ import type { AnnotationDraft } from "../../api/types";
 import { clipAnnotationExcerpt } from "../../lib/annotations";
 import { useRevealInFinder } from "../../lib/revealInFinder";
 import { claimWebLink, isHtmlPath, pathActions, webLinkActions, type OpenInBrowser } from "../../lib/linkActions";
+import { classifyFileLink } from "./renderers/filePath";
 import { copyImage } from "../../lib/copyText";
 import { useSurfaceFailure } from "../../lib/surfaceFailure";
 import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextMenu";
@@ -219,8 +220,12 @@ export function useFileReader({ agentId, link, load, probe, editor, selected = t
   };
 }
 
-export function FileViewer({ agentId, link, onClose, onOpenFile, onPathResolved, onSelectionMenu, onOpenInBrowser, load, showReload = true, closeIcon = false }: {
+export function FileViewer({ agentId, link, onClose, onOpenFile, onPathResolved, onSelectionMenu, onOpenInBrowser, load, showReload = true, closeIcon = false, pathScoped = true }: {
   showReload?: boolean;
+  /** False when `link.path` is only a display name, such as an uploaded copy's
+   *  file name: no action may then treat it, or a path resolved from it, as a
+   *  file in the agent's workspace (FS-03.R82/R119). */
+  pathScoped?: boolean;
   closeIcon?: boolean;
   agentId: string;
   link: FileLink;
@@ -234,13 +239,14 @@ export function FileViewer({ agentId, link, onClose, onOpenFile, onPathResolved,
   onSelectionMenu?: (selection: { x: number; y: number; text: string; draft: AnnotationDraft; link?: string }) => void;
 }) {
   const reader = useFileReader({ agentId, link, load, onPathResolved });
-  return <FileViewerView reader={reader} onClose={onClose} onOpenFile={onOpenFile} onSelectionMenu={onSelectionMenu} onOpenInBrowser={onOpenInBrowser} showReload={showReload} closeIcon={closeIcon} />;
+  return <FileViewerView reader={reader} onClose={onClose} onOpenFile={onOpenFile} onSelectionMenu={onSelectionMenu} onOpenInBrowser={onOpenInBrowser} showReload={showReload} closeIcon={closeIcon} pathScoped={pathScoped} />;
 }
 
 /** The one reader view. The agent workspace shows it docked beside the
  *  conversation or inside Focus file; the room shows it alone. */
-export function FileViewerView({ reader, variant, onClose, closeLabel = "Close", onOpenFile, onSelectionMenu, onAnnotateSelection, onOpenInBrowser, actions, tabs, mobile = false, showReload = true, closeIcon = false }: {
+export function FileViewerView({ reader, variant, onClose, closeLabel = "Close", onOpenFile, onSelectionMenu, onAnnotateSelection, onOpenInBrowser: scopedOpenInBrowser, actions, tabs, mobile = false, showReload = true, closeIcon = false, pathScoped = true }: {
   showReload?: boolean;
+  pathScoped?: boolean;
   closeIcon?: boolean;
   mobile?: boolean;
   reader: FileReader;
@@ -265,7 +271,9 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
   // Menu failures show inside the viewer: a toast is hidden behind a modal
   // reader and the phone has no toast area (FS-03.R138, INV §8).
   const { menuFailure, reportMenuFailure, clearMenuFailure } = reader;
-  const revealInFinder = useRevealInFinder();
+  const scopedReveal = useRevealInFinder();
+  const revealInFinder = pathScoped ? scopedReveal : undefined;
+  const onOpenInBrowser = pathScoped ? scopedOpenInBrowser : undefined;
   const editorIdentity = reader.editor?.identity;
   const recoveredDraft = editorIdentity ? getDraft(editorIdentity) : undefined;
   const editInitial: FileContent | undefined = view.status === "loaded" ? view.file : recoveredDraft ? {
@@ -322,9 +330,14 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
   const currentSelection = () => !reader.editing && view.status === "loaded" && !view.file.image && !showFormatted && !showHtml && !showTable ? selectionDraft(bodyRef.current, view.file.path, showRendered) : null;
 
   // The loaded file's own path is literal; only a claimed link is parsed (FS-03.R119).
-  const openFileMenu = (x: number, y: number, link?: string) => setMenu({ x, y, actions: link
-    ? webLinkActions(link, reportMenuFailure, onOpenInBrowser, revealInFinder)
-    : pathActions(shownPath, reportMenuFailure, onOpenInBrowser, revealInFinder) });
+  // An unscoped reader offers only a web link's own actions.
+  const openFileMenu = (x: number, y: number, link?: string) => {
+    const actions = !pathScoped ? (link && !classifyFileLink(link) ? webLinkActions(link, reportMenuFailure) : [])
+      : link ? webLinkActions(link, reportMenuFailure, onOpenInBrowser, revealInFinder)
+      : pathActions(shownPath, reportMenuFailure, onOpenInBrowser, revealInFinder);
+    if (actions.length) setMenu({ x, y, actions });
+  };
+  const fileMenu = pathScoped && (isHtml || revealInFinder);
   useEffect(() => { setMenu(null); }, [shownPath, view.status, rendered]);
 
   const openSelectionMenu = (event: MouseEvent<HTMLDivElement>) => {
@@ -335,16 +348,19 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
       event.preventDefault();
       setMenu({ x: event.clientX, y: event.clientY, actions: [
         { label: "Copy image", select: () => { clearMenuFailure(); void copyImage(imageBlob(image), reportMenuFailure); } },
-        ...pathActions(shownPath, reportMenuFailure, onOpenInBrowser, revealInFinder),
+        ...(pathScoped ? pathActions(shownPath, reportMenuFailure, onOpenInBrowser, revealInFinder) : []),
       ] });
     } else if (selected && onSelectionMenu) {
       event.preventDefault();
       onSelectionMenu({ x: event.clientX, y: event.clientY, text: selected.text, draft: selected.draft, link: claimWebLink(event) ?? (isHtml ? shownPath : undefined) });
-    } else if (isHtml || revealInFinder) {
+    } else {
       // A right-click on a rendered link is claimed here, so the one menu that
-      // opens acts on the linked file, not the file being read (FS-03.R119, INV §2).
+      // opens acts on the linked file, not the file being read (FS-03.R119, INV §2),
+      // and its failures show inside this reader (FS-03.R138, INV §8).
+      const claimed = claimWebLink(event);
+      if (!fileMenu && !claimed) return;
       event.preventDefault();
-      openFileMenu(event.clientX, event.clientY, claimWebLink(event));
+      openFileMenu(event.clientX, event.clientY, claimed);
     }
   };
 
@@ -363,7 +379,7 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
       {!mobile && tabs}
       <header className="file-viewer-header" data-slot="header">
         {mobile && <button type="button" onClick={onClose} aria-label={closeLabel}>‹ Back</button>}
-        <span className="file-viewer-path" title={shownPath} onContextMenu={isHtml || revealInFinder ? (event) => { event.preventDefault(); openFileMenu(event.clientX, event.clientY); } : undefined}><bdi dir="ltr">{shownPath}</bdi></span>
+        <span className="file-viewer-path" title={shownPath} onContextMenu={fileMenu ? (event) => { event.preventDefault(); openFileMenu(event.clientX, event.clientY); } : undefined}><bdi dir="ltr">{shownPath}</bdi></span>
         {mobile && <details className="phone-reader-menu">
           <summary aria-label="File options">•••</summary>
           <div className="phone-reader-options">
@@ -389,7 +405,7 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
             <button type="button" className="ad-button-secondary" onPointerDown={() => { pressed.current = currentSelection()?.draft ?? null; }} onClick={(click) => { click.currentTarget.focus(); annotateSelection(); }}>Annotate selection</button>
           )}
           {actions}
-          {onClose && <button type="button" className="ad-button-secondary" onClick={() => {
+          {onClose && <button type="button" className={closeIcon ? "ad-button-icon" : "ad-button-secondary"} onClick={() => {
             if (reader.editor && draftPersistenceUnsafe()) void confirmDraftLeave().then((allowed) => { if (allowed) onClose(); });
             else onClose();
           }} aria-label={closeIcon ? closeLabel : undefined} title={closeIcon ? closeLabel : undefined}>{closeIcon ? <span aria-hidden="true">×</span> : closeLabel}</button>}
@@ -438,12 +454,12 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
         ) : view.status === "loaded" && (view.file.image ? (
           <FileImage key={view.readAt.getTime()} image={view.file.image} path={view.file.path} />
         ) : showHtml ? (
-          <HtmlPreview key={view.readAt.getTime()} content={view.file.content} path={view.file.path} onContextMenu={onOpenInBrowser || revealInFinder ? (x, y) => openFileMenu(x, y) : undefined} />
+          <HtmlPreview key={view.readAt.getTime()} content={view.file.content} path={view.file.path} onContextMenu={pathScoped && (onOpenInBrowser || revealInFinder) ? (x, y) => openFileMenu(x, y) : undefined} />
         ) : showTable ? (
           <CsvTable rows={csvTable.rows} columns={csvTable.columns} sort={csvSort} onSort={(sort) => setCsvSortState({ path: shownPath, sort })} />
         ) : showRendered ? (
           <div className="file-viewer-rendered">
-            <SanitizedMarkdown text={view.file.content} onOpenFile={onOpenFile} sourcePath={view.file.path} onOpenInBrowser={onOpenInBrowser} />
+            <SanitizedMarkdown text={view.file.content} onOpenFile={onOpenFile} sourcePath={view.file.path} onOpenInBrowser={onOpenInBrowser} localLinks={pathScoped} />
           </div>
         ) : (
           <>
