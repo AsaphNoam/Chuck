@@ -62,15 +62,40 @@ export type PinnedTabSpec = {
   render: (strip: ReactNode) => ReactNode;
 };
 
+// How many notices are mounted: a tab-menu failure with none to show it goes to the toast.
+let mountedNotices = 0;
+
+/** A tab-menu failure shows in the shared notice, which each host keeps visible and
+ *  which outlives a tab switch; with no notice mounted it falls back to the toast
+ *  (FS-03.R138, INV §8). */
+function reportTabMenuFailure(title: string, body: string) {
+  if (mountedNotices > 0) fileTabs.reportFailure(title, body);
+  else useUiStore.getState().pushError(title, body);
+}
+
 /** Shared saved-tab feedback, mounted by each owner surface even with no tabs. */
 export function FileTabsNotice() {
   const notice = useFileTabsStore((state) => state.notice);
-  if (!notice) return null;
+  const failure = useFileTabsStore((state) => state.failure);
+  useEffect(() => {
+    mountedNotices++;
+    return () => { mountedNotices--; };
+  }, []);
   return (
-    <p className="file-tabs-notice" role="status">
-      <span>{notice}</span>
-      <button type="button" className="ad-button-secondary" onClick={fileTabs.dismissNotice}>Dismiss</button>
-    </p>
+    <>
+      {failure && (
+        <p className="file-tabs-notice" role="alert">
+          <span>{failure.title}: {failure.body}</span>
+          <button type="button" className="ad-button-secondary" onClick={fileTabs.dismissFailure}>Dismiss</button>
+        </p>
+      )}
+      {notice && (
+        <p className="file-tabs-notice" role="status">
+          <span>{notice}</span>
+          <button type="button" className="ad-button-secondary" onClick={fileTabs.dismissNotice}>Dismiss</button>
+        </p>
+      )}
+    </>
   );
 }
 
@@ -164,7 +189,6 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
   const [menu, setMenu] = useState<PointerMenuState | null>(null);
   const tabIds = JSON.stringify(tabs.map((tab) => tab.id));
   useEffect(() => setMenu(null), [active?.id, tabIds]);
-  const pushError = useUiStore((state) => state.pushError);
   const revealInFinder = useRevealInFinder();
   const list = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState<string | null>(null);
@@ -262,7 +286,7 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
                     onContextMenu={(event) => {
                       event.preventDefault();
                       event.stopPropagation();
-                      setMenu({ x: event.clientX, y: event.clientY, actions: pathActions(tab.path, pushError, openBrowserFor ? (path) => openBrowserFor(tab, path) : undefined, revealInFinder) });
+                      setMenu({ x: event.clientX, y: event.clientY, actions: pathActions(tab.path, reportTabMenuFailure, openBrowserFor ? (path) => openBrowserFor(tab, path) : undefined, revealInFinder) });
                     }}
                     onKeyDown={(event) => onKeyDown(event, index)}
                   />

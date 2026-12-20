@@ -9,9 +9,11 @@ import {
 // reading anchors change on every scroll, so they live outside React state and
 // are only read when a tab's reader is created. Nothing here holds file bytes.
 
-type FileTabsState = { owners: Owners; notice: string | null };
+// `failure` is the latest failed tab-menu action, shown by FileTabsNotice where each
+// host keeps it visible, including inside Focus file and the phone reader (FS-03.R138).
+type FileTabsState = { owners: Owners; notice: string | null; failure: { title: string; body: string } | null };
 
-export const useFileTabsStore = create<FileTabsState>(() => ({ owners: {}, notice: null }));
+export const useFileTabsStore = create<FileTabsState>(() => ({ owners: {}, notice: null, failure: null }));
 
 const views = new Map<string, TabView>();
 const SAVE_DELAY_MS = 400;
@@ -154,6 +156,12 @@ export const fileTabs = {
   },
   dismissNotice() {
     useFileTabsStore.setState({ notice: null });
+  },
+  reportFailure(title: string, body: string) {
+    useFileTabsStore.setState({ failure: { title, body } });
+  },
+  dismissFailure() {
+    useFileTabsStore.setState({ failure: null });
   },
 };
 

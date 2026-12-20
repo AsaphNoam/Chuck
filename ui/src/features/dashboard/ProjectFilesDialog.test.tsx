@@ -7,6 +7,7 @@ import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { ScopedProjectDashboard } from "./ProjectDashboard";
 import { useAgentStore } from "../../store/agentStore";
+import { useUiStore } from "../../store/uiStore";
 
 // FS-11.R11–R16: the project Files dialog. The oracle is the server catalog
 // shape of TS-03.R93, already sorted newest first.
@@ -172,6 +173,51 @@ describe("Project Files dialog", () => {
     await waitFor(() => expect(reveals).toEqual(["tool.ts"]));
     expect(rowNames(dialog)).toHaveLength(8);
     open.mockRestore();
+  });
+
+  // MODAL-TOAST-1 (FS-11.R16, FS-03.R138, INV §8): the dialog covers the desktop
+  // toast, so a row-menu failure shows inside it, for Copy path and Open in Finder.
+  it("shows row-menu Copy path and Open in Finder failures inside the dialog", async () => {
+    const writeText = vi.fn(() => Promise.reject(new Error("Write blocked")));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    server.use(http.post("/api/projects/app/resource-file/reveal-in-finder", () =>
+      HttpResponse.json({ error: { code: "reveal_failed", message: "Finder is unavailable" } }, { status: 500 })));
+    try {
+      const dialog = await openFiles();
+      const toastsBefore = useUiStore.getState().toasts.length;
+      fireEvent.contextMenu(dialog.querySelector('tr[data-path="tool.ts"]')!);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Copy path" }));
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("Copy failed: Write blocked");
+      expect(writeText).toHaveBeenCalledWith("/home/.chuck/project-resources/app/tool.ts");
+      fireEvent.contextMenu(dialog.querySelector('tr[data-path="tool.ts"]')!);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Open in Finder" }));
+      await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("Could not open in Finder: Finder is unavailable"));
+      expect(useUiStore.getState().toasts).toHaveLength(toastsBefore);
+      fireEvent.click(within(within(dialog).getByRole("alert")).getByRole("button", { name: "Dismiss" }));
+      expect(within(dialog).queryByRole("alert")).toBeNull();
+    } finally {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
+  // MODAL-TOAST-1 (INV §8): a Finder failure that lands after the dialog closed is
+  // not lost; with no dialog to show it, it goes to the toast.
+  it("reports a row-menu Finder failure that lands after the dialog closes as a toast", async () => {
+    let fail: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { fail = resolve; });
+    server.use(http.post("/api/projects/app/resource-file/reveal-in-finder", async () => {
+      await gate;
+      return HttpResponse.json({ error: { code: "reveal_failed", message: "Finder is unavailable" } }, { status: 500 });
+    }));
+    const dialog = await openFiles();
+    const toastsBefore = useUiStore.getState().toasts.length;
+    fireEvent.contextMenu(dialog.querySelector('tr[data-path="tool.ts"]')!);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open in Finder" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fail();
+    await waitFor(() => expect(useUiStore.getState().toasts).toHaveLength(toastsBefore + 1));
+    expect(useUiStore.getState().toasts.at(-1)).toMatchObject({ title: "Could not open in Finder" });
   });
 
   it("shows a failed read with Retry, and a partial catalog as incomplete", async () => {

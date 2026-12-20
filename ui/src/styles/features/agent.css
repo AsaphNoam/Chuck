@@ -2337,6 +2337,9 @@ a.agent-mini-card:focus-visible {
   padding: var(--ad-space-2) var(--ad-space-3);
 }
 
+/* A failed tab-menu action reads as an error, like the reader's own (FS-03.R138). */
+.file-tabs-notice[role="alert"] { color: var(--ad-state-error); }
+
 /* Focus file's reader slot takes part in the dialog's grid directly. */
 .file-focus-reader {
   display: contents;

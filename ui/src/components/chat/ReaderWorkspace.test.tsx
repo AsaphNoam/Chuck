@@ -6,11 +6,13 @@ import { http, HttpResponse } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useAgentStore } from "../../store/agentStore";
 import { useAnnotationStore } from "../../store/annotationStore";
+import { useUiStore } from "../../store/uiStore";
 import { AgentStage, type PanelSlots } from "./AgentStage";
 import { TranscriptView } from "./TranscriptView";
 import type { FileLink } from "./renderers/filePath";
 import { MenuPortalContext, PointerContextMenu } from "../ui/PointerContextMenu";
 import { ConversationTabsRoute } from "../../features/fileTabs/testing";
+import { useFileTabsStore } from "../../features/fileTabs/store";
 
 let reads: string[] = [];
 let releaseSend: (() => void) | null = null;
@@ -39,6 +41,7 @@ afterEach(() => {
   releaseSend = null;
   useAnnotationStore.setState({ bySource: {}, overallBySource: {}, editedAt: {}, collapsedBySource: {} });
   useAgentStore.setState({ agents: {} });
+  useFileTabsStore.setState({ failure: null });
   server.resetHandlers();
 });
 afterAll(() => server.close());
@@ -118,6 +121,57 @@ describe("reader workspace", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(document.querySelector(".file-viewer")).toBeNull();
     expect(reads).toHaveLength(3);
+  });
+
+  // MODAL-TOAST-1 (FS-03.R138, INV §8): Focus file covers the desktop toast, so a
+  // saved tab's menu failure shows inside the dialog, and the tab keeps its actions.
+  it("shows a saved tab's Copy path failure inside Focus file, not as a hidden toast", async () => {
+    const writeText = vi.fn(() => Promise.reject(new Error("Write blocked")));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      render(<Page initial={{ path: "docs/notes.md" }} />);
+      await screen.findByRole("heading", { name: /Notes/ });
+      fireEvent.click(screen.getByRole("button", { name: "Focus file" }));
+      const dialog = await screen.findByRole("dialog", { name: "Focus file" });
+      const toastsBefore = useUiStore.getState().toasts.length;
+      fireEvent.contextMenu(within(dialog).getByRole("tab", { name: "notes.md" }), { clientX: 10, clientY: 10 });
+      fireEvent.click(await within(dialog).findByRole("button", { name: "Copy path" }));
+      const alert = await within(dialog).findByRole("alert");
+      expect(alert).toHaveTextContent("Copy failed: Write blocked");
+      expect(writeText).toHaveBeenCalledWith("docs/notes.md");
+      expect(useUiStore.getState().toasts).toHaveLength(toastsBefore);
+      fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
+      expect(within(dialog).queryByRole("alert")).toBeNull();
+    } finally {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
+  // MODAL-TOAST-1 (INV §8): a tab-menu failure that lands after switching tabs still
+  // shows in Focus file; it belongs to the open surface, not the tab it came from.
+  it("shows a saved tab's late Copy path failure inside Focus file after a tab switch", async () => {
+    let reject: (error: Error) => void = () => {};
+    const writeText = vi.fn(() => new Promise<void>((_resolve, fail) => { reject = fail; }));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      render(<Page initial={{ path: "docs/notes.md" }} />);
+      await screen.findByRole("heading", { name: /Notes/ });
+      fireEvent.click(screen.getByRole("button", { name: "Focus file" }));
+      const dialog = await screen.findByRole("dialog", { name: "Focus file" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "other" }));
+      await within(dialog).findByRole("tab", { name: "other.md" });
+      fireEvent.contextMenu(within(dialog).getByRole("tab", { name: "other.md" }), { clientX: 10, clientY: 10 });
+      fireEvent.click(await within(dialog).findByRole("button", { name: "Copy path" }));
+      expect(writeText).toHaveBeenCalledWith("docs/other.md");
+      fireEvent.click(within(dialog).getByRole("tab", { name: "notes.md" }));
+      await waitFor(() => expect(within(dialog).getByRole("tab", { name: "notes.md" })).toHaveAttribute("aria-selected", "true"));
+      const toastsBefore = useUiStore.getState().toasts.length;
+      await act(async () => reject(new Error("Write blocked")));
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("Copy failed: Write blocked");
+      expect(useUiStore.getState().toasts).toHaveLength(toastsBefore);
+    } finally {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
   });
 
   it("keeps a send in flight across focus and return", async () => {

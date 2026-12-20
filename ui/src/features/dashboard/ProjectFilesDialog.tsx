@@ -7,7 +7,7 @@ import type { FileLink } from "../../components/chat/renderers/filePath";
 import { fileActions, isHtmlPath } from "../../lib/linkActions";
 import { openProjectFileTab } from "../../lib/projectFileTab";
 import { RevealInFinderScope, useRevealSupported } from "../../lib/revealInFinder";
-import { useUiStore } from "../../store/uiStore";
+import { useSurfaceFailure } from "../../lib/surfaceFailure";
 
 // The project Files dialog owns browse and preview for one project's shared
 // folder (FS-11.R11–R16, TS-08.R172/R173). List context lives only here.
@@ -46,7 +46,9 @@ export function ProjectFilesDialog({ projectId, title, resourceDir, onClose, ret
   /** Close and Escape return focus here, the dashboard's Files button (FS-11.R13). */
   returnFocus?: React.RefObject<HTMLElement>;
 }) {
-  const pushError = useUiStore((state) => state.pushError);
+  // Row-menu failures show inside the dialog, which covers the desktop toast; one
+  // that lands after the dialog closes goes to the toast (FS-11.R16, FS-03.R138, INV §8).
+  const { failure: menuFailure, report: reportMenuFailure, clear: clearMenuFailure } = useSurfaceFailure();
   const revealSupported = useRevealSupported();
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   const [state, setState] = useState<CatalogState>({ status: "loading" });
@@ -119,7 +121,7 @@ export function ProjectFilesDialog({ projectId, title, resourceDir, onClose, ret
 
   // Copy path is absolute; reveal and the HTML tab take the root-relative path
   // within this project's scope (FS-11.R16, TS-08.R173).
-  const actionsFor = (entry: ResourceEntry) => fileActions(pushError, {
+  const actionsFor = (entry: ResourceEntry) => fileActions(reportMenuFailure, {
     path: entry.path,
     copyPath: `${resourceDir}/${entry.path}`,
     open: entry.kind === "file" && isHtmlPath(entry.name) ? { label: "Open in new tab", run: (path) => openProjectFileTab(projectId, path) } : undefined,
@@ -158,6 +160,12 @@ export function ProjectFilesDialog({ projectId, title, resourceDir, onClose, ret
             <Dialog.Title data-slot="title">Files · {title}</Dialog.Title>
             <Dialog.Close asChild><button type="button" className="ad-button-secondary">Close</button></Dialog.Close>
           </header>
+          {/* Above both list and preview, so a reveal that fails late still shows. */}
+          {menuFailure && (
+            <p className="file-viewer-error file-viewer-menu-failure" role="alert">
+              {menuFailure.title}: {menuFailure.body} <button type="button" className="ad-button-secondary" onClick={clearMenuFailure}>Dismiss</button>
+            </p>
+          )}
           <MenuPortalContext.Provider value={content}>
             {preview && <ProjectFilePreview key={projectId} projectId={projectId} link={preview} onBack={backToFiles} onOpenFile={setPreview} />}
             <div className="project-files-browser" hidden={preview !== null}>

@@ -1387,7 +1387,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   PNG, converting JPEG, WebP or GIF (its first frame). A browser without image clipboard access,
   or a failed conversion or write, reports **Copy failed** and changes nothing. The viewer's
   file-menu failures show inside the viewer, in desktop chat, Focus file, Project Files, Think
-  Tank and the phone reader alike. On the phone the menu opens inside the reader, and Escape
+  Tank and the phone reader alike. Saved file-tab menu failures show with the tabs' shared
+  notice, which stays visible in Focus file and the phone reader across a tab switch. A failure
+  that lands after its surface has closed shows as a toast. On the phone the menu opens inside the reader, and Escape
   closes it before the reader. An image that failed to display offers no Copy image.
 - **R120 — Render CSV as a table in the existing viewer.** Complete readable `.csv`
   files offer **Table** and **Source**, defaulting to Table for an uncited file that can be parsed.

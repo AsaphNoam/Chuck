@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { getFileContent, probeFileContent } from "../../api/client";
 import type { FileContent, FileProbe } from "../../api/types";
 import { useFileFreshness } from "../../features/fileTabs/useFileFreshness";
@@ -12,6 +12,7 @@ import { clipAnnotationExcerpt } from "../../lib/annotations";
 import { useRevealInFinder } from "../../lib/revealInFinder";
 import { claimWebLink, isHtmlPath, pathActions, webLinkActions, type OpenInBrowser } from "../../lib/linkActions";
 import { copyImage } from "../../lib/copyText";
+import { useSurfaceFailure } from "../../lib/surfaceFailure";
 import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextMenu";
 import { HtmlPreview } from "./HtmlPreview";
 import { CsvTable } from "./CsvTable";
@@ -76,10 +77,8 @@ export function useFileReader({ agentId, link, load, probe, editor, selected = t
   // A file-menu failure belongs to the open file, not one presentation of it, so a
   // copy that fails after the view moves between chat and Focus file still shows
   // (FS-03.R138, INV §8).
-  const [menuFailure, setMenuFailure] = useState<{ title: string; body: string } | null>(null);
-  const reportMenuFailure = useCallback((title: string, body: string) => setMenuFailure({ title, body }), []);
-  const clearMenuFailure = useCallback(() => setMenuFailure(null), []);
-  useEffect(() => { setMenuFailure(null); }, [link?.path]);
+  const { failure: menuFailure, report: reportMenuFailure, clear: clearMenuFailure } = useSurfaceFailure();
+  useEffect(() => { clearMenuFailure(); }, [link?.path, clearMenuFailure]);
   const [rendered, setRenderedState] = useState(initialView?.rendered ?? true);
   const [reloadKey, setReloadKey] = useState(0);
   // A tab's read that its limiter dropped before it started; it reads again

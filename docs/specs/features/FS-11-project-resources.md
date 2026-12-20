@@ -102,7 +102,7 @@ repository change or commit.
   **Open in Finder** reveals the selected file on the local Mac (FS-03.R119). **Open in new tab**
   is available for HTML files and opens a separate tab in the current browser with the existing
   sandboxed HTML viewer (FS-03.R109). The modal stays on its current list state. Failed clipboard,
-  preview, or Finder actions report the failure and preserve the list. The project viewer also
+  preview, or Finder actions report the failure inside the modal, or as a toast once it has closed, and preserve the list. The project viewer also
   offers the shared CSV display (FS-03.R120). The standalone preview fills the available
   viewport below the application header and viewer toolbar, including the HTML frame, while
   remaining read-only and sandboxed.

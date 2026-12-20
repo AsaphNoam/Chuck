@@ -1416,17 +1416,6 @@ INV §§5/14/15/16/18/19/24).
 The design review is closed. The implementation review unit (CHAT-QUEUE-1 to -4) is fixed; see
 the [ready change](../ready-changes/five-message-chat-queue.md).
 
-### Menu failures behind modal surfaces (found while fixing Copy image, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Worth fixing** **MODAL-TOAST-1** — The file viewer now reports its own menu failures
-  inside the reader (FS-03.R138). Two sibling menus still report through the desktop toast, which
-  renders below dialogs (`ui/src/styles/features/shell.css:308`,
-  `ui/src/styles/components/primitives.css:426`). The saved file-tab menu shows inside Focus file
-  (`ui/src/features/fileTabs/FileTabs.tsx:265`). The Project Files row menu shows inside its
-  dialog (`ui/src/features/dashboard/ProjectFilesDialog.tsx:122`). A failed Copy path or Open in
-  Finder from either is hidden behind the open dialog. Report in the active surface. Verify a
-  blocked write is visible with each dialog open (TS-08.R173, INV §§8/13).
-
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** **SKILL-PICK-IME-1** — The Android Chrome recording reproduces text corruption
