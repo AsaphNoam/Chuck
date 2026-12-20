@@ -551,7 +551,12 @@ Stop apply only to the selected running, stoppable activity from the issuing gen
 ineligible requests are refused. Acceptance shows a pending Stop until a correlated terminal event
 settles it. Refusal or a missing terminal event keeps the last reported activity state and uses
 the shared error and recovery feedback. Coordinated results use the existing scoped callers and
-ordinary approval flow. Cancellation or restart preserves one committed outcome or exposes an
+ordinary approval flow. On the qualified Antigravity coordination route, an ordinary task report
+can settle only the task execution and turn that issued it. Approval authorizes the original
+invocation. If its execution is missing, no longer current or reassigned, the report is refused
+with a reason and leaves results, release and dependents untouched. A new report must come from
+the execution that owns the work. Existing report callers outside this route retain their prior
+contract. Cancellation or restart preserves one committed outcome or exposes an
 explicit interruption through the existing task, run or room recovery flow. Releasing a borrowed
 agent preserves unrelated private work.
 
@@ -1126,10 +1131,20 @@ implementation but cannot activate a production route.
   Interrupt scoped coordination at approval and after durable result commit but before reply
   or release. Across cancellation, restart and late old-owner callbacks, verify one settlement
   or explicit interruption, no duplicate wake or successor, correct dependent and room state,
-  and preservation of unrelated private work on a borrowed agent.
+  and preservation of unrelated private work on a borrowed agent. Hold an ordinary Antigravity
+  report across approval or delayed tool delivery, cancel and release its task, then assign
+  another task to the same borrowed runtime without changing the launch generation. Use the
+  real scoped tool entry and shared acceptance path. A missing, stale or mismatched execution
+  handle or originating turn must produce no task result, work-result registration, release
+  intent or dependent effect. Also exercise a later turn of the same execution and cancellation
+  after approval but before acceptance. A current report sent after ordinary approval settles
+  exactly once even if repeated. Deny and cancel produce no result. An existing ordinary caller
+  outside the qualified route can still report without an execution handle.
   For packaged signed-in acceptance, close A56 and separately trace real project skill
   invocation through mail, wake, ordinary approval, result, dependent stage and room
-  participant/judge exchange, including an unrelated approval. Record native evidence separately
+  participant/judge exchange, including an unrelated approval. Verify preservation of the
+  originating ordinary report arguments through approval on the selected executable and
+  ACP/MCP contract. Record native evidence separately
   for each optional operation on the selected executable and ACP contract, including the Steer
   idle and lost-reply behavior and targeted Stop address and terminal carrier where supported.
   Fixture and recorded-frame evidence verifies Chuck behavior. Each production control requires

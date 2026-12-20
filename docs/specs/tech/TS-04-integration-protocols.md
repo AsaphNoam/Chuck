@@ -2649,6 +2649,39 @@ Provider approval and tool output confer no settlement authority. This reuses FS
 FS-16.R4/R17/R61, FS-14.R70–R71/R83–R84 and FS-21.R42 (INV §§4/6/15/18/19/23).
 Any new transport remains under the separate FS-17 transport gate.
 
+For ordinary task reports on the Antigravity coordinated route, bind strict report admission
+to the host-selected authenticated registration for its lifetime, including between assignments.
+Borrow only a registration already using strict admission for this route. A compatibility-mode
+runtime remains available for its existing work. A tool argument, display title or approval
+decision cannot select compatibility mode. Keep TS-10.R31 handle-optional acceptance for
+existing standalone report callers outside this route and retain the stage report contract.
+Use the shared `report_task_result` tool. Its ordinary report on this route must carry the
+existing non-secret `execution_handle` and an additive `execution_turn` argument. Chuck supplies
+both in the inline assignment for the admitted turn. Publish neither as usable authority until
+the existing assignment confirmation has bound task, attempt, generation and turn. The handle
+identifies the start or continuation attempt. The turn distinguishes later turns that retain
+the same handle. Tool guidance requires the pair from the originating assignment and keeps it
+on those exact report arguments through the ordinary provider approval wait and subsequent MCP
+call. A stale report must never be rebuilt with values from the current assignment.
+
+Qualification for this route must demonstrate that the selected executable and ACP/MCP contract
+preserve the originating arguments through ordinary approval and send only the approved invocation,
+including delayed delivery and deny/cancel controls. If unproved, keep coordinated report support
+disabled for the candidate. Continue to use R117 approval without requiring Chuck to identify a
+report from a flattened permission name. Approval is independent of the authenticated scoped
+caller and supplies no assignment authority.
+
+Resolve the report target from the supplied execution binding under the authenticated agent and
+generation. Never infer either missing value from whichever task or turn is current at approval
+or MCP arrival. In the shared result transaction, require the exact task with the confirmed
+attempt/handle and execution turn, a matching assigned caller and generation, and reportable
+state without pending yield/release or closed ownership. Require the same live turn under the
+runtime's turn fence through acceptance. Serialize the durable check and commit with owner
+transitions at the effect boundary. Reject a missing, mismatched, superseded or already
+settled binding before any result, output, release, or dependent write or publication. Use the
+existing cancellation, turn-end and generation teardown paths for pending approvals. Reuse the
+durable result and cleanup intent for committed reports across a lost reply or restart under R134.
+
 **R135 (planned) — Supervise Antigravity terminal sessions and hooks.** Use a backend-owned
 interactive launch profile in the existing terminal runtime. Resolve the same executable/model,
 compose cwd, additional directories, additive persona, scoped coordination and native resume ID.
