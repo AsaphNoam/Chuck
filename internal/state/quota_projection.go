@@ -21,6 +21,10 @@ type QuotaProjection struct {
 	ChecksRemaining int    `json:"checks_remaining"`
 }
 
+func (q *QuotaProjection) BlocksHistory() bool {
+	return q != nil && (q.ContinuationState == QuotaScheduled || q.ContinuationState == "waiting" || q.ContinuationState == "starting")
+}
+
 func (s *Store) QuotaProjection(agentID string) (*QuotaProjection, error) {
 	q, err := s.GetQuota(agentID)
 	if errors.Is(err, ErrNotFound) || err == nil && q.State == QuotaContinued {

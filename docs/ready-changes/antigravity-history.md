@@ -1,6 +1,7 @@
 # Clone, fork and edit Antigravity conversations
 
-**State:** Fixture-backed implementation complete, awaiting independent product review
+**State:** Fixture-backed implementation complete. AGY-HISTORY-1 through -4 are closed.
+All four FS-09.A62 routes await separate packaged, signed-in qualification.
 
 **Why:** Complete the operator-requested Antigravity expansion.
 

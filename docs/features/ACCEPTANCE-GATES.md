@@ -65,7 +65,8 @@ receipt qualifies it.
   non-persistence across lost replies and restart. Exercise both entry points.
 - **First-message Edit:** Prove the native fork advertisement prerequisite and fresh replacement
   from the original frozen context with retained attachments. Verify one revised submission
-  and recoverable text after interrupted setup.
+  and recoverable text after interrupted setup. Verify attempt-scoped cleanup of an
+  acknowledged unpublished candidate across restart, with the original conversation intact.
 - **Earlier Fork from here:** Qualify one historical point format and prove the final child's
   complete selected turn, including the tool tail, against both adjacent boundaries. Apply the
   head route's child ownership, setup and interruption requirements to this route as well.

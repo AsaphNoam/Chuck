@@ -78,6 +78,10 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeAgentArchived, "agent is archived"))
 		return
 	}
+	if ae := s.freshEditCleanupGate(id); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
 	if ae := s.rewindingGate(id); ae != nil {
 		writeAPIError(w, ae)
 		return

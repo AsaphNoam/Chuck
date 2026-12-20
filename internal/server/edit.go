@@ -375,12 +375,21 @@ func (s *Server) validateEdit(agent state.Agent, req editRequest) (editPlan, run
 	if gate := state.EditAvailability(view, snap.LastSessionID, false); !gate.Available {
 		return none, runtime.Message{}, snap, editUnavailable(gate.Reason)
 	}
-	// An assignment, including a waiting or ready continuation, owns the
-	// agent's next turn; Edit must not replace the context it continues.
-	if _, err := s.stateStore.TaskAssignment(id); err == nil {
-		return none, runtime.Message{}, snap, editUnavailable(state.EditReasonTask)
-	} else if !errors.Is(err, state.ErrNotFound) {
-		return none, runtime.Message{}, snap, apiError(runtime.CodeInternal, "read task assignment")
+	history := view.RuntimeCapabilities.AntigravityHistory
+	var owner string
+	if history != nil {
+		owner, err = s.historyOwnerReason(id)
+	} else {
+		owner, err = s.editTaskOwner(id)
+	}
+	if err != nil {
+		return none, runtime.Message{}, snap, apiError(runtime.CodeInternal, state.AntigravityOwnerUnavailable)
+	}
+	if owner != "" {
+		return none, runtime.Message{}, snap, editUnavailable(owner)
+	}
+	if history != nil && history.ResumeRequired {
+		return none, runtime.Message{}, snap, editUnavailable(state.AntigravityResumeRequired)
 	}
 	revision, err := s.stateStore.HistoryRevision(id)
 	if err != nil {
@@ -456,13 +465,12 @@ func (s *Server) validateEdit(agent state.Agent, req editRequest) (editPlan, run
 		return none, runtime.Message{}, snap, apiError(runtime.CodeInternal, "read the selected message")
 	}
 	plan := editPlan{from: latest.Seq, through: tail}
-	history := view.RuntimeCapabilities.AntigravityHistory
 	if previousEnd == nil {
 		if history != nil {
 			if reason := antigravityFirstEditReason(history, *endAfter, latest.Seq, snap.LastSessionID); reason != "" {
 				return none, runtime.Message{}, snap, editUnavailable(reason)
 			}
-			plan.antigravityFirst = &runtime.AntigravityFirstEdit{Binding: history.Binding, OriginalSession: snap.LastSessionID}
+			plan.antigravityFirst = &runtime.AntigravityFirstEdit{Binding: history.Binding, OriginalSession: snap.LastSessionID, RequestID: req.RequestID}
 		}
 		primer, ok := firstMessagePrimer(events, latest.Seq, snap.HistoryPrimer)
 		if !ok {
@@ -664,6 +672,15 @@ func (s *Server) abortEdit(agent state.Agent, snap state.SessionSnapshot, reques
 	if err := s.stateStore.RestoreSwitchSource(agent, snap); err != nil {
 		s.log.Error("restore edit source", "agent", id, "err", err)
 	}
+	rec, err := s.stateStore.ReadEdit(id, requestID)
+	if err != nil {
+		s.log.Error("read aborted edit", "agent", id, "request_id", requestID, "err", err)
+		return
+	}
+	if !s.cleanupInterruptedFreshEdit(rec) {
+		s.touchState(id)
+		return
+	}
 	if restart {
 		ae, stopErr := s.startRuntimeClaimed(ctx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
 			return s.composeSwitchSpecFrom(ctx, agent, snap.LastSessionID, snap, nil)
@@ -860,13 +877,18 @@ func (s *Server) recoverEdit(rec state.EditTransition) {
 	id := rec.AgentID
 	switch rec.Phase {
 	case state.EditPreparing:
-		if snap, err := s.stateStore.ReadSession(id); err == nil && rec.OldSession != "" && snap.LastSessionID != rec.OldSession {
+		// A staged Antigravity candidate never selects itself. A different
+		// selection belongs to another lifecycle decision, not this cleanup.
+		if snap, err := s.stateStore.ReadSession(id); rec.FreshCandidate == "" && err == nil && rec.OldSession != "" && snap.LastSessionID != rec.OldSession {
 			snap.LastSessionID = rec.OldSession
 			if agent, err := s.stateStore.ReadAgent(id); err == nil {
 				if err := s.stateStore.RestoreSwitchSource(agent, snap); err != nil {
 					s.log.Error("restore interrupted edit source", "agent", id, "err", err)
 				}
 			}
+		}
+		if !s.cleanupInterruptedFreshEdit(rec) {
+			return
 		}
 		if err := s.stateStore.AbortEdit(id, rec.RequestID, "Nothing was changed: Chuck restarted while preparing the edit."); err != nil {
 			s.log.Error("abort interrupted edit", "agent", id, "err", err)

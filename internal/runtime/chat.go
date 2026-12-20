@@ -1989,6 +1989,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	// messaging MCP server Phase 5 depends on.
 	resolvedSessionID := ""
 	loaded := false
+	var freshCandidate state.EditTransition
 	configOptions := sessionConfigAdvertisement{}
 	if spec.Fork != nil && spec.Fork.InPlace {
 		// Last-message Edit replaces this agent's provider session with a
@@ -2103,8 +2104,13 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 				as.shutdown()
 				return nil, errors.New("runtime: could not verify the Antigravity Edit candidate identity")
 			}
+			freshCandidate, err = c.recordFreshEdit(as, *edit, sess.SessionID, birth)
+			if err != nil {
+				as.shutdown()
+				return nil, fmt.Errorf("runtime: record the Antigravity Edit candidate: %w", err)
+			}
 			if !r.Registered {
-				c.deleteAntigravityFirstEdit(as, sess.SessionID)
+				c.discardFreshEdit(as, freshCandidate)
 				as.shutdown()
 				return nil, errors.New("runtime: could not verify the Antigravity Edit candidate setup")
 			}
@@ -2118,8 +2124,8 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	as.sessionID = resolvedSessionID
 	as.mu.Unlock()
 	failResumeSetup := func() {
-		if spec.AntigravityFirstEdit != nil {
-			c.deleteAntigravityFirstEdit(as, resolvedSessionID)
+		if freshCandidate.FreshCandidate != "" {
+			c.discardFreshEdit(as, freshCandidate)
 		}
 		as.shutdown()
 	}

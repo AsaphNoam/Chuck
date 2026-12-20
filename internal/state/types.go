@@ -129,6 +129,7 @@ type AntigravityHistoryRoutes struct {
 	HistoricalFork bool   `json:"historical_fork"`
 	FirstEdit      bool   `json:"first_edit"`
 	LaterEdit      bool   `json:"later_edit"`
+	ResumeRequired bool   `json:"-"` // passive stopped-chat decision, never a saved capability
 }
 
 const (
@@ -137,6 +138,8 @@ const (
 	AntigravityFirstEditUnavailable  = "Editing the first message requires qualified Antigravity fresh conversation setup and a fork advertisement."
 	AntigravityLaterEditUnavailable  = "Editing a later message requires qualified Antigravity conversation rewind and a fork advertisement."
 	AntigravityBoundaryUnavailable   = "Chuck could not verify the complete Antigravity history at this conversation point."
+	AntigravityResumeRequired        = "Resume the agent so Chuck can recheck Antigravity history support."
+	AntigravityOwnerUnavailable      = "Chuck could not check what owns this conversation. Try again."
 )
 
 // AttachmentCapabilities is the same bounded input affordance on session reads

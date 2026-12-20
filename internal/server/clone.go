@@ -114,18 +114,15 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 			return cloneResponse{}, apiError(runtime.CodeAgentBusy, state.CloneReasonBusy)
 		}
 		defer chat.ReleaseEdit(sourceID, reservation)
-		if _, err := s.stateStore.TaskAssignment(sourceID); !errors.Is(err, state.ErrNotFound) {
-			return cloneResponse{}, cloneUnavailable(state.EditReasonTask)
-		}
-		if _, err := s.stateStore.OpenEdit(sourceID); !errors.Is(err, state.ErrNotFound) {
-			return cloneResponse{}, cloneUnavailable(state.EditReasonEditing)
-		}
-		quota, err := s.stateStore.QuotaProjection(sourceID)
+		owner, err := s.historyOwnerReason(sourceID)
 		if err != nil {
-			return cloneResponse{}, apiError(runtime.CodeInternal, "read source quota")
+			return cloneResponse{}, apiError(runtime.CodeInternal, state.AntigravityOwnerUnavailable)
 		}
-		if quota != nil && (quota.ContinuationState == state.QuotaScheduled || quota.ContinuationState == "waiting" || quota.ContinuationState == "starting") {
-			return cloneResponse{}, cloneUnavailable(state.EditReasonQuota)
+		if owner != "" {
+			return cloneResponse{}, cloneUnavailable(owner)
+		}
+		if routes.ResumeRequired {
+			return cloneResponse{}, cloneUnavailable(state.AntigravityResumeRequired)
 		}
 	}
 

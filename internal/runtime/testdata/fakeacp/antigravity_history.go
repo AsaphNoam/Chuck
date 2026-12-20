@@ -334,14 +334,16 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 		withHistory(map[string]any{"sessionId": child.ID}, receipt)
 	case "_chuck/historyForkLookup", "session/delete":
 		if msg.Method == "session/delete" && request.FreshEdit != "" {
-			if !exists || conversation.FreshEdit != request.FreshEdit {
+			if mode == "refuse-edit-cleanup" || exists && conversation.FreshEdit != request.FreshEdit {
 				refuse()
 				return
 			}
-			if err := os.Remove(filepath.Join(dir, conversation.ID+".json")); err != nil {
-				panic(err)
+			if exists {
+				if err := os.Remove(filepath.Join(dir, conversation.ID+".json")); err != nil {
+					panic(err)
+				}
 			}
-			respond(id, map[string]any{})
+			withHistory(map[string]any{}, map[string]any{"attemptId": request.FreshEdit, "noEffect": true})
 			return
 		}
 		child, found := fixtureLoad(dir, "child-"+request.Attempt)

@@ -294,10 +294,103 @@ func TestAntigravityHistoryWithdrawalAndFailedHeads(t *testing.T) {
 	}
 }
 
+// FS-09.A62: a failed head does not take away a separately proved earlier cut.
+func TestAntigravityHistoryEarlierForkAfterFailedHead(t *testing.T) {
+	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "all-forks", HeadFork: true, HistoricalFork: true})
+	id := f.launch(t).Agent.AgentID
+	selected := f.prompt(t, id, "Keep this turn")
+	f.prompt(t, id, "Exclude this turn")
+	f.mode(t, "failed-turn")
+	f.prompt(t, id, "The head fails")
+	f.mode(t, "")
+	view, err := f.srv.stateMgr.Touch(id)
+	if err != nil || view.Clone.Available || view.Clone.Reason != state.AntigravityBoundaryUnavailable ||
+		view.Clone.Historical == nil || !view.Clone.Historical.Available {
+		t.Fatalf("independent head and earlier Fork decisions: %+v (%v)", view.Clone, err)
+	}
+	f.call(t, id, "clone", nil, http.StatusUnprocessableEntity)
+	if len(f.wire(t, "session/fork")) != 0 {
+		t.Fatal("refused head reached native fork")
+	}
+	f.call(t, id, "clone", cloneRequest{ThroughSeq: selected.Seq}, http.StatusCreated)
+}
+
+// FS-09.A62: task ownership disables the dashboard actions and rejects direct requests.
+func TestAntigravityHistoryTaskOwnerAffordances(t *testing.T) {
+	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "task-owner", HeadFork: true, HistoricalFork: true, FirstEdit: true})
+	id := f.launch(t).Agent.AgentID
+	f.prompt(t, id, "An otherwise editable message")
+	first, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
+	task := newAgentTask(t, f.srv, id, "assigned work")
+	reservation := state.TaskReservation{AgentID: id, Generation: f.srv.registry.Generation(id), AttemptID: "history-task", Claim: state.ClaimBorrowed}
+	admitted, ok, err := f.srv.stateStore.AdmitReadyTask(task.TaskID, reservation, 8)
+	if err != nil || !ok {
+		t.Fatalf("admit task: %t, %v", ok, err)
+	}
+	f.srv.publishTaskUpdate(admitted)
+	if _, ok, err := f.srv.stateStore.ConfirmTaskStart(task.TaskID, reservation.AttemptID); err != nil || !ok {
+		t.Fatalf("confirm task: %t, %v", ok, err)
+	}
+	view := antigravityDashboardState(t, f, id)
+	if view.Clone.Available || view.Edit.Available || view.Clone.Historical == nil || view.Clone.Historical.Available ||
+		view.Clone.Reason != state.EditReasonTask || view.Clone.Historical.Reason != view.Clone.Reason || view.Edit.Reason != view.Clone.Reason {
+		t.Fatalf("projected Clone %+v, Edit %+v", view.Clone, view.Edit)
+	}
+	clone := f.call(t, id, "clone", nil, http.StatusUnprocessableEntity)
+	edit := f.call(t, id, "edit-last", editRequest{RequestID: "owned-edit", MessageSeq: first.Seq, Text: "Must wait"}, http.StatusUnprocessableEntity)
+	if !strings.Contains(string(clone), view.Clone.Reason) || !strings.Contains(string(edit), view.Edit.Reason) ||
+		len(f.wire(t, "session/fork")) != 0 || len(f.wire(t, "session/new")) != 1 || len(f.wire(t, "session/prompt")) != 1 {
+		t.Fatalf("task-owned admission disagrees with the projection or changed provider history: %s %s", clone, edit)
+	}
+	_, updates, _, unsub := f.srv.eventBus.SubscribeWithSnapshot()
+	defer unsub()
+	resp, body := post(t, f.ts.URL+"/api/tasks/"+task.TaskID+"/cancel", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("cancel borrowed task: %d %s", resp.StatusCode, body)
+	}
+	timer := time.NewTimer(4 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case event := <-updates:
+			view, ok := event.Data.(state.AgentStateUpdate)
+			if ok && view.AgentID == id && view.Clone.Available && view.Edit.Available {
+				f.call(t, id, "clone", nil, http.StatusCreated)
+				return
+			}
+		case <-timer.C:
+			t.Fatal("the task release did not republish available Clone and Edit actions")
+		}
+	}
+}
+
+func antigravityDashboardState(t *testing.T, f antigravityHistoryFixture, id string) state.AgentStateUpdate {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	for frame := range streamSSE(t, ctx, f.ts.URL+"/api/events") {
+		if frame.event != "state_update" {
+			continue
+		}
+		var event struct {
+			Data state.AgentStateUpdate `json:"data"`
+		}
+		if err := json.Unmarshal(frame.data, &event); err != nil {
+			t.Fatal(err)
+		}
+		if event.Data.AgentID == id {
+			return event.Data
+		}
+	}
+	t.Fatal("agent missing from dashboard hydration")
+	return state.AgentStateUpdate{}
+}
+
 func TestAntigravityHistoryStoppedExecutableReplacement(t *testing.T) {
-	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "head-fixture", HeadFork: true})
+	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "head-fixture", HeadFork: true, HistoricalFork: true, FirstEdit: true})
 	id := f.launch(t).Agent.AgentID
 	f.prompt(t, id, "stopped after success")
+	first, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
 	f.call(t, id, "stop", nil, http.StatusOK)
 	original, err := os.ReadFile(f.executable)
 	if err != nil {
@@ -306,19 +399,92 @@ func TestAntigravityHistoryStoppedExecutableReplacement(t *testing.T) {
 	if err := os.WriteFile(f.executable, []byte("#!/bin/sh\nexit 8\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	view, err := f.srv.stateMgr.Touch(id)
-	if err != nil || view.Clone.Available {
-		t.Fatalf("stopped projection trusted the replaced binary: %+v %v", view.Clone, err)
+	view := antigravityDashboardState(t, f, id)
+	if view.Clone.Available || view.Clone.Reason != state.AntigravityResumeRequired ||
+		view.Clone.Historical == nil || view.Clone.Historical.Reason != view.Clone.Reason ||
+		view.Edit.Available || view.Edit.Reason != view.Clone.Reason {
+		t.Fatalf("stopped dashboard trusted the replaced binary: %+v", view.Clone)
 	}
-	f.call(t, id, "clone", nil, http.StatusUnprocessableEntity)
-	if len(f.wire(t, "initialize")) != 1 {
-		t.Fatal("a passive projection or stale submission started a new peer")
+	clone := f.call(t, id, "clone", nil, http.StatusUnprocessableEntity)
+	edit := f.call(t, id, "edit-last", editRequest{RequestID: "stale-edit", MessageSeq: first.Seq, Text: "Must wait"}, http.StatusUnprocessableEntity)
+	if !strings.Contains(string(clone), view.Clone.Reason) || !strings.Contains(string(edit), view.Edit.Reason) ||
+		len(f.wire(t, "initialize")) != 1 || len(f.wire(t, "session/fork")) != 0 {
+		t.Fatalf("stale submissions must give Resume guidance without waking: %s %s", clone, edit)
 	}
 	if err := os.WriteFile(f.executable, original, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	f.call(t, id, "resume", nil, http.StatusOK)
 	f.call(t, id, "clone", nil, http.StatusCreated)
+}
+
+// FS-09.A62: restart disposes only the acknowledged private allocation, and
+// retains the exact obligation if the provider first refuses cleanup.
+func TestAntigravityHistoryInterruptedFirstEdit(t *testing.T) {
+	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "first-edit", FirstEdit: true})
+	src := f.launch(t)
+	id, original := src.Agent.AgentID, src.Running.SessionID
+	f.prompt(t, id, "Keep the original")
+	first, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
+	req := editRequest{RequestID: "interrupted", MessageSeq: first.Seq, Text: "Recover the draft"}
+	plan, msg, snap, ae := f.srv.validateEdit(src.Agent, req)
+	if ae != nil {
+		t.Fatal(ae)
+	}
+	raw, err := json.Marshal(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.srv.stateStore.CreateEdit(state.EditTransition{
+		AgentID: id, RequestID: req.RequestID, MessageSeq: req.MessageSeq,
+		MessageJSON: string(raw), OldSession: original,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	candidate, err := f.srv.prepareEditCandidate(context.Background(), src.Agent, snap, plan)
+	candidateFile := filepath.Join(f.dir, candidate+".json")
+	if err != nil || candidate == original || !fileExists(candidateFile) {
+		t.Fatalf("failed to stage the private candidate: %q (%v)", candidate, err)
+	}
+	f.mode(t, "refuse-edit-cleanup")
+	f = f.restart(t)
+	pending, err := f.srv.stateStore.OpenEdit(id)
+	if err != nil || pending.RequestID != req.RequestID || pending.Phase != state.EditPreparing || !fileExists(candidateFile) ||
+		!strings.Contains(pending.Reason, "cleanup") || len(f.wire(t, "session/delete")) != 1 {
+		t.Fatalf("refused cleanup lost the outstanding Edit: %+v (%v)", pending, err)
+	}
+	resume := f.call(t, id, "resume", nil, http.StatusConflict)
+	switchRuntime := f.call(t, id, "switch-runtime", map[string]string{"interface": "terminal"}, http.StatusConflict)
+	if !strings.Contains(string(resume), "cleanup") || !strings.Contains(string(switchRuntime), "cleanup") {
+		t.Fatalf("pending cleanup must fence lifecycle changes with recovery guidance: %s %s", resume, switchRuntime)
+	}
+	// Model a newer selection already committed by an older Chuck build.
+	newer := snap
+	newer.LastSessionID = "newer-selection"
+	if err := f.srv.stateStore.RestoreSwitchSource(src.Agent, newer); err != nil {
+		t.Fatal(err)
+	}
+	f.mode(t, "")
+	f = f.restart(t)
+	current, err := f.srv.stateStore.ReadSession(id)
+	if err != nil || current.LastSessionID != newer.LastSessionID || len(f.wire(t, "session/delete")) != 1 {
+		t.Fatalf("cleanup overwrote a newer selection or sent a delete under it: %+v (%v)", current, err)
+	}
+	if err := f.srv.stateStore.RestoreSwitchSource(src.Agent, snap); err != nil {
+		t.Fatal(err)
+	}
+	f = f.restart(t)
+	active, err := f.srv.stateStore.ReadSession(id)
+	if err != nil || active.LastSessionID != original || !fileExists(filepath.Join(f.dir, original+".json")) {
+		t.Fatalf("restart changed the source conversation: %+v (%v)", active, err)
+	}
+	recovery, err := f.srv.stateStore.EditRecovery(id)
+	if err != nil || recovery == nil || recovery.Text != req.Text || fileExists(candidateFile) ||
+		len(f.wire(t, "session/delete")) != 2 || len(f.wire(t, "session/load")) != 0 ||
+		len(f.wire(t, "session/new")) != 2 || len(f.wire(t, "session/prompt")) != 1 {
+		t.Fatalf("restart failed to dispose of the candidate privately and release the draft: %+v (%v)", recovery, err)
+	}
+	f.call(t, id, "resume", nil, http.StatusOK)
 }
 
 func TestAntigravityHistoryFirstEdit(t *testing.T) {

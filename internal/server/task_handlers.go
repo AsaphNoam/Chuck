@@ -436,6 +436,20 @@ func (s *Server) publishTaskUpdate(task state.Task) {
 		"outcome":          task.Outcome,
 		"attention_reason": task.AttentionReason,
 	})
+	// Starting admission already published the assignment. Running
+	// confirmation can execute inside the runtime's turn lock.
+	if task.State == state.TaskRunning {
+		return
+	}
+	id := task.AssignedAgentID
+	if id == "" {
+		id = task.TargetAgentID
+	}
+	if id != "" {
+		if snap, err := s.stateStore.ReadSession(id); err == nil && snap.RuntimeCapabilities.AntigravityHistory != nil {
+			s.touchState(id)
+		}
+	}
 }
 
 // writeTaskError maps the state layer's typed refusals onto the shared envelope

@@ -291,3 +291,9 @@ describe("rewinding edit (FS-01.R63)", () => {
     expect(screen.getByRole("status")).toHaveTextContent(`Editing in progress${reason}`);
   });
 });
+
+it("surfaces pending Antigravity candidate cleanup after a reload", () => {
+  const reason = "Chuck could not confirm cleanup of the staged Antigravity conversation.";
+  renderChat(events, agent({ edit: { available: false, reason }, edit_operation: { request_id: "r", phase: "preparing", reason } }));
+  expect(screen.getByRole("status")).toHaveTextContent(reason);
+});

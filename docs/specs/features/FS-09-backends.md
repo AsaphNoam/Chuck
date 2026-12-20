@@ -1070,13 +1070,17 @@ gate.
     Resume after executable replacement, and capability withdrawal. Include an advertisement
     without qualification, each route's missing prerequisite, old or foreign turn evidence,
     busy or owned work, and stale submissions. Assert zero history mutation, replacement
-    prompts or child publication on refusal.
+    prompts or child publication on refusal. Verify that a replaced stopped executable
+    gives Resume guidance without starting a peer, and that a failed head leaves an
+    independently qualified earlier fork available.
   - Run idle and stopped Clone and latest-reply Fork from here. Check the independent child ID,
     resumed child context, frozen setup, effective model and scoped approval behavior. Exercise
     a racing Send, failed and cancelled heads, identity echo, setup refusal and lost fork
     replies. Check source integrity and the candidate cleanup or reconciliation outcome.
   - Edit the first message with attachments. Verify the original starting context, retained
     attachments, one revised submission, and recovery of edited text after interrupted setup.
+    Restart after a proved allocation and before commit. Verify attempt-scoped disposal of
+    the private candidate, an intact source and draft, and zero replacement submissions.
   - Fork an earlier turn between distinguishable adjacent boundaries with identical displayed
     replies and a trailing tool result. Independently check retained and excluded native
     context. Inject cuts one turn early and one turn late and require zero child publication.

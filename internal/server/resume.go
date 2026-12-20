@@ -210,6 +210,9 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 	if agent.Archived {
 		return apiError(runtime.CodeAgentArchived, "agent is archived; restore it before resuming")
 	}
+	if ae := s.freshEditCleanupGate(id); ae != nil {
+		return ae
+	}
 	if ae := s.acquireAgentStart(agent.Project, id); ae != nil {
 		return ae
 	}

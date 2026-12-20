@@ -1263,6 +1263,11 @@ UPDATE follow_up_sources SET seq_to = seq_from WHERE seq_from > 0 AND seq_to = 0
 CHECK(length(CAST(rewind_history_json AS BLOB)) <= 16384);
 ALTER TABLE edit_transitions ADD COLUMN rewind_startup INTEGER NOT NULL DEFAULT 0 CHECK(rewind_startup IN (0,1));`,
 	},
+	{
+		version: 96,
+		sql: `ALTER TABLE edit_transitions ADD COLUMN fresh_candidate_json TEXT NOT NULL DEFAULT ''
+CHECK(length(CAST(fresh_candidate_json AS BLOB)) <= 4096);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

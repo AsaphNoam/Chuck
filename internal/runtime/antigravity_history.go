@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"os/exec"
+	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -15,6 +16,7 @@ import (
 type AntigravityFirstEdit struct {
 	Binding         string
 	OriginalSession string
+	RequestID       string
 }
 
 func (e AntigravityFirstEdit) allowed(routes *state.AntigravityHistoryRoutes) bool {
@@ -47,21 +49,126 @@ func (c *ChatRuntime) DiscardAntigravityFirstEdit(id string) {
 		return
 	}
 	as.mu.Lock()
-	session := as.sessionID
-	private := as.staged != nil && as.staged.freshEdit != nil
+	var requestID string
+	if as.staged != nil && as.staged.freshEdit != nil {
+		requestID = as.staged.freshEdit.RequestID
+	}
 	as.mu.Unlock()
-	if private {
-		c.deleteAntigravityFirstEdit(as, session)
+	if requestID != "" {
+		rec, err := c.store.ReadEdit(id, requestID)
+		if err == nil && rec.Phase == state.EditPreparing {
+			c.discardFreshEdit(as, rec)
+		}
 	}
 }
 
-func (c *ChatRuntime) deleteAntigravityFirstEdit(as *agentState, session string) {
+type freshEditCandidate struct {
+	Session, Attempt, Binding string
+	PID                       int
+	Birth                     time.Time
+}
+
+func (c *ChatRuntime) recordFreshEdit(as *agentState, edit AntigravityFirstEdit, session string, birth time.Time) (state.EditTransition, error) {
+	candidate := freshEditCandidate{Session: session, Attempt: as.generation, Binding: edit.Binding, PID: as.pgid, Birth: birth}
+	raw, err := json.Marshal(candidate)
+	if err != nil {
+		return state.EditTransition{}, err
+	}
+	rec := state.EditTransition{AgentID: as.agentID, RequestID: edit.RequestID, OldSession: edit.OriginalSession, FreshCandidate: string(raw)}
+	err = c.store.RecordFreshEditCandidate(rec.AgentID, rec.RequestID, rec.OldSession, rec.FreshCandidate)
+	if err != nil {
+		// Allocation was proved on this transport even if the owner write
+		// failed; try disposal before dropping the only surviving reference.
+		if err := c.deleteFreshEdit(as, candidate); err != nil {
+			slog.Warn("dispose unrecorded Antigravity Edit candidate", "agent", rec.AgentID, "request_id", rec.RequestID, "attempt", candidate.Attempt)
+		}
+	}
+	return rec, err
+}
+
+func (c *ChatRuntime) freshEditProof(rec state.EditTransition) (freshEditCandidate, error) {
+	var proof freshEditCandidate
+	if json.Unmarshal([]byte(rec.FreshCandidate), &proof) != nil || proof.PID <= 0 ||
+		rec.OldSession == "" || proof.Session == rec.OldSession || proof.Session == "" ||
+		len(proof.Session) > state.MaxCursorBytes || proof.Attempt == "" || len(proof.Attempt) > 128 ||
+		proof.Binding == "" || len(proof.Binding) > 128 || !c.store.NativeSessionUnused(proof.Session) {
+		return proof, errors.New("could not verify the private Antigravity Edit candidate")
+	}
+	return proof, nil
+}
+
+func (c *ChatRuntime) discardFreshEdit(as *agentState, rec state.EditTransition) {
+	proof, err := c.freshEditProof(rec)
+	if err == nil && proof.Attempt == as.generation {
+		err = c.finishFreshEditCleanup(as, rec, proof)
+	}
+	if err != nil {
+		slog.Warn("Antigravity Edit candidate cleanup pending", "agent", rec.AgentID, "request_id", rec.RequestID, "attempt", as.generation)
+	}
+}
+
+// RecoverAntigravityFirstEdit runs a cleanup-only peer. It registers no
+// tools, opens no native conversation and refuses all peer requests.
+func (c *ChatRuntime) RecoverAntigravityFirstEdit(spec LaunchSpec, rec state.EditTransition) error {
+	proof, err := c.freshEditProof(rec)
+	if err != nil {
+		return err
+	}
+	if err := StopRecordedProcess(proof.PID, proof.Birth, StopGrace); err != nil {
+		return err
+	}
+	ad, err := c.adapterFor(spec.BackendType)
+	if err != nil {
+		return err
+	}
+	cmd, err := c.spawnCmd(ad, spec)
+	if err != nil {
+		return err
+	}
+	if c.qualifyAntigravityHistory(spec, cmd).Routes.Binding != proof.Binding {
+		return errors.New("Antigravity Edit cleanup binding changed")
+	}
+	as, err := startIsolatedCommand(cmd, ad, func() error { return c.startCmd(cmd, &spec) },
+		nil, func(req *IncomingRequest) {
+			_ = req.RespondError(-32601, "Antigravity Edit cleanup has no client tools")
+		})
+	if err != nil {
+		return err
+	}
+	defer as.shutdown()
+	as.historyQualification = spec.historyQualification
 	ctx, cancel := context.WithTimeout(context.Background(), forkDeleteTimeout)
 	defer cancel()
-	_, err := as.transport.Call(ctx, "session/delete", map[string]any{"sessionId": session, "freshEditId": as.generation})
+	init, err := as.transport.Call(ctx, "initialize", map[string]any{"protocolVersion": 1})
 	if err != nil {
-		slog.Warn("discard Antigravity Edit candidate", "agent", as.agentID, "generation", as.generation, "err", err)
+		return errors.New("could not initialize Antigravity Edit cleanup")
 	}
+	caps, _ := as.historyCapabilities(init)
+	if checkACPVersion(init) != nil || caps.AntigravityHistory == nil || caps.AntigravityHistory.Binding != proof.Binding {
+		return errors.New("Antigravity Edit cleanup peer did not confirm the binding")
+	}
+	return c.finishFreshEditCleanup(as, rec, proof)
+}
+
+func (c *ChatRuntime) finishFreshEditCleanup(as *agentState, rec state.EditTransition, proof freshEditCandidate) error {
+	if err := c.deleteFreshEdit(as, proof); err != nil {
+		return err
+	}
+	return c.store.ClearFreshEditCandidate(rec.AgentID, rec.RequestID, rec.FreshCandidate)
+}
+
+func (c *ChatRuntime) deleteFreshEdit(as *agentState, proof freshEditCandidate) error {
+	if as.historyQualification.Routes.Binding != proof.Binding {
+		return errors.New("Antigravity Edit cleanup binding changed")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), forkDeleteTimeout)
+	defer cancel()
+	raw, err := as.transport.Call(ctx, "session/delete", map[string]any{"sessionId": proof.Session, "freshEditId": proof.Attempt})
+	receipt := readHistoryReceipt(raw)
+	if err != nil || !receipt.NoEffect || receipt.Attempt != proof.Attempt || receipt.Scope != as.historyQualification.Scope || receipt.Source != "" {
+		return errors.New("Antigravity did not confirm disposal of the Edit candidate")
+	}
+	return nil
 }
 
 // AntigravityHistoryQualification binds one executable, ACP interface and

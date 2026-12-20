@@ -2421,6 +2421,8 @@ prerequisite does not require the head Clone route to qualify. Resolve stopped-c
 against the current Resume selection without waking from a projection read. A saved snapshot
 can project support only while its executable/selection binding and qualification match.
 Unknown or changed binding withholds the action until Resume establishes current support.
+When a previously bound stopped chat no longer matches, give Resume and recheck guidance in
+both the affordance and direct refusal. A failed head leaves earlier Fork independently decidable.
 Fresh start, Resume, reconnect and full advertisement replacement rebuild the route projection;
 withdrawal invalidates stale affordances and publishes the new decisions. Under the lifecycle
 claim and turn reservation, recheck source identity, revision and prerequisites at admission and
@@ -2429,6 +2431,14 @@ A stopped fork's candidate handshake and a stopped Edit's resumed or staged hand
 match the route's requirements. Fail closed on a lost binding or withdrawn capability, and
 fence late replies by operation, native identity and generation. A pending rewind still owns
 recovery if the write capability disappears; only a qualified, equivalent load may decide it.
+
+Record a proved first-Edit allocation in the preparing Edit before further candidate setup.
+Keep the native ID, attempt and qualified binding private until the Edit commits. On abort or
+restart, dispose of only that allocation under the matching binding using an attempt-scoped
+delete. Recovery opens no conversation and sends no replacement. Retain unresolved cleanup
+on the Edit transition, fence Resume and Switch while it is pending, and preserve the source
+and draft. Recovery must preserve any newer selection it encounters. A successful Edit
+decision releases the cleanup obligation atomically with the selection decision.
 
 **Fork boundary and child setup.** Freeze source session, generation, active revision and the
 complete prefix under the lifecycle claim plus the same idle admission fence used by input.

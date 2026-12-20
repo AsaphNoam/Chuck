@@ -29,6 +29,16 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprint(w, "retry: 2000\n\n")
 
+	// A stopped executable can change outside Chuck without a state event.
+	// Refresh previously bound Antigravity chats before taking the atomic
+	// snapshot so the hydrated dashboard agrees with direct admission.
+	for _, update := range s.eventBus.Snapshot() {
+		routes := update.RuntimeCapabilities.AntigravityHistory
+		if !update.Running && routes != nil && (routes.Binding != "" || routes.ResumeRequired) {
+			s.touchState(update.AgentID)
+		}
+	}
+
 	// Atomically snapshot + subscribe so a state_update published in between is
 	// not lost (it would otherwise be in neither the snapshot nor this client).
 	// The channel is buffered, so events published while we write the snapshot

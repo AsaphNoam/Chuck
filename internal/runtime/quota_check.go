@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -219,15 +220,6 @@ func (c *ChatRuntime) startIsolatedProcess(ad backend.BackendAdapter, spec Quota
 	if err != nil {
 		return nil, err
 	}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		_ = stdin.Close()
-		return nil, err
-	}
 	start := cmd.Start
 	if spec.BackendType == "codex-acp" {
 		start = func() error {
@@ -242,6 +234,20 @@ func (c *ChatRuntime) startIsolatedProcess(ad backend.BackendAdapter, spec Quota
 			plain := start
 			start = func() error { return config.WithRefreshedCodexProfile(home, plain) }
 		}
+	}
+	return startIsolatedCommand(cmd, ad, start, onNotification, onRequest)
+}
+
+func startIsolatedCommand(cmd *exec.Cmd, ad backend.BackendAdapter, start func() error,
+	onNotification func(string, json.RawMessage), onRequest func(*IncomingRequest)) (*agentState, error) {
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		_ = stdin.Close()
+		return nil, err
 	}
 	if err := start(); err != nil {
 		_ = stdin.Close()

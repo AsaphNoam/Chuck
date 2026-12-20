@@ -11,6 +11,7 @@ import (
 )
 
 const antigravityHistoryBackend = "antigravity-acp"
+const freshEditCleanupPending = "Chuck could not confirm cleanup of the staged Antigravity conversation. Restore the original Antigravity setup and restart Chuck to retry. Your original conversation and replacement text are kept."
 
 type forkControl struct {
 	mu         sync.Mutex
@@ -61,10 +62,13 @@ func (s *Server) antigravityHistoryRoutes(snap state.SessionSnapshot, backend, m
 		return nil
 	}
 	closed := &state.AntigravityHistoryRoutes{}
-	if be.Type != antigravityHistoryBackend || s.registry == nil {
+	if s.registry == nil {
 		return closed
 	}
 	if generation != "" {
+		if be.Type != antigravityHistoryBackend {
+			return closed
+		}
 		if live, ok := s.registry.Chat().LiveAntigravityHistory(snap.AgentID, snap.LastSessionID, generation); ok {
 			return live
 		}
@@ -73,30 +77,41 @@ func (s *Server) antigravityHistoryRoutes(snap state.SessionSnapshot, backend, m
 	if saved == nil || saved.Binding == "" {
 		return closed
 	}
-	selected, ok := be.Models[model]
+	spec, ok := s.antigravityHistorySpec(snap, backend, model)
 	if !ok {
-		return closed
+		return &state.AntigravityHistoryRoutes{ResumeRequired: true}
 	}
-	contract, ae := continuedContract(snap, state.Agent{Backend: backend, Model: model}, be, selected, false)
-	if ae != nil {
-		return closed
-	}
-	env, provider, ae := providerLaunchLayer(be, selected)
-	if ae != nil {
-		return closed
-	}
-	snap.ExecutionContract = contract
-	spec := s.launchSpecFromSelection(startSpec{session: snap, backend: be, model: selected,
-		provider: provider, providerEnv: env, resourceDir: s.projectResourceDir(snap.Project)}, nil)
 	selection := s.registry.Chat().AntigravityHistorySelection(spec)
 	if selection.Binding != saved.Binding {
-		return closed
+		return &state.AntigravityHistoryRoutes{ResumeRequired: true}
 	}
 	selection.HeadFork = selection.HeadFork && saved.HeadFork
 	selection.HistoricalFork = selection.HistoricalFork && saved.HistoricalFork
 	selection.FirstEdit = selection.FirstEdit && saved.FirstEdit
 	selection.LaterEdit = selection.LaterEdit && saved.LaterEdit
 	return &selection
+}
+
+// antigravityHistorySpec resolves the frozen selection without registering
+// tools or starting a chat. Cleanup uses the same selection as the passive read.
+func (s *Server) antigravityHistorySpec(snap state.SessionSnapshot, backend, model string) (runtime.LaunchSpec, bool) {
+	backends, err := s.configStore.ReadBackends()
+	be := backends.Backends[backend]
+	selected, ok := be.Models[model]
+	if err != nil || !ok || be.Type != antigravityHistoryBackend {
+		return runtime.LaunchSpec{}, false
+	}
+	contract, ae := continuedContract(snap, state.Agent{Backend: backend, Model: model}, be, selected, false)
+	if ae != nil {
+		return runtime.LaunchSpec{}, false
+	}
+	env, provider, ae := providerLaunchLayer(be, selected)
+	if ae != nil {
+		return runtime.LaunchSpec{}, false
+	}
+	snap.ExecutionContract = contract
+	return s.launchSpecFromSelection(startSpec{session: snap, backend: be, model: selected,
+		provider: provider, providerEnv: env, resourceDir: s.projectResourceDir(snap.Project)}, nil), true
 }
 
 func antigravityBoundary(ev runtime.Event, session, binding string) (runtime.CompleteHistoryBoundary, bool) {
@@ -118,6 +133,38 @@ func antigravityFirstEditReason(routes *state.AntigravityHistoryRoutes, end runt
 		return editReasonNoContext
 	}
 	return ""
+}
+
+// historyOwnerReason is the passive durable-owner gate. Admission repeats
+// it under the runtime reservation before accepting any history operation.
+func (s *Server) historyOwnerReason(id string) (string, error) {
+	if edit, err := s.stateStore.OpenEdit(id); err == nil {
+		if edit.Phase == state.EditRewinding {
+			return state.EditReasonRewinding, nil
+		}
+		if edit.Phase == state.EditPreparing && edit.Reason != "" {
+			return edit.Reason, nil
+		}
+		return state.EditReasonEditing, nil
+	} else if !errors.Is(err, state.ErrNotFound) {
+		return "", err
+	}
+	if reason, err := s.editTaskOwner(id); reason != "" || err != nil {
+		return reason, err
+	}
+	quota, err := s.stateStore.QuotaProjection(id)
+	if quota.BlocksHistory() {
+		return state.EditReasonQuota, err
+	}
+	return "", err
+}
+
+func (s *Server) editTaskOwner(id string) (string, error) {
+	// Waiting and ready continuations also own the next turn.
+	if _, err := s.stateStore.TaskAssignment(id); !errors.Is(err, state.ErrNotFound) {
+		return state.EditReasonTask, err
+	}
+	return "", nil
 }
 
 func antigravityRewindEvidence(routes *state.AntigravityHistoryRoutes, session string, prior, selected runtime.Event, cursor state.TurnCursor) (runtime.AntigravityRewind, bool) {
@@ -142,6 +189,51 @@ func (s *Server) recoverRunningAntigravityRewind(rec state.EditTransition) {
 	}
 }
 
+func (s *Server) cleanupInterruptedFreshEdit(rec state.EditTransition) bool {
+	if rec.FreshCandidate == "" {
+		return true
+	}
+	try := func() error {
+		if s.registry.Owns(rec.AgentID) {
+			return errors.New("Antigravity Edit candidate is still running")
+		}
+		snap, err := s.stateStore.ReadSession(rec.AgentID)
+		if err != nil {
+			return err
+		}
+		if snap.LastSessionID != rec.OldSession {
+			return errors.New("Antigravity Edit source selection changed")
+		}
+		spec, ok := s.antigravityHistorySpec(snap, snap.Backend, snap.Model)
+		if !ok {
+			return errors.New("Antigravity Edit cleanup selection is unavailable")
+		}
+		return s.registry.Chat().RecoverAntigravityFirstEdit(spec, rec)
+	}
+	if err := try(); err != nil {
+		s.log.Warn("recover Antigravity Edit candidate", "agent", rec.AgentID, "request_id", rec.RequestID, "err", err)
+		if err := s.stateStore.SetEditReason(rec.AgentID, rec.RequestID, freshEditCleanupPending); err != nil {
+			s.log.Error("record Antigravity Edit cleanup status", "agent", rec.AgentID, "request_id", rec.RequestID, "err", err)
+		}
+		return false
+	}
+	s.teardownAgentRegistration(rec.AgentID)
+	return true
+}
+
+// freshEditCleanupGate runs under the lifecycle claim. A retained cleanup
+// obligation keeps the source selection frozen until startup settles it.
+func (s *Server) freshEditCleanupGate(id string) *runtime.APIError {
+	rec, err := s.stateStore.OpenEdit(id)
+	if err == nil && rec.Phase == state.EditPreparing && rec.FreshCandidate != "" {
+		return apiError(runtime.CodeTransitionInProgress, freshEditCleanupPending)
+	}
+	if err != nil && !errors.Is(err, state.ErrNotFound) {
+		return apiError(runtime.CodeInternal, "read edit")
+	}
+	return nil
+}
+
 func (s *Server) projectAntigravityHistory(out *state.AgentState, session string) {
 	snap, _ := s.stateStore.ReadSession(out.AgentID)
 	routes := s.antigravityHistoryRoutes(snap, out.Backend, out.Model, out.Generation)
@@ -150,28 +242,49 @@ func (s *Server) projectAntigravityHistory(out *state.AgentState, session string
 	}
 	out.RuntimeCapabilities.AntigravityHistory = routes
 	out.RuntimeCapabilities.SessionRewind = routes.LaterEdit
-	out.Clone = state.CloneAvailability(out.Interface, out.Archived, out.RuntimeCapabilities, session, state.CloneBusyState(out.State))
-	out.Edit = state.EditAvailability(*out, session, out.EditOperation != nil)
-	historical := state.CloneAffordance{Reason: state.AntigravityHistoricalUnavailable}
-	if routes.HistoricalFork {
-		caps := out.RuntimeCapabilities
-		yes := true
-		caps.AntigravityHistory, caps.Fork = nil, &yes
-		historical = state.CloneAvailability(out.Interface, out.Archived, caps, session, state.CloneBusyState(out.State))
+	caps := out.RuntimeCapabilities
+	yes := true
+	caps.AntigravityHistory, caps.Fork = nil, &yes
+	common := state.CloneAvailability(out.Interface, out.Archived, caps, session, state.CloneBusyState(out.State))
+	out.Clone = common
+	out.Edit = state.EditAvailability(*out, session, false)
+	owner, err := s.historyOwnerReason(out.AgentID)
+	if err != nil {
+		s.log.Warn("read Antigravity history owner", "agent", out.AgentID, "err", err)
+		owner = state.AntigravityOwnerUnavailable
 	}
-	if out.EditOperation != nil {
-		out.Clone = state.CloneAffordance{Reason: state.EditReasonEditing}
-		historical = out.Clone
-		out.Clone.Historical = &historical
-		return
+	historical := common
+	if common.Available {
+		switch {
+		case owner != "":
+			out.Clone = state.CloneAffordance{Reason: owner}
+			historical = out.Clone
+		case routes.ResumeRequired:
+			out.Clone = state.CloneAffordance{Reason: state.AntigravityResumeRequired}
+			historical = out.Clone
+		default:
+			if !routes.HeadFork {
+				out.Clone = state.CloneAffordance{Reason: state.AntigravityHeadUnavailable}
+			}
+			if !routes.HistoricalFork {
+				historical = state.CloneAffordance{Reason: state.AntigravityHistoricalUnavailable}
+			}
+		}
 	}
-	out.Clone.Historical = &historical
+	if out.Edit.Available {
+		if owner != "" {
+			out.Edit = state.CloneAffordance{Reason: owner}
+		} else if routes.ResumeRequired {
+			out.Edit = state.CloneAffordance{Reason: state.AntigravityResumeRequired}
+		}
+	}
 	if out.Clone.Available {
 		_, head, err := transcript.CloneCompletedPrefix(s.configStore.Home(), out.AgentID, 0)
 		if _, ok := antigravityBoundary(head, session, routes.Binding); err != nil || !ok {
 			out.Clone = state.CloneAffordance{Reason: state.AntigravityBoundaryUnavailable}
 		}
 	}
+	out.Clone.Historical = &historical
 }
 
 func (s *Server) forkAntigravityHistory(source state.Agent, snap state.SessionSnapshot, routes *state.AntigravityHistoryRoutes, generation string,
