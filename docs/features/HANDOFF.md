@@ -452,10 +452,12 @@ None.
   change. Dummy update and descendant write attempts were denied. A dummy receipt bound the
   usage process to the running Bundled executable and verified the resulting count.
 - Shared project resources `antigravity-distribution/verification.md` links the repeatable
-  harnesses, screenshots and logs. The untagged Go suite, focused race checks and 1,703 UI tests
-  passed. The initial spec check reported the existing STOPPED-RECENCY-VERIFY-1 finding prefix
-  and fix-model formatting errors. Concurrent edits corrected those two lines and the final
-  spec check passed.
+  harnesses, screenshots and logs. `go test ./...`, `go test -tags sqlite_fts5 ./...`,
+  `make build`, focused race checks and 1,703 UI tests passed. The initial FTS5 server compile
+  overlapped a concurrent embedded-asset rebuild. The retry passed with the completed assets.
+  The initial spec check reported the existing STOPPED-RECENCY-VERIFY-1 finding prefix and
+  fix-model formatting errors. Concurrent edits corrected those lines and the final spec
+  check passed.
 - The supervisor dispatches the product review across the complete range. Same-home
   v0.29.0 startup needs the compatibility decision below. The release and provider qualification
   owners retain the [production gates](ACCEPTANCE-GATES.md#antigravity-distribution-activation).
