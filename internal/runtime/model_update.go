@@ -56,6 +56,7 @@ func (c *ChatRuntime) observeConfigUpdate(as *agentState, params json.RawMessage
 	before := as.configOptions[modelID]
 	as.configOptions.replace(rebuilt)
 	after := as.configOptions[modelID]
+	attachmentChanged := modelID != "" && as.updateAttachmentModelLocked(after)
 	report := modelID != "" && after != "" && after != before && !as.loadReplay && as.turn.turnActive
 	if report {
 		// The provider now serves this model, so quota attribution follows it.
@@ -63,6 +64,9 @@ func (c *ChatRuntime) observeConfigUpdate(as *agentState, params json.RawMessage
 	}
 	obs := ModelObservation{AgentID: as.agentID, Generation: as.generation, Value: after}
 	as.mu.Unlock()
+	if attachmentChanged {
+		c.persistHistoryCapabilities(as)
+	}
 	if !report {
 		return
 	}

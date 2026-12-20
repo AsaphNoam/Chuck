@@ -86,7 +86,7 @@ func (as *agentState) scopeFor(sessionID string) (activityScope, bool) {
 	if scope, ok := as.children[sessionID]; ok {
 		return scope, true
 	}
-	return activityScope{}, !as.caps.Subagents
+	return activityScope{}, !as.caps.Subagents && (as.adapter == nil || as.adapter.Type() != antigravityBackendType)
 }
 
 // noteUnknownChild logs a bounded diagnostic for a frame addressed to a child

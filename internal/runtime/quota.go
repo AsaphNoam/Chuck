@@ -167,6 +167,9 @@ func (c *ChatRuntime) SetTaskTurnPreparer(fn TaskTurnPreparer) {
 
 // prepareTaskTurn runs the installed preparer for this agent's claimed turn.
 func (c *ChatRuntime) prepareTaskTurn(as *agentState, turnID string, launched bool) (TaskTurn, error) {
+	if as.adapter.Type() == antigravityBackendType && !as.strictReports {
+		return TaskTurn{}, errors.New("Antigravity coordinated work requires a qualified report registration")
+	}
 	c.mu.Lock()
 	fn := c.taskTurn
 	c.mu.Unlock()

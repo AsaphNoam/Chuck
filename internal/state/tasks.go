@@ -1814,6 +1814,32 @@ const (
 // assignment that has already ended and must not land on the current one
 // (TS-10.R28/R31).
 func (s *Store) RecordAgentTaskResult(taskID, agentID, generation, executionHandle string, result TaskResult) (Task, error) {
+	return s.recordAgentTaskResult(taskID, agentID, generation, executionHandle, "", result)
+}
+
+// TaskForAgentExecution resolves a supplied attempt under an authenticated
+// registration. Acceptance independently checks the binding in its transaction.
+func (s *Store) TaskForAgentExecution(agentID, generation, handle string) (Task, error) {
+	if generation == "" || handle == "" || len(handle) > 128 {
+		return Task{}, ErrTaskNotAssigned
+	}
+	task, err := scanTask(s.db.QueryRow(taskSelect+`
+WHERE assigned_agent_id = ? AND assigned_generation = ? AND execution_handle = ? AND state = ?`,
+		agentID, generation, handle, TaskRunning))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Task{}, ErrTaskNotAssigned
+	}
+	return task, err
+}
+
+func (s *Store) RecordBoundAgentTaskResult(taskID, agentID, generation, handle, turn string, result TaskResult) (Task, error) {
+	if generation == "" || handle == "" || turn == "" {
+		return Task{}, ErrTaskNotAssigned
+	}
+	return s.recordAgentTaskResult(taskID, agentID, generation, handle, turn, result)
+}
+
+func (s *Store) recordAgentTaskResult(taskID, agentID, generation, executionHandle, executionTurn string, result TaskResult) (Task, error) {
 	if err := ValidateAgentTaskResult(result); err != nil {
 		return Task{}, err
 	}
@@ -1823,11 +1849,11 @@ func (s *Store) RecordAgentTaskResult(taskID, agentID, generation, executionHand
 	}
 	defer tx.Rollback()
 
-	var taskState, assignedAgent, assignedGeneration, storedHandle string
-	var pendingYield int
+	var taskState, assignedAgent, assignedGeneration, storedHandle, storedTurn string
+	var pendingYield, pendingRelease int
 	err = tx.QueryRow(`
-SELECT state, COALESCE(assigned_agent_id, ''), assigned_generation, execution_handle, pending_yield
-FROM tasks WHERE task_id = ?`, taskID).Scan(&taskState, &assignedAgent, &assignedGeneration, &storedHandle, &pendingYield)
+SELECT state, COALESCE(assigned_agent_id, ''), assigned_generation, execution_handle, execution_turn, pending_yield, pending_release
+FROM tasks WHERE task_id = ?`, taskID).Scan(&taskState, &assignedAgent, &assignedGeneration, &storedHandle, &storedTurn, &pendingYield, &pendingRelease)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Task{}, ErrNotFound
 	}
@@ -1839,6 +1865,18 @@ FROM tasks WHERE task_id = ?`, taskID).Scan(&taskState, &assignedAgent, &assigne
 	}
 	if executionHandle != "" && executionHandle != storedHandle {
 		return Task{}, ErrTaskNotAssigned
+	}
+	if executionTurn != "" {
+		if storedTurn != executionTurn || taskState != TaskRunning || pendingRelease != 0 {
+			return Task{}, ErrTaskNotAssigned
+		}
+		closed, err := taskRunClosed(tx, taskID)
+		if err != nil {
+			return Task{}, err
+		}
+		if closed {
+			return Task{}, ErrTaskNotReportable
+		}
 	}
 	// A result is accepted from the assignment's own states only. A finished task
 	// is immutable, and an interrupted one has no live assignee to report it

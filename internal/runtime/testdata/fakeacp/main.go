@@ -264,6 +264,9 @@ func handle(msg *rpcMessage) {
 				"resume": map[string]any{}, "list": map[string]any{}, "close": map[string]any{}, "delete": map[string]any{},
 				"fork": map[string]any{}, "additionalDirectories": map[string]any{}, "subagents": map[string]any{},
 			}}
+			if os.Getenv("FAKEACP_IMAGE_INPUT") != "" {
+				res["agentCapabilities"].(map[string]any)["promptCapabilities"] = map[string]any{"image": true}
+			}
 			// Merged beside any steering advertisement, as both adapters send them.
 			meta, _ := res["_meta"].(map[string]any)
 			if meta == nil {
@@ -350,6 +353,9 @@ func handle(msg *rpcMessage) {
 		if os.Getenv("FAKEACP_ANTIGRAVITY") != "" {
 			caps := res["agentCapabilities"].(map[string]any)
 			caps["_meta"] = map[string]any{"antigravity": map[string]any{"systemPrompt": map[string]any{"append": true}}}
+		}
+		if os.Getenv("FAKEACP_AGY_CHAT") != "" {
+			advertiseChatFixture(res)
 		}
 		if dump := os.Getenv("FAKEACP_ARGS_DUMP"); dump != "" {
 			_ = os.WriteFile(dump, []byte(strings.Join(os.Args[1:], "\n")), 0o600)
@@ -472,6 +478,13 @@ func handle(msg *rpcMessage) {
 		// FAKEACP_LOAD_INITIAL_SKIP refuses these ids on session/load only, so a
 		// fork's replay load can report values its fork response confirmed.
 		applyInitialOptions(msg.Params, os.Getenv("FAKEACP_LOAD_INITIAL_SKIP"))
+		if os.Getenv("FAKEACP_ANTIGRAVITY") != "" {
+			var load struct {
+				SessionID string `json:"sessionId"`
+			}
+			_ = json.Unmarshal(msg.Params, &load)
+			activeSession.Store(load.SessionID)
+		}
 		if sessionNotFound(msg.Params) {
 			// Loading the unregistered fork registers it, without replaying
 			// history the caller already copied.
@@ -493,7 +506,7 @@ func handle(msg *rpcMessage) {
 		} else {
 			emitLoadHistory()
 		}
-		if os.Getenv("FAKEACP_LOAD_EMPTY") != "" {
+		if os.Getenv("FAKEACP_LOAD_EMPTY") != "" || os.Getenv("FAKEACP_ANTIGRAVITY") != "" {
 			// ACP session/load keeps the requested sessionId authoritative; the
 			// pinned codex-acp adapter therefore returns an empty result on success.
 			respond(*msg.ID, map[string]any{"configOptions": fakeConfigOptions()})
@@ -766,6 +779,12 @@ func handle(msg *rpcMessage) {
 		}
 		respond(*msg.ID, map[string]any{})
 	case "_session/async_task/stop":
+		if logPath := os.Getenv("FAKEACP_STOP_LOG"); logPath != "" {
+			if f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+				_, _ = f.Write(append(msg.Params, '\n'))
+				_ = f.Close()
+			}
+		}
 		// Upstream finishes the task (publishing its terminal update under the
 		// owning session) before answering {stopped:true}; unknown tasks and a
 		// refused terminate answer {stopped:false}. Both pinned adapters keep one
@@ -780,11 +799,31 @@ func handle(msg *rpcMessage) {
 		if p.AsyncTaskID == childRunningTask {
 			owner, toolCallID = taskFlowChild, "tc_long"
 		}
-		if os.Getenv("FAKEACP_TASK_STOP") == "refuse" || toolCallID == "" || p.SessionID != currentSession() {
+		behavior := os.Getenv("FAKEACP_TASK_STOP")
+		if modeFile := os.Getenv("FAKEACP_TASK_STOP_MODE_FILE"); modeFile != "" {
+			if data, err := os.ReadFile(modeFile); err == nil {
+				behavior = strings.TrimSpace(string(data))
+			}
+		}
+		if behavior == "refuse" || toolCallID == "" || p.SessionID != currentSession() {
 			respond(*msg.ID, map[string]any{"stopped": false})
 			return
 		}
-		emitUpdateIn(owner, map[string]any{"sessionUpdate": "async_task_state_update", "asyncTaskId": p.AsyncTaskID, "state": "stopped", "toolCallId": toolCallID})
+		if gate := os.Getenv("FAKEACP_STOP_TERMINAL_GATE"); gate != "" {
+			respond(*msg.ID, map[string]any{"stopped": true})
+			go func() {
+				for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+					if _, err := os.Stat(gate); err == nil {
+						emitUpdateIn(owner, map[string]any{"sessionUpdate": "async_task_state_update", "asyncTaskId": p.AsyncTaskID, "state": "stopped", "toolCallId": toolCallID})
+						return
+					}
+				}
+			}()
+			return
+		}
+		if behavior != "no-evidence" {
+			emitUpdateIn(owner, map[string]any{"sessionUpdate": "async_task_state_update", "asyncTaskId": p.AsyncTaskID, "state": "stopped", "toolCallId": toolCallID})
+		}
 		respond(*msg.ID, map[string]any{"stopped": true})
 	case "_session/steering":
 		// The adapter owns the injected-vs-new-turn choice and reports it; the
@@ -948,8 +987,15 @@ func handle(msg *rpcMessage) {
 				}
 			}
 			stop := "end_turn"
-			if scenario != "silent" {
+			if dir := os.Getenv("FAKEACP_AGY_REPORT_DIR"); dir != "" && len(renameParams.Prompt) > 0 {
+				stop = chatFixtureReport(dir, renameParams.Prompt[0].Text)
+			} else if scenario != "silent" {
 				stop = runScenario(scenario)
+			}
+			if len(renameParams.Prompt) > 0 && renameParams.Prompt[0].Text == "withdraw fixture controls" && os.Getenv("FAKEACP_AGY_CHAT") != "" {
+				raw, _ := json.Marshal(map[string]any{"sessionId": currentSession()})
+				writeMessage(rpcMessage{JSONRPC: "2.0", Method: "_chuck/chatCapabilities", Params: raw})
+				emitUpdate(map[string]any{"sessionUpdate": "available_commands_update", "availableCommands": []any{}})
 			}
 			// Pinned Claude ACP forwards native rate_limit_info as a usage_update
 			// `_claude/rateLimit` meta value (acp-agent.js:4919-4929).
@@ -1375,7 +1421,7 @@ func runScenario(name string) string {
 		const child = taskFlowChild
 		emitUpdate(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "tc_bg", "name": "exec_command", "title": "npm run dev", "kind": "execute", "rawInput": map[string]any{"command": "npm run dev"}})
 		emitUpdate(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "tc_bg", "_meta": map[string]any{"jetbrains": map[string]any{"air": map[string]any{"asyncTasks": map[string]any{"backgrounded": true}}}}})
-		spawn := map[string]any{"sessionUpdate": "async_task_spawned", "asyncTaskId": "task_1", "name": "npm run dev", "taskType": "shell", "showInTranscript": false, "canStop": true, "toolCallId": "tc_bg"}
+		spawn := map[string]any{"sessionUpdate": "async_task_spawned", "asyncTaskId": "task_1", "name": "npm run dev", "taskType": "shell", "showInTranscript": false, "canStop": os.Getenv("FAKEACP_TASK_NON_STOPPABLE") == "", "toolCallId": "tc_bg"}
 		emitUpdate(spawn)
 		emitUpdate(spawn)
 		emitUpdate(map[string]any{"sessionUpdate": "subagent_spawned", "subagentSessionId": child, "name": "researcher", "capabilities": map[string]any{}})
@@ -1561,7 +1607,7 @@ func permissionScenario() string {
 		_ = json.Unmarshal([]byte(raw), &toolCall)
 	}
 	sendRequest(id, "session/request_permission", map[string]any{
-		"sessionId": sessionID,
+		"sessionId": currentSession(),
 		"reason":    "run a shell command",
 		"toolCall":  toolCall,
 		"options":   options,

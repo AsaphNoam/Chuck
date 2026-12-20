@@ -703,6 +703,12 @@ cross the API. Child tool, result, diff and permission payloads carry Runtime's 
 `tool_call_id`; the existing permission endpoint accepts that opaque value unchanged, so no provider
 child-session id or second decision route reaches HTTP.
 
+For the qualified Antigravity route (TS-04.R134), each task lifecycle payload carries its
+issuing `generation`. The Stop request includes that generation and the projected
+`activity_id` for a child target. The HTTP call remains pending until the admitted provider
+acceptance and correlated terminal update arrive. A refusal or expired wait returns a
+retryable conflict while the last reported activity remains visible.
+
 **R47 (shipped 2026-09-29) — Backend responses project adapter launch support without extending editable
 configuration.** `GET /api/backends` and successful `PUT /api/backends` responses add
 `backend_support`, a non-null object keyed by every registered backend type, independently of

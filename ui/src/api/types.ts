@@ -42,6 +42,7 @@ export interface AttachmentCapabilities {
   max_file_bytes: number;
   max_total_bytes: number;
   max_pixels: number;
+  mime_types?: string[];
 }
 
 export interface AgentState {

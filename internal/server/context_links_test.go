@@ -25,7 +25,11 @@ func contextMCPSession(t *testing.T, srv *Server, ts *httptest.Server, agentID, 
 	t.Helper()
 	srv.messaging.RegisterSession(token, agentID, token)
 	t.Cleanup(func() { srv.messaging.Revoke(token) })
+	return connectContextMCP(t, ts, token)
+}
 
+func connectContextMCP(t *testing.T, ts *httptest.Server, token string) *mcp.ClientSession {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
 	transport := &mcp.StreamableClientTransport{

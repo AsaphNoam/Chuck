@@ -19,6 +19,10 @@ const messagingMCPName = "chuck-messaging"
 // (techspec §3.6). The live CLI verdict is still gated, so both current chat
 // backends receive the preferred HTTP transport entry.
 func (s *Server) registerMessagingMCP(agent state.Agent, generation string) (runtime.MCPServerSpec, error) {
+	return s.registerMessagingIdentity(agent, messaging.SessionIdentity{AgentID: agent.AgentID, Generation: generation})
+}
+
+func (s *Server) registerMessagingIdentity(agent state.Agent, identity messaging.SessionIdentity) (runtime.MCPServerSpec, error) {
 	token, err := mintMessagingToken()
 	if err != nil {
 		return runtime.MCPServerSpec{}, err
@@ -26,7 +30,7 @@ func (s *Server) registerMessagingMCP(agent state.Agent, generation string) (run
 	if s.messaging == nil {
 		return runtime.MCPServerSpec{}, fmt.Errorf("messaging server is not configured")
 	}
-	s.messaging.RegisterSession(token, agent.AgentID, generation)
+	s.messaging.RegisterIdentity(token, identity)
 
 	// Both current backends (claude-acp, codex-acp) take the in-process HTTP
 	// streamable transport. A stdio fallback (an `chuck mcp` proxy subcommand)

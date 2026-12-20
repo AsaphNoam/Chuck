@@ -359,4 +359,8 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 @media (hover: hover) {
   .phone-row:hover, .phone-menu-trigger:hover, .phone-navigation button:hover { background: var(--ad-surface-subtle); }
 }
+.phone-running-tasks {
+  position: relative;
+  padding-inline: var(--ad-space-3);
+}
 }

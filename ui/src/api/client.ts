@@ -430,11 +430,11 @@ export function cloneAgentAt(agentId: string, at: { through_seq: number; compose
 
 /** Asks the runtime to stop one background task. 202 means accepted; the
  * durable task-state event that follows is the terminal truth (TS-03.R44). */
-export function stopBackgroundTask(agentId: string, taskId: string, activityId?: string) {
+export function stopBackgroundTask(agentId: string, taskId: string, activityId?: string, generation?: string) {
   return json<{ accepted: true }>(`/api/sessions/${agentId}/background-task-stop`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ task_id: taskId, ...(activityId ? { activity_id: activityId } : {}) }),
+    body: JSON.stringify({ task_id: taskId, activity_id: activityId, generation }),
   });
 }
 

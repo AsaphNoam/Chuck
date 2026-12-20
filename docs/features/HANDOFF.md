@@ -76,6 +76,16 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 ## Active change
 
+[Support Antigravity chat controls and coordinated work](../ready-changes/antigravity-chat-coordination.md)
+has its control and report paths wired. The focused FTS5 fake-ACP and scoped MCP checks
+passed for Steer withdrawal, queued Send, one idle successor, an uncertain lost reply,
+generation-bound Stop, forms, scoped activity, and ordinary reports across cancellation
+and same-generation reassignment. A repeated report and a report from an earlier turn
+under the same handle were refused. Chromium verified desktop pending Stop and retry.
+Finish the paired-phone run, recover the post-commit report boundary, and run closure
+checks before queuing one review unit. The provider qualification operator owns the
+open [signed-in A56 and A64 checks](ACCEPTANCE-GATES.md#antigravity-chat-control-and-coordination-activation).
+
 <a id="generate-follow-ups-in-isolated-antigravity-sessions"></a>
 
 [Generate follow-ups in isolated Antigravity sessions](../ready-changes/antigravity-follow-ups.md)

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -448,23 +449,32 @@ func (c *ChatRuntime) settleWritten(as *agentState, requestID, claimTurn, delive
 // whether the exact claim reached writing. A false result with unconfirmed
 // set means the commit outcome is unknown; the caller establishes it with
 // settleUnwrittenClaim after leaving the write slot, and no byte is sent.
-func (c *ChatRuntime) markWriting(as *agentState, turnID, requestID, claimTurn string) (wrote, unconfirmed bool) {
+func (c *ChatRuntime) markWriting(as *agentState, turnID, requestID, claimTurn string, files []attachment.Descriptor) (wrote, unconfirmed bool, refusal error) {
 	if c.beforePromptWrite != nil {
 		c.beforePromptWrite(requestID)
 	}
 	// The final check: a Stop, exit or fence that won first leaves the claim
 	// unwritten.
-	if !as.canStartTurn(turnID) {
-		return false, false
+	as.mu.Lock()
+	if !as.turn.turnActive || as.turn.execTurnID != turnID || as.turnUnavailableLocked() {
+		as.mu.Unlock()
+		return false, false, nil
 	}
+	if as.adapter.Type() == antigravityBackendType {
+		if err := as.checkAttachmentInputLocked(files); err != nil {
+			as.mu.Unlock()
+			return false, false, err
+		}
+	}
+	as.mu.Unlock()
 	ok, err := as.store.MarkChatInputWriting(as.agentID, requestID, claimTurn)
 	if err != nil {
-		return false, true
+		return false, true, nil
 	}
 	if ok {
 		c.observeTransition(as.agentID, requestID, "writing")
 	}
-	return ok, false
+	return ok, false, nil
 }
 
 // writtenDelivery classifies a written prompt's result: correlated output or

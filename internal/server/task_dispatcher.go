@@ -414,6 +414,11 @@ func (s *Server) startExistingAgentTask(ctx context.Context, task state.Task) {
 			s.settleActivationStart(task, activation, token, false, false)
 			return
 		}
+		if agy, strict := s.registry.Chat().AntigravityTaskReportMode(task.AssignedAgentID, generation); agy && !strict {
+			s.releaseDependencyActivation(activation, token)
+			s.parkTaskStart(task, "Antigravity coordinated work requires a qualified report registration")
+			return
+		}
 		if generation != task.AssignedGeneration {
 			updated, ok, err := s.stateStore.SetTaskStartGeneration(task.TaskID, task.StartAttemptID, generation)
 			if err != nil || !ok {

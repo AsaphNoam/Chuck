@@ -1159,15 +1159,12 @@ func questionError(err error) *runtime.APIError {
 // normalized value; no provider id is accepted from the browser.
 func (s *Server) handleBackgroundTaskStop(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	var body struct {
-		ActivityID string `json:"activity_id"`
-		TaskID     string `json:"task_id"`
-	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil || body.TaskID == "" || len(body.TaskID) > 512 {
+	var body runtime.BackgroundTaskTarget
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil || body.TaskID == "" || len(body.TaskID) > 512 || len(body.Generation) > 128 || len(body.ActivityID) > 128 {
 		writeAPIError(w, apiError(runtime.CodeValidation, "task_id is required"))
 		return
 	}
-	err := s.registry.StopBackgroundTask(r.Context(), id, body.TaskID)
+	err := s.registry.StopBackgroundTask(r.Context(), id, body)
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true})

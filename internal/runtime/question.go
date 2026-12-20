@@ -214,7 +214,7 @@ func (c *ChatRuntime) onQuestionRequest(as *agentState, req *IncomingRequest) {
 		c.noteQuestionNotShown(as, scope)
 		return
 	}
-	if head.Mode != "form" || head.SessionID == nil {
+	if head.Mode != "form" || head.SessionID == nil || *head.SessionID == "" {
 		// URL, request-scoped and custom modes are not offered (TS-04.R118).
 		slog.Info("runtime: elicitation declined", "agent", as.agentID, "mode", clip(head.Mode, 32), "session_scoped", head.SessionID != nil)
 		_ = req.Respond(elicitationAction("decline"))

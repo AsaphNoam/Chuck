@@ -115,6 +115,7 @@ export type TaskState = "running" | "completed" | "failed" | "stopped";
 
 export interface BackgroundTask {
   taskId: string;
+  generation?: string;
   activityId?: string;
   toolCallId?: string;
   /** The native child that owns it, when one does. */
@@ -151,9 +152,12 @@ export function collectTasks(events: TranscriptEvent[]): BackgroundTask[] {
     }
     if (kind !== "background_task_state" || !event.task_id || !TASK_STATES.has(String(event.state))) continue;
     const id = String(event.task_id);
-    const prior = tasks.get(id);
-    tasks.set(id, {
+    const generation = typeof event.generation === "string" ? event.generation : undefined;
+    const key = JSON.stringify([generation, id]);
+    const prior = tasks.get(key);
+    tasks.set(key, {
       taskId: id,
+      generation,
       activityId: event.activity_id,
       toolCallId: event.tool_call_id ? String(event.tool_call_id) : prior?.toolCallId,
       owner: event.activity_id ? owners.get(event.activity_id) : undefined,

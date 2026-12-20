@@ -42,14 +42,14 @@ type FileReportData struct {
 // fileReportMeta adds the report request to a root prompt's params when the
 // session negotiated reports, remembering the one request id it will accept.
 func (as *agentState) fileReportMeta(params map[string]any) {
-	if !as.capabilities().FileChangeReports {
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	if !as.caps.FileChangeReports || (as.adapter != nil && as.adapter.Type() == antigravityBackendType && !as.requestFileReports) {
 		return
 	}
 	sum := sha256.Sum256([]byte(as.generation))
-	as.mu.Lock()
 	id := "fcr-" + hex.EncodeToString(sum[:4]) + "-" + strconv.FormatInt(as.turn.turnSeq, 10)
 	as.turn.fileReportRequest = id
-	as.mu.Unlock()
 	params["_meta"] = map[string]any{"jetbrains": map[string]any{"air": map[string]any{
 		"agentFileChangeReportRequest": map[string]any{"version": fileReportVersion, "requestId": id},
 	}}}

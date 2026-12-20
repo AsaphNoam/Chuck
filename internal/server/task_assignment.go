@@ -42,6 +42,12 @@ func (s *Server) prepareTaskTurn(agentID, generation, turnID string, launched bo
 	if !continuing {
 		context["execution_handle"] = task.StartAttemptID
 	}
+	if _, strict := s.registry.Chat().AntigravityTaskReportMode(agentID, generation); strict {
+		context["execution_turn"] = turnID
+		if _, stage := context["pipeline"]; !stage {
+			context["report_contract"] = messaging.OriginatingReportContract
+		}
+	}
 	prompt, err := renderTaskAssignment(task, context, launched && task.StartedAt == nil)
 	if err != nil {
 		s.log.Warn("task turn refused", "agent", agentID, "generation", generation, "task", task.TaskID, "attempt", task.StartAttemptID, "op", "render_assignment", "err", err)

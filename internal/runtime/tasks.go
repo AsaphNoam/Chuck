@@ -46,15 +46,19 @@ type BackgroundTaskData struct {
 	Name       string `json:"name,omitempty"`
 	State      string `json:"state"` // running | completed | failed | stopped
 	CanStop    bool   `json:"can_stop,omitempty"`
+	Generation string `json:"generation,omitempty"`
 }
 
 // taskRef keeps a task's raw provider id. Its announcing session (root or a
 // child) is not kept: both pinned adapters register tasks per root session and
 // stop only through it (TASK-STOP-1), so Stop always addresses as.sessionID.
 type taskRef struct {
-	rawID   string
-	scope   activityScope
-	running bool
+	rawID    string
+	scope    activityScope
+	running  bool
+	canStop  bool
+	stopping bool
+	done     chan struct{}
 }
 
 // onAsyncTaskUpdate handles async-task lifecycle updates, reporting whether
@@ -78,13 +82,20 @@ func (c *ChatRuntime) onAsyncTaskUpdate(as *agentState, scope activityScope, par
 	if u.SessionUpdate != "async_task_spawned" && u.SessionUpdate != "async_task_state_update" {
 		return false
 	}
-	if u.AsyncTaskID == "" {
+	if u.AsyncTaskID == "" || len(u.AsyncTaskID) > 448 {
 		return true
 	}
 	id := scope.toolCallID(u.AsyncTaskID)
 	data := BackgroundTaskData{TaskID: id, ToolCallID: scope.toolCallID(u.ToolCallID)}
 
 	as.mu.Lock()
+	if as.stopping || as.stopped {
+		as.mu.Unlock()
+		return true
+	}
+	if as.adapter.Type() == antigravityBackendType {
+		data.Generation = as.generation
+	}
 	ref, known := as.tasks[id]
 	switch u.SessionUpdate {
 	case "async_task_spawned":
@@ -95,7 +106,7 @@ func (c *ChatRuntime) onAsyncTaskUpdate(as *agentState, scope activityScope, par
 		if as.tasks == nil {
 			as.tasks = map[string]*taskRef{}
 		}
-		as.tasks[id] = &taskRef{rawID: u.AsyncTaskID, scope: scope, running: true}
+		as.tasks[id] = &taskRef{rawID: u.AsyncTaskID, scope: scope, running: true, canStop: u.CanStop, done: make(chan struct{})}
 		as.openTasks++
 		data.State, data.Name, data.CanStop = "running", strutil.ClipRunes(u.Name, maxTaskName), u.CanStop
 	default:
@@ -114,7 +125,10 @@ func (c *ChatRuntime) onAsyncTaskUpdate(as *agentState, scope activityScope, par
 		data.State = state
 	}
 	as.mu.Unlock()
-	c.emitIn(as, scope, EvBackgroundTaskState, data)
+	event := c.emitIn(as, scope, EvBackgroundTaskState, data)
+	if ref != nil && event.Seq != 0 {
+		close(ref.done)
+	}
 	c.republishLive(as) // the card's running count (TS-04.R104)
 	return true
 }
@@ -127,30 +141,77 @@ func taskStateFor(state string) (string, bool) {
 	return "", false
 }
 
-// StopBackgroundTask asks the runtime to stop one running task. Acceptance
-// emits nothing: the runtime's own terminal update is the truth (TS-04.R64).
+type BackgroundTaskTarget struct {
+	TaskID     string `json:"task_id"`
+	ActivityID string `json:"activity_id"`
+	Generation string `json:"generation"`
+}
+
 func (c *ChatRuntime) StopBackgroundTask(ctx context.Context, agentID, taskID string) error {
+	return c.StopBackgroundTaskTarget(ctx, agentID, BackgroundTaskTarget{TaskID: taskID})
+}
+
+// StopBackgroundTaskTarget uses the captured transport. On Antigravity, both
+// an accepted response and correlated durable terminal evidence settle Stop.
+func (c *ChatRuntime) StopBackgroundTaskTarget(ctx context.Context, agentID string, target BackgroundTaskTarget) error {
 	as, err := c.lookup(agentID)
 	if err != nil {
 		return err
 	}
-	if !as.capabilities().BackgroundTaskStop {
-		return ErrBackgroundTaskControlUnavailable
+	strict := as.adapter.Type() == antigravityBackendType
+	check := func(ref *taskRef) error {
+		if as.stopping || as.stopped || (strict && (target.Generation == "" || target.Generation != as.generation)) {
+			return ErrUnknownBackgroundTask
+		}
+		if !as.caps.BackgroundTaskStop {
+			return ErrBackgroundTaskControlUnavailable
+		}
+		if ref == nil || !ref.running || (strict && (!ref.canStop || ref.scope.ActivityID != target.ActivityID)) {
+			return ErrUnknownBackgroundTask
+		}
+		return nil
 	}
 	as.mu.Lock()
-	ref, ok := as.tasks[taskID]
-	var rawID string
-	if ok && ref.running {
-		rawID = ref.rawID
-	}
+	ref := as.tasks[target.TaskID]
+	err = check(ref)
+	session, transport := as.sessionID, as.transport
 	as.mu.Unlock()
-	if rawID == "" {
-		return ErrUnknownBackgroundTask
+	if err != nil {
+		return err
 	}
 	callCtx, cancel := context.WithTimeout(ctx, taskStopTimeout)
 	defer cancel()
-	res, err := as.transport.Call(callCtx, asyncTaskStopMethod, map[string]any{"sessionId": as.sessionID, "asyncTaskId": rawID})
+	var beforeWrite func() error
+	if strict {
+		claimed := false
+		defer func() {
+			if claimed {
+				as.mu.Lock()
+				ref.stopping = false
+				as.mu.Unlock()
+			}
+		}()
+		beforeWrite = func() error {
+			as.mu.Lock()
+			defer as.mu.Unlock()
+			if as.tasks[target.TaskID] != ref {
+				return ErrUnknownBackgroundTask
+			}
+			if err := check(ref); err != nil {
+				return err
+			}
+			if ref.stopping {
+				return ErrBackgroundTaskStopRefused
+			}
+			ref.stopping, claimed = true, true
+			return nil
+		}
+	}
+	res, err := transport.CallBeforeWrite(callCtx, asyncTaskStopMethod, map[string]any{"sessionId": session, "asyncTaskId": ref.rawID}, beforeWrite)
 	if err != nil {
+		if errors.Is(err, ErrUnknownBackgroundTask) || errors.Is(err, ErrBackgroundTaskControlUnavailable) {
+			return err
+		}
 		return fmt.Errorf("%w: %v", ErrBackgroundTaskStopRefused, err)
 	}
 	var body struct {
@@ -158,6 +219,15 @@ func (c *ChatRuntime) StopBackgroundTask(ctx context.Context, agentID, taskID st
 	}
 	if json.Unmarshal(res, &body) != nil || !body.Stopped {
 		return ErrBackgroundTaskStopRefused
+	}
+	if strict {
+		select {
+		case <-ref.done:
+		case <-as.ctx.Done():
+			return ErrBackgroundTaskStopRefused
+		case <-callCtx.Done():
+			return ErrBackgroundTaskStopRefused
+		}
 	}
 	return nil
 }

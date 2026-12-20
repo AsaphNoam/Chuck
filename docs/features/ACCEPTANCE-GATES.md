@@ -24,6 +24,23 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   and Stop cleanup of both processes. Unattended Chuck-action settlement stays gated (TS-04.R117):
   no 1.5.20 permission frame proves origin.
 
+### Antigravity chat control and coordination activation
+
+The provider qualification operator owns the open packaged signed-in FS-09.A56 and
+FS-09.A64 checks. Record the pinned executable identity and negotiated contract in each
+receipt. The local fake-ACP profile provides fixture evidence with production activation gated.
+
+- **Coordination and skill invocation (A64).** Invoke a real project skill and trace mail,
+  wake, ordinary approval, result, dependent stage and room participant/judge exchange.
+  Exercise an unrelated approval. Prove that approval preserves the originating handle
+  and turn on the real MCP invocation and that denial or cancellation delivers no report.
+  Include a held delivery that arrives after same-generation reassignment.
+- **Native operations (A64).** Qualify each supported outbound operation separately.
+  Record Steer's idle no-consumption and lost-reply behavior, attachment MIME and byte
+  limits for the executing model and session, native inline skill syntax, and targeted
+  Stop's exact method, address and matching terminal carrier. Exercise withdrawn
+  advertisements and older builds alongside queued Send and ordinary approvals.
+
 - **Antigravity setup and model selection (FS-09.A60, TS-04.R130):** On a physical Mac
   with packaged Chuck and isolated Chuck homes, complete terminal-attached Google sign-in
   and launch a non-default model. Repeat with a custom backend ID, provider-model aliases

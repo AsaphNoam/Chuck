@@ -129,7 +129,7 @@ func (s *Server) handleAvailableCommands(w http.ResponseWriter, r *http.Request)
 		writeAPIError(w, apiError(runtime.CodeNotFound, "no such agent: "+id))
 		return
 	}
-	cmds, adapterType, err := s.registry.CommandSnapshot(id)
+	cmds, adapterType, inlineSkills, err := s.registry.CommandSnapshot(id)
 	if err != nil {
 		writeAPIError(w, commandsSnapshotError(err))
 		return
@@ -138,7 +138,7 @@ func (s *Server) handleAvailableCommands(w http.ResponseWriter, r *http.Request)
 	if r.URL.Query().Get("purpose") == "composer" {
 		projected, inline := composerCommands(adapterType, cmds)
 		body["commands"] = projected
-		if inline {
+		if inline || inlineSkills {
 			body["inline_names"] = true
 		}
 	}

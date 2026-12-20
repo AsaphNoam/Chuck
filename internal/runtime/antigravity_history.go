@@ -358,20 +358,35 @@ func (as *agentState) setHistoryCapabilities(raw json.RawMessage) {
 	caps, load := as.historyCapabilities(raw)
 	as.mu.Lock()
 	as.caps, as.historyReadBack = caps, load
+	if as.adapter.Type() == antigravityBackendType {
+		as.applyAntigravityChatOffer(raw, caps)
+	}
 	if !load {
 		as.historyReplay = nil
 	}
 	as.mu.Unlock()
 }
 
+func (as *agentState) replaceAntigravityHistoryOffer(raw json.RawMessage) {
+	caps, load := as.historyCapabilities(raw)
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	as.caps.AntigravityHistory = caps.AntigravityHistory
+	as.caps.Fork, as.caps.CompleteTurnFork, as.caps.SessionRewind = caps.Fork, caps.CompleteTurnFork, caps.SessionRewind
+	as.historyReadBack = load
+	if !load {
+		as.historyReplay = nil
+	}
+}
+
 func (c *ChatRuntime) persistHistoryCapabilities(as *agentState) {
 	as.mu.Lock()
-	caps, session, staged := as.caps, as.sessionID, as.staged != nil
+	caps, session, staged, steering := as.caps, as.sessionID, as.staged != nil, as.steering
 	as.mu.Unlock()
 	if session == "" || staged {
 		return
 	}
-	if err := c.store.ReplaceRuntimeCapabilities(as.agentID, as.generation, session, caps); err != nil {
+	if err := c.store.ReplaceRuntimeCapabilities(as.agentID, as.generation, session, caps, steering); err != nil {
 		slog.Warn("publish Antigravity history capability update", "agent", as.agentID, "generation", as.generation, "err", err)
 	}
 	c.touchState(as.agentID)

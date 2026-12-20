@@ -105,13 +105,15 @@ func contextCountsColumns(c *ContextCounts) (any, any) {
 // negotiation always records an explicit boolean for both, including
 // unsupported. Other capabilities default to false.
 type RuntimeCapabilities struct {
-	ImageInput         *bool `json:"image_input,omitempty"`
-	Fork               *bool `json:"fork,omitempty"`
-	Subagents          bool  `json:"subagents"`
-	BackgroundTasks    bool  `json:"background_tasks"`
-	BackgroundTaskStop bool  `json:"background_task_stop"`
-	FileChangeReports  bool  `json:"file_change_reports"`
-	SessionFailure     bool  `json:"session_failure"`
+	ImageInput         *bool            `json:"image_input,omitempty"`
+	FileInput          *bool            `json:"file_input,omitempty"`
+	AttachmentInput    *AttachmentInput `json:"attachment_input,omitempty"`
+	Fork               *bool            `json:"fork,omitempty"`
+	Subagents          bool             `json:"subagents"`
+	BackgroundTasks    bool             `json:"background_tasks"`
+	BackgroundTaskStop bool             `json:"background_task_stop"`
+	FileChangeReports  bool             `json:"file_change_reports"`
+	SessionFailure     bool             `json:"session_failure"`
 	// CompleteTurnFork is the packaged adapter's private complete-turn fork
 	// proof (TS-04.R113); legacy snapshots default to false.
 	CompleteTurnFork bool `json:"complete_turn_fork"`
@@ -144,20 +146,32 @@ const (
 
 // AttachmentCapabilities is the same bounded input affordance on session reads
 // and state snapshots; runtime negotiation remains authoritative at delivery.
+type AttachmentInput struct {
+	ModelID   string   `json:"model_id"`
+	MIMETypes []string `json:"mime_types"`
+	MaxBytes  int64    `json:"max_bytes"`
+}
+
 type AttachmentCapabilities struct {
-	ImageInput    *bool `json:"image_input,omitempty"`
-	Files         bool  `json:"files"`
-	MaxFiles      int   `json:"max_files"`
-	MaxFileBytes  int64 `json:"max_file_bytes"`
-	MaxTotalBytes int64 `json:"max_total_bytes"`
-	MaxPixels     int64 `json:"max_pixels"`
+	ImageInput    *bool    `json:"image_input,omitempty"`
+	Files         bool     `json:"files"`
+	MaxFiles      int      `json:"max_files"`
+	MaxFileBytes  int64    `json:"max_file_bytes"`
+	MaxTotalBytes int64    `json:"max_total_bytes"`
+	MaxPixels     int64    `json:"max_pixels"`
+	MIMETypes     []string `json:"mime_types,omitempty"`
 }
 
 func AttachmentCapabilitiesFor(iface string, caps RuntimeCapabilities) *AttachmentCapabilities {
 	if iface != "chat" {
 		return nil
 	}
-	return &AttachmentCapabilities{ImageInput: caps.ImageInput, Files: true, MaxFiles: attachment.MaxFiles, MaxFileBytes: attachment.MaxFileBytes, MaxTotalBytes: attachment.MaxTotalBytes, MaxPixels: attachment.MaxPixels}
+	out := &AttachmentCapabilities{ImageInput: caps.ImageInput, Files: caps.FileInput == nil || *caps.FileInput, MaxFiles: attachment.MaxFiles, MaxFileBytes: attachment.MaxFileBytes, MaxTotalBytes: attachment.MaxTotalBytes, MaxPixels: attachment.MaxPixels}
+	if input := caps.AttachmentInput; input != nil {
+		out.MaxFileBytes = min(out.MaxFileBytes, input.MaxBytes)
+		out.MIMETypes = input.MIMETypes
+	}
+	return out
 }
 
 // DecodeRuntimeCapabilities reads a stored snapshot. Anything outside the

@@ -464,7 +464,7 @@ func (r *Registry) Steer(ctx context.Context, agentID, text string) (SteerOutcom
 
 // StopBackgroundTask routes a targeted background-task stop to the owning chat
 // runtime. A terminal owner has no such control (TS-01.R35).
-func (r *Registry) StopBackgroundTask(ctx context.Context, agentID, taskID string) error {
+func (r *Registry) StopBackgroundTask(ctx context.Context, agentID string, target BackgroundTaskTarget) error {
 	rt, err := r.ownerFor(agentID)
 	if err != nil {
 		return err
@@ -473,7 +473,7 @@ func (r *Registry) StopBackgroundTask(ctx context.Context, agentID, taskID strin
 	if !ok {
 		return ErrBackgroundTaskControlUnavailable
 	}
-	return chat.StopBackgroundTask(ctx, agentID, taskID)
+	return chat.StopBackgroundTaskTarget(ctx, agentID, target)
 }
 
 // SetSessionConfig routes a live session-setting change to the owning chat
@@ -537,20 +537,20 @@ func (r *Registry) AppendQuotaNoticeAndSync(agentID string, data NoticeData) (Ev
 // snapshot (TS-04.R24). A terminal (non-chat) owner yields ErrNotImplemented and
 // an unowned agent yields ErrNoHandle, which the API layer maps to a typed error.
 func (r *Registry) Commands(agentID string) ([]CommandItem, error) {
-	cmds, _, err := r.CommandSnapshot(agentID)
+	cmds, _, _, err := r.CommandSnapshot(agentID)
 	return cmds, err
 }
 
 // CommandSnapshot is Commands plus the live generation's launch adapter type,
 // used for the composer projection (TS-03.R95).
-func (r *Registry) CommandSnapshot(agentID string) ([]CommandItem, string, error) {
+func (r *Registry) CommandSnapshot(agentID string) ([]CommandItem, string, bool, error) {
 	rt, err := r.ownerFor(agentID)
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	chat, ok := rt.(*ChatRuntime)
 	if !ok {
-		return nil, "", ErrNotImplemented
+		return nil, "", false, ErrNotImplemented
 	}
 	return chat.CommandSnapshot(agentID)
 }

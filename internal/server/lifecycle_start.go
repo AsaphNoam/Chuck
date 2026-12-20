@@ -3,8 +3,10 @@ package server
 import (
 	"context"
 	"errors"
+
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
@@ -147,11 +149,6 @@ func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.API
 		generation = token
 	}
 	s.rememberHookToken(agent.AgentID, token)
-	mcp, err := s.registerMessagingMCP(agent, generation)
-	if err != nil {
-		s.teardownAgentRegistration(agent.AgentID)
-		return runtime.LaunchSpec{}, apiError(runtime.CodeInternal, err.Error())
-	}
 	args, err := s.composeHookRegistration(agent, in.backend.Type)
 	if err != nil {
 		s.teardownAgentRegistration(agent.AgentID)
@@ -160,7 +157,20 @@ func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.API
 	spec := s.launchSpecFromSelection(in, s.hookEnv(agent, token))
 	spec.Generation = generation
 	spec.HookToken = token
-	spec.MCPServers = []runtime.MCPServerSpec{mcp}
+	if agent.Interface == "chat" && in.backend.Type == "antigravity-acp" {
+		spec.RegisterAntigravityMessaging = func(strict bool) (runtime.MCPServerSpec, error) {
+			return s.registerMessagingIdentity(agent, messaging.SessionIdentity{
+				AgentID: agent.AgentID, Generation: generation, StrictReports: strict,
+			})
+		}
+	} else {
+		mcp, err := s.registerMessagingMCP(agent, generation)
+		if err != nil {
+			s.teardownAgentRegistration(agent.AgentID)
+			return runtime.LaunchSpec{}, apiError(runtime.CodeInternal, err.Error())
+		}
+		spec.MCPServers = []runtime.MCPServerSpec{mcp}
+	}
 	spec.ExtraArgs = args
 	return s.applyKnowledgeOverlay(spec), nil
 }

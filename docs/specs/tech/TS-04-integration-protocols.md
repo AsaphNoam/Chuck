@@ -2611,6 +2611,13 @@ including the executing session/model's advertised MIME and size limits. Replace
 snapshots wholesale. Only offer inline skill syntax demonstrated in a real project task. Keep
 thinking ephemeral, durable activities replayable and context usage distinct from quota.
 
+The fixture profile uses a versioned `_meta.chuckChat` contract. Its operation receipts
+are host-selected for the launched artifact. The fixture advertises its matching contract
+at initialize and can replace its live snapshot in a session-scoped
+`_chuck/chatCapabilities` notification. Stop proof covers the AIR root-session address
+and terminal task update. Image proof covers the advertised model, MIME types and byte
+limit. This profile has no production qualification entry.
+
 For Steer, require proof of the R51 host-owned idle fallback with no provider consumption and
 no provider-started successor. An advertisement and the generic non-Codex artifact check are
 insufficient. Use the existing Steer consumption receipt. The idle fallback spends the reserved

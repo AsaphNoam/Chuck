@@ -24,6 +24,7 @@ import {
   type HeldPrompt,
 } from "../api/client";
 import { QueuedInput } from "../components/chat/QueuedInput";
+import { RunningTaskControls } from "../components/chat/RunningTasks";
 import type { AgentState, AnnotationDraft, AttachmentDescriptor, QuestionRequest, TranscriptEvent } from "../api/types";
 import type { TranscriptWindow } from "../api/client";
 import { QuestionCard } from "../components/chat/renderers/QuestionCard";
@@ -1407,6 +1408,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               latest={pending ? "" : latest} disabled={offline} onSettled={refresh} />
           )}
           <QueuedInput agentId={agentId} queued={queuedInput} phone />
+          {agent.runtime_capabilities?.antigravity_history && <RunningTaskControls key={agent.generation} agent={agent} events={events} offline={offline} phone />}
           {held.data?.chat_queue ? <ChatQueue key={agentId} agentId={agentId} snapshot={held.data} phone offline={offline} busy={isBusy}
             quotaBlocked={agent.running && !!agent.quota && agent.quota.continuation_state !== "cancelled"} steerable={agent.steering_available} /> : (heldText || heldAttachments.length > 0) && (
             <div className="phone-card">

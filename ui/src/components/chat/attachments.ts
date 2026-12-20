@@ -1,4 +1,4 @@
-import type { AttachmentDescriptor } from "../../api/types";
+import type { AttachmentCapabilities, AttachmentDescriptor } from "../../api/types";
 import { noteDraftChange, registerDraftEvictionListener } from "./draftIndex";
 export { chatDraftRequestId } from "./draftIndex";
 export { hasPersistedAttachmentDraft } from "./draftIndex";
@@ -65,7 +65,7 @@ export function isPreviewImage(file: Pick<DraftAttachment, "type">) {
   return nativeImageTypes.has(file.type.toLowerCase());
 }
 
-export function addFiles(current: DraftAttachment[], files: FileList | File[], source: "picker" | "paste" | "drop" = "picker", limits?: { max_files?: number; max_file_bytes?: number; max_total_bytes?: number }) {
+export function addFiles(current: DraftAttachment[], files: FileList | File[], source: "picker" | "paste" | "drop" = "picker", limits?: Partial<AttachmentCapabilities>) {
   const countLimit = limits?.max_files ?? maxFiles;
   const fileLimit = limits?.max_file_bytes ?? maxFileBytes;
   const totalLimit = limits?.max_total_bytes ?? maxMessageBytes;
@@ -73,6 +73,10 @@ export function addFiles(current: DraftAttachment[], files: FileList | File[], s
   const errors: string[] = [];
   for (const file of Array.from(files)) {
     if (source === "paste" && !file.type.toLowerCase().startsWith("image/")) continue;
+    if (file.type && limits?.mime_types && !limits.mime_types.includes(file.type.toLowerCase())) {
+      errors.push(`${file.name || "File"} has a type this session does not accept.`);
+      continue;
+    }
     if (accepted.length >= countLimit) {
       errors.push(`A message can include up to ${countLimit} files.`);
       break;

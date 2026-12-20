@@ -25,6 +25,12 @@ chuck backend list --etag-output catalog.etag --json
 
 ## Operator commands
 
+Antigravity chat uses ordinary tool approvals. Packaged signed-in coordination and inline
+skill selection require the recorded provider qualification. Use the assignment's supplied
+guidance for project work. A qualified Antigravity ordinary task report carries the
+`execution_handle` and `execution_turn` from its originating inline assignment through
+approval. A later assignment supplies its own report arguments.
+
 The operator commands use the running loopback Chuck service. They never start
 the dashboard automatically. Reads return concise text; add `--json` to keep
 the server object or array on stdout. JSON errors go to stderr and use exit 2

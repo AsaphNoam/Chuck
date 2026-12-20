@@ -873,7 +873,13 @@ func (s *Server) composeAgentTask(req messaging.AgentTaskRequest) (state.Task, e
 // INV §1). The reported task itself is republished on both branches, so an open
 // Tasks view leaves its running row (TS-10.R11).
 func (s *Server) ReportAgentTaskResult(req messaging.AgentTaskResultRequest) (state.Task, error) {
-	task, err := s.stateStore.AssignedTask(req.AgentID)
+	var task state.Task
+	var err error
+	if req.StrictReports {
+		task, err = s.stateStore.TaskForAgentExecution(req.AgentID, req.Generation, req.ExecutionHandle)
+	} else {
+		task, err = s.stateStore.AssignedTask(req.AgentID)
+	}
 	if errors.Is(err, state.ErrNotFound) {
 		return state.Task{}, &messaging.ToolError{Code: "not_assigned", Message: "You have no assigned task to report on."}
 	}
@@ -885,7 +891,19 @@ func (s *Server) ReportAgentTaskResult(req messaging.AgentTaskResultRequest) (st
 		if req.Result.Decision != nil {
 			return state.Task{}, &messaging.ToolError{Code: "validation", Message: "pipeline_decision applies only to a pipeline stage assignment; report this task without it."}
 		}
-		finished, err := s.stateStore.RecordAgentTaskResult(task.TaskID, req.AgentID, req.Generation, req.ExecutionHandle, req.Result)
+		var finished state.Task
+		if req.StrictReports {
+			err = s.registry.Chat().WithTaskReportTurn(req.AgentID, req.Generation, req.ExecutionTurn, func() error {
+				var recordErr error
+				finished, recordErr = s.stateStore.RecordBoundAgentTaskResult(task.TaskID, req.AgentID, req.Generation, req.ExecutionHandle, req.ExecutionTurn, req.Result)
+				return recordErr
+			})
+			if errors.Is(err, runtime.ErrTaskReportTurn) {
+				return state.Task{}, &messaging.ToolError{Code: "stale_assignment", Message: "Report with the execution_handle and execution_turn from the inline assignment that owns this turn."}
+			}
+		} else {
+			finished, err = s.stateStore.RecordAgentTaskResult(task.TaskID, req.AgentID, req.Generation, req.ExecutionHandle, req.Result)
+		}
 		if err != nil {
 			return state.Task{}, err
 		}

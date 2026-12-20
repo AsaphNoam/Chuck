@@ -51,15 +51,26 @@ type SessionSnapshot struct {
 	RuntimeCapabilities RuntimeCapabilities
 }
 
-func (s *Store) ReplaceRuntimeCapabilities(id, generation, session string, caps RuntimeCapabilities) error {
+func (s *Store) ReplaceRuntimeCapabilities(id, generation, session string, caps RuntimeCapabilities, steering bool) error {
 	data, err := json.Marshal(caps)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`UPDATE sessions SET runtime_capabilities_json=? WHERE agent_id=? AND last_session_id=?
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.Exec(`UPDATE sessions SET runtime_capabilities_json=? WHERE agent_id=? AND last_session_id=?
 AND EXISTS(SELECT 1 FROM running WHERE agent_id=? AND generation=? AND session_id=?)`,
 		string(data), id, session, id, generation, session)
-	return err
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE running SET steering_available=? WHERE agent_id=? AND generation=? AND session_id=?`, steering, id, generation, session); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // normalizeLaunchConfig returns the stored launch-config JSON as a RawMessage,

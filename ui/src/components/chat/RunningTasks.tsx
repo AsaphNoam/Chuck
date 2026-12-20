@@ -5,7 +5,7 @@ import { useTranscriptStore } from "../../store/transcriptStore";
 import { stopBackgroundTask } from "../../api/client";
 import { collectTasks, isHiddenChildDetail, type BackgroundTask } from "./runtimeActivity";
 import { toolLine } from "./toolLine";
-import type { TranscriptEvent } from "../../api/types";
+import type { AgentState, TranscriptEvent } from "../../api/types";
 
 const EMPTY: TranscriptEvent[] = [];
 
@@ -13,14 +13,23 @@ const EMPTY: TranscriptEvent[] = [];
 export function RunningTasks({ agentId }: { agentId: string }) {
   const agent = useAgentStore((state) => state.agents[agentId]);
   const events = useTranscriptStore((state) => state.byAgent[agentId]) ?? EMPTY;
-  const tasks = collectTasks(events).filter((task) => task.state === "running");
+  return agent && <RunningTaskControls key={agent.generation} agent={agent} events={events} />;
+}
+
+export function RunningTaskControls({ agent, events, offline = false, phone = false }: { agent: AgentState; events: TranscriptEvent[]; offline?: boolean; phone?: boolean }) {
+  const agentId = agent.agent_id;
+  const tasks = collectTasks(events).filter((task) => task.state === "running" &&
+    (task.generation === undefined || task.generation === agent.generation));
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
   // Stop state outlives the dismissible popover content (FS-03.R107, INV §8).
   const [stops, setStops] = useState<Record<string, "stopping" | "error">>({});
   const stop = (task: BackgroundTask) => {
     setStops((current) => ({ ...current, [task.taskId]: "stopping" }));
-    void stopBackgroundTask(agentId, task.taskId, task.activityId).catch(() => setStops((current) => ({ ...current, [task.taskId]: "error" })));
+    const request = task.generation
+      ? stopBackgroundTask(agentId, task.taskId, task.activityId, task.generation)
+      : stopBackgroundTask(agentId, task.taskId, task.activityId);
+    void request.catch(() => setStops((current) => ({ ...current, [task.taskId]: "error" })));
   };
   const visible = agent?.running && tasks.length > 0;
   useEffect(() => {
@@ -31,7 +40,7 @@ export function RunningTasks({ agentId }: { agentId: string }) {
   if (!visible) return null;
   return (
     <Dialog.Root modal={false} open={open} onOpenChange={setOpen}>
-      <div className="running-tasks" data-ui="runtime-activity" data-slot="running-indicator" data-state="active">
+      <div className={phone ? "running-tasks phone-running-tasks" : "running-tasks"} data-ui="runtime-activity" data-slot="running-indicator" data-state="active">
         <Dialog.Trigger asChild><button type="button" className="ad-button-secondary">{tasks.length} running</button></Dialog.Trigger>
         <Dialog.Content className="running-tasks-popover" aria-describedby={undefined}
           onKeyDownCapture={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setOpen(false); } }}
@@ -41,7 +50,7 @@ export function RunningTasks({ agentId }: { agentId: string }) {
             {tasks.map((task) => {
               const call = events.slice().reverse().find((event) => (event.kind ?? event.type) === "tool_call" && event.tool_call_id === task.toolCallId);
               const seconds = Math.max(0, Math.floor((now - Date.parse(task.startedAt ?? "")) / 1000));
-              return <RunningTask key={task.taskId} task={task} stop={stops[task.taskId]} onStop={() => stop(task)} label={call ? toolLine(call).label : task.toolTitle || task.name || "Command"} elapsed={Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : ""} controllable={Boolean(agent.runtime_capabilities?.background_task_stop)} onJump={call?.seq == null || isHiddenChildDetail(call) ? undefined : () => {
+              return <RunningTask key={task.taskId} task={task} stop={stops[task.taskId]} onStop={() => stop(task)} label={call ? toolLine(call).label : task.toolTitle || task.name || "Command"} elapsed={Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : ""} controllable={!offline && Boolean(agent.runtime_capabilities?.background_task_stop) && (!agent.runtime_capabilities?.antigravity_history || Boolean(task.generation))} onJump={phone || call?.seq == null || isHiddenChildDetail(call) ? undefined : () => {
                 setOpen(false);
                 window.dispatchEvent(new CustomEvent("chuck-reveal-task", { detail: { agentId, seq: call.seq } }));
               }} />;

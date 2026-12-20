@@ -41,6 +41,10 @@ func (s *Server) handleGetAssignedTask(_ context.Context, req *mcp.CallToolReque
 			"ok": false, "error": "internal", "message": "Could not read your assignment.",
 		})
 	}
+	if identity.StrictReports && (task.AssignedGeneration != identity.Generation || task.State != state.TaskRunning ||
+		task.ExecutionHandle == "" || task.ExecutionTurn == "" || task.PendingRelease || task.PendingYield) {
+		return jsonResult(map[string]any{"ok": true, "assigned": false})
+	}
 	response, err := s.AssignmentContext(task)
 	if err != nil {
 		s.log.Debug("read assignment context failed", "task", task.TaskID, "err", err)
@@ -52,6 +56,12 @@ func (s *Server) handleGetAssignedTask(_ context.Context, req *mcp.CallToolReque
 	response["assigned"] = true
 	response["instruction"] = task.Instruction
 	response["state"] = task.State
+	if identity.StrictReports {
+		response["execution_turn"] = task.ExecutionTurn
+		if _, stage := response["pipeline"]; !stage {
+			response["report_contract"] = OriginatingReportContract
+		}
+	}
 	return jsonResult(response)
 }
 
@@ -141,6 +151,8 @@ func (s *Server) handleWaitForTasks(_ context.Context, req *mcp.CallToolRequest,
 
 // --- report_task_result (FS-16.R3, R20, TS-04.R29) ---
 
+const OriginatingReportContract = "Include execution_handle and execution_turn from the inline assignment that started this turn in report_task_result. Keep that exact pair on the invocation through ordinary approval. If it is refused as stale, do not retry that result with a later assignment's values."
+
 type reportTaskArgs struct {
 	Outcome string            `json:"outcome" jsonschema:"success, failure, or blocked"`
 	Summary string            `json:"summary" jsonschema:"bounded human-readable result summary"`
@@ -150,6 +162,7 @@ type reportTaskArgs struct {
 	// stage result requires it; an ordinary task result may omit it, and any
 	// handle supplied must match the current execution (TS-09.R40, TS-10.R28).
 	ExecutionHandle string `json:"execution_handle,omitempty" jsonschema:"execution handle from your current assignment; required for a pipeline stage result"`
+	ExecutionTurn   string `json:"execution_turn,omitempty" jsonschema:"originating execution_turn from the inline assignment; required with execution_handle for qualified Antigravity ordinary reports"`
 	// PipelineDecision is the run owner's judgment for a pipeline stage
 	// result; ordinary task reports omit it (TS-09.R66).
 	PipelineDecision *pipelineDecisionArgs `json:"pipeline_decision,omitempty" jsonschema:"pipeline stage results only: what the run does next. Omit on success to take the usual next step; the plan's last step requires action complete"`
@@ -187,6 +200,7 @@ func (s *Server) handleReportTaskResult(_ context.Context, req *mcp.CallToolRequ
 	finished, err := control.ReportAgentTaskResult(AgentTaskResultRequest{
 		AgentID: identity.AgentID, Generation: identity.Generation,
 		ExecutionHandle: strings.TrimSpace(input.ExecutionHandle),
+		ExecutionTurn:   input.ExecutionTurn, StrictReports: identity.StrictReports,
 		Result: state.TaskResult{
 			Outcome: input.Outcome, Summary: input.Summary,
 			Details: input.Details, Outputs: input.Outputs, Decision: decision,
@@ -285,6 +299,8 @@ type AgentTaskResultRequest struct {
 	AgentID         string
 	Generation      string
 	ExecutionHandle string
+	ExecutionTurn   string
+	StrictReports   bool
 	Result          state.TaskResult
 }
 

@@ -90,8 +90,9 @@ func addTool[In, Out any](s *Server, tool *mcp.Tool, handler mcp.ToolHandlerFor[
 func (s *Server) ToolNames() []string { return append([]string{}, s.tools...) }
 
 type SessionIdentity struct {
-	AgentID    string
-	Generation string
+	AgentID       string
+	Generation    string
+	StrictReports bool
 }
 
 // SetBudgetExceededSink wires the Phase 5 budget breach notification path.
@@ -429,8 +430,12 @@ func (s *Server) Register(token, agentID string) {
 }
 
 func (s *Server) RegisterSession(token, agentID, generation string) {
+	s.RegisterIdentity(token, SessionIdentity{AgentID: agentID, Generation: generation})
+}
+
+func (s *Server) RegisterIdentity(token string, identity SessionIdentity) {
 	s.mu.Lock()
-	s.sessions[token] = SessionIdentity{AgentID: agentID, Generation: generation}
+	s.sessions[token] = identity
 	s.mu.Unlock()
 }
 

@@ -46,6 +46,7 @@ type ChatRuntime struct {
 	messageMu                   sync.RWMutex
 	edits                       editReservations
 	antigravityHistoryQualifier func(path string, args, env []string) AntigravityHistoryQualification
+	antigravityChatQualifier    func(path string, args, env []string) AntigravityChatQualification
 	antigravitySidecarQualifier func(AntigravitySidecarSelection, string) AntigravitySidecarQualification
 	messageOutcome              func(string, string, string) error
 	// transitionObserver sees exact-claim receipt transitions (tests).
@@ -205,6 +206,7 @@ func (c *ChatRuntime) spawnCmd(ad backend.BackendAdapter, spec LaunchSpec) (*exe
 func (c *ChatRuntime) startCmd(cmd *exec.Cmd, spec *LaunchSpec) error {
 	if spec.BackendType == antigravityBackendType {
 		qualification := c.qualifyAntigravityHistory(*spec, cmd)
+		chatQualification, executable := c.qualifyAntigravityChat(cmd)
 		if c.hasAntigravitySidecarQualifier() {
 			spec.sidecarExecutorIdentity = sidecarExecutableIdentity(cmd.Path)
 		}
@@ -216,6 +218,9 @@ func (c *ChatRuntime) startCmd(cmd *exec.Cmd, spec *LaunchSpec) error {
 		}
 		if qualification.Routes.Binding != "" && qualification == c.qualifyAntigravityHistory(*spec, cmd) {
 			spec.historyQualification = qualification
+		}
+		if executable != "" && executable == sidecarExecutableIdentity(cmd.Path) {
+			spec.chatQualification = chatQualification
 		}
 		return nil
 	}
@@ -384,13 +389,16 @@ type agentState struct {
 	// INV §1, §11).
 	loadReplay        bool
 	loadReplayDropped int
-	// steering records whether this session's adapter advertised the ACP steering
-	// extension at handshake (TS-04.R49). Decided once per process from that
-	// advertisement alone, never from the adapter version or the backend type.
+	// steering is the executing peer's qualified Steer advertisement.
 	steering bool
 	// caps is the negotiated native-session capability value (TS-04.R62).
 	caps                 SessionCapabilities
 	historyQualification AntigravityHistoryQualification
+	chatQualification    AntigravityChatQualification
+	chatModel            string
+	inlineSkills         bool
+	requestFileReports   bool
+	strictReports        bool // set once before the session receives its MCP inventory
 	historyReadBack      bool
 	historyReplay        *CompleteHistoryBoundary
 	historyResumeSession string
@@ -591,6 +599,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	}
 	as.journals = c.journals
 	as.historyQualification = spec.historyQualification
+	as.chatQualification, as.chatModel = spec.chatQualification, spec.ModelID
 	as.journal = c.journals.Acquire(as.agentID)
 	as.transport = NewTransport(stdin,
 		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
@@ -628,6 +637,9 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	}
 	c.readAdapterIdentity(as, ad, initRes)
 	as.setHistoryCapabilities(initRes)
+	if err := as.registerAntigravityMessaging(&spec, initRes); err != nil {
+		return nil, c.setupFailure(as, spec, "messaging registration", err)
+	}
 	var sess struct {
 		SessionID string `json:"sessionId"`
 	}
@@ -849,6 +861,10 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 		as.mu.Unlock()
 		return "", ErrNoHandle
 	}
+	if !as.steering {
+		as.mu.Unlock()
+		return "", ErrSteeringUnsupported
+	}
 	if as.editBlocksLocked("") {
 		as.mu.Unlock()
 		return "", ErrEditInProgress
@@ -909,16 +925,31 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 		return "", err
 	}
 
-	res, callErr := as.transport.Call(ctx, steeringMethod, map[string]any{
+	var steerAdmission func() error
+	if as.adapter.Type() == antigravityBackendType {
+		steerAdmission = func() error {
+			as.mu.Lock()
+			defer as.mu.Unlock()
+			if !as.steering || as.turnUnavailableLocked() {
+				return ErrSteeringUnsupported
+			}
+			return as.checkAttachmentInputLocked(message.Attachments)
+		}
+	}
+	res, callErr := as.transport.CallBeforeWrite(ctx, steeringMethod, map[string]any{
 		"sessionId": as.sessionID,
 		"prompt":    content,
 		"_meta": map[string]any{
 			"steering": map[string]any{"idleBehavior": "promptRequired"},
 		},
-	})
+	}, steerAdmission)
 	outcome, err := mapSteerResult(res, callErr)
+	if steerAdmission != nil && outcome == SteerNewTurn {
+		outcome = ""
+		err = errors.New("runtime: Antigravity did not confirm the qualified Steer outcome")
+	}
 	restorePromoted := false
-	refused := false
+	refused := errors.Is(callErr, ErrSteeringUnsupported) || attachmentInputRefused(callErr)
 	var rpcErr *rpcError
 	if errors.As(callErr, &rpcErr) && (rpcErr.Code == -32602 || rpcErr.Code == -32601) {
 		refused = true
@@ -1288,7 +1319,7 @@ func (c *ChatRuntime) prepareMessageTurn(as *agentState, message Message, turnID
 	return turnPrompt{
 		content: content, deliveryKey: deliveryKey, mailNotice: mailNotice,
 		detail: "thinking", trace: "UserPromptSubmit", requestID: message.RequestID,
-		claimTurn: message.claimTurn, assignment: assignment, allowStatusFailure: true,
+		claimTurn: message.claimTurn, assignment: assignment, allowStatusFailure: true, attachments: message.Attachments,
 		confirm: task.Confirm,
 	}, nil
 }
@@ -1304,7 +1335,8 @@ type turnPrompt struct {
 	allowStatusFailure bool // direct Send historically relies on its retained prompt and receipt
 	// confirm binds a task assignment to this execution; beginTurn runs it
 	// after its last refusal point and before the provider goroutine.
-	confirm func() error
+	confirm     func() error
+	attachments []attachment.Descriptor
 }
 
 // beginTurn owns the provider boundary for both prepared user messages and
@@ -1428,20 +1460,44 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		// (TS-01.R54 step 4).
 		var beforeWrite func() error
 		hookRan, wrote, unconfirmed := false, false, false
+		files := append(prompt.attachments, carried.Attachments...)
 		if prompt.claimTurn != "" {
 			beforeWrite = func() error {
 				hookRan = true
-				wrote, unconfirmed = c.markWriting(as, turnID, prompt.requestID, prompt.claimTurn)
+				var refusal error
+				wrote, unconfirmed, refusal = c.markWriting(as, turnID, prompt.requestID, prompt.claimTurn, files)
+				if refusal != nil {
+					return refusal
+				}
 				if !wrote {
 					return errPromptNotRecorded
 				}
 				c.publishWritten(as, prompt.requestID)
 				return nil
 			}
+		} else if as.adapter.Type() == antigravityBackendType && len(files) > 0 {
+			beforeWrite = func() error {
+				as.mu.Lock()
+				defer as.mu.Unlock()
+				return as.checkAttachmentInputLocked(files)
+			}
 		}
 		res, err := as.transport.CallBeforeWrite(as.ctx, "session/prompt", params, beforeWrite)
 		if c.afterPromptCall != nil {
 			c.afterPromptCall()
+		}
+		if attachmentInputRefused(err) {
+			if prompt.claimTurn != "" {
+				if !c.settleUnwrittenClaim(as, turnID, prompt.requestID, prompt.claimTurn, "attachment_unsupported") {
+					return
+				}
+			} else {
+				_ = c.messageTransitionReason(as.agentID, prompt.requestID, "released", "prompt", "attachment_unsupported")
+			}
+			_ = c.messageTransitionReason(as.agentID, carried.RequestID, "released", "prompt", "attachment_unsupported")
+			c.emit(as, EvError, ErrorData{Scope: "protocol", Message: err.Error(), Fatal: false})
+			c.completePromptTurn(as, turnID, prompt.deliveryKey, nil, nil, err)
+			return
 		}
 		if prompt.claimTurn != "" && !wrote {
 			// A refusal before the hook, or a writing commit whose outcome is
@@ -1948,6 +2004,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	}
 	as.journals = c.journals
 	as.historyQualification = spec.historyQualification
+	as.chatQualification, as.chatModel = spec.chatQualification, spec.ModelID
 	as.journal = c.journals.Acquire(as.agentID)
 	as.transport = NewTransport(stdin,
 		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
@@ -1987,6 +2044,9 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	}
 	c.readAdapterIdentity(as, ad, initRes)
 	as.setHistoryCapabilities(initRes)
+	if err := as.registerAntigravityMessaging(&spec, initRes); err != nil {
+		return nil, c.setupFailure(as, spec, "messaging registration", err)
+	}
 
 	// Restore native context when an identity exists. A failed load must not
 	// replace that conversation with a fresh session (FS-01.R10/R14).
@@ -2505,8 +2565,21 @@ func (c *ChatRuntime) lookupByPID(pid int) (*agentState, error) {
 // onNotification dispatches a server→client notification. session/update frames
 // are mapped to normalized events; everything else is ignored this phase.
 func (c *ChatRuntime) onNotification(as *agentState, method string, params json.RawMessage) {
+	if method == "_chuck/chatCapabilities" && as.adapter.Type() == antigravityBackendType {
+		session := sessionIDOf(params)
+		as.mu.Lock()
+		current := session != "" && session == as.sessionID && !as.stopping && !as.stopped
+		if current {
+			as.applyAntigravityChatOffer(params, negotiateCapabilities(params, offered))
+		}
+		as.mu.Unlock()
+		if current {
+			c.persistHistoryCapabilities(as)
+		}
+		return
+	}
 	if method == "_chuck/historyCapabilities" && as.historyQualification.Routes.Binding != "" {
-		as.setHistoryCapabilities(params)
+		as.replaceAntigravityHistoryOffer(params)
 		c.persistHistoryCapabilities(as)
 		return
 	}
@@ -2660,7 +2733,7 @@ func (c *ChatRuntime) onChildNotification(as *agentState, scope activityScope, k
 	if replay || kind == "cursor_update" {
 		return
 	}
-	if isSubagentUpdate(kind) && c.onSubagentUpdate(as, params) {
+	if isSubagentUpdate(kind) && as.capabilities().Subagents && c.onSubagentUpdate(as, params) {
 		return
 	}
 	if !known {
@@ -2715,17 +2788,17 @@ func (c *ChatRuntime) mapScoped(as *agentState, scope activityScope, kind string
 // snapshot (TS-04.R24). ErrNoHandle when no live handle exists for the agent
 // (never started, stopped, or crashed) — the read is purely from live state.
 func (c *ChatRuntime) Commands(agentID string) ([]CommandItem, error) {
-	cmds, _, err := c.CommandSnapshot(agentID)
+	cmds, _, _, err := c.CommandSnapshot(agentID)
 	return cmds, err
 }
 
 // CommandSnapshot returns the command snapshot together with the adapter type
 // captured when this live generation launched (TS-03.R95). The adapter type is
 // the built-in type behind any custom backend ID.
-func (c *ChatRuntime) CommandSnapshot(agentID string) ([]CommandItem, string, error) {
+func (c *ChatRuntime) CommandSnapshot(agentID string) ([]CommandItem, string, bool, error) {
 	as, err := c.lookup(agentID)
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	adapterType := ""
 	if as.adapter != nil {
@@ -2733,7 +2806,7 @@ func (c *ChatRuntime) CommandSnapshot(agentID string) ([]CommandItem, string, er
 	}
 	as.mu.Lock()
 	defer as.mu.Unlock()
-	return append([]CommandItem{}, as.commands...), adapterType, nil
+	return append([]CommandItem{}, as.commands...), adapterType, as.inlineSkills, nil
 }
 
 // onTransportClosed handles the read loop ending (EOF or scanner error). If we
@@ -3719,7 +3792,9 @@ func (c *ChatRuntime) adapterArtifact(ad backend.BackendAdapter) string {
 // readAdapterIdentity records one process's steering proof and identity.
 func (c *ChatRuntime) readAdapterIdentity(as *agentState, ad backend.BackendAdapter, initRes json.RawMessage) {
 	artifact := c.adapterArtifact(ad)
-	as.setSteering(decodeSteeringSupport(initRes) && c.steerArtifactVerified(ad, artifact))
+	if ad.Type() != antigravityBackendType {
+		as.setSteering(decodeSteeringSupport(initRes) && c.steerArtifactVerified(ad, artifact))
+	}
 	as.adapterInfo = decodeAdapterIdentity(initRes)
 	as.adapterInfo.Artifact = artifact
 	// Written once before the agent is registered, like adapterInfo.
