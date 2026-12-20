@@ -23,6 +23,25 @@ chuck pipeline run start --request-file run.json --json
 chuck backend list --etag-output catalog.etag --json
 ```
 
+## First upgrade to the supporting release layout
+
+Use `scripts/release/install.sh --version VERSION` from the supporting Chuck
+release for the first upgrade from v0.29.0. Replace `VERSION` with that release's
+version number. The v0.29.0 updater refuses the new archive layout. Once the
+installer completes the cutover, use the stable `chuck update` command for later
+updates and rollback, including while a predecessor is current.
+
+`chuck update --check` reports a pending release recovery. Retry with the same
+stable command or supporting installer to settle it, then check the selected
+release before requesting another transition. A recovery-only installer exits 4
+after reporting the settled pair. If the writer or command is missing, run the
+supporting installer for the selected writer's version. An unreconciled tree can
+be preserved by installing into a separate `CHUCK_APP_ROOT`.
+
+Predecessor versions run Installed Antigravity. Keep
+`CHUCK_ANTIGRAVITY_BUNDLE_SELECTION` in the backend's environment settings while
+downgraded to preserve its saved choice when you return to a supporting release.
+
 ## Operator commands
 
 Antigravity chat uses ordinary tool approvals. Packaged signed-in coordination and inline

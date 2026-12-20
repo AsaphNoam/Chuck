@@ -286,5 +286,9 @@ func writeFile(target string, r io.Reader, mode os.FileMode) error {
 		out.Close()
 		return err
 	}
+	if err := out.Sync(); err != nil {
+		out.Close()
+		return err
+	}
 	return out.Close()
 }

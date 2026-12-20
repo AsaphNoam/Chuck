@@ -69,7 +69,21 @@ func Open() (*Layout, error) {
 }
 
 // NewLayout returns a layout rooted at an explicit application root.
-func NewLayout(root string) *Layout { return &Layout{root: root} }
+func NewLayout(root string) *Layout {
+	// The root may not exist yet. Canonicalize the nearest existing parent.
+	for parent := filepath.Clean(root); ; parent = filepath.Dir(parent) {
+		if physical, err := filepath.EvalSymlinks(parent); err == nil {
+			if rel, err := filepath.Rel(parent, root); err == nil {
+				root = filepath.Join(physical, rel)
+			}
+			break
+		}
+		if parent == filepath.Dir(parent) {
+			break
+		}
+	}
+	return &Layout{root: root}
+}
 
 // Root returns the application root directory.
 func (l *Layout) Root() string { return l.root }
@@ -112,6 +126,9 @@ func (l *Layout) EnsureLayout() error {
 	for _, dir := range []string{l.root, l.VersionsDir(), l.BinDir()} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("create %s: %w", dir, err)
+		}
+		if err := requirePhysicalPath(dir); err != nil {
+			return err
 		}
 		// MkdirAll does not re-mode an existing directory; tighten explicitly so
 		// an older, looser tree is repaired (TS-05.R5 pattern).

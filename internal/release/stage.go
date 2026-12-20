@@ -2,8 +2,10 @@ package release
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // StageArchive verifies a downloaded archive against its release manifest,
@@ -24,7 +26,7 @@ func (l *Layout) StageArchive(archivePath string, m ReleaseManifest) (string, er
 		return "", fmt.Errorf("verify archive: %w", err)
 	}
 
-	if err := os.MkdirAll(l.StagingDir(), 0o700); err != nil {
+	if err := ensureReleaseDir(l.StagingDir()); err != nil {
 		return "", err
 	}
 	tmp, err := os.MkdirTemp(l.StagingDir(), "stage-*")
@@ -44,24 +46,51 @@ func (l *Layout) StageArchive(archivePath string, m ReleaseManifest) (string, er
 		return "", fmt.Errorf("archive top-level %q does not match expected %q", top, name)
 	}
 	extracted := filepath.Join(tmp, top)
-	if err := VerifyLayout(extracted); err != nil {
+	incoming, err := inspectRelease(extracted, m.Version)
+	if err != nil {
 		return "", err
 	}
-	if err := verifyInternalManifest(extracted, m.Version); err != nil {
-		return "", err
-	}
+	incoming.Archive = strings.ToLower(m.SHA256)
 
 	dest := l.VersionDir(name)
-	if _, err := os.Stat(dest); err == nil {
-		// This immutable version is already installed; reuse it as-is.
-		return name, nil
-	} else if !os.IsNotExist(err) {
-		return "", err
+	recorded, readErr := l.readAdmission(name)
+	if readErr == nil && recorded.Archive != "" && recorded != incoming {
+		return "", fmt.Errorf("release %s conflicts with its previously verified archive", name)
 	}
-	if err := os.Rename(extracted, dest); err != nil {
-		return "", fmt.Errorf("install version %s: %w", name, err)
+	if readErr != nil && !os.IsNotExist(readErr) {
+		return "", readErr
 	}
-	if err := fsyncDir(l.VersionsDir()); err != nil {
+	if _, statErr := os.Lstat(dest); statErr == nil {
+		actual, err := inspectRelease(dest, m.Version)
+		actual.Archive = incoming.Archive
+		if err != nil || actual != incoming {
+			return "", fmt.Errorf("existing release %s differs from the verified archive; preserve the directory and use a separate application root", name)
+		}
+		if readErr == nil && recorded == incoming {
+			return name, nil
+		}
+	} else if !os.IsNotExist(statErr) {
+		return "", statErr
+	} else {
+		if readErr == nil {
+			return "", fmt.Errorf("retained release %s is missing; use a separate application root", name)
+		}
+		if err := filepath.WalkDir(extracted, func(path string, entry fs.DirEntry, err error) error {
+			if err == nil && entry.IsDir() {
+				err = fsyncDir(path)
+			}
+			return err
+		}); err != nil {
+			return "", err
+		}
+		if err := os.Rename(extracted, dest); err != nil {
+			return "", fmt.Errorf("install version %s: %w", name, err)
+		}
+		if err := fsyncDir(l.VersionsDir()); err != nil {
+			return "", err
+		}
+	}
+	if err := writeReleaseRecord(l.admissionPath(name), incoming); err != nil {
 		return "", err
 	}
 	return name, nil

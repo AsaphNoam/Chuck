@@ -40,19 +40,30 @@ func newReleaseWrapperCmd() *cobra.Command {
 }
 
 func newReleaseManifestCmd() *cobra.Command {
-	var dir, version, node, claudeACP, codexACP, claudeCLI, codexCLI string
+	var dir, version, node, claudeACP, codexACP, claudeCLI, codexCLI, antigravity string
 	cmd := &cobra.Command{
 		Use:   "manifest",
 		Short: "Write the internal identity manifest into an assembled version directory",
 		RunE: func(_ *cobra.Command, _ []string) error {
-			return release.WriteInternalManifest(dir, release.InternalManifest{
+			m := release.InternalManifest{
 				Version: version,
 				Target:  release.Target,
 				Components: map[string]string{
 					"node": node, "claude-agent-acp": claudeACP, "codex-acp": codexACP,
 					"claude": claudeCLI, "codex": codexCLI, "chuck": version,
 				},
-			})
+			}
+			if antigravity != "" {
+				data, err := os.ReadFile(antigravity)
+				if err != nil {
+					return err
+				}
+				m.Antigravity = new(release.AntigravityComponent)
+				if err := json.Unmarshal(data, m.Antigravity); err != nil {
+					return err
+				}
+			}
+			return release.WriteInternalManifest(dir, m)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "assembled version directory")
@@ -62,6 +73,7 @@ func newReleaseManifestCmd() *cobra.Command {
 	cmd.Flags().StringVar(&codexACP, "codex-acp", "", "Codex ACP adapter version")
 	cmd.Flags().StringVar(&claudeCLI, "claude", "", "bundled Claude Code version (explicit Bundle choice)")
 	cmd.Flags().StringVar(&codexCLI, "codex", "", "bundled Codex CLI version (explicit Bundle choice)")
+	cmd.Flags().StringVar(&antigravity, "antigravity-manifest", "", "identity of the approved staged Antigravity component")
 	for _, flag := range []string{"dir", "version", "node", "claude-acp", "codex-acp", "claude", "codex"} {
 		_ = cmd.MarkFlagRequired(flag)
 	}
@@ -122,15 +134,24 @@ func newReleaseInstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var name string
-			if lockHeld {
-				// scripts/release/install.sh uses macOS lockf to claim this
-				// exact root before release lookup/download, then hands the
-				// held transaction to this bundled binary (TS-06.R19).
-				name, err = layout.InstallWithLock(archive, m)
-			} else {
-				name, err = layout.Install(archive, m)
+			if !lockHeld {
+				lock, err := layout.Lock()
+				if err != nil {
+					return err
+				}
+				defer lock.Release()
 			}
+			if layout.Converted() {
+				running, err := layout.RunningWriter()
+				if err != nil {
+					return err
+				}
+				if writer, err := layout.SelectedWriter(); err == nil && !running {
+					return runReleaseWriter(cmd, layout, writer, "release", "install",
+						"--archive", archive, "--manifest", manifest, "--lock-held")
+				}
+			}
+			name, err := layout.InstallWithLock(archive, m)
 			if err != nil {
 				return err
 			}

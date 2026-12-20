@@ -66,7 +66,7 @@ func manifestOf(t *testing.T, path string) release.ReleaseManifest {
 // installBase builds version and installs it as the current runtime in appRoot.
 func installBase(t *testing.T, appRoot, version string) {
 	t.Helper()
-	archive, manifest := buildArchive(t, version)
+	archive, manifest := buildArchive(t, version, true)
 	if _, err := release.NewLayout(appRoot).Install(archive, manifestOf(t, manifest)); err != nil {
 		t.Fatalf("install base %s: %v", version, err)
 	}
@@ -97,7 +97,7 @@ func TestUpdateCheckReportsAvailable(t *testing.T) {
 	t.Setenv("CHUCK_APP_ROOT", appRoot)
 	installBase(t, appRoot, "1.0.0")
 
-	archive, manifest := buildArchive(t, "2.0.0")
+	archive, manifest := buildArchive(t, "2.0.0", true)
 	withFetcher(t, fakeFetcher{m: manifestOf(t, manifest), archive: archive})
 
 	out, err := runUpdateCmd(t, "--check")
@@ -119,7 +119,7 @@ func TestUpdateCheckUpToDate(t *testing.T) {
 	t.Setenv("CHUCK_APP_ROOT", appRoot)
 	installBase(t, appRoot, "1.0.0")
 
-	archive, manifest := buildArchive(t, "1.0.0")
+	archive, manifest := buildArchive(t, "1.0.0", true)
 	withFetcher(t, fakeFetcher{m: manifestOf(t, manifest), archive: archive})
 
 	out, err := runUpdateCmd(t, "--check")
@@ -137,7 +137,7 @@ func TestUpdateYesInstalls(t *testing.T) {
 	t.Setenv("CHUCK_APP_ROOT", appRoot)
 	installBase(t, appRoot, "1.0.0")
 
-	archive, manifest := buildArchive(t, "2.0.0")
+	archive, manifest := buildArchive(t, "2.0.0", true)
 	withFetcher(t, fakeFetcher{m: manifestOf(t, manifest), archive: archive})
 
 	if _, err := runUpdateCmd(t, "--yes"); err != nil {
@@ -178,7 +178,7 @@ func TestUpdateNonInteractiveRefusesWithoutYes(t *testing.T) {
 	t.Setenv("CHUCK_APP_ROOT", appRoot)
 	installBase(t, appRoot, "1.0.0")
 
-	archive, manifest := buildArchive(t, "2.0.0")
+	archive, manifest := buildArchive(t, "2.0.0", true)
 	withFetcher(t, fakeFetcher{m: manifestOf(t, manifest), archive: archive})
 
 	out, err := runUpdateCmd(t) // no --yes; test stdin is not a terminal
@@ -201,7 +201,7 @@ func TestUpdateCorruptDownloadPreservesCurrent(t *testing.T) {
 
 	// The manifest advertises 2.0.0 but carries a wrong checksum, so the served
 	// archive fails verification during Install.
-	archive, manifest := buildArchive(t, "2.0.0")
+	archive, manifest := buildArchive(t, "2.0.0", true)
 	m := manifestOf(t, manifest)
 	m.SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
 	withFetcher(t, fakeFetcher{m: m, archive: archive})
@@ -222,7 +222,7 @@ func TestUpdateContenderExitsBeforeReleaseLookup(t *testing.T) {
 	t.Setenv("CHUCK_APP_ROOT", appRoot)
 	installBase(t, appRoot, "1.0.0")
 
-	archive, manifest := buildArchive(t, "2.0.0")
+	archive, manifest := buildArchive(t, "2.0.0", true)
 	fetcher := &observedFetcher{fakeFetcher: fakeFetcher{m: manifestOf(t, manifest), archive: archive}}
 	withFetcher(t, fetcher)
 

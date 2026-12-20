@@ -13,7 +13,7 @@ import (
 // buildArchive assembles a minimal but complete release version directory, packs
 // it, and writes the matching release manifest JSON. Returns the archive and
 // manifest paths.
-func buildArchive(t *testing.T, version string) (string, string) {
+func buildArchive(t *testing.T, version string, legacy ...bool) (string, string) {
 	t.Helper()
 	work := t.TempDir()
 	dir := filepath.Join(work, release.VersionDirName(version))
@@ -42,6 +42,11 @@ func buildArchive(t *testing.T, version string) (string, string) {
 		"claude": "2.1.286", "codex": "0.159.3", "chuck": version,
 	}}); err != nil {
 		t.Fatal(err)
+	}
+	if len(legacy) != 0 && legacy[0] {
+		if err := os.Rename(filepath.Join(dir, "runtime-manifest.json"), filepath.Join(dir, "manifest.json")); err != nil {
+			t.Fatal(err)
+		}
 	}
 	archive := filepath.Join(work, "chuck-"+version+"-"+release.Target+".tar.gz")
 	if err := release.CreateArchive(dir, archive); err != nil {

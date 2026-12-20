@@ -180,6 +180,8 @@ case "$CLAUDE_CLI_VERSION" in
 esac
 
 "$stage/libexec/chuck" release wrapper --dir "$stage"
+# Production assembly is installed-only for Antigravity while redistribution
+# approval is outstanding. The supporting manifest still cuts over the writer.
 "$stage/libexec/chuck" release manifest --dir "$stage" --version "$VERSION" \
   --node "$NODE_VERSION" --claude-acp "$CLAUDE_ACP_COMPONENT_VERSION" --codex-acp "$CODEX_ACP_COMPONENT_VERSION" \
   --claude "$CLAUDE_CLI_VERSION" --codex "$CODEX_CLI_VERSION"

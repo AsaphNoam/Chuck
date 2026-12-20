@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -28,6 +29,29 @@ func newUpdateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if layout.Converted() {
+				running, err := layout.RunningWriter()
+				if err != nil {
+					return err
+				}
+				if !running {
+					writer, err := layout.SelectedWriter()
+					if err != nil {
+						return err
+					}
+					args := []string{"update", "--repo", repo}
+					if check {
+						args = append(args, "--check")
+					}
+					if yes {
+						args = append(args, "--yes")
+					}
+					if rollback {
+						args = append(args, "--rollback")
+					}
+					return runReleaseWriter(cmd, layout, writer, args...)
+				}
+			}
 			if rollback {
 				if check || yes {
 					return errors.New("--rollback cannot be combined with --check or --yes")
@@ -45,6 +69,37 @@ func newUpdateCmd() *cobra.Command {
 	return cmd
 }
 
+func runReleaseWriter(cmd *cobra.Command, layout *release.Layout, writer string, args ...string) error {
+	child := exec.CommandContext(cmd.Context(), writer, args...)
+	child.Env = append(os.Environ(), "CHUCK_APP_ROOT="+layout.Root(), "CHUCK_RUNTIME_ROOT=")
+	child.Stdin, child.Stdout, child.Stderr = cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
+	err := child.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 4 {
+		return release.ErrRecovered
+	}
+	return err
+}
+
+// recoverReleaseWriter runs under the same lock as the requested mutation.
+func recoverReleaseWriter(cmd *cobra.Command, layout *release.Layout) (bool, error) {
+	if !layout.Converted() {
+		return false, nil
+	}
+	running, err := layout.RunningWriter()
+	if err != nil {
+		return false, err
+	}
+	if !running {
+		return false, errors.New("use the stable Chuck command to update this application root")
+	}
+	report, err := layout.Recover()
+	if report != "" {
+		fmt.Fprintln(cmd.OutOrStdout(), "Release recovery completed:", report)
+	}
+	return report != "", err
+}
+
 // runRollback restores the previous release under the install lock (TS-06.R18).
 func runRollback(cmd *cobra.Command, layout *release.Layout) error {
 	lk, err := layout.Lock()
@@ -52,7 +107,13 @@ func runRollback(cmd *cobra.Command, layout *release.Layout) error {
 		return err
 	}
 	defer lk.Release()
+	if recovered, err := recoverReleaseWriter(cmd, layout); recovered || err != nil {
+		return err
+	}
 
+	if layout.PreviousIsLegacy() {
+		fmt.Fprintln(cmd.OutOrStdout(), "The rollback target uses Installed Antigravity. Preserve the CHUCK_ANTIGRAVITY_BUNDLE_SELECTION Backend env entry to restore Bundled when you return to a supporting version.")
+	}
 	if err := layout.Rollback(); err != nil {
 		if errors.Is(err, release.ErrNoPrevious) {
 			fmt.Fprintln(cmd.OutOrStdout(), "no previous version to roll back to")
@@ -73,16 +134,25 @@ func runUpdate(cmd *cobra.Command, layout *release.Layout, f release.Fetcher, ch
 	// Claim the install root before even resolving release metadata. Otherwise a
 	// second updater can download in parallel and activate after the first one
 	// releases Install's former activation-only lock (FS-10.R13, TS-06.R19).
-	lk, err := layout.Lock()
-	if err != nil {
-		return err
+	if !check {
+		lk, err := layout.Lock()
+		if err != nil {
+			return err
+		}
+		defer lk.Release()
+		if recovered, err := recoverReleaseWriter(cmd, layout); recovered || err != nil {
+			return err
+		}
 	}
-	defer lk.Release()
 
 	out := cmd.OutOrStdout()
 	cur, hasCur, err := layout.CurrentVersion()
 	if err != nil {
 		return err
+	}
+	if check && layout.PendingRecovery() {
+		fmt.Fprintf(out, "Chuck %s has pending release recovery. Run 'chuck update' or the supporting Chuck installer to settle it.\n", cur)
+		return nil
 	}
 	if !hasCur {
 		return errors.New("no Chuck release is installed; run the installer first")
@@ -92,7 +162,7 @@ func runUpdate(cmd *cobra.Command, layout *release.Layout, f release.Fetcher, ch
 	if err != nil {
 		return err
 	}
-	if !release.UpdateAvailable(cur, m.Version) {
+	if !release.UpdateAvailable(cur, m.Version) && !(yes && !check && layout.Converted()) {
 		fmt.Fprintf(out, "Chuck is up to date (%s)\n", cur)
 		return nil
 	}

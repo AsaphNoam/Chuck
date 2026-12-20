@@ -7,8 +7,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-
-	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 )
 
 // buildRunnableVersion assembles a version with the full required layout whose
@@ -106,12 +104,11 @@ func TestPublishedRootSelectsTheBundledProviders(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := filepath.Join(l.VersionDir(name), "runtime")
-	for _, typ := range []string{"claude-acp", "codex-acp"} {
-		sel, _ := providerexec.Resolve(providerexec.Input{BackendType: typ, Mode: "bundled", ProcessEnv: []string{
-			"PATH=/usr/bin:/bin", providerexec.RuntimeRootEnv + "=" + root, "CLAUDE_CODE_EXECUTABLE=/custom", "CODEX_PATH=/custom",
-		}})
-		if !sel.Available() || !strings.HasPrefix(sel.Path, root+string(filepath.Separator)) {
-			t.Errorf("%s bundle = %+v", typ, sel)
+	for _, provider := range []string{"claude", "codex"} {
+		path := BundledPath(root, provider)
+		info, err := os.Stat(path)
+		if err != nil || info.Mode().Perm()&0o111 == 0 {
+			t.Errorf("%s bundle is not executable at %s", provider, path)
 		}
 	}
 }

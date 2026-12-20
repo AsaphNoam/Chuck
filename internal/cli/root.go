@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/AsaphNoam/Chuck/internal/release"
 	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
 	"github.com/AsaphNoam/Chuck/internal/version"
 )
@@ -127,6 +128,9 @@ func Execute(args []string) int {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		if errors.Is(err, errProviderUnavailable) {
 			return 3
+		}
+		if errors.Is(err, release.ErrRecovered) {
+			return 4
 		}
 		return 1
 	}

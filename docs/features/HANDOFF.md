@@ -96,10 +96,14 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 **Offer an explicit bundled Antigravity runtime** is active under the
 [approved unit](../ready-changes/antigravity-distribution.md). Base `bf0c00cb`.
-The schema-2 storage slice preserves explicit choices and invalid-marker repairs through saves.
-Focused config, whole-catalog save and Settings refresh checks passed. The tagged predecessor
-round trip is part of the integration fixture. Next are release identity and stable writer,
-then provider admission and Settings. Production qualification remains open.
+The schema-2 storage slice (`8bda3714`) preserves explicit choices and invalid-marker repairs.
+The release slice verifies archive identity, retains the writer independently of the application
+version, and recovers the sealed pointer pair. The tagged v0.29.0 fixture refused the supporting
+layout before stage or reuse. The stable command and supporting installer settled the exact raw
+partial pairs at the three publication points. Malformed intent, changed bytes, same-version
+conflict and stale writer dispatch refused. Evidence is in shared project resources
+`antigravity-distribution/release.log`. Next are provider admission, catalog round trip and
+rendered Settings. Production qualification remains open.
 
 Desktop stopped-agent recency (human `/work`, 2026-12-20): implemented FS-02.R45/A28;
 running cards retain manual order, stopped cards use mobile message recency within each group.

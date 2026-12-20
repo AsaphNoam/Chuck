@@ -128,16 +128,22 @@ func TestStageSameVersionIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Mark the installed dir so we can prove the second stage did not replace it.
-	sentinel := filepath.Join(l.VersionDir(name), "sentinel")
-	if err := os.WriteFile(sentinel, []byte("x"), 0o600); err != nil {
+	root := l.VersionDir(name)
+	before, err := os.Stat(root)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := l.StageArchive(archive, m); err != nil {
 		t.Fatalf("second StageArchive: %v", err)
 	}
-	if _, err := os.Stat(sentinel); err != nil {
+	if after, err := os.Stat(root); err != nil || !os.SameFile(before, after) {
 		t.Fatal("re-staging replaced an already-installed immutable version")
+	}
+	if err := os.WriteFile(filepath.Join(root, "sentinel"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.StageArchive(archive, m); err == nil {
+		t.Fatal("re-staging accepted an altered version")
 	}
 }
 

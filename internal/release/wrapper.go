@@ -1,10 +1,10 @@
 package release
 
 import (
-	"fmt"
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // wrapperScript is the private-runtime wrapper shipped inside every archive at
@@ -42,51 +42,45 @@ func WriteWrapper(versionDir string) error {
 // (the one directory Chuck owns) always resolves to the active release
 // (TS-06.R16, FS-10.R3). It is rewritten idempotently on every install/update.
 func (l *Layout) WriteShim() error {
-	if err := os.MkdirAll(l.BinDir(), 0o700); err != nil {
+	return publishFile(l.ShimPath(), 0o755, func(w io.Writer) error {
+		_, err := io.WriteString(w, l.shimScript())
 		return err
-	}
-	target := filepath.Join(l.CurrentLink(), "bin", "chuck")
-	if strings.Contains(target, `"`) {
-		return fmt.Errorf("application root path contains a double quote; unsupported: %q", target)
-	}
-	script := "#!/bin/sh\n" +
-		"# Chuck command shim (generated; do not edit). Resolves the active release.\n" +
-		fmt.Sprintf("exec \"%s\" \"$@\"\n", target)
-
-	// Readers execute this path directly, so writing it in place would expose an
-	// empty or partial script after truncation. Publish a fully synced sibling
-	// with rename, then sync the directory entry (INV §9, TS-06.R17).
-	tmp, err := os.CreateTemp(l.BinDir(), ".chuck-*")
-	if err != nil {
-		return fmt.Errorf("create shim temp: %w", err)
-	}
-	tmpName := tmp.Name()
-	cleanup := func() { _ = os.Remove(tmpName) }
-	if err := tmp.Chmod(0o755); err != nil {
-		tmp.Close()
-		cleanup()
-		return fmt.Errorf("chmod shim temp: %w", err)
-	}
-	if _, err := tmp.WriteString(script); err != nil {
-		tmp.Close()
-		cleanup()
-		return fmt.Errorf("write shim temp: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		cleanup()
-		return fmt.Errorf("sync shim temp: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		cleanup()
-		return fmt.Errorf("close shim temp: %w", err)
-	}
-	if err := os.Rename(tmpName, l.ShimPath()); err != nil {
-		cleanup()
-		return fmt.Errorf("publish shim: %w", err)
-	}
-	if err := fsyncDir(l.BinDir()); err != nil {
-		return fmt.Errorf("sync shim directory: %w", err)
-	}
-	return nil
+	})
 }
+
+func (l *Layout) shimMatches() bool {
+	info, err := os.Lstat(l.ShimPath())
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 || info.Size() > 8192 {
+		return false
+	}
+	data, err := os.ReadFile(l.ShimPath())
+	return err == nil && bytes.Equal(data, []byte(l.shimScript()))
+}
+
+func (l *Layout) shimScript() string {
+	if !l.Converted() {
+		return "#!/bin/sh\nexec " + shellSingleQuote(filepath.Join(l.CurrentLink(), "bin", "chuck")) + " \"$@\"\n"
+	}
+	return "#!/bin/sh\nCHUCK_APP_ROOT=" + shellSingleQuote(l.root) + "\nexport CHUCK_APP_ROOT\n" + stableShimBody
+}
+
+const stableShimBody = `state="$CHUCK_APP_ROOT/release-state"
+repair() {
+  echo "Chuck release writer is unavailable. Run the supporting Chuck installer to repair this application root." >&2
+  exit 1
+}
+if [ "${1:-}" = update ]; then
+  [ ! -L "$state" ] && [ -d "$state" ] || repair
+  [ ! -L "$state/writer" ] && [ -f "$state/writer" ] || repair
+  IFS=' ' read -r digest version rest < "$state/writer" || repair
+  [ "${#digest}" -eq 64 ] && [ -z "$rest" ] && [ -n "$version" ] || repair
+  case "$digest" in *[!0-9a-f]*) repair ;; esac
+  writer="$state/writer-$digest"
+  [ ! -L "$writer" ] && [ -f "$writer" ] && [ -x "$writer" ] || repair
+  sum="$(/usr/bin/shasum -a 256 < "$writer")" || repair
+  [ "${sum%% *}" = "$digest" ] || repair
+  unset CHUCK_RUNTIME_ROOT
+  exec "$writer" "$@"
+fi
+exec "$state/current/bin/chuck" "$@"
+`

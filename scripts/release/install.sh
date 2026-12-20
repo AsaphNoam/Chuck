@@ -226,6 +226,8 @@ bundled="${staging}/chuck-${VERSION}-${TARGET}/libexec/chuck"
 [ -x "$bundled" ] || die "release archive is missing its bundled binary (corrupt download)"
 
 echo "==> Installing"
+# A recovery-only handoff exits 4 after printing the effective pair. Preserve
+# that status so the installation banner and dashboard startup are skipped.
 "$bundled" release install \
   --archive "${staging}/${archive_name}" \
   --manifest "${staging}/manifest.json" \

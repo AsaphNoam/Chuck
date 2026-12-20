@@ -13,11 +13,19 @@ var ErrNoPrevious = errors.New("no previous version to roll back to")
 // Current returns the active version directory name and true, or ("", false) when
 // no current pointer exists yet.
 func (l *Layout) Current() (string, bool, error) {
+	if l.Converted() {
+		name, err := readReleasePointer(l.statePath("current"), "../versions/")
+		return name, name != "", err
+	}
 	return l.readPointer(l.CurrentLink())
 }
 
 // Previous returns the retained previous version directory name, or ("", false).
 func (l *Layout) Previous() (string, bool, error) {
+	if l.Converted() {
+		name, err := readReleasePointer(l.statePath("previous"), "../versions/")
+		return name, name != "", err
+	}
 	return l.readPointer(l.PreviousLink())
 }
 
@@ -39,6 +47,9 @@ func (l *Layout) readPointer(link string) (string, bool, error) {
 // flips previous before current so a crash mid-swap always leaves a valid
 // current pointer intact (TS-06.R18). It never signals a running dashboard.
 func (l *Layout) Activate(name string) error {
+	if l.Converted() {
+		return fmt.Errorf("release activation requires the stable writer")
+	}
 	if _, err := os.Stat(l.VersionDir(name)); err != nil {
 		return fmt.Errorf("activate %s: version directory not present: %w", name, err)
 	}
@@ -66,6 +77,16 @@ func (l *Layout) Activate(name string) error {
 // be undone. current is flipped before previous so any crash leaves a valid
 // current pointer (TS-06.R18).
 func (l *Layout) Rollback() error {
+	if l.Converted() {
+		pair, err := l.committedPair()
+		if err != nil {
+			return err
+		}
+		if pair.Previous.Name == "" {
+			return ErrNoPrevious
+		}
+		return l.transition(pair, pair.Previous)
+	}
 	prev, hasPrev, err := l.Previous()
 	if err != nil {
 		return err
@@ -96,8 +117,12 @@ func (l *Layout) Rollback() error {
 // (rename replaces atomically on the same directory), and fsyncs the parent so
 // the swap survives a crash (INV §9: atomic-write-via-rename fsyncs the dir).
 func (l *Layout) swapPointer(link, name string) error {
-	target := filepath.Join("versions", name) // relative to the application root
-	tmp, err := os.CreateTemp(l.root, ".pointer-*")
+	return replacePointer(link, filepath.Join("versions", name))
+}
+
+func replacePointer(link, target string) error {
+	dir := filepath.Dir(link)
+	tmp, err := os.CreateTemp(dir, ".pointer-*")
 	if err != nil {
 		return err
 	}
@@ -114,7 +139,7 @@ func (l *Layout) swapPointer(link, name string) error {
 		os.Remove(tmpName)
 		return err
 	}
-	return fsyncDir(l.root)
+	return fsyncDir(dir)
 }
 
 // fsyncDir flushes a directory entry change (a rename) to disk.
