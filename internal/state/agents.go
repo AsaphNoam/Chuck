@@ -109,7 +109,11 @@ func (s *Store) RenameAgent(id, name string) error {
 // WriteAgentRuntimeIdentity changes the runtime selection without overwriting
 // independently edited identity fields.
 func (s *Store) WriteAgentRuntimeIdentity(a Agent) error {
-	result, err := s.db.Exec(`UPDATE agents SET backend = ?, model = ?, effort = ?, fast = ?, interface = ? WHERE agent_id = ?`,
+	return writeAgentRuntimeIdentity(s.db, a)
+}
+
+func writeAgentRuntimeIdentity(db statusExecer, a Agent) error {
+	result, err := db.Exec(`UPDATE agents SET backend = ?, model = ?, effort = ?, fast = ?, interface = ? WHERE agent_id = ?`,
 		a.Backend, a.Model, a.Effort, a.Fast, a.Interface, a.AgentID)
 	if err != nil {
 		return fmt.Errorf("state: write agent: %w", err)

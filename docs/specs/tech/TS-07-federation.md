@@ -213,7 +213,9 @@ At Connect, check the saved backend ID, provider, incarnation and binding revisi
 lock before claiming the token and through manifest commit. Reject incompatible backends or
 unsupported options without spending consent for a different valid target.
 Re-read current project selection and trust evidence, re-resolve with R20, and compare the complete
-preview selection and inventory at the manifest commit boundary. A changed selection, trust,
+preview selection and inventory at the manifest commit boundary. For project previews, order
+token issuance and Connect's manifest commit with the project's lifecycle and mutation owners.
+A changed selection, trust,
 binding revision, root or file set invalidates the preview and requires a new one. One claimant can
 atomically replace the owner-only source manifest with a new source approval identity and a new
 binding revision, even for identical re-approval. Preserve the current model override when
@@ -248,6 +250,10 @@ unapplied, refuse `source_invalid` or `approval_required` before registration or
 Recheck proof at spawn and before publishing the confirmed start. Serialize these claims with
 binding changes and fence candidate work and callbacks when proof is lost during startup. Bound
 routes with no operation-specific receipt stay unavailable in production.
+For Switch, recheck the target and rollback proof after any turn cancellation and hold
+the authority through source Stop. Admit the confirmed contract, applied runtime identity,
+running record and initial status as one transaction under the candidate's generation claim.
+Reindex preserves the committed bound selection if a resume marker is missing.
 
 For a fresh selection use the explicit provider ID, then the normalized binding override, then
 native omission. For desktop New Agent carry the connected choice separately from any catalog
@@ -282,6 +288,8 @@ resolution may retry under current authority within its budget or return a typed
 cannot serve obsolete launch input. Successful unlink, prune or replacement invalidates pending
 claims, watches and the old cache before returning. In-flight reads retire their results and can
 start no further reads under revoked authority. Failed unlink leaves the prior owner intact.
+Project scope changes retire their previous reports and watch claims. A start with different
+working-directory or discovery inputs owns separate evidence and has no report or watch effects.
 An owned timeout can install a typed stale status at its deadline. The late read adds no effects.
 The first failed resolve installs stale health with no effective view. Later failures can retain
 only the current owner's last-known-good display. On restart derive ownership from the manifest
@@ -302,6 +310,8 @@ including parse, path, limit and child failures. Exclude source
 bodies, auth stores or values, environment values, MCP headers and endpoint data, and hook bodies
 from serialized output and diagnostic causes. SSE uses only its existing identity, generation,
 health and changed-field envelope. Keep existing local and paired-phone guards and projections.
+For bound ACP, record fixed, generation-correlated reasons for malformed frames, RPC refusals,
+structured turn failures and abrupt exit. Drain stderr without retaining or projecting its text.
 
 ## 3. Interfaces & data shapes
 

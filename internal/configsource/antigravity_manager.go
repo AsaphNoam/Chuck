@@ -37,14 +37,58 @@ type antigravityAttempt struct {
 func (m *Manager) AntigravityDisplay(backendID, projectID, revision string) (Effective, Report, string, bool, int) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	gen := m.gens[genKey{backendID, projectID}]
+	gen := m.gens[genKey{backendID: backendID, projectID: projectID}]
+	if gen != nil && projectID != "" {
+		project, err := m.store.ReadProject(projectID)
+		if err != nil || !SameAntigravityProjectScope(project, gen.project) {
+			gen = nil
+		}
+	}
 	if gen == nil && projectID != "" {
-		gen = m.gens[genKey{backendID, ""}]
+		gen = m.gens[genKey{backendID: backendID}]
 	}
 	if gen == nil || gen.binding.Revision != revision {
 		return Effective{}, Report{}, HealthStale, true, 0
 	}
 	return gen.effective, gen.report, gen.health, gen.stale, gen.id
+}
+
+func SameAntigravityProjectScope(a, b config.Project) bool {
+	return a.Archived == b.Archived && a.Cwd == b.Cwd &&
+		a.FollowUpToken == b.FollowUpToken && slices.Equal(a.AddDirs, b.AddDirs)
+}
+
+// CommitProjectScope orders project writes with reports and watch publication.
+func (m *Manager) CommitProjectScope(projectID string, write func() error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := write(); err != nil {
+		return err
+	}
+	for key, attempt := range m.antigravityReads {
+		if key.projectID == projectID {
+			attempt.cancel()
+			delete(m.antigravityReads, key)
+		}
+	}
+	for key, gen := range m.gens {
+		if key.projectID != projectID || gen.binding.Provider != ProviderAntigravity {
+			continue
+		}
+		delete(m.gens, key)
+		m.nextID++
+		m.publish(Update{BackendID: key.backendID, ProjectID: projectID, Generation: m.nextID, Health: HealthStale, Stale: true, Changed: []string{"setup"}})
+	}
+	m.watchMu.Lock()
+	for key, timer := range m.debounces {
+		if key.projectID == projectID && m.gens[key] == nil {
+			timer.Stop()
+			delete(m.debounces, key)
+		}
+	}
+	m.reconcileWatchesLocked()
+	m.watchMu.Unlock()
+	return nil
 }
 
 func (m *Manager) InspectAntigravity(ctx context.Context, b Binding, project config.Project) (Effective, Report, error) {
@@ -116,6 +160,14 @@ func (m *Manager) RecheckAntigravityConsent(ctx context.Context, target Antigrav
 	return preview.binding, ctx.Err()
 }
 
+// AntigravityConsentProject identifies the lifecycle lease needed for Connect.
+// The consent itself is checked again under the catalog and project claims.
+func (m *Manager) AntigravityConsentProject(token string) string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.antigravityTokens[token].projectID
+}
+
 func (m *Manager) DiscardAntigravityConsent(token string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -166,11 +218,14 @@ func (m *Manager) resolveOwnedAntigravity(ctx context.Context, key genKey, proje
 	}
 	if key.projectID != "" {
 		projectNow, err := m.store.ReadProject(key.projectID)
-		if err != nil || projectNow.Archived || projectNow.Cwd != attempt.project.Cwd ||
-			projectNow.FollowUpToken != attempt.project.FollowUpToken || !slices.Equal(projectNow.AddDirs, attempt.project.AddDirs) {
+		if err != nil || !SameAntigravityProjectScope(projectNow, attempt.project) {
 			return Effective{}, Report{}, binding, ErrSourceChanged
 		}
 	}
+	if key.operation {
+		return eff, rep, binding, err
+	}
+	project = attempt.project
 	prev := m.gens[key]
 	m.nextID++
 	gen := &generation{
@@ -189,8 +244,7 @@ func (m *Manager) resolveOwnedAntigravity(ctx context.Context, key genKey, proje
 		}
 		gen.stale = true
 		if prev != nil && prev.binding.Revision == binding.Revision &&
-			prev.project.Cwd == project.Cwd && prev.project.FollowUpToken == project.FollowUpToken &&
-			slices.Equal(prev.project.AddDirs, project.AddDirs) {
+			SameAntigravityProjectScope(prev.project, project) {
 			gen.effective, gen.report, gen.watchSet = prev.effective, prev.report, prev.watchSet
 		}
 	}

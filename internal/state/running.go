@@ -55,6 +55,17 @@ func (s *Store) WriteRunning(r RunningEntry) error {
 	return writeRunning(s.db, r)
 }
 
+// WriteConfirmedChatStart joins the indexer's session transaction.
+func WriteConfirmedChatStart(tx *sql.Tx, agent Agent, r RunningEntry, st Status) error {
+	if err := writeRunning(tx, r); err != nil {
+		return err
+	}
+	if err := writeStatus(tx, st); err != nil {
+		return err
+	}
+	return writeAgentRuntimeIdentity(tx, agent)
+}
+
 func writeRunning(db statusExecer, r RunningEntry) error {
 	_, err := db.Exec(`
 INSERT INTO running(agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us)

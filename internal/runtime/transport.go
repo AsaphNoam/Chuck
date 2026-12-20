@@ -73,9 +73,10 @@ func (r *IncomingRequest) reply(result any, rerr *rpcError) error {
 // Outbound writes are serialized so concurrent Calls/Notifies/Responds never
 // interleave a half-written frame (techspec §2, §8.1).
 type Transport struct {
-	w             io.Writer
-	writeSlot     chan struct{}
-	isolatedStdin io.Closer
+	w                             io.Writer
+	writeSlot                     chan struct{}
+	isolatedStdin                 io.Closer
+	sourceAgent, sourceGeneration string // bound Antigravity diagnostic scope
 
 	mu      sync.Mutex
 	nextID  int64
@@ -140,7 +141,7 @@ func (t *Transport) Run(r io.Reader) error {
 		if err := json.Unmarshal(line, &msg); err != nil {
 			// Malformed frame: log truncated raw, resync on the next line
 			// boundary — do not kill the session for one bad frame (§8.3).
-			slog.Warn("runtime: skip malformed frame", "err", err, "raw", truncate(line, 256))
+			t.frameDiagnostic("malformed_frame", "runtime: skip malformed frame", "err", err, "raw", truncate(line, 256))
 			continue
 		}
 		t.dispatch(&msg)
@@ -162,26 +163,43 @@ func (t *Transport) dispatch(msg *rpcMessage) {
 		if t.onRequest != nil {
 			t.onRequest(&IncomingRequest{ID: msg.ID, Method: msg.Method, Params: msg.Params, t: t})
 		} else {
-			slog.Warn("runtime: no handler for incoming request", "method", msg.Method, "id", string(msg.ID))
+			t.frameDiagnostic("unhandled_request", "runtime: no handler for incoming request", "method", msg.Method, "id", string(msg.ID))
 		}
 	case frameResponse:
 		// Guard the typed-nil trap: a nil *rpcError stored in an `error` field
 		// would read as non-nil. Only set err on a genuine RPC error object.
 		res := rpcResult{result: msg.Result}
-		if msg.Error != nil {
-			msg.Error.arrivedAt = time.Now().UTC()
-			res.err = msg.Error
-		}
 		// Our Calls use integer ids, so any other id answers nothing we sent.
 		var id int64
 		if json.Unmarshal(msg.ID, &id) != nil {
-			slog.Warn("runtime: response to an id this client never used", "id", truncate(msg.ID, 64))
+			t.frameDiagnostic("invalid_response_id", "runtime: response to an id this client never used", "id", truncate(msg.ID, 64))
 			return
+		}
+		if msg.Error != nil {
+			if t.sourceAgent != "" {
+				t.sourceDiagnostic("rpc_refused")
+				msg.Error = &rpcError{Code: msg.Error.Code, Message: "Antigravity refused the request."}
+			}
+			msg.Error.arrivedAt = time.Now().UTC()
+			res.err = msg.Error
 		}
 		t.deliver(id, res)
 	default:
-		slog.Warn("runtime: unknown frame shape", "raw", truncate(rawOf(msg), 256))
+		t.frameDiagnostic("unknown_frame", "runtime: unknown frame shape", "raw", truncate(rawOf(msg), 256))
 	}
+}
+
+func (t *Transport) sourceDiagnostic(reason string, attrs ...any) {
+	slog.Warn("runtime: bound Antigravity diagnostic",
+		append([]any{"agent", t.sourceAgent, "generation", t.sourceGeneration, "reason", reason}, attrs...)...)
+}
+
+func (t *Transport) frameDiagnostic(reason, message string, attrs ...any) {
+	if t.sourceAgent != "" {
+		t.sourceDiagnostic(reason)
+		return
+	}
+	slog.Warn(message, attrs...)
 }
 
 // deliver routes a response to the waiting Call, if any.
@@ -193,7 +211,7 @@ func (t *Transport) deliver(id int64, res rpcResult) {
 	}
 	t.mu.Unlock()
 	if !ok {
-		slog.Warn("runtime: response for unknown request id", "id", id)
+		t.frameDiagnostic("unknown_response_id", "runtime: response for unknown request id", "id", id)
 		return
 	}
 	if res.err == nil && call.onResponse != nil {

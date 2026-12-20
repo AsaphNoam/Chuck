@@ -107,7 +107,7 @@ func (s *Server) activeFollowUpCollection(project string) (state.FollowUpCollect
 			return state.FollowUpCollection{}, err
 		}
 		proj.FollowUpToken = token
-		if err := s.configStore.WriteProject(project, proj); err != nil {
+		if err := s.commitAntigravityProjectScope(project, func() error { return s.configStore.WriteProject(project, proj) }); err != nil {
 			return state.FollowUpCollection{}, err
 		}
 	}

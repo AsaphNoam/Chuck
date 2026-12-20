@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"os"
@@ -623,16 +624,13 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	as.historyQualification = spec.historyQualification
 	as.chatQualification, as.chatModel = spec.chatQualification, spec.ModelID
 	as.sourcePending.Store(spec.AntigravityConfig != nil)
+	defer as.settleRefusedSourceStart()
 	as.journal = c.journals.Acquire(as.agentID)
 	as.transport = NewTransport(stdin,
 		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
 		func(req *IncomingRequest) { c.onRequest(as, req) },
 	)
-
-	go func() {
-		as.stderr.copyFrom(stderr)
-		close(as.stderrDone)
-	}()
+	as.drainStderr(stderr)
 	go func() {
 		_ = as.transport.Run(stdout)
 		c.onTransportClosed(as)
@@ -716,12 +714,10 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		failForked()
 		return nil, boundAntigravityStartError(spec, err)
 	}
-	releaseProof, err := spec.confirmAntigravityConfig(ctx, cmd, configOptions)
-	if err != nil {
+	if err := spec.confirmAntigravityModel(configOptions); err != nil {
 		failForked()
 		return nil, err
 	}
-	defer releaseProof()
 	if err := as.recordConfirmedAntigravityModel(spec); err != nil {
 		failForked()
 		return nil, err
@@ -753,6 +749,16 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	status := state.Status{
 		AgentID: as.agentID, State: state.ComposeChatStatus(state.ChatProcessLive, state.ConversationTurn{}, false), Detail: "ready",
 		LastTrace: "SessionStart",
+	}
+	if spec.AntigravityConfig != nil {
+		meta := runtimeMeta(spec, sess.SessionID)
+		meta.ExecutionManifest = executionManifest(spec, as.adapterInfo)
+		caps := as.capabilities()
+		meta.RuntimeCapabilities = &caps
+		if err := c.publishConfirmedAntigravityStart(ctx, as, spec, cmd, meta, running, status); err != nil {
+			return nil, err
+		}
+		return &Handle{AgentID: as.agentID, Pid: pgid, SessionID: sess.SessionID, Fast: applied.Fast}, nil
 	}
 	if spec.isClone() && spec.Fork.Antigravity != nil {
 		if err := c.publishAntigravityFork(ctx, as, spec, running, status); err != nil {
@@ -2053,16 +2059,13 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	as.historyQualification = spec.historyQualification
 	as.chatQualification, as.chatModel = spec.chatQualification, spec.ModelID
 	as.sourcePending.Store(spec.AntigravityConfig != nil)
+	defer as.settleRefusedSourceStart()
 	as.journal = c.journals.Acquire(as.agentID)
 	as.transport = NewTransport(stdin,
 		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
 		func(req *IncomingRequest) { c.onRequest(as, req) },
 	)
-
-	go func() {
-		as.stderr.copyFrom(stderr)
-		close(as.stderrDone)
-	}()
+	as.drainStderr(stderr)
 	go func() {
 		_ = as.transport.Run(stdout)
 		c.onTransportClosed(as)
@@ -2256,12 +2259,10 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		failResumeSetup()
 		return nil, boundAntigravityStartError(spec, err)
 	}
-	releaseProof, err := spec.confirmAntigravityConfig(ctx, cmd, configOptions)
-	if err != nil {
+	if err := spec.confirmAntigravityModel(configOptions); err != nil {
 		failResumeSetup()
 		return nil, err
 	}
-	defer releaseProof()
 	if err := as.recordConfirmedAntigravityModel(spec); err != nil {
 		failResumeSetup()
 		return nil, err
@@ -2313,6 +2314,12 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		c.mu.Lock()
 		c.agents[as.agentID] = as
 		c.mu.Unlock()
+		return &Handle{AgentID: as.agentID, Pid: pgid, SessionID: resolvedSessionID, Fast: applied.Fast}, nil
+	}
+	if spec.AntigravityConfig != nil {
+		if err := c.publishConfirmedAntigravityStart(ctx, as, spec, cmd, resumedMeta, running, status); err != nil {
+			return nil, err
+		}
 		return &Handle{AgentID: as.agentID, Pid: pgid, SessionID: resolvedSessionID, Fast: applied.Fast}, nil
 	}
 	c.emit(as, EvSessionMeta, resumedMeta)
@@ -2676,7 +2683,7 @@ func (c *ChatRuntime) onNotification(as *agentState, method string, params json.
 	}
 	// Failure updates describe this executing root turn, never history replay or
 	// an idle session. They do not themselves finish a turn or create a schedule.
-	if failure, ok := decodeSessionFailureRecord(params); ok {
+	if failure, ok := as.decodeTurnFailure(params); ok {
 		as.mu.Lock()
 		if as.caps.SessionFailure && !as.loadReplay && as.turn.execTurnID != "" && as.turn.turnActive {
 			if as.turn.turnFailure == nil ||
@@ -2974,6 +2981,10 @@ func (c *ChatRuntime) onTransportClosed(as *agentState) {
 
 	tail := as.stderr.Tail()
 	errorMessage := strutil.FirstNonEmpty(tail, "process exited")
+	if as.usesSourceDiagnostics() {
+		as.transport.sourceDiagnostic("process_exit")
+		errorMessage = "Antigravity process exited."
+	}
 	// A silent exit still names its cause on the card and header (FS-03.R89).
 	statusDetail := clip(errorMessage, 120)
 	lastTrace := "Error"
@@ -3022,6 +3033,21 @@ func (c *ChatRuntime) onTransportClosed(as *agentState) {
 	as.closePersistence()
 	as.cancel()
 	as.hub.Close()
+}
+
+func (as *agentState) drainStderr(stderr io.Reader) {
+	bound := as.sourcePending.Load()
+	if bound {
+		as.transport.sourceAgent, as.transport.sourceGeneration = as.agentID, as.generation
+	}
+	go func() {
+		defer close(as.stderrDone)
+		if bound {
+			_, _ = io.Copy(io.Discard, stderr)
+			return
+		}
+		as.stderr.copyFrom(stderr)
+	}()
 }
 
 func (c *ChatRuntime) removeAgent(agentID string) {
@@ -3343,7 +3369,7 @@ func (c *ChatRuntime) openPersistence(as *agentState, spec LaunchSpec, sessionID
 		_ = as.journal.Close(attachment, spec.isClone())
 		return errors.New("runtime: agent exited while opening its transcript")
 	}
-	if spec.EditStaged || (spec.isClone() && spec.Fork.Antigravity != nil) {
+	if spec.EditStaged || spec.AntigravityConfig != nil || (spec.isClone() && spec.Fork.Antigravity != nil) {
 		return nil // the operation publishes its snapshot with the decision
 	}
 	if err := ix.UpsertSessionMeta(spec.Agent.AgentID, meta); err != nil {

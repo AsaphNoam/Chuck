@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -95,7 +96,7 @@ func (s *Server) composeAntigravityFederation(ctx context.Context, backendID str
 	if s.antigravityConfigEvidence == nil {
 		return nil, nil, apiError(runtime.CodeSourceInvalid, "Connected Antigravity startup needs signed-in runtime verification. Unlink to use ordinary chat.")
 	}
-	eff, report, owner, err := s.sourceMgr.ResolveFresh(ctx, backendID, req.Project, scopeAntigravityProject(project, project.Cwd))
+	eff, report, owner, err := s.sourceMgr.ResolveAntigravityStart(ctx, backendID, req.Project, scopeAntigravityProject(project, project.Cwd), binding.Revision)
 	if errors.Is(err, configsource.ErrNoBinding) || (err == nil && owner.Revision != binding.Revision) {
 		return nil, nil, staleAntigravityBinding()
 	}
@@ -121,7 +122,7 @@ func (s *Server) composeAntigravityFederation(ctx context.Context, backendID str
 	return raw, fed, nil
 }
 
-func (s *Server) preflightAntigravityConfig(ctx context.Context, spec *runtime.LaunchSpec, revision string, backend config.Backend) (refusal *runtime.APIError) {
+func (s *Server) preflightAntigravityConfig(ctx context.Context, spec *runtime.LaunchSpec, revision string, backend config.Backend, cutover *func(context.Context) error) (refusal *runtime.APIError) {
 	if s.sourceMgr == nil || spec.BackendType != "antigravity-acp" {
 		return nil
 	}
@@ -150,39 +151,49 @@ func (s *Server) preflightAntigravityConfig(ctx context.Context, spec *runtime.L
 	if spec.ModelID != "" && !s.antigravityOverrideQualified(backend, spec.ModelID) {
 		return apiError(runtime.CodeSourceInvalid, "The selected Antigravity model has no qualified delivery route.")
 	}
-	p := &runtime.AntigravityConfigStart{}
+	p := &runtime.AntigravityConfigStart{Lock: s.lockAntigravityStartAuthority}
 	expected := spec.ModelID
 	if expected == "" {
 		expected = setup.ConfirmedModel
 	}
 	claimedRevision := revision
 	initialized := false
-	p.Claim = func(ctx context.Context, cmd *exec.Cmd) (func(), error) {
-		s.catalogMu.Lock()
-		observed, model, ae := s.claimAntigravityChild(ctx, *spec, setup, claimedRevision, operation, expected, cmd, evidence)
+	p.Validate = func(ctx context.Context, cmd *exec.Cmd) error {
+		observed, model, ae := s.claimAntigravityChild(ctx, *spec, setup, claimedRevision, operation, expected, cmd, evidence, backend)
 		if ae != nil {
-			s.catalogMu.Unlock()
-			return nil, ae
+			return ae
 		}
 		if initialized && p.ExpectedModel != model {
-			s.catalogMu.Unlock()
-			return nil, staleAntigravityBinding()
+			return staleAntigravityBinding()
 		}
-		claimedRevision, p.ExpectedModel, initialized = observed, model, true
-		return s.catalogMu.Unlock, nil
+		if !initialized {
+			claimedRevision, p.ExpectedModel, initialized = observed, model, true
+		}
+		return ctx.Err()
 	}
 	spec.AntigravityConfig = p
-	if err := s.registry.Chat().PreflightAntigravityConfig(ctx, *spec); err != nil {
+	cmd, err := s.registry.Chat().PreflightAntigravityConfig(ctx, *spec)
+	if err != nil {
 		var ae *runtime.APIError
 		if errors.As(err, &ae) {
 			return ae
 		}
 		return apiError(runtime.CodeSourceInvalid, "Antigravity startup could not be verified.")
 	}
+	if cutover != nil {
+		*cutover = func(ctx context.Context) error { return p.CheckClaimed(ctx, cmd) }
+	}
 	return nil
 }
 
-func (s *Server) claimAntigravityChild(ctx context.Context, spec runtime.LaunchSpec, setup *state.AntigravitySetup, revision, operation, expected string, cmd *exec.Cmd, evidence *antigravityConfigEvidence) (string, string, *runtime.APIError) {
+func (s *Server) lockAntigravityStartAuthority() func() {
+	// First-chat completion also takes configMu before catalogMu.
+	s.configMu.Lock()
+	s.catalogMu.Lock()
+	return func() { s.catalogMu.Unlock(); s.configMu.Unlock() }
+}
+
+func (s *Server) claimAntigravityChild(ctx context.Context, spec runtime.LaunchSpec, setup *state.AntigravitySetup, revision, operation, expected string, cmd *exec.Cmd, evidence *antigravityConfigEvidence, backend config.Backend) (string, string, *runtime.APIError) {
 	sources, err := s.readConfigSources()
 	if err != nil {
 		return "", "", s.internalSourceError("config source: read start authority", err)
@@ -198,7 +209,7 @@ func (s *Server) claimAntigravityChild(ctx context.Context, spec runtime.LaunchS
 	if ae != nil {
 		return "", "", ae
 	}
-	if backends.Backends[spec.Agent.Backend].Type != "antigravity-acp" {
+	if !reflect.DeepEqual(backends.Backends[spec.Agent.Backend], backend) {
 		return "", "", staleAntigravityBinding()
 	}
 	project, err := s.configStore.ReadProject(spec.Agent.Project)

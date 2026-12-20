@@ -241,7 +241,9 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
       setDisplayedSource(currentConnectedSource);
     }
   }, [backendId, currentConnectedSource, displayedSource?.backend_id]);
-  const boundPicker = selectedBackend?.type === "antigravity-acp" && agentInterface === "chat" && !onConfigure && connectedSource;
+  const checkConnectedSource = selectedBackend?.type === "antigravity-acp" && agentInterface === "chat" && !onConfigure;
+  const sourceReadBlocked = checkConnectedSource && (!sourcesQuery.isSuccess || sourcesQuery.isFetching);
+  const boundPicker = checkConnectedSource && connectedSource;
   const useConnectedModel = boundPicker && !deliberateModel;
   const connectedModelLabel = connectedSource?.overrides?.model
     ? `Connected override (${connectedSource.overrides.model})`
@@ -302,7 +304,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setLaunchError(null);
-    if (unverifiedSelection || roleInvalid || !role || groupInvalid) return;
+    if (unverifiedSelection || roleInvalid || !role || groupInvalid || sourceReadBlocked) return;
     const params: LaunchParams = {
       name: name || undefined, role, project, backend: backendId || undefined,
       model: useConnectedModel ? undefined : modelId || undefined,
@@ -482,6 +484,11 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
                 Launch may be blocked — refresh or fix it in Settings → Backends → Configuration source first.
               </p>
             )}
+            {checkConnectedSource && sourcesQuery.isError ? (
+              <p className="form-error">Connected configuration could not be checked.{" "}
+                <button type="button" className="btn-link" onClick={() => void reloadSource()}>Retry</button>
+              </p>
+            ) : sourceReadBlocked && <p role="status">Checking connected configuration…</p>}
             {supportMissing && (
               <div className="form-warning" role="status">
                 <p>
@@ -505,7 +512,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
               <button
                 type="submit"
                 className="ad-button-primary"
-                disabled={launch.isPending || !role || roleInvalid || !project || unverifiedSelection || groupInvalid}
+                disabled={launch.isPending || !role || roleInvalid || !project || unverifiedSelection || groupInvalid || sourceReadBlocked}
               >
                 {onConfigure ? configureLabel : launch.isPending ? "Launching…" : "Launch"}
               </button>

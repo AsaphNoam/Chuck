@@ -196,7 +196,7 @@ func (s *Server) handleArchiveProjectAction(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	project.Archived = true
-	if err := s.writeProject(id, project); err != nil {
+	if err := s.commitAntigravityProjectScope(id, func() error { return s.writeProject(id, project) }); err != nil {
 		if restoreErr := s.restoreAgentArchiveStates(priorArchived); restoreErr != nil {
 			for _, agentID := range ids {
 				_, _ = s.stateMgr.Touch(agentID)
@@ -261,7 +261,7 @@ func (s *Server) handleRestoreProjectAction(w http.ResponseWriter, r *http.Reque
 	}
 	defer s.endProjectArchive(id)
 	project.Archived = false
-	if err := s.writeProject(id, project); err != nil {
+	if err := s.commitAntigravityProjectScope(id, func() error { return s.writeProject(id, project) }); err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}

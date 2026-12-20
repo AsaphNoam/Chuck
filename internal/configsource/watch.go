@@ -177,7 +177,7 @@ func (m *Manager) refreshOne(ctx context.Context, k genKey) {
 			}
 			project = current
 		}
-		_, _, _, _ = m.resolveFresh(ctx, k.backendID, k.projectID, project, gen, "")
+		_, _, _, _ = m.resolveFresh(ctx, k.backendID, k.projectID, project, gen, "", false)
 		return
 	}
 	b, err := m.binding(k.backendID)

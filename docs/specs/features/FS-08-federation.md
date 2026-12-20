@@ -220,7 +220,9 @@ the existing effort precedence/default. This correction does not implement arbit
   on a bound Antigravity chat backend, the Model picker defaults to **Use connected configuration**.
   It indicates when a saved override applies and otherwise indicates native inheritance. The
   operator can deliberately choose any eligible catalog entry, including the catalog default, or
-  return to the connected choice. A catalog refresh alone does not turn the connected choice
+  return to the connected choice. New Agent waits for a successful binding lookup before
+  submitting an Antigravity chat launch and offers retry after a failed lookup.
+  A catalog refresh alone does not turn the connected choice
   into a catalog selection or discard an eligible deliberate choice. If the displayed binding
   changes before submission is admitted, show a refusal, retain unrelated form input, and let the
   operator retry with current setup. An ambiguous or unavailable configured native model blocks

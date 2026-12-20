@@ -6,18 +6,22 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/backend/credcheck"
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/configsource"
+	"github.com/AsaphNoam/Chuck/internal/index"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
@@ -367,11 +371,16 @@ func TestAntigravityConfigAdmittedAbruptExitRetainsArchive(t *testing.T) {
 		}
 		return &agyCloseWriter{Writer: writer, closed: closed}, nil
 	}, f.server.indexer)
-	f.updateBackend(t, func(be *config.Backend) { be.Env["FAKEACP_SCENARIO"] = "crash_midturn" })
+	readLogs := agyCaptureRuntimeDiagnostics(t, f.home)
+	f.updateBackend(t, func(be *config.Backend) {
+		be.Env["FAKEACP_SCENARIO"] = "crash_midturn"
+		be.Env["FAKEACP_AGY_DIAGNOSTICS"] = "1"
+	})
 	h := f.server.routes()
 	bound := agyConnect(t, h, agyPreview(t, h, agyPreviewBody).PreviewToken)
 	launched := agyLaunch(t, h, bound.Revision, "")
 	id := launched.Agent.AgentID
+	generation := f.server.registry.Generation(id)
 	agyAPI(t, h, http.MethodPost, "/api/sessions/"+id+"/prompt", `{"text":"exercise detached fixture output"}`, 202)
 	waitFor(t, func() bool {
 		_, err := f.server.stateStore.ReadRunning(id)
@@ -386,11 +395,115 @@ func TestAntigravityConfigAdmittedAbruptExitRetainsArchive(t *testing.T) {
 		t.Fatal("exited chat did not close its transcript")
 	}
 	agyAssertFrozen(t, f.server, id, "", "fixture-native-id")
+	logs := readLogs()
+	lines := strings.Split(logs, "\n")
+	for _, reason := range []string{"malformed_frame", "invalid_response_id", "unknown_frame", "process_exit"} {
+		if !slices.ContainsFunc(lines, func(line string) bool {
+			return strings.Contains(line, "reason="+reason) && strings.Contains(line, "generation="+generation)
+		}) {
+			t.Fatalf("missing correlated %s diagnostic: %s", reason, logs)
+		}
+	}
+	if strings.Contains(logs, "sentinel") {
+		t.Fatalf("provider diagnostic text reached logs: %s", logs)
+	}
+	status, err := f.server.stateStore.ReadStatus(id)
+	if err != nil || status.Detail != "Antigravity process exited." {
+		t.Fatalf("exit status = %+v, %v", status, err)
+	}
+	url := "/api/sessions/" + id + "/transcript"
+	local := agyAPI(t, h, http.MethodGet, url, "", 200)
+	remote := agyPhoneTranscript(t, f.server, url)
+	for _, rec := range []*httptest.ResponseRecorder{local, remote} {
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Antigravity process exited.") || strings.Contains(rec.Body.String(), "sentinel") {
+			t.Fatalf("unsafe or absent transcript diagnostic: %d %s", rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestAntigravityConfigStructuredTurnFailureIsSanitized(t *testing.T) {
+	f := agyConfigServer(t)
+	f.withFakeACP(t)
+	readLogs := agyCaptureRuntimeDiagnostics(t, f.home)
+	f.updateBackend(t, func(be *config.Backend) {
+		failure := `{"id":"failure-id-sentinel","revision":1,"category":"service","severity":"error","title":"failure-title-sentinel","details":"failure-detail-sentinel","actions":[]}`
+		be.Env["FAKEACP_FAILURE_UPDATE"] = failure
+		be.Env["FAKEACP_FAILURE_RESULT"] = failure
+	})
+	h := f.server.routes()
+	bound := agyConnect(t, h, agyPreview(t, h, agyPreviewBody).PreviewToken)
+	id := agyLaunch(t, h, bound.Revision, "").Agent.AgentID
+	generation := f.server.registry.Generation(id)
+	url := "/api/sessions/" + id
+	agyAPI(t, h, http.MethodPost, url+"/prompt", `{"text":"Run a fixture turn"}`, 202)
+	waitFor(t, func() bool {
+		rec := doJSON(t, h, http.MethodGet, url+"/transcript", "")
+		return strings.Contains(rec.Body.String(), `"stop_reason":"error"`)
+	})
+	logs := readLogs()
+	if strings.Contains(logs, "sentinel") || !slices.ContainsFunc(strings.Split(logs, "\n"), func(line string) bool {
+		return strings.Contains(line, "reason=turn_failed") && strings.Contains(line, "generation="+generation) && strings.Contains(line, "turn=t_")
+	}) {
+		t.Fatalf("structured failure diagnostic was not sanitized and correlated: %s", logs)
+	}
+	url += "/transcript"
+	local := agyAPI(t, h, http.MethodGet, url, "", 200)
+	remote := agyPhoneTranscript(t, f.server, url)
+	for _, rec := range []*httptest.ResponseRecorder{local, remote} {
+		body := rec.Body.String()
+		if rec.Code != 200 || strings.Contains(body, "sentinel") || !strings.Contains(body, "Antigravity reported a turn failure.") ||
+			!strings.Contains(body, `"stop_reason":"error"`) {
+			t.Fatalf("structured failure projection: %d %s", rec.Code, body)
+		}
+	}
+}
+
+func agyCaptureRuntimeDiagnostics(t *testing.T, dir string) func() string {
+	t.Helper()
+	logs, err := os.Create(filepath.Join(dir, "bound-diagnostics.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
+	t.Cleanup(func() {
+		slog.SetDefault(old)
+		_ = logs.Close()
+	})
+	return func() string {
+		data, err := os.ReadFile(logs.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+}
+
+func agyPhoneTranscript(t *testing.T, s *Server, url string) *httptest.ResponseRecorder {
+	t.Helper()
+	phone := s.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "node-phone"}))
+	token := pairTestDevice(t, s, "agy-phone", "node-phone")
+	rec := httptest.NewRecorder()
+	phone.ServeHTTP(rec, phoneRequest(http.MethodGet, url, "", token))
+	return rec
 }
 
 type agyCloseWriter struct {
 	*transcript.Writer
 	closed chan struct{}
+}
+
+type agyHeldStartIndexer struct {
+	*index.Indexer
+	entered, release chan struct{}
+}
+
+func (ix *agyHeldStartIndexer) PublishConfirmedChatStart(agent state.Agent, meta runtime.SessionMetaData, running state.RunningEntry, status state.Status, admit func(func() error) error) error {
+	return ix.Indexer.PublishConfirmedChatStart(agent, meta, running, status, func(commit func() error) error {
+		close(ix.entered)
+		<-ix.release
+		return admit(commit)
+	})
 }
 
 func (w *agyCloseWriter) Close() error {
@@ -550,11 +663,38 @@ func TestAntigravityConfigBoundModelLifecycle(t *testing.T) {
 	reapproved := agyConnect(t, h, agyPreview(t, h, agyPreviewBody).PreviewToken)
 	agyAssertCode(t, agyAPI(t, h, http.MethodPost, url+"/resume", "", 409), runtime.CodeApprovalRequired)
 	project, _ := f.server.configStore.ReadProject("agy-project")
-	project.Cwd = canonicalPath(t, t.TempDir())
-	if err := f.server.configStore.WriteProject("agy-project", project); err != nil {
-		t.Fatal(err)
+	projectScope := "?project=agy-project"
+	agyAPI(t, h, http.MethodPost, agySourceURL+"/refresh"+projectScope, "", 200)
+	oldReport := agyAPI(t, h, http.MethodGet, "/api/config-sources"+projectScope, "", 200).Body.String()
+	if !strings.Contains(oldReport, `"project_status":"trusted"`) {
+		t.Fatalf("old project report did not resolve the trusted scope: %s", oldReport)
+	}
+	project.AddDirs = []string{canonicalPath(t, t.TempDir())}
+	projectBody, _ := json.Marshal(project)
+	agyAPI(t, h, http.MethodPut, "/api/projects/agy-project", string(projectBody), 200)
+	agyAPI(t, h, http.MethodPost, agySourceURL+"/refresh"+projectScope, "", 200)
+	discoveryReport := agyAPI(t, h, http.MethodGet, "/api/config-sources"+projectScope, "", 200).Body.String()
+	if !strings.Contains(discoveryReport, "extra_discovery_unproven") {
+		t.Fatalf("current project did not report its additional directory: %s", discoveryReport)
 	}
 	agyAPI(t, h, http.MethodPost, url+"/resume", `{"config_refresh":true}`, 200)
+	if report := agyAPI(t, h, http.MethodGet, "/api/config-sources"+projectScope, "", 200).Body.String(); report != discoveryReport {
+		t.Fatalf("same-cwd Resume replaced a different discovery scope: %s", report)
+	}
+	agyAPI(t, h, http.MethodPost, url+"/stop", "", 200)
+	project.AddDirs = nil
+	project.Cwd = canonicalPath(t, t.TempDir())
+	projectBody, _ = json.Marshal(project)
+	agyAPI(t, h, http.MethodPut, "/api/projects/agy-project", string(projectBody), 200)
+	if report := agyAPI(t, h, http.MethodGet, "/api/config-sources"+projectScope, "", 200).Body.String(); strings.Contains(report, `"project_status":"trusted"`) {
+		t.Fatalf("project edit left old workspace assets visible: %s", report)
+	}
+	agyAPI(t, h, http.MethodPost, agySourceURL+"/refresh"+projectScope, "", 200)
+	currentReport := agyAPI(t, h, http.MethodGet, "/api/config-sources"+projectScope, "", 200).Body.String()
+	agyAPI(t, h, http.MethodPost, url+"/resume", `{"config_refresh":true}`, 200)
+	if report := agyAPI(t, h, http.MethodGet, "/api/config-sources"+projectScope, "", 200).Body.String(); report != currentReport {
+		t.Fatalf("Resume replaced the current project report: %s", report)
+	}
 	refreshed := agyAssertFrozen(t, f.server, id, "", "fixture-native-id")
 	if reset.Revision == reapproved.Revision || refreshed.Cwd != f.cwd ||
 		refreshed.ExecutionContract.Setup.Antigravity.Approval == before.ExecutionContract.Setup.Antigravity.Approval {
@@ -566,6 +706,52 @@ func TestAntigravityConfigBoundModelLifecycle(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(string(trace)), "\n")
 	if err != nil || !strings.Contains(lines[len(lines)-1], `"hooks":"personal-only-sentinel"`) {
 		t.Fatalf("new project cwd did not use personal-only setup: %v", err)
+	}
+}
+
+func TestAntigravityConfigProjectArchiveOwnsConsent(t *testing.T) {
+	f := agyConfigServer(t)
+	h := f.server.routes()
+	body := strings.TrimSuffix(agyPreviewBody, "}") + `,"project":"agy-project"}`
+	agyConnect(t, h, agyPreview(t, h, agyPreviewBody).PreviewToken)
+	preview := agyPreview(t, h, body)
+	prior, err := f.server.readConfigSources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(unblock)
+	setArchived := f.server.setAgentsArchived
+	f.server.setAgentsArchived = func(ids []string, archived bool) error {
+		close(entered)
+		<-release
+		return setArchived(ids, archived)
+	}
+	archived := make(chan *httptest.ResponseRecorder, 1)
+	go func() { archived <- doJSON(t, h, http.MethodPost, "/api/projects/agy-project/archive", "{}") }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("archive did not acquire project lifecycle")
+	}
+	defer unblock()
+	agyAssertCode(t, agyAPI(t, h, http.MethodPost, "/api/config-sources/preview", body, 409), runtime.CodeSourceChanged)
+	agyAssertCode(t, agyAPI(t, h, http.MethodPut, agySourceURL, agyConnectBody(preview.PreviewToken), 409), runtime.CodeSourceChanged)
+	unblock()
+	select {
+	case rec := <-archived:
+		if rec.Code != 200 {
+			t.Fatalf("fixture archive failed: %d %s", rec.Code, rec.Body)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("archive did not settle")
+	}
+	current, err := f.server.readConfigSources()
+	p, c := prior.Sources["agy-fixture"], current.Sources["agy-fixture"]
+	if err != nil || p.Revision != c.Revision || p.Approval != c.Approval {
+		t.Fatalf("refused Connect changed approval or revision: %+v, %v", c, err)
 	}
 }
 
@@ -599,5 +785,164 @@ func TestAntigravityConfigStartupRevokedBeforeAdmission(t *testing.T) {
 	}
 	if got := agyAPI(t, h, http.MethodGet, "/api/sessions", "", 200); strings.TrimSpace(got.Body.String()) != "[]" {
 		t.Fatalf("failed launch left visible state: %s", got.Body)
+	}
+}
+
+func TestAntigravityConfigResumePublicationPreservesArchive(t *testing.T) {
+	f := agyConfigServer(t)
+	f.withFakeACP(t)
+	h := f.server.routes()
+	bound := agyConnect(t, h, agyPreview(t, h, agyPreviewBody).PreviewToken)
+	id := agyLaunch(t, h, bound.Revision, "").Agent.AgentID
+	url := "/api/sessions/" + id
+	agyAPI(t, h, http.MethodPost, url+"/stop", "", 200)
+	before := agyAssertFrozen(t, f.server, id, "", "fixture-native-id")
+	agyOverride(t, h, bound.Revision, `"fixture-override-id"`, 200)
+	rawBefore := agyAPI(t, h, http.MethodGet, url+"/transcript", "", 200).Body.String()
+	db := f.server.stateStore.DB()
+	assertArchive := func(t *testing.T) {
+		t.Helper()
+		after := agyAssertFrozen(t, f.server, id, "", "fixture-native-id")
+		if after.LastSessionID != before.LastSessionID || !bytes.Equal(after.LaunchConfig, before.LaunchConfig) ||
+			f.server.registry.Owns(id) || agyAPI(t, h, http.MethodGet, url+"/transcript", "", 200).Body.String() != rawBefore {
+			t.Fatal("refused publication changed the archived conversation or left a candidate")
+		}
+		if _, err := f.server.stateStore.ReadRunning(id); !errors.Is(err, state.ErrNotFound) {
+			t.Fatalf("candidate left a running row: %v", err)
+		}
+	}
+	for _, failure := range []struct{ table, op string }{{"running", "INSERT"}, {"status", "INSERT"}, {"agents", "UPDATE OF fast"}} {
+		t.Run(failure.table, func(t *testing.T) {
+			if _, err := db.Exec("CREATE TRIGGER refuse_confirmed_start BEFORE " + failure.op + " ON " + failure.table + " BEGIN SELECT RAISE(ABORT,'fixture write refusal'); END"); err != nil {
+				t.Fatal(err)
+			}
+			defer db.Exec("DROP TRIGGER refuse_confirmed_start")
+			agyAssertCode(t, agyAPI(t, h, http.MethodPost, url+"/resume", `{"config_refresh":true}`, 422), runtime.CodeSourceInvalid)
+			assertArchive(t)
+		})
+	}
+
+	t.Run("setup changed at commit", func(t *testing.T) {
+		path := filepath.Join(f.root, "settings.json")
+		settings, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { agyFixtureWrite(t, path, string(settings)) })
+		release, result := f.holdResumePublication(t, context.Background(), h, url)
+		agyFixtureWrite(t, path, `{}`)
+		release()
+		agyAssertCode(t, agyPublicationResponse(t, result, 409), runtime.CodeApprovalRequired)
+		assertArchive(t)
+	})
+	t.Run("canceled at commit", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		release, result := f.holdResumePublication(t, ctx, h, url)
+		cancel()
+		release()
+		agyAssertCode(t, agyPublicationResponse(t, result, 422), runtime.CodeSourceInvalid)
+		assertArchive(t)
+	})
+	t.Run("exited at commit", func(t *testing.T) {
+		exitFile := filepath.Join(f.home, "exit-before-publication")
+		f.updateBackend(t, func(be *config.Backend) { be.Env["FAKEACP_AGY_EXIT_FILE"] = exitFile })
+		release, result := f.holdResumePublication(t, context.Background(), h, url)
+		rawPID, err := os.ReadFile(exitFile + ".pid")
+		pid, parseErr := strconv.Atoi(string(rawPID))
+		if err != nil || parseErr != nil {
+			t.Fatalf("fixture PID: %v, %v", err, parseErr)
+		}
+		birth := runtime.ProcessBirth(pid)
+		agyFixtureWrite(t, exitFile, "")
+		waitFor(t, func() bool { return runtime.ClassifyProcess(pid, birth) == runtime.ProcessExited })
+		release()
+		agyAssertCode(t, agyPublicationResponse(t, result, 422), runtime.CodeSourceInvalid)
+		assertArchive(t)
+	})
+}
+
+func (f agyConfigFixture) holdResumePublication(t *testing.T, ctx context.Context, h http.Handler, url string) (func(), <-chan *httptest.ResponseRecorder) {
+	t.Helper()
+	entered, release := make(chan struct{}), make(chan struct{})
+	releaseCommit := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(releaseCommit)
+	f.server.registry.SetPersistence(f.server.configStore.Home(),
+		func(home, id string, meta *runtime.SessionMetaData) (runtime.TranscriptWriter, error) {
+			return transcript.Open(home, id, meta)
+		}, &agyHeldStartIndexer{Indexer: f.server.indexer, entered: entered, release: release})
+	result := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		req := newLocalRequest(http.MethodPost, url+"/resume", strings.NewReader(`{"config_refresh":true}`)).WithContext(ctx)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		result <- rec
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Resume did not reach publication boundary")
+	}
+	return releaseCommit, result
+}
+
+func agyPublicationResponse(t *testing.T, result <-chan *httptest.ResponseRecorder, want int) *httptest.ResponseRecorder {
+	t.Helper()
+	select {
+	case rec := <-result:
+		if rec.Code != want {
+			t.Fatalf("candidate reported %d, want %d: %s", rec.Code, want, rec.Body)
+		}
+		return rec
+	case <-time.After(5 * time.Second):
+		t.Fatal("candidate did not settle")
+	}
+	return nil
+}
+
+func TestAntigravityConfigSwitchRechecksAfterTurnCancellation(t *testing.T) {
+	f := agyConfigServer(t)
+	_, wire, _ := f.withFakeACP(t)
+	hold, cancel := filepath.Join(f.home, "finish-turn"), filepath.Join(f.home, "cancel-received")
+	f.updateBackend(t, func(be *config.Backend) {
+		be.Env["FAKEACP_SCENARIO"] = "hold_turn"
+		be.Env["FAKEACP_HOLD_IGNORE_CANCEL"] = "1"
+		be.Env["FAKEACP_HOLD_FILE"] = hold
+		be.Env["FAKEACP_CANCEL_LOG"] = cancel
+	})
+	h := f.server.routes()
+	bound := agyConnect(t, h, agyPreview(t, h, agyPreviewBody).PreviewToken)
+	id := agyLaunch(t, h, bound.Revision, "").Agent.AgentID
+	url := "/api/sessions/" + id
+	row, err := f.server.stateStore.ReadRunning(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agyAPI(t, h, http.MethodPost, url+"/prompt", `{"text":"Hold a fixture turn"}`, 202)
+	waitFor(t, func() bool {
+		status, _ := f.server.stateStore.ReadStatus(id)
+		return status.State == "busy"
+	})
+	result := make(chan *httptest.ResponseRecorder, 1)
+	go func() { result <- doJSON(t, h, http.MethodPost, url+"/switch-runtime", `{"model":"override-alias"}`) }()
+	waitFor(t, func() bool { _, err := os.Stat(cancel); return err == nil })
+	agyOverride(t, h, bound.Revision, `"fixture-override-id"`, 200)
+	agyFixtureWrite(t, hold, "")
+	select {
+	case rec := <-result:
+		if rec.Code != 409 {
+			t.Fatalf("Switch with changed binding = %d: %s", rec.Code, rec.Body)
+		}
+		agyAssertCode(t, rec, runtime.CodeApprovalRequired)
+	case <-time.After(8 * time.Second):
+		t.Fatal("Switch did not finish")
+	}
+	current, err := f.server.stateStore.ReadRunning(id)
+	if err != nil || current.Generation != row.Generation || current.PID != row.PID || f.server.registry.Generation(id) != row.Generation {
+		t.Fatalf("refused Switch stopped the original generation: %+v, %v", current, err)
+	}
+	if log, err := os.ReadFile(wire); err != nil || bytes.Count(log, []byte("\n")) != 1 {
+		t.Fatalf("refused Switch started an ACP candidate: %s, %v", log, err)
 	}
 }

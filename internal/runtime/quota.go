@@ -234,7 +234,7 @@ func recoveredByTerminalSuccess(provider TurnOutcome, hasResultFailure bool) boo
 // names them so a successful continuation settles only that input.
 func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey string, inputIDs []string, result json.RawMessage, promptErr error) {
 	provider := promptOutcome(result)
-	resultFailure, hasResultFailure := decodeSessionFailureRecord(result)
+	resultFailure, hasResultFailure := as.decodeTurnFailure(result)
 	as.mu.Lock()
 	if as.stopped || as.stopping || !as.turn.turnActive || as.turn.execTurnID != turnID || as.turn.promptSettlement != nil {
 		as.mu.Unlock()
@@ -329,7 +329,9 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 		as.turn.quotaReadInTurn = true
 		as.mu.Unlock()
 	}
-	if terminal != nil {
+	if terminal != nil && as.usesSourceDiagnostics() {
+		as.transport.sourceDiagnostic("turn_failed", "turn", turnID)
+	} else if terminal != nil {
 		// TS-04.R85: safe correlation only, never provider text.
 		slog.Warn("runtime: provider turn failed", "agent", as.agentID, "backend", backendType,
 			"generation", as.generation, "turn", turnID, "operation", "session/prompt",

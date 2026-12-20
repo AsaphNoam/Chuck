@@ -173,6 +173,22 @@ func reindexAgentAndCommit(db *sql.DB, home, agentID string, commit func(*sql.Tx
 			}
 			return fatalErr(agentID, "restore retained fields", err)
 		}
+		if retained.boundContract.Valid {
+			// Bound startup commits the contract before appending its resume
+			// marker. The committed selection survives a missing marker.
+			if _, err := tx.Exec(`UPDATE sessions SET execution_contract_json=?, launch_config_json=?,
+				backend=?, model=?, interface=? WHERE agent_id=?`, retained.boundContract.String,
+				retained.launchConfig, retained.backend, retained.model, retained.iface, agentID); err != nil {
+				return fatalErr(agentID, "restore confirmed bound selection", err)
+			}
+			if writable, err := ix.ftsWritable(tx); err != nil {
+				return fatalErr(agentID, "detect FTS", err)
+			} else if writable {
+				if err := replaceMetadataDocument(tx, agentID); err != nil {
+					return fatalErr(agentID, "restore bound metadata search document", err)
+				}
+			}
+		}
 	}
 	if commit != nil {
 		if err := commit(tx); err != nil {
@@ -276,7 +292,18 @@ func reindexInventory(root string, db *sql.DB) ([]string, error) {
 
 func readRetainedSessionTx(tx *sql.Tx, agentID string) (retainedSession, error) {
 	var r retainedSession
-	err := tx.QueryRow(`SELECT last_session_id, effort, fast FROM sessions WHERE agent_id=?`, agentID).Scan(&r.nativeID, &r.effort, &r.fast)
+	var contract sql.NullString
+	err := tx.QueryRow(`SELECT last_session_id, effort, fast, execution_contract_json, launch_config_json, backend, model, interface
+		FROM sessions WHERE agent_id=?`, agentID).Scan(&r.nativeID, &r.effort, &r.fast, &contract,
+		&r.launchConfig, &r.backend, &r.model, &r.iface)
+	if err == nil && contract.Valid {
+		var c state.ExecutionContract
+		if json.Unmarshal([]byte(contract.String), &c) == nil && c.Setup.Provider == "antigravity" {
+			if _, err := state.EncodeExecutionContract(&c); err == nil {
+				r.boundContract = contract
+			}
+		}
+	}
 	return r, err
 }
 
@@ -347,11 +374,17 @@ func (ix *Indexer) WithdrawSearch(agentID string) error {
 // retainedSession is the part of a sessions row that is committed straight to
 // SQLite and never appended to the transcript, so replay cannot rebuild it
 // (TS-02.R9): the hook-learned native conversation ID (TS-02.R54) and the
-// live effort/fast settings. Every other column is a replayable projection.
+// live effort/fast settings, and a confirmed bound start whose resume marker
+// may not have reached the transcript.
 type retainedSession struct {
-	nativeID string
-	effort   string
-	fast     bool
+	nativeID      string
+	effort        string
+	fast          bool
+	boundContract sql.NullString
+	launchConfig  string
+	backend       string
+	model         string
+	iface         string
 }
 
 // ReindexAgent rebuilds one conversation's search text, provenance, previews

@@ -15,6 +15,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/backend/credcheck"
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/configsource"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -474,7 +475,12 @@ func (s *Server) handlePutProject(w http.ResponseWriter, r *http.Request) {
 	// ordinary project edits must not bypass it.
 	proj.Archived = existing.Archived
 	proj.FollowUpToken = existing.FollowUpToken
-	if err := s.configStore.WriteProject(id, proj); err != nil {
+	write := func() error { return s.configStore.WriteProject(id, proj) }
+	if !configsource.SameAntigravityProjectScope(existing, proj) {
+		save := write
+		write = func() error { return s.commitAntigravityProjectScope(id, save) }
+	}
+	if err := write(); err != nil {
 		s.log.Error("projects: write", "err", err)
 		writeAPIError(w, apiError("internal", "internal error"))
 		return
@@ -556,7 +562,7 @@ func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.configMu.Lock()
-	err := s.configStore.DeleteProject(id)
+	err := s.commitAntigravityProjectScope(id, func() error { return s.configStore.DeleteProject(id) })
 	s.configMu.Unlock()
 	if err != nil {
 		s.log.Error("projects: delete", "err", err)

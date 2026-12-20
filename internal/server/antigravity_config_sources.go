@@ -98,6 +98,11 @@ func (s *Server) previewAntigravity(ctx context.Context, req previewRequest) (pr
 	if err != nil {
 		return previewResponse{}, sourceAPIError(err)
 	}
+	release, ae := s.claimAntigravityConsentProject(req.Project)
+	if ae != nil {
+		return previewResponse{}, ae
+	}
+	defer release()
 	s.catalogMu.Lock()
 	defer s.catalogMu.Unlock()
 	current, ae := s.currentSourceTarget(req.BackendID)
@@ -109,7 +114,7 @@ func (s *Server) previewAntigravity(ctx context.Context, req previewRequest) (pr
 	}
 	if req.Project != "" {
 		current, ok := s.readProjectOptional(req.Project)
-		if !ok || !sameAntigravityProject(current, project) {
+		if !ok || !configsource.SameAntigravityProjectScope(current, project) {
 			return previewResponse{}, sourceAPIError(configsource.ErrSourceChanged)
 		}
 	}
@@ -123,8 +128,25 @@ func (s *Server) previewAntigravity(ctx context.Context, req previewRequest) (pr
 	return previewResponse{PreviewToken: token, ExpiresAt: expires, Effective: eff, Report: *publicAntigravityReport(&rep)}, nil
 }
 
-func sameAntigravityProject(a, b config.Project) bool {
-	return a.Cwd == b.Cwd && a.FollowUpToken == b.FollowUpToken && slices.Equal(a.AddDirs, b.AddDirs)
+func (s *Server) claimAntigravityConsentProject(project string) (func(), *runtime.APIError) {
+	if project == "" {
+		return func() {}, nil
+	}
+	if ae := s.acquireProjectStart(project); ae != nil {
+		return nil, sourceAPIError(configsource.ErrSourceChanged)
+	}
+	s.configMu.Lock()
+	return func() {
+		s.configMu.Unlock()
+		s.releaseProjectStart(project)
+	}, nil
+}
+
+func (s *Server) commitAntigravityProjectScope(project string, write func() error) error {
+	if s.sourceMgr == nil {
+		return write()
+	}
+	return s.sourceMgr.CommitProjectScope(project, write)
 }
 
 func (s *Server) mutateAntigravity(ctx context.Context, id, operation string, raw json.RawMessage) (configSourceBindingView, *runtime.APIError) {
@@ -168,6 +190,13 @@ func (s *Server) mutateAntigravity(ctx context.Context, id, operation string, ra
 }
 
 func (s *Server) commitAntigravityOperation(ctx context.Context, id, token, revision string, model *string) (config.SourceBinding, config.Backend, *runtime.APIError) {
+	if token != "" {
+		release, ae := s.claimAntigravityConsentProject(s.sourceMgr.AntigravityConsentProject(token))
+		if ae != nil {
+			return config.SourceBinding{}, config.Backend{}, ae
+		}
+		defer release()
+	}
 	s.catalogMu.Lock()
 	defer s.catalogMu.Unlock()
 	backends, ae := s.readBackendsForWrite()

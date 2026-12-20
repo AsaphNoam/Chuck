@@ -25,6 +25,7 @@ const server = setupServer(
   ),
   http.get("/api/backends", () => HttpResponse.json(backendsFixture())),
   http.get("/api/config", () => HttpResponse.json({})),
+  http.get("/api/config-sources", () => HttpResponse.json({ bindings: [], candidates: [] })),
   http.post("/api/sessions", () =>
     HttpResponse.json(
       { agent: { agent_id: "a1", name: "Atlas", role: "implementer", project: "my-app" } },
@@ -115,6 +116,8 @@ async function clickLaunch() {
 describe("NewAgentModal", () => {
   it("preserves deliberate Antigravity catalog choices and omits model for connected configuration", async () => {
     let defaultModel = "catalog-alias";
+    let finishRead!: () => void;
+    const heldRead = new Promise<void>((resolve) => { finishRead = resolve; });
     const launches: unknown[] = [];
     server.use(
       http.get("/api/backends", () => HttpResponse.json({
@@ -127,16 +130,25 @@ describe("NewAgentModal", () => {
           },
         } },
       })),
-      http.get("/api/config-sources", () => HttpResponse.json({
-        bindings: [{ backend_id: "agy", provider: "antigravity", mode: "linked", binding_revision: "connected-1", overrides: { model: "provider-override" } }],
-        candidates: [],
-      })),
+      http.get("/api/config-sources", async () => {
+        await heldRead;
+        return HttpResponse.json({
+          bindings: [{ backend_id: "agy", provider: "antigravity", mode: "linked", binding_revision: "connected-1", overrides: { model: "provider-override" } }],
+          candidates: [],
+        });
+      }),
       http.post("/api/sessions", async ({ request }) => {
         launches.push(await request.json());
         return HttpResponse.json({ agent: { agent_id: "fixture", name: "Fixture" } }, { status: 201 });
       }),
     );
     const { qc } = renderWithQuery(<NewAgentModal open onClose={() => {}} />);
+    await screen.findByText("Checking connected configuration…");
+    const launch = screen.getByRole("button", { name: "Launch" });
+    expect(launch).toBeDisabled();
+    fireEvent.submit(launch.closest("form")!);
+    expect(launches).toHaveLength(0);
+    finishRead();
     await screen.findByText("Connected override (provider-override)");
     fireEvent.click(screen.getByText("Advanced"));
     const picker = screen.getByLabelText("Model");
@@ -156,6 +168,36 @@ describe("NewAgentModal", () => {
     await clickLaunch();
     await waitFor(() => expect(launches).toHaveLength(3));
     expect(launches[2]).not.toHaveProperty("model");
+  });
+
+  it("requires a successful source lookup before launching unbound Antigravity", async () => {
+    let failLookup = true;
+    const launches: unknown[] = [];
+    server.use(
+      http.get("/api/backends", () => HttpResponse.json({
+        version: 2, backend_support: BACKEND_SUPPORT_WIRE,
+        backends: { agy: {
+          name: "Antigravity", type: "antigravity-acp", default: true, default_model: "catalog",
+          models: { catalog: { name: "Catalog default", model: "provider-catalog" } },
+        } },
+      })),
+      http.get("/api/config-sources", () => failLookup
+        ? new HttpResponse(null, { status: 503 })
+        : HttpResponse.json({ bindings: [], candidates: [] })),
+      http.post("/api/sessions", async ({ request }) => {
+        launches.push(await request.json());
+        return HttpResponse.json({ agent: { agent_id: "fixture", name: "Fixture" } }, { status: 201 });
+      }),
+    );
+    renderWithQuery(<NewAgentModal open onClose={() => {}} />);
+    await screen.findByText("Connected configuration could not be checked.");
+    expect(screen.getByRole("button", { name: "Launch" })).toBeDisabled();
+    failLookup = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await clickLaunch();
+    await waitFor(() => expect(launches).toHaveLength(1));
+    expect(launches[0]).toMatchObject({ backend: "agy", model: "catalog" });
+    expect(launches[0]).not.toHaveProperty("config_source_revision");
   });
   it("renders role and project selects from API", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);

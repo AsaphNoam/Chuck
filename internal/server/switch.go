@@ -208,7 +208,8 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	// (below) writes the per-agent hook settings file and registers a fresh MCP
 	// token, both keyed by the unchanged agent_id; doing that here would let the
 	// old-artifact cleanup (step 2) wipe the target's just-created registration.
-	if ae := s.validateSwitchTargetFor(r.Context(), target, resumeID); ae != nil {
+	var targetSetup, rollbackSetup func(context.Context) error
+	if ae := s.validateSwitchTargetFor(r.Context(), target, resumeID, &targetSetup); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
@@ -218,7 +219,7 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, apiError(runtime.CodeTerminalUnavailable, "source has no native conversation to restore"))
 			return
 		}
-		if ae := s.validateSwitchTargetFor(r.Context(), agent, prev.SessionID); ae != nil {
+		if ae := s.validateSwitchTargetFor(r.Context(), agent, prev.SessionID, &rollbackSetup); ae != nil {
 			writeAPIError(w, apiError(ae.Code, "cannot restore source: "+ae.Message))
 			return
 		}
@@ -253,44 +254,12 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	// (target live, rolled back, or error status) even if the client goes away:
 	// a request-scoped cancel would abort the target start and force a rollback.
 	ctx := context.WithoutCancel(r.Context())
-	current, err := s.stateStore.ReadRunning(id)
-	if err != nil || current.Generation != prev.Generation || current.SessionID != prev.SessionID || current.Driver != prev.Driver {
-		writeAPIError(w, apiError(runtime.CodeConflict, "source execution changed during switch preflight"))
-		return
-	}
-	terminalCutover := sourceDriver != "" || targetDriver != ""
-	if terminalCutover {
-		prior := previousSnapshot
-		if prev.SessionID != "" {
-			prior.LastSessionID = prev.SessionID
-		}
-		prior.TerminalDriver = sourceDriver
-		if err := s.stateStore.SaveTerminalSwitch(state.TerminalSwitchCheckpoint{
-			Source: agent, Snapshot: prior, Generation: prev.Generation,
-		}); err != nil {
-			writeAPIError(w, apiError(runtime.CodeInternal, "could not record the source terminal switch checkpoint"))
-			return
-		}
-	}
-
-	// 1. Cancel any in-flight turn and let it settle (streamed events already
-	//    persisted), then stop the old runtime (removes running row, status done).
 	s.cancelAndWait(ctx, id, switchCancelTimeout)
-	if err := s.registry.Stop(ctx, id); err != nil {
-		if !errors.Is(err, runtime.ErrNoHandle) {
-			ae := orphanReapAPIError("stop current runtime: ", err)
-			s.logSwitchFailure(id, ae.Code, ae.Message)
-			writeAPIError(w, ae)
-			return
-		}
-		// ErrNoHandle: no handler in registry, but check for orphan runtimes (invariant §4).
-		// An unreaped orphan must not gain a second process (FS-01.R21/R54).
-		if rerr := s.reapOrphanRuntime(id); rerr != nil {
-			ae := orphanReapAPIError("reap orphan runtime: ", rerr)
-			s.logSwitchFailure(id, ae.Code, ae.Message)
-			writeAPIError(w, ae)
-			return
-		}
+	terminalCutover := sourceDriver != "" || targetDriver != ""
+	if ae := s.stopSwitchSource(r.Context(), ctx, agent, prev, previousSnapshot, terminalCutover, targetSetup, rollbackSetup); ae != nil {
+		s.logSwitchFailure(id, ae.Code, ae.Message)
+		writeAPIError(w, ae)
+		return
 	}
 
 	// 2. Clean the OLD runtime's MCP token + hook settings (keyed by agent_id)
@@ -332,8 +301,10 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 			// Replace the prior bridge without stacking it into the persona.
 			spec.HistoryPrimer = primer
 		}
-		if err := s.stateStore.WriteAgentRuntimeIdentity(target); err != nil {
-			return apiError(runtime.CodeInternal, "persist identity: "+err.Error())
+		if spec.AntigravityConfig == nil {
+			if err := s.stateStore.WriteAgentRuntimeIdentity(target); err != nil {
+				return apiError(runtime.CodeInternal, "persist identity: "+err.Error())
+			}
 		}
 		return nil
 	})
@@ -515,11 +486,61 @@ func (s *Server) failSwitch(w http.ResponseWriter, agentID, detail string) {
 // registration side effects, so the switch can reject a bad request before it
 // stops the live agent. composeSwitchSpec repeats these lookups (and does the
 // registration) once the old artifacts are cleaned.
-func (s *Server) validateSwitchTarget(target state.Agent) *runtime.APIError {
-	return s.validateSwitchTargetFor(context.Background(), target, "")
+func (s *Server) stopSwitchSource(requestCtx, stopCtx context.Context, agent state.Agent, prev state.RunningEntry, snap state.SessionSnapshot, terminalCutover bool, checks ...func(context.Context) error) *runtime.APIError {
+	for _, check := range checks {
+		if check != nil {
+			release := s.lockAntigravityStartAuthority()
+			defer release()
+			break
+		}
+	}
+	for _, check := range checks {
+		if check == nil {
+			continue
+		}
+		if err := check(requestCtx); err != nil {
+			var ae *runtime.APIError
+			if errors.As(err, &ae) {
+				return ae
+			}
+			return apiError(runtime.CodeConflict, "Antigravity Switch preflight was canceled.")
+		}
+	}
+	id := agent.AgentID
+	current, err := s.stateStore.ReadRunning(id)
+	if err != nil || current.Generation != prev.Generation || current.SessionID != prev.SessionID || current.Driver != prev.Driver {
+		return apiError(runtime.CodeConflict, "source execution changed during switch preflight")
+	}
+	if terminalCutover {
+		if prev.SessionID != "" {
+			snap.LastSessionID = prev.SessionID
+		}
+		snap.TerminalDriver = effectiveTerminalDriver(prev.Driver)
+		if agent.Interface != "terminal" {
+			snap.TerminalDriver = ""
+		}
+		if err := s.stateStore.SaveTerminalSwitch(state.TerminalSwitchCheckpoint{
+			Source: agent, Snapshot: snap, Generation: prev.Generation,
+		}); err != nil {
+			return apiError(runtime.CodeInternal, "could not record the source terminal switch checkpoint")
+		}
+	}
+	if err := s.registry.Stop(stopCtx, id); err != nil {
+		if !errors.Is(err, runtime.ErrNoHandle) {
+			return orphanReapAPIError("stop current runtime: ", err)
+		}
+		if err := s.reapOrphanRuntime(id); err != nil {
+			return orphanReapAPIError("reap orphan runtime: ", err)
+		}
+	}
+	return nil
 }
 
-func (s *Server) validateSwitchTargetFor(ctx context.Context, target state.Agent, resumeID string) *runtime.APIError {
+func (s *Server) validateSwitchTarget(target state.Agent) *runtime.APIError {
+	return s.validateSwitchTargetFor(context.Background(), target, "", nil)
+}
+
+func (s *Server) validateSwitchTargetFor(ctx context.Context, target state.Agent, resumeID string, cutover *func(context.Context) error) *runtime.APIError {
 	snap, err := s.stateStore.ReadSession(target.AgentID)
 	if err != nil {
 		if errors.Is(err, state.ErrNotFound) {
@@ -582,7 +603,19 @@ func (s *Server) validateSwitchTargetFor(ctx context.Context, target state.Agent
 				agent: target, session: snap, backend: be, model: model, provider: provider,
 				providerEnv: providerEnv, resourceDir: resourceDir,
 			}, s.hookEnv(target, mintHookToken())))
-			return s.preflightAntigravityConfig(ctx, &spec, revision, be)
+			return s.preflightAntigravityConfig(ctx, &spec, revision, be, cutover)
+		}
+		if cutover != nil && snap.Backend != target.Backend {
+			*cutover = func(ctx context.Context) error {
+				sources, err := s.readConfigSources()
+				if err != nil {
+					return s.internalSourceError("config source: recheck Switch authority", err)
+				}
+				if _, bound := sources.Sources[target.Backend]; bound {
+					return staleAntigravityBinding()
+				}
+				return ctx.Err()
+			}
 		}
 	}
 	// Nor may a bound Claude target whose child would read another profile.

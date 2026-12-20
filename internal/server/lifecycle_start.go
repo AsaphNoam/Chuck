@@ -118,6 +118,16 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 	if err != nil && spec.AntigravityConfig != nil {
 		s.traceAntigravitySourceRefusal("start_candidate", spec.Agent.Backend, id, spec.Generation, startError(err))
 	}
+	if spec.AntigravityConfig != nil {
+		if err != nil {
+			s.teardownAgentRegistration(id)
+			if fresh {
+				s.discardFreshLaunch(id)
+			}
+			return startError(err), nil
+		}
+		return nil, nil // The runtime committed the applied identity with admission.
+	}
 	if spec.Fork != nil && spec.Fork.Antigravity != nil {
 		// Runtime commits the private prefix and applied identity together.
 		// An exit after publication leaves that committed child discoverable.
@@ -228,7 +238,7 @@ func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.API
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		if ae := s.preflightAntigravityConfig(ctx, &spec, in.sourceRevision, in.backend); ae != nil {
+		if ae := s.preflightAntigravityConfig(ctx, &spec, in.sourceRevision, in.backend, nil); ae != nil {
 			return runtime.LaunchSpec{}, ae
 		}
 		s.rememberHookToken(agent.AgentID, token)

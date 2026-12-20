@@ -5,78 +5,85 @@ import (
 	"errors"
 	"os/exec"
 	"regexp"
+
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 // AntigravityConfigStart carries the server's admission claim through the
 // actual command start and the private ACP setup. The returned lease covers
 // spawn or publication, never the asynchronous provider handshake.
 type AntigravityConfigStart struct {
-	Claim         func(context.Context, *exec.Cmd) (func(), error)
+	Lock          func() func()
+	Validate      func(context.Context, *exec.Cmd) error // called while Lock is held
 	ExpectedModel string
 	executable    string
 }
 
 var safeAntigravityModel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
 
-func (c *ChatRuntime) PreflightAntigravityConfig(ctx context.Context, spec LaunchSpec) error {
+func (c *ChatRuntime) PreflightAntigravityConfig(ctx context.Context, spec LaunchSpec) (*exec.Cmd, error) {
 	ad, err := c.adapterFor(spec.BackendType)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cmd, err := c.spawnCmd(ad, spec)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	p := spec.AntigravityConfig
 	p.executable = sidecarExecutableIdentity(cmd.Path)
 	if p.executable == "" {
-		return invalidAntigravityStart("The Antigravity executable could not be verified.")
+		return nil, invalidAntigravityStart("The Antigravity executable could not be verified.")
 	}
 	release, err := p.claim(ctx, cmd)
 	if err == nil {
 		release()
 	}
-	return err
+	return cmd, err
 }
 
 func (p *AntigravityConfigStart) claim(ctx context.Context, cmd *exec.Cmd) (func(), error) {
-	if err := ctx.Err(); err != nil {
-		return nil, invalidAntigravityStart("Antigravity startup was canceled.")
-	}
-	release, err := p.Claim(ctx, cmd)
-	if err != nil {
+	release := p.Lock()
+	if err := p.CheckClaimed(ctx, cmd); err != nil {
+		release()
 		return nil, err
 	}
-	if p.executable == "" || sidecarExecutableIdentity(cmd.Path) != p.executable {
-		release()
-		return nil, invalidAntigravityStart("The Antigravity executable changed. Check the installed runtime and retry.")
-	}
 	return release, nil
+}
+
+// CheckClaimed rechecks the exact command under the caller's ownership lease.
+func (p *AntigravityConfigStart) CheckClaimed(ctx context.Context, cmd *exec.Cmd) error {
+	if ctx.Err() != nil {
+		return invalidAntigravityStart("Antigravity startup was canceled.")
+	}
+	if err := p.Validate(ctx, cmd); err != nil {
+		return err
+	}
+	if p.executable == "" || sidecarExecutableIdentity(cmd.Path) != p.executable {
+		return invalidAntigravityStart("The Antigravity executable changed. Check the installed runtime and retry.")
+	}
+	return nil
 }
 
 func invalidAntigravityStart(message string) error {
 	return &APIError{Code: CodeSourceInvalid, Message: message}
 }
 
-func (s *LaunchSpec) confirmAntigravityConfig(ctx context.Context, cmd *exec.Cmd, ad sessionConfigAdvertisement) (func(), error) {
+func (s *LaunchSpec) confirmAntigravityModel(ad sessionConfigAdvertisement) error {
 	p := s.AntigravityConfig
 	if p == nil {
-		return func() {}, nil
+		return nil
 	}
 	model := ad["model"]
 	if !safeAntigravityModel.MatchString(model) || (p.ExpectedModel != "" && model != p.ExpectedModel) {
-		return nil, invalidAntigravityStart("Antigravity did not confirm the expected model. Check native settings or choose a catalog model.")
-	}
-	release, err := p.claim(ctx, cmd)
-	if err != nil {
-		return nil, err
+		return invalidAntigravityStart("Antigravity did not confirm the expected model. Check native settings or choose a catalog model.")
 	}
 	contract := *s.ExecutionContract
 	setup := *contract.Setup.Antigravity
 	setup.ConfirmedModel = model
 	contract.Setup.Antigravity = &setup
 	s.ExecutionContract = &contract
-	return release, nil
+	return nil
 }
 
 func (as *agentState) recordConfirmedAntigravityModel(spec LaunchSpec) error {
@@ -91,6 +98,66 @@ func (as *agentState) recordConfirmedAntigravityModel(spec LaunchSpec) error {
 	as.chatModel = spec.ExecutionContract.Setup.Antigravity.ConfirmedModel
 	as.quotaSelection.ModelID = as.chatModel
 	return nil
+}
+
+type confirmedChatStartIndexer interface {
+	PublishConfirmedChatStart(state.Agent, SessionMetaData, state.RunningEntry, state.Status, func(func() error) error) error
+}
+
+func (c *ChatRuntime) publishConfirmedAntigravityStart(ctx context.Context, as *agentState, spec LaunchSpec, cmd *exec.Cmd, meta SessionMetaData, running state.RunningEntry, status state.Status) error {
+	c.mu.Lock()
+	publisher, ok := c.indexer.(confirmedChatStartIndexer)
+	c.mu.Unlock()
+	if !ok || spec.admitConfirmedStart == nil {
+		return invalidAntigravityStart("Antigravity startup persistence is unavailable.")
+	}
+	as.applyLive(&status)
+	releaseProof := spec.AntigravityConfig.Lock()
+	err := publisher.PublishConfirmedChatStart(spec.Agent, meta, running, status, func(commit func() error) error {
+		if err := spec.AntigravityConfig.CheckClaimed(ctx, cmd); err != nil {
+			return err
+		}
+		// The read loop records closure at this same boundary. Database work
+		// before this callback can block, fail, or lose the candidate.
+		as.transport.mu.Lock()
+		defer as.transport.mu.Unlock()
+		if as.transport.closed || ClassifyProcess(running.PID, running.ProcessBirth) == ProcessExited {
+			return invalidAntigravityStart("Antigravity exited before completing setup.")
+		}
+		if ctx.Err() != nil {
+			return invalidAntigravityStart("Antigravity startup was canceled.")
+		}
+		if err := spec.admitConfirmedStart(commit, func() {
+			c.mu.Lock()
+			c.agents[as.agentID] = as
+			as.sourcePending.Store(false)
+			c.mu.Unlock()
+		}); err != nil {
+			return err
+		}
+		if meta.ResumedAt != nil {
+			c.emit(as, EvSessionMeta, meta)
+		}
+		return nil
+	})
+	releaseProof()
+	if err != nil {
+		return boundAntigravityStartError(spec, err)
+	}
+	c.touchState(as.agentID)
+	c.quotaSessionOpened(as)
+	return nil
+}
+
+func (as *agentState) settleRefusedSourceStart() {
+	if as.sourcePending.Load() {
+		as.shutdown()
+		<-as.persistenceDone
+	}
+}
+
+func (as *agentState) usesSourceDiagnostics() bool {
+	return as.transport != nil && as.transport.sourceAgent != ""
 }
 
 func boundAntigravityStartError(spec LaunchSpec, cause error) error {

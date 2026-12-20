@@ -2,8 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"time"
 )
 
 // This fake models a deliberately small, verified fixture footprint. The
@@ -41,6 +44,27 @@ func loadAntigravityConfigFixture(operation string, params json.RawMessage) {
 			"params": params,
 		})
 	}
+	if operation == "load" {
+		if exit := os.Getenv("FAKEACP_AGY_EXIT_FILE"); exit != "" {
+			_ = os.WriteFile(exit+".pid", []byte(strconv.Itoa(os.Getpid())), 0o600)
+			go func() {
+				deadline := time.Now().Add(10 * time.Second)
+				for time.Now().Before(deadline) {
+					if _, err := os.Stat(exit); err == nil {
+						os.Exit(1)
+					}
+					time.Sleep(5 * time.Millisecond)
+				}
+			}()
+		}
+	}
+}
+
+func emitAntigravityDiagnosticsFixture() {
+	writeRaw(`{"malformed":"frame-sentinel"`)
+	writeRaw(`{"jsonrpc":"2.0","id":"response-sentinel","result":{}}`)
+	writeRaw(`{"jsonrpc":"2.0","other":"shape-sentinel","result":"shape-sentinel"}`)
+	fmt.Fprintln(os.Stderr, "stderr-sentinel")
 }
 
 func readFixtureJSON(path string, into any) {

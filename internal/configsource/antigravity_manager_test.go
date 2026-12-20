@@ -3,6 +3,7 @@ package configsource
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +18,53 @@ type heldAntigravityResolve struct {
 	entered chan struct{}
 	resume  chan struct{}
 	fail    error
+}
+
+func TestAntigravityFrozenStartKeepsProjectRefreshAndWatches(t *testing.T) {
+	t.Setenv("CHUCK_HOME", t.TempDir())
+	store, err := config.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver, binding, home := agyTree(t, func(context.Context, string) string { return "trusted-fixture" })
+	old := filepath.Join(home, "old-workspace")
+	binding.Revision = "bound"
+	binding.Approved = resolver.roots
+	if err := store.WriteConfigSources(config.ConfigSources{Version: 1, Sources: map[string]Binding{"agy": binding}}); err != nil {
+		t.Fatal(err)
+	}
+	agyWrite(t, filepath.Join(old, ".agents", "hooks.json"), "{}")
+	current := config.Project{Cwd: resolver.home + "/other-workspace", FollowUpToken: "existing-project"}
+	agyWrite(t, filepath.Join(current.Cwd, ".agents", "settings.json"), "{}")
+	saved := config.Project{Cwd: old, FollowUpToken: current.FollowUpToken}
+	if err := store.WriteProject("p", saved); err != nil {
+		t.Fatal(err)
+	}
+	var events []Update
+	m := NewManager(store, map[string]Resolver{ProviderAntigravity: resolver}, func(update Update) { events = append(events, update) })
+	key := genKey{backendID: "agy", projectID: "p"}
+	ctx := context.Background()
+	if _, _, _, err := m.ResolveFresh(ctx, "agy", "p", saved); err != nil {
+		t.Fatal(err)
+	}
+	if !m.gens[key].watchSet[old] {
+		t.Fatal("fixture never installed prior workspace watch")
+	}
+	if err := m.CommitProjectScope("p", func() error { return store.WriteProject("p", current) }); err != nil {
+		t.Fatal(err)
+	}
+	if m.gens[key] != nil || len(events) != 2 || !events[1].Stale || events[1].ProjectID != "p" {
+		t.Fatalf("project scope change failed to retire and publish the old view: %+v", events)
+	}
+	if _, _, _, err := m.ResolveFresh(ctx, "agy", "p", current); err != nil {
+		t.Fatal(err)
+	}
+	eventsBefore := len(events)
+	_, frozenReport, _, err := m.ResolveAntigravityStart(ctx, "agy", "p", saved, binding.Revision)
+	gen := m.gens[key]
+	if err != nil || len(frozenReport.FilesRead) == 0 || gen == nil || !gen.watchSet[current.Cwd] || gen.watchSet[old] || len(events) != eventsBefore {
+		t.Fatalf("frozen operation changed the current report owner: %v, events %+v", err, events)
+	}
 }
 
 func (h *heldAntigravityResolve) Resolve(ctx context.Context, b Binding, p config.Project) (Effective, Report, error) {

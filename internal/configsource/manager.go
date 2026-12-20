@@ -67,8 +67,10 @@ type generation struct {
 }
 
 type genKey struct {
-	backendID string
-	projectID string
+	backendID    string
+	projectID    string
+	operation    bool
+	operationCwd string
 }
 
 // previewToken authorizes a single bind. It carries the exact binding the server
@@ -161,16 +163,20 @@ func (m *Manager) resolverFor(provider string) (Resolver, error) {
 // ErrInvalidSource on a source that must not launch, and otherwise the freshly
 // resolved effective view plus the binding whose fields it owns.
 func (m *Manager) ResolveFresh(ctx context.Context, backendID, projectID string, project config.Project) (Effective, Report, Binding, error) {
-	return m.resolveFresh(ctx, backendID, projectID, project, nil, "")
+	return m.resolveFresh(ctx, backendID, projectID, project, nil, "", false)
+}
+
+func (m *Manager) ResolveAntigravityStart(ctx context.Context, backendID, projectID string, project config.Project, revision string) (Effective, Report, Binding, error) {
+	return m.resolveFresh(ctx, backendID, projectID, project, nil, revision, true)
 }
 
 func (m *Manager) ResolveAntigravityRevision(ctx context.Context, backendID, revision string) {
-	_, _, _, _ = m.resolveFresh(ctx, backendID, "", config.Project{}, nil, revision)
+	_, _, _, _ = m.resolveFresh(ctx, backendID, "", config.Project{}, nil, revision, false)
 }
 
-func (m *Manager) resolveFresh(ctx context.Context, backendID, projectID string, project config.Project, expected *generation, revision string) (Effective, Report, Binding, error) {
+func (m *Manager) resolveFresh(ctx context.Context, backendID, projectID string, project config.Project, expected *generation, revision string, startup bool) (Effective, Report, Binding, error) {
 	m.mu.Lock()
-	key := genKey{backendID, projectID}
+	key := genKey{backendID: backendID, projectID: projectID}
 	if expected != nil && m.gens[key] != expected {
 		m.mu.Unlock()
 		return Effective{}, Report{}, Binding{}, ErrSourceChanged
@@ -191,6 +197,13 @@ func (m *Manager) resolveFresh(ctx context.Context, backendID, projectID string,
 			if err != nil || current.Archived || current.FollowUpToken != project.FollowUpToken {
 				m.mu.Unlock()
 				return Effective{}, Report{}, b, ErrSourceChanged
+			}
+			if !SameAntigravityProjectScope(current, project) {
+				if !startup {
+					m.mu.Unlock()
+					return Effective{}, Report{}, b, ErrSourceChanged
+				}
+				key.operation, key.operationCwd = true, project.Cwd
 			}
 		}
 		ctx, cancel := context.WithCancel(ctx)
@@ -301,7 +314,7 @@ func (m *Manager) pruneTokensLocked() {
 func (m *Manager) commit(backendID, projectID string, project config.Project, b Binding, eff Effective, rep Report) {
 	dirs, set := watchDirsFor(rep)
 	m.mu.Lock()
-	key := genKey{backendID, projectID}
+	key := genKey{backendID: backendID, projectID: projectID}
 	prev := m.gens[key]
 	m.nextID++
 	gen := &generation{
@@ -336,7 +349,7 @@ func (m *Manager) markStale(backendID, projectID string, cause error) {
 		health = HealthApprovalRequired
 	}
 	m.mu.Lock()
-	key := genKey{backendID, projectID}
+	key := genKey{backendID: backendID, projectID: projectID}
 	genID := 0
 	if prev := m.gens[key]; prev != nil {
 		// Copy-on-write: never mutate the published pointer.
@@ -411,7 +424,7 @@ func (m *Manager) Discover(ctx context.Context, provider string, project config.
 func (m *Manager) Status(backendID, projectID string) (health string, stale bool, generation int, ok bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	gen := m.gens[genKey{backendID, projectID}]
+	gen := m.gens[genKey{backendID: backendID, projectID: projectID}]
 	if gen == nil {
 		return "", false, 0, false
 	}
@@ -454,7 +467,7 @@ func (m *Manager) forgetBackendLocked(backendID string) {
 func (m *Manager) Cached(backendID, projectID string) (Effective, Report, string, bool, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	gen := m.gens[genKey{backendID, projectID}]
+	gen := m.gens[genKey{backendID: backendID, projectID: projectID}]
 	if gen == nil {
 		return Effective{}, Report{}, "", false, false
 	}

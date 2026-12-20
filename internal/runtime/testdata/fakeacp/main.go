@@ -1550,6 +1550,9 @@ func runScenario(name string) string {
 		return "end_turn"
 
 	case "crash_midturn":
+		if os.Getenv("FAKEACP_AGY_DIAGNOSTICS") != "" {
+			emitAntigravityDiagnosticsFixture()
+		}
 		emitChunk("about to crash")
 		_ = out.Flush()
 		os.Exit(1)

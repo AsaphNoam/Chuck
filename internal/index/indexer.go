@@ -88,6 +88,21 @@ func normalizeTS(ts string) string {
 	return t.UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
+func (ix *Indexer) PublishConfirmedChatStart(agent state.Agent, meta runtime.SessionMetaData, running state.RunningEntry, status state.Status, admit func(func() error) error) error {
+	tx, err := ix.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := newTxIndexer(ix.db, tx).UpsertSessionMeta(agent.AgentID, meta); err != nil {
+		return err
+	}
+	if err := state.WriteConfirmedChatStart(tx, agent, running, status); err != nil {
+		return err
+	}
+	return admit(tx.Commit)
+}
+
 func (ix *Indexer) UpsertSessionMeta(agentID string, meta runtime.SessionMetaData) error {
 	if agentID == "" {
 		return fmt.Errorf("index: agent id is required")

@@ -57,6 +57,18 @@ type airSessionFailurePayload struct {
 	Actions  []string `json:"actions"`
 }
 
+const boundAntigravityTurnFailure = "Antigravity reported a turn failure."
+
+func (as *agentState) decodeTurnFailure(raw json.RawMessage) (SessionFailureRecord, bool) {
+	failure, ok := decodeSessionFailureRecord(raw)
+	if ok && as.usesSourceDiagnostics() {
+		// The opaque ID still correlates updates with the terminal result
+		// inside the turn. Only fixed feedback crosses the transcript boundary.
+		failure.Text = boundAntigravityTurnFailure
+	}
+	return failure, ok
+}
+
 // decodeSessionFailureRecord recognizes either a prompt result's _meta or the
 // session_info_update notification params. It accepts only the complete AIR
 // envelope emitted by the pinned Claude and Codex adapters. Quota is the shared

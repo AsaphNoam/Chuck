@@ -260,6 +260,22 @@ func (r *Registry) start(ctx context.Context, spec LaunchSpec, resume bool) (*Ha
 	if err := r.claimStart(spec.Agent.AgentID, spec.Generation); err != nil {
 		return nil, err
 	}
+	if spec.AntigravityConfig != nil {
+		id, generation := spec.Agent.AgentID, spec.Generation
+		spec.admitConfirmedStart = func(commit func() error, install func()) error {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if r.generationByAgent[id] != generation || r.exitedDuringStart[id] == generation && generation != "" {
+				return ErrExitedDuringStart
+			}
+			if err := commit(); err != nil {
+				return err
+			}
+			install()
+			r.rtByAgent[id] = rt
+			return nil
+		}
+	}
 	var h *Handle
 	if resume {
 		h, err = rt.Resume(ctx, spec, spec.LastSessionID)
@@ -270,8 +286,10 @@ func (r *Registry) start(ctx context.Context, spec LaunchSpec, resume bool) (*Ha
 		r.releaseStart(spec.Agent.AgentID)
 		return nil, err
 	}
-	if err := r.commitStart(ctx, rt, spec.Agent.AgentID, spec.Generation); err != nil {
-		return nil, err
+	if spec.admitConfirmedStart == nil {
+		if err := r.commitStart(ctx, rt, spec.Agent.AgentID, spec.Generation); err != nil {
+			return nil, err
+		}
 	}
 	return h, nil
 }
