@@ -69,6 +69,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const [project, setProject] = useState(fixedProject ?? initialProject ?? "");
   const [backendId, setBackendId] = useState(seed.current?.backend || defaultBackendId);
   const [modelId, setModelId] = useState(seed.current?.model ?? "");
+  const [deliberateModel, setDeliberateModel] = useState(!!seed.current?.model);
   const [effort, setEffort] = useState(seed.current?.effort ?? "");
   const [fast, setFast] = useState(seed.current?.fast ?? false);
   const [agentInterface, setAgentInterface] = useState<"chat" | "terminal">("chat");
@@ -139,11 +140,18 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   // the backend entry (kept by reference across an unchanged refetch) so a
   // launch-options retry does not overwrite the person's choices.
   const backendEntry = backendsData?.backends[backendId];
+  const modelBackend = useRef(backendId);
   useEffect(() => {
     // A prefilled backend keeps its saved model until the person changes it.
     if (seed.current) {
       if (backendId === seed.current.backend && seed.current.model) return;
       seed.current = undefined;
+    }
+    if (modelBackend.current === backendId && backendEntry?.type === "antigravity-acp" &&
+        deliberateModel && backendEntry.models[modelId]) return;
+    if (modelBackend.current !== backendId) {
+      modelBackend.current = backendId;
+      setDeliberateModel(false);
     }
     const runtime = resetRuntimeForBackend(backendsData, backendId);
     setModelId(runtime.model);
@@ -222,8 +230,30 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   // that is stale or broken, launch will be blocked server-side (422/409). Warn the
   // user up front so they can refresh/fix it in Settings instead of only hitting a
   // late error after clicking Launch.
-  const { data: sources } = useConfigSources(project || undefined);
+  const sourcesQuery = useConfigSources(project || undefined);
+  const sources = sourcesQuery.data;
   const sourceBinding = (sources?.bindings ?? []).find((b) => b.backend_id === backendId);
+  const currentConnectedSource = sourceBinding?.provider === "antigravity" && sourceBinding.binding_revision ? sourceBinding : undefined;
+  const [displayedSource, setDisplayedSource] = useState(currentConnectedSource);
+  const connectedSource = displayedSource?.backend_id === backendId ? displayedSource : currentConnectedSource;
+  useEffect(() => {
+    if (currentConnectedSource && displayedSource?.backend_id !== backendId) {
+      setDisplayedSource(currentConnectedSource);
+    }
+  }, [backendId, currentConnectedSource, displayedSource?.backend_id]);
+  const boundPicker = selectedBackend?.type === "antigravity-acp" && agentInterface === "chat" && !onConfigure && connectedSource;
+  const useConnectedModel = boundPicker && !deliberateModel;
+  const connectedModelLabel = connectedSource?.overrides?.model
+    ? `Connected override (${connectedSource.overrides.model})`
+    : "Connected native model";
+  const [sourceNeedsReload, setSourceNeedsReload] = useState(false);
+  const reloadSource = async () => {
+    const result = await sourcesQuery.refetch();
+    if (result.isError || activeBackendId.current !== backendId) return;
+    setDisplayedSource(result.data?.bindings?.find((b) => b.backend_id === backendId && b.provider === "antigravity"));
+    setSourceNeedsReload(false);
+    setLaunchError(null);
+  };
   const sourceNeedsAttention =
     !!sourceBinding &&
     (sourceBinding.stale ||
@@ -274,7 +304,9 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
     setLaunchError(null);
     if (unverifiedSelection || roleInvalid || !role || groupInvalid) return;
     const params: LaunchParams = {
-      name: name || undefined, role, project, backend: backendId || undefined, model: modelId || undefined,
+      name: name || undefined, role, project, backend: backendId || undefined,
+      model: useConnectedModel ? undefined : modelId || undefined,
+      config_source_revision: boundPicker ? connectedSource.binding_revision : undefined,
       effort: (offerEffort && effort) || undefined, fast: offerFast && fast, interface: agentInterface,
       ...(groupPicker && group.trim() ? { group: group.trim() } : {}),
     };
@@ -295,6 +327,9 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
           // → runtime launch failure) instead of an opaque "HTTP 502".
           const e = err as { body?: { error?: { code?: string; message?: string } } };
           setOptionsOpen(true);
+          if (boundPicker && (e?.body?.error?.code === "approval_required" || e?.body?.error?.code === "source_changed")) {
+            setSourceNeedsReload(true);
+          }
           if (isProviderSetupErrorCode(e?.body?.error?.code)) {
             returnedCheckStarted.current = false;
             setRepairBackendId(backendId);
@@ -338,7 +373,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
             <div className="new-agent-runtime" aria-live="polite">
               <span>Runs with</span>
               <strong>{displayLabel(backendLabels, backendId) || "Configured backend"}</strong>
-              <span>{displayLabel(modelLabels, modelId) || "Default model"}</span>
+              <span>{useConnectedModel ? connectedModelLabel : displayLabel(modelLabels, modelId) || "Default model"}</span>
               {effort && <span>{effort} effort</span>}
               {fast && <span>Fast mode</span>}
               <span>{agentInterface === "terminal" ? "Terminal" : "Chat"}</span>
@@ -378,20 +413,30 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
 
                 <div className="form-field">
                   <label htmlFor="new-agent-backend">Backend</label>
-                  <select id="new-agent-backend" value={backendId} onChange={(e) => setBackendId(e.target.value)}>
+                  <select id="new-agent-backend" value={backendId} onChange={(e) => {
+                    setDisplayedSource(undefined);
+                    setSourceNeedsReload(false);
+                    setBackendId(e.target.value);
+                  }}>
                     {backendEntries.map(([id]) => <option key={id} value={id}>{displayLabel(backendLabels, id)}</option>)}
                   </select>
                 </div>
 
                 <div className="form-field">
                   <label htmlFor="new-agent-model">Model</label>
-                  <select id="new-agent-model" value={modelId} onChange={(e) => {
+                  <select id="new-agent-model" value={useConnectedModel ? "" : modelId} onChange={(e) => {
+                    if (boundPicker) {
+                      setDeliberateModel(e.target.value !== "");
+                      if (!e.target.value) return;
+                    }
                     const runtime = resetRuntimeForModel(backendsData, backendId, e.target.value);
                     setModelId(runtime.model);
                     setEffort(runtime.effort);
                   }}>
+                    {boundPicker && <option value="">Use connected configuration</option>}
                     {modelEntries.map(([id]) => <option key={id} value={id}>{displayLabel(modelLabels, id)}</option>)}
                   </select>
+                  {sourceNeedsReload && <button type="button" className="btn-link" onClick={() => void reloadSource()}>Reload connected configuration</button>}
                 </div>
 
                 {offerEffort && (
@@ -427,6 +472,9 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
               </div>
             </details>
 
+            {boundPicker && connectedSource.launch_unavailable_reason && (
+              <p className="source-warning">{connectedSource.launch_unavailable_reason}</p>
+            )}
             {sourceNeedsAttention && (
               <p className="source-warning">
                 This backend's linked configuration needs attention

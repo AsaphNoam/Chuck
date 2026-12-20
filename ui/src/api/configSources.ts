@@ -33,6 +33,7 @@ async function json<T>(input: string, init?: RequestInit): Promise<T> {
 }
 
 export interface PreviewRequest {
+  backend_id?: string;
   provider: SourceProvider;
   root: string; // "auto" | absolute path
   profile?: string;
@@ -41,6 +42,23 @@ export interface PreviewRequest {
   // Omitted by the normal connection: it previews the provider's user-level
   // source, and the launched agent's actual project resolves later.
   project?: string;
+}
+
+type AntigravitySourceOperation =
+  | { operation: "connect"; preview_token: string }
+  | { operation: "set_model_override"; binding_revision: string; model: string | null };
+
+export function useMutateAntigravitySource(backendId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (operation: AntigravitySourceOperation) =>
+      json<BindResponse>(`/api/config-sources/${encodeURIComponent(backendId)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(operation),
+      }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["config-sources"] }),
+  });
 }
 
 export interface BindRequest {

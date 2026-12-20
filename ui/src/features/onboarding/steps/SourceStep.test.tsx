@@ -47,5 +47,6 @@ describe("SourceStep", () => {
     expect(supportsConfigSource("claude-acp")).toBe(true);
     expect(supportsConfigSource("codex-acp")).toBe(true);
     expect(supportsConfigSource("opencode-acp")).toBe(false);
+    expect(supportsConfigSource("antigravity-acp")).toBe(true);
   });
 });

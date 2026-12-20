@@ -113,6 +113,50 @@ async function clickLaunch() {
 
 // FS-01.A30: Advanced, summary and request preserve the selected persona.
 describe("NewAgentModal", () => {
+  it("preserves deliberate Antigravity catalog choices and omits model for connected configuration", async () => {
+    let defaultModel = "catalog-alias";
+    const launches: unknown[] = [];
+    server.use(
+      http.get("/api/backends", () => HttpResponse.json({
+        version: 2, backend_support: BACKEND_SUPPORT_WIRE,
+        backends: { agy: {
+          name: "Antigravity", type: "antigravity-acp", default: true, default_model: defaultModel,
+          models: {
+            "catalog-alias": { name: "Catalog default", model: "provider-catalog" },
+            alternative: { name: "Alternative", model: "provider-alternative" },
+          },
+        } },
+      })),
+      http.get("/api/config-sources", () => HttpResponse.json({
+        bindings: [{ backend_id: "agy", provider: "antigravity", mode: "linked", binding_revision: "connected-1", overrides: { model: "provider-override" } }],
+        candidates: [],
+      })),
+      http.post("/api/sessions", async ({ request }) => {
+        launches.push(await request.json());
+        return HttpResponse.json({ agent: { agent_id: "fixture", name: "Fixture" } }, { status: 201 });
+      }),
+    );
+    const { qc } = renderWithQuery(<NewAgentModal open onClose={() => {}} />);
+    await screen.findByText("Connected override (provider-override)");
+    fireEvent.click(screen.getByText("Advanced"));
+    const picker = screen.getByLabelText("Model");
+    expect(picker).toHaveValue("");
+    await clickLaunch();
+    await waitFor(() => expect(launches).toHaveLength(1));
+    expect(launches[0]).toMatchObject({ config_source_revision: "connected-1" });
+    expect(launches[0]).not.toHaveProperty("model");
+    fireEvent.change(picker, { target: { value: "catalog-alias" } });
+    defaultModel = "alternative";
+    await act(async () => { await qc.invalidateQueries({ queryKey: ["backends"] }); });
+    expect(picker).toHaveValue("catalog-alias");
+    await clickLaunch();
+    await waitFor(() => expect(launches).toHaveLength(2));
+    expect(launches[1]).toMatchObject({ model: "catalog-alias", config_source_revision: "connected-1" });
+    fireEvent.change(picker, { target: { value: "" } });
+    await clickLaunch();
+    await waitFor(() => expect(launches).toHaveLength(3));
+    expect(launches[2]).not.toHaveProperty("model");
+  });
   it("renders role and project selects from API", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
     expect(await screen.findByRole("option", { name: "Implementer (implementer)" })).toBeInTheDocument();

@@ -597,11 +597,12 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
             </label>
           )}
 
-          {(backend.type === "claude-acp" || backend.type === "codex-acp") && (
+          {(backend.type === "claude-acp" || backend.type === "codex-acp" || backend.type === "antigravity-acp") && (
             <ConfigSourcePanel
               backendId={id}
               backendType={backend.type}
               persisted={savedBackendIds.has(id)}
+              models={backend.models}
               onConnected={() => void syncBackendFromServer(id)}
             />
           )}

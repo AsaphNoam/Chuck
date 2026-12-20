@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/fsnotify/fsnotify"
 )
 
 // Health values reported over SSE / in the discovery response. A binding that
@@ -93,13 +94,16 @@ type Manager struct {
 	publish   func(Update)
 	now       func() time.Time
 
-	mu     sync.RWMutex
-	gens   map[genKey]*generation
-	nextID int
-	tokens map[string]*previewToken
+	mu                sync.RWMutex
+	gens              map[genKey]*generation
+	nextID            int
+	tokens            map[string]*previewToken
+	antigravityTokens map[string]antigravityToken
+	antigravityReads  map[genKey]*antigravityAttempt
 
 	// watch state (watch.go)
 	watchMu   sync.Mutex
+	watcher   *fsnotify.Watcher
 	watched   map[string]bool // parent dirs currently registered with fsnotify
 	debounces map[genKey]*time.Timer
 }
@@ -112,15 +116,17 @@ func NewManager(store *config.Store, resolvers map[string]Resolver, publish func
 		publish = func(Update) {}
 	}
 	return &Manager{
-		store:     store,
-		resolvers: resolvers,
-		cacheDir:  filepath.Join(store.Home(), "cache", "config-sources"),
-		publish:   publish,
-		now:       time.Now,
-		gens:      map[genKey]*generation{},
-		tokens:    map[string]*previewToken{},
-		watched:   map[string]bool{},
-		debounces: map[genKey]*time.Timer{},
+		store:             store,
+		resolvers:         resolvers,
+		cacheDir:          filepath.Join(store.Home(), "cache", "config-sources"),
+		publish:           publish,
+		now:               time.Now,
+		gens:              map[genKey]*generation{},
+		tokens:            map[string]*previewToken{},
+		antigravityTokens: map[string]antigravityToken{},
+		antigravityReads:  map[genKey]*antigravityAttempt{},
+		watched:           map[string]bool{},
+		debounces:         map[genKey]*time.Timer{},
 	}
 }
 
@@ -155,10 +161,49 @@ func (m *Manager) resolverFor(provider string) (Resolver, error) {
 // ErrInvalidSource on a source that must not launch, and otherwise the freshly
 // resolved effective view plus the binding whose fields it owns.
 func (m *Manager) ResolveFresh(ctx context.Context, backendID, projectID string, project config.Project) (Effective, Report, Binding, error) {
+	return m.resolveFresh(ctx, backendID, projectID, project, nil, "")
+}
+
+func (m *Manager) ResolveAntigravityRevision(ctx context.Context, backendID, revision string) {
+	_, _, _, _ = m.resolveFresh(ctx, backendID, "", config.Project{}, nil, revision)
+}
+
+func (m *Manager) resolveFresh(ctx context.Context, backendID, projectID string, project config.Project, expected *generation, revision string) (Effective, Report, Binding, error) {
+	m.mu.Lock()
+	key := genKey{backendID, projectID}
+	if expected != nil && m.gens[key] != expected {
+		m.mu.Unlock()
+		return Effective{}, Report{}, Binding{}, ErrSourceChanged
+	}
 	b, err := m.binding(backendID)
 	if err != nil {
+		m.mu.Unlock()
 		return Effective{}, Report{}, Binding{}, err
 	}
+	if revision != "" && b.Revision != revision {
+		m.mu.Unlock()
+		return Effective{}, Report{}, Binding{}, ErrSourceChanged
+	}
+	if b.Provider == ProviderAntigravity {
+		var current config.Project
+		if projectID != "" {
+			current, err = m.store.ReadProject(projectID)
+			if err != nil || current.Archived || current.FollowUpToken != project.FollowUpToken {
+				m.mu.Unlock()
+				return Effective{}, Report{}, b, ErrSourceChanged
+			}
+		}
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		attempt := &antigravityAttempt{revision: b.Revision, project: current, cancel: cancel}
+		if prior := m.antigravityReads[key]; prior != nil {
+			prior.cancel()
+		}
+		m.antigravityReads[key] = attempt
+		m.mu.Unlock()
+		return m.resolveOwnedAntigravity(ctx, key, project, b, attempt)
+	}
+	m.mu.Unlock()
 	resolver, err := m.resolverFor(b.Provider)
 	if err != nil {
 		return Effective{}, Report{}, b, err
@@ -320,6 +365,10 @@ func (m *Manager) HydrateBindings(ctx context.Context, projects map[string]confi
 		return
 	}
 	for backendID, binding := range sources.Sources {
+		if binding.Provider == ProviderAntigravity {
+			_, _, _, _ = m.ResolveFresh(ctx, backendID, "", config.Project{})
+			continue
+		}
 		resolver, err := m.resolverFor(binding.Provider)
 		if err != nil {
 			// Provider mismatch or unknown resolver; mark stale.
@@ -374,11 +423,30 @@ func (m *Manager) Status(backendID, projectID string) (health string, stale bool
 func (m *Manager) ForgetBackend(backendID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.forgetBackendLocked(backendID)
+}
+
+func (m *Manager) forgetBackendLocked(backendID string) {
+	for k, attempt := range m.antigravityReads {
+		if k.backendID == backendID {
+			attempt.cancel()
+			delete(m.antigravityReads, k)
+		}
+	}
 	for k := range m.gens {
 		if k.backendID == backendID {
 			delete(m.gens, k)
 		}
 	}
+	m.watchMu.Lock()
+	for k, timer := range m.debounces {
+		if k.backendID == backendID {
+			timer.Stop()
+			delete(m.debounces, k)
+		}
+	}
+	m.reconcileWatchesLocked()
+	m.watchMu.Unlock()
 }
 
 // Cached returns the last-known-good generation for display (may be stale). The

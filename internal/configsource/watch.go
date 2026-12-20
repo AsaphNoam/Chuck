@@ -26,7 +26,16 @@ func (m *Manager) Watch(ctx context.Context) {
 		m.sweepLoop(ctx, nil)
 		return
 	}
-	defer watcher.Close()
+	m.watchMu.Lock()
+	m.watcher = watcher
+	m.watchMu.Unlock()
+	defer func() {
+		m.watchMu.Lock()
+		m.watcher = nil
+		m.watched = map[string]bool{}
+		m.watchMu.Unlock()
+		_ = watcher.Close()
+	}()
 	m.sweepLoop(ctx, watcher)
 }
 
@@ -64,16 +73,30 @@ func (m *Manager) refreshWatches(watcher *fsnotify.Watcher) {
 		return
 	}
 	m.mu.RLock()
+	defer m.mu.RUnlock()
+	m.watchMu.Lock()
+	defer m.watchMu.Unlock()
+	m.reconcileWatchesLocked()
+}
+
+// reconcileWatchesLocked holds mu (read or write) and watchMu, in that order.
+func (m *Manager) reconcileWatchesLocked() {
+	watcher := m.watcher
+	if watcher == nil {
+		return
+	}
 	dirs := map[string]bool{}
 	for _, gen := range m.gens {
 		for _, d := range gen.watchDirs {
 			dirs[d] = true
 		}
 	}
-	m.mu.RUnlock()
-
-	m.watchMu.Lock()
-	defer m.watchMu.Unlock()
+	for d := range m.watched {
+		if !dirs[d] {
+			_ = watcher.Remove(d)
+			delete(m.watched, d)
+		}
+	}
 	for d := range dirs {
 		if m.watched[d] {
 			continue
@@ -143,6 +166,18 @@ func (m *Manager) refreshOne(ctx context.Context, k genKey) {
 	gen := m.gens[k]
 	m.mu.RUnlock()
 	if gen == nil {
+		return
+	}
+	if gen.binding.Provider == ProviderAntigravity {
+		project := gen.project
+		if k.projectID != "" {
+			current, err := m.store.ReadProject(k.projectID)
+			if err != nil {
+				return
+			}
+			project = current
+		}
+		_, _, _, _ = m.resolveFresh(ctx, k.backendID, k.projectID, project, gen, "")
 		return
 	}
 	b, err := m.binding(k.backendID)

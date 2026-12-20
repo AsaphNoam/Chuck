@@ -78,12 +78,10 @@ func (s *Server) handleCreateBackend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	provider, federated := config.ProviderForBackendType(req.Type)
-	if req.ConnectNativeConfiguration && !federated {
-		// Rejected before anything is written: OpenCode and Antigravity have no
-		// native configuration source to connect (FS-08.R1).
+	if req.ConnectNativeConfiguration && (!federated || provider == configsource.ProviderAntigravity) {
 		writeValidationError(w, fieldErrors(config.FieldError{
 			Field: "connect_native_configuration", Code: "unsupported",
-			Message: req.Type + " has no native configuration to connect",
+			Message: "automatic connection is unavailable for this backend",
 		}))
 		return
 	}
@@ -148,6 +146,7 @@ func (s *Server) createBackend(backendID, name string, starter config.Backend) (
 	if werr := s.configStore.WriteBackends(backends); werr != nil {
 		return config.Backend{}, false, s.internalSourceError("backend create: write catalog", werr)
 	}
+	delete(s.sourceCatalogItems, backendID)
 	return backends.Backends[backendID], true, nil
 }
 

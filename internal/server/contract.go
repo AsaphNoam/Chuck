@@ -59,6 +59,9 @@ func continuedContract(snap state.SessionSnapshot, agent state.Agent, be config.
 	if frozen != nil {
 		backend, modelKey, setup = frozen.Backend, frozen.Model, frozen.Setup
 	}
+	if setup.Provider == "antigravity" && backend == agent.Backend && be.Type != "antigravity-acp" {
+		return nil, apiError(runtime.CodeApprovalRequired, "The saved backend provider changed. Resume with latest setup.")
+	}
 	// A frozen named profile has no verified delivery route; continuing would run
 	// the personal setup under its provenance (FS-08.R37, TS-07.R19).
 	if setup.Profile != "" && backend == agent.Backend {

@@ -14,33 +14,33 @@ for the Codex child only (R32). The feature covers discovery, preview and consen
 operation, freshness, launch/resume semantics, and the Settings/onboarding experience.
 
 Federation is optional. An unbound backend continues to use `backends.json` exactly as described by
-FS-04 and FS-09. OpenCode does not participate. R38–R42 specify the planned Antigravity extension
+FS-04 and FS-09. OpenCode does not participate. R38–R42 specify the Antigravity extension
 to the shipped provider rules.
 
 ## 2. Behavior
 
 ### Discovery, preview, and consent
 
-- **R1** — Only a backend whose type is `claude-acp` or `codex-acp` can have a configuration-source
-  binding. Their provider ids are respectively `claude-code` and `codex`; a provider/backend
-  mismatch is rejected rather than coerced.
+- **R1** — Configuration-source bindings use `claude-code` for `claude-acp`, `codex` for
+  `codex-acp`, and `antigravity` for `antigravity-acp` under R38–R42. A provider/backend mismatch
+  is rejected.
 - **R2** — `GET /api/config-sources` returns redacted discovery candidates and active bindings.
   `project` is optional: omitted it describes the backend-global surface, and an explicit
   `?project=<id>` retains the project-scoped view. Standard discovery examines
   `~/.claude/settings.json` for Claude and `${CODEX_HOME:-~/.codex}/config.toml` for Codex.
   Discovery alone grants no read authority and persists nothing.
-- **R3** — `POST /api/config-sources/preview` accepts a provider, mode, optional claims, an optional
+- **R3** — For Claude and Codex, `POST /api/config-sources/preview` accepts a provider, mode, optional claims, an optional
   project, and either `root:"auto"` or an explicit root. It resolves read-only and returns an
   effective view, a report, and an opaque preview token expiring after ten minutes. An omitted
   project resolves only the provider's user-level source; the resulting binding is backend-global
   either way. The supported claims are `launch_defaults`, `model_catalog`, and `setup`.
-- **R4** — A preview report contains paths/scopes/kinds read, skipped paths with reasons, unknown
+- **R4** — The Claude and Codex preview report contains paths/scopes/kinds read, skipped paths with reasons, unknown
   key names classified as native pass-through, fingerprints, approved roots, warnings, and a
   source digest. The effective view may contain model, fallback model, effort, verbosity, provider,
   configured models, setup-asset metadata, environment-key names, native MCP server ids, and
   per-field provenance. It never contains source-file contents, credential values, headers, auth
   stores, or literal environment values.
-- **R5** — `PUT /api/config-sources/{backend_id}` accepts only a one-use preview token plus optional
+- **R5** — For Claude and Codex, `PUT /api/config-sources/{backend_id}` accepts only a one-use preview token plus optional
   model/effort overrides. The server reconstructs the provider, mode, paths, profile, claims, and
   approved roots from the token rather than trusting new client paths. It rejects an unknown,
   spent, or expired token and rejects a source whose digest changed after preview. It validates the
@@ -196,7 +196,7 @@ Normal resume uses a persisted effective model choice, not the catalogue label; 
 model reset means native inheritance for a bound source, and empty effort reset falls through
 the existing effort precedence/default. This correction does not implement arbitrary setup mirroring.
 
-- **R38** (planned) — For a saved `antigravity-acp` backend, Settings and optional onboarding
+- **R38** — For a saved `antigravity-acp` backend, Settings and optional onboarding
   offer **Preview native configuration**. This explicit action authorizes one read-only assessment
   of the displayed personal scope and any expressly selected API project scope. Discovery,
   opening the panel, and advancing or skipping onboarding do not inventory source files. The
@@ -213,7 +213,7 @@ the existing effort precedence/default. This correction does not implement arbit
   and the frozen choice for ordinary Resume. Re-approval preserves any existing model override,
   renews source approval, and requires **Resume with latest setup** for sessions frozen under
   the prior approval. A stale edit refuses and asks the operator to reload the current binding.
-- **R39** (planned) — A bound Antigravity start chooses the explicit provider model ID selected
+- **R39** — A bound Antigravity start chooses the explicit provider model ID selected
   for that start, then a nonempty binding model override, then native inheritance with no model
   override sent. Reset clears the binding override for subsequent fresh starts. A bound start
   reports the model only after confirmation from its own ACP session. For desktop **New Agent**
@@ -233,13 +233,13 @@ the existing effort precedence/default. This correction does not implement arbit
   successful start. When unlinked, this action uses the ordinary catalog selection. Ordinary
   continuation of a previously bound session whose approval or setup is no longer valid refuses
   with repair guidance. New, unbound chat uses the ordinary catalog path.
-- **R40** (planned) — A project layer requires its own proved Antigravity CLI trust and scope.
+- **R40** — A project layer requires its own proved Antigravity CLI trust and scope.
   Untrusted or unknown project layers are skipped. Bound execution may proceed with personal
   setup alone only when the selected ACP route is proved to exclude those layers. Missing or
   changed setup proof blocks the affected start and keeps the source inspectable. Bound execution
   requires the signed-in qualification in FS-09.A66. Source connection grants no sign-in,
   permission change, trust change or native file write authority.
-- **R41** (planned) — Preview and refresh show the same allowlisted source report. Distinguish
+- **R41** — Preview and refresh show the same allowlisted source report. Distinguish
   configured values, Chuck overrides, confirmed effective values, and unknown values. Show safe
   field scope, provenance, skipped or unsupported reasons, and health with a repair action.
   Offer only overrides with verified session delivery for that field. An effort override is
@@ -257,7 +257,7 @@ the existing effort precedence/default. This correction does not implement arbit
 - **R27** — Unlink deletes the binding, drops its in-memory generations, returns `204`, and restores
   ordinary `backends.json` behavior for future launches. It does not modify native files or running
   sessions.
-- **R42** (planned) — Antigravity refresh and watch results belong to the binding and scope they
+- **R42** — Antigravity refresh and watch results belong to the binding and scope they
   resolved, in refresh order. A failed first resolve shows a repairable stale binding even without
   an earlier good view. A later failure may keep the prior redacted view marked stale. Only the
   current owner can publish a result. Unlink or replacement retires the old view, and a late
@@ -350,7 +350,7 @@ sentinels prove actual supported setup or preflight refusal, never misleading su
 empty/nonempty/absent model and effort overrides, edited catalogue defaults, legacy snapshots,
 resume/switch/rollback and native ancestor project layers. Credentialed adoption remains separate.
 
-- **A15** (planned) (R38–R42) — Exercise Settings, optional onboarding and the existing API with
+- **A15** (R38–R42) — Exercise Settings, optional onboarding and the existing API with
   disposable files and fake ACP as specified by FS-09.A66. Verify preview and Connect are separate
   operator actions, Skip causes no inventory, changed scope requires a new preview, and refresh
   gives a repair path even on first failure. Verify no obsolete report reappears after unlink,
@@ -373,9 +373,11 @@ resume/switch/rollback and native ancestor project layers. Credentialed adoption
   Chuck-owned and how launches consume them.
 - **Custom root/profile UI is incomplete.** The API accepts an explicit root and profile, but the
   current Settings/onboarding panel discovers only `root:"auto"` and has no profile picker.
-- **Effective view is loaded on demand.** `GET /api/config-sources` returns candidates and binding
-  health, not the full cached effective object. Settings displays effective model/inventory after
-  preview or explicit refresh.
+- **Effective view.** Settings loads the Claude and Codex effective view through preview or
+  refresh. The Antigravity binding view includes the current owner's allowlisted report and
+  may retain that report with stale health while repair is needed.
+- **Antigravity execution qualification.** Disposable source trees and fake ACP exercise the
+  host implementation. The signed-in FS-09.A66 Launch and Resume receipts remain open.
 - **Live provider verification is gated (A7).** Provider mappings are fixture-tested but must be
   reconciled against pinned real Claude/Codex versions before making compatibility guarantees.
 - **Binary-versioned `agentdeck_docs` knowledge MCP is not shipped.** Legacy Phase 7.9 describes it,
@@ -383,6 +385,11 @@ resume/switch/rollback and native ancestor project layers. Credentialed adoption
   implementation; current agents receive only the existing messaging MCP tools.
 
 ## 7. Traceability
+
+- **Antigravity:** `internal/configsource/antigravity.go`,
+  `internal/server/antigravity_config_sources.go`, and
+  `internal/server/antigravity_config_start.go` own the reader, consent and startup admission.
+  `TestAntigravityConfigBoundModelLifecycle` exercises the wire and retained conversation.
 
 - **Persistence/schema:** `internal/config/sources.go`; migration v8 in `internal/state/schema.go`;
   frozen snapshot access in `internal/state/session.go`.

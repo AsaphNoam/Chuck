@@ -208,16 +208,17 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	// (below) writes the per-agent hook settings file and registers a fresh MCP
 	// token, both keyed by the unchanged agent_id; doing that here would let the
 	// old-artifact cleanup (step 2) wipe the target's just-created registration.
-	if ae := s.validateSwitchTarget(target); ae != nil {
+	if ae := s.validateSwitchTargetFor(r.Context(), target, resumeID); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
-	if sourceDriver != "" || targetDriver != "" {
+	boundRollback := previousSnapshot.ExecutionContract != nil && previousSnapshot.ExecutionContract.Setup.Provider == "antigravity"
+	if sourceDriver != "" || targetDriver != "" || boundRollback {
 		if prev.SessionID == "" {
 			writeAPIError(w, apiError(runtime.CodeTerminalUnavailable, "source has no native conversation to restore"))
 			return
 		}
-		if ae := s.validateSwitchTarget(agent); ae != nil {
+		if ae := s.validateSwitchTargetFor(r.Context(), agent, prev.SessionID); ae != nil {
 			writeAPIError(w, apiError(ae.Code, "cannot restore source: "+ae.Message))
 			return
 		}
@@ -515,6 +516,10 @@ func (s *Server) failSwitch(w http.ResponseWriter, agentID, detail string) {
 // stops the live agent. composeSwitchSpec repeats these lookups (and does the
 // registration) once the old artifacts are cleaned.
 func (s *Server) validateSwitchTarget(target state.Agent) *runtime.APIError {
+	return s.validateSwitchTargetFor(context.Background(), target, "")
+}
+
+func (s *Server) validateSwitchTargetFor(ctx context.Context, target state.Agent, resumeID string) *runtime.APIError {
 	snap, err := s.stateStore.ReadSession(target.AgentID)
 	if err != nil {
 		if errors.Is(err, state.ErrNotFound) {
@@ -542,7 +547,9 @@ func (s *Server) validateSwitchTarget(target state.Agent) *runtime.APIError {
 	}
 	// An undecidable legacy selection refuses before the source runtime stops
 	// (FS-01.R53); the rollback composer would refuse it too.
-	if _, ae := continuedContract(snap, target, be, be.Models[target.Model], false); ae != nil {
+	model := be.Models[target.Model]
+	contract, ae := continuedContract(snap, target, be, model, false)
+	if ae != nil {
 		return ae
 	}
 	// Only claude-acp supports the terminal interface; reject a terminal switch to
@@ -556,9 +563,27 @@ func (s *Server) validateSwitchTarget(target state.Agent) *runtime.APIError {
 		}
 	}
 	// A missing target provider must not stop the working runtime (TS-04.R71).
-	providerEnv, _, ae := providerLaunchLayer(be, be.Models[target.Model])
+	providerEnv, provider, ae := providerLaunchLayer(be, model)
 	if ae != nil {
 		return ae
+	}
+	if be.Type == "antigravity-acp" && target.Interface == "chat" {
+		revision, ae := s.switchAntigravitySetup(ctx, target, &snap, be, contract)
+		if ae != nil {
+			return ae
+		}
+		if contract.Setup.Provider == "antigravity" {
+			resourceDir, ae := s.ensureProjectResources(target.Project)
+			if ae != nil {
+				return ae
+			}
+			snap.LastSessionID, snap.ExecutionContract = resumeID, contract
+			spec := s.applyKnowledgeOverlay(s.launchSpecFromSelection(startSpec{
+				agent: target, session: snap, backend: be, model: model, provider: provider,
+				providerEnv: providerEnv, resourceDir: resourceDir,
+			}, s.hookEnv(target, mintHookToken())))
+			return s.preflightAntigravityConfig(ctx, &spec, revision, be)
+		}
 	}
 	// Nor may a bound Claude target whose child would read another profile.
 	return s.preflightClaudeChildProfile(context.Background(), be.Type, snap.LaunchConfig, s.quotaCheckEnv(be, be.Models[target.Model], providerEnv))
@@ -610,6 +635,10 @@ func (s *Server) composeSwitchSpecFrom(ctx context.Context, target state.Agent, 
 	if ae != nil {
 		return runtime.LaunchSpec{}, ae
 	}
+	revision, ae := s.switchAntigravitySetup(ctx, target, &snap, be, contract)
+	if ae != nil {
+		return runtime.LaunchSpec{}, ae
+	}
 
 	// validateSwitchTarget already proved the provider selectable before the
 	// stop; re-resolve here because this is the actual process start.
@@ -638,9 +667,31 @@ func (s *Server) composeSwitchSpecFrom(ctx context.Context, target state.Agent, 
 	snap.LastSessionID = resumeID
 	snap.Effort, snap.Fast, snap.ExecutionContract = target.Effort, target.Fast, contract
 	return s.buildLaunchSpec(startSpec{
+		ctx: ctx, sourceRevision: revision,
 		agent: target, session: snap, backend: be, model: model, provider: provider,
 		providerEnv: providerEnv, resourceDir: resourceDir,
 	})
+}
+
+func (s *Server) switchAntigravitySetup(ctx context.Context, agent state.Agent, snap *state.SessionSnapshot, be config.Backend, contract *state.ExecutionContract) (string, *runtime.APIError) {
+	if be.Type != "antigravity-acp" || agent.Interface != "chat" || contract.Setup.Provider == "antigravity" || snap.Backend == agent.Backend {
+		return "", nil
+	}
+	project, err := s.configStore.ReadProject(agent.Project)
+	if err != nil {
+		return "", apiError(runtime.CodeSourceInvalid, "The project scope is unavailable.")
+	}
+	project.Cwd = snap.Cwd
+	raw, fed, ae := s.composeFederation(ctx, agent.Backend, launchRequest{Project: agent.Project, Model: agent.Model}, be, project, agent.Model)
+	if ae != nil {
+		return "", ae
+	}
+	snap.LaunchConfig = raw
+	if fed == nil {
+		return "", nil
+	}
+	contract.Setup = fed.setup
+	return fed.revision, nil
 }
 
 // cancelAndWait cancels the in-flight turn and waits up to timeout for the agent

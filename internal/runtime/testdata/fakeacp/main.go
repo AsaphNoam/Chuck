@@ -422,6 +422,7 @@ func handle(msg *rpcMessage) {
 		}
 		emitAvailableCommands()
 		initConfigOptions()
+		loadAntigravityConfigFixture("new", msg.Params)
 		applyInitialOptions(msg.Params)
 		if os.Getenv("FAKEACP_LEGACY_MODES") != "" {
 			rows := []map[string]any{}
@@ -475,6 +476,7 @@ func handle(msg *rpcMessage) {
 			return
 		}
 		initConfigOptions()
+		loadAntigravityConfigFixture("load", msg.Params)
 		// FAKEACP_LOAD_INITIAL_SKIP refuses these ids on session/load only, so a
 		// fork's replay load can report values its fork response confirmed.
 		applyInitialOptions(msg.Params, os.Getenv("FAKEACP_LOAD_INITIAL_SKIP"))

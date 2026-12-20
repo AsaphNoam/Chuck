@@ -307,6 +307,7 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 	// resume with nothing registered to unwind. Absent/false keeps the frozen
 	// snapshot; a backend without an active binding leaves the snapshot untouched.
 	var refreshedConfig json.RawMessage
+	var sourceRevision string
 	// A caller-named model or a configuration refresh is the explicit way to
 	// select a new execution contract; everything else continues the frozen one.
 	var newChoice *state.ModelChoice
@@ -318,7 +319,8 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 			newSetup = frozen.Setup
 		}
 	}
-	if override.ConfigRefresh {
+	refreshSetup := override.ConfigRefresh || (backendID != agent.Backend && backend.Type == "antigravity-acp")
+	if refreshSetup {
 		project, perr := s.configStore.ReadProject(agent.Project)
 		if perr != nil {
 			return apiError(runtime.CodeValidation, "unknown project: "+agent.Project)
@@ -339,6 +341,7 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 		newChoice, newSetup = &c, state.SetupChoice{}
 		if fed != nil {
 			newSetup = fed.setup
+			sourceRevision = fed.revision
 		}
 		effort, ae = resolveEffort(override.Effort, model, fed)
 		if ae != nil {
@@ -394,11 +397,11 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 	// Override the frozen federation object with the freshly-resolved one when the
 	// caller asked to resume with the latest setup, so the composer preflights
 	// the object this start actually carries.
-	if refreshedConfig != nil {
+	if refreshSetup {
 		snap.LaunchConfig = refreshedConfig
 	}
 	if ae, _ := s.startRuntimeClaimed(ctx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
-		return s.composeResumeSpecContext(ctx, resumeAgent, snap, backend, model, "", notice)
+		return s.composeResumeSpecContextWithSource(ctx, resumeAgent, snap, backend, model, "", notice, sourceRevision)
 	}, nil); ae != nil {
 		return ae
 	}
@@ -549,6 +552,10 @@ func (s *Server) composeResumeSpecWithGeneration(agent state.Agent, snap state.S
 }
 
 func (s *Server) composeResumeSpecContext(ctx context.Context, agent state.Agent, snap state.SessionSnapshot, be config.Backend, model config.Model, generation string, notice *worktreeStartNotice) (runtime.LaunchSpec, *runtime.APIError) {
+	return s.composeResumeSpecContextWithSource(ctx, agent, snap, be, model, generation, notice, "")
+}
+
+func (s *Server) composeResumeSpecContextWithSource(ctx context.Context, agent state.Agent, snap state.SessionSnapshot, be config.Backend, model config.Model, generation string, notice *worktreeStartNotice, sourceRevision string) (runtime.LaunchSpec, *runtime.APIError) {
 	driver := ""
 	if agent.Interface == "terminal" {
 		driver = effectiveTerminalDriver(snap.TerminalDriver)
@@ -592,6 +599,7 @@ func (s *Server) composeResumeSpecContext(ctx context.Context, agent state.Agent
 	}
 	snap.Effort, snap.Fast, snap.ExecutionContract = agent.Effort, agent.Fast, contract
 	return s.buildLaunchSpec(startSpec{
+		ctx: ctx, sourceRevision: sourceRevision,
 		agent: agent, session: snap, backend: be, model: model, provider: provider,
 		providerEnv: providerEnv, resourceDir: resourceDir, generation: generation, driver: driver,
 	})
@@ -599,7 +607,10 @@ func (s *Server) composeResumeSpecContext(ctx context.Context, agent state.Agent
 
 // resumeStartError maps a Resume failure to the right API error code.
 func resumeStartError(err error) *runtime.APIError {
+	var source *runtime.APIError
 	switch {
+	case errors.As(err, &source):
+		return source
 	case errors.Is(err, runtime.ErrNotImplemented):
 		return apiError(runtime.CodeNotImplemented, err.Error())
 	case errors.Is(err, runtime.ErrAlreadyStarted):

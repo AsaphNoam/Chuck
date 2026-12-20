@@ -16,6 +16,8 @@ type ConfigSources struct {
 
 // SourceBinding links one Chuck backend to a native provider root.
 type SourceBinding struct {
+	Revision  string          `json:"binding_revision,omitempty"`
+	Approval  string          `json:"source_approval,omitempty"`
 	Provider  string          `json:"provider"`
 	Mode      string          `json:"mode"`
 	Root      string          `json:"root"`
@@ -36,8 +38,9 @@ type SourceOverrides struct {
 var sourceProfileRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 var sourceProviderByBackendType = map[string]string{
-	"claude-acp": "claude-code",
-	"codex-acp":  "codex",
+	"claude-acp":      "claude-code",
+	"codex-acp":       "codex",
+	"antigravity-acp": "antigravity",
 }
 
 var knownSourceClaims = map[string]bool{
@@ -47,8 +50,7 @@ var knownSourceClaims = map[string]bool{
 }
 
 // ProviderForBackendType maps a backend type to its federation provider, and
-// reports whether the type supports configuration federation at all. Only
-// claude-acp and codex-acp participate (techspec §2.2).
+// reports whether the type supports configuration federation.
 func ProviderForBackendType(backendType string) (string, bool) {
 	p, ok := sourceProviderByBackendType[backendType]
 	return p, ok
@@ -115,6 +117,14 @@ func ValidateConfigSources(c *ConfigSources, backends BackendsConfig) *Validatio
 			errs = append(errs, FieldError{
 				Field: prefix + ".mode", Code: "invalid_mode", Message: `mode must be "linked" or "mirrored"`,
 			})
+		}
+		if binding.Provider == "antigravity" && (binding.Mode != "linked" || binding.Profile != "" ||
+			binding.Revision == "" || binding.Approval == "" || binding.Overrides.Effort != nil ||
+			len(binding.Claims) != 1 || binding.Claims[0] != "setup" ||
+			len(binding.Approved) != 2 || binding.Approved[0] != binding.Root ||
+			filepath.Base(binding.Root) != "antigravity-cli" || filepath.Base(filepath.Dir(binding.Root)) != ".gemini" ||
+			binding.Approved[1] != filepath.Join(filepath.Dir(binding.Root), "config")) {
+			errs = append(errs, FieldError{Field: prefix, Code: "invalid_binding", Message: "Antigravity requires an approved personal Linked configuration"})
 		}
 		if !canonicalAbsolutePath(binding.Root) {
 			errs = append(errs, FieldError{

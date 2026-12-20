@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
@@ -95,6 +96,9 @@ func invalidAntigravity(reason string) error {
 }
 
 func (a *AntigravityResolver) resolve(ctx context.Context, binding Binding, project config.Project) (Effective, Report, error) {
+	if strings.HasPrefix(project.Cwd, "~/") {
+		project.Cwd = filepath.Join(a.home, project.Cwd[2:])
+	}
 	eff, rep := emptyEffective(), emptyReport()
 	eff.Antigravity = &AntigravityView{ModelStatus: "unset"}
 	eff.Model = binding.Overrides.Model

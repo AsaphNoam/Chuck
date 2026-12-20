@@ -2821,7 +2821,7 @@ through the existing launch, registration, terminal and switch owners.
   retire a replacement generation nor affect another agent. Keep xterm's single-reader bounded
   PTY hub. External drivers use their native views and the R102 ownership contract.
 
-**R136 (planned) — Connect native Antigravity configuration.** Apply TS-07.R20–R24 through the
+**R136 — Connect native Antigravity configuration.** Apply TS-07.R20–R24 through the
 existing federation manager and the shared ACP start path. The reader allowlist starts with user
 `~/.gemini/antigravity-cli/settings.json`, user `~/.gemini/config/{hooks,mcp_config}.json`, project
 `.agents/{hooks,mcp_config}.json`, and metadata for the documented `rules/` and `skills/` layouts

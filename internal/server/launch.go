@@ -25,16 +25,17 @@ import (
 // launchRequest is the POST /api/sessions body (techspec §7.1). backend/model/
 // interface are optional and default per §6.5.
 type launchRequest struct {
-	Role      string `json:"role"`
-	Project   string `json:"project"`
-	Backend   string `json:"backend"`
-	Model     string `json:"model"`
-	Effort    string `json:"effort"`
-	Fast      bool   `json:"fast"`
-	Interface string `json:"interface"`
-	Driver    string `json:"driver"` // terminal driver: ""/"xterm" | "tmux" | "iterm2" (§3.5)
-	Name      string `json:"name"`
-	Group     string `json:"group"`
+	ConfigSourceRevision string `json:"config_source_revision,omitempty"`
+	Role                 string `json:"role"`
+	Project              string `json:"project"`
+	Backend              string `json:"backend"`
+	Model                string `json:"model"`
+	Effort               string `json:"effort"`
+	Fast                 bool   `json:"fast"`
+	Interface            string `json:"interface"`
+	Driver               string `json:"driver"` // terminal driver: ""/"xterm" | "tmux" | "iterm2" (§3.5)
+	Name                 string `json:"name"`
+	Group                string `json:"group"`
 }
 
 // sessionResponse is the {agent, running, status} envelope (techspec §7.1/§7.2).
@@ -289,6 +290,9 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 	// Defaults (§6.5): backend → the default backend; model → that backend's
 	// default_model; interface → chat. Selection is the shared seam task creation
 	// also validates against (TS-10.R23).
+	if req.ConfigSourceRevision != "" && backends.Backends[req.Backend].Type != "antigravity-acp" {
+		return runtime.LaunchSpec{}, state.Agent{}, staleAntigravityBinding()
+	}
 	target, ae := selectLaunchTarget(backends, req.Backend, req.Model)
 	if ae != nil {
 		return runtime.LaunchSpec{}, state.Agent{}, ae
@@ -458,7 +462,12 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 		// on load exactly as the source's own resume would be.
 		snap.SystemPrompt = options.Source.SystemPrompt
 	}
+	var sourceRevision string
+	if fedModel != nil {
+		sourceRevision = fedModel.revision
+	}
 	spec, ae := s.buildLaunchSpec(startSpec{
+		ctx: ctx, sourceRevision: sourceRevision,
 		agent: agent, session: snap, backend: backend, model: model, provider: provider,
 		providerEnv: providerEnv, resourceDir: resourceDir, generation: options.Generation, driver: driver, fork: options.Fork,
 	})
@@ -836,7 +845,10 @@ func itoa(i int) string {
 // launchStartError maps a runtime Start failure to the right APIError (techspec §7.1).
 func launchStartError(err error) *runtime.APIError {
 	var refusal *runtime.ForkRefusal
+	var source *runtime.APIError
 	switch {
+	case errors.As(err, &source):
+		return source
 	case errors.As(err, &refusal):
 		return cloneUnavailable(refusal.Reason)
 	case errors.Is(err, runtime.ErrNotImplemented):

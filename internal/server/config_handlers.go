@@ -682,6 +682,7 @@ func (s *Server) handlePutBackends(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.configStore.WriteBackends(body)
 	if err == nil {
+		restoreProved := false
 		// A whole-catalog save can remove a backend or change its provider type.
 		// Drop any now-meaningless source binding before it can poison a future
 		// bind through whole-manifest validation.
@@ -690,6 +691,17 @@ func (s *Server) handlePutBackends(w http.ResponseWriter, r *http.Request) {
 			if preErr == nil {
 				if rerr := s.configStore.WriteBackends(preimage); rerr != nil {
 					s.log.Error("backends: catalog restoration after failed prune", "err", rerr)
+				} else {
+					restoreProved = true
+				}
+			}
+		}
+		if !restoreProved {
+			for id := range s.sourceCatalogItems {
+				before, existed := preimage.Backends[id]
+				after, exists := body.Backends[id]
+				if !existed || !exists || before.Type != after.Type {
+					delete(s.sourceCatalogItems, id)
 				}
 			}
 		}

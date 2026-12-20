@@ -24,7 +24,8 @@ import (
 func newConfigSourceManager(store *config.Store, eventBus *bus.Bus) *configsource.Manager {
 	userHome, _ := os.UserHomeDir()
 	resolvers := map[string]configsource.Resolver{
-		configsource.ProviderClaude: configsource.NewClaudeResolver(userHome),
+		configsource.ProviderAntigravity: configsource.NewAntigravityResolver(userHome, nil),
+		configsource.ProviderClaude:      configsource.NewClaudeResolver(userHome),
 		configsource.ProviderCodex: configsource.NewCodexResolver(configsource.CodexOptions{
 			UserHome: userHome, CodexHome: os.Getenv("CODEX_HOME"),
 		}),
@@ -38,17 +39,23 @@ func newConfigSourceManager(store *config.Store, eventBus *bus.Bus) *configsourc
 
 // configSourceBindingView is the redacted binding + health returned by GET.
 type configSourceBindingView struct {
-	BackendID  string                 `json:"backend_id"`
-	Provider   string                 `json:"provider"`
-	Mode       string                 `json:"mode"`
-	Root       string                 `json:"root"`
-	Profile    string                 `json:"profile,omitempty"`
-	Claims     []string               `json:"claims"`
-	Overrides  config.SourceOverrides `json:"overrides,omitempty"`
-	Approved   []string               `json:"approved_roots"`
-	Health     string                 `json:"health,omitempty"`
-	Stale      bool                   `json:"stale"`
-	Generation int                    `json:"generation,omitempty"`
+	Revision                string                  `json:"binding_revision,omitempty"`
+	ModelOverrideAvailable  bool                    `json:"model_override_available,omitempty"`
+	ModelOverrideIDs        []string                `json:"model_override_ids,omitempty"`
+	LaunchUnavailableReason string                  `json:"launch_unavailable_reason,omitempty"`
+	Effective               *configsource.Effective `json:"effective,omitempty"`
+	Report                  *configsource.Report    `json:"report,omitempty"`
+	BackendID               string                  `json:"backend_id"`
+	Provider                string                  `json:"provider"`
+	Mode                    string                  `json:"mode"`
+	Root                    string                  `json:"root"`
+	Profile                 string                  `json:"profile,omitempty"`
+	Claims                  []string                `json:"claims"`
+	Overrides               config.SourceOverrides  `json:"overrides,omitempty"`
+	Approved                []string                `json:"approved_roots"`
+	Health                  string                  `json:"health,omitempty"`
+	Stale                   bool                    `json:"stale"`
+	Generation              int                     `json:"generation,omitempty"`
 }
 
 type configSourcesResponse struct {
@@ -60,6 +67,8 @@ type configSourcesResponse struct {
 // returns discovery candidates for the federation-capable backends plus the
 // active bindings and their display health. It never returns secrets.
 func (s *Server) handleGetConfigSources(w http.ResponseWriter, r *http.Request) {
+	s.catalogMu.Lock()
+	defer s.catalogMu.Unlock()
 	projectID := r.URL.Query().Get("project")
 	project, _ := s.readProjectOptional(projectID)
 
@@ -84,11 +93,20 @@ func (s *Server) handleGetConfigSources(w http.ResponseWriter, r *http.Request) 
 		if !seenProvider[provider] {
 			seenProvider[provider] = true
 			if candidates, derr := s.sourceMgr.Discover(r.Context(), provider, project); derr == nil {
+				if provider == configsource.ProviderAntigravity {
+					for i := range candidates {
+						candidates[i].Root = "~/.gemini/antigravity-cli"
+					}
+				}
 				resp.Candidates = append(resp.Candidates, candidates...)
 			}
 		}
 		binding, bound := sources.Sources[backendID]
 		if !bound {
+			continue
+		}
+		if binding.Provider == configsource.ProviderAntigravity {
+			resp.Bindings = append(resp.Bindings, s.antigravityBindingView(backendID, projectID, binding, backend))
 			continue
 		}
 		health, stale, gen, _ := s.sourceMgr.Status(backendID, projectID)
@@ -103,12 +121,13 @@ func (s *Server) handleGetConfigSources(w http.ResponseWriter, r *http.Request) 
 }
 
 type previewRequest struct {
-	Provider string   `json:"provider"`
-	Root     string   `json:"root"` // "auto" | absolute path
-	Profile  string   `json:"profile"`
-	Mode     string   `json:"mode"`
-	Claims   []string `json:"claims"`
-	Project  string   `json:"project"`
+	BackendID string   `json:"backend_id"`
+	Provider  string   `json:"provider"`
+	Root      string   `json:"root"` // "auto" | absolute path
+	Profile   string   `json:"profile"`
+	Mode      string   `json:"mode"`
+	Claims    []string `json:"claims"`
+	Project   string   `json:"project"`
 }
 
 type previewResponse struct {
@@ -124,6 +143,15 @@ func (s *Server) handlePreviewConfigSource(w http.ResponseWriter, r *http.Reques
 	var req previewRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeAPIError(w, apiError(runtime.CodeInvalidField, "invalid JSON body"))
+		return
+	}
+	if req.Provider == configsource.ProviderAntigravity {
+		resp, ae := s.previewAntigravity(r.Context(), req)
+		if ae != nil {
+			writeAPIError(w, ae)
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 	if req.Provider != configsource.ProviderClaude && req.Provider != configsource.ProviderCodex {
@@ -193,8 +221,29 @@ type bindResponse struct {
 // the generation + SSE reflect the new binding.
 func (s *Server) handleBindConfigSource(w http.ResponseWriter, r *http.Request) {
 	backendID := r.PathValue("backend_id")
+	var raw json.RawMessage
+	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+		writeAPIError(w, apiError(runtime.CodeInvalidField, "invalid JSON body"))
+		return
+	}
+	var operation struct {
+		Operation *string `json:"operation"`
+	}
+	if err := json.Unmarshal(raw, &operation); err != nil {
+		writeAPIError(w, apiError(runtime.CodeInvalidField, "invalid configuration operation"))
+		return
+	}
+	if operation.Operation != nil {
+		view, ae := s.mutateAntigravity(r.Context(), backendID, *operation.Operation, raw)
+		if ae != nil {
+			writeAPIError(w, ae)
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
+		return
+	}
 	var req bindRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.Unmarshal(raw, &req); err != nil {
 		writeAPIError(w, apiError(runtime.CodeInvalidField, "invalid JSON body"))
 		return
 	}
@@ -238,6 +287,9 @@ func (s *Server) bindConfigSource(ctx context.Context, backendID string, req bin
 	provider, supported := config.ProviderForBackendType(backend.Type)
 	if !supported {
 		return configSourceBindingView{}, 0, apiError(runtime.CodeInvalidField, "backend does not support configuration sources")
+	}
+	if provider == configsource.ProviderAntigravity {
+		return configSourceBindingView{}, 0, apiError(runtime.CodeInvalidField, "choose Connect or set_model_override")
 	}
 	binding, projectID, project, err := s.sourceMgr.ConsumeBind(ctx, req.PreviewToken, req.Overrides)
 	if err != nil {
@@ -351,6 +403,31 @@ func (s *Server) handleRefreshConfigSource(w http.ResponseWriter, r *http.Reques
 		writeAPIError(w, sourceAPIError(rerr))
 		return
 	}
+	if binding.Provider == configsource.ProviderAntigravity {
+		s.catalogMu.Lock()
+		defer s.catalogMu.Unlock()
+		sources, err := s.readConfigSources()
+		if err != nil {
+			writeAPIError(w, s.internalSourceError("config source: refresh binding", err))
+			return
+		}
+		if sources.Sources[backendID].Revision != binding.Revision {
+			writeAPIError(w, sourceAPIError(configsource.ErrSourceChanged))
+			return
+		}
+		backends, ae := s.readBackendsForWrite()
+		if ae != nil {
+			writeAPIError(w, ae)
+			return
+		}
+		view := s.antigravityBindingView(backendID, projectID, binding, backends.Backends[backendID])
+		writeJSON(w, http.StatusOK, struct {
+			Binding   configSourceBindingView `json:"binding"`
+			Effective *configsource.Effective `json:"effective"`
+			Report    *configsource.Report    `json:"report,omitempty"`
+		}{view, view.Effective, view.Report})
+		return
+	}
 	health, stale, gen, _ := s.sourceMgr.Status(backendID, projectID)
 	writeJSON(w, http.StatusOK, struct {
 		Binding   configSourceBindingView `json:"binding"`
@@ -398,10 +475,19 @@ func (s *Server) unbindConfigSource(backendID string) *runtime.APIError {
 	if err != nil {
 		return s.internalSourceError("config source: read manifest for unlink", err)
 	}
-	if _, ok := sources.Sources[backendID]; !ok {
+	binding, ok := sources.Sources[backendID]
+	if !ok {
 		return apiError(runtime.CodeSourceNotFound, "no configuration source bound to "+backendID)
 	}
 	delete(sources.Sources, backendID)
+	if binding.Provider == configsource.ProviderAntigravity {
+		if err := s.sourceMgr.CommitAntigravity([]string{backendID}, false, func() error {
+			return s.configStore.WriteConfigSources(sources)
+		}); err != nil {
+			return s.internalSourceError("config source: write manifest for unlink", err)
+		}
+		return nil
+	}
 	if werr := s.configStore.WriteConfigSources(sources); werr != nil {
 		return s.internalSourceError("config source: write manifest for unlink", werr)
 	}
@@ -439,6 +525,7 @@ func (s *Server) pruneIncompatibleConfigSources(backends config.BackendsConfig) 
 	}
 
 	removed := make([]string, 0)
+	var retired []string
 	for backendID, binding := range sources.Sources {
 		backend, exists := backends.Backends[backendID]
 		provider, supported := config.ProviderForBackendType(backend.Type)
@@ -446,12 +533,17 @@ func (s *Server) pruneIncompatibleConfigSources(backends config.BackendsConfig) 
 			continue
 		}
 		delete(sources.Sources, backendID)
-		removed = append(removed, backendID)
+		if binding.Provider == configsource.ProviderAntigravity {
+			retired = append(retired, backendID)
+		} else {
+			removed = append(removed, backendID)
+		}
 	}
-	if len(removed) == 0 {
+	if len(removed)+len(retired) == 0 {
 		return nil
 	}
-	if err := s.configStore.WriteConfigSources(sources); err != nil {
+	write := func() error { return s.configStore.WriteConfigSources(sources) }
+	if err := s.sourceMgr.CommitAntigravity(retired, false, write); err != nil {
 		return err
 	}
 	for _, backendID := range removed {
@@ -550,6 +642,7 @@ type federationModel struct {
 	override       *string
 	effortOverride *string
 	setup          state.SetupChoice
+	revision       string
 }
 
 // composeFederation resolves a backend's active source binding fresh at launch and
@@ -564,6 +657,9 @@ type federationModel struct {
 // pass-through, rather than Chuck forcing its backend default over ACP. The
 // resolved high-level model is still recorded as redacted provenance.
 func (s *Server) composeFederation(ctx context.Context, backendID string, req launchRequest, backend config.Backend, project config.Project, requestedModelID string) (json.RawMessage, *federationModel, *runtime.APIError) {
+	if backend.Type == "antigravity-acp" || req.ConfigSourceRevision != "" {
+		return s.composeAntigravityFederation(ctx, backendID, req, backend, project, requestedModelID)
+	}
 	if s.sourceMgr == nil {
 		return nil, nil, nil
 	}

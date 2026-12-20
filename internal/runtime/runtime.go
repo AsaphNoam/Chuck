@@ -84,6 +84,7 @@ type LaunchSpec struct {
 	MCPServers       []MCPServerSpec // messaging MCP server registration; one entry this phase
 	// RegisterAntigravityMessaging seals the registration before session setup.
 	RegisterAntigravityMessaging func(strictReports bool) (MCPServerSpec, error)
+	AntigravityConfig            *AntigravityConfigStart
 	ExtraArgs                    []string             // reserved (e.g. extra adapter flags) — empty this phase
 	LastSessionID                string               // prior CLI session id; Resume tries session/load with this
 	LastContextPct               float64              // last-known context pct; Resume restores it to the status row

@@ -91,10 +91,14 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 [Connect native Antigravity configuration](../ready-changes/antigravity-federation.md)
 is claimed from `fc4546fd`. The confined reader passed disposable-tree checks for project
-scope, content redaction, link and type refusal, root and file substitution, inventory bounds
-and cancellation. Next verify manifest ownership and bound ACP startup through the Settings,
-onboarding and desktop Launch flows. Signed-in FS-09.A66 remains with the provider
-qualification operator.
+scope, redaction, link and type refusal, root and file substitution, inventory bounds and
+cancellation. HTTP fixtures verified separate consent, target retirement and manifest ownership.
+Fake ACP verified model omission and readback, ordinary and refreshed Resume, startup revocation,
+Switch preflight, Stop and abrupt exit. Chrome exercised optional onboarding, Settings Preview
+and Connect, Apply and Reset, and stale desktop Launch recovery with the form retained.
+The embedded build and all 1,701 UI tests passed. Evidence is in shared project resources
+(`antigravity-federation/`). Full Go closure is in progress. Signed-in FS-09.A66 remains with the
+provider qualification operator.
 
 <a id="supervise-antigravity-terminal-sessions-and-hooks"></a>
 

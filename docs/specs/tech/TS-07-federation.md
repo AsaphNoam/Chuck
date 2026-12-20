@@ -8,7 +8,7 @@
 
 This spec owns the architecture for read-only discovery and composition of Claude Code/Codex native
 configuration: authority, provider resolvers, preview consent, binding persistence, effective views,
-freshness/watch behavior, cache, launch freezing, and redaction. R20–R24 specify the planned
+freshness/watch behavior, cache, launch freezing, and redaction. R20–R24 specify the
 Antigravity extension. FS-08 owns user-visible behavior.
 
 ## 2. Design & constraints
@@ -161,7 +161,7 @@ or model `CLAUDE_CONFIG_DIR`, or `HOME` when that is unset, that selects a root 
 discovered personal root refuses with `source_invalid` before registration. Unbound starts keep
 their environment's own selection.
 
-**R20 (planned) — Antigravity reads use per-operation confinement.** Persist only the canonical,
+**R20 — Antigravity reads use per-operation confinement.** Persist only the canonical,
 approved personal roots for the TS-04.R136 allowlist, never the whole home or a project root.
 Resolve with those roots and, only for that operation, the canonical root of the authorized
 project at the operation's cwd. An omitted project in preview or refresh supplies no project root.
@@ -192,7 +192,7 @@ timeout retires the result even if a filesystem call returns later. An outstandi
 to occupy its slot until it exits. Limits return explicit incomplete status, with no truncated
 generation admitted as complete.
 
-**R21 (planned) — Antigravity preview and bind have separate claims.** The explicit preview
+**R21 — Antigravity preview and bind have separate claims.** The explicit preview
 request names a saved target backend. Scope is shown before the read. Use the existing preview
 route and its opaque, expiring one-use token. Token state commits the target backend/provider,
 catalog item incarnation and binding revision (including absence), canonical personal roots,
@@ -234,7 +234,7 @@ identities and the effective view intact. Persist the source approval identity a
 in the owner-only manifest. Hydration on restart preserves both; only the revision is projected
 for conditional writes and Launch.
 
-**R22 (planned) — Antigravity admission covers the actual child.** Use one check for bound
+**R22 — Antigravity admission covers the actual child.** Use one check for bound
 Antigravity ACP starts, including Launch, Resume/wake, Switch targets and rollback, and other
 start paths relying on the frozen setup. Its inputs are the selected executable identity/version
 and operation-qualified route, final args, composed child environment and its effective personal
@@ -272,7 +272,7 @@ contract only after successful start confirmation. Keep permissions, auth origin
 identity and native session ownership under their existing contracts. Unbound starts do not enter
 the Antigravity federation admission path.
 
-**R23 (planned) — Antigravity refresh has a binding owner and an order.** Give each committed
+**R23 — Antigravity refresh has a binding owner and an order.** Give each committed
 binding incarnation a distinct identity, including replacements with identical contents. Serialize
 ownership changes with manifest mutation. Fence every resolution (manual, watcher, sweep,
 hydration or launch) with the binding identity, current scope identity, and ordered attempt for
@@ -288,7 +288,7 @@ only the current owner's last-known-good display. On restart derive ownership fr
 and hydrate before watching. The panel ignores responses and invalidations older than its current
 binding and request order, and clears pending preview/refresh state when the owner changes.
 
-**R24 (planned) — Antigravity reports are allowlisted at the reader boundary.** Preview and
+**R24 — Antigravity reports are allowlisted at the reader boundary.** Preview and
 refresh share a bounded projection containing scope (personal/project), allowlisted field and
 asset kinds, fixed relative path labels for known locations, status, provenance, and typed skipped
 or unsupported reasons. Expose a model selector only after matching it to a recognized provider

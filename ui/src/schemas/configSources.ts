@@ -5,7 +5,7 @@ import { z } from "zod";
 // fields cross the wire: no raw source contents and no secret values — env keys
 // are names only.
 
-export const sourceProviderSchema = z.enum(["claude-code", "codex"]);
+export const sourceProviderSchema = z.enum(["claude-code", "codex", "antigravity"]);
 export type SourceProvider = z.infer<typeof sourceProviderSchema>;
 
 export const sourceModeSchema = z.enum(["linked", "mirrored"]);
@@ -30,6 +30,7 @@ export const effectiveModelSchema = z.object({
 });
 
 export const assetSchema = z.object({
+  count: z.number().optional(),
   kind: z.string(),
   name: z.string().optional(),
   path: z.string(),
@@ -47,6 +48,11 @@ export const environmentKeySchema = z.object({
 });
 
 export const effectiveSchema = z.object({
+  antigravity: z.object({
+    model_status: z.enum(["unset", "configured_unconfirmed"]),
+    reserved_mcp: z.boolean().optional(),
+    project_status: z.string().optional(),
+  }).optional(),
   model: z.string().nullable().optional(),
   fallback_model: z.string().nullable().optional(),
   effort: z.string().nullable().optional(),
@@ -88,6 +94,12 @@ export const candidateSchema = z.object({
 export type Candidate = z.infer<typeof candidateSchema>;
 
 export const bindingViewSchema = z.object({
+  binding_revision: z.string().optional(),
+  model_override_available: z.boolean().optional(),
+  model_override_ids: z.array(z.string()).optional(),
+  launch_unavailable_reason: z.string().optional(),
+  effective: effectiveSchema.optional(),
+  report: reportSchema.optional(),
   backend_id: z.string(),
   provider: z.string(),
   mode: z.string(),

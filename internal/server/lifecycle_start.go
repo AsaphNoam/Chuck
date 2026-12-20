@@ -190,16 +190,18 @@ func (s *Server) discardFreshLaunch(id string) {
 }
 
 type startSpec struct {
-	agent       state.Agent
-	session     state.SessionSnapshot
-	backend     config.Backend
-	model       config.Model
-	provider    providerexec.Selection
-	providerEnv map[string]string
-	resourceDir string
-	generation  string
-	driver      string
-	fork        *runtime.ForkPlan
+	ctx            context.Context
+	sourceRevision string
+	agent          state.Agent
+	session        state.SessionSnapshot
+	backend        config.Backend
+	model          config.Model
+	provider       providerexec.Selection
+	providerEnv    map[string]string
+	resourceDir    string
+	generation     string
+	driver         string
+	fork           *runtime.ForkPlan
 }
 
 // buildLaunchSpec registers the process and assembles the fresh or frozen
@@ -215,6 +217,24 @@ func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.API
 	generation := in.generation
 	if generation == "" {
 		generation = token
+	}
+	if in.backend.Type == "antigravity-acp" && agent.Interface == "chat" {
+		spec := s.applyKnowledgeOverlay(s.launchSpecFromSelection(in, s.hookEnv(agent, token)))
+		spec.Generation, spec.HookToken = generation, token
+		ctx := in.ctx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		if ae := s.preflightAntigravityConfig(ctx, &spec, in.sourceRevision, in.backend); ae != nil {
+			return runtime.LaunchSpec{}, ae
+		}
+		s.rememberHookToken(agent.AgentID, token)
+		spec.RegisterAntigravityMessaging = func(strict bool) (runtime.MCPServerSpec, error) {
+			return s.registerMessagingIdentity(agent, messaging.SessionIdentity{
+				AgentID: agent.AgentID, Generation: generation, StrictReports: strict,
+			})
+		}
+		return spec, nil
 	}
 	s.rememberHookToken(agent.AgentID, token)
 	if agent.Interface == "terminal" && in.backend.Type == "antigravity-acp" {
@@ -232,20 +252,12 @@ func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.API
 	spec := s.launchSpecFromSelection(in, s.hookEnv(agent, token))
 	spec.Generation = generation
 	spec.HookToken = token
-	if agent.Interface == "chat" && in.backend.Type == "antigravity-acp" {
-		spec.RegisterAntigravityMessaging = func(strict bool) (runtime.MCPServerSpec, error) {
-			return s.registerMessagingIdentity(agent, messaging.SessionIdentity{
-				AgentID: agent.AgentID, Generation: generation, StrictReports: strict,
-			})
-		}
-	} else {
-		mcp, err := s.registerMessagingMCP(agent, generation)
-		if err != nil {
-			s.teardownAgentRegistration(agent.AgentID)
-			return runtime.LaunchSpec{}, apiError(runtime.CodeInternal, err.Error())
-		}
-		spec.MCPServers = []runtime.MCPServerSpec{mcp}
+	mcp, err := s.registerMessagingMCP(agent, generation)
+	if err != nil {
+		s.teardownAgentRegistration(agent.AgentID)
+		return runtime.LaunchSpec{}, apiError(runtime.CodeInternal, err.Error())
 	}
+	spec.MCPServers = []runtime.MCPServerSpec{mcp}
 	spec.ExtraArgs = args
 	return s.applyKnowledgeOverlay(spec), nil
 }

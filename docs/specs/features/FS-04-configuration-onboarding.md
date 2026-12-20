@@ -361,14 +361,14 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
   and it never counts or affects agents a person launches or resumes themselves.
 
 - **R49 (shipped 2026-09-26) — Optional configuration linking is compact and provider-aware.** After Project,
-  Claude/Codex onboarding offers FS-08.R36's compact native-configuration connection; other provider
-  types proceed directly to Launch with no empty Config step or progress item. This supersedes
+  Claude/Codex onboarding offers FS-08.R36's compact native-configuration connection and
+  Antigravity offers FS-08.R38's explicit Preview and Connect. Other provider types proceed
+  directly to Launch. This supersedes
   only R19/R23/R32's universal four-step presentation: the guided sequence is Backend → Project →
   optional provider-supported Config → Launch. Readiness, project selection, the mounted-wizard
   latch, Set up later, and completion writes keep their existing contracts. Returning/resuming
   onboarding derives the selected configured backend and its actual type before deciding whether
   Config applies; it never silently links a different provider through a hard-coded fallback.
-  The planned Antigravity extension uses FS-08.R38's separate Preview and Connect actions.
 
 ## 3. States & transitions
 

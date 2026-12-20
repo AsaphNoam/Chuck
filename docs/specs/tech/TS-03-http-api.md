@@ -328,7 +328,7 @@ is the authoritative resulting catalog. The request/response schemas, mocks, que
 SSE invalidation change in lockstep under R11/R13. All routes remain under the existing `localOnly`
 guard; no new configuration-source endpoint or provider credential transport is introduced.
 
-The planned Antigravity extension uses the same routes under TS-07.R20–R24. Antigravity preview
+Antigravity uses the same routes under TS-07.R20–R24. Antigravity preview
 names a saved `backend_id`. For Antigravity, the source PUT body has two explicit forms:
 
 - `{operation:"connect",preview_token:<token>}` confirms or renews source approval.

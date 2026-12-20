@@ -7,8 +7,9 @@ import {
   usePreviewConfigSource,
   useRefreshConfigSource,
 } from "../../api/configSources";
-import type { BackendType } from "../../schemas/backends";
+import type { Backend, BackendType } from "../../schemas/backends";
 import type { BindingView, Effective, SourceProvider } from "../../schemas/configSources";
+import { AntigravitySourcePanel } from "./AntigravitySourcePanel";
 
 const PROVIDER_FOR_TYPE: Partial<Record<BackendType, SourceProvider>> = {
   "claude-acp": "claude-code",
@@ -117,7 +118,24 @@ function EffectiveView({ effective }: { effective: Effective }) {
   );
 }
 
-export function ConfigSourcePanel({
+type ConfigSourcePanelProps = {
+  backendId: string;
+  backendType: BackendType;
+  persisted?: boolean;
+  defaultOpen?: boolean;
+  compactOnboarding?: boolean;
+  claimMutation?: () => boolean;
+  releaseMutation?: () => void;
+  onConnected?: () => void;
+  models?: Backend["models"];
+};
+
+export function ConfigSourcePanel(props: ConfigSourcePanelProps) {
+  if (props.backendType === "antigravity-acp") return <AntigravitySourcePanel {...props} />;
+  return <LegacyConfigSourcePanel {...props} />;
+}
+
+function LegacyConfigSourcePanel({
   backendId,
   backendType,
   persisted = true,
@@ -126,20 +144,7 @@ export function ConfigSourcePanel({
   claimMutation,
   releaseMutation,
   onConnected,
-}: {
-  backendId: string;
-  backendType: BackendType;
-  // A Settings draft has a client-only id until the enclosing backend catalog
-  // is saved. Binding against it would fail with "unknown backend".
-  persisted?: boolean;
-  defaultOpen?: boolean;
-  compactOnboarding?: boolean;
-  claimMutation?: () => boolean;
-  releaseMutation?: () => void;
-  // onConnected lets the enclosing editor refresh just this backend's card after
-  // a connection imported models into it.
-  onConnected?: () => void;
-}) {
+}: ConfigSourcePanelProps) {
   const provider = PROVIDER_FOR_TYPE[backendType];
 
   // A binding is backend-global (FS-08.R34): the normal connection chooses no

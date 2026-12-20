@@ -36,6 +36,62 @@ function renderWithQuery(ui: React.ReactElement) {
 }
 
 describe("ConfigSourcePanel", () => {
+  it("requires Antigravity consent and uses conditional Apply and Reset operations", async () => {
+    const previews: unknown[] = [];
+    const writes: unknown[] = [];
+    const binding = {
+      backend_id: "agy", provider: "antigravity", mode: "linked", root: "~/.gemini/antigravity-cli",
+      health: "ok", stale: false, binding_revision: "r1", model_override_available: true,
+      model_override_ids: ["provider-override"], overrides: { model: null as string | null },
+    };
+    let connected = false;
+    server.use(
+      http.get("/api/config-sources", () => HttpResponse.json({ bindings: connected ? [binding] : [], candidates: [] })),
+      http.post("/api/config-sources/preview", async ({ request }) => {
+        previews.push(await request.json());
+        return HttpResponse.json({
+          preview_token: `token-${previews.length}`,
+          expires_at: new Date(Date.now() + 600000).toISOString(),
+          effective: { ...emptyEffective, antigravity: { model_status: "configured_unconfirmed" } },
+          report: { skipped: [] },
+        });
+      }),
+      http.put("/api/config-sources/agy", async ({ request }) => {
+        const write = await request.json() as { operation: string; model?: string | null };
+        writes.push(write);
+        connected = true;
+        if (write.operation === "set_model_override") {
+          binding.overrides.model = write.model ?? null;
+          binding.binding_revision = `r${writes.length}`;
+        }
+        return HttpResponse.json(binding);
+      }),
+    );
+    renderWithQuery(<ConfigSourcePanel backendId="agy" backendType="antigravity-acp" defaultOpen />);
+    const preview = await screen.findByRole("button", { name: "Preview native configuration" });
+    await waitFor(() => expect(preview).toBeEnabled());
+    expect(previews).toEqual([]);
+    fireEvent.click(preview);
+    expect(await screen.findByText("Configured in personal settings")).toBeInTheDocument();
+    expect(writes).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel preview" }));
+    expect(screen.queryByRole("button", { name: "Connect", exact: true })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview native configuration" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Connect", exact: true }));
+    const model = await screen.findByLabelText("Model override");
+    expect(screen.queryByLabelText("Effort override")).not.toBeInTheDocument();
+    fireEvent.change(model, { target: { value: "provider-override" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply model override" }));
+    const reset = await screen.findByRole("button", { name: "Reset to native" });
+    await waitFor(() => expect(reset).toBeEnabled());
+    fireEvent.click(reset);
+    await waitFor(() => expect(writes).toEqual([
+      { operation: "connect", preview_token: "token-2" },
+      { operation: "set_model_override", binding_revision: "r1", model: "provider-override" },
+      { operation: "set_model_override", binding_revision: "r2", model: null },
+    ]));
+    expect(previews).toEqual(Array(2).fill({ backend_id: "agy", provider: "antigravity", root: "auto", mode: "linked", claims: ["setup"] }));
+  });
   it("renders nothing for non-federation backend types", () => {
     const { container } = renderWithQuery(
       <ConfigSourcePanel backendId="oc" backendType={"opencode-acp" as never} />,

@@ -11,9 +11,7 @@ interface SourceStepProps {
   releaseMutation?: () => void;
 }
 
-// Only Claude Code / Codex have a native configuration to federate; OpenCode and
-// Antigravity are configured directly in Settings.
-const FEDERATED: Partial<Record<BackendType, true>> = { "claude-acp": true, "codex-acp": true };
+const FEDERATED: Partial<Record<BackendType, true>> = { "claude-acp": true, "codex-acp": true, "antigravity-acp": true };
 export const supportsConfigSource = (backendType: BackendType) => !!FEDERATED[backendType];
 
 // SourceStep is an OPTIONAL onboarding step: it lets a new user link their native
@@ -29,11 +27,11 @@ export function SourceStep({ backendId, backendType, onDone, claimMutation, rele
   return (
     <div className="onboarding-step source-step" data-ui="onboarding" data-slot="step" data-variant="source">
       <h3>Link your CLI configuration (optional)</h3>
-      <p className="source-hint">
+      {backendType !== "antigravity-acp" && <p className="source-hint">
         Chuck can read your existing {backendType === "claude-acp" ? "Claude Code" : "Codex"} setup —
         model, instructions and tooling — so agents launch with your real configuration. Nothing is
         copied or modified. You can also link it later in Settings → Backends.
-      </p>
+      </p>}
       <ConfigSourcePanel
         backendId={backendId}
         backendType={backendType}
@@ -44,7 +42,7 @@ export function SourceStep({ backendId, backendType, onDone, claimMutation, rele
 
       <div className="onboarding-actions" data-slot="actions">
         <button type="button" className="ad-button-primary" onClick={handleContinue}>
-          Continue
+          {backendType === "antigravity-acp" ? "Continue to Launch" : "Continue"}
         </button>
       </div>
     </div>

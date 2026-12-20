@@ -310,6 +310,7 @@ export function usePutConfig() {
 // ---- Launch (New Agent) ----
 
 export interface LaunchParams {
+  config_source_revision?: string;
   name?: string;
   role: string;
   project: string;

@@ -602,11 +602,11 @@ agent preserves unrelated private work.
   keeps the current generation actionable through Stop/reconciliation and prevents a replacement
   from starting. Viewer disconnect alone leaves the generation running.
 
-- **R98** (planned) — A person can explicitly preview, bind, refresh, override and unlink native
+- **R98** — A person can explicitly preview, bind, refresh, override and unlink native
   Antigravity setup through the existing configuration-source controls under FS-08.R38–R42.
   Show source provenance, scope and stale/unsupported fields. Personal sign-in remains
   provider-owned, existing permission policy applies, and plain opt-in chat remains available
-  with no binding.
+  with no binding. Connected starts and model delivery require the applicable A66 receipt.
 
 - **R99** (planned) — On release targets with an approved distributable runtime the operator can
 explicitly select Bundled Antigravity. Installed remains the default and is independently

@@ -23,6 +23,10 @@ func permissionTimeout() time.Duration {
 // session/request_permission is meaningful this phase; the pause is achieved by
 // withholding the response (techspec §5.1).
 func (c *ChatRuntime) onRequest(as *agentState, req *IncomingRequest) {
+	if as.sourcePending.Load() {
+		_ = req.RespondError(-32000, "Antigravity setup is still being verified.")
+		return
+	}
 	if req.Method == "elicitation/create" {
 		c.onQuestionRequest(as, req)
 		return

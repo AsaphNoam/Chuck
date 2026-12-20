@@ -46,10 +46,19 @@ type ModelChoice struct {
 // Source is "native" for the personal native setup, "bound" for a source
 // binding resolved through that same supported path.
 type SetupChoice struct {
-	Source   string `json:"source"`
-	Provider string `json:"provider,omitempty"`
-	Profile  string `json:"profile,omitempty"`
-	Mode     string `json:"mode,omitempty"`
+	Antigravity *AntigravitySetup `json:"antigravity,omitempty"`
+	Source      string            `json:"source"`
+	Provider    string            `json:"provider,omitempty"`
+	Profile     string            `json:"profile,omitempty"`
+	Mode        string            `json:"mode,omitempty"`
+}
+
+// AntigravitySetup retains only the source authority, scope proof and the
+// provider ID confirmed by the admitted session.
+type AntigravitySetup struct {
+	Approval       string `json:"approval"`
+	Digest         string `json:"digest"`
+	ConfirmedModel string `json:"confirmed_model,omitempty"`
 }
 
 // ProviderModelID is the model a provider start sends; empty means native.

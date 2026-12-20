@@ -775,6 +775,12 @@ or switch teardown; resume with latest setup derives a new contract. Requested f
 launch value (`LaunchSpec.Fast`); the runtime replaces the contract's fast with the negotiated
 value before metadata persistence, and continuation records the agent's applied fast and effort.
 
+Bound Antigravity sessions retain the source approval identity, the digest of the approved
+setup at the saved scope, and the provider model ID confirmed by the admitted ACP session
+under TS-07.R22. The confirmation is distinct from the model choice sent at startup. Applying
+or resetting a binding override does not change the recorded source approval or the frozen
+choice. No per-file fingerprints or native labels enter this contract.
+
 **R54 — Persist process proof and terminal native identity at their owning boundary.**
 Extend running rows forward-only with a versioned process proof: actual process birth value at
 platform precision, positive PID/PGID, existing generation and bounded driver IDs/machine handle.

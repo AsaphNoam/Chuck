@@ -261,7 +261,9 @@ type Server struct {
 	// whole-document PUT, the item-scoped POST create, and an enabled source
 	// bind's target-scoped model merge (TS-07.R17/R18). Without it a create and
 	// a full save can each write a catalog that erases the other's entry.
-	catalogMu sync.Mutex
+	catalogMu                 sync.Mutex
+	sourceCatalogItems        map[string]string // under catalogMu, for process-local preview consent
+	antigravityConfigEvidence *antigravityConfigEvidence
 
 	// providerObs holds the last accepted Refresh provider observation per
 	// configured backend/model (TS-04.R72). Response metadata only: never

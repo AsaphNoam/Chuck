@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -204,13 +205,33 @@ func (c *ChatRuntime) spawnCmd(ad backend.BackendAdapter, spec LaunchSpec) (*exe
 // merged after the refresh so it reads the native instructions this child loads.
 // The merged native text's identity is recorded on spec for the manifest.
 func (c *ChatRuntime) startCmd(cmd *exec.Cmd, spec *LaunchSpec) error {
+	return c.startCmdContext(context.Background(), cmd, spec)
+}
+
+func (c *ChatRuntime) startCmdContext(ctx context.Context, cmd *exec.Cmd, spec *LaunchSpec) error {
 	if spec.BackendType == antigravityBackendType {
+		if spec.ExecutionContract != nil && spec.ExecutionContract.Setup.Provider == "antigravity" && spec.AntigravityConfig == nil {
+			return invalidAntigravityStart("Connected Antigravity startup requires verified source admission.")
+		}
+		if spec.AntigravityConfig != nil && (spec.EditStaged || spec.Fork != nil) {
+			return invalidAntigravityStart("Connected Antigravity startup is unavailable for this operation.")
+		}
 		qualification := c.qualifyAntigravityHistory(*spec, cmd)
 		chatQualification, executable := c.qualifyAntigravityChat(cmd)
 		if c.hasAntigravitySidecarQualifier() {
 			spec.sidecarExecutorIdentity = sidecarExecutableIdentity(cmd.Path)
 		}
-		if err := cmd.Start(); err != nil {
+		if spec.AntigravityConfig != nil {
+			release, err := spec.AntigravityConfig.claim(ctx, cmd)
+			if err != nil {
+				return err
+			}
+			err = cmd.Start()
+			release()
+			if err != nil {
+				return boundAntigravityStartError(*spec, err)
+			}
+		} else if err := cmd.Start(); err != nil {
 			return err
 		}
 		if spec.sidecarExecutorIdentity != "" && spec.sidecarExecutorIdentity != sidecarExecutableIdentity(cmd.Path) {
@@ -396,6 +417,7 @@ type agentState struct {
 	historyQualification AntigravityHistoryQualification
 	chatQualification    AntigravityChatQualification
 	chatModel            string
+	sourcePending        atomic.Bool
 	inlineSkills         bool
 	requestFileReports   bool
 	strictReports        bool // set once before the session receives its MCP inventory
@@ -560,7 +582,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		_ = stdout.Close()
 		return nil, fmt.Errorf("runtime: stderr pipe: %w", err)
 	}
-	if err := c.startCmd(cmd, &spec); err != nil {
+	if err := c.startCmdContext(ctx, cmd, &spec); err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
 		_ = stderr.Close()
@@ -600,6 +622,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	as.journals = c.journals
 	as.historyQualification = spec.historyQualification
 	as.chatQualification, as.chatModel = spec.chatQualification, spec.ModelID
+	as.sourcePending.Store(spec.AntigravityConfig != nil)
 	as.journal = c.journals.Acquire(as.agentID)
 	as.transport = NewTransport(stdin,
 		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
@@ -691,6 +714,16 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	applied, err := applySessionConfig(ctx, c.startupTimeout(), as, ad, spec, sess.SessionID, configOptions, initialConfigEntries(as, spec))
 	if err != nil {
 		failForked()
+		return nil, boundAntigravityStartError(spec, err)
+	}
+	releaseProof, err := spec.confirmAntigravityConfig(ctx, cmd, configOptions)
+	if err != nil {
+		failForked()
+		return nil, err
+	}
+	defer releaseProof()
+	if err := as.recordConfirmedAntigravityModel(spec); err != nil {
+		failForked()
 		return nil, err
 	}
 	spec.recordAppliedFast(applied.Fast)
@@ -744,6 +777,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 
 	c.mu.Lock()
 	c.agents[as.agentID] = as
+	as.sourcePending.Store(false)
 	c.mu.Unlock()
 
 	c.quotaSessionOpened(as)
@@ -1969,7 +2003,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		_ = stdout.Close()
 		return nil, fmt.Errorf("runtime: stderr pipe: %w", err)
 	}
-	if err := c.startCmd(cmd, &spec); err != nil {
+	if err := c.startCmdContext(ctx, cmd, &spec); err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
 		_ = stderr.Close()
@@ -2018,6 +2052,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	as.journals = c.journals
 	as.historyQualification = spec.historyQualification
 	as.chatQualification, as.chatModel = spec.chatQualification, spec.ModelID
+	as.sourcePending.Store(spec.AntigravityConfig != nil)
 	as.journal = c.journals.Acquire(as.agentID)
 	as.transport = NewTransport(stdin,
 		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
@@ -2091,6 +2126,9 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		}
 	} else if sessionID != "" {
 		loadRes, loadErr := c.startupCall(ctx, as.transport, "session/load", withInitialConfig(sessionLoadParams(spec, sessionID), initialConfigEntries(as, spec)))
+		if loadErr != nil && spec.AntigravityConfig != nil {
+			return nil, c.startupFailure(as, spec, "session/load", loadErr)
+		}
 		switch {
 		case loadErr == nil:
 			// A successful session/load restored the requested session, so the
@@ -2111,6 +2149,10 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 			}
 			if json.Unmarshal(loadRes, &res) == nil && res.SessionID != "" {
 				resolvedSessionID = res.SessionID
+			}
+			if spec.AntigravityConfig != nil && resolvedSessionID != sessionID {
+				as.shutdown()
+				return nil, invalidAntigravityStart("Antigravity opened a different conversation.")
 			}
 			if as.historyQualification.Routes.Binding != "" {
 				if resolvedSessionID != sessionID {
@@ -2212,6 +2254,16 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	applied, err := applySessionConfig(ctx, c.startupTimeout(), as, ad, spec, resolvedSessionID, configOptions, initialConfigEntries(as, spec))
 	if err != nil {
 		failResumeSetup()
+		return nil, boundAntigravityStartError(spec, err)
+	}
+	releaseProof, err := spec.confirmAntigravityConfig(ctx, cmd, configOptions)
+	if err != nil {
+		failResumeSetup()
+		return nil, err
+	}
+	defer releaseProof()
+	if err := as.recordConfirmedAntigravityModel(spec); err != nil {
+		failResumeSetup()
 		return nil, err
 	}
 	spec.recordAppliedFast(applied.Fast)
@@ -2276,6 +2328,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 
 	c.mu.Lock()
 	c.agents[as.agentID] = as
+	as.sourcePending.Store(false)
 	c.mu.Unlock()
 
 	c.quotaSessionOpened(as)
@@ -2578,6 +2631,16 @@ func (c *ChatRuntime) lookupByPID(pid int) (*agentState, error) {
 // onNotification dispatches a server→client notification. session/update frames
 // are mapped to normalized events; everything else is ignored this phase.
 func (c *ChatRuntime) onNotification(as *agentState, method string, params json.RawMessage) {
+	if as.sourcePending.Load() {
+		if method == "session/update" {
+			if cmds, ok := decodeAvailableCommands(params); ok {
+				as.mu.Lock()
+				as.commands = cmds
+				as.mu.Unlock()
+			}
+		}
+		return
+	}
 	if method == "_chuck/chatCapabilities" && as.adapter.Type() == antigravityBackendType {
 		session := sessionIDOf(params)
 		as.mu.Lock()
@@ -2827,6 +2890,14 @@ func (c *ChatRuntime) CommandSnapshot(agentID string) ([]CommandItem, string, bo
 // crashed mid-session: emit error{fatal:true} + turn_end{error}, set the status
 // row to error, delete the running row, and tear down (techspec §8.2).
 func (c *ChatRuntime) onTransportClosed(as *agentState) {
+	if as.sourcePending.Load() {
+		as.shutdown()
+		as.closePersistence()
+		if c.onExit != nil {
+			c.onExit(as.agentID, as.generation, TurnUnknown)
+		}
+		return
+	}
 	as.mu.Lock()
 	// A prompt result the transport delivered before EOF is the turn's ending.
 	// Let its goroutine claim settlement (or decline) before the exit decides.
@@ -4103,6 +4174,10 @@ func (c *ChatRuntime) startupTimeout() time.Duration {
 // a recognized provider-version incompatibility keeps its typed error and the
 // selected source's repair rather than generic setup guidance (TS-04.R76).
 func (c *ChatRuntime) setupFailure(as *agentState, spec LaunchSpec, stage string, cause error) error {
+	if spec.AntigravityConfig != nil {
+		as.shutdown()
+		return boundAntigravityStartError(spec, cause)
+	}
 	if tooOld := claudeVersionTooOld(cause); tooOld != nil && spec.BackendType == "claude-acp" {
 		as.shutdown()
 		return fmt.Errorf("runtime: Claude %s: %w", stage, withProviderGuidance(tooOld, spec))
@@ -4114,6 +4189,10 @@ func (c *ChatRuntime) setupFailure(as *agentState, spec LaunchSpec, stage string
 // EOF/timeout plus captured stderr into a bounded, non-secret recovery message.
 // Raw provider stderr must not cross the API boundary (TS-04.R12/R22).
 func (c *ChatRuntime) startupFailure(as *agentState, spec LaunchSpec, stage string, cause error) error {
+	if spec.AntigravityConfig != nil {
+		as.shutdown()
+		return boundAntigravityStartError(spec, cause)
+	}
 	as.shutdown()
 	select {
 	case <-as.stderrDone:
@@ -4779,6 +4858,9 @@ func applyAntigravityModel(ctx context.Context, as *agentState, spec LaunchSpec,
 	case errors.Is(err, errTransportClosed):
 		return fmt.Errorf("%w: %s %q: agy exited during %s; run `agy` in a terminal to check its installation and sign-in, then retry", ErrSettingUnconfirmed, id, value, stage)
 	default:
+		if spec.AntigravityConfig != nil {
+			return invalidAntigravityStart("Antigravity refused the model selection. Check the configured model and retry.")
+		}
 		logStartupRefusal(spec.Agent.AgentID, antigravityBackendType, stage, err)
 		if authRequired(err) {
 			return fmt.Errorf("%w: %s %q: %s: %s", ErrSettingRejected, id, value, stage, antigravitySignInGuidance(spec))
