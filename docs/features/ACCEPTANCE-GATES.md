@@ -327,8 +327,8 @@ Keep each route unavailable until its own receipt qualifies it.
   and overridden models. Use packaged Chuck, an identified executable and ACP route, and an
   isolated signed-in setup and workspace. Record actual user/project scope and model readback,
   native file preservation, and the qualified operation. Bound native execution stays unavailable
-  until that evidence qualifies it. The isolated reader and fake-ACP cases have their own
-  [design review](HANDOFF.md#antigravity-configuration-design-review).
+  until that evidence qualifies it. The isolated reader and fake-ACP evidence are recorded in
+  the [implementation review handoff](HANDOFF.md#antigravity-configuration-implementation-review).
 
 - **FS-07.A12 — real tmux/iTerm2 ownership receipts (ASW-3):** neither tmux nor iTerm2 is
   installed on the implementing machine. On a host with both: two terminal agents against an

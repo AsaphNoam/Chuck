@@ -80,8 +80,9 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 - **Antigravity configuration design review closed.** Independent verification of `48325deb`
   against `fa16b6b6` closed **AGY-FEDERATION-DESIGN-1** and **-3**. Findings **-2**, **-4**
-  and **-5** remain closed. The implementation owner can start the disposable-tree and fake-ACP
-  fixtures. The provider qualification operator owns the open signed-in Launch and Resume gate.
+  and **-5** remain closed. The disposable-tree and fake-ACP implementation is
+  [queued for independent review](#antigravity-configuration-implementation-review).
+  The provider qualification operator owns the open signed-in Launch and Resume gate.
   [Design verification handoff](#antigravity-configuration-design-review) ·
   [FS-09.A66 gate](ACCEPTANCE-GATES.md#antigravity-configuration-activation)
 
@@ -90,18 +91,10 @@ links the setup change, seven expansion units and their provider acceptance crit
 <a id="connect-native-antigravity-configuration"></a>
 
 [Connect native Antigravity configuration](../ready-changes/antigravity-federation.md)
-is claimed from `fc4546fd`. The confined reader passed disposable-tree checks for project
-scope, redaction, link and type refusal, root and file substitution, inventory bounds and
-cancellation. HTTP fixtures verified separate consent, target retirement and manifest ownership.
-Fake ACP verified model omission and readback, ordinary and refreshed Resume, startup revocation,
-Switch preflight, Stop and abrupt exit. Chrome exercised optional onboarding, Settings Preview
-and Connect, Apply and Reset, and stale desktop Launch recovery with the form retained.
-The refusal trace fixture observed the backend, operation and typed reason with inert provider
-error values absent. The restart fixture rehydrated binding authority after Apply, Reset and
-identical-source re-approval.
-The embedded build and all 1,701 UI tests passed. Evidence is in shared project resources
-(`antigravity-federation/`). Full Go closure is in progress. Signed-in FS-09.A66 remains with the
-provider qualification operator.
+completed fixture implementation in `fc4546fd..d23704cf`. The next action is the
+[independent implementation review](#antigravity-configuration-implementation-review).
+The supervisor owns dispatch. The provider qualification operator owns the
+[signed-in acceptance gate](ACCEPTANCE-GATES.md#antigravity-configuration-activation).
 
 <a id="supervise-antigravity-terminal-sessions-and-hooks"></a>
 
@@ -406,6 +399,33 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+<a id="antigravity-configuration-implementation-review"></a>
+
+### Connect native Antigravity configuration — implementation review
+
+- Review `fc4546fd..d23704cf` as one unit. The range includes the confined reader,
+  source consent and refresh ownership, Settings and onboarding, desktop model selection,
+  and preflight and confirmation in the bound ACP lifecycle. Governing requirements are
+  FS-08.R38–R42/A15, FS-09.R98/A66, FS-04.R49, TS-02.R53, TS-03.R22, TS-04.R136
+  and TS-07.R20–R24. The [ready change](../ready-changes/antigravity-federation.md)
+  records the defensive fixture matrix.
+- Disposable trees and HTTP exercised allowlisted reads, file substitution, bounded
+  inventory and cancellation, separate consent, manifest write failure and retry,
+  target recreation, revocation and late refresh. Fake ACP exercised omitted and
+  explicit selections, model readback, ordinary and refreshed Resume, Switch preflight,
+  startup revocation, scoped messaging, ordinary approval, Stop and abrupt exit.
+  The refusal trace fixture verified typed diagnostics without the provider error body.
+- Both Go variants passed in package batches. The final server and CLI packages passed
+  with 15-minute deadlines after the default run timed out during the server suite.
+  Focused FTS5 race checks, the embedded build, all 1,701 UI tests, the spec checks and
+  `git diff --check` passed.
+  In Chrome, onboarding Skip sent no source mutation, Preview preceded Connect, and Apply
+  and Reset used conditional revisions. A stale desktop selection kept the form input and
+  succeeded after reload. Evidence and five screenshots are in shared project resources
+  under `antigravity-federation/`.
+- The supervisor owns independent review dispatch. Production Launch and Resume require the
+  separately owned [signed-in FS-09.A66 receipts](ACCEPTANCE-GATES.md#antigravity-configuration-activation).
 
 ### Desktop chat header quota meter
 
