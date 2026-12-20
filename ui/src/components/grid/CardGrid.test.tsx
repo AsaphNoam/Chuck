@@ -1058,6 +1058,18 @@ describe("CardGrid", () => {
     expect(refused).toMatch(/\.group-stack\[data-drop="refused"\]\[data-slot="groups"\] \*/);
   });
 
+  // GROUP-HEADER-WIDTH-1 — a valid group label can be one unbreakable grapheme
+  // cluster (TS-03.R56). Every grid between the page and the header must bound its
+  // track, and the label must clip, or the page scrolls sideways and hides the
+  // group actions. jsdom has no layout; the 1024 px Chromium run is in the handoff.
+  it("bounds every group track and clips an unbreakable group label", () => {
+    const css = readFileSync(join(process.cwd(), "src/styles/features/dashboard.css"), "utf8");
+    for (const selector of ["grid-view", "group-stack", "agent-group"]) {
+      expect(css).toMatch(new RegExp(`\\.${selector} \\{[^}]*grid-template-columns: minmax\\(0, 1fr\\)`));
+    }
+    expect(css).toMatch(/\.agent-group-header > strong \{[^}]*max-width: 100%[^}]*min-width: 0[^}]*overflow: hidden/);
+  });
+
   // FS-02.R78/A59 — a load is not a user action: reading the layout and the agent
   // stream arriving (including an archived agent a drag had pruned from the stored
   // order) write nothing, and agents without a stored position fall back to creation

@@ -415,7 +415,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
                     <button type="button" className="ad-button-icon" onClick={() => toggleGroupCollapsed(group.key, projectID)} aria-expanded={!collapsed}>
                       {collapsed ? ">" : "v"}
                     </button>
-                    <strong>{group.label}</strong>
+                    <strong title={group.label}>{group.label}</strong>
                     <span data-slot="summary">{countNoun(group.agents.length, "agent")}</span>
                     <span data-slot="summary">{agentStateSummary(group.agents)}</span>
                     {projectID && group.agents.length > 0 && (

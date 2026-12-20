@@ -115,6 +115,8 @@ shows the group label, member count, and a per-state count summary. This summary
 summary and the phone's project summaries share one rule: readable state words (`waiting`, not
 `waiting_input`) with attention first, and a stopped agent counted as `stopped` rather than
 under its last state. Counts on desktop and phone use a singular noun for one (`1 agent`).
+A label too long for the grid width wraps, or is clipped when it cannot break (one grapheme
+cluster at TS-03.R56's limit); it never widens the page or pushes header controls out of view.
 
 **R19.** A group section's collapsed/expanded state is toggled from its header and is persisted per
 group in `layout.json` (`groups.<name>.collapsed`).
@@ -1180,6 +1182,11 @@ agent becomes busy the line updates without refresh. At 1024 px a long title wit
 states keeps the title and summary clear of every header control.
 *Verify:* `ScopedProjectDashboard.test.tsx`, `ui/scripts/project-search-journey.mjs` and a
 rendered screenshot.
+
+**A71** (R18) — At 1024 px in Chromium, a project group labelled with one 255-code-point
+grapheme cluster and another labelled with 256 `W`s leave the page without horizontal scroll;
+each header keeps the logo, its label and Stop group and Archive group visible.
+*Verify:* `CardGrid.test.tsx` stylesheet check and a rendered screenshot.
 
 ## 6. Deviations & open decisions
 

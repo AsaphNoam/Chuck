@@ -1416,17 +1416,6 @@ INV §§5/14/15/16/18/19/24).
 The design review is closed. The implementation review unit (CHAT-QUEUE-1 to -4) is fixed; see
 the [ready change](../ready-changes/five-message-chat-queue.md).
 
-### Unbreakable group label widens the project page (found while fixing group rename, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Worth fixing** **GROUP-HEADER-WIDTH-1** — A valid group label that is one grapheme cluster
-  (`Array(128).fill("😀").join("\u200D")`, 255 code points, TS-03.R56) renders unbroken in the
-  project group header (`ui/src/components/grid/CardGrid.tsx:418`,
-  `.agent-group-header > strong` in `ui/src/styles/features/dashboard.css`). At 1024 px in Chromium
-  the project page scrolls horizontally and the header cuts off the logo and the group's Stop and
-  Archive actions. The rename dialog now clips such labels (`.dialog-label`). Clip or wrap the header
-  label within the grid width and verify the header actions stay visible (FS-02, INV §§8/13).
-  Evidence: `group-rename-review/fix/emoji-destination.png` in shared resources.
-
 ### Menu failures behind modal surfaces (found while fixing Copy image, 2026-12-19) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Worth fixing** **MODAL-TOAST-1** — The file viewer now reports its own menu failures

@@ -33,6 +33,7 @@
 .grid-view {
   display: grid;
   gap: var(--ad-space-6);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .grid-toolbar {
@@ -135,14 +136,18 @@
   width: 72px;
 }
 
+/* A group label can be one unbreakable grapheme cluster (TS-03.R56); the
+   bounded tracks keep it from widening the page past the viewport. */
 .group-stack {
   display: grid;
   gap: var(--ad-space-6);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .agent-group {
   display: grid;
   gap: var(--ad-space-3);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .agent-group-drop {
@@ -172,7 +177,9 @@
   font-family: var(--ad-font-text);
   font-size: 1.05rem;
   font-weight: 600;
+  max-width: 100%;
   min-width: 0;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
