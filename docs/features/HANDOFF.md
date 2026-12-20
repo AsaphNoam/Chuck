@@ -452,6 +452,10 @@ None.
   width fix (`make -o ui embed` after the completed UI build). No Go contract changed.
   Controls follow-up screenshots/harness are in `shared-file-controls/`: 1280px/390px checks
   verified no Reload, the × button's accessible Close name and click/focus return.
+  Rendered/Source styling follow-up reuses the annotation Send to selector's semantic surface,
+  border, radius and selected-state treatment (FS-12.R4, TS-08.R5). Shared file-reader display
+  mode buttons retain their existing behavior. Chromium fixture checks at 1280px/390px verified
+  selected states and keyboard switching; screenshots/harness: `reader-segmented-control/`.
 - **Next:** independent `/review` of this unit. No product decisions pending.
 
 ### Desktop stopped-agent message recency

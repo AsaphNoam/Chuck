@@ -2369,9 +2369,27 @@ a.agent-mini-card:focus-visible {
   margin-left: auto;
 }
 
+.file-viewer-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ad-space-1);
+  padding: var(--ad-space-1);
+  border: var(--ad-border-thin) solid var(--ad-border-default);
+  border-radius: var(--ad-radius-medium);
+  background: var(--ad-surface-subtle);
+}
+
+.file-viewer-form button {
+  border: var(--ad-border-thin) solid transparent;
+  padding: var(--ad-space-1) var(--ad-space-3);
+  color: var(--ad-text-muted);
+}
+
 .file-viewer-form button[aria-pressed="true"] {
-  background: var(--ad-action-secondary);
-  color: var(--ad-surface-canvas);
+  background: var(--ad-surface-raised);
+  border-color: var(--ad-border-default);
+  color: var(--ad-text-primary);
+  font-weight: 600;
 }
 
 /* Quiet refresh never changes this timestamp before applying a snapshot. */
