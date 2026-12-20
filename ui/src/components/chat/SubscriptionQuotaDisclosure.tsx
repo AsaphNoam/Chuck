@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SubscriptionQuota, SubscriptionQuotaWindow } from "../../api/types";
 import { formatQuotaTime, useQuotaResetWake } from "../../lib/quota";
 import { formatResetCountdown, QUOTA_WINDOW_LABEL, quotaWindowView, useMinuteTick, type QuotaWindowKey, type QuotaWindowView } from "../../lib/quotaWindow";
+import { VisuallyHidden } from "../ui";
 
 const PROVIDER_LABEL: Record<SubscriptionQuota["provider"], string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
 
@@ -79,7 +80,9 @@ function PanelRow({ windowKey, value, optional = false, group = false }: { windo
   const resetAt = window.reset_at ? Date.parse(window.reset_at) : undefined;
   const hasReset = resetAt !== undefined && Number.isFinite(resetAt);
   const ahead = hasReset && resetAt > Date.now();
+  // The minute tick moves the countdown; the reset wake ages the row at the reset itself.
   useMinuteTick(ahead);
+  useQuotaResetWake([hasReset ? resetAt : undefined]);
   if (optional && !view && count === undefined && !(group && hasReset)) return null;
   return (
     <div className="subscription-quota-row" data-level={view?.level} data-stale={view?.stale ? "true" : undefined}>
@@ -108,6 +111,7 @@ function MeterSummary({ value, name }: { value: SubscriptionQuota; name: string 
   const shown = tighterWindow(value);
   const ahead = shown?.view.resetAt !== undefined && shown.view.resetAt > Date.now();
   useMinuteTick(ahead);
+  useQuotaResetWake([shown?.view.resetAt]);
   const checked = value.checked_at ? Date.parse(value.checked_at) : undefined;
   let line: string;
   let figure: string;
@@ -121,7 +125,8 @@ function MeterSummary({ value, name }: { value: SubscriptionQuota; name: string 
   }
   return (
     <span className="context-meter-detailed subscription-quota-meter" data-level={shown?.view.level} data-stale={shown?.view.stale ? "true" : undefined}>
-      <span className="context-meter-summary"><span>{name} quota</span><strong>{figure}</strong></span>
+      {/* The heading row is all a narrow header shows, so it carries the stale state itself. */}
+      <span className="context-meter-summary"><span>{name} quota</span><strong>{figure}{shown?.view.stale && <VisuallyHidden>, not current</VisuallyHidden>}</strong></span>
       {shown ? <ShareTrack label={`${name} ${QUOTA_WINDOW_LABEL[shown.key]}`} view={shown.view} /> : <span className="context-meter-track subscription-quota-track" aria-hidden="true" />}
       <em>{line}</em>
     </span>

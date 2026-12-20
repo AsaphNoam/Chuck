@@ -606,6 +606,20 @@ a.agent-mini-card:focus-visible {
   }
 }
 
+/* A stopped chat's Resume (up to "Resuming…") and its gap take about 7rem more of
+   the same row, so its header switches to the heading row earlier (FS-09.R100). */
+@container chat-header (min-width: 56rem) and (max-width: 63.99rem) {
+  .chat-header:has(> .resume-btn) [data-slot="context"] {
+    flex-direction: column;
+    gap: var(--ad-space-2);
+  }
+
+  .chat-header:has(> .resume-btn) .subscription-quota-meter > .subscription-quota-track,
+  .chat-header:has(> .resume-btn) .subscription-quota-meter > em {
+    display: none;
+  }
+}
+
 .chat-header .resume-btn {
   flex: none;
 }
@@ -799,8 +813,15 @@ a.agent-mini-card:focus-visible {
   color: var(--ad-text-secondary);
 }
 
+/* With plenty left the fill is the secondary text colour over a faint track
+   (FS-20.R64), not Context usage's green. */
 .subscription-quota-track {
+  background: color-mix(in srgb, var(--ad-text-muted) 16%, var(--ad-surface-raised));
   display: block;
+}
+
+.subscription-quota-track > span {
+  background: var(--ad-text-secondary);
 }
 
 [data-level="low"] .subscription-quota-track {
@@ -829,8 +850,9 @@ a.agent-mini-card:focus-visible {
   color: var(--ad-state-error);
 }
 
+[data-level="ok"] > .context-meter-summary strong,
 [data-level="ok"] > .subscription-quota-summary strong {
-  color: var(--ad-state-done);
+  color: var(--ad-text-secondary);
 }
 
 /* A retained value that is no longer current reads dimmed (FS-09.R80). */

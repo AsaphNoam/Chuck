@@ -399,11 +399,14 @@ Configuration-source federation for Claude/Codex is FS-08.
   built the same way, so the header gains no row. It names the quota (the model group's label,
   otherwise the provider) and shows the share left of the known window with less left, the
   5-hour one on a tie. Under it, a line names that window and the time until it resets
-  (`5-hour · resets 2h 14m`). The share uses FS-20.R64's levels and colours. A retained value
-  that is no longer current is dimmed, and its accessible name says so. With no known share,
+  (`5-hour · resets 2h 14m`). The share and its fill use FS-20.R64's levels and colours, so a
+  share with plenty left is in the secondary text colour over a faint track. A retained value
+  that is no longer current is dimmed, and its heading row's accessible name says so. A value
+  becomes not current at its reset, not at the next minute's countdown. With no known share,
   the summary reads **Unavailable** or **Unknown**, and the line gives the last-check time or
   says it has not been checked. When the header is too narrow for both meters beside the
-  agent's name, only the quota's heading row (name and share) stays, under Context usage.
+  agent's name and the header's controls, including a stopped chat's Resume, only the quota's
+  heading row (name and share) stays, under Context usage.
   Opening it shows a panel over the transcript with R83's
   content: each window's share left with a meter in the same colours, its reset as time until
   and clock time (`Resets in 2h 14m · 1:02 PM`), and the last-checked time. Unknown,
@@ -1054,9 +1057,10 @@ agent preserves unrelated private work.
   current, and a snapshot with no known share reads Unavailable or Unknown. The panel opens
   from the summary with both windows, then closes on the summary, on Escape and on a press
   outside it, without a request. A narrow header keeps the heading row only. The phone
-  disclosure is unchanged. *Verify:*
-  `SubscriptionQuotaDisclosure.test.tsx` and a working-tree desktop render at 1024 and
-  1440 px.
+  disclosure is unchanged. A stopped chat at 1240 and 1280 px keeps Resume on the name's row.
+  A reset passing between minute ticks ages the share at once. *Verify:*
+  `SubscriptionQuotaDisclosure.test.tsx` and a working-tree desktop render at 1024, 1240,
+  1280 and 1440 px.
 
 - **A53** `(planned)` (R84) — In Settings, edit Claude while refreshing saved Codex. Then change
   Codex's executable choice and use **Save & check**. Verify the check uses the submitted choice

@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SubscriptionQuota } from "../../api/types";
 import { SubscriptionQuotaDisclosure } from "./SubscriptionQuotaDisclosure";
@@ -134,6 +134,39 @@ describe("SubscriptionQuotaDisclosure meter, desktop header (FS-09.A68)", () => 
     render(<SubscriptionQuotaDisclosure value={{ ...complete, reason_code: "read_failed" }} />);
     expect(screen.getByRole("meter", { name: "Claude 5-hour 58% left at last check, not current" })).toBeInTheDocument();
     expect(document.querySelector(".subscription-quota-meter")).toHaveAttribute("data-stale", "true");
+  });
+
+  // A narrow header hides the track, so the heading row alone must say a share is not current (DESKTOP-QUOTA-2).
+  it("names a stale share as not current in the heading row, and a current one plainly", () => {
+    const { rerender } = render(<SubscriptionQuotaDisclosure value={{ ...complete, reason_code: "read_timeout" }} />);
+    const heading = () => document.querySelector(".subscription-quota-meter .context-meter-summary")!;
+    expect(heading()).toHaveTextContent("Claude quota58%, not current");
+    rerender(<SubscriptionQuotaDisclosure value={complete} />);
+    expect(heading()).toHaveTextContent(/^Claude quota58%$/);
+  });
+
+  // The minute tick alone would keep "resets 1m" up to a minute past the reset (DESKTOP-QUOTA-1).
+  it("ages the summary and panel at the reset itself, between minute ticks, until a fresh snapshot", () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    vi.setSystemTime(NOW);
+    const at = (seconds: number) => new Date(NOW.getTime() + seconds * 1000).toISOString();
+    const soon: SubscriptionQuota = { ...complete, windows: { ...complete.windows, five_hour: { ...complete.windows.five_hour, used_percent: 92, reset_at: at(75) } } };
+    const { rerender } = render(<SubscriptionQuotaDisclosure value={soon} />);
+    fireEvent.click(summaryOf());
+    const panelText = () => document.querySelector(".subscription-quota-body")!.textContent;
+    act(() => { vi.advanceTimersByTime(61_000); });
+    expect(summaryOf()).toHaveTextContent("5-hour · resets 1m");
+    act(() => { vi.advanceTimersByTime(15_000); });
+    expect(document.querySelector(".subscription-quota-meter")).toHaveAttribute("data-stale", "true");
+    expect(summaryOf()).toHaveTextContent("8%, not current5-hour · not current");
+    expect(panelText()).toContain("Last observation expired");
+    expect(panelText()).toContain("5-hour8% leftLast observation expiredWeekly");
+
+    const fresh = { ...complete, checked_at: at(120), windows: { ...complete.windows, five_hour: { used_percent: 5, reset_at: at(18_000), observed_at: at(120) } } };
+    rerender(<SubscriptionQuotaDisclosure value={fresh} />);
+    expect(document.querySelector(".subscription-quota-meter")).not.toHaveAttribute("data-stale");
+    expect(summaryOf()).toHaveTextContent("Claude quota93%Weekly · resets");
   });
 
   it.each([
