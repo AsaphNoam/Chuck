@@ -1151,56 +1151,26 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 <a id="desktop-chat-header-quota-meter-review"></a>
 
-### Desktop chat header quota meter — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Reviewed `c65c7e4c` on main at `ebd7b882` against FS-09.R100/A68, FS-09.R80/R83,
-FS-20.R64 and TS-08.R187. Chromium with fixture APIs and synthetic state updates verified
-the tighter window including a 5-hour tie, Weekly-only zero, Unavailable, a count-only
-group, timed-out data and replacement by a fresh snapshot. The 1440 px running header
-kept both meters on one row, and the 1024 px running header kept only the quota heading
-below Context usage. Enter, Space and the summary opened the panel. The summary, Escape
-and outside pointer-down closed it, with Escape focus return and no API traffic from the
-disclosure journey. An inside press kept it open. The 390 px phone fixture kept its native
-rows, absolute reset text and the runtime line's 5-hour preference and Weekly fallback.
-
-The 138 focused Vitest checks passed. The existing assertions have independent expected
-values for selection and component disclosure behavior. CSS, the accessibility tree and
-elapsed reset timing required the separate browser checks (TS-06.R35, INV §17). Four
-focused Go runtime checks with fake quota data passed for scope refresh on open and
-turn end, preservation on failure, timeout and arming one timer for a displayed reset.
-The reset test verifies timer selection and reuse. The browser advanced a controlled clock
-and injected the next publication. Evidence in shared project resources
-`desktop-quota-review/` includes the harness, results and screenshots. The browser used Core
-and simulated phone pairing. Safari, other skins, physical phones and live provider
-reads were outside this check.
-
-- **Must fix** DESKTOP-QUOTA-1 (INV §§1/8/10) — In
-  `SubscriptionQuotaDisclosure.tsx`, `MeterSummary` and `PanelRow` only use
-  the minute tick. With a reset 75 seconds after mount and no incoming snapshot, at
-  second 76 a stopped chat still shows `8%` and `resets 1m` as current in both
-  summary and panel. At the next tick it ages the retained value. Use the existing
-  reset wake for exact expiry while retaining the shared minute tick for the
-  countdown (FS-09.R80/R100, TS-08.R187). Advance past a reset between ticks
-  and verify stale text and expiry without a new snapshot, then publish a fresh one.
-- **Must fix** DESKTOP-QUOTA-2 (INV §§8/13) — At 1024 px, the
-  `agent.css` container rule hides the track and reset line. In the narrow
-  closed summary for a timed-out 20% share, Chromium exposes only
-  `Claude quota` and `20%`. Keep an accessible stale label on the exposed
-  heading/control as FS-09.R100 requires. Verify the closed summary's accessibility
-  tree at 1024 px with a stale share and with a current share.
-- **Must fix** DESKTOP-QUOTA-3 (INV §§10/13) — The width-only cutoff in
-  `agent.css` ignores Resume's footprint in `ChatPanel.tsx`. At 1240 and
-  1280 px a stopped chat still uses the two full meters and pushes Resume onto
-  its own row. The header grows from 79 px without quota to 162 and 146 px
-  respectively. Account for the stopped controls when choosing the narrow form.
-  Check the same stopped and running snapshots across the cutoff, keeping Resume
-  and the quota heading reachable (FS-09.R100/A68, TS-08.R187).
-- **Must fix** DESKTOP-QUOTA-4 (INV §§10/13) — The desktop healthy meter
-  inherits the Context usage green fill in `agent.css`. Chromium rendered
-  `rgb(22, 132, 91)` for the 38% share, while Core's secondary text is
-  `rgb(37, 40, 45)`. Apply FS-20.R64's healthy fill and faint track to the
-  quota summary and panel as required by FS-09.R100. Verify the resolved healthy,
-  low and critical colors on both quota tracks.
+**Closed by `/fix` (2026-12-20):** DESKTOP-QUOTA-1 through -4 from `47f8ba79` (review of
+`c65c7e4c`) in `33d2a71e` and `38185306`. The summary and panel rows arm the reset wake beside
+the minute tick, so a reset between ticks ages the share at once. The heading row carries a
+hidden ", not current", which keeps the stale state in the narrow header's closed summary. A
+header holding Resume switches to the heading-row form below 66rem instead of 56rem. Healthy
+tracks use the secondary text fill over a faint track, and the healthy figure uses the same
+colour (FS-20.R64). FS-09.R100/A68 and TS-08.R187 were updated. The independent fix check
+(Codex `gpt-6.2-sol` High, Fast off, task `tk_ef9ac7cc4b0c9b32`) confirmed -1, -2 and -4.
+It found that a held "Resuming…" still wrapped at a 1024.39 px header (1363 px window),
+repaired in `38185306`. The two new Vitest regressions fail without the `33d2a71e` component
+change. Checks: `git diff --check`, `make check-specs`, 1,727 UI tests and `npm run build`.
+Chromium with synthetic snapshots passed 47 of 47 assertions. They cover reset aging
+with no request, then a fresh snapshot; stale and current accessibility trees at 1024 px;
+running and stopped sweeps from 1024 to 1440 px; held "Resuming…" from 1240 to 1480 px; and
+level fill, track and figure colours on the summary and panel. They also confirm unchanged
+390 px phone rows and the runtime line. Evidence is in shared project resources
+`desktop-quota-fix/` (reviewer: `desktop-quota-fixcheck/`). Limits: Core skin and
+Chromium only; no Safari, other skins, physical phone or live provider read. The Resume
+cutoff assumes the Files and Follow-ups controls, so without Follow-ups the narrow form
+starts earlier than needed.
 
 <a id="shared-user-file-reader-review"></a>
 
