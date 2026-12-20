@@ -83,7 +83,10 @@ and incomplete read-back, Stop, Cancel, restart, and a lost replacement acknowle
 Chrome exercised the historical Fork refusal and recovered a refused Edit across reload
 before successfully regenerating. Screenshots and the harness are in shared resources
 (`antigravity-history/`).
-The four packaged activation gates remain with the provider qualification operator.
+Independent Codex review reproduced four Must fix failures, including an unpublished
+first-message Edit candidate that survives restart. The whole unit is in **Review findings**
+for a Codex `/fix` pass. The four packaged activation gates remain with the provider
+qualification operator.
 
 [Display Antigravity quota and recover interrupted work](../ready-changes/antigravity-quota.md)
 has a verified display slice. The runtime fixtures exercised exact model membership, route and
@@ -281,23 +284,6 @@ None.
   switch shows it above the composer.
 
 ## Review queue
-
-### Clone, fork and edit Antigravity conversations
-
-- **Scope** — `d2bb6578..c2df6f07`, FS-09.R94/A62 and TS-04.R132. Review the head route
-  from both entry points, first Edit with attachments, the independently qualified historical
-  cursor route, and the same-session conversation-only rewind route as one unit. Include
-  `9b8b0230`, the shared launch-selection and rewind writer repair, and `c2df6f07`, the
-  delivery check that now waits for the Edit worker and prompt to settle. Both belong to
-  the same review unit and were recorded after its task was armed.
-- **Verification** — Both full Go variants, focused FTS5 race checks, all 1,688 UI tests,
-  specification checks, the embedded FTS5 build, and desktop Chromium refusal and recovery
-  passed. The full checks caught a second LaunchSpec builder and a missing caller for the
-  existing rewind writer. Both passed after the shared paths were restored. The shared
-  `antigravity-history/` resources hold screenshots, logs, and the browser harness.
-- **Next owner** — Independent Codex product review is queued as Chuck task
-  `tk_982166ff61fa01a0` with Fast requested. The provider qualification operator owns the four
-  independent [FS-09.A62 activation gates](ACCEPTANCE-GATES.md#antigravity-history-activation).
 
 ### Chuck standalone product website
 
@@ -616,6 +602,49 @@ remains unproven. The provider qualification operator owns the four packaged sig
 [CLI conversation management](https://antigravity.google/docs/cli/conversations/)
 
 ## Review findings
+
+### Clone, fork and edit Antigravity conversations (`d2bb6578..aef53696`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+The single FS-09.R94/A62 and TS-04.R132 unit includes the same-unit follow-ups `9b8b0230`
+and `c2df6f07`. Route the whole unit to Codex Sol for `/fix`. The provider qualification
+operator owns the four open [FS-09.A62 activation gates](ACCEPTANCE-GATES.md#antigravity-history-activation).
+
+- **Must fix** **AGY-HISTORY-1** (INV §4/§15/§22/§23, TS-01.R51 and TS-04.R113/R132) —
+  First-message Edit loses the identity of an acknowledged, unpublished native candidate on
+  restart. `internal/runtime/chat.go:2165` keeps the candidate ID in memory and writes an
+  empty native ID to the staged running row. `internal/server/edit.go:862` aborts the recovered
+  preparation without a candidate cleanup attempt. The isolated fixture restarted after
+  real preparation and before the decision. The original session and draft survived, but the
+  candidate still existed and the provider saw zero deletes. Keep an attempt-scoped cleanup
+  reference in the Edit owner once allocation is proved, and verify restart can dispose the
+  candidate without deleting the source or submitting the draft.
+- **Must fix** **AGY-HISTORY-2** (INV §2/§10/§11/§17, FS-09.R94/A62) — A failed native head
+  suppresses earlier Fork even when its own point is qualified. In
+  `internal/server/antigravity_history.go:168`, the failed head proof replaces the entire Clone
+  projection and drops `Historical`. The dashboard then uses the failed head gate for earlier
+  messages (`ui/src/components/chat/forkActions.ts:103`). The isolated fixture completed two
+  turns, failed a third, and successfully forked the first through HTTP while the agent
+  projection disabled the earlier action. Preserve the historical decision when rejecting
+  the head and test both UI projection and HTTP in the combined profile.
+- **Must fix** **AGY-HISTORY-3** (INV §1/§8/§24, FS-09.R94/A62 and TS-04.R132) — Stopped-chat
+  projection collapses stale Resume binding into absent qualification
+  (`internal/server/antigravity_history.go:73`). Replacing the isolated executable kept all
+  history RPCs blocked, but the UI and direct Clone response gave the generic qualification
+  refusal. Carry a stale-binding reason through route projection and admission so a stopped
+  chat asks the operator to Resume and recheck, without waking from a passive read.
+- **Must fix** **AGY-HISTORY-4** (INV §2/§5/§8/§17, FS-09.R94/A62 and TS-04.R132) —
+  `internal/server/antigravity_history.go:151` projects availability without the task ownership
+  guard enforced by `internal/server/clone.go:117` and `internal/server/edit.go:380`. With an
+  idle but assigned fixture chat, both actions appeared enabled while both HTTP requests were
+  refused, with zero candidate or prompt writes. Share the passive owner checks and refusal
+  reasons across projection and admission while retaining effect-time reservation checks.
+
+The original range passed the focused fixture suite and the current follow-ups passed the
+FTS5 race suite. Independent scenarios also passed conditional head refusal after an invisible
+native advance, independent child Resume, and Stop/Cancel before fork publication. Chrome
+replayed the earlier-Fork refusal and recovered Edit across reload. Shared evidence and the
+independent overlay are under `antigravity-history/`. The signed-in provider effects remain
+unverified.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
