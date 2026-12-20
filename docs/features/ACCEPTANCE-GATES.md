@@ -24,11 +24,12 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   and Stop cleanup of both processes. Unattended Chuck-action settlement stays gated (TS-04.R117):
   no 1.5.20 permission frame proves origin.
 
-### Antigravity chat control and coordination activation
+<a id="antigravity-chat-control-and-coordination-activation"></a>
 
-The provider qualification operator owns the open packaged signed-in FS-09.A56 and
-FS-09.A64 checks. Record the pinned executable identity and negotiated contract in each
-receipt. The local fake-ACP profile provides fixture evidence with production activation gated.
+The provider qualification operator owns the open packaged signed-in **Antigravity chat
+control and coordination checks** (FS-09.A56/A64). Record the pinned executable identity
+and negotiated contract in each receipt. The local fake-ACP profile provides fixture evidence
+with production activation gated.
 
 - **Coordination and skill invocation (A64).** Invoke a real project skill and trace mail,
   wake, ordinary approval, result, dependent stage and room participant/judge exchange.

@@ -1,13 +1,14 @@
 # Support Antigravity chat controls and coordinated work
 
-**State:** In progress
+**State:** Fixture-backed implementation complete in `6117342d..0b7426f5`. Independent implementation review queued.
 
 **Why:** Complete the operator-requested Antigravity expansion.
 
 **Relevant requirements:** [FS-09.R96/A64](../specs/features/FS-09-backends.md#expanded-antigravity-support),
 [TS-04.R134](../specs/tech/TS-04-integration-protocols.md#antigravity-integration-by-operation),
 FS-03.R50/R57–R61/R88/R124–R130, FS-06.R24–R27, FS-09.A56, FS-14.R70–R71/R83–R84,
-FS-16.R4/R17/R61, FS-18, FS-21.R42, TS-03.R44, TS-04.R51/R64/R117–R118, TS-10.R31/R65.
+FS-16.R4/R17/R61, FS-18, FS-21.R42, TS-03.R44, TS-04.R51/R64/R117–R118, TS-10.R31/R65,
+TS-13.R35.
 INV §§1, 4–6, 11, 15, 17–19, 23.
 
 ## Outcome

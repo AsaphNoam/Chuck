@@ -76,20 +76,25 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 ## Active change
 
+<a id="support-antigravity-chat-controls-and-coordinated-work"></a>
+
 [Support Antigravity chat controls and coordinated work](../ready-changes/antigravity-chat-coordination.md)
-has its control and report paths wired. The focused FTS5 fake-ACP and scoped MCP checks
-passed for Steer withdrawal, queued Send, one idle successor, an uncertain lost reply,
-generation-bound Stop, forms, scoped activity, and ordinary reports across cancellation
-and same-generation reassignment. A repeated report and a report from an earlier turn
-under the same handle were refused. Chromium verified pending Stop, timeout feedback
-and terminal settlement through the desktop and paired-phone handlers. The recovery
-fixture held the reply after commit, reopened the store and recovered release and the
-dependent. It also interrupted an ordinary approval before a task report could arrive.
-The broad suite exposed an attachment regression in the existing first Edit fixture.
-The repaired path preserves the local resource link and ordinary file-tool instructions.
-The FTS5 race rerun passed first Edit, the new attachment checks and coordinated-work
-fixtures. All 1,689 UI tests passed. Finish both Go
-variants and the final embedded build before queuing one review unit. The provider
+completed the isolated implementation in `6117342d..0b7426f5`. Fake ACP verified Steer
+withdrawal and queue delivery, one host-owned idle successor, an uncertain lost reply, forms,
+scoped activity and the model's attachment limits. The existing First Edit fixture verified
+the retained local resource link and ordinary file-tool instructions. Chromium exercised
+pending Stop, timeout feedback, Retry and terminal settlement through the desktop and
+paired-phone handlers.
+
+The scoped MCP fixture used the inventory sent on launch and again on wake. It refused
+unbound, delayed and repeated reports, including after same-generation reassignment and on
+a later turn with the same handle. Cancellation and exit retired pending approvals.
+After a lost reply, a reopened store retained one result and recovered its release and
+dependent. Shared mail, stage, standalone report and room checks passed.
+
+Both Go variants, the focused FTS5 race suite, 1,689 UI tests and the embedded build passed.
+Evidence and desktop and phone screenshots are in shared project resources
+(`antigravity-chat-coordination/`). The supervisor owns the queued review dispatch. The provider
 qualification operator owns the
 open [signed-in A56 and A64 checks](ACCEPTANCE-GATES.md#antigravity-chat-control-and-coordination-activation).
 
@@ -320,6 +325,20 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Support Antigravity chat controls and coordinated work
+
+- **Scope** — `6117342d..0b7426f5` implements the
+  [approved fixture-backed change](../ready-changes/antigravity-chat-coordination.md)
+  under FS-09.R96/A64, TS-04.R134 and TS-13.R35. Review current-generation control
+  admission, paired-phone Stop, the strict report transaction and the shared recovery paths.
+- **Verification** — Both complete Go variants, focused FTS5 race checks, 1,689 UI tests,
+  `make embed`, the FTS5 build at `0b7426f5` and 1024px desktop and 360px paired-phone
+  Chromium journeys passed. Evidence is in shared resources
+  (`antigravity-chat-coordination/`).
+- **Open acceptance** — The provider qualification operator owns the packaged signed-in
+  [A56 and separate A64 receipts](ACCEPTANCE-GATES.md#antigravity-chat-control-and-coordination-activation).
+  Production activation remains gated.
 
 ### Chuck standalone product website
 
@@ -741,10 +760,10 @@ generation alone are insufficient when a borrowed runtime takes another assignme
   execution-turn, stage-result, standalone compatibility and ordinary approval guards.
   `make check-specs` and `git diff --check` passed for the handoff closure.
 
-Implementation still owes the planned FS-09.A64 fixture at the scoped MCP boundary, including
-same-generation reassignment after approval, a later turn under the same handle, and durable
-result, release and dependent assertions. The provider qualification operator owns the open
-signed-in FS-09.A56/A64 checks before activation.
+The [fixture-backed implementation](#support-antigravity-chat-controls-and-coordinated-work)
+covers the scoped MCP boundary, including same-generation reassignment after approval,
+a later turn under the same handle and durable result, release and dependent assertions.
+The provider qualification operator owns the open signed-in FS-09.A56/A64 checks before activation.
 
 ## Review findings
 
