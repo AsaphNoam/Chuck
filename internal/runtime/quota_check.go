@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -40,19 +41,25 @@ const (
 // OnSessionCreated must durably record the probe session before any prompt;
 // an error refuses further effects.
 type QuotaCheckSpec struct {
-	BackendType      string
-	ModelID          string
-	Effort           string
-	Fast             bool
-	Env              []string
-	SourceCwd        string
-	Routing          string // QuotaCheckRouting of this selection
+	BackendType        string
+	ModelID            string
+	Effort             string
+	Fast               bool
+	Env                []string
+	SourceCwd          string
+	Routing            string // QuotaCheckRouting of this selection
+	ProviderExecutable string
+	ProviderSource     string
+	// ExecutorIdentity is frozen at Antigravity process start when sidecar
+	// qualification is installed.
+	ExecutorIdentity string
 	OnSessionCreated func(sessionID string) error
 }
 
 func quotaSelectionOf(spec LaunchSpec) QuotaCheckSpec {
 	return QuotaCheckSpec{BackendType: spec.BackendType, ModelID: spec.ModelID,
 		Env: append([]string(nil), spec.QuotaCheckEnv...), SourceCwd: spec.Cwd,
+		ProviderExecutable: spec.ProviderExecutable, ProviderSource: spec.ProviderSource, ExecutorIdentity: spec.sidecarExecutorIdentity,
 		Routing: QuotaCheckRouting(spec.BackendType, spec.QuotaCheckEnv, spec.Cwd)}
 }
 
@@ -216,7 +223,7 @@ func (c *ChatRuntime) startQuotaCheckProcess(ad backend.BackendAdapter, spec Quo
 // Codex environment before start; the handlers own every inbound frame.
 func (c *ChatRuntime) startIsolatedProcess(ad backend.BackendAdapter, spec QuotaCheckSpec, cwd string, isolate func([]string) ([]string, error),
 	onNotification func(string, json.RawMessage), onRequest func(*IncomingRequest)) (*agentState, error) {
-	cmd, err := c.spawnCmd(ad, LaunchSpec{BackendType: spec.BackendType, ModelID: spec.ModelID, Cwd: cwd, Env: spec.Env})
+	cmd, err := c.isolatedCommand(ad, spec, cwd)
 	if err != nil {
 		return nil, err
 	}
@@ -236,6 +243,15 @@ func (c *ChatRuntime) startIsolatedProcess(ad backend.BackendAdapter, spec Quota
 		}
 	}
 	return startIsolatedCommand(cmd, ad, start, onNotification, onRequest)
+}
+
+func (c *ChatRuntime) isolatedCommand(ad backend.BackendAdapter, spec QuotaCheckSpec, cwd string) (*exec.Cmd, error) {
+	cmd, err := c.spawnCmd(ad, LaunchSpec{BackendType: spec.BackendType, ModelID: spec.ModelID, Cwd: cwd, Env: spec.Env,
+		ProviderExecutable: spec.ProviderExecutable, ProviderSource: spec.ProviderSource})
+	if err == nil && spec.BackendType == antigravityBackendType {
+		cmd.Env = slices.DeleteFunc(cmd.Env, func(v string) bool { return strings.HasPrefix(v, "CHUCK_") })
+	}
+	return cmd, err
 }
 
 func startIsolatedCommand(cmd *exec.Cmd, ad backend.BackendAdapter, start func() error,

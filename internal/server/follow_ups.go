@@ -57,10 +57,11 @@ func (c followUpCaller) key() string {
 // followUpRuntime holds the in-memory side of formulation: cancel functions
 // for running attempts and the worker's wake signal.
 type followUpRuntime struct {
-	mu       sync.Mutex
-	running  map[string]context.CancelFunc // attempt -> cancel
-	byOrigin map[string]bool
-	wake     chan struct{}
+	mu        sync.Mutex
+	running   map[string]context.CancelFunc // attempt -> cancel
+	byOrigin  map[string]bool
+	wake      chan struct{}
+	cleanupMu sync.Mutex
 	// revisiting holds revisit commands being carried out in this process.
 	revisiting map[string]bool
 }
@@ -692,12 +693,16 @@ const sidecarCleanupRetry = 5 * time.Minute
 // failure stays owed and visible; a row whose attempt is still running is left
 // to that attempt (TS-15.R8, SIDECAR-DESIGN-2).
 func (s *Server) reconcileSidecarCleanups(ctx context.Context) {
+	rt := s.followUps()
+	if !rt.cleanupMu.TryLock() {
+		return
+	}
+	defer rt.cleanupMu.Unlock()
 	owed, err := s.stateStore.PendingSidecarCleanups()
 	if err != nil {
 		s.log.Error("sidecar: list owed cleanups", "err", err)
 		return
 	}
-	rt := s.followUps()
 	for _, c := range owed {
 		if ctx.Err() != nil {
 			return
@@ -709,7 +714,9 @@ func (s *Server) reconcileSidecarCleanups(ctx context.Context) {
 			continue
 		}
 		spec, err := s.sidecarCleanupSpec(c)
-		if err == nil {
+		if err == nil && c.Allocation != nil {
+			err = s.registry.Chat().CleanupAntigravitySidecar(ctx, spec, c, s.stateStore.RecordSidecarAllocationChild)
+		} else if err == nil {
 			err = s.registry.CleanupSidecarSession(ctx, spec, c.Session)
 		}
 		if err != nil {
@@ -742,19 +749,23 @@ func (s *Server) sidecarCleanupSpec(c state.SidecarCleanup) (runtime.QuotaCheckS
 	// Deleting a session runs no model; a removed model key falls back to
 	// the backend's default for its provider environment.
 	model, ok := be.Models[c.ModelKey]
-	if !ok {
+	if !ok && c.Allocation == nil {
 		model, ok = be.Models[be.DefaultModel]
 	}
 	if !ok {
 		return runtime.QuotaCheckSpec{}, fmt.Errorf("backend %q has no model to rebuild its environment", c.BackendID)
 	}
-	providerEnv, _, ae := providerLaunchLayer(be, model)
+	providerEnv, provider, ae := providerLaunchLayer(be, model)
 	if ae != nil {
 		return runtime.QuotaCheckSpec{}, ae
 	}
 	env := s.quotaCheckEnv(be, model, providerEnv)
-	return runtime.QuotaCheckSpec{BackendType: be.Type, Env: env, SourceCwd: c.SourceCwd,
-		Routing: runtime.QuotaCheckRouting(be.Type, env, c.SourceCwd)}, nil
+	sel := runtime.QuotaCheckSpec{BackendType: be.Type, Env: env, SourceCwd: c.SourceCwd,
+		Routing: runtime.QuotaCheckRouting(be.Type, env, c.SourceCwd), ProviderExecutable: provider.Path, ProviderSource: provider.Source}
+	if c.Allocation != nil {
+		sel.ModelID, sel.Effort, sel.Fast = c.Allocation.ModelID, c.Allocation.Effort, c.Allocation.Fast
+	}
+	return sel, nil
 }
 
 func (s *Server) dispatchFollowUpGenerations(ctx context.Context) {
@@ -1050,29 +1061,31 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 		spec.Origin = &runtime.SidecarOrigin{SessionID: origin.session, Cwd: origin.cwd}
 	}
 	selectionKey := quotaSelectionKey(sel)
+	antigravity := sel.BackendType == antigravityHistoryBackend
 	matchesOrigin := func() bool {
 		current, err := s.quotaCheckSpec(f.OriginAgentID)
 		if err != nil || quotaSelectionKey(current) != selectionKey {
 			return false
 		}
+		if antigravity && (current.ProviderExecutable != sel.ProviderExecutable || current.ProviderSource != sel.ProviderSource ||
+			current.ExecutorIdentity != sel.ExecutorIdentity) {
+			return false
+		}
 		currentOrigin, err := s.readFollowUpOriginIdentity(f.OriginAgentID)
 		return err == nil && currentOrigin == origin
 	}
-	spec.Revalidate = func(native bool) bool {
-		if s.lifecycleInFlight(f.OriginAgentID) || !matchesOrigin() {
-			return false
-		}
-		if !native {
-			return true
-		}
+	nativeHeadCurrent := func() bool {
 		if origin.generation != "" {
 			status, err := s.stateStore.ReadStatus(f.OriginAgentID)
-			if err != nil || status.State != "idle" {
+			if err != nil || status.State != "idle" || antigravity && s.registry.Chat().OwnsWork(f.OriginAgentID) {
 				return false
 			}
 		}
 		currentHead, err := refs.TranscriptHead(f.OriginAgentID)
 		return err == nil && currentHead == head
+	}
+	spec.Revalidate = func(native bool) bool {
+		return !s.lifecycleInFlight(f.OriginAgentID) && matchesOrigin() && (!native || nativeHeadCurrent())
 	}
 	if !spec.Revalidate(false) {
 		finish(state.FollowUpGenerationResult{Error: "The originating conversation changed. Retry to use its current context."})
@@ -1082,7 +1095,9 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 	// it the attempt still runs on the bounded excerpts (TS-15.R4/R5). The
 	// grant ends with the attempt's context, so resolving or superseding the
 	// item revokes it before cleanup returns (TS-15.R9).
-	if head > 0 {
+	if antigravity {
+		spec.Antigravity = s.antigravityFollowUpPlan(ctx, f, origin, spec, matchesOrigin, nativeHeadCurrent)
+	} else if head > 0 {
 		if retrieval, release, err := s.sidecarRetrieval.grant(ctx, s.cfg.Port, f.OriginAgentID, head, runtime.SidecarDefaultTimeout+30*time.Second); err == nil {
 			defer release()
 			spec.Retrieval, spec.Instructions = retrieval, followUpRetrievalInstructions
@@ -1092,7 +1107,7 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 	s.log.Debug("follow-ups: sidecar finished", "item", f.ItemID, "attempt", attempt,
 		"status", out.Status, "route", out.Route, "native_failure", out.NativeFailure, "backend", out.Backend,
 		"model", out.ModelID, "provenance", out.Provenance, "usage", out.Usage, "cleaned", out.Cleaned)
-	if out.Cleaned {
+	if out.Cleaned && !antigravity {
 		if err := s.stateStore.ResolveSidecarAttempt(attempt); err != nil {
 			s.log.Error("follow-ups: settle formulation cleanup", "item", f.ItemID, "err", err)
 		}
@@ -1111,11 +1126,17 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 	// and switch admission. The store independently fences item mutations.
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
-	if _, busy := s.lifecycleBusy[f.OriginAgentID]; busy || !matchesOrigin() {
+	if _, busy := s.lifecycleBusy[f.OriginAgentID]; busy || !matchesOrigin() ||
+		antigravity && out.Route == runtime.SidecarRouteNative && !nativeHeadCurrent() {
 		finish(state.FollowUpGenerationResult{Route: route, Error: "The originating conversation changed. Retry to use its current context."})
 		return
 	}
-	finish(state.FollowUpGenerationResult{Title: title, Description: desc, Route: route})
+	result := state.FollowUpGenerationResult{Title: title, Description: desc, Route: route}
+	if antigravity {
+		result.Provenance = &state.FollowUpProvenance{Revision: out.Provenance.Revision, Head: out.Provenance.Head,
+			Backend: out.Backend, ModelID: out.ModelID}
+	}
+	finish(result)
 }
 
 // ---- agent tool adapter (messaging.FollowUpControl) ----

@@ -87,6 +87,7 @@ type SidecarSpec struct {
 	// Chuck home that owns it (SidecarScratchOwner), so that home's startup
 	// can remove what a crash left behind (R8/R9). Empty leaves it untagged.
 	ScratchOwner string
+	Antigravity  *AntigravitySidecarPlan
 }
 
 // sidecarScratchPrefix starts every sidecar's temporary working directory.
@@ -333,6 +334,9 @@ func (s *sidecarSink) onNotification(method string, params json.RawMessage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if sessionID != s.sessionID || s.sessionID == "" {
+		if s.provider == antigravityBackendType && (kind == "tool_call" || kind == "tool_call_update") {
+			s.tool = true
+		}
 		return
 	}
 	if failure, ok := decodeSessionFailureRecord(params); ok {
@@ -398,6 +402,11 @@ func (s *sidecarSink) onNotification(method string, params json.RawMessage) {
 }
 
 func (s *sidecarSink) onRequest(req *IncomingRequest) {
+	if s.provider == antigravityBackendType {
+		s.mu.Lock()
+		s.tool = true
+		s.mu.Unlock()
+	}
 	// No permission, elicitation, file or terminal authority is offered.
 	if req.Method == "session/request_permission" {
 		if option := s.retrievalPermission(req.Params); option != "" {
@@ -464,10 +473,20 @@ func (s *sidecarSink) toolAttempted() bool {
 // returning. A native attempt that could not run, and whose resources were
 // disposed, falls back to the fresh route on the same selection (R2).
 func (c *ChatRuntime) RunSidecar(ctx context.Context, spec SidecarSpec) SidecarOutcome {
-	if !sidecarNative(spec) {
-		return c.runSidecarRoute(ctx, spec, false)
+	run := c.runSidecarRoute
+	native := sidecarNative(spec)
+	if spec.Selection.BackendType == antigravityBackendType {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, sidecarTimeout(spec))
+		defer cancel()
+		run = c.runAntigravitySidecarRoute
+		native = spec.Antigravity != nil && spec.Antigravity.SourceCut.Valid(spec.Provenance.SessionID) &&
+			spec.Antigravity.NativeBinding != ""
 	}
-	out := c.runSidecarRoute(ctx, spec, true)
+	if !native {
+		return run(ctx, spec, false)
+	}
+	out := run(ctx, spec, true)
 	// A native fence that fails while the frozen identity still holds means
 	// the parent only advanced or was busy: the native snapshot may hold later
 	// turns, but the frozen prefix is intact, so the fresh route can use it.
@@ -476,10 +495,17 @@ func (c *ChatRuntime) RunSidecar(ctx context.Context, spec SidecarSpec) SidecarO
 	appended := out.Status == SidecarStale && spec.Revalidate != nil && spec.Revalidate(false)
 	if (out.Status == SidecarUnavailable || out.Status == SidecarFailed || appended) && out.Cleaned && ctx.Err() == nil {
 		reason := out.Reason
-		out = c.runSidecarRoute(ctx, spec, false)
+		out = run(ctx, spec, false)
 		out.NativeFailure = reason
 	}
 	return out
+}
+
+func sidecarTimeout(spec SidecarSpec) time.Duration {
+	if spec.Timeout > 0 {
+		return spec.Timeout
+	}
+	return SidecarDefaultTimeout
 }
 
 func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, native bool) SidecarOutcome {
@@ -514,11 +540,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 	if err != nil {
 		return fail(SidecarFailed, "Chuck could not create the temporary workspace.")
 	}
-	timeout := spec.Timeout
-	if timeout <= 0 {
-		timeout = SidecarDefaultTimeout
-	}
-	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	runCtx, cancel := context.WithTimeout(ctx, sidecarTimeout(spec))
 	defer cancel()
 	sink := &sidecarSink{retrieval: spec.Retrieval, provider: spec.Selection.BackendType}
 	isolate := withCodexSidecarIsolation
@@ -735,6 +757,14 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 	if native && spec.Revalidate != nil && !spec.Revalidate(true) {
 		return stale()
 	}
+	return sidecarPromptResult(sel.BackendType, out, res, err, sink)
+}
+
+func sidecarPromptResult(backendType string, out SidecarOutcome, res json.RawMessage, err error, sink *sidecarSink) SidecarOutcome {
+	fail := func(status SidecarStatus, reason string) SidecarOutcome {
+		out.Status, out.Reason = status, reason
+		return out
+	}
 	var result acpPromptResult
 	if err == nil && json.Unmarshal(res, &result) == nil && result.Usage != nil {
 		out.Usage = &SidecarUsage{InputTokens: result.Usage.InputTokens, OutputTokens: result.Usage.OutputTokens,
@@ -754,7 +784,7 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 	if err == nil && recoveredByTerminalSuccess(provider, hasResultFailure) {
 		failure = nil
 	}
-	if rpcQuotaRefusal(sel.BackendType, err) || failure != nil && failure.Quota {
+	if rpcQuotaRefusal(backendType, err) || failure != nil && failure.Quota {
 		return fail(SidecarQuota, "The provider's usage limit refused the operation.")
 	}
 	if err != nil || failure != nil || provider != TurnCompleted {

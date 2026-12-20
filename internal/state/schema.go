@@ -1292,6 +1292,11 @@ INSERT INTO sidecar_cleanups SELECT *, '' FROM sidecar_cleanups_v87;
 DROP TABLE sidecar_cleanups_v87;
 CREATE INDEX idx_sidecar_cleanup_owner ON sidecar_cleanups(consumer, owner_id);`,
 	},
+	{
+		version: 98,
+		sql: `ALTER TABLE follow_ups ADD COLUMN gen_provenance_json TEXT NOT NULL DEFAULT ''
+CHECK(length(CAST(gen_provenance_json AS BLOB)) <= 4096);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

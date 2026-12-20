@@ -2,6 +2,7 @@ package state
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -54,13 +55,23 @@ type FollowUpSource struct {
 
 // FollowUpGeneration is the consumer-owned formulation state (TS-16.R7).
 type FollowUpGeneration struct {
-	State            string    `json:"state"` // none | pending | running | failed | completed | superseded | interrupted
-	Attempt          string    `json:"attempt,omitempty"`
-	ExpectedRevision int64     `json:"expected_revision,omitempty"`
-	Error            string    `json:"error,omitempty"`
-	Route            string    `json:"route,omitempty"`
-	Session          string    `json:"-"` // private cleanup handle (TS-15.R9)
-	UpdatedAt        time.Time `json:"updated_at,omitempty"`
+	State            string              `json:"state"` // none | pending | running | failed | completed | superseded | interrupted
+	Attempt          string              `json:"attempt,omitempty"`
+	ExpectedRevision int64               `json:"expected_revision,omitempty"`
+	Error            string              `json:"error,omitempty"`
+	Route            string              `json:"route,omitempty"`
+	Session          string              `json:"-"` // private cleanup handle (TS-15.R9)
+	UpdatedAt        time.Time           `json:"updated_at,omitempty"`
+	Provenance       *FollowUpProvenance `json:"provenance,omitempty"`
+}
+
+// FollowUpProvenance records the frozen evidence of a published formulation.
+// Provider session identifiers stay in private runtime and cleanup records.
+type FollowUpProvenance struct {
+	Revision int64  `json:"revision"`
+	Head     int64  `json:"head"`
+	Backend  string `json:"backend"`
+	ModelID  string `json:"model_id"`
 }
 
 type FollowUp struct {
@@ -113,7 +124,7 @@ type FollowUpFilter struct {
 
 const followUpColumns = `item_id, collection_id, origin_agent_id, origin_name, origin_session, revision, status, title,
  description, capture_selection, capture_instruction, capture_input, created_by, created_at, updated_at,
- gen_state, gen_attempt, gen_expected_revision, gen_error, gen_route, gen_session, gen_updated_at`
+ gen_state, gen_attempt, gen_expected_revision, gen_error, gen_route, gen_session, gen_updated_at, gen_provenance_json`
 
 func newFollowUpID(prefix string) (string, error) { return newContextID(prefix) }
 
@@ -213,11 +224,11 @@ type followUpQueryer interface {
 
 func scanFollowUp(row interface{ Scan(...any) error }) (FollowUp, error) {
 	var f FollowUp
-	var created, updated, genUpdated string
+	var created, updated, genUpdated, provenance string
 	err := row.Scan(&f.ItemID, &f.CollectionID, &f.OriginAgentID, &f.OriginName, &f.OriginSession, &f.Revision, &f.Status,
 		&f.Title, &f.Description, &f.CaptureSelection, &f.CaptureInstruction, &f.CaptureInput, &f.CreatedBy, &created, &updated,
 		&f.Generation.State, &f.Generation.Attempt, &f.Generation.ExpectedRevision, &f.Generation.Error, &f.Generation.Route,
-		&f.Generation.Session, &genUpdated)
+		&f.Generation.Session, &genUpdated, &provenance)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, ErrNotFound
 	}
@@ -228,6 +239,11 @@ func scanFollowUp(row interface{ Scan(...any) error }) (FollowUp, error) {
 	f.UpdatedAt, _ = parseTime(updated)
 	if genUpdated != "" {
 		f.Generation.UpdatedAt, _ = parseTime(genUpdated)
+	}
+	if provenance != "" {
+		if err := json.Unmarshal([]byte(provenance), &f.Generation.Provenance); err != nil {
+			return f, err
+		}
 	}
 	return f, nil
 }
@@ -430,7 +446,7 @@ func (s *Store) MutateFollowUp(req FollowUpRequest, itemID string, expected int6
 		if owed {
 			return cur, false, "", ErrFollowUpCleanupOwed
 		}
-		sets = append(sets, "gen_state = 'pending'", "gen_attempt = ''", "gen_error = ''", "gen_route = ''", "gen_session = ''", "gen_updated_at = ?")
+		sets = append(sets, "gen_state = 'pending'", "gen_attempt = ''", "gen_error = ''", "gen_route = ''", "gen_session = ''", "gen_provenance_json = ''", "gen_updated_at = ?")
 		args = append(args, formatTime(now))
 	}
 	if len(sets) == 0 && len(m.AddSources) == 0 {
@@ -588,6 +604,7 @@ type FollowUpGenerationResult struct {
 	Description string
 	Route       string
 	Error       string // non-empty for a failed attempt
+	Provenance  *FollowUpProvenance
 }
 
 // FinishFollowUpGeneration settles attempt. Prose applies only while the item
@@ -623,8 +640,16 @@ func (s *Store) FinishFollowUpGeneration(itemID, attempt string, r FollowUpGener
 		if owed {
 			return false, ErrFollowUpConflict
 		}
+		var provenance string
+		if r.Provenance != nil {
+			raw, err := json.Marshal(r.Provenance)
+			if err != nil {
+				return false, err
+			}
+			provenance = string(raw)
+		}
 		_, err = tx.Exec(`UPDATE follow_ups SET title = ?, description = ?, revision = revision + 1, updated_at = ?, gen_state = 'completed',
- gen_route = ?, gen_updated_at = ? WHERE item_id = ?`, r.Title, r.Description, now, r.Route, now, itemID)
+ gen_route = ?, gen_updated_at = ?, gen_provenance_json = ? WHERE item_id = ?`, r.Title, r.Description, now, r.Route, now, provenance, itemID)
 		if err == nil {
 			return true, tx.Commit()
 		}

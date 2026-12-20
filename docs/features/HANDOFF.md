@@ -79,9 +79,11 @@ links the setup change, seven expansion units and their provider acceptance crit
 is claimed from the independently verified design in `a3c15798`. Migration 97 extends the
 cleanup ledger with one reservation per allocation. The FTS5 state Follow-ups suite verifies
 that supersession and restart preserve the obligation, retry and publication are fenced, and
-settlement restores retry without replacing manual text. `make check-specs` passed. Next:
-fixture-qualified execution, native boundary and cleanup, then server and HTTP verification.
-Both FS-09.A63 activation receipts remain owed.
+settlement restores retry without replacing manual text. The focused FTS5 Antigravity HTTP
+matrix verifies independent route admission, the exact binary and readbacks, complete native
+context, excerpt-only execution, guarded publication, and allocation recovery without replay.
+Migration 98 retains the result's frozen provenance. Both FS-09.A63 activation receipts remain
+owed. Next: complete repository build, both test variants and the focused race suite.
 
 [Clone, fork and edit Antigravity conversations](../ready-changes/antigravity-history.md)
 closed AGY-HISTORY-1 through -4 from `6c817576`. The independent check (Codex

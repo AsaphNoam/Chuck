@@ -2503,7 +2503,7 @@ superseded owners. A lost replacement acknowledgement is delivery uncertainty un
 TS-02.R69, with no automatic resend. A fork, replay-free Resume or interactive
 `/rewind` cannot qualify this route. Other backends retain R110/R126–R129 behavior.
 
-**R133 (planned) — Generate follow-ups in isolated Antigravity sessions.** Apply TS-15.R1–R2
+**R133 (fixture-backed, activation gated) — Generate follow-ups in isolated Antigravity sessions.** Apply TS-15.R1–R2
 and TS-16.R7–R8 with the following Antigravity admission and teardown rules.
 
 **Selection and independent route admission.** Freeze the active revision, transcript head,
@@ -2578,6 +2578,17 @@ publication, fallback or a new allocation. Validate the terminal outcome, confir
 durable disposal before conditional result commit against the still-open item, current attempt and
 frozen origin; record the actual route and provenance. Restart never resumes a claimed request;
 explicit retry after settlement creates a new attempt and freezes context again.
+
+The fixture profile uses excerpts with an empty MCP inventory. Its `chuckSidecar` evidence
+binds the initialized ACP route to the source session and the active provider route, account and
+config. After allocation it binds the exact child and allocation to that same scope. The
+allocation-correlated inspect response confirms the effective model after R116 setup, and on
+the native route it confirms the live source head and the child's inherited complete cut.
+Lookup and disposal settle only the creating allocation, with terminal absence fencing delayed
+allocation. The private worker consumes the turn result without registering a chat, a mailbox
+or normal hooks and turn-budget effects. Migration 97 preserves the obligation across restart,
+and migration 98 records the successful attempt's frozen revision, byte head and effective
+selection with the published route. The fixture extension supplies no production qualification.
 
 **R134 (planned) — Support Antigravity chat controls and coordinated work.** Normalize Antigravity
 events at the existing ACP boundary. Decide each capability from the negotiated extension or

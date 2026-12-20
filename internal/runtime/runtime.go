@@ -68,8 +68,9 @@ type LaunchSpec struct {
 	ProviderExecutable string
 	// ProviderSource is the winning selection source ("bundled" for an
 	// explicit Chuck bundle), so failures name the right repair.
-	ProviderSource string
-	SkipPerms      bool // effective skip_permissions after role/global resolution
+	ProviderSource          string
+	sidecarExecutorIdentity string
+	SkipPerms               bool // effective skip_permissions after role/global resolution
 	// AutoApproveTools is the current code-derived set of Chuck MCP tool
 	// identities allowed once without entering the human permission gate.
 	AutoApproveTools map[string]struct{}

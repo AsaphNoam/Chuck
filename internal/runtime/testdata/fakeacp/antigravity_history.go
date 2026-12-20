@@ -93,6 +93,9 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 		return strings.TrimSpace(string(raw))
 	}
 	mode := readMode()
+	if handleAntigravitySidecarFixture(dir, msg) {
+		return
+	}
 	var request struct {
 		Session          string            `json:"sessionId"`
 		Source           string            `json:"sourceSessionId"`
@@ -130,8 +133,7 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 		respond(id, result)
 	}
 	setup := func(model string) []map[string]any {
-		return []map[string]any{{"id": "model", "name": "Model", "category": "model", "type": "select",
-			"currentValue": model, "options": []map[string]string{{"value": "fixture-default", "name": "Default"}, {"value": "native-pro", "name": "Pro"}}}}
+		return fixtureAntigravityModels(model)
 	}
 	conversation, exists := fixtureLoad(dir, request.Session)
 	registration := ""

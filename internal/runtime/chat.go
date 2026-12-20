@@ -46,6 +46,7 @@ type ChatRuntime struct {
 	messageMu                   sync.RWMutex
 	edits                       editReservations
 	antigravityHistoryQualifier func(path string, args, env []string) AntigravityHistoryQualification
+	antigravitySidecarQualifier func(AntigravitySidecarSelection, string) AntigravitySidecarQualification
 	messageOutcome              func(string, string, string) error
 	// transitionObserver sees exact-claim receipt transitions (tests).
 	transitionObserver func(string, string, string)
@@ -204,8 +205,14 @@ func (c *ChatRuntime) spawnCmd(ad backend.BackendAdapter, spec LaunchSpec) (*exe
 func (c *ChatRuntime) startCmd(cmd *exec.Cmd, spec *LaunchSpec) error {
 	if spec.BackendType == antigravityBackendType {
 		qualification := c.qualifyAntigravityHistory(*spec, cmd)
+		if c.hasAntigravitySidecarQualifier() {
+			spec.sidecarExecutorIdentity = sidecarExecutableIdentity(cmd.Path)
+		}
 		if err := cmd.Start(); err != nil {
 			return err
+		}
+		if spec.sidecarExecutorIdentity != "" && spec.sidecarExecutorIdentity != sidecarExecutableIdentity(cmd.Path) {
+			spec.sidecarExecutorIdentity = ""
 		}
 		if qualification.Routes.Binding != "" && qualification == c.qualifyAntigravityHistory(*spec, cmd) {
 			spec.historyQualification = qualification

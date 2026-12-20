@@ -56,13 +56,15 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 Select by scope. Each item owns a separate implementation and review unit.
 
-- [Generate follow-ups in isolated Antigravity sessions](antigravity-follow-ups.md)
 - [Support Antigravity chat controls and coordinated work](antigravity-chat-coordination.md)
 - [Supervise Antigravity terminal sessions and hooks](antigravity-terminal.md)
 - [Connect native Antigravity configuration](antigravity-federation.md)
 - [Offer an explicit bundled Antigravity runtime](antigravity-distribution.md)
 
 ## Changes in progress
+
+- [Generate follow-ups in isolated Antigravity sessions](antigravity-follow-ups.md) — fixture
+  implementation verified in focused suites. Separate fresh and native activation receipts are owed.
 
 - [Clone, fork and edit Antigravity conversations](antigravity-history.md) — fixture-backed
   repairs verified. Four separate live qualifications remain open.

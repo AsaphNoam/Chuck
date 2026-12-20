@@ -35,6 +35,8 @@ type SidecarCleanup struct {
 // an R133 provider effect. Binding is an opaque identity, with no credentials.
 type SidecarAllocation struct {
 	Route, Binding, Source, ModelID, Scratch, Child string
+	Effort                                          string
+	Fast                                            bool
 	PID                                             int
 	Birth                                           time.Time
 }
@@ -65,6 +67,9 @@ func (s *Store) RecordSidecarAllocationChild(c SidecarCleanup, child string) err
 	if c.Allocation == nil || child == "" || child == c.Allocation.Source || len(child) > MaxCursorBytes {
 		return ErrFollowUpInvalid
 	}
+	if !s.NativeSessionUnused(child) {
+		return ErrFollowUpConflict
+	}
 	if c.Allocation.Child != "" && c.Allocation.Child != child {
 		return ErrFollowUpConflict
 	}
@@ -90,6 +95,23 @@ func requireSidecarRow(res sql.Result, err error) error {
 	if n, err := res.RowsAffected(); err != nil {
 		return err
 	} else if n != 1 {
+		return ErrFollowUpConflict
+	}
+	return nil
+}
+
+// VerifySidecarAllocation checks the owed private child before prompt admission.
+func (s *Store) VerifySidecarAllocation(c SidecarCleanup) error {
+	raw, err := json.Marshal(c.Allocation)
+	if err != nil {
+		return err
+	}
+	var exists bool
+	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM sidecar_cleanups
+ WHERE attempt = ? AND session = ? AND allocation_json = ?)`, c.Attempt, c.Session, string(raw)).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
 		return ErrFollowUpConflict
 	}
 	return nil

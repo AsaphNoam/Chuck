@@ -66,12 +66,13 @@ func (s *Server) quotaCheckSpec(agentID string) (runtime.QuotaCheckSpec, error) 
 	if ae != nil {
 		return runtime.QuotaCheckSpec{}, ae
 	}
-	providerEnv, _, ae := providerLaunchLayer(be, model)
+	providerEnv, provider, ae := providerLaunchLayer(be, model)
 	if ae != nil {
 		return runtime.QuotaCheckSpec{}, ae
 	}
 	env := s.quotaCheckEnv(be, model, providerEnv)
 	return runtime.QuotaCheckSpec{BackendType: be.Type, ModelID: contract.ProviderModelID(), Effort: a.Effort, Fast: a.Fast,
+		ProviderExecutable: provider.Path, ProviderSource: provider.Source,
 		Env: env, SourceCwd: snap.Cwd, Routing: runtime.QuotaCheckRouting(be.Type, env, snap.Cwd)}, nil
 }
 
