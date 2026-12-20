@@ -80,6 +80,26 @@ Chuck's handling of the four routes with fake ACP and isolated homes. The instal
 fork and AIR rewind advertisements. The [design review](HANDOFF.md#antigravity-history-design-review)
 records the evidence and candidate sequence.
 
+<a id="antigravity-follow-up-activation"></a>
+
+The provider qualification operator owns two independent **Antigravity Follow-ups gates**
+(FS-09.A63, TS-04.R133), after the [design findings](HANDOFF.md#review-findings) close.
+Use packaged Chuck, an identified installed `agy` executable and ACP interface, an isolated
+signed-in provider scope and disposable workspace. Record the effective model, actual route,
+latest-correction result, provider-enforced tool restrictions and disposal evidence per route.
+Keep each route unavailable until its own receipt qualifies it.
+
+- **Fresh on the originating model:** Prove the isolated scratch profile excludes ambient tools,
+  hooks, plugins and external MCP. Verify attributed bounded transcript reads, or qualify the
+  excerpt-only profile with retrieval withheld. Generate from the frozen prefix while the parent
+  is busy or stopped. Exercise timeout, cancellation, lost allocation acknowledgement and restart.
+  Check provider history, cleanup and unchanged parent input, transcript and registration.
+- **Native isolated branch:** Separately prove the complete frozen native boundary, effective
+  model, independent restricted lifetime, private result and exact disposal or non-persistence.
+  Exercise lost allocation acknowledgement and restart before child recording, with the parent
+  intact. When fallback is eligible, verify cleanup precedes the independently qualified fresh
+  route. Record cache usage only when the provider supplies it.
+
 - **ACP adapter refresh (FS-09.A57–A59, TS-06.R37, TS-04.R119–R122):** credentialed runs on the
   packaged Claude ACP 0.115.1 / Codex ACP 2.13.0 stack (Claude Code 2.1.337, Codex 0.172.0)
   with each Bundle and one current Installed CLI, recording versions, platform, auth mode and
