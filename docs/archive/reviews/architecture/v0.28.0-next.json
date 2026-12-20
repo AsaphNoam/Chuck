@@ -179,6 +179,14 @@
       "closes": ["ARCH-POST028-19"],
       "verified": true,
       "evidence": "Independent fix check, spec checks, focused paired, local and project reader tests, SQLite FTS5 paired-route race checks, and tagged build passed. TestRemoteTrackedFileUsesClassifiedDirectory verifies that an ordinary directory rotation after admission preserves the body and probe revision from the admitted directory. The default broad suite hit CI-QPAUSE-1 and the catalog subsecond-order check, both of which also failed with the repair's Go files restored to their parent versions. Host disk exhaustion interrupted the broad FTS5 run."
+    },
+    {
+      "kind": "fix",
+      "commits": ["9cddfd3bacc2d3286d899f5a6c49cb3a6f4b8be8", "a27e8aa16274a2f894ad67ee97af9dfbe9c2b180"],
+      "finding_ids": ["ARCH-POST028-12", "ARCH-POST028-13", "ARCH-POST028-16", "ARCH-POST028-17", "ARCH-POST028-18"],
+      "closes": ["ARCH-POST028-12", "ARCH-POST028-13", "ARCH-POST028-16", "ARCH-POST028-17", "ARCH-POST028-18"],
+      "verified": true,
+      "evidence": "Independent Codex gpt-6.2-sol High check (a_8a2e94) closed -16 and -18 and confirmed residuals in -12 (truncated queue read), -13 (unbounded discovery) and -17 (source-count work, saturated progress page, sources past 20); a27e8aa1 repaired each. HTTP refusal projection (real, legacy, empty), off-loop bounded cleanup sweep with keyset discovery, prior-start mail ownership, queue-read ordering and truncation, indexed list source range (query plan), rotating item progress reads and Show all sources each have a regression that fails on the prior code. make test (both variants), make build, focused -race, check-specs, UI 1713/1713 and UI build passed. Residual: startup still reads every owed Antigravity cleanup once before the worker to protect owned scratch; it is not repeated per tick."
     }
   ]
 }

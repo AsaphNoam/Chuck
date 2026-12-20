@@ -1438,44 +1438,6 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   Finder from either is hidden behind the open dialog. Report in the active surface. Verify a
   blocked write is visible with each dialog open (TS-08.R173, INV §§8/13).
 
-### ARCH-POST028 — combined review of `0622c467` after `v0.28.0` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Worth fixing** **ARCH-POST028-12** — A queue release or assignment transfer before the
-  phone's first successful positive poll can leave a permanent “Queued” notice
-  (`ui/src/remote/AgentScreen.tsx:834–848`, `internal/state/attachment_receipts.go:217–274`).
-  Absence only clears the notice after an earlier positive poll, and the original conversation
-  may receive no matching delivery event. The isolated component probe showed the stale
-  “Queued” notice beside the released input. Verify immediate release and transfer before the
-  first post-acceptance GET, including a delayed pre-acceptance response (TS-09.R69–R71,
-  INV §§19/20).
-- **Worth fixing** **ARCH-POST028-13** — The formulation loop serially waits for every due
-  historical provider cleanup before admitting pending generation
-  (`internal/server/follow_ups.go:475–490,508–536`, `internal/state/sidecar_cleanups.go:37–43`).
-  Broken disposal can monopolize the loop while formulation slots are free. Separate the
-  schedules and bound cleanup batches. Verify that a new capture starts while multiple cleanup
-  operations time out (TS-15.R8, TS-16.R7, INV §§16/18).
-- **Worth fixing** **ARCH-POST028-16** — Consolidating through thoughts exposes a latent mail
-  attribution bug in the shared desktop/phone projection. A standalone mail record, a thought
-  and a later matching tool call form one run. The reducer assigns mail to that future call
-  (`ui/src/components/chat/toolRun.tsx:36–38,46–74`). The isolated projection probe verified
-  that the standalone record disappears and the later call gains its details. Require the
-  owner to have started before the record, and retain ambiguous mail chronologically
-  (TS-08.R161/R184, INV §§8/20).
-- **Worth fixing** **ARCH-POST028-17** — Follow-up list reads hydrate every source for every
-  item, source limits apply per mutation, and the desktop polls every loaded page while
-  generation is pending (`internal/state/follow_ups.go:413–415,430–476`,
-  `internal/server/follow_ups.go:276–279`, `ui/src/api/followUps.ts:146–154`). Page size
-  does not bound the evidence carried by a list or the work repeated by polling. Use a shared
-  bounded list projection and read exact evidence from detail. Verify payload size and
-  request cost after repeated source appends and multiple loaded pages (TS-16.R4, INV §16).
-- **Worth fixing** **ARCH-POST028-18** — Run detail uses a regexp over persisted English
-  attention text to reconstruct the synthesis-size refusal and limit
-  (`ui/src/features/pipelines/RunBrowser.tsx:122–131`,
-  `internal/state/pipeline_tasks.go:660–664`, `internal/pipeline/rooms.go:132`). The
-  component fixture independently spells the same prose. Make the run projection authoritative
-  for the reason and numeric limit. Exercise the real output refusal through its HTTP
-  projection, including a legacy paused row and a different failure (FS-14.R86/A52, INV §§2/17/20).
-
 ### SKILL-PICK-DUPLICATE-1 — Android phone skill picker investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** **SKILL-PICK-IME-1** — The Android Chrome recording reproduces text corruption
