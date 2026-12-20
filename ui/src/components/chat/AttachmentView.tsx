@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import type { AttachmentDescriptor } from "../../api/types";
+import type { AttachmentDescriptor, FileContent } from "../../api/types";
+import { FileViewer } from "./FileViewer";
 import { attachmentURL } from "../../api/client";
 import { isPreviewImage, type DraftAttachment } from "./attachments";
 import { MarkedSourceText, SearchEventContext, useSourceTextRanges } from "./searchPassage";
@@ -18,7 +19,9 @@ export function MessageAttachments({ agentId, attachments }: { agentId: string; 
   const event = useContext(SearchEventContext);
   const offset = (event?.kind ?? event?.type) === "assistant_image" ? 0 : 1;
   return attachments.length ? <div className="chat-attachment-strip chat-message-attachments">
-    {attachments.map((attachment,index) => <AttachmentTile key={attachment.id} item={{
+    {attachments.map((attachment,index) => attachment.kind === "file"
+      ? <SharedFileAttachment key={attachment.id} agentId={agentId} attachment={attachment} partIndex={offset+index} />
+      : <AttachmentTile key={attachment.id} item={{
       partIndex: offset+index,
       name: attachment.name,
       size: attachment.size,
@@ -26,6 +29,59 @@ export function MessageAttachments({ agentId, attachments }: { agentId: string; 
       src: attachmentURL(agentId, attachment.id),
     }} />)}
   </div> : null;
+}
+
+function SharedFileAttachment({ agentId, attachment, partIndex }: { agentId: string; attachment: AttachmentDescriptor; partIndex: number }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const load = useCallback(async (): Promise<FileContent> => {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const response = await fetch(attachmentURL(agentId, attachment.id), { signal: controller.signal });
+    if (!response.ok) throw await responseError(response);
+    if (!response.body) throw new Error("The file response was empty.");
+    const reader = response.body.getReader();
+    const limit = 1024 * 1024;
+    const bytes = new Uint8Array(limit);
+    let size = 0;
+    let truncated = false;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const take = Math.min(value.length, limit - size);
+        bytes.set(value.subarray(0, take), size);
+        size += take;
+        if (take < value.length) { truncated = true; await reader.cancel(); break; }
+      }
+    } finally { reader.releaseLock(); }
+    let content: string;
+    try { content = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size), { stream: truncated }); }
+    catch { throw new Error("This file cannot be previewed as UTF-8 text."); }
+    if (content.includes("\0")) throw new Error("This binary file cannot be previewed as text.");
+    const extension = attachment.name.split(".").pop()?.toLowerCase();
+    const language = extension === "md" ? "markdown" : extension === "json" ? "json" : "text";
+    return { agent_id: agentId, path: attachment.name, size: attachment.size, mod_time: "", line_count: content ? content.split("\n").length : 0, content, truncated, language };
+  }, [agentId, attachment.id, attachment.name, attachment.size]);
+  const close = () => { pending.current?.abort(); setOpen(false); };
+  return <div className="chat-attachment" title={attachment.name}>
+    <button ref={trigger} type="button" className="chat-attachment-file" aria-label={`Open file ${attachment.name}`} onClick={() => setOpen(true)}>
+      <span className="chat-attachment-name"><MarkedSourceText text={attachment.name} partIndex={partIndex} /></span>
+      <span className="chat-attachment-meta">{formatSize(attachment.size)} · Agent reads uploaded file</span>
+    </button>
+    <Dialog.Root open={open} onOpenChange={(next) => { if (!next) close(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
+        <Dialog.Content className="dialog-content file-focus" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined} onCloseAutoFocus={(event) => { event.preventDefault(); trigger.current?.focus(); }}>
+          <Dialog.Title className="ad-visually-hidden">{attachment.name}</Dialog.Title>
+          <div className="file-focus-body"><FileViewer agentId={agentId} link={{ path: attachment.name }} load={load} onClose={close} /></div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  </div>;
 }
 
 export function AssistantImageRow({ agentId, attachment, path, name, error }: { agentId: string; attachment?: AttachmentDescriptor; path?: string; name?: string; error?: string }) {

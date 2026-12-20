@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LocalImage, MessageAttachments } from "./AttachmentView";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 afterEach(() => {
   cleanup();
@@ -9,6 +10,33 @@ afterEach(() => {
 });
 
 describe("owned attachment previews", () => {
+  it("opens a sent file's retained bytes in the read-only viewer and restores focus", async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response("Shared file contents", { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<QueryClientProvider client={new QueryClient()}><MessageAttachments agentId="agent/one" attachments={[{ id: "att-1", name: "report.txt", mime_type: "text/plain", size: 20, sha256: "hash", kind: "file" }]} /></QueryClientProvider>);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const opener = screen.getByRole("button", { name: "Open file report.txt" });
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog", { name: "report.txt" });
+    expect(await within(dialog).findByText("Shared file contents")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/sessions/agent%2Fone/attachments/att-1", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(opener).toHaveFocus();
+  });
+
+  it("keeps missing-file errors in the viewer and retries through Reload", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 404, statusText: "Not Found" }))
+      .mockImplementation(() => Promise.resolve(new Response("Recovered file", { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<QueryClientProvider client={new QueryClient()}><MessageAttachments agentId="a" attachments={[{ id: "f", name: "report.txt", mime_type: "text/plain", size: 14, sha256: "hash", kind: "file" }]} /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Open file report.txt" }));
+    expect(await screen.findByText(/404 Not Found/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    expect(await screen.findByText("Recovered file")).toBeInTheDocument();
+  });
+
   it("loads an owned image into an inline thumbnail and reuses its object URL in the dialog", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(new Blob(["png"], { type: "image/png" }), { status: 200, headers: { "Content-Type": "image/png" } }));
     vi.stubGlobal("fetch", fetchMock);

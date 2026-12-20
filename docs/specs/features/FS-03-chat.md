@@ -1306,6 +1306,11 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   focus to its trigger. The modal fits desktop and phone viewports without page overflow, contains
   keyboard focus, and leaves chat position and draft unchanged. Other files show filename and size.
   Loading and unreadable images have labelled states and a retry action instead of a blank box.
+  Activating a sent non-image attachment opens its retained uploaded copy in the read-only file
+  viewer modal on desktop and phone. It reads through the conversation-scoped attachment route,
+  never the original file path. Text previews are bounded to 1 MiB; binary or invalid UTF-8 files
+  show an explicit preview error. Close, Escape and backdrop dismissal return focus to the file
+  trigger without changing the chat or draft. Reload retries a missing or unreadable file.
 - **R83 (implemented 2026-10-13) — Deliver the selected contents.** Send delivers text and the selected file/image
   contents as one message to the selected agent; attachment-only Send has the same meaning.
   Images reach image-capable runtimes as image input, not merely a filename. Other files are

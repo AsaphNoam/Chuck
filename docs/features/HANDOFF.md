@@ -94,6 +94,9 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 ## Active change
 
+Shared user-file reader (human `/work`, 2026-12-20): FS-03.R82 implemented. Sent file
+attachments open the read-only viewer modal from their retained uploaded bytes. Review unit below.
+
 **Offer an explicit bundled Antigravity runtime** is active under the
 [approved unit](../ready-changes/antigravity-distribution.md). Base `bf0c00cb`.
 The schema-2 storage slice (`8bda3714`) preserves explicit choices and invalid-marker repairs.
@@ -438,6 +441,23 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Shared user-file reader
+
+- **Scope:** human `/work`, 2026-12-20, FS-03.R82. Sent non-image attachments now have
+  a file-open button in the shared desktop/phone transcript renderer. It opens the existing
+  read-only viewer in a modal and reads the conversation-scoped uploaded copy, never an original
+  filesystem path. Reads are bounded to 1 MiB; invalid UTF-8/binary content reports an error.
+  Close/teardown abort reads. Escape returns focus; missing-file errors remain retryable via Reload.
+  Image inspection and unsent draft attachments keep their existing behavior.
+- **Evidence:** all 1,705 UI tests passed, including attachment read-only/endpoint/focus and
+  missing-file Reload cases. Working-tree Vite/Chromium with fixture APIs verified the sent user
+  file and rendered Markdown reader at 1280px and 390px, Escape/focus return and no page errors.
+  Shared project resources `shared-file-reader/` contains the harness and screenshots. The narrow
+  view is desktop responsive evidence, not a paired-phone acceptance run.
+  Spec checks, presentation checks and UI build passed; regenerated embed uses the final file-tile
+  width fix (`make -o ui embed` after the completed UI build). No Go contract changed.
+- **Next:** independent `/review` of this unit. No product decisions pending.
 
 ### Desktop stopped-agent message recency
 
@@ -1165,7 +1185,7 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 ### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Worth fixing** the full UI run during desktop stopped-recency work failed
+- **Worth fixing** (INV §17) the full UI run during desktop stopped-recency work failed
   `AgentScreen > releases superseded live windows during sustained refreshes and on navigation`
   waiting for `Q 6` (`ui/src/remote/AgentScreen.test.tsx:1147`). The other 1,701 tests passed;
   the unchanged failing case passed alone (962ms). Cause remains unresolved; a passing isolated

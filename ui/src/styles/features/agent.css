@@ -2824,6 +2824,11 @@ a.agent-mini-card:focus-visible {
   gap: var(--ad-space-1);
 }
 
+.chat-attachment > button.chat-attachment-file {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+
 .chat-attachment-name {
   overflow: hidden;
   color: var(--ad-text-primary);
