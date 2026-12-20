@@ -92,10 +92,10 @@ a later turn with the same handle. Cancellation and exit retired pending approva
 After a lost reply, a reopened store retained one result and recovered its release and
 dependent. Shared mail, stage, standalone report and room checks passed.
 
-Both Go variants, the focused FTS5 race suite, 1,689 UI tests and the embedded build passed.
-Evidence and desktop and phone screenshots are in shared project resources
-(`antigravity-chat-coordination/`). The supervisor owns the queued review dispatch. The provider
-qualification operator owns the
+Both Go variants, the focused FTS5 race suite, 1,689 UI tests and the embedded build passed at
+implementation. Evidence and desktop and phone screenshots are in shared project resources
+(`antigravity-chat-coordination/`). The independent review routed the whole unit to
+[/fix](#agy-chat-review). The provider qualification operator owns the
 open [signed-in A56 and A64 checks](ACCEPTANCE-GATES.md#antigravity-chat-control-and-coordination-activation).
 
 <a id="generate-follow-ups-in-isolated-antigravity-sessions"></a>
@@ -325,20 +325,6 @@ None.
   switch shows it above the composer.
 
 ## Review queue
-
-### Support Antigravity chat controls and coordinated work
-
-- **Scope** — `6117342d..0b7426f5` implements the
-  [approved fixture-backed change](../ready-changes/antigravity-chat-coordination.md)
-  under FS-09.R96/A64, TS-04.R134 and TS-13.R35. Review current-generation control
-  admission, paired-phone Stop, the strict report transaction and the shared recovery paths.
-- **Verification** — Both complete Go variants, focused FTS5 race checks, 1,689 UI tests,
-  `make embed`, the FTS5 build at `0b7426f5` and 1024px desktop and 360px paired-phone
-  Chromium journeys passed. Evidence is in shared resources
-  (`antigravity-chat-coordination/`).
-- **Open acceptance** — The provider qualification operator owns the packaged signed-in
-  [A56 and separate A64 receipts](ACCEPTANCE-GATES.md#antigravity-chat-control-and-coordination-activation).
-  Production activation remains gated.
 
 ### Chuck standalone product website
 
@@ -766,6 +752,40 @@ a later turn under the same handle and durable result, release and dependent ass
 The provider qualification operator owns the open signed-in FS-09.A56/A64 checks before activation.
 
 ## Review findings
+
+<a id="agy-chat-review"></a>
+
+### Support Antigravity chat controls and coordinated work (`6117342d..0b7426f5`, handoff `9c332494`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **AGY-CHAT-1** — A qualified Stop returns success when the provider's terminal
+  update fails to append to Chuck's transcript. `onAsyncTaskUpdate` retires the live target
+  before commit and closes the Stop waiter on a nonzero sequence
+  (`internal/runtime/tasks.go:118–131`). The journal assigns a sequence to failed writes too
+  (`internal/runtime/journal.go:464–493`). The browser keeps the running row and the request
+  remains visually stuck at “Stopping…”. The isolated fake-ACP probe failed only the target's
+  terminal append and observed a successful Stop. Use the journal commit outcome for
+  settlement and reconcile live eligibility with the retained activity. Verify append and
+  sync failure, bounded feedback, and one terminal event on normal completion
+  (FS-09.R96/A64, TS-04.R64/R134, INV §§8/15/17/20).
+- **Must fix** **AGY-CHAT-2** — A prompt waiting for the ACP write slot can still carry a
+  structured file-report request after the current session withdraws its offer.
+  `beginTurn` prepares the metadata before the writer claim
+  (`internal/runtime/chat.go:1455–1460`, `internal/runtime/filereport.go:44–59`).
+  The isolated probe held the write slot, applied the withdrawal, released the slot,
+  and read the obsolete request in the fake provider's received JSON. Check the report
+  offer when serializing the admitted write and keep ordinary prompt delivery available.
+  Verify that qualified prompts carry the request, the racing withdrawn offer sends the
+  prompt alone, and ordinary file references still work
+  (FS-09.R96/A64, TS-04.R134, INV §§1/5/17/20).
+
+The independent FTS5 race checks passed for Steer, scoped activity, generation-bound Stop,
+ordinary approval, same-generation and same-handle report refusal, standalone reports,
+lost-reply recovery, and the shared mail, task, stage and room owners. Chromium exercised the
+desktop at 1024px and the paired phone at 360px, including pending state, timeout feedback,
+Retry and terminal settlement. The whole unit is ready for `/fix`. Logs, screenshots and both
+failing Go probes are in shared resources (`antigravity-chat-coordination-review/`).
+The provider qualification operator owns
+the open packaged signed-in [A56 and A64 receipts](ACCEPTANCE-GATES.md#antigravity-chat-control-and-coordination-activation).
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
