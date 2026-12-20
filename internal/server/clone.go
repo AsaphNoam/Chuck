@@ -98,9 +98,12 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 		return cloneResponse{}, cloneUnavailable(aff.Reason)
 	}
 	if routes != nil {
+		if s.registry == nil {
+			return cloneResponse{}, cloneUnavailable(state.AntigravityHeadUnavailable)
+		}
 		forkCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		ctl = &forkControl{cancel: cancel, done: make(chan struct{})}
+		ctl = &forkControl{cancel: cancel, done: make(chan struct{}), generation: running.Generation}
 		s.lifecycleMu.Lock()
 		s.forkControls[sourceID] = ctl
 		s.lifecycleMu.Unlock()

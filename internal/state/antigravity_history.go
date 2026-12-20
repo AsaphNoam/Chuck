@@ -82,7 +82,12 @@ func (s *Store) ClearAntigravityFork(attempt string) error {
 // PublishAntigravityFork commits the child identity, running row, status and
 // disposal release in the transaction that indexes the private prefix.
 func PublishAntigravityFork(tx *sql.Tx, attempt string, agent Agent, r RunningEntry, st Status) error {
-	res, err := tx.Exec(`DELETE FROM antigravity_fork_attempts WHERE attempt=? AND candidate_agent=? AND child_session=?`,
+	res, err := tx.Exec(`DELETE FROM antigravity_fork_attempts WHERE attempt=? AND candidate_agent=? AND child_session=?
+AND EXISTS(SELECT 1 FROM agents a JOIN sessions s ON s.agent_id=a.agent_id
+           WHERE a.agent_id=source_agent AND a.archived=0 AND s.last_session_id=source_session)
+AND COALESCE((SELECT generation FROM running WHERE agent_id=source_agent), '')=source_generation
+AND COALESCE((SELECT MAX(revision) FROM edit_transitions
+              WHERE agent_id=source_agent AND phase IN ('committing','committed')), 0)=source_revision`,
 		attempt, agent.AgentID, r.SessionID)
 	if err := requireForkRow(res, err); err != nil {
 		return err

@@ -77,8 +77,12 @@ existing Clone tests passed. First-message Edit passed the fake ACP and HTTP che
 frozen fresh setup, retained attachments, one replacement receipt, a peer missing the
 fork prerequisite, and recoverable text after setup refusal. Earlier Fork passed with its own
 cursor-only route, duplicate displayed replies, independently inspected retained tool tails,
-and disposal of both neighboring wrong cuts. The focused Go suite and all 20 ForkActions
-tests passed. Next is later Edit with exact same-session write and load evidence.
+and disposal of both neighboring wrong cuts. Later Edit uses conversation-only writes and
+complete same-session load evidence. Isolated fake ACP covered both sides of the cut, failed
+and incomplete read-back, Stop, Cancel, restart, and a lost replacement acknowledgement.
+Chrome exercised the historical Fork refusal and recovered a refused Edit across reload
+before successfully regenerating. Screenshots and the harness are in shared resources
+(`antigravity-history/`).
 The four packaged activation gates remain with the provider qualification operator.
 
 [Display Antigravity quota and recover interrupted work](../ready-changes/antigravity-quota.md)
@@ -577,12 +581,10 @@ and admits zero input. Restart reconciles running chats, Resume reconciles stopp
 and a sent rewind survives Stop or Cancel. A lost replacement acknowledgement belongs to the
 ordinary receipt and requires explicit recovery.
 
-The [waiting design](../ready-changes/antigravity-history.md) can start with fixture-backed
-head Clone/latest-reply Fork and first-message Edit without a historical point or rewind.
-Later fixture slices can exercise the historical boundary and rewind recovery through wire,
-state and UI/API with separate test-only profiles. These slices still need implementation.
-The existing focused `sqlite_fts5` runtime, state and HTTP fake-ACP tests passed for Clone,
-Fork, cursor attribution, first-message Edit, rewind recovery and Antigravity setup and approvals.
+The [implementation unit](../ready-changes/antigravity-history.md) exercises the four routes
+with independently qualified test profiles. Head Clone/latest-reply Fork and first-message
+Edit use neither a historical point nor rewind. Earlier Fork and later Edit verify complete
+native boundaries through fake ACP, state and HTTP.
 
 Native activation remains gated per route under
 [FS-09.A62](ACCEPTANCE-GATES.md#antigravity-history-activation). An isolated, initialize-only

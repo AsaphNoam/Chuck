@@ -5,11 +5,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +25,7 @@ type antigravityHistoryFixture struct {
 	srv                         *Server
 	ts                          *httptest.Server
 	dir, cwd, extra, executable string
+	qualify                     func(string, []string, []string) runtime.AntigravityHistoryQualification
 }
 
 func newAntigravityHistoryFixture(t *testing.T, routes state.AntigravityHistoryRoutes) antigravityHistoryFixture {
@@ -53,10 +57,11 @@ func newAntigravityHistoryFixture(t *testing.T, routes state.AntigravityHistoryR
 	if err := srv.configStore.WriteProject("tmpproj", config.Project{Title: "Fixture", Cwd: cwd, AddDirs: []string{extra}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.configStore.WriteRole("impl", config.Role{Title: "Impl", SystemPrompt: "frozen fixture persona"}); err != nil {
+	ordinaryApproval := false
+	if err := srv.configStore.WriteRole("impl", config.Role{Title: "Impl", SystemPrompt: "frozen fixture persona", SkipPermissions: &ordinaryApproval}); err != nil {
 		t.Fatal(err)
 	}
-	srv.registry.Chat().SetAntigravityHistoryQualifier(func(path string, args, env []string) runtime.AntigravityHistoryQualification {
+	qualify := func(path string, args, env []string) runtime.AntigravityHistoryQualification {
 		if path != executable || len(args) < 2 || args[0] != "acp" || args[1] != "--process-per-session" ||
 			!slices.Contains(env, "FAKEACP_AGY_HISTORY="+dir) || !slices.Contains(env, "HOME="+home) {
 			return runtime.AntigravityHistoryQualification{}
@@ -66,11 +71,12 @@ func newAntigravityHistoryFixture(t *testing.T, routes state.AntigravityHistoryR
 			return runtime.AntigravityHistoryQualification{}
 		}
 		return runtime.AntigravityHistoryQualification{Routes: routes, Scope: "isolated-fixture-account", ReadBack: true}
-	})
+	}
+	srv.registry.Chat().SetAntigravityHistoryQualifier(qualify)
 	ts := httptest.NewServer(srv.routes())
 	t.Cleanup(ts.Close)
 	t.Cleanup(func() { srv.registry.Shutdown(context.Background()) })
-	return antigravityHistoryFixture{srv: srv, ts: ts, dir: dir, cwd: cwd, extra: extra, executable: executable}
+	return antigravityHistoryFixture{srv: srv, ts: ts, dir: dir, cwd: cwd, extra: extra, executable: executable, qualify: qualify}
 }
 
 func (f antigravityHistoryFixture) launch(t *testing.T) sessionResponse {
@@ -143,6 +149,8 @@ func TestAntigravityHistoryHeadFork(t *testing.T) {
 	if state, err := f.srv.stateMgr.Touch(id); err != nil || !state.Clone.Available || state.RuntimeCapabilities.AntigravityHistory.FirstEdit {
 		t.Fatalf("head-only state = %+v (%v)", state, err)
 	}
+	first, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
+	f.call(t, id, "edit-last", editRequest{RequestID: "head-only", MessageSeq: first.Seq, Text: "should stay unsent"}, http.StatusUnprocessableEntity)
 	raw := f.call(t, id, "clone", cloneRequest{}, http.StatusCreated)
 	var child cloneResponse
 	if json.Unmarshal(raw, &child) != nil || child.Running == nil || child.Running.SessionID == launched.Running.SessionID ||
@@ -175,6 +183,18 @@ func TestAntigravityHistoryHeadFork(t *testing.T) {
 	f.call(t, id, "clone", cloneRequest{ThroughSeq: head.Seq}, http.StatusCreated)
 	if len(f.wire(t, "session/fork")) != 2 {
 		t.Fatal("stopped Fork from here did not use the shared head route")
+	}
+	f.mode(t, "ordinary-approval")
+	childID := child.Agent.AgentID
+	f.call(t, childID, "prompt", map[string]string{"text": "continue the independent child"}, http.StatusAccepted)
+	waitStatus(t, f.srv, childID, "waiting_input")
+	if fileExists(filepath.Join(f.dir, "ordinary-approval")) {
+		t.Fatal("the child automatically approved an ordinary tool")
+	}
+	f.call(t, childID, "permission", map[string]string{"tool_call_id": "ordinary-tool", "decision": "approve"}, http.StatusOK)
+	waitTurnReleased(t, f.srv, childID)
+	if raw, err := os.ReadFile(filepath.Join(f.dir, "ordinary-approval")); err != nil || !bytes.Contains(raw, []byte(`"optionId":"allow"`)) {
+		t.Fatalf("child approval was not delivered within its own native session: %s (%v)", raw, err)
 	}
 }
 
@@ -239,6 +259,7 @@ func TestAntigravityHistoryForkFenceAndLostReply(t *testing.T) {
 		t.Fatalf("unsettled fork = %+v, err = %v", attempt, err)
 	}
 	f.mode(t, "refuse-lookup")
+	f = f.restart(t)
 	f.call(t, id, "clone", nil, http.StatusUnprocessableEntity)
 	if len(f.wire(t, "session/fork")) != 1 {
 		t.Fatal("unresolved attempt admitted another fork")
@@ -249,6 +270,55 @@ func TestAntigravityHistoryForkFenceAndLostReply(t *testing.T) {
 		fileExists(filepath.Join(f.dir, "child-"+attempt.Attempt+".json")) {
 		t.Fatal("retry failed to reconcile and dispose the exact lost child")
 	}
+}
+
+func TestAntigravityHistoryWithdrawalAndFailedHeads(t *testing.T) {
+	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "head-fixture", HeadFork: true, FirstEdit: true})
+	id := f.launch(t).Agent.AgentID
+	f.prompt(t, id, "successful first head")
+	for _, mode := range []string{"failed-turn", "cancelled-turn"} {
+		f.mode(t, mode)
+		failed := f.prompt(t, id, mode)
+		f.call(t, id, "clone", nil, http.StatusUnprocessableEntity)
+		f.call(t, id, "clone", cloneRequest{ThroughSeq: failed.Seq}, http.StatusUnprocessableEntity)
+	}
+	f.mode(t, "withdraw-head")
+	head := f.prompt(t, id, "advertisement withdrawn")
+	view, err := f.srv.stateMgr.Touch(id)
+	if err != nil || view.Clone.Available || !view.RuntimeCapabilities.AntigravityHistory.FirstEdit {
+		t.Fatalf("withdrawal affected the wrong route: %+v %v", view.RuntimeCapabilities, err)
+	}
+	f.call(t, id, "clone", cloneRequest{ThroughSeq: head.Seq}, http.StatusUnprocessableEntity)
+	if len(f.wire(t, "session/fork")) != 0 {
+		t.Fatal("failed head or withdrawn support reached native fork")
+	}
+}
+
+func TestAntigravityHistoryStoppedExecutableReplacement(t *testing.T) {
+	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "head-fixture", HeadFork: true})
+	id := f.launch(t).Agent.AgentID
+	f.prompt(t, id, "stopped after success")
+	f.call(t, id, "stop", nil, http.StatusOK)
+	original, err := os.ReadFile(f.executable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.executable, []byte("#!/bin/sh\nexit 8\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	view, err := f.srv.stateMgr.Touch(id)
+	if err != nil || view.Clone.Available {
+		t.Fatalf("stopped projection trusted the replaced binary: %+v %v", view.Clone, err)
+	}
+	f.call(t, id, "clone", nil, http.StatusUnprocessableEntity)
+	if len(f.wire(t, "initialize")) != 1 {
+		t.Fatal("a passive projection or stale submission started a new peer")
+	}
+	if err := os.WriteFile(f.executable, original, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.call(t, id, "resume", nil, http.StatusOK)
+	f.call(t, id, "clone", nil, http.StatusCreated)
 }
 
 func TestAntigravityHistoryFirstEdit(t *testing.T) {
@@ -325,8 +395,10 @@ func TestAntigravityHistoryEarlierForkProvesExactCut(t *testing.T) {
 		t.Fatalf("historical-only projection = %+v, %v", view.Clone, err)
 	}
 	f.call(t, id, "clone", cloneRequest{ThroughSeq: head.Seq}, http.StatusUnprocessableEntity)
-	if len(f.wire(t, "session/fork")) != 0 {
-		t.Fatal("head request used historical qualification")
+	latest, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
+	f.call(t, id, "edit-last", editRequest{RequestID: "historical-only", MessageSeq: latest.Seq, Text: "should stay unsent"}, http.StatusUnprocessableEntity)
+	if len(f.wire(t, "session/fork")) != 0 || len(f.wire(t, "_session/rewind")) != 0 {
+		t.Fatal("head fork or rewind used historical qualification")
 	}
 	if err := f.srv.configStore.WriteProject("tmpproj", config.Project{Title: "Changed project", Cwd: t.TempDir(), AddDirs: []string{t.TempDir()}}); err != nil {
 		t.Fatal(err)
@@ -362,5 +434,221 @@ func TestAntigravityHistoryEarlierForkProvesExactCut(t *testing.T) {
 		if !bytes.Contains(fork, []byte(`"cursorId":"before-`)) || bytes.Contains(fork, []byte("expectedHead")) || bytes.Contains(fork, []byte("messageFingerprint")) {
 			t.Fatalf("historical route sent an alternate point format: %s", fork)
 		}
+	}
+}
+
+func TestAntigravityHistoryRewindOutcomes(t *testing.T) {
+	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "rewind-fixture", LaterEdit: true})
+	for _, tc := range []struct {
+		name, mode, phase string
+		replacements      int
+	}{
+		{"confirmed", "", state.EditCommitted, 1},
+		{"definite refusal", "rewind-refused", state.EditAborted, 0},
+		{"uncut after loss", "rewind-exit-before", state.EditAborted, 0},
+		{"exact cut after loss", "rewind-exit-after", state.EditCommitted, 1},
+		{"incomplete load", "incomplete-load", state.EditRewinding, 0},
+		{"foreign load", "foreign-load", state.EditRewinding, 0},
+		{"failed load", "fail-load", state.EditRewinding, 0},
+		{"uncertain replacement", "lose-replacement-ack", state.EditCommitted, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f.mode(t, "")
+			source := f.launch(t)
+			id := source.Agent.AgentID
+			f.prompt(t, id, "kept turn")
+			f.prompt(t, id, "original turn")
+			sourceFile := filepath.Join(f.cwd, "owned-file")
+			if err := os.WriteFile(sourceFile, []byte("prior side effect"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			effectsPath := filepath.Join(f.cwd, "agy-tool-effects")
+			originalEffects, err := os.ReadFile(effectsPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			latest, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
+			promptsBefore, rewindsBefore := len(f.wire(t, "session/prompt")), len(f.wire(t, "_session/rewind"))
+			f.mode(t, tc.mode)
+			req := editRequest{RequestID: "edit-rewind", MessageSeq: latest.Seq, Text: "replacement turn"}
+			f.call(t, id, "edit-last", req, http.StatusAccepted)
+			rec := waitEdit(t, f.srv, id, req.RequestID, func(rec state.EditTransition) bool {
+				return settled(rec) || rec.Phase == state.EditRewinding && rec.Reason != ""
+			})
+			waitHistoryEditReleased(t, f.srv, id)
+			if rec.Phase != tc.phase {
+				t.Fatalf("rewind phase = %s, want %s (%s)", rec.Phase, tc.phase, rec.Reason)
+			}
+			f.call(t, id, "edit-last", req, http.StatusAccepted) // same ID must not write again
+			after, err := f.srv.stateStore.ReadSession(id)
+			if err != nil || after.LastSessionID != source.Running.SessionID {
+				t.Fatalf("rewind changed native session: %s (%v)", after.LastSessionID, err)
+			}
+			rewinds := f.wire(t, "_session/rewind")
+			if len(rewinds) != rewindsBefore+1 || !bytes.Contains(rewinds[rewindsBefore], []byte(`"conversationOnly":true`)) ||
+				!bytes.Contains(rewinds[rewindsBefore], []byte(`"expectedHead":`)) || !bytes.Contains(rewinds[rewindsBefore], []byte(`"expectedBoundary":`)) {
+				t.Fatalf("rewind did not send one conditional conversation-only cut: %s", rewinds)
+			}
+			if got := len(f.wire(t, "session/prompt")) - promptsBefore; got != tc.replacements {
+				t.Fatalf("replacement wire count = %d, want %d", got, tc.replacements)
+			}
+			if contents, err := os.ReadFile(sourceFile); err != nil || string(contents) != "prior side effect" {
+				t.Fatalf("rewind altered the workspace: %q %v", contents, err)
+			}
+			if effects, err := os.ReadFile(effectsPath); err != nil || !bytes.HasPrefix(effects, originalEffects) ||
+				bytes.Count(effects[len(originalEffects):], []byte("\n")) != tc.replacements {
+				t.Fatalf("rewind changed or repeated earlier tool effects: %q %v", effects, err)
+			}
+			if tc.phase == state.EditAborted {
+				recovery, err := f.srv.stateStore.EditRecovery(id)
+				if err != nil || recovery == nil || recovery.Text != req.Text {
+					t.Fatalf("missing original edit recovery: %+v %v", recovery, err)
+				}
+			}
+			if tc.phase == state.EditRewinding {
+				f.call(t, id, "prompt", map[string]string{"text": "cannot overtake rewind"}, http.StatusConflict)
+			}
+			if tc.mode == "lose-replacement-ack" {
+				receipt, err := f.srv.stateStore.AttachmentReceipt(id, req.RequestID)
+				if err != nil || receipt.Delivery != "unknown" {
+					t.Fatalf("lost replacement acknowledgement = %+v %v", receipt, err)
+				}
+			}
+			f.mode(t, "")
+		})
+	}
+}
+
+func waitHistoryEditReleased(t *testing.T, s *Server, id string) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); s.editRunning(id) || s.registry.Chat().OwnsWork(id); {
+		if time.Now().After(deadline) {
+			t.Fatal("history edit still owns work")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestAntigravityHistoryRewindRequiresForkAdvertisement(t *testing.T) {
+	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "rewind-fixture", LaterEdit: true})
+	f.mode(t, "no-fork")
+	id := f.launch(t).Agent.AgentID
+	f.prompt(t, id, "first")
+	f.prompt(t, id, "second")
+	latest, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
+	raw := f.call(t, id, "edit-last", editRequest{RequestID: "no-fork", MessageSeq: latest.Seq, Text: "new"}, http.StatusUnprocessableEntity)
+	if !strings.Contains(string(raw), state.AntigravityLaterEditUnavailable) || len(f.wire(t, "_session/rewind")) != 0 {
+		t.Fatalf("rewind without fork prerequisite = %s", raw)
+	}
+}
+
+func TestAntigravityHistoryRewindStopAndRestart(t *testing.T) {
+	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "rewind-fixture", LaterEdit: true})
+	source := f.launch(t)
+	id := source.Agent.AgentID
+	f.prompt(t, id, "kept turn")
+	f.prompt(t, id, "stopped mid-rewind")
+	latest, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
+	f.mode(t, "hold-rewind-after")
+	req := editRequest{RequestID: "stop-rewind", MessageSeq: latest.Seq, Text: "recover after Stop"}
+	f.call(t, id, "edit-last", req, http.StatusAccepted)
+	for deadline := time.Now().Add(5 * time.Second); !fileExists(filepath.Join(f.dir, "rewind-held")); {
+		if time.Now().After(deadline) {
+			t.Fatal("rewind did not reach the stop barrier")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancelled := make(chan []byte, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		f.srv.routes().ServeHTTP(rec, newLocalRequest(http.MethodPost, "/api/sessions/"+id+"/cancel", nil))
+		cancelled <- rec.Body.Bytes()
+	}()
+	f.call(t, id, "stop", nil, http.StatusOK)
+	if raw := <-cancelled; bytes.Contains(raw, []byte(`"cancelled":true`)) {
+		t.Fatalf("Cancel withdrew an already-sent rewind: %s", raw)
+	}
+	rec, err := f.srv.stateStore.ReadEdit(id, req.RequestID)
+	if err != nil || rec.Phase != state.EditRewinding || rec.RewindStartup {
+		t.Fatalf("Stop failed to leave the rewind to Resume: %+v %v", rec, err)
+	}
+	f.mode(t, "no-fork") // load recovery remains qualified after write support is withdrawn
+	f = f.restart(t)
+	if len(f.wire(t, "session/load")) != 0 {
+		t.Fatal("restart woke a stopped conversation")
+	}
+	f.call(t, id, "resume", nil, http.StatusOK)
+	done, err := f.srv.stateStore.ReadEdit(id, req.RequestID)
+	if err != nil || done.Phase != state.EditCommitted || done.Revision != 1 ||
+		len(f.wire(t, "_session/rewind")) != 1 || len(f.wire(t, "session/prompt")) != 2 {
+		t.Fatalf("Resume failed to settle the exact cut with explicit replacement recovery: %+v %v", done, err)
+	}
+}
+
+func (f antigravityHistoryFixture) restart(t *testing.T) antigravityHistoryFixture {
+	t.Helper()
+	f.ts.Close()
+	f.srv.registry.Shutdown(context.Background())
+	store, err := state.Open(f.srv.configStore.Home())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	registry := runtime.NewRegistry(store)
+	registry.Chat().SetAntigravityHistoryQualifier(f.qualify)
+	srv := New(f.srv.configStore, store, registry, config.DefaultConfig(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv.recoverIncompleteLaunches()
+	srv.recoverEdits()
+	ts := httptest.NewServer(srv.routes())
+	t.Cleanup(ts.Close)
+	t.Cleanup(func() { registry.Shutdown(context.Background()) })
+	f.srv, f.ts = srv, ts
+	return f
+}
+
+func TestAntigravityHistoryRewindRunningStartup(t *testing.T) {
+	for _, mode := range []string{"rewind-exit-before", "rewind-exit-after"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "rewind-fixture", LaterEdit: true})
+			f.mode(t, "")
+			source := f.launch(t)
+			id, session := source.Agent.AgentID, source.Running.SessionID
+			kept := f.prompt(t, id, "kept before restart")
+			selected := f.prompt(t, id, "selected before restart")
+			latest, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
+			cursor, err := f.srv.stateStore.ActiveTurnCursor(id, latest.Seq)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Reproduce the crash boundary after the durable transition and
+			// wire write, before the HTTP edit worker can process its answer.
+			msg, _ := json.Marshal(runtime.Message{RequestID: "startup-rewind", Text: "explicit recovery"})
+			rec := state.EditTransition{AgentID: id, RequestID: "startup-rewind", OldSession: session, MessageSeq: latest.Seq, MessageJSON: string(msg)}
+			evidence := runtime.AntigravityRewind{Binding: kept.ForkPoint.HistoryBinding, Cut: *kept.ForkPoint.History, Uncut: *selected.ForkPoint.History}
+			proof, _ := json.Marshal(evidence)
+			if err := f.srv.stateStore.CreateEdit(rec); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.srv.stateStore.BeginRewindWithHistory(id, rec.RequestID, cursor.CursorID, latest.Seq, selected.Seq, string(proof), true); err != nil {
+				t.Fatal(err)
+			}
+			f.mode(t, mode)
+			got, err := f.srv.registry.Chat().RewindAntigravity(context.Background(), id, session, cursor.CursorID, rec.RequestID, &evidence)
+			if err != nil || got.Outcome != runtime.RewindUnknown {
+				t.Fatalf("crash boundary = %+v %v", got, err)
+			}
+			prompts, loads := len(f.wire(t, "session/prompt")), len(f.wire(t, "session/load"))
+			f.mode(t, "")
+			f = f.restart(t)
+			want := state.EditAborted
+			if mode == "rewind-exit-after" {
+				want = state.EditCommitted
+			}
+			done, err := f.srv.stateStore.ReadEdit(id, rec.RequestID)
+			if err != nil || done.Phase != want || !f.srv.registry.Owns(id) ||
+				len(f.wire(t, "session/load")) != loads+1 || len(f.wire(t, "session/prompt")) != prompts {
+				t.Fatalf("startup read-back did not settle without implicit input: %+v %v", done, err)
+			}
+		})
 	}
 }

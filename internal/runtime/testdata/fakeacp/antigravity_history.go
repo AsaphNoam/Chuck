@@ -21,11 +21,12 @@ type fixtureTurn struct {
 }
 
 type fixtureConversation struct {
-	ID        string
-	Source    string
-	Attempt   string
-	FreshEdit string
-	Turns     []fixtureTurn
+	ID           string
+	Source       string
+	Attempt      string
+	FreshEdit    string
+	Registration string
+	Turns        []fixtureTurn
 }
 
 func fixtureBoundary(c fixtureConversation) map[string]any {
@@ -43,7 +44,10 @@ func fixtureLoad(dir, id string) (fixtureConversation, bool) {
 		return c, false
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, id+".json"))
-	return c, err == nil && json.Unmarshal(raw, &c) == nil && c.ID == id
+	if err != nil || json.Unmarshal(raw, &c) != nil || c.ID != id {
+		return fixtureConversation{}, false
+	}
+	return c, true
 }
 
 func fixtureSave(dir string, c fixtureConversation) {
@@ -109,6 +113,7 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 				Attempt   string         `json:"attemptId"`
 				FreshEdit string         `json:"freshEditId"`
 				Head      map[string]any `json:"expectedHead"`
+				Boundary  map[string]any `json:"expectedBoundary"`
 			} `json:"chuckHistory"`
 			Antigravity struct {
 				SystemPrompt struct {
@@ -129,6 +134,10 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 			"currentValue": model, "options": []map[string]string{{"value": "fixture-default", "name": "Default"}, {"value": "native-pro", "name": "Pro"}}}}
 	}
 	conversation, exists := fixtureLoad(dir, request.Session)
+	registration := ""
+	if len(request.MCP) == 1 {
+		registration = fmt.Sprintf("%x", sha256.Sum256(request.MCP[0]))
+	}
 	switch msg.Method {
 	case "initialize":
 		respond(id, fixtureAdvertisement(mode))
@@ -137,7 +146,7 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 			refuse()
 			return
 		}
-		conversation = fixtureConversation{ID: fmt.Sprintf("session-%d", os.Getpid()), FreshEdit: request.Meta.History.FreshEdit}
+		conversation = fixtureConversation{ID: fmt.Sprintf("session-%d", os.Getpid()), FreshEdit: request.Meta.History.FreshEdit, Registration: registration}
 		fixtureSave(dir, conversation)
 		activeSession.Store(conversation.ID)
 		res := map[string]any{"sessionId": conversation.ID, "configOptions": setup("fixture-default")}
@@ -164,8 +173,9 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 		if mode == "foreign-load" {
 			boundary["sessionId"] = "foreign"
 		}
+		registered := mode != "refuse-registration" && (conversation.Attempt == "" || conversation.Registration == registration)
 		withHistory(map[string]any{"sessionId": conversation.ID, "configOptions": setup("fixture-default")},
-			map[string]any{"boundary": boundary, "sourceSessionId": conversation.Source, "attemptId": conversation.Attempt, "registered": mode != "refuse-registration"})
+			map[string]any{"boundary": boundary, "sourceSessionId": conversation.Source, "attemptId": conversation.Attempt, "registered": registered})
 	case "session/set_config_option":
 		if !exists || request.Value != "native-pro" {
 			refuse()
@@ -193,22 +203,94 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 			return
 		}
 		nativeID := fmt.Sprintf("%s-%d-%d", conversation.ID, len(conversation.Turns)+1, time.Now().UnixNano())
+		turn := fixtureTurn{Root: nativeID, Cursor: "before-" + nativeID, Input: request.Prompt[0].Text, ToolTail: "tool-" + nativeID}
+		conversation.Turns = append(conversation.Turns, turn)
+		fixtureSave(dir, conversation)
+		if effects, err := os.OpenFile("agy-tool-effects", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+			_, _ = fmt.Fprintln(effects, turn.ToolTail)
+			_ = effects.Close()
+		}
+		if mode == "lose-replacement-ack" {
+			os.Exit(0)
+		}
 		emitUpdate(map[string]any{"sessionUpdate": "cursor_update", "cursorId": "before-" + nativeID,
 			"capabilities": map[string]any{"fork": map[string]any{}, "rewind": map[string]any{}}})
 		emitUpdate(map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "reply-" + nativeID,
 			"content": map[string]string{"type": "text", "text": "identical reply"}})
 		emitUpdate(map[string]any{"sessionUpdate": "tool_call", "toolCallId": nativeID, "title": "Record a tail", "status": "in_progress"})
 		emitUpdate(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": nativeID, "status": "completed"})
-		turn := fixtureTurn{Root: nativeID, Cursor: "before-" + nativeID, Input: request.Prompt[0].Text, ToolTail: "tool-" + nativeID}
-		conversation.Turns = append(conversation.Turns, turn)
-		fixtureSave(dir, conversation)
 		if mode == "withdraw-head" || mode == "no-fork" {
 			raw, _ := json.Marshal(fixtureAdvertisement(mode))
 			writeMessage(rpcMessage{JSONRPC: "2.0", Method: "_chuck/historyCapabilities", Params: raw})
 		}
+		if mode == "ordinary-approval" {
+			go func() {
+				requestID := reqSeq.Add(1)
+				response := registerPending(requestID)
+				sendRequest(requestID, "session/request_permission", map[string]any{
+					"sessionId": conversation.ID,
+					"toolCall":  map[string]any{"toolCallId": "ordinary-tool", "title": "Ordinary shell request", "kind": "execute"},
+					"options":   []map[string]string{{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "deny", "name": "Deny", "kind": "reject_once"}},
+				})
+				select {
+				case decision := <-response:
+					_ = os.WriteFile(filepath.Join(dir, "ordinary-approval"), decision.Result, 0o600)
+				case <-time.After(5 * time.Second):
+					respondErr(id, -32603, "approval timed out")
+					return
+				}
+				withHistory(map[string]any{"stopReason": "end_turn"}, map[string]any{"boundary": fixtureBoundary(conversation)})
+			}()
+			return
+		}
 		withHistory(map[string]any{"stopReason": "end_turn"}, map[string]any{"boundary": fixtureBoundary(conversation)})
+	case "_session/rewind":
+		head := fixtureBoundary(conversation)
+		proof := request.Meta.History
+		index := slices.IndexFunc(conversation.Turns, func(turn fixtureTurn) bool { return turn.Cursor == request.Cursor })
+		if !exists || !request.ConversationOnly || proof.Attempt == "" || index < 0 ||
+			proof.Head["prefix"] != head["prefix"] || proof.Head["root"] != head["root"] {
+			refuse()
+			return
+		}
+		retained := conversation
+		retained.Turns = retained.Turns[:index]
+		cut := fixtureBoundary(retained)
+		if proof.Boundary["prefix"] != cut["prefix"] || proof.Boundary["root"] != cut["root"] {
+			refuse()
+			return
+		}
+		receipt := map[string]any{"sourceSessionId": conversation.ID, "attemptId": proof.Attempt}
+		switch mode {
+		case "rewind-refused":
+			receipt["noEffect"], receipt["boundary"] = true, head
+			withHistory(map[string]any{"rewound": false}, receipt)
+			return
+		case "rewind-exit-before":
+			os.Exit(0)
+		case "hold-rewind-before":
+			_ = os.WriteFile(filepath.Join(dir, "rewind-held"), nil, 0o600)
+			for deadline := time.Now().Add(5 * time.Second); readMode() == mode && time.Now().Before(deadline); {
+				time.Sleep(10 * time.Millisecond)
+			}
+			return
+		}
+		fixtureSave(dir, retained)
+		switch mode {
+		case "rewind-exit-after", "incomplete-load", "foreign-load", "fail-load":
+			os.Exit(0)
+		case "hold-rewind-after":
+			_ = os.WriteFile(filepath.Join(dir, "rewind-held"), nil, 0o600)
+			for deadline := time.Now().Add(5 * time.Second); readMode() == mode && time.Now().Before(deadline); {
+				time.Sleep(10 * time.Millisecond)
+			}
+			return
+		}
+		receipt["boundary"] = cut
+		withHistory(map[string]any{"rewound": true}, receipt)
 	case "session/fork":
-		if !exists || request.Meta.History.Attempt == "" || request.Meta.Antigravity.SystemPrompt.Append == "" || len(request.MCP) != 1 {
+		if !exists || request.Meta.History.Attempt == "" || request.Meta.Antigravity.SystemPrompt.Append == "" ||
+			registration == "" || registration == conversation.Registration {
 			refuse()
 			return
 		}
@@ -244,7 +326,7 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 			return
 		}
 		child := fixtureConversation{ID: "child-" + request.Meta.History.Attempt, Source: conversation.ID,
-			Attempt: request.Meta.History.Attempt, Turns: conversation.Turns[:cut]}
+			Attempt: request.Meta.History.Attempt, Registration: registration, Turns: conversation.Turns[:cut]}
 		fixtureSave(dir, child)
 		if mode == "lose-fork-reply" {
 			os.Exit(0)

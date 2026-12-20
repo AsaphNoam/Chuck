@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -119,7 +120,12 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 		abort(ctx.Err().Error())
 		return
 	}
-	if err := s.stateStore.BeginRewind(id, requestID, plan.rewind.CursorID, plan.from, plan.through); err != nil {
+	historyJSON := ""
+	if plan.rewindHistory != nil {
+		raw, _ := json.Marshal(plan.rewindHistory)
+		historyJSON = string(raw)
+	}
+	if err := s.stateStore.BeginRewindWithHistory(id, requestID, plan.rewind.CursorID, plan.from, plan.through, historyJSON, wasRunning && historyJSON != ""); err != nil {
 		ctl.mu.Unlock()
 		abort("record the rewind: " + err.Error())
 		return
@@ -128,7 +134,14 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 	ctl.mu.Unlock()
 	s.log.Info("edit rewinding", "agent", id, "request_id", requestID)
 	s.touchState(id)
-	result, err := s.registry.Chat().Rewind(ctx, id, plan.rewind.SessionID, plan.rewind.CursorID)
+	chat := s.registry.Chat()
+	var result runtime.RewindResult
+	var err error
+	if plan.rewindHistory != nil {
+		result, err = chat.RewindAntigravity(ctx, id, plan.rewind.SessionID, plan.rewind.CursorID, requestID, plan.rewindHistory)
+	} else {
+		result, err = chat.Rewind(ctx, id, plan.rewind.SessionID, plan.rewind.CursorID)
+	}
 	if err != nil {
 		// Nothing was sent: the live generation cannot rewind this session.
 		reason := editReasonRefused
@@ -138,8 +151,23 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 		abort(reason)
 		return
 	}
+	stoppedWhileRewinding := func() bool {
+		if !ctl.stop || plan.rewindHistory == nil {
+			return false
+		}
+		_ = s.stateStore.DeferRewindToResume(id, requestID)
+		_ = s.stateStore.SetEditReason(id, requestID, editReasonRewindStopped)
+		return true
+	}
 	switch result.Outcome {
 	case runtime.RewindRefused:
+		ctl.mu.Lock()
+		stopped := stoppedWhileRewinding()
+		ctl.mu.Unlock()
+		if stopped {
+			s.touchState(id)
+			return
+		}
 		abort(rewindRefusalReason(result.Reason))
 		return
 	case runtime.RewindUnknown:
@@ -149,6 +177,9 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 		ctl.readingBack = !stopped
 		ctl.mu.Unlock()
 		if stopped {
+			if plan.rewindHistory != nil {
+				_ = s.stateStore.DeferRewindToResume(id, requestID)
+			}
 			_ = s.stateStore.SetEditReason(id, requestID, editReasonRewindStopped)
 			s.touchState(id)
 			return
@@ -157,11 +188,23 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 		defer cancel()
 		s.stopEditRuntime(id)
 		if err := s.startEditRuntime(readCtx, agent, snap); err != nil {
+			if plan.rewindHistory != nil {
+				_ = s.stateStore.DeferRewindToResume(id, requestID)
+			}
 			_ = s.stateStore.SetEditReason(id, requestID, editReasonRewindUnconfirmed)
 			s.touchState(id)
 			return
 		}
-		switch s.decideRewindFromReplay(id, requestID) {
+		ctl.mu.Lock()
+		if stoppedWhileRewinding() {
+			ctl.mu.Unlock()
+			s.touchState(id)
+			return
+		}
+		phase := s.decideRewindFromReplay(id, requestID)
+		ctl.decided = phase == state.EditCommitted
+		ctl.mu.Unlock()
+		switch phase {
 		case state.EditCommitted:
 		case state.EditAborted:
 			if !wasRunning {
@@ -169,11 +212,19 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 			}
 			return
 		default:
+			if plan.rewindHistory != nil {
+				_ = s.stateStore.DeferRewindToResume(id, requestID)
+			}
 			s.stopEditRuntime(id)
 			return
 		}
 	default:
 		ctl.mu.Lock()
+		if stoppedWhileRewinding() {
+			ctl.mu.Unlock()
+			s.touchState(id)
+			return
+		}
 		revision, err := s.stateStore.DecideEdit(id, requestID, plan.from, plan.through, plan.rewind.SessionID)
 		ctl.decided = err == nil
 		ctl.mu.Unlock()
@@ -273,22 +324,39 @@ func (s *Server) decideRewindFromReplay(id, requestID string) string {
 		s.touchState(id)
 		return state.EditRewinding
 	}
-	end, err := s.registry.Chat().ReplayEnd(id)
-	if err != nil || !end.Loaded {
-		return unresolved()
+	var uncut, cut bool
+	if rec.RewindHistory != "" {
+		var evidence runtime.AntigravityRewind
+		if json.Unmarshal([]byte(rec.RewindHistory), &evidence) != nil {
+			return unresolved()
+		}
+		uncut, cut = s.registry.Chat().AntigravityRewindReadBack(id, rec.OldSession, evidence)
+	} else {
+		snap, err := s.stateStore.ReadSession(id)
+		if err != nil || snap.RuntimeCapabilities.AntigravityHistory != nil ||
+			snap.ExecutionContract != nil && snap.ExecutionContract.BackendType == antigravityHistoryBackend {
+			return unresolved()
+		}
+		end, err := s.registry.Chat().ReplayEnd(id)
+		if err != nil || !end.Loaded {
+			return unresolved()
+		}
+		selected, previous := rewindFingerprints(s.configStore.Home(), id, rec.MessageSeq)
+		selectedShown := end.Cursors[rec.RewindCursor]
+		alike := selected == previous
+		uncut = selected != "" && end.Fingerprint == selected && (!alike || selectedShown)
+		cut = previous != "" && end.Fingerprint == previous && !selectedShown && !end.CursorsIncomplete &&
+			(!alike || s.replayShowsEarlierCursor(id, rec, end))
 	}
-	selected, previous := rewindFingerprints(s.configStore.Home(), id, rec.MessageSeq)
-	selectedShown := end.Cursors[rec.RewindCursor]
-	alike := selected == previous
 	switch {
-	case selected != "" && end.Fingerprint == selected && (!alike || selectedShown):
+	case uncut:
 		if err := s.stateStore.AbortEdit(id, requestID, "Nothing was changed: "+editReasonRewindApplied); err != nil {
 			s.log.Error("abort read-back edit", "agent", id, "err", err)
+			return unresolved()
 		}
 		s.touchState(id)
 		return state.EditAborted
-	case previous != "" && end.Fingerprint == previous && !selectedShown && !end.CursorsIncomplete &&
-		(!alike || s.replayShowsEarlierCursor(id, rec, end)):
+	case cut:
 		revision, err := s.stateStore.DecideEdit(id, requestID, rec.ReplacesFrom, rec.ReplacesThrough, rec.OldSession)
 		if err != nil {
 			s.log.Error("record read-back decision", "agent", id, "request_id", requestID, "err", err)

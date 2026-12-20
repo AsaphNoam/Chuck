@@ -202,6 +202,16 @@ func (c *ChatRuntime) spawnCmd(ad backend.BackendAdapter, spec LaunchSpec) (*exe
 // merged after the refresh so it reads the native instructions this child loads.
 // The merged native text's identity is recorded on spec for the manifest.
 func (c *ChatRuntime) startCmd(cmd *exec.Cmd, spec *LaunchSpec) error {
+	if spec.BackendType == antigravityBackendType {
+		qualification := c.qualifyAntigravityHistory(*spec, cmd)
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		if qualification.Routes.Binding != "" && qualification == c.qualifyAntigravityHistory(*spec, cmd) {
+			spec.historyQualification = qualification
+		}
+		return nil
+	}
 	if spec.BackendType != "codex-acp" {
 		return cmd.Start()
 	}
@@ -573,7 +583,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		backendID:      spec.Agent.Backend,
 	}
 	as.journals = c.journals
-	as.historyQualification = c.qualifyAntigravityHistory(spec, cmd)
+	as.historyQualification = spec.historyQualification
 	as.journal = c.journals.Acquire(as.agentID)
 	as.transport = NewTransport(stdin,
 		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
@@ -640,6 +650,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	}
 	failForked := func() {
 		if spec.isClone() && spec.Fork.Antigravity != nil {
+			as.closeJournal(true)
 			c.abortAntigravityFork(as, spec)
 		} else if spec.Fork != nil {
 			c.deleteForkedSession(as, sess.SessionID)
@@ -693,6 +704,10 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	}
 	if spec.isClone() && spec.Fork.Antigravity != nil {
 		if err := c.publishAntigravityFork(ctx, as, spec, running, status); err != nil {
+			if errors.Is(err, errAntigravityPublicationUnknown) {
+				as.shutdown()
+				return nil, &ForkRefusal{Reason: AntigravityForkPending}
+			}
 			failForked()
 			return nil, err
 		}
@@ -1846,6 +1861,9 @@ func (c *ChatRuntime) Subscribe(agentID string) (<-chan Event, func(), error) {
 // --- still-stubbed methods (later phases) ---
 
 func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID string) (*Handle, error) {
+	if spec.BackendType == antigravityBackendType && spec.EditStaged && spec.AntigravityFirstEdit == nil {
+		return nil, errors.New(state.AntigravityFirstEditUnavailable)
+	}
 	ad, err := c.adapterFor(spec.BackendType)
 	if err != nil {
 		return nil, err
@@ -1922,7 +1940,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		loadReplay: true,
 	}
 	as.journals = c.journals
-	as.historyQualification = c.qualifyAntigravityHistory(spec, cmd)
+	as.historyQualification = spec.historyQualification
 	as.journal = c.journals.Acquire(as.agentID)
 	as.transport = NewTransport(stdin,
 		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
@@ -2012,6 +2030,19 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 			}
 			if json.Unmarshal(loadRes, &res) == nil && res.SessionID != "" {
 				resolvedSessionID = res.SessionID
+			}
+			if as.historyQualification.Routes.Binding != "" {
+				if resolvedSessionID != sessionID {
+					as.shutdown()
+					return nil, errors.New("runtime: Antigravity opened a different conversation")
+				}
+				receipt := readHistoryReceipt(loadRes)
+				as.mu.Lock()
+				if as.historyReadBack && res.SessionID == sessionID && receipt.Scope == as.historyQualification.Scope &&
+					receipt.Boundary.Valid(sessionID) {
+					as.historyResumeSession, as.historyReplay = sessionID, &receipt.Boundary
+				}
+				as.mu.Unlock()
 			}
 		case errors.Is(loadErr, context.DeadlineExceeded), errors.Is(loadErr, errTransportClosed):
 			return nil, c.startupFailure(as, spec, "session/load", loadErr)

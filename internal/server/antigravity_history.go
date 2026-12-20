@@ -13,10 +13,11 @@ import (
 const antigravityHistoryBackend = "antigravity-acp"
 
 type forkControl struct {
-	mu        sync.Mutex
-	cancel    context.CancelFunc
-	done      chan struct{}
-	committed bool
+	mu         sync.Mutex
+	cancel     context.CancelFunc
+	done       chan struct{}
+	committed  bool
+	generation string
 }
 
 func (f *forkControl) publish(ctx context.Context, fn func() error) error {
@@ -30,11 +31,11 @@ func (f *forkControl) publish(ctx context.Context, fn func() error) error {
 	return err
 }
 
-func (s *Server) interruptFork(ctx context.Context, id string) (bool, *runtime.APIError) {
+func (s *Server) interruptFork(ctx context.Context, id, generation string) (bool, *runtime.APIError) {
 	s.lifecycleMu.Lock()
 	ctl := s.forkControls[id]
 	s.lifecycleMu.Unlock()
-	if ctl == nil {
+	if ctl == nil || generation != "" && ctl.generation != generation {
 		return false, nil
 	}
 	ctl.mu.Lock()
@@ -82,10 +83,15 @@ func (s *Server) antigravityHistoryRoutes(snap state.SessionSnapshot, backend, m
 	}
 	spec := runtime.LaunchSpec{BackendType: be.Type, ProviderExecutable: provider.Path, Cwd: snap.Cwd, AddDirs: snap.AddDirs,
 		Env: composeChildEnv(be.Type, s.configStore.Home(), be.Env, selected.Env, nil, nil, env)}
-	if s.registry.Chat().AntigravityHistoryBinding(spec) != saved.Binding {
+	selection := s.registry.Chat().AntigravityHistorySelection(spec)
+	if selection.Binding != saved.Binding {
 		return closed
 	}
-	return saved
+	selection.HeadFork = selection.HeadFork && saved.HeadFork
+	selection.HistoricalFork = selection.HistoricalFork && saved.HistoricalFork
+	selection.FirstEdit = selection.FirstEdit && saved.FirstEdit
+	selection.LaterEdit = selection.LaterEdit && saved.LaterEdit
+	return &selection
 }
 
 func antigravityBoundary(ev runtime.Event, session, binding string) (runtime.CompleteHistoryBoundary, bool) {
@@ -107,6 +113,28 @@ func antigravityFirstEditReason(routes *state.AntigravityHistoryRoutes, end runt
 		return editReasonNoContext
 	}
 	return ""
+}
+
+func antigravityRewindEvidence(routes *state.AntigravityHistoryRoutes, session string, prior, selected runtime.Event, cursor state.TurnCursor) (runtime.AntigravityRewind, bool) {
+	cut, _ := antigravityBoundary(prior, session, routes.Binding)
+	uncut, _ := antigravityBoundary(selected, session, routes.Binding)
+	evidence := runtime.AntigravityRewind{Binding: routes.Binding, Cut: cut, Uncut: uncut}
+	return evidence, routes.LaterEdit && cursor.Rewind && cursor.SessionID == session && cursor.PromptSeq == selected.TurnStartSeq &&
+		prior.Seq < cursor.PromptSeq && evidence.Valid(session)
+}
+
+func (s *Server) recoverRunningAntigravityRewind(rec state.EditTransition) {
+	id := rec.AgentID
+	ctx, cancel := context.WithTimeout(context.Background(), editStartTimeout)
+	defer cancel()
+	if err := s.reapOrphanRuntime(id); err != nil {
+		s.log.Warn("reap interrupted Antigravity rewind", "agent", id, "request_id", rec.RequestID, "err", err)
+		return
+	}
+	if ae := s.resumeSession(ctx, id, resumeOverride{}); ae != nil {
+		s.log.Warn("read back interrupted Antigravity rewind", "agent", id, "request_id", rec.RequestID, "code", ae.Code)
+		_ = s.stateStore.DeferRewindToResume(id, rec.RequestID)
+	}
 }
 
 func (s *Server) projectAntigravityHistory(out *state.AgentState, session string) {

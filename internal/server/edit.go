@@ -322,7 +322,8 @@ type editPlan struct {
 	from, through int64
 	fork          *runtime.ForkPlan
 	// rewind is a later message's own turn cursor (TS-04.R127).
-	rewind *state.TurnCursor
+	rewind        *state.TurnCursor
+	rewindHistory *runtime.AntigravityRewind
 	// primer is the first-message candidate's startup bridge: the one the
 	// message was sent under, never a later switch's rebuilt bridge.
 	primer           string
@@ -479,6 +480,13 @@ func (s *Server) validateEdit(agent state.Agent, req editRequest) (editPlan, run
 			return none, runtime.Message{}, snap, ae
 		}
 		plan.rewind = &cursor
+		if history != nil {
+			evidence, ok := antigravityRewindEvidence(history, snap.LastSessionID, *previousEnd, *endAfter, cursor)
+			if !ok {
+				return none, runtime.Message{}, snap, editUnavailable(state.AntigravityBoundaryUnavailable)
+			}
+			plan.rewindHistory = &evidence
+		}
 	}
 	// The kept attachments must still be retained intact, under Send's own
 	// bounds, before anything is accepted (TS-03.R90).
@@ -867,6 +875,9 @@ func (s *Server) recoverEdit(rec state.EditTransition) {
 		// Only read-back resolves a sent rewind; it runs when the agent next
 		// starts, never by inference here (TS-02.R72).
 		_ = s.stateStore.SetEditReason(id, rec.RequestID, editReasonRewindUnconfirmed)
+		if rec.RewindStartup && rec.RewindHistory != "" {
+			s.recoverRunningAntigravityRewind(rec)
+		}
 	case state.EditCommitting:
 		if err := s.completeEditRevision(id, rec.RequestID); err != nil {
 			s.log.Error("complete interrupted edit", "agent", id, "err", err)

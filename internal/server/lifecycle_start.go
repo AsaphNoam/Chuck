@@ -79,10 +79,12 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 			s.touchState(id)
 			return nil, nil
 		}
+		s.teardownAgentRegistration(id)
 		if _, readErr := s.stateStore.ReadAgent(id); readErr == nil {
 			s.touchState(id)
 			return nil, nil
 		}
+		return startError(err), nil
 	}
 	if err != nil {
 		if fresh {

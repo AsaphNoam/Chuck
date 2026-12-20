@@ -6,6 +6,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
 // cloneRequest is Clone's optional turn boundary (TS-03.R86). An empty body is
@@ -117,6 +118,7 @@ func pointAffordance(ev runtime.Event, sessions forkSessions) *runtime.PointAffo
 // are the conversation's selectable points and the runtime's rewind report.
 type forkSessions struct {
 	antigravity *state.AntigravityHistoryRoutes
+	priorEnds   map[int64]runtime.Event
 	current     string
 	lineage     []state.EditLineageStep // newest first
 	cursor      func(int64) (state.TurnCursor, bool)
@@ -153,6 +155,24 @@ func (s *Server) currentForkSessions(agentID string, fullHistory bool) forkSessi
 	out.antigravity = s.antigravityHistoryRoutes(snap, snap.Backend, snap.Model, running.Generation)
 	if out.antigravity != nil {
 		out.rewind = out.antigravity.LaterEdit
+		if out.rewind {
+			// Retain only consecutive root-boundary evidence. Transcript replay
+			// and current cursors are still owned by the existing readers.
+			var prior runtime.Event
+			ends := map[int64]runtime.Event{}
+			err := transcript.ForEachFile(s.configStore.Home(), agentID, transcript.ReadOptions{}, func(ev runtime.Event) error {
+				if ev.Type == runtime.EvTurnEnd && ev.ActivityID == "" {
+					if prior.Seq != 0 {
+						ends[ev.Seq] = prior
+					}
+					prior = ev
+				}
+				return nil
+			})
+			if err == nil {
+				out.priorEnds = ends
+			}
+		}
 	}
 	if fullHistory {
 		// The unwindowed desktop response can use every cursor in one read.
@@ -205,6 +225,12 @@ func (s *Server) decorateTurnEnd(ev *runtime.Event, sessions forkSessions) {
 		ev.Point.FirstEdit = &runtime.ForkAffordance{Available: reason == "", Reason: reason}
 		if !sessions.antigravity.LaterEdit {
 			ev.Point.Rewind = runtime.ForkAffordance{Reason: state.AntigravityLaterEditUnavailable}
+		} else if ev.Point.Rewind.Available {
+			cursor, _ := sessions.cursor(ev.TurnStartSeq)
+			_, proven := antigravityRewindEvidence(sessions.antigravity, sessions.current, sessions.priorEnds[ev.Seq], *ev, cursor)
+			if !proven {
+				ev.Point.Rewind = runtime.ForkAffordance{Reason: state.AntigravityBoundaryUnavailable}
+			}
 		}
 		if _, ok := antigravityBoundary(*ev, sessions.current, sessions.antigravity.Binding); ok {
 			ev.Target.Cursor = runtime.ForkAffordance{Available: true}

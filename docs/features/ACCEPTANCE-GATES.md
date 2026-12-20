@@ -73,8 +73,9 @@ receipt qualifies it.
   cut from uncut history. Check file/tool effects, interrupted writes and full restart for
   running and stopped chats, and the zero-or-one replacement dispatch outcomes in FS-09.A62.
 
-The [fixture-backed implementation scope](../ready-changes/antigravity-history.md) covers
-Chuck's handling of these routes. The installed `agy` 1.5.20 initialize-only baseline lacks
+The [fixture-backed implementation](../ready-changes/antigravity-history.md) exercises
+Chuck's handling of the four routes with fake ACP and isolated homes. The installed `agy`
+1.5.20 initialize-only baseline lacks
 fork and AIR rewind advertisements. The [design review](HANDOFF.md#antigravity-history-design-review)
 records the evidence and candidate sequence.
 

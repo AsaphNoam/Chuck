@@ -110,6 +110,7 @@ type LaunchSpec struct {
 	// session_meta, running session id and status to PublishStaged.
 	EditStaged           bool
 	AntigravityFirstEdit *AntigravityFirstEdit
+	historyQualification AntigravityHistoryQualification
 }
 
 // Provider-preparation purposes (TS-01.R40): execution intent for one process

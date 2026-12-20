@@ -41,7 +41,6 @@ func (c *ChatRuntime) openAntigravityFork(ctx context.Context, as *agentState, s
 			!c.reconcileAntigravityFork(as, old) {
 			return "", nil, &ForkRefusal{Reason: AntigravityForkPending}
 		}
-		c.removePrivateFork(old.CandidateAgent)
 	} else if !errors.Is(err, state.ErrNotFound) {
 		return "", nil, err
 	}
@@ -143,13 +142,17 @@ func (c *ChatRuntime) reconcileAntigravityFork(as *agentState, a state.Antigravi
 			return false
 		}
 	}
-	return c.store.ClearAntigravityFork(a.Attempt) == nil
+	// Retain the ledger until the private transcript and attachments are gone.
+	// Offline reindex must never mistake an interrupted candidate for a child.
+	return c.removePrivateFork(a.CandidateAgent) && c.store.ClearAntigravityFork(a.Attempt) == nil
 }
 
 type antigravityForkIndexer interface {
 	PublishAntigravityFork(home, attempt string, agent state.Agent, running state.RunningEntry, status state.Status) error
 	RemovePrivateAntigravityFork(home, id string) error
 }
+
+var errAntigravityPublicationUnknown = errors.New("runtime: could not determine whether the Antigravity fork published")
 
 func (c *ChatRuntime) publishAntigravityFork(ctx context.Context, as *agentState, spec LaunchSpec, r state.RunningEntry, st state.Status) error {
 	c.mu.Lock()
@@ -169,7 +172,17 @@ func (c *ChatRuntime) publishAntigravityFork(ctx context.Context, as *agentState
 		return ErrForkUnavailable
 	}
 	return plan.Publish(ctx, func() error {
-		return publisher.PublishAntigravityFork(home, spec.Generation, spec.Agent, r, st)
+		err := publisher.PublishAntigravityFork(home, spec.Generation, spec.Agent, r, st)
+		if err == nil {
+			return nil
+		}
+		// An uncertain commit must never authorize deleting a published child.
+		if _, readErr := c.store.ReadAgent(as.agentID); readErr == nil {
+			return nil
+		} else if !errors.Is(readErr, state.ErrNotFound) {
+			return errAntigravityPublicationUnknown
+		}
+		return err
 	})
 }
 
@@ -178,16 +191,18 @@ func (c *ChatRuntime) abortAntigravityFork(as *agentState, spec LaunchSpec) {
 	if err == nil && attempt.Attempt == spec.Generation && !c.reconcileAntigravityFork(as, attempt) {
 		slog.Warn("Antigravity fork cleanup pending", "agent", attempt.SourceAgent, "attempt", attempt.Attempt)
 	}
-	c.removePrivateFork(as.agentID)
 }
 
-func (c *ChatRuntime) removePrivateFork(id string) {
+func (c *ChatRuntime) removePrivateFork(id string) bool {
 	c.mu.Lock()
 	home, ix := c.transcriptHome, c.indexer
 	c.mu.Unlock()
 	if publisher, ok := ix.(antigravityForkIndexer); ok {
 		if err := publisher.RemovePrivateAntigravityFork(home, id); err != nil {
 			slog.Warn("remove private Antigravity fork", "agent", id, "err", err)
+			return false
 		}
+		return true
 	}
+	return false
 }

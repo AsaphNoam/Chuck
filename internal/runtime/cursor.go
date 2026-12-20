@@ -172,23 +172,71 @@ var ErrRewindUnavailable = errors.New("runtime: this agent's runtime cannot rewi
 // classifies the answer. Only the generation that sent it decides: an answer
 // arriving after that generation was replaced or stopped is unknown (INV §23).
 func (c *ChatRuntime) Rewind(ctx context.Context, agentID, sessionID, cursorID string) (RewindResult, error) {
+	return c.rewind(ctx, agentID, sessionID, cursorID, "", nil)
+}
+
+func (c *ChatRuntime) RewindAntigravity(ctx context.Context, agentID, sessionID, cursorID, requestID string, evidence *AntigravityRewind) (RewindResult, error) {
+	return c.rewind(ctx, agentID, sessionID, cursorID, requestID, evidence)
+}
+
+func (c *ChatRuntime) rewind(ctx context.Context, agentID, sessionID, cursorID, requestID string, evidence *AntigravityRewind) (RewindResult, error) {
 	as, err := c.lookup(agentID)
 	if err != nil {
 		return RewindResult{}, err
 	}
-	as.mu.Lock()
-	current, generation, caps := as.sessionID, as.generation, as.caps
-	as.mu.Unlock()
-	if !caps.SessionRewind || current == "" || current != sessionID {
+	check := func() error {
+		as.mu.Lock()
+		defer as.mu.Unlock()
+		if as.stopping || as.stopped || !as.caps.SessionRewind || sessionID == "" || as.sessionID != sessionID {
+			return ErrRewindUnavailable
+		}
+		route := as.caps.AntigravityHistory
+		if route != nil || evidence != nil {
+			if route == nil || evidence == nil || requestID == "" || !route.LaterEdit || route.Binding != evidence.Binding || !evidence.Valid(sessionID) {
+				return ErrRewindUnavailable
+			}
+		}
+		return nil
+	}
+	if check() != nil {
 		return RewindResult{}, ErrRewindUnavailable
 	}
+	generation := as.generation
 	callCtx, cancel := context.WithTimeout(ctx, rewindTimeout)
 	defer cancel()
-	res, callErr := as.transport.Call(callCtx, rewindMethod, map[string]any{"sessionId": sessionID, "cursorId": cursorID})
+	params := map[string]any{"sessionId": sessionID, "cursorId": cursorID}
+	var beforeWrite func() error
+	if evidence != nil {
+		params["conversationOnly"] = true
+		params["_meta"] = map[string]any{"chuckHistory": map[string]any{
+			"version": 1, "attemptId": requestID, "expectedHead": evidence.Uncut, "expectedBoundary": evidence.Cut,
+		}}
+		beforeWrite = check
+	}
+	res, callErr := as.transport.CallBeforeWrite(callCtx, rewindMethod, params, beforeWrite)
+	if errors.Is(callErr, ErrRewindUnavailable) {
+		return RewindResult{}, ErrRewindUnavailable
+	}
 	if still, err := c.lookup(agentID); err != nil || still != as || still.generation != generation {
 		return RewindResult{Outcome: RewindUnknown, Detail: "the runtime was replaced before the rewind answered"}, nil
 	}
-	return classifyRewind(res, callErr), nil
+	if evidence == nil {
+		return classifyRewind(res, callErr), nil
+	}
+	receipt := readHistoryReceipt(res)
+	if callErr == nil && receipt.Scope == as.historyQualification.Scope && receipt.Attempt == requestID &&
+		receipt.Source == sessionID {
+		if receipt.NoEffect && receipt.Boundary == evidence.Uncut {
+			return RewindResult{Outcome: RewindRefused, Reason: RewindReasonRefused}, nil
+		}
+		var answer struct {
+			Rewound bool `json:"rewound"`
+		}
+		if !receipt.NoEffect && receipt.Boundary == evidence.Cut && json.Unmarshal(res, &answer) == nil && answer.Rewound {
+			return RewindResult{Outcome: RewindApplied}, nil
+		}
+	}
+	return RewindResult{Outcome: RewindUnknown, Detail: "Antigravity did not confirm the exact conversation cut"}, nil
 }
 
 func classifyRewind(res json.RawMessage, callErr error) RewindResult {

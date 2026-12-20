@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -83,24 +85,32 @@ func (c *ChatRuntime) qualifyAntigravityHistory(spec LaunchSpec, cmd *exec.Cmd) 
 		qualify := c.antigravityHistoryQualifier
 		c.mu.Unlock()
 		if qualify != nil {
-			return qualify(cmd.Path, cmd.Args[1:], cmd.Env)
+			q := qualify(cmd.Path, cmd.Args[1:], cmd.Env)
+			if q.Routes.Binding != "" && len(q.Routes.Binding) <= 128 && q.Scope != "" && len(q.Scope) <= 128 {
+				// Binding is opaque outside this boundary. Include the qualified
+				// account so a profile ID cannot authorize a different scope.
+				identity, _ := json.Marshal([]string{q.Routes.Binding, q.Scope})
+				key := sha256.Sum256(identity)
+				q.Routes.Binding = hex.EncodeToString(key[:])
+				return q
+			}
 		}
 	}
 	return AntigravityHistoryQualification{}
 }
 
-// AntigravityHistoryBinding checks a stopped snapshot against the current
+// AntigravityHistorySelection checks a stopped snapshot against the current
 // Resume selection without starting a process or registering tools.
-func (c *ChatRuntime) AntigravityHistoryBinding(spec LaunchSpec) string {
+func (c *ChatRuntime) AntigravityHistorySelection(spec LaunchSpec) state.AntigravityHistoryRoutes {
 	ad, err := c.adapterFor(spec.BackendType)
 	if err != nil {
-		return ""
+		return state.AntigravityHistoryRoutes{}
 	}
 	cmd, err := c.spawnCmd(ad, spec)
 	if err != nil {
-		return ""
+		return state.AntigravityHistoryRoutes{}
 	}
-	return c.qualifyAntigravityHistory(spec, cmd).Routes.Binding
+	return c.qualifyAntigravityHistory(spec, cmd).Routes
 }
 
 // LiveAntigravityHistory reports only the named live native session. A
@@ -170,6 +180,34 @@ type CompleteHistoryBoundary struct {
 	Complete bool   `json:"complete"`
 }
 
+// AntigravityRewind matches the same native session on both sides of the
+// intended cut. The transition retains the two positive proofs across restart.
+type AntigravityRewind struct {
+	Binding string                  `json:"binding"`
+	Uncut   CompleteHistoryBoundary `json:"uncut"`
+	Cut     CompleteHistoryBoundary `json:"cut"`
+}
+
+func (r AntigravityRewind) Valid(session string) bool {
+	return r.Binding != "" && len(r.Binding) <= state.MaxCursorBytes && r.Uncut.Valid(session) &&
+		r.Cut.Valid(session) && r.Cut.Prefix != r.Uncut.Prefix && r.Cut.Root != r.Uncut.Root
+}
+
+func (c *ChatRuntime) AntigravityRewindReadBack(id, session string, evidence AntigravityRewind) (uncut, cut bool) {
+	as, err := c.lookup(id)
+	if err != nil || !evidence.Valid(session) {
+		return false, false
+	}
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	routes, observed := as.caps.AntigravityHistory, as.historyReplay
+	if as.stopped || as.stopping || as.sessionID != session || as.historyResumeSession != session ||
+		!as.historyReadBack || routes == nil || routes.Binding != evidence.Binding || observed == nil {
+		return false, false
+	}
+	return *observed == evidence.Uncut, *observed == evidence.Cut
+}
+
 func (b CompleteHistoryBoundary) Valid(session string) bool {
 	return b.Version == 1 && b.Complete && session != "" && b.Session == session && len(session) <= state.MaxCursorBytes &&
 		b.Root != "" && len(b.Root) <= state.MaxCursorBytes && b.Prefix != "" && len(b.Prefix) <= state.MaxCursorBytes
@@ -213,6 +251,9 @@ func (as *agentState) setHistoryCapabilities(raw json.RawMessage) {
 	caps, load := as.historyCapabilities(raw)
 	as.mu.Lock()
 	as.caps, as.historyReadBack = caps, load
+	if !load {
+		as.historyReplay = nil
+	}
 	as.mu.Unlock()
 }
 
