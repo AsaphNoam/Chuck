@@ -531,10 +531,14 @@ and conflicting history actions. Resume retries read-back. A proved unchanged hi
 Edit again and Discard. A proved cut completes the same edit; uncertain replacement delivery
 requires explicit recovery. Archive and Delete remain available under FS-01.R63.
 
-- **R95** (planned) — Follow-up formulation uses an isolated native branch when qualified, or a
-temporary fresh context on the originating provider and model with frozen excerpts. Busy parents may
-keep working. Capture and manual editing stay available when generation fails. Generated results
-belong only to the current requesting item and attempt.
+- **R95** (planned) — Follow-up formulation prefers an independently qualified isolated native
+branch with the complete frozen source context. An independently qualified fresh route uses frozen
+excerpts on the same effective provider selection and model. Busy parents keep working and stopped
+parents stay stopped. When a route loses qualification or the origin selection or revision changes,
+refuse that route or fail the attempt as stale as specified by TS-04.R133. While allocation or
+disposal is unresolved, report cleanup owed and block fallback and generation retry for that item.
+Capture and manual editing remain available. After cleanup settles, explicit retry reselects
+context. Only the current item and attempt may receive a generated result.
 
 - **R96** (planned) — Expose supported Steer, questions, attachments, command and skill picks,
 context usage, thinking, notices, tool diffs, structured file reports, native child activity and
@@ -1091,11 +1095,16 @@ gate.
     replacement acknowledgement. Verify unchanged, cut and unknown histories produce the
     specified recovery with respectively zero, at most one and zero replacement dispatches.
 
-- **A63** (planned) (R95) — Run fresh and branched receipts independently. Pin a statement corrected
-later and verify the generated result sees the correction. Exercise a busy/stopped parent, read-only
-retrieval, attempted writes/dispatch, cancellation, restart and superseded late completion. Verify
-the parent transcript, queue and provider history, absence of stray agents/children, and recovery
-after disposal failure.
+- **A63** (planned) (R95) — Require independent packaged signed-in receipts for fresh and native
+activation, each matching the exact selection, route profile and effective model in TS-04.R133.
+Pin a statement corrected later and verify the result sees the correction. Native qualification
+also proves the branch contains the complete frozen boundary, including trailing tool results.
+Exercise busy/stopped admission, bounded read-only retrieval or the qualified excerpt-only
+profile, denied writes/dispatch, cancellation, lost allocation reply, restart and disposal
+recovery. Confirm unchanged parent input, transcript, approvals, provider history and registration,
+with no stray sessions and no publication by a superseded attempt. Verify any native-to-fresh
+fallback waits for confirmed disposal and uses its own receipt. Fixture evidence supports the
+implementation but cannot activate a production route.
 
 - **A64** (planned) (R96) — Close A56 on a packaged Mac. Trace one skill-based task through mail,
 wake, ordinary approval, result, dependent stage and a room participant/judge exchange; include an

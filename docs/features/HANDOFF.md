@@ -67,6 +67,16 @@ links the setup change, seven expansion units and their provider acceptance crit
   The provider qualification operator owns the remaining
   [FS-09.A61 gates](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
+- **Antigravity Follow-ups design:** The [ready change](../ready-changes/antigravity-follow-ups.md)
+  and TS-04.R133 address **AGY-FOLLOWUP-DESIGN-1** through **-3** from `b60670f4`.
+  Codex Sol 6.2 High owns independent verification of the revision containing this entry.
+  Verify separate exact-selection admission and model readback, durable allocation and
+  per-route settlement across a lost reply or restart, and proof of the complete native cut
+  through the tool tail. Implementation remains queued. The Darwin arm64 `agy` 1.5.20
+  initialize-only baseline advertised close and lacked fork. Both production routes remain
+  unavailable. The provider qualification operator owns the two independent
+  [signed-in FS-09.A63 gates](ACCEPTANCE-GATES.md#antigravity-follow-up-activation).
+
 ## Active change
 
 [Clone, fork and edit Antigravity conversations](../ready-changes/antigravity-history.md)
@@ -595,74 +605,6 @@ remains unproven. The provider qualification operator owns the four packaged sig
 [CLI conversation management](https://antigravity.google/docs/cli/conversations/)
 
 ## Review findings
-
-### Antigravity Follow-ups design (independent review of `10cf091a`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-The [unit](../ready-changes/antigravity-follow-ups.md) remains waiting on the design repairs below.
-Both production routes remain unavailable. The originating design is `0baac69d`.
-
-- **Must fix** **AGY-FOLLOWUP-DESIGN-1** — The two profiles in TS-04.R133 have no specified
-  selection binding, and the named extension seam couples their admission. `SidecarRoutes` is
-  type-only and `runSidecarRoute` checks the fresh bit even for a native run
-  (`internal/runtime/sidecar.go:235–263,485–508`). `startIsolatedProcess` also omits the resolved
-  `ProviderExecutable` from the launch it builds, and `quotaSelectionKey` omits executable and
-  profile identity (`internal/runtime/quota_check.go:217–238`, `internal/server/quota_check.go:93–104`).
-  A native-only receipt would leave an eligible capture unavailable, or opening the fresh bit to
-  satisfy that guard could admit an unqualified fallback. After an Installed executable replacement
-  or account rebind, an operator could send the frozen excerpts to a different selection. Bind each
-  route to the executable, ACP interface/profile and provider/account scope actually used, and
-  confirm the effective model before any prompt. Recheck route and selection at effect admission.
-  Verify fresh-only, native-only, both and neither, including busy/native-refusal with no fresh
-  receipt, withdrawal, executable replacement and account/model mismatch. Use independent
-  route qualification and keep the receipt-free production path closed (FS-09.R95/A63,
-  TS-04.R115/R133, TS-15.R1/R2, INV §§1/12/20/24).
-- **Must fix** **AGY-FOLLOWUP-DESIGN-2** — R133 places the disposal record before the turn, but
-  `session/new` or `session/fork` can allocate before returning the ID needed by the existing ledger
-  (`internal/runtime/sidecar.go:645–664`, `internal/state/sidecar_cleanups.go:13–34`). The current
-  teardown treats an empty ID as local teardown only and restart disposal reconstructs the environment
-  from today's backend configuration (`internal/runtime/quota_check.go:419–455`,
-  `internal/server/follow_ups.go:694–757`). If Chuck loses the allocation reply or restarts before
-  recording a persistent candidate, the operator can be left with a stray provider conversation
-  and a retry or fallback can create another. If a reply echoes the parent ID or the profile has
-  since changed, that ID alone cannot authorize deletion. Qualify each route for non-persistence
-  from allocation onward, or extend the existing ledger with a pre-allocation attempt identity and
-  attempt-correlated lookup/disposal under the creating scope. Require proof before accepting a
-  temporary ID or clearing an uncertain obligation. Exercise lost reply, restart before ledger
-  update, source-ID echo, scope mismatch and failed disposal. Also restart during fresh fallback
-  after native disposal. The current worker clears the attempt's rows only after both routes return
-  (`internal/server/follow_ups.go:1091–1098`), so cleanup settlement must survive that gap or be
-  safely idempotent. While allocation or disposal is uncertain, retain owed cleanup and suppress
-  fallback and any retry that could duplicate the allocation (TS-04.R133,
-  TS-15.R2/R8/R9, INV §§4/15/18/23/24).
-- **Must fix** **AGY-FOLLOWUP-DESIGN-3** — R133 freezes the Chuck transcript head and requires
-  independent branch lifetime, but leaves the native branch's context boundary unproved. The
-  existing native recheck uses local status, revision, session and byte head
-  (`internal/server/follow_ups.go:1045–1075`, `internal/runtime/sidecar.go:722–736`). Those checks
-  can all pass while a stopped origin's provider head differs from Chuck's frozen prefix, or a
-  provider returns a branch at an earlier cut with the same displayed reply. The capture can then
-  publish prose from the wrong history under the right item and attempt. Require evidence that the
-  private child holds the complete frozen native source boundary, including the tool tail. Reuse
-  the R132 boundary vocabulary where the sidecar provider contract supports it. Exercise a
-  withheld correction, matching adjacent reply text, a wrong cut and a parent append. A parent
-  append may use the qualified fresh route over the same frozen prefix after disposal. An Edit,
-  rewind or selection change remains stale (FS-09.R95/A63, FS-24.R1, TS-04.R133,
-  TS-15.R1/R2/R5, INV §§5/17/20).
-
-After design repair, the implementation owner can verify the selector and refusal matrix, provider
-setup frames, session and tool attribution, frozen excerpts/retrieval and one guarded publication
-using fake ACP, state and HTTP. Reuse the isolated sink and `/mcp/sidecar` grant, including expiry,
-bounded reads and revocation on cancellation. A permission title or mode alone grants no authority.
-Where attributable retrieval is missing, qualify an excerpt-only profile with no retrieval MCP, or
-refuse generation. Exercise prohibited effects, manual editing, cancellation, timeout, restart,
-supersession and cleanup without touching the parent transcript, queue, approval flow or registry.
-The existing Follow-ups worker remains the attempt owner. Startup interrupts claimed work and
-reconciles disposal independently. Explicit retry takes a new attempt and reselects context.
-
-The recorded Darwin arm64 `agy` 1.5.20 initialize-only baseline advertises close but lacks fork.
-Close alone establishes neither disposal nor non-persistence. Later documented fork candidates,
-persistent Clone, ordinary chat approvals and interactive `/btw` do not qualify a sidecar.
-The provider qualification operator owns the two independent
-[signed-in FS-09.A63 gates](ACCEPTANCE-GATES.md#antigravity-follow-up-activation).
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

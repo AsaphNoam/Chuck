@@ -2503,16 +2503,81 @@ superseded owners. A lost replacement acknowledgement is delivery uncertainty un
 TS-02.R69, with no automatic resend. A fork, replay-free Resume or interactive
 `/rewind` cannot qualify this route. Other backends retain R110/R126–R129 behavior.
 
-**R133 (planned) — Generate follow-ups in isolated Antigravity sessions.** Add separate fresh and
-native profiles at SidecarRoutes. Freeze effective model, source revision, provider session and
-transcript head at admission. Use a scratch working directory and a provider-enforced profile that
-excludes inherited write tools, hooks, plugins and external MCP. Admit only attributable
-attempt-scoped read-only retrieval tools. Use the TS-15 bounded-excerpt fallback when retrieval is
-unavailable. A native fork also needs proven independent lifetime and exact disposal or
-non-persistence. Reuse the follow-up attempt and cleanup ledger, persist the disposal obligation
-before admitting the turn, fence delivery by revision/attempt and settle cleanup before fallback.
-Timeout, cancellation and restart own the same disposal. Interactive /btw inherits parent authority
-and is insufficient proof of isolation.
+**R133 (planned) — Generate follow-ups in isolated Antigravity sessions.** Apply TS-15.R1–R2
+and TS-16.R7–R8 with the following Antigravity admission and teardown rules.
+
+**Selection and independent route admission.** Freeze the active revision, transcript head,
+origin provider session and generation when present, and effective provider/model selection at
+attempt admission. Bind each fresh or native qualification receipt to the originating selection
+and that route's isolated launch profile: Installed or Bundled, resolved executable identity
+(including replacement at the same path), ACP interface/version, profile/config identity,
+provider route and account scope, and exact effective provider model ID. Carry the resolved
+executable into isolated launch and verify the actual executor matches the binding. A backend ID,
+model key, quota selection key or type-only `SidecarRoutes` result cannot authorize execution.
+Make route checks independent at selection and in the runtime guard: native uses its own receipt,
+and every fresh run, including fallback, requires a fresh receipt. Recheck the exact current
+attempt, origin selection and route qualification at each allocation and prompt admission under
+the applicable lifecycle/attempt fence. Verify the executing route's account scope and profile
+before allocation, and confirm that binding on the allocated session before prompting. Read
+back the effective model on that exact session after setup and before prompting (R116).
+Missing or mismatched evidence, replacement or receipt withdrawal invalidates the affected
+admission. A changed originating selection is stale. Both routes default to unavailable in
+production until their own FS-09.A63 receipt qualifies the binding.
+
+**Isolated execution.** Use the TS-15 private sink, scratch working directory and provider-enforced
+profile on both routes from allocation onward. Exclude inherited write, shell, dispatch, messaging,
+lifecycle and approval authority, hooks, plugins and external MCP. Admit only attributable
+read-only tools through the attempt-scoped, revocable `/mcp/sidecar` grant, bounded to the
+frozen revision/head under TS-15.R4–R5. Without attributable retrieval, use only a separately
+qualified excerpt-only profile with retrieval MCP omitted, or refuse. Treat unattributed or
+prohibited calls and permission requests as isolation failures. Persistent Clone, interactive
+`/btw`, ordinary approvals and an advertised fork or close do not establish this contract.
+
+**Native boundary.** Use R132's complete-turn boundary evidence, including trailing tool results
+and the actual native head or a qualified exact snapshot of it. While the origin is eligible for
+native admission, bind the fork to that provider-confirmed boundary and require provider evidence
+that the independently owned child contains the entire frozen prefix at that cut before any
+formulation prompt. Hold the applicable idle/lifecycle fence through boundary capture and fork
+binding, or require an atomic provider compare-and-fork or equivalent snapshot proof. Local
+revision, byte head, stopped status, matching reply text and an echoed source ID do not prove
+the cut. An unproved cut refuses native execution. Under TS-15.R2, a busy origin or parent append
+can admit fresh over the same frozen prefix once any native allocation is settled. Recheck native
+head eligibility before prompt and result acceptance. An Edit, rewind, generation replacement
+or selection change invalidates the attempt, including any fallback.
+
+**Allocation and disposal ownership.** Extend the TS-15.R8 cleanup ledger for this provider.
+Before any effect that can allocate (including `session/new` or `session/fork`), atomically
+check the current attempt and persist a unique allocation identity for the item, attempt and route,
+with the creating binding and source-session exclusion. Admit only a route that proves
+non-persistence from allocation through verified teardown even with a lost reply, or one with
+allocation-correlated lookup and idempotent disposal under that same creating scope. Persist an
+acknowledged temporary ID against the allocation before further setup, only after positive
+ownership proof and exclusion of the parent and any other existing session. Bind process/scratch
+teardown to the same allocation; verify process birth before signaling. Retain private accounting
+without persisting credentials. Never reconstruct deletion authority from today's backend default
+or from a returned ID alone.
+
+The running worker owns bounded cleanup until it relinquishes the allocation. Startup interrupts
+claimed attempts and the reconciler takes exclusive ownership of owed allocations after the worker
+is gone. Settle each allocation durably upon definitive no allocation, verified non-persistence
+and resource release, or confirmed disposal of the exact allocation. Negative lookup must exclude
+a delayed allocation. Lost replies, source-ID echo, unknown ownership, scope mismatch or failed
+disposal keep cleanup owed absent independent settlement proof. Reconciliation uses only the
+original binding and never allocates or prompts. If that scope cannot be verified, retain the
+obligation and surface the blocker. Settlement is conditional on the allocation identity and
+idempotent across a crash after remote disposal but before the ledger update. Commit native
+settlement before reserving fresh; an attempt-wide completion must not clear another allocation.
+While cleanup is owed, suppress fallback and block item retry at both request and effect
+admission, even after supersession. Never replay an ambiguous allocation or prompt.
+
+**Cancellation and result fencing.** Use TS-15.R9 and TS-16.R7–R8: cancellation, timeout, editing,
+resolve or supersession revoke the old attempt's retrieval and delivery authority, while cleanup
+continues independently of item state or deletion. A late allocation reply can inform only its
+own still-owed cleanup under the creating binding. A late prompt reply cannot authorize
+publication, fallback or a new allocation. Validate the terminal outcome, confirmed model and
+durable disposal before conditional result commit against the still-open item, current attempt and
+frozen origin; record the actual route and provenance. Restart never resumes a claimed request;
+explicit retry after settlement creates a new attempt and freezes context again.
 
 **R134 (planned) — Support Antigravity chat controls and coordinated work.** Normalize Antigravity
 events at the existing ACP boundary. Decide each capability from the negotiated extension or
