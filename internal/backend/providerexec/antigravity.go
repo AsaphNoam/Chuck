@@ -88,15 +88,25 @@ func antigravityIdentity(source, launcher, digest string) string {
 var ErrAntigravityExecutableChanged = errors.New("The admitted Installed Antigravity executable changed after preflight. Retry, or repair the selected source in Settings.")
 
 // AdmitAntigravityInstalled rechecks the frozen Installed identity at the
-// final child or terminal permit boundary (TS-04.R137). Installed keeps its
-// own updater, so the check runs at each handoff rather than protecting the
-// file. Bundled identity is checked by AntigravityChild. An empty identity
-// means the caller has no frozen Installed selection to enforce.
-func AdmitAntigravityInstalled(source, launcher, identity string) error {
+// final child or terminal permit boundary (TS-04.R137). launcher is the
+// selection's path the identity was recorded for; execPath is the path about
+// to be executed, which may be the launcher's resolved target. Both must reach
+// the admitted physical file. Installed keeps its own updater, so the check
+// runs at each handoff rather than protecting the file. Bundled identity is
+// checked by AntigravityChild. An empty identity means the caller has no
+// frozen Installed selection to enforce.
+func AdmitAntigravityInstalled(source, launcher, execPath, identity string) error {
 	if identity == "" || source == SourceBundled {
 		return nil
 	}
 	if AntigravityInstalledIdentity(source, launcher) != identity {
+		return ErrAntigravityExecutableChanged
+	}
+	want, err := filepath.EvalSymlinks(launcher)
+	if err != nil {
+		return ErrAntigravityExecutableChanged
+	}
+	if got, err := filepath.EvalSymlinks(execPath); err != nil || got != want {
 		return ErrAntigravityExecutableChanged
 	}
 	return nil

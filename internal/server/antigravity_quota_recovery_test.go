@@ -24,9 +24,14 @@ func fixtureAntigravitySelection(route string) state.AntigravityQuotaSelection {
 func fixtureQuotaBackend(t *testing.T, s *Server, backendType string, env map[string]string) {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.Symlink(buildFakeACP(t), filepath.Join(dir, "agy")); err != nil {
+	fake := buildFakeACP(t)
+	if err := os.Symlink(fake, filepath.Join(dir, "agy")); err != nil {
 		t.Fatal(err)
 	}
+	// The final Installed admission requires the executed file to be the one
+	// the selection resolved (TS-04.R137), so the test command override runs
+	// this same fake.
+	s.registry.Chat().SetCommand(fake)
 	env["PATH"] = dir + ":/usr/bin:/bin"
 	env["FAKEACP_ANTIGRAVITY"] = "1"
 	catalog, err := s.configStore.ReadBackends()

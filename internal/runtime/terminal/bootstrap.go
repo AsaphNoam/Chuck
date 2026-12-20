@@ -319,7 +319,7 @@ func RunBootstrap(recordPath string) error {
 		err = executableFile(path)
 	}
 	if err == nil {
-		err = providerexec.AdmitAntigravityInstalled(rec.AntigravitySource, rec.Argv[0], rec.AntigravityIdentity)
+		err = providerexec.AdmitAntigravityInstalled(rec.AntigravitySource, rec.Argv[0], path, rec.AntigravityIdentity)
 	}
 	if err != nil {
 		h.Error = err.Error()
@@ -335,7 +335,7 @@ func RunBootstrap(recordPath string) error {
 	}
 	// On success exec closes the writer; on failure the parent reads why.
 	// Admission can wait on the driver; recheck the frozen Installed file.
-	err = providerexec.AdmitAntigravityInstalled(rec.AntigravitySource, rec.Argv[0], rec.AntigravityIdentity)
+	err = providerexec.AdmitAntigravityInstalled(rec.AntigravitySource, rec.Argv[0], path, rec.AntigravityIdentity)
 	var argv, env []string
 	if err == nil {
 		argv, env, err = providerexec.AntigravityChild(rec.Argv, rec.Env, rec.AntigravityBundleDigest)

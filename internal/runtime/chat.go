@@ -215,7 +215,7 @@ func (c *ChatRuntime) startCmdContext(ctx context.Context, cmd *exec.Cmd, spec *
 			return invalidAntigravityStart("Bundled Antigravity has no admitted release identity. Repair it in Settings.")
 		}
 		start := func() error {
-			if err := providerexec.AdmitAntigravityInstalled(spec.ProviderSource, cmd.Path, spec.AntigravityExecutionIdentity); err != nil {
+			if err := providerexec.AdmitAntigravityInstalled(spec.ProviderSource, spec.ProviderExecutable, cmd.Path, spec.AntigravityExecutionIdentity); err != nil {
 				return &APIError{Code: CodeProviderExecutableInvalid, Message: err.Error()}
 			}
 			return providerexec.RunAntigravityCommand(cmd, spec.AntigravityBundleDigest, cmd.Start)
