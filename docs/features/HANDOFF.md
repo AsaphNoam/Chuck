@@ -70,8 +70,8 @@ links the setup change, seven expansion units and their provider acceptance crit
 ## Active change
 
 [Clone, fork and edit Antigravity conversations](../ready-changes/antigravity-history.md)
-is active. Head Clone and latest Fork passed the fake ACP and HTTP checkpoint, including
-stopped Fork, fresh child registration, effective model, source fencing, rollback, and
+completed fixture implementation. Head Clone and latest Fork passed the fake ACP and HTTP
+checkpoint, including stopped Fork, fresh child registration, effective model, source fencing, rollback, and
 attempt-correlated disposal after a lost reply. The focused FTS5 Antigravity history and
 existing Clone tests passed. First-message Edit passed the fake ACP and HTTP checkpoint for
 frozen fresh setup, retained attachments, one replacement receipt, a peer missing the
@@ -281,6 +281,23 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Clone, fork and edit Antigravity conversations
+
+- **Scope** — `d2bb6578..c2df6f07`, FS-09.R94/A62 and TS-04.R132. Review the head route
+  from both entry points, first Edit with attachments, the independently qualified historical
+  cursor route, and the same-session conversation-only rewind route as one unit. Include
+  `9b8b0230`, the shared launch-selection and rewind writer repair, and `c2df6f07`, the
+  delivery check that now waits for the Edit worker and prompt to settle. Both belong to
+  the same review unit and were recorded after its task was armed.
+- **Verification** — Both full Go variants, focused FTS5 race checks, all 1,688 UI tests,
+  specification checks, the embedded FTS5 build, and desktop Chromium refusal and recovery
+  passed. The full checks caught a second LaunchSpec builder and a missing caller for the
+  existing rewind writer. Both passed after the shared paths were restored. The shared
+  `antigravity-history/` resources hold screenshots, logs, and the browser harness.
+- **Next owner** — Independent Codex product review is queued as Chuck task
+  `tk_982166ff61fa01a0` with Fast requested. The provider qualification operator owns the four
+  independent [FS-09.A62 activation gates](ACCEPTANCE-GATES.md#antigravity-history-activation).
 
 ### Chuck standalone product website
 
