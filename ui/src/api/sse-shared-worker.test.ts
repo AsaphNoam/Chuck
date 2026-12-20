@@ -45,6 +45,11 @@ describe("shared stream worker", () => {
     es.emit("new_message", { type: "new_message", agent_id: "a_2", data: { type: "conversation_revision" } });
     es.emit("message_recency", { type: "message_recency", agent_id: "a_3", data: null, last_message_at: 5 });
     es.emit("state_update", { type: "state_update", agent_id: "a_3", data: { agent_id: "a_3", removed: true } });
+    // An archived chat's time is dropped, so unarchiving waits for a fresh read.
+    es.emit("state_update", row("a_4"));
+    es.emit("message_recency", { type: "message_recency", agent_id: "a_4", data: null, last_message_at: 70 });
+    es.emit("state_update", { type: "state_update", agent_id: "a_4", data: { agent_id: "a_4", interface: "chat", archived: true } });
+    es.emit("state_update", row("a_4"));
 
     const joined = port();
     scope.onconnect({ ports: [joined] });

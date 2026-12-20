@@ -45,7 +45,7 @@ function broadcast(message: WorkerMessage) {
 }
 
 function retain(data: string) {
-  let envelope: { agent_id?: string | null; data?: { hydrated?: boolean; removed?: boolean } };
+  let envelope: { agent_id?: string | null; data?: { hydrated?: boolean; removed?: boolean; archived?: boolean; interface?: string } };
   try {
     envelope = JSON.parse(data);
   } catch {
@@ -56,10 +56,11 @@ function retain(data: string) {
     return;
   }
   if (!envelope.agent_id) return;
-  if (envelope.data?.removed) {
-    snapshot.delete(envelope.agent_id);
-    recency.delete(envelope.agent_id);
-  } else snapshot.set(envelope.agent_id, data);
+  // An agent that leaves the visible chats loses its message time, as each tab's
+  // store drops it; the server sends a fresh read when it returns.
+  if (envelope.data?.removed || envelope.data?.archived || envelope.data?.interface !== "chat") recency.delete(envelope.agent_id);
+  if (envelope.data?.removed) snapshot.delete(envelope.agent_id);
+  else snapshot.set(envelope.agent_id, data);
 }
 
 function retainRecency(type: string, data: string) {

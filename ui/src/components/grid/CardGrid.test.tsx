@@ -943,16 +943,20 @@ describe("CardGrid", () => {
       recency(es, "a_4", 5);
       expect(useAgentStore.getState().agents.a_4.last_message_at).toBe(5);
 
-      // Reconnect rehydrates without losing order; the new seed replaces the old value.
+      // a_3's history may be revised while disconnected, so a reconnect keeps no
+      // earlier value: until its reads arrive only messages since hydration count.
       act(() => { es.onerror?.(); });
       es = hydrate();
-      expect(renderedIDs()).toEqual(["a_2", "a_3", "a_1", "a_4"]);
-      recency(es, "a_1", 60);
       await waitFor(() => expect(renderedIDs()).toEqual(["a_2", "a_1", "a_3", "a_4"]));
+      message(es, "a_4", "assistant_text", 45);
+      await waitFor(() => expect(renderedIDs()).toEqual(["a_2", "a_4", "a_1", "a_3"]));
+      recency(es, "a_3", 20);
+      recency(es, "a_1", 60);
+      await waitFor(() => expect(renderedIDs()).toEqual(["a_2", "a_1", "a_4", "a_3"]));
 
       // Resume returns a_1 to its manual slot in the running block.
       act(() => es.emit("state_update", { type: "state_update", seq: 6, ts: 1, agent_id: "a_1", data: agent("a_1") }));
-      await waitFor(() => expect(renderedIDs()).toEqual(["a_1", "a_2", "a_3", "a_4"]));
+      await waitFor(() => expect(renderedIDs()).toEqual(["a_1", "a_2", "a_4", "a_3"]));
       expect(orders).toHaveLength(0);
       expect(useAgentStore.getState().order).toEqual(["a_1", "a_2", "a_3", "a_4"]);
     } finally {

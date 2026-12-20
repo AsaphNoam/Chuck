@@ -65,7 +65,15 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
       if (!agent || !hasRecency(agent) || agent.last_message_at === at) return state;
       return { agents: { ...state.agents, [id]: { ...agent, last_message_at: at } } };
     }),
-  hydrateBegin: () => set({ hydrating: true }),
+  // A new stream generation starts with no message times: until its history reads
+  // arrive, only messages received since hydration count (TS-08.R118), the same
+  // state a tab joining the shared stream starts from.
+  hydrateBegin: () =>
+    set((state) => ({
+      hydrating: true,
+      agents: Object.fromEntries(Object.entries(state.agents).map(([id, agent]) =>
+        [id, agent.last_message_at === undefined ? agent : { ...agent, last_message_at: undefined }])),
+    })),
   hydrateComplete: (seenIds) =>
     set((state) => {
       const seen = new Set(seenIds);
@@ -98,7 +106,7 @@ function hasRecency(agent: AgentState) {
 }
 
 // State updates do not carry message time; it arrives as its own projection, so
-// an update keeps the last value until the server's next read replaces it.
+// an update keeps this generation's value until the server's next read replaces it.
 function withRecency(agent: AgentState, previous: AgentState | undefined): AgentState {
   const at = hasRecency(agent) ? agent.last_message_at ?? previous?.last_message_at : undefined;
   return at === agent.last_message_at ? agent : { ...agent, last_message_at: at };
