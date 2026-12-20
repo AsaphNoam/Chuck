@@ -466,15 +466,19 @@ None.
   a file-open button in the shared desktop/phone transcript renderer. It opens the existing
   read-only viewer in a modal and reads the conversation-scoped uploaded copy, never an original
   filesystem path. Reads are bounded to 1 MiB; invalid UTF-8/binary content reports an error.
-  Close/teardown abort reads. Escape returns focus; missing-file errors remain retryable via Reload.
+  Close/teardown abort reads. Escape returns focus; missing-file errors remain retryable by
+  closing and reopening. The uploaded-file modal omits Reload and uses an accessible × close
+  button (human controls follow-up, 2026-12-20); other readers retain their controls.
   Image inspection and unsent draft attachments keep their existing behavior.
 - **Evidence:** all 1,705 UI tests passed, including attachment read-only/endpoint/focus and
-  missing-file Reload cases. Working-tree Vite/Chromium with fixture APIs verified the sent user
+  missing-file recovery cases. Working-tree Vite/Chromium with fixture APIs verified the sent user
   file and rendered Markdown reader at 1280px and 390px, Escape/focus return and no page errors.
   Shared project resources `shared-file-reader/` contains the harness and screenshots. The narrow
   view is desktop responsive evidence, not a paired-phone acceptance run.
   Spec checks, presentation checks and UI build passed; regenerated embed uses the final file-tile
   width fix (`make -o ui embed` after the completed UI build). No Go contract changed.
+  Controls follow-up screenshots/harness are in `shared-file-controls/`: 1280px/390px checks
+  verified no Reload, the × button's accessible Close name and click/focus return.
 - **Next:** independent `/review` of this unit. No product decisions pending.
 
 ### Desktop stopped-agent message recency

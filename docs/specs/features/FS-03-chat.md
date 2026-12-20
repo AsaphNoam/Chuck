@@ -1310,7 +1310,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   viewer modal on desktop and phone. It reads through the conversation-scoped attachment route,
   never the original file path. Text previews are bounded to 1 MiB; binary or invalid UTF-8 files
   show an explicit preview error. Close, Escape and backdrop dismissal return focus to the file
-  trigger without changing the chat or draft. Reload retries a missing or unreadable file.
+  trigger without changing the chat or draft. This uploaded-file modal has no Reload button;
+  its close control is an × icon labelled **Close** for assistive technology. Closing and
+  reopening retries a missing or unreadable file.
 - **R83 (implemented 2026-10-13) — Deliver the selected contents.** Send delivers text and the selected file/image
   contents as one message to the selected agent; attachment-only Send has the same meaning.
   Images reach image-capable runtimes as image input, not merely a filename. Other files are

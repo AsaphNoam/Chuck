@@ -21,19 +21,23 @@ describe("owned attachment previews", () => {
     expect(await within(dialog).findByText("Shared file contents")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith("/api/sessions/agent%2Fone/attachments/att-1", expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Close", exact: true })).toHaveTextContent("×");
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(opener).toHaveFocus();
   });
 
-  it("keeps missing-file errors in the viewer and retries through Reload", async () => {
+  it("keeps missing-file errors in the viewer and retries by closing and reopening", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 404, statusText: "Not Found" }))
       .mockImplementation(() => Promise.resolve(new Response("Recovered file", { status: 200 })));
     vi.stubGlobal("fetch", fetchMock);
     render(<QueryClientProvider client={new QueryClient()}><MessageAttachments agentId="a" attachments={[{ id: "f", name: "report.txt", mime_type: "text/plain", size: 14, sha256: "hash", kind: "file" }]} /></QueryClientProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Open file report.txt" }));
     expect(await screen.findByText(/404 Not Found/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close", exact: true }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Open file report.txt" }));
     expect(await screen.findByText("Recovered file")).toBeInTheDocument();
   });
 

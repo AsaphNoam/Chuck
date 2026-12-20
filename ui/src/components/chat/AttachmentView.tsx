@@ -77,7 +77,7 @@ function SharedFileAttachment({ agentId, attachment, partIndex }: { agentId: str
         <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
         <Dialog.Content className="dialog-content file-focus" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined} onCloseAutoFocus={(event) => { event.preventDefault(); trigger.current?.focus(); }}>
           <Dialog.Title className="ad-visually-hidden">{attachment.name}</Dialog.Title>
-          <div className="file-focus-body"><FileViewer agentId={agentId} link={{ path: attachment.name }} load={load} onClose={close} /></div>
+          <div className="file-focus-body"><FileViewer agentId={agentId} link={{ path: attachment.name }} load={load} onClose={close} showReload={false} closeIcon /></div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

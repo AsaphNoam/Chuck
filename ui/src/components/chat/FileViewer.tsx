@@ -220,7 +220,9 @@ export function useFileReader({ agentId, link, load, probe, editor, selected = t
   };
 }
 
-export function FileViewer({ agentId, link, onClose, onOpenFile, onPathResolved, onSelectionMenu, onOpenInBrowser, load }: {
+export function FileViewer({ agentId, link, onClose, onOpenFile, onPathResolved, onSelectionMenu, onOpenInBrowser, load, showReload = true, closeIcon = false }: {
+  showReload?: boolean;
+  closeIcon?: boolean;
   agentId: string;
   link: FileLink;
   /** Reads the file from another retained context, such as a Think Tank
@@ -233,12 +235,14 @@ export function FileViewer({ agentId, link, onClose, onOpenFile, onPathResolved,
   onSelectionMenu?: (selection: { x: number; y: number; text: string; draft: AnnotationDraft; link?: string }) => void;
 }) {
   const reader = useFileReader({ agentId, link, load, onPathResolved });
-  return <FileViewerView reader={reader} onClose={onClose} onOpenFile={onOpenFile} onSelectionMenu={onSelectionMenu} onOpenInBrowser={onOpenInBrowser} />;
+  return <FileViewerView reader={reader} onClose={onClose} onOpenFile={onOpenFile} onSelectionMenu={onSelectionMenu} onOpenInBrowser={onOpenInBrowser} showReload={showReload} closeIcon={closeIcon} />;
 }
 
 /** The one reader view. The agent workspace shows it docked beside the
  *  conversation or inside Focus file; the room shows it alone. */
-export function FileViewerView({ reader, variant, onClose, closeLabel = "Close", onOpenFile, onSelectionMenu, onAnnotateSelection, onOpenInBrowser, actions, tabs, mobile = false }: {
+export function FileViewerView({ reader, variant, onClose, closeLabel = "Close", onOpenFile, onSelectionMenu, onAnnotateSelection, onOpenInBrowser, actions, tabs, mobile = false, showReload = true, closeIcon = false }: {
+  showReload?: boolean;
+  closeIcon?: boolean;
   mobile?: boolean;
   reader: FileReader;
   variant?: "docked" | "focused";
@@ -380,7 +384,7 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
               <button type="button" aria-pressed={!showRendered && !showHtml && !showFormatted && !showTable} onClick={() => setRendered(false)}>Source</button>
             </div>
           )}
-          <button type="button" className="ad-button-secondary" disabled={reader.editing} title={reader.editing ? "Save or Cancel the edit before reloading." : undefined} onClick={reader.reload}>Reload</button>
+          {showReload && <button type="button" className="ad-button-secondary" disabled={reader.editing} title={reader.editing ? "Save or Cancel the edit before reloading." : undefined} onClick={reader.reload}>Reload</button>}
           {reader.editor && !reader.editing && view.status === "loaded" && <button type="button" className="ad-button-secondary" disabled={!view.file.editable || !view.file.revision} title={view.file.editable ? undefined : `Read-only: ${editRefusal(view.file.edit_refusal)}`} onClick={() => reader.setEditing(true)}>Edit</button>}
           {!reader.editing && onAnnotateSelection && view.status === "loaded" && !view.file.image && !showFormatted && !showHtml && !showTable && (
             <button type="button" className="ad-button-secondary" onPointerDown={() => { pressed.current = currentSelection()?.draft ?? null; }} onClick={(click) => { click.currentTarget.focus(); annotateSelection(); }}>Annotate selection</button>
@@ -389,7 +393,7 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
           {onClose && <button type="button" className="ad-button-secondary" onClick={() => {
             if (reader.editor && draftPersistenceUnsafe()) void confirmDraftLeave().then((allowed) => { if (allowed) onClose(); });
             else onClose();
-          }}>{closeLabel}</button>}
+          }} aria-label={closeIcon ? closeLabel : undefined} title={closeIcon ? closeLabel : undefined}>{closeIcon ? <span aria-hidden="true">×</span> : closeLabel}</button>}
         </div>}
       </header>
       {menuFailure && (
