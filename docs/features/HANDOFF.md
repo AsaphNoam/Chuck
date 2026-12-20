@@ -376,6 +376,10 @@ None.
 
 ## Design consistency notes
 
+- [Antigravity distribution review](#antigravity-bundled-runtime-design) interprets the ready
+  change's eligibility-first wording as a gate on real artifact inclusion. Its Dependencies
+  section and TS-04.R137 allow qualification with synthetic inputs before that gate clears.
+
 - Antigravity terminal: FS-01.R15 and FS-07.R2 describe the shipped Claude-only matrix.
   When the planned R97 exception is activated, reconcile those clauses with the qualified
   Antigravity routes. FS-09.R26 already distinguishes chat support from terminal eligibility.
@@ -1002,6 +1006,101 @@ the applicable [signed-in FS-09.A66 receipt](ACCEPTANCE-GATES.md#antigravity-con
 
 ## Review findings
 
+<a id="antigravity-bundled-runtime-design"></a>
+
+### Antigravity bundled runtime design — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Independent review of the [ready change](../ready-changes/antigravity-distribution.md) at
+`bcf020a0` on 2026-12-20. FS-09.R99/A67 and TS-04.R137 fit the existing release and provider
+seams. Fixture-only qualification can proceed with synthetic artifacts, marker executables and
+disposable install roots and homes. The two design findings below block feature enablement.
+Real archive inclusion has a separate permission blocker. R99/A67 and R137 stay planned.
+
+**Per-target evidence.** `darwin-arm64` is the sole Chuck release target under FS-10.R1,
+TS-06.R13 and `internal/release/layout.go`. Google publishes CLI `1.6.1`, build
+`5833254750781440`, at storage generation `1797617392446287`. The official installer text
+maps Darwin and arm64 to the updater manifest. The pinned archive returned HTTP 200 and
+106,988,835 bytes. Offline streaming inspection matched the manifest's SHA-512
+`d520f3b82986213f36b05220ce6fd4b249b4d41a5ac6b18de3db81631d79bbb6cf996550ebe74e7c46c638e11e9e01a3af05a9d95c375df4be956aac4c961e78`.
+Its sole member was the regular executable `antigravity` (0755, 300,404,064 bytes), with a
+64-bit Mach-O ARM64 header and SHA-256
+`dac8e7543ff4327494157505beac2f0ceb9f4f36c8a2040a7508da451c3c202f`.
+The temporary download was removed. Version provenance comes from the Google manifest and
+changelog. Runtime behavior and sign-in for this build remain unqualified. The repository's
+installed `agy` 1.5.20 discovery receipt covers a different binary.
+[Installer text](https://antigravity.google/cli/install.sh) ·
+[Updater manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json) ·
+[Pinned archive](https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.1-5833254750781440/darwin-arm/cli_mac_arm64.tar.gz?generation=1797617392446287) ·
+[CLI changelog](https://antigravity.google/docs/changelog/?tab=cli&version=1.6.1) ·
+[Installed discovery receipt](../ready-changes/antigravity-quota.md).
+
+**Inclusion blocked for `darwin-arm64`.** The Google Antigravity terms incorporate Google's
+universal terms, whose downloadable software clause gives personal, non-assignable use rights
+and prohibits distribution, subject to applicable overrides. The FAQ permits an unmodified
+runtime through supported interfaces such as ACP. The reviewed terms and Chuck records supply
+no redistribution grant for the CLI binary. The release owner needs an applicable grant for
+the exact target and artifact before real assembly. Other macOS architectures, Linux and Windows
+are outside the Chuck release scope. [Antigravity terms](https://antigravity.google/terms/) ·
+[Google software terms](https://policies.google.com/terms?hl=en#toc-software) ·
+[Supported third-party use](https://antigravity.google/docs/faq/).
+
+- **Must fix** **AGY-DISTRIBUTION-DESIGN-1** — Selecting Bundled and then rolling back to
+  the pre-feature binary can hide the entire saved backend catalog. Both `v0.29.0` and the
+  reviewed checkout reject `provider_mode: bundled` on `antigravity-acp` in `internal/config/validate.go`.
+  `internal/config/backends.go` turns this into `ErrCorrupt`, and the save path in
+  `internal/server/config_handlers.go` can accept a replacement based on the default catalog.
+  FS-10.R24 permits disclosed legacy selection behavior on rollback. Catalog replacement can
+  lose unrelated definitions and defaults. Specify a compatible durable selection or an explicit
+  rollback admission/recovery path before exposing the choice. Test the actual preceding reader
+  with a mixed customized catalog after saving Bundled, rolling back, opening Settings, saving
+  an unrelated edit and returning to the new release. Preserve opted-in choices and unrelated
+  rows through the supported transition (FS-09.R99/A67, TS-04.R137, INV §§3/11/15/24).
+- **Must fix** **AGY-DISTRIBUTION-DESIGN-2** — An operator can start the Bundled CLI from
+  Chuck and trigger its documented background updater. The ready change relies on immutable
+  release directories. `internal/release/stage.go` reuses an existing version directory and
+  `internal/release/pointers.go` checks that the previous directory exists before rollback.
+  If a bundled invocation replaces the executable, the operator can run bytes outside the
+  recorded release and roll back to a changed binary. Specify updater suppression on every
+  Bundled child and verify that exposed native update entry points cannot replace the managed
+  file. Google's `AGY_CLI_DISABLE_AUTO_UPDATE=true` is a candidate for background suppression.
+  Its pinned behavior and explicit update behavior need qualification. Verify enforcement after
+  environment layering for probes, login, models, usage, ACP and terminal. Check release files
+  through update, reuse and rollback with Installed update settings preserved
+  (FS-10.R7/R24, TS-06.R16/R19/R30, TS-04.R137, INV §§2/6/12/17).
+  [Provider updater documentation](https://antigravity.google/docs/cli/troubleshooting/) ·
+  [Explicit CLI update](https://antigravity.google/docs/cli/reference/).
+
+**Fixture qualification.** Reuse `providerexec`, Settings' provider section and the existing
+`PackageRelease`/`StageArchive` admission flow. The direct Antigravity resolver currently ignores
+mode, `providerLaunchLayer` has its own Installed-only branch, and `providerRuntimeFor` gates
+bundle availability on an override key. Route these through one verified per-release selection
+and compare markers in Settings checks, `chuck auth`, model import and qualified usage, ACP and
+terminal starts (including Resume and Switch rollback). The source changes only on an explicit
+save and applies to subsequent starts. Existing lifecycle and operation-specific receipts still
+govern sessions, composition, fan-out, messaging, turns, reconciliation, hooks and teardown
+(INV §6). An unavailable saved Bundled choice remains visible and repairable. Its request
+refuses before starting a process even when a working `agy` is discoverable. Keep omitted mode
+Installed and keep readiness observations tied to the selected executable. Exercise sparse PATH
+and existing user PATH layers. The physical wrapper root already pins a running dashboard to its
+release across pointer changes.
+
+Extend manifest and layout admission together. Legacy manifests and installed-only packages
+without the component remain valid. A declared component must match the recorded target, version
+and verified executable bytes. Reject undeclared, absent, wrong-architecture or altered managed
+payloads before publishing bundle availability or changing `current`. Check both assembly and
+shared package/install/update paths, including reuse of an existing directory, an interrupted or
+competing update, and rollback to both an old manifest and a known bundled release. Verify the
+operator's executable, settings and fake sign-in sentinels survive every transition. Actual
+Keychain access, auth/home compatibility and preservation of native sign-in in both switch
+directions remain owed in separately authorized pinned-provider qualification. Keep credentials
+provider-owned and outside archives. [Google CLI authentication](https://antigravity.google/docs/install/?tab=cli).
+
+Next owners are `/design-feature` for the two findings, engineering for independent fixture
+qualification, and the release owner for the grant and provider qualification. Review checks
+at `bcf020a0` plus this handoff edit: `git diff --check` passed. `make check-specs` reports the
+two pre-existing `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model
+mapping). No installer, vendor executable or sign-in flow ran during review.
+
 ### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** standard
 
 - **Worth fixing:** the full UI run during desktop stopped-recency work failed
@@ -1236,6 +1335,10 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   at 360, 390 and 430px (TS-08.R180, INV §§13/17). The rendered suite went from 41/45 to 45/45.
 
 ## Blocked on human
+
+Antigravity inclusion for `darwin-arm64` needs an applicable redistribution grant from Google
+or a repository record of such a grant. The release owner owns that decision and evidence before
+real assembly. [Artifact and permission review](#antigravity-bundled-runtime-design).
 
 The published `v0.11.0` release body remains empty; its notes are in
 [`RELEASE-v0.11.0-notes.md`](../archive/state/RELEASE-v0.11.0-notes.md).
