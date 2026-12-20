@@ -663,7 +663,7 @@ qualification operator owns both gates. [CLI changelog](https://antigravity.goog
 Independent source and fixture review of `8a3f1444` against `8730d7da` (Chuck task
 `tk_4ed270fd1d9d4781`) closed two design findings for the
 [waiting change](../ready-changes/antigravity-chat-coordination.md). Planned FS-09.R96/A64
-and TS-04.R134 carry the ordinary task report repair below for independent verification.
+and TS-04.R134 close the remaining ordinary task report finding as verified below.
 
 - Closed **AGY-CHAT-DESIGN-1**. R134 requires operation-specific proof tied to the selected
   executable and ACP contract plus a current advertisement at projection and admission.
@@ -688,8 +688,8 @@ and TS-04.R134 carry the ordinary task report repair below for independent verif
   identity through ordinary approval. The title-only, approve/deny/cancel, child permission and host human
   decision fixtures passed. Scoped HTTP caller identity remains independent of provider approval.
 
-Once independent verification closes the remaining finding, the unit is eligible for the isolated
-FS-09.A64 matrix using the existing ACP, chat, task, stage and room seams. This includes inbound event handling,
+The implementation owner can start the isolated FS-09.A64 matrix using the existing ACP, chat,
+task, stage and room seams. This includes inbound event handling,
 qualification and withdrawal at both control boundaries, current-target Stop on desktop,
 phone and API, and approval and post-commit interruption through the existing owners.
 Focused backend/runtime, FTS5 state and FTS5 loopback server checks passed. The negative
@@ -702,22 +702,32 @@ for real project skill invocation through coordinated work, including an unrelat
 and for each optional native operation on the selected executable and negotiated ACP contract.
 Production activation requires those receipts.
 
-### AGY-CHAT-DESIGN-3 repair awaiting verification
+### AGY-CHAT-DESIGN-3 closed
 
-The negative control in `2873139b` showed that a handle-less delayed ordinary report could
-finish a replacement task assigned to the same borrowed runtime and register its result.
-The planned repair requires the existing execution handle and an additive originating
-`execution_turn` argument on the host-selected Antigravity coordination route. Both come from
-the confirmed assignment and travel in the original invocation through ordinary approval.
-The shared transaction checks the live execution before any settlement effect. TS-10.R31
-compatibility applies outside the qualified route, and the stage report contract is preserved.
-FS-09.A64 exercises the scoped MCP boundary, same-generation reassignment, a later turn under
-the same handle, stale and unbound refusals, and one current approved settlement.
+Independent review of `1c0a7ffc` against `2873139b` (Chuck task `tk_5d9ba303ff272686`)
+verified planned FS-09.R96/A64 and TS-04.R134 against the existing registration, assignment
+confirmation, permission and result paths. The baseline fixture showed why agent and launch
+generation alone are insufficient when a borrowed runtime takes another assignment.
 
-The documentation repair passed `make check-specs` and `git diff --check`.
-Independent **Codex Sol 6.2 High** verification against `2873139b` is next. The signed-in
-FS-09.A56/A64 evidence remains open, including provider preservation of original report arguments
-through approval. Fixture acceptance of the planned route is implementation work.
+- The host selects strict admission for the lifetime of the authenticated registration,
+  including between assignments, and borrows only a strict registration for this route.
+  The confirmed assignment supplies the existing handle and originating `execution_turn`.
+  R117 relays the ordinary approval decision for the original invocation. Provider
+  qualification must prove exact argument preservation and no delivery on denial or cancel.
+- The shared acceptance path resolves the supplied binding and holds the live turn fence
+  through the result transaction. It refuses unbound, superseded, cancelled and already
+  settled reports before result, release or dependent effects. An older turn also fails
+  when a later turn retains its handle. A current report commits its result and cleanup
+  intent together, so recovery can finish release after a lost reply or restart.
+- TS-10.R31 keeps handle-less standalone reports outside the strict route and retains the
+  stage contract. Focused FTS5 state, scoped MCP and fake-provider tests passed for existing
+  execution-turn, stage-result, standalone compatibility and ordinary approval guards.
+  `make check-specs` and `git diff --check` passed for the handoff closure.
+
+Implementation still owes the planned FS-09.A64 fixture at the scoped MCP boundary, including
+same-generation reassignment after approval, a later turn under the same handle, and durable
+result, release and dependent assertions. The provider qualification operator owns the open
+signed-in FS-09.A56/A64 checks before activation.
 
 ## Review findings
 
