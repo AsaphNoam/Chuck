@@ -74,6 +74,9 @@ links the setup change, seven expansion units and their provider acceptance crit
   Both production routes remain unavailable pending their own packaged signed-in receipts.
   The provider qualification operator owns the two [FS-09.A63 gates](ACCEPTANCE-GATES.md#antigravity-follow-up-activation).
 
+- **Antigravity terminal design review closed.** [Fixture-backed implementation is eligible](#antigravity-terminal-design-verification).
+  The provider qualification operator owns the separate signed-in FS-09.A65 gates.
+
 ## Active change
 
 <a id="support-antigravity-chat-controls-and-coordinated-work"></a>
@@ -769,34 +772,58 @@ covers the scoped MCP boundary, including same-generation reassignment after app
 a later turn under the same handle and durable result, release and dependent assertions.
 The provider qualification operator owns the open signed-in FS-09.A56/A64 checks before activation.
 
+## Antigravity terminal design verification
+
+Independent review of `c1df4047` against `8bdfe963` (Chuck task `tk_7e298d66691a2899`)
+closed all five design findings under FS-09.R97/A65 and TS-04.R135.
+
+- **AGY-TERMINAL-DESIGN-1 closed.** Display and admission share a verdict for the selected
+  item, effective provider and actual driver on Launch, Resume and both Switch directions.
+  The lifecycle owner rechecks proof before teardown and binds the start to those identities.
+  Omitted drivers default to xterm for new terminal targets. Resume and terminal-to-terminal
+  Switch inherit the saved or current driver. A65 checks output on each driver's own surface.
+- **AGY-TERMINAL-DESIGN-2 closed.** The shared LaunchSpec feeds a provider-owned profile with
+  effective input and hook evidence. The current Antigravity adapter has no terminal hook
+  arguments and the shared terminal argv uses Claude flags. R135 requires launch-scoped
+  hook admission, separately scoped authority for any approved coordination, ordinary
+  terminal approvals and mailbox exclusion.
+- **AGY-TERMINAL-DESIGN-3 closed.** One bounded, authenticated startup candidate joins proved
+  process ownership and effective inputs before the root ID commits. This fences the current
+  SessionStart overwrite path. Resume and each Switch direction require exact native
+  acknowledgement. One correlated root prompt resets budgets once. Correlated approval,
+  completion and interruption evidence owns status across multiple model invocations.
+- **AGY-TERMINAL-DESIGN-4 closed.** Target and exact-source restoration preflight precede
+  Cancel/Stop. The claim spans teardown, startup and rollback. A rolled-back response requires
+  confirmed restoration of the source interface, actual driver, frozen inputs and native ID.
+  Failed restoration preserves history and exposes its stage and any unresolved ownership.
+- **AGY-TERMINAL-DESIGN-5 closed.** A generation reserves the exact view before opening it and
+  durably binds view and group proof before child execution. The existing bootstrap reports
+  proof and execs immediately, so the fixture work must exercise the new admission gate.
+  Shared teardown retires registration and retains actionable ownership across partial writes,
+  leaderless groups, uncertain view cleanup and restart until cleanup is proved.
+
+The [implementation unit](../ready-changes/antigravity-terminal.md) can proceed with synthetic
+receipts, fake provider events, isolated PTYs and driver fixtures. The scope includes shared
+preflight, exact rollback and cleanup, API and desktop eligibility, and startup, hook, archive,
+turn and restart behavior. Convert the two deliberate failure probes into passing regressions.
+The probes reproduced that rollback changes the recorded `tmux` selection to `xterm` and
+that abrupt exit settles without calling driver close. Focused FTS5 Go and 55 mocked UI
+checks cover the shipped baseline. Rerun logs are in shared project resources under
+`antigravity-terminal-design-review/verification-c1df4047/`. `make check-specs` and
+`git diff --check` passed.
+
+**Native activation remains blocked.** The pinned Darwin arm64 CLI 1.5.20 evidence leaves
+launch-scoped hook loading, additive persona, root prompt and approval correlation, and
+exact resumed identity unproved. Google's hook reference documents `rootConversationId`
+from CLI 1.5.22 and a model-call `PreInvocation`. Its CLI reference documents session-only
+settings overrides, while hook discovery lists workspace, global and installed-plugin files.
+Every live route remains unavailable until the provider
+qualification operator records packaged signed-in A65 receipts for the exact provider,
+driver and operation, with both Switch directions checked separately and FS-07.A12 for
+external drivers. [Hook reference](https://antigravity.google/docs/hooks/?tab=cli) ·
+[CLI flag reference](https://antigravity.google/docs/cli/reference/)
+
 ## Review findings
-
-### [Antigravity terminal sessions and hooks](../ready-changes/antigravity-terminal.md) design — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-The design repair addresses the five Must-fix findings recorded in `8bdfe963`.
-Implementation stays gated pending independent Codex Sol 6.2 High verification of
-FS-09.R97/A65, TS-04.R135 and the ready change's lifecycle transitions.
-
-- **Must fix** **AGY-TERMINAL-DESIGN-1** — The repair specifies one verdict for the
-  exact backend selection, resolved executable, driver and operation, including defaults and
-  both Switch directions. Driver-specific output evidence and stale selection refusal are explicit.
-- **Must fix** **AGY-TERMINAL-DESIGN-2** — The provider launch profile requires effective approved inputs
-  and generation-scoped hook delivery. Coordination authority stays scoped, ordinary approvals
-  remain in the terminal, and mailbox exclusion applies.
-- **Must fix** **AGY-TERMINAL-DESIGN-3** — Bounded startup joins current-generation root ID, process proof
-  and effective inputs. Native resumes require an exact acknowledgement. Real root-turn and
-  approval evidence drives status and budgets.
-- **Must fix** **AGY-TERMINAL-DESIGN-4** — Side-effect-free target and restoration preflight precedes cutover.
-  Recovery restores the exact source driver, inputs and native ID or retains actionable failure.
-- **Must fix** **AGY-TERMINAL-DESIGN-5** — One generation-scoped cleanup path retains durable process and view
-  ownership through failed writes, unknown death and restart. Registration retires on all exits.
-
-`make check-specs` and `git diff --check` passed for the documentation repair.
-Use the defensive baseline and the two deliberate defect probes in shared project resources under
-`antigravity-terminal-design-review/`. The fixture-backed work can repair shared rollback and
-exit cleanup after design verification. All live Antigravity terminal routes remain unavailable.
-The provider qualification operator owns the separate packaged signed-in A65 receipts for each
-exact provider/driver and operation, including FS-07.A12 for external drivers.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
