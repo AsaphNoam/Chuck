@@ -74,8 +74,9 @@ links the setup change, seven expansion units and their provider acceptance crit
   Both production routes remain unavailable pending their own packaged signed-in receipts.
   The provider qualification operator owns the two [FS-09.A63 gates](ACCEPTANCE-GATES.md#antigravity-follow-up-activation).
 
-- **Antigravity terminal implementation review completed.** [Five Must fix findings are queued](#antigravity-terminal-supervision-and-hooks).
-  The provider qualification operator owns the separate [signed-in FS-09.A65 and external-driver FS-07.A12 gates](ACCEPTANCE-GATES.md#antigravity-terminal-activation).
+- **Antigravity terminal lifecycle findings closed.** `02a48ab3` and `3951f814` repaired
+  **AGY-TERMINAL-1** through **-5** after an independent fix check. All native operations remain
+  unavailable. The provider qualification operator owns the separate [signed-in FS-09.A65 and external-driver FS-07.A12 gates](ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
 ## Active change
 
@@ -104,8 +105,15 @@ The corrected state, index and terminal packages passed under FTS5. Both complet
 passed in package batches with 15-minute package deadlines, and the focused FTS5 race checks
 passed. A substituted executable at the same path was refused before the bootstrap permit.
 Evidence is in shared resources (`antigravity-terminal/`).
-Independent review of `a3ef6fe6..80d80785` and handoff `87c72548` routes the whole unit
-to [Review findings](#antigravity-terminal-supervision-and-hooks).
+Independent review of `a3ef6fe6..80d80785` raised **AGY-TERMINAL-1** through **-5**. `02a48ab3`
+repaired them. The independent fix check (Codex gpt-6.2-sol high, Fast off, task
+`tk_31afb4baa757eeef`) confirmed -1 and found eight defects in -2 through -5, which `3951f814`
+repaired: identity-write and transcript-record archive restore, exec confirmation through a
+close-on-exec FIFO, exact terminal-to-chat target ID, cross-item/primer refusal, preflight
+selection binding, per-model/driver projection with the saved driver, and recovery publication
+order. Every new regression fails with its repair reverted. Both Go variants, focused race checks,
+1,693 UI tests and `make dist` passed. The FTS5 suite hit the known CLI-PIPELINE-STOP-1 race once.
+Production evidence stays empty; fixtures qualify no live operation.
 The provider qualification operator owns the [signed-in route gates](ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
 <a id="support-antigravity-chat-controls-and-coordinated-work"></a>
@@ -483,7 +491,9 @@ That fix changed only the phone reader's dialog in `ui/src/remote`.
 (`internal/cli/operator_process_test.go:505`): `pipeline run stop --revision 2` exited 0, but the
 test expected 1. The test sets its “stale” revision to the observed revision + 1. The response
 showed the run had already advanced to that revision by itself, so the stop matched the live
-revision. Isolated reruns passed in both Go variants. Proposed repair: use a revision the run
+revision. Isolated reruns passed in both Go variants. It recurred on 2026-12-20 in the FTS5 suite
+for `3951f814` as the matching `pipeline run stop --revision 1` refused with “run changed”; three
+isolated FTS5 reruns passed. Proposed repair: use a revision the run
 cannot reach, such as one below the observed revision. The same run timed out the FTS
 `internal/server` package at 10m under concurrent load. That package passed alone in 413s.
 
@@ -946,78 +956,6 @@ No requirement gap for refusing folders: R86 is explicit. Recursive folder shari
 a separately requested product change. Next owner: `/fix` for this investigation unit; verify
 macOS folder refusal, ordinary-file delivery, and correlated diagnostics. Documentation-only
 checks are recorded in the investigation commit.
-
-### Antigravity terminal supervision and hooks — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Independent review of `a3ef6fe6..80d80785` and handoff `87c72548`
-(Chuck task `tk_94fecadb8749502f`, Fast off). Route the
-[whole terminal lifecycle unit](../ready-changes/antigravity-terminal.md) to `/fix`.
-
-- **Must fix** AGY-TERMINAL-1. Confirm the saved native identity before reporting rollback.
-  `internal/server/switch.go:412–454` checks the restored running row only for a terminal
-  source. When a chat-to-terminal target fails to persist its running row, the chat rollback
-  accepts a different native ID returned by `session/load`
-  (`internal/runtime/chat.go:2095–2120`). The isolated HTTP probe returned
-  `switch_failed_rolled_back` with `fake-sess-loaded` in place of `fake-sess-1`.
-  FS-01.R26/R28 and TS-04.R135 require the exact source (INV §§20, 23–24).
-  Verify both source interfaces and the fresh generation before publishing success. If
-  restoration resolves to a different native ID, settle that candidate and retain the original
-  archive and its recovery reason. The existing recorded-driver fixture proves the requested
-  driver. Its PTY double also rewrites the returned driver, so it cannot demonstrate a mismatch refusal.
-- **Must fix** AGY-TERMINAL-2. Keep a refused Resume out of committed archive metadata.
-  `internal/runtime/terminal/terminal.go:173–195,395–405` appends and indexes candidate
-  metadata before committing the running row. The failure path can close the view and delete
-  the reservation without restoring the prior archive. An isolated Antigravity Resume with
-  proved root and a failed running insert returned an error and retained the refreshed persona
-  from that failed attempt. A saved driver override can cross the same boundary. Keep the prior
-  snapshot authoritative through failure and reindex, and publish the new metadata through
-  recoverable settlement (FS-01.R28, FS-09.A65, TS-04.R135, INV §§9, 15, 20).
-- **Must fix** AGY-TERMINAL-3. Bind shared xterm ownership before the child executes.
-  `internal/runtime/terminal/terminal.go:334–352` enables xterm's bootstrap only for the
-  Antigravity fixture profile. The shipped path calls `cmd.Start` before `spec.Bind`
-  (`internal/runtime/terminal/xterm.go:31–40,54–90`). The disposable child wrote its marker
-  while the binding callback was held and subsequently refused. A dashboard exit in this
-  interval leaves the startup row with zero PID, which restart cleanup treats as unadmitted.
-  Use the pre-execution ownership gate for the shared path and verify a refused write and a
-  lost host before binding with a disposable PTY (FS-07.R25/A11, TS-04.R135, INV §§4, 6, 9, 15, 23).
-- **Must fix** AGY-TERMINAL-4. Exercise one selection verdict through the actual lifecycle entry points.
-  `internal/server/terminal.go:13–35` passes a nil receipt set and a selection with only item
-  and driver. It always constructs a refusal. Switch returns that refusal before resolving the
-  saved source driver (`internal/server/switch.go:136–170`). The qualified runtime profile
-  used in tests is independent of this server path
-  (`internal/runtime/terminal/terminal.go:304–328`). API evidence compares uniformly closed
-  items, while the UI supplies its eligible verdict via a mocked catalog. Normal-entry fixtures
-  therefore cannot verify that display, the lifecycle claim and execution consume the same
-  current selection, or that the exact Switch direction and restore plan are admitted.
-  Inject synthetic receipts into the shared resolver at the actual API boundary and verify a
-  qualified item alongside a refused item, saved and explicit drivers, and a receipt that
-  changes between display and admission. Keep the production receipt set empty
-  (FS-09.R97/A65, TS-04.R135, TS-06.R35, INV §§2, 5–6, 17, 20, 24).
-- **Must fix** AGY-TERMINAL-5. Expose the recovery action for unpublished terminal ownership.
-  After a startup or target failure with unresolved view cleanup,
-  `internal/server/lifecycle_start.go:113–121` leaves the reservation and tells the operator
-  to use Stop. With no running row, the desktop disables Stop
-  (`ui/src/components/grid/CardContextMenu.tsx:137–144`). A failed fresh Launch also returns no
-  agent ID in its error response (`internal/server/launch.go:160–181`). A stopped card with
-  a pending Switch checkpoint can hit the same dead end through
-  `internal/server/terminal_recovery.go:10–16`. Project the pending cleanup phase and reason,
-  and make Stop retry it without opening a new generation. Check a failed view close through
-  the API and desktop, including restart and successful repair (FS-09.A65, TS-04.R135,
-  INV §§4, 6, 8, 18).
-
-**Ownership inventory.** AGY-TERMINAL-1 through -3 and -5 span reservation, archive publication,
-running settlement and desktop recovery. Trace which generation can advance each step after
-a failed write or restart. Use the same ownership record to fence a retry and expose Stop.
-
-**Independent checks.** Focused FTS5 server fixtures passed the closed admission paths, the saved
-driver request, interrupted Switch recovery and shipped terminal hooks. Plain terminal and
-focused FTS5 terminal fixtures passed, including two repetitions under `-race`. The 108 focused
-UI tests passed. Chromium rendered the
-disabled Terminal choices and Resume at 1280 × 900, with the server reason and zero lifecycle
-mutations. The three additional isolated probes reproduced AGY-TERMINAL-1 through -3. Overlay
-sources, logs and screenshots are in shared resources under `antigravity-terminal-review/`.
-The provider qualification operator owns the independent
-[packaged signed-in FS-09.A65 and external-driver FS-07.A12 gates](ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

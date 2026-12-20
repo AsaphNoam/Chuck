@@ -1,8 +1,8 @@
 # Supervise Antigravity terminal sessions and hooks
 
-**State:** Fixture-backed implementation verified in `a3ef6fe6..80d80785`. Independent
-implementation review queued. All native operations await their separate
-[signed-in and external-driver receipts](../features/ACCEPTANCE-GATES.md#antigravity-terminal-activation).
+**State:** Fixture-backed implementation `a3ef6fe6..80d80785`, review findings repaired in
+`02a48ab3` and `3951f814` after an independent fix check. All native operations await their
+separate [signed-in and external-driver receipts](../features/ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
 **Why:** Complete the operator-requested Antigravity expansion.
 
