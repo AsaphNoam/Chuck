@@ -82,8 +82,10 @@ that supersession and restart preserve the obligation, retry and publication are
 settlement restores retry without replacing manual text. The focused FTS5 Antigravity HTTP
 matrix verifies independent route admission, the exact binary and readbacks, complete native
 context, excerpt-only execution, guarded publication, and allocation recovery without replay.
-Migration 98 retains the result's frozen provenance. Both FS-09.A63 activation receipts remain
-owed. Next: complete repository build, both test variants and the focused race suite.
+Migration 98 retains the result's frozen provenance. The embedded build and focused FTS5 race
+suite passed. The untagged suite caught the stale prompt-call inventory. The inventory now
+identifies the R133 private call and its HTTP fixture evidence, and the guard passed in both
+variants. Full package verification is in progress. Both FS-09.A63 activation receipts remain owed.
 
 [Clone, fork and edit Antigravity conversations](../ready-changes/antigravity-history.md)
 closed AGY-HISTORY-1 through -4 from `6c817576`. The independent check (Codex
