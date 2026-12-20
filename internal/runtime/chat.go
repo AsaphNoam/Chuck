@@ -219,7 +219,11 @@ func (c *ChatRuntime) startCmdContext(ctx context.Context, cmd *exec.Cmd, spec *
 			if err != nil {
 				return &APIError{Code: CodeProviderExecutableInvalid, Message: err.Error()}
 			}
-			cmd.Path = physical // execute exactly the verified file
+			// Execute exactly the verified file, then restore the caller's path
+			// form for consumers that match the launch command afterwards.
+			original := cmd.Path
+			cmd.Path = physical
+			defer func() { cmd.Path = original }()
 			return providerexec.RunAntigravityCommand(cmd, spec.AntigravityBundleDigest, cmd.Start)
 		}
 		if spec.ExecutionContract != nil && spec.ExecutionContract.Setup.Provider == "antigravity" && spec.AntigravityConfig == nil {
