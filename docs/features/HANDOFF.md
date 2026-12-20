@@ -98,8 +98,10 @@ disabled Launch, Switch and Resume controls. The desktop Launch fixture verified
 items with different verdicts and a Resume receipt that supplies no Launch authority. All 1,690
 UI tests passed. The iTerm2 race fixture now holds the unadmitted bootstrap while recovery checks
 its machine mark. Its earlier premature fixture cleanup removed the view before the check. Three
-repeat race runs and both terminal package variants passed. The full Go closure is running before
-the final embed refresh. Evidence is in shared resources (`antigravity-terminal/`).
+repeat race runs and both terminal package variants passed. Full verification found an unused
+generation-blind store writer left after teardown moved to a generation-scoped deletion.
+The corrected state, index and terminal packages passed under FTS5. The full Go closure is running
+before the final embed refresh. Evidence is in shared resources (`antigravity-terminal/`).
 The provider qualification operator owns the [signed-in route gates](ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
 <a id="support-antigravity-chat-controls-and-coordinated-work"></a>

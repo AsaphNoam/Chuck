@@ -592,7 +592,7 @@ func TestReindexRetainsSQLiteOnlySessionFields(t *testing.T) {
 		AgentID: "a_term", Event: "SessionStart", State: "idle", SessionID: "native-learned-after-start"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.DeleteRunningRetainingSession("a_term"); err != nil {
+	if err := st.DeleteRunningRetainingSession("a_term", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.UpdateAgentSessionSettings("a_term", "high", true, true); err != nil {

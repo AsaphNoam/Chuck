@@ -451,7 +451,7 @@ VALUES ('a_term', 'T', 'r', 'p', 'b', 'm', 'terminal', '/tmp', '', '2026-10-19T0
 	if err := st.WriteRunning(RunningEntry{AgentID: "a_term", PID: 1, Interface: "terminal", HookToken: "tok2", StartedAt: timeNow()}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.DeleteRunningRetainingSession("a_term"); err != nil {
+	if err := st.DeleteRunningRetainingSession("a_term", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := saved(); got != "native-1" {

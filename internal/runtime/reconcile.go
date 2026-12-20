@@ -60,7 +60,7 @@ func SettleStoppedRow(s *state.Store, row state.RunningEntry, detail string) err
 	if err := s.WriteTurnEndStatus(st, end); err != nil {
 		return err
 	}
-	return s.DeleteRunningGenerationRetainingSession(row.AgentID, row.Generation)
+	return s.DeleteRunningRetainingSession(row.AgentID, row.Generation)
 }
 
 // pidAlive reports whether a process group / pid is still alive. signal 0 does no
