@@ -320,6 +320,16 @@ Keep each route unavailable until its own receipt qualifies it.
   The documented Antigravity CLI still lacks a qualified launch-only carrier and root/turn
   evidence contract. All four routes remain disabled.
 
+<a id="antigravity-configuration-activation"></a>
+
+- **Antigravity native configuration (signed-in FS-09.A66, TS-04.R136).** The provider
+  qualification operator owns the installed, signed-in launch and resume receipt for inherited
+  and overridden models. Use packaged Chuck, an identified executable and ACP route, and an
+  isolated signed-in setup and workspace. Record actual user/project scope and model readback,
+  native file preservation, and the qualified operation. Bound native execution stays unavailable
+  until that evidence qualifies it. The isolated reader and fake-ACP cases have their own
+  [design review](HANDOFF.md#antigravity-configuration-design-review).
+
 - **FS-07.A12 — real tmux/iTerm2 ownership receipts (ASW-3):** neither tmux nor iTerm2 is
   installed on the implementing machine. On a host with both: two terminal agents against an
   already-running tmux server and a real iTerm2 launch; verify each CLI's environment/hook identity,
