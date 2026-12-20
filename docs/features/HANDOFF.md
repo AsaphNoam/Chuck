@@ -1008,8 +1008,8 @@ the applicable [signed-in FS-09.A66 receipt](ACCEPTANCE-GATES.md#antigravity-con
 
 Independent design verification on 2026-12-20 compared `9636d28c` with the findings in
 `5caeaea3` for the [ready change](../ready-changes/antigravity-distribution.md).
-**AGY-DISTRIBUTION-DESIGN-1 is closed. AGY-DISTRIBUTION-DESIGN-2 remains open** at the
-pre-feature updater boundary. Implementation stays waiting and the requirements stay planned.
+**AGY-DISTRIBUTION-DESIGN-1 is closed. AGY-DISTRIBUTION-DESIGN-2 has a revised design awaiting
+independent verification.** Implementation stays waiting and the requirements stay planned.
 
 **Per-target evidence.** `darwin-arm64` is the sole Chuck release target under FS-10.R1,
 TS-06.R13 and `internal/release/layout.go`. Google publishes CLI `1.6.1`, build
@@ -1106,12 +1106,22 @@ Keychain access, auth/home compatibility and preservation of native sign-in in b
 directions remain owed in separately authorized pinned-provider qualification. Keep credentials
 provider-owned and outside archives. [Google CLI authentication](https://antigravity.google/docs/install/?tab=cli).
 
-**Next owner.** `/design-feature` owns the remaining updater transition contract. Standalone
-fixture preparation can replay the predecessor's read/save path and characterize its existing
-pointer behavior with disposable trees, Chuck-owned dummy archives and no product changes.
-Engineering can start the feature implementation after independent closure of the Must-fix
-finding. Its qualification scope is the catalog journey, package and pointer checks, Settings and
-resolver admission, and lifecycle checks with dummy binaries, fake ACP and disposable homes.
+**Revised updater contract.** FS-10.R28/R29/A16 and TS-06.R39 specify the first upgrade through
+the supporting release's documented bootstrap. The published checksum and bootstrap entrypoint
+stay compatible. The revised private archive layout is refused by the legacy updater before
+staging reuse. The stable command routes update and rollback to a verified writer outside the
+selected version. The writer retains its own pointer pair and owns recovery under the install
+lock, including after `current` selects `v0.29.0` and before `previous` settles. The same invocation
+reports the recovered pair without replaying the move. The original source choice and the gates
+above still apply. The one-time installer step and use of application rollback for same-root
+downgrades are specified for the operator in FS-10.R28.
+
+**Next owner.** Independent `/review-design` with Codex Sol 6.2 High owns verification of
+AGY-DISTRIBUTION-DESIGN-2 against `56cbb7c8` and tagged `v0.29.0` (`79bd249a`). Engineering can
+start after independent closure of the Must-fix finding. Its qualification scope is the real
+predecessor catalog and stable command journey, package and pointer checks, Settings and resolver
+admission, and lifecycle checks with Chuck-owned dummy binaries and archives, fake ACP and
+disposable homes.
 The release owner still owns exact-artifact `darwin-arm64` redistribution authorization before
 real assembly. The provider qualification operator still owns separately authorized exact-build
 updater and write-protection evidence, plus packaged signed-in home/session compatibility and
@@ -1121,6 +1131,11 @@ operation-specific receipts before real routes are enabled.
 the cited Google documentation. `git diff --check` passed. `make check-specs` reports the same
 two existing `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 The separate phone full-suite failure and isolated passing rerun remain recorded below.
+
+**Revision checks.** Static comparison of the predecessor bootstrap, wrapper/shim, stage/reuse
+ordering and pointer writes at `79bd249a`. Scoped spec/plan checks and `git diff --check` passed.
+The full spec check still reports the two separate stopped-recency formatting findings. The
+dummy transition fixture is implementation acceptance and remains owed.
 
 ### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** standard
 

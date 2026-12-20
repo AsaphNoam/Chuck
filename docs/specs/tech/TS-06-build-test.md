@@ -445,15 +445,12 @@ protection or the TS-04.R137 updater receipt cannot be established, leave Bundle
 that artifact or route. The boundary governs Chuck-managed invocations. Identity verification
 detects out-of-band changes before reuse, activation, rollback or a subsequent Bundled start.
 
-Validate the destination under the install lock before changing either pointer. A pre-commit
-failure preserves `current` and `previous`. If interruption or a write error leaves pointer
-publication uncertain, recover the verified pointer pair from the durable transition intent and
-observed `current` under the same lock. Settle `previous` for the observed commit before a new
-transition, and report the effective version or an explicit recovery error. A corrupt rollback
-target refuses before pointer publication. A verified legacy rollback target is allowed with the
-FS-09.R101 disclosure. Running dashboards stay rooted in their own physical release. Repair can
-select another verified Chuck release or explicitly save Installed. It cannot rewrite a retained
-release in place or invoke a native updater.
+Validate the destination under the install lock before changing either pointer. R39 owns pointer
+publication and recovery, including when the active runtime predates this requirement. A corrupt
+rollback target refuses before pointer publication. A verified legacy rollback target is allowed
+with the FS-09.R101 disclosure. Running dashboards stay rooted in their own physical release.
+Repair can select another verified Chuck release or explicitly save Installed. It cannot rewrite
+a retained release in place or invoke a native updater.
 
 Fixture qualification uses Chuck-owned dummy artifacts and disposable roots only. Exercise both
 Installed and Bundled, including an updater-capable marker that attempts writes and directory
@@ -461,6 +458,92 @@ replacement, and verify identities after competing and interrupted operations. P
 Bundled enablement and signed-in route qualification have the separate gates in this requirement
 and TS-04.R137. Production receipts cannot be derived from fixtures. Signing and publication
 remain release operations.
+
+**R39 (planned) — Keep the release writer available across application rollback.** For
+FS-10.R28–R29, supersede R16–R19's version-local mutation path at the supporting installer
+cutover. Keep the published archive checksum and its bootstrap entrypoint `libexec/chuck`.
+Supporting archives use a distinct required internal manifest (`runtime-manifest.json`) and
+omit the legacy internal `manifest.json`. The `v0.29.0` `StageArchive` runs `VerifyLayout`
+on the extraction **before** checking for a reusable version directory, so it rejects this
+layout even with the intended version already present. The documented installer checks the
+published checksum and invokes the incoming Chuck binary's `release install`. That binary
+re-verifies the archive and owns the first activation while holding the existing install lock.
+Supporting readers also accept the valid legacy layout with no Antigravity component.
+
+Use the same Chuck release transaction code for bootstrap, update, reuse and rollback. Install a
+checksum-verified copy of the capable Chuck executable in the application root outside version
+directories. Publish its immutable path and digest from the verified archive together in one
+durable selection record. The stable `bin/chuck` resolves `update` (including check and rollback)
+to this executable independently of `current`, checking its type, contained physical path and
+digest before dispatch. Invoke the checked physical file. Chuck appends new writer files and
+changes the selection by atomic replacement, so an in-flight dispatch keeps a complete writer.
+Extend R38's provider write boundary to protect the writer, its selection record, the shim and
+their directory entries. Other application commands still enter the selected version's physical
+wrapper. A supporting version's direct update entry delegates to the same writer. The supporting
+installer uses that writer once provisioned. Bind the writer to the shim's application root.
+Writer selection and recovery run independently of provider selection and never invoke a provider.
+A missing or invalid writer refuses mutation and directs
+the operator to the supporting installer. Under the same lock the installer can restore the
+selected writer's exact bytes from its verified archive and resume recovery. A missing or corrupt
+identity record that cannot be reconciled gets the explicit recovery error below. An application
+rollback never downgrades the writer. A later writer replacement requires a newer admitted Chuck
+release and compatibility with the existing records and verifier policy. Settle pending work and
+validate the candidate, including same-version reuse checks, before changing the writer selection.
+A refused reinstall leaves the writer generation and both pointers alone. Publish any replacement
+with its archive-verified identity so interruption leaves a complete writer or the explicit repair
+path. Before any mutation or recovery, the writer checks its selected identity again under the
+install lock. A stale dispatch exits with retry guidance before changing state.
+
+Keep the effective `current` and `previous` in the writer's application-root state, separate from
+the pair addressed by the old binary. At cutover, under the same lock, validate and copy the
+legacy selection into the writer's state. Accept absent `previous` and accept absent `current`
+only on a fresh install with neither pointer. Refuse malformed, duplicate or unresolved legacy
+pointers. For an existing legacy destination, check contained version paths, the supported legacy
+layout and version/target manifest, and absence of the Antigravity declaration and payload.
+Record the legacy physical root, manifest, wrapper and Chuck executable identity as an installed
+baseline. Recheck that baseline before promoting a legacy destination. Its provenance is the
+already installed legacy release. Archive-verified identity is mandatory for supporting releases
+and any incoming archive reused at the same version. Leave the old pair and the physical version
+roots in place. After validating the incoming archive and any same-version directory, durably
+provision the writer and seed pair, then record the sealed cutover seed before atomically
+installing the new shim at its existing path. Require durable shim publication
+before changing the seeded pair. Before the cutover seed is sealed, bootstrap retry may rebuild
+the unpublished seed from the legacy pair. After sealing, the bootstrap always resumes from
+the writer's recorded seed or its later committed pair, including if the shim was never published,
+was lost, or was replaced. It reports the resumed selection if the old shim still dispatched to
+a different legacy selection. An interruption before shim publication leaves the old command
+usable until bootstrap retry publishes the new shim. The old binary cannot address the
+effective pair, even if a legacy command was already dispatched before cutover. The stable command
+and supporting installer are the supported mutation entrypoints for the converted root. A legacy
+installer targeting that same root could replace the shim. The supporting installer restores it
+from the recorded cutover without importing legacy pointer edits.
+
+Under the install lock, validate the incoming archive, retained identity and destination as
+applicable. Persist an intent with the old and proposed pairs, including pointer absence and
+verified release identities, before any pointer change. Rename and sync `current` first as the
+commit point, then settle and sync `previous`, and durably clear intent after readback. A verified
+same-version reuse of current preserves the pair. On restart or uncertain write, the same writer
+locks the tree and reads the intent and raw pointers before consulting `previous` as a destination.
+If `current` still selects the original identity, settle the original pair. If it selects the
+verified committed identity, settle the proposed pair, including when the predecessor now runs
+ordinary commands. Check that the observed pointers match a possible partial publication from
+this intent. On an unexpected selection, corrupt intent or failed identity check, fail closed
+with the effective selection if known, keep the intent and refuse another transition. Identify
+the unreconciled record or identity and direct the operator to a separate application root
+if needed to regain a working install. Preserve the affected tree. Equal pointer names alone
+cannot establish the pair. Report the settled pair and finish that invocation's recovery
+without applying another requested transition. A recovery-only `release install` returns a
+distinct non-success status to the bootstrap shell with the settled pair and retry action. The
+shell only reports installation and starts the dashboard after actual activation. Intent and
+pointer publication sync the relevant parent directories (INV §§5/9/15/23/24).
+Ordinary `--check` stays read-only and reports the active
+release and any pending recovery with the repair action. If output is lost after intent clearing,
+the operator checks the effective selection before requesting a distinct rollback.
+
+Exercise FS-10.A16 from actual predecessor code and stable shim, with dummy-only releases and
+disposable roots. Check the legacy archive refusal before stage reuse, the supporting bootstrap,
+writer and ordinary-command dispatch by executable identity, refusal without pointer changes,
+and crash recovery by independent on-disk readback. Fixtures qualify the transaction only.
 
 ## 3. Interfaces & data shapes
 

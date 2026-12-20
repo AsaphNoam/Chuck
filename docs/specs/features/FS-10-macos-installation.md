@@ -116,6 +116,25 @@ person's provider credentials or Chuck configuration.
   `chuck auth` commands remain available. Non-interactive and `--no-start` installs keep R6's
   startup behavior. This replaces the interactive installer sign-in path in R23.
 
+- **R28 (planned)** — From a pre-feature installation, use the supporting Chuck release's documented
+  installer for the first upgrade into the release layout that supports Bundled Antigravity. The
+  predecessor's updater refuses that archive before changing either pointer. The release's install
+  instructions identify the one-time installer step. Afterward `chuck update` and
+  `chuck update --rollback` keep their existing options and use the same stable command even when
+  `chuck --version` and the dashboard are running from the predecessor. Rollback into that release
+  discloses its Installed behavior (FS-09.R101). Use this application rollback path for downgrades in
+  the same root. A standalone legacy installer requires a separate application root.
+- **R29 (planned)** — An update, reinstall or rollback refuses an unverified destination or conflicting
+  same-version directory before changing either selection pointer. If an earlier transition was
+  interrupted and still has pending recovery, settle and report its effective selection before
+  attempting another one. Retrying during recovery settles the pending rollback without reversing
+  it. After a lost result, `chuck update --check` reports the active release and whether recovery
+  is pending. For missing update tooling, direct the operator to the supporting installer.
+  If recorded selection and installed
+  identities cannot be reconciled, report the specific recovery failure and offer installation
+  in a separate application root while preserving the affected installation. Preserve user
+  state and the release root of any running dashboard throughout.
+
 ## 3. States & transitions
 
 - **R10** — A release runtime is either absent, staged, current, previous, or retained.
@@ -194,6 +213,18 @@ person's provider credentials or Chuck configuration.
 - **A15** `(planned)` (R27, FS-04.A41) — On a fresh interactive install with only Codex signed in,
   the installer opens the dashboard without a Claude sign-in prompt. Start a Codex chat directly
   from first-run setup. *Verify:* release installer fixture and packaged onboarding journey.
+
+- **A16 (planned)** (R28–R29, TS-06.R38–R39) — In disposable roots, install the actual `v0.29.0`
+  Chuck code (`79bd249a`) with dummy release components. Through its generated stable command,
+  prove that `update --yes` refuses a supporting dummy archive and the supporting installer can
+  activate it. Downgrade and verify the predecessor runs ordinary commands. From that same
+  stable command, prove a verified return, refusal of an altered retained destination and
+  refusal of conflicting same-version reuse, with both pointers preserved on each refusal.
+  Interrupt downgrade after `current` changes. From the predecessor state retry and observe
+  recovery of the exact then-effective pair without a second move. Exercise the installer
+  recovery path too. Compare raw pointers, executable identities and user-data sentinels using
+  an independent oracle. Use no vendor executables, credentials, production downloads or live
+  installations.
 
 ## 6. Deviations & open decisions
 
