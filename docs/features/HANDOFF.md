@@ -87,8 +87,9 @@ links the setup change, seven expansion units and their provider acceptance crit
   [FS-09.A66 gate](ACCEPTANCE-GATES.md#antigravity-configuration-activation)
 
 - **Antigravity bundled runtime design review closed.** Independent verification of `ef9b8b6a`
-  against `56cbb7c8` closed **AGY-DISTRIBUTION-DESIGN-2**. **-1** remains closed. Engineering
-  can start fixture implementation. Exact-artifact redistribution, native updater and write
+  against `56cbb7c8` closed **AGY-DISTRIBUTION-DESIGN-2**. **-1** remains closed. The
+  [fixture implementation review](#antigravity-distribution-review) has open findings.
+  Exact-artifact redistribution, native updater and write
   protection, and signed-in qualification remain open.
   [Design verification handoff](#antigravity-bundled-runtime-design)
 
@@ -98,9 +99,9 @@ Shared user-file reader (human `/work`, 2026-12-20): FS-03.R82 implemented. Sent
 attachments open the read-only viewer modal from their retained uploaded bytes. Review unit below.
 
 [Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
-implemented in `bf0c00cb..e3e46456`. The supervisor owns dispatch of its single product review.
-Same-home predecessor dashboard startup remains blocked by
-[state database compatibility](#antigravity-predecessor-state-compatibility).
+implemented in `bf0c00cb..e3e46456`. Independent product review completed with
+[findings for /fix](#antigravity-distribution-review). Same-home predecessor dashboard
+startup remains blocked by [state database compatibility](#antigravity-predecessor-state-compatibility).
 
 Desktop stopped-agent recency (human `/work`, 2026-12-20): implemented FS-02.R45/A28;
 running cards retain manual order, stopped cards use mobile message recency within each group.
@@ -431,36 +432,6 @@ None.
   switch shows it above the composer.
 
 ## Review queue
-
-### Offer an explicit bundled Antigravity runtime
-
-- `bf0c00cb..e3e46456` covers schema-2 source storage, staged release and stable writer,
-  shared process admission, and Settings source/repair. FS-09.R99/R101/A67/A69, FS-10.R28/R29/A16,
-  TS-04.R137/R138 and TS-06.R38/R39.
-- Real v0.29.0 read and saved the catalog with a compatible disposable database.
-  Readback verified both edited rows, stale-write refusal, Bundled restoration, delete/recreate
-  and explicit Installed. Separate process-exit injections before and after catalog rename
-  verified complete saved bytes and effective source after restart.
-- Actual v0.29.0 refused the supporting archive before checking reuse. The supporting
-  installer sealed the cutover and recovered shim loss. Stable and installer retry settled the
-  inspected raw pairs before commit, after commit and before clearing intent. Competing writers,
-  conflicting archives, altered bytes, malformed intent, unexpected pointers and a paused stale
-  writer refused. A running dashboard retained its physical provider path across rollback.
-- Chromium and fake ACP exercised Installed default, explicit
-  Bundled save, reported version, unavailable selection repair, auth, import, ACP and xterm
-  Launch/Stop/Resume, both Switch directions and a late exact-source rollback after a Settings
-  change. Dummy update and descendant write attempts were denied. A dummy receipt bound the
-  usage process to the running Bundled executable and verified the resulting count.
-- Shared project resources `antigravity-distribution/verification.md` links the repeatable
-  harnesses, screenshots and logs. `go test ./...`, `go test -tags sqlite_fts5 ./...`,
-  `make build`, focused race checks and 1,703 UI tests passed. The initial FTS5 server compile
-  overlapped a concurrent embedded-asset rebuild. The retry passed with the completed assets.
-  The initial spec check reported the existing STOPPED-RECENCY-VERIFY-1 finding prefix and
-  fix-model formatting errors. Concurrent edits corrected those lines and the final spec
-  check passed.
-- The supervisor dispatches the product review across the complete range. Same-home
-  v0.29.0 startup needs the compatibility decision below. The release and provider qualification
-  owners retain the [production gates](ACCEPTANCE-GATES.md#antigravity-distribution-activation).
 
 ### Shared user-file reader
 
@@ -1208,18 +1179,91 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 ## Review findings
 
 <a id="antigravity-predecessor-state-compatibility"></a>
+<a id="antigravity-distribution-review"></a>
 
-### AGY-DISTRIBUTION-STATE-1 — Antigravity predecessor state compatibility — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Offer an explicit bundled Antigravity runtime — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Must fix** AGY-DISTRIBUTION-STATE-1 (INV §§9/24) — After the supporting dashboard opens a disposable
-  Chuck home, the stable writer rolls back successfully and `chuck --version` reports v0.29.0.
-  The tagged dashboard then refuses `state.db` with migration 101 > 89 before serving Settings
-  (`79bd249a:internal/state/migrate.go:86`). The higher migration already exists at the
-  implementation base. The writer leaves the catalog and database alone. The fixture proved
-  the catalog round trip separately with a compatible v0.29.0 database. It cannot satisfy
-  the same-home Settings and restart journey in FS-09.R101/A69 and FS-10.R28. Resolve the state
-  compatibility contract, then verify the actual predecessor opens the same home and preserves
-  current state and its edits on return. See `antigravity-distribution/settings-final.log`.
+Reviewed `bf0c00cb..e3e46456` and the verification in `115d9375` and `73d800e3` against
+FS-09.R99/R101/A67/A69, FS-10.R28/R29/A16 and TS-04.R137/R138, TS-06.R38/R39.
+The production policy refuses an Antigravity component and supplies no protection policy.
+The dummy overlay supplies both only for its fixture identity. The recorded release checks
+use the tagged updater with a local download substitute and compare archive digests, writer
+identity, and raw pointers. They cover refusal before reuse, sealed cutover, interruption
+before and after current publication, shim/writer repair, and stale and competing writers.
+The Settings screenshots independently inspected from Chromium show the selected source,
+version and repair. The fake ACP, auth, usage and xterm evidence exercises the shared resolver,
+final updater environment, and source selection on the tested routes. Both Go variants,
+`make build`, focused race checks and 1,703 UI tests passed in the supplied logs. The initial
+FTS5 compile overlapped an embed rebuild, and the retry passed. Evidence is in shared project
+resources under `antigravity-distribution/verification.md`. The
+[production gates](ACCEPTANCE-GATES.md#antigravity-distribution-activation) stay open.
+
+- **Must fix** AGY-DISTRIBUTION-STATE-1 (INV §§9/24) — Independently reproduced on a copy of
+  the disposable application root and home. Stable rollback retained the writer and preserved
+  the database and catalog byte-for-byte through pointer publication. The shim reported v0.29.0,
+  then the tagged binary from `79bd249a` refused startup with migration 101 > 89
+  (`internal/state/migrate.go:86` at the tag). Stable rollback returned to v0.30.0. The
+  schema-89 control passed database open and reached the loopback bind, which this review
+  sandbox disallowed. The supplied Settings run reached the tagged UI/API with a separate
+  schema-89 database and carried catalog bytes across homes. That verifies marker encoding,
+  old catalog edits, return, stale saves and delete/recreate. FS-09.A69 still requires the
+  same home. Migrations 90–101 already exist at the feature base and include rebuilt receipt
+  and quota tables, queue state and terminal recovery records. The operator must decide whether
+  to authorize cross-feature state compatibility work for the immutable tagged reader or
+  formally revise the predecessor guarantee through design review. Recommend retaining the
+  guarantee and opening a separate state compatibility design. It must preserve newer and
+  in-flight state, edits made while downgraded, and recovery through interrupted transitions.
+  Editing migration records, dropping tables, or restoring a stale database would put those
+  states at risk. Returning through the stable writer is a recovery action for a failed
+  predecessor start. Keep the same-home gate open until the actual tagged predecessor and
+  immediate predecessor, if different, pass the full journey.
+
+- **Must fix** AGY-DISTRIBUTION-WRITER-1 (INV §§2/10/24) — TS-06.R39 requires direct supporting
+  update commands to use the retained writer. The physical wrapper exports the runtime root,
+  while update resolves the application root from the environment or default home
+  (`internal/release/wrapper.go`, `internal/release/layout.go`, `internal/cli/update.go`).
+  In the copied custom-root fixture, stable `update --check` and the direct command with
+  `CHUCK_APP_ROOT` both found 0.30.0. The same physical version command without the override
+  reported no installed release. A direct command can address the default root instead of its
+  own installation. Bind managed direct update to its verified physical application root
+  before delegation and verify with two disposable roots and an unset or conflicting override.
+
+- **Must fix** AGY-DISTRIBUTION-RECOVERY-1 (INV §§8/9/22/24) — `internal/cli/update.go`
+  reads the current manifest before checking for pending recovery. In a disposable interrupted
+  rollback with the predecessor current and the intent present, `update --check` correctly
+  reported pending recovery until the selected manifest was unreadable. It then returned only
+  a parse error, omitting the raw selection, pending intent and repair action promised by
+  TS-06.R39. Read pending state independently of manifest parsing, label the effective
+  selection as unverified if needed and retain the read-only behavior. Assert the diagnostic
+  and compare intent, pointers and writer selection directly before and after the check.
+
+- **Must fix** AGY-DISTRIBUTION-SOURCE-1 (INV §§5/6/12/23) — Installed Antigravity's resolved
+  path and byte identity are hashed into the execution contract by
+  `internal/server/lifecycle_start.go` and compared during Switch composition in
+  `internal/server/switch.go`. The final ACP and terminal handoffs carry only the Bundled
+  digest. For Installed, `AntigravityChild` returns the command unchanged and the terminal
+  bootstrap checks only that the path is executable (`internal/backend/providerexec/antigravity.go`,
+  `internal/runtime/chat.go`, `internal/runtime/terminal/bootstrap.go`). An ordinary Installed
+  CLI update during handoff can therefore run a different file and leave the originally
+  resolved identity recorded as the admitted source. TS-04.R137 requires the exact source
+  across preflight, exec and restoration. Carry and revalidate the frozen Installed identity
+  at the existing child and terminal permit boundaries while retaining Installed's updater
+  behavior. Check with a disposable launcher that changes during handoff and verify a typed
+  refusal and the existing Switch recovery behavior.
+
+- **Worth fixing** AGY-DISTRIBUTION-VERIFY-1 (INV §§6/9/17/23) — The catalog fixture exits on
+  either side of rename and verifies restart readback. It supplies no returned post-rename
+  sync error to exercise reconciliation and the response/no-probe behavior of both Settings
+  save paths. The dummy updater fixture counts denial lines and prints the final executable
+  hash. It should assert each attempted write or replacement and compare fixture-derived
+  before/after digests and directory entries for running/retained releases and writer state.
+  The packaged-root test now checks that the Claude and Codex paths exist, losing its prior
+  assertion that the resolver selects them over Installed overrides
+  (`internal/release/wrapper_test.go`). Keep that assertion through an external test package
+  or the existing resolver tests. Apply TS-06.R35 with a disk or child-process oracle.
+
+The writer, recovery diagnostic, final Installed identity check and fixture repairs can
+proceed independently through `/fix` while state compatibility awaits the operator.
 
 ### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
@@ -1456,8 +1500,11 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
 
 ## Blocked on human
 
-Same-home rollback to v0.29.0 needs a state database compatibility decision before the
-predecessor dashboard acceptance can pass. The operator owns the scope of that work.
+Same-home dashboard acceptance (FS-09.A69, FS-10.R28) is open for the Antigravity bundled
+runtime. The operator owns the decision to authorize a state compatibility design that keeps
+the actual v0.29.0 reader working on the same home, or explicitly revisit the predecessor
+guarantee in design review. Until then the approved contract applies and the fixture's
+separate schema-89 home supplies catalog evidence only.
 [AGY-DISTRIBUTION-STATE-1](#antigravity-predecessor-state-compatibility).
 
 Antigravity inclusion for `darwin-arm64` needs an applicable redistribution grant from Google
