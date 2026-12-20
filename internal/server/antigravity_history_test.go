@@ -350,7 +350,7 @@ func TestAntigravityHistoryFirstEdit(t *testing.T) {
 	request.RequestID, request.Text = "edit-first", "revised original"
 	f.call(t, id, "edit-last", request, http.StatusAccepted)
 	done = waitEdit(t, f.srv, id, request.RequestID, settled)
-	waitTurnReleased(t, f.srv, id)
+	waitHistoryEditReleased(t, f.srv, id)
 	f.call(t, id, "edit-last", request, http.StatusAccepted)
 	now, err := f.srv.stateStore.ReadSession(id)
 	if err != nil || now.LastSessionID == source.Running.SessionID || done.Revision != 1 ||
