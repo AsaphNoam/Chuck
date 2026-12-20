@@ -77,12 +77,17 @@ func (s *Server) antigravityHistoryRoutes(snap state.SessionSnapshot, backend, m
 	if !ok {
 		return closed
 	}
+	contract, ae := continuedContract(snap, state.Agent{Backend: backend, Model: model}, be, selected, false)
+	if ae != nil {
+		return closed
+	}
 	env, provider, ae := providerLaunchLayer(be, selected)
 	if ae != nil {
 		return closed
 	}
-	spec := runtime.LaunchSpec{BackendType: be.Type, ProviderExecutable: provider.Path, Cwd: snap.Cwd, AddDirs: snap.AddDirs,
-		Env: composeChildEnv(be.Type, s.configStore.Home(), be.Env, selected.Env, nil, nil, env)}
+	snap.ExecutionContract = contract
+	spec := s.launchSpecFromSelection(startSpec{session: snap, backend: be, model: selected,
+		provider: provider, providerEnv: env, resourceDir: s.projectResourceDir(snap.Project)}, nil)
 	selection := s.registry.Chat().AntigravityHistorySelection(spec)
 	if selection.Binding != saved.Binding {
 		return closed

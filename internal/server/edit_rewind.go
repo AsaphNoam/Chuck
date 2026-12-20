@@ -120,14 +120,16 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 		abort(ctx.Err().Error())
 		return
 	}
-	historyJSON := ""
+	var beginErr error
 	if plan.rewindHistory != nil {
 		raw, _ := json.Marshal(plan.rewindHistory)
-		historyJSON = string(raw)
+		beginErr = s.stateStore.BeginRewindWithHistory(id, requestID, plan.rewind.CursorID, plan.from, plan.through, string(raw), wasRunning)
+	} else {
+		beginErr = s.stateStore.BeginRewind(id, requestID, plan.rewind.CursorID, plan.from, plan.through)
 	}
-	if err := s.stateStore.BeginRewindWithHistory(id, requestID, plan.rewind.CursorID, plan.from, plan.through, historyJSON, wasRunning && historyJSON != ""); err != nil {
+	if beginErr != nil {
 		ctl.mu.Unlock()
-		abort("record the rewind: " + err.Error())
+		abort("record the rewind: " + beginErr.Error())
 		return
 	}
 	ctl.sent = true

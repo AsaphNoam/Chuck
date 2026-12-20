@@ -140,7 +140,7 @@ type startSpec struct {
 // buildLaunchSpec registers the process and assembles the fresh or frozen
 // inputs selected by its origin.
 func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.APIError) {
-	agent, snap, backend, model := in.agent, in.session, in.backend, in.model
+	agent := in.agent
 	token := mintHookToken()
 	generation := in.generation
 	if generation == "" {
@@ -152,14 +152,25 @@ func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.API
 		s.teardownAgentRegistration(agent.AgentID)
 		return runtime.LaunchSpec{}, apiError(runtime.CodeInternal, err.Error())
 	}
-	args, err := s.composeHookRegistration(agent, backend.Type)
+	args, err := s.composeHookRegistration(agent, in.backend.Type)
 	if err != nil {
 		s.teardownAgentRegistration(agent.AgentID)
 		return runtime.LaunchSpec{}, apiError(runtime.CodeInternal, err.Error())
 	}
-	spec := runtime.LaunchSpec{
-		Agent:              agent,
-		Generation:         generation,
+	spec := s.launchSpecFromSelection(in, s.hookEnv(agent, token))
+	spec.Generation = generation
+	spec.HookToken = token
+	spec.MCPServers = []runtime.MCPServerSpec{mcp}
+	spec.ExtraArgs = args
+	return s.applyKnowledgeOverlay(spec), nil
+}
+
+// launchSpecFromSelection is also used for passive stopped-chat qualification,
+// before a process generation, hook token or MCP registration exists.
+func (s *Server) launchSpecFromSelection(in startSpec, hookEnv map[string]string) runtime.LaunchSpec {
+	snap, backend, model := in.session, in.backend, in.model
+	return runtime.LaunchSpec{
+		Agent:              in.agent,
 		Cwd:                snap.Cwd,
 		WorkspaceID:        snap.WorkspaceID,
 		AddDirs:            snap.AddDirs,
@@ -171,14 +182,11 @@ func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.API
 		Effort:             snap.Effort,
 		Fast:               snap.Fast,
 		Driver:             in.driver,
-		Env:                composeChildEnv(backend.Type, s.configStore.Home(), backend.Env, model.Env, s.hookEnv(agent, token), projectResourcesEnv(in.resourceDir), in.providerEnv),
+		Env:                composeChildEnv(backend.Type, s.configStore.Home(), backend.Env, model.Env, hookEnv, projectResourcesEnv(in.resourceDir), in.providerEnv),
 		QuotaCheckEnv:      s.quotaCheckEnv(backend, model, in.providerEnv),
 		ProviderExecutable: in.provider.Path,
 		ProviderSource:     in.provider.Source,
 		SkipPerms:          snap.SkipPermissions,
-		HookToken:          token,
-		MCPServers:         []runtime.MCPServerSpec{mcp},
-		ExtraArgs:          args,
 		LastSessionID:      snap.LastSessionID,
 		LastContextPct:     snap.LastContextPct,
 		LastContext:        snap.LastContext,
@@ -186,5 +194,4 @@ func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.API
 		ExecutionContract:  snap.ExecutionContract,
 		Fork:               in.fork,
 	}
-	return s.applyKnowledgeOverlay(spec), nil
 }
