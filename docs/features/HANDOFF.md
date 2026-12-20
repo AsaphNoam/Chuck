@@ -376,6 +376,27 @@ None.
 
 ## Review queue
 
+### Desktop chat header quota meter
+
+- **Scope:** human-requested `/work` (option C of four mocked): the Subscription quota
+  disclosure's summary is a meter beside Context usage. It shows the tighter known window's
+  share left in FS-20.R64 levels, `5-hour · resets 2h 14m`, dimmed stale values, and
+  Unavailable/Unknown text. The panel shows per-window meters, `Resets in … · clock` and
+  Last checked. It closes on the summary, Escape (focus returns) or a press outside. A header
+  narrower than 56rem (container query) keeps only the heading row. The phone keeps its rows
+  (`variant="rows"`). Window view, countdown and minute tick moved from `remote/QuotaHpBar.tsx`
+  to `lib/quotaWindow.tsx` for both. `ChatPanel.tsx` is untouched (concurrent edits).
+  Governing: new FS-09.R100/A68, TS-08.R187.
+- **Checks:** `make check-specs` ok; `git diff --check` ok; full UI suite 145 files /
+  1699 tests passed; `npm run build` passed (presentation contract incl. new inline-style
+  exception). Rendered: working-tree Vite with stubbed API, Chromium at 1440 and 1024:
+  healthy, Weekly-lower amber, critical, stale, unavailable and no-quota states. Header is 79 px
+  at ≥1280 (unchanged from no quota) and 102 px at 1024. Outside click, Enter/Space, Escape
+  with focus return and inside press all verified, with no page errors. Evidence in shared
+  resources `quota-mocks/final/` and `quota-mocks/quota-final.png`; script
+  `quota-mocks/scripts/final.mjs`. Not exercised: Safari, other skins, live provider data.
+  Next owner: scoped review.
+
 ### Chuck standalone product website
 
 - **Scope** — human-requested README-based page in `website/`, revised into a conversation

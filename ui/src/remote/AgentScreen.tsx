@@ -1301,7 +1301,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         <p className="phone-agent-runtime">{agent.model}{agent.effort ? ` · ${agent.effort} effort` : ""}</p>
       </header>
       <ContextBar detailed value={agent.context_pct} used={agent.context_used} size={agent.context_size} />
-      <SubscriptionQuotaDisclosure value={agent.subscription_quota} />
+      <SubscriptionQuotaDisclosure value={agent.subscription_quota} variant="rows" />
       <QuotaBanner value={quota} cancelPending={busy} cancelDisabled={offline} cancelError={quotaCancelError} onCancel={() => void cancelQuotaContinuation()} />
       <div className="phone-agent-tabs">
         <div className="phone-actions phone-tabs" role="tablist" aria-label="Agent views">

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { AgentState, SubscriptionQuota } from "../api/types";
 import { getRuntimeOptions } from "./api";
-import { QUOTA_WINDOW_LABEL, quotaWindowView, ResetCountdown, type QuotaWindowKey, type QuotaWindowView } from "./QuotaHpBar";
+import { QUOTA_WINDOW_LABEL, quotaWindowView, ResetCountdown, type QuotaWindowKey, type QuotaWindowView } from "../lib/quotaWindow";
 import { useQuotaResetWake } from "../lib/quota";
 
 /** Outer ring 5-hour, inner ring Weekly (FS-20.R66); gaps in degrees. */

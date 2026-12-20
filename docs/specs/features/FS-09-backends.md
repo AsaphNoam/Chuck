@@ -393,6 +393,22 @@ Configuration-source federation for Claude/Codex is FS-08.
   meter; unknown/unavailable values have explicit text rather than an empty zero-valued bar.
   Closing/opening the disclosure does not start a runtime, a read or a provider turn. Use the
   current header's type/spacing/semantic colors and no new motion, theme or preference.
+- **R100 (implemented 2026-12-20) — The desktop chat header shows quota as a meter beside
+  context usage.** This refines R83's desktop presentation; the phone keeps R83's disclosure
+  and FS-20.R64's line. The disclosure's summary is a second meter beside **Context usage**,
+  built the same way, so the header gains no row. It names the quota (the model group's label,
+  otherwise the provider) and shows the share left of the known window with less left, the
+  5-hour one on a tie. Under it, a line names that window and the time until it resets
+  (`5-hour · resets 2h 14m`). The share uses FS-20.R64's levels and colours. A retained value
+  that is no longer current is dimmed, and its accessible name says so. With no known share,
+  the summary reads **Unavailable** or **Unknown**, and the line gives the last-check time or
+  says it has not been checked. When the header is too narrow for both meters beside the
+  agent's name, only the quota's heading row (name and share) stays, under Context usage.
+  Opening it shows a panel over the transcript with R83's
+  content: each window's share left with a meter in the same colours, its reset as time until
+  and clock time (`Resets in 2h 14m · 1:02 PM`), and the last-checked time. Unknown,
+  unavailable and stale values keep R83's explicit text. The panel closes from its summary, on
+  Escape, and on a pointer press anywhere outside it.
 
 ### One provider action in Settings
 
@@ -1017,6 +1033,15 @@ gives a repair without silently switching sources.
   read each matches the provider's own usage display for window identity, percentage and reset
   instant. *Verify:* contract tests of each packaged adapter's read against the pinned bundle,
   runtime/API/projection tests, the A49 desktop/phone browser journey, and the two live receipts.
+- **A68 (implemented 2026-12-20)** (R100) — On a desktop chat whose 5-hour window has less
+  left, the header shows that share, its level colour and `5-hour · resets …` beside Context
+  usage without adding a row. A lower Weekly share takes its place. A stale value reads as not
+  current, and a snapshot with no known share reads Unavailable or Unknown. The panel opens
+  from the summary with both windows, then closes on the summary, on Escape and on a press
+  outside it, without a request. A narrow header keeps the heading row only. The phone
+  disclosure is unchanged. *Verify:*
+  `SubscriptionQuotaDisclosure.test.tsx` and a working-tree desktop render at 1024 and
+  1440 px.
 
 - **A53** `(planned)` (R84) — In Settings, edit Claude while refreshing saved Codex. Then change
   Codex's executable choice and use **Save & check**. Verify the check uses the submitted choice

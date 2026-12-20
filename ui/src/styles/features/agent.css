@@ -430,6 +430,7 @@ a.agent-mini-card:focus-visible {
 
 .chat-header {
   align-items: center;
+  container: chat-header / inline-size;
   display: flex;
   flex-wrap: wrap;
   gap: var(--ad-space-6);
@@ -577,9 +578,32 @@ a.agent-mini-card:focus-visible {
   white-space: pre;
 }
 
+/* Context usage and, when the backend has one, the quota meter sit side by side
+   at one width each, so quota adds no header row (FS-09.R100). */
 .chat-header [data-slot="context"] {
+  align-items: flex-start;
+  display: flex;
+  flex: none;
+  gap: var(--ad-space-6);
+}
+
+.chat-header [data-slot="context"] > * {
   flex: none;
   width: 10.5rem;
+}
+
+/* A header too narrow for both meters beside the agent name keeps only the quota's
+   heading row under context; the panel keeps every detail (FS-09.R100). */
+@container chat-header (max-width: 55.99rem) {
+  .chat-header [data-slot="context"] {
+    flex-direction: column;
+    gap: var(--ad-space-2);
+  }
+
+  .chat-header .subscription-quota-meter > .subscription-quota-track,
+  .chat-header .subscription-quota-meter > em {
+    display: none;
+  }
 }
 
 .chat-header .resume-btn {
@@ -734,6 +758,124 @@ a.agent-mini-card:focus-visible {
   font-family: var(--ad-font-mono);
   font-size: var(--ad-size-compact);
   font-style: normal;
+}
+
+/* Desktop meter summary (FS-09.R100, TS-08.R187): the context meter's anatomy,
+   coloured by FS-20.R64's levels; the summary is the disclosure's control. */
+.subscription-quota-header {
+  margin-top: 0;
+}
+
+.subscription-quota-header > summary {
+  border-radius: var(--ad-radius-small);
+  list-style: none;
+}
+
+.subscription-quota-header > summary::-webkit-details-marker {
+  display: none;
+}
+
+.subscription-quota-meter .context-meter-summary > span::after {
+  border-bottom: var(--ad-border-thin) solid currentColor;
+  border-right: var(--ad-border-thin) solid currentColor;
+  content: "";
+  display: inline-block;
+  height: 5px;
+  margin-left: var(--ad-space-2);
+  transform: translateY(-3px) rotate(45deg);
+  width: 5px;
+}
+
+.subscription-quota[open] .subscription-quota-meter .context-meter-summary > span::after {
+  transform: translateY(0) rotate(-135deg);
+}
+
+.subscription-quota-header > summary:hover .context-meter-summary > span,
+.subscription-quota-header[open] .context-meter-summary > span {
+  color: var(--ad-text-primary);
+}
+
+.subscription-quota-meter:not([data-level]) .context-meter-summary strong {
+  color: var(--ad-text-secondary);
+}
+
+.subscription-quota-track {
+  display: block;
+}
+
+[data-level="low"] .subscription-quota-track {
+  background: color-mix(in srgb, var(--ad-state-caution) 14%, var(--ad-surface-raised));
+}
+
+[data-level="low"] .subscription-quota-track > span {
+  background: var(--ad-state-caution);
+}
+
+[data-level="low"] > .context-meter-summary strong,
+[data-level="low"] > .subscription-quota-summary strong {
+  color: var(--ad-state-caution);
+}
+
+[data-level="critical"] .subscription-quota-track {
+  background: color-mix(in srgb, var(--ad-state-error) 16%, var(--ad-surface-raised));
+}
+
+[data-level="critical"] .subscription-quota-track > span {
+  background: var(--ad-state-error);
+}
+
+[data-level="critical"] > .context-meter-summary strong,
+[data-level="critical"] > .subscription-quota-summary strong {
+  color: var(--ad-state-error);
+}
+
+[data-level="ok"] > .subscription-quota-summary strong {
+  color: var(--ad-state-done);
+}
+
+/* A retained value that is no longer current reads dimmed (FS-09.R80). */
+[data-stale="true"] .subscription-quota-track > span {
+  opacity: 0.4;
+}
+
+[data-stale="true"] > .context-meter-summary strong,
+[data-stale="true"] > .subscription-quota-summary strong {
+  opacity: 0.6;
+}
+
+/* The desktop panel: one card over the transcript, rows in the reading font. */
+.chat-header .subscription-quota-header .subscription-quota-body {
+  gap: var(--ad-space-3);
+  margin-top: var(--ad-space-2);
+  padding: var(--ad-space-3) var(--ad-space-4);
+  width: 17rem;
+}
+
+.subscription-quota-header .subscription-quota-provider {
+  font-size: var(--ad-size-menu);
+  font-weight: 600;
+}
+
+.subscription-quota-header .subscription-quota-row {
+  gap: var(--ad-space-1);
+}
+
+.subscription-quota-header .subscription-quota-summary {
+  font-size: var(--ad-size-menu);
+}
+
+.subscription-quota-header .subscription-quota-summary strong {
+  font-weight: 600;
+}
+
+.subscription-quota-header .subscription-quota-row em,
+.subscription-quota-header .subscription-quota-checked {
+  font-family: var(--ad-font-text);
+}
+
+.subscription-quota-header .subscription-quota-checked {
+  border-top: var(--ad-border-thin) solid var(--ad-border-default);
+  padding-top: var(--ad-space-3);
 }
 
 /* Runtime band: backend/model stage behind Switch, effort and speed apply now

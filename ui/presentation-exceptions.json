@@ -25,6 +25,11 @@
     "reason": "Width is live context usage data"
   },
   {
+    "file": "src/components/chat/SubscriptionQuotaDisclosure.tsx",
+    "rule": "inline-style",
+    "reason": "Fill width is live subscription quota share left"
+  },
+  {
     "file": "src/remote/QuotaHpBar.tsx",
     "rule": "inline-style",
     "reason": "Fill width is live 5-hour quota data"

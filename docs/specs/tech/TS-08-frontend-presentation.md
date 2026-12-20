@@ -2709,6 +2709,15 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   clear or eviction, import only the stale tab's ordinary unsent edits and reconcile
   transfer text from the current record. Legacy untagged text imports before queue handoffs
   become available. Never reintroduce old tagged text by prepending the whole saved draft.
+- **R187 (implemented 2026-12-20) — One quota window projection on desktop and phone.** For
+  FS-09.R100, the window view (share left, FS-20.R64 level, staleness, reset), the reset
+  countdown and its minute tick are defined once in `ui/src/lib/quotaWindow.tsx`. The phone
+  line, the phone project rings and the desktop disclosure all use it. `SubscriptionQuotaDisclosure`
+  renders the desktop meter summary by default. The phone passes `variant="rows"` to keep
+  R162's rows. The desktop meter reuses the context meter's classes, and the disclosure stays a
+  native `<details>`. A `chat-header` container query decides the narrow form, so a docked
+  reader narrows it like a small window does. A document pointer-down listener and Escape close it while it is open,
+  and it adds no request, motion, token or preference.
 
 ## 3. Interfaces & data shapes
 
