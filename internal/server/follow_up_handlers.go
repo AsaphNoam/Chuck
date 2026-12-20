@@ -57,7 +57,7 @@ func (s *Server) writeFollowUpError(w http.ResponseWriter, err error, current *s
 func (s *Server) handleListFollowUps(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	resp, err := s.ListFollowUps(followUpCaller{}, q.Get("project"), q.Get("collection"), q.Get("status"), q.Get("origin"), q.Get("after"), limit)
+	resp, err := s.ListFollowUps(followUpCaller{}, q.Get("project"), q.Get("collection"), q.Get("status"), q.Get("origin"), q.Get("after"), limit, q.Get("formulating") == "1")
 	if err != nil {
 		s.writeFollowUpError(w, err, nil)
 		return

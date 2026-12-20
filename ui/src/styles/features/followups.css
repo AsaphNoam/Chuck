@@ -344,6 +344,7 @@
   .follow-up-sources li { max-width: 100%; display: flex; }
   .follow-up-sources button span { overflow: hidden; text-overflow: ellipsis; }
   .follow-up-sources svg { flex: none; }
+  .follow-up-sources .follow-up-sources-more { align-items: center; color: var(--ad-text-muted); font-size: var(--ad-size-compact); }
 
   .follow-up-sources button {
     gap: calc(var(--ad-space-1) * 1.25);

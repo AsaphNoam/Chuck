@@ -216,6 +216,7 @@ export const pipelineStageTaskSchema = z.object({
   execution_kind: z.string().optional().default("agent"),
   room: pipelineStageRoomSchema.optional(),
   attention_reason: z.string().optional().default(""),
+  output_refusal: z.object({ code: z.string(), output: z.string().optional(), limit: z.number().optional() }).optional(),
   standing_owner: z.object({
     agent_id: z.string().optional().default(""),
     name: z.string().optional().default(""),

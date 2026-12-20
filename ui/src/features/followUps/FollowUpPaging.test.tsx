@@ -170,3 +170,63 @@ it("shows saved evidence when a file source's path now names another file", asyn
   expect(open).not.toHaveBeenCalled();
   expect(read).not.toHaveBeenCalled();
 });
+
+// ARCH-POST028-17 (TS-16.R4): while a loaded item formulates, one bounded
+// formulating page is polled, not every loaded page; the pages are read once
+// more when that item settles.
+it("polls one formulating page instead of every loaded page", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    let settled = false;
+    const reads = { first: 0, later: 0, formulating: 0 };
+    const pending = (): FollowUp => ({ ...item("formulating item"), generation: { state: settled ? "completed" : "running" } });
+    server.use(http.get("/api/follow-ups", ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      const page = { collection: {}, open_counts: { other: 201 }, open_total: 201 };
+      if (params.get("formulating") === "1") {
+        reads.formulating++;
+        expect(params.get("limit")).toBe("50");
+        return HttpResponse.json({ ...page, items: settled ? [] : [pending()] });
+      }
+      if (params.has("after")) {
+        reads.later++;
+        return HttpResponse.json({ ...page, items: [item("later item")] });
+      }
+      reads.first++;
+      return HttpResponse.json({ ...page, items: [pending(), item("first item")], next_after: "first item" });
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><FollowUpsPanel project="proj" variant="project" /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Load more follow-ups" }));
+    expect(await screen.findByText("later item")).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(reads.formulating).toBeGreaterThanOrEqual(2);
+    expect({ first: reads.first, later: reads.later }).toEqual({ first: 1, later: 1 });
+    settled = true;
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.waitFor(() => expect({ first: reads.first, later: reads.later }).toEqual({ first: 2, later: 2 }));
+    const polls = reads.formulating;
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(reads.formulating).toBe(polls);
+    expect({ first: reads.first, later: reads.later }).toEqual({ first: 2, later: 2 });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("matches a listed file source against the item's exact excerpt, not its shortened list copy", async () => {
+  const open = vi.fn();
+  const exact = "line one\nline two of the exact saved passage";
+  server.use(
+    http.get("/api/follow-ups", () => HttpResponse.json({ collection: {}, open_counts: { other: 1 }, open_total: 1, items: [{ ...item("file follow-up"), item_id: "item-1", source_count: 1,
+      sources: [{ ...source, kind: "file", path: "notes.md", line_from: 1, excerpt: "line one\nline", excerpt_truncated: true }] }] })),
+    http.get("/api/follow-ups/item-1", () => HttpResponse.json({ ...item("file follow-up"), item_id: "item-1", source_count: 1, sources: [{ ...source, kind: "file", path: "notes.md", line_from: 1, excerpt: exact }] })),
+    http.get("/api/follow-ups/:item/sources/:source/match", () => HttpResponse.json({ source_id: "source-1", state: "exact" })),
+    http.get("/api/sessions/other/file", () => HttpResponse.json({ content: `preface\n${exact}\nafter` })),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><FollowUpsPanel project="proj" variant="project" onOpenSource={open} /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Evidence · notes.md:1" }));
+  await vi.waitFor(() => expect(open).toHaveBeenCalled());
+  expect(open.mock.calls[0][1]).toMatchObject({ excerpt: exact, line_from: 2, line_to: 3 });
+});

@@ -127,8 +127,9 @@ export function RunDetail({ runID, onDeleted }: { runID: string; onDeleted: () =
   const duplicateRoomAttention = roomAttention && (
     run.attention_reason === roomAttention || run.attention_reason.endsWith(`: ${roomAttention}`)
   );
-  const outputLimit = currentTask?.room && run.pending_action === "accept_room_output"
-    ? /: the synthesis exceeds (\d+) characters$/.exec(run.attention_reason)?.[1] : undefined;
+  // The run projection owns the refusal reason and limit (FS-14.R86).
+  const outputLimit = run.pending_action === "accept_room_output" && currentTask?.output_refusal?.code === "synthesis_too_large"
+    ? currentTask.output_refusal.limit : undefined;
   const rationale = canContinue ? data.controls.continue.reason
     : canRetry ? data.controls.retry.reason
     : "";
@@ -152,7 +153,7 @@ export function RunDetail({ runID, onDeleted }: { runID: string; onDeleted: () =
         {currentTask?.room && !duplicateRoomAttention && <div className="pipeline-owner-strip"><div><small>Think Tank stage</small><strong>{roomPhaseLabel(currentTask)}</strong><span>{roomAttention || "The judge's published synthesis becomes this stage's output."}</span></div></div>}
         {currentTask && !currentTask.room && <div className="pipeline-owner-strip"><div><small>Standing owner</small><strong>{pipelineAgentLabel(currentTask.standing_owner, "Starting")}</strong><span>{humanize(currentTask.standing_owner.state || currentTask.state)}</span></div>{currentTask.coordinator && <div><small>Stage coordinator</small><strong>{pipelineAgentLabel(currentTask.coordinator, "Starting")}</strong><span>{currentTask.coordinator.report_summary ? "Reports to standing owner" : humanize(currentTask.coordinator.state || "assigned")}</span></div>}</div>}
         <section className={run.attention_reason ? "pipeline-recovery" : "pipeline-run-controls"} aria-label={run.attention_reason ? "Run needs attention" : "Run controls"}>
-        {run.attention_reason && <><p className="pipeline-recovery-label">Needs attention</p><h3>{outputLimit ? "Synthesis exceeds the output limit" : humanize(attention)}</h3>{outputLimit ? <p>The output for {stageTitles.get(run.current_stage_id) || "this stage"} has a {Number(outputLimit).toLocaleString("en-US")}-character limit. {rationale}</p> : rationale && <p>{rationale}</p>}{run.pause_question && <p><strong>Question:</strong> {run.pause_question}</p>}{recovered && <p>{recoveredCause}, so its chat can no longer report against this run.</p>}</>}
+        {run.attention_reason && <><p className="pipeline-recovery-label">Needs attention</p><h3>{outputLimit ? "Synthesis exceeds the output limit" : humanize(attention)}</h3>{outputLimit ? <p>The output for {stageTitles.get(run.current_stage_id) || "this stage"} has a {outputLimit.toLocaleString("en-US")}-character limit. {rationale}</p> : rationale && <p>{rationale}</p>}{run.pause_question && <p><strong>Question:</strong> {run.pause_question}</p>}{recovered && <p>{recoveredCause}, so its chat can no longer report against this run.</p>}</>}
         {continuationOffered && <label className="form-field pipeline-continuation"><span>{continuationRequired ? "Your answer" : "Instructions (optional)"}</span><AutoGrowTextarea rows={3} value={continuation} onChange={(event) => setContinuation(event.target.value)} /></label>}
         <div className="pipeline-run-actions" data-slot="actions">
           {canContinue && <div className="pipeline-action-choice"><button type="button" className="ad-button-primary" disabled={busy || (continuationRequired && !continuation.trim())} onClick={() => control("continue")}>{continueMode === "approve" ? "Approve" : continueMode === "answer" ? "Send answer" : "Resume run"}</button>{continuationRequired && !continuation.trim() ? <small>Write your answer to the run's question first.</small> : !run.attention_reason && <small>{data.controls.continue.reason}</small>}</div>}

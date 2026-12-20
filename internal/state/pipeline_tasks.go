@@ -605,6 +605,86 @@ func validateDestinationTx(tx *sql.Tx, runID, templateJSON, destinationID string
 // MaxStageValueRunes mirrors the pipeline named-value limit for room output.
 const MaxStageValueRunes = 64000
 
+// Think Tank output refusal codes. The run projection carries the code and limit
+// so readers never reconstruct either from persisted attention prose
+// (FS-14.R86, INV §§2/17).
+const (
+	ThinkTankOutputRefusalContract = "output_contract"
+	ThinkTankOutputRefusalEmpty    = "synthesis_empty"
+	ThinkTankOutputRefusalTooLarge = "synthesis_too_large"
+)
+
+// ThinkTankOutputRefusal is the structured, non-recoverable reason a published
+// synthesis cannot become the stage's named output. It matches
+// ErrThinkTankOutputRefused and keeps the historical message text.
+type ThinkTankOutputRefusal struct {
+	Code   string `json:"code"`
+	Output string `json:"output,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+}
+
+func (r *ThinkTankOutputRefusal) Error() string {
+	switch r.Code {
+	case ThinkTankOutputRefusalEmpty:
+		return fmt.Sprintf("%v: output %s: the synthesis is empty", ErrThinkTankOutputRefused, r.Output)
+	case ThinkTankOutputRefusalTooLarge:
+		return fmt.Sprintf("%v: output %s: the synthesis exceeds %d characters", ErrThinkTankOutputRefused, r.Output, r.Limit)
+	default:
+		return fmt.Sprintf("%v: the stage must declare exactly one output", ErrThinkTankOutputRefused)
+	}
+}
+
+func (r *ThinkTankOutputRefusal) Is(target error) bool { return target == ErrThinkTankOutputRefused }
+
+// checkThinkTankStageOutput is the single admission rule for a room synthesis
+// becoming the stage's one named output, shared by acceptance and the run
+// projection.
+func checkThinkTankStageOutput(outputJSON, body string) (map[string]string, string, *ThinkTankOutputRefusal, error) {
+	declared := map[string]string{}
+	if err := json.Unmarshal([]byte(outputJSON), &declared); err != nil {
+		return nil, "", nil, fmt.Errorf("state: decode stage output contract: %w", err)
+	}
+	if len(declared) != 1 {
+		return declared, "", &ThinkTankOutputRefusal{Code: ThinkTankOutputRefusalContract}, nil
+	}
+	name := ""
+	for n := range declared {
+		name = n
+	}
+	if strings.TrimSpace(body) == "" {
+		return declared, name, &ThinkTankOutputRefusal{Code: ThinkTankOutputRefusalEmpty, Output: name}, nil
+	}
+	if utf8.RuneCountInString(body) > MaxStageValueRunes {
+		return declared, name, &ThinkTankOutputRefusal{Code: ThinkTankOutputRefusalTooLarge, Output: name, Limit: MaxStageValueRunes}, nil
+	}
+	return declared, name, nil, nil
+}
+
+// ThinkTankStageOutputRefusal reports why the room stage's latest published
+// synthesis cannot be accepted, or nil when it can (or none is published).
+// It evaluates the current synthesis, so legacy paused rows whose attention
+// text predates the structured code project the same reason.
+func (s *Store) ThinkTankStageOutputRefusal(taskID string) (*ThinkTankOutputRefusal, error) {
+	var roomID, outputJSON string
+	err := s.db.QueryRow(`SELECT room_id, output_values_json FROM pipeline_stage_tasks WHERE task_id = ? AND execution_kind = ?`, taskID, StageExecutionThinkTank).Scan(&roomID, &outputJSON)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("state: read room output contract: %w", err)
+	}
+	var body string
+	err = s.db.QueryRow(`SELECT body FROM think_tank_entries WHERE room_id = ? AND kind = ? ORDER BY seq DESC LIMIT 1`, roomID, ThinkTankEntrySynthesis).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("state: read room synthesis: %w", err)
+	}
+	_, _, refusal, err := checkThinkTankStageOutput(outputJSON, body)
+	return refusal, err
+}
+
 // AcceptThinkTankStageOutput is the room branch of stage result acceptance. Host
 // authority is the bound room's finalized judge synthesis, checked inside this
 // transaction with the open run/stage and expected revision; no HTTP or MCP
@@ -646,22 +726,12 @@ JOIN think_tanks tt ON tt.room_id = p.room_id AND tt.pipeline_task_id = p.task_i
 	if acceptanceSeq == 0 || acceptanceSeq != seq {
 		return PipelineRunRecord{}, ErrPipelineStageConflict
 	}
-	declared := map[string]string{}
-	if err := json.Unmarshal([]byte(outputJSON), &declared); err != nil {
-		return PipelineRunRecord{}, fmt.Errorf("state: decode stage output contract: %w", err)
+	declared, name, refusal, err := checkThinkTankStageOutput(outputJSON, body)
+	if err != nil {
+		return PipelineRunRecord{}, err
 	}
-	if len(declared) != 1 {
-		return PipelineRunRecord{}, fmt.Errorf("%w: the stage must declare exactly one output", ErrThinkTankOutputRefused)
-	}
-	name := ""
-	for n := range declared {
-		name = n
-	}
-	if strings.TrimSpace(body) == "" {
-		return PipelineRunRecord{}, fmt.Errorf("%w: output %s: the synthesis is empty", ErrThinkTankOutputRefused, name)
-	}
-	if utf8.RuneCountInString(body) > MaxStageValueRunes {
-		return PipelineRunRecord{}, fmt.Errorf("%w: output %s: the synthesis exceeds %d characters", ErrThinkTankOutputRefused, name, MaxStageValueRunes)
+	if refusal != nil {
+		return PipelineRunRecord{}, refusal
 	}
 	summary := fmt.Sprintf("Think Tank judge synthesis accepted from room %s entry %d.", roomID, seq)
 	if err := commitStageResultTx(tx, stageResultCommit{

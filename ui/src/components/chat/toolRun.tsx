@@ -45,10 +45,11 @@ export function groupTranscriptRows(events: TranscriptEvent[], results = results
 
 // A record carries no call id, so it attaches only when its call is provable
 // from the run's order (TS-08.R161): Chuck appends the record while the call
-// runs, so its call is still unanswered at the record and starts before the
-// first of those unanswered calls is answered. A call answered earlier (a
-// denied or finished one) or started later cannot own it. Two or more such
-// calls are ambiguous, so the record stays its own line.
+// runs, so its call started before the record and is still unanswered there.
+// A call answered earlier (a denied or finished one) or started after the
+// record cannot own it, even when a thought joins them into one run
+// (ARCH-POST028-16). Two or more such calls are ambiguous, so the record stays
+// its own line in chronological order.
 function attachMail(run: TranscriptEvent[]): TranscriptEvent[] {
   const out = [...run];
   const answered = new Map<string, number>();
@@ -63,7 +64,7 @@ function attachMail(run: TranscriptEvent[]): TranscriptEvent[] {
     if (!isOutgoingMail(notice)) return;
     const mail = mailOf(notice)!;
     const tool = mail.direction === "sent" ? "send_message" : "check_messages";
-    const open = out.flatMap((item, index) => (kindOf(item) === "tool_call" && !taken.has(index) && messagingTool(item) === tool && answeredAt(item) > at ? [index] : []));
+    const open = out.flatMap((item, index) => (kindOf(item) === "tool_call" && !taken.has(index) && messagingTool(item) === tool && index < at && answeredAt(item) > at ? [index] : []));
     const firstAnswer = Math.min(...open.map((index) => answeredAt(out[index])));
     const owners = open.filter((index) => index < firstAnswer);
     if (owners.length !== 1) return;

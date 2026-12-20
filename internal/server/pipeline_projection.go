@@ -40,14 +40,17 @@ type pipelineStageTaskDetail struct {
 	AssignmentText string `json:"assignment_text"`
 	// ExecutionKind is "agent" or "think_tank"; a Think Tank stage carries its
 	// room link/phase and no standing owner (TS-09.R55).
-	ExecutionKind   string                    `json:"execution_kind"`
-	Room            *taskRoomWire             `json:"room,omitempty"`
-	AttentionReason string                    `json:"attention_reason,omitempty"`
-	StandingOwner   pipelineStageOwner        `json:"standing_owner"`
-	Coordinator     *pipelineStageCoordinator `json:"coordinator,omitempty"`
-	Result          *pipelineStageResult      `json:"result,omitempty"`
-	Work            []pipelineTaskWork        `json:"work"`
-	Cleanup         *pipelineStageCleanup     `json:"cleanup,omitempty"`
+	ExecutionKind   string        `json:"execution_kind"`
+	Room            *taskRoomWire `json:"room,omitempty"`
+	AttentionReason string        `json:"attention_reason,omitempty"`
+	// OutputRefusal is the authoritative reason and limit while a room
+	// synthesis awaits acceptance it cannot pass (FS-14.R86, INV §§2/17).
+	OutputRefusal *state.ThinkTankOutputRefusal `json:"output_refusal,omitempty"`
+	StandingOwner pipelineStageOwner            `json:"standing_owner"`
+	Coordinator   *pipelineStageCoordinator     `json:"coordinator,omitempty"`
+	Result        *pipelineStageResult          `json:"result,omitempty"`
+	Work          []pipelineTaskWork            `json:"work"`
+	Cleanup       *pipelineStageCleanup         `json:"cleanup,omitempty"`
 	// Decision is the run owner's recorded choice for this visit, with its
 	// reason (FS-14.R103, TS-09.R71).
 	Decision *state.PipelineDecision `json:"decision,omitempty"`
@@ -231,6 +234,11 @@ func (s *Server) pipelineTaskRunProjection(detail pipeline.RunDetail) ([]pipelin
 			projected := taskDetailResponse{Task: task}
 			s.projectRoomTask(&projected)
 			item.Room, item.State, item.AttentionReason = projected.Room, projected.State, projected.AttentionReason
+			if detail.Run.PendingAction == "accept_room_output" && stage.StageID == detail.Run.CurrentStageID && (detail.Run.CurrentTaskID == "" || detail.Run.CurrentTaskID == task.TaskID) && task.State != state.TaskFinished {
+				if item.OutputRefusal, err = s.stateStore.ThinkTankStageOutputRefusal(task.TaskID); err != nil {
+					return nil, pipelineRunControls{}, err
+				}
+			}
 		}
 		if stage.CoordinatorTaskID != "" {
 			coordinator, readErr := s.stateStore.ReadTask(stage.CoordinatorTaskID)

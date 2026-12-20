@@ -536,9 +536,12 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   // The queued acknowledgment belongs to one send. It stays only until that
   // request's delivery reaches history or leaves the prompt read's queue
-  // (FS-03.R48/R118).
-  const [queuedNotice, setQueuedNoticeState] = useState<{ agentId: string; requestId: string; seen: boolean } | null>(null);
-  const setQueuedNotice = useCallback((requestId: string) => setQueuedNoticeState({ agentId, requestId, seen: false }), [agentId]);
+  // (FS-03.R48/R118). `after` is the last prompt read started before the
+  // acceptance; any later read is authoritative even if it never listed the
+  // request, so an immediate release or transfer settles it (ARCH-POST028-12).
+  const heldReads = useRef(0);
+  const [queuedNotice, setQueuedNoticeState] = useState<{ agentId: string; requestId: string; seen: boolean; after: number } | null>(null);
+  const setQueuedNotice = useCallback((requestId: string) => setQueuedNoticeState({ agentId, requestId, seen: false, after: heldReads.current }), [agentId]);
   const [acting, setBusy] = useState(false);
   const [quotaCancelError, setQuotaCancelError] = useState<string | undefined>();
   const [stopOpen, setStopOpen] = useState(false);
@@ -877,9 +880,10 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const held = useQuery({
     queryKey: ["held", agentId],
     queryFn: async ({ signal }) => {
+      const read = ++heldReads.current;
       const snapshot = await getHeldPrompt(agentId, undefined, signal);
       if (!signal.aborted) void reconcileRecoverySettlement(agentId, snapshot.recovery?.request_id);
-      return snapshot;
+      return { ...snapshot, read };
     },
     enabled: chat && !!agent && !offline,
   });
@@ -901,8 +905,9 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   }, [earlier, staleEarlier, gap, transcript.data]);
   // Settle the queued acknowledgment from the same projection as the queued
   // tail: its sequenced delivery in history, or its absence from a prompt read
-  // that has already listed it. A read from before the queue admitted it does
-  // not settle it.
+  // that has already listed it or started after the acceptance. A read that
+  // started before the queue admitted it, even one answering later, does not
+  // settle it.
   const queuedNoticeId = queuedNotice?.agentId === agentId ? queuedNotice.requestId : undefined;
   useEffect(() => {
     if (!queuedNoticeId) return;
@@ -915,7 +920,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     setQueuedNoticeState((current) => {
       if (current?.requestId !== queuedNoticeId) return current;
       if (listed) return current.seen ? current : { ...current, seen: true };
-      return current.seen ? null : current;
+      return current.seen || (held.data?.read ?? 0) > current.after ? null : current;
     });
   }, [queuedNoticeId, events, held.data]);
   // Live reasoning arrives on the same authenticated stream as the desktop's and

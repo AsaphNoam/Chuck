@@ -747,7 +747,9 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   its reason and **Retry output acceptance**, which reuses that exact published entry without
   rerunning the judge. Refused oversized required context or synthesis names the field, preserves
   supplied data and accepts no partial stage result; correcting a judge submission does not spend
-  another completed synthesis contribution.
+  another completed synthesis contribution. The run detail projection states the refusal reason
+  and numeric limit, evaluated from the current published synthesis, so legacy paused runs show
+  the same reason; no surface reconstructs it from attention text.
 
 ### 4.9 Shared orchestrator instructions
 

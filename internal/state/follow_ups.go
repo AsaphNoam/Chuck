@@ -52,6 +52,9 @@ type FollowUpSource struct {
 	// chat's workspace when saved; it never leaves the server.
 	FileIdentity string    `json:"-"`
 	CreatedAt    time.Time `json:"created_at"`
+	// ExcerptTruncated marks a list entry's shortened excerpt; read the item
+	// for the exact evidence.
+	ExcerptTruncated bool `json:"excerpt_truncated,omitempty"`
 }
 
 // FollowUpGeneration is the consumer-owned formulation state (TS-16.R7).
@@ -93,7 +96,18 @@ type FollowUp struct {
 	UpdatedAt          time.Time          `json:"updated_at"`
 	Generation         FollowUpGeneration `json:"generation"`
 	Sources            []FollowUpSource   `json:"sources"`
+	// SourceCount is the item's saved source total. A list entry carries at
+	// most FollowUpListSources of them with bounded excerpts; the full-item
+	// read carries every source exactly (TS-16.R4, ARCH-POST028-17).
+	SourceCount int `json:"source_count"`
 }
+
+// List entries are a bounded projection: appended sources and their excerpts
+// never grow a page beyond these limits (TS-16.R4, INV §16).
+const (
+	FollowUpListSources      = 20
+	FollowUpListExcerptRunes = 280
+)
 
 // FollowUpRequest is the idempotency key and normalized payload hash of one
 // mutation, scoped to caller, collection and operation (TS-16.R5).
@@ -121,6 +135,8 @@ type FollowUpFilter struct {
 	OriginAgentID string
 	Limit         int
 	AfterItemID   string // keyset cursor: items created after this one
+	// Formulating selects only items whose formulation is pending or running.
+	Formulating bool
 }
 
 const followUpColumns = `item_id, collection_id, origin_agent_id, origin_name, origin_session, revision, status, title,
@@ -271,6 +287,7 @@ func readFollowUp(q followUpQueryer, itemID string) (FollowUp, error) {
 		src.CreatedAt, _ = parseTime(created)
 		f.Sources = append(f.Sources, src)
 	}
+	f.SourceCount = len(f.Sources)
 	return f, rows.Err()
 }
 
@@ -488,6 +505,9 @@ func (s *Store) ListFollowUps(filter FollowUpFilter) ([]FollowUp, error) {
 	if filter.OriginAgentID != "" {
 		where, args = append(where, "origin_agent_id = ?"), append(args, filter.OriginAgentID)
 	}
+	if filter.Formulating {
+		where = append(where, "gen_state IN ('pending','running')")
+	}
 	if filter.AfterItemID != "" {
 		where = append(where, "(created_at, item_id) > (SELECT created_at, item_id FROM follow_ups WHERE item_id = ?)")
 		args = append(args, filter.AfterItemID)
@@ -515,14 +535,52 @@ func (s *Store) ListFollowUps(filter FollowUpFilter) ([]FollowUp, error) {
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	for i := range out {
-		item, err := s.ReadFollowUp(out[i].ItemID)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = item
+	if err := s.listFollowUpSources(out); err != nil {
+		return nil, err
 	}
 	return out, nil
+}
+
+// listFollowUpSources attaches each page item's first FollowUpListSources
+// sources, with excerpts cut to FollowUpListExcerptRunes, and its source total,
+// in one read for the whole page.
+func (s *Store) listFollowUpSources(items []FollowUp) error {
+	if len(items) == 0 {
+		return nil
+	}
+	byID := make(map[string]int, len(items))
+	marks := make([]string, len(items))
+	args := []any{FollowUpListExcerptRunes, FollowUpListExcerptRunes}
+	for i := range items {
+		items[i].Sources = []FollowUpSource{}
+		byID[items[i].ItemID] = i
+		marks[i] = "?"
+		args = append(args, items[i].ItemID)
+	}
+	args = append(args, FollowUpListSources)
+	rows, err := s.db.Query(`SELECT item_id, total, source_id, ordinal, label, kind, substr(excerpt, 1, ?), length(excerpt) > ?, agent_id,
+ seq_from, seq_to, path, line_from, line_to, history_revision, created_at
+ FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY item_id ORDER BY ordinal) AS rn, COUNT(*) OVER (PARTITION BY item_id) AS total
+       FROM follow_up_sources WHERE item_id IN (`+strings.Join(marks, ",")+`))
+ WHERE rn <= ? ORDER BY item_id, ordinal`, args...)
+	if err != nil {
+		return fmt.Errorf("state: list follow-up sources: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var itemID, created string
+		var total int
+		var src FollowUpSource
+		if err := rows.Scan(&itemID, &total, &src.SourceID, &src.Ordinal, &src.Label, &src.Kind, &src.Excerpt, &src.ExcerptTruncated, &src.AgentID,
+			&src.SeqFrom, &src.SeqTo, &src.Path, &src.LineFrom, &src.LineTo, &src.HistoryRevision, &created); err != nil {
+			return err
+		}
+		src.CreatedAt, _ = parseTime(created)
+		item := &items[byID[itemID]]
+		item.SourceCount = total
+		item.Sources = append(item.Sources, src)
+	}
+	return rows.Err()
 }
 
 // FollowUpOpenCounts returns open items per origin agent in a collection.

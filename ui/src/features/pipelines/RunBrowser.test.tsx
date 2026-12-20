@@ -102,11 +102,12 @@ it("renders only durable stage-task provenance", async () => {
 });
 
 it("groups output recovery with its retry, room route and stop while retaining the server rationale", async () => {
-  const attention = "output acceptance failed: output decision: the synthesis exceeds 64000 characters";
+  // The projection owns the reason and limit; the attention text is opaque (ARCH-POST028-18).
+  const attention = "output acceptance failed";
   server.use(http.get("/api/pipeline-runs/run_1", () => HttpResponse.json({
     ...detail,
     run: { ...run, state: "paused", pending_action: "accept_room_output", attention_reason: attention },
-    stage_tasks: [{ ...stageTask, state: "interrupted", attention_reason: attention, execution_kind: "think_tank", room: { room_id: "room_1", run_id: "run_1", stage_id: "work", phase: "ended", judge_status: "completed", source_entry_seq: 0 } }],
+    stage_tasks: [{ ...stageTask, state: "interrupted", attention_reason: attention, execution_kind: "think_tank", output_refusal: { code: "synthesis_too_large", output: "decision", limit: 64000 }, room: { room_id: "room_1", run_id: "run_1", stage_id: "work", phase: "ended", judge_status: "completed", source_entry_seq: 0 } }],
     controls: { ...controls, retry: { eligible: true, reason: "Retry checks the same published synthesis again." } },
   })));
   renderRun();
@@ -117,6 +118,20 @@ it("groups output recovery with its retry, room route and stop while retaining t
   expect(within(panel).getByRole("link", { name: "Open Think Tank" })).toHaveAttribute("href", "/think-tank/room_1");
   fireEvent.click(within(panel).getByRole("button", { name: "Stop run" }));
   expect(await screen.findByRole("dialog", { name: "Stop this run?" })).toBeInTheDocument();
+});
+
+it("does not infer an output limit from attention prose without the projected refusal", async () => {
+  const attention = "output acceptance failed: output decision: the synthesis is empty";
+  server.use(http.get("/api/pipeline-runs/run_1", () => HttpResponse.json({
+    ...detail,
+    run: { ...run, state: "paused", pending_action: "accept_room_output", attention_reason: attention },
+    stage_tasks: [{ ...stageTask, state: "interrupted", attention_reason: attention, execution_kind: "think_tank", output_refusal: { code: "synthesis_empty", output: "decision" }, room: { room_id: "room_1", run_id: "run_1", stage_id: "work", phase: "ended", judge_status: "completed", source_entry_seq: 0 } }],
+    controls: { ...controls, retry: { eligible: true, reason: "Retry checks the same published synthesis again." } },
+  })));
+  renderRun();
+  const panel = await screen.findByRole("region", { name: "Run needs attention" });
+  expect(within(panel).queryByRole("heading", { name: "Synthesis exceeds the output limit" })).not.toBeInTheDocument();
+  expect(within(panel).queryByText(/character limit/)).not.toBeInTheDocument();
 });
 
 it("shows a room setup hold once above the timeline and retains its stage detail", async () => {

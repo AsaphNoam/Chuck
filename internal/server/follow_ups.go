@@ -591,8 +591,12 @@ func (s *Server) UpdateFollowUp(caller followUpCaller, itemID string, in followU
 	return f, replay, nil
 }
 
-// ListFollowUps returns one page plus the open counts the views share.
-func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, status, origin, after string, limit int) (map[string]any, error) {
+// ListFollowUps returns one bounded list page plus the open counts the views
+// share (TS-16.R4). formulating selects
+// only items with a pending or running formulation, so a client following
+// formulation progress polls one bounded page rather than every loaded page
+// (ARCH-POST028-17).
+func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, status, origin, after string, limit int, formulating bool) (map[string]any, error) {
 	c, err := s.followUpScope(caller, project, collectionID)
 	if err != nil {
 		return nil, err
@@ -603,7 +607,7 @@ func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, sta
 	if limit <= 0 || limit > 200 {
 		limit = 200
 	}
-	items, err := s.stateStore.ListFollowUps(state.FollowUpFilter{CollectionID: c.CollectionID, Status: status, OriginAgentID: origin, Limit: limit, AfterItemID: after})
+	items, err := s.stateStore.ListFollowUps(state.FollowUpFilter{CollectionID: c.CollectionID, Status: status, OriginAgentID: origin, Limit: limit, AfterItemID: after, Formulating: formulating})
 	if err != nil {
 		return nil, err
 	}
@@ -631,7 +635,7 @@ func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, sta
 	if next != "" {
 		resp["next_after"] = next
 	}
-	if caller.AgentID == "" && collectionID == "" && after == "" {
+	if caller.AgentID == "" && collectionID == "" && after == "" && !formulating {
 		origins, err := s.projectFollowUpOrigins(c)
 		if err != nil {
 			return nil, err
@@ -668,7 +672,7 @@ func (s *Server) startFollowUpWorker(ctx context.Context) {
 		ticker := time.NewTicker(followUpWorkerInterval)
 		defer ticker.Stop()
 		for {
-			s.reconcileSidecarCleanups(ctx)
+			s.startSidecarCleanupSweep(ctx)
 			s.dispatchFollowUpGenerations(ctx)
 			select {
 			case <-ctx.Done():
@@ -693,6 +697,25 @@ func (s *Server) sidecarScratchOwner() string {
 // sidecarCleanupRetry spaces repeated disposal attempts for one session.
 const sidecarCleanupRetry = 5 * time.Minute
 
+// sidecarCleanupBatch bounds the disposal attempts one sweep makes. Attempted
+// rows wait sidecarCleanupRetry, so later sweeps reach the rows behind them.
+const sidecarCleanupBatch = 4
+
+// startSidecarCleanupSweep runs one disposal sweep off the formulation loop,
+// so historical cleanups that time out never hold pending generation while
+// slots are free (ARCH-POST028-13, TS-15.R8, TS-16.R7). A sweep still running
+// skips this tick.
+func (s *Server) startSidecarCleanupSweep(ctx context.Context) {
+	rt := s.followUps()
+	if !rt.cleanupMu.TryLock() {
+		return
+	}
+	go func() {
+		defer rt.cleanupMu.Unlock()
+		s.sweepSidecarCleanups(ctx)
+	}()
+}
+
 // reconcileSidecarCleanups disposes owed temporary sessions with the backend
 // configuration that created them, never the origin's current selection. A
 // failure stays owed and visible; a row whose attempt is still running is left
@@ -703,11 +726,19 @@ func (s *Server) reconcileSidecarCleanups(ctx context.Context) {
 		return
 	}
 	defer rt.cleanupMu.Unlock()
+	s.sweepSidecarCleanups(ctx)
+}
+
+// sweepSidecarCleanups makes at most sidecarCleanupBatch due disposal
+// attempts. The caller holds cleanupMu.
+func (s *Server) sweepSidecarCleanups(ctx context.Context) {
+	rt := s.followUps()
 	owed, err := s.stateStore.PendingSidecarCleanups()
 	if err != nil {
 		s.log.Error("sidecar: list owed cleanups", "err", err)
 		return
 	}
+	attempts := 0
 	for _, c := range owed {
 		if ctx.Err() != nil {
 			return
@@ -718,6 +749,10 @@ func (s *Server) reconcileSidecarCleanups(ctx context.Context) {
 		if running || !c.LastTriedAt.IsZero() && time.Since(c.LastTriedAt) < sidecarCleanupRetry {
 			continue
 		}
+		if attempts == sidecarCleanupBatch {
+			return
+		}
+		attempts++
 		var err error
 		if c.Allocation != nil {
 			err = s.registry.Chat().CleanupAntigravitySidecar(ctx, s.sidecarScratchOwner(), c,
@@ -1239,7 +1274,7 @@ func agentSources(in []messaging.FollowUpSourceArg) []followUpSourceInput {
 }
 
 func (s *Server) AgentListFollowUps(agentID, status, after string, limit int) (any, error) {
-	page, err := s.ListFollowUps(followUpCaller{AgentID: agentID}, "", "", status, "", after, limit)
+	page, err := s.ListFollowUps(followUpCaller{AgentID: agentID}, "", "", status, "", after, limit, false)
 	if err != nil {
 		return nil, agentFollowUpError(err, nil)
 	}

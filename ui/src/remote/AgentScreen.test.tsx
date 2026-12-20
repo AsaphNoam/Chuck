@@ -634,6 +634,38 @@ describe("AgentScreen", () => {
       await waitFor(() => expect(screen.queryByText(/^Queued — it will be delivered/)).not.toBeInTheDocument());
     });
 
+    // ARCH-POST028-12 (TS-09.R69–R71): a release or transfer before the first
+    // post-acceptance read never lists the request; that read still settles the
+    // notice, while the read that answered from before the acceptance does not.
+    const gatedReads = (after: () => ReturnType<typeof queuedEntry>[]) => {
+      let accepted = false;
+      let open!: () => void;
+      const gate = new Promise<void>((resolve) => { open = resolve; });
+      server.use(http.get("/api/sessions/a1/prompt", async () => {
+        if (accepted) await gate;
+        return HttpResponse.json({ agent_id: "a1", text: "", after_seq: 0, queued: accepted ? after() : [] });
+      }));
+      return { accept: () => { accepted = true; }, open: () => open() };
+    };
+
+    it("clears when released before the first post-acceptance read, never from the earlier read", async () => {
+      const reads = gatedReads(() => []);
+      await sendQueued("q1", reads.accept);
+      // Only the pre-acceptance snapshot, which never listed q1, has answered.
+      expect(await screen.findByText(/^Queued — it will be delivered/)).toBeInTheDocument();
+      reads.open();
+      await waitFor(() => expect(screen.queryByText(/^Queued — it will be delivered/)).not.toBeInTheDocument());
+    });
+
+    it("stays when the first post-acceptance read still lists the request", async () => {
+      const reads = gatedReads(() => [queuedEntry("q1")]);
+      await sendQueued("q1", reads.accept);
+      expect(await screen.findByText(/^Queued — it will be delivered/)).toBeInTheDocument();
+      reads.open();
+      expect(await screen.findByText("Queued for the assignment’s next turn")).toBeInTheDocument();
+      expect(screen.getByText(/^Queued — it will be delivered/)).toBeInTheDocument();
+    });
+
     it("stays while a different request is delivered and its own is still queued", async () => {
       let queued: ReturnType<typeof queuedEntry>[] = [];
       server.use(http.get("/api/sessions/a1/prompt", () => HttpResponse.json({ agent_id: "a1", text: "", after_seq: 0, queued })));

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AutoGrowTextarea } from "../../components/ui/AutoGrowTextarea";
-import { isCollectionScope, matchFollowUpSource, newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUp, type FollowUpError, type FollowUpSource } from "../../api/followUps";
+import { isCollectionScope, matchFollowUpSource, newRequestId, readFollowUp, useFollowUpMutations, useFollowUpPages, type FollowUp, type FollowUpError, type FollowUpSource } from "../../api/followUps";
 import { FollowUpRevisitDialog } from "./FollowUpRevisitDialog";
 import { getFileContent } from "../../api/client";
 import { useAgentStore } from "../../store/agentStore";
@@ -219,17 +219,22 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
   const [editing, setEditing] = useState<{ title: string; description: string; base: number; requestId: string } | null>(null);
   const [error, setError] = useState("");
   const [sourceError, setSourceError] = useState<{ source: FollowUpSource; message: string } | null>(null);
-  const openSource = async (source: FollowUpSource) => {
+  const openSource = async (listed: FollowUpSource) => {
     setSourceError(null);
-    if (!source.path) { onOpenSource?.(item, source); return; }
+    const path = listed.path;
+    if (!path) { onOpenSource?.(item, listed); return; }
+    let source = listed;
     try {
+      // A list entry carries a shortened excerpt; matching and the shown
+      // evidence use the item's exact source (TS-16.R4, ARCH-POST028-17).
+      if (listed.excerpt_truncated) source = (await readFollowUp(item.item_id)).sources?.find((entry) => entry.source_id === listed.source_id) ?? listed;
       // The saved path must still name the same qualified file (TS-16.R3).
       const identity = await matchFollowUpSource(item.item_id, source.source_id);
       if (identity.state === "moved" || identity.state === "missing") {
         setSourceError({ source, message: "The saved path no longer names the file this evidence came from. The saved evidence is shown below." });
         return;
       }
-      const file = await getFileContent(source.agent_id || item.origin_agent_id, source.path);
+      const file = await getFileContent(source.agent_id || item.origin_agent_id, path);
       const line = matchingSourceLine(file.content, source);
       if (line === undefined) {
         setSourceError({ source, message: "The saved excerpt no longer has a unique match in this file. The saved evidence is shown below." });
@@ -334,6 +339,7 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
                 title={source.excerpt}><FuIcon name={source.path ? "file" : "events"} size={13} /><span>{sourceLocation(source)}</span></button>
             </li>
           ))}
+          {(item.source_count ?? 0) > item.sources!.length && <li className="follow-up-sources-more">+{item.source_count! - item.sources!.length} more</li>}
         </ul>
       )}
       {sourceError && <div className="follow-up-source-error" role="status"><p>{sourceError.message}</p><blockquote>{sourceError.source.excerpt}</blockquote>

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -957,5 +958,161 @@ func TestFollowUpSourceMatchChecksWholeRange(t *testing.T) {
 	legacy.SeqFrom, legacy.SeqTo = 104, 0
 	if got, err := srv.sidecarRetrieval.refs.MatchTranscriptSource(t.Context(), legacy, 1); err != nil || got != "exact" {
 		t.Fatalf("legacy single-event source = %q (%v)", got, err)
+	}
+}
+
+// ARCH-POST028-13 (TS-15.R8, TS-16.R7): historical disposals whose provider
+// never answers run off the formulation loop in a bounded batch, so a new
+// capture starts while several of them are still timing out.
+func TestFormulationStartsWhileOwedCleanupsTimeOut(t *testing.T) {
+	srv, h, agentID, _ := followUpServer(t, nil)
+	catalog, err := srv.readBackendsOrDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hang, ok := catalog.Backends["codex"]
+	if !ok {
+		t.Fatalf("no codex backend in %v", catalog.Backends)
+	}
+	env := map[string]string{"FAKEACP_INIT_HANG": "1"}
+	for k, v := range hang.Env {
+		env[k] = v
+	}
+	hang.Env, hang.Default = env, false
+	catalog.Backends["codex_hang"] = hang
+	if err := srv.configStore.WriteBackends(catalog); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < sidecarCleanupBatch+2; i++ {
+		if err := srv.stateStore.RecordSidecarCleanup(state.SidecarCleanup{Attempt: fmt.Sprintf("att_hang_%d", i), Consumer: "follow-up", OwnerID: "fu_old",
+			Session: fmt.Sprintf("sess_hang_%d", i), BackendType: "codex-acp", BackendID: "codex_hang", ModelKey: hang.DefaultModel, SourceCwd: t.TempDir()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv.startFollowUpWorker(ctx)
+	_, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "cap-hang", "origin_agent_id": agentID, "input": "rough"})
+	f := decodeFollowUp(t, body)
+	begin := time.Now()
+	for {
+		current, err := srv.stateStore.ReadFollowUp(f.ItemID)
+		if err == nil && current.Generation.State != "pending" {
+			break
+		}
+		if time.Since(begin) > 3*time.Second {
+			t.Fatalf("formulation waited on owed cleanups: %+v %v", current, err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	// The sweep is still disposing (each attempt waits out its grace) and
+	// attempts no more than one batch.
+	if srv.followUps().cleanupMu.TryLock() {
+		srv.followUps().cleanupMu.Unlock()
+		t.Fatal("cleanup sweep was not running while the capture started")
+	}
+	cancel()
+	srv.followUps().cleanupMu.Lock()
+	srv.followUps().cleanupMu.Unlock()
+	left, err := srv.stateStore.PendingSidecarCleanups()
+	tried := 0
+	for _, c := range left {
+		if c.Tries > 0 {
+			tried++
+		}
+	}
+	if err != nil || len(left) != sidecarCleanupBatch+2 || tried > sidecarCleanupBatch {
+		t.Fatalf("owed after one sweep = %d tried=%d err=%v", len(left), tried, err)
+	}
+}
+
+// ARCH-POST028-13: one sweep attempts at most one batch; later sweeps reach
+// the rows behind it because attempted rows wait out their retry spacing.
+func TestSidecarCleanupSweepAttemptsOneBatch(t *testing.T) {
+	srv := testServer(t, true)
+	for i := 0; i < sidecarCleanupBatch*2; i++ {
+		if err := srv.stateStore.RecordSidecarCleanup(state.SidecarCleanup{Attempt: fmt.Sprintf("att_gone_%d", i), Consumer: "follow-up", OwnerID: "fu_old",
+			Session: fmt.Sprintf("sess_gone_%d", i), BackendType: "codex-acp", BackendID: "removed", ModelKey: "m"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for sweep, want := range []int{sidecarCleanupBatch, sidecarCleanupBatch * 2} {
+		srv.reconcileSidecarCleanups(context.Background())
+		left, err := srv.stateStore.PendingSidecarCleanups()
+		tried := 0
+		for _, c := range left {
+			if c.Tries > 0 {
+				tried++
+			}
+		}
+		if err != nil || len(left) != sidecarCleanupBatch*2 || tried != want {
+			t.Fatalf("sweep %d tried %d of %d, want %d (err=%v)", sweep, tried, len(left), want, err)
+		}
+	}
+}
+
+// ARCH-POST028-17 (TS-16.R4, INV §16): repeated source appends cannot grow a
+// list entry. Lists carry a bounded source projection with the item's source
+// total, the full-item read returns every source exactly, and the formulating
+// filter is one bounded page for progress polling.
+func TestFollowUpListProjectionIsBoundedAcrossSourceAppends(t *testing.T) {
+	_, h, id, _ := followUpServer(t, nil)
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "bounded", "project": "fuproj", "title": "Bounded"})
+	if code != http.StatusCreated {
+		t.Fatalf("create %d: %s", code, body)
+	}
+	f := decodeFollowUp(t, body)
+	path := "/api/follow-ups/" + f.ItemID
+	excerpt := strings.Repeat("evidence ", 200)
+	appends := 3
+	for round := 0; round < appends; round++ {
+		sources := make([]followUpSourceInput, followUpMaxSources)
+		for i := range sources {
+			sources[i] = followUpSourceInput{Kind: "passage", AgentID: id, Label: fmt.Sprintf("r%d-%d", round, i), Excerpt: excerpt}
+		}
+		code, body = sendJSON(t, h, http.MethodPatch, path, map[string]any{"request_id": fmt.Sprintf("append-%d", round), "expected_revision": f.Revision, "add_sources": sources})
+		if code != http.StatusOK {
+			t.Fatalf("append %d: %d %s", round, code, body)
+		}
+		f = decodeFollowUp(t, body)
+	}
+	total := appends * followUpMaxSources
+	code, body = sendJSON(t, h, http.MethodGet, "/api/follow-ups?project=fuproj", nil)
+	if code != http.StatusOK {
+		t.Fatalf("list %d: %s", code, body)
+	}
+	var page struct {
+		Items []state.FollowUp `json:"items"`
+	}
+	if err := json.Unmarshal(body, &page); err != nil || len(page.Items) != 1 {
+		t.Fatalf("list = %s err=%v", body, err)
+	}
+	listed := page.Items[0]
+	if listed.SourceCount != total || len(listed.Sources) != state.FollowUpListSources || listed.Sources[0].Label != "r0-0" {
+		t.Fatalf("listed %d of %d sources, first %q", len(listed.Sources), listed.SourceCount, listed.Sources[0].Label)
+	}
+	for _, src := range listed.Sources {
+		if !src.ExcerptTruncated || len([]rune(src.Excerpt)) != state.FollowUpListExcerptRunes {
+			t.Fatalf("list excerpt not bounded: %d runes truncated=%v", len([]rune(src.Excerpt)), src.ExcerptTruncated)
+		}
+	}
+	if limit := state.FollowUpListSources * (state.FollowUpListExcerptRunes + 1024); len(body) > limit {
+		t.Fatalf("list payload %d bytes exceeds the bounded projection %d", len(body), limit)
+	}
+	code, body = sendJSON(t, h, http.MethodGet, path, nil)
+	detail := decodeFollowUp(t, body)
+	if code != http.StatusOK || detail.SourceCount != total || len(detail.Sources) != total || detail.Sources[total-1].Excerpt != excerpt || detail.Sources[0].ExcerptTruncated {
+		t.Fatalf("detail = %d, %d sources, count %d", code, len(detail.Sources), detail.SourceCount)
+	}
+	// The project item never formulates; a pending capture does.
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "pending", "origin_agent_id": id, "input": "rough"})
+	if code != http.StatusCreated {
+		t.Fatalf("capture %d: %s", code, body)
+	}
+	pending := decodeFollowUp(t, body)
+	code, body = sendJSON(t, h, http.MethodGet, "/api/follow-ups?project=fuproj&formulating=1", nil)
+	page.Items = nil
+	if err := json.Unmarshal(body, &page); err != nil || code != http.StatusOK || len(page.Items) != 1 || page.Items[0].ItemID != pending.ItemID || strings.Contains(string(body), `"origin_agents"`) {
+		t.Fatalf("formulating page = %d %s", code, body)
 	}
 }

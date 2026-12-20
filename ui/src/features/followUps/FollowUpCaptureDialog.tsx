@@ -133,7 +133,7 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
                       {choices.length > 0 && <Select.Group>
                         <Select.Label className="follow-up-combobox-divider">Existing open follow-ups</Select.Label>
                         {choices.map((item) => <Select.Item key={item.item_id} value={item.item_id} className="follow-up-combobox-option">
-                          <div><Select.ItemText>{item.title || item.capture_selection?.slice(0, 60) || "Untitled follow-up"}</Select.ItemText><small>{item.origin_name || "Project"} · {item.sources?.length ?? 0} {item.sources?.length === 1 ? "source" : "sources"}</small></div>
+                          <div><Select.ItemText>{item.title || item.capture_selection?.slice(0, 60) || "Untitled follow-up"}</Select.ItemText><small>{item.origin_name || "Project"} · {item.source_count ?? item.sources?.length ?? 0} {(item.source_count ?? item.sources?.length) === 1 ? "source" : "sources"}</small></div>
                           <Select.ItemIndicator>✓</Select.ItemIndicator>
                         </Select.Item>)}
                       </Select.Group>}

@@ -78,6 +78,21 @@ describe("groupTranscriptRows mail records (TS-08.R161)", () => {
   });
 
   const result = (seq: number, id: string, status = "completed") => event(seq, "tool_result", { tool_call_id: id, status, content: null });
+
+  // ARCH-POST028-16: a thought joins a standalone record and a later matching
+  // call into one run; the later call cannot own mail written before it started.
+  it("keeps a record before its only matching call standalone and in order when a thought joins them", () => {
+    const rows = groupTranscriptRows([
+      mail(1, "sent", "earlier"),
+      event(2, "reasoning", { text: "thinking" }),
+      call(3, "a", "mcp__chuck-messaging__send_message"),
+      result(4, "a"),
+    ]);
+    expect(rows).toHaveLength(1);
+    const events = run(rows);
+    expect(events.map((item) => item.seq)).toEqual([1, 2, 3, 4]);
+    expect(events[2].mail).toBeUndefined();
+  });
   const subjects = (events: TranscriptEvent[]) => events.filter((item) => item.kind !== "tool_result").map((item) => (item.mail as { messages: { subject: string }[] } | undefined)?.messages[0].subject ?? item.seq);
 
   it("matches Codex args.tool and pairs sequential same-tool calls by their order", () => {

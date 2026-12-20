@@ -2202,8 +2202,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
     `read` into the current tool run, as it does for answered permission chips. A record has no
     call id, so it attaches only to a call proven by the run's order: an unattached call of the
     matching `send_message` or `check_messages` tool that has no result before the record and
-    starts before the first result of any such call. A call answered earlier, such as a denied
-    one, or started later cannot own it. With no such call, or more than one (parallel calls),
+    starts before the first result of any such call. The owner must start before the record, even
+    when a thought joins an earlier standalone record and a later call into one run. A call
+    answered earlier, such as a denied one, or started later cannot own it. With no such call, or more than one (parallel calls),
     the record stays its own line; records never pair first-in-first-out.
   - **Turn completion:** sent and read records are turn activity, so a completed turn tucks them
     behind its activity control with their calls. Received mail stays in the reading path.
