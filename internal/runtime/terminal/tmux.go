@@ -1,10 +1,12 @@
 package terminal
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // tmuxDriver runs the CLI inside a named, detached tmux session (§2.1) so the
@@ -77,9 +79,18 @@ func (tmuxDriver) WriteText(tab *Tab, text string) error {
 // CloseTab kills the tmux session, terminating the CLI inside it.
 func (tmuxDriver) CloseTab(tab *Tab) error {
 	if tab == nil || tab.tmuxName == "" {
-		return nil
+		return fmt.Errorf("terminal: missing tmux view identity")
 	}
-	return exec.Command("tmux", "kill-session", "-t", tab.tmuxName).Run()
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "tmux", "kill-session", "-t", "="+tab.tmuxName).CombinedOutput()
+	if err != nil {
+		msg := strings.TrimSpace(string(out))
+		if msg == "can't find session: "+tab.tmuxName || msg == "can't find session: ="+tab.tmuxName || strings.HasPrefix(msg, "no server running on /") {
+			return nil
+		}
+	}
+	return err
 }
 
 // tmuxSession names the session from the unique agent/generation handle; two

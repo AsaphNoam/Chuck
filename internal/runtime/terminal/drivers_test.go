@@ -2,10 +2,12 @@ package terminal
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -13,6 +15,50 @@ import (
 	rt "github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
+
+type closeObservingDriver struct {
+	xtermDriver
+	fail      atomic.Bool
+	attempted chan struct{}
+}
+
+func (d *closeObservingDriver) CloseTab(tab *Tab) error {
+	fail := d.fail.Load()
+	d.attempted <- struct{}{}
+	if fail {
+		return errors.New("fixture view could not close")
+	}
+	return d.xtermDriver.CloseTab(tab)
+}
+
+func TestAbruptTerminalExitRetainsOwnershipUntilViewCloses(t *testing.T) {
+	f := newDriverFixture(t)
+	driver := &closeObservingDriver{attempted: make(chan struct{}, 2)}
+	driver.fail.Store(true)
+	f.r.SetDriver(driver)
+	row := f.launch(t, "a_exit", "xterm", filepath.Join(t.TempDir(), "out"))
+	if err := syscall.Kill(row.PID, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-driver.attempted:
+	case <-time.After(4 * time.Second):
+		t.Fatal("exit did not attempt to close the owned view")
+	}
+	if _, err := f.store.ReadRunning(row.AgentID); err != nil || f.exitCount() != 0 {
+		t.Fatalf("failed close released the generation: %v", err)
+	}
+	if st, _ := f.store.ReadStatus(row.AgentID); st.State == "done" {
+		t.Fatal("failed close reported done")
+	}
+	driver.fail.Store(false)
+	if err := f.r.Stop(context.Background(), row.AgentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ReadRunning(row.AgentID); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("successful retry retained the generation: %v", err)
+	}
+}
 
 // driverFixture is a terminal runtime whose external drivers are the fake
 // tmux/osascript binaries and whose bootstrap is the test binary.

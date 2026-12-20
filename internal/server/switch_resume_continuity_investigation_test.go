@@ -246,7 +246,7 @@ func TestSwitchRollbackRestoresPreviousBridge(t *testing.T) {
 		t.Fatal(err)
 	}
 	recorder := httptest.NewRecorder()
-	srv.rollbackSwitch(context.Background(), recorder, a, prior, snap, errors.New("target startup failed"))
+	srv.rollbackSwitch(recorder, a, state.RunningEntry{SessionID: prior}, snap, errors.New("target startup failed"))
 	if recorder.Code < 400 {
 		t.Fatalf("rollback unexpectedly returned success: %s", recorder.Body.String())
 	}

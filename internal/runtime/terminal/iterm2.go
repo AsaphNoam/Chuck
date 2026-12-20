@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -115,15 +116,32 @@ func (iterm2Driver) WriteText(tab *Tab, text string) error {
 // CloseTab closes the iTerm2 window hosting the session. Best-effort: the runtime
 // already SIGTERM/SIGKILL'd the process group by Tab.PGID before calling this.
 func (iterm2Driver) CloseTab(tab *Tab) error {
-	if tab == nil {
-		return nil
+	if tab == nil || tab.itermWindowID == "" || tab.itermSessionID == "" {
+		return fmt.Errorf("terminal: missing iTerm2 view identity")
 	}
-	if tab.itermWindowID == "" {
-		return nil
+	window, err := strconv.ParseInt(tab.itermWindowID, 10, 64)
+	if err != nil || window <= 0 {
+		return fmt.Errorf("terminal: invalid iTerm2 window identity")
 	}
-	// window id is a numeric literal from iTerm2's own output — addressed unquoted.
-	script := fmt.Sprintf("tell application \"iTerm2\"\n  tell window id %s\n    close\n  end tell\nend tell\n", tab.itermWindowID)
-	_, err := runOsascript(script)
+	// Resolve both IDs before closing the session. The window can contain tabs
+	// the operator added after launch, and its ID alone may be reused.
+	script := fmt.Sprintf(`if application "iTerm2" is not running then return
+tell application "iTerm2"
+  if exists window id %d then
+    tell window id %d
+      repeat with aTab in tabs
+        repeat with aSession in sessions of aTab
+          if id of aSession is "%s" then
+            close aSession
+            return
+          end if
+        end repeat
+      end repeat
+    end tell
+  end if
+end tell
+`, window, window, escapeAppleScript(tab.itermSessionID))
+	_, err = runOsascript(script)
 	return err
 }
 

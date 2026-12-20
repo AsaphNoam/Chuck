@@ -177,7 +177,7 @@ func fakeTmux(args []string) int {
 			fmt.Println(st.PID)
 		}
 	case "kill-session":
-		closeFakeView(filepath.Join(dir, flag("-t")+".json"))
+		closeFakeView(filepath.Join(dir, strings.TrimPrefix(flag("-t"), "=")+".json"))
 	}
 	return 0
 }

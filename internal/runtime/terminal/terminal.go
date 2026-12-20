@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -57,11 +58,11 @@ type termAgent struct {
 	hub        *rt.Hub
 	ptyHub     *ptyHub // per-agent PTY broadcast hub (nil for non-PTY drivers, e.g. tmux)
 
-	mu       sync.Mutex
-	stopped  bool          // teardown claimed by a successful Stop or a confirmed exit
-	stopping bool          // a Stop is attempting control; ownership is not yet released
-	exitSeen bool          // the process exited while a Stop was attempting control
-	done     chan struct{} // closed at teardown; ends the exit poll
+	mu         sync.Mutex
+	stopped    bool          // teardown claimed by a successful Stop or a confirmed exit
+	retiring   bool          // hooks and viewer admission end before cleanup
+	viewClosed bool          // a later retry need only settle storage
+	done       chan struct{} // closed at teardown; ends the exit poll
 }
 
 func newTermAgent(spec rt.LaunchSpec, tab *Tab, drv TerminalDriver) *termAgent {
@@ -93,7 +94,7 @@ func (a *termAgent) closePTYHub() {
 func (a *termAgent) isStopped() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.stopped
+	return a.stopped || a.retiring
 }
 
 // New builds the terminal runtime bound to the state store. It resolves the
@@ -253,6 +254,7 @@ func (a *termAgent) exitSignal() <-chan struct{} {
 	}
 	ch := make(chan struct{})
 	interval := exitPollInterval
+	classify := classifyProcess
 	go func() {
 		tick := time.NewTicker(interval)
 		defer tick.Stop()
@@ -261,7 +263,7 @@ func (a *termAgent) exitSignal() <-chan struct{} {
 			case <-a.done:
 				return
 			case <-tick.C:
-				if classifyProcess(a.tab.PGID, a.tab.Birth) == rt.ProcessExited {
+				if classify(a.tab.PGID, a.tab.Birth) == rt.ProcessExited {
 					close(ch)
 					return
 				}
@@ -371,6 +373,11 @@ func (r *Runtime) SendPrompt(ctx context.Context, agentID, text string) error {
 	if err != nil {
 		return err
 	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.retiring || a.stopped {
+		return rt.ErrNoHandle
+	}
 	return a.driver.WriteText(a.tab, text)
 }
 
@@ -383,7 +390,9 @@ func (r *Runtime) Cancel(ctx context.Context, agentID string) (bool, error) {
 	}
 	// A reaped child's or external view's PID may name another process:
 	// re-prove it immediately before signaling.
-	if !a.tab.owned() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.retiring || a.stopped || !a.tab.owned() {
 		return false, nil
 	}
 	_ = syscall.Kill(-a.tab.PGID, syscall.SIGINT)
@@ -405,48 +414,86 @@ func (r *Runtime) CancelGuarded(ctx context.Context, agentID, expectedGeneration
 func (r *Runtime) Stop(ctx context.Context, agentID string) error {
 	a, err := r.lookup(agentID)
 	if err != nil {
-		// The registry doesn't own this agent — typically after a dashboard restart,
-		// where ReconcileStale intentionally never re-adopts a still-live PID. Do NOT
-		// silently succeed: if the recorded process group is alive, kill it before
-		// clearing the row, otherwise the PTY/CLI keeps running invisible and
-		// unkillable from the UI (Finding 5).
-		err := rt.StopRecordedRow(r.store, agentID, rt.StopGrace)
-		r.touchState(agentID)
-		return err
+		return r.stopRecorded(agentID)
 	}
+	_, err = r.retire(a, "")
+	return err
+}
 
+func (r *Runtime) retire(a *termAgent, detail string) (bool, error) {
 	a.mu.Lock()
 	if a.stopped {
 		a.mu.Unlock()
-		return nil // the exit watcher owns teardown
+		return false, nil
 	}
-	if a.stopping {
-		a.mu.Unlock()
-		return fmt.Errorf("terminal: stop of %s already in progress", agentID)
+	a.retiring = true
+	err := r.cleanup(a, detail)
+	if err == nil {
+		a.stopped = true
 	}
-	a.stopping = true
 	a.mu.Unlock()
-	err = r.terminate(a)
-	a.mu.Lock()
-	a.stopping = false
-	if err != nil && !a.exitSeen && !a.tab.reaped() {
-		a.mu.Unlock()
+	if err != nil {
+		return false, err
+	}
+	close(a.done)
+	a.hub.Close()
+	r.removeAgent(a.agentID)
+	r.touchState(a.agentID)
+	return true, nil
+}
+
+// stopRecorded recovers a view after restart without adopting its process.
+func (r *Runtime) stopRecorded(agentID string) error {
+	row, err := r.store.ReadRunning(agentID)
+	if errors.Is(err, state.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
-	a.stopped = true
-	a.mu.Unlock()
-	r.removeAgent(agentID)
-	close(a.done)
-	// Close the PTY hub (subscribers + master) so the always-on reader exits, then
-	// CloseTab (idempotent on the same master fd). The reader goroutine terminates
-	// on the master close — closePTYHub blocks nothing, but readLoop unblocks and
-	// tears down its subscribers with no leak.
-	a.closePTYHub()
-	_ = a.driver.CloseTab(a.tab)
-	_ = r.store.DeleteRunningRetainingSession(agentID)
-	r.setDone(agentID)
+	if row.Interface != "terminal" {
+		return rt.ErrNoHandle
+	}
+	driver, err := r.driverFor(row.Driver)
+	if err != nil {
+		return err
+	}
+	tab := &Tab{
+		Driver: driver.Name(), PGID: row.PID, Birth: row.ProcessBirth,
+		tmuxName: row.DriverIDs["tmux_session"], itermWindowID: row.DriverIDs["iterm_window"],
+		itermSessionID: row.DriverIDs["iterm_session"],
+	}
+	if err := r.cleanup(&termAgent{agentID: agentID, generation: row.Generation, driver: driver, tab: tab}, ""); err != nil {
+		return err
+	}
 	r.touchState(agentID)
-	a.hub.Close()
+	return nil
+}
+
+func (r *Runtime) cleanup(a *termAgent, detail string) error {
+	row, err := r.store.ReadRunning(a.agentID)
+	if err != nil && !errors.Is(err, state.ErrNotFound) {
+		return fmt.Errorf("%w: read running ownership: %v", rt.ErrTerminalCleanupPending, err)
+	}
+	if err == nil && row.Generation != a.generation {
+		return fmt.Errorf("%w: running generation changed", rt.ErrTerminalCleanupPending)
+	}
+	if err := r.store.RetireRunningHooks(a.agentID, a.generation); err != nil {
+		return fmt.Errorf("%w: revoke terminal hooks: %v", rt.ErrTerminalCleanupPending, err)
+	}
+	if err := r.terminate(a); err != nil {
+		return err
+	}
+	if !a.viewClosed {
+		a.closePTYHub()
+		if err := a.driver.CloseTab(a.tab); err != nil {
+			return fmt.Errorf("%w: could not close the owned %s view", rt.ErrTerminalCleanupPending, a.tab.Driver)
+		}
+		a.viewClosed = true
+	}
+	if err := rt.SettleStoppedRow(r.store, state.RunningEntry{AgentID: a.agentID, Generation: a.generation}, detail); err != nil {
+		return fmt.Errorf("%w: settle stopped terminal: %v", rt.ErrTerminalCleanupPending, err)
+	}
 	return nil
 }
 
@@ -488,7 +535,7 @@ func (r *Runtime) Bridge(agentID string) (PTYConn, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a.tab.ptmx == nil || a.ptyHub == nil {
+	if a.isStopped() || a.tab.ptmx == nil || a.ptyHub == nil {
 		return nil, fmt.Errorf("terminal: agent %s has no PTY bridge (driver %q)", agentID, a.tab.Driver)
 	}
 	// Subscribe is safe to race with teardown: after Close it returns the final
@@ -549,27 +596,9 @@ func (r *Runtime) startWatcher(a *termAgent) {
 		case <-a.done:
 			return
 		}
-		a.mu.Lock()
-		if a.stopping {
-			a.exitSeen = true // a refused Stop still finishes as stopped
-		}
-		if a.stopped || a.stopping {
-			a.mu.Unlock()
-			return // Stop owns the cleanup
-		}
-		a.stopped = true
-		a.mu.Unlock()
-
-		close(a.done)
-		a.closePTYHub()
-		_ = r.store.DeleteRunningRetainingSession(a.agentID)
-		r.setDone(a.agentID)
-		r.touchState(a.agentID)
-		r.removeAgent(a.agentID)
-		if r.onExit != nil {
+		if settled, _ := r.retire(a, "process exited"); settled && r.onExit != nil {
 			r.onExit(a.agentID, a.generation)
 		}
-		a.hub.Close()
 	}()
 }
 
@@ -578,7 +607,9 @@ func (r *Runtime) startWatcher(a *termAgent) {
 func (r *Runtime) scheduleInitialIdle(a *termAgent) {
 	go func() {
 		time.Sleep(r.initialIdleDelay)
-		if a.isStopped() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.stopped || a.retiring {
 			return
 		}
 		if _, err := r.store.ReadStatus(a.agentID); err == nil {
@@ -600,6 +631,9 @@ func (r *Runtime) scheduleInitialIdle(a *termAgent) {
 // cannot be proved, so Stop keeps ownership; CloseTab then releases the view.
 func (r *Runtime) terminate(a *termAgent) error {
 	if a.tab.reaped() {
+		if rt.LeaderlessGroup(a.tab.PGID) {
+			return &rt.ProcessUnverifiedError{PID: a.tab.PGID, Leaderless: true}
+		}
 		return nil
 	}
 	if classifyProcess(a.tab.PGID, a.tab.Birth) == rt.ProcessUnverified {
@@ -615,19 +649,10 @@ func (r *Runtime) terminate(a *termAgent) error {
 		case <-time.After(rt.StopGrace):
 		}
 	}
-	return nil
-}
-
-// setDone sets the status row to done, keeping it so the archive/UI can show a
-// final state (mirrors the chat runtime's Stop).
-func (r *Runtime) setDone(agentID string) {
-	st, err := r.store.ReadStatus(agentID)
-	if err != nil {
-		st = state.Status{AgentID: agentID}
+	if classifyProcess(a.tab.PGID, a.tab.Birth) != rt.ProcessExited || rt.LeaderlessGroup(a.tab.PGID) {
+		return fmt.Errorf("%w: terminal process group is still present", rt.ErrTerminalCleanupPending)
 	}
-	st.State = "done"
-	st.BusySince = nil
-	_ = r.store.WriteStatus(st)
+	return nil
 }
 
 func (r *Runtime) touchState(agentID string) {

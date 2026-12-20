@@ -8,6 +8,10 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
+// ErrTerminalCleanupPending preserves runtime ownership until the view and
+// process can be retired and their durable state settled.
+var ErrTerminalCleanupPending = errors.New("terminal cleanup pending")
+
 // ReconcileStale removes running rows whose recorded process has exited and
 // writes FS-01.R20's `done` / "process exited" outcome. Server start and the
 // periodic sweep share it. A live orphan, including one whose identity is
@@ -22,6 +26,10 @@ func ReconcileStale(s *state.Store) ([]string, error) {
 	var pruned []string
 	var errs []error
 	for _, r := range running {
+		// Terminal settlement also needs the owning driver's view proof.
+		if r.Interface == "terminal" {
+			continue
+		}
 		if ClassifyProcess(r.PID, r.ProcessBirth) != ProcessExited || LeaderlessGroup(r.PID) {
 			continue
 		}

@@ -233,5 +233,33 @@ func (s *Server) pruneStaleRunning() int {
 			s.log.Debug("liveness: touch", "agent", id, "err", err)
 		}
 	}
-	return len(pruned)
+	return len(pruned) + s.pruneExitedTerminals()
+}
+
+func (s *Server) pruneExitedTerminals() int {
+	if s.terminal == nil {
+		return 0
+	}
+	rows, err := s.stateStore.ListRunning()
+	if err != nil {
+		s.log.Debug("liveness: read terminal ownership", "err", err)
+		return 0
+	}
+	var pruned int
+	for _, row := range rows {
+		if row.Interface != "terminal" || runtime.ClassifyProcess(row.PID, row.ProcessBirth) != runtime.ProcessExited ||
+			runtime.LeaderlessGroup(row.PID) || !s.claimLifecycle(row.AgentID) {
+			continue
+		}
+		current, err := s.stateStore.ReadRunning(row.AgentID)
+		if err == nil && current.Generation == row.Generation && current.PID == row.PID {
+			if ae := s.stopAgentClaimed(context.Background(), row.AgentID); ae == nil {
+				pruned++
+			} else {
+				s.log.Debug("liveness: terminal cleanup pending", "agent", row.AgentID, "reason", ae.Message)
+			}
+		}
+		s.releaseLifecycle(row.AgentID)
+	}
+	return pruned
 }

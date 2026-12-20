@@ -1,7 +1,9 @@
 package terminal
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"syscall"
 
@@ -79,5 +81,9 @@ func (xtermDriver) CloseTab(tab *Tab) error {
 	if tab == nil || tab.ptmx == nil {
 		return nil
 	}
-	return tab.ptmx.Close()
+	err := tab.ptmx.Close()
+	if errors.Is(err, os.ErrClosed) {
+		return nil
+	}
+	return err
 }

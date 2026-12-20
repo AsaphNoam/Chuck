@@ -124,19 +124,9 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if target.Interface == agent.Interface && target.Backend == agent.Backend && target.Model == agent.Model && target.Effort == agent.Effort {
-		writeAPIError(w, apiError(runtime.CodeNoChange, "switch request equals current state"))
-		return
-	}
 	if target.Interface != "chat" && target.Interface != "terminal" {
 		writeAPIError(w, apiError(runtime.CodeInvalidField, "invalid interface: "+target.Interface))
 		return
-	}
-	if target.Interface == "terminal" {
-		if ae := validateTerminalDriver(req.Driver); ae != nil {
-			writeAPIError(w, ae)
-			return
-		}
 	}
 
 	// The switch operates on a live agent (cancel → stop → resume). No running row
@@ -150,6 +140,28 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		s.logSwitchFailure(id, runtime.CodeInternal, "read running: "+err.Error())
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
+	}
+	sourceDriver, targetDriver := "", ""
+	if agent.Interface == "terminal" {
+		sourceDriver = effectiveTerminalDriver(prev.Driver)
+	}
+	if target.Interface == "terminal" {
+		targetDriver = req.Driver
+		if targetDriver == "" {
+			targetDriver = sourceDriver
+		}
+		targetDriver = effectiveTerminalDriver(targetDriver)
+	}
+	if target.Interface == agent.Interface && target.Backend == agent.Backend && target.Model == agent.Model &&
+		target.Effort == agent.Effort && sourceDriver == targetDriver {
+		writeAPIError(w, apiError(runtime.CodeNoChange, "switch request equals current state"))
+		return
+	}
+	if targetDriver != "" {
+		if ae := validateTerminalDriver(targetDriver); ae != nil {
+			writeAPIError(w, ae)
+			return
+		}
 	}
 	previousSnapshot, err := s.stateStore.ReadSession(id)
 	if errors.Is(err, state.ErrNotFound) {
@@ -188,6 +200,16 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, ae)
 		return
 	}
+	if sourceDriver != "" {
+		if ae := validateTerminalDriver(sourceDriver); ae != nil {
+			writeAPIError(w, apiError(ae.Code, "cannot restore source terminal: "+ae.Message))
+			return
+		}
+		if prev.SessionID == "" {
+			writeAPIError(w, apiError(runtime.CodeTerminalUnavailable, "source terminal has no native session to restore"))
+			return
+		}
+	}
 	if usePrimer && !ad.SupportsHistoryPrimer() {
 		writeAPIError(w, apiError(runtime.CodeValidation, "this provider has no verified history handoff; keep the current model or switch to Claude or Codex"))
 		return
@@ -212,6 +234,11 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	// (target live, rolled back, or error status) even if the client goes away:
 	// a request-scoped cancel would abort the target start and force a rollback.
 	ctx := context.WithoutCancel(r.Context())
+	current, err := s.stateStore.ReadRunning(id)
+	if err != nil || current.Generation != prev.Generation || current.SessionID != prev.SessionID || current.Driver != prev.Driver {
+		writeAPIError(w, apiError(runtime.CodeConflict, "source execution changed during switch preflight"))
+		return
+	}
 
 	// 1. Cancel any in-flight turn and let it settle (streamed events already
 	//    persisted), then stop the old runtime (removes running row, status done).
@@ -250,7 +277,7 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	ae, stopErr := s.startRuntimeClaimed(ctx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
 		return s.composeSwitchSpecContext(ctx, target, resumeID, &worktreeNotice)
 	}, func(spec *runtime.LaunchSpec) *runtime.APIError {
-		spec.Driver = req.Driver
+		spec.Driver = targetDriver
 		// Preserve the frozen selection on interface-only switches. Record
 		// an explicit choice when switching the backend or model.
 		if target.Backend != agent.Backend || target.Model != agent.Model {
@@ -278,7 +305,7 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ae != nil {
-		s.rollbackSwitch(ctx, w, agent, prev.SessionID, previousSnapshot, errors.New(ae.Message))
+		s.rollbackSwitch(w, agent, prev, previousSnapshot, errors.New(ae.Message))
 		return
 	}
 	if usePrimer {
@@ -310,7 +337,8 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 // rollbackSwitch re-launches the previous identity after a failed Resume (§5.4).
 // If rollback also fails, it leaves the status row at error and returns 500
 // switch_failed.
-func (s *Server) rollbackSwitch(_ context.Context, w http.ResponseWriter, prevAgent state.Agent, prevSessionID string, previousSnapshot state.SessionSnapshot, cause error) {
+func (s *Server) rollbackSwitch(w http.ResponseWriter, prevAgent state.Agent, previous state.RunningEntry, previousSnapshot state.SessionSnapshot, cause error) {
+	prevSessionID := previous.SessionID
 	rollbackCtx, cancel := context.WithTimeout(context.Background(), switchRollbackTimeout)
 	defer cancel()
 	// A target that got as far as its transcript replaced the session snapshot.
@@ -335,6 +363,9 @@ func (s *Server) rollbackSwitch(_ context.Context, w http.ResponseWriter, prevAg
 		spec, ae := s.composeSwitchSpecFrom(rollbackCtx, prevAgent, prevSessionID, previousSnapshot, nil)
 		if ae != nil {
 			return runtime.LaunchSpec{}, apiError(ae.Code, "recompose previous: "+ae.Message)
+		}
+		if prevAgent.Interface == "terminal" {
+			spec.Driver = effectiveTerminalDriver(previous.Driver)
 		}
 		return spec, nil
 	}, nil)

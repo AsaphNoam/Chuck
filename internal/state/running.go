@@ -131,6 +131,12 @@ func (s *Store) ValidateHookToken(agentID, token string) error {
 	return nil
 }
 
+// RetireRunningHooks revokes admission without releasing cleanup ownership.
+func (s *Store) RetireRunningHooks(agentID, generation string) error {
+	_, err := s.db.Exec(`UPDATE running SET hook_token = '' WHERE agent_id = ? AND generation = ?`, agentID, generation)
+	return err
+}
+
 // encodeDriverIDs marshals the driver-id map to a JSON object string for the
 // running.driver_ids column. A nil/empty map becomes "{}".
 func encodeDriverIDs(ids map[string]string) string {

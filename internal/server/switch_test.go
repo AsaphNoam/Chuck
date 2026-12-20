@@ -1162,6 +1162,52 @@ BEGIN SELECT RAISE(FAIL, 'target identity unavailable'); END;`); err != nil {
 	}
 }
 
+type switchRecordingTerminal struct {
+	*terminal.Runtime
+	restored runtime.LaunchSpec
+}
+
+func (r *switchRecordingTerminal) Resume(ctx context.Context, spec runtime.LaunchSpec, id string) (*runtime.Handle, error) {
+	r.restored = spec
+	// Keep the process and view in the isolated PTY regardless of the driver
+	// requested by the lifecycle owner. The fixture observes that request here.
+	spec.Driver = "xterm"
+	return r.Runtime.Resume(ctx, spec, id)
+}
+
+func TestSwitchRollbackRestoresRecordedTerminalDriver(t *testing.T) {
+	srv, ts := switchTestServer(t)
+	probe := filepath.Join(t.TempDir(), "tmux")
+	if err := os.WriteFile(probe, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", filepath.Dir(probe)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	rec := &switchRecordingTerminal{Runtime: srv.terminal}
+	srv.registry.SetTerminalRuntime(rec)
+	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	url := ts.URL + "/api/sessions/" + id + "/switch-runtime"
+	if resp, body := post(t, url, map[string]string{"interface": "terminal"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("fixture switch: %d %s", resp.StatusCode, body)
+	}
+	previous, err := srv.stateStore.ReadRunning(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous.Driver = "tmux"
+	if err := srv.stateStore.WriteRunning(previous); err != nil {
+		t.Fatal(err)
+	}
+	installAppliedIdentityFailure(t, srv, "NEW.interface = 'chat'")
+	resp, body := post(t, url, map[string]string{"interface": "chat"})
+	if resp.StatusCode != http.StatusInternalServerError || apiErrorCode(t, body) != runtime.CodeSwitchFailedRolledBack {
+		t.Fatalf("switch: %d %s", resp.StatusCode, body)
+	}
+	if rec.restored.Driver != "tmux" || rec.restored.LastSessionID != previous.SessionID ||
+		rec.restored.Generation == previous.Generation || rec.restored.HookToken == previous.HookToken {
+		t.Fatal("rollback did not request the recorded driver and native identity with fresh ownership")
+	}
+}
+
 func TestFailedSwitchRollbackTearsDownStartedRuntime(t *testing.T) {
 	srv, ts := switchTestServer(t)
 	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")

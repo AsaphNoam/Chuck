@@ -904,7 +904,7 @@ var orphanStopGrace = 5 * time.Second
 // orphanReapAPIError maps a failed orphan reap or owned Stop: an unverifiable
 // process is an actionable conflict, anything else an internal failure.
 func orphanReapAPIError(prefix string, err error) *runtime.APIError {
-	if errors.Is(err, runtime.ErrProcessUnverified) {
+	if errors.Is(err, runtime.ErrProcessUnverified) || errors.Is(err, runtime.ErrTerminalCleanupPending) {
 		return apiError(runtime.CodeConflict, err.Error())
 	}
 	return apiError(runtime.CodeInternal, prefix+err.Error())
@@ -916,9 +916,17 @@ func orphanReapAPIError(prefix string, err error) *runtime.APIError {
 // live PID returns runtime.ErrProcessUnverified and keeps the row (FS-01.R54).
 func (s *Server) reapOrphanRuntime(agentID string) error {
 	running, err := s.stateStore.ReadRunning(agentID)
-	if err != nil {
-		// No running row: already cleaned up or never existed.
+	if errors.Is(err, state.ErrNotFound) {
 		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if running.Interface == "terminal" {
+		if s.terminal == nil {
+			return runtime.ErrTerminalCleanupPending
+		}
+		return s.terminal.Stop(context.Background(), agentID)
 	}
 	if err := runtime.StopRecordedProcess(running.PID, running.ProcessBirth, orphanStopGrace); err != nil {
 		s.log.Warn("orphan runtime not reaped", "agent_id", agentID, "pid", running.PID, "err", err)

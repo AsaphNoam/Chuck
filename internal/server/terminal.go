@@ -26,6 +26,13 @@ func terminalUnsupportedReason(backendType string) string {
 	return backendType + " terminal is not supported (no verified hook-registration or CLI-flag path; only claude-acp has one)"
 }
 
+func effectiveTerminalDriver(driver string) string {
+	if driver == "" {
+		return "xterm"
+	}
+	return driver
+}
+
 // validateTerminalDriver returns a 422 terminal_unavailable APIError when an
 // explicitly requested terminal driver is unavailable on this host (§3.5). The
 // empty driver (the always-available xterm default) passes. Used by both the
