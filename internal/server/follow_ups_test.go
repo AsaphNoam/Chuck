@@ -1053,8 +1053,8 @@ func TestSidecarCleanupSweepAttemptsOneBatch(t *testing.T) {
 
 // ARCH-POST028-17 (TS-16.R4, INV §16): repeated source appends cannot grow a
 // list entry. Lists carry a bounded source projection with the item's source
-// total, the full-item read returns every source exactly, and the formulating
-// filter is one bounded page for progress polling.
+// total, the full-item read returns every source exactly, and progress reads
+// select a bounded set of exact items.
 func TestFollowUpListProjectionIsBoundedAcrossSourceAppends(t *testing.T) {
 	_, h, id, _ := followUpServer(t, nil)
 	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "bounded", "project": "fuproj", "title": "Bounded"})
@@ -1104,15 +1104,59 @@ func TestFollowUpListProjectionIsBoundedAcrossSourceAppends(t *testing.T) {
 	if code != http.StatusOK || detail.SourceCount != total || len(detail.Sources) != total || detail.Sources[total-1].Excerpt != excerpt || detail.Sources[0].ExcerptTruncated {
 		t.Fatalf("detail = %d, %d sources, count %d", code, len(detail.Sources), detail.SourceCount)
 	}
-	// The project item never formulates; a pending capture does.
+	// Progress reads select exact items, bounded, without the origin roster.
 	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups", map[string]any{"request_id": "pending", "origin_agent_id": id, "input": "rough"})
 	if code != http.StatusCreated {
 		t.Fatalf("capture %d: %s", code, body)
 	}
 	pending := decodeFollowUp(t, body)
-	code, body = sendJSON(t, h, http.MethodGet, "/api/follow-ups?project=fuproj&formulating=1", nil)
+	code, body = sendJSON(t, h, http.MethodGet, "/api/follow-ups?project=fuproj&items="+pending.ItemID, nil)
 	page.Items = nil
 	if err := json.Unmarshal(body, &page); err != nil || code != http.StatusOK || len(page.Items) != 1 || page.Items[0].ItemID != pending.ItemID || strings.Contains(string(body), `"origin_agents"`) {
-		t.Fatalf("formulating page = %d %s", code, body)
+		t.Fatalf("selected page = %d %s", code, body)
+	}
+	tooMany := strings.TrimSuffix(strings.Repeat(pending.ItemID+",", state.FollowUpListItemIDs+1), ",")
+	if code, body = sendJSON(t, h, http.MethodGet, "/api/follow-ups?project=fuproj&items="+tooMany, nil); code != http.StatusUnprocessableEntity {
+		t.Fatalf("oversized selection = %d %s", code, body)
+	}
+}
+
+// ARCH-POST028-13 (TS-15.R8, INV §16): a sweep reads one bounded page of the
+// owed backlog, so a large set of cooling-down rows costs each sweep at most
+// sidecarCleanupDiscovery rows, and a due row behind them is reached as the
+// cursor advances.
+func TestSidecarCleanupDiscoveryIsBoundedAndAdvances(t *testing.T) {
+	srv := testServer(t, true)
+	cooling := 3 * sidecarCleanupDiscovery
+	for i := 0; i < cooling; i++ {
+		if err := srv.stateStore.RecordSidecarCleanup(state.SidecarCleanup{Attempt: fmt.Sprintf("att_cool_%03d", i), Consumer: "follow-up", OwnerID: "fu_old",
+			Session: "sess", BackendType: "codex-acp", BackendID: "removed", ModelKey: "m"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := srv.stateStore.DB().Exec(`UPDATE sidecar_cleanups SET last_tried_at = ?`, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.stateStore.RecordSidecarCleanup(state.SidecarCleanup{Attempt: "att_zz_due", Consumer: "follow-up", OwnerID: "fu_old",
+		Session: "sess", BackendType: "codex-acp", BackendID: "removed", ModelKey: "m"}); err != nil {
+		t.Fatal(err)
+	}
+	due := func() int {
+		var tries int
+		if err := srv.stateStore.DB().QueryRow(`SELECT tries FROM sidecar_cleanups WHERE attempt = 'att_zz_due'`).Scan(&tries); err != nil {
+			t.Fatal(err)
+		}
+		return tries
+	}
+	for sweep := 1; sweep <= cooling/sidecarCleanupDiscovery; sweep++ {
+		srv.reconcileSidecarCleanups(context.Background())
+		want := fmt.Sprintf("att_cool_%03d", sweep*sidecarCleanupDiscovery-1)
+		if cursor := srv.followUps().cleanupCursor; cursor.Attempt != want || due() != 0 {
+			t.Fatalf("sweep %d cursor = %+v (want %s), due tries %d", sweep, cursor, want, due())
+		}
+	}
+	srv.reconcileSidecarCleanups(context.Background())
+	if due() != 1 || srv.followUps().cleanupCursor != (state.SidecarCleanupKey{}) {
+		t.Fatalf("due row tries %d, cursor %+v after reaching the end", due(), srv.followUps().cleanupCursor)
 	}
 }

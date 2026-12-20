@@ -2,6 +2,7 @@ package state
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -306,5 +307,38 @@ VALUES ('tk_q', 'p', 'Assignment', '', 'agent', 'waiting', 'pipeline', ?, ?, ?)`
 	}
 	if got := listed(); len(got) != 0 {
 		t.Fatalf("listed after restart = %v, want the released claim gone", got)
+	}
+}
+
+// ARCH-POST028-12 (TS-09.R69/R71): queued input beyond the read bound is
+// reported, so a reader never takes a truncated list as the request's absence.
+func TestQueuedAssignmentInputPageReportsTruncation(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	a := Agent{AgentID: "a_many", Name: "Many", Project: "p", Role: "r", Backend: "b", Model: "m", Interface: "chat"}
+	if err = s.WriteAgent(a); err != nil {
+		t.Fatal(err)
+	}
+	now := formatTime(time.Now().UTC())
+	if _, err = s.db.Exec(`INSERT INTO tasks(task_id, project, display_name, instruction, target_kind, state, created_by_kind, assigned_agent_id, created_at, updated_at)
+VALUES ('tk_many', 'p', 'Assignment', '', 'agent', 'starting', 'pipeline', ?, ?, ?)`, a.AgentID, now, now); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i <= MaxQueuedAssignmentInputListed; i++ {
+		if i == MaxQueuedAssignmentInputListed {
+			if queued, more, err := s.QueuedAssignmentInputPage(a.AgentID); err != nil || more || len(queued) != MaxQueuedAssignmentInputListed {
+				t.Fatalf("complete page = %d more=%v err=%v", len(queued), more, err)
+			}
+		}
+		if _, ok, err := s.QueueAssignmentInput(AttachmentReceipt{AgentID: a.AgentID, RequestID: fmt.Sprintf("r%02d", i), PayloadHash: "h", Action: "prompt", MessageJSON: `{"text":"x"}`}); err != nil || !ok {
+			t.Fatalf("queue %d = %v %v", i, ok, err)
+		}
+	}
+	queued, more, err := s.QueuedAssignmentInputPage(a.AgentID)
+	if err != nil || !more || len(queued) != MaxQueuedAssignmentInputListed {
+		t.Fatalf("truncated page = %d more=%v err=%v", len(queued), more, err)
 	}
 }

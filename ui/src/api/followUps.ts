@@ -138,9 +138,9 @@ export type FollowUpSourceMatch = { source_id: string; state: "exact" | "superse
 export const matchFollowUpSource = (itemId: string, sourceId: string) =>
   request<FollowUpSourceMatch>(`/api/follow-ups/${encodeURIComponent(itemId)}/sources/${encodeURIComponent(sourceId)}/match`);
 
-export const listFollowUps = (scope: string, options: { after?: string; origin?: string; status?: "open"; limit?: number; formulating?: boolean } = {}) => {
+export const listFollowUps = (scope: string, options: { after?: string; origin?: string; status?: "open"; limit?: number; items?: string[] } = {}) => {
   const params = new URLSearchParams(scopeQuery(scope));
-  if (options.formulating) params.set("formulating", "1");
+  if (options.items?.length) params.set("items", options.items.join(","));
   if (options.after) params.set("after", options.after);
   if (options.origin) params.set("origin", options.origin);
   if (options.status) params.set("status", options.status);
@@ -169,14 +169,15 @@ export function useFollowUps(project: string | undefined) {
   });
 }
 
-const FORMULATING_PAGE = 50;
+const PROGRESS_ITEMS = 50;
 const formulationKey = (item: FollowUp) => `${item.item_id}:${item.revision}:${item.generation.state}`;
 
 /**
  * Lists load bounded pages; dashboard count reads never fetch all history.
- * While a loaded item formulates, one bounded page of formulating items is
- * polled instead of every loaded page; the pages are read again only when an
- * item leaves that page or changes there (ARCH-POST028-17, TS-16.R4).
+ * While loaded items formulate, each progress read selects at most 50 of
+ * exactly those items, rotating through them, instead of re-reading every
+ * loaded page. The pages are read again once a polled item has changed
+ * (ARCH-POST028-17, TS-16.R4).
  */
 export function useFollowUpPages(project: string, origin?: string, status?: "open") {
   const client = useQueryClient();
@@ -188,32 +189,27 @@ export function useFollowUpPages(project: string, origin?: string, status?: "ope
     getNextPageParam: (page, _pages, previous) => page.next_after && page.next_after !== previous ? page.next_after : undefined,
   });
   const loaded = (pages.data?.pages ?? []).flatMap((page) => page.items).filter((item) => item.generation.state === "pending" || item.generation.state === "running");
-  const formulating = useQuery({
-    queryKey: [...FOLLOW_UP_QUERY_KEYS.project(project), "formulating", origin ?? ""],
-    queryFn: () => listFollowUps(project, { origin, formulating: true, limit: FORMULATING_PAGE }),
+  const loadedKeys = loaded.map(formulationKey);
+  const turn = useRef(0);
+  const progress = useQuery({
+    queryKey: [...FOLLOW_UP_QUERY_KEYS.project(project), "progress", origin ?? "", status ?? "", loadedKeys.join(",")],
+    queryFn: () => {
+      const chunks = Math.ceil(loaded.length / PROGRESS_ITEMS);
+      const start = (turn.current++ % chunks) * PROGRESS_ITEMS;
+      return listFollowUps(project, { items: loaded.slice(start, start + PROGRESS_ITEMS).map((item) => item.item_id), limit: PROGRESS_ITEMS });
+    },
     enabled: loaded.length > 0,
     refetchInterval: 1500,
+    gcTime: 0,
   });
-  const loadedKeys = loaded.map(formulationKey).join(",");
-  const seen = useRef<{ pages: string; polled: Set<string> } | null>(null);
   useEffect(() => {
-    const data = formulating.data;
-    if (!data || !loadedKeys) return;
-    const polled = new Set(data.items.map(formulationKey));
-    const polledIds = new Set(data.items.map((item) => item.item_id));
-    const previous = seen.current?.pages === loadedKeys ? seen.current.polled : undefined;
-    seen.current = { pages: loadedKeys, polled };
-    // Compare loaded formulating items with the polled page: one that changed
-    // there, or left a complete page, has settled. Items beyond a truncated
-    // page compare only once they were polled.
-    const settled = loadedKeys.split(",").some((key) => {
-      const id = key.slice(0, key.indexOf(":"));
-      if (polledIds.has(id)) return !polled.has(key);
-      return !data.next_after || Boolean(previous && [...previous].some((entry) => entry.startsWith(`${id}:`)));
-    });
-    if (settled) void client.invalidateQueries({ queryKey: pagesKey, exact: true });
+    const items = progress.data?.items;
+    if (!items) return;
+    const shown = new Set(loadedKeys);
+    // A polled item whose state or revision differs has settled or moved on.
+    if (items.some((item) => !shown.has(formulationKey(item)))) void client.invalidateQueries({ queryKey: pagesKey, exact: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formulating.data, loadedKeys]);
+  }, [progress.data]);
   return pages;
 }
 

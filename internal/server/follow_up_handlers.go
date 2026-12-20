@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/contextref"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -54,10 +55,18 @@ func (s *Server) writeFollowUpError(w http.ResponseWriter, err error, current *s
 	}
 }
 
+// followUpItemIDs splits the comma-separated items selection.
+func followUpItemIDs(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	return strings.Split(raw, ",")
+}
+
 func (s *Server) handleListFollowUps(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	resp, err := s.ListFollowUps(followUpCaller{}, q.Get("project"), q.Get("collection"), q.Get("status"), q.Get("origin"), q.Get("after"), limit, q.Get("formulating") == "1")
+	resp, err := s.ListFollowUps(followUpCaller{}, q.Get("project"), q.Get("collection"), q.Get("status"), q.Get("origin"), q.Get("after"), limit, followUpItemIDs(q.Get("items")))
 	if err != nil {
 		s.writeFollowUpError(w, err, nil)
 		return

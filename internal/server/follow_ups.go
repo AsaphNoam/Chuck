@@ -62,6 +62,9 @@ type followUpRuntime struct {
 	byOrigin  map[string]bool
 	wake      chan struct{}
 	cleanupMu sync.Mutex
+	// cleanupCursor is where the next disposal sweep resumes; cleanupMu
+	// guards it.
+	cleanupCursor state.SidecarCleanupKey
 	// revisiting holds revisit commands being carried out in this process.
 	revisiting map[string]bool
 }
@@ -592,11 +595,10 @@ func (s *Server) UpdateFollowUp(caller followUpCaller, itemID string, in followU
 }
 
 // ListFollowUps returns one bounded list page plus the open counts the views
-// share (TS-16.R4). formulating selects
-// only items with a pending or running formulation, so a client following
-// formulation progress polls one bounded page rather than every loaded page
-// (ARCH-POST028-17).
-func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, status, origin, after string, limit int, formulating bool) (map[string]any, error) {
+// share (TS-16.R4). itemIDs selects at most state.FollowUpListItemIDs exact
+// items, so a client following formulation progress reads only the items it
+// shows rather than every loaded page (ARCH-POST028-17).
+func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, status, origin, after string, limit int, itemIDs []string) (map[string]any, error) {
 	c, err := s.followUpScope(caller, project, collectionID)
 	if err != nil {
 		return nil, err
@@ -604,10 +606,13 @@ func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, sta
 	if status != "" && status != "open" && status != "resolved" {
 		return nil, invalidFollowUp("status must be open or resolved.")
 	}
+	if len(itemIDs) > state.FollowUpListItemIDs {
+		return nil, invalidFollowUp("Select at most %d follow-ups at once.", state.FollowUpListItemIDs)
+	}
 	if limit <= 0 || limit > 200 {
 		limit = 200
 	}
-	items, err := s.stateStore.ListFollowUps(state.FollowUpFilter{CollectionID: c.CollectionID, Status: status, OriginAgentID: origin, Limit: limit, AfterItemID: after, Formulating: formulating})
+	items, err := s.stateStore.ListFollowUps(state.FollowUpFilter{CollectionID: c.CollectionID, Status: status, OriginAgentID: origin, Limit: limit, AfterItemID: after, ItemIDs: itemIDs})
 	if err != nil {
 		return nil, err
 	}
@@ -635,7 +640,7 @@ func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, sta
 	if next != "" {
 		resp["next_after"] = next
 	}
-	if caller.AgentID == "" && collectionID == "" && after == "" && !formulating {
+	if caller.AgentID == "" && collectionID == "" && after == "" && len(itemIDs) == 0 {
 		origins, err := s.projectFollowUpOrigins(c)
 		if err != nil {
 			return nil, err
@@ -697,9 +702,14 @@ func (s *Server) sidecarScratchOwner() string {
 // sidecarCleanupRetry spaces repeated disposal attempts for one session.
 const sidecarCleanupRetry = 5 * time.Minute
 
-// sidecarCleanupBatch bounds the disposal attempts one sweep makes. Attempted
-// rows wait sidecarCleanupRetry, so later sweeps reach the rows behind them.
-const sidecarCleanupBatch = 4
+// sidecarCleanupBatch bounds the disposal attempts one sweep makes and
+// sidecarCleanupDiscovery the owed rows it reads. A cursor carries the next
+// sweep past them, wrapping at the end, so rows cooling down or behind a full
+// batch never make a sweep read the whole backlog.
+const (
+	sidecarCleanupBatch     = 4
+	sidecarCleanupDiscovery = 64
+)
 
 // startSidecarCleanupSweep runs one disposal sweep off the formulation loop,
 // so historical cleanups that time out never hold pending generation while
@@ -729,17 +739,24 @@ func (s *Server) reconcileSidecarCleanups(ctx context.Context) {
 	s.sweepSidecarCleanups(ctx)
 }
 
-// sweepSidecarCleanups makes at most sidecarCleanupBatch due disposal
-// attempts. The caller holds cleanupMu.
+// sweepSidecarCleanups reads at most sidecarCleanupDiscovery owed rows after
+// the cursor and makes at most sidecarCleanupBatch due disposal attempts. The
+// caller holds cleanupMu.
 func (s *Server) sweepSidecarCleanups(ctx context.Context) {
 	rt := s.followUps()
-	owed, err := s.stateStore.PendingSidecarCleanups()
+	owed, err := s.stateStore.SidecarCleanupsAfter(rt.cleanupCursor, sidecarCleanupDiscovery)
 	if err != nil {
 		s.log.Error("sidecar: list owed cleanups", "err", err)
 		return
 	}
+	// A short page reached the end: the next sweep starts over.
+	rt.cleanupCursor = state.SidecarCleanupKey{}
+	if len(owed) == sidecarCleanupDiscovery {
+		last := owed[len(owed)-1]
+		rt.cleanupCursor = state.SidecarCleanupKey{Attempt: last.Attempt, Session: last.Session}
+	}
 	attempts := 0
-	for _, c := range owed {
+	for i, c := range owed {
 		if ctx.Err() != nil {
 			return
 		}
@@ -750,6 +767,9 @@ func (s *Server) sweepSidecarCleanups(ctx context.Context) {
 			continue
 		}
 		if attempts == sidecarCleanupBatch {
+			// Resume at this due row next sweep.
+			prev := owed[i-1]
+			rt.cleanupCursor = state.SidecarCleanupKey{Attempt: prev.Attempt, Session: prev.Session}
 			return
 		}
 		attempts++
@@ -1274,7 +1294,7 @@ func agentSources(in []messaging.FollowUpSourceArg) []followUpSourceInput {
 }
 
 func (s *Server) AgentListFollowUps(agentID, status, after string, limit int) (any, error) {
-	page, err := s.ListFollowUps(followUpCaller{AgentID: agentID}, "", "", status, "", after, limit, false)
+	page, err := s.ListFollowUps(followUpCaller{AgentID: agentID}, "", "", status, "", after, limit, nil)
 	if err != nil {
 		return nil, agentFollowUpError(err, nil)
 	}

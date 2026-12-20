@@ -920,6 +920,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     setQueuedNoticeState((current) => {
       if (current?.requestId !== queuedNoticeId) return current;
       if (listed) return current.seen ? current : { ...current, seen: true };
+      // A truncated queue read cannot show absence (ARCH-POST028-12).
+      if (held.data?.queued_more) return current;
       return current.seen || (held.data?.read ?? 0) > current.after ? null : current;
     });
   }, [queuedNoticeId, events, held.data]);

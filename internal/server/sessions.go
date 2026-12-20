@@ -55,7 +55,7 @@ func (s *Server) handleGetPrompt(w http.ResponseWriter, r *http.Request) {
 	msg, afterSeq, heldID, err := s.registry.HeldSnapshot(id)
 	// Input retained for an assignment's next turn is durable state, shown
 	// apart from the transcript until a turn delivers it (TS-09.R69/R71).
-	queued, queueErr := s.stateStore.QueuedAssignmentInput(id)
+	queued, queuedMore, queueErr := s.stateStore.QueuedAssignmentInputPage(id)
 	if queueErr != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, "cannot read queued messages"))
 		return
@@ -83,6 +83,10 @@ func (s *Server) handleGetPrompt(w http.ResponseWriter, r *http.Request) {
 	}
 	msg.Attachments = append([]attachment.Descriptor{}, msg.Attachments...)
 	body := map[string]any{"agent_id": id, "text": msg.Text, "after_seq": afterSeq, "held_id": heldID, "attachments": msg.Attachments, "request_id": msg.RequestID, "queued": queuedBody}
+	if queuedMore {
+		// The list is truncated: absence from it does not settle a request.
+		body["queued_more"] = true
+	}
 	if recoveryID != "" {
 		status, err := s.stateStore.AttachmentRecoveryStatus(id, recoveryID)
 		if err != nil {

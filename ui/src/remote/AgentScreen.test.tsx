@@ -637,13 +637,13 @@ describe("AgentScreen", () => {
     // ARCH-POST028-12 (TS-09.R69–R71): a release or transfer before the first
     // post-acceptance read never lists the request; that read still settles the
     // notice, while the read that answered from before the acceptance does not.
-    const gatedReads = (after: () => ReturnType<typeof queuedEntry>[]) => {
+    const gatedReads = (after: () => ReturnType<typeof queuedEntry>[], more = false) => {
       let accepted = false;
       let open!: () => void;
       const gate = new Promise<void>((resolve) => { open = resolve; });
       server.use(http.get("/api/sessions/a1/prompt", async () => {
         if (accepted) await gate;
-        return HttpResponse.json({ agent_id: "a1", text: "", after_seq: 0, queued: accepted ? after() : [] });
+        return HttpResponse.json({ agent_id: "a1", text: "", after_seq: 0, queued: accepted ? after() : [], ...(accepted && more ? { queued_more: true } : {}) });
       }));
       return { accept: () => { accepted = true; }, open: () => open() };
     };
@@ -655,6 +655,16 @@ describe("AgentScreen", () => {
       expect(await screen.findByText(/^Queued — it will be delivered/)).toBeInTheDocument();
       reads.open();
       await waitFor(() => expect(screen.queryByText(/^Queued — it will be delivered/)).not.toBeInTheDocument());
+    });
+
+    it("stays when a post-acceptance read is truncated before the request", async () => {
+      const reads = gatedReads(() => Array.from({ length: 16 }, (_, i) => queuedEntry(`older-${i}`)), true);
+      await sendQueued("q17", reads.accept);
+      expect(await screen.findByText(/^Queued — it will be delivered/)).toBeInTheDocument();
+      reads.open();
+      expect(await screen.findAllByText("Status report?")).not.toHaveLength(0);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.getByText(/^Queued — it will be delivered/)).toBeInTheDocument();
     });
 
     it("stays when the first post-acceptance read still lists the request", async () => {

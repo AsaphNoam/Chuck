@@ -149,6 +149,20 @@ func (s *Store) PendingSidecarCleanups() ([]SidecarCleanup, error) {
 	return scanSidecarCleanups(rows)
 }
 
+// SidecarCleanupKey is a keyset position in primary-key order.
+type SidecarCleanupKey struct{ Attempt, Session string }
+
+// SidecarCleanupsAfter reads at most limit owed disposals after the cursor in
+// primary-key order, so a reconciliation sweep's discovery is bounded however
+// large the backlog grows (ARCH-POST028-13, TS-15.R8, INV §16).
+func (s *Store) SidecarCleanupsAfter(after SidecarCleanupKey, limit int) ([]SidecarCleanup, error) {
+	rows, err := s.db.Query(sidecarCleanupSelect+` WHERE (attempt, session) > (?, ?) ORDER BY attempt, session LIMIT ?`, after.Attempt, after.Session, limit)
+	if err != nil {
+		return nil, err
+	}
+	return scanSidecarCleanups(rows)
+}
+
 // FollowUpCleanupsOwed counts owed formulation disposals in a collection.
 func (s *Store) FollowUpCleanupsOwed(collectionID string) (int, error) {
 	var n int

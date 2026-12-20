@@ -135,9 +135,13 @@ type FollowUpFilter struct {
 	OriginAgentID string
 	Limit         int
 	AfterItemID   string // keyset cursor: items created after this one
-	// Formulating selects only items whose formulation is pending or running.
-	Formulating bool
+	// ItemIDs, when set, selects exactly these items (at most
+	// FollowUpListItemIDs), for progress reads of loaded items.
+	ItemIDs []string
 }
+
+// FollowUpListItemIDs bounds one selected-items read.
+const FollowUpListItemIDs = 50
 
 const followUpColumns = `item_id, collection_id, origin_agent_id, origin_name, origin_session, revision, status, title,
  description, capture_selection, capture_instruction, capture_input, created_by, created_at, updated_at,
@@ -505,8 +509,13 @@ func (s *Store) ListFollowUps(filter FollowUpFilter) ([]FollowUp, error) {
 	if filter.OriginAgentID != "" {
 		where, args = append(where, "origin_agent_id = ?"), append(args, filter.OriginAgentID)
 	}
-	if filter.Formulating {
-		where = append(where, "gen_state IN ('pending','running')")
+	if len(filter.ItemIDs) > 0 {
+		marks := make([]string, len(filter.ItemIDs))
+		for i, id := range filter.ItemIDs {
+			marks[i] = "?"
+			args = append(args, id)
+		}
+		where = append(where, "item_id IN ("+strings.Join(marks, ",")+")")
 	}
 	if filter.AfterItemID != "" {
 		where = append(where, "(created_at, item_id) > (SELECT created_at, item_id FROM follow_ups WHERE item_id = ?)")
@@ -541,28 +550,34 @@ func (s *Store) ListFollowUps(filter FollowUpFilter) ([]FollowUp, error) {
 	return out, nil
 }
 
+// followUpListSourcesSQL reads the bounded source prefix and indexed total for
+// n items; arguments are excerpt bound twice, the item IDs, then the source bound.
+func followUpListSourcesSQL(n int) string {
+	return `SELECT s.item_id, (SELECT MAX(m.ordinal) FROM follow_up_sources m WHERE m.item_id = s.item_id) + 1,
+ s.source_id, s.ordinal, s.label, s.kind, substr(s.excerpt, 1, ?), length(s.excerpt) > ?, s.agent_id,
+ s.seq_from, s.seq_to, s.path, s.line_from, s.line_to, s.history_revision, s.created_at
+ FROM follow_up_sources s WHERE s.item_id IN (` + strings.TrimSuffix(strings.Repeat("?,", n), ",") + `) AND s.ordinal < ?
+ ORDER BY s.item_id, s.ordinal`
+}
+
 // listFollowUpSources attaches each page item's first FollowUpListSources
 // sources, with excerpts cut to FollowUpListExcerptRunes, and its source total,
-// in one read for the whole page.
+// in one read for the whole page. Ordinals are contiguous from zero and never
+// removed, so the (item_id, ordinal) index bounds both the source range and
+// the total (MAX(ordinal)+1) however many sources were appended.
 func (s *Store) listFollowUpSources(items []FollowUp) error {
 	if len(items) == 0 {
 		return nil
 	}
 	byID := make(map[string]int, len(items))
-	marks := make([]string, len(items))
 	args := []any{FollowUpListExcerptRunes, FollowUpListExcerptRunes}
 	for i := range items {
 		items[i].Sources = []FollowUpSource{}
 		byID[items[i].ItemID] = i
-		marks[i] = "?"
 		args = append(args, items[i].ItemID)
 	}
 	args = append(args, FollowUpListSources)
-	rows, err := s.db.Query(`SELECT item_id, total, source_id, ordinal, label, kind, substr(excerpt, 1, ?), length(excerpt) > ?, agent_id,
- seq_from, seq_to, path, line_from, line_to, history_revision, created_at
- FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY item_id ORDER BY ordinal) AS rn, COUNT(*) OVER (PARTITION BY item_id) AS total
-       FROM follow_up_sources WHERE item_id IN (`+strings.Join(marks, ",")+`))
- WHERE rn <= ? ORDER BY item_id, ordinal`, args...)
+	rows, err := s.db.Query(followUpListSourcesSQL(len(items)), args...)
 	if err != nil {
 		return fmt.Errorf("state: list follow-up sources: %w", err)
 	}

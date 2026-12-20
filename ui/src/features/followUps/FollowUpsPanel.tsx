@@ -219,6 +219,24 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
   const [editing, setEditing] = useState<{ title: string; description: string; base: number; requestId: string } | null>(null);
   const [error, setError] = useState("");
   const [sourceError, setSourceError] = useState<{ source: FollowUpSource; message: string } | null>(null);
+  // A list entry carries only the first sources; Show all reads the item's
+  // exact evidence (TS-16.R4, FS-23.R6, ARCH-POST028-17).
+  const [allSources, setAllSources] = useState<{ revision: number; sources: FollowUpSource[] } | null>(null);
+  const [loadingSources, setLoadingSources] = useState(false);
+  const shownSources = allSources?.revision === item.revision ? allSources.sources : item.sources ?? [];
+  const hiddenSources = Math.max(0, (item.source_count ?? 0) - shownSources.length);
+  const showAllSources = async () => {
+    setLoadingSources(true);
+    setError("");
+    try {
+      const full = await readFollowUp(item.item_id);
+      setAllSources({ revision: full.revision, sources: full.sources ?? [] });
+    } catch {
+      setError("The remaining sources could not be loaded. Try again.");
+    } finally {
+      setLoadingSources(false);
+    }
+  };
   const openSource = async (listed: FollowUpSource) => {
     setSourceError(null);
     const path = listed.path;
@@ -330,16 +348,17 @@ function FollowUpCard({ project, item, selected, onToggle, onOpenSource }: {
           {item.capture_input && <p><strong>Note:</strong> {item.capture_input}</p>}
         </details>
       )}
-      {(item.sources?.length ?? 0) > 0 && (
+      {shownSources.length > 0 && (
         <ul className="follow-up-sources" data-slot="sources" aria-label="Sources">
-          {item.sources!.map((source) => (
+          {shownSources.map((source) => (
             <li key={source.source_id}>
               <button type="button" className="ad-button-ghost" onClick={() => void openSource(source)} disabled={!onOpenSource}
                 aria-label={`${source.label || source.kind} · ${sourceLocation(source)}`}
                 title={source.excerpt}><FuIcon name={source.path ? "file" : "events"} size={13} /><span>{sourceLocation(source)}</span></button>
             </li>
           ))}
-          {(item.source_count ?? 0) > item.sources!.length && <li className="follow-up-sources-more">+{item.source_count! - item.sources!.length} more</li>}
+          {hiddenSources > 0 && <li><button type="button" className="ad-button-ghost follow-up-sources-more" onClick={() => void showAllSources()} disabled={loadingSources}>
+            {loadingSources ? "Loading sources…" : `Show all ${item.source_count} sources`}</button></li>}
         </ul>
       )}
       {sourceError && <div className="follow-up-source-error" role="status"><p>{sourceError.message}</p><blockquote>{sourceError.source.excerpt}</blockquote>

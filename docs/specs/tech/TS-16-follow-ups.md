@@ -72,9 +72,11 @@ creation time, whether it is the active definition's incarnation, and its open a
 counts. Agents have no listing; each stays confined to its own collection. Lists accept status and optional origin filters, bounded pagination and stable ordering;
 counts and list entries derive from the same canonical records. List entries are a bounded
 projection: at most a fixed number of sources per item, excerpts shortened and marked, and the
-item's source total, read for the whole page at once; appended sources never grow a page. A
-formulating filter returns one bounded page of pending or running items, which clients poll for
-progress instead of every loaded page. Full-item reads return evidence,
+item's source total, read for the whole page at once through an indexed source range, so appended
+sources grow neither a page nor the rows its read visits. The desktop reads the full item to show
+the remaining sources. A list read may select at most 50 exact items; clients follow formulation
+progress by rotating such selections over the formulating items they show, instead of re-reading
+every loaded page. Full-item reads return evidence,
 revision, state and generation state. No management operation wakes an agent, writes a chat event
 or injects prompt context. Agent tools are discoverable operations, without standing generation
 instructions. CLI supports structured input/output and nonzero conflict/authorization failures

@@ -120,7 +120,8 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   belongs to its own send and leaves once that message is delivered or leaves the queue, whichever
   is observed first; another message's delivery does not settle it. Leaving the queue is judged by
   any queue read started after the acceptance, so a message released or transferred before the
-  first such read still settles; a read started before the acceptance never does. Until it is delivered
+  first such read still settles; a read started before the acceptance, or one whose queued list
+  was cut short, never does. Until it is delivered
   it shows at the end of the transcript, like a held message, labelled “Queued for the
   assignment’s next turn”; it is never shown under the composer. The assignment's own
   continuation delivers it, and only then does it enter the transcript. If that work ends first, the

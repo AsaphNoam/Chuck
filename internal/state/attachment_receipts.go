@@ -425,23 +425,42 @@ RETURNING agent_id, request_id`, now)
 // Input claimed by a continuation stays listed, first, until that turn records
 // it and marks it submitted (FS-03.R118).
 func (s *Store) QueuedAssignmentInput(agentID string) ([]AttachmentReceipt, error) {
+	out, _, err := s.QueuedAssignmentInputPage(agentID)
+	return out, err
+}
+
+// MaxQueuedAssignmentInputListed bounds one queued-input read.
+const MaxQueuedAssignmentInputListed = 16
+
+// QueuedAssignmentInputPage is QueuedAssignmentInput plus whether retained
+// input lies beyond the bound, so a reader can tell a complete observation
+// from a truncated one: absence settles a request only in a complete read
+// (ARCH-POST028-12, TS-09.R69/R71).
+func (s *Store) QueuedAssignmentInputPage(agentID string) ([]AttachmentReceipt, bool, error) {
 	rows, err := s.db.Query(`SELECT agent_id,request_id,payload_hash,message_json,action,delivery,outcome,
   CASE WHEN assignment_task_id <> '' THEN assignment_task_id ELSE claimed_task_id END FROM attachment_receipts
 WHERE agent_id = ? AND (assignment_task_id <> '' OR claimed_task_id <> '') AND delivery = 'prepared'
-ORDER BY assignment_task_id <> '', updated_at, rowid LIMIT 16`, agentID)
+ORDER BY assignment_task_id <> '', updated_at, rowid LIMIT ?`, agentID, MaxQueuedAssignmentInputListed+1)
 	if err != nil {
-		return nil, fmt.Errorf("state: list queued assignment input: %w", err)
+		return nil, false, fmt.Errorf("state: list queued assignment input: %w", err)
 	}
 	defer rows.Close()
 	out := []AttachmentReceipt{}
 	for rows.Next() {
 		var r AttachmentReceipt
 		if err := rows.Scan(&r.AgentID, &r.RequestID, &r.PayloadHash, &r.MessageJSON, &r.Action, &r.Delivery, &r.Outcome, &r.AssignmentTaskID); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	more := len(out) > MaxQueuedAssignmentInputListed
+	if more {
+		out = out[:MaxQueuedAssignmentInputListed]
+	}
+	return out, more, nil
 }
 
 // BindAssignmentInput records a person's input, prepared, for the assignment

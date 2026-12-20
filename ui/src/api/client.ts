@@ -272,7 +272,7 @@ export type RecoveryPrompt = { text: string; request_id: string; attachments?: A
 /** A person's message retained for the agent's assignment and not yet delivered (GOAL-LED-11). */
 export type QueuedPrompt = { request_id: string; text: string; assignment_task_id: string; attachments: AttachmentDescriptor[] };
 export type ChatQueueEntry = { held_id: string; request_id: string; revision: number; after_seq: number; text: string; attachments: AttachmentDescriptor[]; delivery: "held" | "claimed"; manual_admission?: boolean };
-export type HeldPrompt = { agent_id: string; text: string; after_seq: number; held_id?: string; request_id?: string; attachments?: AttachmentDescriptor[]; recovery?: RecoveryPrompt; queued?: QueuedPrompt[]; chat_queue?: ChatQueueEntry[]; recoveries?: RecoveryPrompt[]; recoveries_cursor?: string };
+export type HeldPrompt = { agent_id: string; text: string; after_seq: number; held_id?: string; request_id?: string; attachments?: AttachmentDescriptor[]; recovery?: RecoveryPrompt; queued?: QueuedPrompt[]; queued_more?: boolean; chat_queue?: ChatQueueEntry[]; recoveries?: RecoveryPrompt[]; recoveries_cursor?: string };
 export type WithdrawnPrompt = { accepted: true; agent_id: string; withdrawn: boolean; message?: { held_id?: string; text: string; attachments: AttachmentDescriptor[]; request_id?: string }; handoff_token?: string; handoff_expires_at?: string };
 export type PromptFile = { name: string; blob: Blob };
 

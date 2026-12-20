@@ -90,7 +90,8 @@ Section 5 records the R10 evidence and the planned project-material extension.
   provider sessions are deleted/closed as supported; retain neither as a Chuck chat. A cleanup
   failure remains visible and cannot masquerade as a fully successful isolated run. Reconciling
   owed historical disposals runs on its own schedule in bounded batches, never ahead of a
-  consumer's pending admission, so disposals that time out cannot hold free attempt slots.
+  consumer's pending admission, so disposals that time out cannot hold free attempt slots. Each
+  sweep reads a bounded page of the owed backlog from a cursor that wraps at the end.
 - **R9** — Only consumer capture, attempt/outcome and recovery/cleanup accounting
   need persist. Bind callbacks to consumer identity, attempt token and captured context;
   completion uses a conditional commit against the still-current attempt. Cancellation,

@@ -2,6 +2,8 @@ package state
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -272,5 +274,46 @@ func TestFollowUpConcurrentEditsOneWins(t *testing.T) {
 	}
 	if wins != 1 {
 		t.Fatalf("wins = %d", wins)
+	}
+}
+
+// ARCH-POST028-17 (TS-16.R4, INV §16): the list's source read is an indexed
+// range per item, so appended sources grow neither the entry nor the rows the
+// read visits; the item read still returns every source.
+func TestFollowUpListSourceReadIsIndexBounded(t *testing.T) {
+	st, _, c := followUpFixture(t)
+	f := capture(t, st, c, "many", false)
+	for round := 0; round < 100; round++ {
+		sources := make([]FollowUpSource, 20)
+		for i := range sources {
+			sources[i] = FollowUpSource{Label: "s", Kind: "passage", Excerpt: "e", AgentID: "a_1", SeqFrom: 1, SeqTo: 1}
+		}
+		next, _, _, err := st.MutateFollowUp(req(c, "operator", "update", fmt.Sprintf("u%03d", round), "h"), f.ItemID, f.Revision, FollowUpMutation{AddSources: sources})
+		if err != nil {
+			t.Fatalf("append %d: %v", round, err)
+		}
+		f = next
+	}
+	page, err := st.ListFollowUps(FollowUpFilter{CollectionID: c.CollectionID})
+	if err != nil || len(page) != 1 || page[0].SourceCount != 2001 || len(page[0].Sources) != FollowUpListSources || page[0].Sources[FollowUpListSources-1].Ordinal != FollowUpListSources-1 {
+		t.Fatalf("list = %+v err=%v", page, err)
+	}
+	rows, err := st.db.Query(`EXPLAIN QUERY PLAN `+followUpListSourcesSQL(1), FollowUpListExcerptRunes, FollowUpListExcerptRunes, f.ItemID, FollowUpListSources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(detail, "SCAN ") || strings.Contains(detail, "TEMP B-TREE") {
+			t.Fatalf("list source read is not an indexed range: %s", detail)
+		}
+	}
+	if full, err := st.ReadFollowUp(f.ItemID); err != nil || len(full.Sources) != 2001 || full.SourceCount != 2001 {
+		t.Fatalf("detail = %d sources err=%v", len(full.Sources), err)
 	}
 }
