@@ -65,7 +65,8 @@ func scopeAntigravityProject(project config.Project, cwd string) config.Project 
 	return config.Project{Cwd: cwd, FollowUpToken: project.FollowUpToken}
 }
 
-func (s *Server) composeAntigravityFederation(ctx context.Context, backendID string, req launchRequest, backend config.Backend, project config.Project, modelKey string) (json.RawMessage, *federationModel, *runtime.APIError) {
+func (s *Server) composeAntigravityFederation(ctx context.Context, backendID string, req launchRequest, backend config.Backend, project config.Project, modelKey string) (_ json.RawMessage, _ *federationModel, refusal *runtime.APIError) {
+	defer func() { s.traceAntigravitySourceRefusal("resolve_for_start", backendID, "", "", refusal) }()
 	if backend.Type != "antigravity-acp" {
 		return nil, nil, staleAntigravityBinding()
 	}
@@ -120,7 +121,7 @@ func (s *Server) composeAntigravityFederation(ctx context.Context, backendID str
 	return raw, fed, nil
 }
 
-func (s *Server) preflightAntigravityConfig(ctx context.Context, spec *runtime.LaunchSpec, revision string, backend config.Backend) *runtime.APIError {
+func (s *Server) preflightAntigravityConfig(ctx context.Context, spec *runtime.LaunchSpec, revision string, backend config.Backend) (refusal *runtime.APIError) {
 	if s.sourceMgr == nil || spec.BackendType != "antigravity-acp" {
 		return nil
 	}
@@ -128,6 +129,9 @@ func (s *Server) preflightAntigravityConfig(ctx context.Context, spec *runtime.L
 	if contract == nil || contract.Setup.Provider != configsource.ProviderAntigravity {
 		return nil
 	}
+	defer func() {
+		s.traceAntigravitySourceRefusal("start_preflight", spec.Agent.Backend, spec.Agent.AgentID, spec.Generation, refusal)
+	}()
 	setup := contract.Setup.Antigravity
 	evidence := s.antigravityConfigEvidence
 	if spec.Agent.Interface != "chat" || spec.Fork != nil || spec.EditStaged {

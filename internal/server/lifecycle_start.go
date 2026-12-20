@@ -115,6 +115,9 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 		start, startError = s.registry.Launch, launchStartError
 	}
 	handle, err := start(ctx, spec)
+	if err != nil && spec.AntigravityConfig != nil {
+		s.traceAntigravitySourceRefusal("start_candidate", spec.Agent.Backend, id, spec.Generation, startError(err))
+	}
 	if spec.Fork != nil && spec.Fork.Antigravity != nil {
 		// Runtime commits the private prefix and applied identity together.
 		// An exit after publication leaves that committed child discoverable.

@@ -148,6 +148,7 @@ func (s *Server) handlePreviewConfigSource(w http.ResponseWriter, r *http.Reques
 	if req.Provider == configsource.ProviderAntigravity {
 		resp, ae := s.previewAntigravity(r.Context(), req)
 		if ae != nil {
+			s.traceAntigravitySourceRefusal("preview", req.BackendID, "", "", ae)
 			writeAPIError(w, ae)
 			return
 		}
@@ -236,6 +237,7 @@ func (s *Server) handleBindConfigSource(w http.ResponseWriter, r *http.Request) 
 	if operation.Operation != nil {
 		view, ae := s.mutateAntigravity(r.Context(), backendID, *operation.Operation, raw)
 		if ae != nil {
+			s.traceAntigravitySourceRefusal("change_binding", backendID, "", "", ae)
 			writeAPIError(w, ae)
 			return
 		}
@@ -400,7 +402,11 @@ func (s *Server) handleRefreshConfigSource(w http.ResponseWriter, r *http.Reques
 	}
 	effective, _, binding, rerr := s.sourceMgr.ResolveFresh(r.Context(), backendID, projectID, project)
 	if rerr != nil {
-		writeAPIError(w, sourceAPIError(rerr))
+		ae := sourceAPIError(rerr)
+		if binding.Provider == configsource.ProviderAntigravity {
+			s.traceAntigravitySourceRefusal("refresh", backendID, "", "", ae)
+		}
+		writeAPIError(w, ae)
 		return
 	}
 	if binding.Provider == configsource.ProviderAntigravity {

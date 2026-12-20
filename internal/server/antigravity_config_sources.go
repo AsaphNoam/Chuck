@@ -36,6 +36,14 @@ func publicAntigravityReport(rep *configsource.Report) *configsource.Report {
 	return &out
 }
 
+func (s *Server) traceAntigravitySourceRefusal(operation, backendID, agentID, generation string, refusal *runtime.APIError) {
+	if refusal != nil {
+		s.log.Warn("Antigravity configuration refused", "operation", operation,
+			"backend_id", boundedLogID(backendID), "agent_id", boundedLogID(agentID),
+			"generation", boundedLogID(generation), "reason", refusal.Code)
+	}
+}
+
 // sourceTarget is always called under catalogMu. The identity is scoped to
 // the lifetime of a saved catalog item, independent of any source binding.
 func (s *Server) sourceTarget(id string, backends config.BackendsConfig, sources config.ConfigSources) (configsource.AntigravityTarget, *runtime.APIError) {

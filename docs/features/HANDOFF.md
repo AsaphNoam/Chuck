@@ -96,6 +96,9 @@ cancellation. HTTP fixtures verified separate consent, target retirement and man
 Fake ACP verified model omission and readback, ordinary and refreshed Resume, startup revocation,
 Switch preflight, Stop and abrupt exit. Chrome exercised optional onboarding, Settings Preview
 and Connect, Apply and Reset, and stale desktop Launch recovery with the form retained.
+The refusal trace fixture observed the backend, operation and typed reason with inert provider
+error values absent. The restart fixture rehydrated binding authority after Apply, Reset and
+identical-source re-approval.
 The embedded build and all 1,701 UI tests passed. Evidence is in shared project resources
 (`antigravity-federation/`). Full Go closure is in progress. Signed-in FS-09.A66 remains with the
 provider qualification operator.
