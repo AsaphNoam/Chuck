@@ -660,29 +660,69 @@ qualification operator owns both gates. [CLI changelog](https://antigravity.goog
 
 ## Antigravity chat controls and coordinated work design verification
 
-The [waiting change](../ready-changes/antigravity-chat-coordination.md) addresses the design
-findings in `8730d7da` through planned FS-09.R96/A64 and TS-04.R134.
+Independent source and fixture review of `8a3f1444` against `8730d7da` (Chuck task
+`tk_4ed270fd1d9d4781`) closed two design findings for the
+[waiting change](../ready-changes/antigravity-chat-coordination.md). Planned FS-09.R96/A64
+and TS-04.R134 still owe the ordinary task report authority below.
 
-- **AGY-CHAT-DESIGN-1** — Outbound controls require separate executable/ACP proof and a
-  current advertisement. The Steer matrix covers zero calls when unqualified or withdrawn,
-  queued Send, the host-owned no-consumption idle fallback, and the lost-reply receipt.
-- **AGY-CHAT-DESIGN-2** — Background Stop carries the issuing generation and normalized
-  target to admission, checks current stoppable eligibility, and settles only on correlated
-  terminal evidence. The defensive fake-ACP Stop overlay from the review records the current
-  non-stoppable and reused-ID failures as negative controls for implementation.
-- **AGY-CHAT-DESIGN-3** — The ready change names the existing mail, task, stage and room
-  owners and requires approval and result/release interruption checks, with late-owner
-  fencing and protection for unrelated work on borrowed agents.
+- Closed **AGY-CHAT-DESIGN-1**. R134 requires operation-specific proof tied to the selected
+  executable and ACP contract plus a current advertisement at projection and admission.
+  Validated inbound frames have their own negotiation and scope. The shared fixtures verified
+  zero Steer calls with missing proof, queued delivery without a Steer advertisement, a single
+  host-owned idle successor and the uncertain receipt after lost acknowledgement. Antigravity
+  still uses the generic artifact check in `internal/backend/adapter.go`; the stronger rule
+  is implementation scope. Keep command snapshots replace-only, attachments bound to the
+  executing session/model and inline skill syntax gated on a real project task.
+- Closed **AGY-CHAT-DESIGN-2**. R134 carries the issuing generation and normalized target
+  from the Stop projection to HTTP and the captured transport. It requires current running and
+  stoppable eligibility at dispatch and independent evidence for the provider address and
+  terminal carrier. Acceptance starts a bounded wait. One correlated terminal event settles it;
+  refusal or expiry preserves the last reported state. The two fake-ACP negative controls
+  reproduced Stop reaching a non-stoppable activity and a reused raw ID stopping its replacement
+  on current source. The positive acceptance, correlated event and refusal fixtures passed.
+- The **AGY-CHAT-DESIGN-3** repair names the durable mail activation, stage result/cleanup gate
+  and current room turn with published judge synthesis. Shared fixtures passed for mail wake
+  and lost wake reply, task cancellation and restart, stage result publication and restart,
+  room judging and stale exit, and preserving a borrowed agent's private turn. The ordinary
+  report boundary remains open. R117 still sends ambiguous Antigravity tool identity through
+  ordinary approval. The title-only, approve/deny/cancel, child permission and host human
+  decision fixtures passed. Scoped HTTP caller identity remains independent of provider approval.
 
-Source and existing defensive fixture evidence informed the design repair. Review logs and
-the Stop negative controls are in shared project resources under
-`antigravity-chat-coordination-design-review/`. The repair passed `make check-specs` and
-`git diff --check`. Independent **Codex Sol 6.2 High** design verification against
-`8730d7da` is the next action before isolated implementation. The provider qualification
-operator owns the open packaged signed-in FS-09.A56 and separate FS-09.A64 coordination and
-optional operation receipts.
+Once the remaining finding closes, the unit is eligible for the isolated FS-09.A64 matrix
+using the existing ACP, chat, task, stage and room seams. This includes inbound event handling,
+qualification and withdrawal at both control boundaries, current-target Stop on desktop,
+phone and API, and approval and post-commit interruption through the existing owners.
+Focused backend/runtime, FTS5 state and FTS5 loopback server checks passed. The negative
+controls were overlays. Logs are in shared project resources under
+`antigravity-chat-coordination-design-verification/`.
+
+The provider qualification operator owns the open [packaged signed-in FS-09.A56 gate](ACCEPTANCE-GATES.md#other-gates)
+and the separate [FS-09.A64 receipts](../specs/features/FS-09-backends.md#expanded-antigravity-support)
+for real project skill invocation through coordinated work, including an unrelated approval,
+and for each optional native operation on the selected executable and negotiated ACP contract.
+Production activation requires those receipts.
 
 ## Review findings
+
+### Antigravity chat controls and coordinated work — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** — **AGY-CHAT-DESIGN-3**, ordinary task report authority. When a person cancels
+  an ordinary task and the same borrowed runtime takes another assignment, a delayed report
+  from the first turn can finish the replacement and register its success if the report omits
+  its execution handle. `internal/messaging/task_tools.go:175–191` passes the authenticated
+  agent and launch generation plus an optional handle. `internal/server/task_handlers.go:875–888`
+  looks up the agent's current assignment, and `internal/state/tasks.go:1816–1863` accepts an
+  empty handle without matching the originating attempt or turn. TS-10.R31 explicitly keeps
+  that compatibility path for ordinary report clients. The isolated control-plane fixture
+  cancelled and released the first of two borrowed assignments in one generation. The old
+  handle was refused. The same delayed report without a handle finished the second assignment
+  and registered its result. This violates the stale-owner guarantee in planned TS-04.R134
+  and FS-09.A64, supported by FS-16.R61 and INV §§19/23. The design owner must specify how the
+  coordinated Antigravity report carries authority for its originating execution through
+  approval and result acceptance, including the boundary with TS-10.R31's existing callers.
+  Use the shared report path and ordinary user approval. Include same-generation reassignment
+  in the fake-ACP matrix and assert zero result, release or dependent effects from stale or
+  unbound reports and one settlement for a current, ordinarily approved report.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
