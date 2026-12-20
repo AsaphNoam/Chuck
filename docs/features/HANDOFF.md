@@ -302,6 +302,10 @@ None.
 
 ## Design consistency notes
 
+- Antigravity terminal: FS-01.R15 and FS-07.R2 describe the shipped Claude-only matrix.
+  When the planned R97 exception is activated, reconcile those clauses with the qualified
+  Antigravity routes. FS-09.R26 already distinguishes chat support from terminal eligibility.
+
 - Sidecar post-start review (2026-12-10): FS-24's Claude provider paragraph and TS-15 §5's
   opening feasibility language predate the private Claude fork receipt later in TS-15.
   Reconcile those statements when updating the implementation specifications. This is a
@@ -766,6 +770,99 @@ a later turn under the same handle and durable result, release and dependent ass
 The provider qualification operator owns the open signed-in FS-09.A56/A64 checks before activation.
 
 ## Review findings
+
+### [Antigravity terminal sessions and hooks](../ready-changes/antigravity-terminal.md) design (2026-12-20, `239feca2`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Review complete with five open Must-fix findings. Return the unit to its design owner before
+implementation. The provider qualification operator owns the separate packaged A65 receipts.
+Antigravity terminal remains unavailable on every driver.
+
+- **Must fix** **AGY-TERMINAL-DESIGN-1** — R97/A65 and R135 need one
+  eligibility decision for the resolved provider executable, version/source and applicable launch
+  selection, the actual driver (including the omitted-driver xterm default), and the requested
+  operation. Today `backend.SupportsTerminal` and `/api/backends` key on backend type, while
+  `/api/capabilities` probes host installation and New Agent consumes both
+  (`internal/backend/adapter.go`, `internal/server/{terminal,config_handlers}.go`,
+  `ui/src/features/launch/NewAgentModal.tsx`). Flipping the static type bit would offer terminal
+  for a second backend item using an unqualified `agy`, and the host check would admit an installed
+  driver with no provider receipt. Resume composition has no driver selection today. Specify how
+  the same evaluation feeds display and preflight for Launch, Resume and both Switch directions,
+  and how a stale or substituted executable/driver refuses before ownership changes. Exercise two
+  backend items of the same type, missing/changed proof, omitted driver and an installed unqualified
+  driver. Define A65 output checks against each driver surface: only xterm has the Chuck WebSocket
+  hub (`internal/runtime/terminal/terminal.go:486`); tmux/iTerm2 use native views. Keep unsupported
+  controls unavailable with a reason. INV §§6/12/20.
+
+- **Must fix** **AGY-TERMINAL-DESIGN-2** — Prove authorized launch inputs and registration. The
+  shipped Antigravity adapter supplies no `HookMap` or `HookLaunchArgs`, the shared composer writes
+  Claude settings, and terminal argv uses the Claude flag builder even when a resolved executable
+  replaces argv[0] (`internal/backend/adapter.go:358–394`, `internal/server/launch.go:635–655`,
+  `internal/runtime/terminal/terminal.go:639–705`). Google documents session-only settings overrides
+  and hooks loaded from workspace/global files or installed plugins. The reviewed documentation and
+  pinned evidence leave launch-only hook loading, additive persona and scoped coordination unproved.
+  A person could launch a TUI that silently ignores those inputs or starts with a different model,
+  or a setup step could change hooks for unrelated sessions. Define a provider-owned launch profile
+  and a native evidence gate before offering any route. Demonstrate effective cwd, additional dirs,
+  model and additive persona, and per-generation hook/coordination admission without editing user
+  or project configuration, changing auth/profile, or installing a persistent plugin. Existing
+  terminal mailbox exclusion is a valid A65 outcome; document it unless a scoped pull route is
+  qualified. Include two simultaneous launches and refusal after registration retirement.
+  TS-04.R135, INV §§3/4/6/12/14. [CLI flags](https://antigravity.google/docs/cli/reference/)
+  · [Hook locations](https://antigravity.google/docs/hooks/?tab=cli).
+
+- **Must fix** **AGY-TERMINAL-DESIGN-3** — Bind effective native identity and turn events. The shared
+  `SessionStart` path checks the launch token and persists a nonempty ID immediately, but the Claude
+  wrapper reads `session_id` and the store permits a later valid launch-token event to replace the
+  known ID (`internal/hooks/scripts/session-start.sh`, `internal/state/manager.go:114–206,416–441`).
+  The existing poster retries an early `SessionStart` rejection for a bounded window.
+  The documented Antigravity payload identifies `conversationId`. `PreInvocation` is a model-call
+  boundary, while the shipped budget reset expects a new `UserPromptSubmit`. The documented events
+  leave approval-wait and resumed identity acknowledgement unproved. A fast startup, a mismatched
+  Resume or a callback for a nested conversation can leave the archive without its root ID or
+  overwrite it. Mapping each invocation to a turn would reset limits inside one user prompt. Design
+  bounded, generation-scoped startup and identity confirmation, exact requested/effective checks
+  for each native handoff direction, and an explicit event map for turn start/end, approval wait and
+  process exit. Exercise early/delayed callbacks, a rejected or missing Resume ID, interleaved
+  conversations and multiple model invocations in one prompt. Keep unproved operations closed.
+  FS-09.A65, FS-01.R14, FS-07.R14/R25, TS-04.R135, INV §§1/5/6/16/20/23.
+  [Provider event and payload reference](https://antigravity.google/docs/hooks/?tab=cli).
+
+- **Must fix** **AGY-TERMINAL-DESIGN-4** — Preflight and restore the exact source. Switch selects
+  native resume via the adapter and runs a limited target check before Cancel/Stop. Hook registration
+  and full composition follow source teardown. Rollback restores the frozen selection and ID but
+  drops `prev.Driver`, so an external-terminal user can receive `switch_failed_rolled_back` with an
+  xterm session (`internal/server/switch.go:164–282,310–353,402–450`; empty selects xterm at
+  `internal/runtime/terminal/terminal.go:121–135`). Design a side-effect-free preflight for the
+  resolved target and the directional history route while the source is live, followed by a
+  lifecycle-claimed generation change. Capture the source driver with its identity, inputs and
+  native ID. Exercise invalid target preparation with zero source Cancel/Stop calls, a late target
+  failure after registration and after process start, exact rollback, and a failed rollback with
+  a recoverable archive and no second process while cleanup is unverified. FS-09.R97/A65,
+  FS-01.R26, FS-07.R16/R25, TS-04.R135, INV §§4/9/15/24.
+
+- **Must fix** **AGY-TERMINAL-DESIGN-5** — Close the process/view ownership gap. After a proved
+  `StartTab`, failed persistence or `WriteRunning` closes the view without running owned process
+  teardown. For xterm `CloseTab` only closes the PTY master. The abrupt-exit watcher clears
+  ownership without calling driver `CloseTab` or checking for a surviving leaderless group,
+  although restart reconciliation guards that case (`internal/runtime/terminal/{terminal,xterm}.go`,
+  `internal/runtime/reconcile.go`). The operator can lose Stop control over a surviving child or
+  retain an external view after Chuck reports done. Specify one generation-scoped rollback and
+  exit contract spanning the proved group, owned view, partial archive state and hook/MCP
+  registrations. Reuse live Stop's proof checks and retain actionable ownership when death cannot
+  be proved, including after restart. Inject failure after driver proof, after persistence and
+  during abrupt exit with a surviving descendant. Verify current-generation teardown and delayed
+  old callbacks without affecting a second agent. FS-09.A65, FS-07.R15/R25, TS-04.R135,
+  INV §§4/6/9/23.
+
+Evidence is in shared project resources under `antigravity-terminal-design-review/`. The isolated
+Go fixtures exercise the shipped refusal, hook/status and turn ownership, archive identity,
+xterm PTY hub, simulated external drivers, and the current teardown/rollback paths. Two negative
+fixtures confirm that reported rollback replaces a recorded `tmux` driver with `xterm` and that
+abrupt exit completes without calling the driver's close path. These checks establish Chuck
+behavior. The New Agent and card-menu suites passed 55 mocked UI checks. Isolated `--version`
+and `--help` confirmed the installed Darwin arm64 1.5.20 baseline and its documented flags. Packaged
+native qualification remains owed separately per provider/driver and directional history route,
+including real tmux/iTerm2 ownership under FS-07.A12.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
