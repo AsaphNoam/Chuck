@@ -1,8 +1,9 @@
 # Generate follow-ups in isolated Antigravity sessions
 
-**State:** Fixture implementation complete on main and queued for
-[independent product review](../features/HANDOFF.md#generate-follow-ups-in-isolated-antigravity-sessions).
-Design verification in `a3c15798` closed AGY-FOLLOWUP-DESIGN-1 through -3.
+**State:** Fixture implementation complete on main. The
+[product review findings](../features/HANDOFF.md#generate-follow-ups-in-isolated-antigravity-sessions)
+AGY-FOLLOWUP-1 through -4 closed in `11dc09dd`. Design verification in `a3c15798`
+closed AGY-FOLLOWUP-DESIGN-1 through -3.
 The separate fresh and native FS-09.A63 activation gates remain open.
 
 **Why:** Complete the operator-requested Antigravity expansion.
@@ -45,15 +46,17 @@ vocabulary. A persistent Clone receipt supplies no isolation or disposal authori
 | Event | Next state and durable owner | Observable result |
 |---|---|---|
 | Pending item claimed, but invalid input, stale origin or neither eligible route | Follow-ups worker settles the exact attempt without allocating | Existing item remains editable with a generation failure |
+| Worker or reconciliation adapter starts | The ledger owns scratch before creation and the process birth before the adapter can initialize | Restart can release local-only startup without a provider call |
 | Eligible route about to allocate | Worker persists the route allocation in the cleanup ledger before releasing the effect | Allocation is covered even before an ID arrives |
 | Allocation acknowledged with proved ownership | Worker records the ID against that allocation and verifies restricted setup, effective model and native cut where applicable | Only verified setup can send a formulation prompt |
 | Definite refusal, unproved native cut, or busy/advanced parent on unchanged revision/session/selection | Worker settles any native allocation first, then independently admits and reserves fresh over the frozen prefix if eligible | Fresh has its own route result. With no qualified fresh route, generation fails |
 | Lost reply, source-ID echo, unknown ownership, or failed disposal without settlement proof | Allocation remains owed. The worker runs bounded cleanup and hands off residual work to the reconciler | Cleanup remains visible. No fallback or item generation retry while owed |
+| Formulation prompt may have been emitted and has no confirmed terminal outcome | Worker settles cleanup and records attempt failure | Capture survives without an automatic fresh prompt |
 | Cancel, timeout, manual edit, resolve, delete or supersede | Follow-ups revokes delivery authority and the grant. Worker or reconciler still owns cleanup for that allocation | Item state and manual edits survive. Cancellation never stops the parent |
 | Restart before allocation reply, before ID recording, or during either route | Claimed attempt becomes interrupted. Reconciler claims only owed allocations under their creating scope | No replay. If native had already settled, reconcile only any independently recorded fresh obligation |
 | Crash after provider disposal and before ledger settlement | Reconciler verifies release idempotently by the original allocation identity | No parent deletion and no duplicate allocation |
 | Scope unavailable during reconciliation | Reconciler retains the allocation with bounded retry and visible blocker until exact-scope proof is available | Manual editing remains available and generation retry stays blocked |
-| Valid result and durably settled cleanup | Existing item/attempt/revision transaction checks current authority and frozen provenance | One generated result with actual route, or a stale/cancelled outcome |
+| Valid result and durably settled cleanup | Existing item/attempt/revision transaction checks current authority under the attempt deadline. Native publication holds the origin's idle turn lock across its final head check and commit | One generated result with actual route, eligible fresh continuation on head advancement, or a stale/cancelled outcome |
 | Late allocation or prompt callback | Only the matching still-owed allocation may use verified allocation evidence. A fenced prompt callback changes no item or route state | No cleanup of the replacement, republish, wake or registration |
 | Explicit retry after settlement | Follow-ups claims a new attempt and freezes the current origin again | Same item, new attempt and fresh qualification checks |
 

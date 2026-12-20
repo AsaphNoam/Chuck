@@ -70,11 +70,30 @@ links the setup change, seven expansion units and their provider acceptance crit
 - **Antigravity Follow-ups design review closed.** Independent [verification](#antigravity-follow-ups-design-verification)
   of `db8946b3` closed **AGY-FOLLOWUP-DESIGN-1** through **-3** from `b60670f4`.
   The [fixture-backed implementation](#generate-follow-ups-in-isolated-antigravity-sessions)
-  has four open findings from independent product review, routed to `/fix`.
+  closed all four product review findings.
   Both production routes remain unavailable pending their own packaged signed-in receipts.
   The provider qualification operator owns the two [FS-09.A63 gates](ACCEPTANCE-GATES.md#antigravity-follow-up-activation).
 
 ## Active change
+
+<a id="generate-follow-ups-in-isolated-antigravity-sessions"></a>
+
+[Generate follow-ups in isolated Antigravity sessions](../ready-changes/antigravity-follow-ups.md)
+closed **AGY-FOLLOWUP-1** through **-4** from `f2b8e9ed` in `11dc09dd`.
+Fake ACP verified that an unconfirmed native prompt ends with one dispatch and no
+publication. A definite pre-prompt refusal can fall back after cleanup. Deadline and
+cancellation barriers preserved the raw capture. A late parent append continued the same
+attempt on independently qualified fresh using the frozen prefix, while an Edit fenced it.
+Crash fixtures held initialize in the worker and the reconciler, then verified exact local
+teardown on restart with a second home's scratch present.
+
+The independent fix check (Codex `gpt-6.2-sol` High, Fast requested, Chuck task
+`tk_2823e6e8f148caaa`) found that an ordinary Send could advance the head between the final
+check and commit. The fix holds the origin's turn lock for both. The regression passed
+with the lock and failed in an overlay that removed it. Both Go variants, the focused
+FTS5 race checks, spec checks and the embedded build passed. Evidence is in shared
+project resources under `antigravity-follow-ups-fix/`. The provider qualification operator
+owns the two open [FS-09.A63 gates](ACCEPTANCE-GATES.md#antigravity-follow-up-activation).
 
 [Clone, fork and edit Antigravity conversations](../ready-changes/antigravity-history.md)
 closed AGY-HISTORY-1 through -4 from `6c817576`. The independent check (Codex
@@ -640,63 +659,6 @@ qualification operator owns both gates. [CLI changelog](https://antigravity.goog
 [ACP sessions](https://antigravity.google/docs/ide/extensions/acp/#sessions)
 
 ## Review findings
-
-<a id="generate-follow-ups-in-isolated-antigravity-sessions"></a>
-
-### Generate follow-ups in isolated Antigravity sessions — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Independent review of the [ready change](../ready-changes/antigravity-follow-ups.md),
-`a3c15798..74903049` and handoff `4f38f5dd` (FS-09.R95/A63, TS-04.R133,
-TS-15.R1–R10, TS-16.R7–R8). The supplied FTS5 server and store fixtures passed with
-`-race` in isolated homes. They cover independent receipt admission, empty MCP inventory,
-tool and permission refusal, parent preservation, exact disposal, and retry fencing.
-The prompt call-site inventory passed in both Go variants. Additional checks used the
-real Follow-ups worker, store and HTTP routes with fake ACP, and exercised the actual
-startup scratch sweep. Their overlays and logs are in shared project resources under
-`antigravity-follow-ups-product-review/`.
-
-- **Must fix** **AGY-FOLLOWUP-1** — An emitted native prompt with an unconfirmed terminal
-  outcome can dispatch again on fresh. The fake consumed one native prompt and emitted
-  prose, then returned an empty terminal response. Cleanup settled, and the same attempt
-  sent a second formulation prompt and published its fresh result.
-  `internal/runtime/antigravity_sidecar.go:416–437` and
-  `internal/runtime/sidecar.go:489–500,789–794` let an unconfirmed prompt share the
-  fallback path for a pre-prompt refusal. Preserve the prompt disposition across cleanup.
-  With both receipts, verify one prompt and zero publications after an ambiguous terminal
-  response, while a definite pre-prompt refusal still falls back after settlement
-  (TS-04.R133, TS-15.R2/R7/R9, INV §§15/20/24).
-- **Must fix** **AGY-FOLLOWUP-2** — A result can publish after the attempt deadline.
-  A barrier after the settled fresh runtime outcome and before the server commit allowed
-  the attempt deadline to expire. The item still completed and advanced to revision 2.
-  Check the attempt context at the final publication fence
-  (`internal/server/follow_ups.go:1106–1139`). Repeat with timeout and cancellation
-  while publication waits and verify that the raw item survives and cleanup stays settled
-  (TS-04.R133, TS-15.R9, TS-16.R7–R8, INV §§5/18/24).
-- **Must fix** **AGY-FOLLOWUP-3** — If an ordinary parent turn advances the head after the
-  native runtime returns but before publication, the final fence reports stale and
-  ends the attempt. The barrier probe kept the original revision, session and selection,
-  with native cleanup settled and a qualified fresh receipt. It observed one native
-  prompt and a failed item. At `internal/server/follow_ups.go:1125–1139` preserve the same
-  attempt's fresh continuation over the frozen prefix when only native head eligibility
-  is lost. Keep Edit, rewind and replacement fenced. Exercise the final publication
-  barrier and check fresh allocation follows native settlement (TS-04.R133, TS-15.R2,
-  INV §§5/20/24).
-- **Must fix** **AGY-FOLLOWUP-4** — The adapter and its scratch precede both the
-  cleanup reservation and initialize completion
-  (`internal/runtime/antigravity_sidecar.go:254–278,341–376`). A crash in that window
-  leaves no row to drive restart cleanup. The startup fixture removed the ordinary
-  sidecar's own tagged scratch and preserved foreign scratch, while the interrupted
-  Antigravity scratch remained
-  (`internal/server/follow_ups.go:648–661`, `internal/runtime/sidecar.go:113–124`).
-  Give startup and reconciliation adapters durable local resource ownership and recover
-  pre-allocation interruptions without treating owed scratch as abandoned. Exercise a
-  crash with initialize held, verify ownership before signaling the adapter, and check
-  exact scratch removal with another home present (TS-04.R133, TS-15.R8–R9,
-  INV §§4/6/15/18/23).
-
-The `/fix` worker owns the whole implementation unit. The provider qualification operator
-owns the two open [FS-09.A63 gates](ACCEPTANCE-GATES.md#antigravity-follow-up-activation).
-Production fresh and native each require their own packaged signed-in receipt.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

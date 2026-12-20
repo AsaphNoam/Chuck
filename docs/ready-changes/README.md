@@ -63,9 +63,8 @@ Select by scope. Each item owns a separate implementation and review unit.
 
 ## Changes in progress
 
-- [Generate follow-ups in isolated Antigravity sessions](antigravity-follow-ups.md) — fixture
-  implementation queued for independent product review. Separate fresh and native activation
-  receipts are owed.
+- [Generate follow-ups in isolated Antigravity sessions](antigravity-follow-ups.md) — fixture-backed
+  repairs verified. Separate fresh and native activation receipts are owed.
 
 - [Clone, fork and edit Antigravity conversations](antigravity-history.md) — fixture-backed
   repairs verified. Four separate live qualifications remain open.
