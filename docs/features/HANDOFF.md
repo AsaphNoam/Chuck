@@ -97,20 +97,10 @@ links the setup change, seven expansion units and their provider acceptance crit
 Shared user-file reader (human `/work`, 2026-12-20): FS-03.R82 implemented. Sent file
 attachments open the read-only viewer modal from their retained uploaded bytes. Review unit below.
 
-**Offer an explicit bundled Antigravity runtime** is active under the
-[approved unit](../ready-changes/antigravity-distribution.md). Base `bf0c00cb`.
-The schema-2 storage slice (`8bda3714`) preserves explicit choices and invalid-marker repairs.
-The release slice verifies archive identity, retains the writer independently of the application
-version, and recovers the sealed pointer pair. The tagged v0.29.0 fixture refused the supporting
-layout before stage or reuse. The stable command and supporting installer settled the exact raw
-partial pairs at the three publication points. Malformed intent, changed bytes, same-version
-conflict and stale writer dispatch refused. Evidence is in shared project resources
-`antigravity-distribution/release-final.log`. Provider admission, rendered Settings, ACP and
-xterm lifecycle passed with the isolated dummy runtime. The tagged predecessor catalog round
-trip passed with a compatible disposable state database. Application rollback left the real
-fixture home intact, and the predecessor refused to open its newer state database. Record the
-independent database compatibility finding in the product review. Production qualification
-remains open.
+[Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
+implemented in `bf0c00cb..e3e46456`. The supervisor owns dispatch of its single product review.
+Same-home predecessor dashboard startup remains blocked by
+[state database compatibility](#antigravity-predecessor-state-compatibility).
 
 Desktop stopped-agent recency (human `/work`, 2026-12-20): implemented FS-02.R45/A28;
 running cards retain manual order, stopped cards use mobile message recency within each group.
@@ -441,6 +431,34 @@ None.
   switch shows it above the composer.
 
 ## Review queue
+
+### Offer an explicit bundled Antigravity runtime
+
+- `bf0c00cb..e3e46456` covers schema-2 source storage, staged release and stable writer,
+  shared process admission, and Settings source/repair. FS-09.R99/R101/A67/A69, FS-10.R28/R29/A16,
+  TS-04.R137/R138 and TS-06.R38/R39.
+- Real v0.29.0 read and saved the catalog with a compatible disposable database.
+  Readback verified both edited rows, stale-write refusal, Bundled restoration, delete/recreate
+  and explicit Installed. Separate process-exit injections before and after catalog rename
+  verified complete saved bytes and effective source after restart.
+- Actual v0.29.0 refused the supporting archive before checking reuse. The supporting
+  installer sealed the cutover and recovered shim loss. Stable and installer retry settled the
+  inspected raw pairs before commit, after commit and before clearing intent. Competing writers,
+  conflicting archives, altered bytes, malformed intent, unexpected pointers and a paused stale
+  writer refused. A running dashboard retained its physical provider path across rollback.
+- Chromium and fake ACP exercised Installed default, explicit
+  Bundled save, reported version, unavailable selection repair, auth, import, ACP and xterm
+  Launch/Stop/Resume, both Switch directions and a late exact-source rollback after a Settings
+  change. Dummy update and descendant write attempts were denied. A dummy receipt bound the
+  usage process to the running Bundled executable and verified the resulting count.
+- Shared project resources `antigravity-distribution/verification.md` links the repeatable
+  harnesses, screenshots and logs. The untagged Go suite, focused race checks and 1,703 UI tests
+  passed. The initial spec check reported the existing STOPPED-RECENCY-VERIFY-1 finding prefix
+  and fix-model formatting errors. Concurrent edits corrected those two lines and the final
+  spec check passed.
+- The supervisor dispatches the product review across the complete range. Same-home
+  v0.29.0 startup needs the compatibility decision below. The release and provider qualification
+  owners retain the [production gates](ACCEPTANCE-GATES.md#antigravity-distribution-activation).
 
 ### Shared user-file reader
 
@@ -1183,6 +1201,20 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 ## Review findings
 
+<a id="antigravity-predecessor-state-compatibility"></a>
+
+### AGY-DISTRIBUTION-STATE-1 — Antigravity predecessor state compatibility — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** AGY-DISTRIBUTION-STATE-1 (INV §§9/24) — After the supporting dashboard opens a disposable
+  Chuck home, the stable writer rolls back successfully and `chuck --version` reports v0.29.0.
+  The tagged dashboard then refuses `state.db` with migration 101 > 89 before serving Settings
+  (`79bd249a:internal/state/migrate.go:86`). The higher migration already exists at the
+  implementation base. The writer leaves the catalog and database alone. The fixture proved
+  the catalog round trip separately with a compatible v0.29.0 database. It cannot satisfy
+  the same-home Settings and restart journey in FS-09.R101/A69 and FS-10.R28. Resolve the state
+  compatibility contract, then verify the actual predecessor opens the same home and preserves
+  current state and its edits on return. See `antigravity-distribution/settings-final.log`.
+
 ### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Worth fixing** (INV §17) the full UI run during desktop stopped-recency work failed
@@ -1417,6 +1449,10 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   at 360, 390 and 430px (TS-08.R180, INV §§13/17). The rendered suite went from 41/45 to 45/45.
 
 ## Blocked on human
+
+Same-home rollback to v0.29.0 needs a state database compatibility decision before the
+predecessor dashboard acceptance can pass. The operator owns the scope of that work.
+[AGY-DISTRIBUTION-STATE-1](#antigravity-predecessor-state-compatibility).
 
 Antigravity inclusion for `darwin-arm64` needs an applicable redistribution grant from Google
 or a repository record of such a grant. The release owner owns that decision and evidence before

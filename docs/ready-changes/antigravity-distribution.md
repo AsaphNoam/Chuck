@@ -1,6 +1,7 @@
 # Offer an explicit bundled Antigravity runtime
 
-**State:** In progress
+**State:** Fixture implementation on main in `bf0c00cb..e3e46456`. Product review queued.
+Same-home predecessor dashboard acceptance is blocked by state database compatibility.
 
 **Why:** Complete the operator-requested Antigravity expansion.
 
@@ -41,6 +42,11 @@ for `darwin-arm64` before assembling a real archive. Other targets are outside t
 The provider qualification operator owes the pinned updater and write-protection evidence and
 separate signed-in compatibility and operation receipts before enabling real Bundled routes.
 Public release is a separate operation.
+
+The tagged predecessor completed the catalog round trip using a disposable database it could
+read. A restart on the supporting dashboard's unchanged fixture home refused migration 101
+because v0.29.0 knows through 89. The [review finding](../features/HANDOFF.md#antigravity-predecessor-state-compatibility)
+records the independent blocker for the same-home journey.
 
 ## Lifecycle and recovery
 
