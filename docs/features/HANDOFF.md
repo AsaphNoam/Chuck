@@ -525,6 +525,28 @@ None.
 
 ## Confirmed investigations
 
+### ANN-RECIPIENT-OVERFLOW-1 — repaired another-agent annotation footer overflow (2026-12-20)
+
+Closed the trivial/easy unit investigated in `67856213`. Long native-select options forced
+the desktop footer's auto grid column wider than its tray, clipping New agent and switches.
+The footer now uses a bounded column and its select can shrink within that column.
+FS-13.A10 adds rendered long-recipient coverage for R18/R20/R22 (TS-08.R53, INV §§13/17).
+Phone selects already have a zero minimum and full width; room trays use the older flex
+layout rather than this redesigned grid. Those sibling paths were inspected, not restyled.
+
+Pre-fix Chromium reproduced a 330px column inside 254px of available space with New agent
+not hit-testable. The repaired source passed seven pointer/geometry cases: agent docked
+1024×900 and 1600×1000, dashboard overlay 1280×720, short 1024×600 and all four skins.
+Both the reported label and a much longer option fit; all target choices, switches and Send
+remained reachable. The dashboard fixture required scrolling its card into the viewport.
+Shared resources `annotation-recipient-overflow/regression.mjs`, `regression.json` and
+`fixed-annotation-recipient.png` retain the checks and screenshot; API calls were mocked.
+
+Checks: `npm run build` (including style contract), `make -o ui embed`, `make check-specs`
+and `git diff --check` passed. Full `npm test`: 1,704 passed, one existing UI-REMOTE-GAPS-1
+failure; the whole unchanged AgentScreen file then passed 106/106. That separate recovery
+finding remains open. No independent check is required at this unit's trivial/easy band.
+
 ### PHONE-MARKDOWN-OVERFLOW-1 — repaired phone Markdown scrolling (2026-12-09)
 
 Android Chrome showed the table and its following prose panning together. The phone's implicit
@@ -573,6 +595,8 @@ It is a recovery test, so it stays open until its cause is explained (TS-09, INV
 It recurred twice on 2026-12-19 in full suites for the Copy image fix, after 36.6s and 37.4s.
 Isolated reruns took 7.9s and passed, and the whole `AgentScreen.test.tsx` file passed 106/106.
 That fix changed only the phone reader's dialog in `ui/src/remote`.
+It recurred during ANN-RECIPIENT-OVERFLOW-1 on 2026-12-20 (1,704 other tests passed);
+the unchanged file passed 106/106 on its focused rerun. No remote source changed.
 
 ### CLI-PIPELINE-STOP-1 — operator journey stale stop accepted (2026-12-19)
 
@@ -1181,42 +1205,6 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
-
-### ANN-RECIPIENT-OVERFLOW-1 — another-agent annotation footer overflow — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-Investigation 2026-12-20, source `d2800104`. Operator report: selecting “Another agent”
-makes the annotation UI bigger and pushes “New agent” off screen. Supplied screenshots show
-desktop Core styling and `Architecture Consultant (blankslate · Chuck)`; exact browser,
-viewport, zoom and incident binary revision were not supplied. **Must fix; confirmed source
-defect and browser reproduction; probable attribution to this screenshot's installed build.**
-
-Trigger: open the agent annotation tray at a narrow docked width, then select Another agent.
-`AnnotationTray.tsx:98` mounts a native select whose options include full name/persona/project.
-`ui/src/styles/features/annotation-drawer.css:76` makes the footer a grid with an implicit auto
-column; the select retains its intrinsic minimum width. Its longest option widens the shared
-column, including the recipient segments, switches and Send. The tray clips that overflow.
-FS-13.R18/R20 require reachable delivery controls in both tray forms; R22 defines segmented
-recipients (TS-08.R53, INV §13). No requirement gap or delivery/backend failure was found.
-
-Isolated Vite/Chromium with mocked APIs reproduced the supplied recipient label. At 1024×900,
-the tray stayed 288px wide: selecting Another agent enlarged its footer column from 254px to
-330px, with scroll width 362px in a 286px viewport. New agent's center stopped hit-testing.
-This occurs before choosing a recipient because native selects size from all options. Replacing
-the option label with Riley removed the overflow. Browser-only `min-width:0; max-width:100%`
-on the select also restored the 254px column and New agent hit-testing. A bounded grid column
-plus the select constraint likewise worked. At 1600×1000 the wider 460px tray already fit this
-label. A 760px viewport reproduced the overflowing recipient state as well; do not use its
-initial pre-toggle position as settled layout evidence. No page errors or live API mutations.
-The outer tray did not grow in the measured reproduction; its contents did.
-
-Evidence: shared resources `annotation-recipient-overflow/` contains `probe.mjs`,
-`geometry.json`, and before/intervention screenshots. Current stylesheet history ends at
-`2b650d16`; no intervening repair found. Product and spec files remain read-only.
-Next owner: `/fix ANN-RECIPIENT-OVERFLOW-1`. Bound the footer/select to available width;
-verify real pointer reach for all three targets, both switches and Send with long labels,
-docked/overlay layouts, short heights and supported skins. Preserve vertical footer scrolling.
-Investigation checks: browser reproduction and diagnostic controls passed; documentation
-checks are recorded in the commit.
 
 <a id="antigravity-predecessor-state-compatibility"></a>
 <a id="antigravity-distribution-review"></a>

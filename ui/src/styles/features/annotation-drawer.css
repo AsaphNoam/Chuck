@@ -73,7 +73,9 @@
   .annotation-redesign .annotation-add-overall { display: inline-flex; align-items: center; gap: var(--ad-space-1); color: var(--ad-action-secondary); font-size: var(--ad-size-compact); }
   /* The action block carries the footer's bottom padding, so while the footer
      scrolls its sticky edge meets the tray's edge with nothing peeking below. */
-  .annotation-redesign .annotation-tray-footer { display: grid; gap: var(--ad-space-3); margin: 0; padding: var(--ad-space-4) var(--ad-space-4) 0; }
+  .annotation-redesign .annotation-tray-footer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ad-space-3); margin: 0; padding: var(--ad-space-4) var(--ad-space-4) 0; }
+  /* Recipient names must not set the minimum width of the entire footer. */
+  .annotation-redesign .annotation-tray-footer > select { min-width: 0; max-width: 100%; }
   .annotation-redesign .annotation-tray-actions { padding-bottom: var(--ad-space-4); }
   .annotation-redesign .annotation-recipient { min-width: 0; margin: 0; padding: 0; border: 0; font-size: var(--ad-size-compact); }
   .annotation-redesign .annotation-recipient legend { margin-bottom: var(--ad-space-2); font-weight: 600; }

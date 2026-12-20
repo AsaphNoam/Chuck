@@ -355,6 +355,10 @@ Each acceptance item names its delivered verification.
   `ui/src/components/chat/renderers/DiffBlock.test.tsx`.
 - **A10** (R3–R4, R18) — A tray with three drafts renders them in the scrollable body and keeps its
   target and Send action in a separate fixed footer: `ui/src/components/chat/AnnotationTray.test.tsx`.
+  In a rendered browser, choosing Another agent with long name/persona/project options keeps
+  the recipient dropdown, all three target choices, switches and Send within the tray's width.
+  Verify pointer reach in docked and overlay forms, including short heights and supported skins;
+  footer controls may scroll vertically under R18 but must not widen or clip horizontally.
 - **A12** (R20–R21) — With drafts pending, a wide transcript region renders the tray as a
   docked column beside the transcript and a narrow one renders the floating overlay; the collapse
   control reduces the column to its pending-count strip, expands again, and the collapsed flag
