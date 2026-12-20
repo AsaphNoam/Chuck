@@ -37,12 +37,14 @@ func (tmuxDriver) StartTab(spec TabSpec) (*Tab, error) {
 	// seed a new tmux server's global environment.
 	args = append(args, command)
 	if out, err := exec.Command("tmux", args...).CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("terminal: tmux new-session: %w: %s", err, strings.TrimSpace(string(out)))
+		if strings.HasPrefix(strings.TrimSpace(string(out)), "duplicate session: ") {
+			return nil, fmt.Errorf("terminal: tmux refused a duplicate view")
+		}
+		return nil, fmt.Errorf("%w: tmux new-session: %v", errViewUncertain, err)
 	}
 	tab := &Tab{Driver: "tmux", tmuxName: name, IDs: map[string]string{"tmux_session": name}}
 	fail := func(err error) (*Tab, error) {
-		_ = exec.Command("tmux", "kill-session", "-t", name).Run()
-		return nil, err
+		return tab, err
 	}
 	h, err := launch.await(bootstrapHandshakeWait)
 	if err != nil {
@@ -59,6 +61,9 @@ func (tmuxDriver) StartTab(spec TabSpec) (*Tab, error) {
 		return fail(err)
 	}
 	tab.TTY, tab.PGID, tab.Birth = tty, pid, birth
+	if err := spec.admit(launch, tab); err != nil {
+		return fail(err)
+	}
 	if spec.Title != "" {
 		_ = exec.Command("tmux", "rename-window", "-t", name, spec.Title).Run()
 	}

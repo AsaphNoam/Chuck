@@ -109,6 +109,12 @@ func TestBootstrapExecsExactEnvironmentWithProof(t *testing.T) {
 	if _, err := os.Stat(launch.recordPath()); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("launch record was not consumed: %v", err)
 	}
+	if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("CLI ran before admission")
+	}
+	if err := launch.admit(); err != nil {
+		t.Fatal(err)
+	}
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		if data, err := os.ReadFile(out); err == nil && len(data) > 0 {

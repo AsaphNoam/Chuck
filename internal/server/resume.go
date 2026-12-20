@@ -215,6 +215,9 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 	if ae := s.freshEditCleanupGate(id); ae != nil {
 		return ae
 	}
+	if ae := s.terminalSwitchRecoveryGate(id); ae != nil {
+		return ae
+	}
 	if ae := s.acquireAgentStart(agent.Project, id); ae != nil {
 		return ae
 	}

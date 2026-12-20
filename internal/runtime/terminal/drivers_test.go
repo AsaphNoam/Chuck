@@ -239,6 +239,45 @@ func TestExternalDriverHandshakeFailureRefusesLaunch(t *testing.T) {
 	}
 }
 
+func TestITermRecoveryClosesReservedViewBeforeDriverReply(t *testing.T) {
+	f := newDriverFixture(t)
+	peer := f.launch(t, "a_peer", "iterm2", filepath.Join(t.TempDir(), "out"))
+	const agentID, generation = "a_before_reply", "driver-reply-lost"
+	handle := machineHandle(agentID, generation)
+	if err := f.store.ReserveTerminalStart(agentID, generation, "iterm2", handle, true); err != nil {
+		t.Fatal(err)
+	}
+	launch, command, err := prepareOwnedLaunch(TabSpec{Cwd: t.TempDir(), Command: []string{"/bin/cat"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer launch.cleanup()
+	script, err := renderTemplate(createTabTmpl, createTabParams{
+		TabTitle: escapeAppleScript(handle), LaunchCommand: escapeAppleScript(command),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := runOsascript(script)
+	fields := strings.Fields(out)
+	if err != nil || len(fields) != 3 {
+		t.Fatalf("fixture view creation: %q %v", out, err)
+	}
+	view := filepath.Join(f.dir, "iterm-"+fields[1]+".json")
+	// The fixture discards the driver's reply and revokes the bootstrap before
+	// creating a new runtime over the retained generation reservation.
+	launch.cleanup()
+	if err := New(f.store).Stop(context.Background(), agentID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(view); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("pre-reply view still exists: %v", err)
+	}
+	if rt.ClassifyProcess(peer.PID, peer.ProcessBirth) != rt.ProcessOwned {
+		t.Fatal("pre-reply recovery disturbed the peer terminal")
+	}
+}
+
 func orphanAlive(pid int) bool {
 	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if syscall.Kill(pid, 0) != nil {

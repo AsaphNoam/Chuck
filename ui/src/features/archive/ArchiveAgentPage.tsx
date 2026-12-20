@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getTranscript, restoreAgent, resumeAgent } from "../../api/client";
-import { useProjects } from "../../api/config";
+import { useBackends, useProjects } from "../../api/config";
+import { antigravityTerminalReason } from "../../schemas/backends";
 import { projectTitle as projectTitleFor } from "../../lib/labels";
 import { sseClient } from "../../api/sse";
 import { AgentBreadcrumb, AgentIdentity } from "../../components/chat/ChatPanel";
@@ -41,6 +42,10 @@ export function ArchiveAgentPage() {
   const fast = metadata?.fast === true;
   const createdAt = textField(metadata?.created_at);
   const { data: projects } = useProjects();
+  const { data: backends } = useBackends();
+  const resumeReason = !agent?.archived && (agent?.interface ?? metadata?.interface) === "terminal"
+    ? antigravityTerminalReason(backends, agent?.backend ?? backend, "resume")
+    : undefined;
   const projectTitle = projectTitleFor(projects, project);
 
   // The read outcome is surfaced, never swallowed: an unknown id offers no
@@ -121,13 +126,15 @@ export function ArchiveAgentPage() {
           <button
             type="button"
             className="resume-btn ad-button-primary"
-            disabled={resuming}
+            disabled={resuming || !!resumeReason}
+            title={resumeReason}
             onClick={() => void (agent?.archived ? doRestore() : doResume())}
           >
             {resuming ? (agent?.archived ? "Restoring…" : "Resuming…") : agent?.archived ? "Restore" : "Resume"}
           </button>
         )}
       </header>
+      {resumeReason && <p className="form-hint">{resumeReason}</p>}
       {error ? <p className="archive-error">{error}</p> : <LoadNotice load={load} onRetry={() => setAttempt((n) => n + 1)} />}
       <div data-slot="content">{search.notice}{followUpSource.notice}{!unknown && <TranscriptView agentId={id} events={events} sharedRoot={(project && projects?.[project]?.resource_dir) || ""} sourceActive={false} annotationsEnabled={agent?.interface !== "terminal"} fileTabs={fileTabs} onOpenFile={openFileInViewer} reveal={followUpSource.reveal} searchReveal={search.reveal} readingSearch={search.requested} inlineDiffs panelSlots={panelSlots} />}</div>
       {/* No Composer — read-only view */}

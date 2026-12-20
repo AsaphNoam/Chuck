@@ -300,6 +300,7 @@ UPDATE agents AS a
 SET (backend, model, effort, fast, interface) =
     (SELECT backend, model, effort, fast, interface FROM sessions WHERE agent_id = a.agent_id)
 WHERE NOT EXISTS (SELECT 1 FROM running WHERE agent_id = a.agent_id)
+  AND NOT EXISTS (SELECT 1 FROM terminal_switches WHERE agent_id = a.agent_id)
   AND EXISTS (SELECT 1 FROM sessions WHERE agent_id = a.agent_id AND backend <> a.backend)`)
 	return err
 }

@@ -127,17 +127,44 @@ export function parseProviderRuntimes(raw: unknown): ProviderRuntimes {
 export type BackendsResponse = z.infer<typeof backendsResponseSchema> & {
   backend_support: BackendSupport;
   provider_runtimes: ProviderRuntimes;
+  terminal_operations?: TerminalOperations;
 };
+
+type TerminalOperation = "launch" | "resume" | "chat_to_terminal" | "terminal_to_chat";
+const terminalVerdict = z.object({ available: z.boolean(), reason: z.string().max(512).optional() });
+const terminalOperations = z.record(z.string(), z.object({
+  launch: terminalVerdict.optional(),
+  resume: terminalVerdict.optional(),
+  chat_to_terminal: terminalVerdict.optional(),
+  terminal_to_chat: terminalVerdict.optional(),
+}));
+type TerminalOperations = z.infer<typeof terminalOperations>;
+
+export function antigravityTerminalReason(
+  backends: BackendsResponse | undefined,
+  item: string,
+  operation: TerminalOperation,
+): string | undefined {
+  if (backends?.backends[item]?.type !== "antigravity-acp") return;
+  const verdict = backends.terminal_operations?.[item]?.[operation];
+  if (verdict?.available) return;
+  return verdict?.reason || "Antigravity terminal eligibility could not be verified.";
+}
 
 // withBackendSupport replaces the wire read-only metadata (backend_support,
 // provider_runtimes) with its tolerant parse, leaving the editable catalog
 // exactly as the server sent it.
-export function withBackendSupport<T extends object>(res: T): T & { backend_support: BackendSupport; provider_runtimes: ProviderRuntimes } {
-  const wire = res as { backend_support?: unknown; provider_runtimes?: unknown };
+export function withBackendSupport<T extends object>(res: T): T & {
+  backend_support: BackendSupport;
+  provider_runtimes: ProviderRuntimes;
+  terminal_operations?: TerminalOperations;
+} {
+  const wire = res as { backend_support?: unknown; provider_runtimes?: unknown; terminal_operations?: unknown };
   return {
     ...res,
     backend_support: parseBackendSupport(wire.backend_support),
     provider_runtimes: parseProviderRuntimes(wire.provider_runtimes),
+    terminal_operations: terminalOperations.safeParse(wire.terminal_operations).data,
   };
 }
 

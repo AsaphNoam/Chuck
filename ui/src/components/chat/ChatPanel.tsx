@@ -5,6 +5,7 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { RevealInFinderProvider } from "../../lib/revealInFinder";
 import { cancelTurn, resumeAgent, setSessionConfig, stopAgent, switchRuntime } from "../../api/client";
 import { useBackends, useProjects, useRoles } from "../../api/config";
+import { antigravityTerminalReason } from "../../schemas/backends";
 import { projectTitle as projectTitleFor } from "../../lib/labels";
 import { personaIdentityLabel } from "../../lib/personas";
 import type { AgentState } from "../../api/types";
@@ -254,6 +255,7 @@ function AgentPanel({ id }: { id: string }) {
   const runtimeChanged = runtime.backend !== currentRuntime.backend || runtime.model !== currentRuntime.model;
   const runtimeListed = !!selectedBackend && !!selectedModel;
   const editableRuntime = agent.running && agent.interface === "chat";
+  const terminalResumeReason = agent.interface === "terminal" ? antigravityTerminalReason(backends, agent.backend, "resume") : undefined;
   const currentModel = backends?.backends[agent.backend]?.models[agent.model];
   const stagedRuntime = runtime.backend !== agent.backend || runtime.model !== agent.model;
   const quota = decodeQuotaState(agent.quota);
@@ -325,7 +327,7 @@ function AgentPanel({ id }: { id: string }) {
   };
   const composer = agent.interface === "terminal" ? (
     <p className="terminal-readonly chat-composer" data-slot="composer">
-      {agent.running ? "Terminal agents receive input in the terminal tab." : "This terminal agent is stopped. Resume to restart it."}
+      {agent.running ? "Terminal agents receive input in the terminal tab." : terminalResumeReason || "This terminal agent is stopped. Resume to restart it."}
     </p>
   ) : (
     <div className="chat-composer" data-slot="composer">
@@ -387,7 +389,7 @@ function AgentPanel({ id }: { id: string }) {
         </button>}
         </div>
         {!agent.running && (
-          <button type="button" className="resume-btn ad-button-primary" disabled={resuming} onClick={() => void resume()}>
+          <button type="button" className="resume-btn ad-button-primary" disabled={resuming || !!terminalResumeReason} title={terminalResumeReason} onClick={() => void resume()}>
             {resuming ? "Resuming…" : "Resume"}
           </button>
         )}

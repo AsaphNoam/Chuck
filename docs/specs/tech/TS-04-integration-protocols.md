@@ -2719,6 +2719,14 @@ through the existing launch, registration, terminal and switch owners.
   source restoration route. Loss of admission proof for a new start leaves Stop available for
   an already-owned generation subject to its process proof.
 
+  The desktop backend response projects `terminal_operations` by Antigravity backend item and
+  operation (`launch`, `resume`, `chat_to_terminal`, `terminal_to_chat`), with the default
+  terminal driver resolved for a new target. Each entry carries `available` and a refusal reason
+  when unavailable. The capability response includes the per-driver Antigravity qualification
+  gate alongside host installation availability. These read-only fields carry no receipt
+  evidence or launch secrets. Resume accepts a `driver` override and otherwise reads the driver
+  recorded by the last terminal session metadata. Missing metadata on older archives uses xterm.
+
 - **Launch inputs and registration.** Compose a provider-owned interactive profile via the shared
   LaunchSpec resolvers. Use provider-native argv/env for the resolved executable, cwd, approved
   additional roots, model, additive persona and native resume request. The Claude flag builder and

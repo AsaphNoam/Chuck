@@ -222,10 +222,10 @@ must refuse success for that operation rather than advertise successful control.
 ## 7. Traceability
 
 - **Runtime:** `internal/runtime/terminal/terminal.go` (`Start`/`Resume`/`SendPrompt`/`Cancel`/
-  `Stop`/`StartActivation`, `launchArgv`, `interactiveBinary`, `reconcileOrphanStop`,
+  `Stop`/`StartActivation`, `launchArgv`, `interactiveBinary`, `stopRecorded`,
   `scheduleInitialIdle`), `capabilities.go` (`Probe`, `DriverAvailable`), `driver.go`, `xterm.go`,
   `tmux.go`, `iterm2.go`, `ptyhub.go`, `bridge.go`.
-- **Server seam:** `internal/server/terminal.go` (`terminalSupported`, `validateTerminalDriver`,
+- **Server seam:** `internal/server/terminal.go` (`terminalAdmission`, `validateTerminalDriver`,
   `handleCapabilities`, `handleTerminalWS`), `launch.go` (terminal gate + `driver` field),
   `switch.go` (`handleSwitchRuntime`, driver carry-through, orphan reap), `resume.go` (terminal
   gate).

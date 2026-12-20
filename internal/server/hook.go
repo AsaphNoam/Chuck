@@ -9,12 +9,14 @@ import (
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/messaging"
+	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 type hookRequest struct {
 	state.HookPayload
-	Token string `json:"token,omitempty"`
+	Token       string                     `json:"token,omitempty"`
+	Antigravity *terminal.AntigravityEvent `json:"antigravity,omitempty"`
 }
 
 type hookErrorBody struct {
@@ -24,7 +26,7 @@ type hookErrorBody struct {
 
 func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 	var req hookRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeHookError(w, http.StatusBadRequest, "bad_request", "malformed JSON")
 		return
 	}
@@ -32,6 +34,24 @@ func (s *Server) handleHook(w http.ResponseWriter, r *http.Request) {
 	token := r.Header.Get(messaging.TokenHeader)
 	if token == "" {
 		token = req.Token
+	}
+	if req.Antigravity != nil {
+		err := state.ErrTokenMismatch
+		if s.terminal != nil {
+			err = s.terminal.ApplyAntigravityEvent(req.AgentID, token, *req.Antigravity)
+		}
+		switch {
+		case err == nil:
+			w.WriteHeader(http.StatusNoContent)
+		case errors.Is(err, state.ErrTokenMismatch):
+			writeHookError(w, http.StatusUnauthorized, "bad_token", "invalid or stale token")
+		case errors.Is(err, state.ErrInvalidHook):
+			writeHookError(w, http.StatusBadRequest, "bad_request", "unmatched terminal evidence")
+		default:
+			s.log.Warn("write terminal evidence", "agent_id", req.AgentID, "err", err)
+			writeHookError(w, http.StatusInternalServerError, "internal", "terminal evidence could not be recorded")
+		}
+		return
 	}
 	if token == "" {
 		writeHookError(w, http.StatusUnauthorized, "bad_token", "missing token")

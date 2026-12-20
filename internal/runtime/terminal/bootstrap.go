@@ -27,10 +27,11 @@ const BootstrapCommand = "__terminal-bootstrap"
 // Launch-record bounds (TS-05.R28). Stricter platform exec limits remain
 // ordinary launch failures.
 const (
-	bootstrapRecordLimit  = 1 << 20
-	bootstrapEntryLimit   = 4096
-	bootstrapEntryBytes   = 128 << 10
-	bootstrapHandshakeMax = 4 << 10
+	bootstrapRecordLimit   = 1 << 20
+	bootstrapEntryLimit    = 4096
+	bootstrapEntryBytes    = 128 << 10
+	bootstrapHandshakeMax  = 4 << 10
+	bootstrapAdmissionWait = 12 * time.Second
 )
 
 // bootstrapHandshakeWait bounds the wait for a bootstrap's report (TS-01.R41).
@@ -66,8 +67,9 @@ type bootstrapHandshake struct {
 // ownedLaunch is the parent side of one external-driver launch. Its private
 // directory is removed by cleanup on every exit path (TS-05.R28).
 type ownedLaunch struct {
-	dir   string
-	nonce string
+	dir        string
+	nonce      string
+	executable string
 }
 
 // prepareOwnedLaunch writes the launch record for spec into a fresh 0700
@@ -95,7 +97,7 @@ func prepareOwnedLaunch(spec TabSpec) (*ownedLaunch, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("terminal: launch directory: %w", err)
 	}
-	l := &ownedLaunch{dir: dir, nonce: hex.EncodeToString(raw[:])}
+	l := &ownedLaunch{dir: dir, nonce: hex.EncodeToString(raw[:]), executable: exe}
 	data, err := json.Marshal(launchRecord{Version: 1, Nonce: l.nonce, Argv: spec.Command, Env: spec.Env, Cwd: spec.Cwd})
 	if err == nil && len(data) > bootstrapRecordLimit {
 		err = fmt.Errorf("terminal: launch record exceeds %d bytes", bootstrapRecordLimit)
@@ -124,6 +126,7 @@ func checkRecordBounds(argv, env []string) error {
 
 func (l *ownedLaunch) recordPath() string    { return filepath.Join(l.dir, "launch.json") }
 func (l *ownedLaunch) handshakePath() string { return filepath.Join(l.dir, "handshake.json") }
+func (l *ownedLaunch) permitPath() string    { return filepath.Join(l.dir, "permit") }
 
 func (l *ownedLaunch) cleanup() {
 	if l != nil {
@@ -158,6 +161,47 @@ func (l *ownedLaunch) await(timeout time.Duration) (bootstrapHandshake, error) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// admit is called only after the driver independently verifies the handshake
+// and the lifecycle owner has saved the process and view binding.
+func (l *ownedLaunch) admit() error {
+	tmp := l.permitPath() + ".tmp"
+	if err := writeExclusive(tmp, []byte(l.nonce)); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, l.permitPath()); err != nil {
+		return err
+	}
+	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); {
+		if _, err := os.Stat(l.permitPath()); errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return fmt.Errorf("terminal: bootstrap did not consume admission")
+}
+
+func awaitAdmission(recordPath, nonce string) error {
+	dir := filepath.Dir(recordPath)
+	path := filepath.Join(dir, "permit")
+	for deadline := time.Now().Add(bootstrapAdmissionWait); time.Now().Before(deadline); {
+		raw, err := readOwnerFile(path, bootstrapHandshakeMax)
+		if err == nil {
+			if string(raw) != nonce {
+				return fmt.Errorf("terminal: admission does not match launch")
+			}
+			return os.Remove(path)
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if _, err := os.Stat(dir); err != nil {
+			return fmt.Errorf("terminal: launch admission withdrawn")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return fmt.Errorf("terminal: no launch admission before deadline")
 }
 
 // verifyOwnedProcess independently corroborates a handshake against the OS:
@@ -209,6 +253,9 @@ func RunBootstrap(recordPath string) error {
 		return err
 	}
 	if err := writeHandshake(handshake, h); err != nil {
+		return err
+	}
+	if err := awaitAdmission(recordPath, rec.Nonce); err != nil {
 		return err
 	}
 	return syscall.Exec(path, rec.Argv, rec.Env)

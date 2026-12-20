@@ -26,15 +26,16 @@ import (
 const fakeViewArg = "__fake-view"
 
 type fakeViewState struct {
-	PID int    `json:"pid"`
-	TTY string `json:"tty"`
+	PID    int    `json:"pid"`
+	TTY    string `json:"tty"`
+	Marker string `json:"marker"`
 }
 
 // runFakeDriver dispatches the test binary when it is invoked as a fake
 // driver binary or view; it reports false for an ordinary test run.
 func runFakeDriver() bool {
-	if len(os.Args) == 5 && os.Args[1] == fakeViewArg {
-		os.Exit(fakeView(os.Args[2], os.Args[3], os.Args[4]))
+	if len(os.Args) == 6 && os.Args[1] == fakeViewArg {
+		os.Exit(fakeView(os.Args[2], os.Args[3], os.Args[4], os.Args[5]))
 	}
 	switch filepath.Base(os.Args[0]) {
 	case "tmux":
@@ -73,7 +74,7 @@ func installFakeDrivers(t *testing.T) string {
 	return dir
 }
 
-func fakeView(stateFile, cwd, command string) int {
+func fakeView(stateFile, cwd, command, marker string) int {
 	ptmx, tty, err := pty.Open()
 	if err != nil {
 		return 1
@@ -87,7 +88,7 @@ func fakeView(stateFile, cwd, command string) int {
 	}
 	name := tty.Name()
 	_ = tty.Close()
-	data, _ := json.Marshal(fakeViewState{PID: cmd.Process.Pid, TTY: name})
+	data, _ := json.Marshal(fakeViewState{PID: cmd.Process.Pid, TTY: name, Marker: marker})
 	_ = os.WriteFile(stateFile+".tmp", data, 0o600)
 	_ = os.Rename(stateFile+".tmp", stateFile)
 	go func() { _, _ = io.Copy(io.Discard, ptmx) }()
@@ -99,8 +100,8 @@ func fakeView(stateFile, cwd, command string) int {
 // spawnFakeView starts a view with the fake server's own environment, like an
 // already-running tmux server: the launching client's environment does not
 // reach the pane (ASRB-6).
-func spawnFakeView(stateFile, cwd, command string) error {
-	cmd := exec.Command(os.Getenv("FAKE_DRIVER_BIN"), fakeViewArg, stateFile, cwd, command)
+func spawnFakeView(stateFile, cwd, command, marker string) error {
+	cmd := exec.Command(os.Getenv("FAKE_DRIVER_BIN"), fakeViewArg, stateFile, cwd, command, marker)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if data, err := os.ReadFile(filepath.Join(os.Getenv("FAKE_DRIVER_DIR"), "server.env")); err == nil {
 		cmd.Env = append(strings.Split(strings.TrimSpace(string(data)), "\n"),
@@ -160,7 +161,7 @@ func fakeTmux(args []string) int {
 		if cwd == "" {
 			cwd = "/"
 		}
-		if err := spawnFakeView(state, cwd, args[len(args)-1]); err != nil {
+		if err := spawnFakeView(state, cwd, args[len(args)-1], ""); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -189,20 +190,42 @@ func fakeOsascript() int {
 	script, _ := io.ReadAll(os.Stdin)
 	text := string(script)
 	if strings.Contains(text, "create window") {
-		var command string
+		var command, marker string
 		for _, line := range strings.Split(text, "\n") {
-			if line = strings.TrimSpace(line); strings.HasPrefix(line, `write text "`) {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, `set name to "`) {
+				marker = strings.TrimSuffix(strings.TrimPrefix(line, `set name to "`), `"`)
+			}
+			if strings.HasPrefix(line, `write text "`) {
 				lit := strings.TrimSuffix(strings.TrimPrefix(line, `write text "`), `"`)
 				command = strings.NewReplacer(`\"`, `"`, `\\`, `\`).Replace(lit)
 			}
 		}
 		id := strconv.FormatInt(time.Now().UnixNano(), 10)
 		state := filepath.Join(dir, "iterm-"+id+".json")
-		if err := spawnFakeView(state, "/", command); err != nil {
+		if err := spawnFakeView(state, "/", command, marker); err != nil {
 			return 1
 		}
 		st, _ := readFakeView(state)
 		fmt.Printf("%s\t%s\t%s\n", st.TTY, id, id)
+		return 0
+	}
+	const match = `if name of aSession is "`
+	if _, rest, ok := strings.Cut(text, match); ok {
+		marker, _, _ := strings.Cut(rest, `"`)
+		files, _ := filepath.Glob(filepath.Join(dir, "iterm-*.json"))
+		var found []string
+		for _, path := range files {
+			if view, err := readFakeView(path); err == nil && view.Marker == marker {
+				found = append(found, path)
+			}
+		}
+		if len(found) == 1 {
+			closeFakeView(found[0])
+			fmt.Println("closed")
+		} else {
+			fmt.Println("unresolved")
+		}
 		return 0
 	}
 	if i := strings.Index(text, "tell window id "); i >= 0 {

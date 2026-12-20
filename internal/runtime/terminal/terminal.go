@@ -33,10 +33,12 @@ type Runtime struct {
 
 	initialIdleDelay time.Duration
 
-	mu     sync.Mutex
-	agents map[string]*termAgent
-	touch  func(string)
-	onExit func(string, string)
+	mu                  sync.Mutex
+	agents              map[string]*termAgent
+	touch               func(string)
+	onExit              func(string, string)
+	antigravityProfile  func(rt.LaunchSpec, string, string) (antigravityProfile, error)
+	antigravityBindings map[string]*antigravityBinding
 
 	// Persistence (mirrors the chat runtime): opening a per-agent transcript and
 	// upserting the sessions row on Start/Resume makes a terminal-origin agent a
@@ -102,10 +104,11 @@ func (a *termAgent) isStopped() bool {
 // driver) unless an explicit override is installed via SetDriver.
 func New(s *state.Store) *Runtime {
 	return &Runtime{
-		store:            s,
-		initialIdleDelay: defaultInitialIdleDelay,
-		agents:           map[string]*termAgent{},
-		journals:         rt.NewJournals(nil),
+		store:               s,
+		initialIdleDelay:    defaultInitialIdleDelay,
+		agents:              map[string]*termAgent{},
+		antigravityBindings: map[string]*antigravityBinding{},
+		journals:            rt.NewJournals(nil),
 	}
 }
 
@@ -235,11 +238,10 @@ func (t *Tab) owned() bool {
 func startOwnedTab(drv TerminalDriver, spec TabSpec) (*Tab, error) {
 	tab, err := drv.StartTab(spec)
 	if err != nil {
-		return nil, err
+		return tab, err
 	}
-	if tab.Birth.IsZero() || !tab.owned() {
-		_ = drv.CloseTab(tab)
-		return nil, rt.ErrTerminalUnavailable
+	if tab == nil || tab.Driver != drv.Name() || tab.Birth.IsZero() || !tab.owned() {
+		return tab, rt.ErrTerminalUnavailable
 	}
 	return tab, nil
 }
@@ -277,100 +279,154 @@ func (a *termAgent) exitSignal() <-chan struct{} {
 // Start launches the CLI under the driver, records the running row (tty, driver,
 // driver_ids), and schedules the race-guarded initial idle (§3.1).
 func (r *Runtime) Start(ctx context.Context, spec rt.LaunchSpec) (*rt.Handle, error) {
-	if spec.BackendType == "antigravity-acp" {
-		return nil, rt.ErrTerminalUnavailable
-	}
-	drv, err := r.driverFor(spec.Driver)
-	if err != nil {
-		return nil, err
-	}
-	tab, err := startOwnedTab(drv, r.tabSpec(spec, false, ""))
-	if err != nil {
-		return nil, err
-	}
-	a := newTermAgent(spec, tab, drv)
-
-	// Open the transcript + upsert the sessions row BEFORE the running row so a
-	// launched terminal agent is a first-class archive/resume citizen (Finding 7).
-	if err := r.openPersistence(a, spec, ""); err != nil {
-		_ = drv.CloseTab(tab)
-		return nil, err
-	}
-
-	// Start the always-on PTY hub (ptmx drivers only) so the master is drained
-	// from launch — no WS need attach — preventing a full-tty-buffer stall
-	// (Finding 9), and so every viewer sees identical bytes (Finding 8).
-	a.startPTYHub()
-
-	if err := r.store.WriteRunning(state.RunningEntry{
-		AgentID: a.agentID, PID: tab.PGID, ProcessBirth: tab.Birth, SessionID: "", Interface: "terminal",
-		TTY: tab.TTY, Driver: tab.Driver, DriverIDs: tab.IDs,
-		HookToken: spec.HookToken, StartedAt: time.Now().UTC(), Generation: spec.Generation,
-	}); err != nil {
-		a.closePTYHub()
-		_ = drv.CloseTab(tab)
-		return nil, fmt.Errorf("terminal: write running: %w", err)
-	}
-
-	r.mu.Lock()
-	r.agents[a.agentID] = a
-	r.mu.Unlock()
-
-	r.startWatcher(a)
-	r.scheduleInitialIdle(a)
-	return &rt.Handle{AgentID: a.agentID, Pid: tab.PGID, SessionID: ""}, nil
+	return r.start(ctx, spec, "")
 }
 
-// Resume re-launches under the driver in resume form on the same agent_id. Used
-// by switch-runtime (6.4) and Phase 4 archive resume when the target is terminal.
+// Resume reopens the exact native conversation on the selected driver.
 func (r *Runtime) Resume(ctx context.Context, spec rt.LaunchSpec, sessionID string) (*rt.Handle, error) {
-	if spec.BackendType == "antigravity-acp" {
-		return nil, rt.ErrTerminalUnavailable
-	}
-	// Without the native ID the CLI would silently start a fresh conversation
-	// under this agent's continuity (FS-07.R16–R17/R25).
 	if sessionID == "" {
 		return nil, rt.ErrNativeIdentityMissing
 	}
+	return r.start(ctx, spec, sessionID)
+}
+
+func (r *Runtime) start(ctx context.Context, spec rt.LaunchSpec, sessionID string) (*rt.Handle, error) {
+	id := spec.Agent.AgentID
 	drv, err := r.driverFor(spec.Driver)
 	if err != nil {
 		return nil, err
 	}
-	tab, err := startOwnedTab(drv, r.tabSpec(spec, true, sessionID))
+	if _, err := r.store.ReadTerminalStart(id); !errors.Is(err, state.ErrNotFound) {
+		return nil, rt.ErrTerminalCleanupPending
+	}
+	var input TabSpec
+	var b *antigravityBinding
+	if spec.BackendType == "antigravity-acp" {
+		if r.antigravityProfile == nil {
+			return nil, rt.ErrTerminalUnavailable
+		}
+		profile, err := r.antigravityProfile(spec, sessionID, drv.Name())
+		if err != nil {
+			return nil, err
+		}
+		input = profile.tab
+		if len(input.Command) == 0 || input.Command[0] != profile.selection.Executable ||
+			input.Cwd != spec.Cwd || profile.selection.Driver != drv.Name() || profile.selection.BackendID != spec.Agent.Backend ||
+			profile.selection.Model != spec.ModelID ||
+			(spec.ProviderExecutable != "" && spec.ProviderExecutable != profile.selection.Executable) ||
+			(spec.ProviderSource != "" && spec.ProviderSource != profile.selection.Source) ||
+			(sessionID == "" && profile.operation != Launch) ||
+			(sessionID != "" && profile.operation != Resume && profile.operation != ChatToTerminal) {
+			return nil, rt.ErrTerminalUnavailable
+		}
+		b, err = r.reserveAntigravityBinding(spec, sessionID, profile)
+		if err != nil {
+			return nil, err
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, b.deadline)
+		defer cancel()
+		input.Handle = machineHandle(id, spec.Generation)
+	} else {
+		input = r.tabSpec(spec, sessionID != "", sessionID)
+	}
+
+	if err := r.store.ReserveTerminalStart(id, spec.Generation, drv.Name(), input.Handle, sessionID == ""); err != nil {
+		r.retireAntigravityBinding(id, spec.Generation)
+		return nil, fmt.Errorf("%w: could not reserve terminal start", rt.ErrTerminalCleanupPending)
+	}
+	input.Gate = b != nil
+	input.View = func(tab *Tab) error {
+		return r.store.BindTerminalStart(terminalRow(spec, tab, ""))
+	}
+	input.Bind = func(tab *Tab) error {
+		if b != nil && !b.profile.eligible() {
+			return rt.ErrTerminalUnavailable
+		}
+		if err := r.store.BindTerminalStart(terminalRow(spec, tab, "")); err != nil {
+			return err
+		}
+		return ctx.Err()
+	}
+
+	tab, err := startOwnedTab(drv, input)
+	var a *termAgent
+	if tab != nil {
+		a = newTermAgent(spec, tab, drv)
+	}
+	fail := func(cause error) (*rt.Handle, error) {
+		r.retireAntigravityBinding(id, spec.Generation)
+		var cleanup error
+		if a != nil {
+			cleanup = r.closeOwned(a)
+			if cleanup == nil {
+				cleanup = r.store.DeleteTerminalStart(id, spec.Generation)
+			}
+		} else if errors.Is(cause, errViewUncertain) {
+			cleanup = r.stopPending(id)
+		} else {
+			cleanup = r.store.DeleteTerminalStart(id, spec.Generation)
+		}
+		if cleanup != nil {
+			return nil, fmt.Errorf("%w: %v: %v", rt.ErrTerminalCleanupPending, cause, cleanup)
+		}
+		return nil, cause
+	}
 	if err != nil {
-		return nil, err
-	}
-	a := newTermAgent(spec, tab, drv)
-
-	// Re-open the transcript in append mode and re-upsert the sessions row with the
-	// resumed session_id, mirroring the chat runtime so archive resume of a terminal
-	// agent stays a first-class citizen (Finding 7).
-	if err := r.openPersistence(a, spec, sessionID); err != nil {
-		_ = drv.CloseTab(tab)
-		return nil, err
+		return fail(err)
 	}
 
-	// Start the always-on PTY hub (ptmx drivers only): drains from launch and
-	// broadcasts to all viewers (Findings 8+9), same as Start.
+	// Keep output draining while the provider proves its effective launch.
 	a.startPTYHub()
+	if b != nil {
+		select {
+		case <-ctx.Done():
+			return fail(fmt.Errorf("terminal: wait for root and launch input proof: %w", ctx.Err()))
+		case <-b.ready:
+		}
+		if ctx.Err() != nil || !tab.owned() || !b.profile.eligible() {
+			return fail(rt.ErrTerminalUnavailable)
+		}
+		b.mu.Lock()
+		sessionID = b.candidate.ConversationID
+		b.mu.Unlock()
+	}
 
-	if err := r.store.WriteRunning(state.RunningEntry{
-		AgentID: a.agentID, PID: tab.PGID, ProcessBirth: tab.Birth, SessionID: sessionID, Interface: "terminal",
-		TTY: tab.TTY, Driver: tab.Driver, DriverIDs: tab.IDs,
-		HookToken: spec.HookToken, StartedAt: time.Now().UTC(), Generation: spec.Generation,
-	}); err != nil {
-		a.closePTYHub()
-		_ = drv.CloseTab(tab)
-		return nil, fmt.Errorf("terminal: write running: %w", err)
+	if err := r.openPersistence(a, spec, sessionID); err != nil {
+		return fail(err)
+	}
+	row := terminalRow(spec, tab, sessionID)
+	if b != nil {
+		// Generic lifecycle hooks cannot overwrite provider-proved identity.
+		row.HookToken = ""
+	}
+	if err := r.store.CommitTerminalStart(row, b != nil); err != nil {
+		return fail(fmt.Errorf("terminal: write running: %w", err))
+	}
+	if b != nil {
+		b.mu.Lock()
+		b.session = sessionID
+		b.mu.Unlock()
 	}
 
 	r.mu.Lock()
 	r.agents[a.agentID] = a
 	r.mu.Unlock()
-
 	r.startWatcher(a)
-	r.scheduleInitialIdle(a)
+	if b == nil {
+		r.scheduleInitialIdle(a)
+	} else {
+		r.touchState(a.agentID)
+	}
 	return &rt.Handle{AgentID: a.agentID, Pid: tab.PGID, SessionID: sessionID}, nil
+}
+
+func terminalRow(spec rt.LaunchSpec, tab *Tab, sessionID string) state.RunningEntry {
+	return state.RunningEntry{
+		AgentID: spec.Agent.AgentID, PID: tab.PGID, ProcessBirth: tab.Birth, SessionID: sessionID,
+		Interface: "terminal", TTY: tab.TTY, Driver: tab.Driver, DriverIDs: tab.IDs,
+		HookToken: spec.HookToken, StartedAt: time.Now().UTC(), Generation: spec.Generation,
+	}
 }
 
 // SendPrompt delivers a prompt over the driver's WriteText path; status flows
@@ -453,7 +509,7 @@ func (r *Runtime) retire(a *termAgent, detail string) (bool, error) {
 func (r *Runtime) stopRecorded(agentID string) error {
 	row, err := r.store.ReadRunning(agentID)
 	if errors.Is(err, state.ErrNotFound) {
-		return nil
+		return r.stopPending(agentID)
 	}
 	if err != nil {
 		return err
@@ -465,16 +521,49 @@ func (r *Runtime) stopRecorded(agentID string) error {
 	if err != nil {
 		return err
 	}
-	tab := &Tab{
-		Driver: driver.Name(), PGID: row.PID, Birth: row.ProcessBirth,
-		tmuxName: row.DriverIDs["tmux_session"], itermWindowID: row.DriverIDs["iterm_window"],
-		itermSessionID: row.DriverIDs["iterm_session"],
-	}
+	tab := recordedTab(row, driver)
 	if err := r.cleanup(&termAgent{agentID: agentID, generation: row.Generation, driver: driver, tab: tab}, ""); err != nil {
 		return err
 	}
 	r.touchState(agentID)
 	return nil
+}
+
+func recordedTab(row state.RunningEntry, driver TerminalDriver) *Tab {
+	return &Tab{
+		Driver: driver.Name(), PGID: row.PID, Birth: row.ProcessBirth,
+		tmuxName: row.DriverIDs["tmux_session"], itermWindowID: row.DriverIDs["iterm_window"],
+		itermSessionID: row.DriverIDs["iterm_session"],
+	}
+}
+
+func (r *Runtime) stopPending(agentID string) error {
+	start, err := r.store.ReadTerminalStart(agentID)
+	if errors.Is(err, state.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	r.retireAntigravityBinding(agentID, start.Generation)
+	drv, err := r.driverFor(start.Driver)
+	if err != nil {
+		return err
+	}
+	tab := recordedTab(start.RunningEntry, drv)
+	if tab.Driver == "tmux" && tab.tmuxName == "" {
+		tab.tmuxName = (TabSpec{Handle: start.Handle}).tmuxSession()
+	}
+	if recovery, ok := drv.(interface{ CloseReserved(string) error }); ok && tab.itermWindowID == "" && tab.PGID == 0 {
+		if err := recovery.CloseReserved(start.Handle); err != nil {
+			return rt.ErrTerminalCleanupPending
+		}
+		return r.store.DeleteTerminalStart(agentID, start.Generation)
+	}
+	if err := r.closeOwned(&termAgent{agentID: agentID, generation: start.Generation, driver: drv, tab: tab}); err != nil {
+		return err
+	}
+	return r.store.DeleteTerminalStart(agentID, start.Generation)
 }
 
 func (r *Runtime) cleanup(a *termAgent, detail string) error {
@@ -485,22 +574,31 @@ func (r *Runtime) cleanup(a *termAgent, detail string) error {
 	if err == nil && row.Generation != a.generation {
 		return fmt.Errorf("%w: running generation changed", rt.ErrTerminalCleanupPending)
 	}
+	r.retireAntigravityBinding(a.agentID, a.generation)
 	if err := r.store.RetireRunningHooks(a.agentID, a.generation); err != nil {
 		return fmt.Errorf("%w: revoke terminal hooks: %v", rt.ErrTerminalCleanupPending, err)
 	}
-	if err := r.terminate(a); err != nil {
+	if err := r.closeOwned(a); err != nil {
 		return err
-	}
-	if !a.viewClosed {
-		a.closePTYHub()
-		if err := a.driver.CloseTab(a.tab); err != nil {
-			return fmt.Errorf("%w: could not close the owned %s view", rt.ErrTerminalCleanupPending, a.tab.Driver)
-		}
-		a.viewClosed = true
 	}
 	if err := rt.SettleStoppedRow(r.store, state.RunningEntry{AgentID: a.agentID, Generation: a.generation}, detail); err != nil {
 		return fmt.Errorf("%w: settle stopped terminal: %v", rt.ErrTerminalCleanupPending, err)
 	}
+	return nil
+}
+
+func (r *Runtime) closeOwned(a *termAgent) error {
+	if a.viewClosed {
+		return nil
+	}
+	if err := r.terminate(a); err != nil {
+		return err
+	}
+	a.closePTYHub()
+	if err := a.driver.CloseTab(a.tab); err != nil {
+		return fmt.Errorf("%w: could not close the owned %s view", rt.ErrTerminalCleanupPending, a.tab.Driver)
+	}
+	a.viewClosed = true
 	return nil
 }
 
@@ -637,6 +735,10 @@ func (r *Runtime) scheduleInitialIdle(a *termAgent) {
 // xterm child is never signaled again. It returns the refusal when the group
 // cannot be proved, so Stop keeps ownership; CloseTab then releases the view.
 func (r *Runtime) terminate(a *termAgent) error {
+	if a.tab.PGID == 0 {
+		// Only an unadmitted bootstrap or an absent view can be here.
+		return nil
+	}
 	if a.tab.reaped() {
 		if rt.LeaderlessGroup(a.tab.PGID) {
 			return &rt.ProcessUnverifiedError{PID: a.tab.PGID, Leaderless: true}
@@ -686,7 +788,7 @@ func (r *Runtime) tabSpec(spec rt.LaunchSpec, resume bool, sessionID string) Tab
 // names. The generation is a hook token, so only a short hash of it appears.
 func machineHandle(agentID, generation string) string {
 	sum := sha256.Sum256([]byte(generation))
-	return strutil.ClipRunes(agentID, 64) + "-" + hex.EncodeToString(sum[:4])
+	return strutil.ClipRunes(agentID, 64) + "-" + hex.EncodeToString(sum[:16])
 }
 
 // launchArgv builds the launch command. Tests override the binary; production

@@ -14,6 +14,8 @@ import (
 
 // recoverIncompleteLaunches runs before request handling and background starts.
 func (s *Server) recoverIncompleteLaunches() {
+	s.recoverTerminalStarts()
+	s.recoverTerminalSwitches()
 	if pending, err := s.stateStore.PendingAntigravityForks(); err == nil {
 		for _, a := range pending {
 			if err := runtime.StopRecordedProcess(a.PID, a.ProcessBirth, runtime.StopGrace); err != nil {
@@ -37,6 +39,9 @@ func (s *Server) recoverIncompleteLaunches() {
 		return
 	}
 	for _, id := range ids {
+		if _, err := s.stateStore.ReadTerminalStart(id); !errors.Is(err, state.ErrNotFound) {
+			continue
+		}
 		if row, err := s.stateStore.ReadRunning(id); err == nil {
 			// A legacy live process can predate session snapshots. Preserve its
 			// ownership and any process whose identity cannot be proved.
@@ -51,6 +56,23 @@ func (s *Server) recoverIncompleteLaunches() {
 		if err := s.stateStore.DeleteAgent(id); err != nil {
 			s.log.Warn("delete incomplete launch", "agent_id", id, "err", err)
 		}
+	}
+}
+
+func (s *Server) recoverTerminalStarts() {
+	ids, err := s.stateStore.ListTerminalStarts()
+	if err != nil {
+		s.log.Warn("read incomplete terminal starts", "err", err)
+		return
+	}
+	for _, id := range ids {
+		if !s.claimLifecycle(id) {
+			continue
+		}
+		if err := s.reapOrphanRuntime(id); err != nil {
+			s.log.Warn("terminal start cleanup pending", "agent_id", id, "err", err)
+		}
+		s.releaseLifecycle(id)
 	}
 }
 
@@ -89,6 +111,16 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 		return startError(err), nil
 	}
 	if err != nil {
+		if spec.Agent.Interface == "terminal" {
+			s.teardownAgentRegistration(id)
+			if errors.Is(err, runtime.ErrTerminalCleanupPending) {
+				return apiError(runtime.CodeConflict, "Terminal startup cleanup is pending. Use Stop to retry."), err
+			}
+			if fresh {
+				s.discardFreshLaunch(id)
+			}
+			return startError(err), nil
+		}
 		if fresh {
 			_ = s.stateStore.DeleteRunning(id)
 			_ = s.stateStore.DeleteStatus(id)
@@ -143,12 +175,24 @@ type startSpec struct {
 // inputs selected by its origin.
 func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.APIError) {
 	agent := in.agent
+	if _, err := s.stateStore.ReadTerminalStart(agent.AgentID); err == nil {
+		return runtime.LaunchSpec{}, apiError(runtime.CodeConflict, "Terminal startup cleanup is pending. Use Stop to retry.")
+	} else if !errors.Is(err, state.ErrNotFound) {
+		return runtime.LaunchSpec{}, apiError(runtime.CodeInternal, "Could not read terminal startup ownership.")
+	}
 	token := mintHookToken()
 	generation := in.generation
 	if generation == "" {
 		generation = token
 	}
 	s.rememberHookToken(agent.AgentID, token)
+	if agent.Interface == "terminal" && in.backend.Type == "antigravity-acp" {
+		// The terminal profile owns launch-scoped delivery when qualified.
+		// Registration here carries no Claude settings or chat MCP authority.
+		spec := s.launchSpecFromSelection(in, s.hookEnv(agent, token))
+		spec.Generation, spec.HookToken = generation, token
+		return s.applyKnowledgeOverlay(spec), nil
+	}
 	args, err := s.composeHookRegistration(agent, in.backend.Type)
 	if err != nil {
 		s.teardownAgentRegistration(agent.AgentID)

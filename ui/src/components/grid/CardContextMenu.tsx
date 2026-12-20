@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { archiveAgent, cloneAgent, expectCreatedAgent, getCapabilities, renameAgent, resumeAgent, stopAgent, switchRuntime, updateAgentIdentity } from "../../api/client";
 import { useBackends } from "../../api/config";
 import type { AgentState } from "../../api/types";
-import { launchSupportFor } from "../../schemas/backends";
+import { antigravityTerminalReason, launchSupportFor } from "../../schemas/backends";
 import { useMenuPlacement } from "../../lib/menuPlacement";
 import { resetRuntimeForBackend, resetRuntimeForModel } from "../../lib/runtimeSelection";
 import { useAgentStore } from "../../store/agentStore";
@@ -70,14 +70,21 @@ export function CardContextMenu() {
   // Missing support withholds a Terminal switch for retry rather than silently
   // retargeting it to chat.
   const terminalSupport = launchSupportFor(backends?.backend_support, selectedBackend?.type, "terminal");
+  const targetTerminalReason = antigravityTerminalReason(backends, runtime.backend, "chat_to_terminal");
+  const sourceTerminalReason = dialog?.agent.interface === "terminal"
+    ? antigravityTerminalReason(backends, dialog.agent.backend, runtime.interface === "chat" ? "terminal_to_chat" : "resume")
+    : undefined;
+  const resumeReason = agent?.interface === "terminal" ? antigravityTerminalReason(backends, agent.backend, "resume") : undefined;
   const terminalSupportMissing = !!selectedBackend && !terminalSupport;
-  const terminalOK = terminalAvailable && !!terminalSupport?.available;
+  const terminalOK = terminalAvailable && !targetTerminalReason && !!terminalSupport?.available;
   const knownNoTerminal = !terminalAvailable || (!!terminalSupport && !terminalSupport.available);
-  const terminalUnverified = runtime.interface === "terminal" && terminalSupportMissing;
+  const terminalUnverified = runtime.interface === "terminal" && (terminalSupportMissing || !!targetTerminalReason);
 
   useEffect(() => {
-    if (runtime.interface === "terminal" && selectedBackend && knownNoTerminal) setRuntime((current) => ({ ...current, interface: "chat" }));
-  }, [runtime.interface, selectedBackend, knownNoTerminal]);
+    if (runtime.interface === "terminal" && selectedBackend && knownNoTerminal && !targetTerminalReason && !sourceTerminalReason) {
+      setRuntime((current) => ({ ...current, interface: "chat" }));
+    }
+  }, [runtime.interface, selectedBackend, knownNoTerminal, targetTerminalReason, sourceTerminalReason]);
 
   const openDialog = (kind: DialogKind) => {
     if (!agent) return;
@@ -107,7 +114,7 @@ export function CardContextMenu() {
     updateAgentIdentity(dialog.agent.agent_id, { group: group.trim() }).then(closeDialog).catch((err) => reportError("Move to group failed", err));
   };
   const submitSwitch = () => {
-    if (!dialog) return;
+    if (!dialog || terminalUnverified || sourceTerminalReason) return;
     if (runtime.interface === dialog.agent.interface && runtime.backend === dialog.agent.backend && runtime.model === dialog.agent.model && runtime.effort === (dialog.agent.effort ?? "")) {
 		setDialogError("Choose an interface, backend, model, or effort that differs from the current runtime.");
       return;
@@ -128,7 +135,7 @@ export function CardContextMenu() {
       <button type="button" data-slot="item" onClick={() => openDialog("rename")}>Rename</button>
       <button type="button" data-slot="item" disabled={!agent.running} title={agent.running ? undefined : "Agent is not running"} onClick={() => openDialog("stop")}>Stop</button>
       {!agent.running && (
-        <button type="button" data-slot="item" onClick={() => {
+        <button type="button" data-slot="item" disabled={!!resumeReason} title={resumeReason} onClick={() => {
           resumeAgent(agent.agent_id).catch((err) => pushError("Resume failed", err instanceof Error ? err.message : String(err)));
           close();
         }}>
@@ -213,6 +220,7 @@ export function CardContextMenu() {
               {dialog.kind === "switch" && (
                 <form className="config-form" onSubmit={(event) => { event.preventDefault(); submitSwitch(); }}>
                   <div className="form-field"><label htmlFor="runtime-interface">Interface</label><select id="runtime-interface" value={runtime.interface} onChange={(event) => setRuntime((current) => ({ ...current, interface: event.target.value }))}><option value="chat">Chat</option><option value="terminal" disabled={!terminalOK}>Terminal</option></select></div>
+                  {(sourceTerminalReason || targetTerminalReason) && <p className="form-hint">{sourceTerminalReason || targetTerminalReason}</p>}
                   <div className="form-field"><label htmlFor="runtime-backend">Backend</label><select id="runtime-backend" value={runtime.backend} onChange={(event) => setRuntime((current) => ({ ...current, ...resetRuntimeForBackend(backends, event.target.value) }))}>{displayLabels(Object.entries(backends?.backends ?? {}).map(([id, backend]) => [id, backend.name])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div>
                   <div className="form-field"><label htmlFor="runtime-model">Model</label><select id="runtime-model" value={runtime.model} onChange={(event) => setRuntime((current) => ({ ...current, ...resetRuntimeForModel(backends, current.backend, event.target.value) }))}>{displayLabels(modelEntries.map(([id, model]) => [id, model.name])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div>
                   {(selectedBackend?.models[runtime.model]?.efforts ?? []).length > 0 && <div className="form-field"><label htmlFor="runtime-effort">Effort</label><select id="runtime-effort" value={runtime.effort} onChange={(event) => setRuntime((current) => ({ ...current, effort: event.target.value }))}>{(selectedBackend?.models[runtime.model]?.efforts ?? []).map((level) => <option key={level} value={level}>{level}</option>)}</select></div>}
@@ -224,7 +232,7 @@ export function CardContextMenu() {
                   )}
                   {switching && <p className="form-hint" role="status">Stopping the current runtime and starting the new one…</p>}
                   {dialogError && <p className="form-error" role="alert">{dialogError}</p>}
-                  <div className="form-actions" data-slot="actions"><button type="button" onClick={closeDialog}>Cancel</button><button type="submit" className="ad-button-primary" disabled={switching || !runtime.backend || !runtime.model || terminalUnverified}>{switching ? "Switching…" : "Switch runtime"}</button></div>
+                  <div className="form-actions" data-slot="actions"><button type="button" onClick={closeDialog}>Cancel</button><button type="submit" className="ad-button-primary" disabled={switching || !runtime.backend || !runtime.model || terminalUnverified || !!sourceTerminalReason}>{switching ? "Switching…" : "Switch runtime"}</button></div>
                 </form>
               )}
             </Dialog.Content>

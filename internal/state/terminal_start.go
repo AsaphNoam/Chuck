@@ -1,0 +1,97 @@
+package state
+
+import (
+	"database/sql"
+	"errors"
+)
+
+// TerminalStart owns an unpublished view. A zero PID means the bootstrap
+// has never been permitted to execute the provider.
+type TerminalStart struct {
+	RunningEntry
+	Handle string
+	Fresh  bool
+}
+
+func (s *Store) ReserveTerminalStart(agentID, generation, driver, handle string, fresh bool) error {
+	result, err := s.db.Exec(`INSERT INTO terminal_starts(agent_id, generation, driver, handle, fresh)
+SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM running WHERE agent_id = ?)`,
+		agentID, generation, driver, handle, fresh, agentID)
+	return terminalStartMutation(result, err)
+}
+
+func (s *Store) BindTerminalStart(r RunningEntry) error {
+	result, err := s.db.Exec(`UPDATE terminal_starts SET pid = ?, birth_us = ?, driver_ids = ?, tty = ?
+WHERE agent_id = ? AND generation = ? AND driver = ? AND pid = 0`,
+		r.PID, encodeProcessBirth(r.ProcessBirth), encodeDriverIDs(r.DriverIDs), r.TTY, r.AgentID, r.Generation, r.Driver)
+	return terminalStartMutation(result, err)
+}
+
+func (s *Store) ReadTerminalStart(agentID string) (TerminalStart, error) {
+	var start TerminalStart
+	var birth int64
+	var ids string
+	start.AgentID, start.Interface = agentID, "terminal"
+	err := s.db.QueryRow(`SELECT generation, driver, handle, pid, birth_us, driver_ids, tty, fresh FROM terminal_starts WHERE agent_id = ?`,
+		agentID).Scan(&start.Generation, &start.Driver, &start.Handle, &start.PID, &birth, &ids, &start.TTY, &start.Fresh)
+	if errors.Is(err, sql.ErrNoRows) {
+		return TerminalStart{}, ErrNotFound
+	}
+	start.ProcessBirth, start.DriverIDs = decodeProcessBirth(birth), decodeDriverIDs(ids)
+	return start, err
+}
+
+func (s *Store) ListTerminalStarts() ([]string, error) {
+	rows, err := s.db.Query(`SELECT agent_id FROM terminal_starts ORDER BY agent_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (s *Store) DeleteTerminalStart(agentID, generation string) error {
+	_, err := s.db.Exec(`DELETE FROM terminal_starts WHERE agent_id = ? AND generation = ?`, agentID, generation)
+	return err
+}
+
+func (s *Store) CommitTerminalStart(r RunningEntry, native bool) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(`DELETE FROM terminal_starts WHERE agent_id = ? AND generation = ? AND pid = ? AND birth_us = ?`,
+		r.AgentID, r.Generation, r.PID, encodeProcessBirth(r.ProcessBirth))
+	if err := terminalStartMutation(result, err); err != nil {
+		return err
+	}
+	if err := writeRunning(tx, r); err != nil {
+		return err
+	}
+	if native {
+		if err := applyStatusHook(tx, HookPayload{AgentID: r.AgentID, State: "idle", LastTrace: "root_started"}, timeNow()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func terminalStartMutation(result sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n != 1 {
+		return ErrNotFound
+	}
+	return err
+}

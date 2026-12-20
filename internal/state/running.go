@@ -171,18 +171,30 @@ func decodeDriverIDs(s string) map[string]string {
 // Resume reopens that conversation (TS-02.R54). Terminal teardown and orphan
 // reconciliation use it; an empty ID never replaces a known one.
 func (s *Store) DeleteRunningRetainingSession(agentID string) error {
+	return s.deleteRunningRetainingSession(agentID, nil)
+}
+
+// DeleteRunningGenerationRetainingSession only releases the recorded owner.
+func (s *Store) DeleteRunningGenerationRetainingSession(agentID, generation string) error {
+	return s.deleteRunningRetainingSession(agentID, &generation)
+}
+
+func (s *Store) deleteRunningRetainingSession(agentID string, generation *string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("state: delete running: %w", err)
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(`
-UPDATE sessions SET last_session_id = (SELECT session_id FROM running WHERE agent_id = ?)
-WHERE agent_id = ? AND EXISTS (SELECT 1 FROM running WHERE agent_id = ? AND session_id <> '')`,
-		agentID, agentID, agentID); err != nil {
+UPDATE sessions SET last_session_id = (
+    SELECT session_id FROM running WHERE agent_id = ? AND (? IS NULL OR generation = ?)
+)
+WHERE agent_id = ? AND EXISTS (
+    SELECT 1 FROM running WHERE agent_id = ? AND session_id <> '' AND (? IS NULL OR generation = ?)
+)`, agentID, generation, generation, agentID, agentID, generation, generation); err != nil {
 		return fmt.Errorf("state: retain running session id: %w", err)
 	}
-	if _, err := tx.Exec(`DELETE FROM running WHERE agent_id = ?`, agentID); err != nil {
+	if _, err := tx.Exec(`DELETE FROM running WHERE agent_id = ? AND (? IS NULL OR generation = ?)`, agentID, generation, generation); err != nil {
 		return fmt.Errorf("state: delete running: %w", err)
 	}
 	if err := tx.Commit(); err != nil {

@@ -1301,6 +1301,24 @@ CHECK(length(CAST(gen_provenance_json AS BLOB)) <= 4096);`,
 		version: 99,
 		sql:     `ALTER TABLE sessions ADD COLUMN terminal_driver TEXT NOT NULL DEFAULT '';`,
 	},
+	{
+		version: 100,
+		sql: `CREATE TABLE terminal_starts (
+  agent_id TEXT PRIMARY KEY,
+  generation TEXT NOT NULL,
+  driver TEXT NOT NULL,
+  handle TEXT NOT NULL,
+  pid INTEGER NOT NULL DEFAULT 0,
+  birth_us INTEGER NOT NULL DEFAULT 0,
+  driver_ids TEXT NOT NULL DEFAULT '{}',
+  tty TEXT NOT NULL DEFAULT '',
+  fresh INTEGER NOT NULL CHECK(fresh IN (0, 1))
+);
+CREATE TABLE terminal_switches (
+  agent_id TEXT PRIMARY KEY REFERENCES agents(agent_id) ON DELETE CASCADE,
+  source_checkpoint BLOB NOT NULL
+);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

@@ -224,6 +224,7 @@ func clipPreview(s string, n int) string {
 // pruneStaleRunning shares server start's exited-row reconciliation so both
 // write FS-01.R20's outcome from one identity check (INV §2/§9).
 func (s *Server) pruneStaleRunning() int {
+	s.recoverTerminalStarts()
 	pruned, err := runtime.ReconcileStale(s.stateStore)
 	if err != nil {
 		s.log.Debug("liveness: reconcile running", "err", err)

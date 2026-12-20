@@ -908,6 +908,23 @@ func orphanReapAPIError(prefix string, err error) *runtime.APIError {
 func (s *Server) reapOrphanRuntime(agentID string) error {
 	running, err := s.stateStore.ReadRunning(agentID)
 	if errors.Is(err, state.ErrNotFound) {
+		start, err := s.stateStore.ReadTerminalStart(agentID)
+		if errors.Is(err, state.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if s.terminal == nil {
+			return runtime.ErrTerminalCleanupPending
+		}
+		s.teardownAgentRegistration(agentID)
+		if err := s.terminal.Stop(context.Background(), agentID); err != nil {
+			return err
+		}
+		if start.Fresh {
+			s.discardFreshLaunch(agentID)
+		}
 		return nil
 	}
 	if err != nil {

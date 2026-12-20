@@ -308,6 +308,18 @@ Keep each route unavailable until its own receipt qualifies it.
 - **Timed starts on a real Mac:** native sleep through a start time and a time-zone change
   across restart are proven only by store/fake-clock tests; no native macOS receipt exists.
 
+<a id="antigravity-terminal-activation"></a>
+
+- **Antigravity terminal (FS-09.A65, TS-04.R135).** The provider qualification operator owns
+  independent packaged, signed-in receipts for Launch with safe Stop and abrupt exit, Resume,
+  chat-to-terminal Switch, and terminal-to-chat Switch. Each receipt binds the exact executable,
+  model, effective launch and auth contract, driver and history direction. Verify launch-scoped
+  hooks, additive persona and roots, ordinary approval wait and settlement, root prompt and turn
+  evidence, persisted identity and exact restore/cleanup. xterm also requires detached drain and
+  two-viewer fan-out. tmux and iTerm2 each require the native view and FS-07.A12 receipt below.
+  The documented Antigravity CLI still lacks a qualified launch-only carrier and root/turn
+  evidence contract. All four routes remain disabled.
+
 - **FS-07.A12 — real tmux/iTerm2 ownership receipts (ASW-3):** neither tmux nor iTerm2 is
   installed on the implementing machine. On a host with both: two terminal agents against an
   already-running tmux server and a real iTerm2 launch; verify each CLI's environment/hook identity,

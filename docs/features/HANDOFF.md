@@ -90,8 +90,13 @@ The second slice records the actual driver in session metadata and uses it for R
 explicitly overridden. Both terminal Switch directions and Launch/Resume preflight refuse Antigravity
 with the projected reason. Isolated FTS5 HTTP verified the two catalog items, zero source change
 on refusal and Stop after loss of eligibility. State, index and terminal package checks passed.
-Next are the startup and correlated hook boundaries.
-All signed-in route gates remain with the provider qualification operator.
+The startup slice reserves view ownership and binds the proved group before releasing the
+bootstrap. Isolated PTY and driver fixtures exercised failed binding and running writes,
+retirement, recovery before driver reply, interrupted Switch checkpoints, and the native root
+and approval sequence. FTS5 focused server and terminal tests passed. Chromium captured the
+disabled Launch, Switch and Resume controls. All 1,689 UI tests and the embed build passed.
+The final Go closure is in progress. Evidence is in shared resources (`antigravity-terminal/`).
+The provider qualification operator owns the [signed-in route gates](ACCEPTANCE-GATES.md#antigravity-terminal-activation).
 
 <a id="support-antigravity-chat-controls-and-coordinated-work"></a>
 

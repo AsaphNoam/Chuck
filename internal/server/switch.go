@@ -83,6 +83,10 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, ae)
 		return
 	}
+	if ae := s.terminalSwitchRecoveryGate(id); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
 	if ae := s.rewindingGate(id); ae != nil {
 		writeAPIError(w, ae)
 		return
@@ -213,13 +217,19 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, ae)
 		return
 	}
+	if sourceDriver != "" || targetDriver != "" {
+		if prev.SessionID == "" {
+			writeAPIError(w, apiError(runtime.CodeTerminalUnavailable, "source has no native conversation to restore"))
+			return
+		}
+		if ae := s.validateSwitchTarget(agent); ae != nil {
+			writeAPIError(w, apiError(ae.Code, "cannot restore source: "+ae.Message))
+			return
+		}
+	}
 	if sourceDriver != "" {
 		if ae := validateTerminalDriver(sourceDriver); ae != nil {
 			writeAPIError(w, apiError(ae.Code, "cannot restore source terminal: "+ae.Message))
-			return
-		}
-		if prev.SessionID == "" {
-			writeAPIError(w, apiError(runtime.CodeTerminalUnavailable, "source terminal has no native session to restore"))
 			return
 		}
 	}
@@ -251,6 +261,20 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	if err != nil || current.Generation != prev.Generation || current.SessionID != prev.SessionID || current.Driver != prev.Driver {
 		writeAPIError(w, apiError(runtime.CodeConflict, "source execution changed during switch preflight"))
 		return
+	}
+	terminalCutover := sourceDriver != "" || targetDriver != ""
+	if terminalCutover {
+		prior := previousSnapshot
+		if prev.SessionID != "" {
+			prior.LastSessionID = prev.SessionID
+		}
+		prior.TerminalDriver = sourceDriver
+		if err := s.stateStore.SaveTerminalSwitch(state.TerminalSwitchCheckpoint{
+			Source: agent, Snapshot: prior, Generation: prev.Generation,
+		}); err != nil {
+			writeAPIError(w, apiError(runtime.CodeInternal, "could not record the source terminal switch checkpoint"))
+			return
+		}
 	}
 
 	// 1. Cancel any in-flight turn and let it settle (streamed events already
@@ -320,6 +344,16 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	if ae != nil {
 		s.rollbackSwitch(w, agent, prev, previousSnapshot, errors.New(ae.Message))
 		return
+	}
+	if terminalCutover {
+		if err := s.stateStore.DeleteTerminalSwitch(id); err != nil {
+			if stopErr := s.stopFailedStart(id); stopErr != nil {
+				s.failSwitch(w, id, "stop unpublished switch target: "+stopErr.Error())
+				return
+			}
+			s.rollbackSwitch(w, agent, prev, previousSnapshot, errors.New("could not commit terminal switch checkpoint"))
+			return
+		}
 	}
 	if usePrimer {
 		if err := appendBackendSwitchMarker(s.registry, id, agent.Backend+"/"+agent.Model, target.Backend+"/"+target.Model, time.Now().UTC()); err != nil {
@@ -391,6 +425,29 @@ func (s *Server) rollbackSwitch(w http.ResponseWriter, prevAgent state.Agent, pr
 	}
 	if ae != nil {
 		s.failSwitch(w, prevAgent.AgentID, ae.Message)
+		return
+	}
+	if prevAgent.Interface == "terminal" {
+		row, err := s.stateStore.ReadRunning(prevAgent.AgentID)
+		if err != nil || row.Interface != "terminal" || row.Driver != restored.TerminalDriver ||
+			row.SessionID != prevSessionID || row.Generation == previous.Generation {
+			if err := s.stopFailedStart(prevAgent.AgentID); err != nil {
+				s.failSwitch(w, prevAgent.AgentID, "stop unconfirmed rollback: "+err.Error())
+				return
+			}
+			if err := s.stateStore.RestoreSwitchSource(prevAgent, restored); err != nil {
+				s.failSwitch(w, prevAgent.AgentID, "restore archive after unconfirmed rollback: "+err.Error())
+				return
+			}
+			if err := s.appendRestoredSessionMeta(prevAgent, restored); err != nil {
+				s.log.Warn("record restored switch source", "agent_id", prevAgent.AgentID, "err", err)
+			}
+			s.failSwitch(w, prevAgent.AgentID, "rollback did not confirm the source terminal driver and conversation")
+			return
+		}
+	}
+	if err := s.stateStore.DeleteTerminalSwitch(prevAgent.AgentID); err != nil {
+		s.failSwitch(w, prevAgent.AgentID, "could not commit the restored switch checkpoint")
 		return
 	}
 	s.logSwitchFailure(prevAgent.AgentID, runtime.CodeSwitchFailedRolledBack, cause.Error())

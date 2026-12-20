@@ -28,15 +28,26 @@ func (xtermDriver) StartTab(spec TabSpec) (*Tab, error) {
 	if len(spec.Command) == 0 {
 		return nil, fmt.Errorf("terminal: empty launch command")
 	}
+	command, env := spec.Command, spec.Env
+	var launch *ownedLaunch
+	if spec.Gate {
+		var err error
+		launch, _, err = prepareOwnedLaunch(spec)
+		if err != nil {
+			return nil, err
+		}
+		defer launch.cleanup()
+		command, env = []string{launch.executable, BootstrapCommand, launch.recordPath()}, nil
+	}
 	ptmx, tty, err := pty.Open()
 	if err != nil {
 		return nil, fmt.Errorf("terminal: open pty: %w", err)
 	}
 	ttyName := tty.Name()
 
-	cmd := exec.Command(spec.Command[0], spec.Command[1:]...)
+	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Dir = spec.Cwd
-	cmd.Env = spec.Env
+	cmd.Env = env
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 
@@ -62,6 +73,22 @@ func (xtermDriver) StartTab(spec TabSpec) (*Tab, error) {
 		_ = cmd.Wait()
 		close(tab.exited)
 	}()
+	if launch != nil {
+		h, err := launch.await(bootstrapHandshakeWait)
+		if err == nil {
+			_, err = verifyOwnedProcess(h, tab.PGID, tab.TTY)
+		}
+		if err != nil {
+			return tab, err
+		}
+		if err := spec.admit(launch, tab); err != nil {
+			return tab, err
+		}
+	} else if spec.Bind != nil {
+		if err := spec.Bind(tab); err != nil {
+			return tab, err
+		}
+	}
 	return tab, nil
 }
 

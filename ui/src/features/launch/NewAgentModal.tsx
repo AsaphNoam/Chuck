@@ -7,7 +7,7 @@ import { useBackends } from "../../api/config";
 import { useConfig } from "../../api/config";
 import { useLaunchAgent, type LaunchParams } from "../../api/config";
 import { useConfigSources } from "../../api/configSources";
-import { launchSupportFor, type LaunchSupport } from "../../schemas/backends";
+import { antigravityTerminalReason, launchSupportFor, type LaunchSupport } from "../../schemas/backends";
 import { resetRuntimeForBackend, resetRuntimeForModel } from "../../lib/runtimeSelection";
 import { displayLabel } from "../../lib/labels";
 import { describeProviderRuntime, hasProviderSource } from "../../lib/providerRuntime";
@@ -236,27 +236,28 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const support = backendsData?.backend_support;
   const chatSupport = launchSupportFor(support, selectedBackend?.type, "chat");
   const terminalSupport = launchSupportFor(support, selectedBackend?.type, "terminal");
+  const terminalReason = antigravityTerminalReason(backendsData, backendId, "launch");
   const interfaceSupport = agentInterface === "terminal" ? terminalSupport : chatSupport;
   const chatSupportMissing = !!selectedBackend && !chatSupport;
   const terminalSupportMissing = !!selectedBackend && !terminalSupport;
   const supportMissing = chatSupportMissing || terminalSupportMissing;
   // Room participants and judges are chat agents (FS-21.R34).
-  const canTerminal = !onConfigure && terminalAvailable && !!terminalSupport?.available;
+  const canTerminal = !onConfigure && terminalAvailable && !terminalReason && !!terminalSupport?.available;
   const offerEffort = effortLevels.length > 0 && !!interfaceSupport?.effort;
   const offerFast = !!selectedModel?.fast && !!interfaceSupport?.fast;
   const defaultEffort = selectedModel?.default_effort ?? "";
   // A non-default choice made before support went missing must be re-verified
   // or cleared; an ordinary chat launch with defaults is never gated.
   const unverifiedSelection =
-    (agentInterface === "terminal" && terminalSupportMissing) ||
+    (agentInterface === "terminal" && (terminalSupportMissing || !!terminalReason)) ||
     (agentInterface === "chat" && chatSupportMissing && (fast || effort !== defaultEffort));
 
   // A known-unsupported Terminal must not leave a stale selection; unknown
   // support keeps it for re-verification instead of silently changing it.
   useEffect(() => {
     const knownNoTerminal = !terminalAvailable || (!!terminalSupport && !terminalSupport.available);
-    if (knownNoTerminal && agentInterface === "terminal") setAgentInterface("chat");
-  }, [terminalAvailable, terminalSupport, agentInterface]);
+    if (knownNoTerminal && !terminalReason && agentInterface === "terminal") setAgentInterface("chat");
+  }, [terminalAvailable, terminalSupport, terminalReason, agentInterface]);
   useEffect(() => {
     if (interfaceSupport && !interfaceSupport.fast) setFast(false);
   }, [interfaceSupport]);
@@ -415,11 +416,12 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
                       <input type="radio" name="interface" value="chat" checked={agentInterface === "chat"} onChange={() => setAgentInterface("chat")} />
                       Chat
                     </label>
-                    <label className={canTerminal ? "interface-option" : "interface-option interface-disabled"} title={terminalOptionTitle(canTerminal, terminalAvailable, terminalSupport)}>
+                    <label className={canTerminal ? "interface-option" : "interface-option interface-disabled"} title={terminalReason ?? terminalOptionTitle(canTerminal, terminalAvailable, terminalSupport)}>
                       <input type="radio" name="interface" value="terminal" checked={agentInterface === "terminal"} disabled={!canTerminal} onChange={() => setAgentInterface("terminal")} />
                       Terminal
                     </label>
                   </div>
+                  {terminalReason && <p className="form-hint">{terminalReason}</p>}
                 </div>
               </div>
             </details>

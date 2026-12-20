@@ -39,7 +39,7 @@ func (d iterm2Driver) StartTab(spec TabSpec) (*Tab, error) {
 	}
 	defer launch.cleanup()
 	script, err := renderTemplate(createTabTmpl, createTabParams{
-		TabTitle:      escapeAppleScript(spec.Title),
+		TabTitle:      escapeAppleScript(spec.Handle),
 		LaunchCommand: escapeAppleScript(launchCmd),
 	})
 	if err != nil {
@@ -47,11 +47,11 @@ func (d iterm2Driver) StartTab(spec TabSpec) (*Tab, error) {
 	}
 	out, err := runOsascript(script)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", errViewUncertain, err)
 	}
 	fields := strings.Split(strings.TrimSpace(out), "\t")
 	if len(fields) < 3 {
-		return nil, fmt.Errorf("terminal: iterm2 create-tab returned %q, want tty\\twindow\\tsession", out)
+		return nil, errViewUncertain
 	}
 	tab := &Tab{
 		Driver:         "iterm2",
@@ -63,18 +63,53 @@ func (d iterm2Driver) StartTab(spec TabSpec) (*Tab, error) {
 			"iterm_session": strings.TrimSpace(fields[2]),
 		},
 	}
+	if spec.View != nil {
+		if err := spec.View(tab); err != nil {
+			return tab, err
+		}
+	}
 	h, err := launch.await(bootstrapHandshakeWait)
 	if err == nil {
 		tab.Birth, err = verifyOwnedProcess(h, 0, tab.TTY)
 	}
 	if err != nil {
-		_ = d.CloseTab(tab) // only the window this launch created
-		return nil, err
+		return tab, err
 	}
 	tab.PGID = h.PID
+	if err := spec.admit(launch, tab); err != nil {
+		return tab, err
+	}
 	// Title/color are cosmetic; a failure here must not fail the launch.
 	_ = d.applyAppearance(tab, spec)
 	return tab, nil
+}
+
+// CloseReserved finds the generation mark assigned before iTerm2 replies.
+// An absent mark in a running app cannot prove what happened during creation.
+func (iterm2Driver) CloseReserved(handle string) error {
+	if handle == "" {
+		return errViewUncertain
+	}
+	script := fmt.Sprintf(`if application "iTerm2" is not running then return "closed"
+tell application "iTerm2"
+  set matches to {}
+  repeat with aWindow in windows
+    repeat with aTab in tabs of aWindow
+      repeat with aSession in sessions of aTab
+        if name of aSession is "%s" then set end of matches to contents of aSession
+      end repeat
+    end repeat
+  end repeat
+  if count of matches is not 1 then return "unresolved"
+  close item 1 of matches
+  return "closed"
+end tell
+`, escapeAppleScript(handle))
+	out, err := runOsascript(script)
+	if err != nil || strings.TrimSpace(out) != "closed" {
+		return errViewUncertain
+	}
+	return nil
 }
 
 // applyAppearance sets the session title and (when the project accent is set) its

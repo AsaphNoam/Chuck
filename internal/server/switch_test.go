@@ -1164,6 +1164,7 @@ BEGIN SELECT RAISE(FAIL, 'target identity unavailable'); END;`); err != nil {
 
 type switchRecordingTerminal struct {
 	*terminal.Runtime
+	store    *state.Store
 	restored runtime.LaunchSpec
 }
 
@@ -1172,7 +1173,16 @@ func (r *switchRecordingTerminal) Resume(ctx context.Context, spec runtime.Launc
 	// Keep the process and view in the isolated PTY regardless of the driver
 	// requested by the lifecycle owner. The fixture observes that request here.
 	spec.Driver = "xterm"
-	return r.Runtime.Resume(ctx, spec, id)
+	h, err := r.Runtime.Resume(ctx, spec, id)
+	if err != nil {
+		return nil, err
+	}
+	row, err := r.store.ReadRunning(spec.Agent.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	row.Driver = r.restored.Driver
+	return h, r.store.WriteRunning(row)
 }
 
 func TestSwitchRollbackRestoresRecordedTerminalDriver(t *testing.T) {
@@ -1182,7 +1192,7 @@ func TestSwitchRollbackRestoresRecordedTerminalDriver(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", filepath.Dir(probe)+string(os.PathListSeparator)+os.Getenv("PATH"))
-	rec := &switchRecordingTerminal{Runtime: srv.terminal}
+	rec := &switchRecordingTerminal{Runtime: srv.terminal, store: srv.stateStore}
 	srv.registry.SetTerminalRuntime(rec)
 	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	url := ts.URL + "/api/sessions/" + id + "/switch-runtime"
@@ -1205,6 +1215,58 @@ func TestSwitchRollbackRestoresRecordedTerminalDriver(t *testing.T) {
 	if rec.restored.Driver != "tmux" || rec.restored.LastSessionID != previous.SessionID ||
 		rec.restored.Generation == previous.Generation || rec.restored.HookToken == previous.HookToken {
 		t.Fatal("rollback did not request the recorded driver and native identity with fresh ownership")
+	}
+}
+
+func TestRecoverInterruptedTerminalSwitchRestoresFrozenSourceWithoutWake(t *testing.T) {
+	srv, ts := switchTestServer(t)
+	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	source, err := srv.stateStore.ReadAgent(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous, err := srv.stateStore.ReadRunning(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := srv.stateStore.ReadSession(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpoint := state.TerminalSwitchCheckpoint{Source: source, Snapshot: snap, Generation: previous.Generation}
+	if err := srv.stateStore.SaveTerminalSwitch(checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.recoverTerminalSwitch(id); err != nil {
+		t.Fatal(err)
+	}
+	if running, err := srv.stateStore.ReadRunning(id); err != nil || running.PID != previous.PID {
+		t.Fatalf("early recovery disturbed the source: %v", err)
+	}
+	url := ts.URL + "/api/sessions/" + id
+	if resp, body := post(t, url+"/switch-runtime", map[string]string{"interface": "terminal"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("fixture switch: %d %s", resp.StatusCode, body)
+	}
+	if resp, body := post(t, url+"/stop", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("fixture Stop: %d %s", resp.StatusCode, body)
+	}
+	// The target already changed archive metadata before interruption.
+	if err := srv.stateStore.SaveTerminalSwitch(checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	if resp, body := post(t, url+"/resume", nil); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("Resume passed pending switch recovery: %d %s", resp.StatusCode, body)
+	}
+	srv.recoverIncompleteLaunches()
+	restored, err := srv.stateStore.ReadSession(id)
+	if err != nil || restored.Interface != "chat" || restored.TerminalDriver != "" || restored.LastSessionID != snap.LastSessionID {
+		t.Fatalf("interrupted cutover lost source history: %+v %v", restored, err)
+	}
+	if _, err := srv.stateStore.ReadRunning(id); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("recovery implicitly woke the source: %v", err)
+	}
+	if _, err := srv.stateStore.TerminalSwitch(id); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("settled checkpoint fenced later recovery: %v", err)
 	}
 }
 

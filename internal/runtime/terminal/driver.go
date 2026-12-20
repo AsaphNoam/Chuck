@@ -7,9 +7,12 @@
 package terminal
 
 import (
+	"errors"
 	"os"
 	"time"
 )
+
+var errViewUncertain = errors.New("terminal: could not verify the view created by the driver")
 
 // TabSpec is the fully-resolved input to a driver's StartTab: the launch argv,
 // working dir, env, and the cosmetic tab title/color. The runtime composes it
@@ -23,6 +26,20 @@ type TabSpec struct {
 	// Handle is the unique, bounded agent/generation machine identity used for
 	// driver names (tmux sessions). Titles are cosmetic (TS-04.R102).
 	Handle string
+	// Bind saves the verified view and group while the bootstrap waits.
+	Bind func(*Tab) error
+	View func(*Tab) error
+	// Gate requires xterm to use the owned bootstrap before running the CLI.
+	Gate bool
+}
+
+func (s TabSpec) admit(launch *ownedLaunch, tab *Tab) error {
+	if s.Bind != nil {
+		if err := s.Bind(tab); err != nil {
+			return err
+		}
+	}
+	return launch.admit()
 }
 
 // Tab is the live handle a driver returns for one launched terminal. It carries

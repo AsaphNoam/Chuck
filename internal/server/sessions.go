@@ -1064,6 +1064,9 @@ func (s *Server) stopAgentClaimed(ctx context.Context, id string) *runtime.APIEr
 		}
 	}
 	s.teardownAgentRegistration(id)
+	if err := s.recoverTerminalSwitch(id); err != nil {
+		return orphanReapAPIError("recover terminal switch: ", err)
+	}
 	if snapshot != nil {
 		if err := s.cancelQuotaSnapshots([]state.QuotaControlSnapshot{*snapshot}); err != nil {
 			return apiError(runtime.CodeInternal, "agent stopped but quota schedule could not be invalidated")
