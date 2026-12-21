@@ -430,6 +430,16 @@ inspection confirms that the current Claude 0.75.1 and Codex 1.10.0 pins retain 
 `available_commands_update` behavior. The ACP v1 command contract and current pinned adapter
 implementations are the compatibility authority, not provider-specific parsing in Chuck.
 
+Codex ACP 2.13.0 `parseCommand` reads a command only from a prompt's first text block. With Claude
+adapter 0.115.1, a command after other blocks ran, but the rest of that prompt got no reply
+(disposable probes, 2026-12-21). Person input whose trimmed text is `/` immediately followed by a
+snapshot name, case-insensitively, alone or before any whitespace, is therefore written as the whole
+first text block of its own `session/prompt`. Input queued for a waiting assignment is
+written as that prompt immediately before the unchanged continuation prompt in the same turn; the
+continuation follows only after an `end_turn` result with no session failure, accepted Cancel or
+stop, and its outcome then no longer decides the command's receipt or quota source. Inline peer mail
+is not appended to such a prompt and stays pending (COMPACT-WAIT-1).
+
 **R25 — ACP context usage follows the adapter's context channel.** The pinned Claude adapter's
 `session/prompt` result `usage` object is token accounting
 (`inputTokens`, `outputTokens`, `cachedReadTokens`, `cachedWriteTokens`, `totalTokens`) and does not

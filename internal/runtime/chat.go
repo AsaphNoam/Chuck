@@ -1316,7 +1316,13 @@ func (c *ChatRuntime) prepareMessageTurn(as *agentState, message Message, turnID
 	if err := c.store.BeginConversationTurn(as.agentID, turnID, origin); err != nil {
 		return turnPrompt{}, err
 	}
-	promptText, deliveryKey, _, mailNotice, err := c.prepareTurnPrompt(as.agentID, message.Text, false)
+	// A provider command must stay the whole first text block (FS-03.R33):
+	// appended peer mail would become its arguments and be consumed unseen.
+	// The mail stays pending for the next turn (COMPACT-WAIT-1).
+	promptText, deliveryKey, mailNotice := message.Text, "", (*NoticeData)(nil)
+	if !as.invokesAdvertisedCommand(message.Text) {
+		promptText, deliveryKey, _, mailNotice, err = c.prepareTurnPrompt(as.agentID, message.Text, false)
+	}
 	if err != nil {
 		return turnPrompt{}, err
 	}
@@ -1492,8 +1498,14 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		// provider can still receive it: a Stop that wins the Cancel wait leaves
 		// it queued for the assignment, with no history row (QUEUED-TAIL-2).
 		var carried Message
+		var lead []map[string]any
 		if live && prompt.assignment {
-			prompt.content, carried, live = c.appendQueuedAssignmentInput(as, turnID, prompt.content)
+			prompt.content, lead, carried, live = c.appendQueuedAssignmentInput(as, turnID, prompt.content)
+		}
+		if lead != nil && prompt.claimTurn != "" {
+			// Assignment turns carry no person claim; should one ever do so,
+			// its pre-write commit stays on the single prompt that carries it.
+			prompt.content, lead = append(prompt.content, lead...), nil
 		}
 		if !live {
 			// Exit/Stop owns the turn's terminal settlement, but nothing was
@@ -1507,19 +1519,20 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			return
 		}
 		as.logTurnFast(turnID)
-		params := map[string]any{"sessionId": as.sessionID, "prompt": prompt.content}
-		var wireParams any = params
-		if as.adapter.Type() == antigravityBackendType {
-			wireParams = paramsAtWrite(func() (json.RawMessage, error) {
-				as.mu.Lock()
-				defer as.mu.Unlock()
-				as.fileReportMetaLocked(params)
-				return marshalParams(params)
-			})
-		} else {
+		wireFor := func(content []map[string]any) any {
+			params := map[string]any{"sessionId": as.sessionID, "prompt": content}
+			if as.adapter.Type() == antigravityBackendType {
+				return paramsAtWrite(func() (json.RawMessage, error) {
+					as.mu.Lock()
+					defer as.mu.Unlock()
+					as.fileReportMetaLocked(params)
+					return marshalParams(params)
+				})
+			}
 			as.mu.Lock()
 			as.fileReportMetaLocked(params)
 			as.mu.Unlock()
+			return params
 		}
 		// The exact claim commits writing inside the transport's write slot,
 		// immediately before the first byte. A lost claim (Stop, fence), an
@@ -1549,7 +1562,56 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 				return checkAntigravityAttachmentInput(as.caps, files)
 			}
 		}
-		res, err := as.transport.CallBeforeWrite(as.ctx, "session/prompt", wireParams, beforeWrite)
+		// A queued provider command runs as its own prompt first, so the
+		// adapter sees it as the first text block; the assignment continuation
+		// follows in this turn only after the command completed and the turn
+		// was neither cancelled, failed nor stopped (COMPACT-WAIT-1).
+		var res json.RawMessage
+		var err error
+		leadDone := false
+		steps := [][]map[string]any{prompt.content}
+		if lead != nil {
+			steps, files = [][]map[string]any{lead, prompt.content}, carried.Attachments
+		}
+		for i, content := range steps {
+			hook, leadRes := beforeWrite, res
+			if i > 0 {
+				if err != nil {
+					break
+				}
+				as.cancelMu.Lock()
+				as.cancelMu.Unlock()
+				files = prompt.attachments
+				// Decided inside the write slot: a Cancel that records its
+				// turn first stops the continuation; a later one cancels it
+				// on the wire (FS-03.R49).
+				hook = func() error {
+					if !c.continuesAfterLead(as, turnID, leadRes) {
+						return errLeadEnded
+					}
+					if beforeWrite != nil {
+						return beforeWrite()
+					}
+					return nil
+				}
+			}
+			res, err = as.transport.CallBeforeWrite(as.ctx, "session/prompt", wireFor(content), hook)
+			if i > 0 && errors.Is(err, errLeadEnded) {
+				res, err = leadRes, nil
+			} else if i > 0 {
+				leadDone = true
+			}
+		}
+		if leadDone {
+			// The command was delivered and completed: the continuation's
+			// outcome no longer decides its receipt or quota recovery.
+			carried.RequestID = ""
+		} else if lead != nil {
+			// The continuation and any mail it carried never reached the
+			// provider: the mail stays pending (FS-06).
+			c.clearInlineMail(as.agentID, prompt.deliveryKey)
+			prompt.deliveryKey = ""
+		}
 		if c.afterPromptCall != nil {
 			c.afterPromptCall()
 		}

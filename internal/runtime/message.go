@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/url"
+	"strings"
 )
 
 // Message carries the exact user input; host instructions are assembled separately.
@@ -81,31 +82,60 @@ func (c *ChatRuntime) SetMessageOutcomeHandler(fn func(string, string, string) e
 // assignment continuation that carries it (TS-09.R69, FS-14.R100).
 const queuedInputPreamble = "The person sent this message for your assignment while it was waiting. Treat it as an instruction or correction; it does not approve a permission request or a pipeline checkpoint:"
 
-// The third result is false when the turn could no longer reach the provider
+// The last result is false when the turn could no longer reach the provider
 // after the claim; the claimed input is then released for recovery before any
 // history row is written (FS-03.R48, INV §19).
-func (c *ChatRuntime) appendQueuedAssignmentInput(as *agentState, turnID string, prompt []map[string]any) ([]map[string]any, Message, bool) {
+//
+// Adapters recognize a provider command only as the first text block of a
+// prompt (FS-03.R33, TS-04.R24). Queued input that invokes an advertised
+// command is therefore returned as lead: its own prompt, written before the
+// unchanged continuation in the same assignment turn (COMPACT-WAIT-1).
+func (c *ChatRuntime) appendQueuedAssignmentInput(as *agentState, turnID string, prompt []map[string]any) (_ []map[string]any, lead []map[string]any, _ Message, _ bool) {
 	message, content, question, ok := c.takeQueuedAssignmentInput(as)
 	if !ok {
-		return prompt, Message{}, true
+		return prompt, nil, Message{}, true
 	}
 	if !as.canStartTurn(turnID) {
 		_ = c.messageTransitionReason(as.agentID, message.RequestID, "released", "prompt", "stopped_before_send")
-		return prompt, Message{}, false
+		return prompt, nil, Message{}, false
 	}
 	if c.emit(as, EvUserPrompt, message.promptData()).Seq == 0 {
 		_ = c.messageTransition(as.agentID, message.RequestID, "released")
-		return prompt, Message{}, true
+		return prompt, nil, Message{}, true
 	}
 	if err := c.messageTransition(as.agentID, message.RequestID, "submitted"); err != nil {
-		return prompt, Message{}, true
+		return prompt, nil, Message{}, true
+	}
+	if as.invokesAdvertisedCommand(message.Text) {
+		return prompt, content, message, true
 	}
 	preamble := queuedInputPreamble
 	if question != "" {
 		preamble = "The pipeline owner asked: " + question + "\n\n" + preamble
 	}
 	prompt = append(prompt, map[string]any{"type": "text", "text": preamble})
-	return append(prompt, content...), message, true
+	return append(prompt, content...), nil, message, true
+}
+
+// invokesAdvertisedCommand reports whether text is an exact composer
+// invocation of a command in the live session's latest advertisement: `/`
+// immediately followed by an advertised name, alone or before any
+// whitespace (FS-03.R33).
+func (as *agentState) invokesAdvertisedCommand(text string) bool {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(text), "/")
+	fields := strings.Fields(rest)
+	if !ok || len(fields) == 0 || rest[0] != fields[0][0] {
+		return false
+	}
+	name := fields[0]
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	for _, cmd := range as.commands {
+		if strings.EqualFold(cmd.Name, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // takeQueuedAssignmentInput claims the oldest input a person queued for the

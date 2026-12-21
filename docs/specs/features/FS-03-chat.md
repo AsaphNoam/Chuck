@@ -437,6 +437,9 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   and a trailing space: a Codex skill advertised as `$review` therefore inserts `/$review `. The
   inserted command is ordinary composer text and is submitted and recorded exactly as displayed.
   Chuck neither invents commands nor attempts to classify a provider's entries as skills.
+  Sending an advertised command runs it, wherever the message is delivered: peer mail is never
+  attached to it, and a command queued while the agent's assignment waits runs first, followed by
+  that assignment's continuation unless the person cancels or the command fails (TS-04.R24).
 
 ### 2.7 Diagram rendering
 

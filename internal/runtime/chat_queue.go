@@ -491,6 +491,25 @@ func writtenDelivery(as *agentState, turnID string, result json.RawMessage) stri
 	return "unknown"
 }
 
+// continuesAfterLead reports whether a queued provider command's own prompt
+// completed in a turn that may still carry its assignment continuation: no
+// Cancel, provider failure or Stop claimed the turn meanwhile (COMPACT-WAIT-1).
+// Success uses completion's own rule, so a transient failure update that a
+// clean end_turn recovers does not end the turn early (recoveredByTerminalSuccess).
+func (c *ChatRuntime) continuesAfterLead(as *agentState, turnID string, result json.RawMessage) bool {
+	_, hasResultFailure := as.decodeTurnFailure(result)
+	if !recoveredByTerminalSuccess(promptOutcome(result), hasResultFailure) {
+		return false
+	}
+	as.mu.Lock()
+	cancelled := as.turn.cancelledTurnSeq != 0 && turnID == fmt.Sprintf("t_%012d", as.turn.cancelledTurnSeq)
+	as.mu.Unlock()
+	return !cancelled && as.canStartTurn(turnID)
+}
+
+// errLeadEnded refuses a continuation write after its command ended the turn.
+var errLeadEnded = errors.New("runtime: turn ended with its queued command")
+
 // releaseQueue releases every waiting entry of this generation for
 // individual recovery after admission closed (FS-03.R134).
 func (c *ChatRuntime) releaseQueue(as *agentState) {
