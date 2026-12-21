@@ -1219,7 +1219,9 @@ with the entry on teardown and at startup. TS-01.R54 owns its precedence and con
 
 Release never-submitted entries individually on teardown and release orphaned pending entries
 during startup. Startup releases `claimed` receipts as unsent through the same repair, settles
-`writing` receipts `unknown` and reconciles every `index_pending` receipt. Keep released, failed
+`writing` receipts `unknown` and reconciles every `index_pending` receipt. Visit pending
+receipts in pages of at most 1,000 in stable row order. Advance past a failed conversation
+repair and retain its pending flags for the next startup. Keep released, failed
 and uncertain receipts available by exact request ID, with bounded pages for discovery. A new
 accepted recovery attempt settles only its
 source receipt.
@@ -1232,8 +1234,11 @@ conversation never share or replace ownership.
 Acknowledgement with the exact token settles it as dismissed and records that token as the
 settler. A retry with the same token then replays success. Any other token, or an acknowledgement
 after expiry, is refused. An explicit release with the token returns the receipt to `released`.
-After lease expiry, receipt queries treat it as `released`. The next write or startup records
-that state. A server timer publishes the recovery change at expiry so other devices see it.
+The server's live expiry routine visits only due leases through a partial deadline index,
+in batches of at most 100. The timer and prompt recovery reads and mutations run that same
+routine. Each committed expiry publishes `input_recovery_changed` for its conversation and
+request so attached devices refresh recovery. Startup releases abandoned handoffs before
+clients can attach.
 Withdrawal without draft handoff, and every attachment-bearing withdrawal, releases directly as
 before (FS-03.R90/R133, INV §§5/19).
 

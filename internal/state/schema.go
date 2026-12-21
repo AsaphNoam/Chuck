@@ -1325,6 +1325,11 @@ CREATE TABLE terminal_switches (
 ALTER TABLE terminal_starts ADD COLUMN reason TEXT NOT NULL DEFAULT ''
 CHECK(length(CAST(reason AS BLOB)) <= 1024);`,
 	},
+	{
+		version: 102,
+		sql: `CREATE INDEX idx_chat_handoff_expiry ON attachment_receipts(handoff_expires_at) WHERE delivery='withdrawing';
+CREATE INDEX idx_chat_index_pending ON attachment_receipts(index_pending) WHERE index_pending=1 AND delivery NOT IN ('claimed','writing');`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

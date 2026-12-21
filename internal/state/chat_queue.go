@@ -310,22 +310,25 @@ func (s *Store) SettleChatInputWritten(agentID, requestID, claimTurn, delivery s
 }
 
 // IndexPendingChatInputs lists receipts whose transcript and index still need
-// reconciliation, bounded per call.
-func (s *Store) IndexPendingChatInputs(limit int) ([]AttachmentReceipt, error) {
-	rows, err := s.db.Query(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts WHERE index_pending=1 AND delivery NOT IN ('claimed','writing') ORDER BY rowid LIMIT ?`, limit)
+// reconciliation, in rowid order after the previous page's position. It reads
+// only the receipt fields needed by repair, independently of the queue payload.
+func (s *Store) IndexPendingChatInputs(after int64, limit int) ([]AttachmentReceipt, int64, error) {
+	rows, err := s.db.Query(`SELECT rowid,agent_id,request_id,delivery,release_reason FROM attachment_receipts
+WHERE index_pending=1 AND delivery NOT IN ('claimed','writing') AND rowid>? ORDER BY rowid LIMIT ?`, after, limit)
 	if err != nil {
-		return nil, err
+		return nil, after, err
 	}
 	defer rows.Close()
 	out := []AttachmentReceipt{}
+	position := after
 	for rows.Next() {
-		r, err := scanAttachmentReceipt(rows)
-		if err != nil {
-			return nil, err
+		var r AttachmentReceipt
+		if err := rows.Scan(&position, &r.AgentID, &r.RequestID, &r.Delivery, &r.ReleaseReason); err != nil {
+			return nil, after, err
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	return out, position, rows.Err()
 }
 
 // ClearChatIndexPending records that a written prompt reached the index, or
@@ -487,12 +490,13 @@ func (s *Store) ReleaseChatHandoff(agentID, requestID, token string) (bool, erro
 		formatTime(time.Now().UTC()), agentID, requestID, token)
 }
 
-// ExpireChatHandoffs records released state for every lapsed handoff lease and
+// ExpireChatHandoffs records released state for a batch of lapsed leases and
 // returns the affected receipts so their recovery change can be published.
-func (s *Store) ExpireChatHandoffs(now time.Time) ([]AttachmentReceipt, error) {
+func (s *Store) ExpireChatHandoffs(now time.Time, limit int) ([]AttachmentReceipt, error) {
 	stamp := formatTime(now)
 	rows, err := s.db.Query(`UPDATE attachment_receipts SET delivery='released',handoff_token='',handoff_expires_at='',updated_at=?
-WHERE delivery='withdrawing' AND handoff_expires_at<=? RETURNING agent_id,request_id`, stamp, stamp)
+WHERE rowid IN (SELECT rowid FROM attachment_receipts WHERE delivery='withdrawing' AND handoff_expires_at<=?
+ORDER BY handoff_expires_at LIMIT ?) RETURNING agent_id,request_id`, stamp, stamp, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -687,9 +691,6 @@ func (s *Store) DraftSendDecision(agentID, requestID string) (string, error) {
 // first (TS-03.R99). The cursor is the last row's opaque position; zero starts
 // at the newest.
 func (s *Store) AttachmentRecoveries(agentID string, cursor int64, limit int) ([]AttachmentReceipt, int64, error) {
-	if _, err := s.ExpireChatHandoffs(time.Now()); err != nil {
-		return nil, 0, err
-	}
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}

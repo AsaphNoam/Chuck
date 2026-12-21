@@ -146,6 +146,14 @@ func (s *Server) handleWithdrawQueued(w http.ResponseWriter, r *http.Request, id
 			writeAPIError(w, apiError(runtime.CodeValidation, "invalid handoff"))
 			return true
 		}
+		if handoff != "" && handoff != "release" {
+			writeAPIError(w, apiError(runtime.CodeValidation, "invalid handoff action"))
+			return true
+		}
+		if err := s.publishExpiredChatHandoffs(); err != nil {
+			writeAPIError(w, apiError(runtime.CodeInternal, "cannot expire withdrawn messages"))
+			return true
+		}
 		if handoff == "release" {
 			released, err := s.stateStore.ReleaseChatHandoff(id, requestID, token)
 			if err != nil {
@@ -156,10 +164,6 @@ func (s *Server) handleWithdrawQueued(w http.ResponseWriter, r *http.Request, id
 				s.publishInputRecoveryChanged(id, requestID)
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"accepted": true, "agent_id": id, "delivery": "released"})
-			return true
-		}
-		if handoff != "" {
-			writeAPIError(w, apiError(runtime.CodeValidation, "invalid handoff action"))
 			return true
 		}
 		settled, err := s.stateStore.AcknowledgeChatHandoff(id, requestID, token, time.Now())
@@ -373,8 +377,26 @@ func (s *Server) parseQueuedEdit(w http.ResponseWriter, r *http.Request, claimed
 	return msg, created, nil
 }
 
-// runChatHandoffExpiry publishes recovery changes when draft handoff leases
-// lapse, so other devices see the message offered (TS-02.R73).
+// publishExpiredChatHandoffs owns the live expiry transition and its peer
+// notification. Each batch publishes only rows that it changed and committed.
+func (s *Server) publishExpiredChatHandoffs() error {
+	const batchSize = 100
+	now := time.Now()
+	for {
+		expired, err := s.stateStore.ExpireChatHandoffs(now, batchSize)
+		if err != nil {
+			return err
+		}
+		for _, rec := range expired {
+			s.publishInputRecoveryChanged(rec.AgentID, rec.RequestID)
+		}
+		if len(expired) < batchSize {
+			return nil
+		}
+	}
+}
+
+// runChatHandoffExpiry offers lapsed handoffs even without HTTP activity.
 func (s *Server) runChatHandoffExpiry(ctx context.Context) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
@@ -383,13 +405,8 @@ func (s *Server) runChatHandoffExpiry(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			expired, err := s.stateStore.ExpireChatHandoffs(time.Now())
-			if err != nil {
+			if err := s.publishExpiredChatHandoffs(); err != nil {
 				s.log.Warn("expire chat handoffs", "err", err)
-				continue
-			}
-			for _, rec := range expired {
-				s.publishInputRecoveryChanged(rec.AgentID, rec.RequestID)
 			}
 		}
 	}
@@ -398,25 +415,33 @@ func (s *Server) runChatHandoffExpiry(ctx context.Context) {
 // repairChatIndexPending repairs each conversation through the same transcript
 // fold that serves history and search (TS-01.R54, TS-02.R73).
 func (s *Server) repairChatIndexPending() {
-	pending, err := s.stateStore.IndexPendingChatInputs(1000)
-	if err != nil {
-		s.log.Error("list chat prompts awaiting index", "err", err)
-		return
-	}
-	byAgent := map[string][]state.AttachmentReceipt{}
-	for _, rec := range pending {
-		byAgent[rec.AgentID] = append(byAgent[rec.AgentID], rec)
-	}
-	for agentID, receipts := range byAgent {
-		if err := s.repairChatPromptHistory(agentID, receipts); err != nil {
-			s.log.Error("repair chat prompt history", "agent", agentID, "err", err)
-			continue
+	const pageSize = 1000
+	var after int64
+	for {
+		pending, next, err := s.stateStore.IndexPendingChatInputs(after, pageSize)
+		if err != nil {
+			s.log.Error("list chat prompts awaiting index", "err", err)
+			return
 		}
-		for _, rec := range receipts {
-			if err := s.stateStore.ClearChatIndexPending(rec.AgentID, rec.RequestID); err != nil {
-				s.log.Error("clear chat prompt index repair", "agent", rec.AgentID, "err", err)
+		byAgent := map[string][]state.AttachmentReceipt{}
+		for _, rec := range pending {
+			byAgent[rec.AgentID] = append(byAgent[rec.AgentID], rec)
+		}
+		for agentID, receipts := range byAgent {
+			if err := s.repairChatPromptHistory(agentID, receipts); err != nil {
+				s.log.Error("repair chat prompt history", "agent", agentID, "err", err)
+				continue
+			}
+			for _, rec := range receipts {
+				if err := s.stateStore.ClearChatIndexPending(rec.AgentID, rec.RequestID); err != nil {
+					s.log.Error("clear chat prompt index repair", "agent", rec.AgentID, "err", err)
+				}
 			}
 		}
+		if len(pending) < pageSize {
+			return
+		}
+		after = next
 	}
 }
 

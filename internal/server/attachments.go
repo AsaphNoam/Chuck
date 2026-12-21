@@ -717,6 +717,10 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 		}
 		if !promoteReceipt {
 			if sourceID := req.RecoveryRequestID; sourceID != "" {
+				if err := s.publishExpiredChatHandoffs(); err != nil {
+					writeAPIError(w, apiError(runtime.CodeInternal, "cannot claim message recovery"))
+					return
+				}
 				claimed, err := s.stateStore.ClaimAttachmentRecovery(id, sourceID, msg.RequestID, hash)
 				if err != nil {
 					writeAPIError(w, apiError(runtime.CodeInternal, "cannot claim message recovery"))

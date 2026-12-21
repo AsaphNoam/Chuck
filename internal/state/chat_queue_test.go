@@ -180,7 +180,7 @@ func TestChatQueueHandoffLease(t *testing.T) {
 	if settled, err := s.AcknowledgeChatHandoff(id, "r2", token2, time.Now().Add(3*time.Minute)); settled || !errors.Is(err, ErrChatHandoffExpired) {
 		t.Fatalf("late acknowledgement: %v", err)
 	}
-	expired, err := s.ExpireChatHandoffs(time.Now().Add(3 * time.Minute))
+	expired, err := s.ExpireChatHandoffs(time.Now().Add(3*time.Minute), 10)
 	if err != nil || len(expired) != 1 || expired[0].RequestID != "r2" {
 		t.Fatalf("expire %+v %v", expired, err)
 	}
@@ -238,7 +238,7 @@ func TestChatQueueStartupRepairAndManualAdmission(t *testing.T) {
 	if r1.ReleaseReason != "unsent" || !r1.IndexPending {
 		t.Fatalf("claimed repair %+v", r1)
 	}
-	pending, err := s.IndexPendingChatInputs(10)
+	pending, _, err := s.IndexPendingChatInputs(0, 10)
 	if err != nil || len(pending) != 2 {
 		t.Fatalf("index pending %+v %v", pending, err)
 	}
@@ -328,7 +328,7 @@ func TestChatPromptVisibilityAndIndexPending(t *testing.T) {
 	if visible("r2") {
 		t.Fatal("unsent prompt visible")
 	}
-	pending, err := s.IndexPendingChatInputs(10)
+	pending, _, err := s.IndexPendingChatInputs(0, 10)
 	if err != nil || len(pending) != 2 {
 		t.Fatalf("index pending = %+v, %v", pending, err)
 	}
@@ -337,7 +337,7 @@ func TestChatPromptVisibilityAndIndexPending(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if pending, err = s.IndexPendingChatInputs(10); err != nil || len(pending) != 0 {
+	if pending, _, err = s.IndexPendingChatInputs(0, 10); err != nil || len(pending) != 0 {
 		t.Fatalf("after repair = %+v, %v", pending, err)
 	}
 }

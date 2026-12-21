@@ -2220,7 +2220,9 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   Hold a text withdrawal before the browser saves it and verify a second device cannot recover
   or resend it. Lose the browser's confirmation, then retry it and verify one copy remains. Close
   the browser instead and verify the text reaches recovery after two minutes or a restart, and
-  that a browser returning late does not add it to its draft. Delay the browser's confirmation
+  that a browser returning late does not add it to its draft. Keep a peer attached and
+  read a different chat between the lease deadline and timer tick. Verify the attached
+  peer receives the recovery change and sees one offer. Delay the browser's confirmation
   of one withdrawal, withdraw a different message in a second tab, and reload. Verify each
   withdrawn text appears in the draft once. Make draft saving fail, type more text, restore
   saving, and complete a withdrawal. Verify the withdrawn text and the newer typed text are both

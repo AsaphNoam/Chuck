@@ -52,6 +52,10 @@ func (s *Server) handleGetPrompt(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeValidation, "invalid recovery request id"))
 		return
 	}
+	if err := s.publishExpiredChatHandoffs(); err != nil {
+		writeAPIError(w, apiError(runtime.CodeInternal, "cannot read message recovery"))
+		return
+	}
 	msg, afterSeq, heldID, err := s.registry.HeldSnapshot(id)
 	// Input retained for an assignment's next turn is durable state, shown
 	// apart from the transcript until a turn delivers it (TS-09.R69/R71).
@@ -136,6 +140,10 @@ func (s *Server) handleWithdrawPrompt(w http.ResponseWriter, r *http.Request) {
 	if requestID := r.URL.Query().Get("recovery_request_id"); requestID != "" {
 		if !validRequestID(requestID) {
 			writeAPIError(w, apiError(runtime.CodeValidation, "invalid recovery request id"))
+			return
+		}
+		if err := s.publishExpiredChatHandoffs(); err != nil {
+			writeAPIError(w, apiError(runtime.CodeInternal, "cannot dismiss recovered message"))
 			return
 		}
 		dismissed, err := s.stateStore.DismissAttachmentRecovery(id, requestID)

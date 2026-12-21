@@ -128,9 +128,6 @@ func (s *Store) RemoveAttachmentReceipt(agentID, requestID string) error {
 const recoveringAttachmentDeliveries = `('released','failed','unknown')`
 
 func (s *Store) AttachmentRecovery(agentID string) (AttachmentReceipt, error) {
-	if _, err := s.ExpireChatHandoffs(time.Now()); err != nil {
-		return AttachmentReceipt{}, err
-	}
 	return scanAttachmentReceipt(s.db.QueryRow(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts
 WHERE agent_id=? AND delivery IN `+recoveringAttachmentDeliveries+` AND dismissed=0 AND recovery_attempt_id=''
 ORDER BY updated_at DESC,rowid DESC LIMIT 1`, agentID))
@@ -145,9 +142,6 @@ const settledRecoverySuccessor = `EXISTS (SELECT 1 FROM attachment_receipts succ
 	AND (successor.delivery<>'prepared' OR successor.assignment_task_id<>''))`
 
 func (s *Store) AttachmentRecoveryStatus(agentID, requestID string) (string, error) {
-	if _, err := s.ExpireChatHandoffs(time.Now()); err != nil {
-		return "", err
-	}
 	var status string
 	err := s.db.QueryRow(`SELECT CASE WHEN dismissed=1 OR delivery='submitted' THEN 'settled'
 	WHEN recovery_attempt_id<>'' AND `+settledRecoverySuccessor+` THEN 'settled'
@@ -163,9 +157,6 @@ FROM attachment_receipts AS source WHERE agent_id=? AND request_id=?`, agentID, 
 // ClaimAttachmentRecovery reserves the exact source before Send can admit the
 // successor through the ordinary conversation and assignment paths.
 func (s *Store) ClaimAttachmentRecovery(agentID, sourceID, requestID, payloadHash string) (bool, error) {
-	if _, err := s.ExpireChatHandoffs(time.Now()); err != nil {
-		return false, err
-	}
 	result, err := s.db.Exec(`UPDATE attachment_receipts SET recovery_attempt_id=?,recovery_attempt_hash=?
 WHERE agent_id=? AND request_id=? AND delivery IN `+recoveringAttachmentDeliveries+` AND dismissed=0 AND recovery_attempt_id=''`,
 		requestID, payloadHash, agentID, sourceID)
@@ -203,9 +194,6 @@ WHERE agent_id=? AND request_id=? AND recovery_attempt_id=? AND recovery_attempt
 }
 
 func (s *Store) DismissAttachmentRecovery(agentID, requestID string) (bool, error) {
-	if _, err := s.ExpireChatHandoffs(time.Now()); err != nil {
-		return false, err
-	}
 	result, err := s.db.Exec(`UPDATE attachment_receipts SET dismissed=1
 WHERE agent_id=? AND request_id=? AND delivery IN `+recoveringAttachmentDeliveries+` AND dismissed=0 AND recovery_attempt_id=''`, agentID, requestID)
 	if err != nil {
