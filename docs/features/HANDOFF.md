@@ -34,7 +34,7 @@ Follow the selected skill. Archives are not live queues.
   ARCH-POST027-2 to -8 are closed. On 2026-12-09 the operator closed ARCH-POST027-1 by accepting
   Antigravity's ordinary-approval scope (TS-04.R117); it was not fixed.
 - **Architecture after v0.29.0:** the explicit pre-preparation review of `13169ed2` found
-  two queue recovery defects. See [ARCH-POST029](#arch-post029), the
+  two queue recovery defects, now closed in [ARCH-POST029](#arch-post029). See the
   [receipt](../archive/reviews/architecture/v0.29.0-next.json) and
   [evidence](../archive/reviews/architecture/v0.29.0-next-evidence.md).
   TS-06.R36 still requires fresh review after preparation.
@@ -100,11 +100,6 @@ links the setup change, seven expansion units and their provider acceptance crit
   [Design verification handoff](#antigravity-bundled-runtime-design)
 
 ## Active change
-
-ARCH-POST029 awaits `/fix` for expiry publication and startup reconciliation in the
-five-message queue. Focused FTS5 and 281 UI tests passed. Two disposable database
-probes reproduced the [findings](#arch-post029). Record verified repairs in the same
-receipt. Separate investigations and acceptance gates keep their existing owners.
 
 [Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
 implemented in `bf0c00cb..e3e46456`. The [fixture review](#antigravity-distribution-review) is
@@ -1157,32 +1152,30 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 <a id="arch-post029"></a>
 
-### ARCH-POST029 — Chat recovery across devices and restart — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+**ARCH-POST029 — Chat recovery across devices and restart**
 
 Explicit architectural review of `v0.29.0..13169ed2` on 2026-12-21.
 [Reproduction and scope](../archive/reviews/architecture/v0.29.0-next-evidence.md).
 
-- **Must fix** **ARCH-POST029-1** — A prompt read can suppress another conversation's
-  recovery notification (FS-03.R133/A103, TS-02.R73, INV §§1/16/19).
-  Withdraw text to a draft and close the browser before acknowledgement. After expiry,
-  a GET for another chat before the next five-second tick calls
-  `internal/state/chat_queue.go:690`. It expires all leases and discards the returned
-  identities. The timer at `internal/server/chat_queue.go:386` then sees zero rows.
-  The receipt remains recoverable but an open peer can miss the offer until refresh.
-  The same pattern occurs in `internal/state/attachment_receipts.go:131,148,166,206`.
-  Give expiry publication one owner across reads and mutations. Bound the sweep to
-  due leases. Test two chats and an attached peer with a read between deadline and
-  tick, then verify notification, one recovery and refusal of late acknowledgement.
-- **Must fix** **ARCH-POST029-2** — Startup repairs only the first 1,000 pending
-  receipts (FS-03.R134, TS-01.R54, TS-02.R73, INV §§7/16).
-  Following accumulated indexing or repair failures, `internal/server/server.go:496`
-  calls `repairChatIndexPending` once. `internal/server/chat_queue.go:401` takes
-  one limited page ordered by rowid (`internal/state/chat_queue.go:315`). The next
-  conversation can enter service without marker settlement or reindexing. The probe
-  needed a second invocation for receipt 1,001. Traverse bounded pages by stable
-  position, advancing past failures while retaining their flags. Verify a single
-  startup repairs later agents with both healthy and failing first pages, including
-  unsent markers and searchable written prompts.
+**Closed by `/fix` (2026-12-21)** in `d8a7381245099d04b46d5fec0af2b42e2664899f`.
+
+**ARCH-POST029-1** (FS-03.R133/A103, TS-02.R73, INV §§1/5/16/19). The timer
+and recovery reads and mutations share an expiry publisher. A two-chat fixture
+confirmed one notification on an attached phone, one offer, refusal of late
+acknowledgement, and publication on recovery Send and dismiss.
+
+**ARCH-POST029-2** (FS-03.R134, TS-01.R54, TS-02.R73, INV §§7/16). One startup
+traverses 1,002 pending receipts past healthy, failing and malformed first-page
+inputs. It repairs the later unsent marker and written prompt index, and retries
+failed transcript work on the next startup after the transcript is repaired.
+
+The independent check (Codex `gpt-6.2-sol` High, Fast off, task `tk_e5b866b62b6d75e5`)
+confirmed -1 and found a malformed unused queue-order value could still abort -2.
+The final repair queries only the fields needed for reconciliation. The specific
+regression fails against the interim reader. Both `make test` variants,
+`make build`, focused FTS5 race checks, and 61 desktop and phone tests passed.
+The [original receipt](../archive/reviews/architecture/v0.29.0-next.json) records
+closure of these two findings. Fresh review after preparation remains due under TS-06.R36.
 
 <a id="desktop-chat-header-quota-meter-review"></a>
 
