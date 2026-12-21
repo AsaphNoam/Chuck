@@ -37,6 +37,14 @@
       "closes": ["COMPACT-WAIT-1"],
       "verified": true,
       "evidence": "A queued advertised command for a waiting assignment is now its own first-block prompt, then the unchanged continuation in the same turn. The continuation is decided in the write slot by completion's own success rule and stops on Cancel or stop. Idle commands no longer consume inline peer mail. New runtime tests cover Codex and Claude adapter types. The split, Cancel and idle-mail tests fail on 8fd18274, and the transient-failure test kills the earlier failure rule. Disposable installed Codex ACP 2.13.0 and Claude 0.115.1 probes completed Compact conversation and then answered the continuation. Before the repair, Codex skipped compaction and Claude left the continuation unanswered. Independent check tk_4f93fdc81bc94427 findings were repaired or recorded. Both make test variants, make build, focused race checks and check-specs passed. See v0.29.0-next-evidence.md."
+    },
+    {
+      "kind": "fix",
+      "commits": ["04fd2d67268141574ee9f2e3c7c5c17ef0579562"],
+      "finding_ids": ["MISC-FOLDER-1", "MISC-FOLDER-2"],
+      "closes": ["MISC-FOLDER-1", "MISC-FOLDER-2"],
+      "verified": true,
+      "evidence": "Native Chrome 159 drags of real paths reproduced the incident on bf6c56aa: the folder became a file tile, Send failed with ERR_ACCESS_DENIED and the server logged an untyped 422 for the same partial upload. With this commit a folder or unreadable drop is refused before admission, siblings and text stay, overlapping drops all land, Send waits for drop reads and empty files send as known-empty bytes. Typed browser send_failed and attachment_refused reports carry request IDs; refused message parses log stage and code without content. Independent fix check tk_e6bf94bf681ae730 found premature Send, lost overlapping drops, empty-file misclassification, a stale parse stage and a replay log; all were repaired and rechecked in Chrome with its harnesses. Both make test variants, make dist, 1,735 UI tests, UI build and check-specs passed. See v0.29.0-next-evidence.md."
     }
   ]
 }

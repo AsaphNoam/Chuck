@@ -37,7 +37,8 @@ Follow the selected skill. Archives are not live queues.
   two queue recovery defects, now closed in [ARCH-POST029](#arch-post029). See the
   [receipt](../archive/reviews/architecture/v0.29.0-next.json) and
   [evidence](../archive/reviews/architecture/v0.29.0-next-evidence.md).
-  Its carried COMPACT-WAIT-1 closed in `bcd7f517`. MISC-FOLDER-1/-2 and SKILL-PICK-IME-1 stay open.
+  Its carried COMPACT-WAIT-1 closed in `bcd7f517` and MISC-FOLDER-1/-2 in `04fd2d67`.
+  SKILL-PICK-IME-1 stays open.
   TS-06.R36 still requires fresh review after preparation.
 - **Architecture before v0.29.0:** pre-preparation review of committed `0622c467` against
   `v0.28.0`. The [receipt](../archive/reviews/architecture/v0.28.0-next.json) and
@@ -1327,40 +1328,6 @@ is set by an installed runtime, so the Go suites ran with it unset.
   (`internal/runtime/message.go` submission before send, `chat.go` legacy success settlement).
   The fixer did not reproduce it. Same legacy settlement predates COMPACT-WAIT-1.
   Next owner: `/investigate-bug AIR-SETTLE-1` with a fake ACP terminal-failure reproduction.
-
-### Misc folder attachment investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Investigation 2026-12-20, checkout `8e8fb6c7` with unrelated implementation edits preserved.
-Operator dropped a folder named `define-feat…` in Misc and attempted “Add this skill to this
-project”; screenshot shows a 1 KiB ordinary-file tile and “Could not send — Failed to fetch”
-with an unconfirmed-send Retry. No product or spec changes made.
-
-- **Must fix** MISC-FOLDER-1 (probable incident cause; confirmed source gap). INV §19.
-  `ui/src/components/chat/Composer.tsx:250` consumes `dataTransfer.files` without inspecting
-  directory entries; `attachments.ts:addFiles` accepts entries using only MIME/count/size.
-  A browser-exposed directory File can therefore become an ordinary-file tile without proving
-  its bytes readable. FS-03.R86 excludes directory upload; R83 requires actionable unsupported
-  content feedback with the draft preserved. Refuse directory drops before attachment admission,
-  preserve valid sibling files and text, and test a real macOS browser directory drop plus an
-  ordinary file. Do not add recursive folder upload as an implied repair. No native-browser
-  reproduction was performed; the directory-to-fetch-failure link remains probable.
-- **Must fix** MISC-FOLDER-2 (confirmed diagnostic gap). INV §22 requires correlated typed refusal
-  and browser failure traces. Dashboard log for `a_580b4b` records only POST prompt 422 at
-  `2026-12-20T10:23:01.314988+02:00`, without a typed reason/request ID; no corresponding browser
-  failure diagnostic was found. Capture bounded failure stage and typed reason without contents.
-  Check both an unreadable multipart attachment and browser serialization/transport failure.
-
-Confirmed read-only observations: Misc `misc-20261220t102154z`, agent `a_580b4b`, running/idle;
-transcript snapshot sequence 0 and empty; read-only SQLite query returned zero attachment receipts.
-This confirms no recorded admitted message, not the exact cause of the browser failure. The 422
-may be a distinct attempt. Exact installed binary revision and browser version were not established.
-Missing observation: browser Network/console error and the 422 response body would distinguish
-directory byte-read failure from a separate transport or validation refusal. Source history's
-latest four commits concern terminal lifecycle work; no folder repair identified there.
-No requirement gap for refusing folders: R86 is explicit. Recursive folder sharing would require
-a separately requested product change. Next owner: `/fix` for this investigation unit; verify
-macOS folder refusal, ordinary-file delivery, and correlated diagnostics. Documentation-only
-checks are recorded in the investigation commit.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
