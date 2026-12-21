@@ -89,23 +89,17 @@ links the setup change, seven expansion units and their provider acceptance crit
 - **Antigravity bundled runtime design review closed.** Independent verification of `ef9b8b6a`
   against `56cbb7c8` closed **AGY-DISTRIBUTION-DESIGN-2**. **-1** remains closed. The
   [fixture implementation review](#antigravity-distribution-review) closed four findings after
-  an independent fix check (`d2800104..5580ccbb`). The operator approved a narrower v0.29.0
-  compatibility guarantee for **AGY-DISTRIBUTION-STATE-1**. The scope revision awaits review.
-  Exact-artifact redistribution, native updater and write
-  protection, and signed-in qualification remain open.
+  an independent fix check (`d2800104..5580ccbb`). **AGY-DISTRIBUTION-STATE-1** closed by
+  operator decision after independent verification of `b3d0026f`. Exact-artifact redistribution,
+  native updater and write protection, and signed-in qualification remain open.
   [Design verification handoff](#antigravity-bundled-runtime-design)
 
 ## Active change
 
-Shared user-file reader (FS-03.R82): `/fix` closed SHARED-FILE-1 and -3 and the file-document
-case of SHARED-FILE-2. The operator approved keeping sandboxed link navigation and documenting
-the [Escape behavior after navigation](#shared-user-file-reader-review). The spec revision awaits review.
-
 [Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
-implemented in `bf0c00cb..e3e46456`. `/fix` closed WRITER-1, RECOVERY-1, SOURCE-1 and VERIFY-1
-in `d2800104..5580ccbb` ([closure](#antigravity-distribution-review)). The operator approved excluding
-v0.29.0 dashboard startup on a newer database from the
-[rollback guarantee](#antigravity-predecessor-state-compatibility). The spec revision awaits review.
+implemented in `bf0c00cb..e3e46456`. The [fixture review](#antigravity-distribution-review) is
+closed. The release owner owes redistribution and artifact evidence. The provider qualification
+operator owns the [updater, write protection and signed-in gates](ACCEPTANCE-GATES.md#antigravity-distribution-activation).
 
 Desktop stopped-agent recency (`428e1b85`, FS-02.R45/A28 and FS-12.R37/A13): `/fix` closed
 STOPPED-RECENCY-1 and -2 in `9caf9dd8..18403184`
@@ -1200,16 +1194,17 @@ state. Physical-device pairing, the packaged app and native Finder were outside 
 menus mount inside the modal and report failures there), SHARED-FILE-3 (shared 44px icon Close)
 and SHARED-FILE-2 for the file's own HTML document (the preview's Escape bridge; Focus file and
 the phone saved-tab reader share it). A fresh Codex gpt-6.2-sol High check confirmed both
-repairs and found two further defects. The hidden Copy link failure was repaired. The operator
-accepted the navigated-document keyboard limit on 2026-12-21. Evidence: shared project resources
-`shared-file-reader-fix/` (harnesses, `review/` reproductions, screenshots).
+repairs and found two further defects. The hidden Copy link failure was repaired. Evidence is in
+shared project resources `shared-file-reader-fix/` (harnesses, `review/` reproductions, screenshots).
 
-- **Must fix** SHARED-FILE-2 (INV §§10/13; scope revision awaiting review) — Follow a link inside a
-  sent HTML file's preview, click the loaded page and press Escape: the dialog stays open on
-  desktop and phone. Chuck can bridge keys only from the file's own `srcdoc`, and a document
-  the frame navigates to runs without the bridge. Tab still leaves the frame, then Escape dismisses
-  (verified on both surfaces), and Close and the backdrop work. FS-03.R82/R109 and A85 now record
-  that behavior while preserving in-frame navigation and the existing sandbox and CSP.
+**Closed by operator decision (2026-12-21): SHARED-FILE-2** (INV §§10/13). Independent review of
+`b3d0026f` verified FS-03.R82/R109 and A85 against the desktop and phone Chromium receipts.
+Escape dismisses from the file's own preview. After a link loads another document inside the
+sandboxed frame, Escape leaves the modal open while focus is in that document. Tab returns focus
+to Chuck so Escape can dismiss the modal. Close and backdrop dismissal still return focus to the
+opener. See `shared-file-reader-fix/out-nav/results.json` and
+`shared-file-reader-fix/out/results.json` in shared project resources. The native browser receipt
+and physical-device gates remain open.
 
 <a id="antigravity-predecessor-state-compatibility"></a>
 <a id="antigravity-distribution-review"></a>
@@ -1231,18 +1226,16 @@ FTS5 compile overlapped an embed rebuild, and the retry passed. Evidence is in s
 resources under `antigravity-distribution/verification.md`. The
 [production gates](ACCEPTANCE-GATES.md#antigravity-distribution-activation) stay open.
 
-- **Must fix** AGY-DISTRIBUTION-STATE-1 (INV §§9/24; scope revision awaiting review) — Reproduced on a copy of
-  the disposable application root and home. Stable rollback retained the writer and preserved
-  the database and catalog byte-for-byte through pointer publication. The shim reported v0.29.0,
-  then the tagged binary from `79bd249a` refused startup with migration 101 > 89
-  (`internal/state/migrate.go:86` at the tag). Stable rollback returned to v0.30.0. The
-  schema-89 control passed database open and reached the loopback bind, which this review
-  sandbox disallowed. The supplied Settings run reached the tagged UI/API with a separate
-  schema-89 database and carried catalog bytes across homes. That verifies marker encoding,
-  old catalog edits, return, stale saves and delete/recreate. The operator approved limiting the
-  dashboard rollback guarantee to databases the predecessor can open. FS-09.R101/A69 and
-  FS-10.R28/A16 record the separate catalog round trip and newer-database startup refusal and
-  recovery. The newer database and its contents are preserved. Production gates remain open.
+**Closed by operator decision (2026-12-21): AGY-DISTRIBUTION-STATE-1** (INV §§9/24). Independent
+review of `b3d0026f` verified the ready change, operator CLI guidance, FS-09.R101/A69 and
+FS-10.R28/A16 against the recorded fixtures. In the same-home test, stable rollback retained
+the writer and preserved the database and catalog byte-for-byte through pointer publication.
+The shim reported v0.29.0, the tagged dashboard from `79bd249a` refused migration 101 because
+it supports through 89, and the stable command returned to v0.30.0. The independent schema-89
+control opened the database before hitting a loopback-bind restriction. The recorded Settings/API
+round trip used a separate compatible home and copied the catalog across homes. It verified marker
+encoding, preserved edits, restored Bundled, stale-save refusal and delete/recreate. The production
+gates remain open.
 
 **Closed by `/fix` (2026-12-20):** AGY-DISTRIBUTION-WRITER-1, -RECOVERY-1, -SOURCE-1 and
 -VERIFY-1 in `d2800104`, `fb25d37a`, `5fdf5ad9` and `5580ccbb`. A managed update entry binds to the
@@ -1258,7 +1251,7 @@ SOURCE-1, and its reproductions passed after `5fdf5ad9`. Both Go variants, `make
 `make check-specs` and `git diff --check` pass at `5580ccbb`. Evidence is in shared project
 resources under `antigravity-distribution-fix/verification.md`. Limits: the protection profile
 is the dummy overlay. Sidecar, quota and follow-up children keep their own selection checks without
-the Installed recheck. The production gates and STATE-1 stay open.
+the Installed recheck. The production gates stay open.
 
 <a id="desktop-stopped-agent-recency-review"></a>
 

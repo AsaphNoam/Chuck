@@ -1,7 +1,8 @@
 # Offer an explicit bundled Antigravity runtime
 
-**State:** Fixture implementation reviewed. The operator accepted the v0.29.0 database limit
-on 2026-12-21. The scope revision awaits independent design verification. Production gates remain open.
+**State:** Fixture implementation reviewed. Independent review of `b3d0026f` verified the
+operator-approved v0.29.0 database limit and closed AGY-DISTRIBUTION-STATE-1 by operator decision.
+[Production gates remain open](../features/ACCEPTANCE-GATES.md#antigravity-distribution-activation).
 
 **Why:** Complete the operator-requested Antigravity expansion.
 

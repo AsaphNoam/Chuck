@@ -59,9 +59,11 @@ Select by scope. Each item owns a separate implementation and review unit.
 - [Support Antigravity chat controls and coordinated work](antigravity-chat-coordination.md)
 - [Supervise Antigravity terminal sessions and hooks](antigravity-terminal.md)
 - [Connect native Antigravity configuration](antigravity-federation.md)
-- [Offer an explicit bundled Antigravity runtime](antigravity-distribution.md)
 
 ## Changes in progress
+
+- [Offer an explicit bundled Antigravity runtime](antigravity-distribution.md) — fixture review
+  closed. Redistribution, updater, write protection and signed-in qualification are owed.
 
 - [Generate follow-ups in isolated Antigravity sessions](antigravity-follow-ups.md) — fixture-backed
   repairs verified. Separate fresh and native activation receipts are owed.
