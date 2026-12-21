@@ -1,7 +1,7 @@
 # Offer an explicit bundled Antigravity runtime
 
-**State:** Fixture implementation on main in `bf0c00cb..e3e46456`. Product review queued.
-Same-home predecessor dashboard acceptance is blocked by state database compatibility.
+**State:** Fixture implementation reviewed. The operator accepted the v0.29.0 database limit
+on 2026-12-21. The scope revision awaits independent design verification. Production gates remain open.
 
 **Why:** Complete the operator-requested Antigravity expansion.
 
@@ -44,9 +44,9 @@ separate signed-in compatibility and operation receipts before enabling real Bun
 Public release is a separate operation.
 
 The tagged predecessor completed the catalog round trip using a disposable database it could
-read. A restart on the supporting dashboard's unchanged fixture home refused migration 101
-because v0.29.0 knows through 89. The [review finding](../features/HANDOFF.md#antigravity-predecessor-state-compatibility)
-records the independent blocker for the same-home journey.
+read. The same-home fixture separately verified that v0.29.0 refuses a database migrated past
+its supported version and the stable command can return to the supporting release. See the
+[compatibility decision](../features/HANDOFF.md#antigravity-predecessor-state-compatibility).
 
 ## Lifecycle and recovery
 
@@ -54,7 +54,8 @@ records the independent blocker for the same-home journey.
 | --- | --- | --- |
 | Explicit source save succeeds | Catalog writer atomically persists the selected mode and other catalog fields in one v2 document. | Settings shows the selected source. Subsequent starts use it and existing processes continue from their admitted release. |
 | Save conflicts or fails | The catalog writer retains the previous committed state on a pre-commit failure. On uncertain durability it reloads and reconciles the document before acknowledging or retrying. | Edits remain available for repair or reload. No provider process starts on the strength of an uncommitted choice. |
-| Restart into a pre-feature release, then edit and save | The older catalog writer loads the v2 document and preserves the marker with its row through unrelated Settings changes. Deleting the row drops the marker. | Rollback guidance explains that the older release uses Installed and identifies the compatibility entry. Settings opens with existing definitions. |
+| Restart into a pre-feature release with compatible state, then edit and save | The older catalog writer loads the v2 document and preserves the marker with its row through unrelated Settings changes. Deleting the row drops the marker. | Rollback guidance explains that the older release uses Installed and identifies the compatibility entry. Settings opens with existing definitions. |
+| Restart v0.29.0 after the supporting release migrated the same home beyond v0.29.0's supported schema | The predecessor refuses dashboard startup. The stable writer remains available and application rollback leaves the database and catalog intact. | The state-version error remains visible. Use the stable command to return to a compatible release. |
 | Restart into a supporting release after downgrade | The catalog reader uses the latest saved rows and restores Bundled on its surviving opted-in backend. | Downgraded edits are visible. Bundled remains selected even if currently unavailable. A recreated backend without the original marker defaults to Installed. |
 | Pre-feature stable updater receives a supporting archive | The predecessor's layout check refuses before staging/reuse. The predecessor retains its pair. | The operator follows the release's first-upgrade installer instructions. |
 | First upgrade from the predecessor, including interruption during cutover | The incoming archive's verified Chuck installer holds the existing lock. It seals the seeded pair and its independent writer before publishing the shim. Once sealed, the cutover record survives interruption, shim loss and legacy pointer changes. | The old command can still dispatch to the predecessor before shim publication. Bootstrap retries complete the recorded cutover and report the selected release. Running dashboards keep their physical roots. |
@@ -67,7 +68,8 @@ records the independent blocker for the same-home journey.
 
 - **Catalog round trip (FS-09.A69).** Save Bundled with the new release, roll back to the real
   preceding Chuck reader, open Settings, save edits in the same and in another backend, then
-  restart into the new release. Run against v0.29.0 and the actual predecessor if different.
+  restart into the new release. Use a disposable database the tested predecessor supports. Run
+  against v0.29.0 and the actual predecessor if different.
   Compare the complete saved catalog and effective source at every step. Exercise delete/recreate,
   explicit Installed, stale saves and writes interrupted around commit with an independent
   readback from disk.
@@ -103,7 +105,9 @@ records the independent blocker for the same-home journey.
   without guessing their origin or overwriting the intent. Derive expected paths and hashes
   from the prepared fixtures and read them directly from disk. Keep user state, provider
   sentinels and the running dashboard's physical root intact. No real provider or live install
-  participates in this acceptance.
+  participates in this acceptance. With a newer database in the disposable home, confirm the
+  tagged v0.29.0 dashboard refuses startup, rollback preserves the database and catalog, and the
+  stable writer returns to the supporting release.
 - **Process admission (FS-09.A67).** Observe exact executable, environment and attempted writes
   from the dummy process at Settings checks, `chuck auth` probe/login, model import, qualified
   usage, ACP and terminal starts. Check explicit native-update simulation and background child

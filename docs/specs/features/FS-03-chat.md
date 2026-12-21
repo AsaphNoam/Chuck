@@ -996,7 +996,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   viewer with isolated execution and this one explicit host action; Markdown remains sanitized.
   Escape pressed while the file's own preview document holds focus reaches the enclosing reader as
   if pressed in Chuck's page, so a modal reader dismisses; the frame reports only the key, never
-  its content.
+  its content. After a link navigates the frame to another document, Escape can dismiss the modal
+  once focus returns to Chuck. Tab out of the preview and press Escape, or use Close or the
+  backdrop to dismiss. In-frame link navigation remains sandboxed.
 
 - **R110 — File previews follow settled changes without hiding the current read.**
   Mounted desktop conversation, archive and Think Tank readers and permitted phone previews
@@ -1317,6 +1319,7 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   never the original file path. Text previews are bounded to 1 MiB; binary or invalid UTF-8 files
   show an explicit preview error. Close, Escape and backdrop dismissal return focus to the file
   trigger without changing the chat or draft, also while the file's rendered HTML document holds focus.
+  If the HTML frame has navigated to another document, the keyboard dismissal follows R109.
   This uploaded-file modal has no Reload button; its close control is an × icon labelled
   **Close** for assistive technology, with the shared 44px touch target. The filename is a
   display label, not a workspace path: the modal offers no **Open in Finder**, **Copy path** or
@@ -2055,7 +2058,9 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   Right-click a link, saved tab, viewer path and the preview itself; **Open in browser** dispatches
   only on explicit selection, uses the right session/source path and reports failure. Phone may
   preview tracked HTML but cannot request a host browser launch. Verify component/menu tests,
-  actual HTTP route dispatch tests and a focused Chromium journey; native default-browser launch
+  actual HTTP route dispatch tests and a focused Chromium journey. For a modal, verify Escape
+  and focus return from the file's own frame. Follow a link in the frame and verify that Tab out
+  then Escape, Close and backdrop still dismiss. Native default-browser launch
   remains a separate OS receipt when not exercised.
 
 - **A86 (R110) —** Repeatedly rewrite a selected text file during an active agent turn:

@@ -124,6 +124,10 @@ person's provider credentials or Chuck configuration.
   `chuck --version` and the dashboard are running from the predecessor. Rollback into that release
   discloses its Installed behavior (FS-09.R101). Use this application rollback path for downgrades in
   the same root. A standalone legacy installer requires a separate application root.
+  Application rollback preserves the Chuck home and its database version. After an upgrade
+  applies migrations newer than v0.29.0 supports, the v0.29.0 executable can still be selected
+  but its dashboard cannot open that home. Document how to return to a compatible release using
+  the stable update command.
 - **R29 (planned)** — An update, reinstall or rollback refuses an unverified destination or conflicting
   same-version directory before changing either selection pointer. If an earlier transition was
   interrupted and still has pending recovery, settle and report its effective selection before
@@ -223,8 +227,10 @@ person's provider credentials or Chuck configuration.
   Interrupt downgrade after `current` changes. From the predecessor state retry and observe
   recovery of the exact then-effective pair without a second move. Exercise the installer
   recovery path too. Compare raw pointers, executable identities and user-data sentinels using
-  an independent oracle. Use no vendor executables, credentials, production downloads or live
-  installations.
+  an independent oracle. On a home migrated beyond v0.29.0's support, verify the tagged dashboard
+  refuses startup, application rollback preserves the catalog and database, and the stable
+  command can return to the supporting release. Use no vendor executables, credentials,
+  production downloads or live installations.
 
 ## 6. Deviations & open decisions
 

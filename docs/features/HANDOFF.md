@@ -88,8 +88,9 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 - **Antigravity bundled runtime design review closed.** Independent verification of `ef9b8b6a`
   against `56cbb7c8` closed **AGY-DISTRIBUTION-DESIGN-2**. **-1** remains closed. The
-  [fixture implementation review](#antigravity-distribution-review) findings except
-  **AGY-DISTRIBUTION-STATE-1** are closed after an independent fix check (`d2800104..5580ccbb`).
+  [fixture implementation review](#antigravity-distribution-review) closed four findings after
+  an independent fix check (`d2800104..5580ccbb`). The operator approved a narrower v0.29.0
+  compatibility guarantee for **AGY-DISTRIBUTION-STATE-1**. The scope revision awaits review.
   Exact-artifact redistribution, native updater and write
   protection, and signed-in qualification remain open.
   [Design verification handoff](#antigravity-bundled-runtime-design)
@@ -97,13 +98,14 @@ links the setup change, seven expansion units and their provider acceptance crit
 ## Active change
 
 Shared user-file reader (FS-03.R82): `/fix` closed SHARED-FILE-1 and -3 and the file-document
-case of SHARED-FILE-2. The navigated-preview residual of SHARED-FILE-2 is
-[blocked on a sandbox decision](#shared-user-file-reader-review).
+case of SHARED-FILE-2. The operator approved keeping sandboxed link navigation and documenting
+the [Escape behavior after navigation](#shared-user-file-reader-review). The spec revision awaits review.
 
 [Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
 implemented in `bf0c00cb..e3e46456`. `/fix` closed WRITER-1, RECOVERY-1, SOURCE-1 and VERIFY-1
-in `d2800104..5580ccbb` ([closure](#antigravity-distribution-review)). Same-home predecessor dashboard
-startup remains blocked by [state database compatibility](#antigravity-predecessor-state-compatibility).
+in `d2800104..5580ccbb` ([closure](#antigravity-distribution-review)). The operator approved excluding
+v0.29.0 dashboard startup on a newer database from the
+[rollback guarantee](#antigravity-predecessor-state-compatibility). The spec revision awaits review.
 
 Desktop stopped-agent recency (`428e1b85`, FS-02.R45/A28 and FS-12.R37/A13): `/fix` closed
 STOPPED-RECENCY-1 and -2 in `9caf9dd8..18403184`
@@ -369,13 +371,13 @@ is in progress.
   The tightened FS-24.A1 live run passed on both providers on `6028d8d3` (Codex on its third
   run, after one search-free answer and one uncompacted parent). See [TS-15 §5](../specs/tech/TS-15-contextual-sidecars.md#5-deviations--open-decisions).
 
-## Decisions needing input
-
-SHARED-FILE-2 residual: Escape inside a preview that has navigated away from the uploaded or
-workspace HTML file cannot reach Chuck without weakening the sandbox. Options and consequences
-are in [Review findings](#shared-user-file-reader-review).
-
 ## Resolved decisions
+
+- **HTML preview navigation (2026-12-21):** Keep sandboxed links. After an in-frame navigation,
+  use Tab then Escape, Close or the backdrop. [Review evidence](#shared-user-file-reader-review).
+- **v0.29.0 downgrade (2026-12-21):** Application rollback preserves the database. The v0.29.0
+  dashboard may be used with compatible state. A home migrated beyond that version's support
+  requires returning to a compatible release. [Review evidence](#antigravity-predecessor-state-compatibility).
 
 - Native sidecar routes (FS-24.R2), approved 2026-12-10: a new codex-acp patch exposing an
   ephemeral `thread/fork`, and Claude's `_meta.claudeCode.options` `resume`+`forkSession`
@@ -1198,18 +1200,16 @@ state. Physical-device pairing, the packaged app and native Finder were outside 
 menus mount inside the modal and report failures there), SHARED-FILE-3 (shared 44px icon Close)
 and SHARED-FILE-2 for the file's own HTML document (the preview's Escape bridge; Focus file and
 the phone saved-tab reader share it). A fresh Codex gpt-6.2-sol High check confirmed both
-repairs and found two further defects. The hidden Copy link failure was repaired. The
-navigated-document case below needs a decision. Evidence: shared project resources
+repairs and found two further defects. The hidden Copy link failure was repaired. The operator
+accepted the navigated-document keyboard limit on 2026-12-21. Evidence: shared project resources
 `shared-file-reader-fix/` (harnesses, `review/` reproductions, screenshots).
 
-- **Must fix** SHARED-FILE-2 (INV §§10/13; blocked on human) — Follow an ordinary link inside a
+- **Must fix** SHARED-FILE-2 (INV §§10/13; scope revision awaiting review) — Follow a link inside a
   sent HTML file's preview, click the loaded page and press Escape: the dialog stays open on
   desktop and phone. Chuck can bridge keys only from the file's own `srcdoc`, and a document
   the frame navigates to runs without the bridge. Tab still leaves the frame, then Escape dismisses
-  (verified on both surfaces), and Close and the backdrop work. Choose one: accept this as a
-  documented limit of R109's sandboxed in-frame navigation, or return the preview to the file
-  when it navigates. The second option gives up in-frame navigation. Blocking navigation needs
-  page-bypassable script and is not recommended. The sandbox and CSP are unchanged either way.
+  (verified on both surfaces), and Close and the backdrop work. FS-03.R82/R109 and A85 now record
+  that behavior while preserving in-frame navigation and the existing sandbox and CSP.
 
 <a id="antigravity-predecessor-state-compatibility"></a>
 <a id="antigravity-distribution-review"></a>
@@ -1231,7 +1231,7 @@ FTS5 compile overlapped an embed rebuild, and the retry passed. Evidence is in s
 resources under `antigravity-distribution/verification.md`. The
 [production gates](ACCEPTANCE-GATES.md#antigravity-distribution-activation) stay open.
 
-- **Must fix** AGY-DISTRIBUTION-STATE-1 (INV §§9/24) — Independently reproduced on a copy of
+- **Must fix** AGY-DISTRIBUTION-STATE-1 (INV §§9/24; scope revision awaiting review) — Reproduced on a copy of
   the disposable application root and home. Stable rollback retained the writer and preserved
   the database and catalog byte-for-byte through pointer publication. The shim reported v0.29.0,
   then the tagged binary from `79bd249a` refused startup with migration 101 > 89
@@ -1239,17 +1239,10 @@ resources under `antigravity-distribution/verification.md`. The
   schema-89 control passed database open and reached the loopback bind, which this review
   sandbox disallowed. The supplied Settings run reached the tagged UI/API with a separate
   schema-89 database and carried catalog bytes across homes. That verifies marker encoding,
-  old catalog edits, return, stale saves and delete/recreate. FS-09.A69 still requires the
-  same home. Migrations 90–101 already exist at the feature base and include rebuilt receipt
-  and quota tables, queue state and terminal recovery records. The operator must decide whether
-  to authorize cross-feature state compatibility work for the immutable tagged reader or
-  formally revise the predecessor guarantee through design review. Recommend retaining the
-  guarantee and opening a separate state compatibility design. It must preserve newer and
-  in-flight state, edits made while downgraded, and recovery through interrupted transitions.
-  Editing migration records, dropping tables, or restoring a stale database would put those
-  states at risk. Returning through the stable writer is a recovery action for a failed
-  predecessor start. Keep the same-home gate open until the actual tagged predecessor and
-  immediate predecessor, if different, pass the full journey.
+  old catalog edits, return, stale saves and delete/recreate. The operator approved limiting the
+  dashboard rollback guarantee to databases the predecessor can open. FS-09.R101/A69 and
+  FS-10.R28/A16 record the separate catalog round trip and newer-database startup refusal and
+  recovery. The newer database and its contents are preserved. Production gates remain open.
 
 **Closed by `/fix` (2026-12-20):** AGY-DISTRIBUTION-WRITER-1, -RECOVERY-1, -SOURCE-1 and
 -VERIFY-1 in `d2800104`, `fb25d37a`, `5fdf5ad9` and `5580ccbb`. A managed update entry binds to the
@@ -1462,17 +1455,6 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   at 360, 390 and 430px (TS-08.R180, INV §§13/17). The rendered suite went from 41/45 to 45/45.
 
 ## Blocked on human
-
-The operator decides SHARED-FILE-2's navigated-preview Escape (documented limit or return the
-preview to the file). Until then that unit stays open.
-[Shared user-file reader](#shared-user-file-reader-review).
-
-Same-home dashboard acceptance (FS-09.A69, FS-10.R28) is open for the Antigravity bundled
-runtime. The operator owns the decision to authorize a state compatibility design that keeps
-the actual v0.29.0 reader working on the same home, or explicitly revisit the predecessor
-guarantee in design review. Until then the approved contract applies and the fixture's
-separate schema-89 home supplies catalog evidence only.
-[AGY-DISTRIBUTION-STATE-1](#antigravity-predecessor-state-compatibility).
 
 Antigravity inclusion for `darwin-arm64` needs an applicable redistribution grant from Google
 or a repository record of such a grant. The release owner owns that decision and evidence before

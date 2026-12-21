@@ -623,8 +623,9 @@ agent preserves unrelated private work.
 
 - **R101** (planned) — Before starting a rollback to a Chuck release that predates Bundled
   Antigravity, disclose that the older release will use Installed while the saved choice remains
-  dormant. The older Settings and API retain the full catalog. Upgrading again restores the saved
-  Bundled choice on the surviving backend and retains edits saved while downgraded, including
+  dormant. Where the older release can open the state database, its Settings and API retain the
+  full catalog. FS-10.R28 defines the v0.29.0 database compatibility limit. Upgrading again
+  restores the saved Bundled choice on the surviving backend and retains edits saved while downgraded, including
   models, defaults and overrides. Deleting and recreating a backend with the same ID through
   Settings does not carry the opt-in to the new definition. A failed save leaves the previous
   choice and catalog available for retry. If a save's result is uncertain, reload the persisted
@@ -1266,9 +1267,10 @@ implementation but cannot activate a production route.
 
 - **A69** (planned) (R101) — Put a mixed customized catalog through the new Settings save, the
   actual preceding Chuck release's startup and Settings read/save, and a restart into the new
-  release, using the same disposable Chuck home. Exercise v0.29.0 and the immediate predecessor
-  if different. Edit an opted-in backend's models or overrides and a different backend while
-  downgraded. Check the downgrade disclosure, effective Installed, restored Bundled intent, and
+  release. Use a disposable home with a database the tested predecessor can open. Exercise
+  v0.29.0 and the immediate predecessor if different. Verify the incompatible-state rollback
+  separately under FS-10.A16. While downgraded, edit an opted-in backend's models or overrides
+  and a different backend. Check the downgrade disclosure, effective Installed, restored Bundled intent, and
   the complete catalog including edits and defaults. Exercise removal and recreation at the same
   ID, explicit return to Installed, stale writes and save failures at the persistence boundary.
 
