@@ -37,6 +37,7 @@ Follow the selected skill. Archives are not live queues.
   two queue recovery defects, now closed in [ARCH-POST029](#arch-post029). See the
   [receipt](../archive/reviews/architecture/v0.29.0-next.json) and
   [evidence](../archive/reviews/architecture/v0.29.0-next-evidence.md).
+  Its carried COMPACT-WAIT-1 closed in `bcd7f517`. MISC-FOLDER-1/-2 and SKILL-PICK-IME-1 stay open.
   TS-06.R36 still requires fresh review after preparation.
 - **Architecture before v0.29.0:** pre-preparation review of committed `0622c467` against
   `v0.28.0`. The [receipt](../archive/reviews/architecture/v0.28.0-next.json) and
@@ -1318,43 +1319,14 @@ is set by an installed runtime, so the Go suites ran with it unset.
   and refresh completion under full-suite load; do not classify it as a product regression
   without a reproduction.
 
-### COMPACT-WAIT-1 — provider commands inside waiting assignments — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### AIR-SETTLE-1 — silent terminal AIR failure leaves carried input submitted — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Investigation 2026-12-20 at `8e8fb6c7`, preserving unrelated checkout edits. Report:
-“Looks like when I tried to compact here it didn't work, why?” on Task Orchestrator
-`a_0e76dc`, annotated checkpoint sequence 36746. **Confirmed incident cause; Must fix.**
-The exact `/compact` input at sequence 36711 (07:12:18Z, request
-`61b2e00c-b176-42b5-a4d0-cbf91080fd20`) was carried into a waiting task continuation.
-The native Codex rollout records three input blocks: task continuation, queued-person-input
-preamble, then `/compact`. Installed Codex ACP 2.13.0 `PromptCommands.parseCommand` checks
-only the first block. It therefore returned no command and the model answered with a queue
-checkpoint instead of compacting. This is command delivery failure, not just stale display.
-
-Reachable seam: `internal/runtime/message.go:87` (`appendQueuedAssignmentInput`), called by
-`internal/runtime/chat.go` for assignment turns. FS-03.R33 and TS-04.R24 promise provider
-command submission; waiting-assignment attribution (TS-09.R69, FS-14.R100) currently changes
-its invocation semantics (INV §§11/19/20). Preserve both command execution and assignment
-ownership; do not simply move an arbitrary later block first or discard queued input.
-No explicit requirement defines provider-command arbitration with a retained task wait:
-record that contract clarification separately from this confirmed delivery defect.
-
-Evidence: retained transcript and native rollout for session
-`01a230ba-eac3-75a0-a11e-64abe0851215`; the same failure occurred on December 12 at
-25492–25585 (context 81.12% → 81.29%). December 8's standalone attempt at 11137–11141
-completed “Compact conversation” (75.82% → 13.40%). Today's pre-attempt context was 90.41%.
-A local probe extracted the installed adapter's actual parser and replayed today's recorded
-block shape: standalone `/compact` parsed, incident input returned null. Bounded output:
-shared resources `compact-wait-investigation/parser-probe.json`. No live provider mutation,
-Claude reproduction, or end-to-end disposable waiting-task reproduction was performed.
-The observed fork metadata identifies the incident adapter; current managed installation is
-v0.29.0 (the older installed-runtime note above is stale). No newer repair was identified in
-the current seam's history. Product/spec files remain unchanged.
-
-Next owner: `/fix COMPACT-WAIT-1`. Verify advertised commands during a retained task wait,
-normal idle chat, receipt recovery and task ownership, with Codex and Claude adapter evidence.
-Do not count an assistant summary or successful prompt RPC as completed compaction.
-Investigation validation: installed-parser replay passed; `make check-specs` and
-`git diff --check` recorded in the investigation commit.
+- **Worth fixing** (INV §19), unconfirmed. Reported by the COMPACT-WAIT-1 independent check
+  `tk_4f93fdc81bc94427`: a non-quota terminal AIR failure with no output leaves queued
+  assignment input carried by that turn `submitted`, and restart treats its recovery as settled
+  (`internal/runtime/message.go` submission before send, `chat.go` legacy success settlement).
+  The fixer did not reproduce it. Same legacy settlement predates COMPACT-WAIT-1.
+  Next owner: `/investigate-bug AIR-SETTLE-1` with a fake ACP terminal-failure reproduction.
 
 ### Misc folder attachment investigation — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

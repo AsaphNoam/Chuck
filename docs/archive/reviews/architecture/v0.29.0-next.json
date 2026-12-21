@@ -29,6 +29,14 @@
       "closes": ["ARCH-POST029-1", "ARCH-POST029-2"],
       "verified": true,
       "evidence": "Disposable HTTP and attached phone SSE regressions cover expiry during unrelated reads, recovery Send and dismiss, one offer, and late acknowledgement. Startup with 1,002 receipts repairs later marker and search state past healthy, failing and malformed first-page inputs. Failed transcript repairs retry on the next startup. Independent fix check tk_e5b866b62b6d75e5 confirmed expiry and reproduced the malformed-row case, which fails with the interim projection and passes in this commit. Both make test variants, make build, focused FTS5 race checks and 61 affected UI tests passed. See v0.29.0-next-evidence.md."
+    },
+    {
+      "kind": "fix",
+      "commits": ["bcd7f517e2bdaf840519f84c4d93efae065c2737"],
+      "finding_ids": ["COMPACT-WAIT-1"],
+      "closes": ["COMPACT-WAIT-1"],
+      "verified": true,
+      "evidence": "A queued advertised command for a waiting assignment is now its own first-block prompt, then the unchanged continuation in the same turn. The continuation is decided in the write slot by completion's own success rule and stops on Cancel or stop. Idle commands no longer consume inline peer mail. New runtime tests cover Codex and Claude adapter types. The split, Cancel and idle-mail tests fail on 8fd18274, and the transient-failure test kills the earlier failure rule. Disposable installed Codex ACP 2.13.0 and Claude 0.115.1 probes completed Compact conversation and then answered the continuation. Before the repair, Codex skipped compaction and Claude left the continuation unanswered. Independent check tk_4f93fdc81bc94427 findings were repaired or recorded. Both make test variants, make build, focused race checks and check-specs passed. See v0.29.0-next-evidence.md."
     }
   ]
 }
