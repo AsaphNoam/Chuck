@@ -1372,6 +1372,12 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   same-agent draft created during an earlier send is never cleared or overwritten by its outcome.
   Selecting, removing, previewing or retrying an attachment never sends a prompt. This feature adds
   no image editor, OCR/transcription service, directory upload, ZIP extraction or external hosting.
+  A dropped folder, or a dropped item whose bytes the browser cannot read, is refused before it
+  becomes a draft attachment, with a message naming why; its sibling files and typed text stay.
+  Send and Steer wait while dropped items are being read, and overlapping drops all land in drop
+  order. An empty file is admitted as known-empty contents rather than reopened at Send.
+  A file that becomes unreadable after selection fails Send with a message to remove and attach
+  it again, keeping the unconfirmed-send Retry.
   Initial limits are 10 files, 10 MiB per file, 25 MiB aggregate per message, and 40 megapixels per
   preview image. PNG/JPEG/WebP/GIF have native previews; other formats remain ordinary uploaded
   files without native preview. Provider/model limits may be stricter and are reported honestly.

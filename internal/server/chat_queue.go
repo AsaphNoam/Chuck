@@ -287,7 +287,7 @@ func (s *Server) handleEditQueued(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, heldChangedError())
 			return
 		}
-		writeAPIError(w, attachmentAdmissionError(err))
+		s.refuseMessage(w, id, "queue_edit", req.RequestID, err)
 		return
 	}
 	if !validRequestID(req.HeldID) || req.ExpectedRevision <= 0 || !validRequestID(msg.RequestID) || req.RecoveryRequestID != "" || req.Admit != "" || req.TrackDraftAdmission {

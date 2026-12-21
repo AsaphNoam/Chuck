@@ -951,6 +951,11 @@ draft. Disabled Send/Steer names the reason;
 declarations are not a guarantee that a model can interpret every file. Typed upload failures use
 `attachment_limit`, `attachment_type`, `attachment_capability`, and `attachment_storage` with their
 documented 413, 422, 422, and 500 statuses.
+Every refused message parse writes one Warn `message refused` record with agent id, operation
+(`prompt`, `steer` or `queue_edit`), parse stage (`content_type`, `metadata`, `file_part`,
+`file_bytes`, `trailer`, `json_body`, `stored_attachment`, `message` or `request`), typed code and a
+well-formed request id when one was read; text, file names, bytes and parser error text are never
+logged (INV §22).
 On the qualified Antigravity route (TS-04.R134), include `mime_types` and clamp
 `max_file_bytes` to the executing model's advertised allowance. Ordinary uploads
 on a legacy Antigravity session use the bounded local reference and ordinary file permissions.
@@ -1701,15 +1706,21 @@ TS-02.R70. No revision event exposes native session ids or replays control effec
 Go/TypeScript payloads, clients and the event registry together (INV §1/§10/§11/§15/§19).
 
 **R92 — Desktop browser failures reach the dashboard log.** `POST /api/diagnostics/browser`
-takes `{reason, route_kind, mount_state, visit_id}` and answers 204, writing one Warn record to the
-TS-01.R15 log. Every field is allowlisted: reason is `error`, `unhandled_rejection`,
-`render_error` or `shell_missing`; route kind is the first path segment's page kind (`dashboard`,
+takes `{reason, route_kind, mount_state, visit_id}`, plus typed detail for the attachment
+reasons, and answers 204, writing one Warn record to the TS-01.R15 log. Every field is allowlisted:
+reason is `error`, `unhandled_rejection`, `render_error`, `shell_missing`, `attachment_refused` or
+`send_failed`. `attachment_refused` requires `failure` `directory` or `unreadable` and nothing else;
+`send_failed` requires `failure` `attachment_unreadable` or `transport` and `operation` `prompt`,
+`steer` or `queue_edit`, and may carry the message's well-formed `request_id`; other reasons carry
+no detail; route kind is the first path segment's page kind (`dashboard`,
 `project`, `agent`, `think_tank`, `archive`, `pipelines`, `tasks`, `settings`, else `other`);
 mount state is `mounted` or `missing`; visit id is a per-page-load random token. Anything else is
 400 and unlogged; unknown fields are ignored. The server writes at most 30 records a minute. The
 desktop bootstrap reports uncaught errors and rejections, route error-boundary catches, and a
 foreground return that finds a previously mounted application shell gone, once per reason and route
-kind per visit; a healthy return sends nothing. Console text, paths, stacks and page content never
+kind per visit; a healthy return sends nothing. It reports a refused drop once per failure, and a
+message request that ends without an HTTP answer once per request, naming whether an attached
+file's bytes could not be read or the transport failed; at most 50 reports leave one visit. Console text, paths, stacks and page content never
 leave the browser. The route is desktop-only and denied to the phone (TS-13). The page cannot
 attest to what Chrome painted (INV §22).
 

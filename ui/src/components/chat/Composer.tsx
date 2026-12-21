@@ -10,7 +10,7 @@ import { bumpChatDraftRevision, getChatDraft, setChatDraft, subscribeChatDraft }
 import { useAutocomplete } from "./autocomplete";
 import { InlinePickLayer } from "./InlinePickLayer";
 import { useComposerEditing } from "./useComposerEditing";
-import { addFiles, attachmentErrorForStorage, hasPersistedAttachmentDraft, isPreviewImage, persistAttachments, restoreAttachments, subscribeAttachmentDraft, touchAttachmentDraft, type DraftAttachment } from "./attachments";
+import { addFiles, useDroppedFiles, DROP_READING_NOTICE, attachmentErrorForStorage, hasPersistedAttachmentDraft, isPreviewImage, persistAttachments, restoreAttachments, subscribeAttachmentDraft, touchAttachmentDraft, type DraftAttachment } from "./attachments";
 import { useInputDelivery } from "./useInputDelivery";
 import { DraftAttachments } from "./AttachmentView";
 import type { AttachmentCapabilities } from "../../api/types";
@@ -150,11 +150,20 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
     void persistAttachments(agentId, next).catch(() => setAttachmentError(attachmentErrorForStorage()));
   };
 
-  const acceptFiles = (list: FileList | File[], source: "picker" | "paste" | "drop") => {
-    const result = addFiles(files, list, source, attachmentCapabilities);
-    if (result.files !== files) saveFiles(result.files);
-    setAttachmentError(result.errors[0] ?? null);
+  // Admissions can follow each other before a render, so each one joins the
+  // set the previous one produced.
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  const acceptFiles = (list: FileList | File[], source: "picker" | "paste" | "drop", refused: string[] = []) => {
+    const current = filesRef.current;
+    const result = addFiles(current, list, source, attachmentCapabilities);
+    if (result.files.length !== current.length) {
+      filesRef.current = result.files;
+      saveFiles(result.files);
+    }
+    setAttachmentError([...refused, ...result.errors][0] ?? null);
   };
+  const { drop: dropFiles, reading: readingDrops } = useDroppedFiles(agentId, (dropped, errors) => acceptFiles(dropped, "drop", errors));
 
   const onPaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const images = [...event.clipboardData.items]
@@ -192,6 +201,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
   const submit = () => {
     if (offline) return;
     if (!filesReady) { setAttachmentError("Restoring attachments… wait before sending."); return; }
+    if (readingDrops) { setAttachmentError(DROP_READING_NOTICE); return; }
     if (!draft.trim() && files.length === 0) return;
     if (capabilityError) { setError(capabilityError); return; }
     void deliver(draft, files);
@@ -201,6 +211,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
     const typed = draft.trim() ? draft : "";
     if (offline || (!typed && files.length === 0 && !heldId)) return;
     if (!filesReady) { setAttachmentError("Restoring attachments… wait before steering."); return; }
+    if (readingDrops) { setAttachmentError(DROP_READING_NOTICE); return; }
     if (capabilityError) { setError(capabilityError); return; }
     void deliver(typed, files, true, !typed && !files.length && heldId ? { held: { id: heldId, requestId: heldRequestId, revision: head?.revision } } : {});
   };
@@ -247,7 +258,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
       onDragEnter={(event) => { if ([...event.dataTransfer.types].includes("Files")) { event.preventDefault(); setDraggingFiles(true); } }}
       onDragOver={(event) => { if ([...event.dataTransfer.types].includes("Files")) event.preventDefault(); }}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingFiles(false); }}
-      onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDraggingFiles(false); acceptFiles(event.dataTransfer.files, "drop"); }}>
+      onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDraggingFiles(false); dropFiles(event.dataTransfer); }}>
       <input ref={pickerRef} className="ad-visually-hidden" type="file" multiple aria-label="Choose files to attach" onChange={(event) => { if (event.target.files) acceptFiles(event.target.files, "picker"); event.target.value = ""; }} />
       <DraftAttachments files={files} onRemove={(id) => saveFiles(files.filter((file) => file.id !== id))} disabled={sending} />
       {!!trackedSends.length && <div className="chat-queue-send-status" role="status">
@@ -297,9 +308,9 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
       <div className="composer-actions">
         <RunningTasks key={agentId} agentId={agentId} />
         <button type="button" className="ad-button-icon composer-attach" aria-label="Attach files" title="Attach files" disabled={sending} onClick={() => pickerRef.current?.click()}><PaperclipIcon /></button>
-        <button type="submit" className="composer-icon ad-button-icon-primary" aria-label="Send" title={offline ? OFFLINE_REASON : "Send"} disabled={offline || !filesReady || sending || (!draft.trim() && files.length === 0) || !!capabilityError || (matchingRetry(draft, files)?.retryable === false)}>{!variant && <span className="composer-send-label">Send</span>}<SendIcon /></button>
+        <button type="submit" className="composer-icon ad-button-icon-primary" aria-label="Send" title={offline ? OFFLINE_REASON : "Send"} disabled={offline || !filesReady || readingDrops || sending || (!draft.trim() && files.length === 0) || !!capabilityError || (matchingRetry(draft, files)?.retryable === false)}>{!variant && <span className="composer-send-label">Send</span>}<SendIcon /></button>
         {busy && steerable && (!queuedInput.length || heldId || draft.trim() || files.length > 0) && (
-          <button type="button" className="ad-button-secondary" title={offline ? OFFLINE_REASON : sending ? "Wait for the current send to finish." : undefined} disabled={offline || sending || !!capabilityError || (matchingRetry(draft, files)?.retryable === false)} onClick={() => void steer()}>Steer</button>
+          <button type="button" className="ad-button-secondary" title={offline ? OFFLINE_REASON : sending ? "Wait for the current send to finish." : undefined} disabled={offline || sending || readingDrops || !!capabilityError || (matchingRetry(draft, files)?.retryable === false)} onClick={() => void steer()}>Steer</button>
         )}
         {!queue && held && (
           <button type="button" className="ad-button-secondary" onClick={() => void withdraw()}>Withdraw queued</button>
@@ -323,6 +334,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
       </div>
       {offline && <p className="composer-notice" role="status">{OFFLINE_REASON}</p>}
       {!filesReady && <p className="composer-retry" role="status">Restoring attachments…</p>}
+      {readingDrops && <p className="composer-retry" role="status">Reading dropped files…</p>}
       {retry && <p className="composer-retry" role="status"><span>Previous message was not confirmed.</span> {retry.retryable === false ? <span>Use the recovered message above to decide whether to send it again.</span> : <button type="button" disabled={!filesReady || sending} onClick={() => void deliver(retry.text, retry.files, retry.steer, { retry })}>Retry previous send</button>}</p>}
       {draggingFiles && <p className="composer-drop-hint" aria-live="polite">Drop files to attach</p>}
       {attachmentError && <p className="composer-error" role="alert">{attachmentError}</p>}

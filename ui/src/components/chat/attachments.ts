@@ -1,5 +1,8 @@
+import { useRef, useState } from "react";
 import type { AttachmentCapabilities, AttachmentDescriptor } from "../../api/types";
 import { noteDraftChange, registerDraftEvictionListener } from "./draftIndex";
+import { reportBrowserDiagnostic } from "../../lib/browserDiagnostics";
+import { blobReadable } from "../../lib/readableBlob";
 export { chatDraftRequestId } from "./draftIndex";
 export { hasPersistedAttachmentDraft } from "./draftIndex";
 
@@ -89,10 +92,73 @@ export function addFiles(current: DraftAttachment[], files: FileList | File[], s
       errors.push(`${file.name || "File"} would put this message over ${formatLimit(totalLimit)}.`);
       continue;
     }
-    accepted.push({ id: newId(), name: file.name || "Pasted image", type: file.type || "application/octet-stream", size: file.size, blob: file });
+    // An empty file's bytes are known, so Send never reopens it: a browser
+    // cannot prove an empty file readable and may fail it in the request.
+    const blob = file.size === 0 ? new Blob([], { type: file.type }) : file;
+    accepted.push({ id: newId(), name: file.name || "Pasted image", type: file.type || "application/octet-stream", size: file.size, blob });
   }
   return { files: accepted, errors };
 }
+
+export const FOLDER_DROP_ERROR = "Folders can’t be attached. Drop the files inside it instead.";
+
+// A drop admits only items proven to be readable files. Folder entries are
+// classified before the first await, while the browser still exposes them;
+// other items must yield a byte. Refused items name their reason and leave
+// sibling files and typed text alone (FS-03.R86).
+export async function readDroppedFiles(transfer: DataTransfer): Promise<{ files: File[]; errors: string[] }> {
+  const candidates: File[] = [];
+  let folders = 0;
+  const items = Array.from(transfer.items ?? []).filter((item) => item.kind === "file");
+  if (items.length) {
+    for (const item of items) {
+      const entry = typeof item.webkitGetAsEntry === "function" ? item.webkitGetAsEntry() : null;
+      if (entry?.isDirectory) { folders += 1; continue; }
+      const file = item.getAsFile();
+      if (file) candidates.push(file);
+    }
+  } else {
+    candidates.push(...Array.from(transfer.files));
+  }
+  const errors: string[] = [];
+  if (folders) {
+    errors.push(FOLDER_DROP_ERROR);
+    reportBrowserDiagnostic("attachment_refused", { failure: "directory" });
+  }
+  const readable = await Promise.all(candidates.map(blobReadable));
+  const files = candidates.filter((file, index) => {
+    if (readable[index]) return true;
+    errors.push(`${file.name || "A dropped item"} could not be read, so it was not attached.`);
+    reportBrowserDiagnostic("attachment_refused", { failure: "unreadable" });
+    return false;
+  });
+  return { files, errors };
+}
+
+// Drops are read concurrently but admitted in drop order, one at a time, so
+// overlapping drops all land. `reading` holds Send and Steer until every
+// dropped item is admitted or refused.
+export function useDroppedFiles(agentId: string, accept: (files: File[], errors: string[]) => void) {
+  const [pending, setPending] = useState(0);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const currentAgent = useRef(agentId);
+  currentAgent.current = agentId;
+  const acceptRef = useRef(accept);
+  acceptRef.current = accept;
+  const drop = (transfer: DataTransfer) => {
+    const forAgent = agentId;
+    const read = readDroppedFiles(transfer);
+    setPending((count) => count + 1);
+    chain.current = chain.current
+      .then(() => read)
+      .then(({ files, errors }) => { if (forAgent === currentAgent.current) acceptRef.current(files, errors); })
+      .catch(() => undefined)
+      .finally(() => setPending((count) => count - 1));
+  };
+  return { drop, reading: pending > 0 };
+}
+
+export const DROP_READING_NOTICE = "Reading dropped files… wait before sending.";
 
 function formatLimit(bytes: number) {
   return bytes >= 1024 * 1024 ? `${Math.round(bytes / 1024 / 1024)} MiB` : `${Math.round(bytes / 1024)} KiB`;

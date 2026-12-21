@@ -378,6 +378,38 @@ func attachmentAdmissionError(err error) *runtime.APIError {
 	}
 }
 
+// messageAdmissionError names the parse stage that refused a message, so the
+// refusal record is typed without the request's text, file names or bytes.
+type messageAdmissionError struct {
+	stage string
+	err   error
+}
+
+func (e *messageAdmissionError) Error() string { return e.err.Error() }
+func (e *messageAdmissionError) Unwrap() error { return e.err }
+
+// refuseMessage writes one bounded Warn record for a refused message and
+// answers with its typed error (INV §22). The stage and code are allowlisted
+// words; the request ID is logged only when it is well formed.
+func (s *Server) refuseMessage(w http.ResponseWriter, agentID, operation, requestID string, err error) {
+	ae := attachmentAdmissionError(err)
+	s.logMessageRefusal(agentID, operation, requestID, err, ae.Code)
+	writeAPIError(w, ae)
+}
+
+func (s *Server) logMessageRefusal(agentID, operation, requestID string, err error, code string) {
+	stage := "request"
+	var staged *messageAdmissionError
+	if errors.As(err, &staged) {
+		stage = staged.stage
+	}
+	attrs := []any{"agent_id", agentID, "operation", operation, "stage", stage, "code", code}
+	if validRequestID(requestID) {
+		attrs = append(attrs, "request_id", requestID)
+	}
+	s.log.Warn("message refused", attrs...)
+}
+
 // parseMessage streams uploads directly into bounded owned storage. Until a
 // receipt accepts them, every created blob is owned by this request's rollback.
 func (s *Server) parseMessage(w http.ResponseWriter, r *http.Request, claimed *bool, req *messageRequest) (runtime.Message, []string, error) {
@@ -397,12 +429,16 @@ func (s *Server) parseMessageMode(w http.ResponseWriter, r *http.Request, claime
 	store := attachment.New(s.configStore.Home())
 	msg := runtime.Message{}
 	created := []string{}
-	fail := func(err error) (runtime.Message, []string, error) { return msg, created, err }
+	stage := "content_type"
+	fail := func(err error) (runtime.Message, []string, error) {
+		return msg, created, &messageAdmissionError{stage: stage, err: err}
+	}
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil && r.Header.Get("Content-Type") != "" {
 		return fail(fmt.Errorf("invalid content type"))
 	}
 	if media == "multipart/form-data" {
+		stage = "metadata"
 		r.Body = http.MaxBytesReader(w, r.Body, attachmentRequestLimit)
 		mr, err := r.MultipartReader()
 		if err != nil {
@@ -431,6 +467,7 @@ func (s *Server) parseMessageMode(w http.ResponseWriter, r *http.Request, claime
 		seen := map[string]bool{}
 		var total int64
 		for _, decl := range req.Files {
+			stage = "file_part"
 			if !validRequestID(decl.Part) || decl.Part == "message" || seen[decl.Part] {
 				return fail(fmt.Errorf("duplicate or invalid file part"))
 			}
@@ -439,6 +476,7 @@ func (s *Server) parseMessageMode(w http.ResponseWriter, r *http.Request, claime
 			if err != nil || part.FormName() != decl.Part {
 				return fail(fmt.Errorf("missing or out-of-order file part"))
 			}
+			stage = "file_bytes"
 			d, err := store.Put(id, decl.Name, io.LimitReader(part, attachment.MaxTotalBytes-total+1))
 			if err != nil {
 				return fail(err)
@@ -450,10 +488,12 @@ func (s *Server) parseMessageMode(w http.ResponseWriter, r *http.Request, claime
 			}
 			msg.Attachments = append(msg.Attachments, d)
 		}
+		stage = "trailer"
 		if _, err = mr.NextPart(); err != io.EOF {
 			return fail(fmt.Errorf("undeclared or incomplete file part"))
 		}
 	} else {
+		stage = "json_body"
 		r.Body = http.MaxBytesReader(w, r.Body, remoteBodyLimit)
 		if err := decodeMessageJSON(r.Body, req); err != nil {
 			if errors.Is(err, errMessageTooLarge) {
@@ -483,6 +523,7 @@ func (s *Server) parseMessageMode(w http.ResponseWriter, r *http.Request, claime
 			}
 			*claimed = true
 		}
+		stage = "stored_attachment"
 		seen := map[string]bool{}
 		var total int64
 		for _, assetID := range req.AttachmentIDs {
@@ -508,6 +549,7 @@ func (s *Server) parseMessageMode(w http.ResponseWriter, r *http.Request, claime
 			return fail(fmt.Errorf("attachment request id is required"))
 		}
 	}
+	stage = "message"
 	msg.Text = req.Text
 	msg.RequestID = req.RequestID
 	if msg.RequestID != "" && !validRequestID(msg.RequestID) {
@@ -596,11 +638,17 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 	}()
 	if err != nil {
 		if draftID != "" && errors.Is(err, errMessageTooLarge) {
+			// A replay of an accepted Send answers with that acceptance; a
+			// recorded refusal falls through to the logged refusal below.
 			if s.recordDraftRefusal(w, id, draftID, "message_too_large") {
 				return
 			}
 		}
-		writeAPIError(w, attachmentAdmissionError(err))
+		requestID := req.RequestID
+		if draftID != "" {
+			requestID = draftID
+		}
+		s.refuseMessage(w, id, action, requestID, err)
 		return
 	}
 	if draftID != "" && (msg.RequestID != draftID || !req.TrackDraftAdmission) || draftID == "" && req.TrackDraftAdmission {

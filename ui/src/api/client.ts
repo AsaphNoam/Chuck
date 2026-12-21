@@ -2,6 +2,8 @@ import type { AnnotationBatch, ArchiveProjectGroup, ArchiveResult, AvailableComm
 import type { ProjectResponse, WorktreeStatus } from "../schemas/project";
 import { useAgentStore } from "../store/agentStore";
 import { useUiStore } from "../store/uiStore";
+import { reportBrowserDiagnostic, type BrowserDiagnosticOperation } from "../lib/browserDiagnostics";
+import { blobReadable } from "../lib/readableBlob";
 
 async function json<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
   const response = await fetch(input, init);
@@ -303,7 +305,42 @@ export function encodePrompt(text: string, files: PromptFile[], requestId: strin
 }
 
 export function dispatchPrompt(agentId: string, request: RequestInit) {
-  return json<PromptResult>(`/api/sessions/${encodeURIComponent(agentId)}/prompt`, request);
+  return sendMessageRequest<PromptResult>("prompt", `/api/sessions/${encodeURIComponent(agentId)}/prompt`, request);
+}
+
+function messageRequestId(body: RequestInit["body"]): string | undefined {
+  try {
+    const raw = body instanceof FormData ? body.get("message") : body;
+    const id = typeof raw === "string" ? (JSON.parse(raw) as { request_id?: unknown }).request_id : undefined;
+    return typeof id === "string" ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function unreadableUpload(body: RequestInit["body"]) {
+  if (!(body instanceof FormData)) return false;
+  for (const value of body.values()) {
+    if (typeof value !== "string" && !(await blobReadable(value))) return true;
+  }
+  return false;
+}
+
+export const ATTACHMENT_UNREADABLE_MESSAGE = "an attached file could not be read. Remove it and attach it again";
+
+// A rejected fetch never produced an HTTP answer. Name whether the browser
+// could not read an attached file or the transport failed, correlated by
+// request ID and without names or contents (TS-03.R92, INV §22).
+async function sendMessageRequest<T>(operation: BrowserDiagnosticOperation, url: string, init: RequestInit): Promise<T> {
+  try {
+    return await json<T>(url, init);
+  } catch (reason) {
+    if (!(reason instanceof TypeError)) throw reason;
+    const unreadable = await unreadableUpload(init.body);
+    reportBrowserDiagnostic("send_failed", { operation, failure: unreadable ? "attachment_unreadable" : "transport", request_id: messageRequestId(init.body) });
+    if (unreadable) throw Object.assign(new Error(ATTACHMENT_UNREADABLE_MESSAGE), { code: "attachment_unreadable" });
+    throw reason;
+  }
 }
 
 export async function sendPrompt(agentId: string, text: string, files: PromptFile[] = [], requestId?: string) {
@@ -311,7 +348,7 @@ export async function sendPrompt(agentId: string, text: string, files: PromptFil
 }
 
 export function sendRecoveredPrompt(agentId: string, recovery: RecoveryPrompt, requestId: string) {
-  return json<PromptResult>(`/api/sessions/${encodeURIComponent(agentId)}/prompt`, {
+  return sendMessageRequest<PromptResult>("prompt", `/api/sessions/${encodeURIComponent(agentId)}/prompt`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -380,7 +417,7 @@ export function sendQueueHead(agentId: string, head: ChatQueueEntry, requestId: 
 
 export function editQueuedPrompt(agentId: string, entry: ChatQueueEntry, text: string, retained: string[], files: PromptFile[], requestId: string) {
   const fields = { held_id: entry.held_id, expected_revision: entry.revision, attachment_ids: retained };
-  return json<{ held_id: string; revision: number }>(`/api/sessions/${encodeURIComponent(agentId)}/prompt`, files.length
+  return sendMessageRequest<{ held_id: string; revision: number }>("queue_edit", `/api/sessions/${encodeURIComponent(agentId)}/prompt`, files.length
     ? { method: "PATCH", body: multipartBody(text, files, requestId, fields) }
     : { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request_id: requestId, text, ...fields }) });
 }
@@ -403,9 +440,9 @@ export type SteerResult = { accepted: true; agent_id: string; outcome: SteerOutc
 export function steerPrompt(agentId: string, text: string, files: PromptFile[] = [], requestId?: string, heldId?: string, revision?: number) {
   const url = `/api/sessions/${encodeURIComponent(agentId)}/steer`;
   if (files.length) {
-    return json<SteerResult>(url, { method: "POST", body: multipartBody(text, files, requestId ?? crypto.randomUUID()) });
+    return sendMessageRequest<SteerResult>("steer", url, { method: "POST", body: multipartBody(text, files, requestId ?? crypto.randomUUID()) });
   }
-  return json<SteerResult>(url, {
+  return sendMessageRequest<SteerResult>("steer", url, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, request_id: heldId ? requestId : requestId ?? crypto.randomUUID(), held_id: heldId, expected_revision: revision }),
   });
 }

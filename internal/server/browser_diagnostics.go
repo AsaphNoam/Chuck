@@ -11,7 +11,14 @@ import (
 // Browser diagnostics carry only allowlisted words: no console text, path,
 // stack or page content ever reaches the log (TS-03.R92, INV §22).
 var (
-	browserDiagReasons = map[string]bool{"error": true, "unhandled_rejection": true, "render_error": true, "shell_missing": true}
+	browserDiagReasons = map[string]bool{"error": true, "unhandled_rejection": true, "render_error": true, "shell_missing": true,
+		"attachment_refused": true, "send_failed": true}
+	// Typed detail is required by, and allowed only with, the reason it names.
+	browserDiagFailures = map[string]map[string]bool{
+		"attachment_refused": {"directory": true, "unreadable": true},
+		"send_failed":        {"attachment_unreadable": true, "transport": true},
+	}
+	browserDiagOperations = map[string]bool{"prompt": true, "steer": true, "queue_edit": true}
 	browserDiagRoutes  = map[string]bool{
 		"dashboard": true, "project": true, "agent": true, "think_tank": true, "archive": true,
 		"pipelines": true, "tasks": true, "settings": true, "other": true,
@@ -44,6 +51,26 @@ type browserDiagnostic struct {
 	RouteKind  string `json:"route_kind"`
 	MountState string `json:"mount_state"`
 	VisitID    string `json:"visit_id"`
+	Failure    string `json:"failure"`
+	Operation  string `json:"operation"`
+	RequestID  string `json:"request_id"`
+}
+
+func (d browserDiagnostic) valid() bool {
+	if !browserDiagReasons[d.Reason] || !browserDiagRoutes[d.RouteKind] || !browserDiagMounts[d.MountState] || !browserDiagVisit.MatchString(d.VisitID) {
+		return false
+	}
+	failures, typed := browserDiagFailures[d.Reason]
+	if !typed {
+		return d.Failure == "" && d.Operation == "" && d.RequestID == ""
+	}
+	if !failures[d.Failure] || d.RequestID != "" && !validRequestID(d.RequestID) {
+		return false
+	}
+	if d.Reason == "send_failed" {
+		return browserDiagOperations[d.Operation]
+	}
+	return d.Operation == "" && d.RequestID == ""
 }
 
 // handleBrowserDiagnostic records one desktop browser failure in the dashboard
@@ -54,12 +81,22 @@ func (s *Server) handleBrowserDiagnostic(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "invalid diagnostic")
 		return
 	}
-	if !browserDiagReasons[body.Reason] || !browserDiagRoutes[body.RouteKind] || !browserDiagMounts[body.MountState] || !browserDiagVisit.MatchString(body.VisitID) {
+	if !body.valid() {
 		writeError(w, http.StatusBadRequest, "invalid diagnostic")
 		return
 	}
 	if s.browserDiag.allow(time.Now()) {
-		s.log.Warn("browser diagnostic", "reason", body.Reason, "route_kind", body.RouteKind, "mount_state", body.MountState, "visit_id", body.VisitID)
+		attrs := []any{"reason", body.Reason, "route_kind", body.RouteKind, "mount_state", body.MountState, "visit_id", body.VisitID}
+		if body.Failure != "" {
+			attrs = append(attrs, "failure", body.Failure)
+		}
+		if body.Operation != "" {
+			attrs = append(attrs, "operation", body.Operation)
+		}
+		if body.RequestID != "" {
+			attrs = append(attrs, "request_id", body.RequestID)
+		}
+		s.log.Warn("browser diagnostic", attrs...)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
