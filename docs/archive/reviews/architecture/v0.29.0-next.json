@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "previous_release": "v0.29.0",
+  "reviewed_commit": "13169ed25ff026ee6a29c6b98e4139d3868a9806",
+  "review_complete": false,
+  "reviewer": "Codex, independent pre-preparation review, 2026-12-21",
+  "coverage": [
+    "Explicit pre-preparation audit. See v0.29.0-next-evidence.md. The prior waiver does not transfer. TS-06.R36 prepared review is outstanding.",
+    "Recoverable work and delivery. State receipts own queue order, edit, withdrawal and admission. Runtime generation and transport own write classification. Transcript and index consume that decision. HTTP and restart fixtures plus two disposable probes found ARCH-POST029-1 and ARCH-POST029-2.",
+    "Progress and results. Task dispatcher checks report registration, quota dispatcher checks recovery proof and Follow-ups checks selection and allocation before publication. Fake ACP covers cancellation, supersession and restart. No live provider evidence.",
+    "Execution and workspace. Provider selection, configuration source manager and lifecycle owners bind source, project and history through launch, resume and switch. Terminal registration joins process and session evidence. Local fixture coverage only.",
+    "Observation and control. SSE job identity fences recency, desktop and phone consume recovery changes. Local SSE, fake paired control and UI tests cover selected paths. Physical devices, native drivers and separate investigations remain outside this audit.",
+    "Operating cost and artifacts. Timed global expiry on retained receipt histories, exercised PTY fan-out and inspected bounded startup repair. Reviewed manifest pins and optional runtime admission with local layout and resolver fixtures. No assembled artifact, sustained load or redistribution qualification.",
+    "Existing owners retain COMPACT-WAIT-1 and MISC-FOLDER-1/-2. The handoff still labels SKILL-PICK-IME-1 Must fix despite its recorded implementation and open physical gate. Preserve that gate and reconcile the label separately before release."
+  ],
+  "findings": [
+    { "id": "ARCH-POST029-1", "severity": "must_fix" },
+    { "id": "ARCH-POST029-2", "severity": "must_fix" },
+    { "id": "COMPACT-WAIT-1", "severity": "must_fix" },
+    { "id": "MISC-FOLDER-1", "severity": "must_fix" },
+    { "id": "MISC-FOLDER-2", "severity": "must_fix" },
+    { "id": "SKILL-PICK-IME-1", "severity": "must_fix" }
+  ],
+  "updates": []
+}
