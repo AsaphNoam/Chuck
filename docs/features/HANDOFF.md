@@ -1152,6 +1152,40 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 ## Review findings
 
+### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** — attribution **undetermined** (FS-03.R35/R83/A64, INV §§11/19/22).
+  Operator report on 2026-12-22, running v0.30.0: sending text with an image to a stopped
+  desktop chat agent shows “Delivery could not be confirmed. The draft remains available
+  to retry.” and “Retry previous send”, although the transcript shows the message and
+  an assistant response. Screenshot supplied in the investigation conversation.
+  **Confirmed incident delivery:** read-only inspection matched the reported text to
+  agent `a_0d3879`, request `ab43e7cc-ec42-4ecc-9f16-fd024a03d434`, one attachment.
+  Local `dashboard.log` records resume history suppression at 11:36:41 +02:00,
+  POST `/api/sessions/a_0d3879/prompt` HTTP 202 at 11:36:41.261 (1262ms), and
+  `submitted/provider_result` at 11:37:46.530. The stored receipt is `submitted`.
+  This establishes successful delivery, not the receipt state in the original reply.
+  **Mechanism undetermined:** `useInputDelivery.ts` emits that exact warning after a
+  successful response when attachments exist but `attachment_delivery` is absent or
+  outside claimed/writing/submitted/held/queued. The current and tagged v0.30.0 client
+  accept claimed and writing; `writeAttachmentAcceptance` supplies the state. The running
+  index references `startDiagnostics-ki0CTqmv.js`, matching the checkout's embedded asset.
+  A stale already-open browser bundle or an unexpected response shape remains possible;
+  neither is established. No relevant repair landed between v0.30.0 and `3154cb28`.
+  Existing fake-ACP stopped-image wake acceptance and capability-refusal tests pass
+  (`go test ./internal/server -run TestStoppedAgentWithPreImageSnapshotDoesNotRefuseImages
+  -count=1 -v`, isolated GOCACHE, CHUCK_RUNTIME_ROOT unset). They do not reproduce this
+  browser warning. The 16 focused UI delivery/attachment tests, `make check-specs`
+  and `git diff --check` also pass.
+  Product/spec files remain unchanged.
+  Next owner: `/investigate-bug ATTACH-WAKE-1`; capture the loaded browser asset URL and
+  original POST response's request ID, delivery and attachment_delivery on the affected
+  tab before reloading. Compare a fresh tab against that tab. Use a disposable stopped
+  fake-ACP agent for further sends; do not replay this live message to reproduce it.
+  The missing observation distinguishes a stale client from a server response or client
+  classification defect. Fix routing remains medium pending attribution; no contract gap
+  was identified. Evidence: shared resources `attachment-wake-investigation/`.
+
 <a id="arch-post029-prepared"></a>
 
 ### ARCH-POST029 prepared — recovery pages and lifecycle verification — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
