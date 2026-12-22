@@ -22,6 +22,10 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- [Parallel supervision ideas](../ideas.md#supervising-parallel-work) recorded for discussion.
+  Catch me up is the first candidate. The operator can evaluate loop and budget signals against
+  existing history before choosing further work. No implementation queued. Docs checks in commit.
+
 - **Release:** [v0.30.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.30.0) published
   on 2026-12-22 at `45f50ed3`. The macOS release workflow passed. Both local Go variants,
   1,737 UI tests and the versioned FTS5 build passed on the repaired product inputs.

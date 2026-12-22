@@ -5,6 +5,61 @@ work. The specifications describe the product today; this file does not.
 
 ## New ideas
 
+### Supervising parallel work
+
+Start with help the operator can request. Measure the cost of missed interventions before
+adding background model calls or automatic control.
+
+- **Contextual supervision through sidecars — first candidate.** Add **Catch me up** to an
+  active agent's card and chat. Show a private summary of changes since the last update
+  (first use starts at the current assignment or turn), current activity, blockers and decisions
+  needed. Link claims to transcript events, diffs or test results. Distinguish observed activity
+  from inferred intent. Show “as of” time, reuse the last answer until Refresh and flag newer
+  activity. Use the [sidecar](specs/features/FS-24-contextual-sidecars.md) with a safe fork
+  or bounded transcript evidence while the parent works. Offer a private follow-up question.
+  Sending guidance to the worker is a separate, explicit action. No periodic polling by a model.
+- **Cross-agent conflict detection and intervention.** Offer a separate
+  [worktree project](specs/features/FS-19-worktree-projects.md) before independent writing
+  starts. Within a shared checkout, surface concurrent edits to the same region with both
+  agents' objectives and diffs. A shared file alone is weak evidence. Across worktrees, compare
+  branch changes against a common base for likely merge problems before integration. Let the
+  operator inspect, coordinate or steer a chosen agent. Avoid automatic steering on a path
+  match. Observed writes can already have happened, and attribution can be incomplete.
+- **Stuck-agent detection and intervention.** Look for repeated failed attempts with the
+  same error and little change between attempts. Distinguish productive test cycles, intentional
+  retries and waits for tools, permission or quota. If justified by the study below, show the
+  operator the repeated evidence and offer a second opinion or a redirect.
+- **Adaptive execution budgets.** Start with a suggested check-in after unusual active time
+  for comparable work. Carry the allowance across turns, resumes and provider switches on
+  the same assignment. Let the operator continue, ask for findings or interrupt. Consider
+  automatic extensions only with evidence of progress and within an explicit ceiling. Provider
+  limits still apply. Keep idle time, waits and concurrent agent-minutes distinct.
+
+#### Evidence before automating
+
+1. Replay a representative fortnight of [existing history and command results](specs/features/FS-05-archive-tracking.md)
+   locally. Group by assignment where known, otherwise report turns separately. Reconstruct
+   elapsed and waiting intervals where supported. Mark missing timing or results unknown.
+   Include successful runs and unfinished work, and report coverage by provider.
+2. Simulate two independent signals without interrupting work. Try three similar failures in
+   ten active minutes with little intervening change, and check-ins at 15, 30 and 60 active
+   minutes. These are trial thresholds. Count one episode per repeated pattern, and record
+   whether each signal fired alone or both did. Check whether work recovered unaided.
+3. Where history is insufficient, consider a short opt-in local log. Record run and event
+   references, elapsed and waiting time, tool category, outcome, run-local failure group,
+   intervening edit count, signal time, subsequent steering/cancellation and final outcome.
+   Derive groups locally without copying prompts, paths, commands or output into a new log.
+   Expire study records after review. No automatic model calls or interventions.
+4. Review flagged episodes and a sample of unflagged runs. Ask “At this point would I have
+   continued, redirected or stopped?” Separate requests for reassurance from wasted work.
+   Report confirmed incidents per 100 runs, useful warnings vs false alarms per week, missed
+   cases and estimated avoidable agent-minutes. Time after a flag is an upper bound, not savings.
+   Build a loop warning if repeats reliably predict useful interventions. Add budget check-ins
+   only if time alone catches enough additional costly cases. If long runs are productive and
+   people mainly want updates, prioritize Catch me up.
+
+### Other new ideas
+
 - **Standard ACP subagent sessions.** Migrate the older AIR child-event contract to standard
   `subagent_update` and inter-session messages, including replay, reused child sessions, unknown
   state and targeted cancellation. Preserve Chuck's durable task ownership and normalized chat.
