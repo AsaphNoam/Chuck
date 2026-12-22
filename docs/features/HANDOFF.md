@@ -16,38 +16,23 @@ The v0.28.0 publication and subsequent CI fixture repair are archived in
 [HANDOFF-through-2026-12-13](../archive/state/HANDOFF-through-2026-12-13.md).
 Settled ARCH-POST028 and sidecar fixes from the active list are archived in
 [HANDOFF-active-settled-2026-12-19](../archive/state/HANDOFF-active-settled-2026-12-19.md).
+Prior release state and v0.30.0 preparation are archived in
+[HANDOFF-through-2026-12-22](../archive/state/HANDOFF-through-2026-12-22.md).
 Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
-- **v0.30.0 preparation:** Both Go variants, 1,735 UI tests and the versioned FTS5 distribution
-  build passed. The [release notes](../archive/state/RELEASE-v0.30.0-notes.md) record the scope
-  and verification limits. The prepared review is complete.
-- **Release:** [v0.29.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.29.0) published
-  on 2026-12-13 at `79bd249a` ([notes](../archive/state/RELEASE-v0.29.0-notes.md)).
-  [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/49077456253) passed under the
-  v0.29.0 architecture waiver. The downloaded archive, manifests and installer were verified.
-  CI-QPAUSE-1 was repaired in `111d17a0`. Both Go variants passed in
-  [main CI on the tagged commit](https://github.com/AsaphNoam/Chuck/actions/runs/49077455834).
-  One UI test failed there (CI-FIRSTCHAT-BUNDLE-1).
-- **Architecture:** the [post-v0.26.0 receipt](../archive/reviews/architecture/v0.26.0-next.json)
-  passed the v0.27.0 gate. The architectural review of prepared v0.28.0 candidate `55f258ec` is
-  complete. Its [receipt](../archive/reviews/architecture/v0.27.0-next.json) and
-  [evidence](../archive/reviews/architecture/v0.27.0-next-evidence.md) record its findings.
-  ARCH-POST027-2 to -8 are closed. On 2026-12-09 the operator closed ARCH-POST027-1 by accepting
-  Antigravity's ordinary-approval scope (TS-04.R117); it was not fixed.
+- **Release:** [v0.30.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.30.0) published
+  on 2026-12-22 at `45f50ed3`. The macOS release workflow passed. Both local Go variants,
+  1,737 UI tests and the versioned FTS5 build passed on the repaired product inputs.
+  The documented downloaded-script invocation and Linux main CI have open verification
+  findings. See the [release notes](../archive/state/RELEASE-v0.30.0-notes.md).
 - **Architecture after v0.29.0:** reviewed prepared `150635e0` on 2026-12-22.
   [ARCH-POST029 prepared](#arch-post029-prepared) repairs are in `8c8e39e7`.
   Recovery pagination and retained-history scaling are verified. Switch verification
   remains open. See the [receipt](../archive/reviews/architecture/v0.29.0-next.json)
   and [fix evidence](../archive/reviews/architecture/v0.30.0-prepared-fix-evidence.md).
   Only SKILL-PICK-IME-1 has a v0.30.0 waiver. Physical Android evidence remains owed.
-- **Architecture before v0.29.0:** pre-preparation review of committed `0622c467` against
-  `v0.28.0`. The [receipt](../archive/reviews/architecture/v0.28.0-next.json) and
-  [evidence](../archive/reviews/architecture/v0.28.0-next-evidence.md) record examined boundaries
-  and findings. Route new findings through ARCH-POST028. The operator waived the prepared
-  review and architecture verification for v0.29.0. The receipt stays incomplete and the
-  applicable acceptance gates remain open.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed, including FS-09.A56 for Antigravity.
 - **Gemini CLI research (2026-11-29):** General onboarding deferred. The
@@ -1154,6 +1139,25 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 ## Review findings
 
+<a id="v030-release-verification"></a>
+
+### v0.30.0 publication verification — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **RELEASE-BOOTSTRAP-MODE-1** — The README download followed by `bash install.sh`
+  fails on Apple silicon when the download has its normal non-executable mode. At the locking
+  boundary `scripts/release/install.sh` re-executes the script path directly and `env` reports
+  Permission denied before downloading the archive. FS-10.R1/R2 and TS-06.R17/R21, INV §§10/17.
+  A byte-identical executable copy installed and preserved the isolated home and shell profile.
+  The release tooling owner should preserve serialization and add evidence for the actual
+  downloaded-script entry point. The v0.30.0 tag and published installer remain as released.
+- **Worth fixing** **CI-AGY-CONFIG-1** — Linux main CI on `45f50ed3` failed
+  `TestAntigravityConfigConsentAndCatalogOwnership` at line 208. The launch returned
+  `provider_executable_missing` before the expected `source_invalid` assertion. The test's
+  fixture does not supply an Antigravity executable. FS-08.A15, TS-07.R21, INV §§12/17.
+  The configuration test owner should prove the consent assertion on a clean runner with an
+  explicit fixture executable. The failed step prevented later main CI checks from running.
+  [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/50998213575)
+
 <a id="arch-post029-prepared"></a>
 
 ### ARCH-POST029 prepared — recovery pages and lifecycle verification — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
@@ -1456,7 +1460,8 @@ Editing that older release is separate publication work.
 
 ## Release record
 
-Latest published version is [v0.29.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.29.0)
-at `79bd249a`. The annotated tag, `Release v0.29.0`, and main (`165ec198..79bd249a`) were
-pushed together on 2026-12-13. The [release notes](../archive/state/RELEASE-v0.29.0-notes.md)
-record the verified artifact checks and the version-specific architecture waiver.
+Latest published version is [v0.30.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.30.0)
+at `45f50ed3`. The annotated tag `Release v0.30.0` and main (`ebaea186..45f50ed3`, 167 commits)
+were pushed atomically on 2026-12-22. The [release notes](../archive/state/RELEASE-v0.30.0-notes.md)
+record publication, artifact verification, the failed downloaded-script and main CI checks,
+and the single Android waiver.

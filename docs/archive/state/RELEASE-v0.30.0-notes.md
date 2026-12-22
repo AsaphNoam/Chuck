@@ -39,3 +39,46 @@ reported 29, including three critical; the production-dependency audit reported 
 five high and zero critical. Counts describe dependency metadata. Applicability to the shipped
 application requires separate evidence. Build and audit logs are in shared resources under
 `release-v0.30.0/`.
+
+## Final candidate and publication
+
+The [prepared review](../reviews/architecture/v0.29.0-next.json) covered `150635e0`.
+`8c8e39e7` repaired stale recovery pages and indexed active queue and recovery receipts.
+Both Go variants, all 1,737 UI tests, the FTS5 distribution build and independent checks
+passed on the repaired product inputs. ARCH-POST029-4, the Switch verification and refusal
+side effects, remains open. [Fix evidence](../reviews/architecture/v0.30.0-prepared-fix-evidence.md)
+
+[v0.30.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.30.0) published on
+2026-12-22 at 07:23:26 UTC from `45f50ed38e9b3bd5cd84f90d6ee1cbb71a238abd`.
+Main advanced from `ebaea186` by 167 commits in the same atomic push as the annotated
+tag `Release v0.30.0` (`af14146df68bc01861ea507ec69ecfb840f0d3b8`). Origin's main,
+tag object and peeled tag matched. The existing analytics commit `25cf1f84` entered Git
+history with main. The separate Pages deployment source is `gh-pages`.
+
+[Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/50998189250) passed the
+architecture gate with the Android exception, pinned assembly, release transaction checks,
+fresh archive installation and publication.
+
+The downloaded `chuck-0.30.0-darwin-arm64.tar.gz` is 445,757,996 bytes. SHA-256
+`023dfd7274a197972f1cb2587f6b8802f05fb50c7f69aa1bc45519cbdc8d601a` matched both
+the public manifest and the GitHub asset digest. The manifest and installer downloads also
+matched their GitHub digests. The installer bytes match the tagged source. The runtime
+manifest records native Claude 2.1.337 alongside the pinned components above and has no
+Antigravity entry. Go build metadata confirmed Darwin arm64 and `sqlite_fts5`.
+
+## Failed and owed checks
+
+- **RELEASE-BOOTSTRAP-MODE-1.** On an Apple-silicon host the documented `bash install.sh`
+  invocation failed before download. The file downloaded without execute permission, and
+  the installer tried to execute that path after taking the install lock. A byte-identical
+  executable copy installed into a fresh isolated application root with `--non-interactive
+  --no-start`. The stable command reported 0.30.0 at `45f50ed3`. The active runtime's binary
+  and manifest matched the archive, and the isolated Chuck home and shell profile retained
+  their original contents. The workaround is to run `chmod u+x install.sh` before invoking
+  `./install.sh`. [Live findings](../../features/HANDOFF.md#v030-release-verification)
+- **CI-AGY-CONFIG-1.** Linux main CI failed `TestAntigravityConfigConsentAndCatalogOwnership`.
+  The launch fixture returned `provider_executable_missing` before the `source_invalid`
+  assertion. The failed Go step prevented later checks on that runner. [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/50998213575)
+- **SKILL-PICK-IME-1.** Physical Android keyboard evidence remains owed under the v0.30.0-only
+  waiver. Other device, signed-in provider and redistribution gates remain open under
+  their existing owners. [Acceptance gates](../../features/ACCEPTANCE-GATES.md)
