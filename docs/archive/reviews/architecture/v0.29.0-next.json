@@ -19,5 +19,14 @@
     { "id": "ARCH-POST029-4", "severity": "worth_fixing" },
     { "id": "ARCH-POST029-5", "severity": "worth_fixing" }
   ],
-  "updates": []
+  "updates": [
+    {
+      "kind": "fix",
+      "commits": ["8c8e39e737e68a174146c8941a8a694898f92594"],
+      "finding_ids": ["ARCH-POST029-3", "ARCH-POST029-5"],
+      "closes": ["ARCH-POST029-3", "ARCH-POST029-5"],
+      "verified": true,
+      "evidence": "See v0.30.0-prepared-fix-evidence.md for exact commands, results, environment and independent task tk_afd0f973026b45ce. Both app regressions failed before and passed after, including refreshed pagination, identical first-page invalidation, authoritative deletion, stale response fencing and retained unsaved edits. The real HTTP page transition and dismissal passed. Schema-102 reopen at migration 103 verified receipt retention and order, active queue, offered recovery indexes and the rowid cursor seek in both Go builds. At 50,000 retained submissions local queue/offer means fell from 2.93/4.72 ms to 8.9/10.2 µs. Independent archives confirmed both fixes, including a successful negative test of the late-response fence and a real schema-102 upgrade. On the exact repair commit, make test passed both Go variants, cd ui && npm test passed 1737 tests, and make dist VERSION=0.30.0 reported the exact revision with FTS5. ARCH-POST029-4 remains open with the original rollback verification failure and separate refusal side-effect evidence. SKILL-PICK-IME-1 remains open under the sole v0.30.0 waiver."
+    }
+  ]
 }
