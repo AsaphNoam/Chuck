@@ -25,8 +25,15 @@ Follow the selected skill. Archives are not live queues.
 - **Release:** [v0.30.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.30.0) published
   on 2026-12-22 at `45f50ed3`. The macOS release workflow passed. Both local Go variants,
   1,737 UI tests and the versioned FTS5 build passed on the repaired product inputs.
-  The documented downloaded-script invocation and Linux main CI have open verification
-  findings. See the [release notes](../archive/state/RELEASE-v0.30.0-notes.md).
+  See the [release notes](../archive/state/RELEASE-v0.30.0-notes.md).
+- **v0.30.0 publication verification fixed (2026-12-22).** RELEASE-BOOTSTRAP-MODE-1 and
+  CI-AGY-CONFIG-1 are closed on local main. On the released v0.30.0 bytes, `bash install.sh` on
+  a 0644 download still fails. `chmod u+x install.sh && ./install.sh` installed 0.30.0 into
+  isolated roots, and the README now documents that command. On main, the installer runs its
+  lock holder through `bash`, and a piped run removes its temporary copy on every exit. The
+  Antigravity consent fixture supplies a disposable `agy`. Hosted Linux main CI and the
+  standalone website's install command remain owed. The supervisor owns the push and hosted
+  verification. Evidence is in shared resources (`release-v0.30.0-bootstrap-mode-fix/`).
 - **Architecture after v0.29.0:** reviewed prepared `150635e0` on 2026-12-22.
   [ARCH-POST029 prepared](#arch-post029-prepared) repairs are in `8c8e39e7`.
   Recovery pagination and retained-history scaling are verified. Switch verification
@@ -1138,25 +1145,6 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
-
-<a id="v030-release-verification"></a>
-
-### v0.30.0 publication verification — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** **RELEASE-BOOTSTRAP-MODE-1** — The README download followed by `bash install.sh`
-  fails on Apple silicon when the download has its normal non-executable mode. At the locking
-  boundary `scripts/release/install.sh` re-executes the script path directly and `env` reports
-  Permission denied before downloading the archive. FS-10.R1/R2 and TS-06.R17/R21, INV §§10/17.
-  A byte-identical executable copy installed and preserved the isolated home and shell profile.
-  The release tooling owner should preserve serialization and add evidence for the actual
-  downloaded-script entry point. The v0.30.0 tag and published installer remain as released.
-- **Worth fixing** **CI-AGY-CONFIG-1** — Linux main CI on `45f50ed3` failed
-  `TestAntigravityConfigConsentAndCatalogOwnership` at line 208. The launch returned
-  `provider_executable_missing` before the expected `source_invalid` assertion. The test's
-  fixture does not supply an Antigravity executable. FS-08.A15, TS-07.R21, INV §§12/17.
-  The configuration test owner should prove the consent assertion on a clean runner with an
-  explicit fixture executable. The failed step prevented later main CI checks from running.
-  [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/50998213575)
 
 <a id="arch-post029-prepared"></a>
 

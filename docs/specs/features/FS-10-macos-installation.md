@@ -21,7 +21,9 @@ person's provider credentials or Chuck configuration.
 - **R2** — A documented GitHub Releases installer installs a selected release, or the
   current release when no version is selected. It clearly reports the installed version and the
   command that starts Chuck. Re-running it for the same version is safe and does not duplicate
-  the installation or overwrite Chuck user state.
+  the installation or overwrite Chuck user state. Each documented command sequence works when it
+  starts from a freshly downloaded installer without execute permission, and still takes the shared
+  install lock (R13). A piped run removes its temporary copy of the installer on every exit.
 - **R3** — The release contains a self-contained private runtime: the Chuck binary,
   a compatible Node runtime, and the reviewed official Claude and Codex ACP adapter packages. The
   `chuck` command finds these private components itself; it does not require or alter global

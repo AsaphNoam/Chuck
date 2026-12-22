@@ -54,7 +54,7 @@ existing local installation in **Settings → Backends**.
 
 ```sh
 curl -fsSLo install.sh https://github.com/AsaphNoam/Chuck/releases/latest/download/install.sh
-bash install.sh
+chmod u+x install.sh && ./install.sh
 ```
 
 The installer checks the download against its published SHA-256 manifest. Run from a terminal as

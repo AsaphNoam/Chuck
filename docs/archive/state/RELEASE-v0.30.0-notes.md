@@ -75,10 +75,12 @@ Antigravity entry. Go build metadata confirmed Darwin arm64 and `sqlite_fts5`.
   --no-start`. The stable command reported 0.30.0 at `45f50ed3`. The active runtime's binary
   and manifest matched the archive, and the isolated Chuck home and shell profile retained
   their original contents. The workaround is to run `chmod u+x install.sh` before invoking
-  `./install.sh`. [Live findings](../../features/HANDOFF.md#v030-release-verification)
+  `./install.sh`. Main fixed this after publication.
+  The released installer is unchanged. [Closure](../../features/HANDOFF.md#current-position)
 - **CI-AGY-CONFIG-1.** Linux main CI failed `TestAntigravityConfigConsentAndCatalogOwnership`.
   The launch fixture returned `provider_executable_missing` before the `source_invalid`
   assertion. The failed Go step prevented later checks on that runner. [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/50998213575)
+  A disposable fixture executable on main fixed this. Hosted CI has not rerun yet.
 - **SKILL-PICK-IME-1.** Physical Android keyboard evidence remains owed under the v0.30.0-only
   waiver. Other device, signed-in provider and redistribution gates remain open under
   their existing owners. [Acceptance gates](../../features/ACCEPTANCE-GATES.md)

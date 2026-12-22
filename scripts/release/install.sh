@@ -45,12 +45,14 @@ if [ ! -f "$0" ]; then
     echo "error: could not prepare the temporary installer file" >&2
     exit 1
   }
-  # `exec` replaces this shell image, so the EXIT trap above never runs and
-  # cannot delete a file the replacement still has to read. Hand the path down
-  # instead: the last process to read the script — the lock-holding child —
-  # removes it on every exit path (invariant §4).
+  # Run the copy as a child and wait, so the EXIT trap above removes it on every
+  # exit path, including a lost lock or --help before any lock holder runs
+  # (invariant §4). The lock holder also removes it when it finishes. Bash has
+  # already parsed this whole `if` block, so a child reading stdin cannot make
+  # this shell run more of the piped input.
   export CHUCK_BOOTSTRAP_FILE="$bootstrap"
-  exec bash "$bootstrap" "$@"
+  bash "$bootstrap" "$@"
+  exit $?
 fi
 
 set -euo pipefail
@@ -151,8 +153,11 @@ if [ "${CHUCK_INSTALL_LOCK_HELD:-}" != "1" ]; then
   if [ "$NONINTERACTIVE" = "1" ]; then
     set -- "$@" --non-interactive
   fi
+  # Re-run the script through Bash rather than as a program: a downloaded file
+  # normally has no execute permission, and `bash install.sh` must still reach
+  # the lock-holding child.
   exec lockf -k -t 0 "$app_root/install.lock" env \
-    CHUCK_INSTALL_LOCK_HELD=1 CHUCK_VERSION="$VERSION" "$0" "$@"
+    CHUCK_INSTALL_LOCK_HELD=1 CHUCK_VERSION="$VERSION" bash "$0" "$@"
 fi
 
 # Only the lock holder reaches this point, and it is the last process to read the

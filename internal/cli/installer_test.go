@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -149,6 +150,113 @@ case "$url" in *manifest.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHUCK
 	}
 }
 
+// downloadedInstaller copies the bootstrap the way `curl -o install.sh` leaves
+// it: a regular file without execute permission, in its own directory.
+func downloadedInstaller(t *testing.T) (dir, path string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "scripts", "release", "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir = t.TempDir()
+	path = filepath.Join(dir, "install.sh")
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, path
+}
+
+// RELEASE-BOOTSTRAP-MODE-1: the documented download followed by
+// `bash install.sh` must reach the lock-holding child even though the
+// downloaded file is not executable, and must leave the download, the Chuck
+// home and the shell profile untouched (FS-10.R1/R2/R12, TS-06.R17/R21).
+func TestDownloadedNonExecutableBootstrapReachesLockHolder(t *testing.T) {
+	fixture := t.TempDir()
+	archive, manifest := buildBootstrapFixture(t, "1.0.0", fixture)
+	fakeBin := filepath.Join(fixture, "bin")
+	if err := os.MkdirAll(fakeBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeBootstrapCommand(t, fakeBin, "uname", `case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; *) exit 1 ;; esac`)
+	// The stub records the guarded command before running it, so the test
+	// observes that the child ran under the lock rather than bypassing it.
+	writeBootstrapCommand(t, fakeBin, "lockf", "while [ \"$#\" -gt 0 ]; do\n  case \"$1\" in\n    -k) shift ;;\n    -t) shift 2 ;;\n    *) break ;;\n  esac\ndone\nprintf '%s\\n' \"$1\" >> \"$CHUCK_TEST_LOCK_LOG\"\nshift\nexec \"$@\"")
+	writeBootstrapCommand(t, fakeBin, "curl", `
+out=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in -o) out="$2"; shift 2 ;; *) url="$1"; shift ;; esac
+done
+case "$url" in *manifest.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHUCK_TEST_ARCHIVE" "$out" ;; esac`)
+
+	downloadDir, installer := downloadedInstaller(t)
+	before, err := os.ReadFile(installer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(fixture, "home")
+	chuckHome := filepath.Join(home, ".chuck")
+	if err := os.MkdirAll(chuckHome, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	profile := filepath.Join(home, ".zshrc")
+	profileBody := []byte("# existing profile\n")
+	homeMarker := filepath.Join(chuckHome, "existing-state")
+	homeBody := []byte("existing chuck home\n")
+	for path, body := range map[string][]byte{profile: profileBody, homeMarker: homeBody} {
+		if err := os.WriteFile(path, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appRoot := filepath.Join(fixture, "app")
+	lockLog := filepath.Join(fixture, "locks")
+	callLog := filepath.Join(fixture, "calls")
+	cmd := exec.Command("bash", "install.sh", "--version", "1.0.0", "--non-interactive")
+	cmd.Dir = downloadDir
+	cmd.Env = append(os.Environ(),
+		"PATH="+fakeBin+":"+os.Getenv("PATH"),
+		"HOME="+home,
+		"CHUCK_HOME="+chuckHome,
+		"CHUCK_APP_ROOT="+appRoot,
+		"CHUCK_INSTALL_LOCK_HELD=",
+		"CHUCK_TEST_ARCHIVE="+archive,
+		"CHUCK_TEST_MANIFEST="+manifest,
+		"CHUCK_TEST_CALL_LOG="+callLog,
+		"CHUCK_TEST_LOCK_LOG="+lockLog,
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("bash install.sh on a non-executable download: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(appRoot, "bin", "chuck")); err != nil {
+		t.Fatalf("stable shim missing: %v\n%s", err, out)
+	}
+	locks, err := os.ReadFile(lockLog)
+	if err != nil || strings.TrimSpace(string(locks)) != filepath.Join(appRoot, "install.lock") {
+		t.Fatalf("install did not run under the shared lock: %q %v", locks, err)
+	}
+	if calls, err := os.ReadFile(callLog); err == nil && strings.TrimSpace(string(calls)) != "" {
+		t.Fatalf("non-interactive install invoked post-install commands: %q", calls)
+	}
+	info, err := os.Stat(installer)
+	if err != nil {
+		t.Fatalf("install removed the downloaded installer: %v", err)
+	}
+	if info.Mode().Perm() != 0o644 {
+		t.Fatalf("downloaded installer mode changed to %v", info.Mode().Perm())
+	}
+	if after, err := os.ReadFile(installer); err != nil || !bytes.Equal(after, before) {
+		t.Fatalf("downloaded installer changed: %v", err)
+	}
+	for path, body := range map[string][]byte{profile: profileBody, homeMarker: homeBody} {
+		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, body) {
+			t.Fatalf("%s changed: %q %v", path, got, err)
+		}
+	}
+}
+
 // The documented curl | bash form gives Bash no script filename. The bootstrap
 // must materialize itself before lockf re-execs it; otherwise the child can
 // resume reading the pipe mid-script without helpers such as die and on_path.
@@ -215,6 +323,74 @@ esac`)
 	}
 	for _, entry := range leftovers {
 		t.Errorf("piped install left a temporary file behind: %s", entry.Name())
+	}
+}
+
+// A piped bootstrap that exits before any lock holder runs, because another
+// install holds the lock or the caller asked for --help, still removes its
+// private temporary copy (FS-10.R2, invariant §4).
+func TestPipedBootstrapRemovesCopyOnEarlyExit(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		wantFail bool
+	}{
+		{name: "lost lock", args: []string{"--version", "1.0.0", "--non-interactive"}, wantFail: true},
+		{name: "help", args: []string{"--help"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := t.TempDir()
+			fakeBin := filepath.Join(fixture, "bin")
+			if err := os.MkdirAll(fakeBin, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeBootstrapCommand(t, fakeBin, "uname", `case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; *) exit 1 ;; esac`)
+			// A contended lockf exits 75 without running the guarded command.
+			writeBootstrapCommand(t, fakeBin, "lockf", `echo "lockf: install.lock: already locked" >&2; exit 75`)
+			writeBootstrapCommand(t, fakeBin, "curl", `
+out=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in -o) out="$2"; shift 2 ;; *) url="$1"; shift ;; esac
+done
+case "$url" in *install.sh) cp "$CHUCK_TEST_BOOTSTRAP" "$out" ;; *) exit 22 ;; esac`)
+			tmpDir := filepath.Join(fixture, "tmp")
+			if err := os.MkdirAll(tmpDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			installer := filepath.Join("..", "..", "scripts", "release", "install.sh")
+			source, err := os.Open(installer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer source.Close()
+			cmd := exec.Command("bash", append([]string{"-s", "--"}, tc.args...)...)
+			cmd.Stdin = source
+			cmd.Env = append(os.Environ(),
+				"PATH="+fakeBin+":"+os.Getenv("PATH"),
+				"HOME="+filepath.Join(fixture, "home"),
+				"TMPDIR="+tmpDir,
+				"CHUCK_APP_ROOT="+filepath.Join(fixture, "app"),
+				"CHUCK_INSTALL_LOCK_HELD=",
+				"CHUCK_BOOTSTRAP_FILE=",
+				"CHUCK_TEST_BOOTSTRAP="+installer,
+			)
+			out, err := cmd.CombinedOutput()
+			if tc.wantFail {
+				var exitErr *exec.ExitError
+				if !errors.As(err, &exitErr) || exitErr.ExitCode() != 75 {
+					t.Fatalf("contended piped install: %v, want exit 75\n%s", err, out)
+				}
+			} else if err != nil {
+				t.Fatalf("piped --help: %v\n%s", err, out)
+			}
+			leftovers, err := os.ReadDir(tmpDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, entry := range leftovers {
+				t.Errorf("piped %s left a temporary file behind: %s", tc.name, entry.Name())
+			}
+		})
 	}
 }
 
@@ -317,7 +493,9 @@ case "$url" in *manifest.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHUCK
 	home := filepath.Join(fixture, "home")
 	appRoot := filepath.Join(fixture, "app")
 	started := filepath.Join(fixture, "curl-started")
-	installer := filepath.Join("..", "..", "scripts", "release", "install.sh")
+	// Exercise real lockf through the documented entry point: a downloaded,
+	// non-executable copy run with `bash` (RELEASE-BOOTSTRAP-MODE-1).
+	_, installer := downloadedInstaller(t)
 	baseEnv := append(os.Environ(),
 		"PATH="+fakeBin+":"+os.Getenv("PATH"),
 		"HOME="+home,
@@ -344,8 +522,13 @@ case "$url" in *manifest.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHUCK
 
 	second := exec.Command("bash", installer, "--version", "1.0.0", "--non-interactive")
 	second.Env = baseEnv
-	if out, err := second.CombinedOutput(); err == nil {
+	out, err := second.CombinedOutput()
+	if err == nil {
 		t.Fatalf("contending bootstrap unexpectedly succeeded: %s", out)
+	}
+	// The contender must lose the lock, not fail on the download's mode.
+	if strings.Contains(string(out), "Permission denied") || strings.Contains(string(out), "Downloading") {
+		t.Fatalf("contending bootstrap failed for the wrong reason: %s", out)
 	}
 	if err := first.Wait(); err != nil {
 		t.Fatalf("first bootstrap: %v", err)

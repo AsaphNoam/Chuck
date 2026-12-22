@@ -205,6 +205,11 @@ func TestAntigravityConfigConsentAndCatalogOwnership(t *testing.T) {
 	if rec.Code < 400 || strings.Contains(rec.Body.String(), "sentinel") {
 		t.Fatalf("source projection reached paired phone: %d %s", rec.Code, rec.Body)
 	}
+	// CI-AGY-CONFIG-1: give launch a disposable Installed Antigravity executable
+	// and only that on PATH, so the consent refusal is reached on a clean runner
+	// instead of the earlier missing-provider refusal. It is never started.
+	writeProviderExe(t, filepath.Join(f.home, "bin", "agy"))
+	t.Setenv("PATH", filepath.Join(f.home, "bin")+":/usr/bin:/bin")
 	agyAssertCode(t, agyAPI(t, h, http.MethodPost, "/api/sessions", `{"backend":"agy-fixture","project":"agy-project","role":"impl"}`, 422), runtime.CodeSourceInvalid)
 }
 
