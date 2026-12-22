@@ -52,15 +52,19 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-### Antigravity support
-
-Select by scope. Each item owns a separate implementation and review unit.
-
-- [Support Antigravity chat controls and coordinated work](antigravity-chat-coordination.md)
-- [Supervise Antigravity terminal sessions and hooks](antigravity-terminal.md)
-- [Connect native Antigravity configuration](antigravity-federation.md)
+None. The Antigravity units previously listed here have landed implementation and repair.
 
 ## Changes in progress
+
+- [Support Antigravity chat controls and coordinated work](antigravity-chat-coordination.md) —
+  AGY-CHAT-1/-2 repaired in `c1b92ea8` after independent checking. Signed-in A56/A64 gates remain.
+
+- [Supervise Antigravity terminal sessions and hooks](antigravity-terminal.md) —
+  AGY-TERMINAL-1–5 repaired in `02a48ab3` and `3951f814` after independent checking.
+  Signed-in and external-driver gates remain.
+
+- [Connect native Antigravity configuration](antigravity-federation.md) —
+  AGY-FEDERATION-1–6 closed in `e06294c6`. Signed-in Launch and Resume evidence remains owed.
 
 - [Offer an explicit bundled Antigravity runtime](antigravity-distribution.md) — fixture review
   closed. Redistribution, updater, write protection and signed-in qualification are owed.
@@ -72,7 +76,7 @@ Select by scope. Each item owns a separate implementation and review unit.
   repairs verified. Four separate live qualifications remain open.
 
 - [Display Antigravity quota and recover interrupted work](antigravity-quota.md) — fixture-backed
-  projection and shared recovery await independent product review. Three live qualifications
+  implementation reviewed; AGY-QUOTA-1–3 repairs passed the independent fix check. Three live qualifications
   remain open.
 
 - [Set up Antigravity and select models](antigravity-setup.md) — installed setup and model
@@ -80,19 +84,25 @@ Select by scope. Each item owns a separate implementation and review unit.
   qualification remain.
 
 - [`follow-ups-and-contextual-sidecars.md`](follow-ups-and-contextual-sidecars.md) — sidecar
-  routes and the follow-up backend (service, CLI, agent tools, formulation) landed; desktop UI
-  next. Retrieval tools and the Codex native patch are owed.
+  routes, desktop UI, retrieval and the Codex native patch landed. Desktop, retrieval,
+  provenance and Project Follow-ups findings passed independent fix checks; later architecture
+  repairs are also recorded in the handoff and its settled-state archive. Remaining provider
+  and device acceptance is tracked in ACCEPTANCE-GATES.md.
 
-- [`native-rewind-edit-and-cursor-fork.md`](native-rewind-edit-and-cursor-fork.md) — awaiting
-  review: Edit rewinds the same provider conversation; Fork from here uses standard cursor
-  forks. Packaged receipts and retirement of the complete-turn fork path remain.
+- [`native-rewind-edit-and-cursor-fork.md`](native-rewind-edit-and-cursor-fork.md) — reviewed;
+  NATIVE-REWIND-1–4 repaired and independently checked in `5180da4b`. Packaged receipts,
+  the rendered desktop Edit journey and retirement of the complete-turn fork path remain.
 
 - [`refresh-acp-adapters-and-upstream-delivery.md`](refresh-acp-adapters-and-upstream-delivery.md)
-  — awaiting review: packaged Claude ACP 0.115.1 / Codex ACP 2.13.0 on ACP v1; credentialed
-  acceptance owed. Seven larger capabilities remain ideas.
+  — reviewed; all five ACP-REFRESH findings repaired and independently checked in `d372f364`.
+  Credentialed A57–A59 acceptance remains owed.
 
-- [`answer-agent-questions.md`](answer-agent-questions.md) — answer or skip Claude and Codex
-  questions on desktop, phone and the CLI. A question is skipped after five minutes.
+- [`answer-agent-questions.md`](answer-agent-questions.md) — reviewed; all seven QUESTION
+  findings repaired and independently checked in `d8ca0017`. Subsequent question architecture
+  repairs also landed. Credentialed provider and paired-device acceptance remains owed.
+
+- [`five-message-chat-queue.md`](five-message-chat-queue.md) — implemented; CHAT-QUEUE-1–4
+  repairs independently checked. Native paired-device acceptance remains owed.
 
 ## Paused changes
 

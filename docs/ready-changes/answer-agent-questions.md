@@ -1,6 +1,10 @@
 # Answer agent questions
 
-**State:** Awaiting review
+**State:** Implementation reviewed in `fd5ff4ef`; all seven QUESTION findings repaired in
+`d8ca0017` and confirmed by an independent fix check. Subsequent question architecture
+findings also closed (see the [receipt](../archive/reviews/architecture/v0.27.0-next.json)).
+Credentialed provider and paired-device acceptance remains owed in
+[ACCEPTANCE-GATES.md](../features/ACCEPTANCE-GATES.md).
 **Why:** Operator request (2026-11-30): support Claude's and Codex's question features without new
 adapters. Behavior confirmed 2026-12-01, including a five-minute wait that then skips and reading
 Codex's `_meta.codex.isSecret`.

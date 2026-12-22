@@ -1,6 +1,8 @@
 # Refresh ACP adapters and upstream delivery
 
-**State:** Awaiting review
+**State:** Implementation reviewed in `e534cbbd`; all five ACP-REFRESH findings repaired in
+`d372f364` and confirmed by an independent fix check. Credentialed FS-09.A57–A59 acceptance
+remains owed in [ACCEPTANCE-GATES.md](../features/ACCEPTANCE-GATES.md).
 **Why:** Operator requested an ACP/wishlist assessment on 2026-12-08, invoked `/design-feature`
 and confirmed the compatibility-first scope. Larger capabilities are separate ideas.
 **Relevant requirements:** FS-09.R89–R91/A57–A59; TS-04.R119–R122, qualified R62/R69/R79/

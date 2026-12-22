@@ -264,6 +264,16 @@ desktop Edit journey in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). The Codex
 `default_mode_request_user_input` precondition and credentialed question checks remain
 in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
+ACP adapter refresh: the five ACP-REFRESH findings from `e534cbbd` closed in `d372f364`
+after an independent fix check. Credentialed FS-09.A57–A59 acceptance remains owed in
+[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md); implementation review is complete.
+
+Answer agent questions: the seven QUESTION findings from `fd5ff4ef` closed in `d8ca0017`
+after an independent fix check. Subsequent question findings ARCH-POST027-2/-3/-7/-8
+also closed; the [architecture receipt](../archive/reviews/architecture/v0.27.0-next.json)
+records the verification. Credentialed provider and paired-device acceptance remain owed in
+[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+
 <a id="five-message-chat-queue"></a>
 
 Five-message chat queue: **Fixed (2026-12-19).** CHAT-QUEUE-1 through -4 are closed. The
@@ -434,34 +444,11 @@ is in progress.
 
 ## Review queue
 
-### Chuck standalone product website
-
-- **Scope** — human-requested README-based page in `website/`, revised into a conversation
-  walkthrough in Chuck's light blue/white/green UI. Scrolling types composer drafts, sends
-  user messages, streams replies and Think Tank turns through a verdict, selects a transcript
-  sentence, composes/routes an annotation, and opens the reviewer's response. The same example
-  project continues through pipelines, a live backend switch, and paired-phone permission.
-  All README capabilities and installation/update/privacy guidance remain covered. This is a
-  standalone static site; the dashboard and application contracts are unchanged.
-- **Verification** — `make check-specs`, `node --check website/app.js`, and `git diff --check`
-  passed. Chromium asserted draft/sent/streamed states, sequential debate/judge, annotation
-  selection/input/recipient/send/reviewer states, backend menu/continuation, phone approval,
-  chapter/Next controls, reduced motion, full transcript, copying and overflow at 1440×1000,
-  1024×768, 390×844 and 320×568; no page errors. Independent rendered critique inspected desktop
-  and phone views. Shared resources retain `conversation-*.png`,
-  `conversation-website-check.cjs`, `conversation-website-results.json`, and the browser
-  recording `chuck-conversation-walkthrough.mp4`.
-- **Delivery** — local static source only; hosting was not selected. Run instructions are
-  in `website/README.md`. The UI is labeled a recreated walkthrough with an example project.
-  Show complete steps, reduced-motion preferences, a linear transcript, and keyboard step
-  controls provide alternatives to scroll animation. Unused screenshot copies were removed.
-- **Presentation follow-up** — new bubbles fade in once over 240 ms, retaining their arrival
-  time through streaming updates. Reduced motion and complete steps show them immediately.
-  Progress now resets for each narrated moment and sits below its caption in the text column.
-  Chromium verified fade continuity, static history, moment reset and placement, and reduced
-  motion at 1440×1000, 390×844 and 320×568. Shared evidence:
-  `website-arrival-progress-check.cjs`, `website-arrival-progress-results.json`, and
-  `moment-progress-*.png`.
+None. The operator removed the standalone website on 2026-12-22. Reconciliation against
+the landed review and fix commits confirmed that the ready-change summaries for native
+rewind, ACP refresh and agent questions were stale. Their implementation reviews are complete;
+remaining acceptance and native-rewind slice 4 work are recorded separately above and in
+[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 ## Confirmed investigations
 

@@ -1,6 +1,9 @@
 # Support Antigravity chat controls and coordinated work
 
-**State:** Fixture-backed implementation complete in `6117342d..0b7426f5`. Independent implementation review queued.
+**State:** Fixture-backed implementation `6117342d..0b7426f5` reviewed in `c1faf2f1`.
+AGY-CHAT-1/-2 repaired in `c1b92ea8` after an independent fix check and its residual repair.
+Signed-in A56/A64 gates remain in
+[ACCEPTANCE-GATES.md](../features/ACCEPTANCE-GATES.md#antigravity-chat-control-and-coordination-activation).
 
 **Why:** Complete the operator-requested Antigravity expansion.
 

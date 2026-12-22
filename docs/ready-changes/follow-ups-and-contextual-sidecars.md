@@ -1,6 +1,10 @@
 # Follow-ups and contextual sidecars
 
-**State:** In progress
+**State:** Runtime, backend, desktop, retrieval and Codex native route implemented and reviewed.
+Desktop, retrieval, provenance and Project Follow-ups repairs passed independent fix checks;
+later architecture repairs also landed. See [HANDOFF.md](../features/HANDOFF.md) and its
+settled-state archive for evidence, and [ACCEPTANCE-GATES.md](../features/ACCEPTANCE-GATES.md)
+for remaining provider/device acceptance.
 
 **Why:** Operator-requested follow-ups for questions and ideas encountered during a chat.
 The agreed capture menu and revisit destinations follow the annotation interaction.
