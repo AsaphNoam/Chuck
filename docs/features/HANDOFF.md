@@ -38,7 +38,8 @@ Follow the selected skill. Archives are not live queues.
   [receipt](../archive/reviews/architecture/v0.29.0-next.json) and
   [evidence](../archive/reviews/architecture/v0.29.0-next-evidence.md).
   Its carried COMPACT-WAIT-1 closed in `bcd7f517` and MISC-FOLDER-1/-2 in `04fd2d67`.
-  SKILL-PICK-IME-1 stays open.
+  The operator waived the physical SKILL-PICK-IME-1 check for v0.30.0 on 2026-12-22.
+  Its device evidence remains owed.
   TS-06.R36 still requires fresh review after preparation.
 - **Architecture before v0.29.0:** pre-preparation review of committed `0622c467` against
   `v0.28.0`. The [receipt](../archive/reviews/architecture/v0.28.0-next.json) and
@@ -1412,7 +1413,8 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   The Android acceptance path now focuses a fresh textarea with the committed value and caret.
   Chromium with a Pixel profile verifies node replacement, focus, caret, the retained blue name,
   and canonical saved draft. Independent fix review found no material defects. Physical Android
-  keyboard verification remains open in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+  keyboard verification remains owed in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+  The operator approved publishing v0.30.0 with this check waived for that version only.
 
   **SKILL-PICK-PAINT-1 repaired.** The active-pick selector now overrides the phone's default
   textarea color. The rendered phone matrix verifies transparent native text under the blue layer

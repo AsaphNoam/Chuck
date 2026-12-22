@@ -278,7 +278,8 @@ Keep each route unavailable until its own receipt qualifies it.
   defers detection during IME composition, so check that Android keyboards that compose whole words
   still open suggestions. For SKILL-PICK-IME-1 on Android Chrome, type `/work` in an empty draft,
   tap **Work**, type `after`, and press Space. Verify the keyboard stays open, the blue `work`
-  stays intact, and ordinary keyboard correction still works in the following text. Also accept
+  stays intact, and ordinary keyboard correction still works in the following text. The operator
+  waived this physical Android check for v0.30.0 on 2026-12-22. Physical evidence remains owed. Also accept
   a real Codex `$` skill and a Claude command against live
   adapters. Rendered Chromium evidence with a stubbed API: `ui/scripts/skill-names-render.mjs`,
   40/40 (desktop in all four appearances; phone at 360/390/430px).

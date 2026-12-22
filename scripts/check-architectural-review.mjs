@@ -11,9 +11,12 @@ const nonblank = value => typeof value === 'string' && value.trim().length > 0;
 const fullID = value => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value);
 const versionTag = /^v\d+\.\d+\.\d+$/;
 const receiptRoot = 'docs/archive/reviews/architecture/';
-// TS-06.R36 one-release exception (2026-12-03): the operator approved v0.28.0 publication with
-// ARCH-POST027-1 open. It matches only this tag, previous release and finding; it closes nothing.
-const releaseException = { release: 'v0.28.0', previous: 'v0.27.0', finding: 'ARCH-POST027-1' };
+// TS-06.R36 operator exceptions match one tag, previous release and finding each.
+// The findings remain open and the rest of the gate still applies.
+const releaseExceptions = [
+  { release: 'v0.28.0', previous: 'v0.27.0', finding: 'ARCH-POST027-1' },
+  { release: 'v0.30.0', previous: 'v0.29.0', finding: 'SKILL-PICK-IME-1' },
+];
 
 function committed(candidate, path) {
   try { return git('show', `${candidate}:${path}`); }
@@ -75,10 +78,11 @@ function check(candidateRef, releaseTag) {
     }
     update.commits.forEach(id => covered.add(id));
   }
-  const excepted = releaseTag === releaseException.release && previous === releaseException.previous &&
-    findings.get(releaseException.finding) === 'must_fix' && !closed.has(releaseException.finding);
+  const excepted = releaseExceptions.find(({ release, previous: boundary, finding }) =>
+    releaseTag === release && previous === boundary &&
+    findings.get(finding) === 'must_fix' && !closed.has(finding));
   const open = [...findings].filter(([id, severity]) => severity === 'must_fix' && !closed.has(id) &&
-    !(excepted && id === releaseException.finding));
+    id !== excepted?.finding);
   requireThat(open.length === 0, `Unresolved architectural Must-fix findings: ${open.map(([id]) => id).join(', ')}`);
 
   for (const id of later) {
@@ -94,14 +98,14 @@ function check(candidateRef, releaseTag) {
   // The excepted entry must name only its finding; another bold token or Must fix on that line blocks.
   const exceptedLine = line => {
     const entry = excepted && line.match(/^\s*-\s+\*\*Must fix\*\*\s+\*\*([^*]+)\*\*(\s.*)?$/);
-    return Boolean(entry) && entry[1] === releaseException.finding &&
+    return Boolean(entry) && entry[1] === excepted.finding &&
       !/\*\*|must[\s-]*fix/i.test(entry[2] ?? '');
   };
   requireThat(!handoff.slice(start + 1, end < 0 ? undefined : end)
     .some(line => /^\s*-\s+\*\*Must fix\*\*/i.test(line) && !exceptedLine(line)), 'Live handoff still has Must-fix findings.');
   if (excepted) {
-    console.log(`Architectural release gate: ready under the TS-06 ${releaseException.release} operator exception (${path}); ` +
-      `${releaseException.finding} remains open and is not closed or verified.`);
+    console.log(`Architectural release gate: ready under the TS-06 ${excepted.release} operator exception (${path}); ` +
+      `${excepted.finding} remains open and is not closed or verified.`);
     return;
   }
   console.log(`Architectural release gate: ready (${path}; original review plus verified closure, no rerun required).`);

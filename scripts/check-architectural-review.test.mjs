@@ -144,3 +144,27 @@ test('the v0.28.0 exception does not apply after another previous release', t =>
   const f = exceptionFixture(t, 'v0.27.1'); f.save();
   rejected(f.check('--release-tag', 'v0.28.0'), /Unresolved.*ARCH-POST027-1/);
 });
+
+test('the v0.30.0 exception covers only the Android check after v0.29.0', t => {
+  const f = fixture(t, 'v0.29.0');
+  const android = { id: 'SKILL-PICK-IME-1', severity: 'must_fix' };
+  const save = () => f.commit({
+    'docs/archive/reviews/architecture/v0.29.0-next.json': JSON.stringify(f.receipt),
+    'docs/features/HANDOFF.md': clearHandoff.replace('## Changelog',
+      '- **Must fix** **SKILL-PICK-IME-1** — Physical keyboard check owed.\n\n## Changelog'),
+  }, 'record review');
+  f.receipt.findings = [android]; save();
+  rejected(f.check('--release-tag', 'v0.30.1'), /Unresolved.*SKILL-PICK-IME-1/);
+  const result = f.check('--release-tag', 'v0.30.0');
+  accepted(result);
+  assert.match(result.stdout, /v0\.30\.0 operator exception.*SKILL-PICK-IME-1 remains open/);
+  f.receipt.findings.push({ id: 'OTHER-1', severity: 'must_fix' }); save();
+  rejected(f.check('--release-tag', 'v0.30.0'), /Unresolved architectural Must-fix findings: OTHER-1$/m);
+  f.receipt.findings = [android];
+  f.receipt.review_complete = false; save();
+  rejected(f.check('--release-tag', 'v0.30.0'), /review is incomplete/);
+
+  const other = fixture(t, 'v0.29.1');
+  other.receipt.findings = [android]; other.save();
+  rejected(other.check('--release-tag', 'v0.30.0'), /Unresolved.*SKILL-PICK-IME-1/);
+});

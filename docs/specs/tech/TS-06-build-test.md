@@ -372,6 +372,12 @@ ancestry, evidence and post-review commit check applies. ARCH-POST027-1 stays op
 recorded as fixed or verified. Later releases use the normal gate. On 2026-12-09 the operator
 closed ARCH-POST027-1 by accepting the ordinary-approval scope in TS-04.R117; it was not fixed.
 
+**One-finding exception — v0.30.0 (2026-12-22):** the operator authorized release and push
+with the physical Android keyboard check for SKILL-PICK-IME-1 still owed. The normal gate runs
+locally and in release CI. For release tag v0.30.0 after v0.29.0 it excepts that single finding
+in the receipt and its single-finding handoff entry. The check remains outstanding. A complete
+prepared-candidate review and all other release checks are required.
+
 **R37 (implemented 2026-12-09; R31-capped credentialed runs owed) — The December ACP refresh has reproducible inputs and bounded parity gates.**
 For FS-09.R89–R91/A57–A59 and TS-04.R119–R122, pin Claude ACP `0.115.1`, Codex ACP `2.13.0`
 and direct Codex `0.172.0`. Resolve one compatible Codex installation, not a second transitive
