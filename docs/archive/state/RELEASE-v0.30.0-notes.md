@@ -80,7 +80,12 @@ Antigravity entry. Go build metadata confirmed Darwin arm64 and `sqlite_fts5`.
 - **CI-AGY-CONFIG-1.** Linux main CI failed `TestAntigravityConfigConsentAndCatalogOwnership`.
   The launch fixture returned `provider_executable_missing` before the `source_invalid`
   assertion. The failed Go step prevented later checks on that runner. [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/50998213575)
-  A disposable fixture executable on main fixed this. Hosted CI has not rerun yet.
+  A disposable fixture executable on main fixed this. [Hosted main CI on `4ccae237`](https://github.com/AsaphNoam/Chuck/actions/runs/51011489668)
+  passed specs, both Go variants, the architecture gate tests and vet.
+- **CI-FIRSTCHAT-BUNDLE-1.** The same run's only failure recurred the v0.29.0 first-chat UI
+  check (1,736 of 1,737 passed). The test reads the provider one commit before the default
+  replaces the automatic preselection. Under controlled timing the product still selects Claude.
+  The test repair remains open. [Investigation](../../features/HANDOFF.md#ci-firstchat-bundle-1--first-chat-provider-selection-assertion--fix-model-trivialeasy--cheapest-advertised-capable-model)
 - **SKILL-PICK-IME-1.** Physical Android keyboard evidence remains owed under the v0.30.0-only
   waiver. Other device, signed-in provider and redistribution gates remain open under
   their existing owners. [Acceptance gates](../../features/ACCEPTANCE-GATES.md)

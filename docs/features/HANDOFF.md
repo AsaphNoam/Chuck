@@ -31,8 +31,11 @@ Follow the selected skill. Archives are not live queues.
   a 0644 download still fails. `chmod u+x install.sh && ./install.sh` installed 0.30.0 into
   isolated roots, and the README now documents that command. On main, the installer runs its
   lock holder through `bash`, and a piped run removes its temporary copy on every exit. The
-  Antigravity consent fixture supplies a disposable `agy`. Hosted Linux main CI and the
-  standalone website's install command remain owed. The supervisor owns the push and hosted
+  Antigravity consent fixture supplies a disposable `agy`. [Hosted main CI on `4ccae237`](https://github.com/AsaphNoam/Chuck/actions/runs/51011489668)
+  passed specs, both Go variants (including `internal/server`), the architecture gate tests
+  and vet, closing CI-AGY-CONFIG-1 on hosted Linux. Its only failure was the UI recurrence of
+  [CI-FIRSTCHAT-BUNDLE-1](#ci-firstchat-bundle-1--first-chat-provider-selection-assertion--fix-model-trivialeasy--cheapest-advertised-capable-model),
+  diagnosed as an early test assertion. The standalone website's install command remains owed. The supervisor owns the push and hosted
   verification. Evidence is in shared resources (`release-v0.30.0-bootstrap-mode-fix/`).
 - **Architecture after v0.29.0:** reviewed prepared `150635e0` on 2026-12-22.
   [ARCH-POST029 prepared](#arch-post029-prepared) repairs are in `8c8e39e7`.
@@ -452,6 +455,43 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 
 ## Confirmed investigations
 
+### CI-FIRSTCHAT-BUNDLE-1 — first-chat provider selection assertion — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+**Report:** [Main CI on `79bd249a`](https://github.com/AsaphNoam/Chuck/actions/runs/49077455834/job/150964700771)
+(2026-12-13) and [main CI on `4ccae237`](https://github.com/AsaphNoam/Chuck/actions/runs/51011489668)
+(2026-12-22, Node 20.20.2, Linux) failed `FirstChatSetup.test.tsx:64` after **Use Chuck bundle**.
+The provider read `codex` where the test expected `claude` (FS-04.R62). The second run's
+failing test took 128 ms, and 1,736 other UI tests passed. Local full and focused runs pass.
+
+**Confirmed (test defect, not a persistent product failure):** The bundle result renders the
+Claude option enabled in one commit. The configured-default replacement runs in a passive
+`useEffect` and commits next. Line 63's `waitFor` waits only for the enabled option, and line 64
+then reads the value synchronously. Under default jsdom timing the scheduler runs the effect
+in the same task, or `waitFor`'s trailing `setTimeout(0)` lets it run first. When React's
+scheduler yields after the commit, the assertion lands on the intermediate commit.
+Forcing that yield (an advancing `performance.now`) made an exact copy of the test fail at
+line 64 with `codex` in 5 of 5 runs. Waiting for the value instead passed 5 of 5. Delaying
+scheduler tasks behind timers alone also reproduces it. Every controlled variant settled on
+`claude` once the effect ran.
+
+**Confirmed (browser):** Chromium rendered the real component with stubbed API responses.
+At 1× and 4× CPU it never showed the intermediate state. At 10× and 20× throttling, one commit
+had Claude enabled and Codex selected for 10–31 ms, then the selection became Claude every time.
+The product converges to the R62 selection. In that frame, Start chat is enabled with Codex
+selected. A click in that window is a theoretical edge, not a reproduced requirement failure.
+
+**Probable cause in hosted CI:** a loaded runner made React yield after the commit. The
+hosted log cannot show React scheduling, so this is inferred from the deterministic
+reproduction and from the run's only symptom.
+
+**Finding (Worth fixing, trivial):** `ui/src/features/onboarding/FirstChatSetup.test.tsx:64`.
+Wrap the value assertion in `waitFor`. Then unskip the committed regression and keep its
+assertion in `waitFor` too. Optional product hardening is out of scope for this finding.
+Deriving the effective selection during render would remove the intermediate frame.
+The skipped regression in the same file reproduces the failure.
+Evidence is in shared resources (`ci-firstchat-bundle-1/`): the hosted log, jsdom timing
+harnesses and the Chromium harness.
+
 ### ANN-RECIPIENT-OVERFLOW-1 — repaired another-agent annotation footer overflow (2026-12-20)
 
 Closed the trivial/easy unit investigated in `67856213`. Long native-select options forced
@@ -504,14 +544,6 @@ same-project links that were refused. See the project shared-resource review uni
 visible in the operator's screenshot.
 
 ## Investigations awaiting evidence
-
-### CI-FIRSTCHAT-BUNDLE-1 — first-chat provider selection assertion (2026-12-13)
-
-[Main CI on `79bd249a`](https://github.com/AsaphNoam/Chuck/actions/runs/49077455834/job/150964700771)
-failed `FirstChatSetup.test.tsx:64` after **Use Chuck bundle**. The provider field still read
-`codex` when the test expected `claude` (FS-04.R62). The full clean local UI suite passed
-1,646/1,646, and a focused run passed 9/9. Diagnose the hosted failure before classifying it
-as a product defect or changing the fixture.
 
 ### UI-REMOTE-GAPS-1 — remote live-gap recovery test timed out in the full suite (2026-12-19)
 

@@ -65,6 +65,29 @@ describe("first chat setup", () => {
     expect(screen.getByLabelText("Project folder")).toHaveValue("/tmp/work");
   });
 
+  // CI-FIRSTCHAT-BUNDLE-1: the default replaces the preselection in a passive effect one commit
+  // after the readiness result renders. When React's scheduler yields between them, as on a loaded
+  // host, the test above asserts the value at that intermediate commit and reads codex.
+  // Unskip after the fix waits for the value.
+  it.skip("CI-FIRSTCHAT-BUNDLE-1 asserts the bundle default selection when the scheduler yields after commit", async () => {
+    server.use(http.post("/api/backends/:id/refresh-provider", async ({ params, request }) => {
+      const body = await request.json() as { backend?: unknown };
+      return HttpResponse.json(params.id === "claude" && !body.backend ? { ...ready, runtime: { source: "detected", state: "missing", bundle_available: true }, credentials: { status: "skipped", detail: "cli_not_installed" } } : ready);
+    }));
+    show();
+    await waitFor(() => expect(screen.getByLabelText("Provider")).toHaveValue("codex"));
+    const bundle = await screen.findByRole("button", { name: "Use Chuck bundle" });
+    let now = performance.now();
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => (now += 10));
+    try {
+      fireEvent.click(bundle);
+      await waitFor(() => expect(screen.getByRole("option", { name: "Claude" })).toBeEnabled());
+      expect(screen.getByLabelText("Provider")).toHaveValue("claude");
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it("refreshes only the repaired provider on return without losing the folder or launching", async () => {
     const checks: string[] = [];
     server.use(http.post("/api/backends/:id/refresh-provider", ({ params }) => {
