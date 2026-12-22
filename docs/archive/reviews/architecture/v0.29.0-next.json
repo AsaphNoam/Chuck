@@ -1,50 +1,23 @@
 {
   "schema": 1,
   "previous_release": "v0.29.0",
-  "reviewed_commit": "13169ed25ff026ee6a29c6b98e4139d3868a9806",
-  "review_complete": false,
-  "reviewer": "Codex, independent pre-preparation review, 2026-12-21",
+  "reviewed_commit": "150635e01ae983b0d4fa0a3eff1f948860b4c470",
+  "review_complete": true,
+  "reviewer": "Codex, independent prepared-candidate review, 2026-12-22, tk_346f7c9c75d6284c",
   "coverage": [
-    "Explicit pre-preparation audit. See v0.29.0-next-evidence.md. The prior waiver does not transfer. TS-06.R36 prepared review is outstanding.",
-    "Recoverable work and delivery. State receipts own queue order, edit, withdrawal and admission. Runtime generation and transport own write classification. Transcript and index consume that decision. HTTP and restart fixtures plus two disposable probes found ARCH-POST029-1 and ARCH-POST029-2.",
-    "Progress and results. Task dispatcher checks report registration, quota dispatcher checks recovery proof and Follow-ups checks selection and allocation before publication. Fake ACP covers cancellation, supersession and restart. No live provider evidence.",
-    "Execution and workspace. Provider selection, configuration source manager and lifecycle owners bind source, project and history through launch, resume and switch. Terminal registration joins process and session evidence. Local fixture coverage only.",
-    "Observation and control. SSE job identity fences recency, desktop and phone consume recovery changes. Local SSE, fake paired control and UI tests cover selected paths. Physical devices, native drivers and separate investigations remain outside this audit.",
-    "Operating cost and artifacts. Timed global expiry on retained receipt histories, exercised PTY fan-out and inspected bounded startup repair. Reviewed manifest pins and optional runtime admission with local layout and resolver fixtures. No assembled artifact, sustained load or redistribution qualification.",
-    "Existing owners retain COMPACT-WAIT-1 and MISC-FOLDER-1/-2. The handoff still labels SKILL-PICK-IME-1 Must fix despite its recorded implementation and open physical gate. Preserve that gate and reconcile the label separately before release."
+    "See v0.30.0-prepared-evidence.md for probes, limits and the INV §6 walk. Earlier repairs are in the base and documented in v0.29.0-next-evidence.md.",
+    "Saved work and faithful delivery. SQLite receipts fence queue edits, expiry and exact retries. The turn gate, journal and transport decide visibility for history, search and startup repair. HTTP, fake ACP and paired SSE passed. The shared desktop and phone projection loses page continuity after refresh (ARCH-POST029-3).",
+    "Progress. Assignment continuations, Revisit, quota dispatch, report registration and isolated Follow-ups retain separate authority. Fake peers and local fixtures covered command order, Cancel, moved input, supersession, lost replies and restart.",
+    "Execution and workspace. Config source consent and providerexec bind the selected project, model and executable through launch, resume, fork and switch. Terminal ownership and session evidence gate teardown and rollback. A Switch fixture failed once before proving restoration (ARCH-POST029-4).",
+    "Results and control. Task result ownership, permission and Stop targeting, terminal hooks, SSE recency, shared quota windows, drafts and retained file views checked by source and selective fixtures. Physical Android SKILL-PICK-IME-1 remains open under the sole v0.30.0 exception.",
+    "Operating cost. Measured idle expiry, empty queue and recovery reads against retained histories (ARCH-POST029-5). Checked bounded PTY fan-out, startup traversal and recency scheduling. No production load or heap estimate.",
+    "Release. Traced legacy layout refusal, stable writer, rollback, managed component selection, embedded assets and operating guidance. Local build and disposable release fixtures only. No live provider, external driver, device or redistribution qualification."
   ],
   "findings": [
-    { "id": "ARCH-POST029-1", "severity": "must_fix" },
-    { "id": "ARCH-POST029-2", "severity": "must_fix" },
-    { "id": "COMPACT-WAIT-1", "severity": "must_fix" },
-    { "id": "MISC-FOLDER-1", "severity": "must_fix" },
-    { "id": "MISC-FOLDER-2", "severity": "must_fix" },
-    { "id": "SKILL-PICK-IME-1", "severity": "must_fix" }
+    { "id": "SKILL-PICK-IME-1", "severity": "must_fix" },
+    { "id": "ARCH-POST029-3", "severity": "must_fix" },
+    { "id": "ARCH-POST029-4", "severity": "worth_fixing" },
+    { "id": "ARCH-POST029-5", "severity": "worth_fixing" }
   ],
-  "updates": [
-    {
-      "kind": "fix",
-      "commits": ["d8a7381245099d04b46d5fec0af2b42e2664899f"],
-      "finding_ids": ["ARCH-POST029-1", "ARCH-POST029-2"],
-      "closes": ["ARCH-POST029-1", "ARCH-POST029-2"],
-      "verified": true,
-      "evidence": "Disposable HTTP and attached phone SSE regressions cover expiry during unrelated reads, recovery Send and dismiss, one offer, and late acknowledgement. Startup with 1,002 receipts repairs later marker and search state past healthy, failing and malformed first-page inputs. Failed transcript repairs retry on the next startup. Independent fix check tk_e5b866b62b6d75e5 confirmed expiry and reproduced the malformed-row case, which fails with the interim projection and passes in this commit. Both make test variants, make build, focused FTS5 race checks and 61 affected UI tests passed. See v0.29.0-next-evidence.md."
-    },
-    {
-      "kind": "fix",
-      "commits": ["bcd7f517e2bdaf840519f84c4d93efae065c2737"],
-      "finding_ids": ["COMPACT-WAIT-1"],
-      "closes": ["COMPACT-WAIT-1"],
-      "verified": true,
-      "evidence": "A queued advertised command for a waiting assignment is now its own first-block prompt, then the unchanged continuation in the same turn. The continuation is decided in the write slot by completion's own success rule and stops on Cancel or stop. Idle commands no longer consume inline peer mail. New runtime tests cover Codex and Claude adapter types. The split, Cancel and idle-mail tests fail on 8fd18274, and the transient-failure test kills the earlier failure rule. Disposable installed Codex ACP 2.13.0 and Claude 0.115.1 probes completed Compact conversation and then answered the continuation. Before the repair, Codex skipped compaction and Claude left the continuation unanswered. Independent check tk_4f93fdc81bc94427 findings were repaired or recorded. Both make test variants, make build, focused race checks and check-specs passed. See v0.29.0-next-evidence.md."
-    },
-    {
-      "kind": "fix",
-      "commits": ["04fd2d67268141574ee9f2e3c7c5c17ef0579562"],
-      "finding_ids": ["MISC-FOLDER-1", "MISC-FOLDER-2"],
-      "closes": ["MISC-FOLDER-1", "MISC-FOLDER-2"],
-      "verified": true,
-      "evidence": "Native Chrome 159 drags of real paths reproduced the incident on bf6c56aa: the folder became a file tile, Send failed with ERR_ACCESS_DENIED and the server logged an untyped 422 for the same partial upload. With this commit a folder or unreadable drop is refused before admission, siblings and text stay, overlapping drops all land, Send waits for drop reads and empty files send as known-empty bytes. Typed browser send_failed and attachment_refused reports carry request IDs; refused message parses log stage and code without content. Independent fix check tk_e6bf94bf681ae730 found premature Send, lost overlapping drops, empty-file misclassification, a stale parse stage and a replay log; all were repaired and rechecked in Chrome with its harnesses. Both make test variants, make dist, 1,735 UI tests, UI build and check-specs passed. See v0.29.0-next-evidence.md."
-    }
-  ]
+  "updates": []
 }

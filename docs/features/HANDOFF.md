@@ -22,7 +22,7 @@ Follow the selected skill. Archives are not live queues.
 
 - **v0.30.0 preparation:** Both Go variants, 1,735 UI tests and the versioned FTS5 distribution
   build passed. The [release notes](../archive/state/RELEASE-v0.30.0-notes.md) record the scope
-  and verification limits. The prepared candidate now needs a fresh architectural review.
+  and verification limits. The prepared review is complete. Release is blocked.
 - **Release:** [v0.29.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.29.0) published
   on 2026-12-13 at `79bd249a` ([notes](../archive/state/RELEASE-v0.29.0-notes.md)).
   [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/49077456253) passed under the
@@ -36,14 +36,12 @@ Follow the selected skill. Archives are not live queues.
   [evidence](../archive/reviews/architecture/v0.27.0-next-evidence.md) record its findings.
   ARCH-POST027-2 to -8 are closed. On 2026-12-09 the operator closed ARCH-POST027-1 by accepting
   Antigravity's ordinary-approval scope (TS-04.R117); it was not fixed.
-- **Architecture after v0.29.0:** the explicit pre-preparation review of `13169ed2` found
-  two queue recovery defects, now closed in [ARCH-POST029](#arch-post029). See the
+- **Architecture after v0.29.0:** reviewed prepared `150635e0` on 2026-12-22.
+  The release owner should assign [ARCH-POST029 prepared](#arch-post029-prepared)
+  to a fresh fixer. Recovery paging blocks release. See the
   [receipt](../archive/reviews/architecture/v0.29.0-next.json) and
-  [evidence](../archive/reviews/architecture/v0.29.0-next-evidence.md).
-  Its carried COMPACT-WAIT-1 closed in `bcd7f517` and MISC-FOLDER-1/-2 in `04fd2d67`.
-  The operator waived the physical SKILL-PICK-IME-1 check for v0.30.0 on 2026-12-22.
-  Its device evidence remains owed.
-  TS-06.R36 still requires fresh review after preparation.
+  [evidence](../archive/reviews/architecture/v0.30.0-prepared-evidence.md).
+  Only SKILL-PICK-IME-1 has a v0.30.0 waiver. Physical Android evidence remains owed.
 - **Architecture before v0.29.0:** pre-preparation review of committed `0622c467` against
   `v0.28.0`. The [receipt](../archive/reviews/architecture/v0.28.0-next.json) and
   [evidence](../archive/reviews/architecture/v0.28.0-next-evidence.md) record examined boundaries
@@ -1156,6 +1154,36 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 ## Review findings
 
+<a id="arch-post029-prepared"></a>
+
+### ARCH-POST029 prepared — recovery pages and lifecycle verification — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Independent review of `v0.29.0..150635e0` on 2026-12-22.
+[Probes and checks](../archive/reviews/architecture/v0.30.0-prepared-evidence.md).
+Release owner to assign one fresh fixer. Record exact post-review repairs and verification
+in the [same receipt](../archive/reviews/architecture/v0.29.0-next.json).
+
+- **Must fix** **ARCH-POST029-3** — Recovery pages diverge after refresh (FS-03.R100/R134,
+  TS-03.R99, TS-08.R186, INV §§1/5/19). In desktop or phone `ChatQueue.tsx`, load the
+  last page of 21 offers. Release a 22nd on another client. The new first page displaces
+  offer 2, but the exhausted local cursor hides Load older. Dismiss all on the peer and
+  offer 1 still has Send and Dismiss controls. HTTP returns correct pages. Reconcile older
+  rows and cursors on invalidation and fence late reads. Check both surfaces without a
+  remount, including a delayed older response and an unsaved queue edit.
+- **Worth fixing** **ARCH-POST029-4** — Open Switch verification failure (FS-01.R13/R54,
+  FS-07.R16, TS-02.R54, INV §§6/9/17/23). In `internal/server/switch_test.go:1217`,
+  `TestSwitchRollbackRestoresRecordedTerminalDriver` got 409 for unverifiable process
+  ownership on switching back to chat, before the expected injected failure and rollback.
+  Twelve isolated repeats passed. The cause is unresolved. Capture birth reads, exit and
+  readiness around the PTY handoff and prove the rollback assertion is reached reliably.
+  Keep refusal for unproved ownership. No unsafe signal or product rollback failure established.
+- **Worth fixing** **ARCH-POST029-5** — Empty queue and offer reads scale with retained
+  submissions (TS-02.R73, TS-03.R99, INV §16). In `internal/state/chat_queue.go`, call
+  ChatQueue and AttachmentRecoveries for one chat with 0 then 50,000 submitted queue
+  receipts. Mean reads rose from 9/14 µs to 3.02/4.90 ms despite empty pages. Both run on
+  prompt refresh. Check query plans and measure indexes restricted to active rows while
+  preserving order and all recovery states. No production latency failure established.
+
 <a id="arch-post029"></a>
 
 **ARCH-POST029 — Chat recovery across devices and restart**
@@ -1180,8 +1208,8 @@ confirmed -1 and found a malformed unused queue-order value could still abort -2
 The final repair queries only the fields needed for reconciliation. The specific
 regression fails against the interim reader. Both `make test` variants,
 `make build`, focused FTS5 race checks, and 61 desktop and phone tests passed.
-The [original receipt](../archive/reviews/architecture/v0.29.0-next.json) records
-closure of these two findings. Fresh review after preparation remains due under TS-06.R36.
+The [earlier evidence](../archive/reviews/architecture/v0.29.0-next-evidence.md) retains
+these closures and those of COMPACT-WAIT-1 and MISC-FOLDER-1/-2 before preparation.
 
 <a id="desktop-chat-header-quota-meter-review"></a>
 
