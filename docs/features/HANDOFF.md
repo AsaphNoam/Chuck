@@ -22,6 +22,13 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Broad usability review (2026-12-22–23):** product-wide J1–J23 browser/CLI pass with
+  three subreviewers, retained evidence and explicit native/provider gaps. Confirmed Edit and
+  notification-preference defects plus smaller settings, ordering and CLI findings are in
+  [the live unit](#usability-wide-20261222). See the
+  [run report](../archive/reviews/usability-review-run-2026-12-22.md).
+  Next owner: `/fix` on that unit; no product repair or push performed by the review.
+
 - [Parallel supervision ideas](../ideas.md#supervising-parallel-work) recorded for discussion.
   Catch me up is the first candidate. The operator can evaluate loop and budget signals against
   existing history before choosing further work. No implementation queued. Docs checks in commit.
@@ -1155,6 +1162,76 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+<a id="usability-wide-20261222"></a>
+
+### Broad usability review (2026-12-22–23) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** — **USABILITY-EDIT-LIVE-1 / MAJOR** (J23, FS-01.A43/A45, INV §1).
+  On a fresh fake-backed chat, send two messages with 500ms intervals, Edit the latest and
+  Save and regenerate. The replacement reply renders but the replacement user bubble is
+  absent after three seconds; the journal contains it and reload restores it. Repeated and
+  independently confirmed. A 700ms variant and a subsequent Edit passed: retain that timing
+  distinction. No durable transcript loss observed. Medium repair at the live revision boundary;
+  do not assume the cause. Evidence: shared resources
+  `usability-2026-12-22/chat/edit-confirmation.json` and
+  `usability-2026-12-22/main/confirm-first-edit.json` with live/reloaded screenshots.
+- **Must fix** — **NOTIFICATIONS-LOAD-RESET-1 / MAJOR** (J9, FS-04.R10/A9,
+  FS-02.A10, INV §§3/8). Seed all six notification types muted and desktop notifications
+  off. Fail only the configuration GET with 503. Notifications shows enabled default controls
+  and no read error; clicking Desktop notifications sends a real successful update that resets
+  every unrelated mute to false. Repeated and independently confirmed. Preserve saved choices
+  until the configuration can be read. A dedicated notification read-failure acceptance example
+  may be missing. Evidence: shared resources `usability-2026-12-22/main/confirm-notifications.json`
+  and matching before/after screenshots, plus settings review receipts.
+- **Must fix** — **NOTIFICATIONS-TOGGLE-LOSS-1 / MAJOR** (J9, FS-04.R10/A9,
+  FS-02.A10, INV §§3/5/19). With configuration loaded and all types muted, enable Done;
+  delay its successful save response 700ms after commit, then enable Permission. The second
+  successful update silently remutes Done; final UI and disk retain only the second choice.
+  Repeated and independently confirmed. The settings subreport calls this
+  `NOTIFICATIONS-CONCURRENT-1`; it is the same finding, not another unit. Concurrent preference
+  preservation is at least medium. A dedicated acceptance example may be missing. Evidence:
+  shared resources `usability-2026-12-22/main/confirm-toggle-loss.json` and
+  `settings/notifications-repeat-receipt.json` under that run root.
+- **Worth fixing** — **SETTINGS-READ-EMPTY-1 / MINOR** (J9, FS-04 settings surface,
+  INV §8). A failed Roles, Projects or Backends GET in a fresh browser shows ordinary
+  no-entries/Create copy without error or Retry; Roles also suggests restoring a supposedly
+  missing Default. Independently confirmed with controlled 503s against populated fixtures.
+  Distinguish failed reads from empty results; no catalog data-loss claim. An explicit read-error
+  acceptance item may be missing. Easy repair. Evidence: shared resources
+  `usability-2026-12-22/main/confirm-settings.json` and three screenshots.
+- **Worth fixing** — **SETTINGS-LABEL-1 / MINOR** (J9, FS-04.A1/A3 form journeys,
+  INV §13). New role/project labels do not focus their text/prompt/path/select controls;
+  accessibility inspection exposes unnamed or placeholder-named fields. Independently confirmed
+  by clicking Title and checking rendered associations. Correctly wrapping checkbox labels are
+  excluded. Use native field associations; easy repair. An explicit semantic-label requirement
+  may be missing. Evidence: shared resources `usability-2026-12-22/main/confirm-labels.json`,
+  settings accessibility snapshots and screenshots.
+- **Worth fixing** — **TASK-READY-FIFO-1 / MINOR** (J15/J16, FS-16.R7/R21/A9,
+  TS-10.R17, INV §8). Occupy task capacity one, submit eight tasks sequentially within a
+  second, then release capacity. Two batches start item 4 and item 5 while item 1 remains ready.
+  Millisecond client receipts establish sequential submission; durable ready times share one
+  second. Admission should follow readiness order. Preserve ordering across restart/paging;
+  medium complexity. Evidence: shared resources `usability-2026-12-22/coordination/task-fifo.json`
+  and both browser screenshots. The reviewer did not prescribe an internal cause.
+- **Worth fixing** — **CLI-THINK-TANK-ARGS-1 / MINOR** (J21, FS-22.R2/R3/A5,
+  INV §8). `chuck think-tank list stray` silently ignores the extra argument, lists rooms
+  and exits 0. Repeated and independently confirmed. Reject unexpected positional arguments with
+  readable usage and nonzero exit; easy repair. No destructive-command claim. Evidence: shared
+  resources `usability-2026-12-22/main/confirm-cli.json` and coordination CLI receipts.
+- **Worth fixing** — **USABILITY-SWITCH-REASON-1 / MINOR** (J7, FS-09.R63,
+  INV §8). In Switch runtime, select Terminal then choose Codex. Interface silently resets
+  to Chat and Terminal becomes disabled without a reason, title or accessible explanation.
+  The direct API correctly refuses the unsupported target and preserves the source. Show the
+  existing support reason beside Interface; easy repair. An explicit explanation acceptance
+  example may be missing. Evidence: shared resources
+  `usability-2026-12-22/chat/switch-disabled-feedback.json` and
+  `switch-codex-terminal-disabled.png` in that directory.
+
+The [run report](../archive/reviews/usability-review-run-2026-12-22.md) maps every journey to
+passing and unexercised branches. All findings remain open; next owner is `/fix` on this originating
+unit, prioritizing the three Must fix items. Signed-in/native/device gates remain in
+[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). Product/specification/invariant files were unchanged.
 
 ### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
