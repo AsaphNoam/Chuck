@@ -21,6 +21,18 @@ type Edit = {
   requestId: string;
 };
 
+type RecoveryPages = {
+  snapshot: HeldPrompt;
+  older: RecoveryPrompt[];
+  cursor?: string;
+  loading?: boolean;
+  error?: string;
+};
+
+function firstPage(snapshot: HeldPrompt): RecoveryPages {
+  return { snapshot, older: [], cursor: snapshot.recoveries_cursor };
+}
+
 export function ChatQueue({ agentId, snapshot, phone = false, offline = false, busy = false, quotaBlocked = false, steerable = false }: {
   agentId: string;
   snapshot: HeldPrompt;
@@ -41,8 +53,10 @@ export function ChatQueue({ agentId, snapshot, phone = false, offline = false, b
   const [storageError, setStorageError] = useState("");
   const [working, setWorking] = useState(false);
   const inFlight = useRef(false);
-  const [older, setOlder] = useState<RecoveryPrompt[]>([]);
-  const [cursor, setCursor] = useState<string>();
+  const [pages, setPages] = useState(() => firstPage(snapshot));
+  // Every accepted first page supersedes the old cursor chain, even if only
+  // offers beyond its window changed. Keep the queue editor mounted.
+  if (pages.snapshot !== snapshot) setPages(firstPage(snapshot));
   const nowIds = useRef(new Map<string, string>());
   const entries = snapshot.chat_queue ?? [];
   const pendingRows = entries.filter(entry => entry.delivery === "held");
@@ -52,7 +66,7 @@ export function ChatQueue({ agentId, snapshot, phone = false, offline = false, b
   const open = !canCollapse || expanded;
   const attachedEdit = entries.some(row => row.held_id === edit?.entry.held_id);
   const recoveries = snapshot.recoveries ?? [];
-  const shown = [...new Map([...recoveries, ...older].map(item => [item.request_id, item])).values()];
+  const shown = [...new Map([...recoveries, ...pages.older].map(item => [item.request_id, item])).values()];
 
   useEffect(() => {
     activateQueueDraftStorage(agentId, reason => setStorageError(reason instanceof Error ? reason.message : "The chat draft could not be saved."));
@@ -88,6 +102,22 @@ export function ChatQueue({ agentId, snapshot, phone = false, offline = false, b
     finally {
       try { await refresh(); }
       finally { inFlight.current = false; setWorking(false); }
+    }
+  }
+
+  async function loadOlder(cursor: string) {
+    setPages({ ...pages, loading: true, error: undefined });
+    try {
+      const page = await getHeldPrompt(agentId, cursor);
+      setPages(current => current.snapshot === snapshot ? {
+        ...current, older: [...current.older, ...(page.recoveries ?? [])],
+        cursor: page.recoveries_cursor, loading: false,
+      } : current);
+    } catch (reason) {
+      setPages(current => current.snapshot === snapshot ? {
+        ...current, loading: false,
+        error: reason instanceof Error ? reason.message : "Could not load older recovered messages.",
+      } : current);
     }
   }
 
@@ -158,7 +188,7 @@ export function ChatQueue({ agentId, snapshot, phone = false, offline = false, b
       {edit?.entry.held_id === entry.held_id && editor(edit, !pending)}
     </li>;
   };
-  const more = cursor ?? snapshot.recoveries_cursor;
+  const more = pages.cursor;
   return <div className="chat-queue" ref={root} onFocusCapture={event => { focus.current = event.target; }}>
     {!!sendingRows.length && <ul className="chat-queue-list" aria-label="Sending messages">{sendingRows.map(row)}</ul>}
     {canCollapse && <button type="button" className="tool-toggle chat-queue-toggle" aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(!expanded)}>
@@ -169,11 +199,9 @@ export function ChatQueue({ agentId, snapshot, phone = false, offline = false, b
     {(storageError || error && (!edit || !open && attachedEdit)) &&
       <p className={phone ? "phone-error" : "transcript-held-error"} role="alert">{storageError || error}</p>}
     {shown.map(recovery => <RecoveryOffer key={recovery.request_id} agentId={agentId} recovery={recovery} phone={phone} offline={offline}
-      onSettled={() => setOlder(items => items.filter(item => item.request_id !== recovery.request_id))} />)}
-    {more && <button type="button" className="ad-button-secondary" disabled={working || offline} onClick={() => void perform(async () => {
-      const page = await getHeldPrompt(agentId, more);
-      setOlder(items => [...items, ...(page.recoveries ?? [])]);
-      setCursor(page.recoveries_cursor ?? "");
-    })}>Load older recovered messages</button>}
+      onSettled={() => setPages(current => ({ ...current, older: current.older.filter(item => item.request_id !== recovery.request_id) }))} />)}
+    {pages.error && <p className={phone ? "phone-error" : "transcript-held-error"} role="alert">{pages.error}</p>}
+    {more && <button type="button" className="ad-button-secondary" disabled={working || offline || pages.loading}
+      onClick={() => void loadOlder(more)}>Load older recovered messages</button>}
   </div>;
 }

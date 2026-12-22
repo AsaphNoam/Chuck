@@ -12,6 +12,7 @@ import { useAnnotationStore } from "../store/annotationStore";
 import { useReasoningStore } from "../store/reasoningStore";
 import { fileTabs as savedFileTabs, flushFileTabs, useFileTabsStore } from "../features/fileTabs/store";
 import { clearAttachmentDraftCacheForTests } from "../components/chat/attachments";
+import { checkRecoveryRefresh } from "../components/chat/recoveryRefresh.testing";
 
 // jsdom has no layout for the diff library; a tap on its line number is what
 // the shared DiffBlock listens for (FS-13.R17).
@@ -142,16 +143,26 @@ function serveHistory(history: { seq: number }[], size: number) {
   }));
 }
 
-function renderScreen() {
+function renderScreen(agentId = "a1") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <AgentScreen agentId="a1" />
+      <AgentScreen agentId={agentId} />
     </QueryClientProvider>,
   );
 }
 
 describe("AgentScreen", () => {
+  it("reconciles recovery pages on phone stream invalidation (ARCH-POST029-3)", async () => {
+    const agentId = "a_recovery";
+    useConnection.setState({ agents: { [agentId]: { ...agent, agent_id: agentId } } });
+    server.use(http.get(`/api/sessions/${agentId}/transcript`, () =>
+      HttpResponse.json({ agent_id: agentId, events: [], has_more: false })));
+    await checkRecoveryRefresh(server, agentId, () => renderScreen(agentId), async () => {
+      act(() => useConnection.setState(state => ({ heldRev: { [agentId]: (state.heldRev[agentId] ?? 0) + 1 } })));
+    });
+  });
+
   it("preserves a reasoning-led run through history prepend and removes old details on generation reset", async () => {
     const history = [
       { seq: 1, kind: "assistant_text", text: "Older history" },

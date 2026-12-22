@@ -1330,6 +1330,15 @@ CHECK(length(CAST(reason AS BLOB)) <= 1024);`,
 		sql: `CREATE INDEX idx_chat_handoff_expiry ON attachment_receipts(handoff_expires_at) WHERE delivery='withdrawing';
 CREATE INDEX idx_chat_index_pending ON attachment_receipts(index_pending) WHERE index_pending=1 AND delivery NOT IN ('claimed','writing');`,
 	},
+	{
+		version: 103,
+		sql: `DROP INDEX idx_chat_queue;
+DROP INDEX idx_attachment_recovery;
+CREATE INDEX idx_chat_queue_active ON attachment_receipts(agent_id,queue_order)
+WHERE queue_entry_id<>'' AND delivery IN ('held','claimed');
+CREATE INDEX idx_attachment_recovery_offered ON attachment_receipts(agent_id)
+WHERE delivery IN ('released','failed','unknown') AND dismissed=0 AND recovery_attempt_id='';`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

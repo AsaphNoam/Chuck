@@ -2611,7 +2611,10 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   the receipt's `writing` commit makes the event visible, and an unsent release returns it to
   recovery (TS-01.R54). On an idle quota-blocked generation, the head row offers **Send now**
   through the TS-03.R99 head admission. When busy, it keeps the existing capability-gated empty
-  Steer. Keep assignment entries and recovery actions in their existing semantic sections. New recovery pages preserve targeting by receipt ID.
+  Steer. Keep assignment entries and recovery actions in their existing semantic sections. Older
+  recovery pages belong to the first-page snapshot that supplied their cursor. An accepted
+  refresh discards those pages and resumes paging from its own cursor, even if its first-page
+  contents match. A late page from the superseded snapshot cannot republish its offers.
   Show the one-row state directly and use the existing disclosure control for two or more rows
   (FS-03.R133). Keep its count and expansion state available to assistive technology. When a
   focused control disappears on withdrawal or delivery, focus the next remaining row action,

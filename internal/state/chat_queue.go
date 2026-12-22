@@ -127,12 +127,16 @@ func admitPreparedDraftTx(tx *sql.Tx, agentID, requestID string) error {
 	return decideDraftAdmission(tx, agentID, requestID, tracked)
 }
 
+const activeChatQueue = `queue_entry_id<>'' AND delivery IN ('held','claimed')`
+
+const chatQueuePage = `SELECT ` + attachmentReceiptColumns + ` FROM attachment_receipts
+WHERE agent_id=? AND ` + activeChatQueue + ` ORDER BY queue_order LIMIT ?`
+
 // ChatQueue lists the conversation's waiting entries oldest first, including a
 // claimed head still being admitted (FS-03.R133). It is bounded by capacity
 // plus the claimed head.
 func (s *Store) ChatQueue(agentID string) ([]AttachmentReceipt, error) {
-	rows, err := s.db.Query(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts
-WHERE agent_id=? AND queue_entry_id<>'' AND delivery IN ('held','claimed') ORDER BY queue_order LIMIT ?`, agentID, ChatQueueCapacity+1)
+	rows, err := s.db.Query(chatQueuePage, agentID, ChatQueueCapacity+1)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +164,7 @@ func (s *Store) ChatQueueHead(agentID string) (AttachmentReceipt, error) {
 
 func chatQueueHead(db queryRower, agentID string) (AttachmentReceipt, error) {
 	return scanAttachmentReceipt(db.QueryRow(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts
-WHERE agent_id=? AND queue_entry_id<>'' AND delivery='held' ORDER BY queue_order LIMIT 1`, agentID))
+WHERE agent_id=? AND `+activeChatQueue+` AND delivery='held' ORDER BY queue_order LIMIT 1`, agentID))
 }
 
 // ReviseChatQueueEntry saves an edit to a pending entry in place (FS-03.R135,
@@ -687,6 +691,11 @@ func (s *Store) DraftSendDecision(agentID, requestID string) (string, error) {
 	return "unresolved", nil
 }
 
+const recoveryPage = `SELECT rowid,` + attachmentReceiptColumns + ` FROM attachment_receipts
+WHERE agent_id=? AND delivery IN ` + recoveringAttachmentDeliveries + ` AND dismissed=0 AND recovery_attempt_id=''`
+
+const recoveryPageOrder = ` ORDER BY rowid DESC LIMIT ?`
+
 // AttachmentRecoveries pages the conversation's recoverable receipts newest
 // first (TS-03.R99). The cursor is the last row's opaque position; zero starts
 // at the newest.
@@ -694,9 +703,15 @@ func (s *Store) AttachmentRecoveries(agentID string, cursor int64, limit int) ([
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}
-	rows, err := s.db.Query(`SELECT rowid,`+attachmentReceiptColumns+` FROM attachment_receipts
-WHERE agent_id=? AND delivery IN `+recoveringAttachmentDeliveries+` AND dismissed=0 AND recovery_attempt_id='' AND (?=0 OR rowid<?)
-ORDER BY rowid DESC LIMIT ?`, agentID, cursor, cursor, limit+1)
+	query := recoveryPage
+	args := []any{agentID}
+	if cursor != 0 {
+		// The partial index stores rowid after agent_id. A range bound lets
+		// SQLite seek to this page without walking newer offers.
+		query += ` AND rowid<?`
+		args = append(args, cursor)
+	}
+	rows, err := s.db.Query(query+recoveryPageOrder, append(args, limit+1)...)
 	if err != nil {
 		return nil, 0, err
 	}

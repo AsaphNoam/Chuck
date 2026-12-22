@@ -15,6 +15,7 @@ import { annotationBlockSentinel } from "../../lib/annotations";
 import { readHeldRecovery } from "../../lib/heldMessage";
 import { TranscriptView } from "./TranscriptView";
 import { ConversationTabsRoute } from "../../features/fileTabs/testing";
+import { checkRecoveryRefresh } from "./recoveryRefresh.testing";
 
 const mswServer = setupServer();
 beforeAll(() => mswServer.listen({ onUnhandledRequest: "bypass" }));
@@ -25,12 +26,22 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges();
   useAnnotationStore.setState({ bySource: {}, overallBySource: {}, editedAt: {}, collapsedBySource: {} });
   useTranscriptStore.setState({ byAgent: {}, rawByAgent: {}, pending: {}, settled: {}, appliedSeq: {} });
-  useHeldStore.setState({ byAgent: {}, afterSeqByAgent: {}, attachmentsByAgent: {}, recoveryByAgent: {}, recoveryUnreadByAgent: {}, queuedByAgent: {} });
+  useHeldStore.setState({ byAgent: {}, afterSeqByAgent: {}, attachmentsByAgent: {}, recoveryByAgent: {}, recoveryUnreadByAgent: {}, queuedByAgent: {}, queueSnapshotByAgent: {} });
   useAgentStore.setState({ agents: {} });
   mswServer.resetHandlers();
 });
 
 const events = [{ kind: "assistant_text", seq: 7, text: "First line\nSecond line" }];
+
+it("reconciles recovery pages during a same-agent desktop refresh (ARCH-POST029-3)", async () => {
+  const agentId = "a_recovery";
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await checkRecoveryRefresh(mswServer, agentId, () => render(
+    <QueryClientProvider client={queryClient}>
+      <TranscriptView agentId={agentId} events={events} busy />
+    </QueryClientProvider>,
+  ), async () => { await act(() => readHeldRecovery(agentId, () => true, true)); });
+});
 
 it("keeps search in reading mode and reveals a collapsed source only once", async () => {
   const scroll = vi.fn();

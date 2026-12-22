@@ -1222,7 +1222,10 @@ during startup. Startup releases `claimed` receipts as unsent through the same r
 `writing` receipts `unknown` and reconciles every `index_pending` receipt. Visit pending
 receipts in pages of at most 1,000 in stable row order. Advance past a failed conversation
 repair and retain its pending flags for the next startup. Keep released, failed
-and uncertain receipts available by exact request ID, with bounded pages for discovery. A new
+and uncertain receipts available by exact request ID, with bounded pages for discovery.
+Index active queue entries in acceptance order and offered recoveries in receipt row order
+without scanning retained submissions. An older recovery page seeks below its cursor.
+A new
 accepted recovery attempt settles only its
 source receipt.
 
