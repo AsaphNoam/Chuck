@@ -85,7 +85,10 @@ Antigravity entry. Go build metadata confirmed Darwin arm64 and `sqlite_fts5`.
 - **CI-FIRSTCHAT-BUNDLE-1.** The same run's only failure recurred the v0.29.0 first-chat UI
   check (1,736 of 1,737 passed). The test reads the provider one commit before the default
   replaces the automatic preselection. Under controlled timing the product still selects Claude.
-  The test repair remains open. [Investigation](../../features/HANDOFF.md#ci-firstchat-bundle-1--first-chat-provider-selection-assertion--fix-model-trivialeasy--cheapest-advertised-capable-model)
+  The test-only repair in `181256b1` waits for the final provider. The [hosted retry](https://github.com/AsaphNoam/Chuck/actions/runs/51016873884/attempts/2)
+  passed specs, both Go variants, the architecture gate tests, vet, the UI suite and the UI build.
+  All 10 first-chat tests passed. Attempt 1 failed an Antigravity withdrawal test before the UI
+  suite. The retry passed on the same commit, and the cause of the first failure is unconfirmed.
 - **SKILL-PICK-IME-1.** Physical Android keyboard evidence remains owed under the v0.30.0-only
   waiver. Other device, signed-in provider and redistribution gates remain open under
   their existing owners. [Acceptance gates](../../features/ACCEPTANCE-GATES.md)

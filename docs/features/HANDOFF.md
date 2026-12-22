@@ -26,8 +26,8 @@ Follow the selected skill. Archives are not live queues.
   on 2026-12-22 at `45f50ed3`. The macOS release workflow passed. Both local Go variants,
   1,737 UI tests and the versioned FTS5 build passed on the repaired product inputs.
   See the [release notes](../archive/state/RELEASE-v0.30.0-notes.md).
-- **v0.30.0 publication verification fixed (2026-12-22).** RELEASE-BOOTSTRAP-MODE-1 and
-  CI-AGY-CONFIG-1 are closed on local main. On the released v0.30.0 bytes, `bash install.sh` on
+- **v0.30.0 publication verification (2026-12-22).** RELEASE-BOOTSTRAP-MODE-1 and
+  CI-AGY-CONFIG-1 are closed on main in `4ccae237`. On the released v0.30.0 bytes, `bash install.sh` on
   a 0644 download still fails. `chmod u+x install.sh && ./install.sh` installed 0.30.0 into
   isolated roots, and the README now documents that command. On main, the installer runs its
   lock holder through `bash`, and a piped run removes its temporary copy on every exit. The
@@ -35,8 +35,10 @@ Follow the selected skill. Archives are not live queues.
   passed specs, both Go variants (including `internal/server`), the architecture gate tests
   and vet, closing CI-AGY-CONFIG-1 on hosted Linux. Its only failure was the UI recurrence of
   [CI-FIRSTCHAT-BUNDLE-1](#ci-firstchat-bundle-1--repaired-first-chat-bundle-selection-assertion-2026-12-22),
-  an early test assertion now repaired on local main; a hosted UI run remains owed. The standalone website's install command remains owed. The supervisor owns the push and hosted
-  verification. Evidence is in shared resources (`release-v0.30.0-bootstrap-mode-fix/`).
+  an early test assertion repaired in `181256b1`. The [hosted retry on `181256b1`](https://github.com/AsaphNoam/Chuck/actions/runs/51016873884/attempts/2)
+  passed specs, both Go variants, the architecture gate tests, vet, UI tests and UI build.
+  The standalone website's install command remains a separate item. Evidence is in shared
+  resources (`release-v0.30.0-bootstrap-mode-fix/`).
 - **Architecture after v0.29.0:** reviewed prepared `150635e0` on 2026-12-22.
   [ARCH-POST029 prepared](#arch-post029-prepared) repairs are in `8c8e39e7`.
   Recovery pagination and retained-history scaling are verified. Switch verification
@@ -465,8 +467,9 @@ intermediate commit when React's scheduler yielded, as on hosted CI runs
 [51011489668](https://github.com/AsaphNoam/Chuck/actions/runs/51011489668). Both tests now wait
 for `claude`. The form-input and one-backend request assertions are unchanged. The forced-yield
 regression is unskipped. Before the change, it failed 3 of 3 with `codex`; after it, the file
-passed 5 of 5. Product code is unchanged. **Owed:** a hosted main UI run on the pushed commit
-(supervisor). Evidence is in shared resources (`ci-firstchat-bundle-1/`).
+passed 5 of 5. Product code is unchanged. [Hosted CI on `181256b1`](https://github.com/AsaphNoam/Chuck/actions/runs/51016873884/attempts/2)
+passed all 10 tests in `FirstChatSetup.test.tsx` and the full UI suite and build. Evidence is in
+shared resources (`ci-firstchat-bundle-1/`).
 
 ### ANN-RECIPIENT-OVERFLOW-1 — repaired another-agent annotation footer overflow (2026-12-20)
 
@@ -520,6 +523,14 @@ same-project links that were refused. See the project shared-resource review uni
 visible in the operator's screenshot.
 
 ## Investigations awaiting evidence
+
+### Hosted Antigravity withdrawal test — single failure (2026-12-22)
+
+[Attempt 1 on `181256b1`](https://github.com/AsaphNoam/Chuck/actions/runs/51016873884/attempts/1)
+failed `TestAntigravityChatSteerProofAndWithdrawal/withdrawn` at `antigravity_chat_test.go:82`
+with `runtime: a turn is already in flight`. Attempt 2 passed both runtime suites on the same
+commit. The cause of the first failure remains unconfirmed. Keep the run evidence for a focused
+investigation if the failure recurs.
 
 ### UI-REMOTE-GAPS-1 — remote live-gap recovery test timed out in the full suite (2026-12-19)
 
