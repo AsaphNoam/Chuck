@@ -61,15 +61,15 @@ describe("first chat setup", () => {
     await waitFor(() => expect(screen.getByRole("option", { name: "Claude" })).toBeEnabled());
     expect(requests[2]).toEqual({ id: "claude", body: { backend: { ...catalog.backends.claude, provider_mode: "bundled" } } });
     // The repaired configured default replaces the automatic Codex preselection (FS-04.R62).
-    expect(screen.getByLabelText("Provider")).toHaveValue("claude");
+    // It commits from a passive effect after the enabled option, so wait for it.
+    await waitFor(() => expect(screen.getByLabelText("Provider")).toHaveValue("claude"));
     expect(screen.getByLabelText("Project folder")).toHaveValue("/tmp/work");
   });
 
   // CI-FIRSTCHAT-BUNDLE-1: the default replaces the preselection in a passive effect one commit
-  // after the readiness result renders. When React's scheduler yields between them, as on a loaded
-  // host, the test above asserts the value at that intermediate commit and reads codex.
-  // Unskip after the fix waits for the value.
-  it.skip("CI-FIRSTCHAT-BUNDLE-1 asserts the bundle default selection when the scheduler yields after commit", async () => {
+  // after the readiness result renders. Forcing React's scheduler to yield between them, as on a
+  // loaded host, exposes that intermediate commit; a synchronous value read there sees codex.
+  it("CI-FIRSTCHAT-BUNDLE-1 asserts the bundle default selection when the scheduler yields after commit", async () => {
     server.use(http.post("/api/backends/:id/refresh-provider", async ({ params, request }) => {
       const body = await request.json() as { backend?: unknown };
       return HttpResponse.json(params.id === "claude" && !body.backend ? { ...ready, runtime: { source: "detected", state: "missing", bundle_available: true }, credentials: { status: "skipped", detail: "cli_not_installed" } } : ready);
@@ -82,7 +82,7 @@ describe("first chat setup", () => {
     try {
       fireEvent.click(bundle);
       await waitFor(() => expect(screen.getByRole("option", { name: "Claude" })).toBeEnabled());
-      expect(screen.getByLabelText("Provider")).toHaveValue("claude");
+      await waitFor(() => expect(screen.getByLabelText("Provider")).toHaveValue("claude"));
     } finally {
       clock.mockRestore();
     }
