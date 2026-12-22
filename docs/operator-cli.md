@@ -136,6 +136,16 @@ owner-only permissions, and existing destinations require `--overwrite`.
 Inspect or explicitly resubmit/dismiss owned recovery messages through `held`,
 `send` and `withdraw`; a receipt retry must keep the same request ID and input.
 
+For a waiting chat message, read the ID and revision from `agent held` before editing or
+withdrawing. Editing preserves its queue position. If the revision changed or delivery
+already claimed the message, refresh `held` before deciding what to do next.
+
+```sh
+chuck agent held AGENT_ID --json
+chuck agent edit-queued AGENT_ID --held-id hold_x --expected-revision 1 --text-file message.txt --json
+chuck agent withdraw AGENT_ID --held-id hold_x --revision 2 --json
+```
+
 Follow subscribes before reading durable history, reconciles transcript sequences
 across gaps and reconnects, and periodically checks retained history on pings.
 Each durable event is printed once in order. Reasoning activity is live-only.

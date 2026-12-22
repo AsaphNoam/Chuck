@@ -48,9 +48,9 @@ worktree, run Claude Code in an embedded terminal, and be driven entirely from t
 
 ## Install
 
-Releases support **Apple-silicon Macs** (macOS arm64). You also need
-[Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://developers.openai.com/codex/cli)
-installed and signed in.
+Releases support **Apple-silicon Macs** (macOS arm64) and include private copies of Claude Code
+and Codex. Sign in to the provider you choose. You can select either a bundled copy or an
+existing local installation in **Settings → Backends**.
 
 ```sh
 curl -fsSLo install.sh https://github.com/AsaphNoam/Chuck/releases/latest/download/install.sh
@@ -93,6 +93,11 @@ By default Chuck runs **your installed** Claude Code and Codex. Updating those t
 `claude update`) gives you new models at the next agent start, without a Chuck release. In
 **Settings → Backends** you can instead pin a backend to the copy bundled with Chuck. `chuck update`
 never touches your installed providers, and rollback restores only Chuck itself.
+
+For the first upgrade from v0.29.0, run the new release's installer. After that, use the stable
+`chuck update` command, including after a rollback. If v0.29.0 cannot open a database migrated by
+a newer Chuck, use that command to return to a compatible release. See the
+[upgrade and rollback instructions](docs/operator-cli.md#first-upgrade-to-the-supporting-release-layout).
 
 ## Safety and privacy
 

@@ -20,6 +20,9 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **v0.30.0 preparation:** Both Go variants, 1,735 UI tests and the versioned FTS5 distribution
+  build passed. The [release notes](../archive/state/RELEASE-v0.30.0-notes.md) record the scope
+  and verification limits. The prepared candidate now needs a fresh architectural review.
 - **Release:** [v0.29.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.29.0) published
   on 2026-12-13 at `79bd249a` ([notes](../archive/state/RELEASE-v0.29.0-notes.md)).
   [Release CI](https://github.com/AsaphNoam/Chuck/actions/runs/49077456253) passed under the
