@@ -553,16 +553,6 @@ is in progress.
 
 ## Review queue
 
-- **Compact icon reader toolbar (FS-03.R139/A107, 2026-12-23).** Operator-chosen variant B
-  (icons only). The desktop reader's Rendered/Formatted/Table vs Source choice is a 32px icon
-  toggle; Edit, Focus file and Return to chat are named icon buttons. Tabbed readers have no
-  header Close (the tab × closes), and no desktop header has a Reload button. Reload moves to the
-  read line, beside Update available or when freshness cannot follow the snapshot. A failed
-  first read or image offers Retry. Untabbed readers keep their close/back control, and the
-  phone reader is unchanged. Annotate selection stays a text button. Verify:
-  `FileViewer.test.tsx`, `ReaderWorkspace.test.tsx`; working-tree captures in
-  `file-toolbar-mocks/final/` under project resources. Not run: `make embed`.
-
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
 rewind, ACP refresh and agent questions were stale. Their implementation reviews are complete;
@@ -1223,6 +1213,26 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+### Compact icon reader toolbar (`a36d19b5`) — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+Reviewed 2026-12-23. Next `/fix` by the assigned fixer. FS-03.R139/A107, INV §§8/13/17.
+
+- **Must fix** (trivial/easy, INV §8). In `FileViewer.tsx` at the first display button, opening a
+  cited JSON, CSV or HTML file disables the icon and replaces its tooltip with a generic
+  citation explanation. Sighted users lose the mode name required by R139. Keep the reason
+  and include Formatted, Table or Rendered respectively. Extend the cited-file tests to
+  check the disabled tooltip names the mode and explains the restriction.
+- **Worth fixing** (trivial/easy, INV §17). FS-03.A107 groups Edit and Focus file across all surfaces.
+  A literal check fails for read-only Project Files (FS-11.R11–R16), room readers without
+  a Focus action (`ThinkTankPage.tsx`), and focused chat, which offers Return to chat.
+  Enumerate the actions by surface in A107 so acceptance preserves existing capabilities.
+
+131 tests passed across FileViewer, ReaderWorkspace, ChatPanel and FileTabs. Working-tree
+Chromium with stubbed APIs confirmed the cited tooltip issue at 1024/1440px, 32px toggles,
+Project Files standalone preview Reload, and one extra read on deferred Markdown Reload at
+1024px. Captures in shared resources `toolbar-review-a36/`. Room and Project Files modal
+were inspected in source only. Concurrent CSV body edits were outside this review.
 
 ### Folder chat attachments — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
