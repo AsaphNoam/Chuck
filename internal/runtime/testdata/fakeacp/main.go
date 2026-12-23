@@ -18,6 +18,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"os/signal"
 	"slices"
@@ -445,7 +446,18 @@ func handle(msg *rpcMessage) {
 		}
 		respond(*msg.ID, map[string]any{"sessionId": sessionID, "configOptions": fakeConfigOptions()})
 		if pidFile := os.Getenv("FAKEACP_STALL_STDIN_AFTER_NEW"); pidFile != "" {
-			_ = os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())), 0o600)
+			// The client waits for session/new before sending this frame.
+			// Capture only its prefix, leaving the rest of the pipe undrained.
+			prefix := make([]byte, 64)
+			if _, err := io.ReadFull(os.Stdin, prefix); err != nil {
+				return
+			}
+			if err := os.WriteFile(pidFile, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+				return
+			}
+			if err := os.WriteFile(pidFile+".prefix", prefix, 0o600); err != nil {
+				return
+			}
 			// Keep stdout and stdin open while refusing to read another byte.
 			// The backstop lets a pre-fix regression run terminate.
 			time.Sleep(8 * time.Second)

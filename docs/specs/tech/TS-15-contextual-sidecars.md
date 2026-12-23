@@ -329,6 +329,9 @@ publication authority. Shared runtime changes cover all implementations and both
 - Feature authority: FS-24.R1–R3/A1–A2. Consumer: FS-23. Persistent fork remains FS-01.
 - R1/R5–R6 implement current-context/evidence selection; R2–R3 provider routing; R4/R7–R9
   read-only isolation, private results and disposal; R10 covers both acceptance journeys.
+- R7/R8 stalled-input coverage: `TestSidecarDeadlineInterruptsStalledStdin` requires the
+  fake ACP peer to see a partial prompt frame, then verifies the deadline, retained
+  provider-session cleanup obligation, adapter reaping, scratch removal and a healthy next attempt.
 - Verified existing seams: `internal/runtime/{fork,subagent,quota_check,revision}.go`,
   `internal/runtime/{runtime,registry,chat}.go`, `internal/contextref/{limits,peer,service}.go`,
   `internal/transcript/{reader,project}.go`, `internal/server/{launch,transcript_window}.go`.

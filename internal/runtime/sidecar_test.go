@@ -202,15 +202,26 @@ func TestSidecarDeadlineInterruptsStalledStdin(t *testing.T) {
 	spec, recorded := h.sidecar("claude-acp", "FAKEACP_STALL_STDIN_AFTER_NEW="+pidFile)
 	spec.Selection.ModelID = "" // setup needs no model change after session/new
 	spec.Input = strings.Repeat("x", SidecarMaxInputBytes-len(spec.Instructions))
-	spec.Timeout = 500 * time.Millisecond
+	spec.Timeout = 3 * time.Second // allow adapter startup and session creation under suite load
 
 	start := time.Now()
 	out := h.c.RunSidecar(t.Context(), spec)
-	if elapsed := time.Since(start); elapsed > 4*time.Second {
+	elapsed := time.Since(start)
+	if len(*recorded) != 1 || out.SessionID == "" || out.SessionID != (*recorded)[0] {
+		t.Fatalf("sidecar setup did not record a session before the stalled prompt: outcome = %+v, recorded sessions = %v", out, *recorded)
+	}
+	prefix, err := os.ReadFile(pidFile + ".prefix")
+	if err != nil || !strings.Contains(string(prefix), `"method":"session/prompt"`) || strings.ContainsRune(string(prefix), '\n') {
+		t.Fatalf("adapter did not observe a partial session/prompt frame: %q (%v)", prefix, err)
+	}
+	if elapsed > spec.Timeout+2*time.Second {
 		t.Errorf("blocked prompt and disposal took %s", elapsed)
 	}
-	if out.Status != SidecarTimeout || out.Text != "" || out.Cleaned || len(*recorded) != 1 || out.SessionID != (*recorded)[0] {
-		t.Errorf("outcome = %+v, recorded sessions = %v", out, *recorded)
+	if out.Status != SidecarTimeout || out.Text != "" || out.Cleaned {
+		t.Errorf("outcome = %+v", out)
+	}
+	if raw, err := os.ReadFile(h.prompts); !os.IsNotExist(err) {
+		t.Errorf("adapter decoded a complete prompt despite the stall: %q (%v)", raw, err)
 	}
 	rawPID, err := os.ReadFile(pidFile)
 	if err != nil {

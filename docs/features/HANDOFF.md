@@ -22,6 +22,16 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+<a id="sidecar-stdin-verify-1"></a>
+
+- **Sidecar stalled input (2026-12-23)** — Closed **SIDECAR-STDIN-VERIFY-1**. The
+  fake ACP fixture requires a partial prompt frame before accepting a timeout
+  and gives setup three seconds of attempt budget. Both focused Go variants,
+  the tagged race check, delayed-start control and adjacent server cleanup checks passed.
+  Disabling stdin interruption in an overlay exceeded the disposal bound and failed.
+  The independent Codex `gpt-6.3-astra` Medium check (`tk_08ad0aaab4b85ce8`)
+  passed. Evidence is in shared resources `sidecar-stdin-verify-1/`.
+
 - **Carried assignment input (2026-12-23)** — Closed **AIR-SETTLE-1**. A silent terminal
   AIR failure now offers deliberate recovery for the exact carried receipt, including after
   startup reconciliation. Provider output and a clean command result preserve submitted
@@ -53,8 +63,6 @@ Follow the selected skill. Archives are not live queues.
   in Revisit feedback, form reuse, provider catalog and Archive state, which the repair addresses.
   Both Go variants, 1,744 UI tests, the FTS5 build, spec and diff checks, focused Go race checks,
   and 16 Chromium checks passed. Evidence is in shared resources `everyday-fix/`.
-  [SIDECAR-STDIN-VERIFY-1](#sidecar-stdin-verify-1) records a separate setup timeout seen in an
-  earlier tagged runtime attempt.
 
 <a id="usability-wide-20261222"></a>
 
@@ -1198,41 +1206,6 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
-
-<a id="sidecar-stdin-verify-1"></a>
-
-### SIDECAR-STDIN-VERIFY-1 — stalled-input test can time out during setup — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Worth fixing** — fixture defect **confirmed** (TS-15.R7/R8, TS-06.R35, INV §17).
-  The 2026-12-23 tagged runtime run during the `5e73e34a` everyday-interaction repair
-  reported timeout, `Cleaned: true`, an empty session record and a missing stalled PID in
-  `TestSidecarDeadlineInterruptsStalledStdin` (`internal/runtime/sidecar_test.go`).
-  The test's 500 ms deadline starts before process launch and covers initialization,
-  session creation and prompt delivery. The fixture writes its PID after replying to
-  `session/new`, without observing any bytes of the prompt. `79bd249a` gave the held-turn
-  test startup headroom, leaving this test's budget intact.
-
-  **Incident attribution undetermined.** The saved log establishes the timeout preceded
-  session recording. It has no per-stage timing or wire trace to identify where the
-  original run spent its budget. On `a9b9b097` (macOS arm64, Go 1.26.6, `sqlite_fts5`),
-  a 750 ms fake initialization delay reproduced all four failure signals. Five unchanged
-  focused runs passed. Evidence is in shared resources `everyday-fix/sidecar-fts5-initial.log`
-  and `sidecar-stdin-verify-1/`.
-
-  **Blocked-write disposal confirmed with fake ACP.** An experimental overlay delayed the
-  peer's read by 750 ms after `session/new`, logged the first 64 bytes of the real prompt
-  frame and withheld further reads. With a three-second attempt budget, all three tagged
-  runs timed out in about 3.01 s including disposal. Each retained the recorded session ID,
-  reported an unconfirmed protocol close, reaped the adapter, removed the scratch directory
-  and allowed a subsequent healthy sidecar. The same probe with isolated stdin interruption
-  disabled waited about 8.97 s and failed. This exercises the runtime boundary with a
-  disposable peer. Server cleanup ledger and live-provider behavior were outside the probe.
-
-  **Next owner** is `/fix SIDECAR-STDIN-VERIFY-1`. Give the test setup headroom and a distinct
-  setup failure diagnostic. Require a wire-level prompt prefix from the fake peer before
-  accepting the deadline result. Keep the bounded runtime and disposal assertions, and
-  verify the revised test under both Go variants and with the interruption disabled in a
-  temporary overlay (it must fail). The checked-in fixture still needs this repair.
 
 ### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
