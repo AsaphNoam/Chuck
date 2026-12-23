@@ -218,7 +218,7 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
         </FocusFile>
       ) : (
         <>
-          {trayView && inSlot(trayView, panelSlots?.trayOverlay ? null : panelSlots?.end)}
+          {trayView && inSlot(trayView, panelSlots?.end)}
           {fileMenu}
         </>
       )}

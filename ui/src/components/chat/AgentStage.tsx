@@ -12,9 +12,6 @@ export type PanelSlots = {
   start: HTMLElement | null;
   end: HTMLElement | null;
   report: (occupancy: ReaderOccupancy) => void;
-  /** No room to dock: the tray keeps its existing overlay inside the
-   *  transcript, over the conversation and never over the file. */
-  trayOverlay: boolean;
 };
 
 const STEP = 16;
@@ -87,8 +84,7 @@ export function AgentStage({ source, onSlots, children }: { source: string; onSl
   const tray = allocation?.tray ?? occupancy.tray;
   const fileRange = occupancy.file ? allocation?.file : null;
   const trayRange = allocation?.tray === "docked" ? allocation.trayWidth : null;
-  const trayOverlay = tray === "overlay";
-  useEffect(() => onSlots({ start, end, report, trayOverlay }), [start, end, report, trayOverlay, onSlots]);
+  useEffect(() => onSlots({ start, end, report }), [start, end, report, onSlots]);
   // Only measured allocation values are set inline; all static presentation
   // stays in the stylesheet (TS-08.R128).
   const style = allocation ? {

@@ -25,7 +25,7 @@ import { useSchedules } from "../../api/schedules";
 import { scheduleNeedsAttention } from "../../schemas/schedule";
 import { needsAttention } from "../../features/tasks/taskWork";
 import { Button, IconButton, PageHeader } from "../ui";
-import { groupAgents, mostRecentMessageFirst, ungroupedLabel } from "../../lib/groups";
+import { groupAgents, mostRecentMessageFirst, orderedCardIDs, ungroupedLabel } from "../../lib/groups";
 import { useGroupActions } from "../groups/GroupActions";
 import { RenameGroupDialog } from "../groups/RenameGroupDialog";
 import { projectGroupLabels } from "../ui/GroupPicker";
@@ -166,19 +166,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
     });
   }, [agents, agentsHydrated, expanded]);
 
-  const globalIds = useMemo(() => {
-    const safeOrder = order ?? [];
-    const known = new Set(Object.keys(agents));
-    // An agent without a stored position falls back to creation time then id, not to
-    // the order the agent stream delivered it, which follows a server map and changes
-    // across loads and restarts (FS-02.R78).
-    const unplaced = Object.values(agents)
-      .filter((agent) => !safeOrder.includes(agent.agent_id))
-      .sort((a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0) || a.agent_id.localeCompare(b.agent_id))
-      .map((agent) => agent.agent_id);
-    return [...safeOrder.filter((id) => known.has(id)), ...unplaced]
-      .filter((id) => !agents[id].archived);
-  }, [agents, order]);
+  const globalIds = useMemo(() => orderedCardIDs(agents, order), [agents, order]);
 
   const ids = useMemo(
     () => globalIds.filter((id) => !projectID || agents[id].project === projectID),

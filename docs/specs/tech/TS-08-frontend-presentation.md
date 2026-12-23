@@ -1566,8 +1566,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   resulting allocation shows rather than those currently mounted, so docking cannot undo itself.
   A collapsed tray uses its existing strip width. Dock an expanded tray only when those minimums
   fit beside its own separator; otherwise constrain its
-  existing overlay to the conversation's box, leaving the reader unobscured. A workspace narrower
-  than the two reading minimums uses a clamped adjacent split with contained content and the
+  existing overlay to the conversation card's box, leaving the reader unobscured. Use the card's
+  height so short transcript regions can still show the header, recipient controls and actions.
+  A workspace narrower than the two reading minimums uses a clamped adjacent split with contained content and the
   explicit Focus file escape; the supported desktop floor remains 1024px. The phone and dashboard
   pane retain their existing layouts and do not acquire these dividers.
 
@@ -1740,14 +1741,16 @@ rendered-document-relative file targets through `resolveFromFile` before opening
 
 - **R137 — Siblings are a pure projection of the hydrated agent store.** FS-03.R98's
   entries come from one pure helper over `useAgentStore`'s `agents` record and the current agent
-  id: same `project`, not `archived`, and `running` or current. Order it with the existing
-  `orderProjectAgents` (FS-02.R45) rather than a second sort (INV §2). Factor the "first five,
-  current replaces the fifth, the rest overflow" cap that `deriveActiveProjects` already
+  id: same `project`, not `archived`, and `running` or current. Use the grid's stored card
+  positions, group order and stable fallback for unplaced agents (FS-02.R45/R78, INV §2).
+  Desktop startup seeds the positions through the existing layout read, shared with a grid
+  opening at the same time. Factor the “first five, current replaces the fifth, the rest overflow”
+  cap that `deriveActiveProjects` already
   implements into one shared helper used by both the project links and the siblings (INV §2).
   `ChatPanel` subscribes through a narrow selector with shallow equality over each entry's id,
   name and state so streaming and context updates for unrelated fields do not re-render the
-  page. No fetch, endpoint, SSE event, server change, browser storage or persisted order is
-  added; an empty or not-yet-hydrated store simply yields the unchanged breadcrumb.
+  page. The sibling selector performs no fetch or write. An empty or not-yet-hydrated
+  agent store yields the unchanged breadcrumb.
 - **R138 — The breadcrumb renders siblings through existing seams.** `AgentBreadcrumb`
   gains an optional sibling list; `ArchiveAgentPage` passes none and keeps R61's path text. Other
   entries are router `Link`s to `agentConversationPath(id)` — the route the dashboard card opens,

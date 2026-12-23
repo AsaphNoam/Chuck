@@ -78,11 +78,11 @@ export function RunDetail({ runID, onDeleted }: { runID: string; onDeleted: () =
   const [confirming, setConfirming] = useState<"stop" | "delete" | null>(null);
 
   if (detail.isLoading) return <RunDetailSkeleton />;
-  if (!detail.data) {
+  const deleted = detail.error instanceof PipelineAPIError && detail.error.status === 404;
+  if (deleted || !detail.data) {
     // FS-14.R43: a deleted run explains itself in product language; any other
     // read failure keeps its transport detail visible rather than claiming the
     // record is gone.
-    const deleted = detail.error instanceof PipelineAPIError && detail.error.status === 404;
     return <section className="pipeline-missing">
       <p className="pipeline-eyebrow">Run unavailable</p>
       <h2>{deleted ? "This run is gone." : "This run could not be loaded."}</h2>

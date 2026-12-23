@@ -629,6 +629,8 @@ completion; R37 defines partial opening publication and pending input on End.
   queued input through turn/opening boundaries. Targets see explicit addressees on their next room
   turn; private Send/Steer, speaker order and allowance remain independent. Exhausted/departed/
   deleted targets, stale membership and ended-room sends report truthful refusal/feedback.
+  Sending with Enter from the bottom of a long discussion preserves composer focus and brings
+  the accepted contribution into view when it is published.
   *Verify:* state/MCP/wire/UI tests and the rendered A33 journey; include FS-02.A48–A49's planned
   shared textarea/icon behavior when integrated.
 - **A35** (R48) — Hold two or more fake-provider opening turns simultaneously and

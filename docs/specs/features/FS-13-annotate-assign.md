@@ -140,9 +140,9 @@ identity and authority; no common receipt grants broader target/source access.
   overlay while the draft list and overall instruction scroll independently. Multiple detailed
   drafts therefore cannot push target selection, errors, or **Send annotations** below the tray's
   visible edge. A short transcript region, such as the dashboard's embedded chat pane, may give the
-  overlay up to 360px of its height. When even that cannot hold everything, the drafts shrink
-  first to a usable floor; only then do the recipient controls scroll within the footer, behind a
-  block that keeps errors, **Send annotations** and **Steer** visible.
+  overlay up to 360px of its height. When space runs out, the drafts shrink to a usable floor.
+  The recipient controls can then scroll in the footer above a separate block that keeps errors,
+  **Send annotations** and **Steer** visible.
 - **R19.** Right-clicking an annotatable transcript event opens a context menu holding the
   **Annotate** action instead of the browser's own menu. When the right-click follows a text
   highlight inside that same event, the menu captures the highlighted text as the excerpt; with no
@@ -357,7 +357,8 @@ Each acceptance item names its delivered verification.
   target and Send action in a separate fixed footer: `ui/src/components/chat/AnnotationTray.test.tsx`.
   In a rendered browser, choosing Another agent with long name/persona/project options keeps
   the recipient dropdown, all three target choices, switches and Send within the tray's width.
-  Verify pointer reach in docked and overlay forms, including short heights and supported skins;
+  Verify pointer reach in docked and overlay forms, including a long composer draft with the
+  file reader open at 1024 × 720 and the supported skins;
   footer controls may scroll vertically under R18 but must not widen or clip horizontally.
 - **A12** (R20–R21) — With drafts pending, a wide transcript region renders the tray as a
   docked column beside the transcript and a narrow one renders the floating overlay; the collapse

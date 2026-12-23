@@ -14,87 +14,39 @@ import { hasProviderSource, providerExecutableKey } from "../../lib/providerRunt
 import { ProviderSection } from "./ProviderSection";
 import { BACKEND_TYPE_LABELS, BACKEND_TYPE_OPTIONS } from "../../lib/backendTypes";
 import { ModelRow, type ModelCapability } from "./ModelRow";
+import { EnvEditor, duplicateName, envPair, fromPairs, toPairs, type Pair } from "./EnvEditor";
 import { ConfigSourcePanel } from "./ConfigSourcePanel";
 import { AddBackendDialog } from "./AddBackendDialog";
 import { SettingsHeader } from "./SettingsHeader";
 import { isProviderSetupErrorCode } from "./backendSettingsLink";
 
-type Pair = { key: string; value: string };
-
-function toPairs(env: Record<string, string> | undefined): Pair[] {
-  return Object.entries(env ?? {}).map(([key, value]) => ({ key, value }));
-}
-
-function fromPairs(pairs: Pair[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const { key, value } of pairs) {
-    if (key.trim()) out[key.trim()] = value;
-  }
-  return out;
-}
-
-function SensitiveInput({ value, fieldKey, onChange }: {
-  value: string;
-  fieldKey: string;
-  onChange: (v: string) => void;
-}) {
-  const sensitive = /KEY|TOKEN|SECRET/i.test(fieldKey);
-  const [revealed, setRevealed] = useState(false);
-  return (
-    <span className="sensitive-wrap">
-      <input
-        type={sensitive && !revealed ? "password" : "text"}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="env-value"
-      />
-      {sensitive && (
-        <button type="button" className="btn-link" onClick={() => setRevealed((r) => !r)}>
-          {revealed ? "hide" : "show"}
-        </button>
-      )}
-    </span>
-  );
-}
-
-function EnvEditor({ pairs, onChange }: { pairs: Pair[]; onChange: (p: Pair[]) => void }) {
-  return (
-    <div className="env-editor">
-      {pairs.map((pair, i) => (
-        <div key={i} className="env-row">
-          <input
-            value={pair.key}
-            placeholder="KEY"
-            onChange={(e) => {
-              const next = [...pairs];
-              next[i] = { ...pair, key: e.target.value };
-              onChange(next);
-            }}
-            className="env-key"
-          />
-          <SensitiveInput
-            fieldKey={pair.key}
-            value={pair.value}
-            onChange={(v) => {
-              const next = [...pairs];
-              next[i] = { ...pair, value: v };
-              onChange(next);
-            }}
-          />
-          <button type="button" className="ad-button-icon" onClick={() => onChange(pairs.filter((_, j) => j !== i))}>×</button>
-        </div>
-      ))}
-      <button type="button" className="btn-link" onClick={() => onChange([...pairs, { key: "", value: "" }])}>
-        + Env var
-      </button>
-    </div>
-  );
-}
 
 interface BackendEntry {
   id: string;
   backend: Backend;
   envPairs: Pair[];
+  modelEnvPairs?: Record<string, Pair[]>;
+}
+
+function backendFromEntry(entry: BackendEntry): Backend {
+  const { backend, envPairs, modelEnvPairs } = entry;
+  return {
+    ...backend,
+    env: fromPairs(envPairs),
+    models: Object.fromEntries(Object.entries(backend.models ?? {}).map(([id, model]) => [
+      id, modelEnvPairs && Object.prototype.hasOwnProperty.call(modelEnvPairs, id) ? { ...model, env: fromPairs(modelEnvPairs[id]) } : model,
+    ])),
+  };
+}
+
+function envError(entry: BackendEntry): string | undefined {
+  const backendDuplicate = duplicateName(entry.envPairs);
+  if (backendDuplicate) return `Use ${backendDuplicate} only once in ${entry.backend.name}'s backend environment.`;
+  for (const [id, model] of Object.entries(entry.backend.models ?? {})) {
+    const pairs = entry.modelEnvPairs;
+    const duplicate = pairs && Object.prototype.hasOwnProperty.call(pairs, id) ? duplicateName(pairs[id]) : undefined;
+    if (duplicate) return `Use ${duplicate} only once in the environment overrides for ${model.name || id}.`;
+  }
 }
 
 function backendEntries(cfg: BackendsConfig): BackendEntry[] {
@@ -105,11 +57,11 @@ function backendEntries(cfg: BackendsConfig): BackendEntry[] {
 
 function entriesToConfig(entries: BackendEntry[], defaultId: string): BackendsConfig {
   const backends: Record<string, Backend> = {};
-  for (const { id, backend, envPairs } of entries) {
+  for (const entry of entries) {
+    const { id } = entry;
     backends[id] = {
-      ...backend,
+      ...backendFromEntry(entry),
       default: id === defaultId,
-      env: fromPairs(envPairs),
     };
   }
   return { version: 2, backends };
@@ -135,15 +87,15 @@ function modelCapability(support: BackendSupport | undefined, type: Backend["typ
 // canonicalCatalog renders a catalog in a key-order- and default-insensitive
 // form, so the draft and the saved catalog compare equal when nothing the
 // server would store differs.
-function canonicalCatalog(value: unknown): string {
+function canonicalCatalog(value: unknown, ignoreDefaults = true): string {
   const norm = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(norm);
     if (v && typeof v === "object") {
-      const out: Record<string, unknown> = {};
+      const out: Record<string, unknown> = Object.create(null);
       for (const k of Object.keys(v as Record<string, unknown>).sort()) {
         const child = norm((v as Record<string, unknown>)[k]);
-        if (child === undefined || child === false || child === "" ||
-          (child && typeof child === "object" && !Array.isArray(child) && Object.keys(child).length === 0)) continue;
+        if (ignoreDefaults && (child === undefined || child === false || child === "" ||
+          (child && typeof child === "object" && !Array.isArray(child) && Object.keys(child).length === 0))) continue;
         out[k] = child;
       }
       return out;
@@ -154,8 +106,11 @@ function canonicalCatalog(value: unknown): string {
 }
 
 function setEnvPair(pairs: Pair[], key: string, value: string): Pair[] {
-  const rest = pairs.filter((p) => p.key.trim() !== key);
-  return value === "" ? rest : [...rest, { key, value }];
+  const matches = pairs.filter((pair) => pair.key.trim() === key);
+  const first = matches[0];
+  if (!first) return value === "" ? pairs : [...pairs, envPair(key, value)];
+  if (matches.length === 1 && value === "") return pairs.filter((pair) => pair.id !== first.id);
+  return pairs.map((pair) => pair.id === first.id ? { ...pair, value } : pair);
 }
 
 function refreshSummary(res: RefreshProviderResponse, antigravity: boolean): string {
@@ -210,6 +165,7 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
   const [addOpen, setAddOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [staleCatalog, setStaleCatalog] = useState(false);
+  const [reconcilingCatalog, setReconcilingCatalog] = useState(false);
   const [advancedBackendId, setAdvancedBackendId] = useState<string | null>(null);
   const [focusedBackendId, setFocusedBackendId] = useState<string | null>(null);
   const backendCards = useRef(new Map<string, HTMLDivElement>());
@@ -279,10 +235,25 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
     if (backend.default) setDefaultId(id);
   };
 
+  const checkCatalogSnapshot = async (expected: Record<string, Backend>, responseTag?: string) => {
+    setReconcilingCatalog(true);
+    try {
+      const fresh = await refetch();
+      if (!fresh.data || fresh.isError || (responseTag && fresh.data.catalogEtag !== responseTag)
+        || canonicalCatalog(fresh.data.backends, false) !== canonicalCatalog(expected, false)) {
+        setStaleCatalog(true);
+        return;
+      }
+      setCatalogEtag(fresh.data.catalogEtag);
+    } finally {
+      setReconcilingCatalog(false);
+    }
+  };
+
   const handleCreated = ({ backend_id: id, backend, connection, catalogEtag: nextCatalogEtag }: CatalogETagged<CreateBackendResponse>) => {
     setError(null);
     mergeBackend(id, backend);
-    setCatalogEtag(nextCatalogEtag);
+    if (nextCatalogEtag || catalogEtag) void checkCatalogSnapshot({ ...savedBackends, [id]: backend }, nextCatalogEtag);
     setAddOpen(false);
     if (!connection) {
       setNotice(null);
@@ -301,16 +272,36 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
     }
   };
 
-  // syncBackendFromServer refreshes one card from the authoritative catalog after
-  // a connection imported models into it, without re-seeding the whole draft.
+  // Binding enables autosync and imports models without replacing saved entries.
+  // Accept that change only if the full catalog still matches the draft baseline.
   const syncBackendFromServer = async (id: string) => {
-    const fresh = await refetch();
-    const backend = fresh.data?.backends?.[id];
-    if (backend) {
-      mergeBackend(id, backend);
-      setSavedBackends((prev) => ({ ...prev, [id]: backend }));
+    setReconcilingCatalog(true);
+    try {
+      const fresh = await refetch();
+      const before = savedBackends[id];
+      const committed = fresh.data?.backends?.[id];
+      if (!before || !committed || fresh.isError) {
+        setStaleCatalog(true);
+        return;
+      }
+      const added = Object.fromEntries(Object.entries(committed.models ?? {}).filter(([modelId]) => !Object.prototype.hasOwnProperty.call(before.models ?? {}, modelId)));
+      const expected = { ...before, autosync_models: committed.autosync_models, models: { ...before.models, ...added } };
+      if (canonicalCatalog(fresh.data?.backends, false) !== canonicalCatalog({ ...savedBackends, [id]: expected }, false)) {
+        setStaleCatalog(true);
+        return;
+      }
+      setCatalogEtag(fresh.data?.catalogEtag);
+      setSavedBackends((prev) => ({ ...prev, [id]: committed }));
+      setEntries((prev) => prev.map((entry) => entry.id === id
+        ? { ...entry, backend: {
+          ...entry.backend,
+          autosync_models: entry.backend.autosync_models === before.autosync_models ? committed.autosync_models : entry.backend.autosync_models,
+          models: { ...added, ...entry.backend.models },
+        } }
+        : entry));
+    } finally {
+      setReconcilingCatalog(false);
     }
-    setCatalogEtag(fresh.data?.catalogEtag);
   };
 
   const removeBackend = (id: string) => {
@@ -322,7 +313,13 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
   };
 
   const handleSave = () => {
+    if (reconcilingCatalog) return;
     setError(null);
+    const invalidEnv = entries.map(envError).find(Boolean);
+    if (invalidEnv) {
+      setError(invalidEnv);
+      return;
+    }
     // Same rule and wording as creation (AddBackendDialog); the server refuses it too (FS-09.R82).
     const unnamed = entries.find((e) => !e.backend.name.trim());
     if (unnamed) {
@@ -372,8 +369,8 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
       setSavedBackendIds((prev) => new Set(prev).add(id));
       setEntries((prev) => prev.map((entry) => {
         if (entry.id !== id) return entry;
-        const current = { ...entry.backend, env: fromPairs(entry.envPairs) };
-        if (submitted && canonicalCatalog(current) !== canonicalCatalog(submitted)) {
+        const current = backendFromEntry(entry);
+        if (envError(entry) || canonicalCatalog(current) !== canonicalCatalog(submitted)) {
           const imported = Object.fromEntries(
             Object.entries(res.backend!.models ?? {}).filter(([modelId]) => !(modelId in submitted.models)),
           );
@@ -382,10 +379,9 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
             backend: { ...entry.backend, models: { ...imported, ...entry.backend.models } },
           };
         }
-        return { ...entry, backend: res.backend!, envPairs: toPairs(res.backend!.env) };
+        return { id, backend: res.backend!, envPairs: toPairs(res.backend!.env) };
       }));
     }
-    if (res.catalogEtag) setCatalogEtag(res.catalogEtag);
     if (res.check_error && isProviderSetupErrorCode(res.check_error.code)) {
       setAdvancedBackendId(id);
     }
@@ -397,7 +393,7 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
 
   const reconcileProviderCatalog = async (id: string, before: Backend, res: CatalogETagged<RefreshProviderResponse>) => {
     const fresh = await refetch();
-    if (!fresh.data || !res.catalogEtag || fresh.data.catalogEtag !== res.catalogEtag) {
+    if (!fresh.data || fresh.isError || !res.catalogEtag || fresh.data.catalogEtag !== res.catalogEtag) {
       setStaleCatalog(true);
       return;
     }
@@ -406,11 +402,18 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
       setStaleCatalog(true);
       return;
     }
+    const expectedItem = res.backend ?? before;
+    const added = Object.fromEntries(Object.entries(committed.models ?? {}).filter(([modelId]) => !Object.prototype.hasOwnProperty.call(expectedItem.models ?? {}, modelId)));
+    const expected = { ...expectedItem, models: { ...expectedItem.models, ...added } };
+    if (canonicalCatalog(fresh.data.backends, false) !== canonicalCatalog({ ...savedBackends, [id]: expected }, false)) {
+      setStaleCatalog(true);
+      return;
+    }
     setCatalogEtag(res.catalogEtag);
     setSavedBackends((prev) => ({ ...prev, [id]: committed }));
-    const added = Object.fromEntries(Object.entries(committed.models).filter(([modelId]) => !Object.prototype.hasOwnProperty.call(before.models, modelId)));
+    const imported = Object.fromEntries(Object.entries(committed.models ?? {}).filter(([modelId]) => !Object.prototype.hasOwnProperty.call(before.models ?? {}, modelId)));
     setEntries((prev) => prev.map((entry) => entry.id === id
-      ? { ...entry, backend: { ...entry.backend, models: { ...added, ...entry.backend.models } } }
+      ? { ...entry, backend: { ...entry.backend, models: { ...imported, ...entry.backend.models } } }
       : entry));
   };
 
@@ -432,8 +435,14 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
     }
   };
 
-  const saveAndCheckBackend = async (id: string, backend: Backend) => {
-    const submitted: Backend = { ...backend, default: id === defaultId, env: fromPairs(entries.find((entry) => entry.id === id)?.envPairs ?? []) };
+  const saveAndCheckBackend = async (entry: BackendEntry) => {
+    const { id } = entry;
+    const invalid = envError(entry);
+    if (invalid) {
+      setRefreshMessages((prev) => ({ ...prev, [id]: invalid }));
+      return;
+    }
+    const submitted: Backend = { ...backendFromEntry(entry), default: id === defaultId };
     setRefreshing(id);
     setRefreshMessages((prev) => ({ ...prev, [id]: "" }));
     try {
@@ -456,7 +465,7 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
   return (
     <div className="config-editor backends-editor" data-ui="config-editor" data-state={error ? "error" : entries.length === 0 ? "empty" : undefined} data-variant="backends">
       <SettingsHeader eyebrow="Backends" title="Configured backends">
-        <button type="button" className="ad-button-primary" onClick={() => setAddOpen(true)}>Add backend</button>
+        <button type="button" className="ad-button-primary" disabled={reconcilingCatalog || refreshing !== null} onClick={() => setAddOpen(true)}>Add backend</button>
       </SettingsHeader>
 
       <AddBackendDialog
@@ -478,10 +487,12 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
         </p>
       )}
 
-      {entries.map(({ id, backend, envPairs }) => {
+      {entries.map((entry) => {
+        const { id, backend, envPairs, modelEnvPairs } = entry;
+        const projected = backendFromEntry(entry);
         const capability = modelCapability(data?.backend_support, backend.type);
         const saved = savedBackends[id];
-        const targetDirty = !!saved && canonicalCatalog({ ...backend, default: id === defaultId, env: fromPairs(envPairs) }) !== canonicalCatalog(saved);
+        const targetDirty = !!saved && (!!envError(entry) || canonicalCatalog({ ...projected, default: id === defaultId }) !== canonicalCatalog(saved));
         const canSaveAndCheck = !!saved && saved.type === backend.type && Boolean(saved.default) === (id === defaultId);
         const advancedOpen = advancedBackendId === id;
         return (
@@ -537,14 +548,14 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
           {(hasProviderSource(backend.type) || backend.type === "antigravity-acp") && (
             <ProviderSection
               backendId={id}
-              backend={backend}
+              backend={projected}
               executable={envPairs.find((p) => p.key.trim() === providerExecutableKey(backend.type))?.value ?? ""}
               onModeChange={(mode) => updateBackend(id, { provider_mode: mode })}
               onExecutableChange={(value) => updateEntry(id, { envPairs: setEnvPair(envPairs, providerExecutableKey(backend.type), value) })}
               runtime={savedBackendIds.has(id) ? data?.provider_runtimes?.[id]?.[backend.default_model] : undefined}
               targetDirty={targetDirty}
               canSaveAndCheck={canSaveAndCheck}
-              catalogStale={staleCatalog}
+              catalogStale={staleCatalog || reconcilingCatalog}
               advancedOpen={advancedOpen}
               refreshing={refreshing === id}
               otherRefreshing={refreshing !== null && refreshing !== id}
@@ -556,7 +567,7 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
                   const savedBackend = savedBackends[id];
                   if (savedBackend) void refreshSavedBackend(id, savedBackend, backend.type === "antigravity-acp");
                 } else if (canSaveAndCheck) {
-                  void saveAndCheckBackend(id, backend);
+                  void saveAndCheckBackend(entry);
                 }
               }}
             />
@@ -628,6 +639,8 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
                 isDefault={backend.default_model === modelId}
                 radioGroup={`default-model-${id}`}
                 capability={capability}
+                envPairs={modelEnvPairs && Object.prototype.hasOwnProperty.call(modelEnvPairs, modelId) ? modelEnvPairs[modelId] : undefined}
+                onEnvChange={(pairs) => updateEntry(id, { modelEnvPairs: { ...modelEnvPairs, [modelId]: pairs } })}
                 showBlankModel={showBlankModels}
                 onSetDefault={() => updateBackend(id, { default_model: modelId })}
                 onChange={(updatedModel) => {
@@ -679,7 +692,7 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
       )}
 
       <div className="backends-footer" data-slot="actions">
-        <button type="button" className="ad-button-primary" onClick={handleSave} disabled={staleCatalog || putBackends.isPending}>
+        <button type="button" className="ad-button-primary" onClick={handleSave} disabled={staleCatalog || reconcilingCatalog || refreshing !== null || putBackends.isPending}>
           {putBackends.isPending ? "Saving…" : "Save"}
         </button>
       </div>

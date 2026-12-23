@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AutoGrowTextarea } from "../../components/ui/AutoGrowTextarea";
-import { isCollectionScope, matchFollowUpSource, newRequestId, readFollowUp, useFollowUpMutations, useFollowUpPages, type FollowUp, type FollowUpError, type FollowUpSource } from "../../api/followUps";
+import { Link } from "react-router-dom";
+import { isCollectionScope, matchFollowUpSource, newRequestId, readFollowUp, useFollowUpMutations, useFollowUpPages, type FollowUp, type FollowUpError, type FollowUpRevisit, type FollowUpSource } from "../../api/followUps";
+import { agentConversationPath } from "../../lib/agentConversation";
 import { FollowUpRevisitDialog } from "./FollowUpRevisitDialog";
 import { getFileContent } from "../../api/client";
 import { useAgentStore } from "../../store/agentStore";
@@ -101,6 +103,8 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
   const resolved = items.filter((item) => item.status === "resolved");
   const [selected, setSelected] = useState<string[]>([]);
   const [revisit, setRevisit] = useState<FollowUp[] | null>(null);
+  const [delivery, setDelivery] = useState<FollowUpRevisit>();
+  const deliveredAgentName = useAgentStore((state) => state.agents[delivery?.target_agent_id ?? ""]?.name);
   // Drafts are owned here, keyed by form, not by the list projection: a
   // group's draft outlives the group's last open item (FS-23.R3).
   const [newForms, setNewForms] = useState<Record<string, FollowUpOrigin | null>>({});
@@ -152,13 +156,18 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
       <div className="follow-ups-toolbar">
         <div className="follow-ups-toolbar-primary">
           <span className="follow-ups-count" aria-live="polite"><strong>{origin ? (firstPage?.open_counts[origin.agent_id] ?? open.length) : (firstPage?.open_total ?? open.length)}</strong> open</span>
-          <button type="button" className="ad-button-primary" disabled={chosen.length === 0} onClick={() => setRevisit(chosen)}>
+          <button type="button" className="ad-button-primary" disabled={chosen.length === 0} onClick={() => { setDelivery(undefined); setRevisit(chosen); }}>
             Revisit ({chosen.length})
           </button>
           {chosen.length > 0 && <button type="button" className="ad-button-secondary" onClick={() => setSelected([])}>Clear</button>}
         </div>
         {canCreate && <button type="button" className="ad-button-secondary follow-ups-new" disabled={GENERAL_FORM in newForms} onClick={() => openNewForm(GENERAL_FORM, null)}><FuIcon name="plus" size={14} /> New follow-up</button>}
       </div>
+      {delivery?.target_agent_id && (
+        <p className="follow-up-revisit-hint" role="status">
+          Revisit delivered to <Link to={agentConversationPath(delivery.target_agent_id)}>{deliveredAgentName || delivery.target_name || "the recipient"}</Link>.
+        </p>
+      )}
       {GENERAL_FORM in newForms && <NewFollowUp project={project} origin={origin} origins={eligible} onClose={() => closeNewForm(GENERAL_FORM)} />}
       {query.isError && <p className="follow-ups-error" role="alert">Chuck could not load follow-ups. {(query.error as Error).message}</p>}
       {query.isLoading && <p className="follow-ups-empty">Loading follow-ups…</p>}
@@ -199,8 +208,11 @@ export function FollowUpsPanel({ project, origin, origins, variant, onOpenSource
         {query.isFetchingNextPage ? "Loading…" : "Load more follow-ups"}
       </button>}
       {revisit && (
-        <FollowUpRevisitDialog project={project} items={revisit} onClose={(sent) => {
-          if (sent) setSelected([]);
+        <FollowUpRevisitDialog project={project} items={revisit} onClose={(sent, receipt) => {
+          if (sent) {
+            setSelected([]);
+            setDelivery(receipt);
+          }
           setRevisit(null);
         }} />
       )}

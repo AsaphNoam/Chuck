@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Model } from "../../schemas/backends";
+import { EnvEditor, toPairs, type Pair } from "./EnvEditor";
 
 // ModelCapability tells the row whether the owning backend's current type
 // supports NEW effort/fast declarations (FS-09.R62), including per-option
@@ -17,6 +18,8 @@ interface ModelRowProps {
   isDefault: boolean;
   radioGroup: string;
   capability: ModelCapability;
+  envPairs?: Pair[];
+  onEnvChange: (pairs: Pair[]) => void;
   /** After a refused save, mark an empty provider model string on its own row. */
   showBlankModel?: boolean;
   onSetDefault: () => void;
@@ -24,52 +27,16 @@ interface ModelRowProps {
   onRemove: () => void;
 }
 
-type Pair = { key: string; value: string };
 
-function toPairs(env: Record<string, string> | undefined): Pair[] {
-  return Object.entries(env ?? {}).map(([key, value]) => ({ key, value }));
-}
-
-function fromPairs(pairs: Pair[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const { key, value } of pairs) {
-    if (key.trim()) out[key.trim()] = value;
-  }
-  return out;
-}
-
-function SensitiveInput({ value, fieldKey, onChange }: {
-  value: string;
-  fieldKey: string;
-  onChange: (v: string) => void;
-}) {
-  const sensitive = /KEY|TOKEN|SECRET/i.test(fieldKey);
-  const [revealed, setRevealed] = useState(false);
-  return (
-    <span className="sensitive-wrap">
-      <input
-        type={sensitive && !revealed ? "password" : "text"}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="env-value"
-      />
-      {sensitive && (
-        <button type="button" className="btn-link" onClick={() => setRevealed((r) => !r)}>
-          {revealed ? "hide" : "show"}
-        </button>
-      )}
-    </span>
-  );
-}
-
-export function ModelRow({ modelId, model, isDefault, radioGroup, capability, showBlankModel, onSetDefault, onChange, onRemove }: ModelRowProps) {
+export function ModelRow({ modelId, model, isDefault, radioGroup, capability, envPairs, onEnvChange, showBlankModel, onSetDefault, onChange, onRemove }: ModelRowProps) {
   const [expanded, setExpanded] = useState(false);
+  const [effortDraft, setEffortDraft] = useState<{ raw: string; efforts: string[] }>();
   const blankModel = !!showBlankModel && !model.model.trim();
-  const pairs = toPairs(model.env);
+  const savedPairs = useMemo(() => toPairs(model.env), [model.env]);
 
-  const updateEnv = (next: Pair[]) => onChange({ ...model, env: fromPairs(next) });
   const updateEfforts = (raw: string) => {
-    const efforts = raw.split(",").map((level) => level.trim()).filter(Boolean);
+    const efforts = [...new Set(raw.split(",").map((level) => level.trim()).filter(Boolean))];
+    setEffortDraft({ raw, efforts });
     onChange({ ...model, efforts, default_effort: efforts.includes(model.default_effort ?? "") ? model.default_effort : efforts[0] });
   };
 
@@ -118,8 +85,8 @@ export function ModelRow({ modelId, model, isDefault, radioGroup, capability, sh
         />
         <code className="config-slug">{modelId}</code>
         {isDefault && <span className="config-badge">default</span>}
-        <button type="button" className="btn-link" onClick={() => setExpanded((x) => !x)}>
-          {showEditor ? "▴ env" : `▾ env (${pairs.length})`}
+        <button type="button" className="btn-link" aria-expanded={showEditor} onClick={() => setExpanded((x) => !x)}>
+          Model settings
         </button>
         <button type="button" className="config-text-action-danger ad-button-danger" onClick={onRemove}>Remove</button>
       </div>
@@ -130,7 +97,11 @@ export function ModelRow({ modelId, model, isDefault, radioGroup, capability, sh
             <label className="form-field">
               <span>Effort levels (comma separated)</span>
               {capability.effortAllowed ? (
-                <input value={(model.efforts ?? []).join(", ")} placeholder="low, medium, high" onChange={(e) => updateEfforts(e.target.value)} />
+                <input
+                  value={effortDraft && effortDraft.efforts === model.efforts ? effortDraft.raw : (model.efforts ?? []).join(", ")}
+                  placeholder="low, medium, high"
+                  onChange={(e) => updateEfforts(e.target.value)}
+                />
               ) : (
                 <span className="model-capability-note">
                   <input value={(model.efforts ?? []).join(", ")} disabled />
@@ -166,33 +137,11 @@ export function ModelRow({ modelId, model, isDefault, radioGroup, capability, sh
               )}
             </label>
           )}
-          {pairs.map((pair, i) => (
-            <div key={i} className="env-row">
-              <input
-                value={pair.key}
-                placeholder="KEY"
-                onChange={(e) => {
-                  const next = [...pairs];
-                  next[i] = { ...pair, key: e.target.value };
-                  updateEnv(next);
-                }}
-                className="env-key"
-              />
-              <SensitiveInput
-                fieldKey={pair.key}
-                value={pair.value}
-                onChange={(v) => {
-                  const next = [...pairs];
-                  next[i] = { ...pair, value: v };
-                  updateEnv(next);
-                }}
-              />
-              <button type="button" className="ad-button-icon" onClick={() => updateEnv(pairs.filter((_, j) => j !== i))}>×</button>
-            </div>
-          ))}
-          <button type="button" className="btn-link" onClick={() => updateEnv([...pairs, { key: "", value: "" }])}>
-            + Env var
-          </button>
+          <details>
+            <summary>Environment overrides</summary>
+            <p>Override backend environment variables for this model only.</p>
+            <EnvEditor pairs={envPairs ?? savedPairs} onChange={onEnvChange} />
+          </details>
         </div>
       )}
     </div>

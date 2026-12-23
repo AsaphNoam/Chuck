@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { getTranscript, restoreAgent, resumeAgent } from "../../api/client";
 import { useBackends, useProjects } from "../../api/config";
 import { antigravityTerminalReason } from "../../schemas/backends";
@@ -19,6 +19,8 @@ import { useFollowUpSource } from "../followUps/useFollowUpSource";
 export function ArchiveAgentPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const archiveSearch = typeof state?.archiveSearch === "string" ? state.archiveSearch : "";
   const events = useTranscriptStore((state) => state.byAgent[id] ?? []);
   const setTranscript = useTranscriptStore((state) => state.setTranscript);
   const settle = useTranscriptStore((state) => state.settle);
@@ -109,7 +111,7 @@ export function ArchiveAgentPage() {
 
   return (
     <section className="chat-panel" data-ui="agent-workspace" data-state="archived" data-file-open={fileTabs.shown ? "true" : undefined} data-variant="chat">
-      <AgentBreadcrumb backTarget="/archive" backLabel="Back to Archive" project={projectTitle} name={archivedName} agentId={id} />
+      <AgentBreadcrumb backTarget={`/archive${archiveSearch}`} backLabel="Back to Archive" project={projectTitle} name={archivedName} agentId={id} />
       <AgentStage source={id} onSlots={setPanelSlots}>
       <div className="chat-card">
       <header className="chat-header" data-slot="header">

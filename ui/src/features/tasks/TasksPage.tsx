@@ -449,7 +449,8 @@ export function TasksPage() {
   const [open, setOpen] = useState<Map<string, boolean>>(new Map());
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [signalOpen, setSignalOpen] = useState(false);
-  const [signalDraft, setSignalDraft] = useState({ project: focus, name: "" });
+  const [signalDraft, setSignalDraft] = useState<{ project: string; name: string }>();
+  const authoringProject = focus === ALL || unknownFocus ? "" : focus;
   const toggle = (id: string, keepActive: boolean) => setOpen((current) => {
     const next = new Map(current);
     if (next.has(id)) next.delete(id);
@@ -525,15 +526,15 @@ export function TasksPage() {
       <div className="tasks-authoring" data-slot="authoring">
         <details className="tasks-disclosure">
           <summary>Create task manually</summary>
-          <CreateTaskForm projects={projectNames} initialProject={focus === ALL || unknownFocus ? "" : focus} />
+          <CreateTaskForm projects={projectNames} initialProject={authoringProject} />
         </details>
         <details className="tasks-disclosure">
           <summary>Create schedule</summary>
-          <ScheduleForm projects={projectNames} initialProject={focus === ALL || unknownFocus ? "" : focus} />
+          <ScheduleForm projects={projectNames} initialProject={authoringProject} />
         </details>
         <details className="tasks-disclosure" id="tasks-signal" open={signalOpen} onToggle={(event) => setSignalOpen(event.currentTarget.open)}>
           <summary>Fire a signal</summary>
-          <FireSignalForm projects={projectNames} project={signalDraft.project} name={signalDraft.name} onChange={setSignalDraft} />
+          <FireSignalForm projects={projectNames} project={signalDraft?.project ?? authoringProject} name={signalDraft?.name ?? ""} onChange={setSignalDraft} />
         </details>
       </div>
     </div>

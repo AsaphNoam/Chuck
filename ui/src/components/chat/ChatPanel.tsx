@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { confirmDraftLeave, draftPersistenceUnsafe } from "../../features/fileTabs/drafts";
 import * as Tabs from "@radix-ui/react-tabs";
 import { RevealInFinderProvider } from "../../lib/revealInFinder";
@@ -87,6 +87,8 @@ export function ChatPanel() {
 
 function AgentPanel({ id }: { id: string }) {
   const [params] = useSearchParams();
+  const { state: routeState } = useLocation();
+  const archiveSearch = typeof routeState?.archiveSearch === "string" ? routeState.archiveSearch : undefined;
   const agent = useAgentStore((state) => state.agents[id]);
   const agentsHydrated = useAgentStore((state) => state.hydrated);
   const agentExpected = useAgentStore((state) => id in state.expected);
@@ -94,7 +96,7 @@ function AgentPanel({ id }: { id: string }) {
   // streaming does not re-render the page (TS-08.R137).
   const siblingsRef = useRef<AgentSibling[]>([]);
   const siblings = useAgentStore((state) => {
-    const next = deriveAgentSiblings(state.agents, id);
+    const next = deriveAgentSiblings(state.agents, id, state.order);
     if (!sameSiblings(siblingsRef.current, next)) siblingsRef.current = next;
     return siblingsRef.current;
   });
@@ -248,7 +250,7 @@ function AgentPanel({ id }: { id: string }) {
   // non-archived catalog member; otherwise it falls back to the projects home so a
   // removed/archived project never strands the user on a dead-end route (FS-03.R27).
   const projectActive = !!agent.project && !!projects?.[agent.project] && !projects[agent.project].archived;
-  const backTarget = projectActive ? `/project/${agent.project}` : "/";
+  const backTarget = archiveSearch !== undefined ? `/archive${archiveSearch}` : projectActive ? `/project/${agent.project}` : "/";
   const selectedBackend = backends?.backends[runtime.backend];
   const selectedModel = selectedBackend?.models[runtime.model];
   const currentRuntime = runtimeSelection(agent);
@@ -366,7 +368,7 @@ function AgentPanel({ id }: { id: string }) {
     // a container query cannot reach it; this is a state attribute of the kind the
     // annotation tray already carries, not a measurement (FS-03.R53, TS-08.R57).
     <section className="chat-panel" data-ui="agent-workspace" data-state="active" data-file-open={fileTabs.shown ? "true" : undefined} data-variant={agent.interface === "terminal" ? "terminal" : "chat"}>
-      <AgentBreadcrumb backTarget={backTarget} backLabel={projectActive ? "Back to project" : "Back"} project={projectTitle} name={agent.name} agentId={agent.agent_id} siblings={siblings} />
+      <AgentBreadcrumb backTarget={backTarget} backLabel={archiveSearch !== undefined ? "Back to Archive" : projectActive ? "Back to project" : "Back"} project={projectTitle} name={agent.name} agentId={agent.agent_id} siblings={siblings} />
       <AgentStage source={agent.agent_id} onSlots={setPanelSlots}>
       <div className="chat-card">
       <header

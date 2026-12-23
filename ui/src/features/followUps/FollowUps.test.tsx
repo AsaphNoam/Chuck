@@ -398,9 +398,15 @@ describe("Revisit", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("radio", { name: /Source agent/ })).toBeDisabled();
     expect(within(dialog).getByText(/several chats/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Send" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Another agent/ }));
+    expect(within(dialog).getByRole("button", { name: "Send" })).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText("Recipient"), { target: { value: "a3" } });
     fireEvent.change(within(dialog).getByLabelText(/Instructions/), { target: { value: "Pick one" } });
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Send" })).toBeEnabled());
+    fireEvent.change(within(dialog).getByLabelText("Recipient"), { target: { value: "" } });
+    expect(within(dialog).getByRole("button", { name: "Send" })).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText("Recipient"), { target: { value: "a3" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
     await waitFor(() => expect(closed).toBe(true));
     expect(revisits).toHaveLength(1);
@@ -444,6 +450,7 @@ describe("Revisit", () => {
     let closed: boolean | null = null;
     wrap(<FollowUpRevisitDialog project="proj" items={[item({})]} onClose={(sent) => { closed = sent; }} />);
     const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: /New agent/ }));
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Launch and send" })).toBeEnabled());
     fireEvent.click(within(dialog).getByRole("button", { name: "Launch and send" }));
     // The launch form is open; cancelling it sends nothing and returns to the composer.
@@ -486,10 +493,31 @@ describe("Revisit", () => {
     wrap(<FollowUpRevisitDialog project="proj" items={[item({ origin_agent_id: "", origin_name: "" })]} onClose={() => {}} />);
     expect(await screen.findByText(/Project follow-ups have no source agent/)).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Source agent/ })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: /Another agent/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Another agent/ })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
     // PROJECT-FU-4: a project item is not an origin chat.
     expect(screen.getByText("project-wide")).toBeInTheDocument();
     expect(screen.queryByText(/origin chat/)).toBeNull();
+  });
+
+  it("shows the delivered recipient and link inside the follow-up list", async () => {
+    items = [item({ origin_agent_id: "", origin_name: "" })];
+    useAgentStore.setState({ agents: { a2: agent("a2", "Beta") } });
+    server.use(http.post("/api/follow-ups/revisits", () => HttpResponse.json(receipt({
+      state: "delivered", target_kind: "agent", target_agent_id: "a2", target_name: "Beta",
+    }))));
+    wrap(<FollowUpsPanel project="proj" variant="project" />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Decide the cache policy/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Revisit (1)" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: /Another agent/ }));
+    fireEvent.change(within(dialog).getByLabelText("Recipient"), { target: { value: "a2" } });
+    const send = within(dialog).getByRole("button", { name: "Send" });
+    await waitFor(() => expect(send).toBeEnabled());
+    fireEvent.click(send);
+    const link = await screen.findByRole("link", { name: "Beta" });
+    expect(link).toHaveAttribute("href", "/agent/a2");
+    expect(link.closest('[role="status"]')).toHaveTextContent("Revisit delivered to Beta.");
   });
 
   it("counts origin chats separately from project-wide items in a mixed selection", async () => {

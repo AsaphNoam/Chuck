@@ -324,20 +324,26 @@ func TestFollowUpRevisitNewAgentLaunchesAndDeliversOnce(t *testing.T) {
 	srv, h, agentID, _ := followUpServer(t, nil)
 	f := agentItem(t, srv, agentID, "n2")
 	before := projectAgents(t, srv)
-	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-launch", []state.FollowUp{f}, "new", ""))
+	request := revisitRequest("rv-launch", []state.FollowUp{f}, "new", "")
+	delete(request["launch"].(map[string]any), "name")
+	code, body := sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", request)
 	var got state.FollowUpRevisit
 	_ = json.Unmarshal(body, &got)
 	if code != http.StatusOK || got.State != state.RevisitDelivered {
 		t.Fatalf("revisit = %d %s", code, body)
 	}
 	agent, err := srv.stateStore.ReadAgent(got.TargetAgentID)
-	if err != nil || agent.Name != "Revisitor" || agent.Project != "fuproj" || projectAgents(t, srv) != before+1 {
+	if err != nil || agent.Name == "" || got.TargetName != agent.Name || agent.Project != "fuproj" || projectAgents(t, srv) != before+1 {
 		t.Fatalf("launched = %+v %v", agent, err)
 	}
 	if c, err := srv.followUpCollectionForAgent(agent.AgentID); err != nil || c.CollectionID != f.CollectionID {
 		t.Fatalf("new agent cannot read the full item: %+v %v", c, err)
 	}
-	sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", revisitRequest("rv-launch", []state.FollowUp{f}, "new", ""))
+	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", request)
+	var replay state.FollowUpRevisit
+	if err := json.Unmarshal(body, &replay); code != http.StatusOK || err != nil || replay.TargetName != agent.Name || replay.TargetAgentID != agent.AgentID {
+		t.Fatalf("replay = %d %s", code, body)
+	}
 	if projectAgents(t, srv) != before+1 {
 		t.Fatal("replay launched another agent")
 	}

@@ -133,7 +133,15 @@ function Room({ room }: { room: ThinkTankDetail }) {
   useEffect(() => { void restoreDrafts().finally(() => setDraftsReady(true)); }, []);
   const openFile = (link: FileLink, source: string) => fileTabs.open({ ...link, source });
   const discussionRef = useRef<HTMLOListElement>(null);
+  const [sentInput, setSentInput] = useState("");
   const rememberDiscussion = useDiscussionAnchor(discussionRef, fileTabs.active?.id ?? "");
+  const sentEntry = sentInput && entries.data?.entries.find((entry) => entry.input_id === sentInput);
+  useEffect(() => {
+    if (!sentEntry) return;
+    const discussion = discussionRef.current;
+    discussion?.querySelector(`[data-discussion-seq="${sentEntry.seq}"]`)?.scrollIntoView?.({ block: "nearest" });
+    setSentInput("");
+  }, [sentEntry]);
 
   // A participant's links open from that participant's retained workspace, so
   // equal relative paths in different workspaces never collide (FS-21.R26).
@@ -309,7 +317,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
               const event = entry.kind === "departure" || entry.kind === "missing_opening" || entry.kind === "pass";
               const user = !!entry.input_id;
               return (
-                <li key={entry.seq}>
+                <li key={entry.seq} data-discussion-seq={entry.seq}>
                   {entry.seq === firstOpening && <RoundLabel label="Independent openings" note="revealed together" />}
                   {entry.seq === firstReply && <RoundLabel label="Discussion" />}
                   <article
@@ -396,7 +404,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
             {actionError && <p className="form-error" role="alert">{actionError}</p>}
             </div>
           </div>
-          <RoomComposer room={room} />
+          <RoomComposer room={room} onSent={setSentInput} />
         </div>
         <aside className="think-tank-side" data-slot="participants" aria-label="Participants">
           <div className="think-tank-side-heading"><h2>Participants</h2><span>{participants.length}</span></div>

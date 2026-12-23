@@ -67,11 +67,24 @@ export function TemplateEditor({ seed, proposalUpdatesExisting = false, savedNot
   const submitted = useRef<PipelineTemplate | null>(null);
   const focusNewStage = useRef(false);
   const form = useRef<HTMLFieldSetElement>(null);
+  const editor = useRef<HTMLElement>(null);
+  const stageEditor = useRef<HTMLDivElement>(null);
+  const scrollToStage = useRef(false);
   const labels = pipelineStageLabels(draft.stages);
   const roleOptions = pipelineOptionLabels(Object.entries(roles.data ?? {}).map(([key, role]) => [key, role.title?.trim() ? personaLabel(key, role) : ""]), "role");
   const stage = draft.stages[selectedStage];
   const path = `stages.${selectedStage}`;
   const visibleDiagnostics = diagnostics.map((item) => templateDiagnostic(item, draft, labels));
+
+  useEffect(() => {
+    editor.current?.scrollIntoView?.({ block: "start" });
+  }, []);
+
+  useEffect(() => {
+    if (!scrollToStage.current) return;
+    scrollToStage.current = false;
+    stageEditor.current?.scrollIntoView?.({ block: "start" });
+  }, [selectedStage]);
 
   useEffect(() => {
     if (!focusNewStage.current) return;
@@ -204,7 +217,7 @@ export function TemplateEditor({ seed, proposalUpdatesExisting = false, savedNot
   );
 
   return (
-    <section className="pipeline-template-editor" data-ui="pipeline-template-editor">
+    <section ref={editor} className="pipeline-template-editor" data-ui="pipeline-template-editor">
       <Link className="pipeline-back-link" to="/pipelines/templates">← All templates</Link>
       <div className="pipeline-editor-heading" data-ui="pipeline-section"><div><h2>{draft.title || (exists ? "Untitled template" : "New template")}</h2></div></div>
 
@@ -227,13 +240,19 @@ export function TemplateEditor({ seed, proposalUpdatesExisting = false, savedNot
                 item.approval_after_success ? "Human approval required" : item.required_for_completion ? "Required for completion" : "",
                 item.coordination === "think_tank" ? `Think Tank · ${item.think_tank?.participants.length ?? 0} participants` : item.coordination === "dedicated" ? "Dedicated coordinator" : "",
               ].filter(Boolean);
-              return <li key={item.id}><button type="button" aria-current={selectedStage === index ? "step" : undefined} className={selectedStage === index ? "pipeline-stage-nav-item pipeline-stage-nav-item-active" : "pipeline-stage-nav-item"} onClick={() => setSelectedStage(index)}>
+              return <li key={item.id}><button type="button" aria-current={selectedStage === index ? "step" : undefined} className={selectedStage === index ? "pipeline-stage-nav-item pipeline-stage-nav-item-active" : "pipeline-stage-nav-item"} onClick={() => {
+                if (index === selectedStage) stageEditor.current?.scrollIntoView?.({ block: "start" });
+                else {
+                  scrollToStage.current = true;
+                  setSelectedStage(index);
+                }
+              }}>
                 <span>{index + 1}</span><span><strong>{labels.get(item.id)}</strong>{requirements.map((requirement) => <small key={requirement}>{requirement}</small>)}</span>
                 {visibleDiagnostics.some((diagnostic) => diagnostic.stageIndex === index) && <em aria-label="Has issues">!</em>}
               </button></li>;
             })}</ol>
           </aside>
-          <div className="pipeline-stage-focus" data-slot="stage">
+          <div ref={stageEditor} className="pipeline-stage-focus" data-slot="stage">
             {stage && <article className="pipeline-stage-card" key={stage.id} data-template-field={path}>
               <div className="pipeline-stage-heading">
                 <strong>{labels.get(stage.id)}</strong>

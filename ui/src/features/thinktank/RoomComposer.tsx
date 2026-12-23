@@ -36,7 +36,7 @@ const utf8Length = (s: string) => new TextEncoder().encode(s).length;
  *  A mention is shared with everyone and identifies that participant on its
  *  next room turn; it never sends privately or reorders turns
  *  (FS-21.R46, TS-08.R97). */
-export function RoomComposer({ room }: { room: ThinkTankDetail }) {
+export function RoomComposer({ room, onSent }: { room: ThinkTankDetail; onSent: (inputId: string) => void }) {
   const [text, setText] = useState("");
   const [mentions, setMentions] = useState<Mention[]>([]);
   const [commandID, setCommandID] = useState(newCommandID);
@@ -86,10 +86,15 @@ export function RoomComposer({ room }: { room: ThinkTankDetail }) {
     setError("");
     const wire = mentions.map((m) => ({ agent_id: m.agentId, start: utf8Length(text.slice(0, m.start)), end: utf8Length(text.slice(0, m.end)) }));
     send.mutate({ command_id: commandID, body: text, mentions: wire }, {
-      onSuccess: () => {
+      onSuccess: ({ input_id }) => {
         setText("");
         setMentions([]);
         setCommandID(newCommandID());
+        onSent(input_id);
+        const textarea = textareaRef.current;
+        if (textarea && (document.activeElement === document.body || textarea.form?.contains(document.activeElement))) {
+          textarea.focus({ preventScroll: true });
+        }
       },
       // A refused message keeps the draft and its mentions (INV §8).
       onError: (err) => setError(err instanceof Error ? err.message : "The message was not sent."),
@@ -137,7 +142,7 @@ export function RoomComposer({ room }: { room: ThinkTankDetail }) {
             ref={textareaRef}
             maxHeight="40vh"
             value={text}
-            disabled={send.isPending}
+            readOnly={send.isPending}
             placeholder="Add a thought, question, or direction to the room…"
             onChange={(event) => { changeText(event.target.value); autocomplete.syncTrigger(event.target); }}
             onKeyUp={(event) => autocomplete.syncTrigger(event.currentTarget)}

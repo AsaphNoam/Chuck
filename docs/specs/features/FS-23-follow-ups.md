@@ -47,6 +47,7 @@ agent, send it to another or new agent, or mark it addressed.
   from multiple chats, or including a project-wide item, choose a single recipient explicitly. Send to the source or another
   eligible agent using the corresponding annotation delivery behavior. For **New agent**, use
   the usual annotation launch step and deliver the selection to the newly launched agent.
+  After confirmed delivery, show the recipient's name and a link to its conversation.
   Cancelling preserves the selection and instructions. Sending leaves each item's status intact.
   The recipient gets a bounded summary of each item, with clipping marked, and reads the full
   item through its follow-up tools. Before launching or delivering, Chuck refuses a selection
@@ -84,7 +85,8 @@ agent, send it to another or new agent, or mark it addressed.
   and resolved history can be reopened. Exercise agent creation with generation unavailable.
 - **A4 (planned)** — Revisit one item with its source agent, send two items from different
   origins to another agent with instructions, and try the New agent route. Cancel its launch,
-  verify the selection is retained, then launch and verify one delivery. Lose the response after
+  verify the selection is retained, then launch with the generated name and verify one delivery
+  and a visible recipient link in Follow-ups. Lose the response after
   launch, reload the browser and server, and reopen Revisit. Check it shows the same recipient,
   and that retrying delivers once without a second launch. Send maximum-size items with
   instructions, and check an oversized selection is refused while it stays editable. Remove and
@@ -97,7 +99,8 @@ agent, send it to another or new agent, or mark it addressed.
   groups. Create an Entire project item with a title only, and check it appears at once in a
   **Project** group as finished, with no Retry and no formulation. Check the New follow-up
   attribution list offers each running chat and Entire project, but not the stopped chat. Revisit
-  the project item and check Source agent is unavailable while Another agent and New agent work.
+  the project item and check Send stays disabled until a recipient is chosen. Source agent is
+  unavailable while Another agent and New agent work.
   *Verify:* `FollowUps.test.tsx`, `TestFollowUpProjectWideCreate`.
 
 ## 4. Deviations & open decisions

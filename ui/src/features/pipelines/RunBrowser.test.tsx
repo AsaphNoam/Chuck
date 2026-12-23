@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import type { AgentState } from "../../api/types";
 import { useAgentStore } from "../../store/agentStore";
 import { RunBrowser, RunsLedger } from "./RunBrowser";
+import { PIPELINE_QUERY_KEYS } from "../../api/pipelines";
 
 const template = { version: 2, title: "Delivery", orchestrator_role: "implementer", inputs: [], stages: [{ id: "work", title: "Work", objective: "Do the work.", coordination: "standing", inputs: [], outputs: [] }] };
 const controls = { continue: { eligible: false, reason: "" }, retry: { eligible: false, reason: "" }, replace: { eligible: false, reason: "" }, stop: { eligible: true, reason: "" }, repair_cleanup: { eligible: false, reason: "" } };
@@ -301,6 +302,17 @@ it("asks before stopping a run or deleting its record", async () => {
   expect(deletes).toEqual([]);
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete run record" }));
   await waitFor(() => expect(deletes).toEqual(["delete"]));
+});
+
+it.each(["success", "cancelled"])("hides cached %s controls when a revisited run is gone", async (outcome) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const completed = { ...detail, run: { ...run, state: outcome === "success" ? "completed" : "stopped", final_outcome: outcome } };
+  client.setQueryData(PIPELINE_QUERY_KEYS.run("run_1"), completed);
+  server.use(http.get("/api/pipeline-runs/run_1", () => HttpResponse.json({ error: { code: "not_found", message: "Missing run" } }, { status: 404 })));
+  render(<QueryClientProvider client={client}><MemoryRouter><RunBrowser selectedID="run_1" /></MemoryRouter></QueryClientProvider>);
+  expect(await screen.findByText("This run is gone.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Delete run record" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Ship it")).not.toBeInTheDocument();
 });
 
 it("surfaces retained stage cleanup and its repair action", async () => {

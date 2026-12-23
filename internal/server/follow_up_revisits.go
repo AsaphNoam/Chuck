@@ -650,6 +650,11 @@ func (s *Server) handleRevisitFollowUps(w http.ResponseWriter, r *http.Request) 
 		writeAPIError(w, e)
 		return
 	}
+	if got.TargetKind == "new" && got.State == state.RevisitDelivered {
+		if agent, err := s.stateStore.ReadAgent(got.TargetAgentID); err == nil {
+			got.TargetName = agent.Name
+		}
+	}
 	writeJSON(w, http.StatusOK, got)
 }
 

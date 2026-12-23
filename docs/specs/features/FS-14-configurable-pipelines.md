@@ -1154,12 +1154,15 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   `ui/src/features/pipelines/ChuckyBuilder.test.tsx` and J14.
 - **A19** (R43) — A link to the combined page carrying a selected run opens that run's
   page, and a link naming a deleted run or template explains the absence and returns to the matching
-  list. *Verify:* Pipelines routing tests.
+  list. Returning with browser Back after deleting a finished or cancelled run does not display
+  its cached timeline or actions. *Verify:* Pipelines routing tests.
 - **A20** (R44) — Deterministic browser fixtures cover an empty and populated Runs ledger,
   a long looping run, and a maximum-shape 32-stage/64-declaration template. At the existing desktop
   floor, the run keeps live state/actions ahead of secondary setup and values, completed attempts
   remain compact until opened, the template editor mounts one selected stage form rather than all
-  32 full forms, and the three-step start dialog retains values and keeps its navigation/actions
+  32 full forms. Opening a template from the bottom of the library shows the heading and return
+  link, and selecting a stage whose form is above the viewport brings its editor into view.
+  The three-step start dialog retains values and keeps its navigation/actions
   available without horizontal page overflow. *Verify:* Pipelines visual-matrix fixtures and J14.
 - **A21** (R45) — In a real browser, switching Runs/Templates, opening the start dialog,
   expanding an attempt, and receiving one new attempt each use one brief continuity transition;

@@ -134,6 +134,27 @@ function createForm() {
 }
 
 describe("Tasks work in motion", () => {
+  it("uses the latest filter for untouched forms and retains an already-started task draft", async () => {
+    renderPage("/tasks?project=my-app");
+    await screen.findByRole("heading", { name: "My App" });
+    const filter = within(document.querySelector('[data-slot="toolbar"]') as HTMLElement).getByRole("combobox", { name: "Project" });
+    fireEvent.change(filter, { target: { value: "other" } });
+    for (const title of ["Create task manually", "Create schedule", "Fire a signal"]) {
+      const summary = screen.getByText(title, { selector: "summary" });
+      fireEvent.click(summary);
+      const form = within(summary.parentElement!);
+      expect(form.getByRole("combobox", { name: /^(Signal )?project$/i })).toHaveValue("other");
+    }
+    fireEvent.change(createForm().getByLabelText("Name"), { target: { value: "Draft for Other" } });
+    fireEvent.change(filter, { target: { value: "my-app" } });
+    expect(createForm().getByLabelText("Project")).toHaveValue("other");
+    expect(createForm().getByLabelText("Name")).toHaveValue("Draft for Other");
+    fireEvent.change(createForm().getByLabelText("Instruction"), { target: { value: "Check project routing" } });
+    fireEvent.click(createForm().getByRole("button", { name: "Create task" }));
+    await createForm().findByText(/Created “Draft for Other” in Other/);
+    expect(lastRequest?.body).toMatchObject({ project: "other" });
+    expect(createForm().getByLabelText("Project")).toHaveValue("my-app");
+  });
   // FS-02.A52 — archived projects leave the all-projects view and filter, but
   // an explicit focus on one still shows its tasks.
   it("omits archived projects from all projects while an explicit focus still works", async () => {

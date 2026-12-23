@@ -400,7 +400,8 @@ function StartAtFields({ startAt, onTimeOnly, onStartAt, onOnTimeOnly }: {
 /** CreateTaskForm owns its concrete project. Changing the project clears only the
  *  dependency choice that belonged to the old project (FS-16.R40/R45). */
 export function CreateTaskForm({ projects, initialProject }: { projects: string[]; initialProject: string }) {
-  const [project, setProject] = useState(initialProject);
+  const [draftProject, setProject] = useState<string>();
+  const project = draftProject ?? initialProject;
   const projectsQuery = useProjects();
   const create = useCreateTask(project || undefined);
   const tasksQuery = useTasks(project || undefined);
@@ -426,6 +427,7 @@ export function CreateTaskForm({ projects, initialProject }: { projects: string[
     <form
       className="task-create"
       data-slot="create"
+      onChangeCapture={() => setProject((current) => current ?? project)}
       onSubmit={(event) => {
         event.preventDefault();
         setError("");
@@ -454,6 +456,8 @@ export function CreateTaskForm({ projects, initialProject }: { projects: string[
             setCreated(`Created “${name}” in ${projectTitle(projectsQuery.data, project)}.`);
             setName("");
             setInstruction("");
+            setProject(undefined);
+            setTarget((current) => ({ ...current, agentID: "" }));
             setSignal("");
             setStartAt("");
             // A created task's waits and context belong to it; the next task
@@ -527,7 +531,7 @@ export function FireSignalForm({ projects, project, name, onChange }: {
   projects: string[];
   project: string;
   name: string;
-  onChange: (draft: { project: string; name: string }) => void;
+  onChange: (draft: { project: string; name: string } | undefined) => void;
 }) {
   const fire = useFireSignal(project || undefined);
   const projectsQuery = useProjects();
@@ -544,7 +548,7 @@ export function FireSignalForm({ projects, project, name, onChange }: {
         fire.mutateAsync(name.trim())
           .then((result) => {
             setReleased(`Fired ${name.trim()} in ${projectTitle(projectsQuery.data, project)}; ${result.released} wait${result.released === 1 ? "" : "s"} released.`);
-            onChange({ project, name: "" });
+            onChange(undefined);
           })
           .catch((err: unknown) => setError(errorMessage(err)));
       }}

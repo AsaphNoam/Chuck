@@ -108,8 +108,11 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
 - **R8.** The Settings → Backends tab edits the whole `backends.json` document and saves it with a
   single `PUT /api/backends`. It adds/removes backends, adds/removes models, edits backend-level and
   per-model env pairs, and picks exactly one default backend (radio) and one default model per
-  backend (radio). Sensitive env values (keys matching `KEY|TOKEN|SECRET`) render masked with a
-  reveal toggle.
+  backend (radio). Backend environments and per-model Environment overrides under Model settings
+  use the same row editor. Adding a row or clearing its name preserves its draft value and focus.
+  Sensitive env values (keys matching `KEY|TOKEN|SECRET`) render masked with a per-row reveal
+  toggle. Removing a row cannot reveal another value. Duplicate trimmed names block saving within
+  one environment. A model can override a matching backend variable (FS-09.R4).
 - **R9.** Saving normalizes the document (auto-promoting a sole default where one is missing) and
   returns per-backend credential results. The catalog shape, validation invariants, credential-check
   semantics, and per-backend capabilities are specified in **FS-09**; this spec only asserts that the
@@ -571,6 +574,8 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
   visible, and retryable; closing after that failure preserves it. *Verify by* dialog/editor tests
   for dirty-draft preservation, validation/initial-write failure, cancel, create-only success,
   create-and-connect success, create-and-connect failure/retry, and ordinary later edit/delete.
+  Change or add a backend in a second tab, then create a different backend in the first tab.
+  The first tab must keep its unsaved edits and refuse a complete save of the stale catalog.
 - **A21.** (R41) Foreground logging appends each JSON record to `dashboard.log` while mirroring it to
   the terminal, repeated starts preserve prior records, and the file is created or tightened to
   `0600`; detached-child logging uses its redirected stderr as the single file sink so records are

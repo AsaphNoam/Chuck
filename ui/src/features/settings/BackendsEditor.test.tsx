@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
@@ -55,7 +55,10 @@ describe("BackendsEditor", () => {
     let refreshed = false;
     let putValidator: string | null = null;
     server.use(
-      http.get("/api/backends", () => HttpResponse.json({ ...defaultBackendsDoc, backend_support: BACKEND_SUPPORT_WIRE }, { headers: { ETag: refreshed ? '"other-writer"' : '"initial"' } })),
+      http.get("/api/backends", () => HttpResponse.json({
+        ...defaultBackendsDoc, backend_support: BACKEND_SUPPORT_WIRE,
+        backends: refreshed ? { claude: { ...defaultBackendsDoc.backends.claude, name: "Concurrent rename" } } : defaultBackendsDoc.backends,
+      }, { headers: { ETag: refreshed ? '"refresh"' : '"initial"' } })),
       http.post("/api/backends/claude/refresh-provider", () => {
         refreshed = true;
         return HttpResponse.json({ credentials: { status: "ok" }, catalog: { status: "unchanged", added_count: 0 }, runtime: { state: "available", source: "detected", version: "2.1.300" } }, { headers: { ETag: '"refresh"' } });
@@ -207,10 +210,12 @@ describe("BackendsEditor", () => {
     await screen.findByDisplayValue(shown("Claude", "INPUT"));
 
     // Expand the sonnet model row's env/effort editor (the ▾ toggle button).
-    fireEvent.click(screen.getByRole("button", { name: /▾ env/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Model settings" }));
 
     const levels = screen.getByPlaceholderText("low, medium, high") as HTMLInputElement;
-    fireEvent.change(levels, { target: { value: "low, medium, high" } });
+    for (const character of "low, medium, high") {
+      fireEvent.change(levels, { target: { value: levels.value + character } });
+    }
     await waitFor(() => expect(levels.value).toBe("low, medium, high"));
 
     // The default-effort select now appears and seeds to the first level.
@@ -325,10 +330,16 @@ describe("BackendsEditor", () => {
   // The whole-catalog draft is browser-local: creating one backend must not
   // submit, save, or discard an unrelated unsaved edit.
   it("preserves an unrelated dirty draft across a create", async () => {
+    let created = false;
     server.use(
-      http.post("/api/backends", () =>
-        HttpResponse.json({ backend_id: "codex-openai", backend: codexStarter }, { status: 201 }),
-      ),
+      http.get("/api/backends", () => HttpResponse.json({
+        ...defaultBackendsDoc, backend_support: BACKEND_SUPPORT_WIRE,
+        backends: created ? { ...defaultBackendsDoc.backends, "codex-openai": codexStarter } : defaultBackendsDoc.backends,
+      }, { headers: { ETag: created ? '"created"' : '"original"' } })),
+      http.post("/api/backends", () => {
+        created = true;
+        return HttpResponse.json({ backend_id: "codex-openai", backend: codexStarter }, { status: 201, headers: { ETag: '"created"' } });
+      }),
     );
     renderWithQuery(<BackendsEditor />);
     const nameInput = (await screen.findByDisplayValue(shown("Claude", "INPUT"))) as HTMLInputElement;
@@ -340,6 +351,79 @@ describe("BackendsEditor", () => {
 
     expect(await screen.findByDisplayValue(shown("Codex / OpenAI", "INPUT"))).toBeInTheDocument();
     expect(screen.getByDisplayValue("Renamed but unsaved")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save", exact: true })).toBeEnabled());
+  });
+
+  it("keeps a stale draft fenced when adding another backend", async () => {
+    let created = false;
+    server.use(
+      http.get("/api/backends", () => HttpResponse.json({
+        ...defaultBackendsDoc, backend_support: BACKEND_SUPPORT_WIRE,
+        backends: created ? {
+          claude: { ...defaultBackendsDoc.backends.claude, name: "Renamed in another tab" },
+          "codex-openai": codexStarter,
+          other: { ...codexStarter, name: "Added in another tab" },
+        } : defaultBackendsDoc.backends,
+      }, { headers: { ETag: created ? '"created-after-concurrent-edit"' : '"original"' } })),
+      http.post("/api/backends", () => {
+        created = true;
+        return HttpResponse.json({ backend_id: "codex-openai", backend: codexStarter }, { status: 201, headers: { ETag: '"created-after-concurrent-edit"' } });
+      }),
+    );
+    renderWithQuery(<BackendsEditor />);
+    fireEvent.change(await screen.findByDisplayValue(shown("Claude", "INPUT")), { target: { value: "My unsaved edit" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add backend" }));
+    await screen.findByLabelText("Provider");
+    fireEvent.click(screen.getByRole("button", { name: "Add backend" }));
+    expect(await screen.findByText(/Your draft is preserved/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue("My unsaved edit")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  });
+
+  it("keeps model environment rows distinct and validates duplicates before saving", async () => {
+    const saved = defaultBackendsDoc.backends.claude;
+    const backend = {
+      ...saved, env: { FIRST_TOKEN: "backend value" },
+      models: { sonnet: { ...saved.models.sonnet, env: { FIRST_TOKEN: "first", SECOND_TOKEN: "second" } } },
+    };
+    let written: unknown;
+    server.use(
+      http.get("/api/backends", () => HttpResponse.json({ ...defaultBackendsDoc, backends: { claude: backend }, backend_support: BACKEND_SUPPORT_WIRE })),
+      http.put("/api/backends", async ({ request }) => {
+        written = await request.json();
+        return HttpResponse.json(written);
+      }),
+    );
+    renderWithQuery(<BackendsEditor />);
+    await screen.findByDisplayValue(shown("Claude", "INPUT"));
+    fireEvent.click(screen.getByRole("button", { name: "Model settings" }));
+    const disclosure = screen.getByText("Environment overrides");
+    fireEvent.click(disclosure);
+    const env = within(disclosure.parentElement!);
+    const [first, second] = env.getAllByLabelText("Variable value");
+    fireEvent.click(env.getAllByRole("button", { name: "show" })[0]);
+    expect(first).toHaveAttribute("type", "text");
+    fireEvent.click(env.getAllByRole("button", { name: "Remove variable" })[0]);
+    expect(env.getByLabelText("Variable value")).toBe(second);
+    expect(second).toHaveAttribute("type", "password");
+    const name = env.getByLabelText("Variable name");
+    name.focus();
+    fireEvent.change(name, { target: { value: "" } });
+    expect(name).toHaveFocus();
+    expect(second).toHaveValue("second");
+    fireEvent.change(name, { target: { value: "FIRST_TOKEN" } });
+    fireEvent.click(env.getByRole("button", { name: "+ Env var" }));
+    const blank = env.getAllByLabelText("Variable name")[1];
+    fireEvent.change(blank, { target: { value: " FIRST_TOKEN " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+    expect(screen.getByText(/Use FIRST_TOKEN only once/)).toBeInTheDocument();
+    expect(written).toBeUndefined();
+    fireEvent.change(blank, { target: { value: "OTHER" } });
+    fireEvent.change(env.getAllByLabelText("Variable value")[1], { target: { value: "another value" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save", exact: true }));
+    await waitFor(() => expect(written).toMatchObject({ backends: {
+      claude: { env: { FIRST_TOKEN: "backend value" }, models: { sonnet: { env: { FIRST_TOKEN: "second", OTHER: "another value" } } } },
+    } }));
   });
 
   it("keeps the dialog open with the server message when creation fails", async () => {
@@ -485,7 +569,7 @@ describe("BackendsEditor", () => {
     })));
     renderWithQuery(<BackendsEditor />);
     await screen.findByDisplayValue(shown("Claude", "INPUT"));
-    fireEvent.click(screen.getByRole("button", { name: /▾ env/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Model settings" }));
 
     expect(screen.getByRole("status").textContent).toContain("Effort support could not be loaded.");
     expect(screen.getByRole("status").textContent).not.toContain("Fast support could not be loaded.");
@@ -505,7 +589,7 @@ describe("BackendsEditor", () => {
     })));
     renderWithQuery(<BackendsEditor />);
     await screen.findByDisplayValue(shown("Claude", "INPUT"));
-    fireEvent.click(screen.getByRole("button", { name: /▾ env/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Model settings" }));
 
     expect(screen.getByRole("status").textContent).not.toContain("Effort support could not be loaded.");
     expect(screen.getByRole("status").textContent).toContain("Fast support could not be loaded.");
@@ -516,7 +600,7 @@ describe("BackendsEditor", () => {
   it("lets a supported Claude model gain effort and fast declarations", async () => {
     renderWithQuery(<BackendsEditor />);
     await screen.findByDisplayValue(shown("Claude", "INPUT"));
-    fireEvent.click(screen.getByRole("button", { name: /▾ env/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Model settings" }));
 
     const levels = screen.getByPlaceholderText("low, medium, high") as HTMLInputElement;
     expect(levels.disabled).toBe(false);
@@ -539,7 +623,7 @@ describe("BackendsEditor", () => {
     );
     renderWithQuery(<BackendsEditor />);
     await screen.findByDisplayValue(shown("Claude", "INPUT"));
-    fireEvent.click(screen.getByRole("button", { name: /▾ env/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Model settings" }));
     fireEvent.change(screen.getByPlaceholderText("low, medium, high"), { target: { value: "low, high" } });
     await waitFor(() => expect((screen.getByPlaceholderText("low, medium, high") as HTMLInputElement).value).toBe("low, high"));
     fireEvent.click(fastCheckbox());
@@ -586,7 +670,7 @@ describe("BackendsEditor", () => {
   it("retains unsupported values when switching back to a supporting type before clearing", async () => {
     renderWithQuery(<BackendsEditor />);
     await screen.findByDisplayValue(shown("Claude", "INPUT"));
-    fireEvent.click(screen.getByRole("button", { name: /▾ env/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Model settings" }));
     fireEvent.change(screen.getByPlaceholderText("low, medium, high"), { target: { value: "low, high" } });
     await waitFor(() => expect((screen.getByPlaceholderText("low, medium, high") as HTMLInputElement).value).toBe("low, high"));
 
@@ -618,7 +702,7 @@ describe("BackendsEditor", () => {
     );
     renderWithQuery(<BackendsEditor />);
     await screen.findByDisplayValue("OC");
-    fireEvent.click(screen.getByRole("button", { name: /▾ env/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Model settings" }));
 
     expect(screen.queryByPlaceholderText("low, medium, high")).not.toBeInTheDocument();
     expect(screen.queryByText("Fast mode capability")).not.toBeInTheDocument();
@@ -644,7 +728,7 @@ describe("BackendsEditor", () => {
 
     renderWithQuery(<BackendsEditor />);
     await screen.findByDisplayValue(shown("Claude", "INPUT"));
-    fireEvent.click(screen.getByRole("button", { name: /▾ env/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Model settings" }));
 
     expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
     expect(screen.queryByPlaceholderText("low, medium, high")).not.toBeInTheDocument();

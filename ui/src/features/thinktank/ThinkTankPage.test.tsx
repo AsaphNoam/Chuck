@@ -463,6 +463,7 @@ describe("ThinkTankPage", () => {
   it("selects a participant with Enter before sending, and wires UTF-8 mention offsets", async () => {
     renderRoom();
     const box = await screen.findByLabelText("Message the room") as HTMLTextAreaElement;
+    box.focus();
     fireEvent.change(box, { target: { value: "é @Ar", selectionStart: 5 } });
     expect(await screen.findByRole("option", { name: /@Ari/ })).toBeTruthy();
     fireEvent.keyDown(box, { key: "Enter" });
@@ -471,6 +472,8 @@ describe("ThinkTankPage", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toMatchObject({ body: "é @Ari ", mentions: [{ agent_id: "a_one", start: 3, end: 7 }] });
+    await waitFor(() => expect(box).toHaveValue(""));
+    expect(box).toHaveFocus();
   });
 
   it("drops an addressee when its selected label is edited, while plain @ text stays unresolved", async () => {

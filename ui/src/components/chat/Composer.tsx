@@ -271,7 +271,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
       <div className="composer-input">
         <AutoGrowTextarea
           ref={textareaRef}
-          maxHeight="40vh"
+          maxHeight={variant === "dashboard" ? "10rem" : "min(20vh, 10rem)"}
           placeholder={variant ? undefined : "Add direction to this session…"}
           value={text}
           {...editing.input}

@@ -88,6 +88,7 @@ export function AnnotationTrayView({ delivery, onDraftMenu }: { delivery: Annota
         </label> : <button type="button" className="annotation-add-overall ad-button-ghost" disabled={sending} onClick={() => setEditingOverall(true)}><AnnotationGlyph name="plus" /> Add an overall instruction</button>}
       </div>
       <footer className="annotation-tray-footer">
+        <div className="annotation-tray-destinations">
         <fieldset className="annotation-recipient"><legend>Send to</legend><div className="annotation-targets">
           <label><input type="radio" name={`${id}-target`} checked={target === "self"} disabled={!sourceActive || sending} onChange={() => setTarget("self")} /><span>Current agent</span></label>
           <label><input type="radio" name={`${id}-target`} checked={target === "agent"} disabled={sending} onChange={() => setTarget("agent")} /><span>Another agent</span></label>
@@ -101,6 +102,7 @@ export function AnnotationTrayView({ delivery, onDraftMenu }: { delivery: Annota
             </select>
           )}
         {target !== "self" && <label className="annotation-switch annotation-transcript"><span>Include in current agent's transcript</span><input type="checkbox" checked={recordSource} disabled={sending} onChange={(event) => setRecordSource(event.target.checked)} /><span className="annotation-switch-track" aria-hidden="true" /></label>}
+        </div>
         <div className="annotation-tray-actions">
         {error && <p className="annotation-error">{error}</p>}
         <button type="button" className="annotation-send ad-button-primary" onClick={() => void send()} disabled={sending}>{sending ? "Sending…" : target === "new" ? launchedAgentId ? agents[launchedAgentId]?.name?.trim() ? `Retry delivery to ${agents[launchedAgentId].name.trim()}` : "Retry delivery" : "Continue to launch" : "Send annotations"}</button>

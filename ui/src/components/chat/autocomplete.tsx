@@ -91,6 +91,7 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
   const [trigger, setTrigger] = useState<Trigger | null>(null);
   const [items, setItems] = useState<PickerItem[]>([]);
   const [highlight, setHighlight] = useState(0);
+  const activeOption = useRef<HTMLLIElement>(null);
   const [loading, setLoading] = useState(false);
   // dismissedStart holds the offset of a trigger token dismissed with Escape, so
   // the picker stays closed for that token until a fresh trigger is typed (R32).
@@ -254,6 +255,16 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
     return false;
   };
 
+  useLayoutEffect(() => {
+    const row = activeOption.current;
+    const list = row?.closest("ul");
+    if (!row || !list) return;
+    const bounds = row.getBoundingClientRect();
+    const viewport = list.getBoundingClientRect();
+    if (bounds.bottom > viewport.bottom) list.scrollTop += bounds.bottom - viewport.bottom;
+    else if (bounds.top < viewport.top) list.scrollTop -= viewport.top - bounds.top;
+  }, [highlight, items, open]);
+
   const withFiles = trigger?.type === "@" && !commandsOnly;
   const picker = open ? (
     <ul className="composer-picker" role="listbox" aria-label={withFiles ? (mentions ? "Participants, files and commands" : "Files and commands") : "Commands"}>
@@ -270,6 +281,7 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
               <li className="composer-picker-group" role="presentation">{item.group}</li>
             )}
             <li
+              ref={i === highlight ? activeOption : undefined}
               role="option"
               aria-selected={i === highlight}
               className={i === highlight ? "composer-picker-item is-active" : "composer-picker-item"}

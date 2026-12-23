@@ -81,10 +81,12 @@ export function reportWorktreeRecreated<T extends { worktree?: WorktreeStartNoti
 // Layout replaces the whole record. Keep writes ordered across grid mounts,
 // and let a newly opened grid read only after the departing grid's save settles.
 let layoutWrites: Promise<void> = Promise.resolve();
+let layoutRead: Promise<Layout> | undefined;
 
 export async function getLayout() {
   await layoutWrites;
-  return json<Layout>("/api/layout");
+  layoutRead ??= json<Layout>("/api/layout").finally(() => { layoutRead = undefined; });
+  return layoutRead;
 }
 
 export function putLayout(layout: Layout) {

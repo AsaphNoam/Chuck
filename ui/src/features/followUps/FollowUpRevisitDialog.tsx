@@ -53,7 +53,7 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
   project: string;
   items: FollowUp[];
   /** sent reports whether a delivery was accepted; cancelling keeps the selection. */
-  onClose: (sent: boolean) => void;
+  onClose: (sent: boolean, receipt?: FollowUpRevisit) => void;
 }) {
   const client = useQueryClient();
   // The reviewed versions. A revision conflict replaces them with the
@@ -88,8 +88,8 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
     .filter((agent) => agent.project === projectSlug && live(agent) && (!roster || roster.includes(agent.agent_id))
       && !(origins.length === 1 && agent.agent_id === origins[0]))
     .sort((a, b) => a.name.localeCompare(b.name)), [agents, projectSlug, origins, roster]);
-  const [destination, setDestination] = useState<Destination>(sourceEligible ? "source" : others.length ? "agent" : "new");
-  const [recipientId, setRecipientId] = useState(others[0]?.agent_id ?? "");
+  const [destination, setDestination] = useState<Destination | null>(sourceEligible ? "source" : null);
+  const [recipientId, setRecipientId] = useState("");
   const [instructions, setInstructions] = useState<string>(() => readSaved(draftKey, ""));
   const [configuring, setConfiguring] = useState(false);
   const [sending, setSending] = useState(false);
@@ -113,12 +113,12 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
       const saved = navigator.locks ? await navigator.locks.request(scopeKey, save) : save();
       setSubmitted(saved);
       if (saved.request_id !== body.request_id) return;
-      await sendFollowUpRevisit(body);
+      const receipt = await sendFollowUpRevisit(body);
       localStorage.removeItem(commandPrefix + body.request_id);
       localStorage.removeItem(draftKey);
       setSubmitted(null);
       void refresh();
-      onClose(true);
+      onClose(receipt.state === "delivered", receipt);
     } catch (err) {
       const e = err as FollowUpError;
       setError(e.message);
@@ -138,6 +138,7 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
     }
   };
   const send = (launch?: FollowUpRevisitLaunch) => {
+    if (!ready || sending || (destination === "new" && !launch)) return;
     const target = destination === "source" ? { kind: "source" as const }
       : destination === "agent" ? { kind: "agent" as const, agent_id: recipientId }
       : { kind: "new" as const };
@@ -182,7 +183,9 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
     if (receipt.target_kind === "new") return `new agent ${name}`;
     return name;
   };
-  const ready = destination === "source" ? sourceEligible : destination === "agent" ? Boolean(recipientId) : true;
+  const ready = destination === "source" ? sourceEligible
+    : destination === "agent" ? others.some((agent) => agent.agent_id === recipientId)
+    : destination === "new";
   const checking = revisits.isLoading;
   const canEditRefusal = refused && !pending && revisits.isSuccess && !revisits.isFetching;
   return (
@@ -267,6 +270,7 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
                     {destination === "agent" && (
                       <div className="follow-up-recipient-nested">
                       <select aria-label="Recipient" value={recipientId} onChange={(event) => setRecipientId(event.target.value)}>
+                        <option value="">Choose an agent</option>
                         {others.map((agent) => <option key={agent.agent_id} value={agent.agent_id}>{agent.name}</option>)}
                       </select>
                       </div>
@@ -309,6 +313,7 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
                   {destination === "new" ? "Launch and send" : "Send"}
                 </button>
               )}
+              {!submitted && !pending && !ready && <p className="follow-up-revisit-hint">Choose a recipient to continue.</p>}
               {revisits.isError && <p role="alert">Could not check the earlier revisit. Reopen to try again.</p>}
             </footer>
           </Dialog.Content>
@@ -319,6 +324,7 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
           onClose={() => setConfiguring(false)}
           onConfigure={(params) => {
             const p = params as FollowUpRevisitLaunch;
+            setConfiguring(false);
             send({ role: p.role, name: p.name, backend: p.backend, model: p.model, effort: p.effort, fast: p.fast, group: p.group });
           }} />
       )}

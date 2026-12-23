@@ -127,6 +127,7 @@ repository change or commit.
   ordering across root and nested files. Search for mixed-case text shared by similarly named
   Markdown, TS and CSV files. Distinguish duplicate names by path, select two types, remove one
   badge by keyboard, and scope to a subfolder. Locate a hidden entry and an empty folder. A file
+  filter and its badge show the extension when several extensions share a type name. A file
   existing only in another project or the checkout never appears. *Verify:* project resource
   integration tests and a rendered desktop journey.
 - **A7 (implemented 2026-11-20; rendered by ui/scripts/project-files-render.mjs)** — Open a result in the modal viewer with the keyboard and inspect a rendered

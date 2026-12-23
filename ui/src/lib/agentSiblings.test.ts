@@ -22,17 +22,19 @@ describe("deriveAgentSiblings", () => {
     agent("o", { project: "other" }),
   );
 
-  it("lists the project's running agents in dashboard order", () => {
-    expect(deriveAgentSiblings(agents, "a")).toEqual([
+  const order = ["i", "a", "w", "s"];
+
+  it("lists the project's running agents in saved dashboard order, independent of snapshot order", () => {
+    expect(deriveAgentSiblings(agents, "a", order)).toEqual([
+      { id: "i", name: "I", state: "idle" },
       { id: "a", name: "A", state: "busy" },
       { id: "w", name: "W", state: "waiting_input" },
-      { id: "i", name: "I", state: "idle" },
     ]);
   });
 
   it("keeps a stopped current agent, marked stopped, after the running ones", () => {
-    expect(deriveAgentSiblings(agents, "s").map(({ id, state }) => [id, state])).toEqual([
-      ["a", "busy"], ["w", "waiting_input"], ["i", "idle"], ["s", "stopped"],
+    expect(deriveAgentSiblings(agents, "s", order).map(({ id, state }) => [id, state])).toEqual([
+      ["i", "idle"], ["a", "busy"], ["w", "waiting_input"], ["s", "stopped"],
     ]);
   });
 
@@ -43,7 +45,7 @@ describe("deriveAgentSiblings", () => {
 
   it("does not move entries on a state change", () => {
     const changed = { ...agents, a: { ...agents.a, state: "idle" } };
-    expect(deriveAgentSiblings(changed, "a").map(({ id }) => id)).toEqual(["a", "w", "i"]);
+    expect(deriveAgentSiblings(changed, "a", order).map(({ id }) => id)).toEqual(["i", "a", "w"]);
   });
 
   it("yields nothing for a lone agent, an archived page or an unhydrated store", () => {

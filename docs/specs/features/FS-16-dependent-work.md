@@ -326,7 +326,9 @@ Requirements are user- and agent/API-observable. R-item numbering is continuous 
   its project clears incompatible dependency choices as R40 requires. Validation reopens/focuses the
   affected field and submission feedback remains visible. Signal firing is a secondary bottom
   control with an explicit project and the existing project-wide release semantics; a signal wait
-  can link to that control without firing it. No new authoring API, graph editor, creator-grouping
+  can link to that control without firing it. An untouched task, schedule or signal form takes
+  its project from the current filter. Once someone edits a draft, it keeps its chosen project
+  across filter changes. No new authoring API, graph editor, creator-grouping
   mode, scheduling behavior, permission, retention policy or phone flow is introduced.
 
 - **R46 (shipped 2026-10-08)** — In Tasks, every parent with retained delegated descendants has a separate

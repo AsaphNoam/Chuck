@@ -76,7 +76,8 @@ export function ScheduleForm({ projects, initialProject, schedule, onDone }: {
   schedule?: Schedule;
   onDone?: () => void;
 }) {
-  const [project, setProject] = useState(schedule?.project ?? initialProject);
+  const [draftProject, setProject] = useState<string>();
+  const project = schedule?.project ?? draftProject ?? initialProject;
   const { data: catalog } = useProjects();
   const create = useCreateSchedule(project || undefined);
   const edit = useEditSchedule(project || undefined);
@@ -97,6 +98,7 @@ export function ScheduleForm({ projects, initialProject, schedule, onDone }: {
     <form
       className="task-create schedule-form"
       data-slot={schedule ? "controls" : "create"}
+      onChangeCapture={() => setProject((current) => current ?? project)}
       onSubmit={(event) => {
         event.preventDefault();
         setError("");
@@ -114,6 +116,8 @@ export function ScheduleForm({ projects, initialProject, schedule, onDone }: {
             if (!schedule) {
               setName("");
               setInstruction("");
+              setProject(undefined);
+              setTarget((current) => ({ ...current, agentID: "" }));
             }
             onDone?.();
           })

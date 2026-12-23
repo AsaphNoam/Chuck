@@ -663,6 +663,49 @@
   justify-content: flex-end;
 }
 
+@container agent-card (max-width: 200px) {
+  .dashboard-chat-pane .transcript-wrap:has(> .jump-to-latest) {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .dashboard-chat-pane .jump-to-latest {
+    font-size: var(--ad-size-compact);
+    grid-row: 2;
+    justify-self: center;
+    padding-inline: var(--ad-space-1);
+    position: static;
+    transform: none;
+    white-space: nowrap;
+  }
+
+  .dashboard-chat-pane .transcript-view,
+  .dashboard-chat-composer,
+  .dashboard-chat-composer .composer {
+    padding-inline: var(--ad-space-2);
+  }
+
+  .dashboard-chat-pane .permission-prompt {
+    padding-inline: var(--ad-space-2);
+  }
+
+  .dashboard-chat-pane .permission-prompt [data-slot="actions"] {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .dashboard-chat-pane .permission-prompt [data-slot="actions"] button {
+    padding-inline: var(--ad-space-1);
+    white-space: nowrap;
+  }
+
+  .agent-card-context .context-bar-row {
+    align-items: start;
+    flex-direction: column;
+    gap: 0;
+  }
+
+}
+
 .state-badge {
   align-items: center;
   display: inline-flex;

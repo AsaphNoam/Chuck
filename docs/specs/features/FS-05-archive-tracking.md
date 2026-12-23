@@ -412,7 +412,9 @@ R22's `active` validation remain binding.
   keeps every list non-null, and reports group-versus-agent totals unambiguously. A full-text query
   finds a transcript-only hit from a stopped, non-archived agent and renders it under a project group
   that exists only because of that match; `active` filters the same all-session corpus and both
-  endpoints report `search_mode`. It supersedes A1, A3, A10, and A12; A2 remains the non-null
+  endpoints report `search_mode`. Open a search result and verify both browser Back and Back to Archive
+  restore the query, including after opening a file in the result. It supersedes A1, A3, A10,
+  and A12; A2 remains the non-null
   acceptance criterion. — `TestGroupedArchivePagesPastTwoHundredSessions`,
   `TestArchiveProjectRespondsWithActionLists`,
   `ArchivePage.test.tsx` "reaches every agent when a per-project page is reordered" and

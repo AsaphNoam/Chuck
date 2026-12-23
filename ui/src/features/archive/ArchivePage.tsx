@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { restoreProject, searchArchive, searchArchiveProject } from "../../api/client";
 import { useUiStore } from "../../store/uiStore";
 import type { ArchiveProjectGroup, ArchiveResult } from "../../api/types";
@@ -76,9 +76,11 @@ function ArchiveRow({ result, query, onClick }: { result: ArchiveResult; query: 
 
 export function ArchivePage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const pushError = useUiStore((state) => state.pushError);
   const queryClient = useQueryClient();
-  const [q, setQ] = useState("");
+  const [search, setSearch] = useSearchParams();
+  const q = search.get("q") ?? "";
   const debouncedQ = useDebounce(q, 250);
   const [results, setResults] = useState<ArchiveProjectGroup[]>([]);
   const [total, setTotal] = useState(0);
@@ -144,7 +146,9 @@ export function ArchivePage() {
   });
 
   const handleClick = (result: ArchiveResult) => {
-    navigate(result.archived ? `/archive/${result.agent_id}` : `/agent/${result.agent_id}`);
+    navigate(result.archived ? `/archive/${result.agent_id}` : `/agent/${result.agent_id}`, {
+      state: { archiveSearch: location.search },
+    });
   };
 
   const searchPlaceholder = searchMode === "full_text"
@@ -164,7 +168,7 @@ export function ArchivePage() {
           type="search"
           placeholder={searchPlaceholder}
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => setSearch(e.target.value ? { q: e.target.value } : {}, { replace: true })}
           aria-label="Search archive"
           aria-describedby="archive-search-scope"
         />

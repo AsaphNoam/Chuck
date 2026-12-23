@@ -13,9 +13,9 @@ import { useSurfaceFailure } from "../../lib/surfaceFailure";
 // folder (FS-11.R11–R16, TS-08.R172/R173). List context lives only here.
 
 const TYPE_LABELS: Record<string, string> = {
-  md: "Markdown", markdown: "Markdown", ts: "TS", tsx: "TSX", js: "JS", jsx: "JSX", json: "JSON",
-  csv: "CSV", html: "HTML", htm: "HTML", txt: "Text", py: "Python", go: "Go", sh: "Shell",
-  yaml: "YAML", yml: "YAML", png: "PNG", jpg: "JPEG", jpeg: "JPEG", gif: "GIF", webp: "WebP", svg: "SVG",
+  md: "Markdown (.md)", markdown: "Markdown (.markdown)", ts: "TS", tsx: "TSX", js: "JS", jsx: "JSX", json: "JSON",
+  csv: "CSV", html: "HTML (.html)", htm: "HTML (.htm)", txt: "Text", py: "Python", go: "Go", sh: "Shell",
+  yaml: "YAML (.yaml)", yml: "YAML (.yml)", png: "PNG", jpg: "JPEG (.jpg)", jpeg: "JPEG (.jpeg)", gif: "GIF", webp: "WebP", svg: "SVG",
 };
 const NO_EXTENSION = "";
 

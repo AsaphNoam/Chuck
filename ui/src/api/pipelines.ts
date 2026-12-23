@@ -353,7 +353,10 @@ export function useDeletePipelineRun() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: deletePipelineRun,
-    onSuccess: () => qc.invalidateQueries({ queryKey: PIPELINE_QUERY_KEYS.runs }),
+    onSuccess: (_response, id) => {
+      qc.removeQueries({ queryKey: PIPELINE_QUERY_KEYS.run(id), exact: true });
+      void qc.invalidateQueries({ queryKey: PIPELINE_QUERY_KEYS.runs });
+    },
   });
 }
 

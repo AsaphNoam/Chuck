@@ -75,7 +75,21 @@
      scrolls its sticky edge meets the tray's edge with nothing peeking below. */
   .annotation-redesign .annotation-tray-footer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ad-space-3); margin: 0; padding: var(--ad-space-4) var(--ad-space-4) 0; }
   /* Recipient names must not set the minimum width of the entire footer. */
-  .annotation-redesign .annotation-tray-footer > select { min-width: 0; max-width: 100%; }
+  .annotation-redesign .annotation-tray-footer select { min-width: 0; max-width: 100%; }
+  .annotation-redesign .annotation-tray-footer:has(> .annotation-tray-destinations) {
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .annotation-tray-destinations {
+    display: grid;
+    gap: var(--ad-space-3);
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .annotation-tray-destinations + .annotation-tray-actions { position: static; }
+  .annotation-redesign:has(.annotation-tray-destinations) .annotation-tray-body { min-height: var(--ad-space-8); }
   .annotation-redesign .annotation-tray-actions { padding-bottom: var(--ad-space-4); }
   .annotation-redesign .annotation-recipient { min-width: 0; margin: 0; padding: 0; border: 0; font-size: var(--ad-size-compact); }
   .annotation-redesign .annotation-recipient legend { margin-bottom: var(--ad-space-2); font-weight: 600; }

@@ -2,6 +2,16 @@ import type { AgentState } from "../api/types";
 
 export const UNGROUPED_KEY = "_ungrouped";
 
+/** Stored card positions come first. New agents use a stable creation-time order. */
+export function orderedCardIDs(agents: Record<string, AgentState>, order: string[]): string[] {
+  const placed = new Set(order);
+  const unplaced = Object.values(agents)
+    .filter((agent) => !placed.has(agent.agent_id))
+    .sort((a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0) || a.agent_id.localeCompare(b.agent_id))
+    .map((agent) => agent.agent_id);
+  return [...order, ...unplaced].filter((id) => agents[id] && !agents[id].archived);
+}
+
 export function mostRecentMessageFirst(a: AgentState, b: AgentState) {
   return (b.last_message_at ?? 0) - (a.last_message_at ?? 0) || a.agent_id.localeCompare(b.agent_id);
 }

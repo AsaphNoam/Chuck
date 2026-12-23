@@ -63,7 +63,10 @@ export function useFileTabRoute(owner: string, keys: FileTabKeys, options: { onO
   onOpenRef.current = options.onOpen;
 
   const project = (tab: FileTab | null | undefined, push = false, draftLeaveApproved = false) =>
-    setParams((current) => writeFileTarget(current, keys, tab), { replace: !push, state: { [PROJECTED]: true, [DRAFT_LEAVE_APPROVED]: draftLeaveApproved } });
+    setParams((current) => writeFileTarget(current, keys, tab), {
+      replace: !push,
+      state: { ...location.state, [PROJECTED]: true, [DRAFT_LEAVE_APPROVED]: draftLeaveApproved },
+    });
   const jump = (id: string) => setJumps((current) => ({ ...current, [id]: (current[id] ?? 0) + 1 }));
 
   // Each address is applied once; a repeated run for the same location (React's
