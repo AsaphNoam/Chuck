@@ -275,7 +275,11 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	// (target live, rolled back, or error status) even if the client goes away:
 	// a request-scoped cancel would abort the target start and force a rollback.
 	ctx := context.WithoutCancel(r.Context())
-	s.cancelAndWait(ctx, id, switchCancelTimeout)
+	// Terminal Cancel signals the process group directly. Let Stop own the
+	// terminal cutover so it can refuse before any signal is delivered.
+	if sourceDriver == "" {
+		s.cancelAndWait(ctx, id, switchCancelTimeout)
+	}
 	terminalCutover := sourceDriver != "" || targetDriver != ""
 	if ae := s.stopSwitchSource(r.Context(), ctx, agent, prev, previousSnapshot, terminalCutover, targetSetup, rollbackSetup); ae != nil {
 		s.logSwitchFailure(id, ae.Code, ae.Message)
@@ -546,13 +550,20 @@ func (s *Server) stopSwitchSource(requestCtx, stopCtx context.Context, agent sta
 			return apiError(runtime.CodeInternal, "could not record the source terminal switch checkpoint")
 		}
 	}
-	if err := s.registry.Stop(stopCtx, id); err != nil {
-		if !errors.Is(err, runtime.ErrNoHandle) {
-			return orphanReapAPIError("stop current runtime: ", err)
+	err = s.registry.Stop(stopCtx, id)
+	action := "stop current runtime: "
+	if errors.Is(err, runtime.ErrNoHandle) {
+		err = s.reapOrphanRuntime(id)
+		action = "reap orphan runtime: "
+	}
+	if err != nil {
+		if terminalCutover && runtime.ProcessStopRefused(err) {
+			if clearErr := s.stateStore.DeleteTerminalSwitch(id); clearErr != nil {
+				s.log.Error("clear refused terminal switch", "agent_id", id, "err", clearErr)
+				return apiError(runtime.CodeInternal, "Switch was refused and its checkpoint could not be cleared. Use Stop to complete recovery.")
+			}
 		}
-		if err := s.reapOrphanRuntime(id); err != nil {
-			return orphanReapAPIError("reap orphan runtime: ", err)
-		}
+		return orphanReapAPIError(action, err)
 	}
 	return nil
 }

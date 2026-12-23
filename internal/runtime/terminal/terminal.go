@@ -505,7 +505,6 @@ func (r *Runtime) retire(a *termAgent, detail string) (bool, error) {
 		a.mu.Unlock()
 		return false, nil
 	}
-	a.retiring = true
 	err := r.cleanup(a, detail)
 	if err == nil {
 		a.stopped = true
@@ -668,11 +667,25 @@ func (r *Runtime) cleanup(a *termAgent, detail string) error {
 	if err == nil && row.Generation != a.generation {
 		return fmt.Errorf("%w: running generation changed", rt.ErrTerminalCleanupPending)
 	}
+	var stopErr error
+	if !a.viewClosed {
+		stopErr = r.terminate(a)
+		if rt.ProcessStopRefused(stopErr) {
+			if !a.retiring {
+				return stopErr
+			}
+			return fmt.Errorf("%w: %v", rt.ErrTerminalCleanupPending, stopErr)
+		}
+	}
+	a.retiring = true
 	r.retireAntigravityBinding(a.agentID, a.generation)
 	if err := r.store.RetireRunningHooks(a.agentID, a.generation); err != nil {
 		return fmt.Errorf("%w: revoke terminal hooks: %v", rt.ErrTerminalCleanupPending, err)
 	}
-	if err := r.closeOwned(a); err != nil {
+	if stopErr != nil {
+		return stopErr
+	}
+	if err := r.closeView(a); err != nil {
 		return err
 	}
 	if err := rt.SettleStoppedRow(r.store, state.RunningEntry{AgentID: a.agentID, Generation: a.generation}, detail); err != nil {
@@ -687,6 +700,13 @@ func (r *Runtime) closeOwned(a *termAgent) error {
 	}
 	if err := r.terminate(a); err != nil {
 		return err
+	}
+	return r.closeView(a)
+}
+
+func (r *Runtime) closeView(a *termAgent) error {
+	if a.viewClosed {
+		return nil
 	}
 	a.closePTYHub()
 	if err := a.driver.CloseTab(a.tab); err != nil {

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -1041,6 +1042,7 @@ func TestUnverifiedOrphanRefusesStopAndSwitch(t *testing.T) {
 	}{
 		{"/stop", nil},
 		{"/switch-runtime", map[string]string{"model": "opus"}},
+		{"/switch-runtime", map[string]string{"interface": "terminal"}},
 	} {
 		resp, body := post(t, ts.URL+"/api/sessions/"+id+call.path, call.body)
 		if resp.StatusCode != http.StatusConflict || !strings.Contains(string(body), "stop it manually") {
@@ -1056,6 +1058,9 @@ func TestUnverifiedOrphanRefusesStopAndSwitch(t *testing.T) {
 		}
 		if srv.registry.Owns(id) {
 			t.Fatalf("%s started a second runtime beside the orphan", call.path)
+		}
+		if _, err := srv.stateStore.TerminalSwitch(id); !errors.Is(err, state.ErrNotFound) {
+			t.Errorf("%s left a recovery checkpoint after an ownership refusal: %v", call.path, err)
 		}
 	}
 }
@@ -1170,6 +1175,12 @@ type switchRecordingTerminal struct {
 	*terminal.Runtime
 	store    *state.Store
 	restored runtime.LaunchSpec
+	cancels  atomic.Int32
+}
+
+func (r *switchRecordingTerminal) Cancel(ctx context.Context, id string) (bool, error) {
+	r.cancels.Add(1)
+	return r.Runtime.Cancel(ctx, id)
 }
 
 func (r *switchRecordingTerminal) Resume(ctx context.Context, spec runtime.LaunchSpec, id string) (*runtime.Handle, error) {
@@ -1213,8 +1224,12 @@ func TestSwitchRollbackRestoresRecordedTerminalDriver(t *testing.T) {
 	}
 	installAppliedIdentityFailure(t, srv, "NEW.interface = 'chat'")
 	resp, body := post(t, url, map[string]string{"interface": "chat"})
-	if resp.StatusCode != http.StatusInternalServerError || apiErrorCode(t, body) != runtime.CodeSwitchFailedRolledBack {
+	if resp.StatusCode != http.StatusInternalServerError || apiErrorCode(t, body) != runtime.CodeSwitchFailedRolledBack ||
+		!strings.Contains(string(body), "applied identity unavailable") {
 		t.Fatalf("switch: %d %s", resp.StatusCode, body)
+	}
+	if rec.cancels.Load() != 0 {
+		t.Error("Switch sent a separate interrupt to the terminal source before Stop")
 	}
 	if rec.restored.Driver != "tmux" || rec.restored.LastSessionID != previous.SessionID ||
 		rec.restored.Generation == previous.Generation || rec.restored.HookToken == previous.HookToken {

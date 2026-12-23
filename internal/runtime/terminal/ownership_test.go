@@ -85,6 +85,41 @@ func TestStopRefusesUnprovedGroupAndRetainsOwnership(t *testing.T) {
 	}
 }
 
+func TestRefusedTerminalStopKeepsHookAndPTY(t *testing.T) {
+	unknown := stubUnknownBirth(t)
+	f := newDriverFixture(t)
+	row := f.launch(t, "a_unproved_pty", "xterm", filepath.Join(t.TempDir(), "out"))
+	row.HookToken = "live-terminal-hook"
+	if err := f.store.WriteRunning(row); err != nil {
+		t.Fatal(err)
+	}
+
+	unknown.Store(true)
+	err := f.r.Stop(context.Background(), row.AgentID)
+	unknown.Store(false)
+	if !errors.Is(err, rt.ErrProcessUnverified) {
+		t.Fatalf("Stop with unknown proof = %v, want refusal", err)
+	}
+	if rt.ClassifyProcess(row.PID, row.ProcessBirth) != rt.ProcessOwned {
+		t.Fatal("refused Stop lost the live process")
+	}
+	if err := f.store.ValidateHookToken(row.AgentID, row.HookToken); err != nil {
+		t.Errorf("live terminal hook after refused Stop: %v", err)
+	}
+	conn, err := f.r.Bridge(row.AgentID)
+	if err != nil {
+		t.Errorf("attach to live PTY after refused Stop: %v", err)
+	} else {
+		defer conn.Close()
+		if _, err := conn.Write([]byte("still live")); err != nil {
+			t.Errorf("write to live PTY after refused Stop: %v", err)
+		}
+	}
+	if err := f.r.Stop(context.Background(), row.AgentID); err != nil {
+		t.Fatalf("retry Stop: %v", err)
+	}
+}
+
 // ASW3-2: an unreadable birth is not an exit. The watcher keeps the view
 // owned through unknown and recovered proof and reports only a confirmed exit.
 func TestUnverifiedViewIsNotPublishedAsExited(t *testing.T) {

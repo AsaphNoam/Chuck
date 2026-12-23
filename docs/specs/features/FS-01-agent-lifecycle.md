@@ -315,9 +315,12 @@ orphaned processes.
 - **R13** — **Switch runtime** (`POST /api/sessions/{id}/switch-runtime`) changes any subset of
   `interface` (chat ↔ terminal), `backend`, and `model` on a **running** agent, preserving
   conversation history. At least one field must differ from the current identity. The server cancels
-  any in-flight turn (bounded wait), stops the current runtime, persists the new identity under the
+  any in-flight chat turn (bounded wait), stops the current runtime, persists the new identity under the
   **unchanged** `agent_id`, and resumes. The UI drives switch through the core application dialog
   described by R32.
+  A terminal source goes straight to the ownership-checked Stop. When Switch refuses before
+  signaling the source, its existing hook and PTY remain usable and Switch can be retried
+  once ownership proof is available.
 - **R14** — History is preserved one of two ways, reported in the response `history_handoff`:
   - **`native_resume`** — a **same-backend** switch (e.g. interface-only, or a model swap the backend
     supports on resume) keeps the CLI's own native session; only the changed argument differs.

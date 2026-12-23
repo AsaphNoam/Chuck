@@ -20,6 +20,8 @@ type ProcessUnverifiedError struct {
 	PID int
 	// Leaderless: the recorded leader is gone but its group still has members.
 	Leaderless bool
+	// StopStarted means a signal was delivered before proof became unavailable.
+	StopStarted bool
 }
 
 func (e *ProcessUnverifiedError) Error() string {
@@ -30,6 +32,12 @@ func (e *ProcessUnverifiedError) Error() string {
 }
 
 func (e *ProcessUnverifiedError) Unwrap() error { return ErrProcessUnverified }
+
+// ProcessStopRefused reports an ownership refusal before any Stop signal.
+func ProcessStopRefused(err error) bool {
+	var refusal *ProcessUnverifiedError
+	return errors.As(err, &refusal) && !refusal.StopStarted
+}
 
 // ProcessState classifies a recorded owned process against the live OS.
 type ProcessState int
@@ -58,6 +66,10 @@ func ClassifyProcess(pid int, birth time.Time) ProcessState {
 	}
 	started, err := ProcessStartTime(pid)
 	if err != nil {
+		// A child can be reaped between the liveness and birth reads.
+		if !PidAlive(pid) {
+			return ProcessExited
+		}
 		return ProcessUnverified
 	}
 	if started.UnixMicro() != birth.UnixMicro() {
@@ -159,12 +171,15 @@ func StopRecordedProcess(pid int, birth time.Time, grace time.Duration) error {
 	case ProcessUnverified:
 		return &ProcessUnverifiedError{PID: pid}
 	}
+	stopStarted := false
 	return stopAndReap(pid, grace, func(sig syscall.Signal) error {
 		switch ClassifyProcess(pid, birth) {
 		case ProcessOwned:
-			_ = syscall.Kill(-pid, sig)
+			if syscall.Kill(-pid, sig) == nil {
+				stopStarted = true
+			}
 		case ProcessUnverified:
-			return &ProcessUnverifiedError{PID: pid}
+			return &ProcessUnverifiedError{PID: pid, StopStarted: stopStarted}
 		}
 		return nil
 	}, func(bound time.Duration) bool {
