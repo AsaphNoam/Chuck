@@ -601,8 +601,16 @@ export function auditPresentation(root) {
   if (!routes.includes("import.meta.env.DEV") || !routes.includes('import("./presentation/VisualMatrix")')) add("src/routes.tsx", "fixture-gate", "visual matrix must remain development-only");
 
   const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  if (packageJson.scripts?.prebuild !== "npm run check:styles") add("package.json", "wiring", "prebuild must run check:styles");
-  if (!packageJson.scripts?.["check:styles"]?.includes("--max-warnings 0")) add("package.json", "wiring", "check:styles must reject Stylelint warnings");
+  const verificationPath = "scripts/verify.sh";
+  const verification = fs.readFileSync(path.join(root, verificationPath), "utf8");
+  if (packageJson.scripts?.build !== `sh ${verificationPath} build` ||
+      !/^build\(\) \{\n\s+check_styles$/m.test(verification)) {
+    add(verificationPath, "wiring", "build must run the style gate before compiling");
+  }
+  if (packageJson.scripts?.["check:styles"] !== `sh ${verificationPath} styles` ||
+      !/^check_styles\(\) \{\n\s+.*\bstylelint\b.* --max-warnings 0$/m.test(verification)) {
+    add(verificationPath, "wiring", "check:styles must reject Stylelint warnings");
+  }
 
   const matchedExceptions = new Set();
   const exceptionKeys = new Set();

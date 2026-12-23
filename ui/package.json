@@ -8,10 +8,10 @@
   },
   "scripts": {
     "dev": "vite",
-    "check:styles": "stylelint \"src/**/*.css\" --max-warnings 0 && node --test scripts/*.test.mjs && node scripts/check-presentation-contract.mjs",
-    "prebuild": "npm run check:styles",
-    "build": "tsc -b && vite build",
-    "test": "vitest run",
+    "check:styles": "sh scripts/verify.sh styles",
+    "deps:ci": "sh scripts/verify.sh install",
+    "build": "sh scripts/verify.sh build",
+    "test": "sh scripts/verify.sh test",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -43,7 +43,7 @@ jobs:
 
       - name: Install UI dependencies
         working-directory: ui
-        run: npm ci
+        run: npm run deps:ci
 
       - name: UI tests
         working-directory: ui

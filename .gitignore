@@ -16,6 +16,7 @@ ui/*.tsbuildinfo
 # Node
 node_modules/
 ui/node_modules/
+ui/.verification.lock
 mcp/node_modules/
 
 # Local runtime / editor

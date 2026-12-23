@@ -38,6 +38,15 @@ are recorded. CI retains R8's full clean-clone checks; release requires full Go/
 the `/release` skill, allowing this reuse. Failures remain visible and may not be hidden by removing or
 weakening tests.
 
+Local UI verification commands share one exclusive, checkout-local lock. `make ui`,
+`make embed`, and the source installer hold it across dependency replacement and build,
+including the embed copy where applicable. Use `cd ui && npm run deps:ci` for a standalone
+clean install. It shares the lock with `npm test`, `npm run build`, and `npm run check:styles`.
+A concurrent command exits with retry guidance before touching dependencies or build output.
+The lock uses macOS `lockf` or Linux `flock` and is released when its owning processes exit.
+Run raw npm dependency mutations and ad hoc Vite commands separately from verification.
+Vitest defaults to one fork per run to fit the measured local verification budget.
+
 **R6 — Acceptance tests name the requirement they prove.** New or materially touched tests that prove
 a feature acceptance item include an exact `FS-nn.Ak` comment. Specs point back to load-bearing
 tests/code; behavior/architecture commits carry relevant IDs in the subject or `Spec:` trailer.
@@ -602,6 +611,8 @@ shared target guarantees.
 - Purposeful test authoring (R35): the `write-tests` skill and its work/fix triggers.
   Skill forward-testing and source
   research are retained in `docs/archive/reviews/workflow-skills-2026-10-20.md`.
+- Local UI verification (R3–R5/R8): `ui/scripts/verify.sh`, `ui/package.json`,
+  `ui/vitest.config.ts`, `Makefile`, `install.sh` and hosted CI.
 - Operator closure (R34): `internal/cli/operator_contract_test.go`, the family wire tests,
   `operator_follow_test.go` and `operator_process_test.go`; the latter builds the executable
   and uses an isolated real loopback server/fake ACP. Focused race checks verify observer cleanup.

@@ -49,9 +49,11 @@ function fixture({
   fs.writeFileSync(path.join(root, "src", "styles", "index.css"), `@layer ${LAYERS};\n@import \"./tokens.css\";\n@import \"./components/fixture.css\";\n${skinImports}`);
   fs.writeFileSync(path.join(root, "src", "routes.tsx"), 'const routes = import.meta.env.DEV ? import("./presentation/VisualMatrix") : [];');
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ scripts: {
-    "check:styles": "stylelint src/**/*.css --max-warnings 0 && node --test scripts/*.test.mjs && node scripts/check-presentation-contract.mjs",
-    prebuild: "npm run check:styles",
+    "check:styles": "sh scripts/verify.sh styles",
+    build: "sh scripts/verify.sh build",
   } }));
+  fs.mkdirSync(path.join(root, "scripts"));
+  fs.copyFileSync(new URL("./verify.sh", import.meta.url), path.join(root, "scripts", "verify.sh"));
   return root;
 }
 
@@ -70,11 +72,10 @@ test("requires the build style gate without requiring a test hook", () => {
   // TS-08.R17: focused tests can skip styles, but the completion build cannot.
   const root = fixture();
   assert.deepEqual(auditPresentation(root), []);
-  const file = path.join(root, "package.json");
-  const config = JSON.parse(fs.readFileSync(file, "utf8"));
-  delete config.scripts.prebuild;
-  fs.writeFileSync(file, JSON.stringify(config));
-  expectFailure(root, "prebuild must run check:styles");
+  const file = path.join(root, "scripts", "verify.sh");
+  const script = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(file, script.replace("build() {\n  check_styles\n", "build() {\n"));
+  expectFailure(root, "build must run the style gate before compiling");
 });
 
 test("accepts a declared, statically imported, scoped built-in skin", () => {

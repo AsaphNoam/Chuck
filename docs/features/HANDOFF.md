@@ -22,6 +22,18 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Local UI verification (2026-12-23)** — Closed **MAC-MEMORY-1**
+  (TS-06.R3–R5/R8, TS-08.R17, INV §§4/5/16/17). Make, the source installer and the
+  npm verification commands share a checkout-local lock. Vitest defaults to one fork.
+  On macOS, the dependency overlap, interrupted-run retry, serialized embed and full
+  UI suite (1,748 tests) passed. The full suite had no overlapping sampled fork
+  lifetimes. All owned process groups exited. The independent Codex `gpt-6.3-astra`
+  Medium check (`tk_308a8a8119993e1c`) confirmed that the old Make recipe fails
+  the dependency-preservation assertion. `make check-specs` and `git diff --check`
+  passed. Evidence is in shared resources `mac-memory-1/fix/`. Attribution for the
+  November resets remains undetermined. The incident records are in
+  `memory-incident-2026-11-29/` and `mac-memory-1/`.
+
 - **Pipeline Stop CLI journey (2026-12-23)** — Closed **CLI-PIPELINE-STOP-1**
   (FS-14.R70, FS-22.A5/A7, TS-09.R12, INV §§5/17). The journey waits for the
   standing stage to start, verifies HTTP 409 for an older positive revision and
@@ -1181,36 +1193,6 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
-
-### MAC-MEMORY-1 — local UI verification races and resource load — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Worth fixing** — **confirmed verification defect** in `Makefile` (`ui`/`embed`) and
-  `ui/package.json` (`test`). In one checkout, `make embed` runs `npm ci`, which removes
-  modules from the tree a live Vitest worker reads and writes. On macOS 15.7.7, at
-  `4aa775dc`, two controlled overlaps in a disposable copy made a running one-worker probe
-  lose `debug`. Both installs failed with `ENOTEMPTY` under `node_modules/.vite`. The
-  install/test path is unchanged since the reported source revision `e35e81f8`. Hosted CI
-  already runs install, test and build sequentially (TS-06.R3–R5/R8, INV §§5/17).
-  The fix owner should coordinate dependency readers and writers across local verification
-  entry points and repeat the overlap and serialized control.
-- **Worth fixing** — **confirmed resource-budget gap** in `ui/vitest.config.ts`. Vitest 2.1.9
-  defaults to nine fork workers for a normal run on this 10-CPU Mac. The default uses CPU
-  availability, and TS-06.R5 specifies verification coverage without a numeric memory budget
-  (INV §§4/16 resource ownership and bounds). Determine a host-appropriate bound and verify
-  process ownership and teardown before retries. The capped test uses one fork with a
-  1,024 MiB Node old-space limit and samples Node PID, PPID, argv and RSS. Serialized
-  `make embed`, the dependency probe and the full capped suite (1,748 tests) passed.
-  Sampled Node RSS peaked at 1,257 MiB during the suite and 1,332 MiB during embed.
-  All owned process groups exited. `make check-specs` and `git diff --check` passed.
-
-**Incident attribution.** The operator reported two Mac freezes/resets while Chuck verified
-Ungrouped actions on November 29. Jetsam reports confirm compressor exhaustion before the first
-button reset, with Node largest. Repeated overlapping verification and Chrome memory use are
-probable contributors. Ownership of the hottest Node PIDs, the affected Chrome tabs and the
-second reset's memory state remain undetermined. Attribution would need timestamped PID/PPID/argv
-and Chrome renderer-to-tab mapping before pressure, plus a memory snapshot before the second reset.
-Original evidence and follow-up logs are in shared resources `memory-incident-2026-11-29/`
-and `mac-memory-1/`.
 
 ### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

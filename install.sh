@@ -20,7 +20,6 @@ cd "$ROOT"
 BINARY="chuck"
 PKG="github.com/AsaphNoam/Chuck"
 VERSION_PKG="${PKG}/internal/version"
-EMBED_DIR="internal/server/ui/dist"
 
 # Pinned official ACP adapter for the Claude chat runtime (TS-04.R13). The Go
 # runtime targets the ACP protocol version this adapter negotiates; bump this pin
@@ -60,13 +59,8 @@ if [ "${INSTALL_ACP:-0}" = "1" ]; then
   npm install -g "${CLAUDE_ACP_PKG}@${CLAUDE_ACP_VERSION}"
 fi
 
-echo "==> Building UI (ui/dist)"
-( cd ui && npm ci && npm run build )
-
-echo "==> Embedding UI into ${EMBED_DIR}"
-rm -rf "${EMBED_DIR}"
-mkdir -p "${EMBED_DIR}"
-cp -R ui/dist/. "${EMBED_DIR}/"
+echo "==> Building and embedding UI"
+sh ui/scripts/verify.sh embed
 
 echo "==> Building ${BINARY} (version ${VERSION}, commit ${COMMIT})"
 mkdir -p bin

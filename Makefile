@@ -30,13 +30,11 @@ all: build
 
 ## ui: build the React/Vite UI into ui/dist
 ui:
-	cd ui && npm ci && npm run build
+	sh ui/scripts/verify.sh rebuild
 
 ## embed: copy the built UI into the Go embed location
-embed: ui
-	rm -rf $(EMBED_DIR)
-	mkdir -p $(EMBED_DIR)
-	cp -R ui/dist/. $(EMBED_DIR)/
+embed:
+	sh ui/scripts/verify.sh embed
 
 ## build: build the chuck binary (assumes embed dir is populated)
 build:

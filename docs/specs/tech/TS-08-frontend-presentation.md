@@ -98,8 +98,9 @@ primitive seam; the rejected alternatives are recorded in §5.
 ### 2.1 Maintenance safeguards
 
 - **R17** — Stylelint and a repository-owned dependency-light contract checker run as
-  `npm run check:styles`. NPM `prebuild` invokes it, so the UI completion build, CI, `make embed`,
-  and `make dist` retain presentation validation. `npm test` runs Vitest directly, including focused
+  `npm run check:styles`. The shared UI build runs the same gate under the verification lock
+  before compilation, so the UI completion build, CI, `make embed`, and `make dist` retain
+  presentation validation. `npm test` runs Vitest, including focused
   file/case selections, without repeating style checks before the build. Tool versions are pinned
   in the UI lockfile.
 - **R18** — Stylelint rejects invalid CSS, duplicate properties/selectors where unsafe,
