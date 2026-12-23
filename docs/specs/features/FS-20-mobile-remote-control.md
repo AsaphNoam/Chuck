@@ -880,6 +880,9 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
 - A6 (automated half): `internal/server/keepawake_test.go`, `internal/remote/keepawake_test.go`.
 - A7: `ui/src/remote/PhoneApp.test.tsx`, `AgentScreen.test.tsx` (unreachable, stale, disabled,
   first decision wins).
+- R13: `ui/src/remote/AgentScreen.test.tsx` verifies contiguous, duplicate-free history after
+  two successive live gaps, including retry after a failed bridge read, and separately checks
+  the visible return to the latest window when the recovery bound is exhausted.
 - Settings: `ui/src/features/settings/RemoteEditor.test.tsx`.
 - A9 (automated half): `AgentScreen.test.tsx` (diff annotation);
   `internal/server/remote_routes_test.go` (`TestRemoteReplaceValidatesChosenRuntime`,

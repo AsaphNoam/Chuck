@@ -22,6 +22,15 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+<a id="ui-remote-gaps-1"></a>
+
+- **Successive phone gap recovery (2026-12-23)** — Closed **UI-REMOTE-GAPS-1**
+  (FS-20.R13, TS-13.R18, INV §§16/17). Small transcript windows verify the failed
+  bridge-read retry and complete, ordered, duplicate-free history after each gap.
+  The separate bounded-rebase test passed. A disposable fixture that forces a
+  second-gap rebase failed the repaired assertion. Evidence is in shared resources
+  `ui-remote-gaps-1/`.
+
 <a id="sidecar-stdin-verify-1"></a>
 
 - **Sidecar stalled input (2026-12-23)** — Closed **SIDECAR-STDIN-VERIFY-1**. The
@@ -1194,42 +1203,6 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
-
-### UI-REMOTE-GAPS-1 — successive phone gap recovery assertion accepts a rebase — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Must fix** (FS-20.R13, TS-13.R18, INV §§16/17). The December 19–20 local
-  full UI suites repeatedly failed “recovers two successive live gaps without
-  losing the loaded history” in `ui/src/remote/AgentScreen.test.tsx` while waiting
-  for “Gap question 9400”. This started on `6cc83db5` plus the pipeline manifest
-  reader repair, recurred on the Copy image and ANN-RECIPIENT-OVERFLOW-1 fixes,
-  and passed on isolated reruns. The reports describe a mocked UI test.
-
-  **Confirmed verification defect** on `3f04deb2` (Darwin arm64, Node 22.23.1,
-  Vitest 2.1.9, jsdom/MSW). View more fixes the anchor at 1,501. When the
-  second live window starts at 7,901, three 1,500-event reads take the bridge
-  only back to 3,401. The recovery effect in `ui/src/remote/AgentScreen.tsx`
-  reaches the specified three-read bound and visibly rebases. Focused and
-  full-suite traces show the fresh unanchored read and rebase message before
-  the assertion accepts row 9,400. The test never checks retained history
-  after either gap. No repair to this test landed since the reports.
-
-  **Probable timeout mechanism.** Two archived failures show 3,401 at the top
-  of the transcript, matching the exhausted bridge before rebase. The
-  instrumented full suite passed all 1,748 tests, with the second window
-  taking longer to settle than in isolation. A 2,200 ms second-window deadline
-  reproduced the missing row followed by eventual rebase. The original
-  20-second deadline did not recur here. The historical traces lack timestamps
-  for the final bridge response, rebase and React commit, so the exact cause
-  of the delay remains undetermined. The investigation establishes a test
-  defect. Product failure and a requirement gap were not observed.
-
-  **Next owner** is `/fix UI-REMOTE-GAPS-1`. Use small serialized mock windows
-  to drive two reconnectable gaps with the original failed-read retry. Verify
-  retained rows and bridge continuity, uniqueness and absence of a rebase
-  after both gaps. Keep the existing separate bounded-rebase test. The
-  disposable three-event fixture and bounded-rebase test passed together.
-  Forcing the second gap beyond the bound failed the candidate assertion.
-  Shared resources `ui-remote-gaps-1/` contain the traces and fixture.
 
 ### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

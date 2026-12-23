@@ -1299,38 +1299,41 @@ describe("AgentScreen", () => {
     expect(screen.getByText("Live edge")).toBeInTheDocument();
   });
 
+  // FS-20.R13: each recovery reconnects the loaded history within three reads.
   it("recovers two successive live gaps without losing the loaded history", async () => {
-    const history = Array.from({ length: 3000 }, (_, index) => ({ agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `Gap question ${index + 1}` } }));
-    let failNextGapRead = false;
+    const history = questions(1, 6);
+    const olderReads: number[] = [];
+    let firstGapReadFailed = false;
     server.use(http.get("/api/sessions/a1/transcript", ({ request }) => {
       const url = new URL(request.url);
       const before = Number(url.searchParams.get("before_seq"));
-      const since = Number(url.searchParams.get("since_seq"));
-      if (before && failNextGapRead) {
-        failNextGapRead = false;
+      if (before) olderReads.push(before);
+      if (before === 8 && !firstGapReadFailed) {
+        firstGapReadFailed = true;
         return HttpResponse.json({ error: { code: "internal", message: "temporary history read failure" } }, { status: 500 });
       }
-      const eligible = history.filter((event) => (!before || event.seq < before) && event.seq > since);
-      return HttpResponse.json({ agent_id: "a1", events: eligible.slice(-1500), has_more: eligible.length > 1500, pending_permission: null, latest_assistant: "" });
+      return HttpResponse.json(historyWindow(history, url, 3));
     }));
     renderScreen();
-    await screen.findByText("Gap question 1501");
+    await screen.findByText("Q 6");
     fireEvent.click(await screen.findByRole("button", { name: "View more" }));
-    await screen.findByText("Gap question 1");
-    for (const end of [6200, 9400]) {
-      for (let seq = history.length + 1; seq <= end; seq++) history.push({ agent_id: "a1", seq, type: "user_text", ts: "", data: { text: `Gap question ${seq}` } });
-      if (end === 6200) failNextGapRead = true;
+    await screen.findByText("Q 1");
+    // The windows starting at Q 8 and Q 11 take two and three
+    // successful bridge reads respectively to reconnect to Q 4.
+    for (const end of [10, 13]) {
+      history.push(...questions(history.length + 1, end));
       act(() => useConnection.setState({ transcriptRev: { a1: end } }));
-      if (end === 6200) {
+      if (end === 10) {
         await screen.findByText("temporary history read failure");
         fireEvent.click(screen.getByRole("button", { name: "View more" }));
       }
-      await screen.findByText(`Gap question ${end}`, {}, { timeout: 20_000 });
+      await screen.findByText(`Q ${end}`);
+      expect(screen.queryByText(/returned to the latest messages/)).toBeNull();
+      expect(screen.getAllByText(/^Q \d+$/).map((row) => row.textContent))
+        .toEqual(history.map((event) => event.data.text));
     }
-    expect(screen.getAllByText("Gap question 9400")).toHaveLength(1);
-    // Rendering 4,700 rows takes ~4.4 s on CI runners and over 5 s per gap under
-    // a loaded full-suite run, so the waits are liveness bounds, not budgets.
-  }, 60_000);
+    expect(olderReads).toEqual([4, 8, 8, 5, 11, 8, 5]);
+  });
 
   // BUG-PHONE-JITTER-1: once View more is open and the turn after its anchor
   // outgrows the 1,500-event live window, every new event slides the window's
