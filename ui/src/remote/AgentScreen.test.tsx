@@ -1189,22 +1189,44 @@ describe("AgentScreen", () => {
 
   it("releases superseded live windows during sustained refreshes and on navigation", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const view = render(<QueryClientProvider client={client}><AgentScreen agentId="a1" /></QueryClientProvider>);
     const payload = "x".repeat(1_950_000);
-    for (let rev = 1; rev <= 7; rev++) {
-      live = { ...fullWindow, pending_permission: null, events: [
-        ...questions(rev, rev),
-        { type: "tool_result", seq: rev + 10, data: { output: payload } },
-      ] };
-      act(() => useConnection.setState({ transcriptRev: { a1: rev } }));
-      await screen.findByText(`Q ${rev}`);
+    const revisionHeader = "x-test-transcript-revision";
+    let revision = 1;
+    server.use(http.get("/api/sessions/a1/transcript", () => HttpResponse.json({
+      ...fullWindow,
+      pending_permission: null,
+      events: [
+        ...questions(revision, revision),
+        { type: "tool_result", seq: revision + 10, data: { output: payload } },
+      ],
+    }, { headers: { [revisionHeader]: String(revision) } })));
+    const delivered = new Set<string>();
+    const recordResponse = ({ response }: { response: Response }) => {
+      const servedRevision = response.headers.get(revisionHeader);
+      if (servedRevision !== null) delivered.add(servedRevision);
+    };
+    server.events.on("response:mocked", recordResponse);
+    try {
+      useConnection.setState({ transcriptRev: { a1: revision } });
+      const view = render(<QueryClientProvider client={client}><AgentScreen agentId="a1" /></QueryClientProvider>);
+      for (; revision <= 7; revision++) {
+        if (revision > 1) act(() => useConnection.setState({ transcriptRev: { a1: revision } }));
+        // Wait for delivery and rendering before replacing the fixture. The deadline
+        // bounds liveness while MSW and the client process a near-2 MiB window.
+        await waitFor(() => {
+          expect(delivered.has(String(revision))).toBe(true);
+          expect(screen.getByText(`Q ${revision}`)).toBeInTheDocument();
+        }, { timeout: 3_000 });
+      }
+      const retained = () => client.getQueriesData({ queryKey: ["transcript"] });
+      await waitFor(() => expect(retained()).toHaveLength(1));
+      expect(JSON.stringify(retained()).length).toBeLessThan(2 * 1024 * 1024);
+      view.unmount();
+      await waitFor(() => expect(retained()).toHaveLength(0));
+    } finally {
+      server.events.removeListener("response:mocked", recordResponse);
     }
-    const retained = () => client.getQueriesData({ queryKey: ["transcript"] });
-    await waitFor(() => expect(retained()).toHaveLength(1));
-    expect(JSON.stringify(retained()).length).toBeLessThan(2 * 1024 * 1024);
-    view.unmount();
-    await waitFor(() => expect(retained()).toHaveLength(0));
-  });
+  }, 25_000);
 
   it.each(["revision event", "live refresh"] as const)("cancels an older read when a %s reveals revised history", async (source) => {
     const active = new Set<number>();

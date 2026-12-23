@@ -163,8 +163,8 @@ closed. The release owner owes redistribution and artifact evidence. The provide
 operator owns the [updater, write protection and signed-in gates](ACCEPTANCE-GATES.md#antigravity-distribution-activation).
 
 Desktop stopped-agent recency (`428e1b85`, FS-02.R45/A28 and FS-12.R37/A13): `/fix` closed
-STOPPED-RECENCY-1 and -2 in `9caf9dd8..18403184`
-([closure](#desktop-stopped-agent-recency-review)). STOPPED-RECENCY-VERIFY-1 stays open.
+STOPPED-RECENCY-1 and -2 in `9caf9dd8..18403184` and repaired the phone transcript-refresh
+check ([closure](#desktop-stopped-agent-recency-review)).
 
 <a id="connect-native-antigravity-configuration"></a>
 <a id="antigravity-configuration-implementation-review"></a>
@@ -1420,24 +1420,15 @@ SharedWorker removed. Worker join replay is covered by a unit test and the revie
 run. `TestClaudeProberUsesTheSelectedExecutable` fails on clean HEAD when `CHUCK_RUNTIME_ROOT`
 is set by an installed runtime, so the Go suites ran with it unset.
 
-### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Worth fixing** (confirmed verification defect, 2026-12-23). The test
-  `releases superseded live windows during sustained refreshes and on navigation`
-  (`ui/src/remote/AgentScreen.test.tsx:1190`) waits up to one second per rendered question
-  while MSW serializes and delivers seven near-2 MiB responses. That deadline can fail before
-  testing retention (TS-13.R18, FS-20.R13, INV §17). Delaying only the sixth fixture response
-  by 1,250 ms reproduced the Q 6 timeout with Q 5 still visible. Allowing the same refresh to
-  finish rendered Q 6, then Q 7, with one retained window under 2 MiB before unmount and zero
-  afterward. The original full run at `428e1b85` reported the same visible state and passed
-  1,701 other tests. Unmodified full reruns passed at `428e1b85` (1,702) and `a61e3e28` (1,748).
-  **Original incident attribution is probable timing with an undetermined phase.** The captured DOM
-  cannot tell whether the sixth request started, returned, reached query success, or was
-  still waiting for React to commit. No product defect or requirement gap was established.
-  Evidence and the probe are in shared resources `stopped-recency-verify-1/`.
-  Next owner: `/fix` should synchronize refresh completion at the mocked read and render
-  boundary with a bounded liveness check. Preserve seven real refreshes and the cache count,
-  byte bound and unmount assertions. Verify the delayed response and full suite.
+**Closed by `/fix` (2026-12-23):** STOPPED-RECENCY-VERIFY-1. The phone transcript retention test
+waits for each of seven near-2 MiB mocked HTTP responses and its rendered question before advancing
+the fixture, with a three-second liveness bound per revision (TS-13.R18, FS-20.R13, INV §17).
+It still verifies one cached window under 2 MiB and an empty cache after unmount. The repaired test
+passed with the sixth response delayed 1,250 ms, which exceeded the original deadline. Suppressing
+the sixth revision failed the delivery check, and disabling cache eviction failed with seven
+retained windows. All 1,748 UI tests, `npm run build`, `make check-specs` and `git diff --check`
+passed. The original incident's delayed phase remains undetermined. Evidence is in shared
+resources `stopped-recency-verify-1/`.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
