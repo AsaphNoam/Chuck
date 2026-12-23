@@ -1420,17 +1420,24 @@ SharedWorker removed. Worker join replay is covered by a unit test and the revie
 run. `TestClaudeProberUsesTheSelectedExecutable` fails on clean HEAD when `CHUCK_RUNTIME_ROOT`
 is set by an installed runtime, so the Go suites ran with it unset.
 
-### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### STOPPED-RECENCY-VERIFY-1 — phone transcript-refresh check — **Fix model:** trivial/easy — cheapest advertised capable model.
 
-- **Worth fixing** (INV §17) the full UI run during desktop stopped-recency work failed
-  `AgentScreen > releases superseded live windows during sustained refreshes and on navigation`
-  waiting for `Q 6` (`ui/src/remote/AgentScreen.test.tsx:1147`). The other 1,701 tests passed;
-  the unchanged failing case passed alone (962ms). Cause remains unresolved; a passing isolated
-  rerun does not close the refresh/retention verification gap. No phone transcript code changed.
-  Logs: `/tmp/stopped-tests.log` and `/tmp/stopped-unrelated.log`; copy retained in shared
-  project resources `stopped-recency/`. Next owner: focused `/investigate-bug` of test timing
-  and refresh completion under full-suite load; do not classify it as a product regression
-  without a reproduction.
+- **Worth fixing** (confirmed verification defect, 2026-12-23). The test
+  `releases superseded live windows during sustained refreshes and on navigation`
+  (`ui/src/remote/AgentScreen.test.tsx:1190`) waits up to one second per rendered question
+  while MSW serializes and delivers seven near-2 MiB responses. That deadline can fail before
+  testing retention (TS-13.R18, FS-20.R13, INV §17). Delaying only the sixth fixture response
+  by 1,250 ms reproduced the Q 6 timeout with Q 5 still visible. Allowing the same refresh to
+  finish rendered Q 6, then Q 7, with one retained window under 2 MiB before unmount and zero
+  afterward. The original full run at `428e1b85` reported the same visible state and passed
+  1,701 other tests. Unmodified full reruns passed at `428e1b85` (1,702) and `a61e3e28` (1,748).
+  **Original incident attribution is probable timing with an undetermined phase.** The captured DOM
+  cannot tell whether the sixth request started, returned, reached query success, or was
+  still waiting for React to commit. No product defect or requirement gap was established.
+  Evidence and the probe are in shared resources `stopped-recency-verify-1/`.
+  Next owner: `/fix` should synchronize refresh completion at the mocked read and render
+  boundary with a bounded liveness check. Preserve seven real refreshes and the cache count,
+  byte bound and unmount assertions. Verify the delayed response and full suite.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
