@@ -326,6 +326,8 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
   const showTable = csvTable !== null && rendered && link.line === undefined;
   const csvNote = csv && !csv.ok ? CSV_NOTES[csv.reason] : csvTable && link.line !== undefined ? CSV_NOTES.cited : null;
   const formLabel = isMarkdown || isHtml ? "Rendered" : csvTable ? "Table" : "Formatted";
+  const formDisabled = !isMarkdown && link.line !== undefined;
+  const formTooltip = formDisabled ? `${formLabel} — Showing the cited source line. To switch modes, open this file without a line citation.` : formLabel;
   const mode: DisplayMode = showRendered ? "rendered" : showFormatted || showTable ? "formatted" : "source";
   useReadingPosition(bodyRef, reader, mode, !showHtml);
 
@@ -401,7 +403,7 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
           {!reader.editing && (isMarkdown || canPreviewHtml || formattedJSON !== null || csvTable !== null) && (
             // An icon toggle at button height; names and tooltips carry the mode (FS-03.R139).
             <div className="file-viewer-form" role="group" aria-label={isMarkdown ? "Markdown display" : isHtml ? "HTML display" : csvTable ? "CSV display" : "JSON display"}>
-              <button type="button" aria-pressed={showRendered || showHtml || showFormatted || showTable} aria-label={formLabel} disabled={!isMarkdown && link.line !== undefined} title={!isMarkdown && link.line !== undefined ? "Showing the cited source line; open this file without a line citation to render it." : formLabel} onClick={() => setRendered(true)}>{csvTable ? <TableIcon /> : isMarkdown || isHtml ? <EyeIcon /> : <IndentIcon />}</button>
+              <button type="button" aria-pressed={showRendered || showHtml || showFormatted || showTable} aria-label={formLabel} disabled={formDisabled} title={formTooltip} onClick={() => setRendered(true)}>{csvTable ? <TableIcon /> : isMarkdown || isHtml ? <EyeIcon /> : <IndentIcon />}</button>
               <button type="button" aria-pressed={!showRendered && !showHtml && !showFormatted && !showTable} aria-label="Source" title="Source" onClick={() => setRendered(false)}><CodeIcon /></button>
             </div>
           )}

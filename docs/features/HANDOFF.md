@@ -22,6 +22,14 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Compact icon reader toolbar (2026-12-23)** — Closed both findings from the
+  `a36d19b5` review (FS-03.R139/A107, INV §§8/13/17). Cited JSON, CSV and HTML
+  keep Source selected and name the unavailable mode in its tooltip alongside
+  instructions for opening it. A107 specifies actions for docked chat, Focus file,
+  rooms and Project Files individually. All three added tooltip assertions failed
+  before the repair. Chromium checked the three cited formats at 1024 and 1440px
+  with fixture APIs. Evidence is in shared resources under `compact-toolbar-fix/`.
+
 - **Folder chat attachments (2026-12-23)** — Closed findings 1–6 from the
   `12d023f0` review (FS-03.R86/A65, TS-06.R35, TS-08.R123, INV §§1/7/8/11/13/16/17/19/22).
   Desktop and phone admit dropped items in order through a bounded queue and preserve
@@ -1220,26 +1228,6 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
-
-### Compact icon reader toolbar (`a36d19b5`) — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-Reviewed 2026-12-23. Next `/fix` by the assigned fixer. FS-03.R139/A107, INV §§8/13/17.
-
-- **Must fix** (trivial/easy, INV §8). In `FileViewer.tsx` at the first display button, opening a
-  cited JSON, CSV or HTML file disables the icon and replaces its tooltip with a generic
-  citation explanation. Sighted users lose the mode name required by R139. Keep the reason
-  and include Formatted, Table or Rendered respectively. Extend the cited-file tests to
-  check the disabled tooltip names the mode and explains the restriction.
-- **Worth fixing** (trivial/easy, INV §17). FS-03.A107 groups Edit and Focus file across all surfaces.
-  A literal check fails for read-only Project Files (FS-11.R11–R16), room readers without
-  a Focus action (`ThinkTankPage.tsx`), and focused chat, which offers Return to chat.
-  Enumerate the actions by surface in A107 so acceptance preserves existing capabilities.
-
-131 tests passed across FileViewer, ReaderWorkspace, ChatPanel and FileTabs. Working-tree
-Chromium with stubbed APIs confirmed the cited tooltip issue at 1024/1440px, 32px toggles,
-Project Files standalone preview Reload, and one extra read on deferred Markdown Reload at
-1024px. Captures in shared resources `toolbar-review-a36/`. Room and Project Files modal
-were inspected in source only. Concurrent CSV body edits were outside this review.
 
 ### ANNOTATION-TYPE-SCROLL-1 — typing resets a long annotation panel's scroll — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

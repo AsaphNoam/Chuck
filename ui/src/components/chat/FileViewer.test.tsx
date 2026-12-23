@@ -137,7 +137,10 @@ describe("FileViewer", () => {
     server.use(http.get("/api/sessions/:id/file", () => HttpResponse.json(fileBody({ path: "page.htm", content: "<h1>Title</h1>", language: "html", truncated }))));
     const view = render(<FileViewer agentId="a_1" link={{ path: "page.htm", line: 1 }} onClose={vi.fn()} />);
     await screen.findByRole("group", { name: "HTML display" });
-    expect(screen.getByRole("button", { name: "Rendered" })).toBeDisabled();
+    // FS-03.A107
+    const rendered = screen.getByRole("button", { name: "Rendered" });
+    expect(rendered).toBeDisabled();
+    expect(rendered.getAttribute("title")).toMatch(/^Rendered\b.*cited source line.*open this file without a line citation/);
     expect(screen.queryByTitle("HTML preview: page.htm")).toBeNull();
     truncated = true;
     view.rerender(<FileViewer agentId="a_1" link={{ path: "large.htm" }} onClose={vi.fn()} />);
@@ -176,6 +179,10 @@ describe("FileViewer", () => {
     expect(body.scrollTop).toBe(40);
     view.rerender(<FileViewer agentId="a_1" link={{ path: "data.json", line: 1 }} onClose={vi.fn()} />);
     expect(document.querySelector('[data-file-marked="true"]')).not.toBeNull();
+    // FS-03.A107
+    const formatted = screen.getByRole("button", { name: "Formatted" });
+    expect(formatted).toBeDisabled();
+    expect(formatted.getAttribute("title")).toMatch(/^Formatted\b.*cited source line.*open this file without a line citation/);
   });
 
   it.each([{ content: '{"incomplete":', truncated: false }, { content: '{"valid":true}', truncated: true }, { content: "[".repeat(129) + "0" + "]".repeat(129), truncated: false }])("keeps unformattable JSON as source: %j", async (partial) => {

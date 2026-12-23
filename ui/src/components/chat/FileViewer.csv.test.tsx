@@ -87,6 +87,10 @@ describe("FileViewer CSV", () => {
     csv("a,b\n1,2\n");
     open(2);
     expect(await screen.findByText(/Showing the cited source line/)).toBeInTheDocument();
+    // FS-03.A107
+    const table = screen.getByRole("button", { name: "Table" });
+    expect(table).toBeDisabled();
+    expect(table.getAttribute("title")).toMatch(/^Table\b.*cited source line.*open this file without a line citation/);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 });

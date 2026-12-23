@@ -2319,11 +2319,17 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   `ui/scripts/copy-image-render.mjs`.
 
 - **A107** (R139) — In desktop chat, Focus file, a room and Project Files at 1024 and 1440px,
-  a Markdown, JSON and CSV file each show the icon toggle at button height with named modes, and
-  Edit and Focus file are named icons. With tabs, no header Close or Reload appears. Closing the
-  tab closes the file. A selection during an agent write shows Update available with Reload,
-  which reads that tab once, and a failed first read offers Retry. Verify with
-  `FileViewer.test.tsx` and `ReaderWorkspace.test.tsx`.
+  previewable Markdown, JSON, CSV and HTML files show the icon toggle at button height with
+  accessible mode names and tooltips. For a cited JSON, CSV or HTML file, Source is selected
+  and the disabled mode's tooltip retains its name and explains how to open that mode.
+  Docked chat offers a named **Focus file** icon and focused chat offers a named **Return to
+  chat** icon. Both chat layouts and the room reader offer a named **Edit** icon in an editing
+  context (R111), with admission determined by the file. The room reader has no focus action.
+  Project Files previews are read-only, with neither Edit nor a focus action. The modal
+  preview retains **Back to files** (FS-11.R13). With tabs, no header Close or Reload appears.
+  Closing the tab closes the file. A selection during an agent write shows Update available
+  with Reload, which reads that tab once, and a failed first read offers Retry. Verify with
+  `FileViewer.test.tsx`, `FileViewer.csv.test.tsx`, `ReaderWorkspace.test.tsx` and desktop browser checks.
 
 ## 6. Deviations & open decisions
 
