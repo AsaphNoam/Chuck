@@ -227,6 +227,31 @@ func TestCancelDuringQueuedCommandSkipsContinuation(t *testing.T) {
 	}
 }
 
+func TestLateCompletedQueuedCommandStaysDeliveredAfterCancel(t *testing.T) {
+	a := startQueuedCommandAgent(t, "claude-acp", "hold_turn", "/compact",
+		"FAKEACP_HOLD_SILENT=1", "FAKEACP_HOLD_IGNORE_CANCEL=1")
+	waitFor(t, "command prompt", func() bool { return len(promptLogBlocks(t, a.promptLog).assignment()) == 1 })
+	if ok, err := a.c.Cancel(context.Background(), a.id); err != nil || !ok {
+		t.Fatalf("Cancel = %v %v", ok, err)
+	}
+	if err := os.WriteFile(a.holdFile, []byte("go"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waitForRuntimeStatus(t, a.c, a.id, "idle")
+	if status, err := a.st.ReadStatus(a.id); err != nil || status.Detail != "cancelled" {
+		t.Fatalf("status = %+v, %v; want cancelled", status, err)
+	}
+	if got := promptLogBlocks(t, a.promptLog).assignment(); len(got) != 1 || got[0][0] != "/compact" {
+		t.Fatalf("provider prompts = %q, want only the command", got)
+	}
+	if receipt := a.receipt(t); receipt.Delivery != "submitted" {
+		t.Errorf("delivery = %q, want submitted", receipt.Delivery)
+	}
+	if offers, _, err := a.st.AttachmentRecoveries(a.id, 0, 20); err != nil || len(offers) != 0 {
+		t.Errorf("recovery offers = %v, %v, want none", offers, err)
+	}
+}
+
 // COMPACT-WAIT-1 sibling (FS-03.R33, FS-06): at normal idle, pending peer mail
 // is not appended to a person's command, where it would become the command's
 // arguments and be marked delivered unseen. It stays unread for the next turn,

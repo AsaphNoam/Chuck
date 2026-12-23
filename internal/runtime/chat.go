@@ -1579,14 +1579,24 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 				if err != nil {
 					break
 				}
+				_, hasResultFailure := as.decodeTurnFailure(leadRes)
+				if !recoveredByTerminalSuccess(promptOutcome(leadRes), hasResultFailure) {
+					break
+				}
+				// A clean command result confirms consumption even if Cancel,
+				// Stop or a later provider failure prevents the continuation.
+				carried.RequestID = ""
 				as.cancelMu.Lock()
 				as.cancelMu.Unlock()
+				if !c.canContinueAfterLead(as, turnID) {
+					break
+				}
 				files = prompt.attachments
 				// Decided inside the write slot: a Cancel that records its
 				// turn first stops the continuation; a later one cancels it
 				// on the wire (FS-03.R49).
 				hook = func() error {
-					if !c.continuesAfterLead(as, turnID, leadRes) {
+					if !c.canContinueAfterLead(as, turnID) {
 						return errLeadEnded
 					}
 					if beforeWrite != nil {
@@ -1602,11 +1612,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 				leadDone = true
 			}
 		}
-		if leadDone {
-			// The command was delivered and completed: the continuation's
-			// outcome no longer decides its receipt or quota recovery.
-			carried.RequestID = ""
-		} else if lead != nil {
+		if lead != nil && !leadDone {
 			// The continuation and any mail it carried never reached the
 			// provider: the mail stays pending (FS-06).
 			c.clearInlineMail(as.agentID, prompt.deliveryKey)
@@ -1625,7 +1631,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			}
 			_ = c.messageTransitionReason(as.agentID, carried.RequestID, "released", "prompt", "attachment_unsupported")
 			c.emit(as, EvError, ErrorData{Scope: "protocol", Message: err.Error(), Fatal: false})
-			c.completePromptTurn(as, turnID, prompt.deliveryKey, nil, nil, err)
+			c.completePromptTurn(as, turnID, prompt.deliveryKey, nil, "", nil, err)
 			return
 		}
 		if prompt.claimTurn != "" && !wrote {
@@ -1645,14 +1651,10 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 				return
 			}
 			c.emit(as, EvError, ErrorData{Scope: "internal", Message: "The message could not be recorded for delivery and was not sent; recover it from the message notice.", Fatal: false})
-			c.completePromptTurn(as, turnID, prompt.deliveryKey, nil, nil, errors.New("runtime: message delivery could not be recorded"))
+			c.completePromptTurn(as, turnID, prompt.deliveryKey, nil, "", nil, errors.New("runtime: message delivery could not be recorded"))
 			return
 		}
 		inputIDs := []string{prompt.requestID, carried.RequestID}
-		legacyIDs := inputIDs
-		if prompt.claimTurn != "" {
-			legacyIDs = []string{carried.RequestID}
-		}
 		if err != nil {
 			// When the provider exits or the agent stops mid-call, output or a request in this
 			// turn proves the prompt was consumed: the receipt stays submitted and no resend is
@@ -1666,19 +1668,22 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			if !exited && as.turnAnswered(turnID) {
 				delivery = "submitted"
 			}
-			for _, requestID := range legacyIDs {
-				_ = c.messageTransitionReason(as.agentID, requestID, delivery, "prompt", reason)
+			if carried.RequestID != "" && delivery == "unknown" {
+				c.offerCarriedInputRecovery(as, carried.RequestID, reason)
+			}
+			if prompt.claimTurn == "" {
+				_ = c.messageTransitionReason(as.agentID, prompt.requestID, delivery, "prompt", reason)
 			}
 			_ = c.settleWritten(as, prompt.requestID, prompt.claimTurn, delivery, reason)
 			if errors.Is(err, errTransportClosed) || as.isStopped() {
 				return
 			}
 			c.emit(as, EvError, ErrorData{Scope: "protocol", Message: promptFailureMessage(as, err), Fatal: false})
-			c.completePromptTurn(as, turnID, prompt.deliveryKey, inputIDs, nil, err)
+			c.completePromptTurn(as, turnID, prompt.deliveryKey, inputIDs, "", nil, err)
 			return
 		}
 		_ = c.settleWritten(as, prompt.requestID, prompt.claimTurn, writtenDelivery(as, turnID, res), "provider_result")
-		c.completePromptTurn(as, turnID, prompt.deliveryKey, inputIDs, res, nil)
+		c.completePromptTurn(as, turnID, prompt.deliveryKey, inputIDs, carried.RequestID, res, nil)
 	}()
 	return true, nil
 }

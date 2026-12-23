@@ -7,7 +7,6 @@ import (
 )
 
 func TestSilentTerminalAIRFailureOffersCarriedInputRecovery(t *testing.T) {
-	t.Skip("AIR-SETTLE-1: terminal AIR failure leaves the carried receipt submitted")
 	for _, tc := range []struct {
 		name, input, firstBlock string
 	}{
@@ -43,6 +42,34 @@ func TestSilentTerminalAIRFailureOffersCarriedInputRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkRecovery("after startup reconciliation")
+		})
+	}
+}
+
+func TestTerminalAIRFailurePreservesConsumedCarriedInput(t *testing.T) {
+	for _, tc := range []struct {
+		name, scenario, input, failureBlock string
+		wantPrompts                         int
+	}{
+		{"output before failure", "stream_text", "please check the logs", "assignment continuation", 1},
+		{"completed command before continuation failure", "silent", "/compact", "assignment continuation", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := startQueuedCommandAgent(t, "claude-acp", tc.scenario, tc.input,
+				"FAKEACP_CAPS=1", "FAKEACP_FAILURE_RESULT_FIRST_BLOCK="+tc.failureBlock,
+				"FAKEACP_FAILURE_RESULT="+quotaFailure("error", 1, "connection", "error", "retry"))
+			waitForRuntimeStatus(t, a.c, a.id, "error")
+			if prompts := promptLogBlocks(t, a.promptLog).assignment(); len(prompts) != tc.wantPrompts ||
+				tc.wantPrompts == 2 && prompts[0][0] != tc.input {
+				t.Fatalf("provider prompts = %q, want %d prompts carrying %q first", prompts, tc.wantPrompts, tc.input)
+			}
+			if receipt := a.receipt(t); receipt.Delivery != "submitted" {
+				t.Errorf("delivery = %q, want submitted", receipt.Delivery)
+			}
+			offers, _, err := a.st.AttachmentRecoveries(a.id, 0, 20)
+			if err != nil || len(offers) != 0 {
+				t.Errorf("recovery offers = %v, %v, want none", offers, err)
+			}
 		})
 	}
 }

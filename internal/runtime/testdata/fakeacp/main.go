@@ -1037,7 +1037,9 @@ func handle(msg *rpcMessage) {
 					"cachedReadTokens": 1200, "cachedWriteTokens": 0, "totalTokens": 44000,
 				},
 			}
-			if failure := sessionFailureEnv("FAKEACP_FAILURE_RESULT"); failure != nil {
+			failureBlock := os.Getenv("FAKEACP_FAILURE_RESULT_FIRST_BLOCK")
+			if failure := sessionFailureEnv("FAKEACP_FAILURE_RESULT"); failure != nil &&
+				(failureBlock == "" || len(renameParams.Prompt) > 0 && renameParams.Prompt[0].Text == failureBlock) {
 				result["_meta"] = map[string]any{"jetbrains": map[string]any{"air": map[string]any{
 					"version": 1, "sessionFailure": failure,
 				}}}

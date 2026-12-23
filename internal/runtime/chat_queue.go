@@ -491,16 +491,9 @@ func writtenDelivery(as *agentState, turnID string, result json.RawMessage) stri
 	return "unknown"
 }
 
-// continuesAfterLead reports whether a queued provider command's own prompt
-// completed in a turn that may still carry its assignment continuation: no
-// Cancel, provider failure or Stop claimed the turn meanwhile (COMPACT-WAIT-1).
-// Success uses completion's own rule, so a transient failure update that a
-// clean end_turn recovers does not end the turn early (recoveredByTerminalSuccess).
-func (c *ChatRuntime) continuesAfterLead(as *agentState, turnID string, result json.RawMessage) bool {
-	_, hasResultFailure := as.decodeTurnFailure(result)
-	if !recoveredByTerminalSuccess(promptOutcome(result), hasResultFailure) {
-		return false
-	}
+// canContinueAfterLead checks whether a turn can still send its continuation
+// after a successful command result (COMPACT-WAIT-1).
+func (c *ChatRuntime) canContinueAfterLead(as *agentState, turnID string) bool {
 	as.mu.Lock()
 	cancelled := as.turn.cancelledTurnSeq != 0 && turnID == fmt.Sprintf("t_%012d", as.turn.cancelledTurnSeq)
 	as.mu.Unlock()

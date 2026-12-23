@@ -232,7 +232,8 @@ func recoveredByTerminalSuccess(provider TurnOutcome, hasResultFailure bool) boo
 // Streaming failure metadata becomes terminal evidence only at completion.
 // inputIDs are the exact person receipts this prompt carried; quota evidence
 // names them so a successful continuation settles only that input.
-func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey string, inputIDs []string, result json.RawMessage, promptErr error) {
+// carriedID identifies the legacy assignment receipt still owned by this prompt.
+func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey string, inputIDs []string, carriedID string, result json.RawMessage, promptErr error) {
 	provider := promptOutcome(result)
 	resultFailure, hasResultFailure := as.decodeTurnFailure(result)
 	as.mu.Lock()
@@ -314,10 +315,15 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 		}
 	}
 	outcome := resolveTurnOutcome(provider, cancelled, false, promptErr != nil || failed != nil || provider == TurnUnknown, td.Quota)
+	carriedUncertain := carriedID != "" && outcome != TurnCompleted && outcome != TurnProviderTruncated &&
+		as.turn.answeredTurnID != turnID
 	if outcome == TurnCompleted {
 		as.turn.historyBoundary = as.historyTurnBoundary(result)
 	}
 	as.mu.Unlock()
+	if carriedUncertain {
+		c.offerCarriedInputRecovery(as, carriedID, "provider_result")
+	}
 	// TS-04.R111: with no structured or text reset, one snapshot read on this
 	// still-live process may supply the latest exhausted applicable reset. It
 	// stands in for this turn end's ordinary refresh, so the turn reads once.

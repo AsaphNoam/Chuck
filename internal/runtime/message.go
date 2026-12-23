@@ -78,6 +78,15 @@ func (c *ChatRuntime) SetMessageOutcomeHandler(fn func(string, string, string) e
 	c.messageMu.Unlock()
 }
 
+func (c *ChatRuntime) offerCarriedInputRecovery(as *agentState, requestID, reason string) {
+	if err := c.messageTransitionReason(as.agentID, requestID, "unknown", "prompt", reason); err == nil {
+		c.observeTransition(as.agentID, requestID, "unknown")
+	} else {
+		slog.Warn("runtime: could not settle carried input", "agent", boundedMessageIdentity(as.agentID),
+			"request_id", boundedMessageIdentity(requestID))
+	}
+}
+
 // queuedInputPreamble introduces a person's queued input inside the
 // assignment continuation that carries it (TS-09.R69, FS-14.R100).
 const queuedInputPreamble = "The person sent this message for your assignment while it was waiting. Treat it as an instruction or correction; it does not approve a permission request or a pipeline checkpoint:"

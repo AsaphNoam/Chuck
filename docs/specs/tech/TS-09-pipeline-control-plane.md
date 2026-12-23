@@ -780,8 +780,12 @@ task-backed controller; do not add a second executor for simple sequences.
   and investigated rather than blindly resent with an exactly-once claim. Pending accepted input
   must be included in any approved replacement handoff. This specializes TS-10.R29 and repairs
   WAIT-PROMPT's receipt ordering without bypassing lifecycle admission or treating an ordinary
-  answer as tool approval. After a paused attempt's immutable result, an answer creates a new visit
-  through the common continuation transaction; it does not reopen/rewrite that finished task.
+  answer as tool approval. The fake ACP regression exercises terminal AIR failure during both
+  carried assignment input and a leading provider command. It checks recovery after startup
+  reconciliation. The tests also verify that provider output or a completed lead preserves
+  submitted delivery after a failure or cancellation. After a paused attempt's immutable result,
+  an answer creates a new visit through the common continuation transaction; it does not
+  reopen/rewrite that finished task.
   The visit or resumed dispatch and its prepared receipt commit together. The assignment
   describes the pause and question; the full answer or instructions travel as user input.
   A controller-only Resume or explicit checkpoint approval refuses extra instructions before
