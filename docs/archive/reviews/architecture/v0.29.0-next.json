@@ -27,6 +27,14 @@
       "closes": ["ARCH-POST029-3", "ARCH-POST029-5"],
       "verified": true,
       "evidence": "See v0.30.0-prepared-fix-evidence.md for exact commands, results, environment and independent task tk_afd0f973026b45ce. Both app regressions failed before and passed after, including refreshed pagination, identical first-page invalidation, authoritative deletion, stale response fencing and retained unsaved edits. The real HTTP page transition and dismissal passed. Schema-102 reopen at migration 103 verified receipt retention and order, active queue, offered recovery indexes and the rowid cursor seek in both Go builds. At 50,000 retained submissions local queue/offer means fell from 2.93/4.72 ms to 8.9/10.2 µs. Independent archives confirmed both fixes, including a successful negative test of the late-response fence and a real schema-102 upgrade. On the exact repair commit, make test passed both Go variants, cd ui && npm test passed 1737 tests, and make dist VERSION=0.30.0 reported the exact revision with FTS5. ARCH-POST029-4 remains open with the original rollback verification failure and separate refusal side-effect evidence. SKILL-PICK-IME-1 remains open under the sole v0.30.0 waiver."
+    },
+    {
+      "kind": "fix",
+      "commits": ["302a6e2ad6166bbf4e6daeec9dda9d51ea04793b"],
+      "finding_ids": ["ARCH-POST029-4"],
+      "closes": ["ARCH-POST029-4"],
+      "verified": true,
+      "evidence": "The baseline lost terminal hook and PTY admission and retained an orphan cutover checkpoint. A controlled Darwin HTTP fixture reproduced the prior 409 by reaping the child after Switch's interrupt and between the liveness and birth reads. The fixed fixture reached rollback in 3/3 attempts, and the recorded-driver rollback test passed 25/25. The original log does not preserve kernel read timing. A separate PID-scoped birth failure produced the required 409 and preserved source operability and exact-chat retry 5/5. Independent Codex gpt-6.3-astra Medium blankslate task tk_a4732c802fbd096f confirmed pre-fix failures, refusal and retry, interrupted recovery, and rollback with a fresh generation and valid hook. The fixture checks the requested driver from xterm. Focused FTS5 race tests and make build passed. Logs and probes are in shared resources arch-post029-4/."
     }
   ]
 }

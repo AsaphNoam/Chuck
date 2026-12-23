@@ -79,8 +79,8 @@ Follow the selected skill. Archives are not live queues.
   resources (`release-v0.30.0-bootstrap-mode-fix/`).
 - **Architecture after v0.29.0:** reviewed prepared `150635e0` on 2026-12-22.
   [ARCH-POST029 prepared](#arch-post029-prepared) repairs are in `8c8e39e7`.
-  Recovery pagination and retained-history scaling are verified. Switch verification
-  remains open. See the [receipt](../archive/reviews/architecture/v0.29.0-next.json)
+  Recovery pagination and retained-history scaling are verified. `302a6e2a` closes
+  Switch refusal and rollback verification. See the [receipt](../archive/reviews/architecture/v0.29.0-next.json)
   and [fix evidence](../archive/reviews/architecture/v0.30.0-prepared-fix-evidence.md).
   Only SKILL-PICK-IME-1 has a v0.30.0 waiver. Physical Android evidence remains owed.
 - **Verification:** Native, provider and device gates in
@@ -1248,17 +1248,17 @@ existing SQLite data. Independent check `tk_afd0f973026b45ce` confirmed both rep
 [Fix evidence](../archive/reviews/architecture/v0.30.0-prepared-fix-evidence.md) ·
 [Original receipt](../archive/reviews/architecture/v0.29.0-next.json).
 
-- **Worth fixing** **ARCH-POST029-4** — Open Switch verification failure (FS-01.R13/R54,
-  FS-07.R16, TS-02.R54, INV §§6/9/17/23). In `internal/server/switch_test.go:1217`,
-  `TestSwitchRollbackRestoresRecordedTerminalDriver` got 409 for unverifiable process
-  ownership on switching back to chat, before the expected injected failure and rollback.
-  Twelve instrumented reruns plus three independent probes reached the rollback oracle
-  with proved birth and source exit. The historical 409 remains unexplained.
-  The independent check separately forced unreadable birth and observed 409 with the
-  source alive, then found its hook and PTY controls disabled and a checkpoint fencing
-  retry after proof returned. The terminal lifecycle fixer owns the refusal side effects
-  and the open verification. Preserve refusal and prove the source stays operable after
-  refusal. No unsafe signal or product rollback failure was observed.
+Closed **ARCH-POST029-4** in `302a6e2a` (FS-01.R13/R54, FS-07.R16,
+TS-02.R54, INV §§4/6/9/15/17/23). Switch preserves the live terminal's hook,
+PTY and generation after a pre-signal ownership refusal, and retry can proceed
+after proof returns. A controlled Darwin fixture reproduced the old HTTP 409
+when the pre-Stop interrupt caused the child to be reaped between the liveness
+and birth reads. The repair reached rollback in the same fixture and in 25
+repeated runs of the recorded-driver test. The original log lacks the kernel
+read data needed to confirm its exact timing. Independent check `tk_a4732c802fbd096f`
+confirmed live refusal/retry, interrupted recovery and the recorded driver
+request during rollback with a disposable xterm process. Evidence is in shared
+resources `arch-post029-4/`.
 
 <a id="arch-post029"></a>
 
