@@ -31,8 +31,9 @@ Follow the selected skill. Archives are not live queues.
 - **Everyday interactions (2026-12-23)** — Four reviewers exercised J1–J23 on
   `7cd087f1`. See the [new findings](#usability-interactions-20261223) and
   [run report](../archive/reviews/usability-interactions-2026-12-23.md).
-  Next owner is `/fix`. Start with unintended destinations, exposed values and
-  lost edits. The preceding review's eight findings remain separate.
+  All 21 findings remain open for `/fix`. Start with unintended destinations,
+  exposed values and lost edits. The [approved environment editor fix](#environment-editor-fix)
+  covers three findings. The preceding review's eight findings remain separate.
 
 - **Broad usability review (2026-12-22–23):** product-wide J1–J23 browser/CLI pass with
   three subreviewers, retained evidence and explicit native/provider gaps. Confirmed Edit and
@@ -1185,6 +1186,22 @@ The [run report](../archive/reviews/usability-interactions-2026-12-23.md) record
 fixtures, limits and checks. Keep existing Edit, wake, phone-link and prior review
 findings in their own units. Preserve user choices across writes and scope changes
 (INV §§1/3/5/19) and check rendered reach and feedback (INV §§8/13).
+
+<a id="environment-editor-fix"></a>
+
+**Approved fix direction for ENV-REVEAL-1, MODEL-ENV-EDIT-1 and BACKEND-ENV-DUPLICATE-1**
+
+In Settings → Backends → Advanced → Models, rename the `env (0)` disclosure to
+**Model settings**. Keep effort levels and fast mode there. Put per-model variables
+inside a nested **Environment overrides** disclosure with the explanation
+“Override backend environment variables for this model only.”
+
+Use one environment-variable editor for backends and models. Keep draft rows with
+stable identities until Save so adding a blank row or clearing a name to retype it
+preserves the value and focus. Keep masking and reveal state independent per row,
+including when a neighboring row is removed. Before converting rows to a map on
+Save, flag duplicate names within the same editor and block the save until corrected.
+A model can still override a matching backend name (FS-09.R4).
 
 - **Must fix** — **REVISIT-RECIPIENT-1 / MAJOR** (J13, FS-23.R5/A5, TS-16.R10).
   With two or more chats, select four Entire project items and Revisit at laptop
