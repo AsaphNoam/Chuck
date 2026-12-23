@@ -90,3 +90,27 @@ export function MoveLeftIcon() {
 export function MoveRightIcon() {
   return <Icon><path d="m6 4 4 4-4 4" /></Icon>;
 }
+
+export function EyeIcon() {
+  return <Icon><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" /></Icon>;
+}
+
+export function CodeIcon() {
+  return <Icon><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" /></Icon>;
+}
+
+export function IndentIcon() {
+  return <Icon><path d="M2.5 4h11M5.5 8h8M5.5 12h8M2.5 7v2" /></Icon>;
+}
+
+export function MaximizeIcon() {
+  return <Icon><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9" /></Icon>;
+}
+
+export function MinimizeIcon() {
+  return <Icon><path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5l4-4M6.5 9.5l-4 4" /></Icon>;
+}
+
+export function TableIcon() {
+  return <Icon strokeWidth="1.5"><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M2.5 9.75h11M6.5 6.5V13" /></Icon>;
+}

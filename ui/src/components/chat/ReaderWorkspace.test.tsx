@@ -113,11 +113,12 @@ describe("reader workspace", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Reload" }));
     await waitFor(() => expect(reads).toHaveLength(3));
 
-    // Closing one of two tabs keeps Focus file on the other, from memory (FS-03.R102).
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close file" }));
+    // Closing one of two tabs keeps Focus file on the other, from memory (FS-03.R102);
+    // the tab's own close control is Close file there (FS-03.R139).
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close other.md" }));
     expect(await within(dialog).findByRole("heading", { name: /Notes/ })).toBeInTheDocument();
     expect(within(dialog).getByRole("tab", { name: "notes.md" })).toHaveAttribute("aria-selected", "true");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close file" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close notes.md" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(document.querySelector(".file-viewer")).toBeNull();
     expect(reads).toHaveLength(3);
@@ -201,10 +202,14 @@ describe("reader workspace", () => {
     render(<Page initial={{ path: "docs/notes.md" }} />);
     const heading = await screen.findByRole("heading", { name: /Notes/ });
     expect(heading).toHaveTextContent("Notes 原文");
+    // A tabbed reader closes through its tab, not a header Close (FS-03.R139).
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Close notes.md" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Focus file" }));
     const dialog = await screen.findByRole("dialog", { name: "Focus file" });
-    const labels = within(dialog).getAllByRole("button").map((button) => button.textContent ?? "");
-    expect(labels).toEqual(expect.arrayContaining(["Rendered", "Source", "Reload", "Return to chat", "Close file"]));
+    const labels = within(dialog).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent ?? "");
+    expect(labels).toEqual(expect.arrayContaining(["Rendered", "Source", "Return to chat"]));
+    expect(labels).not.toContain("Close file");
     for (const label of labels) expect(label).not.toMatch(/[㐀-鿿]/);
   });
 });

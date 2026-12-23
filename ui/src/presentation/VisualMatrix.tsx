@@ -358,7 +358,7 @@ const readerMarkdown = [
 // fixture shares the real view; widths come from the fixture stylesheet.
 function matrixReader(): FileReader {
   return {
-    freshness: { changing: false, available: false, stale: null },
+    freshness: { changing: false, available: false, stale: null, followed: true },
     menuFailure: null,
     reportMenuFailure: () => undefined,
     clearMenuFailure: () => undefined,

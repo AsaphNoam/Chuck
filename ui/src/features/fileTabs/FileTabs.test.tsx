@@ -139,7 +139,7 @@ describe("file tabs on a conversation (FS-03.A80–A82)", () => {
     expect(screen.getByRole("tab", { name: "c.md" })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Close a.md" }));
     expect(selected()).toBe("c.md");
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close c.md" }));
     expect(document.querySelector(".file-viewer")).toBeNull();
     expect(address).toBe("");
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();

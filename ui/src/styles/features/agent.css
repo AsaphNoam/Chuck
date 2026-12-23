@@ -2412,27 +2412,50 @@ a.agent-mini-card:focus-visible {
   margin-left: auto;
 }
 
+/* FS-03.R139: an icon toggle the height of the header buttons. */
 .file-viewer-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--ad-space-1);
-  padding: var(--ad-space-1);
+  display: inline-flex;
+  gap: 0;
+  padding: 0;
   border: var(--ad-border-thin) solid var(--ad-border-default);
-  border-radius: var(--ad-radius-medium);
+  border-radius: var(--ad-radius-small);
   background: var(--ad-surface-subtle);
 }
 
 .file-viewer-form button {
+  --ad-button-height: 30px;
   border: var(--ad-border-thin) solid transparent;
-  padding: var(--ad-space-1) var(--ad-space-3);
+  border-radius: var(--ad-radius-small);
   color: var(--ad-text-muted);
+  padding: 0;
+  width: 30px;
 }
 
 .file-viewer-form button[aria-pressed="true"] {
   background: var(--ad-surface-raised);
   border-color: var(--ad-border-default);
   color: var(--ad-text-primary);
-  font-weight: 600;
+}
+
+.file-viewer-icon {
+  padding: 0;
+  width: 32px;
+}
+
+.file-viewer-icon:hover:not(:disabled) {
+  background: var(--ad-surface-subtle);
+}
+
+/* The icon row reads as two groups: display choice, then actions. */
+.file-viewer-form + * {
+  margin-left: var(--ad-space-2);
+}
+
+.file-viewer-inline-action {
+  --ad-button-height: 0;
+  color: var(--ad-text-primary);
+  padding: 0;
+  text-decoration: underline;
 }
 
 /* Quiet refresh never changes this timestamp before applying a snapshot. */

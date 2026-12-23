@@ -966,7 +966,8 @@ describe("the open file on the agent route", () => {
     expect(await screen.findByText("internal/state/messages.go")).toBeInTheDocument();
     expect(document.querySelector('[data-ui="agent-workspace"]')).toHaveAttribute("data-file-open", "true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    // A tabbed reader closes through its tab (FS-03.R139).
+    fireEvent.click(screen.getByRole("button", { name: "Close messages.go" }));
     await waitFor(() => expect(screen.queryByText("internal/state/messages.go")).not.toBeInTheDocument());
     expect(document.querySelector('[data-ui="agent-workspace"]')).not.toHaveAttribute("data-file-open");
   });

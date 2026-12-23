@@ -1234,6 +1234,20 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   existing Files/Diff reveal flow. This supersedes R58's child tool rendering and R73's child
   thinking presentation only. Root thinking/tool grouping and durable event retention stay unchanged.
 
+- **R139 (implemented 2026-12-23) — The desktop reader toolbar is a compact icon row.** The
+  desktop file reader's display choice is a two-button icon toggle the height of the other
+  header buttons: the rendered, formatted or table form, then Source, each with an accessible
+  name and tooltip naming the mode. Edit, Focus file and Return to chat are named icon buttons.
+  A reader with tabs has no header Close: each tab's close control (R102) closes it, and Focus
+  file's Close file is that tab control too. The desktop header has no Reload button, since
+  freshness refreshes the file without one (R110). The read line offers **Reload** beside a
+  deferred **Update available** notice, or whenever freshness cannot follow the snapshot
+  (no observed revision or no probe). An initial read failure and an image that fails to
+  display offer **Retry** with the reason; a stale snapshot keeps its existing Retry.
+  A reader without tabs keeps its existing close or back control. The phone reader is
+  unchanged. This supersedes R52's and R94's header Reload and Close, and R94's text Focus file
+  and Return to chat controls, for the desktop header only.
+
 ## 3. States & transitions
 
 - **Open/reload:** panel fetches durable events → normalizes/folds them → subscribes to live SSE
@@ -2282,6 +2296,13 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   contents, including in Project Files and the phone reader. Copy path on `design#final.png`
   copies that name. Verify with `FileViewer.test.tsx`, `AgentScreen.test.tsx` and
   `ui/scripts/copy-image-render.mjs`.
+
+- **A107** (R139) — In desktop chat, Focus file, a room and Project Files at 1024 and 1440px,
+  a Markdown, JSON and CSV file each show the icon toggle at button height with named modes, and
+  Edit and Focus file are named icons. With tabs, no header Close or Reload appears. Closing the
+  tab closes the file. A selection during an agent write shows Update available with Reload,
+  which reads that tab once, and a failed first read offers Retry. Verify with
+  `FileViewer.test.tsx` and `ReaderWorkspace.test.tsx`.
 
 ## 6. Deviations & open decisions
 

@@ -1,7 +1,7 @@
 import React from "react";
 import fs from "node:fs";
 import path from "node:path";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -56,6 +56,43 @@ function refuse(code: string, message: string, status = 422) {
 }
 
 describe("FileViewer", () => {
+  // FS-03.A107 (R139) — the desktop header is a compact icon row.
+  it("names its icon toggle and offers Reload only where freshness cannot follow the file", async () => {
+    server.use(http.get("/api/sessions/:id/file", ({ request }) => {
+      const url = new URL(request.url);
+      const path = url.searchParams.get("path") ?? "";
+      if (url.searchParams.get("probe")) return HttpResponse.json({ path, observed_revision: "r1" });
+      reads.push(path);
+      return HttpResponse.json(fileBody({ path, content: "# Title\n", language: "markdown", line_count: 1, observed_revision: "r1" }));
+    }));
+    render(<FileViewer agentId="a_1" link={{ path: "notes.md" }} onClose={vi.fn()} />);
+    await screen.findByRole("heading", { name: "Title" });
+    const display = screen.getByRole("group", { name: "Markdown display" });
+    expect(within(display).getByRole("button", { name: "Rendered" })).toHaveAttribute("title", "Rendered");
+    expect(within(display).getByRole("button", { name: "Rendered" }).textContent).toBe("");
+    expect(within(display).getByRole("button", { name: "Source" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
+    // Without tabs the reader keeps its own close control.
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(reads).toEqual(["notes.md"]);
+  });
+
+  it("offers Retry beside a failed first read", async () => {
+    let fail = true;
+    server.use(http.get("/api/sessions/:id/file", ({ request }) => {
+      const path = new URL(request.url).searchParams.get("path") ?? "";
+      reads.push(path);
+      if (fail) return HttpResponse.json({ error: { code: "io_error", message: "That file could not be read.", details: {} } }, { status: 500 });
+      return HttpResponse.json(fileBody({ path }));
+    }));
+    render(<FileViewer agentId="a_1" link={{ path: "x.go" }} onClose={vi.fn()} />);
+    const alert = await screen.findByRole("alert");
+    fail = false;
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/package/)).toBeInTheDocument();
+    expect(reads).toEqual(["x.go", "x.go"]);
+  });
+
   it("keeps a recovered draft editable when the source file was deleted", async () => {
     const identity = { owner: "conversation:deleted-file-recovery", path: "deleted.txt" };
     putDraft({ ...identity, version: 1, key: draftKey(identity), lineage: "kept", generation: 1, text: "keep my work", baseRevision: "old", displayMode: "source" });
@@ -327,8 +364,8 @@ describe("FileViewer", () => {
       expect(screen.getByText(/Image preview/)).toBeInTheDocument();
       expect(document.querySelector("[data-file-line]")).toBeNull();
       fireEvent.error(image);
-      expect(screen.getByRole("alert")).toHaveTextContent("Choose Reload");
-      fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+      expect(screen.getByRole("alert")).toHaveTextContent("This image could not be displayed.");
+      fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" }));
       await screen.findByRole("img");
       expect(revoke).toHaveBeenCalledWith("blob:reader-image");
       view.unmount();
@@ -466,7 +503,9 @@ describe("FileViewer", () => {
       fireEvent.click(screen.getByRole("button", { name: "Reload" }));
       await screen.findByRole("alert");
       expect(body().scrollTop).toBe(400);
-      fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+      // A failed read marks the snapshot stale; its Retry replaces the inline Reload (FS-03.R139).
+      expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
       await waitFor(() => expect(document.querySelectorAll("[data-file-line]")).toHaveLength(100));
       expect(body().scrollTop).toBe(400);
     });

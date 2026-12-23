@@ -545,7 +545,17 @@ is in progress.
 
 ## Review queue
 
-None. The operator removed the standalone website on 2026-12-22. Reconciliation against
+- **Compact icon reader toolbar (FS-03.R139/A107, 2026-12-23).** Operator-chosen variant B
+  (icons only). The desktop reader's Rendered/Formatted/Table vs Source choice is a 32px icon
+  toggle; Edit, Focus file and Return to chat are named icon buttons. Tabbed readers have no
+  header Close (the tab × closes), and no desktop header has a Reload button. Reload moves to the
+  read line, beside Update available or when freshness cannot follow the snapshot. A failed
+  first read or image offers Retry. Untabbed readers keep their close/back control, and the
+  phone reader is unchanged. Annotate selection stays a text button. Verify:
+  `FileViewer.test.tsx`, `ReaderWorkspace.test.tsx`; working-tree captures in
+  `file-toolbar-mocks/final/` under project resources. Not run: `make embed`.
+
+Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
 rewind, ACP refresh and agent questions were stale. Their implementation reviews are complete;
 remaining acceptance and native-rewind slice 4 work are recorded separately above and in

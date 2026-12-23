@@ -17,6 +17,7 @@ import { useSurfaceFailure } from "../../lib/surfaceFailure";
 import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextMenu";
 import { HtmlPreview } from "./HtmlPreview";
 import { CsvTable } from "./CsvTable";
+import { CodeIcon, EyeIcon, IndentIcon, PencilIcon, TableIcon } from "../ui/icons";
 import { isCsvPath, parseCsv, type CsvSort } from "../../lib/csv";
 import { emptyAnchors, type Anchors, type DisplayMode, type ReadingAnchor, type TabView } from "../../features/fileTabs/model";
 import { ReadDropped, type ReadKind } from "../../features/fileTabs/readLimiter";
@@ -201,7 +202,9 @@ export function useFileReader({ agentId, link, load, probe, editor, selected = t
     reportMenuFailure,
     clearMenuFailure,
     rendered,
-    freshness: { ...freshness, changing: freshness.changing || reading, stale: readError || freshness.stale },
+    // Freshness follows only a probed snapshot with a revision; anything else is
+    // refreshed by an explicit Reload (FS-03.R139).
+    freshness: { ...freshness, changing: freshness.changing || reading, stale: readError || freshness.stale, followed: path !== null && Boolean(probe || !load) && view.status === "loaded" && Boolean(view.file.observed_revision) },
     editing,
     editor,
     setEditing,
@@ -321,6 +324,7 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
   const showHtml = canPreviewHtml && rendered && link.line === undefined;
   const showTable = csvTable !== null && rendered && link.line === undefined;
   const csvNote = csv && !csv.ok ? CSV_NOTES[csv.reason] : csvTable && link.line !== undefined ? CSV_NOTES.cited : null;
+  const formLabel = isMarkdown || isHtml ? "Rendered" : csvTable ? "Table" : "Formatted";
   const mode: DisplayMode = showRendered ? "rendered" : showFormatted || showTable ? "formatted" : "source";
   useReadingPosition(bodyRef, reader, mode, !showHtml);
 
@@ -394,18 +398,18 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
         {!mobile &&
         <div className="file-viewer-actions" data-slot="actions">
           {!reader.editing && (isMarkdown || canPreviewHtml || formattedJSON !== null || csvTable !== null) && (
+            // An icon toggle at button height; names and tooltips carry the mode (FS-03.R139).
             <div className="file-viewer-form" role="group" aria-label={isMarkdown ? "Markdown display" : isHtml ? "HTML display" : csvTable ? "CSV display" : "JSON display"}>
-              <button type="button" aria-pressed={showRendered || showHtml || showFormatted || showTable} disabled={!isMarkdown && link.line !== undefined} title={!isMarkdown && link.line !== undefined ? "Showing the cited source line; open this file without a line citation to render it." : undefined} onClick={() => setRendered(true)}>{isMarkdown || isHtml ? "Rendered" : csvTable ? "Table" : "Formatted"}</button>
-              <button type="button" aria-pressed={!showRendered && !showHtml && !showFormatted && !showTable} onClick={() => setRendered(false)}>Source</button>
+              <button type="button" aria-pressed={showRendered || showHtml || showFormatted || showTable} aria-label={formLabel} disabled={!isMarkdown && link.line !== undefined} title={!isMarkdown && link.line !== undefined ? "Showing the cited source line; open this file without a line citation to render it." : formLabel} onClick={() => setRendered(true)}>{csvTable ? <TableIcon /> : isMarkdown || isHtml ? <EyeIcon /> : <IndentIcon />}</button>
+              <button type="button" aria-pressed={!showRendered && !showHtml && !showFormatted && !showTable} aria-label="Source" title="Source" onClick={() => setRendered(false)}><CodeIcon /></button>
             </div>
           )}
-          {showReload && <button type="button" className="ad-button-secondary" disabled={reader.editing} title={reader.editing ? "Save or Cancel the edit before reloading." : undefined} onClick={reader.reload}>Reload</button>}
-          {reader.editor && !reader.editing && view.status === "loaded" && <button type="button" className="ad-button-secondary" disabled={!view.file.editable || !view.file.revision} title={view.file.editable ? undefined : `Read-only: ${editRefusal(view.file.edit_refusal)}`} onClick={() => reader.setEditing(true)}>Edit</button>}
+          {reader.editor && !reader.editing && view.status === "loaded" && <button type="button" className="file-viewer-icon" aria-label="Edit" disabled={!view.file.editable || !view.file.revision} title={view.file.editable ? "Edit" : `Read-only: ${editRefusal(view.file.edit_refusal)}`} onClick={() => reader.setEditing(true)}><PencilIcon /></button>}
           {!reader.editing && onAnnotateSelection && view.status === "loaded" && !view.file.image && !showFormatted && !showHtml && !showTable && (
             <button type="button" className="ad-button-secondary" onPointerDown={() => { pressed.current = currentSelection()?.draft ?? null; }} onClick={(click) => { click.currentTarget.focus(); annotateSelection(); }}>Annotate selection</button>
           )}
           {actions}
-          {onClose && <button type="button" className={closeIcon ? "ad-button-icon" : "ad-button-secondary"} onClick={() => {
+          {onClose && !tabs && <button type="button" className={closeIcon ? "ad-button-icon" : "ad-button-secondary"} onClick={() => {
             if (reader.editor && draftPersistenceUnsafe()) void confirmDraftLeave().then((allowed) => { if (allowed) onClose(); });
             else onClose();
           }} aria-label={closeIcon ? closeLabel : undefined} title={closeIcon ? closeLabel : undefined}>{closeIcon ? <span aria-hidden="true">×</span> : closeLabel}</button>}
@@ -426,6 +430,7 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
           <time dateTime={view.readAt.toISOString()}>{view.readAt.toLocaleTimeString()}</time>
           <span className="file-freshness-indicator" data-changing={reader.freshness.changing || undefined} role="img" aria-label={reader.freshness.changing ? "File changing or updating" : "File checked"} />
           {reader.freshness.available && " · Update available"}
+          {showReload && !mobile && (reader.freshness.available || !reader.freshness.followed) && !reader.freshness.stale && <> · <button type="button" className="file-viewer-inline-action" disabled={reader.editing} title={reader.editing ? "Save or Cancel the edit before reloading." : undefined} onClick={reader.reload}>Reload</button></>}
           {reader.freshness.stale && <span role="alert"> · Stale: {reader.freshness.stale} <button type="button" onClick={reader.reload} disabled={reader.editing}>Retry</button></span>}
           {reader.editor && !view.file.editable && <span> · Read-only: {editRefusal(view.file.edit_refusal)}</span>}
         </p>
@@ -445,14 +450,14 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
         }}
       >
         {view.status === "loading" && <p className="tab-placeholder">Reading…</p>}
-        {view.status === "error" && <p className="file-viewer-error" role="alert">{view.reason}</p>}
+        {view.status === "error" && <p className="file-viewer-error" role="alert">{view.reason}{showReload && !mobile && <> <button type="button" className="file-viewer-inline-action" onClick={reader.reload}>Retry</button></>}</p>}
         {reader.editing && reader.editor && editInitial ? (
           <FileEditor key={draftKey(reader.editor.identity)} identity={reader.editor.identity} initial={editInitial} displayMode={mode}
             load={reader.read} save={reader.editor.save}
             onSaved={(file) => { reader.apply(file); reader.setEditing(false); }}
             onCancel={reader.cancelEdit} />
         ) : view.status === "loaded" && (view.file.image ? (
-          <FileImage key={view.readAt.getTime()} image={view.file.image} path={view.file.path} />
+          <FileImage key={view.readAt.getTime()} image={view.file.image} path={view.file.path} onRetry={showReload && !mobile ? reader.reload : undefined} />
         ) : showHtml ? (
           <HtmlPreview key={view.readAt.getTime()} content={view.file.content} path={view.file.path} onContextMenu={pathScoped && (onOpenInBrowser || revealInFinder) ? (x, y) => openFileMenu(x, y) : undefined} />
         ) : showTable ? (
@@ -479,7 +484,7 @@ function imageBlob(image: NonNullable<FileContent["image"]>) {
   return new Blob([Uint8Array.from(atob(image.data), (char) => char.charCodeAt(0))], { type: image.mime_type });
 }
 
-function FileImage({ image, path }: { image: NonNullable<FileContent["image"]>; path: string }) {
+function FileImage({ image, path, onRetry }: { image: NonNullable<FileContent["image"]>; path: string; onRetry?: () => void }) {
   const [src, setSrc] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -493,7 +498,7 @@ function FileImage({ image, path }: { image: NonNullable<FileContent["image"]>; 
       return () => URL.revokeObjectURL(url);
     } catch { setFailed(true); }
   }, [image]);
-  return failed ? <p className="file-viewer-error" role="alert">This image could not be displayed. Choose Reload to try again.</p>
+  return failed ? <p className="file-viewer-error" role="alert">This image could not be displayed. {onRetry ? <button type="button" className="file-viewer-inline-action" onClick={onRetry}>Retry</button> : "Choose Reload to try again."}</p>
     : <img className="file-viewer-image" src={src || undefined} alt={path} onError={() => setFailed(true)} />;
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { MaximizeIcon, MinimizeIcon } from "../ui/icons";
 import { createPortal } from "react-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { copyText } from "../../lib/copyText";
@@ -168,8 +169,8 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
               onOpenInBrowser: (path) => openFileInBrowser(agentId, path),
             }) : undefined}
             actions={focused
-              ? <button type="button" className="ad-button-secondary" onClick={() => void changeFocus(false)}>Return to chat</button>
-              : panelSlots && <button type="button" className="ad-button-secondary" ref={focusButton} onClick={() => void changeFocus(true)}>Focus file</button>}
+              ? <button type="button" className="file-viewer-icon" aria-label="Return to chat" title="Return to chat" onClick={() => void changeFocus(false)}><MinimizeIcon /></button>
+              : panelSlots && <button type="button" className="file-viewer-icon" aria-label="Focus file" title="Focus file" ref={focusButton} onClick={() => void changeFocus(true)}><MaximizeIcon /></button>}
           />
         </MenuPortalContext.Provider>
       )}
