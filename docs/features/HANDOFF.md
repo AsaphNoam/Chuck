@@ -22,6 +22,18 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Factory pass (2026-12-23)** — The everyday-interaction and broad usability units,
+  PHONE-REPORT-LINK-1, ARCH-POST029-4, AIR-SETTLE-1, SIDECAR-STDIN-VERIFY-1,
+  STOPPED-RECENCY-VERIFY-1, UI-REMOTE-GAPS-1, CLI-PIPELINE-STOP-1 and MAC-MEMORY-1
+  are closed on local main through `769269f3`. No implementation or review unit is waiting
+  to start. Remaining findings are evidence-gated: ATTACH-WAKE-1 needs the affected tab's
+  loaded asset and original response; SKILL-PICK-IME-1 needs physical Android acceptance.
+  Older uncorrelated reports await the incident evidence listed below. Signed-in/native/device
+  qualification and Antigravity redistribution remain with their existing owners in
+  [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and **Blocked on human**. The website stays
+  excluded. This pass made no push. The new verification lock's Linux path still needs
+  hosted or Linux execution; the local MAC-MEMORY-1 evidence covers macOS.
+
 - **Local UI verification (2026-12-23)** — Closed **MAC-MEMORY-1**
   (TS-06.R3–R5/R8, TS-08.R17, INV §§4/5/16/17). Make, the source installer and the
   npm verification commands share a checkout-local lock. Vitest defaults to one fork.
