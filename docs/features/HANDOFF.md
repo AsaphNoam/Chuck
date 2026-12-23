@@ -662,24 +662,6 @@ selection on both sides of the first unexpected edit. This isolates whether the 
 a replacement over the skill, or the app introduces text after intake. A separate confirmed
 paint conflict is in Review findings. Traces are in `skill-space-investigation/`.
 
-### MAC-MEMORY-1 — two resets during Ungrouped verification (2026-11-29)
-
-**Confirmed:** macOS Jetsam snapshots at 22:37:43/22:39:41 show compressor-space exhaustion,
-with Node as the largest process; two button-reset records appear at 22:41:57/22:50:26.
-Agent `a_1ede5d` repeatedly overlapped full UI tests with `make embed`/`npm ci`, producing
-missing-package and worker-exit errors, then retried heavy verification. **Probable:** this
-verification load contributed alongside existing Chrome memory use. **Undetermined:** largest
-Node PID ownership, implicated Chrome tabs, and the second reset's precise memory state.
-No retained argv/PPID or second memory snapshot establishes a product-runtime leak.
-
-Evidence and analysis: shared project resources
-`memory-incident-2026-11-29/REPORT.md`, original Jetsam/reset reports and bounded logs.
-No browser/test reproduction attempted, no product/spec edits. Next verification owner must
-serialize install/build/tests, confirm prior workers exited, and capture process ownership and
-memory under a capped test run. **Worth fixing:** verification resource budgeting and the
-test/install race; no numeric UI-worker memory budget is specified today (TS-06.R4/R5,
-INV §4/§16). **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
 ### MIDTURN-SEND — regular message appeared delivered without a pending tail (2026-11-24)
 
 The ANNOTATION-QUEUE report also described a regular mid-turn message appearing as a notification
@@ -1199,6 +1181,36 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+### MAC-MEMORY-1 — local UI verification races and resource load — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Worth fixing** — **confirmed verification defect** in `Makefile` (`ui`/`embed`) and
+  `ui/package.json` (`test`). In one checkout, `make embed` runs `npm ci`, which removes
+  modules from the tree a live Vitest worker reads and writes. On macOS 15.7.7, at
+  `4aa775dc`, two controlled overlaps in a disposable copy made a running one-worker probe
+  lose `debug`. Both installs failed with `ENOTEMPTY` under `node_modules/.vite`. The
+  install/test path is unchanged since the reported source revision `e35e81f8`. Hosted CI
+  already runs install, test and build sequentially (TS-06.R3–R5/R8, INV §§5/17).
+  The fix owner should coordinate dependency readers and writers across local verification
+  entry points and repeat the overlap and serialized control.
+- **Worth fixing** — **confirmed resource-budget gap** in `ui/vitest.config.ts`. Vitest 2.1.9
+  defaults to nine fork workers for a normal run on this 10-CPU Mac. The default uses CPU
+  availability, and TS-06.R5 specifies verification coverage without a numeric memory budget
+  (INV §§4/16 resource ownership and bounds). Determine a host-appropriate bound and verify
+  process ownership and teardown before retries. The capped test uses one fork with a
+  1,024 MiB Node old-space limit and samples Node PID, PPID, argv and RSS. Serialized
+  `make embed`, the dependency probe and the full capped suite (1,748 tests) passed.
+  Sampled Node RSS peaked at 1,257 MiB during the suite and 1,332 MiB during embed.
+  All owned process groups exited. `make check-specs` and `git diff --check` passed.
+
+**Incident attribution.** The operator reported two Mac freezes/resets while Chuck verified
+Ungrouped actions on November 29. Jetsam reports confirm compressor exhaustion before the first
+button reset, with Node largest. Repeated overlapping verification and Chrome memory use are
+probable contributors. Ownership of the hottest Node PIDs, the affected Chrome tabs and the
+second reset's memory state remain undetermined. Attribution would need timestamped PID/PPID/argv
+and Chrome renderer-to-tab mapping before pressure, plus a memory snapshot before the second reset.
+Original evidence and follow-up logs are in shared resources `memory-incident-2026-11-29/`
+and `mac-memory-1/`.
 
 ### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
