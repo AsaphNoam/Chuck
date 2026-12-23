@@ -539,33 +539,61 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 	}
 	pipelineID := pipelineWire.Run.Run.RunID
 	run("", 0, "pipeline", "run", "list", "--limit", "10", "--offset", "0", "--json")
-	detail := run("", 0, "pipeline", "run", "show", pipelineID, "--json")
-	var detailWire struct {
-		Run struct {
-			RunID    string `json:"run_id"`
-			Revision int64  `json:"revision"`
-		} `json:"run"`
+	type pipelineRunSnapshot struct {
+		RunID    string `json:"run_id"`
+		State    string `json:"state"`
+		Revision int64  `json:"revision"`
 	}
-	if err := json.Unmarshal(detail, &detailWire); err != nil || detailWire.Run.RunID != pipelineID || detailWire.Run.Revision <= 0 {
-		t.Fatalf("pipeline detail %s err=%v", detail, err)
+	showPipelineRun := func() pipelineRunSnapshot {
+		t.Helper()
+		detail := run("", 0, "pipeline", "run", "show", pipelineID, "--json")
+		var wire struct {
+			Run pipelineRunSnapshot `json:"run"`
+		}
+		if err := json.Unmarshal(detail, &wire); err != nil || wire.Run.RunID != pipelineID || wire.Run.Revision <= 0 {
+			t.Fatalf("pipeline detail %s err=%v", detail, err)
+		}
+		return wire.Run
 	}
-	stale := detailWire.Run.Revision + 1
+	// Starting the standing stage advances the run revision. Wait for that
+	// transition before choosing a positive revision that is already stale.
+	startDeadline := time.Now().Add(10 * time.Second)
+	live := showPipelineRun()
+	for live.State != "running" && time.Now().Before(startDeadline) {
+		time.Sleep(20 * time.Millisecond)
+		live = showPipelineRun()
+	}
+	if live.State != "running" || live.Revision < 2 {
+		t.Fatalf("expected a running pipeline with an older positive revision, got %+v", live)
+	}
+	stale := live.Revision - 1
 	run(fmt.Sprintf(`{"revision":%d,"input":"continue"}`, stale), 1, "pipeline", "run", "continue", pipelineID, "--request-file", "-", "--json")
 	run(fmt.Sprintf(`{"revision":%d}`, stale), 1, "pipeline", "run", "retry", pipelineID, "--request-file", "-", "--json")
 	run(fmt.Sprintf(`{"revision":%d,"orchestrator":{"backend":"codex","model":"gpt-5.6-sol"}}`, stale), 1, "pipeline", "run", "replace", pipelineID, "--request-file", "-", "--json")
 	run(fmt.Sprintf(`{"revision":%d}`, stale), 1, "pipeline", "run", "repair-cleanup", pipelineID, "--request-file", "-", "--json")
-	run("", 1, "pipeline", "run", "stop", pipelineID, "--revision", fmt.Sprint(stale), "--json")
-	run("", 0, "pipeline", "run", "stop", pipelineID, "--revision", fmt.Sprint(detailWire.Run.Revision), "--json")
+	diag := run("", 1, "pipeline", "run", "stop", pipelineID, "--revision", fmt.Sprint(stale), "--json")
+	var stopError struct {
+		HTTPStatus int `json:"http_status"`
+		Error      struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(diag, &stopError); err != nil || stopError.HTTPStatus != http.StatusConflict ||
+		stopError.Error.Code != "conflict" || stopError.Error.Message != "run changed; refresh before stopping" {
+		t.Fatalf("expected stale Stop revision conflict, got %s (decode err=%v)", diag, err)
+	}
+	current := showPipelineRun()
+	if current != live {
+		t.Fatalf("stale pipeline controls changed the run: before %+v, after %+v", live, current)
+	}
+	run("", 0, "pipeline", "run", "stop", pipelineID, "--revision", fmt.Sprint(current.Revision), "--json")
 	waitPipelineState := func(want string) int64 {
 		t.Helper()
 		end := time.Now().Add(10 * time.Second)
 		for time.Now().Before(end) {
 			listed := run("", 0, "pipeline", "run", "list", "--limit", "10", "--offset", "0", "--json")
-			var page []struct {
-				RunID    string `json:"run_id"`
-				State    string `json:"state"`
-				Revision int64  `json:"revision"`
-			}
+			var page []pipelineRunSnapshot
 			if json.Unmarshal(listed, &page) == nil {
 				for _, item := range page {
 					if item.RunID == pipelineID && item.State == want {

@@ -22,6 +22,14 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Pipeline Stop CLI journey (2026-12-23)** — Closed **CLI-PIPELINE-STOP-1**
+  (FS-14.R70, FS-22.A5/A7, TS-09.R12, INV §§5/17). The journey waits for the
+  standing stage to start, verifies HTTP 409 for an older positive revision and
+  checks that the run state and revision are preserved. It stops with a fresh
+  revision and retains the cleanup checks. The built-binary journey passed five
+  runs in each Go variant. Reproduction and verification logs are in shared
+  resources `cli-pipeline-stop-1/`.
+
 <a id="ui-remote-gaps-1"></a>
 
 - **Successive phone gap recovery (2026-12-23)** — Closed **UI-REMOTE-GAPS-1**
@@ -1191,33 +1199,6 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
-
-### CLI-PIPELINE-STOP-1 — operator journey races the initial standing-stage start — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Must fix**, **confirmed** test defect (FS-14.R70, FS-22.A5/A7, TS-09.R12, INV §§5/17).
-  On 2026-12-19, `make test` on the group rename fix (`22f0e5a1`) reported
-  `pipeline run stop --revision 2` exiting 0 where the journey expected 1. On 2026-12-20
-  the FTS5 suite at `3951f814` reported `--revision 1` exiting 1 with HTTP 409 and
-  “run changed; refresh before stopping” where it expected 0. Isolated reruns passed.
-  That suite also timed out the FTS5 server package at 10 minutes under concurrent load.
-  The server package passed alone in 413 seconds.
-  In `internal/cli/operator_process_test.go`, the journey derives both requests from one
-  early Show. The standing-stage bind commits queued revision 1 → running revision 2
-  (`internal/state/pipeline_tasks.go`, `bindPipelineStageTaskStandingAgentTx`).
-  The test's `observed + 1` can become the current revision, and the observed revision
-  can become stale before the success request. Both reported Stop outcomes match
-  `internal/pipeline/actions.go`'s exact-revision guard.
-  Repair the journey by waiting for confirmed standing-stage start, then using an older
-  **positive** revision for the negative controls. The CLI rejects zero before sending
-  a request. Assert an actual revision conflict at the wire boundary and verify the
-  stale Stop leaves the run untouched. Read the current revision for the successful
-  Stop and retain the stopped-state and cleanup checks.
-  At `e82d855f` (macOS arm64, Go 1.26.6), a disposable FTS5 overlay used the revision-1
-  snapshot from the report and waited for the real standing-stage bind before issuing
-  either original Stop assertion. Both failed with the reported exits. The control
-  passed in both Go variants. It verified HTTP 409 for revision 1, unchanged running
-  state and revision, then successful Stop at revision 2 and the existing cleanup
-  checks. The overlay and logs are in shared project resources `cli-pipeline-stop-1/`.
 
 ### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

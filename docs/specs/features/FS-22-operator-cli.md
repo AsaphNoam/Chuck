@@ -204,7 +204,9 @@ The full nonvisual scope and CLI contract in R2–R4 were confirmed on 2026-10-1
   create/arm/result/retry a task, and create/send/pause/resume/end/retry a Think Tank. Full effort/fast
   assignments, stable command ids, attempt ids and stale revisions survive the wire. Existing
   server receipts prevent duplicate start on an explicit identical retry; ambiguous transport
-  failure is never auto-replayed. *Verify:* bounded real-server fake-provider journeys.
+  failure is never auto-replayed. *Verify:* bounded real-server fake-provider journeys. After
+  the standing stage starts, Stop with an older revision returns HTTP 409 and preserves the
+  run state and revision. Stop with the freshly read revision reaches stopped and settles cleanup.
 - **A8** — Attach images/files via paths and attachment-only Send, inspect/withdraw
   a hold, resubmit/dismiss a recovered copy, and explicitly save retained bytes. Verify native image
   versus ordinary-file input, server limits, lost-response identical retry, source-file changes
