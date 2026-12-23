@@ -1430,12 +1430,36 @@ is set by an installed runtime, so the Go suites ran with it unset.
 
 ### AIR-SETTLE-1 — silent terminal AIR failure leaves carried input submitted — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Worth fixing** (INV §19), unconfirmed. Reported by the COMPACT-WAIT-1 independent check
-  `tk_4f93fdc81bc94427`: a non-quota terminal AIR failure with no output leaves queued
-  assignment input carried by that turn `submitted`, and restart treats its recovery as settled
-  (`internal/runtime/message.go` submission before send, `chat.go` legacy success settlement).
-  The fixer did not reproduce it. Same legacy settlement predates COMPACT-WAIT-1.
-  Next owner: `/investigate-bug AIR-SETTLE-1` with a fake ACP terminal-failure reproduction.
+- **Must fix** (FS-03.R100, TS-09.R69, TS-04.R86, INV §§19/20). **Confirmed** on
+  `70d8c8aa` (macOS 15.7.7 arm64, Go 1.26.6). The COMPACT-WAIT-1 independent check
+  `tk_4f93fdc81bc94427` reported that a non-quota terminal AIR failure with no output
+  leaves carried input submitted. The report includes no native-provider wire trace or
+  affected adapter version. Incident attribution is **undetermined**. A trace correlating
+  negotiated AIR, the terminal result, any consumption evidence and the exact input receipt
+  would establish whether that occurrence followed this path.
+
+  Fake ACP with negotiated AIR returned `end_turn` with a terminal `connection` error
+  and no consumption evidence. The real dependency activation sent one prompt for each
+  case, plain assignment input and an advertised `/compact` lead. Chuck recorded an
+  error without quota evidence. In both cases the receipt stayed `submitted` and the
+  recovery query returned no offer, both immediately and after the startup receipt
+  reconciliation routine. The fixture ran that routine after Stop in its disposable
+  store. No signed-in provider or browser run was needed to expose the receipt defect.
+
+  `internal/runtime/message.go` marks the carried receipt submitted before the write.
+  The nil-RPC-error branch of `runPreparedTurn` in `internal/runtime/chat.go` only applies
+  `writtenDelivery` to the exact ordinary prompt claim, leaving the legacy carried receipt
+  untouched even when `completePromptTurn` classifies the result as an error. The same
+  omission for ordinary carried input is present in `bcd7f517^`. The lead-command case
+  became reachable with `bcd7f517`. Requirements cover this behavior.
+
+  Route to `/fix AIR-SETTLE-1`. Settle the exact carried receipt from the outcome and
+  consumption evidence of the prompt that carried it. Preserve confirmed consumption and
+  an already completed lead across continuation failure. Publish the committed uncertainty
+  through the existing recovery projection and preserve deliberate recovery across restart.
+  Enable `TestSilentTerminalAIRFailureOffersCarriedInputRecovery` in
+  `internal/runtime/air_settlement_repro_test.go`. Unskipped fixture output is in shared
+  resources `air-settle-1/reproduction.log`.
 
 ### Five-message chat queue design (independent review of `e8d0231d` against `271b653d`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
