@@ -22,6 +22,16 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Antigravity Steer fixture (2026-12-23)** — Closed **AGY-STEER-FIXTURE-1**
+  (FS-03.R56/A38, TS-06.R5/R35, INV §§5/17/19). fakeacp's receipt of the
+  original prompt now gates Steer, and its prompt-completion gates have a
+  five-second deadline. The baseline timed out under `GOMAXPROCS=1`. With the
+  repair, a withheld completion marker failed with the fixture diagnostic
+  before the package timeout. Independent Codex `gpt-6.3-astra` Medium review
+  (`tk_957503138b31cf22`) passed by inspection. Focused default, SQLite FTS5 and
+  race-detector runs passed. The separate withdrawal fixture race is tracked
+  under **AGY-STEER-WITHDRAWAL-FIXTURE-1**.
+
 - **Annotation typing scroll (2026-12-23)** — Closed **ANNOTATION-TYPE-SCROLL-1**
   (FS-13.R18/R20/R29/A30, FS-02.R66, TS-08.R88, INV §§2/13/17). Textarea measurement
   no longer collapses the visible field. The rendered regression reproduced a
@@ -51,7 +61,6 @@ Follow the selected skill. Archives are not live queues.
 
 - **Broad usability review, second pass (2026-12-23)** — Closed all 24 findings in
   [USABILITY-SECOND-20261223](#usability-second-20261223) after independent fix review.
-  The baseline **AGY-STEER-FIXTURE-1** timeout is a separate verification finding.
   [Run report](../archive/reviews/usability-review-run-2026-12-23-second.md).
 
 - **Factory pass (2026-12-23)** — The everyday-interaction and broad usability units,
@@ -1279,22 +1288,18 @@ queue-draft retention, archive return and live-preview release boundaries. Invar
 Chromium exercised the five Must fixes, recovery order, focus return, follow-up discard and notification
 and Workspaces geometry. Phone Back was exercised through browser history in the UI suite. The Go
 default retry and SQLite FTS5 variant passed. The initial default run's baseline fixture timeout
-remains tracked under **AGY-STEER-FIXTURE-1**. Browser evidence is in shared resources
+was repaired under **AGY-STEER-FIXTURE-1**. Browser evidence is in shared resources
 `usability-second-fix/`.
 
-### AGY-STEER-FIXTURE-1 — Antigravity Steer verification can deadlock — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### AGY-STEER-WITHDRAWAL-FIXTURE-1 — Withdrawal test can send before the prior turn settles — **Fix model:** trivial/easy — cheapest advertised capable model.
 
-- **Must fix** (TS-06.R5/R35, INV §§5/17/19). The 2026-12-23 default Go suite
-  timed out in `TestAntigravityChatQualifiedSteerSettlesOneConsumption/promptRequired`.
-  The unmodified `6b4fb168` baseline reproduced the timeout with `GOMAXPROCS=1`.
-  Both fixture directories had the Steer and hold files, with no initial prompt
-  log or prompt-end marker. The test can issue Steer before the asynchronously
-  started `session/prompt` reaches fakeacp. The fake's Steer handler then waits
-  for the original prompt to end while blocking the read loop that would receive
-  that prompt. Keep the test open even when a retry passes. Synchronize on the
-  initial prompt receipt before exercising the intended prompt-completion race,
-  and bound the fixture's wait. Evidence is in shared resources
-  `usability-second-fix/go-default-timeout.log` and `go-baseline-steer-timeout.log`.
+- **Must fix** (TS-06.R5/R35, INV §§5/17). `TestAntigravityChatSteerProofAndWithdrawal/withdrawn`
+  stops waiting at `EvTurnEnd` and immediately starts another prompt, but the runtime keeps
+  the prior turn's admission gate through terminal callbacks and quota refresh. The next
+  prompt is refused with “a turn is already in flight” before the test can verify Steer
+  withdrawal. The unmodified `7412b05b` fixture reproduced this in 9 of 10 runs with
+  `GOMAXPROCS=1`. Wait for prompt settlement before sending again, then rerun the subtest
+  under the same schedule. See shared resources `agy-steer-fixture-fix/withdrawn-baseline.log`.
 
 ### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

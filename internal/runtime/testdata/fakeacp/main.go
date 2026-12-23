@@ -877,20 +877,11 @@ func handle(msg *rpcMessage) {
 			if hold := os.Getenv("FAKEACP_HOLD_FILE"); hold != "" {
 				_ = os.WriteFile(hold, []byte("go"), 0o600)
 			}
-			if ended := os.Getenv("FAKEACP_PROMPT_END_FILE"); ended != "" {
-				for {
-					if _, err := os.Stat(ended); err == nil {
-						break
-					}
-					time.Sleep(time.Millisecond)
-				}
-			}
-			if wait := os.Getenv("FAKEACP_STEER_WAIT_FILE"); wait != "" {
-				for {
-					if _, err := os.Stat(wait); err == nil {
-						break
-					}
-					time.Sleep(time.Millisecond)
+			deadline := time.Now().Add(5 * time.Second)
+			for _, gate := range []string{"FAKEACP_PROMPT_END_FILE", "FAKEACP_STEER_WAIT_FILE"} {
+				if path := os.Getenv(gate); path != "" && !waitForSteerGate(path, deadline) {
+					respondErr(*msg.ID, -32603, "fixture timed out waiting for "+gate)
+					return
 				}
 			}
 		}
@@ -1071,6 +1062,18 @@ func handle(msg *rpcMessage) {
 		}()
 	default:
 		respondErr(*msg.ID, -32601, "method not found: "+msg.Method)
+	}
+}
+
+func waitForSteerGate(path string, deadline time.Time) bool {
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 

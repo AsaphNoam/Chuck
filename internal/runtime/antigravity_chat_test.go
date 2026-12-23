@@ -123,18 +123,23 @@ func TestAntigravityChatQualifiedSteerSettlesOneConsumption(t *testing.T) {
 			if err := c.SendPrompt(t.Context(), id, "original turn"); err != nil {
 				t.Fatal(err)
 			}
+			// SendPrompt starts the wire call asynchronously. The fake must receive
+			// it before the Steer handler can wait for that prompt's completion.
+			if got := waitForPrompts(t, prompts, 1); got[0] != "original turn" {
+				t.Fatalf("initial provider prompt = %v", got)
+			}
 			if held, err := c.SendMessageOrHold(t.Context(), id, Message{Text: "one correction", RequestID: "correction"}); err != nil || !held {
 				t.Fatalf("held = %v %v", held, err)
 			}
-			ctx, cancel := context.WithCancel(t.Context())
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
 			result := make(chan error, 1)
 			go func() { _, err := c.Steer(ctx, id, ""); result <- err }()
 			waitForPrompts(t, steer, 1)
 			if outcome == "lost" {
 				cancel()
-				if err := <-result; err == nil {
-					t.Fatal("missing acknowledgement was accepted")
+				if err := <-result; !errors.Is(err, context.Canceled) {
+					t.Fatalf("Steer with withheld acknowledgement = %v, want cancellation", err)
 				}
 				receipt, err := c.store.AttachmentReceipt(id, "correction")
 				if err != nil || receipt.Delivery != "unknown" {

@@ -2463,7 +2463,9 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
 - **Steering lifecycle (R50/R56, A33/A38):** `internal/runtime/chat.go` owns the
   active-turn gate and steer handoff; `internal/runtime/queue_steer_test.go` and the fake ACP
   scenarios cover active injection, the no-consumption idle fallback, Send arbitration, Cancel, and
-  exactly-once terminal delivery. `internal/server/queue_steer_test.go` and
+  exactly-once terminal delivery. `internal/runtime/antigravity_chat_test.go` waits for provider
+  receipt of the original prompt before checking one fallback prompt or no replay after a lost
+  acknowledgement. `internal/server/queue_steer_test.go` and
   `ui/src/components/chat/Composer.test.tsx` cover the public outcome and message presentation.
 - **Composer autocomplete regression tests:** `ui/src/components/chat/Composer.test.tsx`
   (R30–R33 picker/insert/unavailable-source), `internal/runtime/acpmap_test.go`
