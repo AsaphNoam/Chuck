@@ -22,6 +22,14 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Phone report links (2026-12-23)** — Closed **PHONE-REPORT-LINK-1**. An absolute
+  link under the resolved session workspace opens by its tracked spelling, including
+  restored tabs and Reload, and preserves line citations. Paired-route tests verified
+  exact-path and no-follow enforcement. Both Go variants, 1,748 UI tests, the
+  production build and the independent Codex `gpt-6.3-astra` Medium check
+  (`tk_b85a6a532989f485`) passed. Evidence is in shared resources `phone-report-link-fix/`.
+  [Investigation](../archive/reviews/phone-report-link-investigation-2026-12-23.md).
+
 - **Usability review guidance (2026-12-23)** — Both provider skills now default
   to product-wide exploration. The [journey matrix](USABILITY-REVIEW.md) tracks
   coverage by user goal. Reviewers choose their paths and can draw on
@@ -1194,28 +1202,6 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
   The failure is retained in shared resources `everyday-fix/sidecar-fts5-initial.log`.
   Next owner is focused `/investigate-bug SIDECAR-STDIN-VERIFY-1` to make the setup and blocked
   write distinguishable under suite load and verify disposal after the blocked write.
-
-### PHONE-REPORT-LINK-1 — absolute report link refused despite relative tracked row — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** — **confirmed defect; probable incident attribution** (FS-20.R37/R56,
-  TS-13.R22, INV §§2/10/14). Operator annotation `m_c2ec08` on event 3103 of
-  `a_2973a1` reports the phone's not-tracked error for “Full report, evidence and
-  coverage limits”. Its absolute repository path names the same file as the agent's
-  relative tracked row. Phone `trackedSpelling` does not map absolute to relative;
-  it sends the absolute query, which the remote filter correctly refuses. A temporary
-  UI harness with the exact destination reproduced the refusal and successful Files-row
-  read. Two focused UI tests passed, including the existing dot-prefix alias check;
-  the harness was removed and its patch/output retained in shared resources under
-  `phone-report-link-investigation/`. Live logs corroborate a remote file GET 404
-  shortly before the annotation but omit its query/body. Physical-device and runtime
-  version attribution remain unverified. The explicit absolute/relative acceptance
-  case is a coverage gap. Preserve the remote exact-path/no-follow boundary while
-  resolving this known tracked target; check saved tabs, Reload and line citations.
-  [Investigation](../archive/reviews/phone-report-link-investigation-2026-12-23.md).
-  Next owner: `/fix PHONE-REPORT-LINK-1`. Workaround: open the relative report from
-  that agent's Files list. Product/specification files unchanged. The existing focused
-  `TestRemoteTrackedFileRead` passed; `make check-specs`, report-link resolution and
-  `git diff --check` passed for this documentation slice.
 
 ### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

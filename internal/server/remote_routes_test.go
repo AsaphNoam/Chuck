@@ -195,6 +195,28 @@ func TestRemoteTrackedFileRead(t *testing.T) {
 	token := pairTestDevice(t, s, "d1", "n")
 
 	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, phoneRequest(http.MethodGet, "/api/sessions/a_remote/files", "", token))
+	var listed struct {
+		WorkspaceRoot string `json:"workspace_root"`
+		Files         []struct {
+			Path string `json:"path"`
+		} `json:"files"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || listed.WorkspaceRoot != root || len(listed.Files) != 1 || listed.Files[0].Path != "main.go" {
+		t.Fatalf("tracked list = %d %s", rec.Code, rec.Body)
+	}
+
+	seedArchivedChatSession(t, s, "a_other", root)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, phoneRequest(http.MethodGet, "/api/sessions/a_other/file?path=main.go", "", token))
+	if rec.Code != http.StatusNotFound || errorCode(t, rec) != codeRemoteFileNotTracked {
+		t.Fatalf("other conversation's tracked file = %d %s", rec.Code, rec.Body)
+	}
+
+	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, phoneRequest(http.MethodGet, "/api/sessions/a_remote/file?path=main.go", "", token))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "package main") {
 		t.Fatalf("tracked file = %d %s", rec.Code, rec.Body)

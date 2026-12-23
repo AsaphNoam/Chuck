@@ -237,6 +237,9 @@ the installed app on iOS.
   transcript/list stays mounted. The native dialog contains focus and supports Escape.
   Reading controls and tab selection live in the compact header's File options disclosure.
   A link or saved descriptor whose path normalizes to a tracked row reads by that row's spelling.
+  The Files response may include the session's resolved `workspace_root` when it lists
+  tracked files. The phone uses it to match absolute workspace links and saved tabs to
+  relative tracked rows. The root is a matching hint and grants no file read authority.
   The dialog opens only after the saved set admits the file; a refusal keeps the current view
   scrollable and shows the limit notice there. For tracked reads, the tailnet chain wraps the
   shared `handleFileRead` with a filter that answers `404

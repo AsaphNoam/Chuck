@@ -22,6 +22,7 @@ import {
   updateAgentIdentity,
   type QueuedPrompt,
   type HeldPrompt,
+  type TrackedFilesResult,
 } from "../api/client";
 import { QueuedInput } from "../components/chat/QueuedInput";
 import { RunningTaskControls } from "../components/chat/RunningTasks";
@@ -510,14 +511,23 @@ function slotAfter(events: TranscriptEvent[], seq: number) {
   return index < 0 ? events.length : index;
 }
 
-function trackedSpelling(tracked: { path: string }[], path: string) {
+function trackedSpelling(tracked: TrackedFilesResult | undefined, path: string) {
+  if (!tracked) return undefined;
+  const exact = tracked.files.find((file) => file.path === path);
+  if (exact) return exact.path;
   const key = pathKey(path);
-  return tracked.find((file) => pathKey(file.path) === key)?.path;
+  const alias = tracked.files.find((file) => pathKey(file.path) === key);
+  if (alias) return alias.path;
+  if (!tracked.workspace_root) return undefined;
+  const prefix = pathKey(tracked.workspace_root).replace(/\/$/, "") + "/";
+  if (!key.startsWith(prefix)) return undefined;
+  const relative = key.slice(prefix.length);
+  return tracked.files.find((file) => pathKey(file.path) === relative)?.path;
 }
 
 // Saved descriptors from an alias spelling keep their identity, cited line and
 // positions while taking the tracked spelling (FS-20.R56, TS-13.R22).
-function respellSavedTabs(owner: string, tracked: { path: string }[]) {
+function respellSavedTabs(owner: string, tracked: TrackedFilesResult) {
   for (const tab of useFileTabsStore.getState().owners[owner]?.tabs ?? []) {
     const spelling = trackedSpelling(tracked, tab.path);
     if (spelling !== undefined && spelling !== tab.path) savedFileTabs.resolve(owner, tab.id, spelling);
@@ -567,7 +577,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const fileTabs = useFileTabSet(ownerKey("conversation", agentId));
   // Reading the tracked list also respells saved tabs to the indexed path the
   // filtered read accepts, before any reader mounts with the old spelling.
-  const trackedFiles = { queryKey: ["tracked-files", agentId, rev], queryFn: () => getTrackedFiles(agentId).then((result) => { respellSavedTabs(fileTabs.owner, result.files); return result; }) };
+  const trackedFiles = { queryKey: ["tracked-files", agentId, rev], queryFn: () => getTrackedFiles(agentId).then((result) => { respellSavedTabs(fileTabs.owner, result); return result; }) };
   // A transcript revision refetches the list behind the open reader without
   // unmounting it, so the reader neither rereads nor loses its place (FS-03.R52).
   const files = useQuery({ ...trackedFiles, enabled: tab === "files" || readerOpen, placeholderData: keepPreviousData });
@@ -583,15 +593,15 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     if (!readerOpen) readerReturn.current = from;
     setReaderOpen(true);
   };
-  // A transcript link may spell a tracked file differently (`./docs/a.md`);
+  // A transcript link may use a different spelling or an absolute workspace path;
   // the remote filter accepts only the indexed spelling (TS-13.R22).
   // A link waiting on the tracked list is dropped once its view is left (INV §1).
   const openTranscriptFile = async (link: FileLink) => {
     const from = document.activeElement as HTMLElement | null;
-    let tracked = files.data?.files;
+    let tracked = files.data;
     if (!tracked) {
       const origin = view.current;
-      tracked = await client.fetchQuery(trackedFiles).then((result) => result.files, () => []);
+      tracked = await client.fetchQuery(trackedFiles).catch(() => undefined);
       if (view.current !== origin) return;
     }
     openFile({ ...link, path: trackedSpelling(tracked, link.path) ?? link.path }, from);
@@ -620,7 +630,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   // A link inside a tracked file opens only another tracked file; the server's
   // filtered read stays the authority for every read (TS-08.R143, TS-13.R22).
   const openLinkedFile = (link: FileLink) => {
-    const tracked = trackedSpelling(files.data?.files ?? [], link.path);
+    const tracked = trackedSpelling(files.data, link.path);
     if (tracked !== undefined) {
       setFileRefusal(null);
       fileTabs.open({ ...link, path: tracked });

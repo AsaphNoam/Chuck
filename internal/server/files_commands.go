@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
@@ -46,7 +47,22 @@ func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"agent_id": id, "files": files})
+	result := map[string]any{"agent_id": id, "files": files}
+	if len(files) > 0 {
+		// Use the same workspace root as a relative file read. Older sessions
+		// without an available workspace can still list their tracked paths.
+		session, err := s.stateStore.ReadSession(id)
+		if err != nil && !errors.Is(err, state.ErrNotFound) {
+			writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
+			return
+		}
+		if err == nil {
+			if root, apiErr := resolveWorkspaceRoot(session.Cwd); apiErr == nil && filepath.IsAbs(root) {
+				result["workspace_root"] = filepath.ToSlash(root)
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (s *Server) handleCommands(w http.ResponseWriter, r *http.Request) {

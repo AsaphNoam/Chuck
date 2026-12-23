@@ -1904,16 +1904,16 @@ describe("AgentScreen management and views", () => {
     expect(paths).toEqual(["docs/b.md"]);
   });
 
-  // PHONE-READER-PATH-1: the remote filter accepts only the indexed spelling.
-  it("reads transcript aliases and saved alias descriptors by the tracked spelling", async () => {
+  // FS-20.A28: the remote filter accepts only the indexed spelling.
+  it.each([".", "/work/agent-checkout"])("reads transcript and saved aliases under %s by the tracked spelling", async (prefix) => {
     live = {
       agent_id: "a1", has_more: false,
-      events: [{ agent_id: "a1", seq: 1, type: "assistant_text", ts: "", data: { text: "See [a](./docs/a.md:45)." } }],
+      events: [{ agent_id: "a1", seq: 1, type: "assistant_text", ts: "", data: { text: `See [a](${prefix}/docs/a.md:45).` } }],
     };
     const paths: string[] = [];
     const tracked = ["docs/a.md", "docs/b.md"];
     server.use(
-      http.get("/api/sessions/a1/files", () => HttpResponse.json({ agent_id: "a1", files: tracked.map((path) => ({ path, edit_count: 1, last_ts: "2026-10-02T00:00:00Z", has_diff: false, diff_refs: [] })) })),
+      http.get("/api/sessions/a1/files", () => HttpResponse.json({ agent_id: "a1", workspace_root: "/work/agent-checkout", files: tracked.map((path) => ({ path, edit_count: 1, last_ts: "2026-10-02T00:00:00Z", has_diff: false, diff_refs: [] })) })),
       http.get("/api/sessions/a1/file", ({ request }) => {
         const path = new URL(request.url).searchParams.get("path") ?? "";
         paths.push(path);
@@ -1924,11 +1924,20 @@ describe("AgentScreen management and views", () => {
     );
     Element.prototype.scrollIntoView ??= vi.fn();
     // A descriptor saved by the earlier defect keeps its identity and citation.
-    const legacy = savedFileTabs.open("conversation:a1", { path: "./docs/b.md", line: 3 })!.tab;
+    const legacy = savedFileTabs.open("conversation:a1", { path: `${prefix}/docs/b.md`, line: 3 })!.tab;
     renderScreen();
+    fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+    const restored = await screen.findByRole("dialog", { name: "File content" });
+    await within(restored).findByRole("button", { name: "Reload" });
+    expect(paths).toEqual(["docs/b.md"]);
+    fireEvent.click(within(restored).getByRole("button", { name: "Back to previous view" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
     fireEvent.click(await screen.findByRole("button", { name: "a" }));
     const reader = await screen.findByRole("dialog", { name: "File content" });
-    await waitFor(() => expect(paths).toEqual(["docs/a.md"]));
+    const reload = await within(reader).findByRole("button", { name: "Reload" });
+    expect(paths).toEqual(["docs/b.md", "docs/a.md"]);
+    fireEvent.click(reload);
+    await waitFor(() => expect(paths).toEqual(["docs/b.md", "docs/a.md", "docs/a.md"]));
     const tabs = useFileTabsStore.getState().owners["conversation:a1"].tabs;
     expect(tabs).toEqual([{ id: legacy.id, path: "docs/b.md", line: 3 }, expect.objectContaining({ path: "docs/a.md", line: 45 })]);
     // The exact row selects the same tab and reads the same spelling.

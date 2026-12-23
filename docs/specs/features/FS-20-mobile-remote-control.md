@@ -748,6 +748,8 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   Back returns to the originating view, cited lines are retained, the header stays reachable,
   and the document gets the viewport below the compact header. Open File options to switch
   modes and tabs; unavailable file links show an error inside the reader.
+  Open an absolute workspace report link whose Files row is relative, then Reload and
+  reopen its saved tab. The reader preserves the cited line and reads by the tracked spelling.
   open two tracked files, select/reorder/close tabs by touch/pointer and keyboard controls,
   navigate away and reload, and return to Files with saved order/mode/position. Long names and
   overflow keep controls reachable. Untracked reads outside R65's shared folder, symbolic-link

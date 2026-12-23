@@ -579,8 +579,10 @@ export function resumeAgent(agentId: string) {
   ).then((resp) => reportWorktreeRecreated(agentId, resp));
 }
 
+export type TrackedFilesResult = { agent_id: string; files: TrackedFile[]; workspace_root?: string };
+
 export function getTrackedFiles(agentId: string) {
-  return json<{ agent_id: string; files: TrackedFile[] }>(`/api/sessions/${agentId}/files`);
+  return json<TrackedFilesResult>(`/api/sessions/${agentId}/files`);
 }
 
 
