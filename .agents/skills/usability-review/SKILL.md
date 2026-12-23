@@ -1,51 +1,65 @@
 ---
 name: usability-review
-description: "Explicit invocation only. Exercise acceptance journeys on explicit `/usability-review`."
+description: "Explicit /usability-review only. Explore running Chuck for broken interactions, visual defects and usability problems."
 ---
 
-# Usability reviews
+# Usability review
 
-`$ARGUMENTS` may specify a journey or scope.
+Find problems a first-time or daily user would encounter while working with Chuck.
 
-Narrow the requested surface to its FS acceptance items. Use the [browser setup](../../../docs/features/BROWSER-SETUP.md) and the matching [journey charters and evidence protocol](../../../docs/features/USABILITY-REVIEW.md). Confirm user-impact findings in the running product. Route source-only risks to [code review](../review/SKILL.md).
+With no scope, review the whole product, including established features. Use independent
+subreviewers when available for breadth and different perspectives. With a scope in
+`$ARGUMENTS`, concentrate on that experience and the interactions that affect it.
 
-## Scope, bar, and severity
+## Explore the running product
 
-**The bar:** *a first-time or daily user hits this.* If an observed normal-use expectation is not
-covered by an FS requirement/acceptance item, note that the requirement may be missing alongside the
-finding so the fix can decide whether behavior or the specification must change.
+Use the [isolated browser setup](../../../docs/features/BROWSER-SETUP.md).
+Pursue realistic goals and let state accumulate. Prioritize problems people are
+likely to notice in ordinary use, especially unintended actions, lost work,
+confusing behavior and conspicuous visual glitches. Follow uncommon failures
+when the consequences warrant it.
 
-**Severity taxonomy** (every finding gets exactly one):
+Choose your own paths. Explore how features interact when they share space, state or
+user input. A form can work when filled all at once but break while typing or
+correcting a value. After an action, can the user tell what happened, who was
+affected and how to continue?
 
-| Severity | Meaning |
+Inspect actual screenshots and use the controls at realistic sizes, including
+constrained laptop windows. Look for unreadable content, awkward layout, lost
+focus or position, and actions that become hard to reach.
+
+Use current feature specs to judge expected behavior and the
+[journey matrix](../../../docs/features/USABILITY-REVIEW.md) to check coverage.
+A broad review covers every journey family. Keep exploring beyond acceptance cases.
+Flag missing requirements alongside observed normal-use problems.
+
+## Findings
+
+Confirm user impact in the running product. Route source-only concerns to
+[code review](../review/SKILL.md). Exclude speculative features, design preferences
+and insignificant imperfections.
+
+| Severity | User impact |
 |---|---|
-| **BLOCKER** | A core journey cannot be completed (crash, dead UI, wrongly failed gate, unusable surface). |
-| **MAJOR** | The journey completes but with data loss, wrong/stale information, or a dead-end the user can't self-diagnose. |
-| **MINOR** | Friction: unclear copy, missing feedback, surprising-but-recoverable behavior. |
-| **POLISH** | Cosmetic. Report only when trivially fixable. |
+| BLOCKER | A core journey cannot be completed. |
+| MAJOR | Lost work, unintended action, disclosure, wrong or stale information, or a material obstruction that's hard to diagnose or recover from. |
+| MINOR | Recoverable broken behavior, confusion, friction or meaningful visual problems. |
+| POLISH | Conspicuous cosmetic defects without material functional impact. |
 
-When recording a finding: BLOCKER/MAJOR → **Must fix**; MINOR → **Worth fixing**; POLISH is worth
-recording only when the fix is obvious and tiny.
+Assign one severity independently of repair difficulty. Record BLOCKER and MAJOR
+under **Must fix**, MINOR and worthwhile POLISH under **Worth fixing**.
 
-**Non-goals** (do not spend tokens here): code-quality opinions, naming/style, performance
-micro-audits, redesign proposals, or unverified feature ideas. The diff review and
-`INVARIANTS.md` own code-level classes; this review owns *experienced behavior*.
+## Evidence and handoff
 
-## Evidence
+Follow the [evidence protocol](../../../docs/features/USABILITY-REVIEW.md#execution-and-evidence)
+and [finding and fix routing](../../../docs/features/FINDINGS.md). Consolidate duplicates
+and preserve existing finding ownership. Keep a run report for broad reviews.
+For focused reviews the handoff can hold the evidence directly.
 
-Select only journeys and state variants relevant to the requested FS acceptance IDs or surface.
-An explicitly broad review covers the matrix; a focused review does not require every fixture,
-static sweep, provider, or search build. Exercise the untagged fallback when search behavior is in
-scope. Real-CLI branches without credentials are `SKIPPED(reason)`.
+Tell the operator the scope, severity counts and material coverage gaps. Explain each
+finding in 1–3 plain-language sentences covering where and when it happens,
+what the user does and what goes wrong.
+Link illustrative screenshots and any retained report.
 
-Include the fixture, steps, expected and observed results, and evidence. Tag acceptance mismatches with the FS acceptance ID. Leave product code, specifications and invariants unchanged.
-
-## Reporting and handoff
-
-Record confirmed **Must fix** / **Worth fixing** findings in the handoff using [finding and fix routing](../../../docs/features/FINDINGS.md), with
-journey IDs and evidence. Leave possible systemic causes for the fixer to validate.
-
-Keep a run summary when breadth or retained evidence warrants one; a narrow pass may record its
-checks and evidence directly in the handoff. Distinguish passed from unexercised checks. The human
-update states scope, material findings, and blocked/skipped coverage, linking a report if retained.
+Leave product code, specifications and invariants unchanged. Stop review-owned processes.
 Commit the handoff and any retained report. Push only with explicit authorization.

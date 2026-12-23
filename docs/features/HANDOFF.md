@@ -22,6 +22,12 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Usability review guidance (2026-12-23)** — Both provider skills now default
+  to product-wide exploration. The [journey matrix](USABILITY-REVIEW.md) tracks
+  coverage by user goal. Reviewers choose their paths and can draw on
+  [optional examples](USABILITY-EXPLORATION.md). Checks are in the commit.
+  The open findings below retain their existing owners.
+
 - **Everyday interactions (2026-12-23)** — Four reviewers exercised J1–J23 on
   `7cd087f1`. See the [new findings](#usability-interactions-20261223) and
   [run report](../archive/reviews/usability-interactions-2026-12-23.md).
