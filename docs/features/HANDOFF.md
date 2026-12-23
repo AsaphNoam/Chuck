@@ -1203,14 +1203,36 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 ### SIDECAR-STDIN-VERIFY-1 — stalled-input test can time out during setup — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Worth fixing** (TS-15.R7/R8, INV §17). A tagged runtime run during everyday-interaction
-  verification failed `TestSidecarDeadlineInterruptsStalledStdin`
-  (`internal/runtime/sidecar_test.go`). Its 500 ms operation deadline expired with no recorded
-  session or PID file, before the fake adapter reached the post-`session/new` stdin stall.
-  The default and final tagged runtime suites passed. The originating repair did not change runtime or sidecar code.
-  The failure is retained in shared resources `everyday-fix/sidecar-fts5-initial.log`.
-  Next owner is focused `/investigate-bug SIDECAR-STDIN-VERIFY-1` to make the setup and blocked
-  write distinguishable under suite load and verify disposal after the blocked write.
+- **Worth fixing** — fixture defect **confirmed** (TS-15.R7/R8, TS-06.R35, INV §17).
+  The 2026-12-23 tagged runtime run during the `5e73e34a` everyday-interaction repair
+  reported timeout, `Cleaned: true`, an empty session record and a missing stalled PID in
+  `TestSidecarDeadlineInterruptsStalledStdin` (`internal/runtime/sidecar_test.go`).
+  The test's 500 ms deadline starts before process launch and covers initialization,
+  session creation and prompt delivery. The fixture writes its PID after replying to
+  `session/new`, without observing any bytes of the prompt. `79bd249a` gave the held-turn
+  test startup headroom, leaving this test's budget intact.
+
+  **Incident attribution undetermined.** The saved log establishes the timeout preceded
+  session recording. It has no per-stage timing or wire trace to identify where the
+  original run spent its budget. On `a9b9b097` (macOS arm64, Go 1.26.6, `sqlite_fts5`),
+  a 750 ms fake initialization delay reproduced all four failure signals. Five unchanged
+  focused runs passed. Evidence is in shared resources `everyday-fix/sidecar-fts5-initial.log`
+  and `sidecar-stdin-verify-1/`.
+
+  **Blocked-write disposal confirmed with fake ACP.** An experimental overlay delayed the
+  peer's read by 750 ms after `session/new`, logged the first 64 bytes of the real prompt
+  frame and withheld further reads. With a three-second attempt budget, all three tagged
+  runs timed out in about 3.01 s including disposal. Each retained the recorded session ID,
+  reported an unconfirmed protocol close, reaped the adapter, removed the scratch directory
+  and allowed a subsequent healthy sidecar. The same probe with isolated stdin interruption
+  disabled waited about 8.97 s and failed. This exercises the runtime boundary with a
+  disposable peer. Server cleanup ledger and live-provider behavior were outside the probe.
+
+  **Next owner** is `/fix SIDECAR-STDIN-VERIFY-1`. Give the test setup headroom and a distinct
+  setup failure diagnostic. Require a wire-level prompt prefix from the fake peer before
+  accepting the deadline result. Keep the bounded runtime and disposal assertions, and
+  verify the revised test under both Go variants and with the interruption disabled in a
+  temporary overlay (it must fail). The checked-in fixture still needs this repair.
 
 ### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
