@@ -28,12 +28,16 @@ Follow the selected skill. Archives are not live queues.
   [optional examples](USABILITY-EXPLORATION.md). Checks are in the commit.
   The open findings below retain their existing owners.
 
-- **Everyday interactions (2026-12-23)** — Four reviewers exercised J1–J23 on
-  `7cd087f1`. See the [new findings](#usability-interactions-20261223) and
-  [run report](../archive/reviews/usability-interactions-2026-12-23.md).
-  All 21 findings remain open for `/fix`. Start with unintended destinations,
-  exposed values and lost edits. The [approved environment editor fix](#environment-editor-fix)
-  covers three findings. The preceding review's eight findings remain separate.
+<a id="usability-interactions-20261223"></a>
+
+- **Everyday interactions (2026-12-23)** — `5e73e34a` closes all 21 findings from the
+  [browser review](../archive/reviews/usability-interactions-2026-12-23.md).
+  The fresh Codex `gpt-6.3-astra` Medium fix check (`tk_7e10451300dd7cb5`) found adjacent cases
+  in Revisit feedback, form reuse, provider catalog and Archive state, which the repair addresses.
+  Both Go variants, 1,744 UI tests, the FTS5 build, spec and diff checks, focused Go race checks,
+  and 16 Chromium checks passed. Evidence is in shared resources `everyday-fix/`.
+  [SIDECAR-STDIN-VERIFY-1](#sidecar-stdin-verify-1) records a separate setup timeout seen in an
+  earlier tagged runtime attempt.
 
 - **Broad usability review (2026-12-22–23):** product-wide J1–J23 browser/CLI pass with
   three subreviewers, retained evidence and explicit native/provider gaps. Confirmed Edit and
@@ -1176,134 +1180,18 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 ## Review findings
 
-<a id="usability-interactions-20261223"></a>
+<a id="sidecar-stdin-verify-1"></a>
 
-### Everyday interactions (2026-12-23) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### SIDECAR-STDIN-VERIFY-1 — stalled-input test can time out during setup — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Use `/fix USABILITY-INTERACTIONS-20261223`. Evidence paths below are relative to
-the shared project resources directory `ux-wide-23/`.
-The [run report](../archive/reviews/usability-interactions-2026-12-23.md) records
-fixtures, limits and checks. Keep existing Edit, wake, phone-link and prior review
-findings in their own units. Preserve user choices across writes and scope changes
-(INV §§1/3/5/19) and check rendered reach and feedback (INV §§8/13).
-
-<a id="environment-editor-fix"></a>
-
-**Approved fix direction for ENV-REVEAL-1, MODEL-ENV-EDIT-1 and BACKEND-ENV-DUPLICATE-1**
-
-In Settings → Backends → Advanced → Models, rename the `env (0)` disclosure to
-**Model settings**. Keep effort levels and fast mode there. Put per-model variables
-inside a nested **Environment overrides** disclosure with the explanation
-“Override backend environment variables for this model only.”
-
-Use one environment-variable editor for backends and models. Keep draft rows with
-stable identities until Save so adding a blank row or clearing a name to retype it
-preserves the value and focus. Keep masking and reveal state independent per row,
-including when a neighboring row is removed. Before converting rows to a map on
-Save, flag duplicate names within the same editor and block the save until corrected.
-A model can still override a matching backend name (FS-09.R4).
-
-- **Must fix** — **REVISIT-RECIPIENT-1 / MAJOR** (J13, FS-23.R5/A5, TS-16.R10).
-  With two or more chats, select four Entire project items and Revisit at laptop
-  height. Send is enabled with the recipient below the visible area. Pressing it
-  delivered to the first agent without a choice. Require an explicit recipient for
-  project-wide or mixed origins. `main/revisit-default.png`, `main/revisit.log`,
-  `coord/revisit-repro-0.png` and `coord/results.txt`.
-- **Must fix** — **TASK-FILTER-TARGET-1 / MAJOR** (J15/J16, FS-16.R45/A29).
-  Enter Tasks scoped to A, select B, then first open Create task manually. An
-  untouched future task was saved in A, leaving B empty. Schedule and signal
-  also initially showed A. Check fresh defaults separately from intentional draft
-  retention. `main/task-verify.log`, `main/task-confirm.png`, `coord/stale-project-signal1.png`.
-- **Must fix** — **ENV-REVEAL-1 / MAJOR** (J9, FS-04.R8). In Settings → Backends,
-  reveal only the first of two masked values, then remove its row. The next
-  secret becomes plain text without consent, including after loading saved rows.
-  Keep other backend and model rows masked. `main/mask.log`, `main/after-removal.png`,
-  `settings/model-after.png`. Dummy values only.
-- **Must fix** — **BACKEND-STALE-CREATE-1 / MAJOR** (J9, FS-04.R40/A20).
-  Leave an unsaved Codex edit in tab A. Add a backend in B, then add another in A.
-  Both exist until A's footer Save succeeds and deletes B's addition. A rename
-  in B also reverts. Require stale-save refusal with the draft intact.
-  `main/conflict.log`, `settings/twocreates.log`, `settings/twotabs.log`.
-- **Must fix** — **MODEL-ENV-EDIT-1 / MAJOR** (J9, FS-04.R8, FS-09.R6/A1).
-  Expand a model's env section. + Env var adds no field by mouse or Enter. In a
-  populated pair, clear the first key and type its replacement. The row and
-  value vanish and typing changes the second key. Keep each pair editable in
-  isolation. `main/env-click.png`, `main/backend-check.log`, `settings/modelrename.log`.
-- **Must fix** — **BACKEND-ENV-DUPLICATE-1 / MAJOR** (J9, FS-04.R8, FS-09.R4/R6).
-  Add a second backend env row with an existing key and a different value.
-  Save succeeds and silently replaces the old value. Flag the conflict before
-  persistence. Duplicate-key acceptance coverage appears missing.
-  `settings/save.log`, `settings/modelrename.log`.
-- **Must fix** — **EFFORT-TYPING-1 / MAJOR** (J9, FS-09.R35–R37/A14).
-  Type `low, medium, high` into an empty Effort levels field. Separators vanish
-  and Save persists `lowmediumhigh` as the only level and default. Pasting the
-  same text yields three levels. Verify both on reload. `main/backend-check.log`,
-  `main/effort-check.png`, `settings/effort-reloaded.png`.
-- **Must fix** — **ANNOTATION-DESTINATION-CLIP-1 / MAJOR** (J3/J13, FS-13.R18/A10).
-  At 1024×720 open a cited file, annotate a selection and type an instruction.
-  Recipient and Send disappear. Scrolling fails and the Send layer intercepts
-  attempts to select Another agent. Keep both reachable. At 1280×720 the docked
-  controls work. `main/annotation-1024.png`, `main/file-confirm.log`, `chat/traywheel720.log`.
-- **Must fix** — **CHAT-COMPOSER-CLIP-1 / MAJOR** (J3/J5/J19, FS-03.A72,
-  FS-12.A28/A33). After a reply at 1280×720 with a file open, type ten lines.
-  The transcript shrinks to zero and the Send and Attach controls disappear.
-  Closing the reader recovers them. Check long drafts in fixed grid panes too.
-  `settings/regular-draft-1280.png`, `settings/draft.log`, `chat/pane-20.png`.
-- **Must fix** — **QUOTA-PANEL-CLIP-1 / MAJOR** (J19/J22, FS-09.R100/A49/A68,
-  FS-03.A72). Widen a file by 90px at 1024 or to the divider limit on a laptop.
-  Open quota. The left edge, including window labels and reset text, is hidden.
-  Keep both rows identifiable at either limit. `settings/resized-quota-1024.png`,
-  `settings/matrixfinal.log`.
-- **Must fix** — **RUN-BACK-STALE-1 / MAJOR** (J14, FS-14.R43/A19).
-  Delete a finished run, return to Runs and press browser Back. Despite a 404,
-  the old timeline and Delete action remain. Reload shows the expected gone
-  message. Verify both successful and cancelled runs. `coord/run-deleted2-back.png`,
-  `coord/deleted2-reload.png`, `coord/results.txt`.
-- **Worth fixing** — **CHAT-CITED-CONTRAST-1 / MINOR** (J3, FS-03.A35, FS-12.R14).
-  Follow a link to a source line. Core, Sky & Grove and Studio render pale code
-  on a pale mark, down to 1.01:1 in Core. Verify 4.5:1 syntax contrast on the
-  highlighted line as well. Boring Night passes. `chat/syntax.log`, `chat/syntax-core.png`.
-- **Worth fixing** — **CHAT-PICKER-OFFSCREEN-1 / MINOR** (J3, FS-03.R31/A15).
-  With 25 matching files, type `@chapter` and press Down nine times. The highlight
-  leaves the menu while Enter still inserts that hidden result. Scroll the active
-  row into view. `chat/picker.log`, `chat/picker-core-moved.png`.
-- **Worth fixing** — **CHAT-SIBLING-ORDER-1 / MINOR** (J3/J5, FS-03.R98/A76,
-  TS-08.R137). Drag four running cards into a known order and reload. The grid
-  retains it but the agent breadcrumb differs and reshuffles after reload. Verify
-  the same order on both surfaces. `chat/order.log`, `chat/order-1-crumbs.png`.
-- **Worth fixing** — **DENSE-PANE-LABELS-1 / MINOR** (J4/J5, FS-02.R13/A45,
-  FS-12.A27/A37). At 1024px with six columns and 20px gap, a permission opens a
-  pane with Deny and Approve one letter per line. At eight, context and composer
-  edges clip. Check legibility alongside the working four-column control.
-  `main/approve6.png`, `main/approve8.png`, `main/cols8.png`, `main/permission.log`.
-- **Worth fixing** — **ARCHIVE-BACK-STATE-1 / MINOR** (J8, FS-05.R36/A19).
-  Search 212 records for `discussion`, open a match and return using either Back.
-  Both builds clear the query and show the first 50 unfiltered rows. Preserve the
-  search on return. Explicit return-state coverage appears missing.
-  `settings/history.log`, `settings/archive-back-47331.png`.
-- **Worth fixing** — **FILES-TYPE-ALIAS-1 / MINOR** (J19, FS-11.A6). With
-  `.yml` and `.yaml`, two indistinguishable YAML choices and badges each match
-  only one extension. Markdown, JPEG and HTML have the same ambiguity. Make the
-  scope of each choice evident. `settings/type-two.png`, `settings/types.log`.
-- **Worth fixing** — **PIPELINE-STAGE-SCROLL-1 / MINOR** (J14, FS-14.R44/A20/A28).
-  In a 32-stage proposal select stage 14 after scrolling down. It highlights
-  beside blank space with its whole form above the viewport. Bring the selected
-  editor into view. `coord/stage14.png`, `coord/stage20.png`, `coord/results.txt`.
-- **Worth fixing** — **TEMPLATE-OPEN-SCROLL-1 / MINOR** (J14, FS-14.R41/R44/A14).
-  From the bottom of a 12-template list open the last five-stage template.
-  Its name and navigation are above the viewport at 1024 and 1366×768. Open
-  the editor at its heading. Explicit route scroll coverage appears missing.
-  `coord/template-list-1024.png`, `coord/template-open-1024.png`, `coord/results.txt`.
-- **Worth fixing** — **ROOM-SEND-POSITION-1 / MINOR** (J18, FS-21.R46/A34).
-  At the bottom of a long paused room, send with Enter and type the next thought.
-  The sent text remains below the viewport and focus falls to the body. Keep
-  the latest contribution and input accessible. Post-send coverage appears
-  missing. `coord/room-paused-after1.png`, `coord/results.txt`.
-- **Worth fixing** — **REVISIT-LAUNCH-FEEDBACK-1 / MINOR** (J13, FS-23.R5/A4/A5).
-  Revisit → New agent → Launch and send without a custom name returns to the
-  same modal without a receipt, agent name or link despite delivery. Show who
-  received the work. Explicit feedback coverage appears missing.
-  `coord/revisit-launched-repeat.png`, `coord/results.txt`.
+- **Worth fixing** (TS-15.R7/R8, INV §17). A tagged runtime run during everyday-interaction
+  verification failed `TestSidecarDeadlineInterruptsStalledStdin`
+  (`internal/runtime/sidecar_test.go`). Its 500 ms operation deadline expired with no recorded
+  session or PID file, before the fake adapter reached the post-`session/new` stdin stall.
+  The default and final tagged runtime suites passed. The originating repair did not change runtime or sidecar code.
+  The failure is retained in shared resources `everyday-fix/sidecar-fts5-initial.log`.
+  Next owner is focused `/investigate-bug SIDECAR-STDIN-VERIFY-1` to make the setup and blocked
+  write distinguishable under suite load and verify disposal after the blocked write.
 
 ### PHONE-REPORT-LINK-1 — absolute report link refused despite relative tracked row — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
