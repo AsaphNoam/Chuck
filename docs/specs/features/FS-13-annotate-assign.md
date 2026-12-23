@@ -143,6 +143,7 @@ identity and authority; no common receipt grants broader target/source access.
   overlay up to 360px of its height. When space runs out, the drafts shrink to a usable floor.
   The recipient controls can then scroll in the footer above a separate block that keeps errors,
   **Send annotations** and **Steer** visible.
+  Opening a new annotation scrolls its focused instruction into view within the tray.
 - **R19.** Right-clicking an annotatable transcript event opens a context menu holding the
   **Annotate** action instead of the browser's own menu. When the right-click follows a text
   highlight inside that same event, the menu captures the highlighted text as the excerpt; with no

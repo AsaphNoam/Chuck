@@ -214,7 +214,7 @@ func newTaskCmd() *cobra.Command {
 		a.Args = cobra.ExactArgs(1)
 		if op == "result" {
 			addOperatorTextFlags(a)
-			a.Flags().String("outcome", "", "recorded outcome: success, failure, blocked or cancelled")
+			a.Flags().String("outcome", "", "recorded outcome: success, failure or blocked")
 			a.Flags().String("details", "", "additional result details")
 		}
 		if op == "result" {

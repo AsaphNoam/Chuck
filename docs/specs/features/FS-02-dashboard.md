@@ -135,6 +135,7 @@ the New-Agent modal stays mounted across the 0→1 transition so an in-flight la
 
 **R22.** The server emits `notification` SSE events for significant transitions: `done` and
 `waiting_input` fire only when an agent's `state` actually changes into that state;
+`done` requires a live, unarchived agent. Stopping or archiving an agent does not announce a completed turn.
 `permission_required` fires when a permission request is raised for a person; a request that
 `skip_permissions` auto-approves raises none. (`budget_exceeded` rides the same
 pipeline; its semantics belong to FS-06.) Each payload carries `notification_type`, `agent_id`,
@@ -147,6 +148,7 @@ Notification is raised instead of the toast (deduped per agent via the notificat
 permission request shows one toast: its `permission_required` toast replaces, and suppresses, the
 same agent's `waiting_input` toast. An agent's `waiting_input` and `permission_required` toasts
 leave as soon as a `state_update` shows it no longer waiting.
+The stack leaves the composer actions reachable. Long titles wrap inside their cards.
 
 **R24.** Notifications are mutable per type (`done`, `waiting_input`, `permission_required`,
 `budget_exceeded`) via Settings; a muted type is dropped client-side before any toast or desktop

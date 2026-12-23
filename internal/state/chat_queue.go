@@ -694,7 +694,7 @@ func (s *Store) DraftSendDecision(agentID, requestID string) (string, error) {
 const recoveryPage = `SELECT rowid,` + attachmentReceiptColumns + ` FROM attachment_receipts
 WHERE agent_id=? AND delivery IN ` + recoveringAttachmentDeliveries + ` AND dismissed=0 AND recovery_attempt_id=''`
 
-const recoveryPageOrder = ` ORDER BY rowid DESC LIMIT ?`
+const recoveryPageOrder = ` ORDER BY rowid ASC LIMIT ?`
 
 // AttachmentRecoveries pages the conversation's recoverable receipts newest
 // first (TS-03.R99). The cursor is the last row's opaque position; zero starts
@@ -707,8 +707,8 @@ func (s *Store) AttachmentRecoveries(agentID string, cursor int64, limit int) ([
 	args := []any{agentID}
 	if cursor != 0 {
 		// The partial index stores rowid after agent_id. A range bound lets
-		// SQLite seek to this page without walking newer offers.
-		query += ` AND rowid<?`
+		// SQLite seek to this page without walking earlier offers.
+		query += ` AND rowid>?`
 		args = append(args, cursor)
 	}
 	rows, err := s.db.Query(query+recoveryPageOrder, append(args, limit+1)...)

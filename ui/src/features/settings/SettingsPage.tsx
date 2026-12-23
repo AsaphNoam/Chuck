@@ -1,4 +1,5 @@
 import * as Tabs from "@radix-ui/react-tabs";
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { RolesEditor } from "./RolesEditor";
 import { ProjectsEditor } from "./ProjectsEditor";
@@ -15,6 +16,8 @@ export function SettingsPage() {
   const tabValues = ["roles", "projects", "backends", "notifications", "appearance", "tasks", "remote"] as const;
   const requestedTab = searchParams.get("tab");
   const tab = tabValues.find((value) => value === requestedTab) ?? "roles";
+  const [visited, setVisited] = useState(() => new Set([tab]));
+  if (!visited.has(tab)) setVisited(new Set([...visited, tab]));
   return (
     <div className="settings-page" data-ui="settings">
       <h1 data-slot="header">Settings</h1>
@@ -32,27 +35,27 @@ export function SettingsPage() {
           <Tabs.Trigger value="tasks">Tasks</Tabs.Trigger>
           <Tabs.Trigger value="remote">Remote</Tabs.Trigger>
         </Tabs.List>
-        <Tabs.Content value="roles" className="settings-tab-content" data-slot="content">
+        <Tabs.Content value="roles" forceMount={visited.has("roles") || undefined} hidden={tab !== "roles"} className="settings-tab-content" data-slot="content">
           <PermissionPolicyEditor />
           <RolesEditor />
         </Tabs.Content>
-        <Tabs.Content value="projects" className="settings-tab-content" data-slot="content">
+        <Tabs.Content value="projects" forceMount={visited.has("projects") || undefined} hidden={tab !== "projects"} className="settings-tab-content" data-slot="content">
           <ProjectsEditor />
         </Tabs.Content>
-        <Tabs.Content value="backends" className="settings-tab-content" data-slot="content">
+        <Tabs.Content value="backends" forceMount={visited.has("backends") || undefined} hidden={tab !== "backends"} className="settings-tab-content" data-slot="content">
           <BackendsEditor requestedBackendId={searchParams.get("backend") ?? undefined} />
         </Tabs.Content>
-        <Tabs.Content value="notifications" className="settings-tab-content" data-slot="content">
+        <Tabs.Content value="notifications" forceMount={visited.has("notifications") || undefined} hidden={tab !== "notifications"} className="settings-tab-content" data-slot="content">
           <NotificationsEditor />
         </Tabs.Content>
-        <Tabs.Content value="appearance" className="settings-tab-content" data-slot="content">
+        <Tabs.Content value="appearance" forceMount={visited.has("appearance") || undefined} hidden={tab !== "appearance"} className="settings-tab-content" data-slot="content">
           <AppearanceEditor />
         </Tabs.Content>
-        <Tabs.Content value="tasks" className="settings-tab-content" data-slot="content">
+        <Tabs.Content value="tasks" forceMount={visited.has("tasks") || undefined} hidden={tab !== "tasks"} className="settings-tab-content" data-slot="content">
           <TaskConcurrencyEditor />
           <QuotaContinuationEditor />
         </Tabs.Content>
-        <Tabs.Content value="remote" className="settings-tab-content" data-slot="content">
+        <Tabs.Content value="remote" forceMount={visited.has("remote") || undefined} hidden={tab !== "remote"} className="settings-tab-content" data-slot="content">
           <RemoteEditor />
         </Tabs.Content>
       </Tabs.Root>

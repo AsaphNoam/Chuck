@@ -1,5 +1,6 @@
 import { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
+import { useDialogFocusReturn } from "../../components/ui/useDialogFocusReturn";
 import { useCreateBackend, configErrorMessage, type CatalogETagged } from "../../api/config";
 import type { BackendType, CreateBackendResponse } from "../../schemas/backends";
 import { BACKEND_TYPE_LABELS, BACKEND_TYPE_OPTIONS } from "../../lib/backendTypes";
@@ -47,6 +48,7 @@ export function AddBackendDialog({
   onCancel: () => void;
   onCreated: (response: CatalogETagged<CreateBackendResponse>) => void;
 }) {
+  const dialogFocus = useDialogFocusReturn(open);
   const create = useCreateBackend();
   const [type, setType] = useState<BackendType>("claude-acp");
   const [name, setName] = useState(suggestedName("claude-acp"));
@@ -109,7 +111,7 @@ export function AddBackendDialog({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
-        <Dialog.Content className="dialog-content config-form" data-ui="dialog" data-slot="content" data-variant="default">
+        <Dialog.Content {...dialogFocus} className="dialog-content config-form" data-ui="dialog" data-slot="content" data-variant="default">
           <Dialog.Title data-slot="title">Add backend</Dialog.Title>
           <div className="config-form" data-slot="body">
             <div className="form-field">

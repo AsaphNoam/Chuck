@@ -38,6 +38,7 @@ export function FileEditor({ identity, initial, displayMode = "source", load, sa
   const current = useRef(draft); current.current = draft;
   const alive = useRef(true);
   const [ready, setReady] = React.useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
   const [saving, setSaving] = React.useState(false);
   const [comparison, setComparison] = React.useState<FileContent | null>(null);
   const [notice, setNotice] = React.useState("");
@@ -55,6 +56,9 @@ export function FileEditor({ identity, initial, displayMode = "source", load, sa
   // The parent keys the editor by source-qualified identity.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (ready && document.activeElement === document.body) input.current?.focus();
+  }, [ready]);
   function update(next: FileDraft) {
     current.current = next; setDraft(next);
     const admitted = putDraft(next);
@@ -122,7 +126,7 @@ export function FileEditor({ identity, initial, displayMode = "source", load, sa
           setComparison(null); setNotice("Using the reviewed disk version as the save base. Review your draft, then Save deliberately.");
         }}>Use this version as save base</button>
       </section>}
-      <section aria-label="Your draft"><AutoGrowTextarea aria-label="File source draft" autoFocus spellCheck={false} rows={16} maxHeight="60vh" value={draft.text} disabled={!ready}
+      <section aria-label="Your draft"><AutoGrowTextarea ref={input} aria-label="File source draft" spellCheck={false} rows={16} maxHeight="60vh" value={draft.text} disabled={!ready}
         onChange={(event) => {
           const text = editedSource(current.current.text, event.target.value);
           if (new TextEncoder().encode(text).length > MAX_DRAFT_TEXT_BYTES) { setNotice("Edits are limited to 512 KiB. The previous draft is retained."); return; }

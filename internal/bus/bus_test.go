@@ -63,7 +63,7 @@ func TestStateUpdateEmitsNotificationOnTransition(t *testing.T) {
 	ch, unsub := b.Subscribe()
 	defer unsub()
 	update := state.AgentStateUpdate{AgentState: state.AgentState{
-		AgentID: "a_1", Name: "Atlas", Role: "implementer", Project: "my-app", State: "idle",
+		AgentID: "a_1", Name: "Atlas", Role: "implementer", Project: "my-app", State: "idle", Running: true,
 	}}
 	b.PublishStateUpdate(update)
 	<-ch
@@ -79,6 +79,19 @@ func TestStateUpdateEmitsNotificationOnTransition(t *testing.T) {
 	payload := ev.Data.(map[string]any)
 	if payload["notification_type"] != "done" || payload["title"] != "Atlas finished" {
 		t.Fatalf("notification payload = %+v", payload)
+	}
+
+	update.State = "busy"
+	b.PublishStateUpdate(update)
+	<-ch
+	update.State = "done"
+	update.Running = false
+	b.PublishStateUpdate(update)
+	<-ch
+	select {
+	case got := <-ch:
+		t.Fatalf("stop published an extra event: %+v", got)
+	default:
 	}
 }
 

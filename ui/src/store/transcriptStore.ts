@@ -7,6 +7,7 @@ interface TranscriptStoreState {
   rawByAgent: Record<string, TranscriptEvent[]>;
   pending: Record<string, TranscriptEvent | null>;
   previewByAgent: Record<string, string>;
+  previewTrailingByAgent: Record<string, string>;
   previewKindByAgent: Record<string, string | undefined>;
   /** A full transcript read finished (or failed) for the agent: an absent
    *  event is no longer merely unloaded. */
@@ -302,6 +303,7 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
   rawByAgent: {},
   pending: {},
   previewByAgent: {},
+  previewTrailingByAgent: {},
   previewKindByAgent: {},
   settled: {},
   appliedSeq: {},
@@ -376,10 +378,14 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
       const nextKinds = { ...state.previewKindByAgent, [agentId]: kind };
       if (kind !== "assistant_text") return { previewKindByAgent: nextKinds };
       const delta = String(textOf(event));
-      const prior = state.previewKindByAgent[agentId] === "assistant_text" ? state.previewByAgent[agentId] ?? "" : "";
-      const preview = clipPreview(`${prior}${delta}`.trim(), 120);
+      const continuing = state.previewKindByAgent[agentId] === "assistant_text";
+      const prior = continuing ? (state.previewByAgent[agentId] ?? "") + (state.previewTrailingByAgent[agentId] ?? "") : "";
+      const joined = (prior + delta).trimStart();
+      const trimmed = joined.trimEnd();
+      const preview = !delta.trim() && continuing ? state.previewByAgent[agentId] ?? "" : clipPreview(trimmed, 120);
       return {
         previewByAgent: { ...state.previewByAgent, [agentId]: preview },
+        previewTrailingByAgent: { ...state.previewTrailingByAgent, [agentId]: clipPreview(joined.slice(trimmed.length), 120) },
         previewKindByAgent: nextKinds,
       };
     }),
@@ -442,12 +448,16 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
         }
       }
       let preview = "";
+      let trailing = "";
       // Notices never enter the preview, matching updatePreview (FS-03.R68).
       const replies = folded.filter((event) => kindOf(event) !== "notice");
       const lastReply = replies[replies.length - 1];
       for (let i = folded.length - 1; i >= 0; i--) {
         if (kindOf(folded[i]) === "assistant_text") {
-          preview = clipPreview(String(textOf(folded[i])).trim(), 120);
+          const reply = String(textOf(folded[i])).trimStart();
+          const trimmed = reply.trimEnd();
+          preview = clipPreview(trimmed, 120);
+          trailing = clipPreview(reply.slice(trimmed.length), 120);
           break;
         }
       }
@@ -471,6 +481,7 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
         settled: { ...state.settled, [agentId]: true },
         appliedSeq: { ...state.appliedSeq, [agentId]: loadedSeq },
         previewByAgent: { ...state.previewByAgent, [agentId]: preview },
+        previewTrailingByAgent: { ...state.previewTrailingByAgent, [agentId]: trailing },
         previewKindByAgent: { ...state.previewKindByAgent, [agentId]: kindOf(lastReply ?? {}) },
         liveQuestions: live ? { ...state.liveQuestions, [agentId]: live } : state.liveQuestions,
       };

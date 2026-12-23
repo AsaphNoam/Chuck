@@ -255,14 +255,14 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
                   {detail === "not_logged_in" && <p className="form-hint">Run <code>chuck auth {id}</code> in your terminal, then check again.</p>}
                   {missing && <a href={providerInstallURL(entry.type)} target="_blank" rel="noopener">Install {providerName(entry.type)}</a>}
                   {missing && result?.runtime?.bundle_available && <button type="button" onClick={() => void check(id, "bundle")} disabled={pending}>Use Chuck bundle</button>}
-                  <button type="button" onClick={() => void check(id)} disabled={pending}>Check again</button>
+                  <button className="ad-button-secondary onboarding-provider-action" type="button" onClick={() => void check(id)} disabled={pending}>Check again</button>
                   <a href={backendSettingsHref(id)} target="_blank" rel="noopener" onClick={() => { repairTarget.current = id; }} aria-label={`Open backend settings for ${providerName(entry.type)} in a new tab`}>Open backend settings ↗</a>
                 </>}
               </div>;
             })}
           </div>
           </ProviderDisclosure>
-          {catalog && antigravityIds.length === 0 && <button type="button" onClick={() => void addAntigravity()} disabled={adding || pending || !!launched}>
+          {catalog && antigravityIds.length === 0 && <button className="ad-button-secondary onboarding-provider-action" type="button" onClick={() => void addAntigravity()} disabled={adding || pending || !!launched}>
             {adding ? "Adding Antigravity…" : "Add Antigravity"}
           </button>}
           <div className="form-field"><label htmlFor="first-chat-provider">Provider</label><select ref={providerInput} id="first-chat-provider" value={backend} onChange={(event) => {
@@ -306,7 +306,7 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
             {agyResult?.runtime?.state === "missing" && <a href={providerInstallURL(selected.type)} target="_blank" rel="noopener">Install Antigravity</a>}
             {agyAvailable && agyResult?.credentials?.status !== "ok" && <p className="form-hint">To sign in with Google, run <code>{antigravitySignInCommand(backend, modelId === selected.default_model ? undefined : modelId)}</code> in your terminal.</p>}
             <div className="form-actions">
-              <button type="button" onClick={() => { if (!agyCheck?.pending) void check(backend, "check", modelId); }} aria-disabled={agyCheck?.pending} disabled={pending || !!launched}>Check again</button>
+              <button className="ad-button-secondary onboarding-provider-action" type="button" onClick={() => { if (!agyCheck?.pending) void check(backend, "check", modelId); }} aria-disabled={agyCheck?.pending} disabled={pending || !!launched}>Check again</button>
               <button type="button" onClick={() => { if (canTryAntigravity) void check(backend, "import", modelId); }} aria-disabled={!canTryAntigravity} disabled={pending || !!launched}>Import models</button>
             </div>
           </div>}

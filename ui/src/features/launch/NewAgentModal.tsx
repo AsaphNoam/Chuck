@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialogFocusReturn } from "../../components/ui/useDialogFocusReturn";
 import * as Dialog from "@radix-ui/react-dialog";
 import { getCapabilities } from "../../api/client";
 import { useRoles, useRefreshProvider, configErrorMessage } from "../../api/config";
@@ -46,6 +47,7 @@ interface NewAgentModalProps {
 }
 
 export function NewAgentModal({ open, onClose, initialRole, initialProject, initialGroup = "", fixedProject, onLaunched, onConfigure, title = "New agent", groupPicker = true, initialLaunch, configureLabel = "Use these settings" }: NewAgentModalProps) {
+  const dialogFocus = useDialogFocusReturn(open);
   const { data: rolesData } = useRoles();
   const { data: projectsData } = useProjects();
   const { data: backendsData, refetch: refetchBackends, isFetching: backendsFetching } = useBackends();
@@ -346,7 +348,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
     <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
-        <Dialog.Content className="dialog-content" data-ui="dialog" data-slot="content" data-variant="default">
+        <Dialog.Content {...dialogFocus} className="dialog-content" data-ui="dialog" data-slot="content" data-variant="default">
           <Dialog.Title>{title}</Dialog.Title>
           <form onSubmit={handleSubmit} className="config-form">
             {fixedProject ? (

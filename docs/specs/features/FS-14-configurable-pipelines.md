@@ -822,6 +822,8 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   replacement directory fails actionably. Retained checkouts remain inspectable and removable from
   a workspace list after run-record deletion. Deleting a run or project never implicitly deletes
   these checkouts. Old runs and sessions keep their existing workspace; no automatic migration.
+  The workspace list identifies project checkouts separately from per-run worktrees and offers
+  removal only for eligible run-owned checkouts.
   Workspace selection/status is visible on desktop and phone pipeline start/detail surfaces;
   retained-workspace management and checkout removal are desktop actions, with phone guidance
   directing the person there. Agents gain no new removal tool or filesystem permissions.
@@ -948,6 +950,9 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   overrides, and missing or invalid choices remain visible at the point of use. Exact proposal and
   shared checkout confirmation, launch validation and the persisted snapshot keep their existing
   contracts.
+
+- **R114 — Confirm leaving a template with unsaved edits.** Leaving a new or existing
+  template editor asks before discarding changes. Cancel keeps the editor and its values.
 
 ## 5. Acceptance criteria
 
@@ -1391,6 +1396,10 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   conflict. Confirm an exact Chucky run proposal with the existing explicit action. Start from
   the phone's project page using its existing single form. *Verify:* browser launch journeys and
   equivalent start requests and snapshots for the same choices.
+
+- **A75 (R114)** — Change a new template name and stage instructions, then open Tasks.
+  Cancel the leave prompt and check both values. Repeat on an existing template via
+  **All templates** and browser Back. Saving clears the leave prompt.
 
 ## 6. Deviations & open decisions
 

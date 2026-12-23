@@ -442,7 +442,7 @@ export function RunStartForm({
         <strong>Shared project workspace</strong>
         <p>These active agents or runs use the same project directory. Chuck does not isolate their filesystem changes.</p>
         <ul>{conflictLines.lines.map((line) => <li key={line}>{line}</li>)}{conflictLines.hidden > 0 && <li>and {conflictLines.hidden} more</li>}</ul>
-        <button type="button" className="ad-button-primary" disabled={start.isPending} onClick={() => submit(true)}>Confirm shared workspace and start</button>
+        <button type="button" className="ad-button-primary pipeline-warning-confirm" disabled={start.isPending} onClick={() => submit(true)}>Confirm shared workspace and start</button>
       </div>}
       {notice && <p className="form-info">{notice}</p>}
       {diagnostics.length > workspaceDiagnostics.length && (

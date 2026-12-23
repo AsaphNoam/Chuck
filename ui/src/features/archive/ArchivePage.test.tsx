@@ -1,7 +1,7 @@
 import React from "react";
-import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -77,12 +77,20 @@ beforeAll(() => server.listen({ onUnhandledRequest: "bypass" }));
 afterEach(() => { cleanup(); server.resetHandlers(); });
 afterAll(() => server.close());
 
+function AgentDetails() {
+  const navigate = useNavigate();
+  return <button type="button" onClick={() => navigate(-1)}>Go back</button>;
+}
+
 function renderArchive() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/archive"]}>
-        <ArchivePage />
+        <Routes>
+          <Route path="/archive" element={<ArchivePage />} />
+          <Route path="/archive/:id" element={<AgentDetails />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -315,6 +323,19 @@ describe("ArchivePage", () => {
     expect(new Set(rendered).size).toBe(rendered.length);
     expect(rendered).toHaveLength(51);
     for (const session of sessions) expect(rendered).toContain(session.name);
+
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const scrollY = vi.spyOn(window, "scrollY", "get").mockReturnValue(1250);
+    try {
+      fireEvent.click(screen.getByText("Session 51"));
+      fireEvent.click(await screen.findByRole("button", { name: "Go back" }));
+      expect(await screen.findByText("Session 51")).toBeInTheDocument();
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 1250));
+      expect(requests).toBe(3);
+    } finally {
+      scrollTo.mockRestore();
+      scrollY.mockRestore();
+    }
   });
 
   it("does not advertise transcript search in metadata-only mode", async () => {

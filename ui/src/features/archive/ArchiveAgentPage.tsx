@@ -111,7 +111,7 @@ export function ArchiveAgentPage() {
 
   return (
     <section className="chat-panel" data-ui="agent-workspace" data-state="archived" data-file-open={fileTabs.shown ? "true" : undefined} data-variant="chat">
-      <AgentBreadcrumb backTarget={`/archive${archiveSearch}`} backLabel="Back to Archive" project={projectTitle} name={archivedName} agentId={id} />
+      <AgentBreadcrumb backTarget={`/archive${archiveSearch}`} backState={{ archiveReturnKey: state?.archiveReturnKey }} backLabel="Back to Archive" project={projectTitle} name={archivedName} agentId={id} />
       <AgentStage source={id} onSlots={setPanelSlots}>
       <div className="chat-card">
       <header className="chat-header" data-slot="header">

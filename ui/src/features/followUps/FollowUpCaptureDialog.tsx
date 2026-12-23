@@ -1,6 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Select from "@radix-ui/react-select";
 import { AutoGrowTextarea } from "../../components/ui/AutoGrowTextarea";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { ExpandIcon } from "../../components/ui/icons";
 import { useId, useRef, useState } from "react";
 import { newRequestId, useFollowUpMutations, useFollowUpPages, type FollowUp, type FollowUpError, type FollowUpSourceInput } from "../../api/followUps";
@@ -49,6 +50,7 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
   const targets = useFollowUpPages(request.project, undefined, "open");
   const open = (targets.data?.pages.flatMap((page) => page.items) ?? []).filter((item) => item.status === "open");
   const [instructions, setInstructions] = useState("");
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   // null creates a new item; otherwise the source joins the chosen item at the
   // revision it was chosen from (FS-23.R4). The choice is kept even when the
   // item leaves the open list, so a resolved target is reported as a conflict
@@ -63,6 +65,11 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
   const pending = create.isPending || update.isPending;
   const targetId = useId();
   const instructionsId = useId();
+  const close = () => {
+    if (pending) return;
+    if (instructions.trim()) setConfirmDiscard(true);
+    else onClose();
+  };
   const submit = () => {
     if (pending || request.refusal || targetClosed) return;
     setError("");
@@ -97,7 +104,8 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
     });
   };
   return (
-    <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <>
+    <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
         <Dialog.Content className="dialog-content follow-up-capture-dialog follow-up-modal" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined}>
@@ -157,12 +165,17 @@ export function FollowUpCaptureDialog({ request, onClose, onSaved }: {
             {error && <div className="follow-up-modal-callout" role="alert"><strong>Could not save capture</strong><p>{error}</p></div>}
             </div>
             <footer className="follow-up-modal-footer follow-up-actions">
-              <button type="button" className="ad-button-secondary" onClick={onClose}>Cancel</button>
+              <button type="button" className="ad-button-secondary" onClick={close}>Cancel</button>
               <button type="submit" className="ad-button-primary" autoFocus disabled={pending || Boolean(request.refusal) || targetClosed}>{target ? "Add source" : "Create follow-up"}</button>
             </footer>
           </form>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+    <ConfirmDialog open={confirmDiscard} title="Discard follow-up instructions?" confirmLabel="Discard instructions"
+      destructive onCancel={() => setConfirmDiscard(false)} onConfirm={onClose}>
+      The instructions you entered will be lost.
+    </ConfirmDialog>
+    </>
   );
 }

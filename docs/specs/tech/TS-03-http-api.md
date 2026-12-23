@@ -50,6 +50,11 @@ Adding, removing, or changing a route requires a TS-03 delta plus the owning FS/
 events, tracked files/commands, messages, bindings, candidates, and validation errors serialize as
 `[]` where their schema is a list.
 
+On loopback, `GET /api/sessions?view=state` returns a compact list of non-archived
+conversations from the live state snapshot, with `agent_id`, `name` and `state`.
+Stopped conversations have state `stopped`. The existing unqualified session list retains
+its running-only response shape.
+
 **R7 — The global SSE stream is snapshot-then-live and shared across browser tabs.** `GET
 /api/events` atomically subscribes and captures the current agent snapshot, emits the hydration
 burst, then live events. A `hydrated` boundary lets the client prune absent agents. Periodic `ping`

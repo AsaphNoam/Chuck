@@ -160,7 +160,11 @@ func (b *Bus) PublishStateUpdate(update state.AgentStateUpdate) {
 				b.Publish("notification", &agentID, notificationPayload(update, update.State, nil))
 			}
 		case "done":
-			b.Publish("notification", &agentID, notificationPayload(update, update.State, nil))
+			// The stopped card also projects a done status. Only a live
+			// conversation's completion is a finished-work notification.
+			if update.Running && !update.Archived {
+				b.Publish("notification", &agentID, notificationPayload(update, update.State, nil))
+			}
 		}
 	}
 }

@@ -28,14 +28,14 @@ interface UiStoreState {
   /** Per-project collapse overrides; a missing entry falls back to groupLayout (FS-02.R82). */
   projectGroupLayout: Record<string, Record<string, { collapsed: boolean }>>;
   connection: "connecting" | "open" | "reconnecting" | "down";
-  contextMenu: { agentId: string; x: number; y: number } | null;
+  contextMenu: { agentId: string; x: number; y: number; opener?: HTMLElement } | null;
   toasts: ToastItem[];
   setDensity: (density: { perRow: number; gap: number }) => void;
   setGroupLayout: (groups: Record<string, { collapsed: boolean }>, projectGroups?: Record<string, Record<string, { collapsed: boolean }>>) => void;
   /** Toggles one project's choice, or the shared choice where no project scopes the grid. */
   toggleGroupCollapsed: (group: string, project?: string) => void;
   setConnection: (connection: UiStoreState["connection"]) => void;
-  openContextMenu: (agentId: string, x: number, y: number) => void;
+  openContextMenu: (agentId: string, x: number, y: number, opener?: HTMLElement) => void;
   closeContextMenu: () => void;
   pushToast: (notification: NotificationPayload) => void;
   /** Drops an agent's waiting/permission toasts once it no longer waits. */
@@ -71,7 +71,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
       };
     }),
   setConnection: (connection) => set({ connection }),
-  openContextMenu: (agentId, x, y) => set({ contextMenu: { agentId, x, y } }),
+  openContextMenu: (agentId, x, y, opener) => set({ contextMenu: { agentId, x, y, opener } }),
   closeContextMenu: () => set({ contextMenu: null }),
   pushToast: (notification) =>
     set((state) => {

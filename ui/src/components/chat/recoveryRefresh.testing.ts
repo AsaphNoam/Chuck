@@ -6,7 +6,7 @@ import * as api from "../../api/client";
 
 export async function checkRecoveryRefresh(server: SetupServerApi, agentId: string, mount: () => void, refresh: () => Promise<void>) {
   const offer = (id: number) => ({ request_id: `r${id}`, text: `Recovered #${id}`, delivery: "released" });
-  let offers = Array.from({ length: 21 }, (_, index) => offer(21 - index));
+  let offers = Array.from({ length: 21 }, (_, index) => offer(index + 1));
   let queue = [{ held_id: "q", request_id: "q", revision: 1, delivery: "held", text: "Saved queue input", attachments: [] }];
   let delayPage = false;
   let releasePage!: () => void;
@@ -26,34 +26,34 @@ export async function checkRecoveryRefresh(server: SetupServerApi, agentId: stri
     return HttpResponse.json({ agent_id: "a1", text: "", after_seq: 0, chat_queue: queue, recoveries, recoveries_cursor: next });
   }));
 
-  const load = () => screen.getByRole("button", { name: "Load older recovered messages" });
+  const load = () => screen.getByRole("button", { name: "Load more recovered messages" });
   const editor = () => screen.getByRole("textbox", { name: "Queued message text" });
   try {
     mount();
     await refresh();
-    await screen.findByText("Recovered #21");
+    await screen.findByText("Recovered #1");
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.change(editor(), { target: { value: "My unsaved changes" } });
     fireEvent.click(load());
-    await screen.findByText("Recovered #1");
+    await screen.findByText("Recovered #21");
 
-    offers = [offer(22), ...offers];
+    offers = [...offers, offer(22)];
     await refresh();
-    await screen.findByText("Recovered #22");
+    await waitFor(() => expect(screen.queryByText("Recovered #21")).not.toBeInTheDocument());
     expect(editor()).toHaveValue("My unsaved changes");
-    expect(screen.queryByText("Recovered #1")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recovered #22")).not.toBeInTheDocument();
     fireEvent.click(load());
-    await screen.findByText("Recovered #2");
-    expect(screen.getByText("Recovered #1")).toBeInTheDocument();
+    await screen.findByText("Recovered #22");
+    expect(screen.getByText("Recovered #21")).toBeInTheDocument();
 
-    // Dismiss only the oldest offer. The first page and cursor are identical.
+    // Dismiss only the latest offer. The first page and cursor are identical.
     offers = offers.slice(0, 21);
     await refresh();
-    await waitFor(() => expect(screen.queryByText("Recovered #1")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("Recovered #21")).not.toBeInTheDocument());
 
     delayPage = true;
     fireEvent.click(load());
-    expect(reads.mock.lastCall).toEqual([agentId, "r3"]);
+    expect(reads.mock.lastCall).toEqual([agentId, "r20"]);
     const pending = reads.mock.results[reads.mock.results.length - 1].value;
     await pageStarted;
     offers = [];
@@ -61,9 +61,9 @@ export async function checkRecoveryRefresh(server: SetupServerApi, agentId: stri
     await refresh();
     await screen.findByText(/Your unsaved edit is below/);
     await act(async () => { releasePage(); await pending; });
-    expect(screen.queryByText("Recovered #2")).not.toBeInTheDocument();
-    expect(screen.queryByText("Recovered #1")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Load older recovered messages" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Recovered #21")).not.toBeInTheDocument();
+    expect(screen.queryByText("Recovered #22")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more recovered messages" })).not.toBeInTheDocument();
     expect(editor()).toHaveValue("My unsaved changes");
 
     expect(screen.queryByRole("button", { name: "Send recovered message" })).not.toBeInTheDocument();

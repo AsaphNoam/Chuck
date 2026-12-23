@@ -368,7 +368,7 @@ function AgentPanel({ id }: { id: string }) {
     // a container query cannot reach it; this is a state attribute of the kind the
     // annotation tray already carries, not a measurement (FS-03.R53, TS-08.R57).
     <section className="chat-panel" data-ui="agent-workspace" data-state="active" data-file-open={fileTabs.shown ? "true" : undefined} data-variant={agent.interface === "terminal" ? "terminal" : "chat"}>
-      <AgentBreadcrumb backTarget={backTarget} backLabel={archiveSearch !== undefined ? "Back to Archive" : projectActive ? "Back to project" : "Back"} project={projectTitle} name={agent.name} agentId={agent.agent_id} siblings={siblings} />
+      <AgentBreadcrumb backTarget={backTarget} backState={archiveSearch !== undefined ? { archiveReturnKey: routeState?.archiveReturnKey } : undefined} backLabel={archiveSearch !== undefined ? "Back to Archive" : projectActive ? "Back to project" : "Back"} project={projectTitle} name={agent.name} agentId={agent.agent_id} siblings={siblings} />
       <AgentStage source={agent.agent_id} onSlots={setPanelSlots}>
       <div className="chat-card">
       <header
@@ -537,11 +537,11 @@ function AgentPanel({ id }: { id: string }) {
 // (FS-12.R61). The archived page shares it.
 // A live page with running siblings swaps the path text for one-click mini
 // agent cards (FS-03.R98, FS-12.R70); the archived page passes none.
-export function AgentBreadcrumb({ backTarget, backLabel, project, name, agentId, siblings }: { backTarget: string; backLabel: string; project?: string; name: string; agentId: string; siblings?: AgentSibling[] }) {
+export function AgentBreadcrumb({ backTarget, backLabel, backState, project, name, agentId, siblings }: { backTarget: string; backLabel: string; backState?: { archiveReturnKey?: string }; project?: string; name: string; agentId: string; siblings?: AgentSibling[] }) {
   const { visible, overflow } = capVisible(siblings ?? [], (entry) => entry.id === agentId);
   return (
     <nav className="chat-breadcrumb" aria-label="Agent location">
-      <Link to={backTarget}><BackIcon />{backLabel}</Link>
+      <Link to={backTarget} state={backState}><BackIcon />{backLabel}</Link>
       {visible.length > 0 ? (
         <div className="chat-breadcrumb-siblings">
           {project && <span className="chat-breadcrumb-project" title={project}>{project}</span>}

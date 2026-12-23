@@ -202,7 +202,7 @@ describe("Tasks work in motion", () => {
     expect(within(await openTask("Design schema")).getByText("leads to Implement API")).toBeInTheDocument();
     expect(within(await openTask("Write API docs")).getByText("after Implement API → success (pending)")).toBeInTheDocument();
     expect(within(await openTask("Coordinate release")).getByText("delegated Draft release notes")).toBeInTheDocument();
-    expect(within(await rowOf("Follow up on removed work")).getByText(/its prerequisite task was deleted/)).toBeInTheDocument();
+    expect(within(await rowOf("Follow up on removed work")).getByText(/a prerequisite task is unavailable/)).toBeInTheDocument();
     expect(within(await rowOf("Migrate orders")).getByText("Waiting for work updates")).toBeInTheDocument();
     expect(within(await rowOf("Publish notes")).getByText("Finishing cleanup")).toBeInTheDocument();
 

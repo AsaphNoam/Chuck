@@ -1,7 +1,7 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router-dom";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -24,6 +24,25 @@ afterEach(() => { cleanup(); server.resetHandlers(); });
 afterAll(() => server.close());
 
 describe("TemplateEditor focused workspace", () => {
+  it.each(["new", "maximum"])("asks before leaving edits to the %s template", async (id) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const list = "/pipelines/templates";
+    const router = createMemoryRouter([
+      { path: list, element: <p>Template library</p> },
+      { path: list + "/:id", element: <TemplateEditor seed={id === "maximum" ? { id, template } : undefined} /> },
+    ], { initialEntries: [list, list + "/" + id] });
+    render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+    fireEvent.change(screen.getByLabelText("Template name"), { target: { value: "Unsaved template" } });
+    fireEvent.change(screen.getByLabelText("Stage instructions"), { target: { value: "Keep these instructions" } });
+    fireEvent.click(screen.getByRole("link", { name: /All templates/ }));
+    const prompt = await screen.findByRole("dialog", { name: "Leave unsaved template edits?" });
+    fireEvent.click(within(prompt).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByLabelText("Template name")).toHaveValue("Unsaved template");
+    expect(screen.getByLabelText("Stage instructions")).toHaveValue("Keep these instructions");
+    await act(async () => { await router.navigate(-1); });
+    fireEvent.click(await screen.findByRole("button", { name: "Discard edits" }));
+    expect(await screen.findByText("Template library")).toBeInTheDocument();
+  });
   it("displays the listed save payload without adding form defaults", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
     const listed = {

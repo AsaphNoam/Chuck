@@ -20,7 +20,7 @@ export function WorkspacesPage() {
 
   return <div className="pipeline-destination">
     <header className="pipeline-section-heading" data-ui="pipeline-section">
-      <div><p className="pipeline-eyebrow">Retained checkouts</p><h2>Workspaces</h2><p>Checkouts that pipeline runs created, kept after the run ends until you remove them.</p></div>
+      <div><h2>Workspaces</h2><p>See which checkout each run used. You can remove eligible worktrees that Chuck created for a run.</p></div>
       <label className="form-field pipeline-workspace-filter"><span>Project</span>
         <select value={project} onChange={(event) => setProject(event.target.value)}>
           <option value="">All projects</option>
@@ -30,7 +30,7 @@ export function WorkspacesPage() {
     </header>
     {query.isLoading && <p className="pipeline-workspace-note" role="status">Loading workspaces…</p>}
     {query.error && <p className="form-error">{query.error.message}</p>}
-    {!query.isLoading && !query.error && workspaces.length === 0 && <section className="pipeline-empty"><strong>No retained workspaces</strong><p>Runs started in a new worktree appear here.</p></section>}
+    {!query.isLoading && !query.error && workspaces.length === 0 && <section className="pipeline-empty"><strong>No workspaces</strong><p>Checkouts appear here after a pipeline run uses them.</p></section>}
     {workspaces.length > 0 && <ul className="pipeline-workspace-list">
       {workspaces.map((item) => <li className="pipeline-workspace-row" key={item.workspace_id}>
         <div className="pipeline-workspace-identity">
@@ -38,7 +38,7 @@ export function WorkspacesPage() {
           <small>{item.project_name || UNAVAILABLE_PROJECT}</small>
         </div>
         <dl className="pipeline-workspace-facts">
-          <div><dt>Branch</dt><dd>{item.branch ? <code>{item.branch}</code> : "Project checkout"}</dd></div>
+          <div><dt>Checkout</dt><dd>{item.mode === "project" ? "Project checkout" : item.branch ? <code>{item.branch}</code> : "Run worktree"}</dd></div>
           <div><dt>Path</dt><dd><code>{item.cwd}</code></dd></div>
         </dl>
         <div className="pipeline-workspace-state">

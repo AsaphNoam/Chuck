@@ -4,9 +4,34 @@ import { useEffect, useState } from "react";
 // tailnet listener serves the phone entry for every non-API path.
 
 export function navigate(to: string, replace = false) {
-  if (replace) window.history.replaceState(null, "", to);
+  if (replace || window.history.state?.phoneOverlay) window.history.replaceState(null, "", to);
   else window.history.pushState(null, "", to);
   window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/** An overlay gets its own same-URL history entry so system Back closes it. */
+export function usePhoneOverlay<T extends string>(scope: string) {
+  const read = (): T | null => {
+    const overlay = window.history.state?.phoneOverlay;
+    return overlay?.scope === scope ? overlay.value : null;
+  };
+  const [value, setValue] = useState(read);
+  useEffect(() => {
+    const update = () => setValue(read());
+    update();
+    window.addEventListener("popstate", update);
+    return () => window.removeEventListener("popstate", update);
+  }, [scope]);
+  const open = (next: T) => {
+    const state = { ...window.history.state, phoneOverlay: { scope, value: next } };
+    if (read()) window.history.replaceState(state, "");
+    else window.history.pushState(state, "");
+    setValue(next);
+  };
+  const close = () => {
+    if (read()) window.history.back();
+  };
+  return { value, open, close };
 }
 
 /** navigationFromHere captures the current path for a navigation that follows a

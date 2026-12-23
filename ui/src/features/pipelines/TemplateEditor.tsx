@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useContext, useEffect, useRef, useState } from "react";
+import { Link, UNSAFE_DataRouterContext, useBlocker } from "react-router-dom";
 import { useRoles } from "../../api/config";
 import {
   getPipelineTemplate,
@@ -12,6 +12,7 @@ import {
   validatePipelineTemplate,
 } from "../../api/pipelines";
 import { AutoGrowTextarea } from "../../components/ui";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { personaLabel } from "../../lib/personas";
 import { pipelineTemplateSchema, type PipelineDiagnostic, type PipelineProposal, type PipelineTemplate } from "../../schemas/pipeline";
 import { newPipelineKey, pipelineOptionLabels, pipelineStageLabels } from "./pipelineLabels";
@@ -41,6 +42,14 @@ function sameTemplate(left: PipelineTemplate, right: PipelineTemplate) {
   return compare(left) === compare(right);
 }
 
+function TemplateLeaveDialog({ hasEdits }: { hasEdits: () => boolean }) {
+  const blocker = useBlocker(hasEdits);
+  return <ConfirmDialog open={blocker.state === "blocked"} title="Leave unsaved template edits?"
+    confirmLabel="Discard edits" destructive onCancel={() => blocker.reset?.()} onConfirm={() => blocker.proceed?.()}>
+    Changes to this template will be lost if you leave.
+  </ConfirmDialog>;
+}
+
 export function TemplateEditor({ seed, proposalUpdatesExisting = false, savedNotice, onSaved, onDeleted }: {
   seed?: TemplateEditorSeed | null;
   proposalUpdatesExisting?: boolean;
@@ -54,6 +63,8 @@ export function TemplateEditor({ seed, proposalUpdatesExisting = false, savedNot
   const remove = useDeletePipelineTemplate();
   const [id, setID] = useState(() => seed?.id ?? newPipelineKey("pipeline"));
   const [draft, setDraft] = useState(() => seed ? structuredClone(seed.template) : blankTemplate());
+  const dirty = useRef(false);
+  const router = useContext(UNSAFE_DataRouterContext);
   const [exists, setExists] = useState(Boolean(seed && (!seed.proposal || proposalUpdatesExisting)));
   const [proposal, setProposal] = useState(seed?.proposal);
   const [diagnostics, setDiagnostics] = useState(seed?.diagnostics ?? []);
@@ -78,6 +89,13 @@ export function TemplateEditor({ seed, proposalUpdatesExisting = false, savedNot
 
   useEffect(() => {
     editor.current?.scrollIntoView?.({ block: "start" });
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!dirty.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
   }, []);
 
   useEffect(() => {
@@ -114,6 +132,7 @@ export function TemplateEditor({ seed, proposalUpdatesExisting = false, savedNot
   };
 
   const mutate = (fn: (next: PipelineTemplate) => void) => {
+    dirty.current = true;
     setDraft((current) => {
       const next = structuredClone(current);
       fn(next);
@@ -162,6 +181,7 @@ export function TemplateEditor({ seed, proposalUpdatesExisting = false, savedNot
           setExists(true);
           await queryClient.invalidateQueries({ queryKey: PIPELINE_QUERY_KEYS.templates });
           if (sameTemplate(draft, record.template)) {
+            dirty.current = false;
             const message = proposal ? "Exact Chucky proposal saved." : "Template saved.";
             setNotice(message);
             setProposal(undefined);
@@ -175,6 +195,7 @@ export function TemplateEditor({ seed, proposalUpdatesExisting = false, savedNot
       submitted.current = draft;
       const record = await save.mutateAsync({ id, template: proposal?.payload.template ?? draft, exists });
       submitted.current = null;
+      dirty.current = false;
       setExists(true);
       setDraft(structuredClone(record.template));
       setDiagnostics(record.diagnostics);
@@ -204,7 +225,10 @@ export function TemplateEditor({ seed, proposalUpdatesExisting = false, savedNot
   const deleteDraft = () => {
     if (!exists) return;
     remove.mutate(id, {
-      onSuccess: onDeleted,
+      onSuccess: () => {
+        dirty.current = false;
+        onDeleted?.();
+      },
       onError: () => setError("Could not delete the template. Try again."),
     });
   };
@@ -218,6 +242,7 @@ export function TemplateEditor({ seed, proposalUpdatesExisting = false, savedNot
 
   return (
     <section ref={editor} className="pipeline-template-editor" data-ui="pipeline-template-editor">
+      {router && <TemplateLeaveDialog hasEdits={() => dirty.current} />}
       <Link className="pipeline-back-link" to="/pipelines/templates">← All templates</Link>
       <div className="pipeline-editor-heading" data-ui="pipeline-section"><div><h2>{draft.title || (exists ? "Untitled template" : "New template")}</h2></div></div>
 

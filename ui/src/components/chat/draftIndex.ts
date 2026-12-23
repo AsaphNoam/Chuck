@@ -3,7 +3,7 @@ const textDraftKey = "chuck-chat-drafts";
 const attachmentDB = "chuck-chat-attachments";
 const attachmentStore = "drafts";
 
-export type DraftIndexEntry = { editedAt: number; text: boolean; attachments: boolean; pending?: boolean; requestId: string };
+export type DraftIndexEntry = { editedAt: number; text: boolean; attachments: boolean; pending?: boolean; queueEdit?: boolean; requestId: string };
 export type DraftIndex = Record<string, DraftIndexEntry>;
 // `evicted` is true when the 20-draft retention bound dropped the drafts, and
 // false when the caller itself reported that the agent no longer has one.
@@ -27,17 +27,20 @@ export function hasPersistedAttachmentDraft(agentId: string) {
   return entry?.attachments === true || entry?.pending === true;
 }
 
-export function noteDraftChange(agentId: string, change: { text?: boolean; attachments?: boolean; pending?: boolean }, edited = true) {
+export function noteDraftChange(agentId: string, change: { text?: boolean; attachments?: boolean; pending?: boolean; queueEdit?: boolean }, edited = true) {
   const index = readIndex();
   const existing = index[agentId];
   const next: DraftIndexEntry = {
-    editedAt: edited ? Math.max(Date.now(), ...Object.values(index).map((entry) => entry.editedAt + 1)) : (existing?.editedAt ?? Date.now()),
+    editedAt: edited || change.queueEdit === true
+      ? Math.max(Date.now(), ...Object.values(index).map((entry) => entry.editedAt + 1))
+      : (existing?.editedAt ?? Date.now()),
     text: change.text ?? existing?.text ?? false,
     attachments: change.attachments ?? existing?.attachments ?? false,
     pending: change.pending ?? existing?.pending ?? false,
+    queueEdit: change.queueEdit ?? existing?.queueEdit ?? false,
     requestId: edited || !existing?.requestId ? newRequestId() : existing.requestId,
   };
-  const removed = !next.text && !next.attachments && !next.pending;
+  const removed = !next.text && !next.attachments && !next.pending && !next.queueEdit;
   if (removed) delete index[agentId];
   else index[agentId] = next;
   const evicted = Object.entries(index)

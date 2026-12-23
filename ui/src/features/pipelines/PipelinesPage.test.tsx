@@ -1,11 +1,12 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { PipelineTemplatePage, PipelinesIndex, PipelinesLayout, RunsPage, TemplatesPage } from "./PipelinesPage";
+import { PIPELINE_QUERY_KEYS } from "../../api/pipelines";
 
 const template = {
   version: 2, title: "Delivery", orchestrator_role: "implementer", inputs: [],
@@ -25,8 +26,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
-function renderPipelines(path: string) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
+function renderPipelines(path: string, client = new QueryClient({ defaultOptions: { queries: { retry: 0 } } })) {
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/pipelines" element={<PipelinesLayout />}>
       <Route index element={<PipelinesIndex />} />
@@ -107,5 +107,17 @@ describe("Pipelines routing", () => {
     expect(await screen.findByRole("heading", { name: "This template could not be loaded." })).toBeInTheDocument();
     expect(screen.getByText("Template storage is unavailable")).toBeInTheDocument();
     expect(screen.queryByText("This template is gone.")).not.toBeInTheDocument();
+  });
+
+  it("keeps an open template draft when the library refresh removes its record", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { container } = renderPipelines("/pipelines/templates/delivery", client);
+    const view = within(container);
+    const instructions = await view.findByLabelText("Stage instructions");
+    fireEvent.change(instructions, { target: { value: "Still editing this stage" } });
+    server.use(http.get("/api/pipelines", () => HttpResponse.json([])));
+    await act(async () => { await client.invalidateQueries({ queryKey: PIPELINE_QUERY_KEYS.templates }); });
+    expect(await view.findByText(/This template was removed from the library/)).toBeInTheDocument();
+    expect(view.getByLabelText("Stage instructions")).toHaveValue("Still editing this stage");
   });
 });

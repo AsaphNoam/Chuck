@@ -47,6 +47,19 @@ describe("FileViewer CSV", () => {
     expect(screen.getByRole("columnheader", { name: /2/ })).toHaveAttribute("aria-sort", "ascending");
   });
 
+  it("keeps declared column names fixed and sorts numeric records", async () => {
+    csv("amount,item\n10,A\n9,B\n100,C\n2,D\n");
+    open();
+    await screen.findByRole("table");
+    expect(firstColumn()).toEqual(["amount", "10", "9", "100", "2"]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "First row contains column names" }));
+    const header = screen.getByRole("button", { name: "amount" });
+    fireEvent.click(header);
+    expect(firstColumn()).toEqual(["2", "9", "10", "100"]);
+    fireEvent.click(header);
+    expect(firstColumn()).toEqual(["100", "10", "9", "2"]);
+  });
+
   it("switches to exact Source text", async () => {
     csv("a,b\n1,2\n");
     open();

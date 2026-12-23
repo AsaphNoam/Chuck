@@ -2,6 +2,7 @@ import { AutoGrowTextarea } from "../../components/ui";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
 import { IncludeOtherProjects, useProjectFirst } from "../../components/ui/IncludeOtherProjects";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialogFocusReturn } from "../../components/ui/useDialogFocusReturn";
 import { addFiles, type DraftAttachment } from "../../components/chat/attachments";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useNavigate } from "react-router-dom";
@@ -55,6 +56,7 @@ const runtimeLabel = (model?: string, effort?: string) => [model, effort].filter
  *  editable fresh launch in this project, and the setup can be saved as one
  *  (R60–R62). */
 export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: boolean; onClose: () => void; originProject: string }) {
+  const dialogFocus = useDialogFocusReturn(open);
   const navigate = useNavigate();
   const projects = useProjects();
   const { data: roles } = useRoles();
@@ -79,6 +81,7 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
   const returnFocus = useRef("");
   const [pick, setPick] = useState("");
   const [error, setError] = useState("");
+  const [showValidation, setShowValidation] = useState(false);
   const [commandID, setCommandID] = useState(newCommandID);
   const [templateID, setTemplateID] = useState("");
   const [pendingTemplate, setPendingTemplate] = useState<string | null>(null);
@@ -150,6 +153,7 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
   });
   const reset = () => {
     setTitle(""); setGoal(""); setRows([]); setOpenings(false); setJudge(null); setInstructions(""); setFiles([]); setError(""); setPick(""); setCommandID(newCommandID());
+    setShowValidation(false);
     setTemplateID(""); setBaseline(""); setSaving(false); setSaveName(""); setSaveNote("");
   };
   const attach = (list: FileList) => {
@@ -218,8 +222,8 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
 
   const submit = () => {
     setError("");
+    setShowValidation(problems.length > 0);
     if (problems.length) {
-      setError(problems[0]);
       return;
     }
     create.mutate({
@@ -284,6 +288,10 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
                 event.preventDefault();
                 target.focus();
               }
+            }}
+            onCloseAutoFocus={(event) => {
+              if (open) event.preventDefault();
+              else dialogFocus.onCloseAutoFocus(event);
             }}
           >
             <Dialog.Title>New Think Tank</Dialog.Title>
@@ -414,7 +422,7 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
                 {saveNote && <p className="form-hint" role="status">{saveNote}</p>}
                 <p className="form-hint">Saves the participants and discussion settings, not the title, goal or files.</p>
               </div>
-              {error && <p className="form-error" role="alert">{error}</p>}
+              {(error || showValidation && problems[0]) && <p className="form-error" role="alert">{error || problems[0]}</p>}
               <div className="form-actions">
                 <button type="button" onClick={onClose} disabled={create.isPending}>Cancel</button>
                 <button type="submit" className="ad-button-primary" disabled={create.isPending}>{create.isPending ? "Starting…" : "Start Think Tank"}</button>

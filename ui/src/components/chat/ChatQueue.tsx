@@ -4,22 +4,13 @@ import {
   editQueuedPrompt, getHeldPrompt, sendQueueHead, steerPrompt, unacceptedInputDelivery, withdrawPrompt,
   type ChatQueueEntry, type HeldPrompt, type RecoveryPrompt,
 } from "../../api/client";
-import type { AttachmentDescriptor } from "../../api/types";
 import { readHeldRecovery, refreshInputQueries } from "../../lib/heldMessage";
-import { addFiles, newRequestId, type DraftAttachment } from "./attachments";
+import { addFiles, newRequestId } from "./attachments";
 import { DraftAttachments, MessageAttachments } from "./AttachmentView";
 import { activateQueueDraftStorage } from "./drafts";
-import { storeWithdrawnDraft } from "./queueDraft";
+import { clearQueueEdit, readQueueEdit, saveQueueEdit, storeWithdrawnDraft, type QueueEditDraft } from "./queueDraft";
 import { RecoveryOffer } from "./RecoveryOffer";
 import { AutoGrowTextarea } from "../ui";
-
-type Edit = {
-  entry: ChatQueueEntry;
-  text: string;
-  retained: AttachmentDescriptor[];
-  files: DraftAttachment[];
-  requestId: string;
-};
 
 type RecoveryPages = {
   snapshot: HeldPrompt;
@@ -47,8 +38,12 @@ export function ChatQueue({ agentId, snapshot, phone = false, offline = false, b
   const root = useRef<HTMLDivElement>(null);
   const focus = useRef<HTMLElement>();
   const filePicker = useRef<HTMLInputElement>(null);
+  const editField = useRef<HTMLTextAreaElement>(null);
+  const focusEditor = useRef(false);
   const [expanded, setExpanded] = useState(true);
-  const [edit, setEdit] = useState<Edit>();
+  const [edit, setEdit] = useState<QueueEditDraft>();
+  const [loadingEdit, setLoadingEdit] = useState(typeof indexedDB !== "undefined");
+  const editedLocally = useRef(false);
   const [error, setError] = useState("");
   const [storageError, setStorageError] = useState("");
   const [working, setWorking] = useState(false);
@@ -71,12 +66,26 @@ export function ChatQueue({ agentId, snapshot, phone = false, offline = false, b
   useEffect(() => {
     activateQueueDraftStorage(agentId, reason => setStorageError(reason instanceof Error ? reason.message : "The chat draft could not be saved."));
   }, [agentId, snapshot]);
+  useEffect(() => {
+    if (typeof indexedDB === "undefined") return;
+    let active = true;
+    void readQueueEdit(agentId).then(saved => {
+      if (active && !editedLocally.current) setEdit(saved);
+    }, () => {
+      if (active) setStorageError("Could not restore the queued message edit.");
+    }).finally(() => { if (active) setLoadingEdit(false); });
+    return () => { active = false; };
+  }, [agentId]);
   useEffect(() => { if (!canCollapse) setExpanded(true); }, [canCollapse]);
   useEffect(() => {
     const live = new Set(entries.map(entry => `${entry.held_id}:${entry.revision}`));
     for (const key of nowIds.current.keys()) if (!live.has(key)) nowIds.current.delete(key);
   }, [entries]);
   useLayoutEffect(() => {
+    if (focusEditor.current && editField.current) {
+      focusEditor.current = false;
+      editField.current.focus();
+    }
     if (focus.current && !focus.current.isConnected && document.activeElement === document.body) {
       const next = root.current?.querySelector<HTMLElement>("button:not(:disabled), textarea:not(:disabled)");
       const composer = root.current?.closest(".chat-panel, .agent-screen, .phone-agent, main")?.querySelector<HTMLElement>(".composer textarea, .phone-composer textarea");
@@ -122,19 +131,45 @@ export function ChatQueue({ agentId, snapshot, phone = false, offline = false, b
   }
 
   function editRow(entry: ChatQueueEntry) {
+    editedLocally.current = true;
+    focusEditor.current = true;
     setError("");
     setEdit({ entry, text: entry.text, retained: entry.attachments, files: [], requestId: newRequestId() });
   }
 
-  function changeEdit(change: Partial<Pick<Edit, "text" | "retained" | "files">>) {
-    setEdit(previous => previous && { ...previous, ...change, requestId: newRequestId() });
+  function changeEdit(change: Partial<Pick<QueueEditDraft, "text" | "retained" | "files">>) {
+    if (!edit) return;
+    const next = { ...edit, ...change, requestId: newRequestId() };
+    setEdit(next);
+    void saveQueueEdit(agentId, next).catch(() => setStorageError("This queued message edit could not be saved for later."));
   }
 
-  function editor(value: Edit, detached = false) {
+  async function finishEdit(value: QueueEditDraft) {
+    if (typeof indexedDB !== "undefined") await clearQueueEdit(agentId, value.requestId);
+    setEdit(undefined);
+    setStorageError("");
+  }
+
+  async function cancelEdit(value: QueueEditDraft) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setWorking(true);
+    setError("");
+    try {
+      await finishEdit(value);
+    } catch {
+      setError("Could not discard the saved edit. Try again.");
+    } finally {
+      inFlight.current = false;
+      setWorking(false);
+    }
+  }
+
+  function editor(value: QueueEditDraft, detached = false) {
     return <div className="chat-queue-editor">
       <p className={label}>{detached ? "The queued message is no longer available. Your unsaved edit is below." : "The saved version can still send until you save changes."}</p>
       {error && <p className={phone ? "phone-error" : "transcript-held-error"} role="alert">{error}</p>}
-      <AutoGrowTextarea aria-label="Queued message text" rows={3} maxHeight="28vh" value={value.text} onChange={event => changeEdit({ text: event.target.value })} disabled={working} />
+      <AutoGrowTextarea ref={editField} aria-label="Queued message text" rows={3} maxHeight="28vh" value={value.text} onChange={event => changeEdit({ text: event.target.value })} disabled={working} />
       {value.retained.map(file => <div key={file.id} className={actions}>
         <MessageAttachments agentId={agentId} attachments={[file]} />
         <button type="button" className="ad-button-secondary" onClick={() => changeEdit({ retained: value.retained.filter(item => item.id !== file.id) })} disabled={working}>Remove {file.name}</button>
@@ -151,9 +186,9 @@ export function ChatQueue({ agentId, snapshot, phone = false, offline = false, b
         <button type="button" className="ad-button-secondary" disabled={working} onClick={() => filePicker.current?.click()}>Attach files</button>
         {!detached && <button type="button" className="ad-button-primary" disabled={working || offline || !value.text.trim() && !value.retained.length && !value.files.length} onClick={() => void perform(async () => {
           await editQueuedPrompt(agentId, value.entry, value.text, value.retained.map(file => file.id), value.files, value.requestId);
-          setEdit(undefined);
+          await finishEdit(value);
         })}>Save changes</button>}
-        <button type="button" className="ad-button-secondary" disabled={working} onClick={() => { setEdit(undefined); setError(""); }}>Cancel edit</button>
+        <button type="button" className="ad-button-secondary" disabled={working} onClick={() => void cancelEdit(value)}>Cancel edit</button>
       </div>
     </div>;
   }
@@ -169,7 +204,7 @@ export function ChatQueue({ agentId, snapshot, phone = false, offline = false, b
       {entry.text && <p className="chat-queue-text">{entry.text}</p>}
       <MessageAttachments agentId={agentId} attachments={entry.attachments} />
       {pending && <div className={actions}>
-        <button type="button" className="ad-button-secondary" disabled={working || !!edit} onClick={() => editRow(entry)}>Edit</button>
+        <button type="button" className="ad-button-secondary" disabled={working || loadingEdit || !!edit} onClick={() => editRow(entry)}>Edit</button>
         <button type="button" className="ad-button-secondary" disabled={working || offline} onClick={() => void perform(async () => {
           const reply = await withdrawPrompt(agentId, entry.held_id, entry.revision);
           await storeWithdrawnDraft(agentId, reply);
@@ -202,6 +237,6 @@ export function ChatQueue({ agentId, snapshot, phone = false, offline = false, b
       onSettled={() => setPages(current => ({ ...current, older: current.older.filter(item => item.request_id !== recovery.request_id) }))} />)}
     {pages.error && <p className={phone ? "phone-error" : "transcript-held-error"} role="alert">{pages.error}</p>}
     {more && <button type="button" className="ad-button-secondary" disabled={working || offline || pages.loading}
-      onClick={() => void loadOlder(more)}>Load older recovered messages</button>}
+      onClick={() => void loadOlder(more)}>Load more recovered messages</button>}
   </div>;
 }

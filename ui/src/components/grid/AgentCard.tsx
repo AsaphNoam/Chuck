@@ -24,7 +24,8 @@ export function AgentCard({ agent, lastLine, projectTitle, roleLabel = agent.rol
   const expandable = agent.interface === "chat" && Boolean(onToggle);
   const menu = (event: MouseEvent) => {
     event.preventDefault();
-    openContextMenu(agent.agent_id, event.clientX, event.clientY);
+    const opener = event.currentTarget.querySelector<HTMLElement>(".agent-card-name-link") ?? undefined;
+    openContextMenu(agent.agent_id, event.clientX, event.clientY, opener);
   };
   const stop = (event: MouseEvent) => event.stopPropagation();
   const failed = stoppedOnError(agent);

@@ -1193,7 +1193,8 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
 - **R134 (planned) — Keep unsent follow-ups recoverable when chat stops.** Chuck retains accepted
   entries and their attachments locally. Browser reload and another authorized device show the
   same queue. On Stop, archive, runtime exit, or dashboard restart, each remaining entry is
-  available for individual recovery when the conversation is accessible. This replaces automatic
+  available for individual recovery when the conversation is accessible. Recovery lists
+  present earlier messages first, including across page boundaries. This replaces automatic
   draft restoration on Stop for queued entries. Recovery leaves the current composer intact and
   requires an explicit resend. A definite refusal before writing starts leaves the message
   unsent and absent from history and search. A message becomes eligible to appear there at the
@@ -1206,7 +1207,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   or removing attachments under the usual Send rules. **Save changes** applies the revision to
   that same entry in its existing position. **Cancel edit** discards the edit. The main
   composer is independent. Opening the editor leaves delivery running, and the editor explains
-  that the saved version can still send until the edit is saved. If delivery or withdrawal takes
+  that the saved version can still send until the edit is saved. Unsaved text and attachments
+  remain available after navigation or reload in the same browser, within R36's draft retention.
+  If delivery or withdrawal takes
   the entry first, or another client saved a newer edit, Chuck explains why Save could not apply
   and keeps the person's unsaved text and selected files available to recover. It never silently
   sends those edits as a new prompt or applies them to a different entry. This action applies to
@@ -1433,8 +1436,10 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
 - **R120 — Render CSV as a table in the existing viewer.** Complete readable `.csv`
   files offer **Table** and **Source**, defaulting to Table for an uncited file that can be parsed.
   Display cells as literal text, preserving quoted commas, embedded newlines, escaped quotes,
-  and empty fields. The table starts in file order, with the first row visible as data. Clicking
-  or keyboard-activating a column header sorts whole rows ascending by that column. Activating
+  and empty fields. The table starts in file order, with the first row visible as data. Selecting
+  **First row contains column names** uses those cells as fixed column headers and sorts only
+  subsequent rows. Turning it off returns that row to the sortable data. Activating
+  a column header sorts whole rows ascending by that column. Activating
   the same header again reverses the order. Selecting a different column starts ascending and
   the active header shows the direction. Sort numeric columns numerically and other columns as
   text. Empty cells stay last and ties keep file order in both directions. Sorting changes only
@@ -2148,7 +2153,9 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
 - **A95 (implemented 2026-11-20, R120)** — Open a CSV with quoted commas, line breaks, escaped quotes, empty cells
   and formula-like text. Check literal table values and scrolling. Sort numeric values such as
   2 and 10 ascending and descending, verify ties and empty cells, then keyboard-activate a text
-  column and verify it starts ascending. Switch to Source and inspect exact text in file order.
+  column and verify it starts ascending. Enable **First row contains column names** on a file
+  with headers and verify its labels stay fixed while its numeric data sorts numerically.
+  Switch to Source and inspect exact text in file order.
   Repeat with a line citation, malformed input, and a partial read. *Verify:* viewer tests and a
   rendered preview journey from chat and project Files.
 

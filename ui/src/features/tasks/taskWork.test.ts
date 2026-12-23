@@ -206,10 +206,12 @@ describe("taskStatus and taskReason", () => {
     const armed = row("tk_c");
     expect(taskReason({ ...armed, external: row("tk_t").external })).toBe("Waits for Implement API → success; signal ci-green; 1 more");
     // J15: a parked row names the arm that failed, not the generic park text.
-    expect(taskReason(row("tk_s"))).toBe("Cannot start: its prerequisite task was deleted; this needed Success. Re-arm or cancel it.");
+    expect(taskReason(row("tk_s"))).toBe("Cannot start: a prerequisite task is unavailable; this needed Success. Re-arm or cancel it.");
     const source = { ...row("tk_c").task, task_id: "tk_src", display_name: "Fail G", state: "finished" as const, outcome: "failure" };
     const parked = { ...row("tk_s"), links: [{ kind: "prerequisite" as const, sourceID: "tk_src", source, outcomes: ["success"], state: "unsatisfiable" as const }] };
-    expect(taskReason(parked)).toBe("Cannot start: Fail G ended Failure; this needed Success. Re-arm or cancel it.");
+    expect(taskReason(parked)).toBe("Cannot start: Fail G did not satisfy the prerequisite; this needed Success. Re-arm or cancel it.");
+    expect(taskReason({ ...parked, links: [{ kind: "prerequisite", sourceID: source.task_id, state: "unsatisfiable", outcomes: ["success"], source: { ...source, state: "running", outcome: "" } }] }))
+      .toBe(taskReason(parked));
     expect(taskReason(row("tk_k"))).toBe("Cleanup retrying: agent did not stop");
   });
 

@@ -56,7 +56,7 @@ import { RevealTaskContext, TurnList, useFocusReturn, useTurnChoices } from "../
 import { PhoneAnnotationButton, PhoneAnnotations, usePhoneAnnotationDelivery } from "./AnnotationForm";
 import { useConnection, watchReasoning, type OpenTranscript } from "./connection";
 import { getRuntimeOptions } from "./api";
-import { navigate, navigationFromHere } from "./router";
+import { navigate, navigationFromHere, usePhoneOverlay } from "./router";
 import { PhoneIcon } from "./PhoneIcon";
 import { PhoneSheet } from "./PhoneSheet";
 import { usePullUpRefresh } from "./pullUpRefresh";
@@ -284,6 +284,7 @@ function ReaderModal({ open, dialogRef, onCancel, children }: {
           event.preventDefault();
           return;
         }
+        event.preventDefault();
         onCancel();
       }}>
       <MenuPortalContext.Provider value={content}>{children}</MenuPortalContext.Provider>
@@ -565,7 +566,9 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const [runtimeOpen, setRuntimeOpen] = useState(false);
   const runtimeOptions = useQuery({ queryKey: ["runtime-options"], queryFn: getRuntimeOptions });
   const [tab, setTab] = useState<"chat" | "files" | "manage">("chat");
-  const [readerOpen, setReaderOpen] = useState(false);
+  const readerHistory = usePhoneOverlay<"open">(`file:${agentId}`);
+  const readerOpen = readerHistory.value === "open";
+  const archived = !!agent?.archived;
   const [rename, setRename] = useState("");
   const [diffSeq, setDiffSeq] = useState<number | null>(null);
   const chat = agent?.interface !== "terminal";
@@ -583,15 +586,16 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const files = useQuery({ ...trackedFiles, enabled: tab === "files" || readerOpen, placeholderData: keepPreviousData });
   const readerDialog = useRef<HTMLDialogElement>(null);
   const readerReturn = useRef<HTMLElement | null>(null);
+  const afterReaderClose = useRef<(() => void) | null>(null);
   const view = useRef(0);
   // The reader opens only over a file the saved set admitted; a refusal leaves
   // the current view, its scrolling and the selected file as they were (FS-03.R105).
-  const showReader = readerOpen && fileTabs.tabs.length > 0;
+  const showReader = readerOpen && !archived && fileTabs.tabs.length > 0;
   const openFile = (target: FileLink, from = document.activeElement as HTMLElement | null) => {
     setFileRefusal(null);
     if (!fileTabs.open(target)) return;
     if (!readerOpen) readerReturn.current = from;
-    setReaderOpen(true);
+    readerHistory.open("open");
   };
   // A transcript link may use a different spelling or an absolute workspace path;
   // the remote filter accepts only the indexed spelling (TS-13.R22).
@@ -610,21 +614,25 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const enterFiles = () => {
     if (tab === "files" || !fileTabs.active) return;
     readerReturn.current = document.activeElement as HTMLElement | null;
-    setReaderOpen(true);
+    readerHistory.open("open");
   };
   // The modal closes before focus returns, so the originating control is no
   // longer inert when it takes focus.
-  const closeReader = () => {
-    readerDialog.current?.close();
-    setReaderOpen(false);
-    readerReturn.current?.focus();
-  };
+  const closeReader = readerHistory.close;
+  useEffect(() => {
+    if (!readerOpen) {
+      readerReturn.current?.focus({ preventScroll: true });
+      readerReturn.current = null;
+      const action = afterReaderClose.current;
+      afterReaderClose.current = null;
+      action?.();
+    }
+  }, [readerOpen]);
   // Changing view, agent or archival leaves the view a pending file intent came
   // from. Archival also closes the reader, so a restore returns to the view
   // without a modal over it (FS-20.R39).
-  const archived = !!agent?.archived;
   useEffect(() => () => { view.current += 1; }, [tab, agentId, archived]);
-  useEffect(() => { if (archived) setReaderOpen(false); }, [archived]);
+  useEffect(() => { if (archived && readerOpen) closeReader(); }, [archived, readerOpen]);
   const [fileRefusal, setFileRefusal] = useState<string | null>(null);
   const filesHeading = useRef<HTMLHeadingElement>(null);
   // A link inside a tracked file opens only another tracked file; the server's
@@ -1378,7 +1386,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
             renderView={(reader, strip) => (
               <FileViewerView mobile reader={reader} tabs={strip} onClose={closeReader} closeLabel="Back to previous view" onOpenFile={openLinkedFile}
                 onAnnotateSelection={chat && reader.view.status === "loaded" && reader.view.file.edit_refusal !== "project_read_only"
-                  ? (draft) => { closeReader(); annotate(draft); }
+                  ? (draft) => { afterReaderClose.current = () => annotate(draft); closeReader(); }
                   : undefined} />
             )}
           />}

@@ -25,6 +25,14 @@ it("settles a pending Steer at its original position in live and replay history"
 });
 
 describe("card preview clipping", () => {
+  it("preserves spaces where a replayed reply continues after the transcript is released", () => {
+    const store = useTranscriptStore.getState();
+    store.setTranscript("a_space", [{ kind: "assistant_text", seq: 1, text: "Sure, " }]);
+    store.discardAgent("a_space");
+    store.updatePreview("a_space", { kind: "assistant_text", seq: 2, text: "I'll " });
+    store.updatePreview("a_space", { kind: "assistant_text", seq: 3, text: "do that." });
+    expect(useTranscriptStore.getState().previewByAgent.a_space).toBe("Sure, I'll do that.");
+  });
   // FS-02.R9 / INV §2: the live preview and the server's reconcile sweep build
   // the same card artifact, so they must keep the same end of a long message.
   // The server keeps the last 120 runes (clipPreview, internal/server/reconcile.go);

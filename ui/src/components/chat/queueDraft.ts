@@ -1,5 +1,7 @@
-import { encodePrompt, getDraftAdmission, settleDraftHandoff, type DraftAdmission, type WithdrawnPrompt } from "../../api/client";
+import { encodePrompt, getDraftAdmission, settleDraftHandoff, type ChatQueueEntry, type DraftAdmission, type WithdrawnPrompt } from "../../api/client";
+import type { AttachmentDescriptor } from "../../api/types";
 import { deleteChatDraftRecord, newRequestId, readChatDraftRecord, removeAcceptedAttachments, updateChatDraftRecord, type DraftAttachment } from "./attachments";
+import { noteDraftChange } from "./draftIndex";
 
 type Origin = { token: string; offset: number };
 type Piece = { text: string; origin?: Origin };
@@ -8,6 +10,13 @@ type Transfer = { token: string; text: string; expires: number; revision: number
 type Slot = { token: string; requestId: string; expires: number; text: string; draftId: string };
 export type DraftMark = { draftId: string; revision: number };
 export type TrackedSend = { requestId: string; draftId: string; revision: number; pieces: Piece[]; files: DraftAttachment[] };
+export type QueueEditDraft = {
+  entry: ChatQueueEntry;
+  text: string;
+  retained: AttachmentDescriptor[];
+  files: DraftAttachment[];
+  requestId: string;
+};
 type Draft = {
   id: string;
   revision: number;
@@ -15,12 +24,15 @@ type Draft = {
   transfers: Transfer[];
   slots: Slot[];
   sends: TrackedSend[];
+  queueEdit?: QueueEditDraft;
 };
 type Current = {
   draft?: Draft;
   pieces: Piece[];
   edits: number;
   savedEdits: number;
+  pendingQueueEdit?: QueueEditDraft;
+  queueEditSave?: Promise<void>;
   saving?: boolean;
   queue: Promise<unknown>;
   publish: (text: string) => void;
@@ -223,6 +235,47 @@ async function mutate<T>(agentId: string, current: Current, change: (record: Dra
 
 export function currentQueuedDraft(agentId: string) { return currentDrafts.has(agentId); }
 
+export async function readQueueEdit(agentId: string) {
+  const read = async () => (await readChatDraftRecord<Draft>(agentId))?.queueEdit;
+  const current = currentDrafts.get(agentId);
+  return current ? enqueue(current, read) : read();
+}
+
+export function saveQueueEdit(agentId: string, edit: QueueEditDraft) {
+  const current = currentDrafts.get(agentId);
+  if (!current) return Promise.reject(new Error("The conversation's draft storage is unavailable."));
+  current.pendingQueueEdit = edit;
+  current.queueEditSave ??= enqueue(current, async () => {
+    try {
+      while (current.pendingQueueEdit && currentDrafts.get(agentId) === current) {
+        const next = current.pendingQueueEdit;
+        current.pendingQueueEdit = undefined;
+        noteDraftChange(agentId, { queueEdit: true }, false);
+        await updateChatDraftRecord<Draft>(agentId, prior => ({
+          ...(prior ?? { id: newRequestId(), revision: 0, pieces: current.pieces, transfers: [], slots: [], sends: [] }),
+          queueEdit: next,
+        }));
+      }
+    } finally {
+      current.queueEditSave = undefined;
+    }
+  });
+  return current.queueEditSave;
+}
+
+export async function clearQueueEdit(agentId: string, requestId: string) {
+  const current = currentDrafts.get(agentId);
+  if (!current) return;
+  await enqueue(current, async () => {
+    if (currentDrafts.get(agentId) !== current) return;
+    const record = await updateChatDraftRecord<Draft | undefined>(agentId, prior => {
+      if (prior?.queueEdit?.requestId === requestId) delete prior.queueEdit;
+      return prior;
+    });
+    if (!record?.queueEdit) noteDraftChange(agentId, { queueEdit: false }, false);
+  });
+}
+
 export function openQueuedDraft(agentId: string, legacyText: string, publish: Current["publish"], error: Current["error"]) {
   let current = currentDrafts.get(agentId);
   if (!current) {
@@ -306,6 +359,7 @@ export function evictQueuedText(agentId: string) {
   const clear = (record: Draft) => {
     record.revision++;
     record.pieces = [];
+    delete record.queueEdit;
     record.transfers = record.transfers.map(transfer => ({ ...transfer, available: [] }));
   };
   if (current) {

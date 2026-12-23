@@ -131,7 +131,8 @@ function AnnotationDraftRow({ draft, index, sourceId, onRemove, onUpdate, onMenu
     const focusAtMount = document.activeElement;
     const frame = requestAnimationFrame(() => {
       if (document.activeElement === focusAtMount || document.activeElement === document.body) {
-        instructionRef.current?.focus();
+        instructionRef.current?.focus({ preventScroll: true });
+        instructionRef.current?.scrollIntoView?.({ block: "nearest" });
       }
     });
     return () => cancelAnimationFrame(frame);

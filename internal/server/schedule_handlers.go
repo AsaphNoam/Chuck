@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/messaging"
@@ -231,7 +232,9 @@ func (s *Server) writeScheduleError(w http.ResponseWriter, err error) {
 	case errors.Is(err, state.ErrNotFound):
 		writeAPIError(w, apiError(runtime.CodeNotFound, "no such schedule"))
 	case errors.Is(err, state.ErrScheduleRule):
-		ae := apiError(runtime.CodeValidation, err.Error())
+		message := strings.TrimPrefix(err.Error(), state.ErrScheduleRule.Error()+": ")
+		message = strings.TrimPrefix(message, recurrence.ErrInvalid.Error()+": ")
+		ae := apiError(runtime.CodeValidation, message)
 		ae.Details = map[string]any{"code": "invalid_rule"}
 		writeAPIError(w, ae)
 	case errors.Is(err, state.ErrScheduleConflict):

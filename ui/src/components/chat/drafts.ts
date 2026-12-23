@@ -117,6 +117,11 @@ export function discardChatDraft(agentId: string) {
 // shared record a tab that never opened it still holds.
 export function removeChatDraft(agentId: string) {
   void deleteQueuedDraft(agentId).catch(() => undefined);
+  try {
+    noteDraftChange(agentId, { queueEdit: false }, false);
+  } catch {
+    // The durable record is still removed when the browser index is unavailable.
+  }
   discardChatDraft(agentId);
 }
 

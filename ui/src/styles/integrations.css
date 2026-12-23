@@ -9,6 +9,7 @@
   color: var(--ad-technical-text);
   font-family: var(--ad-font-mono);
   overflow: auto;
+  padding: var(--ad-space-3);
 }
 
 .diff-block > strong {
@@ -31,6 +32,7 @@
   background: none;
   border: 0;
   border-radius: 0;
+  padding: 0;
 }
 
 .mermaid-diagram {

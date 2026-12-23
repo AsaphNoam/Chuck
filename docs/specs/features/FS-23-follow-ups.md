@@ -21,7 +21,9 @@ agent, send it to another or new agent, or mark it addressed.
   annotation, including one still pending in the annotation tray, choose **Follow-ups** in the right-click menu. This opens an interactive menu
   like Annotations, showing the selection, an optional instructions field and **Create follow-up**.
   Activate Create immediately or enter instructions first. Preserve the exact selection, annotation instruction if present,
-  and optional new input separately from generated prose. Taking a copy leaves the annotation
+  and optional new input separately from generated prose. Confirm dismissal when the instructions
+  field contains unsaved input.
+  Taking a copy leaves the annotation
   available for its existing workflow. Provide keyboard access. In the Follow-ups tab or project
   modal, **New follow-up** lets the operator enter a rough thought without selecting a source.
   In project view, creating inside an agent group uses that origin. Otherwise, choose a running

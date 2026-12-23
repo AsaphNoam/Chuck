@@ -375,7 +375,7 @@ describe("ProjectScreen groups", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
     await waitFor(() => expect(launches[0]).toEqual(expect.objectContaining({ group: "Existing" })));
 
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New agent" })).not.toBeInTheDocument());
     launchStatus = 400;
     fireEvent.click(screen.getByRole("button", { name: "New agent" }));
     fireEvent.click(await screen.findByText("Advanced"));

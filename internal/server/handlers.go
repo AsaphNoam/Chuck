@@ -51,7 +51,27 @@ type runningView struct {
 
 // handleSessions joins running rows with agent identity rows. Only agents that have a
 // running entry are returned. An empty store yields [] (never null).
-func (s *Server) handleSessions(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
+	if remoteFrom(r.Context()) == nil && r.URL.Query().Get("view") == "state" {
+		type entry struct {
+			ID    string `json:"agent_id"`
+			Name  string `json:"name"`
+			State string `json:"state"`
+		}
+		out := []entry{}
+		for _, agent := range s.eventBus.Snapshot() {
+			if agent.Archived {
+				continue
+			}
+			status := agent.State
+			if !agent.Running {
+				status = "stopped"
+			}
+			out = append(out, entry{ID: agent.AgentID, Name: agent.Name, State: status})
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
 	running, err := s.stateStore.ListRunning()
 	if err != nil {
 		s.log.Error("sessions: list running", "err", err)

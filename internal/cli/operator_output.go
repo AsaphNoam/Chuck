@@ -12,10 +12,32 @@ import (
 // Detail reads retain every field. Lists and action receipts use compact rows;
 // every state word comes from the response rather than inferred model progress.
 func operatorHumanOutput(cmd *cobra.Command, value any) (string, bool) {
+	parent := ""
+	if cmd.Parent() != nil {
+		parent = cmd.Parent().Name()
+	}
+	if cmd.Name() == "show" && parent == "task" {
+		if task, ok := value.(map[string]any); ok {
+			return operatorRow(task, ""), true
+		}
+	}
 	if cmd.Name() == "show" || cmd.Name() == "status" || cmd.Name() == "held" {
 		return "", false
 	}
 	if object, ok := value.(map[string]any); ok {
+		if cmd.Name() == "list" {
+			collection := map[string]string{"task": "tasks", "think-tank": "rooms", "follow-up": "items"}[parent]
+			if list, ok := object[collection].([]any); collection != "" && ok {
+				human, valid := operatorHumanOutput(cmd, list)
+				if cursor, ok := object["next_after"].(string); valid && ok && cursor != "" {
+					human += "\nMore results: --after " + safeOperatorText(cursor)
+				}
+				if clipped, _ := object["clipped"].(bool); valid && clipped {
+					human += "\nMore results are available in the dashboard."
+				}
+				return human, valid
+			}
+		}
 		if results, ok := object["results"].([]any); ok && cmd.Name() != "search" {
 			lines := []string{}
 			if target := operatorRow(object, operatorOutputTarget(cmd)); target != "" {
@@ -124,7 +146,7 @@ func operatorMutationOutput(cmd *cobra.Command) bool {
 
 func operatorRow(row map[string]any, fallback string) string {
 	target := fallback
-	for _, key := range []string{"agent_id", "task_id", "run_id", "room_id", "backend_id", "role", "project", "id"} {
+	for _, key := range []string{"item_id", "agent_id", "task_id", "run_id", "room_id", "backend_id", "role", "project", "id"} {
 		if value, ok := row[key].(string); ok && value != "" {
 			target = value
 			break
@@ -140,7 +162,7 @@ func operatorRow(row map[string]any, fallback string) string {
 			break
 		}
 	}
-	for _, key := range []string{"state", "delivery", "outcome", "decision", "branch", "default_model", "type", "group", "tool_call_id", "request_id"} {
+	for _, key := range []string{"state", "phase", "control", "status", "delivery", "outcome", "attention_reason", "decision", "branch", "default_model", "type", "group", "tool_call_id", "request_id"} {
 		if value, ok := row[key].(string); ok && value != "" {
 			parts = append(parts, key+"="+value)
 		}

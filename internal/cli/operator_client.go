@@ -251,13 +251,20 @@ func operatorRawString(raw json.RawMessage, fallback string) string {
 func operatorDetailDiagnostics(raw json.RawMessage) string {
 	const shown = 10
 	var details struct {
+		Code        string `json:"code"`
 		Diagnostics []struct {
 			Field   string `json:"field"`
 			Code    string `json:"code"`
 			Message string `json:"message"`
 		} `json:"diagnostics"`
 	}
-	if len(raw) == 0 || json.Unmarshal(raw, &details) != nil || len(details.Diagnostics) == 0 {
+	if len(raw) == 0 || json.Unmarshal(raw, &details) != nil {
+		return ""
+	}
+	if details.Code == "shared_workspace_confirmation_required" {
+		return ". Retry with --ack-shared-workspace if you intend to share the checkout"
+	}
+	if len(details.Diagnostics) == 0 {
 		return ""
 	}
 	parts := make([]string, 0, shown+1)

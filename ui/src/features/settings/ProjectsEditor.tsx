@@ -1,5 +1,6 @@
 import { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
+import { useDialogFocusReturn } from "../../components/ui/useDialogFocusReturn";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   useProjects,
@@ -39,6 +40,7 @@ export function ProjectsEditor() {
   });
 
   const [open, setOpen] = useState(false);
+  const dialogFocus = useDialogFocusReturn(open);
   const [editing, setEditing] = useState<ProjectResponse | null>(null);
   const [formError, setFormError] = useState("");
   const [warnings, setWarnings] = useState<FieldWarning[]>([]);
@@ -173,7 +175,7 @@ export function ProjectsEditor() {
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
-          <Dialog.Content className="dialog-content" data-ui="dialog" data-slot="content" data-variant="default">
+          <Dialog.Content {...dialogFocus} className="dialog-content" data-ui="dialog" data-slot="content" data-variant="default">
             <Dialog.Title>{editing ? "Edit project" : "New project"}</Dialog.Title>
             <ProjectForm
               initial={editing ?? undefined}

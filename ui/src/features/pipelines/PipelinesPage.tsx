@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Link,
   Navigate,
@@ -172,7 +172,10 @@ export function PipelineTemplatePage() {
   const route = location.state as { seed?: TemplateEditorSeed; savedNotice?: string } | null;
   const routeSeed = route?.seed;
   const record = templates.data?.find((entry) => entry.id === templateID);
-  const seed = routeSeed ?? (record ? { id: record.id, template: record.template, diagnostics: record.diagnostics } : null);
+  const previous = useRef<TemplateEditorSeed | null>(null);
+  if (record) previous.current = { id: record.id, template: record.template, diagnostics: record.diagnostics };
+  else if (previous.current?.id !== templateID) previous.current = null;
+  const seed = routeSeed ?? previous.current;
 
   if (templates.isLoading && (!seed || routeSeed?.proposal)) return <TemplateEditorSkeleton />;
   if (templateID !== "new" && !seed) {
@@ -187,6 +190,10 @@ export function PipelineTemplatePage() {
   }
 
   return (
+    <>
+    {!record && !routeSeed && seed && templates.isSuccess && <p role="status" className="form-hint">
+      This template was removed from the library. You can still review your edits here.
+    </p>}
     <TemplateEditor
       key={`${templateID}:${routeSeed?.proposal?.proposal_id ?? ""}`}
       seed={seed}
@@ -197,6 +204,7 @@ export function PipelineTemplatePage() {
       }}
       onDeleted={() => navigate("/pipelines/templates")}
     />
+    </>
   );
 }
 

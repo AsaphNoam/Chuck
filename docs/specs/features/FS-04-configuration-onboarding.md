@@ -506,6 +506,9 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
   action. The dialog identifies the native-setup read before submission. Creation and linking
   failures retain R40's distinct recovery states. This replaces R40's alternate submit action.
 
+- **R68 — Keep unsaved Settings edits across section changes.** Switching Settings sections
+  and returning keeps the in-progress form values for as long as Settings remains open.
+
 ## 5. Acceptance criteria
 
 - **A1.** Role create/edit/delete round-trips through the API preserving all fields including
@@ -753,6 +756,9 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
   data loads. Show a read error and Retry. Once the read succeeds, show the saved entries or the
   empty state reported by the collection. In role and project forms, the visible labels name their
   text, prompt, directory and select controls and activate the associated input.
+
+- **A48 (R68)** — Change the task concurrency limit and a backend name or environment row.
+  Switch sections and return to each. Verify the edits are present and only a Save applies them.
 
 ## 6. Deviations & open decisions
 

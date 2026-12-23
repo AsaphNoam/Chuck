@@ -6,7 +6,7 @@ import type { AgentState } from "../api/types";
 import { deriveDashboardProjects } from "../features/dashboard/projectDashboardData";
 import { getHome, phoneFetch } from "./api";
 import { useConnection } from "./connection";
-import { navigate } from "./router";
+import { navigate, usePhoneOverlay } from "./router";
 import { PhoneIcon } from "./PhoneIcon";
 import { PhoneSheet } from "./PhoneSheet";
 import { useGroupActions } from "../components/groups/GroupActions";
@@ -101,7 +101,9 @@ function StartPipeline({ project, onClose }: { project: string; onClose: () => v
 }
 
 export function ProjectScreen({ projectID }: { projectID: string }) {
-  const agents = useConnection((state) => state.agents); const revision = useConnection((state) => state.revision); const [form, setForm] = useState<"agent" | "pipeline" | null>(null); const [newGroup, setNewGroup] = useState("");
+  const agents = useConnection((state) => state.agents); const revision = useConnection((state) => state.revision);
+  const { value: form, open: openForm, close: closeForm } = usePhoneOverlay<"agent" | "pipeline">(`project-form:${projectID}`);
+  const [newGroup, setNewGroup] = useState("");
   const offline = useConnection((state) => state.link !== "connected");
   const roleCatalog = useQuery({ queryKey: ["roles", revision], queryFn: () => phoneFetch<Record<string, { title: string; system_prompt?: string; skip_permissions?: boolean | null; chuck_aware?: boolean | null }>>("/api/roles"), placeholderData: (previous) => previous });
   // Project configuration follows the live revision so desktop archival reaches an open screen (FS-20.R39).
@@ -119,8 +121,8 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
   const roleLabel = (id: string) => roleCatalog.data?.[id] ? personaLabel(id, roleCatalog.data[id]) : id;
   return <div className="phone-project">
     <header className="phone-page-heading phone-project-heading"><span className="phone-eyebrow">Project</span><h1>{project.title}</h1><ProjectQuota agents={Object.values(agents)} /><p>{countNoun(project.agents.length, "agent")} · {project.stateSummary}</p></header>
-    <div className="phone-actions"><button type="button" className="ad-button-primary" onClick={() => { setNewGroup(""); setForm("agent"); }}><PhoneIcon name="plus" size={16} />New agent</button><button type="button" onClick={() => setForm("pipeline")}><PhoneIcon name="pipeline" size={16} />Start pipeline</button></div>
-    {form && <PhoneSheet title={form === "agent" ? "New agent" : "Start pipeline"} centered={form === "agent"} onClose={() => setForm(null)}>{form === "agent" ? <NewAgentForm project={projectID} initialGroup={newGroup} onClose={() => setForm(null)} /> : <StartPipeline project={projectID} onClose={() => setForm(null)} />}</PhoneSheet>}
+    <div className="phone-actions"><button type="button" className="ad-button-primary" onClick={() => { setNewGroup(""); openForm("agent"); }}><PhoneIcon name="plus" size={16} />New agent</button><button type="button" onClick={() => openForm("pipeline")}><PhoneIcon name="pipeline" size={16} />Start pipeline</button></div>
+    {form && <PhoneSheet title={form === "agent" ? "New agent" : "Start pipeline"} centered={form === "agent"} onClose={closeForm}>{form === "agent" ? <NewAgentForm project={projectID} initialGroup={newGroup} onClose={closeForm} /> : <StartPipeline project={projectID} onClose={closeForm} />}</PhoneSheet>}
     {groupActions.feedback}
     {actionAgent && <AgentActions agentId={actionAgent} onClose={() => setActionAgent(null)} />}
     {runs.length > 0 && <section className="phone-section" aria-label="Active runs"><div className="phone-section-title"><h2>Active pipelines</h2><span className="phone-count">{countNoun(runs.length, "run")}</span></div><ul className="phone-list">{runs.map((run) => <li key={run.id}><button className="phone-row phone-run-card" type="button" onClick={() => navigate(`/run/${encodeURIComponent(run.id)}`)}><span className="phone-attention-meta"><span><PhoneIcon name="pipeline" size={16} />Pipeline</span><PhoneIcon name="arrow" size={17} /></span><span className="phone-row-title">{run.title}</span><span className="phone-row-reason">{run.reason}</span>{run.stage_number && run.stage_count ? <span className="phone-row-meta">Stage {run.stage_number} of {run.stage_count}</span> : null}</button></li>)}</ul></section>}
@@ -142,7 +144,7 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
                   <span>{countNoun(group.agents.length, "agent")} · {agentStateSummary(group.agents)}</span>
                 </span>
               </button>
-              <button type="button" className="phone-group-new" aria-label={`New agent in ${group.label}`} title={`New agent in ${group.label}`} disabled={offline} onClick={() => { setNewGroup(group.key === "_ungrouped" ? "" : group.key); setForm("agent"); }}>
+              <button type="button" className="phone-group-new" aria-label={`New agent in ${group.label}`} title={`New agent in ${group.label}`} disabled={offline} onClick={() => { setNewGroup(group.key === "_ungrouped" ? "" : group.key); openForm("agent"); }}>
                 <PhoneIcon name="plus" size={18} />
               </button>
               <span className="phone-agent-group-actions">

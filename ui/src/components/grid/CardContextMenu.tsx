@@ -15,7 +15,7 @@ import { displayLabels } from "../../lib/labels";
 import { GroupPicker, groupNameError, projectGroupLabels } from "../ui/GroupPicker";
 
 type DialogKind = "rename" | "stop" | "switch" | "group";
-type ActiveDialog = { kind: DialogKind; agent: AgentState };
+type ActiveDialog = { kind: DialogKind; agent: AgentState; opener?: HTMLElement };
 
 export function CardContextMenu() {
   const menu = useUiStore((state) => state.contextMenu);
@@ -99,7 +99,7 @@ export function CardContextMenu() {
 
   const openDialog = (kind: DialogKind) => {
     if (!agent) return;
-    setDialog({ kind, agent });
+    setDialog({ kind, agent, opener: menu?.opener });
     close();
   };
   const closeDialog = () => {
@@ -212,7 +212,12 @@ export function CardContextMenu() {
         <Dialog.Root open onOpenChange={(open) => { if (!open) closeDialog(); }}>
           <Dialog.Portal>
             <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
-            <Dialog.Content className="dialog-content" data-ui="dialog" data-slot="content" data-variant="default">
+            <Dialog.Content className="dialog-content" data-ui="dialog" data-slot="content" data-variant="default"
+              onCloseAutoFocus={(event) => {
+                if (!dialog.opener?.isConnected) return;
+                event.preventDefault();
+                dialog.opener.focus({ preventScroll: true });
+              }}>
               <Dialog.Title data-slot="title">
                 {dialog.kind === "rename" ? "Rename agent" : dialog.kind === "switch" ? "Switch runtime" : "Move to group"}
               </Dialog.Title>

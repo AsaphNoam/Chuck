@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { restoreProject, searchArchive, searchArchiveProject } from "../../api/client";
 import { useUiStore } from "../../store/uiStore";
 import type { ArchiveProjectGroup, ArchiveResult } from "../../api/types";
@@ -74,17 +74,36 @@ function ArchiveRow({ result, query, onClick }: { result: ArchiveResult; query: 
   );
 }
 
+const archiveReturnKey = ["archive-return"];
+type ArchiveRows = { results: ArchiveResult[]; total: number };
+type ArchiveReturn = {
+  origin: string;
+  search: string;
+  results: ArchiveProjectGroup[];
+  total: number;
+  searchMode: "full_text" | "metadata" | null;
+  projects: Map<string, ArchiveRows>;
+  scrollY: number;
+};
+
 export function ArchivePage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const pushError = useUiStore((state) => state.pushError);
   const queryClient = useQueryClient();
   const [search, setSearch] = useSearchParams();
   const q = search.get("q") ?? "";
   const debouncedQ = useDebounce(q, 250);
-  const [results, setResults] = useState<ArchiveProjectGroup[]>([]);
-  const [total, setTotal] = useState(0);
-  const [searchMode, setSearchMode] = useState<"full_text" | "metadata" | null>(null);
+  const [restoreView] = useState(() => {
+    const view = queryClient.getQueryData<ArchiveReturn>(archiveReturnKey);
+    const returnKey = navigationType === "POP" ? location.key : location.state?.archiveReturnKey;
+    return view?.search === location.search && view.origin === returnKey ? view : undefined;
+  });
+  const [results, setResults] = useState<ArchiveProjectGroup[]>(restoreView?.results ?? []);
+  const [total, setTotal] = useState(restoreView?.total ?? 0);
+  const [searchMode, setSearchMode] = useState<"full_text" | "metadata" | null>(restoreView?.searchMode ?? null);
+  const projectRows = useRef(new Map<string, ArchiveRows>());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -126,9 +145,17 @@ export function ArchivePage() {
     }
   }, []);
 
+  const restoredQuery = useRef(restoreView ? debouncedQ : null);
   useEffect(() => {
+    if (restoredQuery.current === debouncedQ) return;
+    restoredQuery.current = null;
     void load(debouncedQ, 0, false);
   }, [debouncedQ, load]);
+  useLayoutEffect(() => {
+    if (!restoreView) return;
+    const frame = requestAnimationFrame(() => window.scrollTo(0, restoreView.scrollY));
+    return () => cancelAnimationFrame(frame);
+  }, [restoreView]);
 
   const restore = useMutation({
     mutationFn: restoreProject,
@@ -146,8 +173,13 @@ export function ArchivePage() {
   });
 
   const handleClick = (result: ArchiveResult) => {
+    if (q === debouncedQ) queryClient.setQueryData<ArchiveReturn>(archiveReturnKey, {
+      origin: location.key,
+      search: location.search, results, total, searchMode,
+      projects: new Map(projectRows.current), scrollY: window.scrollY,
+    });
     navigate(result.archived ? `/archive/${result.agent_id}` : `/agent/${result.agent_id}`, {
-      state: { archiveSearch: location.search },
+      state: { archiveSearch: location.search, archiveReturnKey: location.key },
     });
   };
 
@@ -190,11 +222,13 @@ export function ArchivePage() {
       <ul className="archive-list" data-slot="results">
         {results.map((group) => (
           <ArchiveProjectRows
-            key={group.project}
+            key={JSON.stringify([debouncedQ, group.project])}
             group={group}
             query={debouncedQ}
             onClick={handleClick}
             onError={handleProjectError}
+            initial={restoredQuery.current === debouncedQ ? restoreView?.projects.get(group.project) : undefined}
+            remembered={projectRows.current}
             onRestore={() => restore.mutate(group.project)}
             restoring={restore.isPending && restore.variables === group.project}
           />
@@ -216,7 +250,7 @@ export function ArchivePage() {
 }
 
 function ArchiveProjectRows({
-  group, query, onClick, onError, onRestore, restoring,
+  group, query, onClick, onError, onRestore, restoring, initial, remembered,
 }: {
   group: ArchiveProjectGroup;
   query: string;
@@ -224,9 +258,13 @@ function ArchiveProjectRows({
   onError: (message: string) => void;
   onRestore: () => void;
   restoring: boolean;
+  initial?: ArchiveRows;
+  remembered: Map<string, ArchiveRows>;
 }) {
-  const [results, setResults] = useState<ArchiveResult[]>([]);
-  const [total, setTotal] = useState(0);
+  const [restored] = useState(initial);
+  const [results, setResults] = useState<ArchiveResult[]>(restored?.results ?? []);
+  const [total, setTotal] = useState(restored?.total ?? 0);
+  const [loaded, setLoaded] = useState(Boolean(restored));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const resultsRef = useRef(results);
@@ -235,7 +273,10 @@ function ArchiveProjectRows({
 
   useEffect(() => {
     resultsRef.current = results;
-  }, [results]);
+    if (!loaded) return;
+    remembered.set(group.project, { results, total });
+    return () => { remembered.delete(group.project); };
+  }, [group.project, loaded, remembered, results, total]);
 
   const load = useCallback(async (offset: number, append: boolean) => {
     abortRef.current?.abort();
@@ -255,6 +296,7 @@ function ArchiveProjectRows({
       if (isCurrent()) {
         setResults((current) => append ? mergeAgentRows(current, incoming) : incoming);
         setTotal(page.total);
+        setLoaded(true);
       }
     } catch (err: unknown) {
       if (isCurrent()) {
@@ -268,15 +310,12 @@ function ArchiveProjectRows({
   }, [group.project, onError, query]);
 
   useEffect(() => {
-    setResults([]);
-    setTotal(0);
-    setError(null);
-    void load(0, false);
+    if (!restored) void load(0, false);
     return () => {
       requestGeneration.current += 1;
       abortRef.current?.abort();
     };
-  }, [group.project, load, query]);
+  }, [load, restored]);
 
   return (
     <li className="archive-project-group">

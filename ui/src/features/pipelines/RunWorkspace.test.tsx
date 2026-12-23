@@ -260,7 +260,7 @@ describe("retained workspace list", () => {
   it("treats a null collection as empty and offers removal from the row", async () => {
     server.use(http.get("/api/pipeline-workspaces", () => HttpResponse.json({ workspaces: null })));
     render(<QueryClientProvider client={client()}><MemoryRouter><WorkspacesPage /></MemoryRouter></QueryClientProvider>);
-    expect(await screen.findByText("No retained workspaces")).toBeInTheDocument();
+    expect(await screen.findByText("No workspaces")).toBeInTheDocument();
   });
 
   it("opens the same removal dialog from a row", async () => {

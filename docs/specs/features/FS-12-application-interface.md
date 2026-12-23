@@ -666,6 +666,11 @@ Requirements are user-observable.
   project colors, and all agent states remain legible against the core palette. This is a visual
   compatibility requirement, not a new contrast or accessibility policy.
 
+- **R74 — Return focus from agent and Settings dialogs.** Dismissing New agent,
+  Think Tank setup, Rename, Move to group, Switch runtime, New role, New project or Add backend
+  restores focus to the opener or the card's conversation link. Entering queued-message or file
+  editing puts focus in the editable text when it is ready.
+
 ## 5. Acceptance criteria
 
 - **A1** (R1–R19, R23–R25) — A real-browser visual review covers onboarding, empty and
@@ -938,6 +943,10 @@ Requirements are user-observable.
 - **A43** (R73) — With an open stream the header shows no connection label; dropping the stream
   shows **reconnecting** or **down** until it reopens. *Verify:* `ConnectionDot` component test and a
   rendered header screenshot.
+
+- **A44 (R74)** — Dismiss each agent and Settings dialog using Escape, then Tab from
+  the restored control. Open a queued-message edit and a file source edit and type directly
+  into the focused field.
 
 ## 6. Deviations & open decisions
 

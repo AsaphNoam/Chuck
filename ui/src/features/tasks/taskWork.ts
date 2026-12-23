@@ -406,8 +406,8 @@ function parkedReason(row: WorkRow): string {
   const reasons = [
     ...row.links.filter((link): link is Extract<TaskLink, { kind: "prerequisite" }> => link.kind === "prerequisite" && link.state === "unsatisfiable")
       .map((link) => link.source
-        ? `${link.source.display_name} ended ${taskStatus(link.source).label}; this needed ${needed(link.outcomes)}`
-        : `its prerequisite task was deleted; this needed ${needed(link.outcomes)}`),
+        ? `${link.source.display_name} did not satisfy the prerequisite; this needed ${needed(link.outcomes)}`
+        : `a prerequisite task is unavailable; this needed ${needed(link.outcomes)}`),
     ...row.external.filter((wait) => wait.state === "unsatisfiable")
       .map((wait) => wait.kind === "time" ? `start time ${startTimeLabel(wait.dueAt)} was missed`
         : wait.kind === "run" ? `the pipeline run ended without ${needed(wait.outcomes)}`

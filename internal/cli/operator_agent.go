@@ -258,6 +258,12 @@ func agentOperation(use, method, suffix string, nargs int, text, yes bool, requi
 			path += "/" + suffix
 		}
 		query := url.Values{}
+		if c.Name() == "list" {
+			machine, _ := c.Flags().GetBool("json")
+			if !machine {
+				query.Set("view", "state")
+			}
+		}
 		for _, pair := range [][2]string{{"query", "q"}, {"path", "path"}, {"recovery-request-id", "recovery_request_id"}, {"held-id", "held_id"}} {
 			if method != "PATCH" && c.Flags().Lookup(pair[0]) != nil && c.Flags().Changed(pair[0]) {
 				v, _ := c.Flags().GetString(pair[0])

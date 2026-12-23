@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
+import { MemoryRouter } from "react-router-dom";
+import { SettingsPage } from "./SettingsPage";
 import { TaskConcurrencyEditor } from "./TaskConcurrencyEditor";
 
 let lastPut: unknown;
@@ -36,6 +38,20 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe("TaskConcurrencyEditor", () => {
+  it("keeps unsaved task limits while switching Settings sections", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/settings?tab=tasks"]}>
+      <SettingsPage />
+    </MemoryRouter></QueryClientProvider>);
+    const limit = await screen.findByLabelText("Concurrent task runtimes");
+    fireEvent.change(limit, { target: { value: "4" } });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Notifications" }), { key: "Enter" });
+    expect(limit).not.toBeVisible();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Tasks" }), { key: "Enter" });
+    expect(screen.getByLabelText("Concurrent task runtimes")).toBeVisible();
+    expect(screen.getByLabelText("Concurrent task runtimes")).toHaveValue(4);
+    expect(lastPut).toBeUndefined();
+  });
   it("round-trips a positive whole-number budget and refuses zero", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><TaskConcurrencyEditor /></QueryClientProvider>);

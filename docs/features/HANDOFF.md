@@ -22,9 +22,9 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
-- **Broad usability review, second pass (2026-12-23)** — Reviewed `2bddf09b`, plus the compact
-  reader toolbar at `a36d19b5`. 24 findings: 5 MAJOR, 14 MINOR, 5 POLISH, no BLOCKER. Next:
-  `/fix` [USABILITY-SECOND-20261223](#usability-second-20261223).
+- **Broad usability review, second pass (2026-12-23)** — Closed all 24 findings in
+  [USABILITY-SECOND-20261223](#usability-second-20261223) after independent fix review.
+  The baseline **AGY-STEER-FIXTURE-1** timeout is a separate verification finding.
   [Run report](../archive/reviews/usability-review-run-2026-12-23-second.md).
 
 - **Factory pass (2026-12-23)** — The everyday-interaction and broad usability units,
@@ -1305,119 +1305,61 @@ the capture covers the composer fixture only.
 
 <a id="usability-second-20261223"></a>
 
-### USABILITY-SECOND-20261223 — unsaved work, hidden confirmation and everyday feedback — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### USABILITY-SECOND-20261223 — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Use `/fix USABILITY-SECOND-20261223`. Start with the five Must fix items. Evidence paths are
-relative to `ux-1223b/` in the shared project resources. The
-[run report](../archive/reviews/usability-review-run-2026-12-23-second.md) records the fixtures,
-which findings the primary reviewer reproduced, and coverage. The three draft-loss findings share
-one decision: keep the draft or ask before leaving. FS-14 and FS-04 need that requirement.
+Closed by `/fix` after verification of all 24 findings from the
+[second broad usability review](../archive/reviews/usability-review-run-2026-12-23-second.md).
 
-- **Must fix** — **PIPELINE-SHARED-CONFIRM-1 / MAJOR** (J14). In Pipelines → Start run → Review,
-  start a run while an agent is active in the same directory. In Core and Studio the required
-  "Confirm shared workspace and start" label is near-black on a dark warning panel, so the only
-  way forward looks like an empty bar. Boring Night is readable. Give the button the panel's
-  foreground in every appearance. Evidence: `main/v-shared.png`, `coord/p9-run.png`,
-  `coord/t25-warning-studio.png`.
-- **Must fix** — **PIPELINE-EDITOR-LOSS-1 / MAJOR** (J14). Type a new template's name and stage
-  instructions, open Tasks, then press Back. The fields are empty, with no warning. Leaving a
-  saved template through All templates also discards edits. Preserve the draft or ask before
-  leaving. FS-14 has no explicit navigation-loss item; add one with the repair. Evidence:
-  `main/vpipe.mjs`, `coord/p3-nav-away.png`, `coord/scripts/p6.mjs`.
-- **Must fix** — **SETTINGS-DRAFT-LOSS-1 / MAJOR** (J9). Change the Tasks limit or a backend name
-  or environment row, open another Settings section and return. The edit is gone with no warning.
-  Preserve drafts across sections or ask before leaving. FS-04 protects unrelated drafts within
-  Add backend only; the section-change requirement is missing. Evidence: `main/vset.mjs`,
-  `settings/loss-before-1.png`, `settings/loss-after-1.png`.
-- **Must fix** — **QUEUE-EDIT-LOSS-1 / MAJOR** (J17/J23, FS-03.R36/R135). While an agent is busy,
-  choose Edit on a queued message, change it, then leave the chat and return, or reload. The
-  correction is gone and the original text stays queued for delivery. The composer draft beside it
-  survives. Keep the unsaved queue edit recoverable in the same way. Evidence: `main/v-edit.png`,
-  `main/v-edit-back.png`, `main/vchat.mjs`, `chat/e.mjs`.
-- **Must fix** — **CSV-HEADER-SORT-1 / MAJOR** (J19, FS-03.R120/A95). Open a CSV with a header row
-  and sort a numeric column. The values 10, 9, 100, 2 sort as 10, 100, 2, 9, and the header row
-  sorts among the data. The same file without a header sorts correctly. R120 requires numeric
-  sorting and also shows the first row as data, so the repair must settle how a header row is
-  treated. Evidence: `main/vcsv.mjs`, `main/v-csv-amounts.csv.png`, `settings/csv-amounts.png`.
-- **Worth fixing** — **PARKED-REASON-1 / MINOR** (J15, FS-16.R8/R44). Let a prerequisite park its
-  dependent, then re-arm the prerequisite. The dependent now says "Draft notes ended Running" or
-  "ended Ready to start". Show the recorded cause; the text follows the prerequisite's current
-  state. Evidence: `main/v-parked.png`, `coord/r6-stale-reason.png`.
-- **Worth fixing** — **STOP-FINISHED-TOAST-1 / MINOR** (J7, FS-02.R22/R23). Stop or archive an
-  agent, busy or idle. A green toast says it "finished", with stale text such as "thinking". A
-  person who abandoned work is told it completed. Describe the stop, or raise no completion toast
-  for it. Evidence: `main/stop-busy.png`, `main/archive-busy.png`, `main/stop2.mjs`.
-- **Worth fixing** — **TOAST-COVERS-SEND-1 / MINOR** (J3/J4, FS-02.R23). Stay in a chat while its
-  agent asks permission. For about six seconds the toast covers Send and Cancel at 1024×720,
-  1280×720 and 1440×900, and a click there activates the notification. Keep toasts clear of
-  composer actions. Evidence: `main/v-toast-1280.png`, `main/vtoast.mjs`, `chat/j1.png`.
-- **Worth fixing** — **TOAST-LONG-NAME-1 / MINOR** (J15, FS-02.R23). Raise a toast for an agent
-  whose name holds a long unbroken identifier. The title runs past the card and the close control
-  sits on top of it. Wrap the name inside the card. Evidence: `coord/t23-toast-1024.png`,
-  `coord/t20-toast.png`.
-- **Worth fixing** — **RECOVERY-ORDER-1 / MINOR** (J23, FS-03.R133/R134). Queue steps A, B and C,
-  then stop the agent. The undelivered cards read C, B, A, although the live queue read A, B, C.
-  Resending from the top reverses the work. R134 does not state an order; list them oldest first.
-  Evidence: `main/v-stopped.png`, `chat/Rec1-stop.png`, `chat/i.mjs`.
-- **Worth fixing** — **FOLLOWUP-CAPTURE-LOSS-1 / MINOR** (J13, FS-23). Right-click a reply, choose
-  Follow-ups and type Instructions, then click outside or press Escape. Reopening shows an empty
-  field. Revisit cancellation preserves its text (R5); capture cancellation is unspecified. Keep
-  the text or ask first. Evidence: `main/vfollow.mjs`, `main/v-follow.png`, `chat/w1.png`.
-- **Worth fixing** — **CARD-PREVIEW-SPACE-1 / MINOR** (J5, FS-02.R5, INV §2). Watch a dashboard card while
-  a reply streams. "Sure, I'll do that." appears as "Sure,I'lldo that." and stays that way after
-  the turn. The preview trims each accumulated part before adding the next, so whitespace at the
-  end of a chunk is lost (`ui/src/store/transcriptStore.ts`, `updatePreview`). Trim for display
-  only. Evidence: `main/project-busy-1280.png`, `main/preview.mjs`.
-- **Worth fixing** — **DIALOG-FOCUS-1 / MINOR** (J5/J9/J18). Open New agent, Think Tank, a card's
-  Rename, Move to group or Switch runtime, or the New role, New project and Add backend forms,
-  then press Escape. Focus falls to the page and the next Tab starts at the logo. Files and
-  Follow-ups return correctly. Choosing Edit on a queued message or in the file reader also drops
-  focus. FS-12 states focus return only for Files and Commands; extend it. Evidence:
-  `main/focus.mjs`, `main/focus2.mjs`, `settings/dd.mjs`.
-- **Worth fixing** — **PHONE-BACK-1 / MINOR** (J20, FS-20.R56). On a paired Android-size phone,
-  open a cited file and use system Back. Chuck leaves the conversation for the project instead of
-  closing the reader. System Back with New agent open leaves the project as well. The on-screen
-  Back works. R56 does not mention system Back; add it. Physical device behavior is unverified.
-  Evidence: `main/ph4.mjs`, `main/pbdialog.mjs`, `main/ph-back-system.png`.
-- **Worth fixing** — **WORKSPACES-WIDE-1 / MINOR** (J14). With a project title of about 55
-  characters, open Pipelines → Workspaces. The Project selector runs past the right edge and the
-  page scrolls sideways at 1280 and 1440px. Tasks, Runs and Archive stay in bounds. Bound the
-  selector. Evidence: `main/v-ws-long-1280.png`, `main/vws.mjs`.
-- **Worth fixing** — **WORKSPACES-PROJECT-CHECKOUT-1 / MINOR** (J14, FS-14.R96). Run a pipeline in
-  the project checkout and open Workspaces. The page says it lists checkouts that runs created and
-  keeps "until you remove them", but includes the person's own repository once per run. List
-  run-owned checkouts only, or label these rows correctly. Evidence: `main/v-ws-long-1280.png`,
-  `coord/t29-workspaces.png`.
-- **Worth fixing** — **ARCHIVE-PAGING-1 / MINOR** (J8, FS-05.A19). With more than 50 archived
-  agents in one project, choose Load more agents, open a later one and go back. The list returns
-  to the first 50 at the top and the opened agent is missing. A19 restores the query only; restore
-  the loaded rows and position too. Evidence: `settings/paging-before-1.png`,
-  `settings/paging-after-1.png`, `settings/xx.mjs`.
-- **Worth fixing** — **CLI-READABLE-1 / MINOR** (J21, FS-22.R2). `chuck think-tank list`, `task
-  list`, `task show` and `follow-up list` print raw JSON without `--json`. `chuck agent list`
-  omits the state that identifies busy and stopped agents. R2 requires concise readable output
-  with the resulting state for new commands; confirm which defaults are legacy before changing
-  them. Evidence: `coord/report.md`.
-- **Worth fixing** — **CLI-RESULT-OUTCOME-1 / MINOR** (J21, FS-22.R3). `chuck task result --help`
-  offers `cancelled`, but the server refuses it with "outcome must be success, failure, or
-  blocked". Remove it from the help. Evidence: `coord/report.md`.
-- **Worth fixing** — **CODE-PADDING-1 / POLISH** (J3). Read a reply with a code block. The code
-  starts flush against the dark block's rounded edge, with no padding on any side, in full chat,
-  dashboard panes and the phone. Evidence: `main/code-1280.png`, `main/ph-pre.png`,
-  `main/code.mjs`.
-- **Worth fixing** — **ANNOTATE-FOCUS-1 / POLISH** (J13, FS-13.R18). At 1280×720, choose Annotate
-  whole event on a long reply. The focused Instruction field opens mostly below the visible tray.
-  Evidence: `main/annot-1.png`, `chat/Ann1-typed.png`.
-- **Worth fixing** — **ROOM-STALE-ERROR-1 / POLISH** (J18, FS-21). In Think Tank setup, submit
-  without a title or participants, then correct them. Both errors remain until the next submit.
-  Evidence: `coord/t26-stale-alert.png`.
-- **Worth fixing** — **ONBOARD-ACTIONS-1 / POLISH** (J1/J2, FS-04). On first run, Check again and
-  Add Antigravity appear as small centered text in a left-aligned form and do not read as buttons.
-  Evidence: `main/onboard-1.png`.
-- **Worth fixing** — **ERROR-PREFIX-1 / POLISH** (J14/J15/J21). A bad schedule time shows "state:
-  invalid schedule rule: invalid recurrence rule: time…". `chuck pipeline run start` in a busy
-  directory fails without naming `--ack-shared-workspace`. Show the plain cause and the repair.
-  Evidence: `coord/report.md`.
+**PIPELINE-SHARED-CONFIRM-1, PIPELINE-EDITOR-LOSS-1, SETTINGS-DRAFT-LOSS-1, QUEUE-EDIT-LOSS-1,
+  CSV-HEADER-SORT-1.** Shared workspace confirmation uses the warning panel's foreground.
+  Template navigation asks before discarding edits. Settings keeps drafts across section changes.
+  Queued edits retain the original entry revision, text and attachments across navigation and reload.
+  CSV keeps the first row as data until the person selects it as the header. Sorting then uses only data rows.
+
+**PARKED-REASON-1, STOP-FINISHED-TOAST-1, TOAST-COVERS-SEND-1, TOAST-LONG-NAME-1,
+  RECOVERY-ORDER-1.** Parked reasons use the recorded prerequisite condition. Stops do not announce
+  completion. Toasts wrap within their cards and leave the composer controls free. Recovery pages use
+  oldest-first order.
+
+**FOLLOWUP-CAPTURE-LOSS-1, CARD-PREVIEW-SPACE-1, DIALOG-FOCUS-1, PHONE-BACK-1.** Follow-up
+  instructions require discard confirmation. Preview text preserves spaces at streaming boundaries.
+  Agent and Settings dialogs restore focus, editors receive focus, and phone overlays close on system Back.
+
+**WORKSPACES-WIDE-1, WORKSPACES-PROJECT-CHECKOUT-1, ARCHIVE-PAGING-1, CLI-READABLE-1,
+  CLI-RESULT-OUTCOME-1.** Workspaces bounds the project filter and identifies project checkouts. Returning
+  from an archive result restores loaded pages and scroll position. CLI lists and task detail have readable
+  summaries and task result help names the accepted outcomes.
+
+**CODE-PADDING-1, ANNOTATE-FOCUS-1, ROOM-STALE-ERROR-1, ONBOARD-ACTIONS-1, ERROR-PREFIX-1.**
+  Code blocks have padding, the new annotation instruction scrolls into view, room validation reflects
+  the current setup, onboarding recovery buttons are outlined and left aligned, and schedule and
+  shared-workspace refusals are actionable.
+
+Independent check `tk_8115a568b2abcdd9` used a fresh Chuck blankslate on Codex
+`gpt-6.3-astra` Medium. Its residuals were repaired and checked at the template-library refresh,
+queue-draft retention, archive return and live-preview release boundaries. Invariants
+§§1–3, 5, 8, 10–11, 13, 16–17, 19 and 24 apply.
+
+`make check-specs`, 1,759 UI tests, 211 focused UI tests, `make dist`, and `git diff --check` passed.
+Chromium exercised the five Must fixes, recovery order, focus return, follow-up discard and notification
+and Workspaces geometry. Phone Back was exercised through browser history in the UI suite. The Go
+default retry and SQLite FTS5 variant passed. The initial default run's baseline fixture timeout
+remains tracked under **AGY-STEER-FIXTURE-1**. Browser evidence is in shared resources
+`usability-second-fix/`.
+
+### AGY-STEER-FIXTURE-1 — Antigravity Steer verification can deadlock — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** (TS-06.R5/R35, INV §§5/17/19). The 2026-12-23 default Go suite
+  timed out in `TestAntigravityChatQualifiedSteerSettlesOneConsumption/promptRequired`.
+  The unmodified `6b4fb168` baseline reproduced the timeout with `GOMAXPROCS=1`.
+  Both fixture directories had the Steer and hold files, with no initial prompt
+  log or prompt-end marker. The test can issue Steer before the asynchronously
+  started `session/prompt` reaches fakeacp. The fake's Steer handler then waits
+  for the original prompt to end while blocking the read loop that would receive
+  that prompt. Keep the test open even when a retry passes. Synchronize on the
+  initial prompt receipt before exercising the intended prompt-completion race,
+  and bound the fixture's wait. Evidence is in shared resources
+  `usability-second-fix/go-default-timeout.log` and `go-baseline-steer-timeout.log`.
 
 ### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

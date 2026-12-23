@@ -317,6 +317,7 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
   }, [view]);
   const csvTable = csv?.ok ? csv : null;
   const [csvSortState, setCsvSortState] = useState<{ path: string; sort: CsvSort | null }>({ path: shownPath, sort: null });
+  const [csvHeaderState, setCsvHeaderState] = useState<{ path: string; enabled: boolean }>();
   const csvSort = csvTable && csvSortState.path === shownPath && csvSortState.sort && csvSortState.sort.column < csvTable.columns ? csvSortState.sort : null;
   // A source citation always wins over the presentation preference.
   const showFormatted = formattedJSON !== null && rendered && link.line === undefined;
@@ -461,7 +462,10 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
         ) : showHtml ? (
           <HtmlPreview key={view.readAt.getTime()} content={view.file.content} path={view.file.path} onContextMenu={pathScoped && (onOpenInBrowser || revealInFinder) ? (x, y) => openFileMenu(x, y) : undefined} />
         ) : showTable ? (
-          <CsvTable rows={csvTable.rows} columns={csvTable.columns} sort={csvSort} onSort={(sort) => setCsvSortState({ path: shownPath, sort })} />
+          <CsvTable rows={csvTable.rows} columns={csvTable.columns} sort={csvSort}
+            onSort={(sort) => setCsvSortState({ path: shownPath, sort })}
+            hasHeader={csvHeaderState?.path === shownPath && csvHeaderState.enabled}
+            onHeaderChange={(enabled) => setCsvHeaderState({ path: shownPath, enabled })} />
         ) : showRendered ? (
           <div className="file-viewer-rendered">
             <SanitizedMarkdown text={view.file.content} onOpenFile={onOpenFile} sourcePath={view.file.path} onOpenInBrowser={onOpenInBrowser} localLinks={pathScoped} />

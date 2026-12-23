@@ -62,12 +62,12 @@ VALUES
 	head, err := s.ChatQueueHead(agent)
 	check([]AttachmentReceipt{head}, err, "waiting")
 	offers, cursor, err := s.AttachmentRecoveries(agent, 0, 2)
-	check(offers, err, "unknown", "failed")
+	check(offers, err, "released", "failed")
 	if cursor == 0 {
-		t.Fatal("missing older recovery cursor")
+		t.Fatal("missing next recovery cursor")
 	}
 	offers, next, err := s.AttachmentRecoveries(agent, cursor, 2)
-	check(offers, err, "released")
+	check(offers, err, "unknown")
 	if next != 0 {
 		t.Fatalf("unexpected terminal cursor %d", next)
 	}
@@ -101,5 +101,5 @@ VALUES
 	}
 	plan(chatQueuePage, "idx_chat_queue_active", "agent_id=?", agent, ChatQueueCapacity+1)
 	plan(recoveryPage+recoveryPageOrder, "idx_attachment_recovery_offered", "agent_id=?", agent, 21)
-	plan(recoveryPage+" AND rowid<?"+recoveryPageOrder, "idx_attachment_recovery_offered", "rowid<?", agent, cursor, 21)
+	plan(recoveryPage+" AND rowid>?"+recoveryPageOrder, "idx_attachment_recovery_offered", "rowid>?", agent, cursor, 21)
 }

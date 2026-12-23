@@ -3564,6 +3564,13 @@ a.agent-mini-card:focus-visible {
 }
 
 /* A CSV table scrolls horizontally inside its own container. */
+.file-viewer-csv-header {
+  align-items: center;
+  display: flex;
+  gap: var(--ad-space-2);
+  padding: var(--ad-space-2) var(--ad-space-3);
+}
+
 .file-viewer-csv {
   max-width: 100%;
   overflow-x: auto;

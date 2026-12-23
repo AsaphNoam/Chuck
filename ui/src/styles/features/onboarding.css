@@ -84,6 +84,14 @@
   justify-content: flex-end;
 }
 
+.onboarding-provider-action {
+  background: var(--ad-surface-raised);
+  border: var(--ad-border-thin) solid var(--ad-border-default);
+  color: var(--ad-text-primary);
+  justify-self: start;
+  padding-inline: var(--ad-space-3);
+}
+
 /* Provider-owned sign-in instructions: a quiet inset block, not an error. */
 .wizard-guidance {
   background: var(--ad-surface-raised);

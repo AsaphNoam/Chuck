@@ -198,7 +198,7 @@ func (s *Server) handleStartPipelineRun(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if len(conflicts) > 0 && !request.AcknowledgeSharedWorkspace {
-		ae := apiError(runtime.CodeConflict, "another active agent or pipeline run shares this project")
+		ae := apiError(runtime.CodeConflict, "another active agent or pipeline run shares this project; review the conflicts and confirm the shared workspace")
 		ae.Details = map[string]any{"code": "shared_workspace_confirmation_required", "conflicts": conflicts}
 		writeAPIError(w, ae)
 		return

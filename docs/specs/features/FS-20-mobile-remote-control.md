@@ -448,7 +448,8 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
 
 - **R56 — Saved file tabs extend the existing Files view.** Apply
   FS-03.R101–R106 to the phone's permitted tracked files. Opening a file from Files or
-  a transcript file link opens a full-screen reader over the current view. Back returns to
+  a transcript file link opens a full-screen reader over the current view. Both reader Back and
+  system Back return to
   that view without closing the saved file tab. The compact header keeps Back and the file
   name visible; File options contains display controls, reload, annotation and open-file tabs.
   The document uses the remaining viewport; ordinary metadata does not consume a reading row.
@@ -460,6 +461,7 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   modes and positions from this phone browser's site data on entering Files after navigation or
   reload. R37's tracked-path/no-follow access, R55's annotation scope and the existing offline
   rules remain unchanged. Tabs add no arbitrary-file route, archive reader or phone room screen.
+  System Back also closes the New agent or Start pipeline sheet over a project before leaving it.
 
 - **R57 — Find skills and commands while composing on the phone.** In a running chat
   agent's phone composer, typing `/`, `#`, `$`, or `@` at the start of the draft or after

@@ -2401,7 +2401,8 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   complete text snapshot in the shared file viewer. Recognize case-insensitive `.csv`, support an
   initial UTF-8 BOM, CRLF/LF records, escaped quotes, quoted newlines and empty fields, and keep the
   exact source independently of the parsed rows. Use literal cell text and numbered columns, with
-  the first record still present as data. Bound table parsing and rendering to 1,000 rows, 100
+  the first record initially present as data. When the user declares a header row, use it as
+  the header labels and exclude it from type inference and sorting. Bound table parsing and rendering to 1,000 rows, 100
   columns and 20,000 cells per snapshot, and fall back to labelled Source if any limit would be
   exceeded. Do the same for invalid quoting, differing record widths or a truncated snapshot.
   A cited line stays in Source. Preserve the existing source actions, safe inline rendering,
@@ -2628,7 +2629,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   the disclosure, or the composer as appropriate.
 
   The inline queue editor owns its own text and files, bound to one entry and revision. Reuse
-  the attachment controls and draft retention mechanics. Collapse, a snapshot refresh or a stale
+  the attachment controls and browser draft retention mechanics. Keep the original entry
+  revision and edit request ID with the text and files across navigation and reload.
+  Collapse, a snapshot refresh or a stale
   mutation must preserve the unsaved edit. If a conflict removes the edited row, keep the edit
   accessible with its outcome until the person can reuse or discard it. A failed Save never
   clears the main composer. A full-queue refusal stays in the Send flow with the original draft

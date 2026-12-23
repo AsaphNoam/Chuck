@@ -109,6 +109,35 @@ func TestOperatorHumanReceiptsAndStoredFailures(t *testing.T) {
 	}
 }
 
+func TestOperatorWorkflowListsAndTaskDetailAreReadable(t *testing.T) {
+	for _, tc := range []struct{ parent, name, response, want string }{
+		{"task", "list", `{"tasks":[{"task_id":"tk_1","display_name":"Draft notes","state":"running"}]}`, "tk_1 · Draft notes · state=running"},
+		{"task", "show", `{"task_id":"tk_1","display_name":"Draft notes","state":"finished","outcome":"success"}`, "tk_1 · Draft notes · state=finished · outcome=success"},
+		{"think-tank", "list", `{"version":1,"rooms":[{"room_id":"tt_1","title":"Find evidence","phase":"discussion"}]}`, "tt_1 · Find evidence · phase=discussion"},
+		{"follow-up", "list", `{"items":[{"item_id":"fu_1","title":"Check evidence","project":"p","status":"open"}],"next_after":"fu_2"}`, "fu_1 · Check evidence · status=open\nMore results: --after fu_2"},
+		{"agent", "list", `[{"agent_id":"a_1","name":"Nova","state":"stopped"}]`, "a_1 · Nova · state=stopped"},
+	} {
+		t.Run(tc.parent+"/"+tc.name, func(t *testing.T) {
+			parent := &cobra.Command{Use: tc.parent}
+			command := &cobra.Command{Use: tc.name}
+			parent.AddCommand(command)
+			addOperatorFlags(command)
+			var output bytes.Buffer
+			command.SetOut(&output)
+			if err := operatorOutput(command, json.RawMessage(tc.response)); err != nil || output.String() != tc.want+"\n" {
+				t.Fatalf("human output = %q, err = %v", output.String(), err)
+			}
+			output.Reset()
+			if err := command.Flags().Set("json", "true"); err != nil {
+				t.Fatal(err)
+			}
+			if err := operatorOutput(command, json.RawMessage(tc.response)); err != nil || output.String() != tc.response+"\n" {
+				t.Fatalf("JSON output = %q, err = %v", output.String(), err)
+			}
+		})
+	}
+}
+
 func TestOperatorMutationUncertaintyDoesNotReplay(t *testing.T) {
 	for _, mode := range []string{"transport", "invalid-response"} {
 		t.Run(mode, func(t *testing.T) {

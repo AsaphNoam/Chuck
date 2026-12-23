@@ -4,6 +4,7 @@ import { useRoles, useCreateRole, useUpdateRole, useDeleteRole, useConfig, usePu
 import { useUiStore } from "../../store/uiStore";
 import type { RoleResponse } from "../../schemas/role";
 import { ConfirmDialog } from "../../components/ui";
+import { useDialogFocusReturn } from "../../components/ui/useDialogFocusReturn";
 import { RoleForm } from "./RoleForm";
 import { SettingsHeader } from "./SettingsHeader";
 import { SettingsReadError } from "./SettingsReadError";
@@ -21,6 +22,7 @@ export function RolesEditor() {
   const pushError = useUiStore((state) => state.pushError);
 
   const [open, setOpen] = useState(false);
+  const dialogFocus = useDialogFocusReturn(open);
   const [editing, setEditing] = useState<RoleResponse | null>(null);
   const [formError, setFormError] = useState("");
   const [deleting, setDeleting] = useState<DeleteDialog | null>(null);
@@ -145,7 +147,7 @@ export function RolesEditor() {
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
-          <Dialog.Content className="dialog-content" data-ui="dialog" data-slot="content" data-variant="default">
+          <Dialog.Content {...dialogFocus} className="dialog-content" data-ui="dialog" data-slot="content" data-variant="default">
             <Dialog.Title>{editing ? "Edit role" : "New role"}</Dialog.Title>
             <RoleForm
               initial={editing ?? undefined}

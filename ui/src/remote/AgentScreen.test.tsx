@@ -1860,11 +1860,13 @@ describe("AgentScreen management and views", () => {
 
     // Return to the list, select an existing tab, then leave and restore the set.
     fireEvent.click(within(content).getByRole("button", { name: "Back to previous view" }));
+    await waitFor(() => expect(content).not.toHaveAttribute("open"));
     fireEvent.click(within(secondRow).getByRole("button", { name: "Open file" }));
     const reopened = await screen.findByRole("dialog", { name: "File content" });
     fireEvent.click(within(reopened).getByLabelText("File options"));
     expect(within(reopened).getByRole("tab", { name: "other.go" })).toHaveAttribute("aria-selected", "true");
     fireEvent.click(within(reopened).getByRole("button", { name: "Back to previous view" }));
+    await waitFor(() => expect(reopened).not.toHaveAttribute("open"));
     fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
     expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: /^Files/ }));
@@ -1956,6 +1958,7 @@ describe("AgentScreen management and views", () => {
     await within(restored).findByRole("button", { name: "Reload" });
     expect(paths).toEqual(["docs/b.md"]);
     fireEvent.click(within(restored).getByRole("button", { name: "Back to previous view" }));
+    await waitFor(() => expect(restored).not.toHaveAttribute("open"));
     fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
     fireEvent.click(await screen.findByRole("button", { name: "a" }));
     const reader = await screen.findByRole("dialog", { name: "File content" });
@@ -2005,6 +2008,7 @@ describe("AgentScreen management and views", () => {
       act(() => useConnection.setState({ agents: { a1: { ...idle, archived: true } } }));
       expect(screen.getByText(/Archived on the Mac/)).toBeInTheDocument();
       expect(document.body.style.overflow).not.toBe("hidden");
+      await waitFor(() => expect(window.history.state?.phoneOverlay).toBeUndefined());
       act(() => useConnection.setState({ agents: { a1: idle } }));
       expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument();
       expect(document.body.style.overflow).not.toBe("hidden");
@@ -2019,7 +2023,8 @@ describe("AgentScreen management and views", () => {
       const reader = await screen.findByRole("dialog", { name: "File content" });
       expect(reader).toHaveTextContent("Loading…");
       expect(document.body.style.overflow).toBe("hidden");
-      fireEvent.click(within(reader).getByRole("button", { name: "Back to previous view" }));
+      expect(within(reader).getByRole("button", { name: "Back to previous view" })).toBeInTheDocument();
+      act(() => window.history.back());
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument());
       expect(document.body.style.overflow).not.toBe("hidden");
       expect(screen.getByRole("heading", { name: "Files" })).toBeInTheDocument();
@@ -2240,6 +2245,7 @@ describe("AgentScreen annotation capture", () => {
     await waitFor(() => expect(paths).toEqual(["./docs/guide.md", "./docs/guide.md"]));
     // A conversation event joins the same batch.
     fireEvent.click(within(preview).getByRole("button", { name: "Back to previous view" }));
+    await waitFor(() => expect(preview).not.toHaveAttribute("open"));
     fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
     await screen.findByText("Clean the build");
     const user = textNodeWith("Clean the build");
