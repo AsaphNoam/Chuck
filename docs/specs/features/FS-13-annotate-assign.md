@@ -486,6 +486,11 @@ authorization; use real handler/receipt paths rather than a mock that deduplicat
   follows the room send path and preserves drafts on refusal. Covered by `AnnotationTray.test.tsx`
   and `ThinkTankPage.test.tsx`.
 
+- **A30** (R18, R20, R29) — In a long desktop or phone annotation batch, repeated
+  typing with the caret already visible keeps the panel at its reading position when
+  the field height is unchanged. The per-draft and overall instruction still grow
+  and shrink. Verified by `ui/scripts/annotation-scroll-render.mjs`.
+
 ## 6. Deviations & open decisions
 
 - R37/A27 were implemented on 2026-11-02 (TS-03.R78). A queued batch shows the raw annotation

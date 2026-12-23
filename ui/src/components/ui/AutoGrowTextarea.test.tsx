@@ -2,14 +2,20 @@ import React, { useState } from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AutoGrowTextarea } from "./AutoGrowTextarea";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 // jsdom does no layout, so content height is simulated as 20px per line.
 function measureLines(el: HTMLTextAreaElement) {
-  Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 20 * Math.max(1, el.value.split("\n").length) });
+  vi.spyOn(el, "getClientRects").mockReturnValue({ length: 1 } as DOMRectList);
+  vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLTextAreaElement) {
+    return 20 * this.value.split("\n").length;
+  });
 }
 
 function Controlled({ maxHeight }: { maxHeight?: string }) {

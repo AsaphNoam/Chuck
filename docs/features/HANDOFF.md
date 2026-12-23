@@ -22,6 +22,15 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Annotation typing scroll (2026-12-23)** — Closed **ANNOTATION-TYPE-SCROLL-1**
+  (FS-13.R18/R20/R29/A30, FS-02.R66, TS-08.R88, INV §§2/13/17). Textarea measurement
+  no longer collapses the visible field. The rendered regression reproduced a
+  140px phone jump before the fix and verified repeated typing, focus, growth and
+  shrinkage in desktop and phone trays, plus caret reveal in the capped phone
+  composer. The independent Codex `gpt-6.3-astra` Medium check
+  (`tk_865eebd2771e3859`) passed. Screenshots are in shared resources
+  `annotation-type-scroll-fix/`. Physical phone keyboards and Safari remain unverified.
+
 - **Compact icon reader toolbar (2026-12-23)** — Closed both findings from the
   `a36d19b5` review (FS-03.R139/A107, INV §§8/13/17). Cited JSON, CSV and HTML
   keep Source selected and name the unavailable mode in its tooltip alongside
@@ -1228,27 +1237,6 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
-
-### ANNOTATION-TYPE-SCROLL-1 — typing resets a long annotation panel's scroll — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** — **confirmed defect and sizing mechanism; probable incident attribution**
-  (FS-13.R18/R20/R29, FS-02.R66, TS-08.R88, INV §§2/13/17). Operator reports that
-  typing in a long annotation batch repeatedly jumps upward after scrolling down.
-  At `6e084b23`, isolated Chromium with 15 eight-line drafts reproduced a phone
-  panel jump from scrollTop 4855 to 4715 and again from 4856 to 4716 on input.
-  The field was visible, final heights unchanged and focus retained without focus calls.
-  Browser-only minimum-height control prevented temporary shrinking during the shared
-  `AutoGrowTextarea.fit` measurement and eliminated the jumps. Desktop showed a smaller
-  initial 10px shift; the large repeated desktop symptom was not reproduced. Repair
-  measurement without breaking content shrink/growth, capped fields or normal caret
-  reveal. Add a rendered regression: jsdom's simulated geometry cannot cover this.
-  The explicit long-batch typing acceptance is a coverage gap. Incident surface/build
-  and physical Safari/iPhone/Android keyboard behavior remain unverified. Separate from
-  ANNOTATE-FOCUS-1's initial draft visibility. Evidence and harness are in shared
-  resources `annotation-scroll-investigation/`; [investigation](../archive/reviews/annotation-scroll-investigation-2026-12-23.md).
-  Next owner: `/fix ANNOTATION-TYPE-SCROLL-1`; no product/spec changes made.
-  Verification: four rendered cases (desktop/phone baseline and sizing control),
-  harness syntax and handoff link checks, `make check-specs` and `git diff --check` passed.
 
 <a id="usability-second-20261223"></a>
 
