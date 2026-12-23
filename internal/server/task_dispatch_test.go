@@ -826,7 +826,7 @@ func TestBorrowedTaskRefreshesGenerationBeforeAssignment(t *testing.T) {
 	srv, ts := wakeTestServer(t)
 	agentID := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	task := newAgentTask(t, srv, agentID, "use the current runtime")
-	reserved, ok, err := srv.stateStore.AdmitReadyTask(task.TaskID, state.TaskReservation{
+	reserved, ok, _, err := srv.stateStore.AdmitReadyTask(task.TaskID, state.TaskReservation{
 		AttemptID: "ta_stale", AgentID: agentID, Generation: "g_stale", Claim: state.ClaimBorrowed,
 	}, 10)
 	if err != nil || !ok {
@@ -984,13 +984,13 @@ func TestRestartResolvesUnfinishedTasksFromTheirOwnRows(t *testing.T) {
 	// A start attempt that had reserved a borrowed runtime and crashed before any
 	// effect, and one that would have created its own.
 	startingBorrowed := newAgentTask(t, srv, borrowedStarting, "starting borrowed")
-	if _, ok, err := srv.stateStore.AdmitReadyTask(startingBorrowed.TaskID,
+	if _, ok, _, err := srv.stateStore.AdmitReadyTask(startingBorrowed.TaskID,
 		state.TaskReservation{AttemptID: "ta_borrow", AgentID: borrowedStarting,
 			Generation: "g_borrow", Claim: state.ClaimBorrowed}, 10); err != nil || !ok {
 		t.Fatalf("admit borrowed start: %v, %v", ok, err)
 	}
 	startingCreated := newLaunchTask(t, srv, "starting created")
-	if _, ok, err := srv.stateStore.AdmitReadyTask(startingCreated.TaskID,
+	if _, ok, _, err := srv.stateStore.AdmitReadyTask(startingCreated.TaskID,
 		state.TaskReservation{AttemptID: "ta_ghost", AgentID: "a_ghost",
 			Generation: "g_ghost", Claim: state.ClaimCreated}, 10); err != nil || !ok {
 		t.Fatalf("admit created start: %v, %v", ok, err)
@@ -1065,7 +1065,7 @@ func TestRestartResolvesUnfinishedTasksFromTheirOwnRows(t *testing.T) {
 func TestStartingTaskRecoveryRetriesAfterLifecycleContention(t *testing.T) {
 	srv := testServer(t, true)
 	task := newLaunchTask(t, srv, "reap after contention")
-	if _, ok, err := srv.stateStore.AdmitReadyTask(task.TaskID,
+	if _, ok, _, err := srv.stateStore.AdmitReadyTask(task.TaskID,
 		state.TaskReservation{AttemptID: "ta_recovery", AgentID: "a_recovery",
 			Generation: "g_recovery", Claim: state.ClaimCreated}, 10); err != nil || !ok {
 		t.Fatalf("admit starting task: %v, %v", err, ok)
@@ -1109,7 +1109,7 @@ func TestStartingTaskRecoveryRetainsEveryStartupFailure(t *testing.T) {
 		task := newLaunchTask(t, srv, fmt.Sprintf("reap-%d", i))
 		agentID := fmt.Sprintf("a_recovery_%d", i)
 		attemptID := fmt.Sprintf("ta_recovery_%d", i)
-		if _, ok, err := srv.stateStore.AdmitReadyTask(task.TaskID,
+		if _, ok, _, err := srv.stateStore.AdmitReadyTask(task.TaskID,
 			state.TaskReservation{AttemptID: attemptID, AgentID: agentID,
 				Generation: attemptID, Claim: state.ClaimCreated}, 20); err != nil || !ok {
 			t.Fatalf("admit starting task %d: %v, %v", i, err, ok)

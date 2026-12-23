@@ -527,7 +527,7 @@ func TestClosedRunFencesEveryTaskWriter(t *testing.T) {
 	}
 
 	// Admission of work that was already ready.
-	if _, ok, err := st.AdmitReadyTask(readyID, TaskReservation{AttemptID: "ta_x", AgentID: "a_new", Generation: "ta_x", Claim: ClaimCreated}, 8); err != nil || ok {
+	if _, ok, _, err := st.AdmitReadyTask(readyID, TaskReservation{AttemptID: "ta_x", AgentID: "a_new", Generation: "ta_x", Claim: ClaimCreated}, 8); err != nil || ok {
 		t.Fatalf("admitted a ready child of a stopped run: ok=%v err=%v", ok, err)
 	}
 

@@ -223,7 +223,7 @@ func TestCorruptPipelineSnapshotFailsTaskStartWithoutLaunching(t *testing.T) {
 	srv.registry.Chat().SetCommand(buildFakeACP(t))
 	task := createPipelineSnapshotTask(t, srv, "run_dispatch_bad", "task_dispatch_bad", `{"version":2}`)
 	for attempt := 0; attempt < state.MaxTaskStartAttempts; attempt++ {
-		admitted, ok, err := srv.stateStore.AdmitReadyTask(task.TaskID, state.TaskReservation{
+		admitted, ok, _, err := srv.stateStore.AdmitReadyTask(task.TaskID, state.TaskReservation{
 			AttemptID: "attempt_bad_" + string(rune('1'+attempt)), AgentID: "a_corrupt", Generation: "g_corrupt", Claim: state.ClaimCreated,
 		}, 1)
 		if err != nil || !ok {

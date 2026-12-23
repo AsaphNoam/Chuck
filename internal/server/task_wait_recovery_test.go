@@ -72,7 +72,7 @@ func TestActionableChangesWakeWaitingAssignment(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "park":
-				admitted, ok, err := srv.stateStore.AdmitReadyTask(id, state.TaskReservation{AgentID: "a_child", Generation: "g-child", AttemptID: "attempt-child", Claim: state.ClaimCreated}, 10)
+				admitted, ok, _, err := srv.stateStore.AdmitReadyTask(id, state.TaskReservation{AgentID: "a_child", Generation: "g-child", AttemptID: "attempt-child", Claim: state.ClaimCreated}, 10)
 				if err != nil || !ok {
 					t.Fatalf("admit child: %v %v", ok, err)
 				}

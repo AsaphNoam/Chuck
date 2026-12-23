@@ -268,7 +268,7 @@ func TestTaskTransitionsRejectStaleAttemptsAndFinishedTasks(t *testing.T) {
 	st, _ := newTestStore(t)
 	task := newTask(t, st, "my-app", "cas")
 	reservation := TaskReservation{AttemptID: "current", AgentID: "a_worker", Generation: "generation", Claim: ClaimBorrowed}
-	advanced, ok, err := st.AdmitReadyTask(task.TaskID, reservation, 1)
+	advanced, ok, _, err := st.AdmitReadyTask(task.TaskID, reservation, 1)
 	if err != nil || !ok || advanced.Revision != task.Revision+1 {
 		t.Fatalf("admission = %+v, %t, %v", advanced, ok, err)
 	}
@@ -288,7 +288,7 @@ func TestTaskTransitionsRejectStaleAttemptsAndFinishedTasks(t *testing.T) {
 	if finished.Outcome != OutcomeSuccess || finished.FinishedAt == nil {
 		t.Fatalf("finished task = %+v, want a recorded outcome", finished)
 	}
-	if _, ok, err := st.AdmitReadyTask(task.TaskID, reservation, 1); err != nil || ok {
+	if _, ok, _, err := st.AdmitReadyTask(task.TaskID, reservation, 1); err != nil || ok {
 		t.Fatalf("reopening a finished task = %t, %v", ok, err)
 	}
 
@@ -522,7 +522,7 @@ func TestAdmissionTakesCapacityInTheStatementThatGrantsIt(t *testing.T) {
 
 	admit := func(task Task, agentID, claim string) bool {
 		t.Helper()
-		_, ok, err := st.AdmitReadyTask(task.TaskID, reservation("at_"+task.DisplayName, agentID, claim), 2)
+		_, ok, _, err := st.AdmitReadyTask(task.TaskID, reservation("at_"+task.DisplayName, agentID, claim), 2)
 		if err != nil {
 			t.Fatalf("AdmitReadyTask %s: %v", task.DisplayName, err)
 		}
@@ -568,7 +568,7 @@ func TestPendingCleanupKeepsItsBudgetSlot(t *testing.T) {
 		t.Run(map[bool]string{false: "release", true: "yield"}[yield], func(t *testing.T) {
 			st, _ := newTestStore(t)
 			owner := newTask(t, st, "my-app", "owner")
-			admitted, ok, err := st.AdmitReadyTask(owner.TaskID, reservation("at_owner", "a_owner", ClaimCreated), 1)
+			admitted, ok, _, err := st.AdmitReadyTask(owner.TaskID, reservation("at_owner", "a_owner", ClaimCreated), 1)
 			if err != nil || !ok {
 				t.Fatalf("admit owner = %v, %v", ok, err)
 			}
@@ -594,7 +594,7 @@ func TestPendingCleanupKeepsItsBudgetSlot(t *testing.T) {
 				t.Fatalf("RecordAgentTaskResult: %v", err)
 			}
 			next := newTask(t, st, "my-app", "next")
-			if _, ok, err := st.AdmitReadyTask(next.TaskID, reservation("at_next", "a_next", ClaimCreated), 1); err != nil || ok {
+			if _, ok, _, err := st.AdmitReadyTask(next.TaskID, reservation("at_next", "a_next", ClaimCreated), 1); err != nil || ok {
 				t.Fatalf("second runtime admitted before cleanup completed: ok=%v err=%v", ok, err)
 			}
 			if yield {
@@ -605,7 +605,7 @@ func TestPendingCleanupKeepsItsBudgetSlot(t *testing.T) {
 			if err != nil {
 				t.Fatalf("complete cleanup: %v", err)
 			}
-			if _, ok, err := st.AdmitReadyTask(next.TaskID, reservation("at_next2", "a_next", ClaimCreated), 1); err != nil || !ok {
+			if _, ok, _, err := st.AdmitReadyTask(next.TaskID, reservation("at_next2", "a_next", ClaimCreated), 1); err != nil || !ok {
 				t.Fatalf("freed slot did not admit: ok=%v err=%v", ok, err)
 			}
 		})
@@ -626,7 +626,7 @@ func TestSettledRetryKeepsConfirmedAssignee(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			st, _ := newTestStore(t)
 			task := newTask(t, st, "my-app", "retried")
-			if _, ok, err := st.AdmitReadyTask(task.TaskID, reservation("at_first", "a_original", ClaimCreated), 10); err != nil || !ok {
+			if _, ok, _, err := st.AdmitReadyTask(task.TaskID, reservation("at_first", "a_original", ClaimCreated), 10); err != nil || !ok {
 				t.Fatalf("admit = %v, %v", ok, err)
 			}
 			if _, ok, err := st.ConfirmTaskStart(task.TaskID, "at_first"); err != nil || !ok {
@@ -638,7 +638,7 @@ func TestSettledRetryKeepsConfirmedAssignee(t *testing.T) {
 			if _, err := st.RetryTask(task.TaskID); err != nil {
 				t.Fatal(err)
 			}
-			if _, ok, err := st.AdmitReadyTask(task.TaskID, reservation("at_retry", "a_original", ClaimWoke), 10); err != nil || !ok {
+			if _, ok, _, err := st.AdmitReadyTask(task.TaskID, reservation("at_retry", "a_original", ClaimWoke), 10); err != nil || !ok {
 				t.Fatalf("retry admit = %v, %v", ok, err)
 			}
 			settled, ok, err := fn(st, task.TaskID, "at_retry")
@@ -654,7 +654,7 @@ func TestSettledRetryKeepsConfirmedAssignee(t *testing.T) {
 	// A start that never confirmed leaves nothing behind.
 	st, _ := newTestStore(t)
 	task := newTask(t, st, "my-app", "fresh")
-	if _, ok, err := st.AdmitReadyTask(task.TaskID, reservation("at_fresh", "a_fresh", ClaimCreated), 10); err != nil || !ok {
+	if _, ok, _, err := st.AdmitReadyTask(task.TaskID, reservation("at_fresh", "a_fresh", ClaimCreated), 10); err != nil || !ok {
 		t.Fatalf("admit = %v, %v", ok, err)
 	}
 	if settled, _, err := st.AbandonTaskStart(task.TaskID, "at_fresh"); err != nil || settled.AssignedAgentID != "" {
@@ -670,10 +670,10 @@ func TestAdmissionRefusesASecondTaskForOneAgent(t *testing.T) {
 	first := newTask(t, st, "my-app", "first")
 	second := newTask(t, st, "my-app", "second")
 
-	if _, ok, err := st.AdmitReadyTask(first.TaskID, reservation("at_1", "a_worker", ClaimBorrowed), 10); err != nil || !ok {
+	if _, ok, _, err := st.AdmitReadyTask(first.TaskID, reservation("at_1", "a_worker", ClaimBorrowed), 10); err != nil || !ok {
 		t.Fatalf("first admission = %v, %v", ok, err)
 	}
-	_, ok, err := st.AdmitReadyTask(second.TaskID, reservation("at_2", "a_worker", ClaimBorrowed), 10)
+	_, ok, _, err := st.AdmitReadyTask(second.TaskID, reservation("at_2", "a_worker", ClaimBorrowed), 10)
 	if err != nil {
 		t.Fatalf("second admission: %v", err)
 	}
@@ -697,7 +697,7 @@ func TestOnlyTheCurrentAttemptSettlesAStart(t *testing.T) {
 	st, _ := newTestStore(t)
 	task := newTask(t, st, "my-app", "work")
 
-	starting, ok, err := st.AdmitReadyTask(task.TaskID, reservation("at_1", "a_worker", ClaimCreated), 10)
+	starting, ok, _, err := st.AdmitReadyTask(task.TaskID, reservation("at_1", "a_worker", ClaimCreated), 10)
 	if err != nil || !ok {
 		t.Fatalf("AdmitReadyTask = %v, %v", ok, err)
 	}
@@ -720,7 +720,7 @@ func TestOnlyTheCurrentAttemptSettlesAStart(t *testing.T) {
 	if _, ok, err := st.AbandonTaskStart(task.TaskID, "at_1"); err != nil || !ok {
 		t.Fatalf("AbandonTaskStart = %v, %v", ok, err)
 	}
-	if _, ok, err := st.AdmitReadyTask(task.TaskID, reservation("at_2", "a_worker", ClaimWoke), 10); err != nil || !ok {
+	if _, ok, _, err := st.AdmitReadyTask(task.TaskID, reservation("at_2", "a_worker", ClaimWoke), 10); err != nil || !ok {
 		t.Fatalf("second admission = %v, %v", ok, err)
 	}
 	if _, ok, err := st.ConfirmTaskStart(task.TaskID, "at_1"); err != nil || ok {
@@ -748,7 +748,7 @@ func TestOnlyRealStartFailuresSpendTheBoundedAttempts(t *testing.T) {
 
 	fail := func(attempt, reason string) Task {
 		t.Helper()
-		if _, ok, err := st.AdmitReadyTask(task.TaskID, reservation(attempt, "a_worker", ClaimCreated), 10); err != nil || !ok {
+		if _, ok, _, err := st.AdmitReadyTask(task.TaskID, reservation(attempt, "a_worker", ClaimCreated), 10); err != nil || !ok {
 			t.Fatalf("AdmitReadyTask %s = %v, %v", attempt, ok, err)
 		}
 		after, ok, err := st.FailTaskStart(task.TaskID, attempt, reason)
@@ -764,7 +764,7 @@ func TestOnlyRealStartFailuresSpendTheBoundedAttempts(t *testing.T) {
 	}
 
 	// A deferral between two failures: admitted, then given up with no effect.
-	if _, ok, err := st.AdmitReadyTask(task.TaskID, reservation("at_deferred", "a_worker", ClaimCreated), 10); err != nil || !ok {
+	if _, ok, _, err := st.AdmitReadyTask(task.TaskID, reservation("at_deferred", "a_worker", ClaimCreated), 10); err != nil || !ok {
 		t.Fatalf("deferred admission = %v, %v", ok, err)
 	}
 	deferred, ok, err := st.AbandonTaskStart(task.TaskID, "at_deferred")
@@ -867,7 +867,7 @@ func TestConcurrentAdmissionForOneAgentLeavesExactlyOneActive(t *testing.T) {
 		for i, task := range []Task{first, second} {
 			go func(i int, task Task) {
 				<-start
-				_, ok, err := st.AdmitReadyTask(task.TaskID,
+				_, ok, _, err := st.AdmitReadyTask(task.TaskID,
 					reservation(fmt.Sprintf("at_%d_%d", round, i), agentID, ClaimBorrowed), 10)
 				if err != nil {
 					t.Errorf("AdmitReadyTask: %v", err)
@@ -896,7 +896,7 @@ func TestLoweringTheBudgetStopsNothingAndAdmitsNothing(t *testing.T) {
 	var running []Task
 	for i := 0; i < 3; i++ {
 		task := newTask(t, st, "my-app", fmt.Sprintf("running%d", i))
-		admitted, ok, err := st.AdmitReadyTask(task.TaskID,
+		admitted, ok, _, err := st.AdmitReadyTask(task.TaskID,
 			reservation(fmt.Sprintf("at_%d", i), fmt.Sprintf("a_%d", i), ClaimCreated), 3)
 		if err != nil || !ok {
 			t.Fatalf("admit %d = %v, %v", i, ok, err)
@@ -906,7 +906,7 @@ func TestLoweringTheBudgetStopsNothingAndAdmitsNothing(t *testing.T) {
 	waiting := newTask(t, st, "my-app", "waiting")
 
 	// The budget is now one, below the three runtimes already up.
-	if _, ok, err := st.AdmitReadyTask(waiting.TaskID, reservation("at_w", "a_w", ClaimCreated), 1); err != nil || ok {
+	if _, ok, _, err := st.AdmitReadyTask(waiting.TaskID, reservation("at_w", "a_w", ClaimCreated), 1); err != nil || ok {
 		t.Fatalf("admission under a lowered budget = %v, %v; want refused", ok, err)
 	}
 	for _, task := range running {
@@ -925,7 +925,7 @@ func TestLoweringTheBudgetStopsNothingAndAdmitsNothing(t *testing.T) {
 			t.Fatalf("AbandonTaskStart: %v", err)
 		}
 	}
-	if _, ok, err := st.AdmitReadyTask(waiting.TaskID, reservation("at_w", "a_w", ClaimCreated), 1); err != nil || !ok {
+	if _, ok, _, err := st.AdmitReadyTask(waiting.TaskID, reservation("at_w", "a_w", ClaimCreated), 1); err != nil || !ok {
 		t.Fatalf("admission once the count fell = %v, %v", ok, err)
 	}
 }

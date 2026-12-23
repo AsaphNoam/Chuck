@@ -18,7 +18,7 @@ func TestThinkTankAndTaskAdmissionExcludeEachOther(t *testing.T) {
 					AgentID: "a", Turn: ThinkTankTurnDiscussion, Generation: "g", TurnID: "t"})
 			}
 			reserve := func() bool {
-				_, ok, err := st.AdmitReadyTask(task.TaskID, TaskReservation{AgentID: "a", Generation: "g", AttemptID: "start", Claim: ClaimBorrowed}, 10)
+				_, ok, _, err := st.AdmitReadyTask(task.TaskID, TaskReservation{AgentID: "a", Generation: "g", AttemptID: "start", Claim: ClaimBorrowed}, 10)
 				if err != nil {
 					t.Fatal(err)
 				}

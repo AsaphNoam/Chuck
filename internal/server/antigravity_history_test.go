@@ -323,7 +323,7 @@ func TestAntigravityHistoryTaskOwnerAffordances(t *testing.T) {
 	first, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
 	task := newAgentTask(t, f.srv, id, "assigned work")
 	reservation := state.TaskReservation{AgentID: id, Generation: f.srv.registry.Generation(id), AttemptID: "history-task", Claim: state.ClaimBorrowed}
-	admitted, ok, err := f.srv.stateStore.AdmitReadyTask(task.TaskID, reservation, 8)
+	admitted, ok, _, err := f.srv.stateStore.AdmitReadyTask(task.TaskID, reservation, 8)
 	if err != nil || !ok {
 		t.Fatalf("admit task: %t, %v", ok, err)
 	}

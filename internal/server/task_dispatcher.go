@@ -151,7 +151,7 @@ func (s *Server) dispatchReadyTasks(ctx context.Context) {
 			s.taskSweepCapacityBlocked = false
 			return
 		}
-		admitted, ok, full, err := s.stateStore.AdmitReadyTaskWithCapacity(task.TaskID, plan, budget)
+		admitted, ok, full, err := s.stateStore.AdmitReadyTask(task.TaskID, plan, budget)
 		capacityBlocked = capacityBlocked || full
 		if err != nil {
 			s.log.Debug("task admission failed", "task", task.TaskID, "err", err)

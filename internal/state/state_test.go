@@ -37,7 +37,8 @@ CREATE TABLE sessions (
 -- migrations extend it.
 CREATE TABLE think_tanks (room_id TEXT PRIMARY KEY);
 CREATE TABLE think_tank_members (room_id TEXT NOT NULL, agent_id TEXT NOT NULL);
-CREATE TABLE tasks (task_id TEXT PRIMARY KEY);
+CREATE TABLE tasks (task_id TEXT PRIMARY KEY, state TEXT NOT NULL, ready_at TEXT);
+CREATE INDEX idx_tasks_ready ON tasks(state, ready_at, task_id);
 -- Every real database has running rows (migration 1).
 CREATE TABLE running (agent_id TEXT PRIMARY KEY);
 -- Every real database has the agents table (migration 1); quota_intents

@@ -185,7 +185,7 @@ func TestResumedAssignmentReadExposesObservedChanges(t *testing.T) {
 	if _, err := f.store.CompleteTaskYield(owner.TaskID); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := f.store.AdmitReadyTask(owner.TaskID, state.TaskReservation{AttemptID: "att-2", AgentID: "a_impl", Generation: "gen-a_impl", Claim: state.ClaimBorrowed}, 4); err != nil || !ok {
+	if _, ok, _, err := f.store.AdmitReadyTask(owner.TaskID, state.TaskReservation{AttemptID: "att-2", AgentID: "a_impl", Generation: "gen-a_impl", Claim: state.ClaimBorrowed}, 4); err != nil || !ok {
 		t.Fatalf("admit = ok %v err %v", ok, err)
 	}
 	if _, ok, err := f.store.ConfirmTaskStart(owner.TaskID, "att-2"); err != nil || !ok {

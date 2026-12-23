@@ -76,7 +76,7 @@ func TestThinkTankFinalAdmissionRechecksEligibility(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, ok, err := srv.stateStore.AdmitReadyTask(task.TaskID, state.TaskReservation{AgentID: next.AgentID, Generation: srv.registry.Generation(next.AgentID), AttemptID: "start", Claim: state.ClaimBorrowed}, 10); err != nil || !ok {
+				if _, ok, _, err := srv.stateStore.AdmitReadyTask(task.TaskID, state.TaskReservation{AgentID: next.AgentID, Generation: srv.registry.Generation(next.AgentID), AttemptID: "start", Claim: state.ClaimBorrowed}, 10); err != nil || !ok {
 					t.Fatalf("reserve = %v %v", ok, err)
 				}
 			}

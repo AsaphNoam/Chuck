@@ -17,7 +17,7 @@ func TestParkedContinuationReleasesDispatcherSlot(t *testing.T) {
 	generation := s.registry.Generation(agentID)
 	task := newAgentTask(t, s, agentID, "continuation")
 	reservation := state.TaskReservation{AgentID: agentID, Generation: generation, AttemptID: "initial", Claim: state.ClaimBorrowed}
-	if _, ok, err := s.stateStore.AdmitReadyTask(task.TaskID, reservation, 8); err != nil || !ok {
+	if _, ok, _, err := s.stateStore.AdmitReadyTask(task.TaskID, reservation, 8); err != nil || !ok {
 		t.Fatalf("initial admission = %t, %v", ok, err)
 	}
 	if _, ok, err := s.stateStore.ConfirmTaskStart(task.TaskID, reservation.AttemptID); err != nil || !ok {

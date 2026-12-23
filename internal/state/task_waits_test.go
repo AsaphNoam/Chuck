@@ -236,7 +236,7 @@ func TestContinuationContextSurvivesConfirmationAndRestart(t *testing.T) {
 	if _, err := st.CompleteTaskYield(owner.TaskID); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := st.AdmitReadyTask(owner.TaskID, TaskReservation{AttemptID: "att2", AgentID: "a_owner", Generation: "g2", Claim: ClaimCreated}, 4); err != nil || !ok {
+	if _, ok, _, err := st.AdmitReadyTask(owner.TaskID, TaskReservation{AttemptID: "att2", AgentID: "a_owner", Generation: "g2", Claim: ClaimCreated}, 4); err != nil || !ok {
 		t.Fatalf("admit continuation = ok %v err %v", ok, err)
 	}
 

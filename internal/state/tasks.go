@@ -1445,16 +1445,10 @@ func (s *Store) ReadyTasksAfter(limit int, after ReadyTaskCursor) ([]Task, error
 // ready, the budget is full, or another task already holds its target agent.
 // None of those is a failed start attempt — the task is still ready
 // with its allowance and its place in the admission order intact (FS-16.R25) —
-// so they are one answer rather than distinct errors.
-func (s *Store) AdmitReadyTask(taskID string, reservation TaskReservation, budget int) (Task, bool, error) {
-	task, admitted, _, err := s.AdmitReadyTaskWithCapacity(taskID, reservation, budget)
-	return task, admitted, err
-}
-
-// AdmitReadyTaskWithCapacity also reports whether the budget is full when a
-// runtime-consuming reservation fails. Read that fact in the same transaction
-// as the claim so a racing release cannot let younger work jump the queue.
-func (s *Store) AdmitReadyTaskWithCapacity(taskID string, reservation TaskReservation, budget int) (task Task, admitted, capacityFull bool, err error) {
+// so they are not errors. The capacityFull result identifies budget exhaustion
+// for a runtime-consuming claim. Read that fact in the same transaction as
+// the claim so a racing release cannot let younger work jump the queue.
+func (s *Store) AdmitReadyTask(taskID string, reservation TaskReservation, budget int) (task Task, admitted, capacityFull bool, err error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return Task{}, false, false, err
