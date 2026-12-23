@@ -1339,6 +1339,34 @@ WHERE queue_entry_id<>'' AND delivery IN ('held','claimed');
 CREATE INDEX idx_attachment_recovery_offered ON attachment_receipts(agent_id)
 WHERE delivery IN ('released','failed','unknown') AND dismissed=0 AND recovery_attempt_id='';`,
 	},
+	{
+		version: 104,
+		sql: `ALTER TABLE tasks ADD COLUMN ready_order INTEGER NOT NULL DEFAULT 0;
+-- Legacy timestamps can tie. Keep their previous deterministic order, including
+-- outstanding start claims that can return to their original place.
+WITH legacy AS (
+  SELECT task_id, ROW_NUMBER() OVER (ORDER BY ready_at, task_id) AS ordinal
+  FROM tasks WHERE ready_at IS NOT NULL OR state = 'ready'
+)
+UPDATE tasks SET ready_order = COALESCE((SELECT ordinal FROM legacy WHERE legacy.task_id = tasks.task_id), 0);
+CREATE TABLE task_ready_counter (ordinal INTEGER NOT NULL);
+INSERT INTO task_ready_counter SELECT COALESCE(MAX(ready_order), 0) FROM tasks;
+DROP INDEX idx_tasks_ready;
+CREATE INDEX idx_tasks_ready ON tasks(state, ready_order);
+
+CREATE TRIGGER task_ready_insert AFTER INSERT ON tasks WHEN NEW.state = 'ready'
+BEGIN
+  UPDATE task_ready_counter SET ordinal = ordinal + 1;
+  UPDATE tasks SET ready_order = (SELECT ordinal FROM task_ready_counter) WHERE task_id = NEW.task_id;
+END;
+-- Fresh readiness stamps ready_at. A deferred start retains ready_at and its
+-- original ordinal by omitting that column from its update.
+CREATE TRIGGER task_ready_transition AFTER UPDATE OF ready_at ON tasks WHEN NEW.state = 'ready'
+BEGIN
+  UPDATE task_ready_counter SET ordinal = ordinal + 1;
+  UPDATE tasks SET ready_order = (SELECT ordinal FROM task_ready_counter) WHERE task_id = NEW.task_id;
+END;`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

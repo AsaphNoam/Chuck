@@ -7,8 +7,8 @@ import { useBackends } from "../../api/config";
 import { useConfig } from "../../api/config";
 import { useLaunchAgent, type LaunchParams } from "../../api/config";
 import { useConfigSources } from "../../api/configSources";
-import { antigravityTerminalReason, launchSupportFor, type LaunchSupport } from "../../schemas/backends";
-import { resetRuntimeForBackend, resetRuntimeForModel } from "../../lib/runtimeSelection";
+import { antigravityTerminalReason, launchSupportFor } from "../../schemas/backends";
+import { resetRuntimeForBackend, resetRuntimeForModel, terminalOptionTitle } from "../../lib/runtimeSelection";
 import { displayLabel } from "../../lib/labels";
 import { describeProviderRuntime, hasProviderSource } from "../../lib/providerRuntime";
 import { useSuggestedName } from "./useSuggestedName";
@@ -522,11 +522,4 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
       </Dialog.Portal>
     </Dialog.Root>
   );
-}
-
-function terminalOptionTitle(canTerminal: boolean, hostAvailable: boolean, support: LaunchSupport | undefined): string {
-  if (canTerminal) return "Terminal runtime";
-  if (!hostAvailable) return "Terminal unavailable";
-  if (!support) return "Launch options could not be loaded";
-  return "This backend does not support Terminal";
 }

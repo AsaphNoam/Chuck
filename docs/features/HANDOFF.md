@@ -1219,6 +1219,13 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 ### Broad usability review (2026-12-22–23) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
+The fix candidate covers all eight findings. The independent Codex
+`gpt-6.3-astra` Medium check (`tk_c417ee9169f65902`) found a dispatcher cursor regression
+and a capacity-release ordering case. The candidate now carries the durable cursor across passes
+and resumes at the head when capacity opens. All 1,747 UI tests, the embedded FTS5 build, focused
+Go race checks, the fake-provider Chromium journeys and the CLI check passed. Evidence is in
+shared resources `broad-usability-fix/`. Both full Go variants are running against the candidate.
+
 - **Must fix** — **USABILITY-EDIT-LIVE-1 / MAJOR** (J23, FS-01.A43/A45, INV §1).
   On a fresh fake-backed chat, send two messages with 500ms intervals, Edit the latest and
   Save and regenerate. The replacement reply renders but the replacement user bubble is
@@ -1281,9 +1288,8 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
   `switch-codex-terminal-disabled.png` in that directory.
 
 The [run report](../archive/reviews/usability-review-run-2026-12-22.md) maps every journey to
-passing and unexercised branches. All findings remain open; next owner is `/fix` on this originating
-unit, prioritizing the three Must fix items. Signed-in/native/device gates remain in
-[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md). Product/specification/invariant files were unchanged.
+passing and unexercised branches. Signed-in/native/device gates remain in
+[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 ### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

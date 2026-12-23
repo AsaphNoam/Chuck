@@ -98,19 +98,6 @@ func dispatchUntilTaskState(t *testing.T, srv *Server, taskID, want string) stat
 	}
 }
 
-// stampReadyOrder gives the tasks a distinct, increasing admission order, which
-// second-resolution creation timestamps cannot express on their own.
-func stampReadyOrder(t *testing.T, srv *Server, tasks ...state.Task) {
-	t.Helper()
-	for i, task := range tasks {
-		stamp := time.Date(2026, 8, 24, 10, i, 0, 0, time.UTC).Format(time.RFC3339)
-		if _, err := srv.stateStore.DB().Exec(
-			`UPDATE tasks SET ready_at = ? WHERE task_id = ?`, stamp, task.TaskID); err != nil {
-			t.Fatalf("stamp ready_at: %v", err)
-		}
-	}
-}
-
 func newDependentTask(t *testing.T, srv *Server, name, sourceKind, sourceID string) state.Task {
 	t.Helper()
 	id, err := srv.stateStore.NewTaskID()
@@ -333,13 +320,16 @@ func TestTheBudgetLimitsRuntimesWithoutNarrowingReadiness(t *testing.T) {
 	}
 
 	first := newLaunchTask(t, srv, "first")
-	second := newLaunchTask(t, srv, "second")
-	third := newLaunchTask(t, srv, "third")
-	stampReadyOrder(t, srv, first, second, third)
-
 	srv.dispatchReadyTasks(context.Background())
 	running := waitTaskState(t, srv, first.TaskID, state.TaskRunning)
+	second := newLaunchTask(t, srv, "second")
+	third := newLaunchTask(t, srv, "third")
+	for i := 2; i <= taskDispatchBatch; i++ {
+		newLaunchTask(t, srv, fmt.Sprintf("later task %d", i))
+	}
 	borrowing := newAgentTask(t, srv, running.AssignedAgentID, "borrow running runtime")
+	idle := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	beyondPrefix := newAgentTask(t, srv, idle, "borrow beyond the full page")
 	assertSlotWait := func(taskID string, want bool) {
 		t.Helper()
 		res, err := http.Get(ts.URL + "/api/tasks/" + taskID)
@@ -359,6 +349,11 @@ func TestTheBudgetLimitsRuntimesWithoutNarrowingReadiness(t *testing.T) {
 	}
 	assertSlotWait(second.TaskID, true)
 	assertSlotWait(borrowing.TaskID, false)
+	// Two passes reach a borrowed runtime behind a full page of launches
+	// waiting for a slot. The original holder still owns the single slot.
+	srv.dispatchReadyTasks(context.Background())
+	srv.dispatchReadyTasks(context.Background())
+	waitTaskState(t, srv, beyondPrefix.TaskID, state.TaskRunning)
 	for _, waiting := range []state.Task{second, third} {
 		task, err := srv.stateStore.ReadTask(waiting.TaskID)
 		if err != nil {
@@ -374,6 +369,7 @@ func TestTheBudgetLimitsRuntimesWithoutNarrowingReadiness(t *testing.T) {
 
 	// Finishing and releasing its runtime frees the slot for the oldest ready
 	// task. A state-only terminal write must not free an outstanding claim.
+	srv.dispatchReadyTasks(context.Background()) // Leave a bounded sweep in the middle of the queue.
 	done, err := srv.stateStore.RecordPersonTaskResult(first.TaskID, state.TaskResult{
 		Outcome: state.OutcomeSuccess, Summary: "finished",
 	})

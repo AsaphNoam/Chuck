@@ -156,7 +156,9 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
 - **R10.** `config.json` holds `default_project`, `default_role`, the global `skip_permissions`
   boolean, `notifications`, and non-user-editable `version`/`port`. `GET /api/config` returns the
   config plus a computed `onboarding` block (§3); `PUT /api/config` is a partial merge of the
-  user-editable subset.
+  user-editable subset. Within `notifications`, merge the supplied desktop setting and each
+  supplied mute key into the saved preferences. A control writes only its own preference.
+  Notifications withholds editing until preferences load and offers Retry when the read fails.
 - **R11.** `PUT /api/config` rejects `version` and `port` with `400 immutable`. A non-empty
   `default_project`/`default_role` must reference an existing project/role, else `400 not_found`;
   this keeps the New Agent modal and onboarding from pre-selecting a dangling default.
@@ -528,7 +530,9 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
   `TestGetConfigEmptyStoreNotSatisfied`, `TestGetConfigSatisfiedWhenAllStepsDone`,
   `TestGetConfigBadCredsMakesBackendNotDone`, `TestGetConfigOnboardingCompleteOverridesGate`.
 - **A9.** `PUT /api/config` merges only the user-editable subset, rejects `version`/`port`, and
-  persists notification settings. *Verified:* `TestPutConfigMergesFields`,
+  persists notification settings. A failed notification read prevents editing until Retry succeeds.
+  If separate mute saves overlap, both changes persist and other preferences retain their values.
+  *Verified:* `NotificationsEditor.test.tsx`, `TestPutConfigMergesFields`,
   `TestPutConfigRejectsImmutableFields`, `TestPutConfigPersistsNotificationSettings`.
 - **A10 — retired 2026-07-22:** Replaced by A12–A14, which cover both the ordinary guided launch
   and explicit Set up later paths.
@@ -745,6 +749,10 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
   (archived) agent, the startup backfill writes `onboarding_complete: true` exactly once and every
   other saved config field is unchanged, so the used home is not gated. *Verified:*
   `TestBackfillOnboardingCompletionForUsedHome`.
+- **A47.** In Settings, fail the Roles, Projects or Backends collection read before any
+  data loads. Show a read error and Retry. Once the read succeeds, show the saved entries or the
+  empty state reported by the collection. In role and project forms, the visible labels name their
+  text, prompt, directory and select controls and activate the associated input.
 
 ## 6. Deviations & open decisions
 

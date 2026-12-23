@@ -1,4 +1,11 @@
-import type { BackendsConfig } from "../schemas/backends";
+import type { BackendsConfig, LaunchSupport } from "../schemas/backends";
+
+export function terminalOptionTitle(canTerminal: boolean, hostAvailable: boolean, support: LaunchSupport | undefined): string {
+  if (canTerminal) return "Terminal runtime";
+  if (!hostAvailable) return "Terminal is unavailable on this host";
+  if (!support) return "Launch options could not be loaded";
+  return "This backend does not support Terminal";
+}
 
 export interface RuntimeSelection {
   backend: string;

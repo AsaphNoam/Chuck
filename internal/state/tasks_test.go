@@ -798,20 +798,35 @@ func TestOnlyRealStartFailuresSpendTheBoundedAttempts(t *testing.T) {
 // FS-16.R7 — ready work is admitted in the order it became ready, and a task
 // that is not ready is never offered to the dispatcher.
 func TestReadyTasksAreListedInAdmissionOrder(t *testing.T) {
-	st, _ := newTestStore(t)
-	first := newTask(t, st, "my-app", "first")
-	second := newTask(t, st, "other-app", "second")
-	third := newTask(t, st, "my-app", "third")
-	armed := newTask(t, st, "my-app", "armed", taskArm(first.TaskID, OutcomeSuccess))
-
-	for i, id := range []string{third.TaskID, first.TaskID, second.TaskID} {
-		stamp := time.Date(2026, 8, 24, 10, i, 0, 0, time.UTC)
-		if _, err := st.DB().Exec(`UPDATE tasks SET ready_at = ? WHERE task_id = ?`,
-			formatTime(stamp), id); err != nil {
-			t.Fatalf("stamp ready_at: %v", err)
+	st, home := newTestStore(t)
+	original := timeNow
+	timeNow = func() time.Time { return time.Date(2026, 8, 24, 10, 0, 0, 0, time.UTC) }
+	t.Cleanup(func() { timeNow = original })
+	// Use IDs that sort in reverse arrival order with identical timestamps.
+	for i, name := range []string{"first", "second", "third"} {
+		project := "my-app"
+		if i == 1 {
+			project = "other-app"
+		}
+		if _, err := st.CreateTaskWithAttachments(Task{
+			TaskID: fmt.Sprintf("tk_%016x", 3-i), Project: project, DisplayName: name, Instruction: "do " + name,
+			TargetKind: TargetLaunch, Role: "impl", CreatedByKind: "person",
+		}, nil, ""); err != nil {
+			t.Fatal(err)
 		}
 	}
-	ready, err := st.ReadyTasks(10)
+	first, err := st.ReadTask("tk_0000000000000003")
+	if err != nil {
+		t.Fatal(err)
+	}
+	armed := newTask(t, st, "my-app", "armed", taskArm(first.TaskID, OutcomeSuccess))
+
+	reopened, err := Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	ready, err := reopened.ReadyTasks(2)
 	if err != nil {
 		t.Fatalf("ReadyTasks: %v", err)
 	}
@@ -819,19 +834,19 @@ func TestReadyTasksAreListedInAdmissionOrder(t *testing.T) {
 	for _, task := range ready {
 		names = append(names, task.DisplayName)
 	}
-	if len(names) != 3 || names[0] != "third" || names[1] != "first" || names[2] != "second" {
-		t.Fatalf("admission order = %v, want third, first, second across every project", names)
+	if len(names) != 2 || names[0] != "first" || names[1] != "second" {
+		t.Fatalf("first admission page = %v, want first and second across projects", names)
 	}
 	if _, err := st.ReadTask(armed.TaskID); err != nil {
 		t.Fatalf("ReadTask: %v", err)
 	}
 
-	bounded, err := st.ReadyTasks(2)
+	bounded, err := reopened.ReadyTasksAfter(2, ready[1].ReadyCursor())
 	if err != nil {
-		t.Fatalf("ReadyTasks(2): %v", err)
+		t.Fatalf("ReadyTasksAfter: %v", err)
 	}
-	if len(bounded) != 2 || bounded[0].DisplayName != "third" {
-		t.Fatalf("bounded pass = %d rows starting at %q, want the 2 oldest", len(bounded), bounded[0].DisplayName)
+	if len(bounded) != 1 || bounded[0].DisplayName != "third" {
+		t.Fatalf("second admission page = %+v, want third only", bounded)
 	}
 }
 

@@ -389,6 +389,7 @@ func newSignalCmd() *cobra.Command {
 func newThinkTankCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "think-tank", Short: "Inspect and control Think Tanks"}
 	list := operatorAction("list", http.MethodGet, "/api/think-tanks", func(_ *cobra.Command, _ []string) (any, error) { return nil, nil }, false)
+	list.Args = noPositionalArgs
 	cmd.AddCommand(list)
 	show := operatorAction("show <room_id>", http.MethodGet, "/api/think-tanks", nil, false)
 	show.RunE = func(c *cobra.Command, args []string) error {

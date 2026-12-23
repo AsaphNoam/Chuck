@@ -957,6 +957,8 @@ agent preserves unrelated private work.
   settings while support is missing. Retry restores choices without overwriting unrelated input;
   ordinary chat without optional settings remains usable. The dashboard Switch runtime dialog
   uses the same Terminal support and preserves its selected target during missing-metadata retry.
+  A backend that disables Terminal exposes the capability reason beside the Interface control,
+  including when the backend change resets the selection to Chat.
   Existing A3 launch/resume/switch refusals still occur before spawning. *Verify by* New Agent and
   CardContextMenu component tests for host/support/model combinations and missing metadata,
   lifecycle gate tests, and a focused rendered New Agent/Terminal-switch check.

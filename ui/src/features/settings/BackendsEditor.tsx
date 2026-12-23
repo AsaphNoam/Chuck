@@ -18,6 +18,7 @@ import { EnvEditor, duplicateName, envPair, fromPairs, toPairs, type Pair } from
 import { ConfigSourcePanel } from "./ConfigSourcePanel";
 import { AddBackendDialog } from "./AddBackendDialog";
 import { SettingsHeader } from "./SettingsHeader";
+import { SettingsReadError } from "./SettingsReadError";
 import { isProviderSetupErrorCode } from "./backendSettingsLink";
 
 
@@ -148,7 +149,7 @@ function credChip(result: CredResult) {
 }
 
 export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: string }) {
-  const { data, isLoading, refetch } = useBackends();
+  const { data, isLoading, refetch, error: readError, isError, isFetching } = useBackends();
   const putBackends = usePutBackends();
   const refreshProvider = useRefreshProvider();
   const [refreshing, setRefreshing] = useState<string | null>(null);
@@ -461,6 +462,7 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
   };
 
   if (isLoading) return <p data-ui="config-editor" data-state="loading" data-variant="backends">Loading backends…</p>;
+  if (isError && !data) return <SettingsReadError section="backends" error={readError} retry={() => void refetch()} retrying={isFetching} />;
 
   return (
     <div className="config-editor backends-editor" data-ui="config-editor" data-state={error ? "error" : entries.length === 0 ? "empty" : undefined} data-variant="backends">

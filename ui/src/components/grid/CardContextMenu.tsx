@@ -7,7 +7,7 @@ import { useBackends } from "../../api/config";
 import type { AgentState } from "../../api/types";
 import { antigravityTerminalReason, launchSupportFor } from "../../schemas/backends";
 import { useMenuPlacement } from "../../lib/menuPlacement";
-import { resetRuntimeForBackend, resetRuntimeForModel } from "../../lib/runtimeSelection";
+import { resetRuntimeForBackend, resetRuntimeForModel, terminalOptionTitle } from "../../lib/runtimeSelection";
 import { useAgentStore } from "../../store/agentStore";
 import { useUiStore } from "../../store/uiStore";
 import { ConfirmDialog } from "../ui";
@@ -84,6 +84,10 @@ export function CardContextMenu() {
   const resumeReason = agent?.interface === "terminal" ? antigravityTerminalReason(backends, agent.backend, "resume", agent.model, agent.terminal_driver) : undefined;
   const terminalSupportMissing = !!selectedBackend && !targetAntigravity && !terminalSupport;
   const terminalOK = targetAntigravity ? !targetTerminalReason : terminalAvailable && !!terminalSupport?.available;
+  const interfaceReason = sourceTerminalReason || targetTerminalReason ||
+    (!terminalOK && selectedBackend && (!terminalSupportMissing || !terminalAvailable)
+      ? terminalOptionTitle(false, terminalAvailable, terminalSupport)
+      : undefined);
   const knownNoTerminal = !terminalAvailable || (!!terminalSupport && !terminalSupport.available);
   const terminalUnverified = runtime.interface === "terminal" && (terminalSupportMissing || !!targetTerminalReason);
 
@@ -228,14 +232,15 @@ export function CardContextMenu() {
               )}
               {dialog.kind === "switch" && (
                 <form className="config-form" onSubmit={(event) => { event.preventDefault(); submitSwitch(); }}>
-                  <div className="form-field"><label htmlFor="runtime-interface">Interface</label><select id="runtime-interface" value={runtime.interface} onChange={(event) => setRuntime((current) => ({ ...current, interface: event.target.value }))}><option value="chat">Chat</option><option value="terminal" disabled={!terminalOK}>Terminal</option></select></div>
-                  {(sourceTerminalReason || targetTerminalReason) && <p className="form-hint">{sourceTerminalReason || targetTerminalReason}</p>}
+                  <div className="form-field"><label htmlFor="runtime-interface">Interface</label><select id="runtime-interface" aria-describedby={interfaceReason || terminalSupportMissing ? "runtime-interface-reason" : undefined} value={runtime.interface} onChange={(event) => setRuntime((current) => ({ ...current, interface: event.target.value }))}><option value="chat">Chat</option><option value="terminal" disabled={!terminalOK}>Terminal</option></select>
+                    {interfaceReason && <p id="runtime-interface-reason" className="form-hint" role="status">{interfaceReason}</p>}
+                  </div>
                   <div className="form-field"><label htmlFor="runtime-backend">Backend</label><select id="runtime-backend" value={runtime.backend} onChange={(event) => setRuntime((current) => ({ ...current, ...resetRuntimeForBackend(backends, event.target.value) }))}>{displayLabels(Object.entries(backends?.backends ?? {}).map(([id, backend]) => [id, backend.name])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div>
                   <div className="form-field"><label htmlFor="runtime-model">Model</label><select id="runtime-model" value={runtime.model} onChange={(event) => setRuntime((current) => ({ ...current, ...resetRuntimeForModel(backends, current.backend, event.target.value) }))}>{displayLabels(modelEntries.map(([id, model]) => [id, model.name])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div>
                   {(selectedBackend?.models[runtime.model]?.efforts ?? []).length > 0 && <div className="form-field"><label htmlFor="runtime-effort">Effort</label><select id="runtime-effort" value={runtime.effort} onChange={(event) => setRuntime((current) => ({ ...current, effort: event.target.value }))}>{(selectedBackend?.models[runtime.model]?.efforts ?? []).map((level) => <option key={level} value={level}>{level}</option>)}</select></div>}
                   {terminalSupportMissing && (
                     <div className="form-warning" role="status">
-                      <p>Launch options could not be loaded, so Terminal is not offered.{terminalUnverified && " Retry to verify the Terminal switch."}</p>
+                      <p id={interfaceReason ? undefined : "runtime-interface-reason"}>Launch options could not be loaded, so Terminal is not offered.{terminalUnverified && " Retry to verify the Terminal switch."}</p>
                       <button type="button" className="ad-button-secondary" onClick={() => void refetchBackends()} disabled={backendsFetching}>{backendsFetching ? "Retrying…" : "Retry"}</button>
                     </div>
                   )}

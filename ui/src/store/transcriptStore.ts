@@ -413,10 +413,21 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
   setTranscript: (agentId, events, liveQuestions) =>
     set((state) => {
       const responseMaxSeq = events.reduce((max, event) => Math.max(max, Number(event.seq ?? 0)), 0);
-      const newerDelivered = (state.rawByAgent[agentId] ?? []).filter(
+      const delivered = state.rawByAgent[agentId] ?? [];
+      const newerDelivered = delivered.filter(
         (event) => event.seq == null || Number(event.seq) > responseMaxSeq,
       );
-      const reconciledRaw = [...events.map(normalizeEvent), ...newerDelivered.filter((event) => event.seq != null)];
+      // A read can capture a hidden prompt as a sequence placeholder and return
+      // after the writing receipt has published that same prompt on the stream.
+      const writtenPrompts = new Map(delivered
+        .filter((event) => kindOf(event) === "user_text" && event.seq != null && event.request_id)
+        .map((event) => [event.seq, event]));
+      const snapshot = events.map((event) => (
+        kindOf(event) === "steer_resolution" && event.data === null
+          ? writtenPrompts.get(event.seq) ?? normalizeEvent(event)
+          : normalizeEvent(event)
+      ));
+      const reconciledRaw = [...snapshot, ...newerDelivered.filter((event) => event.seq != null)];
       const loadedSeq = reconciledRaw.reduce((max, event) => Math.max(max, Number(event.seq ?? 0)), 0);
       let folded = foldTranscript(reconciledRaw);
       for (const echo of newerDelivered) {

@@ -6,12 +6,13 @@ import type { RoleResponse } from "../../schemas/role";
 import { ConfirmDialog } from "../../components/ui";
 import { RoleForm } from "./RoleForm";
 import { SettingsHeader } from "./SettingsHeader";
+import { SettingsReadError } from "./SettingsReadError";
 import { isCanonicalNoPersona } from "../../lib/personas";
 
 type DeleteDialog = { id: string; force?: boolean; agents?: string[]; error?: string };
 
 export function RolesEditor() {
-  const { data: roles, isLoading } = useRoles();
+  const { data: roles, isLoading, error: readError, isError, isFetching, refetch } = useRoles();
   const createRole = useCreateRole();
   const updateRole = useUpdateRole();
   const deleteRole = useDeleteRole();
@@ -86,6 +87,7 @@ export function RolesEditor() {
   }
 
   if (isLoading) return <p data-ui="config-editor" data-state="loading" data-variant="roles">Loading roles…</p>;
+  if (isError && !roles) return <SettingsReadError section="roles" error={readError} retry={() => void refetch()} retrying={isFetching} />;
 
   const entries = Object.entries(roles ?? {}).filter(([id, role]) => !isCanonicalNoPersona(id, role));
   const hasNoPersona = isCanonicalNoPersona("default", roles?.default);

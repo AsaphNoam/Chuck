@@ -38,6 +38,7 @@ interface RoleFormProps {
 
 export function RoleForm({ initial, onSubmit, onCancel, submitting, error }: RoleFormProps) {
   const isEdit = !!initial;
+  const fieldId = useId();
   const awarenessHelpID = useId();
   const {
     register,
@@ -68,26 +69,26 @@ export function RoleForm({ initial, onSubmit, onCancel, submitting, error }: Rol
     <form onSubmit={handleSubmit(submit)} className="config-form" data-slot="form">
       {!isEdit && (
         <div className="form-field">
-          <label>Role ID (slug)</label>
-          <input {...register("role")} placeholder="e.g. security-reviewer" />
+          <label htmlFor={`${fieldId}-role`}>Role ID (slug)</label>
+          <input id={`${fieldId}-role`} {...register("role")} placeholder="e.g. security-reviewer" />
           {errors.role && <span className="form-error">{errors.role.message}</span>}
         </div>
       )}
       {isEdit && (
         <div className="form-field">
-          <label>Role ID</label>
-          <input value={initial.role} disabled className="form-input-disabled" />
+          <label htmlFor={`${fieldId}-role`}>Role ID</label>
+          <input id={`${fieldId}-role`} value={initial.role} disabled className="form-input-disabled" />
           <span className="form-hint">Role ID cannot be changed after creation</span>
         </div>
       )}
       <div className="form-field">
-        <label>Title</label>
-        <input {...register("title")} placeholder="e.g. Security Reviewer" />
+        <label htmlFor={`${fieldId}-title`}>Title</label>
+        <input id={`${fieldId}-title`} {...register("title")} placeholder="e.g. Security Reviewer" />
         {errors.title && <span className="form-error">{errors.title.message}</span>}
       </div>
       <div className="form-field">
-        <label>System prompt</label>
-        <AutoGrowTextarea {...register("system_prompt")} rows={5} placeholder="Optional system prompt..." />
+        <label htmlFor={`${fieldId}-prompt`}>System prompt</label>
+        <AutoGrowTextarea id={`${fieldId}-prompt`} {...register("system_prompt")} rows={5} placeholder="Optional system prompt..." />
       </div>
       <div className="form-field">
         <label>
@@ -96,8 +97,8 @@ export function RoleForm({ initial, onSubmit, onCancel, submitting, error }: Rol
         <span id={awarenessHelpID} className="form-hint">Adds Chuck operating guidance to the agent's system instructions.</span>
       </div>
       <div className="form-field">
-        <label>Skip permissions</label>
-        <select {...register("skip_permissions")}>
+        <label htmlFor={`${fieldId}-permissions`}>Skip permissions</label>
+        <select id={`${fieldId}-permissions`} {...register("skip_permissions")}>
           <option value="null">Use default permissions</option>
           <option value="true">Always skip</option>
           <option value="false">Always prompt</option>

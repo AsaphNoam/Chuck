@@ -17,7 +17,11 @@ func TestBlockedPrefixDoesNotHideEligibleWork(t *testing.T) {
 			srv, ts, promptLog := activationTestServer(t)
 			eligibleAgent := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 			var tasks []state.Task
-			for i := 0; i < taskDispatchBatch; i++ {
+			blocked := taskDispatchBatch
+			if kind == "task" {
+				blocked++ // Deleting the first row still leaves a full blocked page.
+			}
+			for i := 0; i < blocked; i++ {
 				id := fmt.Sprintf("a_blocked_%d", i)
 				if err := srv.stateStore.WriteAgent(state.Agent{AgentID: id, Name: id, Role: "impl", Project: "tmpproj", Backend: "claude", Model: "sonnet", Interface: "chat", CreatedAt: time.Now().UTC()}); err != nil {
 					t.Fatal(err)
@@ -36,8 +40,6 @@ func TestBlockedPrefixDoesNotHideEligibleWork(t *testing.T) {
 			}
 			if kind == "task" {
 				ninth := newAgentTask(t, srv, eligibleAgent, "eligible")
-				tasks = append(tasks, ninth)
-				stampReadyOrder(t, srv, tasks...)
 				srv.dispatchReadyTasks(context.Background())
 				if _, err := srv.stateStore.DeleteTask(tasks[0].TaskID); err != nil {
 					t.Fatal(err)

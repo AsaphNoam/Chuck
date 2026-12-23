@@ -15,12 +15,13 @@ import { useUiStore } from "../../store/uiStore";
 import type { ProjectResponse, FieldWarning } from "../../schemas/project";
 import { ProjectForm } from "./ProjectForm";
 import { SettingsHeader } from "./SettingsHeader";
+import { SettingsReadError } from "./SettingsReadError";
 import { ProjectArchiveDialog } from "../dashboard/ProjectDashboard";
 
 type DeleteDialog = { id: string; ownsCheckout: boolean; resourceDir?: string; force?: boolean; agents?: string[]; error?: string };
 
 export function ProjectsEditor() {
-  const { data: projects, isLoading } = useProjects();
+  const { data: projects, isLoading, error: readError, isError, isFetching, refetch } = useProjects();
   const createProject = useCreateProject();
   const updateProject = useUpdateProject();
   const deleteProject = useDeleteProject();
@@ -117,6 +118,7 @@ export function ProjectsEditor() {
   }
 
   if (isLoading) return <p data-ui="config-editor" data-state="loading" data-variant="projects">Loading projects…</p>;
+  if (isError && !projects) return <SettingsReadError section="projects" error={readError} retry={() => void refetch()} retrying={isFetching} />;
 
   const entries = Object.entries(projects ?? {});
 

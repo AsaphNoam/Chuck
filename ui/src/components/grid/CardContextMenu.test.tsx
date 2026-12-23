@@ -169,8 +169,11 @@ describe("CardContextMenu error surfacing", () => {
     await screen.findByRole("option", { name: "Codex" });
     const terminalOption = screen.getByRole("option", { name: "Terminal" }) as HTMLOptionElement;
     await waitFor(() => expect(terminalOption.disabled).toBe(false));
+    fireEvent.change(screen.getByLabelText("Interface"), { target: { value: "terminal" } });
     fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "codex" } });
     await waitFor(() => expect(terminalOption.disabled).toBe(true));
+    expect(screen.getByLabelText("Interface")).toHaveValue("chat");
+    expect(screen.getByLabelText("Interface")).toHaveAccessibleDescription("This backend does not support Terminal");
   });
 
   it("withholds an unverified Terminal switch and keeps the target through retry", async () => {

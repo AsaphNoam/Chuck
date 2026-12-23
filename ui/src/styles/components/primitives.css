@@ -202,7 +202,8 @@ button:disabled {
 }
 
 .ad-field label,
-.form-field label {
+.form-field label,
+.form-field > .form-label {
   color: var(--ad-text-secondary);
   font-size: var(--ad-size-body);
   font-weight: 650;

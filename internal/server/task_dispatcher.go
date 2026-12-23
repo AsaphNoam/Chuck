@@ -115,16 +115,31 @@ func (s *Server) dispatchReadyTasks(ctx context.Context) {
 	}
 	s.taskSweepMu.Lock()
 	defer s.taskSweepMu.Unlock()
+	budget := s.taskConcurrencyBudget()
+	capacityBlocked := s.taskSweepCapacityBlocked
+	if capacityBlocked {
+		free, err := s.stateStore.TaskRuntimeCapacityFree(budget)
+		if err != nil {
+			s.log.Debug("task dispatch read runtime capacity failed", "err", err)
+			return
+		}
+		if free {
+			// Older work was passed over while capacity was full. Start there
+			// when a runtime slot opens instead of admitting from the tail.
+			s.taskSweepAfter = state.ReadyTaskCursor{}
+			s.taskSweepCapacityBlocked = false
+			capacityBlocked = false
+		}
+	}
 	ready, err := s.stateStore.ReadyTasksAfter(taskDispatchBatch, s.taskSweepAfter)
 	if err != nil {
 		s.log.Debug("task dispatch list ready failed", "err", err)
 		return
 	}
 	advanced := false
-	budget := s.taskConcurrencyBudget()
 	for _, task := range ready {
 		plan, ok := s.planTaskStart(task)
-		if !ok {
+		if !ok || (capacityBlocked && plan.Claim != state.ClaimBorrowed) {
 			continue
 		}
 		// Take the worker slot before admitting, so a full worker pool leaves the
@@ -132,10 +147,12 @@ func (s *Server) dispatchReadyTasks(ctx context.Context) {
 		select {
 		case s.taskStartSlots <- struct{}{}:
 		default:
-			s.taskSweepAfter = state.Task{}
+			s.taskSweepAfter = state.ReadyTaskCursor{}
+			s.taskSweepCapacityBlocked = false
 			return
 		}
-		admitted, ok, err := s.stateStore.AdmitReadyTask(task.TaskID, plan, budget)
+		admitted, ok, full, err := s.stateStore.AdmitReadyTaskWithCapacity(task.TaskID, plan, budget)
+		capacityBlocked = capacityBlocked || full
 		if err != nil {
 			s.log.Debug("task admission failed", "task", task.TaskID, "err", err)
 		}
@@ -153,10 +170,11 @@ func (s *Server) dispatchReadyTasks(ctx context.Context) {
 		}(admitted)
 	}
 	if len(ready) == 0 || advanced {
-		s.taskSweepAfter = state.Task{}
+		s.taskSweepAfter = state.ReadyTaskCursor{}
+		s.taskSweepCapacityBlocked = false
 	} else {
-		last := ready[len(ready)-1]
-		s.taskSweepAfter = state.Task{TaskID: last.TaskID, ReadyAt: last.ReadyAt}
+		s.taskSweepAfter = ready[len(ready)-1].ReadyCursor()
+		s.taskSweepCapacityBlocked = capacityBlocked
 	}
 }
 

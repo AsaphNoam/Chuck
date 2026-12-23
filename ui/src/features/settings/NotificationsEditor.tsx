@@ -1,7 +1,10 @@
-import { useConfig, usePutConfig } from "../../api/config";
+import { useState } from "react";
+import { configErrorMessage, useConfig, usePutConfig } from "../../api/config";
+import type { Config } from "../../schemas/config";
 import { useUiStore } from "../../store/uiStore";
 import type { NotificationType } from "../../api/types";
 import { SettingsHeader } from "./SettingsHeader";
+import { SettingsReadError } from "./SettingsReadError";
 
 const notificationTypes: Array<{ type: NotificationType; label: string }> = [
   { type: "done", label: "Done" },
@@ -13,28 +16,34 @@ const notificationTypes: Array<{ type: NotificationType; label: string }> = [
 ];
 
 export function NotificationsEditor() {
-  const { data: config } = useConfig();
+  const config = useConfig();
   const putConfig = usePutConfig();
   const pushError = useUiStore((state) => state.pushError);
-  const notifications = config?.notifications ?? {
-    desktop_enabled: true,
-    muted: { done: false, waiting_input: false, permission_required: false, budget_exceeded: false, pipeline_needs_attention: false, pipeline_completed: false },
+  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set());
+  const notifications = config.data?.notifications;
+  const readError = config.error ?? (config.data?.appearance_skin_warning === "config_unreadable"
+    ? new Error("The saved configuration is unreadable.")
+    : undefined);
+
+  const save = async (field: string, next: Partial<Config["notifications"]>, askPermission = false) => {
+    setSaving((current) => new Set(current).add(field));
+    try {
+      if (!askPermission || await Notification.requestPermission() === "granted") {
+        await putConfig.mutateAsync({ notifications: next });
+      }
+    } catch (err) {
+      pushError("Saving notifications failed", configErrorMessage(err));
+    } finally {
+      setSaving((current) => {
+        const remaining = new Set(current);
+        remaining.delete(field);
+        return remaining;
+      });
+    }
   };
 
-  const save = (next: typeof notifications) => {
-    putConfig.mutate(
-      { notifications: next },
-      {
-        onError: (err: unknown) =>
-          pushError("Saving notifications failed", err instanceof Error ? err.message : String(err)),
-      },
-    );
-  };
-  const requestDesktop = async () => {
-    if (!("Notification" in window)) return;
-    const permission = await Notification.requestPermission();
-    if (permission === "granted") save({ ...notifications, desktop_enabled: true });
-  };
+  if (readError) return <SettingsReadError section="notifications" error={readError} retry={() => void config.refetch()} retrying={config.isFetching} />;
+  if (!notifications) return <p data-ui="config-editor" data-state="loading" data-variant="notifications">Loading notifications…</p>;
 
   return (
     <div className="config-editor notifications-editor" data-ui="config-editor" data-variant="notifications">
@@ -44,12 +53,13 @@ export function NotificationsEditor() {
           <input
             type="checkbox"
             checked={notifications.desktop_enabled}
-            onChange={(event) => save({ ...notifications, desktop_enabled: event.target.checked })}
+            disabled={saving.has("desktop_enabled")}
+            onChange={(event) => void save("desktop_enabled", { desktop_enabled: event.target.checked })}
           />
           Desktop notifications
         </label>
         {"Notification" in window && Notification.permission !== "granted" && (
-          <button type="button" className="ad-button-secondary" onClick={() => void requestDesktop()}>
+          <button type="button" className="ad-button-secondary" disabled={saving.has("desktop_enabled")} onClick={() => void save("desktop_enabled", { desktop_enabled: true }, true)}>
             Enable desktop
           </button>
         )}
@@ -60,12 +70,8 @@ export function NotificationsEditor() {
             <input
               type="checkbox"
               checked={!notifications.muted[item.type]}
-              onChange={(event) =>
-                save({
-                  ...notifications,
-                  muted: { ...notifications.muted, [item.type]: !event.target.checked },
-                })
-              }
+              disabled={saving.has(item.type)}
+              onChange={(event) => void save(item.type, { muted: { [item.type]: !event.target.checked } })}
             />
             {item.label}
           </label>

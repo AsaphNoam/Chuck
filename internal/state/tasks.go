@@ -119,6 +119,16 @@ const taskRunOpenClause = `
 const taskCapacityFreeClause = `(SELECT COUNT(*) FROM tasks AS live
     WHERE live.runtime_claim IN (?, ?)) < ?`
 
+func taskRuntimeCapacityFree(db queryRower, budget int) (bool, error) {
+	var free bool
+	err := db.QueryRow(`SELECT `+taskCapacityFreeClause, ClaimCreated, ClaimWoke, budget).Scan(&free)
+	return free, err
+}
+
+func (s *Store) TaskRuntimeCapacityFree(budget int) (bool, error) {
+	return taskRuntimeCapacityFree(s.db, budget)
+}
+
 // TaskWaitingForRuntimeSlot reports a current blocker for a ready task. It
 // shares admission's capacity accounting and excludes already-running targets.
 func (s *Store) TaskWaitingForRuntimeSlot(task Task, budget int) (bool, error) {
@@ -201,6 +211,7 @@ type Task struct {
 	Revision int `json:"revision"`
 
 	ReadyAt        *time.Time `json:"ready_at,omitempty"`
+	readyOrder     int64
 	StartClaimedAt *time.Time `json:"start_claimed_at,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
@@ -1007,7 +1018,7 @@ SELECT task_id, project, display_name, instruction, target_kind, target_agent_id
   cleanup_failure_count, cleanup_first_failure_at, cleanup_next_retry_at, cleanup_last_error,
   cleanup_unsafe,
   start_attempt_id, start_attempt_count, schedule_id, scheduled_for, late_start,
-  revision, ready_at, start_claimed_at, created_at, updated_at, started_at, finished_at
+  revision, ready_at, ready_order, start_claimed_at, created_at, updated_at, started_at, finished_at
 FROM tasks`
 
 func scanTask(row rowScanner) (Task, error) {
@@ -1025,7 +1036,7 @@ func scanTask(row rowScanner) (Task, error) {
 		&t.CleanupFailureCount, &cleanupFirstFailureAt, &cleanupNextRetryAt, &t.CleanupLastError,
 		&cleanupUnsafe,
 		&t.StartAttemptID, &t.StartAttemptCount, &t.ScheduleID, &scheduledFor, &lateStart, &t.Revision,
-		&readyAt, &startClaimedAt, &createdAt, &updatedAt, &startedAt, &finishedAt); err != nil {
+		&readyAt, &t.readyOrder, &startClaimedAt, &createdAt, &updatedAt, &startedAt, &finishedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Task{}, err
 		}
@@ -1392,21 +1403,20 @@ type TaskReservation struct {
 // at most limit of them. The limit is the caller's: whatever one dispatch pass
 // leaves is still ready for the next one.
 func (s *Store) ReadyTasks(limit int) ([]Task, error) {
-	return s.ReadyTasksAfter(limit, Task{})
+	return s.ReadyTasksAfter(limit, ReadyTaskCursor{})
 }
 
-// ReadyTasksAfter uses only the cursor's ready time and ID. Stable ordering
-// keys keep a bounded sweep moving even when earlier rows leave the queue.
-func (s *Store) ReadyTasksAfter(limit int, after Task) ([]Task, error) {
-	query := taskSelect + ` WHERE state = ?`
-	args := []any{TaskReady}
-	if after.TaskID != "" {
-		query += ` AND (ready_at, task_id) > (?, ?)`
-		args = append(args, formatOptionalTime(after.ReadyAt), after.TaskID)
-	}
-	query += ` ORDER BY ready_at, task_id LIMIT ?`
-	args = append(args, limit)
-	rows, err := s.db.Query(query, args...)
+// ReadyTaskCursor is a position in the durable admission order. Its zero value
+// starts a sweep from the beginning.
+type ReadyTaskCursor struct{ order int64 }
+
+func (t Task) ReadyCursor() ReadyTaskCursor { return ReadyTaskCursor{order: t.readyOrder} }
+
+// ReadyTasksAfter uses the cursor's persisted readiness ordinal. It remains
+// valid even when the cursor's row leaves the ready queue.
+func (s *Store) ReadyTasksAfter(limit int, after ReadyTaskCursor) ([]Task, error) {
+	rows, err := s.db.Query(taskSelect+` WHERE state = ? AND ready_order > ? ORDER BY ready_order LIMIT ?`,
+		TaskReady, after.order, limit)
 	if err != nil {
 		return nil, fmt.Errorf("state: list ready tasks: %w", err)
 	}
@@ -1437,9 +1447,22 @@ func (s *Store) ReadyTasksAfter(limit int, after Task) ([]Task, error) {
 // with its allowance and its place in the admission order intact (FS-16.R25) —
 // so they are one answer rather than distinct errors.
 func (s *Store) AdmitReadyTask(taskID string, reservation TaskReservation, budget int) (Task, bool, error) {
+	task, admitted, _, err := s.AdmitReadyTaskWithCapacity(taskID, reservation, budget)
+	return task, admitted, err
+}
+
+// AdmitReadyTaskWithCapacity also reports whether the budget is full when a
+// runtime-consuming reservation fails. Read that fact in the same transaction
+// as the claim so a racing release cannot let younger work jump the queue.
+func (s *Store) AdmitReadyTaskWithCapacity(taskID string, reservation TaskReservation, budget int) (task Task, admitted, capacityFull bool, err error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Task{}, false, false, err
+	}
+	defer tx.Rollback()
 	now := timeNow()
 	stamp := formatTime(now)
-	res, err := s.db.Exec(`
+	res, err := tx.Exec(`
 UPDATE tasks
 SET state = ?, assigned_agent_id = ?, assigned_generation = ?, runtime_claim = ?,
   start_attempt_id = ?, start_claimed_at = ?, revision = revision + 1, updated_at = ?
@@ -1455,20 +1478,27 @@ WHERE task_id = ? AND state = ?
 		// The partial unique index over an active assignee refused the claim:
 		// another task is already starting or running on this agent (TS-10.R18).
 		// The loser stays ready and nothing was written.
-		return Task{}, false, nil
+		return Task{}, false, false, nil
 	}
 	if err != nil {
-		return Task{}, false, fmt.Errorf("state: admit ready task: %w", err)
+		return Task{}, false, false, fmt.Errorf("state: admit ready task: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return Task{}, false, fmt.Errorf("state: admit ready task rows: %w", err)
+		return Task{}, false, false, fmt.Errorf("state: admit ready task rows: %w", err)
 	}
 	if n == 0 {
-		return Task{}, false, nil
+		if reservation.Claim == ClaimBorrowed {
+			return Task{}, false, false, nil
+		}
+		free, err := taskRuntimeCapacityFree(tx, budget)
+		return Task{}, false, !free && err == nil, err
 	}
-	task, err := s.ReadTask(taskID)
-	return task, err == nil, err
+	if err := tx.Commit(); err != nil {
+		return Task{}, false, false, fmt.Errorf("state: commit ready task admission: %w", err)
+	}
+	task, err = s.ReadTask(taskID)
+	return task, err == nil, false, err
 }
 
 // ConfirmTaskStart promotes a reservation into durable assignee membership once

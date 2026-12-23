@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -38,6 +38,7 @@ export function ProjectForm({
   warnings,
 }: ProjectFormProps) {
   const isEdit = !!initial;
+  const fieldId = useId();
   const [color, setColor] = useState<ProjectColor>(
     initial?.color ?? DEFAULT_PROJECT_COLOR,
   );
@@ -94,23 +95,23 @@ export function ProjectForm({
     <form onSubmit={handleSubmit(submit)} className="config-form" data-slot="form">
       {isEdit && (
         <div className="form-field">
-          <label>Project ID</label>
-          <input value={initial.project} disabled className="form-input-disabled" />
+          <label htmlFor={`${fieldId}-project`}>Project ID</label>
+          <input id={`${fieldId}-project`} value={initial.project} disabled className="form-input-disabled" />
         </div>
       )}
       <div className="form-field">
-        <label>Title</label>
-        <input {...register("title")} placeholder="e.g. My App" />
+        <label htmlFor={`${fieldId}-title`}>Title</label>
+        <input id={`${fieldId}-title`} {...register("title")} placeholder="e.g. My App" />
         {errors.title && <span className="form-error">{errors.title.message}</span>}
       </div>
       <div className="form-field">
-        <label>Color</label>
+        <span className="form-label">Color</span>
         <ProjectColorPicker value={color} onChange={setColor} disabled={submitting} />
       </div>
       <div className="form-field">
-        <label>Working directory (cwd)</label>
+        <label htmlFor={`${fieldId}-cwd`}>Working directory (cwd)</label>
         <div className="field-with-action">
-          <input {...register("cwd")} placeholder="~/Projects/my-app" />
+          <input id={`${fieldId}-cwd`} {...register("cwd")} placeholder="~/Projects/my-app" />
           <BrowseDirectoryButton
             label="Browse for working directory"
             disabled={submitting}
@@ -127,7 +128,7 @@ export function ProjectForm({
         )}
       </div>
       <div className="form-field">
-        <label>Additional directories (add_dirs)</label>
+        <label htmlFor={`${fieldId}-additional-directory`}>Additional directories (add_dirs)</label>
         <ul className="string-list">
           {addDirs.map((dir, i) => (
             <li key={i}>
@@ -145,10 +146,10 @@ export function ProjectForm({
         </ul>
         <div className="string-list-add">
           <input
+            id={`${fieldId}-additional-directory`}
             value={addDirsInput}
             onChange={(e) => { setAddDirsInput(e.target.value); setPendingDirError(false); }}
             placeholder="~/extra-dir"
-            aria-label="Additional directory"
             aria-invalid={pendingDirError || undefined}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -178,20 +179,20 @@ export function ProjectForm({
         )}
       </div>
       <div className="form-field">
-        <label>Context prompt</label>
-        <AutoGrowTextarea {...register("context_prompt")} rows={3} placeholder="Optional project context…" />
+        <label htmlFor={`${fieldId}-prompt`}>Context prompt</label>
+        <AutoGrowTextarea id={`${fieldId}-prompt`} {...register("context_prompt")} rows={3} placeholder="Optional project context…" />
       </div>
       <div className="form-field">
-        <label>Base branch</label>
-        <input {...register("base_branch")} placeholder="Leave empty to use the default branch" />
+        <label htmlFor={`${fieldId}-branch`}>Base branch</label>
+        <input id={`${fieldId}-branch`} {...register("base_branch")} placeholder="Leave empty to use the default branch" />
         <span className="form-hint">
           New worktree projects forked from here branch off this branch. Empty detects the
           repository&apos;s default branch when the fork runs.
         </span>
       </div>
       <div className="form-field">
-        <label>Setup command</label>
-        <input {...register("setup_command")} placeholder="e.g. npm ci" />
+        <label htmlFor={`${fieldId}-setup`}>Setup command</label>
+        <input id={`${fieldId}-setup`} {...register("setup_command")} placeholder="e.g. npm ci" />
         <span className="form-hint">
           Chuck runs this inside a new worktree checkout before the project is ready. It never
           runs at agent launch.
@@ -199,8 +200,9 @@ export function ProjectForm({
       </div>
       {isEdit && initial?.resource_dir && (
         <div className="form-field">
-          <label>Shared resources directory</label>
+          <label htmlFor={`${fieldId}-resources`}>Shared resources directory</label>
           <input
+            id={`${fieldId}-resources`}
             value={initial.resource_dir}
             readOnly
             className="form-input-disabled"

@@ -471,11 +471,17 @@ func TestPutConfigPersistsNotificationSettings(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT /api/config status = %d body=%s, want 200", rec.Code, rec.Body)
 	}
+	rec = doRequest(t, h, http.MethodPut, "/api/config", map[string]any{
+		"notifications": map[string]any{"muted": map[string]bool{"permission_required": true}},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("notification patch status = %d body=%s, want 200", rec.Code, rec.Body)
+	}
 	cfg, err := srv.configStore.ReadConfig()
 	if err != nil {
 		t.Fatalf("ReadConfig: %v", err)
 	}
-	if cfg.Notifications.DesktopEnabled || !cfg.Notifications.Muted["done"] || !cfg.Notifications.Muted["budget_exceeded"] {
+	if cfg.Notifications.DesktopEnabled || !cfg.Notifications.Muted["done"] || !cfg.Notifications.Muted["budget_exceeded"] || !cfg.Notifications.Muted["permission_required"] {
 		t.Fatalf("notifications = %+v", cfg.Notifications)
 	}
 }

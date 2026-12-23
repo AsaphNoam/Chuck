@@ -444,10 +444,13 @@ parallel copy of them.
   evidence that work changed.
 
 - **R50 (implemented 2026-10-22) — Blocked prefixes cannot hide eligible work.** Task and mail
-  recovery scans retain a process-local cursor of ordering time and row ID across bounded passes,
+  recovery scans retain a process-local cursor across bounded passes. Tasks use the durable
+  readiness ordinal. Mail uses ordering time and row ID. The cursors keep their position,
   so deletion or admission of earlier rows cannot skip later work, and wrap after the backlog
   ends. They preserve pending rows and their retry policy, keep at most eight effects in flight,
   and revisit older work after progress rather than permanently selecting the same blocked prefix.
+  A task sweep that found the runtime budget full can still reach borrowed work. When capacity
+  becomes available it revisits the head before granting a runtime slot to a later task.
   Restart may reset the scan position; durable work remains discoverable without a fast-path hint.
 - **R51 (implemented 2026-10-22) — Startup reap contention is retried in this process.** Retain the
   exact task/attempt identities whose startup reap could not finish. This finite startup cohort
@@ -833,10 +836,13 @@ Result registration for a pipeline run remains distinct from its stage task's ow
   `attention_reason`, `created_by_kind` (`person` | `agent`), `created_by_agent_id` nullable,
   `created_by_generation` nullable, `assigned_agent_id` nullable, `assigned_generation` nullable,
   `runtime_claim` nullable (`created` | `woke` | `borrowed`), `pending_release` INTEGER,
-  `start_attempt_id` nullable, `start_attempt_count` INTEGER, `ready_at` nullable,
+  `start_attempt_id` nullable, `start_attempt_count` INTEGER, `ready_at` nullable, `ready_order` INTEGER,
   `start_claimed_at` nullable, `revision` INTEGER, `created_at`, `updated_at`, `started_at` nullable,
   `finished_at` nullable.
-  `ready_at` is the admission order for the dispatcher; `runtime_claim` decides both slot accounting
+  `ready_at` records the display timestamp. A durable ordinal is allocated in the same transaction
+  that inserts or freshly readies a task. The dispatcher pages by that ordinal across restarts, and
+  a deferred start keeps its ordinal. Migration preserves legacy ordering by `ready_at` and task ID
+  where timestamps tie. `runtime_claim` decides both slot accounting
   and whether finishing stops the agent; `pending_release` marks a recorded result whose stop and
   release its reporting turn has not yet completed (R19). A partial unique index over
   `assigned_agent_id WHERE state IN ('starting','running')` enforces exclusive assignment (R18).

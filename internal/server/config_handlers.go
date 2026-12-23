@@ -1037,18 +1037,23 @@ type configPutBody struct {
 	OnboardingCatalogETag string `json:"onboarding_catalog_etag"`
 	// OnboardingDefaultProject is a completion's candidate default: applied only
 	// when the stored default_project is unset or unusable (FS-04.R20/R64).
-	OnboardingDefaultProject *string                     `json:"onboarding_default_project"`
-	SkipPermissions          *bool                       `json:"skip_permissions"`
-	DefaultProject           *string                     `json:"default_project"`
-	DefaultRole              *string                     `json:"default_role"`
-	AppearanceSkin           *string                     `json:"appearance_skin"`
-	AutoContinue             json.RawMessage             `json:"auto_continue"`
-	Notifications            *config.NotificationsConfig `json:"notifications"`
-	TaskConcurrency          *int                        `json:"task_concurrency"`
-	MessageBudgetPerTurn     *int                        `json:"message_budget_per_turn"`
+	OnboardingDefaultProject *string                  `json:"onboarding_default_project"`
+	SkipPermissions          *bool                    `json:"skip_permissions"`
+	DefaultProject           *string                  `json:"default_project"`
+	DefaultRole              *string                  `json:"default_role"`
+	AppearanceSkin           *string                  `json:"appearance_skin"`
+	AutoContinue             json.RawMessage          `json:"auto_continue"`
+	Notifications            *notificationConfigPatch `json:"notifications"`
+	TaskConcurrency          *int                     `json:"task_concurrency"`
+	MessageBudgetPerTurn     *int                     `json:"message_budget_per_turn"`
 	// Sentinel fields: reject if present.
 	Version *int `json:"version"`
 	Port    *int `json:"port"`
+}
+
+type notificationConfigPatch struct {
+	DesktopEnabled *bool           `json:"desktop_enabled"`
+	Muted          map[string]bool `json:"muted"`
 }
 
 // handlePutConfig implements PUT /api/config partial merge (§5.5).
@@ -1183,8 +1188,13 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		cfg.AutoContinue = *autoContinue
 	}
 	if body.Notifications != nil {
-		cfg.Notifications = *body.Notifications
 		normalizeNotifications(&cfg)
+		if body.Notifications.DesktopEnabled != nil {
+			cfg.Notifications.DesktopEnabled = *body.Notifications.DesktopEnabled
+		}
+		for kind, muted := range body.Notifications.Muted {
+			cfg.Notifications.Muted[kind] = muted
+		}
 	}
 	if body.TaskConcurrency != nil {
 		cfg.TaskConcurrency = *body.TaskConcurrency

@@ -297,7 +297,12 @@ export function useConfig() {
 export function usePutConfig() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (data: Partial<Pick<Config, "onboarding_complete" | "default_project" | "default_role" | "appearance_skin" | "notifications" | "task_concurrency" | "auto_continue" | "skip_permissions">> & { onboarding_backend?: string; onboarding_catalog_etag?: string; onboarding_default_project?: string }) =>
+    mutationFn: (data: Partial<Pick<Config, "onboarding_complete" | "default_project" | "default_role" | "appearance_skin" | "task_concurrency" | "auto_continue" | "skip_permissions">> & {
+      notifications?: Partial<Config["notifications"]>;
+      onboarding_backend?: string;
+      onboarding_catalog_etag?: string;
+      onboarding_default_project?: string;
+    }) =>
       json<Config>("/api/config", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },

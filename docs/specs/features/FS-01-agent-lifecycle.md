@@ -949,6 +949,8 @@ restart writes R20's outcome. Real driver/provider receipts are required by FS-0
   Exercise each unavailable case and verify its explanation and absence of mutation.
   Fail or restart before and after preparation, commit and prompt dispatch; retain the
   superseded raw version, show one active revision after reconnect, and never send twice.
+  When the open conversation receives the replacement prompt while its revision read still
+  contains a hidden-delivery placeholder, show the replacement prompt and reply once without reload.
   Stop and quota-hold the revised response. Verify search, context reads, existing source
   references and all chat readers agree on active versus retained history. *Verify by*
   migration, runtime/API and receipt fault-injection checks, rendered desktop journeys, and

@@ -132,12 +132,13 @@ type Server struct {
 	thinkTankFailures map[thinkTankAttemptKey]string
 	// taskStartMu protects taskStartLocks. The locks themselves are per task, so
 	// unrelated task launches retain the configured concurrency (INV §5).
-	taskStartMu    sync.Mutex
-	taskStartLocks map[string]*taskStartLock
-	taskSweepMu    sync.Mutex
-	taskSweepAfter state.Task
-	mailSweepMu    sync.Mutex
-	mailSweepAfter state.Activation
+	taskStartMu              sync.Mutex
+	taskStartLocks           map[string]*taskStartLock
+	taskSweepMu              sync.Mutex
+	taskSweepAfter           state.ReadyTaskCursor
+	taskSweepCapacityBlocked bool
+	mailSweepMu              sync.Mutex
+	mailSweepAfter           state.Activation
 	// startupStartRetries contains only reservations whose startup reap failed;
 	// live admissions never enter this set.
 	startupStartRetries    map[string]string

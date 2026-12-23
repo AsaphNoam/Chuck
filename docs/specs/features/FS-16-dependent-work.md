@@ -735,7 +735,8 @@ Each names the verification that demonstrates it.
   fifteen ready tasks and four running runtimes; each finish admits exactly one more in the order they
   became ready; a borrowed-runtime task starts regardless of the budget; lowering the budget below the
   running count stops nothing and admits nothing until the count falls; and the setting round-trips
-  through settings with its default of ten: scheduler and settings tests.
+  through settings with its default of ten. Tasks made ready within one second retain readiness
+  order across restart and bounded admission pages: scheduler, store and settings tests.
 - **A10** (R16, R22–R23) — An assignee that crashes, is stopped, or is switched away leaves
   its task `interrupted` with its claim and slot released; retry returns it to `ready` and it runs to
   a real result on the same assignee it already had, asserted by agent id and by a new generation,

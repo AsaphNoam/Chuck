@@ -136,6 +136,35 @@ describe("SseClient watchdog reconnect", () => {
     expect(useTranscriptStore.getState().byAgent["a_open"]?.map((event) => event.text)).toEqual(["new"]);
   });
 
+  it("keeps the edited prompt when the revision read still hides its delivery", async () => {
+    const { sseClient } = await import("./sse");
+    const { getTranscript } = await import("./client");
+    const { useTranscriptStore } = await import("../store/transcriptStore");
+    const agent = "a_first_edit";
+    sseClient.connect();
+    sseClient.registerOpenAgent(agent);
+    await vi.waitFor(() => expect(useTranscriptStore.getState().settled[agent]).toBe(true));
+    const first = { type: "user_text", seq: 1, ts: "t", data: { text: "First prompt" } };
+    const revision = { type: "conversation_revision", seq: 9, ts: "t", data: { revision: 1 } };
+    const prompt = { type: "user_text", seq: 10, ts: "t", data: { text: "Edited prompt", request_id: "edit" } };
+    const reply = { type: "assistant_text", seq: 12, ts: "t", data: { delta: "Regenerated reply" } };
+    const placeholder = (seq: number) => ({ type: "steer_resolution", seq, ts: "t", data: null });
+    let finishRead!: () => void;
+    vi.mocked(getTranscript).mockImplementationOnce(() => new Promise((resolve) => {
+      finishRead = () => resolve({ agent_id: agent, history_revision: 1, events: [first, revision, placeholder(10), placeholder(11)] });
+    }));
+    const emit = (data: object) => FakeEventSource.instances[0].emit("new_message", JSON.stringify({ agent_id: agent, data }));
+    emit(revision);
+    emit(prompt);
+    emit(placeholder(11));
+    emit(reply);
+    finishRead();
+    await vi.waitFor(() => expect(useTranscriptStore.getState().revisionRead[agent]).toBe(1));
+    expect(useTranscriptStore.getState().byAgent[agent].filter((event) => event.kind === "user_text").map((event) => event.text))
+      .toEqual(["First prompt", "Edited prompt"]);
+    expect(useTranscriptStore.getState().byAgent[agent].some((event) => event.delta === "Regenerated reply")).toBe(true);
+  });
+
   it("reports a failed refetch after a conversation revision", async () => {
     const { sseClient } = await import("./sse");
     const client = await import("./client");

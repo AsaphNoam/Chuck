@@ -452,6 +452,7 @@ func TestOperatorPositionalAndUnknownSubcommandUsage(t *testing.T) {
 	}{
 		{[]string{"project", "show", "nope"}, "`chuck project show` takes no positional arguments (got \"nope\")"},
 		{[]string{"task", "list", "extra", "--project", "demo"}, "`chuck task list` takes no positional arguments (got \"extra\")"},
+		{[]string{"think-tank", "list", "stray"}, "`chuck think-tank list` takes no positional arguments (got \"stray\")"},
 		{[]string{"project", "nope"}, "unknown command \"nope\" for `chuck project`"},
 	} {
 		root := NewRootCmd()
