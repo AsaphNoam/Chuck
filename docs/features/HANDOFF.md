@@ -29,8 +29,11 @@ Follow the selected skill. Archives are not live queues.
   repair, a withheld completion marker failed with the fixture diagnostic
   before the package timeout. Independent Codex `gpt-6.3-astra` Medium review
   (`tk_957503138b31cf22`) passed by inspection. Focused default, SQLite FTS5 and
-  race-detector runs passed. The separate withdrawal fixture race is tracked
-  under **AGY-STEER-WITHDRAWAL-FIXTURE-1**.
+  race-detector runs passed. Closed **AGY-STEER-WITHDRAWAL-FIXTURE-1**
+  (TS-06.R5/R35, INV §§5/17). The withdrawal fixture waits for the turn
+  admission gate to reopen after `EvTurnEnd`. With `GOMAXPROCS=1`, 8 of 10
+  baseline runs refused the next prompt. All 10 repaired runs and all three
+  subtests of `TestAntigravityChatSteerProofAndWithdrawal` passed.
 
 - **Annotation typing scroll (2026-12-23)** — Closed **ANNOTATION-TYPE-SCROLL-1**
   (FS-13.R18/R20/R29/A30, FS-02.R66, TS-08.R88, INV §§2/13/17). Textarea measurement
@@ -1290,16 +1293,6 @@ and Workspaces geometry. Phone Back was exercised through browser history in the
 default retry and SQLite FTS5 variant passed. The initial default run's baseline fixture timeout
 was repaired under **AGY-STEER-FIXTURE-1**. Browser evidence is in shared resources
 `usability-second-fix/`.
-
-### AGY-STEER-WITHDRAWAL-FIXTURE-1 — Withdrawal test can send before the prior turn settles — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Must fix** (TS-06.R5/R35, INV §§5/17). `TestAntigravityChatSteerProofAndWithdrawal/withdrawn`
-  stops waiting at `EvTurnEnd` and immediately starts another prompt, but the runtime keeps
-  the prior turn's admission gate through terminal callbacks and quota refresh. The next
-  prompt is refused with “a turn is already in flight” before the test can verify Steer
-  withdrawal. The unmodified `7412b05b` fixture reproduced this in 9 of 10 runs with
-  `GOMAXPROCS=1`. Wait for prompt settlement before sending again, then rerun the subtest
-  under the same schedule. See shared resources `agy-steer-fixture-fix/withdrawn-baseline.log`.
 
 ### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

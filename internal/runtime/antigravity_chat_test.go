@@ -61,6 +61,7 @@ func TestAntigravityChatSteerProofAndWithdrawal(t *testing.T) {
 					t.Fatal(err)
 				}
 				drainTurn(t, ch)
+				waitTurnSettled(t, c, id)
 				if err := os.Remove(hold); err != nil {
 					t.Fatal(err)
 				}
