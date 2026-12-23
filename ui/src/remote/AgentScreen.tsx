@@ -70,7 +70,7 @@ import { reconcileRecoverySettlement, refreshInputQueries, withdrawHeldMessage }
 import { useInputDelivery } from "../components/chat/useInputDelivery";
 import { RecoveryOffer } from "../components/chat/RecoveryOffer";
 import { ChatQueue } from "../components/chat/ChatQueue";
-import { addFiles, useDroppedFiles, DROP_READING_NOTICE, attachmentErrorForStorage, hasPersistedAttachmentDraft, isPreviewImage, persistAttachments, restoreAttachments, subscribeAttachmentDraft, touchAttachmentDraft, type DraftAttachment } from "../components/chat/attachments";
+import { addFiles, useDroppedFiles, ATTACHMENT_RESTORE_NOTICE, DROP_READING_NOTICE, attachmentErrorForStorage, hasPersistedAttachmentDraft, isPreviewImage, persistAttachments, restoreAttachments, subscribeAttachmentDraft, touchAttachmentDraft, type DraftAttachment } from "../components/chat/attachments";
 import { AssistantImageRow, DraftAttachments, MessageAttachments } from "../components/chat/AttachmentView";
 import { ContextBar } from "../components/grid/ContextBar";
 import { SubscriptionQuotaDisclosure } from "../components/chat/SubscriptionQuotaDisclosure";
@@ -815,16 +815,26 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   // set the previous one produced.
   const attachmentsRef = useRef(attachments);
   attachmentsRef.current = attachments;
-  const acceptPhoneFiles = (files: FileList | File[], source: "picker" | "paste" | "drop", refused: string[] = []) => {
+  const canAttach = () => {
+    if (!attachmentsReady) setAttachmentError((error) => error ?? ATTACHMENT_RESTORE_NOTICE);
+    return attachmentsReady;
+  };
+  const acceptPhoneFiles = (files: FileList | File[], source: "picker" | "paste" | "drop") => {
+    if (!canAttach()) return [];
     const current = attachmentsRef.current;
     const result = addFiles(current, files, source, agent?.attachment_capabilities);
     if (result.files.length !== current.length) {
       attachmentsRef.current = result.files;
       saveAttachments(result.files);
     }
-    setAttachmentError([...refused, ...result.errors][0] ?? null);
+    if (source !== "drop") {
+      clearDropErrors();
+      setAttachmentError(result.errors[0] ?? null);
+    }
+    return result.errors;
   };
-  const { drop: dropPhoneFiles, reading: readingDrops } = useDroppedFiles(agentId, (files, errors) => acceptPhoneFiles(files, "drop", errors));
+  const { drop: dropPhoneFiles, reading: readingDrops, errors: dropErrors, clearErrors: clearDropErrors } =
+    useDroppedFiles(agentId, () => attachmentsRef.current.length, agent?.attachment_capabilities?.max_files, (file) => acceptPhoneFiles([file], "drop"));
 
   // Older windows cover seqs before `anchor`; while they are shown, the live
   // window reads from the anchor so the two stay contiguous.
@@ -1271,6 +1281,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         : "This runtime cannot read uploaded files. Remove the file or choose a runtime that supports it.");
       return;
     }
+    clearDropErrors();
     void deliver(message, selected, steer, retry ? { retry } : {});
   };
   const isBusy = agent.state === "busy" || agent.state === "waiting_input";
@@ -1511,7 +1522,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               onDragEnter={(event) => { if ([...event.dataTransfer.types].includes("Files")) { event.preventDefault(); setDraggingFiles(true); } }}
               onDragOver={(event) => { if ([...event.dataTransfer.types].includes("Files")) event.preventDefault(); }}
               onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingFiles(false); }}
-              onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDraggingFiles(false); dropPhoneFiles(event.dataTransfer); }}
+              onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDraggingFiles(false); if (canAttach()) dropPhoneFiles(event.dataTransfer); }}
               onSubmit={(event) => {
                 event.preventDefault();
                 sendPhoneMessage(false);
@@ -1563,6 +1574,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               {notice && <p className="phone-meta">{notice}</p>}
               {queuedNoticeId && <p className="phone-meta">{QUEUED_FOR_ASSIGNMENT_NOTICE}</p>}
               {attachmentError && <p className="phone-error" role="alert">{attachmentError}</p>}
+              {dropErrors.length > 0 && <div className="phone-error" role="alert">{dropErrors.map((error) => <div key={error}>{error}</div>)}</div>}
                 {!attachmentsReady && !attachmentError && <p className="phone-meta" role="status">Restoring attachments…</p>}
                 {readingDrops && <p className="phone-meta" role="status">Reading dropped files…</p>}
                 {retryPhoneSend && <p className="phone-meta" role="status">Previous message was not confirmed. {retryPhoneSend.retryable === false ? "Use the recovered message above to decide whether to send it again." : <button type="button" disabled={!attachmentsReady || busy || offline} onClick={() => sendPhoneMessage(retryPhoneSend.steer, retryPhoneSend)}>Retry previous send</button>}</p>}

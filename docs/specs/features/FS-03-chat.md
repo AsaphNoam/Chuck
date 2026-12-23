@@ -1397,8 +1397,13 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   entries, unsafe paths, unreadable contents or exceeded limits refuse that folder with a reason;
   sibling files and typed text stay. Browsers without directory-entry support retain ordinary
   file attachment support. No folder is partially uploaded.
-  Send and Steer wait while dropped items are being read, and overlapping drops all land in drop
-  order. An empty file is admitted as known-empty contents rather than reopened at Send.
+  Send and Steer wait while dropped items are being read. Items from overlapping drops are
+  processed in drop order, and only accepted items use message slots. Items beyond the
+  preparation queue limit are visibly refused. Refusal reasons remain visible across a batch
+  of overlapping drops, with a summary when the list reaches its display limit.
+  Attachment intake waits for saved attachments to restore. An attempted attachment during
+  restoration shows when to try again, preserving the saved draft.
+  An empty file is admitted as known-empty contents rather than reopened at Send.
   A file that becomes unreadable after selection fails Send with a message to remove and attach
   it again, keeping the unconfirmed-send Retry.
   Initial limits are 10 files, 10 MiB per file, 25 MiB aggregate per message, and 40 megapixels per
@@ -1917,6 +1922,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   misleading MIME/name, incomplete upload, unavailable capability, and storage failure. Typed text
   and accepted attachments survive rejection; concurrent sends preserve newer drafts. *Verify:*
   negative API tests, component tests and bounded-allocation checks.
+  For dropped folders, also check the generated name against the host's rules, the exact archive
+  byte, entry and directory depth limits, and ordered admission while a read is stalled.
+  *Verify:* `attachmentDrop.test.tsx`, `folderArchive.test.ts`.
 - **A66 (implemented 2026-10-13)** (R87) — A transcript containing a tool call, a diff and assistant
   text renders the tool call and text but no diff row on desktop and phone; a Files-tab Diff reveal
   renders only the requested diff. *Verify:* `TranscriptView.test.tsx`, `AgentScreen.test.tsx`.

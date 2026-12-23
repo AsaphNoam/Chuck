@@ -535,6 +535,38 @@ describe("AgentScreen", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Stop this agent?" })).not.toBeInTheDocument());
   });
 
+  it("keeps both folder refusals visible after admitting an overlapping phone drop", async () => {
+    useConnection.setState({ agents: { a1: { ...agent, state: "busy", detail: "" } } });
+    renderScreen();
+    const box = await screen.findByLabelText("Message");
+    const form = box.closest("form")!;
+    fireEvent.change(box, { target: { value: "keep this" } });
+    let failRead!: () => void;
+    const invalid = new File([], "bad\x7f");
+    const locked = new File([], "locked");
+    fireEvent.drop(form, { dataTransfer: {
+      files: [locked, invalid],
+      items: [
+        { kind: "file", webkitGetAsEntry: () => ({
+          name: locked.name, isDirectory: true, createReader: () => ({
+            readEntries: (_done: unknown, fail: () => void) => { failRead = fail; },
+          }),
+        }) },
+        { kind: "file", webkitGetAsEntry: () => ({ name: invalid.name, isDirectory: true }) },
+      ],
+    } });
+    await waitFor(() => expect(failRead).toBeTypeOf("function"));
+    fireEvent.drop(form, { dataTransfer: { files: [new File(["ok"], "notes.txt")] } });
+    expect(screen.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Steer", exact: true })).toBeDisabled();
+    failRead();
+    expect(await screen.findByText("notes.txt")).toBeInTheDocument();
+    expect(screen.getByText("locked: Folder could not be read.")).toBeInTheDocument();
+    expect(screen.getByText(/bad : Folder contains an unsupported path\./)).toBeInTheDocument();
+    expect(box).toHaveValue("keep this");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Steer", exact: true })).toBeEnabled());
+  });
+
   it("posts archive directly from Stop and allows retry after a refusal (FS-20.A34)", async () => {
     const actions: string[] = [];
     window.history.replaceState(null, "", "/agent/a1");

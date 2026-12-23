@@ -2863,6 +2863,10 @@ a.agent-mini-card:focus-visible {
   grid-column: 1 / -1;
 }
 
+.composer-error {
+  overflow-wrap: anywhere;
+}
+
 .chat-attachment-strip {
   display: flex;
   flex-wrap: wrap;

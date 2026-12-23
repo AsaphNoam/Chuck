@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { AttachmentCapabilities, AttachmentDescriptor } from "../../api/types";
 import { noteDraftChange, registerDraftEvictionListener } from "./draftIndex";
 import { reportBrowserDiagnostic } from "../../lib/browserDiagnostics";
@@ -101,69 +101,138 @@ export function addFiles(current: DraftAttachment[], files: FileList | File[], s
   return { files: accepted, errors };
 }
 
-export const FOLDER_DROP_ERROR = "Folder could not be read or exceeds the attachment limits.";
+const maxPendingDropItems = 20;
+const dropQueueFull = "Too many dropped items to read at once. Drop the remaining items again when reading finishes.";
+const moreDropErrors = "Additional dropped items were refused.";
+type DropCandidate = File | FileSystemEntry | null;
 
-// A drop admits only items proven to be readable files. Folder entries are
-// classified before the first await, while the browser still exposes them;
-// archived before admission; other items must yield a byte. Refused items leave
-// sibling files and typed text alone (FS-03.R86).
-export async function readDroppedFiles(transfer: DataTransfer): Promise<{ files: File[]; errors: string[] }> {
-  const candidates: Promise<File | null>[] = [];
-  const errors: string[] = [];
-  const items = Array.from(transfer.items ?? []).filter((item) => item.kind === "file");
-  if (items.length) {
-    if (items.length > maxFiles) errors.push(`A message can include up to ${maxFiles} files or folder archives.`);
-    for (const item of items.slice(0, maxFiles)) {
-      const entry = typeof item.webkitGetAsEntry === "function" ? item.webkitGetAsEntry() : null;
-      if (entry?.isDirectory) {
-        candidates.push(folderArchive(entry).catch((reason: unknown) => {
-          errors.push(reason instanceof Error ? `${entry.name}: ${reason.message}` : FOLDER_DROP_ERROR);
-          reportBrowserDiagnostic("attachment_refused", { failure: "directory" });
-          return null;
-        }));
-        continue;
-      }
-      const file = item.getAsFile();
-      if (file) candidates.push(Promise.resolve(file));
-    }
-  } else {
-    candidates.push(...Array.from(transfer.files, file => Promise.resolve(file)));
-  }
-  const resolved = (await Promise.all(candidates)).filter((file): file is File => file !== null);
-  const readable = await Promise.all(resolved.map(blobReadable));
-  const files = resolved.filter((file, index) => {
-    if (readable[index]) return true;
-    errors.push(`${file.name || "A dropped item"} could not be read, so it was not attached.`);
-    reportBrowserDiagnostic("attachment_refused", { failure: "unreadable" });
-    return false;
-  });
-  return { files, errors };
-}
+type DropQueue = {
+  controller: AbortController;
+  items: DropCandidate[];
+  running: boolean;
+};
 
-// Drops are read concurrently but admitted in drop order, one at a time, so
-// overlapping drops all land. `reading` holds Send and Steer until every
-// dropped item is admitted or refused.
-export function useDroppedFiles(agentId: string, accept: (files: File[], errors: string[]) => void) {
-  const [pending, setPending] = useState(0);
-  const chain = useRef<Promise<void>>(Promise.resolve());
-  const currentAgent = useRef(agentId);
-  currentAgent.current = agentId;
-  const acceptRef = useRef(accept);
-  acceptRef.current = accept;
-  const drop = (transfer: DataTransfer) => {
-    const forAgent = agentId;
-    const read = readDroppedFiles(transfer);
-    setPending((count) => count + 1);
-    chain.current = chain.current
-      .then(() => read)
-      .then(({ files, errors }) => { if (forAgent === currentAgent.current) acceptRef.current(files, errors); })
-      .catch(() => undefined)
-      .finally(() => setPending((count) => count - 1));
+export function useDroppedFiles(
+  agentId: string,
+  count: () => number,
+  countLimit: number | undefined,
+  admit: (file: File) => string[],
+) {
+  const [reading, setReading] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+  const queueRef = useRef<DropQueue | null>(null);
+  countLimit ??= maxFiles;
+  const callbacks = useRef({ count, countLimit, admit });
+  callbacks.current = { count, countLimit, admit };
+
+  useLayoutEffect(() => {
+    const queue: DropQueue = { controller: new AbortController(), items: [], running: false };
+    queueRef.current = queue;
+    setReading(false);
+    setErrors([]);
+    return () => {
+      queueRef.current = null;
+      queue.items.length = 0;
+      queue.controller.abort();
+    };
+  }, [agentId]);
+
+  const fullLimit = () => {
+    const { count, countLimit } = callbacks.current;
+    return count() >= countLimit ? countLimit : undefined;
   };
-  return { drop, reading: pending > 0 };
+
+  const refuse = (reason: string) => {
+    const message = reason.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 400);
+    setErrors((previous) => {
+      if (previous.includes(message)) return previous;
+      if (previous.length < maxFiles) return [...previous, message];
+      if (previous.length === maxFiles) return [...previous, moreDropErrors];
+      return previous;
+    });
+  };
+
+  const run = async (queue: DropQueue) => {
+    const { signal } = queue.controller;
+    queue.running = true;
+    setReading(true);
+    try {
+      while (queue.items.length && !signal.aborted) {
+        const limit = fullLimit();
+        if (limit !== undefined) {
+          refuse(`A message can include up to ${limit} files.`);
+          break;
+        }
+        // Keep the active entry in the queue so it counts against capacity.
+        const candidate = queue.items[0];
+        const directory = candidate && "isDirectory" in candidate;
+        try {
+          const file = directory ? await folderArchive(candidate, signal) : candidate;
+          if (!directory && (!file || !(await blobReadable(file)))) {
+            throw new Error("Could not read dropped file.");
+          }
+          if (!signal.aborted && file) callbacks.current.admit(file).forEach(refuse);
+        } catch (reason) {
+          if (!signal.aborted) {
+            refuse(directory
+              ? `${candidate.name.slice(0, 160)}: ${reason instanceof Error ? reason.message : "Folder could not be read."}`
+              : `${candidate?.name || "A dropped item"} could not be read, so it was not attached.`);
+            reportBrowserDiagnostic("attachment_refused", { failure: directory ? "directory" : "unreadable" });
+          }
+        }
+        queue.items.shift();
+      }
+    } finally {
+      queue.items.length = 0;
+      queue.running = false;
+      if (!signal.aborted) setReading(false);
+    }
+  };
+
+  const drop = (transfer: DataTransfer) => {
+    const queue = queueRef.current;
+    if (!queue) return;
+    if (!queue.running) setErrors([]);
+    const limit = fullLimit();
+    if (limit !== undefined) {
+      refuse(`A message can include up to ${limit} files.`);
+      return;
+    }
+
+    // DataTransfer grants access only during the event. Queue entry handles,
+    // never the transfer or already-started archive promises.
+    const items = transfer.items;
+    if (items?.length) {
+      for (const item of items) {
+        if (item.kind !== "file") continue;
+        if (queue.items.length >= maxPendingDropItems) {
+          refuse(dropQueueFull);
+          break;
+        }
+        try {
+          const entry = item.webkitGetAsEntry?.();
+          queue.items.push(entry?.isDirectory ? entry : item.getAsFile());
+        } catch {
+          queue.items.push(null);
+        }
+      }
+    } else {
+      for (const file of transfer.files) {
+        if (queue.items.length >= maxPendingDropItems) {
+          refuse(dropQueueFull);
+          break;
+        }
+        queue.items.push(file);
+      }
+    }
+    if (!queue.running && queue.items.length) void run(queue);
+  };
+
+  return { drop, reading, errors, clearErrors: () => { if (!queueRef.current?.running) setErrors([]); } };
 }
 
 export const DROP_READING_NOTICE = "Reading dropped files… wait before sending.";
+export const ATTACHMENT_RESTORE_NOTICE = "Wait for saved attachments to finish restoring, then try attaching again.";
 
 function formatLimit(bytes: number) {
   return bytes >= 1024 * 1024 ? `${Math.round(bytes / 1024 / 1024)} MiB` : `${Math.round(bytes / 1024)} KiB`;

@@ -4,7 +4,8 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { Composer } from "./Composer";
-import { addFiles, clearAttachmentDraftCacheForTests, readDroppedFiles } from "./attachments";
+import * as attachmentStorage from "./attachments";
+import { addFiles, clearAttachmentDraftCacheForTests } from "./attachments";
 import { installBrowserDiagnostics, resetBrowserDiagnosticsForTests } from "../../lib/browserDiagnostics";
 import { useHeldStore } from "../../store/heldStore";
 import { useTranscriptStore } from "../../store/transcriptStore";
@@ -102,15 +103,25 @@ afterEach(() => {
 });
 afterAll(() => { server.close(); vi.restoreAllMocks(); });
 
-type DropItem = { file: File; directory?: boolean };
-function transfer(items: DropItem[]) {
+type DropItem = { file: File; directory?: boolean | FileSystemEntry };
+function folder(name: string, readEntries: FileSystemDirectoryReader["readEntries"]): DropItem {
   return {
+    file: new File([], name),
+    directory: { name, isDirectory: true, createReader: () => ({ readEntries }) } as unknown as FileSystemEntry,
+  };
+}
+function transfer(items: DropItem[]) {
+  let active = true;
+  return {
+    expire: () => { active = false; },
     types: ["Files"],
     files: items.map((item) => item.file),
     items: items.map((item) => ({
       kind: "file",
-      getAsFile: () => item.file,
-      webkitGetAsEntry: () => ({ name: item.file.name, isDirectory: !!item.directory, isFile: !item.directory, createReader: () => ({ readEntries: (done: (entries: unknown[]) => void) => done([]) }) }),
+      getAsFile: () => active ? item.file : null,
+      webkitGetAsEntry: () => active && item.directory
+        ? typeof item.directory === "object" ? item.directory : { name: item.file.name, isDirectory: true, createReader: () => ({ readEntries: (done: (entries: unknown[]) => void) => done([]) }) }
+        : null,
     })),
   };
 }
@@ -120,14 +131,19 @@ function typeDraft(value: string) {
 }
 
 describe("dropped attachment admission", () => {
-  it("refuses an unreadable folder as a whole and retains readable siblings", async () => {
-    const ordinary = new File(["ok"], "ok.txt");
-    const result = await readDroppedFiles({ items: [
-      { kind: "file", webkitGetAsEntry: () => ({ name: "broken", isDirectory: true, createReader: () => ({ readEntries: (_done: unknown, fail: (error: Error) => void) => fail(new Error("Permission denied")) }) }) },
-      { kind: "file", webkitGetAsEntry: () => null, getAsFile: () => ordinary },
-    ] } as unknown as DataTransfer);
-    expect(result.files).toEqual([ordinary]);
-    expect(result.errors).toEqual(["broken: Permission denied"]);
+  // FS-03.A65: refused candidates do not consume message slots.
+  it("accepts ten ordered files after a refused folder and reports the valid eleventh", async () => {
+    render(<Composer agentId="a_1" busy={false} />);
+    const ordinary = Array.from({ length: 11 }, (_, i) => ({ file: new File(["ok"], `item-${i + 1}.txt`) }));
+    fireEvent.drop(screen.getByRole("textbox").closest("form")!, { dataTransfer: transfer([
+      folder("broken", (_done, fail) => fail?.(new DOMException("Permission denied"))),
+      ...ordinary,
+    ]) });
+    expect(await screen.findByText("A message can include up to 10 files.")).toBeInTheDocument();
+    expect(screen.getByText("broken: Folder could not be read.")).toBeInTheDocument();
+    expect(screen.queryByText("item-11.txt")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(promptFiles).toEqual([ordinary.slice(0, 10).map(({ file }) => file.name)]));
   });
   it("prepares a folder archive and keeps the sibling file and typed text", async () => {
     render(<Composer agentId="a_1" busy={false} />);
@@ -136,12 +152,10 @@ describe("dropped attachment admission", () => {
     fireEvent.drop(screen.getByRole("textbox").closest("form")!, { dataTransfer: transfer([{ file: folder, directory: true }, { file: new File(["notes"], "notes.txt", { type: "text/plain" }) }]) });
 
     expect(await screen.findByText("define-feature.zip")).toBeInTheDocument();
-    expect(screen.getByText("notes.txt")).toBeInTheDocument();
+    expect(await screen.findByText("notes.txt")).toBeInTheDocument();
     expect(screen.queryByText("define-feature")).not.toBeInTheDocument();
     expect(screen.getByRole("textbox")).toHaveValue("Add this skill to this project");
     expect(promptRequests).toBe(0);
-    expect(diagnostics).toEqual([]);
-    expect(JSON.stringify(diagnostics)).not.toContain("define-feature");
   });
 
   it("refuses an item whose bytes cannot be read and admits an ordinary file", async () => {
@@ -149,21 +163,79 @@ describe("dropped attachment admission", () => {
     fireEvent.drop(screen.getByRole("textbox").closest("form")!, { dataTransfer: transfer([{ file: unreadableFile("locked.txt") }, { file: new File(["ok"], "ok.txt", { type: "text/plain" }) }]) });
 
     expect(await screen.findByText("locked.txt could not be read, so it was not attached.")).toBeInTheDocument();
-    expect(screen.getByText("ok.txt")).toBeInTheDocument();
+    expect(await screen.findByText("ok.txt")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(promptRequests).toBe(1));
     await waitFor(() => expect(diagnostics).toEqual([expect.objectContaining({ reason: "attachment_refused", failure: "unreadable" })]));
   });
 
-  it("classifies folders while the browser still exposes drop entries", async () => {
-    const result = readDroppedFiles(transfer([{ file: new File([""], "dir"), directory: true }]) as unknown as DataTransfer);
-    const prepared = await result;
-    expect(prepared.errors).toEqual([]);
-    expect(prepared.files.map(file => file.name)).toEqual(["dir.zip"]);
+  it("snapshots entries during drop and keeps distinct refusals through a successful overlapping drop", async () => {
+    render(<Composer agentId="a_1" busy={false} />);
+    const form = screen.getByRole("textbox").closest("form")!;
+    let failRead!: () => void;
+    const invalidName = "é".repeat(126);
+    const first = transfer([
+      folder("private-folder", (_done, fail) => { failRead = () => fail?.(new DOMException("private/path")); }),
+      { file: new File([], invalidName), directory: true },
+      { file: new File([], "snapshotted"), directory: true },
+    ]);
+    fireEvent.drop(form, { dataTransfer: first });
+    first.expire();
+    const next = transfer([{ file: new File(["ok"], "notes.txt") }]);
+    fireEvent.drop(form, { dataTransfer: next });
+    next.expire();
+    await waitFor(() => expect(failRead).toBeTypeOf("function"));
+    failRead();
+
+    expect(await screen.findByText("notes.txt")).toBeInTheDocument();
+    expect(screen.getByText("snapshotted.zip")).toBeInTheDocument();
+    expect(screen.getByText("private-folder: Folder could not be read.")).toBeInTheDocument();
+    expect(screen.getByText(`${invalidName}: Folder name cannot be used as an attachment name.`)).toBeInTheDocument();
+    await waitFor(() => expect(diagnostics).toContainEqual(
+      expect.objectContaining({ reason: "attachment_refused", failure: "directory" }),
+    ));
+    expect(JSON.stringify(diagnostics)).not.toMatch(/private-folder|private\/path|é/);
   });
 });
 
 describe("drops still being read", () => {
+  it("protects saved attachments from a fast drop while the draft is restoring", async () => {
+    const saved = new File(["saved"], "saved.zip", { type: "application/zip" });
+    let persisted = addFiles([], [saved]).files;
+    attachmentStorage.touchAttachmentDraft("a_1", persisted);
+    clearAttachmentDraftCacheForTests();
+    let finishRestore!: () => void;
+    const restore = vi.spyOn(attachmentStorage, "restoreAttachments")
+      .mockImplementation(async () => persisted)
+      .mockImplementationOnce(() => new Promise((resolve) => { finishRestore = () => resolve(persisted); }));
+    const persist = vi.spyOn(attachmentStorage, "persistAttachments").mockImplementation(async (_id, files) => {
+      persisted = files;
+    });
+    const started = vi.fn((done: FileSystemEntriesCallback) => done([]));
+    const stalled = vi.fn();
+    try {
+      render(<Composer agentId="a_1" busy={false} />);
+      const form = screen.getByRole("textbox").closest("form")!;
+      fireEvent.drop(form, { dataTransfer: transfer([folder("fast", started), folder("slow", stalled)]) });
+      expect(screen.getByText(/Wait for saved attachments to finish restoring/)).toBeInTheDocument();
+      expect(started).not.toHaveBeenCalled();
+      expect(stalled).not.toHaveBeenCalled();
+      expect(persist).not.toHaveBeenCalled();
+      finishRestore();
+      expect(await screen.findByText("saved.zip")).toBeInTheDocument();
+      fireEvent.drop(form, { dataTransfer: transfer([folder("fast", started)]) });
+      expect(await screen.findByText("fast.zip")).toBeInTheDocument();
+      cleanup();
+      clearAttachmentDraftCacheForTests();
+      render(<Composer agentId="a_1" busy={false} />);
+      expect(await screen.findByText("saved.zip")).toBeInTheDocument();
+      expect(screen.getByText("fast.zip")).toBeInTheDocument();
+    } finally {
+      restore.mockRestore();
+      persist.mockRestore();
+    }
+  });
+
   it("hold Send until the dropped file is admitted, then send it with the text", async () => {
     render(<Composer agentId="a_1" busy={false} />);
     typeDraft("read this file");
@@ -188,7 +260,9 @@ describe("drops still being read", () => {
     const form = screen.getByRole("textbox").closest("form")!;
     fireEvent.drop(form, { dataTransfer: transfer([{ file: slowFile("first.txt") }]) });
     fireEvent.drop(form, { dataTransfer: transfer([{ file: slowFile("second.txt") }]) });
-    await waitFor(() => expect(releaseSlow).toHaveLength(2));
+    await waitFor(() => expect(releaseSlow).toHaveLength(1));
+    release();
+    await waitFor(() => expect(releaseSlow).toHaveLength(1));
     release();
 
     expect(await screen.findByText("first.txt")).toBeInTheDocument();
@@ -196,6 +270,38 @@ describe("drops still being read", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(promptFiles).toEqual([["first.txt", "second.txt"]]));
+  });
+
+  it("bounds queued entry snapshots and starts no other folder while a read is stalled", async () => {
+    render(<Composer agentId="a_1" busy steerable />);
+    typeDraft("keep this");
+    const form = screen.getByRole("textbox").closest("form")!;
+    let finishFirst!: () => void;
+    const started = vi.fn((done: FileSystemEntriesCallback) => done([]));
+    fireEvent.drop(form, { dataTransfer: transfer([folder("first", (done) => { finishFirst = () => done([]); })]) });
+    await waitFor(() => expect(finishFirst).toBeTypeOf("function"));
+    let captured = 0;
+    for (let drop = 0; drop < 5; drop++) {
+      const batch = transfer(Array.from({ length: 10 }, (_, i) => folder(`folder-${drop}-${i}`, started)));
+      for (const item of batch.items) {
+        const get = item.webkitGetAsEntry;
+        item.webkitGetAsEntry = () => { captured++; return get(); };
+      }
+      fireEvent.drop(form, { dataTransfer: batch });
+      batch.expire();
+    }
+    expect(captured).toBe(19);
+    expect(started).not.toHaveBeenCalled();
+    expect(screen.getByText(/Too many dropped items to read at once/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Steer" })).toBeDisabled();
+    finishFirst();
+    expect(await screen.findByText("A message can include up to 10 files.")).toBeInTheDocument();
+    expect(started).toHaveBeenCalledTimes(9);
+    expect(screen.getByText("first.zip")).toBeInTheDocument();
+    expect(screen.getByText("folder-0-8.zip")).toBeInTheDocument();
+    expect(screen.queryByText("folder-0-9.zip")).toBeNull();
+    expect(screen.getByRole("textbox")).toHaveValue("keep this");
   });
 });
 

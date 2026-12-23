@@ -25,3 +25,33 @@ it("refuses unsafe paths and oversized folders atomically", async () => {
   await expect(folderArchive(directory("skill", [file("../bad", "x")]))).rejects.toThrow("unsupported path");
   await expect(folderArchive(directory("skill", [file("big", "x".repeat(10 * 1024 * 1024))]))).rejects.toThrow("10 MiB");
 });
+
+// FS-03.A65: depth counts directories below the root, with room for a leaf.
+it("accepts a leaf below 32 nested directories and refuses the 33rd directory", async () => {
+  let child = file("leaf", "contents");
+  for (let i = 0; i < 32; i++) child = directory("nested", [child]);
+  await expect(folderArchive(directory("root", [child]))).resolves.toMatchObject({ name: "root.zip" });
+  await expect(folderArchive(directory("root", [directory("extra", [child])]))).rejects.toThrow("32 nested directory levels");
+});
+
+it("accepts 1,000 entries including the root and refuses one more", async () => {
+  const children = Array.from({ length: 999 }, (_, i) => directory(String(i), []));
+  await expect(folderArchive(directory("root", children))).resolves.toMatchObject({ name: "root.zip" });
+  await expect(folderArchive(directory("root", [...children, directory("extra", [])]))).rejects.toThrow("too many entries");
+});
+
+it("accepts exactly 10 MiB including ZIP overhead and refuses one more byte", async () => {
+  // Two local headers, two central headers, both paths written twice, and the end record.
+  const overhead = 2 * (30 + 46) + 2 * ("root/".length + "root/f".length) + 22;
+  const limit = 10 * 1024 * 1024;
+  const contents = "x".repeat(limit - overhead);
+  await expect(folderArchive(directory("root", [file("f", contents)]))).resolves.toMatchObject({ size: limit });
+  await expect(folderArchive(directory("root", [file("f", contents + "x")]))).rejects.toThrow("10 MiB");
+});
+
+it("enforces the host's 255 UTF-8 byte attachment name limit and rejects DEL", async () => {
+  const longest = "é".repeat(125) + "x";
+  await expect(folderArchive(directory(longest, []))).resolves.toMatchObject({ name: longest + ".zip" });
+  await expect(folderArchive(directory(longest + "x", []))).rejects.toThrow("attachment name");
+  await expect(folderArchive(directory("bad\x7f", []))).rejects.toThrow("unsupported path");
+});

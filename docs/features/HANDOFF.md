@@ -22,6 +22,16 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Folder chat attachments (2026-12-23)** — Closed findings 1–6 from the
+  `12d023f0` review (FS-03.R86/A65, TS-06.R35, TS-08.R123, INV §§1/7/8/11/13/16/17/19/22).
+  Desktop and phone admit dropped items in order through a bounded queue and preserve
+  refusal reasons and usable siblings. The independent Chuck check (`tk_68d454082f549a77`,
+  Codex `gpt-6.3-astra` Medium) caught a saved-draft restoration race, repaired by gating
+  attachment intake until restoration completes. The 1,766 UI tests, focused Go name/size
+  validation, spec checks, embed build and diff checks passed. Chromium verified overlapping
+  refusals and saved attachment preservation through delayed IndexedDB restore and reload
+  with fixture APIs. Capture in shared resources `folder-attachment-refusals.png`.
+
 - **Broad usability review, second pass (2026-12-23)** — Closed all 24 findings in
   [USABILITY-SECOND-20261223](#usability-second-20261223) after independent fix review.
   The baseline **AGY-STEER-FIXTURE-1** timeout is a separate verification finding.
@@ -202,9 +212,6 @@ links the setup change, seven expansion units and their provider acceptance crit
   [Design verification handoff](#antigravity-bundled-runtime-design)
 
 ## Active change
-
-Folder chat attachments (`12d023f0`, 2026-12-23) reviewed. The assigned fixer owns
-the open findings below under FS-03.R86 and TS-08.R123.
 
 [Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
 implemented in `bf0c00cb..e3e46456`. The [fixture review](#antigravity-distribution-review) is
@@ -1233,54 +1240,6 @@ Chromium with stubbed APIs confirmed the cited tooltip issue at 1024/1440px, 32p
 Project Files standalone preview Reload, and one extra read on deferred Markdown Reload at
 1024px. Captures in shared resources `toolbar-review-a36/`. Room and Project Files modal
 were inspected in source only. Concurrent CSV body edits were outside this review.
-
-### Folder chat attachments — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Reviewed `12d023f0` (operator folder request, 2026-12-23). Next owner is the assigned
-`/fix` agent for this whole unit. Review reran all 11 attachmentDrop/folderArchive tests
-successfully and checked the embed references and bundled archive code. Separate in-memory
-probes of the production drop reader reproduced findings 1, 3 and 4.
-
-1. **Must fix** (FS-03.R86, INV §§7/19) — `attachments.ts:115–116` counts candidates
-   before validation. One invalid folder followed by ten small valid files admitted only
-   the first nine files and reported overflow. Preserve drop order and count accepted
-   attachments against available slots. Exercise a rejected first item and a valid eleventh.
-2. **Must fix** (TS-08.R123, INV §16) — `attachments.ts:119,155–161` starts all archives
-   immediately. The chain orders admission only. Stall one drop and repeat drops of ten
-   near-limit folders. Each can prepare and retain about 100 MiB behind the first, even
-   with a full draft. Snapshot entries synchronously, bound queued and active work across
-   drops and release discarded results. Check peak active readers and retained archives
-   while stalled, ordered completion, visible overflow and Send/Steer gating.
-3. **Must fix** (FS-03.R86/A65, INV §17) — `folderArchive.ts:38–46` applies directory
-   depth to files too. A leaf below 32 nested directories failed as an unsupported path,
-   while 31 worked. Count directories below the root and test 32 with a leaf versus 33.
-   Also cover exactly 1,000 entries versus 1,001 and exact ZIP byte limit versus one over.
-4. **Must fix** (FS-03.R86, INV §11) — `folderArchive.ts:64` admitted a 252-byte root
-   as a 256-byte ZIP name. Send passes that name to `internal/attachment/store.go:658`,
-   which rejects over 255 bytes, blocking the whole message. Validate the generated name
-   before admission, including DEL and UTF-8 byte length. Check 251/252 bytes and siblings.
-5. **Must fix** (FS-03.R86, INV §8) — `Composer.tsx:164` and `AgentScreen.tsx:817`
-   show only the first error. Two refused folders hide one reason, and a later successful
-   overlapping drop can clear both. Surface bounded per-item reasons across the pending
-   drops on both surfaces. Check two distinct failures followed by a readable sibling.
-6. **Worth fixing** (TS-06.R35, INV §§17/22) — `attachmentDrop.test.tsx:123–163`
-   leaves entry access valid after drop, so deferred lookup also passes. Expire access
-   immediately on return and delay the first folder read before a second lookup. Assert
-   the directory refusal diagnostic and name privacy on actual failure. The immediate
-   empty diagnostics assertion on success cannot detect a late HTTP report.
-
-Implementation evidence from the originating unit follows.
-FS-03.R86, TS-08.R123, INV §§16/19. Shared desktop/phone drop admission prepares store-only ZIPs
-with relative paths, hidden files and empty directories. One folder counts as one attachment;
-archive creation is atomic and bounded to 10 MiB, 1,000 entries and 32 nested levels. Existing
-storage, Send/retry and host upload validation are reused; there is no host extraction.
-Independent Python ZIP decoding verified paths, contents and CRCs. Failure tests cover unsafe
-paths, oversized and unreadable folders with sibling preservation. All 1,753 UI tests, final
-11 focused tests, `make check-specs`, `make embed` and `git diff --check` passed.
-Chromium rendered the real working-tree Composer in an isolated fixture with mocked API responses;
-its directory-entry drop produced a ZIP tile and retained text. Screenshot in shared resources:
-`folder-attachment.png`. Physical Finder drag and live-provider extraction remain unverified;
-the capture covers the composer fixture only.
 
 ### ANNOTATION-TYPE-SCROLL-1 — typing resets a long annotation panel's scroll — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
