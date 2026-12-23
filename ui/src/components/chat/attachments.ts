@@ -3,6 +3,7 @@ import type { AttachmentCapabilities, AttachmentDescriptor } from "../../api/typ
 import { noteDraftChange, registerDraftEvictionListener } from "./draftIndex";
 import { reportBrowserDiagnostic } from "../../lib/browserDiagnostics";
 import { blobReadable } from "../../lib/readableBlob";
+import { folderArchive } from "./folderArchive";
 export { chatDraftRequestId } from "./draftIndex";
 export { hasPersistedAttachmentDraft } from "./draftIndex";
 
@@ -100,33 +101,37 @@ export function addFiles(current: DraftAttachment[], files: FileList | File[], s
   return { files: accepted, errors };
 }
 
-export const FOLDER_DROP_ERROR = "Folders can’t be attached. Drop the files inside it instead.";
+export const FOLDER_DROP_ERROR = "Folder could not be read or exceeds the attachment limits.";
 
 // A drop admits only items proven to be readable files. Folder entries are
 // classified before the first await, while the browser still exposes them;
-// other items must yield a byte. Refused items name their reason and leave
+// archived before admission; other items must yield a byte. Refused items leave
 // sibling files and typed text alone (FS-03.R86).
 export async function readDroppedFiles(transfer: DataTransfer): Promise<{ files: File[]; errors: string[] }> {
-  const candidates: File[] = [];
-  let folders = 0;
+  const candidates: Promise<File | null>[] = [];
+  const errors: string[] = [];
   const items = Array.from(transfer.items ?? []).filter((item) => item.kind === "file");
   if (items.length) {
-    for (const item of items) {
+    if (items.length > maxFiles) errors.push(`A message can include up to ${maxFiles} files or folder archives.`);
+    for (const item of items.slice(0, maxFiles)) {
       const entry = typeof item.webkitGetAsEntry === "function" ? item.webkitGetAsEntry() : null;
-      if (entry?.isDirectory) { folders += 1; continue; }
+      if (entry?.isDirectory) {
+        candidates.push(folderArchive(entry).catch((reason: unknown) => {
+          errors.push(reason instanceof Error ? `${entry.name}: ${reason.message}` : FOLDER_DROP_ERROR);
+          reportBrowserDiagnostic("attachment_refused", { failure: "directory" });
+          return null;
+        }));
+        continue;
+      }
       const file = item.getAsFile();
-      if (file) candidates.push(file);
+      if (file) candidates.push(Promise.resolve(file));
     }
   } else {
-    candidates.push(...Array.from(transfer.files));
+    candidates.push(...Array.from(transfer.files, file => Promise.resolve(file)));
   }
-  const errors: string[] = [];
-  if (folders) {
-    errors.push(FOLDER_DROP_ERROR);
-    reportBrowserDiagnostic("attachment_refused", { failure: "directory" });
-  }
-  const readable = await Promise.all(candidates.map(blobReadable));
-  const files = candidates.filter((file, index) => {
+  const resolved = (await Promise.all(candidates)).filter((file): file is File => file !== null);
+  const readable = await Promise.all(resolved.map(blobReadable));
+  const files = resolved.filter((file, index) => {
     if (readable[index]) return true;
     errors.push(`${file.name || "A dropped item"} could not be read, so it was not attached.`);
     reportBrowserDiagnostic("attachment_refused", { failure: "unreadable" });

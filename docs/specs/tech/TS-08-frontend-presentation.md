@@ -1463,6 +1463,9 @@ R146 replaces the tail task-list slot with a composer-side running indicator.
 ### 2.13 Chat attachment presentation
 
 - **R123 (implemented 2026-10-13) — Extend shared chat owners for attachment composition and viewing.**
+  Folder drops use the same shared admission hook on desktop and phone. Snapshot directory
+  entries synchronously during drop, then prepare a bounded store-only UTF-8 ZIP in the browser
+  under FS-03.R86. Reject a failed folder as a whole; do not extract archives on the host.
   FS-03.R81–R86 extends the existing Composer, transcript reducer, SanitizedMarkdown and phone
   composer integration rather than creating parallel chat implementations. One feature-owned
   attachment draft model tracks ordered browser Blob values and exact text revision per agent.

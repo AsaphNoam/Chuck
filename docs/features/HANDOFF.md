@@ -203,6 +203,9 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 ## Active change
 
+Folder chat attachments (operator `/work`, 2026-12-23) is implemented and queued for independent
+review below. FS-03.R86 and TS-08.R123 define the bounded ZIP representation.
+
 [Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
 implemented in `bf0c00cb..e3e46456`. The [fixture review](#antigravity-distribution-review) is
 closed. The release owner owes redistribution and artifact evidence. The provider qualification
@@ -1220,6 +1223,22 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+### Folder chat attachments — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Implementation awaiting review. Originating unit: operator `/work` request to support folder attachments, 2026-12-23.
+FS-03.R86, TS-08.R123, INV §§16/19. Shared desktop/phone drop admission prepares store-only ZIPs
+with relative paths, hidden files and empty directories. One folder counts as one attachment;
+archive creation is atomic and bounded to 10 MiB, 1,000 entries and 32 nested levels. Existing
+storage, Send/retry and host upload validation are reused; there is no host extraction.
+Independent Python ZIP decoding verified paths, contents and CRCs. Failure tests cover unsafe
+paths, oversized and unreadable folders with sibling preservation. All 1,753 UI tests, final
+11 focused tests, `make check-specs`, `make embed` and `git diff --check` passed.
+Chromium rendered the real working-tree Composer in an isolated fixture with mocked API responses;
+its directory-entry drop produced a ZIP tile and retained text. Screenshot in shared resources:
+`folder-attachment.png`. Physical Finder drag and live-provider extraction remain unverified;
+the capture is a composer fixture, not full-server or provider acceptance. Next owner: `/review`
+this implementation unit, including its FS/TS changes and generated embed.
 
 ### ANNOTATION-TYPE-SCROLL-1 — typing resets a long annotation panel's scroll — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

@@ -4,13 +4,13 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { Composer } from "./Composer";
-import { FOLDER_DROP_ERROR, addFiles, clearAttachmentDraftCacheForTests, readDroppedFiles } from "./attachments";
+import { addFiles, clearAttachmentDraftCacheForTests, readDroppedFiles } from "./attachments";
 import { installBrowserDiagnostics, resetBrowserDiagnosticsForTests } from "../../lib/browserDiagnostics";
 import { useHeldStore } from "../../store/heldStore";
 import { useTranscriptStore } from "../../store/transcriptStore";
 
-// MISC-FOLDER-1/-2 (FS-03.R83/R86, TS-03.R92, INV §22): a dropped folder or an
-// unreadable item never becomes a draft tile, valid siblings and text stay,
+// FS-03.R83/R86, TS-03.R92, INV §22: folders become ZIPs; unreadable items
+// never become draft tiles, valid siblings and text stay,
 // and send failures report a typed, request-correlated browser diagnostic.
 
 let diagnostics: Record<string, string>[] = [];
@@ -110,7 +110,7 @@ function transfer(items: DropItem[]) {
     items: items.map((item) => ({
       kind: "file",
       getAsFile: () => item.file,
-      webkitGetAsEntry: () => ({ isDirectory: !!item.directory, isFile: !item.directory }),
+      webkitGetAsEntry: () => ({ name: item.file.name, isDirectory: !!item.directory, isFile: !item.directory, createReader: () => ({ readEntries: (done: (entries: unknown[]) => void) => done([]) }) }),
     })),
   };
 }
@@ -120,18 +120,27 @@ function typeDraft(value: string) {
 }
 
 describe("dropped attachment admission", () => {
-  it("refuses a folder before admission and keeps the sibling file and typed text", async () => {
+  it("refuses an unreadable folder as a whole and retains readable siblings", async () => {
+    const ordinary = new File(["ok"], "ok.txt");
+    const result = await readDroppedFiles({ items: [
+      { kind: "file", webkitGetAsEntry: () => ({ name: "broken", isDirectory: true, createReader: () => ({ readEntries: (_done: unknown, fail: (error: Error) => void) => fail(new Error("Permission denied")) }) }) },
+      { kind: "file", webkitGetAsEntry: () => null, getAsFile: () => ordinary },
+    ] } as unknown as DataTransfer);
+    expect(result.files).toEqual([ordinary]);
+    expect(result.errors).toEqual(["broken: Permission denied"]);
+  });
+  it("prepares a folder archive and keeps the sibling file and typed text", async () => {
     render(<Composer agentId="a_1" busy={false} />);
     typeDraft("Add this skill to this project");
     const folder = new File(["x".repeat(1024)], "define-feature");
     fireEvent.drop(screen.getByRole("textbox").closest("form")!, { dataTransfer: transfer([{ file: folder, directory: true }, { file: new File(["notes"], "notes.txt", { type: "text/plain" }) }]) });
 
-    expect(await screen.findByText(FOLDER_DROP_ERROR)).toBeInTheDocument();
+    expect(await screen.findByText("define-feature.zip")).toBeInTheDocument();
     expect(screen.getByText("notes.txt")).toBeInTheDocument();
     expect(screen.queryByText("define-feature")).not.toBeInTheDocument();
     expect(screen.getByRole("textbox")).toHaveValue("Add this skill to this project");
     expect(promptRequests).toBe(0);
-    await waitFor(() => expect(diagnostics).toEqual([expect.objectContaining({ reason: "attachment_refused", failure: "directory" })]));
+    expect(diagnostics).toEqual([]);
     expect(JSON.stringify(diagnostics)).not.toContain("define-feature");
   });
 
@@ -148,7 +157,9 @@ describe("dropped attachment admission", () => {
 
   it("classifies folders while the browser still exposes drop entries", async () => {
     const result = readDroppedFiles(transfer([{ file: new File([""], "dir"), directory: true }]) as unknown as DataTransfer);
-    await expect(result).resolves.toEqual({ files: [], errors: [FOLDER_DROP_ERROR] });
+    const prepared = await result;
+    expect(prepared.errors).toEqual([]);
+    expect(prepared.files.map(file => file.name)).toEqual(["dir.zip"]);
   });
 });
 

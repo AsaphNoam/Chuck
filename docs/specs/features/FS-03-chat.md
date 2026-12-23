@@ -1385,9 +1385,15 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   other attachments or typed text. Preparation and delivery have distinct visible states. A newer
   same-agent draft created during an earlier send is never cleared or overwritten by its outcome.
   Selecting, removing, previewing or retrying an attachment never sends a prompt. This feature adds
-  no image editor, OCR/transcription service, directory upload, ZIP extraction or external hosting.
-  A dropped folder, or a dropped item whose bytes the browser cannot read, is refused before it
-  becomes a draft attachment, with a message naming why; its sibling files and typed text stay.
+  no image editor, OCR/transcription service, server-side ZIP extraction or external hosting.
+  Dropped folders become ordinary ZIP attachments named after the folder, preserving nested
+  relative paths, hidden files and empty directories. The visible `.zip` name identifies the
+  uploaded archive; the agent reads or extracts it with its normal tools and permissions.
+  Each folder is prepared atomically, bounded to 1,000 entries, 32 nested directory levels and
+  10 MiB archive bytes, and counts as one file under the existing message limits. Unsupported
+  entries, unsafe paths, unreadable contents or exceeded limits refuse that folder with a reason;
+  sibling files and typed text stay. Browsers without directory-entry support retain ordinary
+  file attachment support. No folder is partially uploaded.
   Send and Steer wait while dropped items are being read, and overlapping drops all land in drop
   order. An empty file is admitted as known-empty contents rather than reopened at Send.
   A file that becomes unreadable after selection fails Send with a message to remove and attach
