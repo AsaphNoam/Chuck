@@ -22,6 +22,19 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Resumed factory pass (2026-12-24)** — All 24 USABILITY-SECOND-20261223 findings
+  closed in `ce392e71`; all three usability-review units are now closed (53 findings).
+  Folder attachment review findings 1–6 closed in `d073908c`, both toolbar findings in
+  `45ef12f3`, annotation typing scroll in `7412b05b`, and the Antigravity Steer and withdrawal
+  fixture races in `4407f5a3` and `a0d8e918`. Medium units received fresh Codex
+  `gpt-6.3-astra` Medium checks. The final UI checks passed 1,766 tests; the last fixture
+  repairs passed focused Go checks and failure controls. A broader Go stress run hit disk
+  exhaustion, so the final withdrawal repair reused the cache and verified only its fixture.
+  No implementation or review unit is currently waiting to start. Remaining findings and
+  acceptance gates need the browser, physical-device, provider or permission evidence recorded
+  below. Physical Finder drag and live-provider ZIP extraction remain unverified for folders.
+  The website stays excluded; nothing was pushed.
+
 - **Antigravity Steer fixture (2026-12-23)** — Closed **AGY-STEER-FIXTURE-1**
   (FS-03.R56/A38, TS-06.R5/R35, INV §§5/17/19). fakeacp's receipt of the
   original prompt now gates Steer, and its prompt-completion gates have a
@@ -66,11 +79,11 @@ Follow the selected skill. Archives are not live queues.
   [USABILITY-SECOND-20261223](#usability-second-20261223) after independent fix review.
   [Run report](../archive/reviews/usability-review-run-2026-12-23-second.md).
 
-- **Factory pass (2026-12-23)** — The everyday-interaction and broad usability units,
+- **Initial factory pass (2026-12-23)** — The everyday-interaction and broad usability units,
   PHONE-REPORT-LINK-1, ARCH-POST029-4, AIR-SETTLE-1, SIDECAR-STDIN-VERIFY-1,
   STOPPED-RECENCY-VERIFY-1, UI-REMOTE-GAPS-1, CLI-PIPELINE-STOP-1 and MAC-MEMORY-1
-  are closed on local main through `769269f3`. No implementation or review unit is waiting
-  to start. Remaining findings are evidence-gated: ATTACH-WAKE-1 needs the affected tab's
+  are closed on local main through `769269f3`. Remaining findings are evidence-gated:
+  ATTACH-WAKE-1 needs the affected tab's
   loaded asset and original response; SKILL-PICK-IME-1 needs physical Android acceptance.
   Older uncorrelated reports await the incident evidence listed below. Signed-in/native/device
   qualification and Antigravity redistribution remain with their existing owners in
@@ -671,6 +684,11 @@ failed `TestAntigravityChatSteerProofAndWithdrawal/withdrawn` at `antigravity_ch
 with `runtime: a turn is already in flight`. Attempt 2 passed both runtime suites on the same
 commit. The cause of the first failure remains unconfirmed. Keep the run evidence for a focused
 investigation if the failure recurs.
+
+The same fixture's early next-prompt race was subsequently reproduced on an unchanged
+baseline and repaired in `a0d8e918` (AGY-STEER-WITHDRAWAL-FIXTURE-1). It now waits for
+prompt settlement after the turn-end event. This closes the reproduced fixture defect;
+the original hosted attempt has no timing trace establishing exact incident attribution.
 
 ### SKILL-PICK-DUPLICATE-1 — leading letter doubles after a blue skill pick (2026-12-04)
 
