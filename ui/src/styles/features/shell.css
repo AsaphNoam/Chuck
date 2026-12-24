@@ -289,11 +289,15 @@
   box-shadow: var(--ad-shadow-offset);
   display: grid;
   gap: var(--ad-space-1);
+  /* Opens leftward from +n, so the cap keeps long titles on screen. */
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 360px;
   min-width: 180px;
   padding: var(--ad-space-2);
   position: absolute;
   right: 0;
   top: calc(100% + var(--ad-space-2));
+  width: max-content;
   z-index: 25;
 }
 
@@ -305,7 +309,7 @@
   border-left: 4px solid var(--ad-project-accent);
   border-radius: var(--ad-radius-small);
   color: var(--ad-text-secondary);
-  display: flex;
+  display: block;
   font-family: var(--ad-font-text);
   font-size: var(--ad-size-menu);
   padding: var(--ad-space-2) var(--ad-space-3);

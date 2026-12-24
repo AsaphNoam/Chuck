@@ -673,9 +673,10 @@ Requirements are user-observable.
 - **R75 — Busy count on project tabs.** FS-02.R90's count is a still number inside a pale ring in
   the busy state color, with one short arc turning once every 3.2 seconds. It follows the project
   name. Below 1200px it sits on the tab's top corner so names keep their room. The `+n` control
-  and its menu rows use the same ring. With reduced motion the arc does not turn. The link or
-  control's accessible name states the count, for example "Chuck: 3 busy agents". R39's single
-  row, link cap and 1024px fit still hold.
+  and its menu rows use the same ring. The menu stays inside the window: long titles shorten beside
+  their rings and never push another row's name out of view. With reduced motion the arc does not
+  turn. The link or control's accessible name states the count, for example "Chuck: 3 busy agents".
+  R39's single row, link cap and 1024px fit still hold.
 
 ## 5. Acceptance criteria
 
@@ -955,8 +956,9 @@ Requirements are user-observable.
   into the focused field.
 - **A45** (R75) — In every appearance, at 1024px and 1440px, five tabs plus `+n` with one- and
   two-digit counts stay on one row without covering a name, the primary tabs or the connection
-  state. The arc takes 3.2 seconds per turn and is still under reduced motion. *Verify:*
-  `ActiveProjectNav.test.tsx`, the visual matrix fixture and a rendered browser pass.
+  state. At 1024px, with a 120-character title in the open `+n` menu, every row's name and ring stay
+  visible while counts change. The arc takes 3.2 seconds per turn and is still under reduced motion.
+  *Verify:* `ActiveProjectNav.test.tsx`, the visual matrix fixture and a rendered browser pass.
 
 ## 6. Deviations & open decisions
 
