@@ -33,9 +33,10 @@ interface HeldStoreState {
   setRecovery: (agentId: string, recovery: { text: string; request_id: string; attachments?: AttachmentDescriptor[]; delivery?: string } | null) => void;
   markRecoveryUnread: (agentId: string) => void;
   queuedByAgent: Record<string, QueuedPrompt[]>;
+  queuedMoreByAgent: Record<string, boolean>;
   queueSnapshotByAgent: Record<string, HeldPrompt>;
   setQueueSnapshot: (agentId: string, snapshot: HeldPrompt) => void;
-  setQueued: (agentId: string, queued: QueuedPrompt[]) => void;
+  setQueued: (agentId: string, queued: QueuedPrompt[], more?: boolean) => void;
 }
 
 export const useHeldStore = create<HeldStoreState>((set, get) => ({
@@ -48,9 +49,13 @@ export const useHeldStore = create<HeldStoreState>((set, get) => ({
   recoveryUnreadByAgent: {},
   holdRevisionByAgent: {},
   queuedByAgent: {},
+  queuedMoreByAgent: {},
   queueSnapshotByAgent: {},
   setQueueSnapshot: (agentId, snapshot) => set((state) => ({ queueSnapshotByAgent: { ...state.queueSnapshotByAgent, [agentId]: snapshot } })),
-  setQueued: (agentId, queued) => set((state) => ({ queuedByAgent: { ...state.queuedByAgent, [agentId]: queued } })),
+  setQueued: (agentId, queued, more = false) => set((state) => ({
+    queuedByAgent: { ...state.queuedByAgent, [agentId]: queued },
+    queuedMoreByAgent: { ...state.queuedMoreByAgent, [agentId]: more },
+  })),
   acceptHold: (agentId, ...held) => {
     set((state) => ({ holdRevisionByAgent: { ...state.holdRevisionByAgent, [agentId]: (state.holdRevisionByAgent[agentId] ?? 0) + 1 } }));
     get().hold(agentId, ...held);

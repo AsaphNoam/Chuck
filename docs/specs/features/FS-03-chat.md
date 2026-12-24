@@ -116,7 +116,8 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
 
   A message to an agent whose assigned work is **waiting** (for child work, or to resume) is
   accepted rather than refused (FS-14.R100): it is retained across restart and the composer clears
-  with “Queued — it will be delivered when the agent's assignment continues.” That acknowledgment
+  immediately. The notice reads “Queued — it will be delivered when the agent's assignment continues.”
+  R50 gives fast desktop delivery a brief chance to settle before showing it. That acknowledgment
   belongs to its own send and leaves once that message is delivered or leaves the queue, whichever
   is observed first; another message's delivery does not settle it. Leaving the queue is judged by
   any queue read started after the acceptance, so a message released or transferred before the
@@ -186,7 +187,11 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   On desktop, the outcome of an accepted Send or Steer — delivered into the running turn, sent as a
   new turn because that turn had ended, or queued for the assignment — is a toast that lasts three
   seconds and fades out, not a standing composer line that outlives what it describes. Errors and
-  recovery prompts stay in the composer. The phone has no toast surface and keeps its inline notice.
+  recovery prompts stay in the composer. For assignment queues only, wait 300 ms after acceptance
+  before showing the desktop toast. Skip it if R48's matching delivery or complete queue read
+  confirms the message has left by then. An incomplete read or another message's delivery cannot
+  suppress it. Verify with the fast handoff cases in `Composer.test.tsx`.
+  The phone has no toast surface and keeps its immediate inline notice.
 
 ### 2.3 Streaming and recovery
 

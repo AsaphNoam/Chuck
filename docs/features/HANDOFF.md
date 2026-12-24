@@ -656,6 +656,9 @@ is in progress.
 
 ## Review queue
 
+- **IDLE-QUEUE-1** — "Skip desktop queue notices for fast assignment delivery"
+  (FS-03.R48/R50, INV §§8/17/19). Check the 300 ms grace period for the same
+  request, incomplete queue reads and the unchanged phone acknowledgment.
 - **Busy count on project tabs** — the commit titled "Show busy agent counts on project tabs"
   (FS-02.R90/A72, FS-12.R75/A45; adjacent FS-02.R54, FS-12.R39/R58, TS-08.R44; INV §§1/2/8/13/17).
   Check the shared `OverflowMenu`, which the chat breadcrumb also uses.
@@ -685,12 +688,16 @@ queued against that waiting assignment. All four matching receipts reached
 `submitted` in 10–27 ms. No live test message or lifecycle action.
 
 `internal/server/queued_input.go` retains Send for the assignment's next turn
-(FS-14.R100, TS-10.R29). `useInputDelivery.ts` shows a three-second desktop
+(FS-14.R100, TS-10.R29). `useInputDelivery.ts` showed a three-second desktop
 toast on that acceptance even if submission follows immediately (FS-03.R48/R50).
 The exact client display was unobserved. No subsequent change to either path
 through `a53ba977`. The isolated Go test
 `TestPromptToWaitingAssigneeIsDeliveredByContinuation` and 88 Composer and
-useInputDelivery tests passed in the working tree. Closed without repair.
+useInputDelivery tests passed in the working tree. The operator subsequently
+requested suppression for fast handoffs. Desktop now waits 300 ms for matching
+delivery or a complete queue read before showing the notice. The four new
+Composer cases caught the immediate toast before the change. All 91 focused
+tests passed afterward. Review is next.
 
 ### CI-FIRSTCHAT-BUNDLE-1 — repaired first-chat bundle selection assertion (2026-12-22)
 

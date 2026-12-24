@@ -143,7 +143,7 @@ export async function readHeldRecovery(agentId: string, isCurrent = () => true, 
       else useHeldStore.getState().release(agentId);
     }
     useHeldStore.getState().setRecovery(agentId, snapshot.recovery ?? null);
-    useHeldStore.getState().setQueued(agentId, snapshot.queued ?? []);
+    useHeldStore.getState().setQueued(agentId, snapshot.queued ?? [], snapshot.queued_more);
     void reconcileRecoverySettlement(agentId, snapshot.recovery?.request_id);
   } catch {
     if (afterWithdrawal && !read.stale && isCurrent()) useHeldStore.getState().markRecoveryUnread(agentId);

@@ -573,19 +573,29 @@ describe("Composer queued follow-up and steering", () => {
     expect(useTranscriptStore.getState().byAgent.a_1 ?? []).toHaveLength(0);
   });
 
-  it("reports input queued for a waiting assignment as accepted but not yet delivered", async () => {
+  it.each(["pending", "delivered", "removed", "truncated"])("delays assignment feedback for a fast handoff (%s)", async (state) => {
+    const queued = state === "removed" || state === "truncated" ? [] :
+      [{ request_id: "req-q", text: "use opus for the fix", assignment_task_id: "task_1", attachments: [] }];
     server.use(http.post("/api/sessions/:id/prompt", () =>
-      HttpResponse.json({ accepted: true, agent_id: "a_1", delivery: "queued", attachment_delivery: "queued", after_seq: 0, request_id: "req-q" }, { status: 202 })));
+      HttpResponse.json({ accepted: true, agent_id: "a_1", delivery: "queued", attachment_delivery: "queued", after_seq: 0, request_id: "req-q" }, { status: 202 })),
+      http.get("/api/sessions/:id/prompt", () => HttpResponse.json({ agent_id: "a_1", text: "", after_seq: 0, queued, queued_more: state === "truncated" })));
     render(<Composer agentId="a_1" busy={false} />);
     const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
 
     type(ta, "use opus for the fix");
     fireEvent.keyDown(ta, { key: "Enter" });
 
-    await waitFor(() => expect(outcomeToasts()).toContain("Queued — it will be delivered when the agent's assignment continues."));
+    await waitFor(() => expect(ta.value).toBe(""));
+    expect(outcomeToasts()).toEqual([]);
+    act(() => useTranscriptStore.getState().appendMessage("a_1", {
+      kind: "user_text", seq: 42, request_id: state === "delivered" ? "req-q" : "other", text: "use opus for the fix",
+    }));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 400)); });
+    expect(outcomeToasts()).toEqual(state === "removed" || state === "delivered" ? [] :
+      ["Queued — it will be delivered when the agent's assignment continues."]);
     expect(ta.value).toBe("");
     expect(useHeldStore.getState().byAgent.a_1).toBeUndefined();
-    expect(useTranscriptStore.getState().byAgent.a_1 ?? []).toHaveLength(0);
+    expect(useTranscriptStore.getState().byAgent.a_1).toHaveLength(1);
   });
 
   it("keeps queued assignment input from the prompt read, out of the transcript and the composer, until the read drops it (GOAL-LED-11)", async () => {

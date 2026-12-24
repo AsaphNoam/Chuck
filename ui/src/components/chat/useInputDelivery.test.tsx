@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -65,7 +65,7 @@ it.each(outcomes.flatMap((outcome) => [false, true].map((phone) => ({ outcome, p
     expect(refreshRecovery).toHaveBeenCalledTimes(outcome === "queued" || outcome === "uncertain" || outcome === "released" ? 1 : 0);
     if (outcome === "queued" && phone) expect(setNotice).toHaveBeenLastCalledWith(expect.stringContaining("Queued"));
     // Desktop outcomes are 3s toasts (FS-03.R50).
-    if (outcome === "queued" && !phone) expect(useUiStore.getState().toasts.at(-1)).toMatchObject({ title: expect.stringContaining("Queued"), durationMs: OUTCOME_TOAST_MS });
+    if (outcome === "queued" && !phone) await waitFor(() => expect(useUiStore.getState().toasts.at(-1)).toMatchObject({ title: expect.stringContaining("Queued"), durationMs: OUTCOME_TOAST_MS }));
     if (outcome === "held" && phone) expect(setNotice).toHaveBeenLastCalledWith(expect.stringContaining("Held"));
     if (retained) expect(setError).toHaveBeenLastCalledWith(expect.any(String));
   },

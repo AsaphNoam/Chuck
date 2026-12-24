@@ -8,6 +8,8 @@ import {
 } from "./attachments";
 import { renewDraftRequestId } from "./draftIndex";
 import { OUTCOME_TOAST_MS, useUiStore } from "../../store/uiStore";
+import { useHeldStore } from "../../store/heldStore";
+import { undeliveredQueued, useTranscriptStore } from "../../store/transcriptStore";
 import { currentQueuedDraft, markQueuedDraft, refreshTrackedSends, reserveQueuedSend, subscribeTrackedSends, trackedSendText, type TrackedSend } from "./queueDraft";
 
 function sameAttachmentSet(left: DraftAttachment[], right: DraftAttachment[]) {
@@ -36,6 +38,14 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
   const setRetry = (receipt: PendingAttachmentSend | null) => setRetryState(receipt ? { agentId, receipt } : null);
   const [inFlight, setInFlight] = useState<Record<string, true>>({});
   const active = useRef(new Set<string>());
+  const queuedTimers = useRef(new Set<number>());
+  useEffect(() => {
+    const timers = queuedTimers.current;
+    return () => {
+      timers.forEach(id => window.clearTimeout(id));
+      timers.clear();
+    };
+  }, [agentId]);
   const currentAgent = useRef(agentId);
   currentAgent.current = agentId;
   const { setAttachmentError } = view;
@@ -204,8 +214,25 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
           ? view.setNotice(text)
           : useUiStore.getState().pushNotice(text, undefined, undefined, OUTCOME_TOAST_MS);
         if (prompt?.delivery === "queued") {
-          if (view.phone && view.setQueuedNotice) view.setQueuedNotice(prompt.request_id || pending.requestId);
-          else outcome(QUEUED_FOR_ASSIGNMENT_NOTICE);
+          const requestId = prompt.request_id || pending.requestId;
+          if (view.phone) {
+            if (view.setQueuedNotice) view.setQueuedNotice(requestId);
+            else outcome(QUEUED_FOR_ASSIGNMENT_NOTICE);
+          } else {
+            // refreshRecovery invalidates earlier reads and publishes a fresh array.
+            // Only a complete post-acceptance read can prove the request left.
+            const before = useHeldStore.getState().queuedByAgent[agentId];
+            const timer = window.setTimeout(() => {
+              queuedTimers.current.delete(timer);
+              const held = useHeldStore.getState();
+              const queue = held.queuedByAgent[agentId];
+              if (queue && queue !== before && !held.queuedMoreByAgent[agentId] &&
+                  !queue.some(item => item.request_id === requestId)) return;
+              const events = useTranscriptStore.getState().byAgent[agentId];
+              if (undeliveredQueued([{ request_id: requestId }], events).length) outcome(QUEUED_FOR_ASSIGNMENT_NOTICE);
+            }, 300);
+            queuedTimers.current.add(timer);
+          }
         }
         else if (view.phone && (prompt?.delivery === "held" || status === "held")) view.setNotice("Held — it will be sent when the current turn ends.");
         else if (steered) outcome(steered.outcome === "steered"
