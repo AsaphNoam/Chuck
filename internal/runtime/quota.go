@@ -250,8 +250,12 @@ func (c *ChatRuntime) settlePromptReceipts(as *agentState, turnID string, input 
 			_ = c.messageTransitionReason(as.agentID, input.requestID, delivery, "prompt", reason)
 		}
 	}
-	if carriedUncertain {
-		c.offerCarriedInputRecovery(as, input.carriedID, reason)
+	if input.carriedID != "" {
+		carriedDelivery := "submitted"
+		if carriedUncertain {
+			carriedDelivery = "unknown"
+		}
+		_ = c.settleWritten(as, input.carriedID, turnID, carriedDelivery, reason)
 	}
 	_ = c.settleWritten(as, input.requestID, input.claimTurn, delivery, reason)
 }
@@ -264,7 +268,7 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 	as.mu.Lock()
 	if as.stopped || as.stopping || !as.turn.turnActive || as.turn.execTurnID != turnID || as.turn.promptSettlement != nil {
 		as.mu.Unlock()
-		c.settlePromptReceipts(as, turnID, input, result, promptErr, false)
+		c.settlePromptReceipts(as, turnID, input, result, promptErr, writtenDelivery(as, turnID, result) == "unknown")
 		return
 	}
 	as.turn.promptSettlement = make(chan struct{})

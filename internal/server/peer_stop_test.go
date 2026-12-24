@@ -222,11 +222,11 @@ func TestPeerStopRefusesStaleOrSettledTargets(t *testing.T) {
 func TestPeerStopVerifiesOrphanProcessIdentity(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		birth func(actual time.Time) time.Time
+		birth func(actual state.ProcessProof) state.ProcessProof
 		want  string
 	}{
-		{name: "unknown legacy proof", birth: func(time.Time) time.Time { return time.Time{} }},
-		{name: "recorded orphan", birth: func(actual time.Time) time.Time { return actual }, want: "stopped"},
+		{name: "unknown legacy proof", birth: func(state.ProcessProof) state.ProcessProof { return state.ProcessProof{} }},
+		{name: "recorded orphan", birth: func(actual state.ProcessProof) state.ProcessProof { return actual }, want: "stopped"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv, ts, requester, target := peerStopFixture(t)

@@ -151,6 +151,8 @@ ON CONFLICT(agent_id) DO UPDATE SET
     tty = excluded.tty,
     hook_token = excluded.hook_token,
     started_at = excluded.started_at,
+    boot_id = CASE WHEN running.pid = excluded.pid THEN running.boot_id ELSE '' END,
+    start_ticks = CASE WHEN running.pid = excluded.pid THEN running.start_ticks ELSE 0 END,
     process_birth_us = CASE WHEN running.pid = excluded.pid THEN running.process_birth_us ELSE 0 END`,
 				payload.AgentID, pid, sessionID, current.Interface, current.TTY, current.HookToken, formatTime(now),
 			)

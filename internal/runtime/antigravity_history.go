@@ -8,7 +8,6 @@ import (
 	"errors"
 	"log/slog"
 	"os/exec"
-	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -65,10 +64,10 @@ func (c *ChatRuntime) DiscardAntigravityFirstEdit(id string) {
 type freshEditCandidate struct {
 	Session, Attempt, Binding string
 	PID                       int
-	Birth                     time.Time
+	Birth                     state.ProcessProof
 }
 
-func (c *ChatRuntime) recordFreshEdit(as *agentState, edit AntigravityFirstEdit, session string, birth time.Time) (state.EditTransition, error) {
+func (c *ChatRuntime) recordFreshEdit(as *agentState, edit AntigravityFirstEdit, session string, birth state.ProcessProof) (state.EditTransition, error) {
 	candidate := freshEditCandidate{Session: session, Attempt: as.generation, Binding: edit.Binding, PID: as.pgid, Birth: birth}
 	raw, err := json.Marshal(candidate)
 	if err != nil {

@@ -22,7 +22,10 @@ func TestQuotaRecoveryWaitsForAutomaticOutcome(t *testing.T) {
 			if err := s.CreateAttachmentReceipt(AttachmentReceipt{AgentID: id, RequestID: "input", PayloadHash: "hash", MessageJSON: "{}", Action: "prompt"}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.db.Exec(`UPDATE attachment_receipts SET quota_chain_id=?, delivery='unknown' WHERE agent_id=?`, q.ChainID, id); err != nil {
+			if _, err := s.db.Exec(`UPDATE attachment_receipts SET quota_chain_id=?, delivery='writing', claimed_task_id='tk_input' WHERE agent_id=?`, q.ChainID, id); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.ReleaseRestartedAttachments(); err != nil {
 				t.Fatal(err)
 			}
 			if err := s.ClaimQuota(id, q.EpisodeID, q.Revision, "token"); err != nil {
@@ -301,7 +304,7 @@ func TestAttachmentReceiptForwardMigrationPreservesCheckpointDatabase(t *testing
 // not yet recorded stays listed as queued, so no read finds it in neither the
 // queued list nor history. It leaves the list once submitted, and a restart
 // that releases it for recovery removes it too.
-func TestClaimedQueuedInputStaysListedUntilSubmitted(t *testing.T) {
+func TestClaimedQueuedInputStaysListedUntilWriting(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -342,17 +345,26 @@ VALUES ('tk_q', 'p', 'Assignment', '', 'agent', 'waiting', 'pipeline', ?, ?, ?)`
 	if got := strings.Join(listed(), ","); got != "first@tk_q,second@tk_q" {
 		t.Fatalf("listed during claim = %s, want the claimed input first, then the rest", got)
 	}
-	if err = s.SetAttachmentDelivery(a.AgentID, "first", "submitted"); err != nil {
-		t.Fatal(err)
+	if ok, err := s.ClaimDirectChatInput(a.AgentID, "first", "turn1"); err != nil || !ok {
+		t.Fatalf("claim = %v %v", ok, err)
+	}
+	if got := strings.Join(listed(), ","); got != "first@tk_q,second@tk_q" {
+		t.Fatalf("listed before write = %s", got)
+	}
+	if ok, err := s.MarkChatInputWriting(a.AgentID, "first", "turn1"); err != nil || !ok {
+		t.Fatalf("write = %v %v", ok, err)
 	}
 	if got := strings.Join(listed(), ","); got != "second@tk_q" {
-		t.Fatalf("listed after submit = %s", got)
+		t.Fatalf("listed after write = %s", got)
 	}
 	if _, ok, err := s.TakeQueuedAssignmentInput(a.AgentID); err != nil || !ok {
 		t.Fatalf("second take = %v %v", ok, err)
 	}
 	if err = s.ReleaseRestartedAttachments(); err != nil {
 		t.Fatal(err)
+	}
+	if rec, err := s.AttachmentReceipt(a.AgentID, "second"); err != nil || rec.Delivery != "released" || rec.ReleaseReason != "unsent" {
+		t.Fatalf("claim interrupted before journaling = %+v %v", rec, err)
 	}
 	if got := listed(); len(got) != 0 {
 		t.Fatalf("listed after restart = %v, want the released claim gone", got)

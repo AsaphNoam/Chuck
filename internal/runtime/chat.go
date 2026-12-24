@@ -488,8 +488,9 @@ type currentTurn struct {
 	// answeredTurnID is the latest begun turn for which the provider produced output or a
 	// request: proof it consumed that turn's prompt, so a later failed prompt call does not
 	// make the input look undelivered (FS-03.R100, UR1207-RECOVER-1). Guarded by mu.
-	answeredTurnID string
-	turnSeq        int64
+	answeredTurnID    string
+	recordConsumption func() error // settles the exact writing claim on first output
+	turnSeq           int64
 	// execTurnID is the turn actually executing, distinct from turnSeq, which
 	// a held/Steer successor reservation advances before the old turn's
 	// terminal emission. Events carry it so a consumer never infers ownership
@@ -1347,22 +1348,11 @@ func (c *ChatRuntime) prepareMessageTurn(as *agentState, message Message, turnID
 	}
 	var recorded Event
 	if message.claimTurn != "" {
-		// A claimed prompt is recorded hidden, then a synced marker proves it
-		// durable; both stay unpublished and unindexed until the writing
-		// commit (TS-01.R54 steps 2–3). A marker that is not CommitCommitted
-		// proves nothing, so the claim is released unsent.
-		data := message.promptData()
-		data.Delivery = PromptPendingWrite
-		var ok bool
-		if recorded, ok = c.emitDeferred(as, EvUserPrompt, data); !ok {
-			return turnPrompt{deliveryKey: deliveryKey}, fmt.Errorf("runtime: could not retain the accepted message")
+		var err error
+		recorded, err = c.recordClaimedPrompt(as, message)
+		if err != nil {
+			return turnPrompt{deliveryKey: deliveryKey}, err
 		}
-		as.addPendingWrite(message.RequestID, recorded)
-		marker, ok := c.emitDeferred(as, EvPromptWritten, PromptReceiptData{RequestID: message.RequestID})
-		if !ok {
-			return turnPrompt{deliveryKey: deliveryKey}, fmt.Errorf("runtime: could not record the accepted message for delivery")
-		}
-		as.addPendingWrite(message.RequestID, marker)
 	} else if recorded = c.emit(as, EvUserPrompt, message.promptData()); recorded.Seq == 0 {
 		return turnPrompt{deliveryKey: deliveryKey}, fmt.Errorf("runtime: could not retain the accepted message")
 	}
@@ -1487,6 +1477,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 	}
 	as.turn.quotaContinuation = quotaContinuation
 	as.turn.begunTurnID = turnID
+	as.turn.recordConsumption = nil
 	decision := &promptDecision{ch: make(chan struct{})}
 	as.turn.promptDecided = decision
 	as.mu.Unlock()
@@ -1507,13 +1498,8 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		// it queued for the assignment, with no history row (QUEUED-TAIL-2).
 		var carried Message
 		var lead []map[string]any
-		if live && prompt.assignment {
+		if live && prompt.assignment && prompt.claimTurn == "" {
 			prompt.content, lead, carried, live = c.appendQueuedAssignmentInput(as, turnID, prompt.content)
-		}
-		if lead != nil && prompt.claimTurn != "" {
-			// Assignment turns carry no person claim; should one ever do so,
-			// its pre-write commit stays on the single prompt that carries it.
-			prompt.content, lead = append(prompt.content, lead...), nil
 		}
 		if !live {
 			// Exit/Stop owns the turn's terminal settlement, but nothing was
@@ -1549,18 +1535,27 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		var beforeWrite func() error
 		hookRan, wrote, unconfirmed := false, false, false
 		files := append(prompt.attachments, carried.Attachments...)
-		if prompt.claimTurn != "" {
+		writeID, claim := prompt.requestID, prompt.claimTurn
+		if carried.RequestID != "" {
+			writeID, claim = carried.RequestID, turnID
+		}
+		if claim != "" {
 			beforeWrite = func() error {
 				hookRan = true
 				var refusal error
-				wrote, unconfirmed, refusal = c.markWriting(as, turnID, prompt.requestID, prompt.claimTurn, files)
+				wrote, unconfirmed, refusal = c.markWriting(as, turnID, writeID, claim, files)
 				if refusal != nil {
 					return refusal
 				}
 				if !wrote {
 					return errPromptNotRecorded
 				}
-				c.publishWritten(as, prompt.requestID)
+				as.mu.Lock()
+				as.turn.recordConsumption = func() error {
+					return c.settleWritten(as, writeID, claim, "submitted", "provider_output")
+				}
+				as.mu.Unlock()
+				c.publishWritten(as, writeID)
 				return nil
 			}
 		} else if as.adapter.Type() == antigravityBackendType && len(files) > 0 {
@@ -1593,6 +1588,9 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 				}
 				// A clean command result confirms consumption even if Cancel,
 				// Stop or a later provider failure prevents the continuation.
+				if err = c.settleWritten(as, carried.RequestID, turnID, "submitted", "command_completed"); err != nil {
+					break
+				}
 				carried.RequestID = ""
 				as.cancelMu.Lock()
 				as.cancelMu.Unlock()
@@ -1607,8 +1605,10 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 					if !c.canContinueAfterLead(as, turnID) {
 						return errLeadEnded
 					}
-					if beforeWrite != nil {
-						return beforeWrite()
+					if as.adapter.Type() == antigravityBackendType {
+						as.mu.Lock()
+						defer as.mu.Unlock()
+						return checkAntigravityAttachmentInput(as.caps, files)
 					}
 					return nil
 				}
@@ -1630,19 +1630,18 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			c.afterPromptCall()
 		}
 		if attachmentInputRefused(err) {
-			if prompt.claimTurn != "" {
-				if !c.settleUnwrittenClaim(as, turnID, prompt.requestID, prompt.claimTurn, "attachment_unsupported") {
+			if claim != "" && !wrote {
+				if !c.settleUnwrittenClaim(as, turnID, writeID, claim, "attachment_unsupported") {
 					return
 				}
 			} else {
 				_ = c.messageTransitionReason(as.agentID, prompt.requestID, "released", "prompt", "attachment_unsupported")
 			}
-			_ = c.messageTransitionReason(as.agentID, carried.RequestID, "released", "prompt", "attachment_unsupported")
 			c.emit(as, EvError, ErrorData{Scope: "protocol", Message: err.Error(), Fatal: false})
 			c.completePromptTurn(as, turnID, prompt.deliveryKey, promptReceipts{}, nil, err)
 			return
 		}
-		if prompt.claimTurn != "" && !wrote {
+		if claim != "" && !wrote {
 			// A refusal before the hook, or a writing commit whose outcome is
 			// unknown, holds the turn until the exact receipt is settled: the
 			// gate never reopens on missing evidence (TS-01.R54 step 4).
@@ -1652,7 +1651,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			} else if hookRan {
 				reason = "claim_no_longer_writable"
 			}
-			if !c.settleUnwrittenClaim(as, turnID, prompt.requestID, prompt.claimTurn, reason) {
+			if !c.settleUnwrittenClaim(as, turnID, writeID, claim, reason) {
 				return
 			}
 			if as.isStopped() || !as.canStartTurn(turnID) || errors.Is(err, errTransportClosed) {
@@ -2864,6 +2863,11 @@ func providerOutputUpdate(kind string) bool {
 func (as *agentState) markTurnAnsweredLocked() {
 	if as.turn.turnActive && as.turn.execTurnID != "" && as.turn.execTurnID == as.turn.begunTurnID {
 		as.turn.answeredTurnID = as.turn.execTurnID
+		// Persist consumption before exposing the first reply or permission.
+		// A restart during a long streaming call must not offer a second Send.
+		if record := as.turn.recordConsumption; record != nil && record() == nil {
+			as.turn.recordConsumption = nil
+		}
 	}
 }
 
@@ -4384,7 +4388,8 @@ func rpcDiagnosticAttrs(err error) []any {
 	attrs := []any{"rpc_code", rpcErr.Code, "data_keys", keys}
 	// The provider's error category is a closed token, safe for diagnosis.
 	var kind string
-	if json.Unmarshal(data["errorKind"], &kind) == nil && kind != "" {
+	if json.Unmarshal(data["errorKind"], &kind) == nil && (claudeNonQuotaErrorKinds[kind] ||
+		kind == "billing_error" || kind == "account_on_hold" || kind == "rate_limit") {
 		attrs = append(attrs, "error_kind", strutil.ClipRunes(kind, 40))
 	}
 	return attrs
@@ -4738,11 +4743,12 @@ func promptFailureMessage(as *agentState, err error) string {
 	if as.adapter != nil {
 		backendType = as.adapter.Type()
 	}
-	attrs := []any{"agent", as.agentID, "backend", backendType, "operation", "session/prompt",
-		"message", strutil.ClipRunes(msg, maxPolicyReason)}
+	attrs := []any{"agent", as.agentID, "backend", backendType, "operation", "session/prompt"}
 	attrs = append(attrs, rpcDiagnosticAttrs(err)...)
 	if reason != "" {
-		attrs = append(attrs, "reason", reason)
+		// Policy hooks can append arbitrary text for the person.
+		label, _, _ := strings.Cut(reason, ":")
+		attrs = append(attrs, "reason", label)
 		msg += ": " + reason
 	}
 	slog.Warn("runtime: provider prompt failed", attrs...)

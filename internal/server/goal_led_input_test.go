@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,51 @@ import (
 )
 
 const inputSnapshot = `{"version":2,"title":"x","orchestrator_role":"impl","inputs":[],"stages":[{"id":"stage","title":"Stage","objective":"work","inputs":[],"outputs":[]}]}`
+
+func TestMissedAssignmentInputConsumedBeforeRestart(t *testing.T) {
+	s, ts, log := activationTestServer(t)
+	t.Setenv("FAKEACP_SCENARIO", "hold_turn")
+	t.Setenv("FAKEACP_HOLD_FILE", filepath.Join(t.TempDir(), "hold"))
+	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	task := newAgentTask(t, s, id, "active")
+	if _, err := s.stateStore.DB().Exec("UPDATE tasks SET state='running', assigned_agent_id=? WHERE task_id=?", id, task.TaskID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.stateStore.BindAssignmentInput(state.AttachmentReceipt{AgentID: id, RequestID: "missed", PayloadHash: "hash", Action: "prompt", MessageJSON: `{"text":"missed input"}`}, task.TaskID); err != nil {
+		t.Fatal(err)
+	}
+	ch, unsubscribe, err := s.registry.Chat().Subscribe(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+	s.continueQueuedInput()
+	waitPrompts(t, log, 1)
+	waitFor(t, func() bool {
+		select {
+		case event := <-ch:
+			return event.Type == runtime.EvAssistantText
+		default:
+			return false
+		}
+	})
+	dir := t.TempDir()
+	if _, err := s.stateStore.DB().Exec("VACUUM INTO ?", filepath.Join(dir, "state.db")); err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := state.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restarted.Close()
+	if err := restarted.ReleaseRestartedAttachments(); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := restarted.AttachmentReceipt(id, "missed")
+	if err != nil || rec.Delivery != "submitted" {
+		t.Fatalf("answered input after restart: %+v %v", rec, err)
+	}
+}
 
 // TS-09.R69, TS-10.R29 — input accepted for a starting assignment stays bound
 // to it when that start fails and the same assignment retries.

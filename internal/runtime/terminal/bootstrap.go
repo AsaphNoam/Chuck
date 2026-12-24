@@ -18,6 +18,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	rt "github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 // BootstrapCommand is the hidden first argument of the current Chuck
@@ -60,12 +61,12 @@ type launchRecord struct {
 // bootstrapHandshake is the bootstrap's nonce-bound report of the process it
 // is about to exec into: the same PID, dedicated group and controlling TTY.
 type bootstrapHandshake struct {
-	Nonce   string `json:"nonce"`
-	PID     int    `json:"pid"`
-	PGID    int    `json:"pgid"`
-	BirthUS int64  `json:"birth_us"`
-	TTYDev  uint64 `json:"tty_dev"`
-	Error   string `json:"error,omitempty"`
+	Nonce  string             `json:"nonce"`
+	PID    int                `json:"pid"`
+	PGID   int                `json:"pgid"`
+	Birth  state.ProcessProof `json:"birth"`
+	TTYDev uint64             `json:"tty_dev"`
+	Error  string             `json:"error,omitempty"`
 }
 
 // ownedLaunch is the parent side of one external-driver launch. Its private
@@ -279,21 +280,21 @@ func awaitAdmission(recordPath, nonce string) (*os.File, error) {
 // verifyOwnedProcess independently corroborates a handshake against the OS:
 // a live dedicated group leader with the reported birth, the driver's own PID
 // when it reports one, and the driver's TTY device (TS-01.R41).
-func verifyOwnedProcess(h bootstrapHandshake, driverPID int, ttyPath string) (time.Time, error) {
+func verifyOwnedProcess(h bootstrapHandshake, driverPID int, ttyPath string) (state.ProcessProof, error) {
 	if h.PID <= 0 || h.PGID != h.PID || (driverPID != 0 && driverPID != h.PID) {
-		return time.Time{}, fmt.Errorf("terminal: bootstrap process %d does not match the driver's view", h.PID)
+		return state.ProcessProof{}, fmt.Errorf("terminal: bootstrap process %d does not match the driver's view", h.PID)
 	}
 	if pgid, err := unix.Getpgid(h.PID); err != nil || pgid != h.PID {
-		return time.Time{}, fmt.Errorf("terminal: process %d does not lead its own group", h.PID)
+		return state.ProcessProof{}, fmt.Errorf("terminal: process %d does not lead its own group", h.PID)
 	}
-	birth := time.UnixMicro(h.BirthUS)
-	if h.BirthUS <= 0 || rt.ClassifyProcess(h.PID, birth) != rt.ProcessOwned {
-		return time.Time{}, fmt.Errorf("terminal: process %d identity could not be proved", h.PID)
+	birth := h.Birth
+	if rt.ClassifyProcess(h.PID, birth) != rt.ProcessOwned {
+		return state.ProcessProof{}, fmt.Errorf("terminal: process %d identity could not be proved", h.PID)
 	}
 	if ttyPath != "" {
 		var st unix.Stat_t
 		if err := unix.Stat(ttyPath, &st); err != nil || uint64(st.Rdev) != h.TTYDev {
-			return time.Time{}, fmt.Errorf("terminal: process %d is not attached to %s", h.PID, ttyPath)
+			return state.ProcessProof{}, fmt.Errorf("terminal: process %d is not attached to %s", h.PID, ttyPath)
 		}
 	}
 	return birth, nil
@@ -374,7 +375,7 @@ func proveForeground(h *bootstrapHandshake) error {
 	if err != nil {
 		return fmt.Errorf("process birth unavailable: %w", err)
 	}
-	h.BirthUS = birth.UnixMicro()
+	h.Birth = birth
 	return nil
 }
 

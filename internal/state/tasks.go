@@ -111,6 +111,9 @@ const taskRunOpenClause = `
       AND (r.state IN ('stopping', 'stopped', 'completed')
         OR p.state IS NULL OR p.state <> 'open'))`
 
+// A closed pipeline's stale ready row cannot reserve a target ahead of live work.
+var olderTaskRunOpenClause = strings.ReplaceAll(taskRunOpenClause, "tasks.task_id", "older.task_id")
+
 // taskCapacityFreeClause is the one budget predicate every admission path
 // shares. It counts each created/woke runtime claim whatever the task state, so
 // a finished or yielding task still holds its slot until its release or yield
@@ -1462,10 +1465,16 @@ SET state = ?, assigned_agent_id = ?, assigned_generation = ?, runtime_claim = ?
   start_attempt_id = ?, start_claimed_at = ?, revision = revision + 1, updated_at = ?
 WHERE task_id = ? AND state = ?
   AND `+noRunningRoomAttempt+`
+  -- The scan may be past a busy target when it becomes idle. Its oldest
+  -- ready task still owns first refusal, even across a page boundary.
+  -- A pending continuation already has exclusive membership.
+  AND (tasks.continuation_pending = 1 OR NOT EXISTS (SELECT 1 FROM tasks AS older WHERE older.state='ready'
+      AND COALESCE(NULLIF(older.assigned_agent_id,''),older.target_agent_id)=?
+      AND older.ready_order < tasks.ready_order`+olderTaskRunOpenClause+`))
   AND (? = ? OR `+taskCapacityFreeClause+`)`+taskRunOpenClause,
 		TaskStarting, reservation.AgentID, reservation.Generation, reservation.Claim,
 		reservation.AttemptID, stamp, stamp,
-		taskID, TaskReady, reservation.AgentID,
+		taskID, TaskReady, reservation.AgentID, reservation.AgentID,
 		reservation.Claim, ClaimBorrowed,
 		ClaimCreated, ClaimWoke, budget)
 	if isUniqueViolation(err) {

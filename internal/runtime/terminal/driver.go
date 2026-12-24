@@ -9,7 +9,8 @@ package terminal
 import (
 	"errors"
 	"os"
-	"time"
+
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 var errViewUncertain = errors.New("terminal: could not verify the view created by the driver")
@@ -58,7 +59,7 @@ type Tab struct {
 	IDs    map[string]string // driver-specific ids → running.driver_ids (§3.1)
 	// Birth is the kernel start time of the PGID leader, proved by the driver
 	// (TS-01.R41). A zero Birth is not a usable launch.
-	Birth time.Time
+	Birth state.ProcessProof
 
 	// xterm/PTY driver handles.
 	ptmx   *os.File      // PTY master, bridged to the browser over the WS (§3.4)

@@ -242,7 +242,9 @@ WHERE recovery_attempt_id<>''`); err != nil {
 		return err
 	}
 	now := formatTime(time.Now().UTC())
-	if _, err = tx.Exec(`UPDATE attachment_receipts SET delivery='released',manual_admission_request_id='',handoff_token='',handoff_expires_at='',updated_at=? WHERE delivery IN ('held','prepared','withdrawing') AND assignment_task_id=''`, now); err != nil {
+	if _, err = tx.Exec(`UPDATE attachment_receipts SET delivery='released',
+release_reason=CASE WHEN delivery='prepared' AND claimed_task_id<>'' THEN 'unsent' ELSE release_reason END,
+manual_admission_request_id='',handoff_token='',handoff_expires_at='',updated_at=? WHERE delivery IN ('held','prepared','withdrawing') AND assignment_task_id=''`, now); err != nil {
 		return err
 	}
 	// A claim never reached the pre-write hook: nothing was written (TS-01.R54).
@@ -431,8 +433,8 @@ RETURNING agent_id, request_id`, now)
 // QueuedAssignmentInput lists, oldest first and bounded, the input a person
 // sent this conversation that is still retained for an assignment's next turn,
 // so supervision can show it after navigation or restart (TS-09.R69/R71).
-// Input claimed by a continuation stays listed, first, until that turn records
-// it and marks it submitted (FS-03.R118).
+// A continuation's claim stays listed first until the writing commit makes
+// its transcript event visible (FS-03.R118).
 func (s *Store) QueuedAssignmentInput(agentID string) ([]AttachmentReceipt, error) {
 	out, _, err := s.QueuedAssignmentInputPage(agentID)
 	return out, err
@@ -448,7 +450,7 @@ const MaxQueuedAssignmentInputListed = 16
 func (s *Store) QueuedAssignmentInputPage(agentID string) ([]AttachmentReceipt, bool, error) {
 	rows, err := s.db.Query(`SELECT agent_id,request_id,payload_hash,message_json,action,delivery,outcome,
   CASE WHEN assignment_task_id <> '' THEN assignment_task_id ELSE claimed_task_id END FROM attachment_receipts
-WHERE agent_id = ? AND (assignment_task_id <> '' OR claimed_task_id <> '') AND delivery = 'prepared'
+WHERE agent_id = ? AND (assignment_task_id <> '' OR claimed_task_id <> '') AND delivery IN ('prepared','claimed')
 ORDER BY assignment_task_id <> '', updated_at, rowid LIMIT ?`, agentID, MaxQueuedAssignmentInputListed+1)
 	if err != nil {
 		return nil, false, fmt.Errorf("state: list queued assignment input: %w", err)

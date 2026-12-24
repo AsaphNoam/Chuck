@@ -1462,7 +1462,7 @@ func TestPromptFailureLogsBoundedDiagnostic(t *testing.T) {
 
 	c, spec := newChatTest(t, "stream_text")
 	spec.Generation = "g"
-	spec.Env = append(spec.Env, `FAKEACP_PROMPT_REJECT_DATA={"details":"secret_marker"}`)
+	spec.Env = append(spec.Env, `FAKEACP_PROMPT_REJECT_DATA={"details":"secret_marker","errorKind":"prompt_marker"}`, "FAKEACP_PROMPT_REJECT_MESSAGE=Internal error: prompt_marker")
 	quotaMu, quotaCalls := recordQuotaSettlement(c)
 	h, err := c.Start(context.Background(), spec)
 	if err != nil {
@@ -1484,7 +1484,7 @@ func TestPromptFailureLogsBoundedDiagnostic(t *testing.T) {
 	waitForEvent(t, ch, EvNotice)
 	var ed ErrorData
 	_ = json.Unmarshal(waitForEvent(t, ch, EvError).Data, &ed)
-	if ed.Message != "Internal error" || ed.Fatal {
+	if ed.Message != "Internal error: prompt_marker" || ed.Fatal {
 		t.Fatalf("transcript error = %+v, want the non-fatal peer message only", ed)
 	}
 	// FS-03.A92: status, the turn row, quota settlement and the inline-mail
@@ -1512,7 +1512,7 @@ func TestPromptFailureLogsBoundedDiagnostic(t *testing.T) {
 
 	line := logs.String()
 	for _, want := range []string{"provider prompt failed", "agent=a_test01", "backend=claude-acp",
-		"operation=session/prompt", "rpc_code=-32603", "data_keys=[details]"} {
+		"operation=session/prompt", "rpc_code=-32603", "data_keys=\"[details errorKind]\""} {
 		if !strings.Contains(line, want) {
 			t.Fatalf("diagnostic %q missing %q", line, want)
 		}

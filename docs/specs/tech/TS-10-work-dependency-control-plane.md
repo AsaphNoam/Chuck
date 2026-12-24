@@ -451,7 +451,11 @@ parallel copy of them.
   recovery scans retain a process-local cursor across bounded passes. Tasks use the durable
   readiness ordinal. Mail uses ordering time and row ID. The cursors keep their position,
   so deletion or admission of earlier rows cannot skip later work, and wrap after the backlog
-  ends. They preserve pending rows and their retry policy, keep at most eight effects in flight,
+  ends. Provisional admission of a busy borrowed target does not reset the scan.
+  Admission checks earlier ready work for the same agent across page boundaries,
+  preserving the exclusive claim of an existing continuation. Migration 106 indexes
+  ready targets and the runtime claims counted by slot checks.
+  The scans preserve pending rows and their retry policy, keep at most eight effects in flight,
   and revisit older work after progress rather than permanently selecting the same blocked prefix.
   A task sweep that found the runtime budget full can still reach borrowed work. When capacity
   becomes available it revisits the head before granting a runtime slot to a later task.

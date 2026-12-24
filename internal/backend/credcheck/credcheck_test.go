@@ -271,6 +271,7 @@ exit 2
 // provider: no ambient executable override, no developer install fallbacks.
 func isolateProviderPath(t *testing.T, dir string) {
 	t.Helper()
+	t.Setenv(providerexec.RuntimeRootEnv, "")
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CLAUDE_CODE_EXECUTABLE", "")
@@ -473,6 +474,22 @@ exit 2
 // credential verdict.
 func TestClaudeProberUsesTheSelectedExecutable(t *testing.T) {
 	dir := t.TempDir()
+	root := t.TempDir()
+	t.Setenv(providerexec.RuntimeRootEnv, root)
+	bundle := providerexec.BundledPath(root, "claude")
+	if err := os.MkdirAll(filepath.Dir(bundle), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(root, "called")
+	t.Setenv("BUNDLE_MARKER", marker)
+	if err := os.WriteFile(bundle, []byte("#!/bin/sh\n: > \"$BUNDLE_MARKER\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := os.Stat(marker); !os.IsNotExist(err) {
+			t.Error("inherited Claude bundle ran")
+		}
+	})
 	isolateProviderPath(t, dir)
 	write := func(name, out string) string {
 		path := filepath.Join(dir, name)

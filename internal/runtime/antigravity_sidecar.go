@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/backend"
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
@@ -324,7 +323,7 @@ func (c *ChatRuntime) runAntigravitySidecarRoute(ctx context.Context, spec Sidec
 		now, _ := c.antigravitySidecarBinding(spec.Selection, route, cmd)
 		return now == binding
 	}
-	as, birth, err := startOwnedAntigravitySidecar(cmd, spec.Selection.AntigravityBundleDigest, ad, sink, func(pid int, birth time.Time) error {
+	as, birth, err := startOwnedAntigravitySidecar(cmd, spec.Selection.AntigravityBundleDigest, ad, sink, func(pid int, birth state.ProcessProof) error {
 		next := *a.Allocation
 		next.PID, next.Birth = pid, birth
 		return update(next)
@@ -377,19 +376,19 @@ func failAntigravitySidecarContext(out SidecarOutcome, err error) SidecarOutcome
 // The bootstrap shares the adapter's eventual PID and process group. It
 // exits on EOF if Chuck dies before recording birth and releasing exec.
 func startOwnedAntigravitySidecar(cmd *exec.Cmd, bundleDigest string, ad backend.BackendAdapter, sink *sidecarSink,
-	record func(int, time.Time) error, recheck func() bool) (*agentState, time.Time, error) {
+	record func(int, state.ProcessProof) error, recheck func() bool) (*agentState, state.ProcessProof, error) {
 	if err := os.Mkdir(cmd.Dir, 0o700); err != nil {
-		return nil, time.Time{}, err
+		return nil, state.ProcessProof{}, err
 	}
 	reader, writer, err := os.Pipe()
 	if err != nil {
-		return nil, time.Time{}, err
+		return nil, state.ProcessProof{}, err
 	}
 	defer reader.Close()
 	defer writer.Close()
 	argv, env, err := providerexec.AntigravityChild(append([]string{cmd.Path}, cmd.Args[1:]...), cmd.Env, bundleDigest)
 	if err != nil {
-		return nil, time.Time{}, err
+		return nil, state.ProcessProof{}, err
 	}
 	args := append([]string{"-p", "-c", `IFS= read -r ready <&3 && [ "$ready" = start ] || exit 1
 exec 3<&-
@@ -399,7 +398,7 @@ exec "$@"`, "chuck-sidecar"}, argv...)
 	bootstrap.ExtraFiles = []*os.File{reader}
 	as, err := startIsolatedCommand(bootstrap, ad, bootstrap.Start, sink.onNotification, sink.onRequest)
 	if err != nil {
-		return nil, time.Time{}, err
+		return nil, state.ProcessProof{}, err
 	}
 	birth := ProcessBirth(as.pgid)
 	if birth.IsZero() {
@@ -418,7 +417,7 @@ exec "$@"`, "chuck-sidecar"}, argv...)
 	return as, birth, err
 }
 
-func stopOwnedAntigravitySidecar(as *agentState, birth time.Time) bool {
+func stopOwnedAntigravitySidecar(as *agentState, birth state.ProcessProof) bool {
 	if as == nil {
 		return true
 	}
@@ -634,7 +633,7 @@ func (c *ChatRuntime) CleanupAntigravitySidecar(ctx context.Context, owner strin
 		current, _ := c.antigravitySidecarBinding(sel, p.Route, cmd)
 		return current == binding
 	}
-	as, birth, err := startOwnedAntigravitySidecar(cmd, sel.AntigravityBundleDigest, ad, sink, func(pid int, birth time.Time) error {
+	as, birth, err := startOwnedAntigravitySidecar(cmd, sel.AntigravityBundleDigest, ad, sink, func(pid int, birth state.ProcessProof) error {
 		started := next
 		started.Recovery = &state.SidecarLocalProcess{Scratch: cwd, PID: pid, Birth: birth}
 		if err := update(a, started); err != nil {
@@ -659,7 +658,7 @@ func (c *ChatRuntime) CleanupAntigravitySidecar(ctx context.Context, owner strin
 	return os.RemoveAll(p.Scratch)
 }
 
-func stopRecordedSidecar(pid int, birth time.Time) error {
+func stopRecordedSidecar(pid int, birth state.ProcessProof) error {
 	// A reserved scratch with no recorded PID could only have started the
 	// bootstrap. Its gate cannot have opened, and dies with the owner pipe.
 	if pid == 0 && birth.IsZero() {

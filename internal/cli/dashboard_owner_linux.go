@@ -6,7 +6,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -130,10 +129,6 @@ func (c *dashboardClaim) ownPidInfo(port int) (pidInfo, error) {
 	return pidInfo{PID: os.Getpid(), Port: port, RouteFD: int(f.Fd()), BootID: boot, StartTicks: stat.StartTicks}, nil
 }
 
-// A truncated boot ID cannot prove a restart. The kernel writes a UUID
-// in lowercase hexadecimal at /proc/sys/kernel/random/boot_id.
-var bootIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-
 // F_OFD_GETLK reports no owner PID. Check the kernel's lock entry on
 // this process's exact descriptor and the selected home's physical file.
 func ownsRoute(home string, info pidInfo) bool {
@@ -164,7 +159,7 @@ func ownsRoute(home string, info pidInfo) bool {
 
 func classifyRecord(home string, info pidInfo) (dashboardOwner, error) {
 	if info.PID <= 0 || info.PID > math.MaxInt32 || info.Port <= 0 || info.Port > 65535 ||
-		info.BootID != "" && !bootIDPattern.MatchString(info.BootID) {
+		info.BootID != "" && !runtime.ValidBootID(info.BootID) {
 		return ownerUnproved, errors.New("the record is damaged")
 	}
 	gone := func() bool { return errors.Is(syscall.Kill(info.PID, 0), syscall.ESRCH) }

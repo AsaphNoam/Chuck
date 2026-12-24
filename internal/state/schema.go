@@ -1367,6 +1367,21 @@ BEGIN
   UPDATE tasks SET ready_order = (SELECT ordinal FROM task_ready_counter) WHERE task_id = NEW.task_id;
 END;`,
 	},
+	{
+		version: 105,
+		sql: `ALTER TABLE running ADD COLUMN boot_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE running ADD COLUMN start_ticks INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE terminal_starts ADD COLUMN boot_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE terminal_starts ADD COLUMN start_ticks INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE antigravity_fork_attempts ADD COLUMN boot_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE antigravity_fork_attempts ADD COLUMN start_ticks INTEGER NOT NULL DEFAULT 0;`,
+	},
+	{
+		version: 106,
+		sql: `CREATE INDEX idx_tasks_runtime_claim ON tasks(runtime_claim);
+CREATE INDEX idx_tasks_ready_target ON tasks(COALESCE(NULLIF(assigned_agent_id,''),target_agent_id),ready_order)
+WHERE state='ready';`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

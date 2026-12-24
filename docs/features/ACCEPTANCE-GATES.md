@@ -477,6 +477,9 @@ Keep each route unavailable until its own receipt qualifies it.
   - Put Windows shims first on PATH. Check symlinks, explicit provider and login
     overrides, Linux markers and Bundle. Use a Linux-home repository. Verify REST,
     SSE, terminal WebSocket input, approval, file save and browser reconnect.
+  - For ARCH-POST030-3, keep a chat and terminal running across host sleep and
+    a WSL clock correction. Check both survive periodic reconciliation, then verify
+    Stop and restart against the recorded boot ID and start ticks.
   - Record history, task owner and provider inputs. Terminate only the disposable
     distribution mid-turn. Restart as the same user and compare the API and browser
     with the saved evidence. Check for stale processes, duplicate prompts and

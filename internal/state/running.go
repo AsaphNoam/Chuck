@@ -12,12 +12,11 @@ import (
 func (s *Store) ReadRunning(id string) (RunningEntry, error) {
 	var r RunningEntry
 	var startedAt, driverIDs string
-	var birthUS int64
 	err := s.db.QueryRow(`
-SELECT agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us
+SELECT agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us, boot_id, start_ticks
 FROM running
 WHERE agent_id = ?`, id).Scan(
-		&r.AgentID, &r.PID, &r.SessionID, &r.Interface, &r.TTY, &r.Driver, &driverIDs, &r.HookToken, &startedAt, &r.FastAvailable, &r.SteeringAvailable, &r.Generation, &birthUS,
+		&r.AgentID, &r.PID, &r.SessionID, &r.Interface, &r.TTY, &r.Driver, &driverIDs, &r.HookToken, &startedAt, &r.FastAvailable, &r.SteeringAvailable, &r.Generation, &r.ProcessBirth.UnixUS, &r.ProcessBirth.BootID, &r.ProcessBirth.StartTicks,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return RunningEntry{}, ErrNotFound
@@ -26,7 +25,6 @@ WHERE agent_id = ?`, id).Scan(
 		return RunningEntry{}, fmt.Errorf("state: read running: %w", err)
 	}
 	r.DriverIDs = decodeDriverIDs(driverIDs)
-	r.ProcessBirth = decodeProcessBirth(birthUS)
 	r.StartedAt, err = parseTime(startedAt)
 	if err != nil {
 		return RunningEntry{}, wrapTimeErr("running.started_at", err)
@@ -34,20 +32,31 @@ WHERE agent_id = ?`, id).Scan(
 	return r, nil
 }
 
-// encodeProcessBirth stores a kernel birth time at microsecond precision;
-// zero (unknown proof) stays 0.
-func encodeProcessBirth(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
-	}
-	return t.UnixMicro()
+// ProcessProof stores either Darwin's kernel timestamp or Linux's boot-scoped
+// start ticks. Linux never derives the second form from a legacy timestamp.
+type ProcessProof struct {
+	UnixUS     int64
+	BootID     string
+	StartTicks int64
 }
 
-func decodeProcessBirth(us int64) time.Time {
-	if us <= 0 {
-		return time.Time{}
+func (p ProcessProof) IsZero() bool { return p == (ProcessProof{}) }
+
+// Older edit and sidecar receipts encoded birth as a time.Time string.
+func (p *ProcessProof) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		var legacy time.Time
+		if err := json.Unmarshal(data, &legacy); err != nil {
+			return err
+		}
+		*p = ProcessProof{}
+		if !legacy.IsZero() {
+			p.UnixUS = legacy.UnixMicro()
+		}
+		return nil
 	}
-	return time.UnixMicro(us).UTC()
+	type proof ProcessProof
+	return json.Unmarshal(data, (*proof)(p))
 }
 
 // WriteRunning inserts or updates a running entry.
@@ -68,8 +77,8 @@ func WriteConfirmedChatStart(tx *sql.Tx, agent Agent, r RunningEntry, st Status)
 
 func writeRunning(db statusExecer, r RunningEntry) error {
 	_, err := db.Exec(`
-INSERT INTO running(agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO running(agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us, boot_id, start_ticks)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(agent_id) DO UPDATE SET
     pid = excluded.pid,
     session_id = excluded.session_id,
@@ -82,8 +91,10 @@ ON CONFLICT(agent_id) DO UPDATE SET
     fast_available = excluded.fast_available,
     steering_available = excluded.steering_available,
     generation = excluded.generation,
-    process_birth_us = excluded.process_birth_us`,
-		r.AgentID, r.PID, r.SessionID, r.Interface, r.TTY, r.Driver, encodeDriverIDs(r.DriverIDs), r.HookToken, formatTime(r.StartedAt), r.FastAvailable, r.SteeringAvailable, r.Generation, encodeProcessBirth(r.ProcessBirth),
+    process_birth_us = excluded.process_birth_us,
+    boot_id = excluded.boot_id,
+    start_ticks = excluded.start_ticks`,
+		r.AgentID, r.PID, r.SessionID, r.Interface, r.TTY, r.Driver, encodeDriverIDs(r.DriverIDs), r.HookToken, formatTime(r.StartedAt), r.FastAvailable, r.SteeringAvailable, r.Generation, r.ProcessBirth.UnixUS, r.ProcessBirth.BootID, r.ProcessBirth.StartTicks,
 	)
 	if err != nil {
 		return fmt.Errorf("state: write running: %w", err)
@@ -94,7 +105,7 @@ ON CONFLICT(agent_id) DO UPDATE SET
 // ListRunning returns all running entries.
 func (s *Store) ListRunning() ([]RunningEntry, error) {
 	rows, err := s.db.Query(`
-SELECT agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us
+SELECT agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us, boot_id, start_ticks
 FROM running
 ORDER BY started_at, agent_id`)
 	if err != nil {
@@ -106,12 +117,10 @@ ORDER BY started_at, agent_id`)
 	for rows.Next() {
 		var r RunningEntry
 		var startedAt, driverIDs string
-		var birthUS int64
-		if err := rows.Scan(&r.AgentID, &r.PID, &r.SessionID, &r.Interface, &r.TTY, &r.Driver, &driverIDs, &r.HookToken, &startedAt, &r.FastAvailable, &r.SteeringAvailable, &r.Generation, &birthUS); err != nil {
+		if err := rows.Scan(&r.AgentID, &r.PID, &r.SessionID, &r.Interface, &r.TTY, &r.Driver, &driverIDs, &r.HookToken, &startedAt, &r.FastAvailable, &r.SteeringAvailable, &r.Generation, &r.ProcessBirth.UnixUS, &r.ProcessBirth.BootID, &r.ProcessBirth.StartTicks); err != nil {
 			return nil, fmt.Errorf("state: scan running: %w", err)
 		}
 		r.DriverIDs = decodeDriverIDs(driverIDs)
-		r.ProcessBirth = decodeProcessBirth(birthUS)
 		r.StartedAt, err = parseTime(startedAt)
 		if err != nil {
 			return nil, wrapTimeErr("running.started_at", err)

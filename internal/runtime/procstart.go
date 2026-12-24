@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"syscall"
 	"time"
+
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 var errProcessStartUnknown = errors.New("runtime: process start time unavailable")
@@ -53,11 +56,9 @@ const (
 )
 
 // ClassifyProcess compares a recorded leader PID and kernel birth with the
-// live process table (TS-02.R54, INV §9). Births are compared exactly at the
-// stored microsecond precision, which both readers report without loss
-// (Darwin's kernel microseconds; Linux's boot second plus 10 ms ticks). A live
-// PID with any other birth was reused after the recorded process died.
-func ClassifyProcess(pid int, birth time.Time) ProcessState {
+// live process table (TS-02.R54, INV §9). Proof formats must agree before a
+// mismatch can establish PID reuse. Legacy Linux wall times prove neither.
+func ClassifyProcess(pid int, birth state.ProcessProof) ProcessState {
 	if !PidAlive(pid) {
 		return ProcessExited
 	}
@@ -72,7 +73,25 @@ func ClassifyProcess(pid int, birth time.Time) ProcessState {
 		}
 		return ProcessUnverified
 	}
-	if started.UnixMicro() != birth.UnixMicro() {
+	return compareProcessProof(started, birth)
+}
+
+// A truncated boot ID cannot prove a restart. The kernel writes a UUID
+// in lowercase hexadecimal at /proc/sys/kernel/random/boot_id.
+var bootIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// ValidBootID accepts only a complete kernel boot identifier.
+func ValidBootID(id string) bool { return bootIDPattern.MatchString(id) }
+
+func compareProcessProof(live, recorded state.ProcessProof) ProcessState {
+	if live.BootID != "" {
+		if !ValidBootID(recorded.BootID) || recorded.StartTicks <= 0 || recorded.UnixUS != 0 {
+			return ProcessUnverified
+		}
+	} else if recorded.UnixUS <= 0 || recorded.BootID != "" || recorded.StartTicks != 0 {
+		return ProcessUnverified
+	}
+	if live != recorded {
 		return ProcessExited
 	}
 	return ProcessOwned
@@ -93,13 +112,13 @@ func LeaderlessGroup(pid int) bool {
 // ProcessBirth captures a freshly spawned child's kernel birth while the
 // caller still holds it unreaped, so the PID cannot have been reused. Zero
 // means the platform cannot report it, which later refuses destruction.
-func ProcessBirth(pid int) time.Time {
+func ProcessBirth(pid int) state.ProcessProof {
 	if pid <= 0 {
-		return time.Time{}
+		return state.ProcessProof{}
 	}
 	t, err := ProcessStartTime(pid)
 	if err != nil {
-		return time.Time{}
+		return state.ProcessProof{}
 	}
 	return t
 }
@@ -161,7 +180,7 @@ func ContainCommand(cmd *exec.Cmd) {
 // Darwin. It returns nil once the leader is gone and the dedicated group has
 // been swept, and a ProcessUnverifiedError without signaling an unproved PID
 // or a group whose leader was already gone before this call.
-func StopRecordedProcess(pid int, birth time.Time, grace time.Duration) error {
+func StopRecordedProcess(pid int, birth state.ProcessProof, grace time.Duration) error {
 	switch ClassifyProcess(pid, birth) {
 	case ProcessExited:
 		if LeaderlessGroup(pid) {

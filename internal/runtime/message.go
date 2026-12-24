@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"io"
@@ -78,13 +79,21 @@ func (c *ChatRuntime) SetMessageOutcomeHandler(fn func(string, string, string) e
 	c.messageMu.Unlock()
 }
 
-func (c *ChatRuntime) offerCarriedInputRecovery(as *agentState, requestID, reason string) {
-	if err := c.messageTransitionReason(as.agentID, requestID, "unknown", "prompt", reason); err == nil {
-		c.observeTransition(as.agentID, requestID, "unknown")
-	} else {
-		slog.Warn("runtime: could not settle carried input", "agent", boundedMessageIdentity(as.agentID),
-			"request_id", boundedMessageIdentity(requestID))
+// recordClaimedPrompt keeps both events hidden until the transport commits writing.
+func (c *ChatRuntime) recordClaimedPrompt(as *agentState, message Message) (Event, error) {
+	data := message.promptData()
+	data.Delivery = PromptPendingWrite
+	recorded, ok := c.emitDeferred(as, EvUserPrompt, data)
+	if !ok {
+		return Event{}, errors.New("runtime: could not retain the accepted message")
 	}
+	as.addPendingWrite(message.RequestID, recorded)
+	marker, ok := c.emitDeferred(as, EvPromptWritten, PromptReceiptData{RequestID: message.RequestID})
+	if !ok {
+		return Event{}, errors.New("runtime: could not record the accepted message for delivery")
+	}
+	as.addPendingWrite(message.RequestID, marker)
+	return recorded, nil
 }
 
 // queuedInputPreamble introduces a person's queued input inside the
@@ -108,11 +117,12 @@ func (c *ChatRuntime) appendQueuedAssignmentInput(as *agentState, turnID string,
 		_ = c.messageTransitionReason(as.agentID, message.RequestID, "released", "prompt", "stopped_before_send")
 		return prompt, nil, Message{}, false
 	}
-	if c.emit(as, EvUserPrompt, message.promptData()).Seq == 0 {
+	if ok, err := as.store.ClaimDirectChatInput(as.agentID, message.RequestID, turnID); err != nil || !ok {
 		_ = c.messageTransition(as.agentID, message.RequestID, "released")
 		return prompt, nil, Message{}, true
 	}
-	if err := c.messageTransition(as.agentID, message.RequestID, "submitted"); err != nil {
+	if _, err := c.recordClaimedPrompt(as, message); err != nil {
+		c.settleUnwrittenClaim(as, turnID, message.RequestID, turnID, "journal_failed")
 		return prompt, nil, Message{}, true
 	}
 	if as.invokesAdvertisedCommand(message.Text) {

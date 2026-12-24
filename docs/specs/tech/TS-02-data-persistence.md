@@ -790,10 +790,12 @@ destructive action. No claim of atomic identity-and-signal is made on platforms 
 primitive; unknown/mismatch fails closed. Do not manufacture proof for legacy rows.
 *Implementation:* migration 56 adds `running.process_birth_us` (kernel birth of the dedicated group
 leader, unix microseconds; `0` is unknown). The PID column names that leader, so PGID equals PID.
-A token-bound `running` hook that changes the PID resets birth to unknown. The proof version is
-implicit in this column until a later proof field needs an explicit version. Ownership requires
-the live birth to equal this value exactly in microseconds (both readers report it without loss);
-there is no tolerance. A recorded leader that is gone while its group ID still has members is
+A token-bound `running` hook that changes the PID resets birth to unknown. Migration 105 adds
+`boot_id` and `start_ticks` to running, terminal startup and fork records. These fields
+identify the Linux proof format. Linux compares both kernel values exactly across restart
+and WSL clock corrections. A live PID with only a legacy wall time remains unverified.
+Darwin keeps the exact microsecond comparison. Terminal bootstrap, sidecar and edit
+receipts use the same platform proof. A recorded leader that is gone while its group ID still has members is
 leaderless: its continuity cannot be proved, so Stop refuses and reconciliation retains the row
 until the members are gone. A live terminal Stop that cannot prove its group refuses and keeps its
 view, row and registry claim; only a confirmed exit (never an unreadable birth) runs exit

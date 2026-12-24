@@ -781,8 +781,10 @@ task-backed controller; do not add a second executor for simple sequences.
   must be included in any approved replacement handoff. This specializes TS-10.R29 and repairs
   WAIT-PROMPT's receipt ordering without bypassing lifecycle admission or treating an ordinary
   answer as tool approval. The fake ACP regression exercises terminal AIR failure during both
-  carried assignment input and a leading provider command. It checks recovery after startup
-  reconciliation. The tests also verify that provider output or a completed lead preserves
+  carried assignment input and a leading provider command. Both use the claimed prompt
+  journal and transport write boundary (TS-01.R54). Startup releases unwritten claims
+  as unsent and offers uncertain writes only when quota recovery does not own them.
+  The first correlated output or successful lead settles consumption before continuation. The tests also verify that provider output or a completed lead preserves
   submitted delivery after a failure or cancellation. After a paused attempt's immutable result,
   an answer creates a new visit through the common continuation transaction; it does not
   reopen/rewrite that finished task.

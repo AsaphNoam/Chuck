@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -506,6 +507,59 @@ func TestFiringASignalReleasesOnlyItsProjectsArms(t *testing.T) {
 func reservation(attemptID, agentID, claim string) TaskReservation {
 	return TaskReservation{
 		AttemptID: attemptID, AgentID: agentID, Generation: "g_" + attemptID, Claim: claim,
+	}
+}
+
+// TS-10.R17: finished tasks can still own a runtime pending cleanup.
+func TestCapacityIndexUpgradeWithRetainedTasks(t *testing.T) {
+	home := t.TempDir()
+	s, err := Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.db.Exec(`DROP INDEX idx_tasks_runtime_claim;
+DROP INDEX idx_tasks_ready_target;
+DELETE FROM schema_migrations WHERE version=106;
+WITH RECURSIVE history(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM history WHERE n<5000)
+INSERT INTO tasks(task_id,project,display_name,instruction,target_kind,state,created_by_kind,created_at,updated_at,runtime_claim)
+SELECT 'tk_'||n,'p','finished','','agent','finished','person','2026-01-01','2026-01-01',
+CASE n WHEN 1 THEN 'created' WHEN 2 THEN 'woke' WHEN 3 THEN 'borrowed' ELSE '' END FROM history;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var retained int
+	if err := s.db.QueryRow("SELECT count(*) FROM tasks").Scan(&retained); err != nil || retained != 5000 {
+		t.Fatalf("history %d: %v", retained, err)
+	}
+	for budget, want := range map[int]bool{2: false, 3: true} {
+		if free, err := s.TaskRuntimeCapacityFree(budget); err != nil || free != want {
+			t.Fatalf("budget %d: free %v, %v", budget, free, err)
+		}
+	}
+	rows, err := s.db.Query("EXPLAIN QUERY PLAN SELECT "+taskCapacityFreeClause, ClaimCreated, ClaimWoke, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan += detail + "\n"
+	}
+	if rows.Err() != nil || !strings.Contains(plan, "SEARCH live USING COVERING INDEX idx_tasks_runtime_claim") {
+		t.Fatalf("capacity plan: %s %v", plan, rows.Err())
 	}
 }
 

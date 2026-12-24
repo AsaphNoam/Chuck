@@ -41,6 +41,30 @@ func transcriptEvent(t *testing.T, agentID string, seq int, typ string, data any
 	return string(line) + "\n"
 }
 
+func TestLiveProcessProofSurvivesChatAndTerminalSweeps(t *testing.T) {
+	s := testServer(t, true)
+	if s.terminal == nil {
+		t.Fatal("missing terminal reconciler")
+	}
+	id := seedHookAgent(t, s)
+	birth := runtime.ProcessBirth(os.Getpid())
+	if birth.IsZero() {
+		t.Fatal("missing kernel birth")
+	}
+	for _, kind := range []string{"chat", "terminal"} {
+		r := state.RunningEntry{AgentID: id, PID: os.Getpid(), Interface: kind, StartedAt: time.Now().Add(-time.Hour), ProcessBirth: birth}
+		if err := s.stateStore.WriteRunning(r); err != nil {
+			t.Fatal(err)
+		}
+		if n := s.pruneStaleRunning(); n != 0 {
+			t.Fatalf("pruned live %s", kind)
+		}
+		if row, err := s.stateStore.ReadRunning(id); err != nil || row.ProcessBirth != birth {
+			t.Fatalf("lost %s proof: %+v %v", kind, row, err)
+		}
+	}
+}
+
 func TestReconcileSessionsOnceAppliesStaleCorrection(t *testing.T) {
 	srv := testServer(t, true)
 	agentID := seedHookAgent(t, srv)

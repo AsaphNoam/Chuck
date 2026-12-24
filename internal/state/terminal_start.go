@@ -42,9 +42,9 @@ SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM running WHERE agent_id =
 }
 
 func (s *Store) BindTerminalStart(r RunningEntry) error {
-	result, err := s.db.Exec(`UPDATE terminal_starts SET pid = ?, birth_us = ?, driver_ids = ?, tty = ?
+	result, err := s.db.Exec(`UPDATE terminal_starts SET pid = ?, birth_us = ?, boot_id = ?, start_ticks = ?, driver_ids = ?, tty = ?
 WHERE agent_id = ? AND generation = ? AND driver = ? AND pid = 0`,
-		r.PID, encodeProcessBirth(r.ProcessBirth), encodeDriverIDs(r.DriverIDs), r.TTY, r.AgentID, r.Generation, r.Driver)
+		r.PID, r.ProcessBirth.UnixUS, r.ProcessBirth.BootID, r.ProcessBirth.StartTicks, encodeDriverIDs(r.DriverIDs), r.TTY, r.AgentID, r.Generation, r.Driver)
 	return terminalStartMutation(result, err)
 }
 
@@ -60,20 +60,19 @@ func (s *Store) MarkTerminalStartPending(agentID, generation, reason string) err
 
 func (s *Store) ReadTerminalStart(agentID string) (TerminalStart, error) {
 	var start TerminalStart
-	var birth int64
 	var ids string
 	var prior []byte
 	start.AgentID, start.Interface = agentID, "terminal"
-	err := s.db.QueryRow(`SELECT generation, driver, handle, pid, birth_us, driver_ids, tty, fresh, prior_session, reason
+	err := s.db.QueryRow(`SELECT generation, driver, handle, pid, birth_us, boot_id, start_ticks, driver_ids, tty, fresh, prior_session, reason
 FROM terminal_starts WHERE agent_id = ?`, agentID).Scan(&start.Generation, &start.Driver, &start.Handle, &start.PID,
-		&birth, &ids, &start.TTY, &start.Fresh, &prior, &start.Reason)
+		&start.ProcessBirth.UnixUS, &start.ProcessBirth.BootID, &start.ProcessBirth.StartTicks, &ids, &start.TTY, &start.Fresh, &prior, &start.Reason)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TerminalStart{}, ErrNotFound
 	}
 	if err != nil {
 		return TerminalStart{}, err
 	}
-	start.ProcessBirth, start.DriverIDs = decodeProcessBirth(birth), decodeDriverIDs(ids)
+	start.DriverIDs = decodeDriverIDs(ids)
 	if len(prior) > 0 {
 		start.Prior = &TerminalStartPrior{}
 		if err := json.Unmarshal(prior, start.Prior); err != nil {
@@ -111,8 +110,8 @@ func (s *Store) CommitTerminalStart(r RunningEntry, native bool) error {
 		return err
 	}
 	defer tx.Rollback()
-	result, err := tx.Exec(`DELETE FROM terminal_starts WHERE agent_id = ? AND generation = ? AND pid = ? AND birth_us = ?`,
-		r.AgentID, r.Generation, r.PID, encodeProcessBirth(r.ProcessBirth))
+	result, err := tx.Exec(`DELETE FROM terminal_starts WHERE agent_id = ? AND generation = ? AND pid = ? AND birth_us = ? AND boot_id = ? AND start_ticks = ?`,
+		r.AgentID, r.Generation, r.PID, r.ProcessBirth.UnixUS, r.ProcessBirth.BootID, r.ProcessBirth.StartTicks)
 	if err := terminalStartMutation(result, err); err != nil {
 		return err
 	}

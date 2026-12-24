@@ -12,6 +12,7 @@ import (
 	"time"
 
 	rt "github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 // stubUnknownBirth makes a live process's birth unreadable while unknown is
@@ -20,7 +21,7 @@ import (
 func stubUnknownBirth(t *testing.T) *atomic.Bool {
 	t.Helper()
 	var unknown atomic.Bool
-	classifyProcess = func(pid int, birth time.Time) rt.ProcessState {
+	classifyProcess = func(pid int, birth state.ProcessProof) rt.ProcessState {
 		if unknown.Load() && rt.PidAlive(pid) {
 			return rt.ProcessUnverified
 		}
@@ -167,17 +168,23 @@ func TestCancelReprovesXtermGroupBeforeSignal(t *testing.T) {
 	if birth.IsZero() {
 		t.Skip("process birth is unavailable on this platform")
 	}
+	stale := birth
+	if stale.BootID != "" {
+		stale.StartTicks++
+	} else {
+		stale.UnixUS++
+	}
 	reaped := make(chan struct{})
 	close(reaped)
 
 	cases := []struct {
 		name   string
-		birth  time.Time
+		birth  state.ProcessProof
 		exited chan struct{}
 		want   bool
 	}{
 		{"reaped", birth, reaped, false},
-		{"stale birth", birth.Add(-250 * time.Millisecond), make(chan struct{}), false},
+		{"stale birth", stale, make(chan struct{}), false},
 	}
 	for _, tc := range cases {
 		r := New(nil)

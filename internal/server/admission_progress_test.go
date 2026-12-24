@@ -3,11 +3,74 @@ package server
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
+
+func TestBorrowedPageCannotPassOlderTaskForSameAgent(t *testing.T) {
+	s, _, id, release := busyChatServer(t, nil)
+	first := newAgentTask(t, s, id, "first")
+	for i := 1; i <= taskDispatchBatch; i++ {
+		newAgentTask(t, s, id, fmt.Sprintf("later %d", i))
+	}
+	s.dispatchReadyTasks(context.Background())
+	waitFor(t, func() bool { return len(s.taskStartSlots) == 0 })
+	release()
+	waitStatus(t, s, id, "idle")
+	waitFor(t, func() bool {
+		s.dispatchReadyTasks(context.Background())
+		var count int
+		if err := s.stateStore.DB().QueryRow("SELECT COUNT(*) FROM tasks WHERE state='running' AND assigned_agent_id=?", id).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count == 1
+	})
+	row, err := s.stateStore.ReadTask(first.TaskID)
+	if err != nil || row.State != state.TaskRunning || row.StartAttemptCount != 0 {
+		t.Fatalf("oldest after release: %+v %v", row, err)
+	}
+}
+
+func TestBusyBorrowedPageDoesNotHideIdleTask(t *testing.T) {
+	s, ts, log := activationTestServer(t)
+	idle := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	hold := filepath.Join(t.TempDir(), "hold")
+	t.Setenv("FAKEACP_SCENARIO", "hold_turn")
+	t.Setenv("FAKEACP_HOLD_FILE", hold)
+	busy := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	ctx := context.Background()
+	if err := s.registry.SendPrompt(ctx, busy, "stay busy"); err != nil {
+		t.Fatal(err)
+	}
+	waitPrompts(t, log, 1)
+	var page []state.Task
+	for i := 0; i < taskDispatchBatch; i++ {
+		page = append(page, newAgentTask(t, s, busy, fmt.Sprintf("busy %d", i)))
+	}
+	ninth := newAgentTask(t, s, idle, "idle")
+	for range 3 {
+		s.dispatchReadyTasks(ctx)
+		waitFor(t, func() bool { return len(s.taskStartSlots) == 0 })
+	}
+	waitTaskState(t, s, ninth.TaskID, state.TaskRunning)
+	for _, task := range page {
+		row, err := s.stateStore.ReadTask(task.TaskID)
+		if err != nil || row.State != state.TaskReady || row.StartAttemptCount != 0 {
+			t.Fatalf("deferred = %+v %v", row, err)
+		}
+	}
+	if err := os.WriteFile(hold, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	first := dispatchUntilTaskState(t, s, page[0].TaskID, state.TaskRunning)
+	if first.StartAttemptCount != 0 {
+		t.Fatalf("attempts = %d", first.StartAttemptCount)
+	}
+}
 
 // CR-A2-6: more than one read batch of quota-blocked work must not hide a
 // later eligible provider turn, even when its fast-path notification was lost.

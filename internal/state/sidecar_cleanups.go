@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"time"
 )
 
@@ -28,7 +29,8 @@ type SidecarCleanup struct {
 	CreatedAt   time.Time
 	// Allocation changes the row's session key to a unique allocation ID.
 	// Its separately recorded Child is private, verified provider evidence.
-	Allocation *SidecarAllocation
+	Allocation     *SidecarAllocation
+	allocationJSON string
 }
 
 // SidecarAllocation is the creating scope and local ownership evidence for
@@ -38,7 +40,7 @@ type SidecarAllocation struct {
 	Effort                                          string
 	Fast                                            bool
 	PID                                             int
-	Birth                                           time.Time
+	Birth                                           ProcessProof
 	// Older rows lack this flag and may already owe provider disposal.
 	BeforeAllocation bool                 `json:",omitempty"`
 	Recovery         *SidecarLocalProcess `json:",omitempty"`
@@ -47,7 +49,7 @@ type SidecarAllocation struct {
 type SidecarLocalProcess struct {
 	Scratch string
 	PID     int
-	Birth   time.Time
+	Birth   ProcessProof
 }
 
 // ReserveFollowUpSidecar commits the exact allocation before local startup.
@@ -87,9 +89,25 @@ func (s *Store) RecordSidecarAllocationChild(c SidecarCleanup, child string) err
 	return s.UpdateSidecarAllocation(c, after)
 }
 
+// allocationEvidence retains the exact comparison bytes read on restart.
+// Older process births were timestamps, including nested recovery births.
+// Once the caller advances its snapshot, compare the new encoding instead.
+func (c SidecarCleanup) allocationEvidence() ([]byte, error) {
+	if c.allocationJSON != "" {
+		var original *SidecarAllocation
+		if err := json.Unmarshal([]byte(c.allocationJSON), &original); err != nil {
+			return nil, err
+		}
+		if reflect.DeepEqual(original, c.Allocation) {
+			return []byte(c.allocationJSON), nil
+		}
+	}
+	return json.Marshal(c.Allocation)
+}
+
 // UpdateSidecarAllocation advances ownership without replacing newer evidence.
 func (s *Store) UpdateSidecarAllocation(c SidecarCleanup, after SidecarAllocation) error {
-	before, err := json.Marshal(c.Allocation)
+	before, err := c.allocationEvidence()
 	if err != nil {
 		return err
 	}
@@ -116,7 +134,7 @@ func requireSidecarRow(res sql.Result, err error) error {
 
 // VerifySidecarAllocation checks the owed private child before prompt admission.
 func (s *Store) VerifySidecarAllocation(c SidecarCleanup) error {
-	raw, err := json.Marshal(c.Allocation)
+	raw, err := c.allocationEvidence()
 	if err != nil {
 		return err
 	}
@@ -204,6 +222,7 @@ func scanSidecarCleanups(rows *sql.Rows) ([]SidecarCleanup, error) {
 			return nil, err
 		}
 		if allocation != "" {
+			c.allocationJSON = allocation
 			if err := json.Unmarshal([]byte(allocation), &c.Allocation); err != nil {
 				return nil, err
 			}

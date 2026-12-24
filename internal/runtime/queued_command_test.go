@@ -75,7 +75,13 @@ type queuedCommandAgent struct {
 // dependency continuation through the real activation path (TS-09.R69).
 func startQueuedCommandAgent(t *testing.T, backend, scenario, text string, env ...string) *queuedCommandAgent {
 	t.Helper()
+	return startQueuedCommandWithHook(t, backend, scenario, text, nil, env...)
+}
+
+func startQueuedCommandWithHook(t *testing.T, backend, scenario, text string, hook func(string), env ...string) *queuedCommandAgent {
+	t.Helper()
 	c, spec := newChatTest(t, scenario)
+	c.beforePromptWrite = hook
 	c.SetTaskTurnPreparer(stubTaskTurn("assignment continuation"))
 	spec.Generation = "g"
 	spec.BackendType = backend
@@ -144,6 +150,62 @@ VALUES ('tk_q', 'my-app', 'Assignment', '', 'agent', 'waiting', 'pipeline', ?, ?
 		t.Fatalf("activation = %v %v", started, err)
 	}
 	return a
+}
+
+func TestCarriedInputConsumptionDuringOpenTurn(t *testing.T) {
+	a := startQueuedCommandAgent(t, "claude-acp", "hold_turn", "please check")
+	waitFor(t, "streaming reply", func() bool { return a.receipt(t).Delivery == "submitted" })
+	if err := a.st.ReleaseRestartedAttachments(); err != nil {
+		t.Fatal(err)
+	}
+	if offers, _, err := a.st.AttachmentRecoveries(a.id, 0, 20); err != nil || len(offers) != 0 {
+		t.Fatalf("consumed input offered: %v %v", offers, err)
+	}
+}
+
+func TestCarriedInputCrashRecovery(t *testing.T) {
+	for _, input := range []string{"check logs", "/compact"} {
+		t.Run(input, func(t *testing.T) {
+			entered, resume := make(chan struct{}), make(chan struct{})
+			a := startQueuedCommandWithHook(t, "claude-acp", "hold_turn", input, func(string) {
+				close(entered)
+				<-resume
+			}, "FAKEACP_HOLD_SILENT=1")
+			check := func(delivery string) {
+				t.Helper()
+				dir := t.TempDir()
+				if _, err := a.st.DB().Exec("VACUUM INTO ?", filepath.Join(dir, "state.db")); err != nil {
+					t.Fatal(err)
+				}
+				restarted, err := state.Open(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer restarted.Close()
+				if err := restarted.ReleaseRestartedAttachments(); err != nil {
+					t.Fatal(err)
+				}
+				offers, _, err := restarted.AttachmentRecoveries(a.id, 0, 20)
+				if err != nil || len(offers) != 1 || offers[0].Delivery != delivery || offers[0].RequestID != "queued-1" || !strings.Contains(offers[0].MessageJSON, input) || delivery == "released" && offers[0].ReleaseReason != "unsent" {
+					t.Fatalf("want one %s offer, got %+v, %v", delivery, offers, err)
+				}
+			}
+			func() {
+				defer close(resume)
+				select {
+				case <-entered:
+					if len(promptLogBlocks(t, a.promptLog).assignment()) != 0 {
+						t.Fatal("prompt already sent")
+					}
+					check("released")
+				case <-time.After(3 * time.Second):
+					t.Errorf("no pre-write hook, delivery %s", a.receipt(t).Delivery)
+				}
+			}()
+			waitFor(t, "silent call", func() bool { return len(promptLogBlocks(t, a.promptLog).assignment()) == 1 })
+			check("unknown")
+		})
+	}
 }
 
 func (a *queuedCommandAgent) receipt(t *testing.T) state.AttachmentReceipt {

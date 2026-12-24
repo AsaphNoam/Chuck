@@ -158,8 +158,9 @@ func (s *Server) dispatchReadyTasks(ctx context.Context) {
 		s.log.Debug("task dispatch list ready failed", "err", err)
 		return
 	}
-	advanced := false
-	for _, task := range ready {
+	// An admission is provisional. Even a whole page of admitted starts
+	// can defer back to ready while one borrowed chat is busy.
+	for i, task := range ready {
 		plan, ok := s.planTaskStart(task)
 		if !ok || (capacityBlocked && plan.Claim != state.ClaimBorrowed) {
 			continue
@@ -169,8 +170,10 @@ func (s *Server) dispatchReadyTasks(ctx context.Context) {
 		select {
 		case s.taskStartSlots <- struct{}{}:
 		default:
-			s.taskSweepAfter = state.ReadyTaskCursor{}
-			s.taskSweepCapacityBlocked = false
+			if i > 0 {
+				s.taskSweepAfter = ready[i-1].ReadyCursor()
+			}
+			s.taskSweepCapacityBlocked = capacityBlocked
 			return
 		}
 		admitted, ok, full, err := s.stateStore.AdmitReadyTask(task.TaskID, plan, budget)
@@ -184,14 +187,13 @@ func (s *Server) dispatchReadyTasks(ctx context.Context) {
 			<-s.taskStartSlots
 			continue
 		}
-		advanced = true
 		s.publishTaskUpdate(admitted)
 		go func(task state.Task) {
 			defer func() { <-s.taskStartSlots }()
 			s.startAdmittedTask(ctx, task)
 		}(admitted)
 	}
-	if len(ready) == 0 || advanced {
+	if len(ready) < taskDispatchBatch {
 		s.taskSweepAfter = state.ReadyTaskCursor{}
 		s.taskSweepCapacityBlocked = false
 	} else {

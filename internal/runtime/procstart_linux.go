@@ -6,11 +6,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
-)
 
-// linuxClockTicks is USER_HZ, fixed at 100 on every supported Linux ABI.
-const linuxClockTicks = 100
+	"github.com/AsaphNoam/Chuck/internal/state"
+)
 
 // ProcessStat is a live process's kernel identity within one boot.
 type ProcessStat struct {
@@ -50,39 +48,25 @@ func BootID() (string, error) {
 		return "", err
 	}
 	id := strings.TrimSpace(string(raw))
-	if id == "" {
+	if !ValidBootID(id) {
 		return "", errProcessStartUnknown
 	}
 	return id, nil
 }
 
-// ProcessStartTime reports when the live process pid started, so a caller can
-// tell a recorded process from a later one that reused its PID (INV §9).
-func ProcessStartTime(pid int) (time.Time, error) {
+// ProcessStartTime uses the same kernel evidence as the dashboard owner.
+// A WSL clock correction can change /proc/stat btime during a single boot.
+func ProcessStartTime(pid int) (state.ProcessProof, error) {
 	stat, err := ReadProcessStat(pid)
 	if err != nil {
-		return time.Time{}, err
+		return state.ProcessProof{}, err
 	}
-	boot, err := linuxBootTime()
+	if stat.StartTicks <= 0 {
+		return state.ProcessProof{}, errProcessStartUnknown
+	}
+	boot, err := BootID()
 	if err != nil {
-		return time.Time{}, err
+		return state.ProcessProof{}, err
 	}
-	return boot.Add(time.Duration(stat.StartTicks) * time.Second / linuxClockTicks), nil
-}
-
-func linuxBootTime() (time.Time, error) {
-	raw, err := os.ReadFile("/proc/stat")
-	if err != nil {
-		return time.Time{}, err
-	}
-	for _, line := range strings.Split(string(raw), "\n") {
-		if v, ok := strings.CutPrefix(line, "btime "); ok {
-			sec, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
-			if err != nil {
-				break
-			}
-			return time.Unix(sec, 0), nil
-		}
-	}
-	return time.Time{}, errProcessStartUnknown
+	return state.ProcessProof{BootID: boot, StartTicks: stat.StartTicks}, nil
 }

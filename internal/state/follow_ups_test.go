@@ -33,6 +33,49 @@ func capture(t *testing.T, st *Store, c FollowUpCollection, id string, generate 
 	return f
 }
 
+func TestLegacySidecarRecoveryCanAdvanceAfterUpgrade(t *testing.T) {
+	st, home, collection := followUpFixture(t)
+	f := capture(t, st, collection, "capture", true)
+	f, ok, err := st.ClaimFollowUpGeneration(f.ItemID)
+	if err != nil || !ok {
+		t.Fatalf("claim: %v %v", ok, err)
+	}
+	c := SidecarCleanup{Attempt: f.Generation.Attempt, BackendType: "antigravity-acp", Session: "allocated", OwnerID: f.ItemID, Allocation: &SidecarAllocation{Route: "native"}}
+	if err := st.ReserveFollowUpSidecar(c); err != nil {
+		t.Fatal(err)
+	}
+	const legacy = `{"Route":"native","Binding":"binding","Source":"parent","ModelID":"","Scratch":"one","Child":"","Effort":"","Fast":false,"PID":321,"Birth":"2026-01-01T12:01:02.123456+02:00","Recovery":{"Scratch":"two","PID":322,"Birth":"2026-01-01T12:02:02+02:00"}}`
+	if _, err := st.db.Exec("UPDATE sidecar_cleanups SET allocation_json=?", legacy); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	st, err = Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	rows, err := st.PendingSidecarCleanups()
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("pending: %v %v", rows, err)
+	}
+	before := rows[0]
+	if err := st.VerifySidecarAllocation(before); err != nil {
+		t.Fatal(err)
+	}
+	next := *before.Allocation
+	next.Recovery = nil
+	if err := st.UpdateSidecarAllocation(before, next); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateSidecarAllocation(before, next); !errors.Is(err, ErrFollowUpConflict) {
+		t.Fatalf("stale update: %v", err)
+	}
+	before.Allocation = &next
+	if err := st.VerifySidecarAllocation(before); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFollowUpSidecarAllocationSurvivesSupersessionAndRestart(t *testing.T) {
 	st, home, c := followUpFixture(t)
 	f := capture(t, st, c, "capture", true)
