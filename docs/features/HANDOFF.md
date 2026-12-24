@@ -27,7 +27,8 @@ Follow the selected skill. Archives are not live queues.
   are implemented. The build, spec checks and FTS5 suite with four server
   shards passed on macOS. `make test` hit the untagged server package's
   ten-minute timeout. Two [intermittent failures](#review-findings) from
-  the separate checks remain open. See the [review queue](#review-queue) and
+  the separate checks remain open. Review found six issues for the
+  [implementation worker](#wsl-review). See the
   [Windows acceptance matrix](ACCEPTANCE-GATES.md#wsl-2). Linux fixtures
   cannot confirm Windows access.
 
@@ -295,7 +296,8 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 <a id="run-chuck-in-ubuntu-on-wsl-2"></a>
 
-[Run Chuck in Ubuntu on WSL 2](../ready-changes/wsl-support.md) awaits review
+[Run Chuck in Ubuntu on WSL 2](../ready-changes/wsl-support.md) awaits
+[repair](#wsl-review)
 (FS-10.R34–R37, TS-06.R45–R47, TS-01.R55). Ubuntu 24.04 and 26.04 ARM64
 passed the WSL marker, installer and dashboard fixtures. The release owner
 owes [A20–A21](ACCEPTANCE-GATES.md#wsl-2) with the Ubuntu release artifacts.
@@ -653,14 +655,6 @@ is in progress.
   switch shows it above the composer.
 
 ## Review queue
-
-- **Run Chuck in Ubuntu on WSL 2** — `6afac240` through the commit titled
-  "Keep WSL provider selection in Ubuntu and guide Windows browser access"
-  (FS-10.R34–R37/A20–A21, TS-01.R55, TS-06.R45–R47, TS-04.R71/R75,
-  INV §§1–2, 4–6, 8–10, 12, 14–15, 17, 20, 22–24). Review both commits
-  together, especially record replacement before a redial or signal, mounted
-  shims, login overrides and the distinction between Ubuntu readiness and
-  Windows reachability.
 
 - **Busy count on project tabs** — the commit titled "Show busy agent counts on project tabs"
   (FS-02.R90/A72, FS-12.R75/A45; adjacent FS-02.R54, FS-12.R39/R58, TS-08.R44; INV §§1/2/8/13/17).
@@ -1336,6 +1330,87 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+<a id="wsl-review"></a>
+
+### Run Chuck in Ubuntu on WSL 2 — open — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Reviewed `36ba8f67..195678f1` including `6afac240`. The implementation worker
+owns all six repairs together. Keep the two earlier verification failures below
+and the [Windows walkthroughs](ACCEPTANCE-GATES.md#wsl-2) separate.
+
+**WSL-OWNER-1, must fix, difficult.** In `internal/cli/dashboard_owner_linux.go`,
+`classifyRecord` verifies a process birth but never ties that process to the
+selected physical home. Copy a live home's record into a second home, as in a
+restored snapshot. With no lock held there, Start reports the first dashboard,
+operator commands reach it and Stop can terminate it. Only `claimDashboard`
+refuses the contradiction, and those paths bypass it. Require corroboration
+of the selected home's claim for routing and signals. Exercise two homes,
+including a second home locked by a different process, and assert no command
+or signal reaches the first. `TestRecordedPIDNeverAuthorizesAnUnrelatedProcess`
+explicitly skips Stop for the live sleeper without a claim. Replace that
+exception with a refusal check (FS-10.R37, FS-22.R4, TS-01.R55, INV §§9/17/23).
+
+**WSL-ROUTE-1, must fix, medium.** One invocation can change dashboards between
+requests. In `internal/cli/launch.go`, a unique archive match calls
+`runResumeByID` in `resume.go`, which discovers a fresh target. A temporary
+two-listener Go test on macOS changed the recorded port before returning the
+unique match for `impl@app`. A served the archive GET, B received
+`POST /api/sessions/previous/resume` and the CLI exited 0. Linux would verify
+B against B's freshly read record. The same double discovery occurs for
+`agent answer --field` in `operator_question.go` and `task list --project`
+in `operator_workflows.go` through `operatorRun`. Pin one target per invocation.
+Replace the record between requests in command-level tests and require a
+refusal with zero requests at B. `TestReplacedDashboardReceivesNoCommand`
+passes an already pinned target directly to helpers and misses these callers
+(TS-01.R55, TS-06.R47, INV §§2/17/23).
+
+**WSL-WITHDRAW-1, must fix, difficult.** In `internal/cli/dashboard_owner.go`,
+`removeRecord` ignores read and unlink errors and `withdraw` forgets the
+publication even on failure. If the home becomes read-only during shutdown,
+`internal/server/server.go` closes the listener while the record and process
+remain live as requests drain. Another listener can take the port and pass
+the client's post-connect check. Make routing fail closed even when withdrawal
+fails, retain and report the cleanup error, and cover unexpected Serve exit
+too. Hold an active request open, force unlink failure, rebind the port and
+verify the replacement receives no bytes before the old process exits
+(FS-10.R37, TS-01.R55, INV §§4/9/22–24).
+
+**WSL-START-1, must fix, medium.** `internal/server/server.go:Start` admits
+HTTP requests and starts the task dispatcher before `OnReady`. If record
+publication then fails (for example on directory sync), the failure branch
+only cancels HTTP contexts and waits for HTTP shutdown without a deadline.
+It skips lifecycle quiescence, registry shutdown and hook/MCP cleanup. A
+reconnecting browser can already have launched work, or a slow recovery can
+let the dispatcher start it, leaving agents behind after a failed start.
+Gate admission or share bounded teardown. Hold `OnReady`, exercise a start
+with a fake provider, then fail publication and check for surviving processes
+and registrations (TS-01.R55, INV §§4/5/15).
+
+**WSL-DRIVE-1, must fix, medium.** `internal/wsl/wsl.go:WindowsDrives` drops
+the error reading `/proc/self/mounts`. On WSL a failed or partial read leaves
+custom drive roots unprotected. An extensionless Windows npm launcher under
+such a root, or a Linux symlink to it, can win provider, adapter or login
+selection. Distinguish unavailable mount evidence from a verified empty
+table. Inject a failed read with a custom-root marker first on PATH and check
+that no unverified launcher runs and Bundle remains independent
+(FS-10.R36, TS-06.R45, TS-04.R71/R75, INV §§12/24).
+
+**WSL-TEST-1, must fix, medium.** On a Microsoft WSL kernel, clearing the
+child environment in `internal/cli/installer_linux_test.go:ubuntuHost.env`
+still leaves `wsl.Active()` true via `/proc/sys/kernel/osrelease`.
+`TestUbuntuReleaseJourney` expects SSH, `TestUbuntuInstallReportsUnconfirmedDashboards`
+expects desktop opening and SSH, and `TestUbuntuInstallWaitsForADelayedDashboard`
+in `installer_recovery_linux_test.go` requires an opener receipt. Correct
+WSL behavior fails those assertions. Keep the readiness and delay checks on
+both hosts, verify manual opening on WSL and retain desktop and SSH coverage
+on native Ubuntu (TS-06.R35/R46–R47, INV §§12/17).
+
+Review checks on macOS at `195678f1` passed for the existing archive selection,
+dashboard record, logger, auth, drive filter and provider tests selected.
+The temporary automatic-resume test failed as described above. Linux-only
+paths were reviewed statically. No Windows, signed-in provider or browser
+acceptance is claimed.
 
 ### WSL verification — open — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
