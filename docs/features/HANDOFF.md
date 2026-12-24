@@ -697,8 +697,8 @@ request and its continuation. Three focused race runs passed.
 **Closed** with its [replay finding](#quota-progress-review) on 2026-12-24.
 At implementation, all 1,782 UI tests, the production UI build, embedded
 build, spec checks and untagged Go suite passed with the installed runtime
-override unset for Go. All FTS5 packages passed except the unrelated credential
-probe below, which passed separately. Chromium with a fake provider verified
+override unset for Go. All FTS5 packages passed except an unrelated credential
+probe fixture, since repaired (CODEX-PROBE-TIMING-1). Chromium with a fake provider verified
 waiting, resumed work, reload and completion. Screenshots and harness are in
 shared resources under `quota-progress-1/`. No live agent was used.
 
@@ -1494,15 +1494,15 @@ an interrupted start does at restart. FS-16.R25 does not address shutdown.
 
 <a id="usability-second-20261223"></a>
 
-### CODEX-PROBE-TIMING-1 — FTS5 readiness fixture — **Fix model:** trivial/easy — cheapest advertised capable model.
+### CODEX-PROBE-HANG-1 — hung Codex status probe — **Fix model:** trivial/easy — cheapest advertised capable model.
 
-**Worth fixing, cause probable.** During QUOTA-PROGRESS-1 verification on macOS,
-`internal/backend/credcheck/credcheck_test.go:291` reported skipped/no_api_key
-instead of ok in `TestCodexProberAcceptsNativeLoginWithoutAPIKey` at exactly
-2.00 s. The FTS5 package passed alone. The fake executable appears to have
-missed `codex.go`'s two-second deadline (FS-09.R34, TS-04.R15, INV §§12/17).
-Capture elapsed time, context error and whether the fake received login status
-under load before changing the fixture. Preserve the real provider deadline.
+- **Must fix** — `internal/backend/credcheck/native.go` `probeNativeLogin` sets no
+  `WaitDelay` (TS-04.R15, FS-09.R34, INV §§12/17). When the deadline kills the CLI, a
+  grandchild holding its output keeps the check waiting. With a 15 s grandchild and a
+  10 s overall deadline, the check took 15.2 s and returned skipped/timeout instead
+  of trying a valid API key. `TestCodexProberAPIKeyFallbackAfterHungCLI` passes only
+  because it has no overall deadline, and takes 30 s. Bound the wait as
+  `providerexec/probe.go` does, and give that test an overall deadline.
 
 ### USABILITY-SECOND-20261223 — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -241,6 +242,7 @@ func fakeCodexCLI(t *testing.T, out string, code int) (calls string) {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "calls.log")
 	script := fmt.Sprintf(`#!/bin/sh
+[ "$1" = "fixture-warmup" ] && exit 0
 echo "$@" >> %q
 cat >/dev/null 2>&1 &
 if [ "$1" = "login" ] && [ "$2" = "status" ]; then
@@ -250,8 +252,16 @@ fi
 echo "unexpected args: $@" >&2
 exit 2
 `, log, out, code)
-	if err := os.WriteFile(filepath.Join(dir, "codex"), []byte(script), 0o755); err != nil {
+	path := filepath.Join(dir, "codex")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatalf("write fake codex: %v", err)
+	}
+	// macOS assesses a new executable on its first run and serializes those
+	// assessments machine-wide. Under load that alone outlasts the prober's
+	// two-second deadline, so pay it here, before the probe under test. The
+	// warm-up exits before the call log, which still records only probe calls.
+	if out, err := exec.Command(path, "fixture-warmup").CombinedOutput(); err != nil {
+		t.Fatalf("warm fake codex: %v: %s", err, out)
 	}
 	isolateProviderPath(t, dir)
 	return log
