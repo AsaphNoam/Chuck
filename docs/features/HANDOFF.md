@@ -1485,16 +1485,6 @@ an interrupted start does at restart. FS-16.R25 does not address shutdown.
 
 <a id="usability-second-20261223"></a>
 
-### CODEX-PROBE-HANG-1 — hung Codex status probe — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Must fix** — `internal/backend/credcheck/native.go` `probeNativeLogin` sets no
-  `WaitDelay` (TS-04.R15, FS-09.R34, INV §§12/17). When the deadline kills the CLI, a
-  grandchild holding its output keeps the check waiting. With a 15 s grandchild and a
-  10 s overall deadline, the check took 15.2 s and returned skipped/timeout instead
-  of trying a valid API key. `TestCodexProberAPIKeyFallbackAfterHungCLI` passes only
-  because it has no overall deadline, and takes 30 s. Bound the wait as
-  `providerexec/probe.go` does, and give that test an overall deadline.
-
 ### USABILITY-SECOND-20261223 — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Closed by `/fix` after verification of all 24 findings from the

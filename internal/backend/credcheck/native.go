@@ -3,8 +3,10 @@ package credcheck
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/backend/providerauth"
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
@@ -63,9 +65,17 @@ func probeNativeLogin(ctx context.Context, path string, p providerauth.Provider,
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = buildEnv(mergedEnv)
 	cmd.Stdin = nil
+	// The deadline kills only the CLI itself; WaitDelay bounds a grandchild
+	// holding the output pipes open.
+	cmd.WaitDelay = 250 * time.Millisecond
 	out, runErr := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		return nativeUnavailable, out, ctx.Err()
+	}
+	if errors.Is(runErr, exec.ErrWaitDelay) {
+		// The CLI exited zero and only a leftover child held its output, so
+		// this is not a status failure (INV §12).
+		runErr = nil
 	}
 	outcome := nativeUnavailable
 	trimmed := strings.TrimSpace(string(out))

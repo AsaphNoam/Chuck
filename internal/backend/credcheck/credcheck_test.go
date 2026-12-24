@@ -367,7 +367,7 @@ func TestCodexProberAPIKeyFallbackAfterHungCLI(t *testing.T) {
 	cliPath := filepath.Join(dir, "codex")
 	script := `#!/bin/sh
 if [ "$1" = "login" ] && [ "$2" = "status" ]; then
-  sleep 30 &
+  sleep 15 &
   wait
 fi
 exit 1
@@ -390,13 +390,33 @@ exit 1
 	}))
 	defer srv.Close()
 
-	result := codexProber{}.Check(context.Background(), config.Backend{}, config.Model{}, map[string]string{
+	ctx, cancel := context.WithTimeout(context.Background(), DefaultTimeout)
+	defer cancel()
+	result := codexProber{}.Check(ctx, config.Backend{}, config.Model{}, map[string]string{
 		"OPENAI_API_KEY":  "sk-test",
 		"OPENAI_BASE_URL": srv.URL,
 	})
 
 	if result.Status != "ok" {
 		t.Fatalf("status = %q, want ok despite hung CLI (detail=%q)", result.Status, result.Detail)
+	}
+}
+
+// A CLI that exits zero but leaves a child holding its output has not failed
+// its status check; unrecognized output stays skipped (INV §12).
+func TestClaudeProberLeftoverChildIsNotAFailure(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\nsleep 15 &\necho 'unrecognized wording'\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatalf("write fake claude: %v", err)
+	}
+	isolateProviderPath(t, dir)
+
+	ctx, cancel := context.WithTimeout(context.Background(), DefaultTimeout)
+	defer cancel()
+	result := claudeProber{}.Check(ctx, config.Backend{}, config.Model{}, nil)
+	if result.Status != "skipped" || result.Detail != "status_check_unavailable" {
+		t.Fatalf("result = %+v, want skipped/status_check_unavailable", result)
 	}
 }
 
