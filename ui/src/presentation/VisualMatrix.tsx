@@ -16,6 +16,8 @@ import { NoticeRow } from "../components/chat/renderers/NoticeRow";
 import type { AgentState, AgentStatus } from "../api/types";
 import { DndContext } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
+import { ExpandIcon } from "../components/ui/icons";
+import { RuntimeSelect } from "../components/chat/RuntimeSelect";
 import { AgentCard } from "../components/grid/AgentCard";
 import { applyAppearance, effectiveAppearance, type EffectiveAppearance } from "../features/appearance/appearance";
 import { PROJECT_COLOR_PRESETS } from "../lib/projectColors";
@@ -141,23 +143,26 @@ export function VisualMatrix() {
           <QuotaBanner value={{ episode_id: "fixture-check", revision: 2, observed_at: "2026-10-10T10:00:00Z", reset_at: null, due_at: "2026-10-10T11:00:00Z", continuation_state: "scheduled", next_action: "check", checks_remaining: 5 }} onCancel={() => undefined} />
           <div className="chat-runtime-picker">
             <fieldset className="chat-runtime-staged">
-              <legend>Runtime</legend>
-              <div className="form-field"><label htmlFor="matrix-backend">Backend</label><select id="matrix-backend" defaultValue="codex"><option value="codex">Codex (codex)</option></select></div>
-              <div className="form-field"><label htmlFor="matrix-model">Model</label><select id="matrix-model" defaultValue="gpt-5"><option value="gpt-5">GPT-5 (gpt-5)</option></select></div>
+              <legend><VisuallyHidden>Runtime</VisuallyHidden></legend>
+              <RuntimeSelect label="Backend" value="codex" options={[["codex", "Codex (codex)"]]} onChange={() => undefined} />
+              <RuntimeSelect label="Model" value="gpt-5" options={[["gpt-5", "GPT-5 (gpt-5)"]]} onChange={() => undefined} />
             </fieldset>
             <fieldset className="chat-session-settings">
               <legend><VisuallyHidden>Session settings</VisuallyHidden></legend>
-              <div className="form-field"><label htmlFor="matrix-effort">Effort</label><select id="matrix-effort" defaultValue="high"><option value="low">low</option><option value="high">high</option></select></div>
+              <RuntimeSelect label="Effort" value="high" options={[["low", "Low"], ["high", "High"]]} onChange={() => undefined} />
               <label className="chat-fast-toggle"><input type="checkbox" defaultChecked /> Fast mode — higher provider usage</label>
             </fieldset>
-            <fieldset className="chat-permission-modes">
-              <legend>Permissions</legend>
-              <div className="chat-permission-mode-options">
-                {["Manual", "Accept Edits", "Plan Mode", "Don't Ask"].map((name, index) => (
-                  <label key={name} className="chat-permission-mode"><input type="radio" name="matrix-permission-mode" defaultChecked={index === 1} />{name}</label>
-                ))}
-              </div>
-            </fieldset>
+            <div className="chat-permission-modes">
+              <button type="button" className="chat-runtime-control" aria-expanded="true"><span className="chat-runtime-control-label">Permissions</span><ExpandIcon /></button>
+              <fieldset>
+                <legend><VisuallyHidden>Permissions</VisuallyHidden></legend>
+                <div className="chat-permission-mode-options">
+                  {["Manual", "Accept Edits", "Plan Mode", "Don't Ask"].map((name, index) => (
+                    <label key={name} className="chat-permission-mode"><input type="radio" name="matrix-permission-mode" defaultChecked={index === 1} />{name}</label>
+                  ))}
+                </div>
+              </fieldset>
+            </div>
             <div className="chat-runtime-pending">
               <span>Unapplied changes</span>
               <button className="chat-runtime-switch ad-button-primary" type="button">Switch</button>

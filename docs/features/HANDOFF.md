@@ -46,6 +46,13 @@ Follow the selected skill. Archives are not live queues.
   their code is unchanged. Nothing was pushed or published. The README describes Ubuntu
   installation, which works only once a release with Ubuntu assets is published.
 
+- **Chat runtime band (2026-12-24)** — Implemented FS-03.R140/A108 from an operator request:
+  styled Backend, Model and Effort dropdowns, and Permissions folded behind the current mode.
+  Awaiting review below. All 1,778 UI tests, spec checks, the embedded build and a Chromium pass
+  (four appearances at 1024 and 1440px, keyboard, mouse, a staged switch) passed with a fixture
+  agent. No live provider session was used. The script and screenshot are in shared resources
+  `chat-runtime-band/`.
+
 - **Busy count on project tabs (2026-12-24)** — Implemented FS-02.R90/A72 and FS-12.R75/A45 from
   the operator's chosen design: a still number inside a slowly turning amber arc. Awaiting review
   below. All 1,774 UI tests, spec checks, the embedded build and a Chromium pass (four appearances
@@ -656,6 +663,9 @@ is in progress.
 
 ## Review queue
 
+- **Chat runtime band** — the commit titled "Restyle the chat runtime controls and fold
+  permissions" (FS-03.R140/A108; adjacent FS-03.R47/R88, FS-12.R61, TS-08.R55; INV §§8/13/17).
+  Check that effort still applies live while backend and model stage, and focus after folding.
 - **IDLE-QUEUE-1** — "Skip desktop queue notices for fast assignment delivery"
   (FS-03.R48/R50, INV §§8/17/19). Check the 300 ms grace period for the same
   request, incomplete queue reads and the unchanged phone acknowledgment.

@@ -36,3 +36,8 @@ export function projectTitle(
 export function displayLabels(entries: readonly LabelEntry[]): [string, string][] {
   return entries.map(([id]) => [id, displayLabel(entries, id)]);
 }
+
+/** Effort levels are provider ids; people read them capitalized. */
+export function effortLabel(level: string): string {
+  return level === "xhigh" ? "X-high" : level.charAt(0).toUpperCase() + level.slice(1);
+}

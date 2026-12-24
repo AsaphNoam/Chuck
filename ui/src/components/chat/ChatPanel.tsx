@@ -6,7 +6,7 @@ import { RevealInFinderProvider } from "../../lib/revealInFinder";
 import { cancelTurn, resumeAgent, setSessionConfig, stopAgent, switchRuntime } from "../../api/client";
 import { useBackends, useProjects, useRoles } from "../../api/config";
 import { antigravityTerminalReason } from "../../schemas/backends";
-import { projectTitle as projectTitleFor } from "../../lib/labels";
+import { displayLabels, effortLabel, projectTitle as projectTitleFor } from "../../lib/labels";
 import { personaIdentityLabel } from "../../lib/personas";
 import type { AgentState } from "../../api/types";
 import { sseClient } from "../../api/sse";
@@ -26,6 +26,7 @@ import { TranscriptView } from "./TranscriptView";
 import { AgentStage, type PanelSlots } from "./AgentStage";
 import { FilesTab } from "./FilesTab";
 import { PermissionModeToggle } from "./PermissionModeToggle";
+import { RuntimeSelect } from "./RuntimeSelect";
 import { TerminalTab } from "./TerminalTab";
 import { resetRuntimeForBackend, resetRuntimeForModel, type RuntimeSelection } from "../../lib/runtimeSelection";
 import { ownerKey } from "../../features/fileTabs/model";
@@ -34,7 +35,6 @@ import { copyText } from "../../lib/copyText";
 import { RoomCue, ThinkTankTab } from "../../features/thinktank/RoomTurnNotice";
 import { useAgentThinkTanks } from "../../api/thinkTanks";
 import type { FileLink } from "./renderers/filePath";
-import { displayLabels } from "../../lib/labels";
 import { decodeQuotaState } from "../../lib/quota";
 import { QuotaBanner } from "../agent/QuotaBanner";
 import { OverflowMenu } from "../shell/OverflowMenu";
@@ -412,32 +412,33 @@ function AgentPanel({ id }: { id: string }) {
         // Switch, effort and speed apply on selection (FS-12.R61).
         <div className="chat-runtime-picker">
           <fieldset className="chat-runtime-staged">
-            <legend>Runtime</legend>
-            <div className="form-field">
-              <label htmlFor="chat-runtime-backend">Backend</label>
-              <select id="chat-runtime-backend" value={runtime.backend} disabled={!backends || switching} onChange={(event) => setRuntime(resetRuntimeForBackend(backends, event.target.value))}>
-                {!backends?.backends[runtime.backend] && runtime.backend && <option value={runtime.backend}>{runtime.backend}</option>}
-                {displayLabels(Object.entries(backends?.backends ?? {}).map(([id, backend]) => [id, backend.name])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select>
-            </div>
-            <div className="form-field">
-              <label htmlFor="chat-runtime-model">Model</label>
-              <select id="chat-runtime-model" value={runtime.model} disabled={!selectedBackend || switching} onChange={(event) => setRuntime(resetRuntimeForModel(backends, runtime.backend, event.target.value))}>
-                {!selectedModel && runtime.model && <option value={runtime.model}>{runtime.model}</option>}
-                {displayLabels(Object.entries(selectedBackend?.models ?? {}).map(([id, model]) => [id, model.name])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select>
-            </div>
+            <legend><VisuallyHidden>Runtime</VisuallyHidden></legend>
+            <RuntimeSelect
+              label="Backend"
+              value={runtime.backend}
+              options={displayLabels(Object.entries(backends?.backends ?? {}).map(([id, backend]) => [id, backend.name]))}
+              disabled={!backends || switching}
+              onChange={(backend) => setRuntime(resetRuntimeForBackend(backends, backend))}
+            />
+            <RuntimeSelect
+              label="Model"
+              value={runtime.model}
+              options={displayLabels(Object.entries(selectedBackend?.models ?? {}).map(([id, model]) => [id, model.name]))}
+              disabled={!selectedBackend || switching}
+              onChange={(model) => setRuntime(resetRuntimeForModel(backends, runtime.backend, model))}
+            />
           </fieldset>
           {sessionSettings && (
             <fieldset className="chat-session-settings">
               <legend><VisuallyHidden>Session settings</VisuallyHidden></legend>
               {(selectedModel?.efforts ?? []).length > 0 && (
-                <div className="form-field">
-                  <label htmlFor="chat-runtime-effort">Effort</label>
-                  <select id="chat-runtime-effort" value={runtime.effort} disabled={switching || !!applyingSetting} onChange={(event) => stagedRuntime ? setRuntime((current) => ({ ...current, effort: event.target.value })) : void applySetting({ effort: event.target.value }, "effort")}>
-                    {selectedModel!.efforts!.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
-                  </select>
-                </div>
+                <RuntimeSelect
+                  label="Effort"
+                  value={runtime.effort ?? ""}
+                  options={selectedModel!.efforts!.map((effort) => [effort, effortLabel(effort)])}
+                  disabled={switching || !!applyingSetting}
+                  onChange={(effort) => stagedRuntime ? setRuntime((current) => ({ ...current, effort })) : void applySetting({ effort }, "effort")}
+                />
               )}
               {currentModel?.fast && (
                 // The catalog says this model can go fast, but only the live

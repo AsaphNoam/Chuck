@@ -10,7 +10,7 @@ import { useLaunchAgent, type LaunchParams } from "../../api/config";
 import { useConfigSources } from "../../api/configSources";
 import { antigravityTerminalReason, launchSupportFor } from "../../schemas/backends";
 import { resetRuntimeForBackend, resetRuntimeForModel, terminalOptionTitle } from "../../lib/runtimeSelection";
-import { displayLabel, displayLabels } from "../../lib/labels";
+import { displayLabel, displayLabels, effortLabel } from "../../lib/labels";
 import { describeProviderRuntime, hasProviderSource } from "../../lib/providerRuntime";
 import { ChoiceTrack, LaunchRuntimePicker, withSelected, type Choice } from "./LaunchRuntimePicker";
 import { useSuggestedName } from "./useSuggestedName";
@@ -19,7 +19,6 @@ import { BackendSettingsLink, isProviderSetupErrorCode } from "../settings/backe
 import { GroupPicker, groupNameError, projectGroupLabels } from "../../components/ui/GroupPicker";
 import { isCanonicalNoPersona, personaLabel } from "../../lib/personas";
 
-const effortLabel = (level: string) => level === "xhigh" ? "X-high" : level.charAt(0).toUpperCase() + level.slice(1);
 
 interface NewAgentModalProps {
   open: boolean;
