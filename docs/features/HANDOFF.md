@@ -130,8 +130,7 @@ Follow the selected skill. Archives are not live queues.
   PHONE-REPORT-LINK-1, ARCH-POST029-4, AIR-SETTLE-1, SIDECAR-STDIN-VERIFY-1,
   STOPPED-RECENCY-VERIFY-1, UI-REMOTE-GAPS-1, CLI-PIPELINE-STOP-1 and MAC-MEMORY-1
   are closed on local main through `769269f3`. Remaining findings are evidence-gated:
-  ATTACH-WAKE-1 needs the affected tab's
-  loaded asset and original response; SKILL-PICK-IME-1 needs physical Android acceptance.
+  SKILL-PICK-IME-1 needs physical Android acceptance.
   Older uncorrelated reports await the incident evidence listed below. Signed-in/native/device
   qualification and Antigravity redistribution remain with their existing owners in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and **Blocked on human**. The website stays
@@ -673,6 +672,39 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 ## Confirmed investigations
+
+### ATTACH-WAKE-1 — false unconfirmed-send warning from a tab open across an upgrade (2026-12-24)
+
+**Confirmed cause; no open defect on `6c43bc24`** (FS-03.R35/R83/A64, TS-03.R62/R99, INV §§11/19/22).
+On 2026-12-22 an image Send to a stopped desktop agent showed “Delivery could not be confirmed.
+The draft remains available to retry.” although it was delivered. The tab was still running
+v0.29.0 against a v0.30.0 server.
+
+- **Cause.** The v0.29.0 server answered an image wake with `attachment_delivery: submitted`, and
+  its client accepted only submitted, held or queued. Since `a11bfd22`, first released in v0.30.0,
+  the server answers at the claim (TS-03.R99) and the matching client accepts `claimed` and
+  `writing`. The older client reads `claimed` as unconfirmed.
+- **Incident attribution.** `dashboard.log` shows the last page load before the Send at 10:10,
+  with v0.29.0's `main-C9bIZAVJ.js`. Chuck restarted at 11:33 and the Send returned 202 at
+  11:36:41. The v0.30.0 script `main-CWQQrxBY.js` was first served at 11:37:29. From December 19
+  until the Send, no other main script was served. The original response body was not captured,
+  but it is no longer needed: `submitted` was recorded only at 11:37:46.
+- **Reproduction.** Five disposable fake-ACP wakes per version answered `submitted` on v0.29.0 and
+  `claimed` on v0.30.0 and `6c43bc24`. Given the captured `6c43bc24` reply, v0.29.0's delivery hook
+  shows the exact warning and Retry on desktop and phone; v0.30.0's and the current hook clear the
+  draft without a warning. Retry reuses the request ID, which the server replays without a second
+  delivery, and then clears the warning.
+- **Quota and delivery repairs.** They did not cause or fix this. The current hook also accepts an
+  image Send held as `quota_pending`. A v0.30.0 tab left open across the next upgrade would show
+  “Check the conversation for the recovered message” for that reply, without a usable Retry.
+- **Requirement gap.** No requirement covers a tab left open across an upgrade. It is recorded in
+  [ideas](../ideas.md) as “Tabs left open across an upgrade”. Reloading the tab avoids the problem.
+
+Focused Go attachment, wake and quota replay tests, 120 focused UI tests and `make check-specs`
+passed on `6c43bc24`. The hook runs used jsdom with a stubbed `fetch`; no browser or live provider
+was used. The existing Composer test “clears the admitted draft and waits for canonical visibility”
+covers the current client. Harness, replies and the log timeline are in shared resources
+`attachment-wake-investigation/reassess-6c43bc24/`.
 
 ### QUOTA-PROGRESS-1 — Continuing and recovery while work resumes (2026-12-24)
 
@@ -1526,40 +1558,6 @@ and Workspaces geometry. Phone Back was exercised through browser history in the
 default retry and SQLite FTS5 variant passed. The initial default run's baseline fixture timeout
 was repaired under **AGY-STEER-FIXTURE-1**. Browser evidence is in shared resources
 `usability-second-fix/`.
-
-### ATTACH-WAKE-1 — unconfirmed-send warning after successful stopped-agent image Send — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** — attribution **undetermined** (FS-03.R35/R83/A64, INV §§11/19/22).
-  Operator report on 2026-12-22, running v0.30.0: sending text with an image to a stopped
-  desktop chat agent shows “Delivery could not be confirmed. The draft remains available
-  to retry.” and “Retry previous send”, although the transcript shows the message and
-  an assistant response. Screenshot supplied in the investigation conversation.
-  **Confirmed incident delivery:** read-only inspection matched the reported text to
-  agent `a_0d3879`, request `ab43e7cc-ec42-4ecc-9f16-fd024a03d434`, one attachment.
-  Local `dashboard.log` records resume history suppression at 11:36:41 +02:00,
-  POST `/api/sessions/a_0d3879/prompt` HTTP 202 at 11:36:41.261 (1262ms), and
-  `submitted/provider_result` at 11:37:46.530. The stored receipt is `submitted`.
-  This establishes successful delivery, not the receipt state in the original reply.
-  **Mechanism undetermined:** `useInputDelivery.ts` emits that exact warning after a
-  successful response when attachments exist but `attachment_delivery` is absent or
-  outside claimed/writing/submitted/held/queued. The current and tagged v0.30.0 client
-  accept claimed and writing; `writeAttachmentAcceptance` supplies the state. The running
-  index references `startDiagnostics-ki0CTqmv.js`, matching the checkout's embedded asset.
-  A stale already-open browser bundle or an unexpected response shape remains possible;
-  neither is established. No relevant repair landed between v0.30.0 and `3154cb28`.
-  Existing fake-ACP stopped-image wake acceptance and capability-refusal tests pass
-  (`go test ./internal/server -run TestStoppedAgentWithPreImageSnapshotDoesNotRefuseImages
-  -count=1 -v`, isolated GOCACHE, CHUCK_RUNTIME_ROOT unset). They do not reproduce this
-  browser warning. The 16 focused UI delivery/attachment tests, `make check-specs`
-  and `git diff --check` also pass.
-  Product/spec files remain unchanged.
-  Next owner: `/investigate-bug ATTACH-WAKE-1`; capture the loaded browser asset URL and
-  original POST response's request ID, delivery and attachment_delivery on the affected
-  tab before reloading. Compare a fresh tab against that tab. Use a disposable stopped
-  fake-ACP agent for further sends; do not replay this live message to reproduce it.
-  The missing observation distinguishes a stale client from a server response or client
-  classification defect. Fix routing remains medium pending attribution; no contract gap
-  was identified. Evidence: shared resources `attachment-wake-investigation/`.
 
 <a id="arch-post029-prepared"></a>
 

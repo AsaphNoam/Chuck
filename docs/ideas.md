@@ -60,6 +60,11 @@ adding background model calls or automatic control.
 
 ### Other new ideas
 
+- **Tabs left open across an upgrade.** A desktop or phone page keeps running the previous
+  release's code after Chuck updates and restarts, and can misread newer replies. In
+  ATTACH-WAKE-1 a v0.29.0 tab reported a delivered image as unconfirmed on v0.30.0. Tell the page
+  the server's build when its event stream reconnects, and offer Reload when they differ,
+  keeping unsent drafts and attachments. Decide whether to prompt or reload automatically when idle.
 - **Standard ACP subagent sessions.** Migrate the older AIR child-event contract to standard
   `subagent_update` and inter-session messages, including replay, reused child sessions, unknown
   state and targeted cancellation. Preserve Chuck's durable task ownership and normalized chat.
