@@ -2,7 +2,7 @@
 
 Run Chuck, Git and your agents in one Ubuntu distribution. Use a Windows browser for
 the dashboard. These instructions target Windows 11 on x64 or ARM64 with Ubuntu 24.04
-or 26.04 LTS. They require a Chuck release with the Ubuntu assets and WSL changes.
+or 26.04 LTS. They require Chuck v0.31.0 or later.
 Windows walkthroughs are still pending.
 
 ## One-time setup in Windows PowerShell

@@ -10,7 +10,7 @@ Eight confirmed findings: three **MAJOR / Must fix** and five **MINOR / Worth fi
 BLOCKER was confirmed. Edit can omit the revised user message from the live transcript, and two
 Notifications save paths lose saved choices. Settings read feedback, form labels, task admission
 order, runtime-choice explanation and CLI argument validation have smaller defects. All findings are live in the
-[handoff](../../features/HANDOFF.md#usability-wide-20261222). Product code, specifications and
+[handoff](../state/HANDOFF-through-2026-12-24.md#usability-wide-20261222). Product code, specifications and
 invariants were unchanged. Fix routing is **medium — Codex Sol 6.1/6.2 or Claude Opus 5.5**;
 concurrent preference preservation requires at least medium complexity.
 

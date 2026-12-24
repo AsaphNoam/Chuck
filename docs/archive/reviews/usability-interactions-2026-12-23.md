@@ -2,7 +2,7 @@
 
 Four reviewers exercised all 23 journey families on `main` at `7cd087f1`.
 **21 new findings** comprise **11 MAJOR** and **10 MINOR**. No BLOCKER was confirmed.
-The [live handoff](../../features/HANDOFF.md#usability-interactions-20261223)
+The [archived handoff](../state/HANDOFF-through-2026-12-24.md#usability-interactions-20261223)
 contains each finding's ID, trigger, expected result, observed result, requirement
 and evidence. The highest priority is work going to an unintended destination,
 loss of saved configuration and on-screen disclosure of a masked value.

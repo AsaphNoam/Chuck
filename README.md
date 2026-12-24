@@ -88,7 +88,7 @@ ssh -N -L 127.0.0.1:4317:127.0.0.1:4317 you@your-server
 ```
 
 On **Windows 11**, see [Ubuntu on WSL 2](docs/wsl.md) for setup, Windows browser access
-and restart instructions. This requires a release with the Ubuntu assets and WSL changes.
+and restart instructions. This requires Chuck v0.31.0 or later.
 Windows walkthroughs are pending. Chuck has no native Windows installer.
 
 > [!NOTE]
@@ -115,8 +115,9 @@ By default Chuck runs **your installed** Claude Code and Codex. Updating those t
 never touches your installed providers, and rollback restores only Chuck itself.
 
 For the first upgrade from v0.29.0, run the new release's installer. After that, use the stable
-`chuck update` command, including after a rollback. If v0.29.0 cannot open a database migrated by
-a newer Chuck, use that command to return to a compatible release. See the
+`chuck update` command, including after a rollback. v0.31.0 upgrades the
+database, and older versions cannot open it afterwards. If you roll back and Chuck reports a newer
+database, use that command to return to a compatible release. See the
 [upgrade and rollback instructions](docs/operator-cli.md#first-upgrade-to-the-supporting-release-layout).
 
 ## Safety and privacy
