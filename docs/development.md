@@ -56,6 +56,20 @@ make dist        # full release build
 make clean       # remove build artifacts
 ```
 
+### Release assembly
+
+`scripts/release/assemble.sh` builds the archive for the computer it runs on: Apple silicon, or
+Ubuntu 24.04 on x64 or ARM64. It needs the matching pinned Node archive from nodejs.org.
+
+```sh
+NODE_TARBALL=~/node-v22.22.0-linux-arm64.tar.gz VERSION=X.Y.Z scripts/release/assemble.sh
+```
+
+`scripts/release/verify-ubuntu.sh ASSETS X.Y.Z` installs built Ubuntu assets into a temporary home
+with the shipped installer and uses the result. `ASSETS` holds the archive, its manifest and a copy
+of `install.sh`. `chuck release verify-assets` checks that a directory holds one complete set for
+every platform; the release workflow runs it before publishing.
+
 ## Local HTTP API (`127.0.0.1:{port}`)
 
 All routes are loopback-only. Browser API routes rely on the loopback/Host/Origin boundary; hook

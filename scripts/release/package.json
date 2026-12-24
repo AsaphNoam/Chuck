@@ -2,7 +2,7 @@
   "name": "chuck-release-runtime",
   "private": true,
   "version": "1.0.0",
-  "description": "Pinned private ACP runtime for Chuck macOS releases",
+  "description": "Pinned private ACP runtime for Chuck releases",
   "engines": {
     "node": ">=22"
   },

@@ -23,6 +23,20 @@ chuck pipeline run start --request-file run.json --json
 chuck backend list --etag-output catalog.etag --json
 ```
 
+## Install and update on Ubuntu
+
+The commands above are the same on macOS and Ubuntu 24.04 or 26.04 LTS. On Ubuntu the
+application lives under `~/.local/share/chuck` and its command is
+`~/.local/share/chuck/bin/chuck`. Set `CHUCK_APP_ROOT` before installing to choose another
+directory. An application root holds releases for one platform only.
+
+`chuck update` replaces only the installed release. A running dashboard and its agents
+stay on their own release until you run `chuck dashboard stop` and start it again.
+`chuck update --rollback` selects the previous release and never changes `~/.chuck`.
+
+`chuck dashboard open` needs a desktop session. Over SSH it prints the dashboard address
+and a port-forward command instead.
+
 ## First upgrade to the supporting release layout
 
 Use `scripts/release/install.sh --version VERSION` from the supporting Chuck

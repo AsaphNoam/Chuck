@@ -23,6 +23,7 @@ func newReleaseCmd() *cobra.Command {
 	}
 	cmd.AddCommand(newReleaseInstallCmd(), newReleaseLaunchCmd())
 	cmd.AddCommand(newReleaseWrapperCmd(), newReleaseManifestCmd(), newReleasePackageCmd())
+	cmd.AddCommand(newReleaseTargetCmd(), newReleaseVerifyAssetsCmd())
 	return cmd
 }
 
@@ -108,6 +109,56 @@ func newReleasePackageCmd() *cobra.Command {
 	cmd.Flags().StringVar(&outputDir, "output-dir", "", "directory for release assets")
 	cmd.Flags().StringVar(&version, "version", "", "release version")
 	for _, flag := range []string{"dir", "output-dir", "version"} {
+		_ = cmd.MarkFlagRequired(flag)
+	}
+	return cmd
+}
+
+// newReleaseTargetCmd prints the names assembly derives its inputs from, so the
+// assembly script keeps no second copy of the target table (TS-06.R40).
+func newReleaseTargetCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "target",
+		Short: "Print this build's release target, npm platform and bundled provider paths",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			t := release.HostTarget()
+			if t.Platform == "" {
+				return fmt.Errorf("Chuck releases do not support %s", t.ID)
+			}
+			for _, field := range []string{t.ID, t.Platform,
+				release.BundledRelPath("claude", t.GOOS, t.GOARCH), release.BundledRelPath("codex", t.GOOS, t.GOARCH)} {
+				fmt.Fprintln(cmd.OutOrStdout(), field)
+			}
+			return nil
+		},
+	}
+}
+
+func newReleaseVerifyAssetsCmd() *cobra.Command {
+	var dir, version, revision string
+	var hostOnly bool
+	cmd := &cobra.Command{
+		Use:   "verify-assets",
+		Short: "Check that a directory holds one complete, matching set of release assets",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			targets := release.Targets()
+			if hostOnly {
+				targets = []release.ReleaseTarget{release.HostTarget()}
+			}
+			if err := release.VerifyAssets(dir, version, revision, targets); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "verified %d release targets for %s\n", len(targets), version)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&dir, "dir", "", "directory holding only the release assets")
+	cmd.Flags().StringVar(&version, "version", "", "release version")
+	cmd.Flags().StringVar(&revision, "revision", "", "source commit every binary must be built from")
+	cmd.Flags().BoolVar(&hostOnly, "host-only", false, "expect only this computer's target")
+	for _, flag := range []string{"dir", "version"} {
 		_ = cmd.MarkFlagRequired(flag)
 	}
 	return cmd

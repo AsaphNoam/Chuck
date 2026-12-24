@@ -60,14 +60,16 @@ type InternalManifest struct {
 // Validate reports whether a release manifest is internally coherent and targets
 // this host's platform. The archive name is canonical, so a crossed or
 // relabeled manifest cannot select another target's bytes (TS-06.R40).
-func (m ReleaseManifest) Validate() error {
+func (m ReleaseManifest) Validate() error { return m.validateFor(hostTarget) }
+
+func (m ReleaseManifest) validateFor(t ReleaseTarget) error {
 	if !releaseVersion.MatchString(m.Version) {
 		return fmt.Errorf("release manifest: invalid version")
 	}
-	if m.Target != hostTarget.ID {
-		return fmt.Errorf("release manifest: target %q is not %q", m.Target, hostTarget.ID)
+	if m.Target != t.ID {
+		return fmt.Errorf("release manifest: target %q is not %q", m.Target, t.ID)
 	}
-	if want := hostTarget.ArchiveName(m.Version); m.Archive != want {
+	if want := t.ArchiveName(m.Version); m.Archive != want {
 		return fmt.Errorf("release manifest: archive %q is not %q", m.Archive, want)
 	}
 	if m.Size <= 0 {

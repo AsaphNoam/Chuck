@@ -38,6 +38,10 @@ func VerifyArchive(path string, m ReleaseManifest) error {
 	if err := m.Validate(); err != nil {
 		return err
 	}
+	return verifyArchiveBytes(path, m)
+}
+
+func verifyArchiveBytes(path string, m ReleaseManifest) error {
 	info, err := os.Stat(path)
 	if err != nil {
 		return err

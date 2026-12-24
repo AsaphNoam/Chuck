@@ -564,7 +564,7 @@ and crash recovery by independent on-disk readback. Fixtures qualify the transac
 
 ### Ubuntu release targets
 
-**R40 (planned) — Resolve the release target once.** For FS-10.R30–R33 extend R13–R17,
+**R40 — Resolve the release target once.** For FS-10.R30–R33 extend R13–R17,
 R21 and R30 with the following targets. Preserve the existing Mac archive and public
 `manifest.json` for already installed clients. Keep the public manifest schema and
 `chuck-<version>-<target>.tar.gz` naming. Linux begins at R39's supporting layout.
@@ -586,7 +586,7 @@ disagreement. Never fall through to the Mac manifest or another CPU. A missing p
 asset is distinct from “up to date”. Keep previously supported Mac installer, writer and
 legacy archive paths under R39.
 
-**R41 (planned) — Assemble a runnable private stack per CPU.** Build on matching Ubuntu
+**R41 — Assemble a runnable private stack per CPU.** Build on matching Ubuntu
 24.04 systems with CGO, SQLite FTS5 and the same embedded UI sources. Test those exact
 archives on both releases. Pin and verify each Linux distribution of R14's Node version
 by digest. Use the existing npm lock, patch checks and official adapters with the matching
@@ -598,7 +598,7 @@ an absent or incompatible dependency. Reject Antigravity component input, declar
 payload for Linux. Keep R38's Mac gates and the Installed/Bundle resolver shared across
 auth, probes, Settings, chat, terminal, resume and sidecars.
 
-**R42 (planned) — Bootstrap and recover under one release owner.** Extend TS-05.R12's
+**R42 — Bootstrap and recover under one release owner.** Extend TS-05.R12's
 checksum, credential and private-root rules to Ubuntu. Use FS-10.R33's default root in
 both bootstrap and Go, honor the same `CHUCK_APP_ROOT` override and resolve the same
 physical tree. Reject overlap with Chuck home, foreign target trees and unsafe or conflicting
@@ -624,7 +624,7 @@ writer admission before mutation. Keep physical runtime roots pinned for live pr
 Leave a conflicting command accessible and print the absolute shim path. For Bash use
 one consented, escaped `~/.bashrc` entry when applicable. Preserve other profiles.
 
-**R43 (planned) — Use host capabilities for Ubuntu setup.** Retain the local listener
+**R43 — Use host capabilities for Ubuntu setup.** Retain the local listener
 and Host/Origin checks (TS-05.R23), phone guard and authentication boundaries. Separate
 dashboard readiness from a browser launch attempt. Start via the verified physical
 wrapper selected by this activation, even if a later update repoints the stable shim.
@@ -646,7 +646,7 @@ Use existing Finder, keep-awake and terminal capability checks throughout. Keep 
 guidance accurate on desktop and phone. No new public API, provider protocol, runtime
 driver, database migration or retention behavior.
 
-**R44 (planned) — Prove the published artifacts.** Extend the release workflow with
+**R44 — Prove the published artifacts.** Extend the release workflow with
 native Linux jobs for both CPUs and retain the Mac checks. Build from one revision and
 version. Before publication, a single collecting job checks the complete set of three
 archive/manifest pairs and one installer, retaining R36 and existing publication triggers.
@@ -766,8 +766,9 @@ shared target guarantees.
 - Release/install documentation has historically drifted from actual optional adapter and shell-tool
   prerequisites; README, source-install, and release-installer changes must now be reviewed against
   R12–R22.
-- The shipped macOS MVP has no signing, notarization, Homebrew formula, Intel build, Windows or
-  Linux archive. R40–R44 plan Ubuntu archives. TS-05.R12 records the delivery-trust limitation rather than implying a
+- The shipped macOS MVP has no signing, notarization, Homebrew formula, Intel build or Windows
+  archive. R40–R44 add Ubuntu archives, implemented 2026-12-24; their hosted, desktop and provider
+  evidence is [owed](../../features/ACCEPTANCE-GATES.md#ubuntu-lts-releases). TS-05.R12 records the delivery-trust limitation rather than implying a
   publisher-authentication guarantee.
 
 ## 6. Traceability
@@ -788,6 +789,10 @@ shared target guarantees.
   `install.sh`.
 - Release assembly/installer/update: `scripts/release/`, `internal/release/`, `internal/cli/`,
   `.github/workflows/release.yml`, `internal/cli/{installer,release,update,auth}_test.go` (FS-10).
+- Ubuntu targets (R40–R44): `internal/release/{target,destination,lock,assets}.go` with their
+  tests, `scripts/release/{assemble,check-runtime,verify-ubuntu}.sh`,
+  `scripts/release/test-adapter-startup.mjs`, `internal/cli/installer_linux_test.go` and the
+  `assemble-ubuntu`, `verify-ubuntu` and `publish` jobs in `.github/workflows/release.yml`.
 - Symlink-free npm command packaging preserves package-relative module resolution:
   `TestCreateArchiveKeepsSymlinkedCommandTargetContext`.
 - Private Codex CLI pin (R22): `scripts/release/package.json` + lockfile declare `@openai/codex`

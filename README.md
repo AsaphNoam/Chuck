@@ -1,6 +1,6 @@
 # Chuck
 
-**Run a team of coding agents from one dashboard on your Mac.**
+**Run a team of coding agents from one dashboard on your Mac or Ubuntu computer.**
 
 Chuck launches and supervises Claude Code and Codex agents side by
 side. You can watch every agent work, step in when one needs you, switch a live agent to another
@@ -48,9 +48,10 @@ worktree, run Claude Code in an embedded terminal, and be driven entirely from t
 
 ## Install
 
-Releases support **Apple-silicon Macs** (macOS arm64) and include private copies of Claude Code
-and Codex. Sign in to the provider you choose. You can select either a bundled copy or an
-existing local installation in **Settings → Backends**.
+Releases support **Apple-silicon Macs** and **Ubuntu 24.04 and 26.04 LTS** (desktop or server, x64
+or ARM64), and include private copies of Claude Code and Codex. The same command installs the
+right build for your computer, without administrator access. Sign in to the provider you choose.
+You can select either a bundled copy or an existing local installation in **Settings → Backends**.
 
 ```sh
 curl -fsSLo install.sh https://github.com/AsaphNoam/Chuck/releases/latest/download/install.sh
@@ -58,7 +59,8 @@ chmod u+x install.sh && ./install.sh
 ```
 
 The installer checks the download against its published SHA-256 manifest. Run from a terminal as
-above, it may offer to add Chuck to your zsh `PATH`, then opens the dashboard for provider setup.
+above, it may offer to add Chuck to your `PATH` (zsh on macOS, Bash on Ubuntu), then opens the
+dashboard for provider setup.
 It never asks for credentials itself. Piping it instead (`curl … | bash`) installs
 non-interactively: it prompts for nothing, starts nothing and prints the `dashboard start` command
 to run next. For explicit sign-in or manual startup later:
@@ -71,15 +73,31 @@ chuck dashboard open
 
 First-run setup walks you through choosing a backend and adding your first project.
 
+### Ubuntu
+
+The installer needs `curl`, which Ubuntu Desktop may not include (`sudo apt install curl`), and
+`bash`, `tar`, `gzip`, `coreutils` and `util-linux`, which it does. Agents that work in Git
+repositories need `git`, and `tmux` is optional. Chuck installs under `~/.local/share/chuck`.
+
+On a server without a desktop, the installer prints the dashboard address instead of opening a
+browser. The dashboard stays private to that computer, so forward its port over SSH from the
+computer you are using, then open <http://127.0.0.1:4317> there:
+
+```sh
+ssh -N -L 127.0.0.1:4317:127.0.0.1:4317 you@your-server
+```
+
+Other Linux distributions, Windows and WSL are not supported by the releases yet.
+
 > [!NOTE]
-> Release builds are **not code-signed or notarized**. macOS may ask you to approve an unidentified
-> developer the first time Chuck opens. Never bypass Gatekeeper or enter an administrator password
+> Release builds are **not signed**, and the Mac build is not notarized. macOS may ask you to
+> approve an unidentified developer the first time Chuck opens. Never bypass Gatekeeper or enter an administrator password
 > for Chuck; the installer never asks for either. Checksums catch corrupted downloads, but without
 > signing they can't prove a release is authentic.
 
 Installer options: `--version X.Y.Z` picks a release, `--no-start` installs without opening the
-dashboard, and `--non-interactive` is for scripts. On Linux, or to hack on Chuck, see
-[building from source](docs/development.md).
+dashboard, and `--non-interactive` is for scripts. On other Linux distributions,
+or to hack on Chuck, see [building from source](docs/development.md).
 
 ## Update
 

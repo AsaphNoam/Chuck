@@ -13,7 +13,7 @@ person's provider credentials or Chuck configuration.
 
 ## 2. Behavior
 
-- **R1** — The MVP release installer supports **macOS arm64 only**. It detects another
+- **R1** — The MVP release installer supports **macOS arm64 only**; R30 adds Ubuntu. It detects another
   operating system or architecture before downloading or changing an installation and explains that
   only an Apple-silicon Mac is currently supported. It requires only standard macOS command-line
   tools documented by the installer; a source checkout, Go, Node, npm, Homebrew, and administrator
@@ -143,7 +143,7 @@ person's provider credentials or Chuck configuration.
 
 ### Ubuntu release
 
-- **R30 (planned)** — Extend R1 and A6 to Ubuntu 24.04 and 26.04 LTS on both x64
+- **R30** — Extend R1 and A6 to Ubuntu 24.04 and 26.04 LTS on both x64
   (AMD64) and ARM64, desktop and headless. Keep Apple-silicon installation and updates
   compatible. Publish one documented per-user shell installation flow for the latest
   or a selected release. State supported hosts,
@@ -151,7 +151,7 @@ person's provider credentials or Chuck configuration.
   checkout, compiler, global Node, npm or adapters. Reject unsupported OS or CPU combinations
   before downloading a runtime or changing an installation. If that version lacks a matching
   release, explain how to select a supported version. Never substitute another target.
-- **R31 (planned)** — Apply R2–R4, R6, R12–R14 and R27 on Ubuntu with these adjustments.
+- **R31** — Apply R2–R4, R6, R12–R14 and R27 on Ubuntu with these adjustments.
   Offer a single Bash PATH entry only with interactive consent when needed. Otherwise print
   the absolute command when PATH setup is needed. Preserve unrelated commands and source
   installations. Report the installed version, dashboard status and next action separately.
@@ -161,7 +161,7 @@ person's provider credentials or Chuck configuration.
   explain how to reach it through local SSH forwarding. Never widen the listener. Piped,
   non-interactive and `--no-start` installs print the start command and skip browser launch,
   dashboard startup, prompts and profile changes.
-- **R32 (planned)** — Apply R11, R21 and R23–R24 to Ubuntu Claude and Codex. Default to
+- **R32** — Apply R11, R21 and R23–R24 to Ubuntu Claude and Codex. Default to
   Installed, offer each private bundle explicitly and delegate sign-in to the selected CLI.
   A missing provider or cancelled login leaves the dashboard usable for setup. Keep existing
   chat, coordination, worktrees, files, archive search and operator CLI behavior. Agents and
@@ -170,7 +170,7 @@ person's provider credentials or Chuck configuration.
   Finder actions and Mac keep-awake controls. On Ubuntu, FS-04.R42 uses editable paths
   including `~` without the Mac Browse action. Retain explicit project confirmation and
   validation. No change to phone access policy or provider permissions.
-- **R33 (planned)** — Apply R7–R10, R13–R14, R24, R26 and R29 to Ubuntu releases.
+- **R33** — Apply R7–R10, R13–R14, R24, R26 and R29 to Ubuntu releases.
   Use R15's command identity with the following Ubuntu application location.
   Install privately under `~/.local/share/chuck` by default, separate from `$CHUCK_HOME`
   (default `~/.chuck`). Never overwrite configuration, sessions, tasks, credentials or
@@ -357,13 +357,16 @@ person's provider credentials or Chuck configuration.
   superseded. Automated fixtures cover the implemented behavior, but A10–A12 stay planned until the
   rendered journeys and the authorized credentialed provider runs (TS-06.R31) are recorded.
 
+- R30–R33 were implemented 2026-12-24 and ship with the next published release. A17–A19 stay
+  planned until hosted runs on both CPUs, a desktop walkthrough and the authorized provider runs
+  are recorded ([acceptance gates](../../features/ACCEPTANCE-GATES.md#ubuntu-lts-releases)).
 - The WSL extension (R34–R37, A20–A21, TS-06.R45–R47, TS-01.R55) excludes
   WSL 1, Windows 10, native Windows execution, a Windows installer
   or launcher, and certification of Windows-mounted storage such as `/mnt/c`.
-- The base Ubuntu release (R30–R33, A17–A19, TS-06.R40–R44) excludes
+- The Ubuntu release (R30–R33, A17–A19, TS-06.R40–R44) excludes
   other Linux distributions, WSL certification, Windows, native Linux desktop
   integrations, distro packages and bundled Antigravity.
-- The shipped MVP intentionally excludes Intel macOS, Windows, Linux, Homebrew, signing, notarization,
+- The shipped MVP intentionally excludes Intel macOS, Windows, Homebrew, signing, notarization,
   auto-updates, launch-at-login, global adapter installation, and automatic migration of a source
   installation. Each is a future product decision, not an implied compatibility promise.
 - A GitHub Release checksum detects accidental corruption and many delivery mistakes, but because
@@ -381,4 +384,8 @@ person's provider credentials or Chuck configuration.
 - Regression coverage: `internal/release/{archive,install,wrapper}_test.go`; release CLI and
   fresh-home bootstrap coverage: `internal/cli/{release,update,auth,installer}_test.go`; release
   publication: `.github/workflows/release.yml`; product documentation: `README.md`.
+- Ubuntu (R30–R33): `internal/release/{target,destination,assets}.go`, `internal/hostbrowser/`,
+  `internal/cli/release_launch.go`, `internal/server/host.go` and `ui/src/lib/host.ts`; the
+  real-binary journey is `internal/cli/installer_linux_test.go` and packaged checks are
+  `scripts/release/{check-runtime,verify-ubuntu}.sh`.
 - Rename identity and supervised cutover (R15, R25–R26): TS-06.R24, TS-02.R40.

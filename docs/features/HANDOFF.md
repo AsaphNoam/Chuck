@@ -22,6 +22,13 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Ubuntu LTS releases (2026-12-24)** — Implemented FS-10.R30–R33 and TS-06.R40–R44; awaiting
+  review below. A real ARM64 archive assembled on Ubuntu 24.04 installed and ran on 24.04 and
+  26.04, and the Mac archive still assembles, installs and starts both adapters. The full Go suite
+  passed on macOS (both variants), Ubuntu 26.04 (FTS5) and 24.04 (untagged). Screenshots are in
+  shared resources `ubuntu-support/`. Nothing was pushed or published. The README now describes
+  Ubuntu installation, which works only once a release with Ubuntu assets is published.
+
 - **Inline launch choices (2026-12-24)** — Implemented FS-01.R65/A47 from the operator's chosen
   mockup: the desktop New Agent modal shows backend, model, effort, Fast mode and persona with
   Advanced closed. Awaiting review below. All 1,769 UI tests, spec checks, the embedded build and a Chromium
@@ -266,14 +273,10 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 <a id="ship-chuck-on-ubuntu-lts"></a>
 
-[Ship Chuck on Ubuntu LTS](../ready-changes/ubuntu-support.md) is in progress
-(FS-10.R30–R33/A17–A19, TS-06.R40–R44). Slice 1 landed the shared release target, the Ubuntu
-bootstrap, the verified lock descriptor and confirmed dashboard readiness. The real-binary
-journey in `internal/cli/installer_linux_test.go` passed on disposable Ubuntu 24.04 and 26.04
-ARM64 machines. Slice 2 landed host controls and wording: the server stamps its OS on the
-desktop and phone pages, and Browse, keep-awake and "Mac" wording follow it. Chuck running
-headless on Ubuntu 24.04 was browsed from macOS over an SSH forward. Next slices: private
-stack assembly, asset collection and the release workflow (R41, R44), then documentation.
+[Ship Chuck on Ubuntu LTS](../ready-changes/ubuntu-support.md) is implemented and awaits
+[review](#ubuntu-lts-release-review) (FS-10.R30–R33/A17–A19, TS-06.R40–R44). The release owner
+owes the hosted x64 run, desktop, signed-in provider and Mac
+[gates](ACCEPTANCE-GATES.md#ubuntu-lts-releases).
 
 [Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
 implemented in `bf0c00cb..e3e46456`. The [fixture review](#antigravity-distribution-review) is
@@ -621,6 +624,21 @@ is in progress.
   switch shows it above the composer.
 
 ## Review queue
+
+<a id="ubuntu-lts-release-review"></a>
+
+- **Ubuntu LTS releases** — `e5d882fb`, `db587589` and the commit titled "Assemble, verify and
+  publish Chuck for Ubuntu" (FS-10.R30–R33/A17–A19, TS-06.R40–R44, TS-05.R12, FS-04.R42,
+  FS-20.R22; INV §§2/4/5/8/9/10/12/14/15/17/20/22/23/24). Choices to confirm:
+  - A browser opener still running after five seconds is left running, because on a desktop
+    without a browser already open it can be the browser itself. The address is printed either way.
+  - Page wording and Browse follow an OS attribute the server writes on both HTML entries. The
+    phone entry is readable before pairing, so an unpaired tailnet device can see that OS name.
+  - The Mac bootstrap keeps its `lockf` marker, because released Mac writers know nothing else.
+    It now shares the stricter manifest checks and corrected `PATH` quoting.
+  - Assembly removes the musl build of Claude Code, which npm installs beside the usable one.
+  - The release workflow now publishes from one job after all builds. It has not run on hosted
+    machines, and no x64 archive has been built yet.
 
 - **Inline launch choices** — the commit titled "Show launch choices inline in the New Agent
   modal" (FS-01.R65/A47; adjacent FS-08.R39, FS-09.R61/R72, FS-21.R62; INV §§2/3/8/13/17).

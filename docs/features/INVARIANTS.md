@@ -505,6 +505,9 @@ unavailable. §9 covers the SQLite object upgrade mechanism.
 | `AutoGrowTextarea` | `ui/src/components/ui/AutoGrowTextarea.tsx` | every multi-line text field in `ui/src`; a source-scan test rejects raw `<textarea>` (§2) |
 | `FileTabsReader` / `fileTabs` / `useFileTabRoute` / `readFileTarget` / `writeFileTarget` | `ui/src/features/fileTabs/` | every file reader surface, saved file-tab mutation and `?file=` address read/write (§2, §16) |
 | `localOnly` | `internal/server/security.go` | wraps the whole mux; every new route inherits it (§14) |
+| `release.HostTarget` / `Targets` / `BundledRelPath` | `internal/release/target.go` | every release name, layout path and platform check; assembly reads it through `chuck release target` (§2, §17) |
+| `hostbrowser.Open` | `internal/hostbrowser/` | opening a URL or file in the desktop browser, including the no-desktop and unconfirmed outcomes (§8, §10) |
+| `hostNoun`, `ui/src/lib/host.ts` | `internal/server/host.go`, `ui/src/lib/host.ts` | wording and controls that depend on the computer running Chuck; never read the browser's own platform (§2, §10) |
 | `notificationPayload` | `internal/bus/` | all notification payloads (§8) |
 | `fakeacp` test double | `internal/runtime/testdata/fakeacp` | env-driven protocol-level repros (`FAKEACP_LOAD_DUMP`, `FAKEACP_PROTO_VERSION`, `ignore_cancel`); it drops out-of-schema session-request members like the pinned peer (§17) |
 | `backend.Types` | `internal/backend/adapter.go` | enumerating every backend type instead of restating the union (§2, §17) |
