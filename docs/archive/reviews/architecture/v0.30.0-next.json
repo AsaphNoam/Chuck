@@ -23,5 +23,30 @@
     { "id": "ARCH-POST030-6", "severity": "worth_fixing" },
     { "id": "SKILL-PICK-IME-1", "severity": "must_fix" }
   ],
-  "updates": []
+  "updates": [
+    {
+      "kind": "fix",
+      "commits": [
+        "5b8f2167ccb35ad7fc67a8e0decf8986ecd714ac"
+      ],
+      "finding_ids": [
+        "ARCH-POST030-1",
+        "ARCH-POST030-2",
+        "ARCH-POST030-3",
+        "ARCH-POST030-4",
+        "ARCH-POST030-5",
+        "ARCH-POST030-6"
+      ],
+      "closes": [
+        "ARCH-POST030-1",
+        "ARCH-POST030-2",
+        "ARCH-POST030-3",
+        "ARCH-POST030-4",
+        "ARCH-POST030-5",
+        "ARCH-POST030-6"
+      ],
+      "verified": true,
+      "evidence": "Darwin arm64. Fake ACP and SQLite restart snapshots covered plain and /compact input before write and during silence, streamed follow-ups, completed leads and quota suppression. Held busy pages yielded to unrelated work and retained same-agent FIFO and attempt counts. Tested boot/tick comparison, stale and legacy proof, Stop, chat and terminal sweeps, reopened rows and legacy sidecar updates. Echoed RPC text stayed out of logs and the inherited bundle marker stayed untouched. Migration retained 5,000 tasks with a covering index. The FTS5 probe averaged 62 µs for blocked admission at 50,000 finished tasks. Independent Chuck blankslate Codex gpt-6.3-astra High tk_56e739b28c7eebba identified follow-up, FIFO and sidecar gaps, reproduced and repaired with regressions. Passed make test, make build, focused race checks, 78 affected UI tests and git diff --check. Linux ARM64 cross-compile only. Native WSL and device gates remain open."
+    }
+  ]
 }
