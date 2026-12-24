@@ -661,9 +661,6 @@ is in progress.
 - **Chat runtime band** — the commit titled "Restyle the chat runtime controls and fold
   permissions" (FS-03.R140/A108; adjacent FS-03.R47/R88, FS-12.R61, TS-08.R55; INV §§8/13/17).
   Check that effort still applies live while backend and model stage, and focus after folding.
-- **IDLE-QUEUE-1** — "Skip desktop queue notices for fast assignment delivery"
-  (FS-03.R48/R50, INV §§8/17/19). Check the 300 ms grace period for the same
-  request, incomplete queue reads and the unchanged phone acknowledgment.
 - **Busy count on project tabs** — the commit titled "Show busy agent counts on project tabs"
   (FS-02.R90/A72, FS-12.R75/A45; adjacent FS-02.R54, FS-12.R39/R58, TS-08.R44; INV §§1/2/8/13/17).
   Check the shared `OverflowMenu`, which the chat breadcrumb also uses.
@@ -706,7 +703,7 @@ comparing the terminal receipt with the client's quota and recovery refresh.
 No such failure was observed. [Product idea](../ideas.md#known-things-to-improve)
 records the missing distinction during progress. No code repair queued.
 
-### IDLE-QUEUE-1 — Idle chat shows a queue notice (2026-12-24) — **Fix model** none
+### IDLE-QUEUE-1 — Idle chat shows a queue notice (2026-12-24)
 
 **Confirmed, working as specified.** Operator reported “message delivered into queue”
 on each Send to idle Codex chat `a_0f2681` (macOS, installed CLI 0.30.0
@@ -727,7 +724,7 @@ useInputDelivery tests passed in the working tree. The operator subsequently
 requested suppression for fast handoffs. Desktop now waits 300 ms for matching
 delivery or a complete queue read before showing the notice. The four new
 Composer cases caught the immediate toast before the change. All 91 focused
-tests passed afterward. Review is next.
+tests passed afterward. See [desktop queue review](#idle-queue-review) for repairs.
 
 ### CI-FIRSTCHAT-BUNDLE-1 — repaired first-chat bundle selection assertion (2026-12-22)
 
@@ -1386,6 +1383,32 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+<a id="idle-queue-review"></a>
+
+### IDLE-QUEUE-1 — Desktop queue notice grace period — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Reviewed `26884d98` in isolation. All 203 existing Composer, useInputDelivery
+and AgentScreen tests passed, including fast delivery, complete and truncated
+reads and phone feedback. Two temporary Composer probes failed. Keep the
+repairs together under one request-scoped notice owner (FS-03.R48/R50,
+INV §§1/8/19). Extend the timing cases to check 299 and 300 ms with a
+controlled clock. The current immediate and 400 ms samples would also
+accept a much shorter grace period (TS-06.R35, INV §17).
+
+- **Must fix** — Lost acknowledgment (INV §8). In `ui/src/components/chat/useInputDelivery.ts:41–48`,
+  changing agents or unmounting clears the timer even when the send remains
+  queued. After the accepted draft clears and the queue lists the request,
+  rerender Composer for another agent during the grace period. At 400 ms
+  there was no toast. Hand off pending feedback to a persistent owner keyed
+  by the original agent and request so navigation cannot lose or misattribute it.
+- **Must fix** — Stale acknowledgment (INV §19). The timer in `useInputDelivery.ts:223–236`
+  checks only the latest snapshot, then pushes a generic toast with no
+  request identity. Append matching sequenced user text at 400 ms. The toast
+  still claimed queued a second later. Treat three seconds as the maximum
+  lifetime and settle on the first matching delivery or complete post-acceptance
+  read missing the request, even after display. Check that unrelated delivery
+  and truncated reads leave it alone and cannot revive a settled notice.
 
 <a id="wsl-review"></a>
 
