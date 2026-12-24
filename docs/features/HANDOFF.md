@@ -26,8 +26,10 @@ Follow the selected skill. Archives are not live queues.
 
 - **v0.31.0 preparation (2026-12-24)** — The operator approved v0.31.0. The
   [release notes](../archive/state/RELEASE-v0.31.0-notes.md) record scope, checks and limits.
-  Next: a separately queued independent [architectural review](ARCHITECTURAL-RECEIPT.md) of the
-  prepared commit. Tagging also waits on the two decisions in
+  Independent architectural review of `59838a06` is complete. Opus owns the
+  [ARCH-POST030 repairs](#arch-post030) and verified closure in the
+  [receipt](../archive/reviews/architecture/v0.30.0-next.json).
+  Tagging also waits on the two decisions in
   [Blocked on human](#blocked-on-human). Nothing is tagged or pushed.
 
 - **Ubuntu on WSL 2 (2026-12-24)** — All six [review findings](#wsl-review)
@@ -1275,6 +1277,57 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+<a id="arch-post030"></a>
+
+### ARCH-POST030 — v0.31.0 prepared candidate — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+One Opus repair unit for `v0.30.0..59838a06`. See [probes and limits](../archive/reviews/architecture/v0.31.0-prepared-evidence.md).
+Append exact repairs and verification to [the receipt](../archive/reviews/architecture/v0.30.0-next.json).
+SKILL-PICK-IME-1 keeps its existing owner and separate device gate.
+
+- **Must fix** **ARCH-POST030-1** — Assignment input can disappear from recovery before
+  the first provider byte. In `internal/runtime/message.go:appendQueuedAssignmentInput`
+  the receipt becomes submitted before `chat.go:beginTurn` writes the prompt. A dashboard
+  crash skips the later correction in `quota.go:settlePromptReceipts`. Startup
+  (`state/attachment_receipts.go:ReleaseRestartedAttachments`) leaves it settled.
+  Snapshots before write and during a silent call both returned submitted and zero offers
+  for plain input and /compact. Persist the intermediate ownership through the actual write.
+  Verify unsent recovery before it, uncertainty after possible delivery, quota suppression,
+  and no repeat of consumed input or a completed lead (FS-03.R100, TS-09.R69, INV §§15/19).
+- **Must fix** **ARCH-POST030-2** — In `internal/server/task_dispatcher.go:dispatchReadyTasks`
+  admission resets the cursor even when `settleActivationStart` immediately defers for a busy
+  turn. Eight ready tasks targeting one busy chat starved the next task for an idle chat
+  through 12 passes. The first task gained 24 revisions. Preserve bounded progress past
+  deferred starts without sacrificing FIFO when capacity returns. Hold the first turn open,
+  require the ninth task to run, then release it and check order and attempt counts
+  (FS-16.R7/R25, TS-10.R17/R50, INV §18).
+- **Must fix** **ARCH-POST030-3** — Linux agent identity still depends on wall time.
+  `internal/runtime/procstart_linux.go:ProcessStartTime` adds mutable boot seconds to start
+  ticks. A WSL clock correction changing that second makes `ClassifyProcess` return exited
+  for the same live process. The periodic `ReconcileStale` deletes its running row and
+  `server/reconcile.go:pruneExitedTerminals` can start terminal teardown. A modeled one-second
+  shift removed a live fake chat's row. Use boot-scoped proof for agents as for dashboard
+  identity, preserving conservative legacy handling. Check chat and terminal sweeps, Stop,
+  restart and true PID reuse without relaxing exact comparisons (FS-01.R54, TS-01.R55,
+  TS-02.R54, INV §§6/9/23). Native WSL reproduction remains owed.
+- **Must fix** **ARCH-POST030-4** — `internal/runtime/chat.go:promptFailureMessage` copies
+  the peer's free-form RPC message to the server log. A fake provider echoing the submitted
+  marker put that marker in the JSON warning even with empty error data. Keep the diagnostic
+  to safe correlation and recognized reasons. Extend TestPromptFailureLogsBoundedDiagnostic
+  to check an echo in the message itself while preserving required transcript feedback
+  (TS-04.R12/R85, INV §22).
+- **Must fix** **ARCH-POST030-5** — `internal/backend/credcheck/credcheck_test.go:496`
+  assumes a source build while isolateProviderPath inherits CHUCK_RUNTIME_ROOT. Running
+  TestClaudeProberUsesTheSelectedExecutable from installed Chuck invoked bundled Claude's
+  status command and failed. A disposable marker executable confirmed the selection.
+  Clear that variable in the fixture and assert an inherited bundle is never called
+  (TS-06.R9, INV §17). No production resolver change indicated.
+- **Worth fixing** **ARCH-POST030-6** — `internal/state/tasks.go:taskCapacityFreeClause`
+  counts runtime claims across retained task history. A blocked admission can count twice
+  inside one transaction. With 50,000 finished rows it averaged 8.50 ms on the sole SQLite
+  connection versus 37 µs with a disposable runtime_claim index. Check the query plan,
+  capacity and upgrade behavior with retained tasks before choosing an index (INV §16).
 
 <a id="quota-progress-review"></a>
 

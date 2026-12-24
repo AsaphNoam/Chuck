@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "previous_release": "v0.30.0",
+  "reviewed_commit": "59838a069a6c0ae281afd1ed19faeddb7aebed8d",
+  "review_complete": true,
+  "reviewer": "Codex, independent prepared-candidate review, 2026-12-24, tk_32e1fdaa5c808afe",
+  "coverage": [
+    "Evidence, reproduction steps, INV §6 and limits in v0.31.0-prepared-evidence.md. Carries forward the v0.30.0 owner map and subsequent terminal repair.",
+    "Recoverable work. SQLite receipts govern queue transitions, transcript visibility, indexing and startup repair. Browser draft, folder ZIP, recovered queue and HTTP tests passed. Interrupted assignment delivery escapes repair (ARCH-POST030-1).",
+    "Faithful delivery. Chat turn gate, transport and quota chain bind exact input through replay, renewed quota, cancellation and progress. Fake ACP and local HTTP checks include leading commands and inline mail. RPC diagnostics can expose echoed input (ARCH-POST030-4).",
+    "Progress. Migration 104 and the task dispatcher own readiness order, budget, shutdown and activation claims. Borrowed work behind a busy page can starve (ARCH-POST030-2). Checked pipeline, Follow-up and mail recovery with fixtures.",
+    "Execution and workspace. Catalog choices, providerexec, workspace lineage, terminal driver, hooks, PTY and Linux dashboard ownership traced across start and resume. Linux agent birth remains unstable (ARCH-POST030-3). A readiness test inherits a managed provider (ARCH-POST030-5).",
+    "Results and control. Checked assignee report authority, permissions, Stop and Switch rollback, quota progress publication, phone reconciliation and file access. Android SKILL-PICK-IME-1 remains open without a v0.31.0 exception.",
+    "Operating cost. Measured capacity and blocked admission at four retained history sizes (ARCH-POST030-6). Reviewed bounded queue, ZIP and PTY work. Local timings only.",
+    "Release. Traced target selection, installer and writer ownership, rollback, artifact collection, embedded UI and operating guidance. Local Darwin checks and prior ARM64 evidence. No hosted assembly, Windows, signed-in qualification or physical device acceptance."
+  ],
+  "findings": [
+    { "id": "ARCH-POST030-1", "severity": "must_fix" },
+    { "id": "ARCH-POST030-2", "severity": "must_fix" },
+    { "id": "ARCH-POST030-3", "severity": "must_fix" },
+    { "id": "ARCH-POST030-4", "severity": "must_fix" },
+    { "id": "ARCH-POST030-5", "severity": "must_fix" },
+    { "id": "ARCH-POST030-6", "severity": "worth_fixing" },
+    { "id": "SKILL-PICK-IME-1", "severity": "must_fix" }
+  ],
+  "updates": []
+}
