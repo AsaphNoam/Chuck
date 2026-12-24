@@ -23,9 +23,9 @@ Follow the selected skill. Archives are not live queues.
 ## Current position
 
 - **Ubuntu on WSL 2 (2026-12-24)** — All six [review findings](#wsl-review)
-  are closed. Both Go suites passed on macOS. The two separate
-  [verification findings](#wsl-verification) remain open. The release owner
-  has the [Windows acceptance matrix](ACCEPTANCE-GATES.md#wsl-2).
+  and both [verification findings](#wsl-verification) are closed. Both Go
+  suites passed on macOS. The release owner has the
+  [Windows acceptance matrix](ACCEPTANCE-GATES.md#wsl-2).
 
 - **Ubuntu LTS releases (2026-12-24)** — All nine findings from the `d72572b7..4226c2d2` review
   are closed. The release owner has the [release gates](ACCEPTANCE-GATES.md#ubuntu-lts-releases),
@@ -1535,59 +1535,26 @@ Ubuntu 26.04 ARM64 passed focused checks before the two follow-up repairs.
 
 <a id="wsl-verification"></a>
 
-### WSL verification — open — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### WSL verification — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Investigated the failures recorded at `195678f1` on macOS arm64, Go 1.26.6.
-Both untagged journeys passed 3/3 unmodified. The original reports lack
-admission traces. Both mechanisms predate the WSL changes and neither
-requires WSL. No subsequent repair or requirement gap found. The fix owner
-can replay the Go overlays in shared resources `wsl-verification-195678f1/`.
+**WSL-CLI-1** (`8926c5de`, `93d1c12b`). Work dispatched by pipeline Start, Continue,
+Retry and Replace runs for the server's lifetime, so the end of the request no
+longer cancels a launch or spends an attempt. Shutdown cancels in-flight launches
+and admits no more (TS-10.R17). The original timeout's cause stays unproven; the
+CLI journey now prints task state, spent starts and reason if it recurs.
 
-**WSL-CLI-1, must fix, medium.** During WSL verification on macOS, the untagged CLI
-suite failed `TestOperatorBuiltBinaryRealServerJourney` at
-`internal/cli/operator_process_test.go:567`. With concurrent suites running,
-the first standing stage still showed `queued`, revision 1 after the ten-second
-wait. This prevents verification of stale pipeline controls (FS-22.A7,
-TS-06.R34, TS-10.R2, INV §§17, 20). Both CLI variants later passed.
+**WSL-QUOTA-1.** Already repaired by the turn-release wait in `36bce30c`. It passed
+5/5 with the probe's injected delay and 36/36 under concurrent load.
 
-**Confirmed product defect, original timeout attribution undetermined.**
-`internal/server/pipeline_handlers.go:218` passes the HTTP request context to
-`dispatchReadyTasks`. The handler returns, cancelling work admitted by the
-asynchronous dispatcher. This can affect any ready task in that batch.
-All six instrumented journeys without artificial delay spent one of three
-starts before succeeding on retry. Three traced the reason to cancellation
-in workspace acquisition or ACP initialize (`task_dispatcher.go`,
-`startLaunchedTask` → `failTaskStart`, FS-16.R25, TS-10.R4, TS-04.R22).
-With a 9.5 s fake adapter delay the deadline showed run queued/1, task
-starting/4, one failed attempt and a live second reservation. It reached
-running/2 at 11.89 s. Suppressing request cancellation for the same delay
-gave running/2 at 9.83 s with zero failures. The original run lacks task
-state, attempt count and failure reason to distinguish late retry from
-missed admission. Give committed dispatch the server's shutdown lifetime
-across Start, Continue, Retry and Replace (lines 218, 244, 259, 279).
-Test handler return during launch, zero spent attempts, shutdown cancellation
-and stale Stop 409 with unchanged run. Keep the deadline diagnostic.
+The independent Codex `gpt-6.3-astra` High check (`tk_3840f141ca2fb101`) closed
+WSL-QUOTA-1 and found that a dispatch pass queued behind shutdown could still
+reserve work. `93d1c12b` repairs that, and undoing either half fails its test.
+Both Go suites, focused race checks, spec checks and the build passed with
+`CHUCK_RUNTIME_ROOT` unset. One FTS5 failure was a fixture that rewrote a signed
+binary in place, repaired in `93e875f8`.
 
-**WSL-QUOTA-1, must fix, trivial/easy.** The untagged server shard failed
-`TestQuotaContinuationSettlesInterruptedInputOnly` in
-`internal/server/quota_recovery_offer_test.go:86`. After the fixture forced
-the scheduled continuation due, it saw only the initial prompt in ten seconds.
-The test could not verify settlement of the interrupted request (FS-01.R42,
-FS-03.R100, INV §§17–18). It passed with FTS5 and five times in isolation
-without tags.
-
-**Confirmed fixture race, probable incident cause.** Three of 36 concurrent
-instrumented runs without injected delay reproduced the timeout. Each went
-from scheduled/1 with the prior turn still owned, through claimed/2 with a
-token, to deferred/3 (busy) with ownership released and no provider start.
-`internal/runtime/chat.go` writes error status in `finishTurn` before releasing
-the turn. `StartActivation` can still decline, so `quota_dispatch.go` defers
-as required by TS-10.R40. The routes-only `wakeTestServer` lacks the periodic
-dispatcher. A 250 ms pause after status reproduced it and a second dispatch
-when due completed the chain. Add `waitTurnReleased` before the first forced
-dispatch as already done for the second. With the pause and this wait, 36/36
-concurrent runs passed including exact receipt and event assertions. The
-original timeout lacks the quota row and turn ownership needed for certainty.
+Not changed: a launch already in flight at shutdown still spends one attempt, as
+an interrupted start does at restart. FS-16.R25 does not address shutdown.
 
 <a id="usability-second-20261223"></a>
 
