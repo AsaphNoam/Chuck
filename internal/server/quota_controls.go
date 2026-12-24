@@ -24,9 +24,10 @@ type quotaControlResponse struct {
 	status   int
 	body     bytes.Buffer
 	tooLarge bool
-	// A receipt replay acknowledges the existing automatic continuation.
-	// It is not a new manual instruction superseding the schedule.
-	quotaPending bool
+	// replay marks an answer for input an earlier request already accepted. It
+	// is not a new manual instruction, so whatever that input's delivery reads
+	// as now, it supersedes no schedule (FS-01.R43).
+	replay bool
 }
 
 func newQuotaControlResponse() *quotaControlResponse {
@@ -188,7 +189,7 @@ func (s *Server) quotaControlHandler(capture quotaControlCapture, next http.Hand
 		buffer := newQuotaControlResponse()
 		next.ServeHTTP(buffer, r)
 		if buffer.status >= 200 && buffer.status < 300 {
-			if buffer.quotaPending {
+			if buffer.replay {
 				snapshots = nil
 			}
 			if err := s.cancelQuotaSnapshots(snapshots); err != nil {

@@ -30,7 +30,7 @@ func (s *Server) handleSendNow(w http.ResponseWriter, r *http.Request, id, reque
 			writeAPIError(w, apiError(runtime.CodeConflict, errRequestContentConflict.Error()))
 			return
 		}
-		s.writeAttachmentAcceptance(w, head)
+		s.writeAttachmentReplay(w, head)
 		return
 	} else if !errors.Is(err, state.ErrNotFound) {
 		writeAPIError(w, apiError(runtime.CodeInternal, "cannot read message receipt"))
@@ -47,7 +47,7 @@ func (s *Server) handleSendNow(w http.ResponseWriter, r *http.Request, id, reque
 		// would undo Stop. A request that won before teardown still replays
 		// its exact receipt (FS-03.R132/R134, TS-03.R99).
 		if head, admittedID, admittedRevision, rerr := s.stateStore.ChatQueueAdmission(id, requestID); rerr == nil && admittedID == heldID && admittedRevision == revision {
-			s.writeAttachmentAcceptance(w, head)
+			s.writeAttachmentReplay(w, head)
 			return
 		}
 		err = runtime.ErrHeldChanged
@@ -246,7 +246,13 @@ func (s *Server) recordDraftRefusal(w http.ResponseWriter, agentID, requestID, r
 	}
 	if err == nil && decision == "accepted" {
 		if rec, err := s.stateStore.AcceptedAttachmentReceipt(agentID, requestID); err == nil {
-			s.writeAttachmentAcceptance(w, rec)
+			if reason == "message_too_large" {
+				// This body was never admitted, so the acceptance is an earlier
+				// request's. An admission refusal may have raced its own.
+				s.writeAttachmentReplay(w, rec)
+			} else {
+				s.writeAttachmentAcceptance(w, rec)
+			}
 			return true
 		}
 	}

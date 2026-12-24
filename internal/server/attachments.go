@@ -740,7 +740,7 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 				s.publishInputRecoveryChanged(id, sourceID)
 			}
 		}
-		s.writeAttachmentAcceptance(w, receipt)
+		s.writeAttachmentReplay(w, receipt)
 	}
 	if receiptBearing {
 		// Input this conversation accepted may since have moved to its
@@ -1031,6 +1031,15 @@ func steerRefusalText(err error) string {
 	return text
 }
 
+// writeAttachmentReplay answers a repeated request with the receipt an earlier
+// request created. Use it only when this request admitted nothing itself.
+func (s *Server) writeAttachmentReplay(w http.ResponseWriter, rec state.AttachmentReceipt) {
+	if control, ok := w.(*quotaControlResponse); ok {
+		control.replay = true
+	}
+	s.writeAttachmentAcceptance(w, rec)
+}
+
 func (s *Server) writeAttachmentAcceptance(w http.ResponseWriter, rec state.AttachmentReceipt) {
 	if rec.Delivery == "prepared" && (rec.AssignmentTaskID != "" || rec.ClaimedTaskID != "") {
 		// Accepted and retained, not yet delivered: its assignment's
@@ -1067,9 +1076,6 @@ func (s *Server) writeAttachmentAcceptance(w http.ResponseWriter, rec state.Atta
 	body := map[string]any{"accepted": true, "agent_id": rec.AgentID, "request_id": rec.RequestID, "attachments": attachments, "attachment_delivery": rec.Delivery, "delivery": receiptDelivery(rec.Delivery), "after_seq": after, "held_id": heldID}
 	if rec.QuotaPending {
 		body["delivery"] = "quota_pending"
-		if control, ok := w.(*quotaControlResponse); ok {
-			control.quotaPending = true
-		}
 	}
 	if rec.Revision > 0 {
 		body["revision"] = rec.Revision

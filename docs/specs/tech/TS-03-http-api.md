@@ -1488,6 +1488,9 @@ the usual uncertainty response applies. `failed` returns its existing envelope.
 The first reply's `sent` remained true at the time, since the
 message was admitted. History, search and recovery follow the receipt and never contradict a replay
 made at the same time. This matches the shipped reply, which answers before the provider call.
+Replay of an accepted Send, recovery Send, Steer or Send now never cancels a quota schedule,
+whatever delivery it projects. Only the request that admitted the input supersedes automation
+(FS-01.R43).
 `admit` combined with text, attachments or recovery fields is a validation error. Paired phones
 already have this method under TS-13.R5.
 

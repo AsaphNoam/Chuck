@@ -694,7 +694,7 @@ caught lost-response retries directing the person to resend. The HTTP test
 also exposed replay cancelling the schedule. Both now preserve the pending
 request and its continuation. Three focused race runs passed.
 
-**Reopened after review** with [one replay finding](#quota-progress-review).
+**Closed** with its [replay finding](#quota-progress-review) on 2026-12-24.
 At implementation, all 1,782 UI tests, the production UI build, embedded
 build, spec checks and untagged Go suite passed with the installed runtime
 override unset for Go. All FTS5 packages passed except the unrelated credential
@@ -1394,26 +1394,17 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 <a id="quota-progress-review"></a>
 
-### QUOTA-PROGRESS-1 — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### QUOTA-PROGRESS-1 — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Reviewed `36bce30c`. The three focused Go tests for live progress, interruption
-settlement and recovery availability passed, as did 94 UI tests across QuotaBanner,
-ChatPanel and useInputDelivery. Shared resources contain the failing HTTP reproducer
-`quota-progress-1/review_replay_test.go` for package `internal/server`.
-
-1. **Must fix · medium · FS-01.R42/R43, FS-03.R100, TS-03.R99, INV §§15/17/19.**
-   In `internal/server/quota_controls.go`, `quotaControlHandler` exempts only
-   `quotaPending` responses from schedule cancellation. Have fake ACP stream output
-   before the quota refusal (`FAKEACP_PROMPT_REJECT_AFTER_OUTPUT=1`), lose the
-   original response, then repeat the same prompt and request ID after scheduling.
-   Output proves consumption, so `writeAttachmentAcceptance` in `attachments.go`
-   returns 202 sent/submitted. I observed one provider prompt and the schedule
-   changing from scheduled to cancelled. Work will never resume automatically.
-   The existing replay test covers only unknown delivery. Carry replay identity
-   independently of delivery status through prompt, recovery, Steer and Send now
-   responses. Assert the same episode and revision survive replay, including
-   replay of an older accepted request, while a fresh manual Send still supersedes
-   pending automation.
+The one finding from `36bce30c` is closed (FS-01.R42/R43, FS-03.R100, TS-03.R99,
+INV §§15/17/19). Replies to repeated requests now carry replay identity separately
+from delivery status, so repeating an accepted Send, recovery Send, Steer or Send now
+leaves the quota schedule in place even when the input was delivered. The HTTP
+regression covers all four routes, an older request and an oversized retry, and that a
+fresh Send still cancels the schedule. All four routes failed it before the repair.
+The independent Codex `gpt-6.3-astra` Medium check (`tk_84ccc1a1e06b168b`) found no
+defect. Its own probe covered first requests on each route and paired-phone retries.
+Replay across a server restart was not tested. No live provider was used.
 
 <a id="chat-runtime-review"></a>
 

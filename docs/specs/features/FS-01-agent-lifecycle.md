@@ -439,7 +439,9 @@ orphaned processes.
   cancels every pending quota continuation, including one waiting for admission; it stops no turn
   already admitted. A successful manual Send/Steer, Cancel/Stop, Resume/Retry/Continue, runtime
   change, conversation archive/deletion, or relevant task/run/room control that supersedes or closes
-  the interrupted work cancels its schedule. Refused operations do not erase it. Re-enabling the
+  the interrupted work cancels its schedule. Refused operations do not erase it. Neither does
+  repeating a request Chuck already accepted, such as a retry after a lost response, even when
+  that input was delivered. Re-enabling the
   setting applies to later quota interruptions and does not resurrect cancelled schedules.
   Each cancellation and dispatch is serialized so only one can win; no stale timer revives work
   after the person's intervention. Normal resume/project/archive eligibility still applies.
