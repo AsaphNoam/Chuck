@@ -536,6 +536,34 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 
 ## Confirmed investigations
 
+### CI-RETRIES-1 — repeated release attempts (2026-12-24) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Operator reports persistent flaky CI across releases. No logs supplied. Compared GitHub
+Actions attempts, job annotations and repair history through `395ac313`.
+
+- **Confirmed external blocker.** [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51659000306)
+  passed first try. In [v0.31.0 manual verification](https://github.com/AsaphNoam/Chuck/actions/runs/51659001273)
+  all three `assemble-mac` jobs (159683343287, 159690949018, 159698272028) ended after
+  15m02s each with no runner or steps. GitHub reported failed hosted runner acquisition
+  and macOS arm64 capacity constraints. Ubuntu passed. Publication requires the Mac
+  artifact (FS-10.R1, TS-06.R44). Release owner should retry failed jobs when capacity
+  returns and verify the full asset set. The earlier SKILL-PICK-IME-1 gate ran on
+  `05b25236`. Gate passage on the new revision remains unverified.
+- **Confirmed historical pattern.** All seven v0.24.0–v0.30.0 tag builds succeeded on
+  attempt one. Separate Ubuntu main CI failed on four corresponding revisions
+  (TS-06.R5/R8/R9, INV §17). Runs 44996540911 and 47184007186 counted an extra
+  owner-stall prompt in different tests. The former also exposed a real rollback race
+  (repairs `5c0f2c70`, `111d17a0`). Run 49077455834 read a pending React default
+  (recurred in 51011489668, fixed in `181256b1`). Run 50998213575 lacked a fixture
+  executable (fixed in `4ccae237`). **Probable** cause of 51016873884 attempt 1 is
+  the withdrawal test sending before turn admission reopened. Same SHA passed on retry.
+  The matching race was reproduced and fixed in `a0d8e918`. The focused withdrawn
+  test passed 10/10 locally with GOMAXPROCS=1 on `395ac313`.
+- **Worth fixing** CI-RETRIES-1 (INV §17) — The release operator has to inspect check
+  annotations when no job log exists. Surface runner acquisition failure and the
+  failed job link in release diagnostics. Verify against the three jobs above and
+  the executed gate failure in run 51638905730. Keep the native checks mandatory.
+
 ### ATTACH-WAKE-1 — false unconfirmed-send warning from a tab open across an upgrade (2026-12-24)
 
 **Confirmed cause; no open defect on `6c43bc24`** (FS-03.R35/R83/A64, TS-03.R62/R99, INV §§11/19/22).
