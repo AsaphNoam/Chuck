@@ -673,6 +673,25 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 
 ## Confirmed investigations
 
+### IDLE-QUEUE-1 — Idle chat shows a queue notice (2026-12-24) — **Fix model** none
+
+**Confirmed, working as specified.** Operator reported “message delivered into queue”
+on each Send to idle Codex chat `a_0f2681` (macOS, installed CLI 0.30.0
+`45f50ed3`, dashboard build unverified). Read-only state showed idle chat with
+assignment `tk_03f7f14149df011e` waiting on running child `tk_050ac4108f639794`.
+Idle describes the current turn. The assignment stays open (FS-16.R3).
+Dashboard logs at 14:02, 14:08, 14:11 and 14:27 UTC+2 show four prompt requests
+queued against that waiting assignment. All four matching receipts reached
+`submitted` in 10–27 ms. No live test message or lifecycle action.
+
+`internal/server/queued_input.go` retains Send for the assignment's next turn
+(FS-14.R100, TS-10.R29). `useInputDelivery.ts` shows a three-second desktop
+toast on that acceptance even if submission follows immediately (FS-03.R48/R50).
+The exact client display was unobserved. No subsequent change to either path
+through `a53ba977`. The isolated Go test
+`TestPromptToWaitingAssigneeIsDeliveredByContinuation` and 88 Composer and
+useInputDelivery tests passed in the working tree. Closed without repair.
+
 ### CI-FIRSTCHAT-BUNDLE-1 — repaired first-chat bundle selection assertion (2026-12-22)
 
 Closed locally the trivial/easy test defect confirmed in `18c5788d`. After **Use Chuck bundle**,
