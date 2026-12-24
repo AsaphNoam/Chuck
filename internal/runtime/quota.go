@@ -228,17 +228,43 @@ func recoveredByTerminalSuccess(provider TurnOutcome, hasResultFailure bool) boo
 	return !hasResultFailure && provider == TurnCompleted
 }
 
+type promptReceipts struct {
+	requestID, carriedID, claimTurn string
+}
+
+func (c *ChatRuntime) settlePromptReceipts(as *agentState, turnID string, input promptReceipts, result json.RawMessage, promptErr error, carriedUncertain bool) {
+	if input.requestID == "" && input.carriedID == "" {
+		return
+	}
+	delivery, reason := writtenDelivery(as, turnID, result), "provider_result"
+	if promptErr != nil {
+		delivery, reason = "unknown", "provider_error"
+		if as.turnAnswered(turnID) {
+			delivery = "submitted"
+			if errors.Is(promptErr, errTransportClosed) || as.isStopped() {
+				reason = "provider_output"
+			}
+		}
+		carriedUncertain = input.carriedID != "" && delivery == "unknown"
+		if input.claimTurn == "" {
+			_ = c.messageTransitionReason(as.agentID, input.requestID, delivery, "prompt", reason)
+		}
+	}
+	if carriedUncertain {
+		c.offerCarriedInputRecovery(as, input.carriedID, reason)
+	}
+	_ = c.settleWritten(as, input.requestID, input.claimTurn, delivery, reason)
+}
+
 // completePromptTurn is shared by user prompts and every owned activation.
 // Streaming failure metadata becomes terminal evidence only at completion.
-// inputIDs are the exact person receipts this prompt carried; quota evidence
-// names them so a successful continuation settles only that input.
-// carriedID identifies the legacy assignment receipt still owned by this prompt.
-func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey string, inputIDs []string, carriedID string, result json.RawMessage, promptErr error) {
+func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey string, input promptReceipts, result json.RawMessage, promptErr error) {
 	provider := promptOutcome(result)
 	resultFailure, hasResultFailure := as.decodeTurnFailure(result)
 	as.mu.Lock()
 	if as.stopped || as.stopping || !as.turn.turnActive || as.turn.execTurnID != turnID || as.turn.promptSettlement != nil {
 		as.mu.Unlock()
+		c.settlePromptReceipts(as, turnID, input, result, promptErr, false)
 		return
 	}
 	as.turn.promptSettlement = make(chan struct{})
@@ -282,7 +308,7 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 		td.Quota = &QuotaEvidence{FailureID: "rpc:" + turnID, Revision: 1}
 	}
 	if td.Quota != nil {
-		for _, id := range inputIDs {
+		for _, id := range []string{input.requestID, input.carriedID} {
 			if id != "" {
 				td.Quota.SourceRequestIDs = append(td.Quota.SourceRequestIDs, id)
 			}
@@ -315,14 +341,14 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 		}
 	}
 	outcome := resolveTurnOutcome(provider, cancelled, false, promptErr != nil || failed != nil || provider == TurnUnknown, td.Quota)
-	carriedUncertain := carriedID != "" && outcome != TurnCompleted && outcome != TurnProviderTruncated &&
+	carriedUncertain := input.carriedID != "" && outcome != TurnCompleted && outcome != TurnProviderTruncated &&
 		as.turn.answeredTurnID != turnID
 	if outcome == TurnCompleted {
 		as.turn.historyBoundary = as.historyTurnBoundary(result)
 	}
 	as.mu.Unlock()
-	if carriedUncertain {
-		c.offerCarriedInputRecovery(as, carriedID, "provider_result")
+	if td.Quota == nil {
+		c.settlePromptReceipts(as, turnID, input, result, promptErr, carriedUncertain)
 	}
 	// TS-04.R111: with no structured or text reset, one snapshot read on this
 	// still-live process may supply the latest exhausted applicable reset. It
@@ -346,6 +372,11 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 	}
 	successful := outcome == TurnCompleted
 	settlementErr := c.settleTurnQuota(as, turnID, outcome, td.Quota)
+	if td.Quota != nil {
+		// Bind the chain before any unknown receipt can invite a duplicate
+		// Send. A failed quota commit still leaves the input recoverable.
+		c.settlePromptReceipts(as, turnID, input, result, promptErr, carriedUncertain)
+	}
 	if settlementErr != nil {
 		as.mu.Lock()
 		as.quotaBlocked = true

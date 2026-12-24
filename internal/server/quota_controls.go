@@ -24,6 +24,9 @@ type quotaControlResponse struct {
 	status   int
 	body     bytes.Buffer
 	tooLarge bool
+	// A receipt replay acknowledges the existing automatic continuation.
+	// It is not a new manual instruction superseding the schedule.
+	quotaPending bool
 }
 
 func newQuotaControlResponse() *quotaControlResponse {
@@ -185,6 +188,9 @@ func (s *Server) quotaControlHandler(capture quotaControlCapture, next http.Hand
 		buffer := newQuotaControlResponse()
 		next.ServeHTTP(buffer, r)
 		if buffer.status >= 200 && buffer.status < 300 {
+			if buffer.quotaPending {
+				snapshots = nil
+			}
 			if err := s.cancelQuotaSnapshots(snapshots); err != nil {
 				writeAPIError(w, apiError(runtime.CodeInternal, fmt.Sprintf("action applied but quota schedule could not be invalidated: %v", err)))
 				return

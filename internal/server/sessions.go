@@ -303,7 +303,7 @@ func (s *Server) handleAnnotations(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 					outcome, _ := acceptedInputOutcome(input)
-					if outcome == inputUncertain {
+					if outcome == inputUncertain && !input.QuotaPending {
 						ae := apiError(runtime.CodeDeliveryUncertain, "This message may already have reached the agent. Inspect history; recover it only with a deliberate new Send.")
 						ae.Details = map[string]any{"agent_id": sourceID, "request_id": input.RequestID, "recovery": "/api/sessions/" + sourceID + "/prompt"}
 						writeAPIError(w, ae)

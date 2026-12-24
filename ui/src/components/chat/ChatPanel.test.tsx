@@ -891,6 +891,21 @@ describe("ChatPanel queued follow-up and steering", () => {
     expect(useHeldStore.getState().afterSeqByAgent.a_live).toBe(21);
   });
 
+  it("reveals uncertain input when automatic continuation is cancelled without a turn change", async () => {
+    const agent = liveAgent("a_live");
+    const quota = { episode_id: "q", revision: 1, observed_at: "2026-12-24T10:00:00Z",
+      reset_at: null, due_at: null, continuation_state: "scheduled" as const };
+    useAgentStore.setState({ agents: { a_live: { ...agent, quota } }, hydrated: true });
+    mocks.getHeldPrompt.mockResolvedValue({ agent_id: "a_live", text: "", after_seq: 0 });
+    renderPanel("a_live");
+    await waitFor(() => expect(mocks.getHeldPrompt).toHaveBeenCalled());
+    mocks.getHeldPrompt.mockResolvedValue({ agent_id: "a_live", text: "", after_seq: 0,
+      recovery: { request_id: "original", text: "Interrupted by quota", delivery: "unknown" } });
+    act(() => useAgentStore.setState({ agents: { a_live: { ...agent,
+      quota: { ...quota, revision: 2, continuation_state: "cancelled" } } } }));
+    expect(await screen.findByText("Interrupted by quota")).toBeInTheDocument();
+  });
+
   it("refreshes the recovery offer on reconnect when the agent state stays the same", async () => {
     useAgentStore.setState({ agents: { a_live: liveAgent("a_live") }, hydrated: true });
     mocks.getHeldPrompt.mockResolvedValue({

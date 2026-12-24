@@ -943,9 +943,10 @@ question. Failure records, rate-limit or usage updates, notices and the prompt r
 not consumption. A turn the classifier completes as success settles `submitted`. Correlated
 output during the turn also settles `submitted`, whatever the terminal outcome. A turn classified
 as quota, terminal failure, unknown or provider error settles `unknown` when it has no correlated
-output. That includes an `end_turn` result carrying typed failure metadata. The receipt then keeps
-the FS-03.R100/FS-01.R42 recovery offer. Quota evidence still names the receipt, so a successful
-continuation settles it through the existing source-request path. A failure, Stop or generation
+output. That includes an `end_turn` result carrying typed failure metadata. Retain the receipt
+under FS-03.R100. Bind quota ownership before exposing uncertainty so FS-01.R42 automatic
+continuation suppresses the offer until failure or unavailability. A successful continuation
+settles it through the existing source-request path. A failure, Stop or generation
 fence before `writing` releases the receipt as unsent and appends a `prompt_unsent` settlement
 when the journal accepts it. A receipt that reached `writing` without consumption evidence settles
 `unknown` under FS-03.R100. Its user event stays visible with the duplicate warning. Once the gate

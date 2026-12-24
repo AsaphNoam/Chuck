@@ -872,7 +872,10 @@ never another Steer or an automatically runnable hold. Provider output in the pr
 (a reply, thought, tool call or plan, or a permission request or question awaiting the person)
 establishes consumption. If the provider exits or the agent stops or restarts before that turn's
 prompt call returns, its input stays delivered and no recovery offer invites a repeat. A provider
-error response, including a quota refusal (FS-01.R42), keeps the input uncertain. Legacy requests receive recovery identity
+error response, including a quota refusal (FS-01.R42), keeps the input uncertain. For quota,
+withhold that input's recovery controls while automatic continuation is pending or running.
+Refresh offers when automation becomes unavailable even without a change in agent activity.
+Legacy requests receive recovery identity
 when accepted by HTTP but an id-less repeat is still a new command.
 Send recovered message and Dismiss act on the exact offer shown. A newer offer can hide an
 older one without settling it. Confirmed settlement releases the matching browser retry and
@@ -2249,7 +2252,9 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   agent without steering. Race the manual retry against a continuation that is deferred or needs
   attention before reaching the agent, and verify the oldest message still starts once. While the
   write is held before it begins, verify history and search do not show the message. End a turn
-  with a quota refusal and no reply, and verify recovery warns that it may have been sent.
+  with a quota refusal and no reply, and verify recovery warns that it may have been sent
+  when Auto continue is off. With automatic continuation pending, verify neither the original
+  response nor a replay invites recovery, and replay leaves the schedule intact.
   Repeat that refusal for a message started by Send now, and verify a retried Send now or
   original Send reports possible delivery, not sent. Kill Chuck after the possible-write
   point and before the agent acknowledges the message. Verify that after restart it shows in

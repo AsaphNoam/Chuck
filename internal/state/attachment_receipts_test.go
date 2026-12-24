@@ -12,6 +12,55 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 )
 
+func TestQuotaRecoveryWaitsForAutomaticOutcome(t *testing.T) {
+	for _, outcome := range []string{"cancel", "failed", "restart"} {
+		t.Run(outcome, func(t *testing.T) {
+			s, _ := newTestStore(t)
+			const id = "a_quota"
+			due := time.Now().UTC().Add(-time.Minute)
+			q := quotaFixture(t, s, id, "quota", due)
+			if err := s.CreateAttachmentReceipt(AttachmentReceipt{AgentID: id, RequestID: "input", PayloadHash: "hash", MessageJSON: "{}", Action: "prompt"}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.db.Exec(`UPDATE attachment_receipts SET quota_chain_id=?, delivery='unknown' WHERE agent_id=?`, q.ChainID, id); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.ClaimQuota(id, q.EpisodeID, q.Revision, "token"); err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := s.ClaimAttachmentRecovery(id, "input", "duplicate", "hash2"); err != nil || ok {
+				t.Fatalf("stale resend claimed: %v, %v", ok, err)
+			}
+			if ok, err := s.DismissAttachmentRecovery(id, "input"); err != nil || ok {
+				t.Fatalf("stale dismissal: %v, %v", ok, err)
+			}
+			if _, err := s.AttachmentRecovery(id); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("recovery during continuation: %v", err)
+			}
+			q, err := s.GetQuota(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch outcome {
+			case "cancel":
+				err = s.CancelQuota(id, q.EpisodeID, q.Revision, q.AttemptToken)
+			case "failed":
+				err = s.HoldQuota(id, q.EpisodeID, q.Revision, q.AttemptToken, "provider_start_failed")
+			case "restart":
+				if err = s.MarkQuotaProviderStarted(id, q.EpisodeID, q.Revision, q.AttemptToken, "g2", "t2"); err == nil {
+					err = s.RecoverQuotaClaims()
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r, err := s.AttachmentRecovery(id); err != nil || r.RequestID != "input" || r.Delivery != "unknown" {
+				t.Fatalf("missing original recovery after %s: %+v %v", outcome, r, err)
+			}
+		})
+	}
+}
+
 func TestAttachmentReceiptsRestartAndRecovery(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {

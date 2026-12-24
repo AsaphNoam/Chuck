@@ -691,8 +691,8 @@ func (s *Store) DraftSendDecision(agentID, requestID string) (string, error) {
 	return "unresolved", nil
 }
 
-const recoveryPage = `SELECT rowid,` + attachmentReceiptColumns + ` FROM attachment_receipts
-WHERE agent_id=? AND delivery IN ` + recoveringAttachmentDeliveries + ` AND dismissed=0 AND recovery_attempt_id=''`
+const recoveryPage = `SELECT rowid,` + attachmentReceiptColumns + ` FROM attachment_receipts AS source
+WHERE agent_id=? AND ` + recoveryOffered
 
 const recoveryPageOrder = ` ORDER BY rowid ASC LIMIT ?`
 

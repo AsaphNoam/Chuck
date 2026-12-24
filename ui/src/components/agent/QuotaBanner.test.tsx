@@ -91,6 +91,16 @@ describe("QuotaBanner", () => {
     expect(screen.queryByRole("button", { name: "Cancel continuation" })).not.toBeInTheDocument();
   });
 
+  it("clears the banner on continuation progress and restores it on failure", () => {
+    const started = { ...quota, continuation_state: "starting", next_action: "continue" };
+    const { rerender } = render(<QuotaBanner value={started} />);
+    expect(screen.getByText("Continuing…")).toBeInTheDocument();
+    rerender(<QuotaBanner value={{ ...started, revision: 4, progress_confirmed: true }} />);
+    expect(screen.queryByRole("region", { name: "Quota interruption" })).not.toBeInTheDocument();
+    rerender(<QuotaBanner value={{ ...started, revision: 5, continuation_state: "needs_attention", reason_code: "non_quota_failure" }} />);
+    expect(screen.getByText("Continuation stopped after a non-quota failure")).toBeInTheDocument();
+  });
+
   it("ignores malformed quota objects", () => {
     const { container } = render(<QuotaBanner value={{ ...quota, episode_id: "" }} />);
     expect(container.firstChild).toBeNull();

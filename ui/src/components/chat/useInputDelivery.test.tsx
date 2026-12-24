@@ -17,7 +17,7 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-const outcomes = ["accepted", "held", "queued", "released", "uncertain", "refused"] as const;
+const outcomes = ["accepted", "held", "queued", "quota_pending", "released", "uncertain", "refused"] as const;
 
 it.each(outcomes.flatMap((outcome) => [false, true].map((phone) => ({ outcome, phone }))))(
   "applies $outcome with phone=$phone",
@@ -45,6 +45,7 @@ it.each(outcomes.flatMap((outcome) => [false, true].map((phone) => ({ outcome, p
       return HttpResponse.json({
         accepted: true, agent_id: agentId, after_seq: 7, request_id: body.request_id,
         delivery: outcome === "accepted" ? "sent" : outcome,
+        attachment_delivery: outcome === "quota_pending" ? "unknown" : undefined,
       });
     }));
     setChatDraft(agentId, text);
@@ -60,9 +61,11 @@ it.each(outcomes.flatMap((outcome) => [false, true].map((phone) => ({ outcome, p
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith({ text, request_id: expect.any(String) });
     expect(getChatDraft(agentId)).toBe(retained ? text : "");
-    expect(projectPrompt).toHaveBeenCalledTimes(phone || retained ? 0 : 1);
-    if (!phone && !retained) expect(projectPrompt.mock.calls[0][2]).toBe(5);
-    expect(refreshRecovery).toHaveBeenCalledTimes(outcome === "queued" || outcome === "uncertain" || outcome === "released" ? 1 : 0);
+    const echo = !phone && !retained && outcome !== "quota_pending";
+    expect(projectPrompt).toHaveBeenCalledTimes(echo ? 1 : 0);
+    if (echo) expect(projectPrompt.mock.calls[0][2]).toBe(5);
+    expect(refreshRecovery).toHaveBeenCalledTimes(["queued", "quota_pending", "uncertain", "released"].includes(outcome) ? 1 : 0);
+    if (outcome === "quota_pending") expect(setError).toHaveBeenLastCalledWith(null);
     if (outcome === "queued" && phone) expect(setNotice).toHaveBeenLastCalledWith(expect.stringContaining("Queued"));
     // Desktop outcomes are 3s toasts (FS-03.R50).
     if (outcome === "queued" && !phone) await waitFor(() => expect(useUiStore.getState().toasts.at(-1)).toMatchObject({ title: expect.stringContaining("Queued"), durationMs: OUTCOME_TOAST_MS }));

@@ -7,7 +7,7 @@ import { matchesPromptDelivery, useTranscriptStore } from "../../store/transcrip
 
 // Every live desktop chat surface — the agent screen and the expanded dashboard
 // pane — hydrates and settles the held follow-up the same way (INV §2, §10).
-export function useHeldProjection(id: string, agent: Pick<AgentState, "running" | "state" | "interface"> | undefined) {
+export function useHeldProjection(id: string, agent: Pick<AgentState, "running" | "state" | "interface" | "quota"> | undefined) {
   const events = useTranscriptStore((state) => state.byAgent[id]);
   const held = useHeldStore((state) => state.byAgent[id]);
   const heldRequestId = useHeldStore((state) => state.requestIdByAgent[id]);
@@ -16,7 +16,8 @@ export function useHeldProjection(id: string, agent: Pick<AgentState, "running" 
   const releaseHeld = useHeldStore((state) => state.release);
 
   useQuery({
-    queryKey: ["held", id, "desktop", agent?.running, agent?.state],
+    // Cancelling automatic recovery can reveal an offer without a turn change.
+    queryKey: ["held", id, "desktop", agent?.running, agent?.state, agent?.quota?.continuation_state],
     queryFn: async ({ signal }) => {
       await readHeldRecovery(id, () => !signal.aborted, true);
       return true;

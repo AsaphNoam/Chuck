@@ -40,6 +40,8 @@ type AttachmentReceipt struct {
 	// standalone Send is admitted within the runtime turn gate.
 	DraftTracked     bool
 	DraftProvisional bool
+	// Derived alongside the exact receipt for acceptance and replay replies.
+	QuotaPending bool
 }
 
 const attachmentReceiptColumns = `agent_id,request_id,payload_hash,message_json,action,delivery,outcome,assignment_task_id,source_agent_id,origin_task_id,origin_question,claimed_task_id,
@@ -61,19 +63,29 @@ func scanAttachmentReceipt(row receiptScanner) (AttachmentReceipt, error) {
 	return r, err
 }
 
+func (s *Store) readPromptReceipt(where, agentID, requestID string) (AttachmentReceipt, error) {
+	var r AttachmentReceipt
+	err := s.db.QueryRow(`SELECT `+attachmentReceiptColumns+`,`+quotaRecoveryPending+` FROM attachment_receipts AS source WHERE `+where,
+		agentID, requestID).Scan(append(receiptScanTargets(&r), &r.QuotaPending)...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, ErrNotFound
+	}
+	return r, err
+}
+
 func (s *Store) AttachmentReceipt(agentID, requestID string) (AttachmentReceipt, error) {
-	return scanAttachmentReceipt(s.db.QueryRow(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts WHERE agent_id=? AND request_id=?`, agentID, requestID))
+	return s.readPromptReceipt("agent_id=? AND request_id=?", agentID, requestID)
 }
 
 // AcceptedAttachmentReceipt finds the receipt a conversation accepted for
 // requestID, including one since moved to its assignment's new owner, so a
 // replay of the original command never delivers it again (TS-09.R69).
 func (s *Store) AcceptedAttachmentReceipt(agentID, requestID string) (AttachmentReceipt, error) {
-	r, err := scanAttachmentReceipt(s.db.QueryRow(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts WHERE agent_id=? AND request_id=? AND draft_provisional=0`, agentID, requestID))
+	r, err := s.readPromptReceipt("agent_id=? AND request_id=? AND draft_provisional=0", agentID, requestID)
 	if !errors.Is(err, ErrNotFound) {
 		return r, err
 	}
-	return scanAttachmentReceipt(s.db.QueryRow(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts WHERE source_agent_id=? AND request_id=? ORDER BY rowid LIMIT 1`, agentID, requestID))
+	return s.readPromptReceipt("source_agent_id=? AND request_id=? ORDER BY rowid LIMIT 1", agentID, requestID)
 }
 
 // MovedAttachmentReceipts lists receipts whose attachment bytes were accepted
@@ -127,9 +139,18 @@ func (s *Store) RemoveAttachmentReceipt(agentID, requestID string) error {
 
 const recoveringAttachmentDeliveries = `('released','failed','unknown')`
 
+// A quota refusal leaves the exact input uncertain until continuation succeeds.
+// Keep it out of both recovery lists and reject stale actions while automation
+// owns it. Cancellation, failure or a replaced chain releases it immediately.
+const quotaRecoveryPending = `(delivery='unknown' AND quota_chain_id<>'' AND EXISTS (
+ SELECT 1 FROM quota_intents q WHERE q.agent_id=source.agent_id AND q.chain_id=source.quota_chain_id
+ AND q.state IN ('scheduled','deferred','claimed')))`
+
+const recoveryOffered = `delivery IN ` + recoveringAttachmentDeliveries + ` AND dismissed=0 AND recovery_attempt_id='' AND NOT ` + quotaRecoveryPending
+
 func (s *Store) AttachmentRecovery(agentID string) (AttachmentReceipt, error) {
-	return scanAttachmentReceipt(s.db.QueryRow(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts
-WHERE agent_id=? AND delivery IN `+recoveringAttachmentDeliveries+` AND dismissed=0 AND recovery_attempt_id=''
+	return scanAttachmentReceipt(s.db.QueryRow(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts AS source
+WHERE agent_id=? AND `+recoveryOffered+`
 ORDER BY updated_at DESC,rowid DESC LIMIT 1`, agentID))
 }
 
@@ -145,7 +166,7 @@ func (s *Store) AttachmentRecoveryStatus(agentID, requestID string) (string, err
 	var status string
 	err := s.db.QueryRow(`SELECT CASE WHEN dismissed=1 OR delivery='submitted' THEN 'settled'
 	WHEN recovery_attempt_id<>'' AND `+settledRecoverySuccessor+` THEN 'settled'
-	WHEN recovery_attempt_id<>'' OR delivery IN ('prepared','held','claimed','withdrawing') THEN 'pending'
+	WHEN recovery_attempt_id<>'' OR delivery IN ('prepared','held','claimed','withdrawing') OR `+quotaRecoveryPending+` THEN 'pending'
 	WHEN delivery IN `+recoveringAttachmentDeliveries+` THEN 'offered' ELSE 'unavailable' END
 FROM attachment_receipts AS source WHERE agent_id=? AND request_id=?`, agentID, requestID).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -157,8 +178,8 @@ FROM attachment_receipts AS source WHERE agent_id=? AND request_id=?`, agentID, 
 // ClaimAttachmentRecovery reserves the exact source before Send can admit the
 // successor through the ordinary conversation and assignment paths.
 func (s *Store) ClaimAttachmentRecovery(agentID, sourceID, requestID, payloadHash string) (bool, error) {
-	result, err := s.db.Exec(`UPDATE attachment_receipts SET recovery_attempt_id=?,recovery_attempt_hash=?
-WHERE agent_id=? AND request_id=? AND delivery IN `+recoveringAttachmentDeliveries+` AND dismissed=0 AND recovery_attempt_id=''`,
+	result, err := s.db.Exec(`UPDATE attachment_receipts AS source SET recovery_attempt_id=?,recovery_attempt_hash=?
+WHERE agent_id=? AND request_id=? AND `+recoveryOffered,
 		requestID, payloadHash, agentID, sourceID)
 	if err != nil {
 		return false, err
@@ -194,8 +215,8 @@ WHERE agent_id=? AND request_id=? AND recovery_attempt_id=? AND recovery_attempt
 }
 
 func (s *Store) DismissAttachmentRecovery(agentID, requestID string) (bool, error) {
-	result, err := s.db.Exec(`UPDATE attachment_receipts SET dismissed=1
-WHERE agent_id=? AND request_id=? AND delivery IN `+recoveringAttachmentDeliveries+` AND dismissed=0 AND recovery_attempt_id=''`, agentID, requestID)
+	result, err := s.db.Exec(`UPDATE attachment_receipts AS source SET dismissed=1
+WHERE agent_id=? AND request_id=? AND `+recoveryOffered, agentID, requestID)
 	if err != nil {
 		return false, err
 	}

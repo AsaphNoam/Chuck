@@ -43,6 +43,7 @@ export function QuotaBanner({
   const [dismissedEpisode, setDismissedEpisode] = useState<string>();
   const quota = decodeQuotaState(value);
   if (!quota) return null;
+  if (quota.continuation_state === "starting" && quota.next_action === "continue" && quota.progress_confirmed) return null;
   // Automatic continuation is off for this interruption: never scheduled, or
   // cancelled by disabling Auto continue or by the person (FS-01.R40/R43).
   const dismissible = quota.continuation_state === "disabled" || quota.continuation_state === "cancelled";

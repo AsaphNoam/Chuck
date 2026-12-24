@@ -424,8 +424,10 @@ orphaned processes.
   a failed turn's staged text as though that turn succeeded. Waiting for a busy agent, lifecycle
   action or available capacity delays the schedule
   visibly, without starting overlapping turns or turning that delay into a failure.
-  The person's input whose prompt the quota interrupted stays offered for explicit recovery
-  (FS-03.R100) while its continuation is pending, renewed by quota or fails. Once Chuck's
+  While Chuck can automatically continue, keep the interrupted input pending without offering
+  recovery (FS-03.R100). This includes scheduled checks, waits, renewed quota with another
+  attempt pending and the resumed turn. Offer still-uncertain input only if automatic recovery
+  fails or is unavailable, including cancellation or disabling before admission. Once Chuck's
   continuation of that interruption succeeds from history, that exact input counts as delivered
   and is no longer offered for resend on any view. A person's own later turn does not settle it,
   and other uncertain, dismissed or reclaimed input keeps its own recovery state.
@@ -445,7 +447,8 @@ orphaned processes.
   non-quota failure or uncertain delivery leaves an actionable needs-attention reason and no
   automatic retry; an unavailable/archived target cannot silently create replacement work.
   Passing the reset time alone does not claim the quota has cleared. Successful continuation
-  clears the interruption indicator; a fresh quota failure updates it and its next known reset.
+  settles the interruption. Hide the banner as soon as R50's continuation notice is confirmed,
+  even during a long turn. A fresh quota failure updates it and its next known reset.
 - **R45 (implemented 2026-10-11)** — **The chat attributes automatic continuation to Chuck.** Once continuation
   actually begins, the conversation gains exactly one durable system message:
   **Chuck continued this conversation when the quota reset**. It is attributed to Chuck, never
@@ -880,7 +883,10 @@ transitions:
 - **A33 (implemented 2026-10-17 for rendered fixtures and projections; live provider receipts owed)** (R48–R51) — On desktop and phone, distinguish known reset, unknown-reset next
   check, remaining allowance, cancelled and exhausted states; reload, cancel and disable while
   waiting. API/stream state agrees. Corroborated continuation appends one honest Chuck notice;
-  quota-only refusals append none. *Verify:* focused rendered recovery journeys, projection and
+  quota-only refusals append none. Confirmed progress hides the banner live and on reconnect
+  without inviting a resend. Verify failure, cancellation and success with
+  `quota_recovery_offer_test.go`, `attachment_receipts_test.go` and `QuotaBanner.test.tsx`.
+  *Verify:* focused rendered recovery journeys, projection and
   notice tests, plus bounded packaged/supported-installed Claude/Codex terminal-wire and actual
   continuation receipts. Source inspection and synthetic helpers do not substitute for a live
   receipt; unsupported producer versions/formats remain explicitly unknown.

@@ -1639,7 +1639,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			}
 			_ = c.messageTransitionReason(as.agentID, carried.RequestID, "released", "prompt", "attachment_unsupported")
 			c.emit(as, EvError, ErrorData{Scope: "protocol", Message: err.Error(), Fatal: false})
-			c.completePromptTurn(as, turnID, prompt.deliveryKey, nil, "", nil, err)
+			c.completePromptTurn(as, turnID, prompt.deliveryKey, promptReceipts{}, nil, err)
 			return
 		}
 		if prompt.claimTurn != "" && !wrote {
@@ -1659,39 +1659,18 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 				return
 			}
 			c.emit(as, EvError, ErrorData{Scope: "internal", Message: "The message could not be recorded for delivery and was not sent; recover it from the message notice.", Fatal: false})
-			c.completePromptTurn(as, turnID, prompt.deliveryKey, nil, "", nil, errors.New("runtime: message delivery could not be recorded"))
+			c.completePromptTurn(as, turnID, prompt.deliveryKey, promptReceipts{}, nil, errors.New("runtime: message delivery could not be recorded"))
 			return
 		}
-		inputIDs := []string{prompt.requestID, carried.RequestID}
+		input := promptReceipts{requestID: prompt.requestID, carriedID: carried.RequestID, claimTurn: prompt.claimTurn}
 		if err != nil {
-			// When the provider exits or the agent stops mid-call, output or a request in this
-			// turn proves the prompt was consumed: the receipt stays submitted and no resend is
-			// offered (FS-03.R100). An error response, including a quota refusal, keeps the input
-			// uncertain and offered (FS-01.R42).
-			delivery, reason := "unknown", "provider_error"
-			exited := errors.Is(err, errTransportClosed) || as.isStopped()
-			if exited && as.turnAnswered(turnID) {
-				delivery, reason = "submitted", "provider_output"
-			}
-			if !exited && as.turnAnswered(turnID) {
-				delivery = "submitted"
-			}
-			if carried.RequestID != "" && delivery == "unknown" {
-				c.offerCarriedInputRecovery(as, carried.RequestID, reason)
-			}
-			if prompt.claimTurn == "" {
-				_ = c.messageTransitionReason(as.agentID, prompt.requestID, delivery, "prompt", reason)
-			}
-			_ = c.settleWritten(as, prompt.requestID, prompt.claimTurn, delivery, reason)
 			if errors.Is(err, errTransportClosed) || as.isStopped() {
+				c.settlePromptReceipts(as, turnID, input, nil, err, false)
 				return
 			}
 			c.emit(as, EvError, ErrorData{Scope: "protocol", Message: promptFailureMessage(as, err), Fatal: false})
-			c.completePromptTurn(as, turnID, prompt.deliveryKey, inputIDs, "", nil, err)
-			return
 		}
-		_ = c.settleWritten(as, prompt.requestID, prompt.claimTurn, writtenDelivery(as, turnID, res), "provider_result")
-		c.completePromptTurn(as, turnID, prompt.deliveryKey, inputIDs, carried.RequestID, res, nil)
+		c.completePromptTurn(as, turnID, prompt.deliveryKey, input, res, err)
 	}()
 	return true, nil
 }

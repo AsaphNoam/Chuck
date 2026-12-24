@@ -94,9 +94,26 @@ VALUES
 			t.Fatal(err)
 		}
 		t.Log(detail)
-		if !strings.Contains(detail, "SEARCH attachment_receipts USING INDEX "+index) ||
-			!strings.Contains(detail, constraint) || rows.Next() || rows.Err() != nil {
+		table := "attachment_receipts"
+		if index == "idx_attachment_recovery_offered" {
+			table = "source"
+		}
+		if !strings.Contains(detail, "SEARCH "+table+" USING INDEX "+index) || !strings.Contains(detail, constraint) {
 			t.Fatalf("expected one ordered index seek on %s with %s, got %s", index, constraint, detail)
+		}
+		// Recovery may also look up the agent's single quota row. No scan or
+		// additional sort is needed to exclude an active continuation.
+		for rows.Next() {
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			if table != "source" || !(strings.HasPrefix(detail, "CORRELATED SCALAR SUBQUERY") ||
+				strings.HasPrefix(detail, "SEARCH q USING INDEX sqlite_autoindex_quota_intents_1 (agent_id=?)")) {
+				t.Fatalf("unexpected extra operation on %s: %s", index, detail)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
 		}
 	}
 	plan(chatQueuePage, "idx_chat_queue_active", "agent_id=?", agent, ChatQueueCapacity+1)

@@ -1142,7 +1142,8 @@ for text and attachments. Same ID/hash returns the retained receipt; different p
 using a structured 409 with no effect. Legacy requests without an ID remain accepted as deliberate
 new commands but receive no lost-response replay guarantee; bundled clients always retain IDs for
 retryable commands. Native unknown consumption uses typed `delivery_uncertain` (409 when a reply
-can still be sent) plus the existing recoverable-input reference. GET recovery survives reload;
+can still be sent) plus the existing recoverable-input reference, except during automatic
+quota recovery under R99. GET recovery survives reload;
 CLI uncertainty remains a non-success outcome with no implicit resend.
 The uncertainty envelope includes `details.agent_id`, `details.request_id` and the GET prompt
 recovery URL. The original receipt remains non-replayable; a deliberate recovered Send uses a new
@@ -1151,11 +1152,14 @@ that exact hold's receipt. A changed or consumed expected hold returns `held_cha
 
 `GET /prompt?recovery_request_id=<id>` adds `recovery_status` for the exact source alongside the
 current held and recovery projection. Status is `offered` even when a newer offer masks that
-source, `pending` while a Send is in progress or held, `settled` after confirmed submission,
+source, `pending` while a Send is in progress, held or awaiting automatic quota recovery,
+`settled` after confirmed submission,
 dismissal, or durable transfer to a new receipt, and `unavailable` when there is no such recovery.
 Known stopped agents return the same projection, with empty held and recovery fields when
 neither exists. `input_recovery_changed` carries `agent_id` and `data.request_id` to invalidate both
-projections after settlement or release of a claim. Clients also re-read on reconnect.
+projections after settlement or release of a claim. Clients also re-read on reconnect and
+quota state changes. While FS-01.R42 automation owns uncertain input, exclude it from both
+`recovery` and `recoveries` and reject stale resend or dismissal with `409 recovery_changed`.
 
 Held projections include `held_id`. DELETE held accepts optional `held_id` and atomically returns
 200 `{withdrawn:true,message:{held_id,text,attachments,request_id?}}` for the exact removed input,
@@ -1476,10 +1480,12 @@ entry projects as `held` with the head's `held_id`. Replay re-projects the curre
 a marker sync failure or a definite transport refusal before the `writing` commit, the release reason
 `unsent` returns the existing released envelope. The entry is then offered for an ordinary
 recovery without the duplicate warning. `unknown` returns `delivery_uncertain`, including after
-a possible partial frame. `failed` returns its existing envelope. A turn that later settles
-`unknown`, such as an `end_turn` quota refusal with
-failure metadata and no output, therefore replays as `delivery_uncertain` for both the original
-Send and the Send now request. The first reply's `sent` remained true at the time, since the
+a possible partial frame. The exception is uncertain input still owned by automatic quota
+continuation (FS-01.R42). Original Send, Send now and replay then return 202 with
+`delivery: "quota_pending"` and `attachment_delivery: "unknown"`. Clear the accepted draft
+without a resend prompt or a second transcript echo. If automation fails or is unavailable,
+the usual uncertainty response applies. `failed` returns its existing envelope.
+The first reply's `sent` remained true at the time, since the
 message was admitted. History, search and recovery follow the receipt and never contradict a replay
 made at the same time. This matches the shipped reply, which answers before the provider call.
 `admit` combined with text, attachments or recovery fields is a validation error. Paired phones
@@ -1590,7 +1596,9 @@ All ordinary session/agent read and SSE snapshot/update projections carry one op
 object while the quota episode remains active: `episode_id`, `revision`, `observed_at`, nullable
 UTC RFC3339 `reset_at` and `due_at`, `continuation_state` from
 `disabled | unknown_reset | scheduled | waiting | starting | cancelled | needs_attention`, and
-an optional bounded declared `reason_code`. Successful continuation clears this active projection;
+an optional bounded declared `reason_code`. Optional `progress_confirmed:true` on a starting
+continuation hides the banner after the durable notice, including on reconnect. It does not
+release the running claim or history gate. Successful continuation clears this active projection;
 TS-02.R45 retains the latest durable receipt. A quota object is distinct from context-token usage,
 the existing lifecycle state and per-provider subscription-window views. Reconnect and ordinary
 refetch restore the same recorded truth. No raw provider payload reaches API/SSE consumers.

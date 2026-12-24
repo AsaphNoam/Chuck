@@ -13,7 +13,7 @@ import (
 )
 
 // QUOTA-RECOVERY-OFFER-1, FS-01.R42/FS-03.R100: a prompt refused by provider
-// quota stays offered while its continuation is pending or fails. Once Chuck's
+// quota stays pending while Chuck can continue it (QUOTA-PROGRESS-1). Once Chuck's
 // continuation of that chain succeeds, only that exact input stops being
 // offered for resend, and mounted views are told to refetch it.
 func TestQuotaContinuationSettlesInterruptedInputOnly(t *testing.T) {
@@ -36,7 +36,7 @@ func TestQuotaContinuationSettlesInterruptedInputOnly(t *testing.T) {
 	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	if err := srv.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{
 		AgentID: id, RequestID: "unrelated-unknown", PayloadHash: "unrelated",
-		MessageJSON: `{"text":"other","attachments":[]}`, Action: "prompt",
+		MessageJSON: `{"text":"other","request_id":"unrelated-unknown","attachments":[]}`, Action: "prompt",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -48,12 +48,25 @@ func TestQuotaContinuationSettlesInterruptedInputOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	const source = "quota-interrupted-request"
+	// A client can refresh on the first unknown transition. Detect even a
+	// short-lived opportunity to resend before quota ownership is recorded.
+	if _, err := srv.stateStore.DB().Exec(`
+CREATE TABLE premature_offers (request_id TEXT);
+CREATE TRIGGER detect_premature_offer AFTER UPDATE OF delivery ON attachment_receipts
+WHEN NEW.delivery='unknown' AND NEW.quota_chain_id=''
+BEGIN INSERT INTO premature_offers VALUES (NEW.request_id); END;`); err != nil {
+		t.Fatal(err)
+	}
 	if resp, body := post(t, ts.URL+"/api/sessions/"+id+"/prompt", map[string]string{"text": "keep investigating", "request_id": source}); resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("prompt = %d: %s", resp.StatusCode, body)
 	}
 	waitPrompts(t, promptLog, 1)
 	scheduled := waitQuota(t, srv, id, func(q state.QuotaIntent) bool { return q.State == state.QuotaScheduled })
 	waitStatus(t, srv, id, "error")
+	var premature int
+	if err := srv.stateStore.DB().QueryRow(`SELECT count(*) FROM premature_offers WHERE request_id=?`, source).Scan(&premature); err != nil || premature != 0 {
+		t.Fatalf("unprotected recovery offers before quota binding = %d, err=%v", premature, err)
+	}
 	assertRecovery := func(requestID, want string) {
 		t.Helper()
 		resp, err := http.Get(ts.URL + "/api/sessions/" + id + "/prompt?recovery_request_id=" + requestID)
@@ -63,6 +76,12 @@ func TestQuotaContinuationSettlesInterruptedInputOnly(t *testing.T) {
 		defer resp.Body.Close()
 		var snapshot struct {
 			RecoveryStatus string `json:"recovery_status"`
+			Recovery       struct {
+				ID string `json:"request_id"`
+			} `json:"recovery"`
+			Recoveries []struct {
+				ID string `json:"request_id"`
+			} `json:"recoveries"`
 		}
 		if err := json.NewDecoder(resp.Body).Decode(&snapshot); err != nil || resp.StatusCode != http.StatusOK {
 			t.Fatalf("recovery %s status=%d err=%v", requestID, resp.StatusCode, err)
@@ -71,8 +90,23 @@ func TestQuotaContinuationSettlesInterruptedInputOnly(t *testing.T) {
 			q, _ := srv.stateStore.GetQuota(id)
 			t.Fatalf("recovery %s = %s, want %s (quota %+v)", requestID, snapshot.RecoveryStatus, want, q)
 		}
+		if want == "pending" && (snapshot.Recovery.ID != "unrelated-unknown" ||
+			len(snapshot.Recoveries) != 1 || snapshot.Recoveries[0].ID != "unrelated-unknown") {
+			t.Fatalf("only unrelated recovery should be visible: %+v", snapshot)
+		}
 	}
-	assertRecovery(source, "offered")
+	assertRecovery(source, "pending")
+	waitTurnReleased(t, srv, id)
+	// Lost response: a retry must not direct the user to a hidden offer.
+	resp, body := post(t, ts.URL+"/api/sessions/"+id+"/prompt", map[string]string{"text": "keep investigating", "request_id": source})
+	var replay struct {
+		Delivery string `json:"delivery"`
+		Raw      string `json:"attachment_delivery"`
+	}
+	if resp.StatusCode != http.StatusAccepted || json.Unmarshal(body, &replay) != nil || replay.Delivery != "quota_pending" || replay.Raw != "unknown" || promptCount(t, promptLog) != 1 {
+		t.Fatalf("quota replay = %d %s", resp.StatusCode, body)
+	}
+	assertRecovery(source, "pending")
 
 	makeDue := func() {
 		t.Helper()
@@ -80,7 +114,7 @@ func TestQuotaContinuationSettlesInterruptedInputOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// A continuation renewed by quota keeps the chain and the offer.
+	// Renewed quota keeps the chain and remains under automatic control.
 	makeDue()
 	srv.dispatchQuotaContinuations(context.Background())
 	waitPrompts(t, promptLog, 2)
@@ -90,7 +124,7 @@ func TestQuotaContinuationSettlesInterruptedInputOnly(t *testing.T) {
 	if renewed.ChainID != scheduled.ChainID {
 		t.Fatalf("renewed chain = %s, want %s", renewed.ChainID, scheduled.ChainID)
 	}
-	assertRecovery(source, "offered")
+	assertRecovery(source, "pending")
 	waitTurnReleased(t, srv, id)
 
 	events, unsubscribe := srv.eventBus.Subscribe()

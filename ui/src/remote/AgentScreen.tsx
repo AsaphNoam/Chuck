@@ -934,7 +934,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   });
   useEffect(() => {
     if (chat && agent && !offline) void client.invalidateQueries({ queryKey: ["held", agentId] });
-  }, [agentId, agent?.state, chat, client, heldRev, offline, rev]);
+  }, [agentId, agent?.state, agent?.quota?.continuation_state, chat, client, heldRev, offline, rev]);
 
   // Questions this screen has pinned as pending. A refetch after a lost answer
   // race may return a window that starts after the request; its resolution then

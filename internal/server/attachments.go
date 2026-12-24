@@ -1042,7 +1042,7 @@ func (s *Server) writeAttachmentAcceptance(w http.ResponseWriter, rec state.Atta
 	if rec.Delivery == "prepared" {
 		rec.Delivery = "unknown"
 	}
-	if rec.Delivery == "unknown" {
+	if rec.Delivery == "unknown" && !rec.QuotaPending {
 		err := apiError(runtime.CodeDeliveryUncertain, "This message may already have reached the agent. Inspect history; recover it only with a deliberate new Send.")
 		err.Details = map[string]any{"agent_id": rec.AgentID, "request_id": rec.RequestID, "recovery": "/api/sessions/" + rec.AgentID + "/prompt"}
 		writeAPIError(w, err)
@@ -1065,6 +1065,12 @@ func (s *Server) writeAttachmentAcceptance(w http.ResponseWriter, rec state.Atta
 		after, heldID = rec.AfterSeq, rec.QueueEntryID
 	}
 	body := map[string]any{"accepted": true, "agent_id": rec.AgentID, "request_id": rec.RequestID, "attachments": attachments, "attachment_delivery": rec.Delivery, "delivery": receiptDelivery(rec.Delivery), "after_seq": after, "held_id": heldID}
+	if rec.QuotaPending {
+		body["delivery"] = "quota_pending"
+		if control, ok := w.(*quotaControlResponse); ok {
+			control.quotaPending = true
+		}
+	}
 	if rec.Revision > 0 {
 		body["revision"] = rec.Revision
 	}

@@ -262,7 +262,7 @@ export function stopAgent(agentId: string, generation?: string) {
 /** What the server did with a submitted prompt (TS-03.R38): ran it now, held
  * it as the next turn because the agent was working, or queued it for the
  * agent's waiting assignment, whose continuation delivers it (TS-09.R69). */
-export type PromptDelivery = "sent" | "held" | "queued" | "released" | "failed" | "unknown";
+export type PromptDelivery = "sent" | "held" | "queued" | "quota_pending" | "released" | "failed" | "unknown";
 
 /** Shown while an accepted message waits for its assignment to continue. */
 export const QUEUED_FOR_ASSIGNMENT_NOTICE = "Queued — it will be delivered when the agent's assignment continues.";
@@ -391,6 +391,7 @@ export function admittedAttachmentDelivery(status: PromptResult["attachment_deli
 }
 
 export function unacceptedInputDelivery(result: PromptResult | SteerResult) {
+  if ("delivery" in result && result.delivery === "quota_pending") return;
   const status = result.attachment_delivery ?? ("delivery" in result ? result.delivery : undefined);
   if (status === "released" || status === "failed" || status === "unknown") return status;
 }

@@ -39,7 +39,13 @@ func (s *Server) confirmQuotaProgress(ev runtime.Event) error {
 	if q.NoticeConfirmed {
 		return nil
 	}
-	return s.commitQuotaNotice(q)
+	if err := s.commitQuotaNotice(q); err != nil {
+		return err
+	}
+	// The journal publishes the transcript notice, but a long-running turn
+	// may produce no further agent state change until it finishes.
+	_, err = s.stateMgr.Touch(q.AgentID)
+	return err
 }
 
 func qualifyingQuotaProgress(ev runtime.Event) bool {
@@ -305,14 +311,17 @@ func (s *Server) repairQuotaNotices(ctx context.Context) error {
 		if latest.SuccessConfirmed {
 			if err := s.confirmQuotaSuccess(latest.AgentID, latest.ContinuedGeneration, latest.ContinuedTurn); err != nil {
 				s.log.Warn("complete confirmed quota continuation", "agent", q.AgentID, "err", err)
+				continue
 			}
-			continue
+		} else if s.registry == nil || !s.registry.Owns(latest.AgentID) || s.registry.Generation(latest.AgentID) != latest.ContinuedGeneration {
+			if err := s.stateStore.HoldQuota(latest.AgentID, latest.EpisodeID, latest.Revision, latest.AttemptToken, "uncertain_delivery"); err != nil {
+				s.log.Warn("hold interrupted quota continuation", "agent", q.AgentID, "err", err)
+				continue
+			}
 		}
-		if s.registry != nil && s.registry.Owns(latest.AgentID) && s.registry.Generation(latest.AgentID) == latest.ContinuedGeneration {
-			continue // this provider turn may still be running
-		}
-		if err := s.stateStore.HoldQuota(latest.AgentID, latest.EpisodeID, latest.Revision, latest.AttemptToken, "uncertain_delivery"); err != nil {
-			s.log.Warn("hold interrupted quota continuation", "agent", q.AgentID, "err", err)
+		// Publish the repaired outcome, including progress on a still-live turn.
+		if _, err := s.stateMgr.Touch(latest.AgentID); err != nil {
+			s.log.Warn("publish repaired quota continuation", "agent", q.AgentID, "err", err)
 		}
 	}
 	return nil

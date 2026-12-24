@@ -179,12 +179,13 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
         await retainForRecovery();
         return;
       }
-      if (unsuccessful === "failed" || (hasFiles && !admittedAttachmentDelivery(status) && status !== "held" && status !== "queued")) {
+      const quotaPending = prompt?.delivery === "quota_pending";
+      if (unsuccessful === "failed" || (hasFiles && !quotaPending && !admittedAttachmentDelivery(status) && status !== "held" && status !== "queued")) {
         restoreHiddenDraft();
         error("Delivery could not be confirmed. The draft remains available to retry.");
         return;
       }
-      if (prompt) projection.acceptPrompt?.(prompt, pending, beforeSeq);
+      if (prompt && !quotaPending) projection.acceptPrompt?.(prompt, pending, beforeSeq);
       if (steered) await projection.acceptSteer(steered, options.held?.id);
       // Hydration can change the tab-local revision before a restored retry.
       // Its saved mark still identifies the original submission.
@@ -239,7 +240,7 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
           ? "Delivered into the running turn."
           : "That turn had already ended — sent as a new turn.");
       }
-      if (prompt?.delivery === "queued") projection.refreshRecovery();
+      if (prompt?.delivery === "queued" || quotaPending) projection.refreshRecovery();
       if (persist) void clearPendingAttachmentSend(agentId, pending.requestId).catch(() =>
         storageError("Message was sent, but its retry receipt could not be cleared from browser storage."));
     } catch (reason) {
@@ -287,10 +288,10 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
     try {
       const response = await dispatchPrompt(agentId, request);
       decision = "accepted";
-      if (!unacceptedInputDelivery(response)) {
-        projection.acceptPrompt?.(response, { ...send, text: trackedSendText(send), steer: false }, projection.beforeSend?.() ?? 0);
-      } else {
+      if (unacceptedInputDelivery(response)) {
         message = "This message is available in recovery. Check its delivery outcome there.";
+      } else if (response.delivery !== "quota_pending") {
+        projection.acceptPrompt?.(response, { ...send, text: trackedSendText(send), steer: false }, projection.beforeSend?.() ?? 0);
       }
     } catch (reason) {
       decision = await getDraftAdmission(agentId, send.requestId).catch(() => "unresolved");

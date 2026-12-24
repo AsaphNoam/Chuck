@@ -680,7 +680,7 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 
 ### QUOTA-PROGRESS-1 — Continuing and recovery while work resumes (2026-12-24)
 
-**Confirmed, matches current requirements.** Desktop screenshot of Small Design
+**Confirmed under the previous requirements.** Desktop screenshot of Small Design
 Touchups showed “Quota reached / Continuing…” and “Send recovered message”
 while Claude was working. macOS, installed CLI 0.30.0 (`45f50ed3`), dashboard
 build unverified. For `a_04b35f` the dashboard logged a quota refusal on turn 14
@@ -689,19 +689,21 @@ same quota chain. At 14:31 transcript events 1912–1914 show assistant output,
 Chuck's notice and more output, followed by tool calls. At 14:42 turn 15 was
 still busy, with provider start and notice confirmed but no successful finish.
 
-`internal/state/quota_projection.go` maps the entire claim to `starting`
-(TS-03.R60). Progress warrants the notice (TS-10.R44, FS-01.R50).
-`internal/server/quota.go` and `internal/state/quota.go` require successful
-completion before clearing the banner and settling that exact original input
-(FS-01.R42/R44, FS-03.R100). No later repair through `26884d98` since
-`45f50ed3` on these paths. Both isolated server tests passed,
-`TestQuotaProgressCommitsNoticeBeforeTurnEnds` and
-`TestQuotaContinuationSettlesInterruptedInputOnly`.
+**Operator-approved change.** Hide the recovery offer only for uncertain input
+owned by automatic continuation, including checks, waits and retries. Restore it
+on failure or unavailability. Confirmed progress clears the banner on desktop
+and phone, while successful completion settles the input (FS-01.R42/R44/R50,
+FS-03.R100, TS-03.R60/R74/R99, INV §§1/5/8/15/17/18/19). Independent review
+caught lost-response retries directing the person to resend. The HTTP test
+also exposed replay cancelling the schedule. Both now preserve the pending
+request and its continuation. Three focused race runs passed.
 
-**Undetermined after completion.** A stale display after success would require
-comparing the terminal receipt with the client's quota and recovery refresh.
-No such failure was observed. [Product idea](../ideas.md#known-things-to-improve)
-records the missing distinction during progress. No code repair queued.
+**Closed by `/fix`.** All 1,782 UI tests, the production UI build, embedded
+build, spec checks and untagged Go suite passed with the installed runtime
+override unset for Go. All FTS5 packages passed except the unrelated credential
+probe below, which passed separately. Chromium with a fake provider verified
+waiting, resumed work, reload and completion. Screenshots and harness are in
+shared resources under `quota-progress-1/`. No live agent was used.
 
 ### IDLE-QUEUE-1 — Idle chat shows a queue notice (2026-12-24)
 
@@ -1492,6 +1494,16 @@ concurrent runs passed including exact receipt and event assertions. The
 original timeout lacks the quota row and turn ownership needed for certainty.
 
 <a id="usability-second-20261223"></a>
+
+### CODEX-PROBE-TIMING-1 — FTS5 readiness fixture — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+**Worth fixing, cause probable.** During QUOTA-PROGRESS-1 verification on macOS,
+`internal/backend/credcheck/credcheck_test.go:291` reported skipped/no_api_key
+instead of ok in `TestCodexProberAcceptsNativeLoginWithoutAPIKey` at exactly
+2.00 s. The FTS5 package passed alone. The fake executable appears to have
+missed `codex.go`'s two-second deadline (FS-09.R34, TS-04.R15, INV §§12/17).
+Capture elapsed time, context error and whether the fake received login status
+under load before changing the fixture. Preserve the real provider deadline.
 
 ### USABILITY-SECOND-20261223 — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

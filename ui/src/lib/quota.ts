@@ -29,6 +29,7 @@ export const quotaStateSchema = z.object({
     "needs_attention",
   ]),
   reason_code: z.string().max(64).optional(),
+  progress_confirmed: z.boolean().optional(),
   // An isolated check is distinct from continuing the work; old records omit
   // the action and mean continue (TS-03.R72).
   next_action: z.enum(["continue", "check"]).optional().default("continue"),
