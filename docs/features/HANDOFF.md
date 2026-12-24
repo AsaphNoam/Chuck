@@ -32,13 +32,13 @@ Follow the selected skill. Archives are not live queues.
   The operator waived two sets of checks for v0.31.0 only on 2026-12-24: SKILL-PICK-IME-1 on a
   physical Android phone, and the Ubuntu desktop, SSH and signed-in provider
   [rows](ACCEPTANCE-GATES.md#ubuntu-lts-releases). All remain unverified. Pushing main and the
-  tag is authorized once the automated checks and receipt pass. The publication worker is next.
-  Main was pushed through `05b25236` on 2026-12-24,
-  and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51638910631) passed there.
-  The [unpublished release run](https://github.com/AsaphNoam/Chuck/actions/runs/51638905730)
-  passed both Ubuntu assemblies and all four Ubuntu install jobs. The run as a whole failed:
-  its Mac job stopped at the release gate on SKILL-PICK-IME-1 alone, so no Mac archive was built
-  and the complete asset set was not checked. Nothing is tagged or published.
+  tag is authorized once the automated checks and receipt pass.
+  Main was pushed through `395ac313` on 2026-12-24, and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51659000306)
+  passed there. The [unpublished release run](https://github.com/AsaphNoam/Chuck/actions/runs/51659001273)
+  passed on the same commit: Mac assembly and fresh installation, both Ubuntu assemblies, all four
+  Ubuntu install jobs and the complete asset-set check. Its Mac job needed six attempts because
+  GitHub had no Mac runner for the first five. Nothing is tagged or published.
+  The publication worker is next.
 
 - **Ubuntu on WSL 2 (2026-12-24)** — All six [review findings](#wsl-review)
   and both [verification findings](#wsl-verification) are closed. The closure
@@ -548,7 +548,8 @@ Actions attempts, job annotations and repair history through `395ac313`.
   and macOS arm64 capacity constraints. Ubuntu passed. Publication requires the Mac
   artifact (FS-10.R1, TS-06.R44). Release owner should retry failed jobs when capacity
   returns and verify the full asset set. The earlier SKILL-PICK-IME-1 gate ran on
-  `05b25236`. Gate passage on the new revision remains unverified.
+  `05b25236`. **Resolved for this run:** attempt 6 got a Mac runner on 2026-12-24. The gate,
+  Mac job and full asset-set check passed on `395ac313`.
 - **Confirmed historical pattern.** All seven v0.24.0–v0.30.0 tag builds succeeded on
   attempt one. Separate Ubuntu main CI failed on four corresponding revisions
   (TS-06.R5/R8/R9, INV §17). Runs 44996540911 and 47184007186 counted an extra

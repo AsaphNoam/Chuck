@@ -61,7 +61,7 @@ All checks ran on 2026-12-24 on the candidate based on `e4f94307`, on an Apple-s
 No release archive was assembled locally. Hosted CI does that. Logs are in shared resources
 under `release-v0.31.0/`.
 
-## Unpublished hosted run
+## First unpublished hosted run
 
 The [release workflow](https://github.com/AsaphNoam/Chuck/actions/runs/51638905730)
 ran on 2026-12-24 from `05b25236` with version 0.31.0 and no tag. The run as a whole failed, because
@@ -79,6 +79,33 @@ these checksums identify only the tested ones. [Main CI](https://github.com/Asap
 passed on the same commit. Logs and manifests are in shared resources under
 `release-v0.31.0/ubuntu-preflight-51638905730/`.
 
+## Complete unpublished hosted run
+
+The [second release workflow run](https://github.com/AsaphNoam/Chuck/actions/runs/51659001273)
+passed on 2026-12-24 from `395ac313` with version 0.31.0 and no tag. Every job passed, and only the
+step that creates the GitHub Release was skipped.
+
+| Archive | SHA-256 | Installed on |
+|---|---|---|
+| `chuck-0.31.0-darwin-arm64.tar.gz` | `53001eb1e55357d7baf85c46afa6b10da26c87ccb4e46d0f4ce86ef9b9e1d12a` | macOS 15, Apple silicon |
+| `chuck-0.31.0-linux-amd64.tar.gz` | `376fa12df45f07d41b76cbfe2ba6dfa5d098c767ec5a0f20a8a1d271248ceba6` | Ubuntu 24.04.5 and 26.04.1, x64 |
+| `chuck-0.31.0-linux-arm64.tar.gz` | `094a354930e9bda13c118ef7cffb18527f56b53e886ec46fd56bffabfcc7c4a4` | Ubuntu 24.04.5 and 26.04.1, ARM64 |
+
+- **Mac:** the release gate passed under the Android exception. The archive was assembled and
+  installed into empty roots, the installed command reported 0.31.0, and existing data was kept.
+  The release and CLI Go suites passed. Update and rollback were not exercised with this archive.
+- **Ubuntu:** all four install jobs repeated the checks from the first run.
+- **Complete asset set:** the `publish` job collected the three archives, their manifests and
+  `install.sh`, then reported `verified 3 release targets for 0.31.0`. This is the same check a
+  tagged run makes before publishing.
+
+The Mac job needed six attempts. GitHub had no Mac runner for the first five, which ran no steps.
+The Ubuntu jobs ran once. An earlier run, 51658943090, was started on `05b25236` by mistake and
+cancelled; it is not evidence. [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51659000306)
+passed on `395ac313`. A tagged run builds new archives, so these checksums identify only the tested
+ones. Logs and manifests are in shared resources under
+`release-v0.31.0/full-preflight-51659001273/`.
+
 ## Checks waived for this release
 
 On 2026-12-24 the operator waived these checks for v0.31.0 only. None of them has been run, and
@@ -92,8 +119,7 @@ all remain owed in the [acceptance gates](../../features/ACCEPTANCE-GATES.md).
 
 ## Still required
 
-Hosted CI must assemble the Mac archive and check the complete asset set before publication.
-After publication, the published release must be installed on a Mac over the previous one, then
+The tagged run must pass the same hosted checks on the archives it builds. After publication, the published release must be installed on a Mac over the previous one, then
 updated and rolled back.
 
 The [WSL 2 matrix](../../features/ACCEPTANCE-GATES.md#wsl-2) and the remaining signed-in provider,
