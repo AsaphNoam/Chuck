@@ -60,14 +60,31 @@ All checks ran on 2026-12-24 on the candidate based on `e4f94307`, on an Apple-s
 No release archive was assembled locally. Hosted CI does that. Logs are in shared resources
 under `release-v0.31.0/`.
 
+## Unpublished hosted run
+
+The [release workflow](https://github.com/AsaphNoam/Chuck/actions/runs/51638905730)
+ran on 2026-12-24 from `05b25236` with version 0.31.0 and no tag. The run as a whole failed, because
+the Mac job stopped at the release gate. SKILL-PICK-IME-1 was the only finding it named. No Mac
+archive was built, and the publish job was skipped. The independent Ubuntu jobs all passed:
+
+| Archive | SHA-256 | Installed and used on |
+|---|---|---|
+| `chuck-0.31.0-linux-amd64.tar.gz` | `7b6651b0330f8288f59a1a86d03269d8ae2acb0f52607984d53b38b02a513d8a` | Ubuntu 24.04.5 and 26.04.1, x64 |
+| `chuck-0.31.0-linux-arm64.tar.gz` | `d85c58e0e7f25bcbcf45f94462c12c16bd36699eb01e6e0e90c396f441702c25` | Ubuntu 24.04.5 and 26.04.1, ARM64 |
+
+Each job ran the piped installer, packaged adapters and providers, full-text search, dashboard and
+fake-provider journey, then the release and CLI Go suites. A tagged run builds new archives, so
+these checksums identify only the tested ones. [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51638910631)
+passed on the same commit. Logs and manifests are in shared resources under
+`release-v0.31.0/ubuntu-preflight-51638905730/`.
+
 ## Open before tagging
 
-- The independent architectural review of the prepared commit. Its receipt is
-  `v0.30.0-next.json`. Until it exists the release gate refuses the candidate.
 - **SKILL-PICK-IME-1.** The physical Android check is owed. Its waiver covered v0.30.0 only, so
   the gate also refuses v0.31.0 until the check passes or the operator grants a new waiver.
-- **Ubuntu.** No x64 assembly has run. The [Ubuntu gates](../../features/ACCEPTANCE-GATES.md#ubuntu-lts-releases)
-  are owed before the first published Ubuntu release, starting with an unpublished hosted run.
+- **Ubuntu.** The desktop, SSH, signed-in provider and Mac upgrade
+  [gates](../../features/ACCEPTANCE-GATES.md#ubuntu-lts-releases) are owed before the first published
+  Ubuntu release, unless the operator waives them.
 
 The [WSL 2 matrix](../../features/ACCEPTANCE-GATES.md#wsl-2) and the remaining signed-in provider,
 device and redistribution checks stay with their owners in the

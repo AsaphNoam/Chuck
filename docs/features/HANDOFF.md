@@ -30,7 +30,12 @@ Follow the selected skill. Archives are not live queues.
   [ARCH-POST030 repairs](#arch-post030) are verified in the
   [receipt](../archive/reviews/architecture/v0.30.0-next.json).
   Tagging also waits on the two decisions in
-  [Blocked on human](#blocked-on-human). Nothing is tagged or pushed.
+  [Blocked on human](#blocked-on-human). Main was pushed through `05b25236` on 2026-12-24,
+  and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51638910631) passed there.
+  The [unpublished release run](https://github.com/AsaphNoam/Chuck/actions/runs/51638905730)
+  passed both Ubuntu assemblies and all four Ubuntu install jobs. The run as a whole failed:
+  its Mac job stopped at the release gate on SKILL-PICK-IME-1 alone, so no Mac archive was built
+  and the complete asset set was not checked. Nothing is tagged or published.
 
 - **Ubuntu on WSL 2 (2026-12-24)** — All six [review findings](#wsl-review)
   and both [verification findings](#wsl-verification) are closed. The closure
@@ -38,8 +43,8 @@ Follow the selected skill. Archives are not live queues.
   [Windows acceptance matrix](ACCEPTANCE-GATES.md#wsl-2).
 
 - **Ubuntu LTS releases (2026-12-24)** — All nine findings from the `d72572b7..4226c2d2` review
-  are closed. The release owner has the [release gates](ACCEPTANCE-GATES.md#ubuntu-lts-releases),
-  beginning with an unpublished hosted run, the first on x64. An ARM64 archive carrying the first
+  are closed. The hosted Ubuntu run passed on both CPUs and both releases. The release owner has the
+  remaining [release gates](ACCEPTANCE-GATES.md#ubuntu-lts-releases). An ARM64 archive carrying the first
   round of repairs passed `verify-ubuntu.sh` with the final installer on Ubuntu 24.04 and 26.04,
   including the new fake-provider journey. Later Go changes to staging ownership and
   `dashboard start` passed the release and CLI suites on both, built from source. The independent
@@ -48,7 +53,7 @@ Follow the selected skill. Archives are not live queues.
   macOS. The untagged run failed one release fixture, since repaired, and two server tests,
   `TestCoalescedMailProducesOnePromptAndIsNeverReplayed` and
   `TestFormulationStartsWhileOwedCleanupsTimeOut`; both passed 10 of 10 on an idle machine and
-  their code is unchanged. Nothing was pushed or published. The README describes Ubuntu
+  their code is unchanged. The README describes Ubuntu
   installation, which works only once a release with Ubuntu assets is published.
 
 - **Chat runtime band (2026-12-24)** — Withdrawn from v0.31.0 at the operator's request. The
@@ -166,7 +171,7 @@ owes [A20–A21](ACCEPTANCE-GATES.md#wsl-2) with the Ubuntu release artifacts.
 <a id="ship-chuck-on-ubuntu-lts"></a>
 
 [Ship Chuck on Ubuntu LTS](../ready-changes/ubuntu-support.md) is implemented, reviewed and
-repaired (FS-10.R30–R33/A17–A19, TS-06.R40–R44). The release owner owes the hosted x64 run,
+repaired (FS-10.R30–R33/A17–A19, TS-06.R40–R44). The hosted run passed. The release owner owes the
 desktop, SSH, signed-in provider and Mac
 [gates](ACCEPTANCE-GATES.md#ubuntu-lts-releases).
 
@@ -1710,9 +1715,8 @@ proceed without them.
   v0.30.0 only. The release gate rejects v0.31.0 until the check passes on a phone or the
   operator waives it for v0.31.0. A waiver needs an entry in the gate's exception list.
 - **First Ubuntu release.** The [Ubuntu gates](ACCEPTANCE-GATES.md#ubuntu-lts-releases) are owed
-  before the first published Ubuntu release. The unpublished hosted run needs these commits on
-  GitHub, so it needs push authorization ahead of the tag. The operator also decides whether the
-  desktop, SSH, signed-in provider and Mac upgrade rows must pass first or are waived.
+  before the first published Ubuntu release. The unpublished hosted run has passed for Ubuntu.
+  The operator decides whether the desktop, SSH, signed-in provider and Mac upgrade rows must pass first or are waived.
 
 Antigravity inclusion for `darwin-arm64` needs an applicable redistribution grant from Google
 or a repository record of such a grant. The release owner owns that decision and evidence before

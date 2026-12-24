@@ -493,9 +493,11 @@ Keep each route unavailable until its own receipt qualifies it.
   the first published Ubuntu release. ARM64 packaged install, adapter and provider start-up, full-text
   search, a headless dashboard and the fake-provider journey passed on disposable 24.04 and 26.04
   machines on 2026-12-24.
-  - **Hosted run.** Dispatch the release workflow without publishing. It is the first x64
-    assembly and the first run on all four version and CPU combinations, including the
-    fake-provider journey.
+  - **Hosted run: Ubuntu jobs passed 2026-12-24** on `05b25236` in the
+    [unpublished run](https://github.com/AsaphNoam/Chuck/actions/runs/51638905730).
+    Ubuntu 24.04 and 26.04 on x64 and ARM64 each installed the uploaded archive and completed the
+    fake-provider journey. The Mac job stopped at the release gate, so the check of the complete
+    asset set still waits for a run that includes the Mac archive.
   - **Desktop, one row per CPU.** On an Ubuntu desktop, run the README command, confirm the default
     browser opens and complete first-run setup. **x64:** owed. **ARM64:** owed.
   - **SSH, one row per CPU.** Install in an SSH session and reach the dashboard through the printed
