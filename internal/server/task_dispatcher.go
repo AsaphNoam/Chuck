@@ -110,7 +110,7 @@ func (s *Server) recoverStartingTasks(ctx context.Context) {
 // one fast write whose order is the promise (FS-16.R7), while a launch takes
 // seconds and must not hold the pass behind it.
 func (s *Server) dispatchReadyTasks(ctx context.Context) {
-	if s.registry == nil {
+	if s.recovering.Load() || s.registry == nil {
 		return
 	}
 	s.taskSweepMu.Lock()

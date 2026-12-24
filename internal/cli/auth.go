@@ -200,6 +200,9 @@ func describeAuthTarget(t authTarget) string {
 // install guidance instead of starting login (FS-10.R21).
 func unavailableAuthTarget(t authTarget) string {
 	if t.selection.State == providerexec.StateInvalid && t.selection.Problem != "" {
+		if t.selection.Source == providerexec.SourceDetected {
+			return t.selection.Problem
+		}
 		return t.selection.Provider.EnvKey + ": " + t.selection.Problem
 	}
 	switch t.selection.State {

@@ -277,7 +277,7 @@ func operatorCollectionShow(cmd *cobra.Command, path, kind, id, wrapper string) 
 // operatorCollectionItem reads one id from a keyed collection; a missing id
 // names the kind and id the operator typed, not the API route.
 func operatorCollectionItem(cmd *cobra.Command, path, kind, id, wrapper string) (json.RawMessage, error) {
-	client, err := operatorClientFactory()
+	client, err := commandClient(cmd)
 	if err != nil {
 		return nil, err
 	}

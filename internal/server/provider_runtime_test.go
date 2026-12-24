@@ -240,6 +240,15 @@ func (s *Server) defaultBackendIDFor(t *testing.T, b config.BackendsConfig) stri
 	return ""
 }
 
+func TestMountFailurePreservesAdapterRepair(t *testing.T) {
+	p, _ := providerexec.AdapterForBackendType("antigravity-acp")
+	const problem = "Check /proc/self/mounts inside Ubuntu and retry."
+	ae := providerSelectionError(providerexec.Selection{Provider: p, Source: providerexec.SourceDetected, State: providerexec.StateInvalid, Problem: problem})
+	if ae == nil || ae.Code != rt.CodeProviderExecutableInvalid || ae.Message != problem || ae.Details["source"] != providerexec.SourceDetected {
+		t.Fatalf("mount failure: %+v", ae)
+	}
+}
+
 // TS-04.R115: Antigravity launches the executable the shared discovery finds,
 // including ~/.local/bin under a sparse PATH; a missing install is a typed,
 // pre-side-effect error that names agy and its sign-in.

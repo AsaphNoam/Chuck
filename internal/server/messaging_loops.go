@@ -3,27 +3,12 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
-
-// startMessagingLoops recovers durable activation state and then starts the
-// executor and retention loops. Recovery failure is fatal to startup by design:
-// the executor only ever lists `pending` rows, so a claimed pre-attempt row that
-// recovery could not release stays invisible for the life of the process and its
-// mail never activates. Failing loudly beats silently stranding work (INV §9/§15).
-func (s *Server) startMessagingLoops(ctx context.Context) error {
-	if err := s.stateStore.RecoverMailActivations(); err != nil {
-		return fmt.Errorf("recover mail activations: %w", err)
-	}
-	go s.runActivationExecutor(ctx)
-	go s.runMessageJanitor(ctx)
-	return nil
-}
 
 // runActivationExecutor uses its channel only as a fast path. Durable pending
 // activation rows, checked at startup and on every sweep, remain authoritative.

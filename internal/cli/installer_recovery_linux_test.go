@@ -74,10 +74,18 @@ exec -a "$0" "` + filepath.Join(unpacked, name, "libexec/chuck") + `" "$@"
 	writeBootstrapCommand(t, h.bin, "xdg-open", `/usr/bin/curl -fsS "$1"api/health > "$HOME/opened"`)
 	start := time.Now()
 	out := h.installTTY("n\n", "--version", "1.0.0")
-	h.want(out, "The Chuck 1.0.0 dashboard is running", "Opening http://")
+	h.want(out, "The Chuck 1.0.0 dashboard is running")
 	if strings.Contains(out, "Retry with") || time.Since(start) < delay {
 		t.Errorf("did not wait for the dashboard (%s):\n%s", time.Since(start), out)
 	}
+	if got := h.healthVersion(h.port); got != "1.0.0" {
+		t.Fatalf("dashboard version: %s", got)
+	}
+	if h.wslKernel() {
+		h.wantManual(out)
+		return
+	}
+	h.want(out, "Opening http://")
 	if got, _ := os.ReadFile(filepath.Join(h.home, "opened")); !strings.Contains(string(got), `"version":"1.0.0"`) {
 		t.Errorf("the browser opened before Chuck answered: %q", got)
 	}

@@ -142,7 +142,7 @@ func runLaunch(args []string) int {
 		}
 		if len(matches) == 1 {
 			fmt.Printf("resuming existing session %s (%s)...\n", matches[0].Name, matches[0].AgentID)
-			return runResumeByID(matches[0].AgentID)
+			return resumeAt(target, matches[0].AgentID)
 		}
 		if len(matches) > 1 {
 			fmt.Printf("multiple inactive %s@%s sessions found — specify one with --resume <id> or use --new:\n", la.Role, la.Project)

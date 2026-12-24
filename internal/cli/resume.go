@@ -27,6 +27,10 @@ func runResumeByID(agentID string) int {
 		return 1
 	}
 
+	return resumeAt(target, agentID)
+}
+
+func resumeAt(target dashboardTarget, agentID string) int {
 	resp, body, err := postResume(target, agentID, nil)
 	if err != nil {
 		fmt.Printf("could not reach dashboard on 127.0.0.1:%d — run `chuck dashboard start` first (%v)\n", target.info.Port, err)

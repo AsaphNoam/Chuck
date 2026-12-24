@@ -45,7 +45,7 @@ func inspectDashboard(home string) (pidInfo, dashboardOwner, error) {
 	if !ok {
 		return pidInfo{}, ownerNone, nil
 	}
-	owner, reason := classifyRecord(info)
+	owner, reason := classifyRecord(home, info)
 	if owner == ownerUnproved {
 		return info, owner, unprovedDashboard(home, reason)
 	}
@@ -83,7 +83,9 @@ func (t dashboardTarget) client(timeout time.Duration) *http.Client {
 	return &http.Client{
 		Timeout:       timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		// A preflight response can outlive the home's record. Make every
+		// subsequent request pass through the post-connect check as well.
+		Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			conn, err := (&net.Dialer{}).DialContext(ctx, "tcp4", loopbackAddress(t.info.Port))
 			if err != nil {
 				return nil, err
@@ -99,11 +101,12 @@ func (t dashboardTarget) client(timeout time.Duration) *http.Client {
 
 // publish records the calling process as the home's dashboard.
 func (c *dashboardClaim) publish(port int) error {
-	info, err := ownPidInfo(port)
+	info, err := c.ownPidInfo(port)
 	if err != nil {
 		return err
 	}
 	if err := writePidfile(c.home, info); err != nil {
+		c.revokeRoute()
 		return err
 	}
 	c.published = &info
@@ -117,26 +120,26 @@ func (c *dashboardClaim) publish(port int) error {
 			_ = dir.Close()
 		}
 		if err != nil {
-			c.withdraw()
-			return fmt.Errorf("sync dashboard record directory: %w", err)
+			return errors.Join(fmt.Errorf("sync dashboard record directory: %w", err), c.withdraw())
 		}
 	}
 	return nil
 }
 
-// withdraw removes the record this claim published, never another's.
-func (c *dashboardClaim) withdraw() {
+// Revoke routing even if the record cannot be removed. Retain failed
+// withdrawals for a final attempt when releasing the home.
+func (c *dashboardClaim) withdraw() error {
+	c.revokeRoute()
 	if c.published == nil {
-		return
+		return nil
 	}
-	removeRecord(c.home, *c.published)
+	current, ok, err := readPidfile(c.home)
+	if err == nil && ok && current == *c.published {
+		err = removePidfile(c.home)
+	}
+	if err != nil {
+		return fmt.Errorf("withdraw dashboard record: %w", err)
+	}
 	c.published = nil
-}
-
-// removeRecord removes the record only while it is still info. On Linux the
-// caller holds the claim.
-func removeRecord(home string, info pidInfo) {
-	if current, ok, err := readPidfile(home); err == nil && ok && current == info {
-		_ = removePidfile(home)
-	}
+	return nil
 }

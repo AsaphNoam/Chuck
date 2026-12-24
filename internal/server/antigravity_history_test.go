@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -751,7 +752,7 @@ func TestAntigravityHistoryRewindStopAndRestart(t *testing.T) {
 	}
 }
 
-func (f antigravityHistoryFixture) restart(t *testing.T) antigravityHistoryFixture {
+func (f antigravityHistoryFixture) reopen(t *testing.T) *Server {
 	t.Helper()
 	f.ts.Close()
 	f.srv.registry.Shutdown(context.Background())
@@ -763,18 +764,28 @@ func (f antigravityHistoryFixture) restart(t *testing.T) antigravityHistoryFixtu
 	registry := runtime.NewRegistry(store)
 	registry.Chat().SetAntigravityHistoryQualifier(f.qualify)
 	srv := New(f.srv.configStore, store, registry, config.DefaultConfig(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	t.Cleanup(func() { registry.Shutdown(context.Background()) })
+	return srv
+}
+
+func (f antigravityHistoryFixture) restart(t *testing.T) antigravityHistoryFixture {
+	t.Helper()
+	srv := f.reopen(t)
 	srv.recoverIncompleteLaunches()
 	srv.recoverEdits()
 	ts := httptest.NewServer(srv.routes())
 	t.Cleanup(ts.Close)
-	t.Cleanup(func() { registry.Shutdown(context.Background()) })
 	f.srv, f.ts = srv, ts
 	return f
 }
 
 func TestAntigravityHistoryRewindRunningStartup(t *testing.T) {
-	for _, mode := range []string{"rewind-exit-before", "rewind-exit-after"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, name := range []string{"rewind-exit-before", "rewind-exit-after", "publication-failure"} {
+		t.Run(name, func(t *testing.T) {
+			mode := name
+			if name == "publication-failure" {
+				mode = "rewind-exit-after"
+			}
 			f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "rewind-fixture", LaterEdit: true})
 			f.mode(t, "")
 			source := f.launch(t)
@@ -805,6 +816,27 @@ func TestAntigravityHistoryRewindRunningStartup(t *testing.T) {
 			}
 			prompts, loads := len(f.wire(t, "session/prompt")), len(f.wire(t, "session/load"))
 			f.mode(t, "")
+			if name == "publication-failure" {
+				srv := f.reopen(t)
+				srv.cfg.Port = freePort(t)
+				failure := errors.New("unable to publish")
+				srv.OnReady = func() error {
+					if !srv.registry.Owns(id) {
+						t.Error("recovery did not start the runtime")
+					}
+					return failure
+				}
+				if err := srv.Start(t.Context()); !errors.Is(err, failure) {
+					t.Fatalf("start: %v", err)
+				}
+				if srv.registry.Owns(id) {
+					t.Error("runtime survived publication failure")
+				}
+				if _, err := srv.stateStore.ReadRunning(id); !errors.Is(err, state.ErrNotFound) {
+					t.Fatalf("running row survived: %v", err)
+				}
+				return
+			}
 			f = f.restart(t)
 			want := state.EditAborted
 			if mode == "rewind-exit-after" {

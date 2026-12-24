@@ -702,7 +702,9 @@ there, so a Windows npm launcher cannot win ahead of an installed Linux CLI. App
 the same check to bare-name lookup. An explicit unsupported Windows executable or
 mounted Windows launcher gets the existing invalid-selection repair without falling
 through. Use the same Windows drive exclusion for TS-04.R71's login-only command
-overrides in `internal/cli/auth.go`. Preserve Linux login commands, Bundle isolation,
+overrides in `internal/cli/auth.go`. If the mount table cannot be read completely,
+refuse installed selection and login overrides until a fresh read succeeds.
+Preserve Linux login commands, Bundle isolation,
 configured overrides and the user's PATH. Do not scan Windows
 profiles, route sign-in through a Windows shell or transfer credentials.
 

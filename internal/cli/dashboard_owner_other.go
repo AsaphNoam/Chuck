@@ -24,9 +24,13 @@ func (c *dashboardClaim) release() { c.withdraw() }
 
 func dashboardClaimHeld(string) bool { return false }
 
-func ownPidInfo(port int) (pidInfo, error) { return pidInfo{PID: os.Getpid(), Port: port}, nil }
+func (c *dashboardClaim) revokeRoute() {}
 
-func classifyRecord(info pidInfo) (dashboardOwner, error) {
+func (c *dashboardClaim) ownPidInfo(port int) (pidInfo, error) {
+	return pidInfo{PID: os.Getpid(), Port: port}, nil
+}
+
+func classifyRecord(_ string, info pidInfo) (dashboardOwner, error) {
 	if processAlive(info.PID) {
 		return ownerLive, nil
 	}

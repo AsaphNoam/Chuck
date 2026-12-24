@@ -99,9 +99,7 @@ func TestRunLaunchArchiveSelectionBoundary(t *testing.T) {
 			port, _ := strconv.Atoi(u.Port())
 			home := t.TempDir()
 			t.Setenv("CHUCK_HOME", home)
-			if err := recordThisProcess(home, port); err != nil {
-				t.Fatal(err)
-			}
+			recordThisProcess(t, home, port)
 			args := []string{"impl@app"}
 			if tc.mode == "new" {
 				args = append(args, "--new")

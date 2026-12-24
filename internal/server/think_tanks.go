@@ -34,9 +34,9 @@ func (s *Server) kickThinkTanks() {
 	}
 }
 
-// startThinkTanks fences attempts uncertain across a restart and holds
+// recoverThinkTanks fences attempts uncertain across a restart and holds
 // unfinished rooms before the loop starts, so nothing is replayed (R14).
-func (s *Server) startThinkTanks(ctx context.Context) error {
+func (s *Server) recoverThinkTanks(ctx context.Context) error {
 	if err := s.stateStore.RecoverThinkTanks(); err != nil {
 		return err
 	}
@@ -51,6 +51,10 @@ func (s *Server) startThinkTanks(ctx context.Context) error {
 			}
 		}
 	}
+	return nil
+}
+
+func (s *Server) startThinkTanks(ctx context.Context) {
 	go func() {
 		ticker := time.NewTicker(thinkTankSweepInterval)
 		defer ticker.Stop()
@@ -68,7 +72,6 @@ func (s *Server) startThinkTanks(ctx context.Context) error {
 			}
 		}
 	}()
-	return nil
 }
 
 func (s *Server) syncPipelineRoomPhases(ctx context.Context) {

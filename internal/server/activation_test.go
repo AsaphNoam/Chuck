@@ -671,17 +671,11 @@ func TestShutdownWaitsForActivationResumeAndLeavesNoOrphan(t *testing.T) {
 // INV §9/§15 — the executor only ever lists `pending` rows, so a claimed
 // pre-attempt row that startup recovery failed to release is invisible for the
 // life of the process. Recovery failure must fail startup, not be logged past.
-func TestStartMessagingLoopsFailsWhenRecoveryFails(t *testing.T) {
-	srv := testServer(t, true)
-	agent := state.Agent{
-		AgentID: "a_stranded", Name: "Nova", Role: "reviewer", Project: "my-app",
-		Backend: "claude", Model: "sonnet", Interface: "chat", CreatedAt: time.Now().UTC(),
-	}
-	if err := srv.stateStore.WriteAgent(agent); err != nil {
-		t.Fatalf("WriteAgent: %v", err)
-	}
-	insertMail(t, srv, agent.AgentID, "claimed before the crash")
-	pending := pendingActivations(t, srv, agent.AgentID)
+func TestStartupFailsWhenMailRecoveryFails(t *testing.T) {
+	srv, ts := wakeTestServer(t)
+	id := launchThenStop(t, srv, ts)
+	insertMail(t, srv, id, "claimed before the crash")
+	pending := pendingActivations(t, srv, id)
 	if len(pending) != 1 {
 		t.Fatalf("activations = %+v, want one", pending)
 	}
@@ -696,14 +690,15 @@ BEGIN SELECT RAISE(ABORT, 'injected recovery failure'); END`); err != nil {
 		t.Fatalf("install recovery trigger: %v", err)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	srv.cfg.Port = freePort(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	if err := srv.startMessagingLoops(ctx); err == nil {
-		t.Fatal("startMessagingLoops = nil; want startup to fail rather than strand the claimed row")
+	if err := srv.Start(ctx); err == nil || !strings.Contains(err.Error(), "injected recovery failure") {
+		t.Fatalf("startup = %v; want mail recovery failure", err)
 	}
 	// The row really is stranded: nothing lists it, so silently continuing would
 	// have lost this mail for the life of the process.
-	if left := pendingActivations(t, srv, agent.AgentID); len(left) != 0 {
+	if left := pendingActivations(t, srv, id); len(left) != 0 {
 		t.Fatalf("pending activations = %+v, want none (the row is still claimed)", left)
 	}
 }

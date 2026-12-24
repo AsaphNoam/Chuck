@@ -1,6 +1,7 @@
 package providerexec
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -87,5 +88,41 @@ func TestWSLSelection(t *testing.T) {
 	check(path, "codex-acp")
 	if os.Getenv("PATH") != pathEnv {
 		t.Fatal("changed PATH")
+	}
+}
+
+func TestUnknownDriveMounts(t *testing.T) {
+	root, _ := fixture(t)
+	drive, links := t.TempDir(), t.TempDir()
+	for _, name := range []string{"codex", "agy", "login"} {
+		shim := writeExe(t, filepath.Join(drive, name))
+		if err := os.Symlink(shim, filepath.Join(links, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := drive + ":" + links
+	t.Setenv("PATH", path)
+	old := windowsDrives
+	defer func() { windowsDrives = old }()
+	windowsDrives = func() (wsl.Drives, error) { return nil, io.ErrUnexpectedEOF }
+	in := Input{BackendType: "codex-acp", ProcessEnv: []string{"PATH=" + path, RuntimeRootEnv + "=" + root}}
+	for _, override := range []string{"", "codex", filepath.Join(links, "codex")} {
+		in.ModelEnv = map[string]string{"CODEX_PATH": override}
+		if sel, _ := Resolve(in); sel.State != StateInvalid || sel.Path != "" || sel.Problem == "" {
+			t.Fatalf("unverified provider: %+v", sel)
+		}
+	}
+	in.Mode = "bundled"
+	if sel, _ := Resolve(in); !sel.Available() || sel.Path != BundledPath(root, "codex") {
+		t.Fatalf("bundle: %+v", sel)
+	}
+	in.Mode, in.BackendType = "", "antigravity-acp"
+	if sel, _ := ResolveAdapter(in); sel.State != StateInvalid || sel.Path != "" {
+		t.Fatalf("unverified adapter: %+v", sel)
+	}
+	for _, name := range []string{"login", filepath.Join(links, "login")} {
+		if selected, err := LookCommand(name); err == nil || selected != "" {
+			t.Fatalf("unverified login: %q %v", selected, err)
+		}
 	}
 }

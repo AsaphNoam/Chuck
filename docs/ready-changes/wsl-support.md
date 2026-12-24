@@ -1,7 +1,7 @@
 # Run Chuck in Ubuntu on WSL 2
 
-**State:** In progress — [review](../features/HANDOFF.md#run-chuck-in-ubuntu-on-wsl-2)
-and [Windows walkthroughs](../features/ACCEPTANCE-GATES.md#wsl-2) pending
+**State:** [Review findings closed](../features/HANDOFF.md#wsl-review).
+[Windows walkthroughs](../features/ACCEPTANCE-GATES.md#wsl-2) pending
 
 **Why:** The operator approved Windows 11 browser access to Chuck running in Ubuntu
 24.04 and 26.04 LTS on WSL 2, on both x64 and ARM64.

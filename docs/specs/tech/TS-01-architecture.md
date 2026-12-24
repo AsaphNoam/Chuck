@@ -1026,10 +1026,19 @@ Keep the claim out of agent children. Atomically
 publish a synced owner-only record and remove only that same generation under the
 claim. An abrupt exit releases the claim even if its record survives.
 
-Only use a live verified record for client routing. Withdraw it before releasing
-the listener on orderly shutdown. Check readiness on its recorded port under TS-06.R43.
+Corroborate the recorded process and port against the selected home's physical
+lock file before routing or initiating Stop. The Linux dashboard locks byte zero
+through cleanup and holds a separate open file description lock at the port
+offset while published. Record its descriptor and verify the kernel lock via
+procfs. A copied record or missing proof authorizes neither action.
+
+Admit HTTP requests and background dispatch only after publication succeeds.
+On startup failure use the same bounded agent teardown as shutdown for any
+runtime created during recovery. Revoke routing before the listener closes on every exit, including Serve failure.
+If record cleanup fails, report the error and retry under the home claim.
+Check readiness on the recorded port under TS-06.R43.
 Health and version alone cannot identify a home. Across TS-03.R64 and legacy launch,
-resume and pipeline requests, use one Linux loopback dial path. After connecting
+resume and pipeline requests, pin one target per invocation and use one Linux loopback dial path. After connecting
 and before sending request bytes, recheck the original record and live owner,
 including on retries. Never follow redirects. Refuse a different owner
 on redial. A cached port cannot authorize a request to a replacement listener.

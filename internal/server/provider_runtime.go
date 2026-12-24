@@ -25,21 +25,6 @@ var providerInstallGuidance = map[string]string{
 // executable, overwriting every inherited/backend/model override value so
 // nothing can redirect the child (TS-04.R75). Other backend types get nil.
 func providerLaunchLayer(be config.Backend, model config.Model) (map[string]string, providerexec.Selection, *runtime.APIError) {
-	if sel, ok := providerexec.AdapterForBackend(be, model); ok {
-		// The resolved adapter executable itself is launched; there is no
-		// child-env override to pin (TS-04.R115).
-		if !sel.Available() {
-			if sel.Source == providerexec.SourceBundled {
-				return nil, sel, providerSelectionError(sel)
-			}
-			ae := apiError(runtime.CodeProviderExecutableMissing, fmt.Sprintf(
-				"%s (`%s`) is not installed or not on Chuck's PATH. Install it (%s), run `chuck auth %s` in a terminal, then retry.",
-				sel.Provider.Name, sel.Provider.Command, providerInstallGuidance[sel.Provider.ID], sel.Provider.ID))
-			ae.Details = map[string]any{"provider": sel.Provider.ID, "source": sel.Source}
-			return nil, sel, ae
-		}
-		return sel.Overlay(), sel, nil
-	}
 	sel, ok := providerexec.ForBackend(be, model)
 	if !ok {
 		return nil, providerexec.Selection{}, nil
@@ -67,18 +52,22 @@ func providerSelectionError(sel providerexec.Selection) *runtime.APIError {
 			msg = sel.Problem
 		}
 	case providerexec.StateMissing:
-		if sel.Source == providerexec.SourceDetected {
-			code = runtime.CodeProviderExecutableMissing
+		code = runtime.CodeProviderExecutableMissing
+		if p.ID == "antigravity" {
+			msg = fmt.Sprintf("%s (`%s`) is not installed or not on Chuck's PATH. Install it (%s), run `chuck auth %s` in a terminal, then retry.", p.Name, p.Command, providerInstallGuidance[p.ID], p.ID)
+		} else if sel.Source == providerexec.SourceDetected {
 			msg = fmt.Sprintf("%s is not installed or not on Chuck's PATH. Install it (%s), set its executable path in Settings, or choose Chuck bundle for this backend.", p.Name, providerInstallGuidance[p.ID])
 		} else {
-			code = runtime.CodeProviderExecutableMissing
 			msg = fmt.Sprintf("The %s executable set by %s (%s) was not found. Fix or clear that path in Settings, or choose Chuck bundle for this backend.", p.Name, overrideLabel(sel), sel.Override)
 		}
 	default:
 		code = runtime.CodeProviderExecutableInvalid
 		msg = fmt.Sprintf("The %s executable set by %s (%s) is not a usable executable. Use an absolute path or a command name, or choose Chuck bundle for this backend.", p.Name, overrideLabel(sel), sel.Override)
 		if sel.Problem != "" {
-			msg = overrideLabel(sel) + ": " + sel.Problem
+			msg = sel.Problem
+			if sel.Source != providerexec.SourceDetected {
+				msg = overrideLabel(sel) + ": " + msg
+			}
 		}
 	}
 	ae := apiError(code, msg)

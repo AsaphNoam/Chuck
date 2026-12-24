@@ -116,6 +116,72 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+func TestFailedPublicationAdmitsNoLaunch(t *testing.T) {
+	srv, _, _ := activationTestServer(t)
+	starts := t.TempDir() + "/starts"
+	t.Setenv("FAKEACP_CWD_LOG", starts)
+	task := newLaunchTask(t, srv, "recover")
+	srv.cfg.Port = freePort(t)
+	failure := errors.New("publication failed")
+	srv.OnReady = func() error {
+		// Recovery may also request an immediate dispatch independently
+		// of the periodic dispatcher.
+		srv.dispatchReadyTasks(t.Context())
+		client := http.Client{Timeout: 500 * time.Millisecond}
+		resp, err := client.Post(fmt.Sprintf("http://127.0.0.1:%d/api/sessions", srv.cfg.Port), "application/json", strings.NewReader(`{"role":"impl","project":"tmpproj"}`))
+		if err == nil {
+			resp.Body.Close()
+			t.Errorf("HTTP admitted before publication: %s", resp.Status)
+		} else if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("expected queued request on bound listener: %v", err)
+		}
+		return failure
+	}
+	if err := srv.Start(t.Context()); !errors.Is(err, failure) {
+		t.Fatalf("start: %v", err)
+	}
+	if row, err := srv.stateStore.ReadTask(task.TaskID); err != nil || row.State != state.TaskReady {
+		t.Errorf("task state %s: %v", row.State, err)
+	}
+	if rows, err := srv.stateStore.ListRunning(); err != nil || len(rows) != 0 {
+		t.Errorf("running: %v %v", rows, err)
+	}
+	if rows, err := srv.stateStore.ListAgents(); err != nil || len(rows) != 0 {
+		t.Errorf("agents: %v %v", rows, err)
+	}
+	if _, err := os.Stat(starts); !os.IsNotExist(err) {
+		t.Error("provider started")
+	}
+}
+
+type failedAccept struct{ net.Listener }
+
+func (failedAccept) Accept() (net.Conn, error) { return nil, io.ErrUnexpectedEOF }
+
+func TestFailedServeWithdrawsBeforeClose(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	failure := errors.New("withdraw failed")
+	calls := 0
+	listener := publishedListener(failedAccept{ln}, func() error {
+		calls++
+		if other, err := net.Listen("tcp4", ln.Addr().String()); err == nil {
+			other.Close()
+			t.Error("port released before withdrawal")
+		}
+		return failure
+	})
+	if err := (&http.Server{}).Serve(listener); !errors.Is(err, io.ErrUnexpectedEOF) || calls != 1 {
+		t.Fatalf("Serve: %v, withdrawals %d", err, calls)
+	}
+	if err := listener.Close(); !errors.Is(err, failure) || calls != 1 {
+		t.Fatalf("Close: %v, withdrawals %d", err, calls)
+	}
+}
+
 func TestSessionsEmptyIsArray(t *testing.T) {
 	h := testServer(t, true).routes()
 	rec := doGET(t, h, "/api/sessions")

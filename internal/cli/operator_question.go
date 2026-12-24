@@ -77,7 +77,7 @@ func newAgentQuestionCmds() []*cobra.Command {
 
 // operatorPendingQuestionsRaw reads pending_questions from a one-event window.
 func operatorPendingQuestionsRaw(c *cobra.Command, id string) (json.RawMessage, error) {
-	client, err := operatorClientFactory()
+	client, err := commandClient(c)
 	if err != nil {
 		return nil, err
 	}

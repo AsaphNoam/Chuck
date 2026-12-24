@@ -51,6 +51,21 @@ func (c *operatorClient) httpClient() *http.Client {
 
 var operatorClientFactory = newOperatorClient
 
+type commandClientKey struct{}
+
+// Keep preflight reads and the command they authorize on one dashboard.
+// Each CLI invocation constructs a fresh command tree.
+func commandClient(cmd *cobra.Command) (*operatorClient, error) {
+	if client, ok := cmd.Context().Value(commandClientKey{}).(*operatorClient); ok {
+		return client, nil
+	}
+	client, err := operatorClientFactory()
+	if err == nil {
+		cmd.SetContext(context.WithValue(cmd.Context(), commandClientKey{}, client))
+	}
+	return client, err
+}
+
 var errOperatorResponseLimit = errors.New("response byte limit exceeded")
 
 func newOperatorClient() (*operatorClient, error) {
@@ -492,7 +507,7 @@ func operatorRun(cmd *cobra.Command, method, path string, body any, headers http
 		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	c, err := operatorClientFactory()
+	c, err := commandClient(cmd)
 	if err != nil {
 		return err
 	}

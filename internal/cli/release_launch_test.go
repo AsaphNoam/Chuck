@@ -64,9 +64,7 @@ func olderDashboard(t *testing.T) (home string, port int) {
 	}))
 	t.Cleanup(srv.Close)
 	port = srv.Listener.Addr().(*net.TCPAddr).Port
-	if err := recordThisProcess(home, port); err != nil {
-		t.Fatal(err)
-	}
+	recordThisProcess(t, home, port)
 	// No browser may open from a test.
 	bin := t.TempDir()
 	writeBootstrapCommand(t, bin, "open", "exit 0")
@@ -123,9 +121,7 @@ func TestStartingBesideARecordedProcessPreparesNothing(t *testing.T) {
 	}
 	port := silent.Addr().(*net.TCPAddr).Port
 	_ = silent.Close()
-	if err := recordThisProcess(home, port); err != nil {
-		t.Fatal(err)
-	}
+	recordThisProcess(t, home, port)
 	before := homeState(t, home)
 	for _, args := range [][]string{{"dashboard", "start"}, {"dashboard", "start", "--detach"}} {
 		root := NewRootCmd()

@@ -23,6 +23,10 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/wsl"
 )
 
+var windowsDrives = wsl.WindowsDrives
+
+const mountProblem = "Cannot verify Linux executables. Check /proc/self/mounts inside Ubuntu and retry."
+
 // RuntimeRootEnv names the managed runtime root the release wrapper publishes
 // (TS-06.R30). It is absent for source builds, which have no bundle.
 const RuntimeRootEnv = "CHUCK_RUNTIME_ROOT"
@@ -114,7 +118,12 @@ func ResolveAdapter(in Input) (Selection, bool) {
 		pathEnv = v
 	}
 	sel := Selection{Provider: p, Mode: "installed", Source: SourceDetected, State: StateMissing}
-	if path := lookPath(p.Command, searchDirs(pathEnv, in.Home), process[RuntimeRootEnv], wsl.WindowsDrives()); path != "" {
+	drives, err := windowsDrives()
+	if err != nil {
+		sel.State, sel.Problem = StateInvalid, mountProblem
+		return sel, true
+	}
+	if path := lookPath(p.Command, searchDirs(pathEnv, in.Home), process[RuntimeRootEnv], drives); path != "" {
 		sel.Path, sel.State = path, StateAvailable
 	}
 	return sel, true
@@ -203,7 +212,15 @@ func Resolve(in Input) (Selection, bool) {
 	if v, ok := in.ModelEnv["PATH"]; ok {
 		pathEnv = v
 	}
-	drives := wsl.WindowsDrives()
+	drives, err := windowsDrives()
+	if err != nil {
+		sel.Source = SourceDetected
+		if set && strings.TrimSpace(value) != "" {
+			sel.Source, sel.Override = source, value
+		}
+		sel.State, sel.Problem = StateInvalid, mountProblem
+		return sel, true
+	}
 	if set && strings.TrimSpace(value) != "" {
 		sel.Source, sel.Override = source, value
 		switch {
@@ -372,7 +389,10 @@ func windowsLauncher(name string, drives wsl.Drives) bool {
 // LookCommand resolves login-only commands and PATH adapters without changing
 // PATH or adding the provider-specific home and package manager fallbacks.
 func LookCommand(name string) (string, error) {
-	drives := wsl.WindowsDrives()
+	drives, err := windowsDrives()
+	if err != nil {
+		return "", errors.New(mountProblem)
+	}
 	if windowsLauncher(name, drives) {
 		return "", errors.New("choose a Linux executable inside Ubuntu")
 	}

@@ -61,9 +61,7 @@ func TestPipelineErrorsShowAPIDiagnostics(t *testing.T) {
 	port, _ := strconv.Atoi(u.Port())
 	home := t.TempDir()
 	t.Setenv("CHUCK_HOME", home)
-	if err := recordThisProcess(home, port); err != nil {
-		t.Fatal(err)
-	}
+	recordThisProcess(t, home, port)
 	err = runPipelineRequest(http.MethodPost, "/api/pipelines/validate", map[string]any{"id": "q"})
 	if err == nil || strings.Contains(err.Error(), `{"error"`) || !strings.Contains(err.Error(), "pipeline request failed (400): pipeline validation failed: stages[0].id: stage id is required") {
 		t.Fatalf("legacy error = %v", err)

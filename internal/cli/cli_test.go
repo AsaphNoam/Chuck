@@ -118,21 +118,24 @@ func TestDashboardLoggerRejectsUnavailableLog(t *testing.T) {
 
 // recordThisProcess records the test process as home's dashboard, as a started
 // server does for itself.
-func recordThisProcess(home string, port int) error {
-	info, err := ownPidInfo(port)
+func recordThisProcess(t *testing.T, home string, port int) *dashboardClaim {
+	t.Helper()
+	claim, err := claimDashboard(home)
 	if err != nil {
-		return err
+		t.Fatal(err)
 	}
-	return writePidfile(home, info)
+	t.Cleanup(claim.release)
+	if err := claim.publish(port); err != nil {
+		t.Fatal(err)
+	}
+	return claim
 }
 
 // recordedTarget addresses a test server as the dashboard of a new home.
 func recordedTarget(t *testing.T, port int) dashboardTarget {
 	t.Helper()
 	home := t.TempDir()
-	if err := recordThisProcess(home, port); err != nil {
-		t.Fatal(err)
-	}
+	recordThisProcess(t, home, port)
 	info, _, err := inspectDashboard(home)
 	if err != nil {
 		t.Fatal(err)
@@ -155,10 +158,9 @@ func TestClaimOfflineDetectsLiveProcess(t *testing.T) {
 		}
 	}
 	offline(true)
-	if err := recordThisProcess(home, 4317); err != nil {
-		t.Fatal(err)
-	}
+	claim := recordThisProcess(t, home, 4317)
 	offline(false)
+	claim.release()
 	if err := writePidfile(home, pidInfo{PID: 2_000_000_000, Port: 4317}); err != nil {
 		t.Fatal(err)
 	}
@@ -346,9 +348,7 @@ func TestDashboardPortFailsClosedWithoutLivePidfile(t *testing.T) {
 	if _, err := recordedDashboard(store); !errors.Is(err, errDashboardNotRunning) {
 		t.Fatalf("stale pidfile: err=%v", err)
 	}
-	if err := recordThisProcess(home, 4888); err != nil {
-		t.Fatal(err)
-	}
+	recordThisProcess(t, home, 4888)
 	if target, err := recordedDashboard(store); err != nil || target.info.Port != 4888 {
 		t.Fatalf("live pidfile: %+v err=%v", target, err)
 	}

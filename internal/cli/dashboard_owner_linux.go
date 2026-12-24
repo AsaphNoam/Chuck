@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -24,12 +26,13 @@ const provesDashboard = true
 type dashboardClaim struct {
 	home      string
 	lock      *os.File
+	route     *os.File
 	published *pidInfo
 }
 
 func claimPath(home string) string { return filepath.Join(home, "dashboard.lock") }
 
-func claimLock() *unix.Flock_t { return &unix.Flock_t{Type: unix.F_WRLCK, Whence: 0} }
+func claimLock() *unix.Flock_t { return &unix.Flock_t{Type: unix.F_WRLCK, Len: 1} }
 
 // claimDashboard takes the home's claim and settles what an earlier dashboard
 // left behind. A record that may still name a running dashboard is refused.
@@ -88,7 +91,17 @@ func dashboardClaimHeld(home string) bool {
 	return unix.FcntlFlock(f.Fd(), unix.F_OFD_GETLK, lock) == nil && lock.Type != unix.F_UNLCK
 }
 
-func ownPidInfo(port int) (pidInfo, error) {
+// Byte zero protects the home throughout startup and cleanup. A second
+// open file description locks the byte at the published port only while
+// serving. Closing it withdraws routing even on a read-only filesystem.
+func (c *dashboardClaim) revokeRoute() {
+	if c.route != nil {
+		_ = c.route.Close()
+		c.route = nil
+	}
+}
+
+func (c *dashboardClaim) ownPidInfo(port int) (pidInfo, error) {
 	boot, err := runtime.BootID()
 	if err != nil {
 		return pidInfo{}, fmt.Errorf("identify this boot: %w", err)
@@ -97,14 +110,59 @@ func ownPidInfo(port int) (pidInfo, error) {
 	if err != nil {
 		return pidInfo{}, fmt.Errorf("identify this process: %w", err)
 	}
-	return pidInfo{PID: os.Getpid(), Port: port, BootID: boot, StartTicks: stat.StartTicks}, nil
+	f, err := os.OpenFile(claimPath(c.home), os.O_RDWR|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return pidInfo{}, err
+	}
+	held, err := c.lock.Stat()
+	current, statErr := f.Stat()
+	if err != nil || statErr != nil || !os.SameFile(held, current) {
+		f.Close()
+		return pidInfo{}, errDashboardBusy
+	}
+	lock := claimLock()
+	lock.Start = int64(port)
+	if err := unix.FcntlFlock(f.Fd(), unix.F_OFD_SETLK, lock); err != nil {
+		f.Close()
+		return pidInfo{}, fmt.Errorf("claim dashboard port: %w", err)
+	}
+	c.route = f
+	return pidInfo{PID: os.Getpid(), Port: port, RouteFD: int(f.Fd()), BootID: boot, StartTicks: stat.StartTicks}, nil
 }
 
 // A truncated boot ID cannot prove a restart. The kernel writes a UUID
 // in lowercase hexadecimal at /proc/sys/kernel/random/boot_id.
 var bootIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-func classifyRecord(info pidInfo) (dashboardOwner, error) {
+// F_OFD_GETLK reports no owner PID. Check the kernel's lock entry on
+// this process's exact descriptor and the selected home's physical file.
+func ownsRoute(home string, info pidInfo) bool {
+	if info.RouteFD <= 0 {
+		return false
+	}
+	lock, err := os.Lstat(claimPath(home))
+	if err != nil || !lock.Mode().IsRegular() || lock.Sys().(*syscall.Stat_t).Nlink != 1 {
+		return false
+	}
+	held, err := os.Stat(fmt.Sprintf("/proc/%d/fd/%d", info.PID, info.RouteFD))
+	if err != nil || !os.SameFile(lock, held) {
+		return false
+	}
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/fdinfo/%d", info.PID, info.RouteFD))
+	if err != nil {
+		return false
+	}
+	port := strconv.Itoa(info.Port)
+	for line := range strings.SplitSeq(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 9 && f[0] == "lock:" && f[2] == "OFDLCK" && f[4] == "WRITE" && f[7] == port && f[8] == port {
+			return true
+		}
+	}
+	return false
+}
+
+func classifyRecord(home string, info pidInfo) (dashboardOwner, error) {
 	if info.PID <= 0 || info.PID > math.MaxInt32 || info.Port <= 0 || info.Port > 65535 ||
 		info.BootID != "" && !bootIDPattern.MatchString(info.BootID) {
 		return ownerUnproved, errors.New("the record is damaged")
@@ -132,6 +190,9 @@ func classifyRecord(info pidInfo) (dashboardOwner, error) {
 	}
 	if stat.Exited || stat.StartTicks != info.StartTicks {
 		return ownerExited, nil
+	}
+	if !ownsRoute(home, info) {
+		return ownerUnproved, fmt.Errorf("cannot confirm process %d holds this home's dashboard lock for port %d", info.PID, info.Port)
 	}
 	return ownerLive, nil
 }

@@ -24,12 +24,19 @@ func Active() bool {
 // Drives is a snapshot for one lookup. A nil snapshot disables WSL filtering.
 type Drives []string
 
-func WindowsDrives() Drives {
+func WindowsDrives() (Drives, error) {
 	if !Active() {
-		return nil
+		return nil, nil
 	}
-	data, _ := os.ReadFile("/proc/self/mounts")
-	return driveMounts(string(data))
+	return readDrives(os.ReadFile)
+}
+
+func readDrives(read func(string) ([]byte, error)) (Drives, error) {
+	data, err := read("/proc/self/mounts")
+	if err != nil {
+		return nil, err
+	}
+	return driveMounts(string(data)), nil
 }
 
 // Also cover custom automount roots and bind mounts of Windows drives.

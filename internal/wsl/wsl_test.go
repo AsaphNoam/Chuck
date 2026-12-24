@@ -1,6 +1,20 @@
 package wsl
 
-import "testing"
+import (
+	"io"
+	"testing"
+)
+
+func TestMountReadFailure(t *testing.T) {
+	d, err := readDrives(func(string) ([]byte, error) { return []byte("linux / ext4 rw 0 0\n"), io.ErrUnexpectedEOF })
+	if err == nil || d != nil {
+		t.Fatal("accepted a partial mount table")
+	}
+	d, err = readDrives(func(string) ([]byte, error) { return nil, nil })
+	if err != nil || d == nil || d.Reject("/usr/bin/codex") {
+		t.Fatal("rejected verified empty table")
+	}
+}
 
 // FS-10.A21: a Windows npm shim can be extensionless.
 func TestDriveMounts(t *testing.T) {

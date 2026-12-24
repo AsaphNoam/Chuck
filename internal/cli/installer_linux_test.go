@@ -220,6 +220,27 @@ func (h *ubuntuHost) publish(version, archive, manifest string) {
 	}
 }
 
+// The child environment omits inherited WSL markers. A Microsoft
+// kernel still selects manual Windows guidance on its own.
+func (h *ubuntuHost) wslKernel() bool {
+	release, err := os.ReadFile("/proc/sys/kernel/osrelease")
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return strings.Contains(strings.ToLower(string(release)), "microsoft")
+}
+
+func (h *ubuntuHost) wantManual(out string) {
+	h.t.Helper()
+	h.want(out, fmt.Sprintf("http://127.0.0.1:%d/", h.port), "Windows browser")
+	if strings.Contains(out, "ssh -N") || strings.Contains(out, "Opening") {
+		h.t.Fatalf("unexpected browser guidance: %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(h.home, "opened")); !os.IsNotExist(err) {
+		h.t.Fatal("unexpected browser launch")
+	}
+}
+
 func (h *ubuntuHost) env() []string {
 	return append([]string{"PATH=" + h.bin + ":/usr/bin:/bin", "HOME=" + h.home, "SHELL=/bin/bash", "LANG=C.UTF-8",
 		// A leftover marker must never stand in for the lock.
@@ -419,8 +440,12 @@ func TestUbuntuReleaseJourney(t *testing.T) {
 	// Interactive reinstall delegates to the stable writer over the inherited
 	// lock, adds one consented PATH entry and confirms the dashboard.
 	out = h.installTTY("y\n", "--version", "1.0.0")
-	h.want(out, "The Chuck 1.0.0 dashboard is running on port "+strconv.Itoa(h.port),
-		fmt.Sprintf("ssh -N -L 127.0.0.1:%d:127.0.0.1:%d", h.port, h.port))
+	h.want(out, "The Chuck 1.0.0 dashboard is running on port "+strconv.Itoa(h.port))
+	if h.wslKernel() {
+		h.wantManual(out)
+	} else {
+		h.want(out, fmt.Sprintf("ssh -N -L 127.0.0.1:%d:127.0.0.1:%d", h.port, h.port))
+	}
 	first := h.dashboardPID()
 	if h.pair() != "1.0.0,-" || h.healthVersion(h.port) != "1.0.0" {
 		t.Fatalf("after reinstall: pair %s, health %s", h.pair(), h.healthVersion(h.port))
@@ -542,7 +567,7 @@ func TestUbuntuInstallReportsUnconfirmedDashboards(t *testing.T) {
 		t.Fatal(err)
 	}
 	out = h.installTTY("", "--version", "1.0.0")
-	h.want(out, "did not answer as Chuck", "dashboard.log")
+	h.want(out, "cannot verify the dashboard", "dashboard.log")
 	if strings.Contains(out, "already running") || strings.Contains(out, "ssh -N") {
 		t.Fatalf("trusted a recorded PID:\n%s", out)
 	}
@@ -550,7 +575,7 @@ func TestUbuntuInstallReportsUnconfirmedDashboards(t *testing.T) {
 	opened := filepath.Join(h.home, "opened")
 	writeBootstrapCommand(t, h.bin, "xdg-open", `echo "$1" >> "$HOME/opened"`)
 	h.extraEnv = []string{"DISPLAY=:0"}
-	if out, err := h.chuck("dashboard", "open"); err == nil || !strings.Contains(out, "did not answer as Chuck") ||
+	if out, err := h.chuck("dashboard", "open"); err == nil || !strings.Contains(out, "cannot verify the dashboard") ||
 		strings.Contains(out, "http://") || strings.Contains(out, "ssh -N") {
 		t.Fatalf("dashboard open on a foreign service: %v\n%s", err, out)
 	}
@@ -563,6 +588,13 @@ func TestUbuntuInstallReportsUnconfirmedDashboards(t *testing.T) {
 	_ = foreign.Close()
 	out = h.installTTY("", "--version", "1.0.0")
 	url := fmt.Sprintf("http://127.0.0.1:%d/", h.port)
+	if h.wslKernel() {
+		h.wantManual(out)
+		h.wantManual(h.mustChuck("dashboard", "open"))
+		h.extraEnv = nil
+		h.wantManual(h.mustChuck("dashboard", "open"))
+		return
+	}
 	h.want(out, "Opening "+url+" in your browser")
 	if got, _ := os.ReadFile(opened); string(got) != url+"\n" {
 		t.Fatalf("opener received %q", got)

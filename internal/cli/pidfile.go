@@ -20,6 +20,7 @@ type pidInfo struct {
 	Port       int    `json:"port"`
 	BootID     string `json:"boot_id,omitempty"`
 	StartTicks int64  `json:"start_ticks,omitempty"`
+	RouteFD    int    `json:"route_fd,omitempty"`
 }
 
 // pidfilePath returns {home}/dashboard.pid.

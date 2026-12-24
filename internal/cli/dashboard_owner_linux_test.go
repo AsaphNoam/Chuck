@@ -1,24 +1,31 @@
 package cli
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/server"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 // sleeperRecord starts an unrelated process and returns its true identity.
@@ -82,9 +89,6 @@ func TestRecordedPIDNeverAuthorizesAnUnrelatedProcess(t *testing.T) {
 			if _, kept, _ := readPidfile(home); kept == tc.stale {
 				t.Errorf("record kept = %v", kept)
 			}
-			if name == "running without a claim" {
-				return // its identity is genuine, so Stop may end it
-			}
 			_ = writePidfile(home, info)
 			if err := stopDashboard(home, time.Second); (err == nil) != tc.stale {
 				t.Errorf("stop: %v", err)
@@ -126,8 +130,17 @@ func TestRecordedPIDNeverAuthorizesAnUnrelatedProcess(t *testing.T) {
 // Stop holds one process. When it will not exit, a record that changed
 // meanwhile cancels the escalation; an unchanged one allows it.
 func TestStopCancelsWhenTheRecordIsReplaced(t *testing.T) {
+	if home := os.Getenv("CHUCK_TEST_STUB_OWNER"); home != "" {
+		signal.Ignore(syscall.SIGTERM)
+		claim := recordThisProcess(t, home, 4317)
+		fmt.Println("ready")
+		time.Sleep(time.Minute)
+		goruntime.KeepAlive(claim)
+		return
+	}
 	start := func(home string) (pidInfo, *exec.Cmd) {
-		cmd := exec.Command("sh", "-c", `trap "" TERM; echo ready; while :; do sleep 0.05; done`)
+		cmd := exec.Command(os.Args[0], "-test.run=^TestStopCancelsWhenTheRecordIsReplaced$")
+		cmd.Env = append(os.Environ(), "CHUCK_TEST_STUB_OWNER="+home)
 		out, err := cmd.StdoutPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -136,15 +149,12 @@ func TestStopCancelsWhenTheRecordIsReplaced(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-		_, _ = io.ReadFull(out, make([]byte, 6))
-		stat, err := runtime.ReadProcessStat(cmd.Process.Pid)
-		if err != nil {
+		if _, err := io.ReadFull(out, make([]byte, 6)); err != nil {
 			t.Fatal(err)
 		}
-		boot, _ := runtime.BootID()
-		info := pidInfo{PID: cmd.Process.Pid, Port: 4317, BootID: boot, StartTicks: stat.StartTicks}
-		if err := writePidfile(home, info); err != nil {
-			t.Fatal(err)
+		info, owner, err := inspectDashboard(home)
+		if err != nil || owner != ownerLive || info.PID != cmd.Process.Pid {
+			t.Fatalf("stub owner: %+v %v", info, err)
 		}
 		return info, cmd
 	}
@@ -176,6 +186,52 @@ func TestStopCancelsWhenTheRecordIsReplaced(t *testing.T) {
 	}
 	if _, ok, _ := readPidfile(home); ok {
 		t.Fatal("the stopped dashboard's record remains")
+	}
+}
+
+func TestCommandKeepsOriginalDashboard(t *testing.T) {
+	for _, tc := range []struct {
+		args        []string
+		path, reply string
+		code        int
+	}{
+		{[]string{"impl@app"}, "/api/archive/projects/app", `{"total":1,"results":[{"agent_id":"previous","role":"impl","project":"app"}]}`, 1},
+		{[]string{"agent", "answer", "a", "--question-id", "q_1", "--field", "choice=a"}, "/api/sessions/a/transcript", pendingQuestionFixture, 3},
+		{[]string{"task", "list", "--project", "app"}, "/api/projects", `{"app":{}}`, 3},
+	} {
+		t.Run(tc.args[0], func(t *testing.T) {
+			var first, second atomic.Int32
+			b := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				second.Add(1)
+				fmt.Fprint(w, "{}")
+			}))
+			defer b.Close()
+			replacement := recordedTarget(t, b.Listener.Addr().(*net.TCPAddr).Port)
+			home := filepath.Join(t.TempDir(), "home")
+			t.Setenv("CHUCK_HOME", home)
+			a := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				first.Add(1)
+				if r.URL.Path != tc.path {
+					t.Errorf("unexpected %s", r.URL)
+					return
+				}
+				if err := os.Remove(home); err != nil {
+					t.Error(err)
+				}
+				if err := os.Symlink(replacement.home, home); err != nil {
+					t.Error(err)
+				}
+				fmt.Fprint(w, tc.reply)
+			}))
+			defer a.Close()
+			original := recordedTarget(t, a.Listener.Addr().(*net.TCPAddr).Port)
+			if err := os.Symlink(original.home, home); err != nil {
+				t.Fatal(err)
+			}
+			if code := Execute(tc.args); code != tc.code || first.Load() != 1 || second.Load() != 0 {
+				t.Fatalf("exit %d, requests at A=%d B=%d", code, first.Load(), second.Load())
+			}
+		})
 	}
 }
 
@@ -336,6 +392,24 @@ func TestDashboardOwnershipJourney(t *testing.T) {
 		t.Fatalf("record mode: %v %v", info, err)
 	}
 
+	// A restored record still describes the first process exactly. Even
+	// a competing claim in the restored home cannot authorize that PID.
+	for _, locked := range []bool{false, true} {
+		other := chuckProcess{t: t, bin: bin, home: t.TempDir()}
+		if locked {
+			recordThisProcess(t, other.home, owner.Port)
+		}
+		if err := writePidfile(other.home, owner); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{{"dashboard", "start", "--detach"}, {"agent", "list"}, {"dashboard", "stop"}} {
+			if out, err := other.run(args...); err == nil || !strings.Contains(out, "cannot verify the dashboard") {
+				t.Fatalf("copied record %v: %v %s", args, err, out)
+			}
+			stillRunning(t, owner.PID)
+		}
+	}
+
 	// Maintenance is refused while it runs, even with its record gone, and
 	// losing the record never admits a second dashboard.
 	if out, err := c.run("reindex"); err == nil || !strings.Contains(out, "stop it before reindex") {
@@ -417,4 +491,116 @@ func TestChildrenDoNotInheritTheClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	next.release()
+}
+
+func TestWithdrawalFailureDuringDrain(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("directory permissions require a non-root user")
+	}
+	home := t.TempDir()
+	t.Setenv("CHUCK_HOME", home)
+	store := config.NewWithHome(home)
+	if err := store.EnsureLayout(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SeedIfAbsent(); err != nil {
+		t.Fatal(err)
+	}
+	claim, err := claimDashboard(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer claim.release()
+	st, err := state.Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	cfg := config.DefaultConfig()
+	cfg.Port = freePort(t)
+	srv := server.New(store, st, runtime.NewRegistry(st), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ready := make(chan struct{})
+	srv.OnReady = func() error {
+		if err := claim.publish(cfg.Port); err != nil {
+			return err
+		}
+		close(ready)
+		return nil
+	}
+	srv.OnClosing = claim.withdraw
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- srv.Start(ctx) }()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatalf("startup: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("startup timeout")
+	}
+	target, err := recordedDashboard(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := loopbackAddress(cfg.Port)
+	active, err := net.Dial("tcp4", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer active.Close()
+	active.SetDeadline(time.Now().Add(8 * time.Second))
+	fmt.Fprintf(active, "POST /api/sessions HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\nExpect: 100-continue\r\nContent-Length: 10\r\n\r\n", addr)
+	if line, err := bufio.NewReader(active).ReadString('\n'); err != nil || !strings.Contains(line, "100 Continue") {
+		t.Fatalf("request not active: %q %v", line, err)
+	}
+	if err := os.Chmod(home, 0500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(home, 0700)
+	cancel()
+	var replacement *net.TCPListener
+	for until := time.Now().Add(3 * time.Second); ; {
+		replacement, err = net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: cfg.Port})
+		if err == nil {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	defer replacement.Close()
+	select {
+	case err := <-done:
+		t.Fatalf("server exited before drain: %v", err)
+	default:
+	}
+	if info, ok, err := readPidfile(home); err != nil || !ok || info != target.info {
+		t.Fatalf("expected stale record: %+v %v", info, err)
+	}
+	if _, err := target.client(time.Second).Get(target.url("/api/health")); !errors.Is(err, errDashboardChanged) {
+		t.Errorf("request: %v", err)
+	}
+	replacement.SetDeadline(time.Now().Add(time.Second))
+	conn, err := replacement.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetReadDeadline(time.Now().Add(time.Second))
+	if n, err := conn.Read(make([]byte, 1)); n != 0 || err != io.EOF {
+		t.Fatalf("replacement read %d bytes: %v", n, err)
+	}
+	active.Close()
+	if err := <-done; !errors.Is(err, os.ErrPermission) || claim.published == nil {
+		t.Fatalf("withdrawal error lost: %v", err)
+	}
+	if err := os.Chmod(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	claim.release()
+	if _, ok, err := readPidfile(home); ok || err != nil {
+		t.Fatalf("retry failed: %v", err)
+	}
 }

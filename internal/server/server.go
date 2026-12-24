@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/agentknowledge"
@@ -49,9 +51,9 @@ const shutdownTimeout = ShutdownTimeout
 type Server struct {
 	// OnReady runs once the loopback listener is bound and required startup
 	// recovery is complete; its error stops the server. OnClosing runs on
-	// orderly shutdown before the listener is released (TS-01.R55).
+	// every listener close before the port is released (TS-01.R55).
 	OnReady   func() error
-	OnClosing func()
+	OnClosing func() error
 
 	configStore *config.Store
 	stateStore  *state.Store
@@ -138,8 +140,11 @@ type Server struct {
 	thinkTankFailures map[thinkTankAttemptKey]string
 	// taskStartMu protects taskStartLocks. The locks themselves are per task, so
 	// unrelated task launches retain the configured concurrency (INV §5).
-	taskStartMu              sync.Mutex
-	taskStartLocks           map[string]*taskStartLock
+	taskStartMu    sync.Mutex
+	taskStartLocks map[string]*taskStartLock
+	// Recovery can wake waiters and request immediate dispatch before
+	// the periodic dispatcher starts. Leave those rows ready until publication.
+	recovering               atomic.Bool
 	taskSweepMu              sync.Mutex
 	taskSweepAfter           state.ReadyTaskCursor
 	taskSweepCapacityBlocked bool
@@ -682,10 +687,30 @@ func (s *Server) handleQuestionEvent(ev runtime.Event) {
 	}
 }
 
+// Serve closes its listener even on unexpected Accept failures. Revoke
+// publication first and retain the result even if net/http ignores Close.
+type dashboardListener struct {
+	net.Listener
+	closeOnce func() error
+}
+
+func (l *dashboardListener) Close() error { return l.closeOnce() }
+
+func publishedListener(ln net.Listener, withdraw func() error) *dashboardListener {
+	return &dashboardListener{ln, sync.OnceValue(func() error {
+		var err error
+		if withdraw != nil {
+			err = withdraw()
+		}
+		return errors.Join(err, ln.Close())
+	})}
+}
+
 // Start binds 127.0.0.1:{cfg.Port}, asserts the listener is loopback, serves
 // until ctx is cancelled, then shuts down gracefully. It blocks until shutdown
 // completes or a fatal serve error occurs.
 func (s *Server) Start(ctx context.Context) error {
+	s.recovering.Store(true)
 	if err := s.stateMgr.Start(); err != nil {
 		return err
 	}
@@ -721,38 +746,21 @@ func (s *Server) Start(ctx context.Context) error {
 	serveErr := make(chan error, 1)
 	sweepCtx, stopSweep := context.WithCancel(ctx)
 	defer stopSweep()
-	s.recoverIncompleteLaunches()
-	// A home already in use is not sent back through first-run setup (FS-04.R67).
-	if err := s.backfillOnboardingCompletion(); err != nil {
-		s.log.Warn("backfill onboarding completion", "err", err)
-	}
-	// Open edits settle before ordinary reconciliation admits work (TS-02.R69).
-	if s.registry != nil {
-		s.recoverEdits()
-	}
-	s.startReconciliationSweep(sweepCtx)
-	if err := s.stateStore.RecoverQuotaClaims(); err != nil {
+	if err := s.recoverAndPublish(sweepCtx); err != nil {
 		ln.Close()
-		return fmt.Errorf("recover quota continuation: %w", err)
-	}
-	if err := s.repairQuotaNotices(sweepCtx); err != nil {
-		ln.Close()
-		return fmt.Errorf("recover quota continuation notices: %w", err)
-	}
-	if err := s.startMessagingLoops(sweepCtx); err != nil {
-		ln.Close()
+		stopSweep()
+		// Startup read-back of an interrupted edit can already own a runtime.
+		shutCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		s.shutdownAgents(shutCtx)
 		return err
 	}
-	s.reconcileRemovingWorkspaces()
-	if err := s.recoverTasks(sweepCtx); err != nil {
-		ln.Close()
-		return fmt.Errorf("recover dependent work: %w", err)
-	}
+	s.recovering.Store(false)
+	listener := publishedListener(ln, s.OnClosing)
+	go s.runActivationExecutor(sweepCtx)
+	go s.runMessageJanitor(sweepCtx)
 	s.startTaskDispatcher(sweepCtx)
-	if err := s.startThinkTanks(sweepCtx); err != nil {
-		ln.Close()
-		return fmt.Errorf("recover think tanks: %w", err)
-	}
+	s.startThinkTanks(sweepCtx)
 	go s.runKeepAwake(sweepCtx)
 	go s.runPushSender(sweepCtx)
 	go s.runChatHandoffExpiry(sweepCtx)
@@ -766,7 +774,7 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 
 	go func() {
-		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+		if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 			serveErr <- err
 			return
 		}
@@ -777,51 +785,83 @@ func (s *Server) Start(ctx context.Context) error {
 	if current, err := s.configStore.ReadConfig(); err == nil && current.RemoteEnabled {
 		s.remote.Enable()
 	}
-	defer s.remote.Disable()
+	var cause error
+	select {
+	case cause = <-serveErr:
+	case <-ctx.Done():
+	}
+	stopSweep()
+	s.log.Info("dashboard shutting down")
+	shutCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	s.shutdownAgents(shutCtx)
+	s.remote.Disable()
+	// End open streaming handlers (SSE) so Shutdown doesn't block on them.
+	cancelBase()
+	if err := listener.Close(); err != nil {
+		s.log.Error("close dashboard listener", "err", err)
+		cause = errors.Join(cause, err)
+	}
+	if err := srv.Shutdown(shutCtx); err != nil {
+		return errors.Join(cause, fmt.Errorf("shutdown: %w", err))
+	}
+	return cause
+}
+
+func (s *Server) recoverAndPublish(ctx context.Context) error {
+	s.recoverIncompleteLaunches()
+	// A home already in use is not sent back through first-run setup (FS-04.R67).
+	if err := s.backfillOnboardingCompletion(); err != nil {
+		s.log.Warn("backfill onboarding completion", "err", err)
+	}
+	// Open edits settle before ordinary reconciliation admits work (TS-02.R69).
+	if s.registry != nil {
+		s.recoverEdits()
+	}
+	s.startReconciliationSweep(ctx)
+	if err := s.stateStore.RecoverQuotaClaims(); err != nil {
+		return fmt.Errorf("recover quota continuation: %w", err)
+	}
+	if err := s.repairQuotaNotices(ctx); err != nil {
+		return fmt.Errorf("recover quota continuation notices: %w", err)
+	}
+	if err := s.stateStore.RecoverMailActivations(); err != nil {
+		return fmt.Errorf("recover mail activations: %w", err)
+	}
+	s.reconcileRemovingWorkspaces()
+	if err := s.recoverTasks(ctx); err != nil {
+		return fmt.Errorf("recover dependent work: %w", err)
+	}
+	if err := s.recoverThinkTanks(ctx); err != nil {
+		return fmt.Errorf("recover think tanks: %w", err)
+	}
 	if s.pipelineMgr != nil {
-		if err := s.pipelineMgr.Startup(sweepCtx); err != nil {
-			cancelBase()
-			_ = srv.Shutdown(context.Background())
+		if err := s.pipelineMgr.Startup(ctx); err != nil {
 			return fmt.Errorf("pipeline startup recovery: %w", err)
 		}
 	}
 
+	// Neither HTTP nor background dispatch may launch work until the
+	// recovered dashboard is published successfully.
 	if s.OnReady != nil {
 		if err := s.OnReady(); err != nil {
-			cancelBase()
-			_ = srv.Shutdown(context.Background())
 			return fmt.Errorf("announce dashboard: %w", err)
 		}
 	}
+	return nil
+}
 
-	select {
-	case err := <-serveErr:
-		return err
-	case <-ctx.Done():
-		s.log.Info("dashboard shutting down")
-		shutCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		// Let every in-flight lifecycle transition finish and refuse new ones before
-		// snapshotting the registry, so a detached activation resume cannot register
-		// a live agent after Shutdown already walked past it (INV §4/§9).
-		s.quiesceLifecycle(shutCtx)
-		// Stop every live agent so no orphaned CLI process groups survive (§8.5).
-		if s.registry != nil {
-			s.registry.Shutdown(shutCtx)
-		}
-		s.cleanupAllMessagingMCP()
-		if err := hooks.RemoveAllAgentSettings(s.configStore.Home()); err != nil {
-			s.log.Warn("cleanup hook settings dir", "err", err)
-		}
-		s.remote.Disable()
-		// End open streaming handlers (SSE) so Shutdown doesn't block on them.
-		cancelBase()
-		if s.OnClosing != nil {
-			s.OnClosing()
-		}
-		if err := srv.Shutdown(shutCtx); err != nil {
-			return fmt.Errorf("shutdown: %w", err)
-		}
-		return nil
+func (s *Server) shutdownAgents(shutCtx context.Context) {
+	// Let every in-flight lifecycle transition finish and refuse new ones before
+	// snapshotting the registry, so a detached activation resume cannot register
+	// a live agent after Shutdown already walked past it (INV §4/§9).
+	s.quiesceLifecycle(shutCtx)
+	// Stop every live agent so no orphaned CLI process groups survive (§8.5).
+	if s.registry != nil {
+		s.registry.Shutdown(shutCtx)
+	}
+	s.cleanupAllMessagingMCP()
+	if err := hooks.RemoveAllAgentSettings(s.configStore.Home()); err != nil {
+		s.log.Warn("cleanup hook settings dir", "err", err)
 	}
 }
