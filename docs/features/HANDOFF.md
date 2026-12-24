@@ -23,8 +23,8 @@ Follow the selected skill. Archives are not live queues.
 ## Current position
 
 - **Ubuntu on WSL 2 (2026-12-24)** — All six [review findings](#wsl-review)
-  and both [verification findings](#wsl-verification) are closed. Both Go
-  suites passed on macOS. The release owner has the
+  and both [verification findings](#wsl-verification) are closed. The closure
+  records the Go verification and its limits. The release owner has the
   [Windows acceptance matrix](ACCEPTANCE-GATES.md#wsl-2).
 
 - **Ubuntu LTS releases (2026-12-24)** — All nine findings from the `d72572b7..4226c2d2` review
@@ -1549,9 +1549,10 @@ CLI journey now prints task state, spent starts and reason if it recurs.
 The independent Codex `gpt-6.3-astra` High check (`tk_3840f141ca2fb101`) closed
 WSL-QUOTA-1 and found that a dispatch pass queued behind shutdown could still
 reserve work. `93d1c12b` repairs that, and undoing either half fails its test.
-Both Go suites, focused race checks, spec checks and the build passed with
-`CHUCK_RUNTIME_ROOT` unset. One FTS5 failure was a fixture that rewrote a signed
-binary in place, repaired in `93e875f8`.
+The untagged Go suite, focused race checks, spec checks and the build passed
+with `CHUCK_RUNTIME_ROOT` unset. The full FTS5 suite had one failure: a fixture
+rewrote a signed binary in place. `93e875f8` repaired it, and the fixture passed
+10/10 in both variants. The full FTS5 suite was not rerun after that repair.
 
 Not changed: a launch already in flight at shutdown still spends one attempt, as
 an interrupted start does at restart. FS-16.R25 does not address shutdown.
