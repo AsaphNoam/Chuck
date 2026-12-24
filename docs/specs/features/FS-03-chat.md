@@ -361,6 +361,9 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   agent's stored effort, so resume, clone, switch, and the archive carry it. The select still appears
   only for a model that declares efforts (FS-09.R37) and still resets when the backend or model
   changes, because both of those are staged changes that have not been applied yet.
+  While one is staged, the select shows the staged model's default effort and is disabled; Switch
+  sends only backend and model, so the new model starts at that default. Returning to the running
+  model, by selection or **Discard**, shows the agent's actual effort again.
 
   The header therefore reads as two groups with two honest meanings: backend and model stage a
   change and reveal **Switch**, because changing them requires stopping and restarting the provider
@@ -370,7 +373,7 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   restart for a setting that does not need one.
 
   Switch runtime keeps accepting effort unchanged (FS-01.R30, FS-09.R56), so no API client changes
-  and effort remains part of a combined backend/model/effort switch. Using it to change *only*
+  and effort remains part of a direct API client's combined backend/model/effort switch. Using it to change *only*
   effort still restarts the process — more work than needed, retained deliberately rather than
   removed, because narrowing a shipped request field would be a compatibility break for no gain.
 
@@ -400,7 +403,9 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   description is its tooltip. Choosing a mode applies it to the live session immediately, without
   restart, and the selection follows what the provider reports. A turn that moves the mode itself
   (leaving plan mode) is reflected after the next agent state change. A refused or ignored change
-  restores the reported mode and shows its reason inline. The control is absent for a session
+  restores the reported mode and shows its reason inline. While a change is pending the control
+  ignores further input and keeps keyboard focus, which also stays put after success or refusal.
+  The control is absent for a session
   that advertises no modes, a stopped agent, terminal agents, and the phone. The mode is not
   persisted: a resume, runtime switch or relaunch starts in the provider's default. A mode that
   skips provider prompts means Chuck receives no permission request to show (R15); Chuck's own
@@ -1262,8 +1267,11 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   A reader without tabs keeps its existing close or back control. The phone reader is
   unchanged. This supersedes R52's and R94's header Reload and Close, and R94's text Focus file
   and Return to chat controls, for the desktop header only.
-- **R140 (implemented 2026-12-24) — The runtime band uses one compact control style and folds
-  permissions.** Backend, Model and Effort are labelled dropdowns in the application's own text
+- **R140 (deferred 2026-12-24, not shipped) — The runtime band uses one compact control style and
+  folds permissions.** Implemented in `40056a41` and withdrawn before release at the operator's
+  request; R47 and R88 describe the shipped controls. The
+  [paused change](../../ready-changes/chat-runtime-band.md) holds the open choice. The deferred
+  design: Backend, Model and Effort are labelled dropdowns in the application's own text
   font and one text size; their menus use the application's menu style and mark the current
   choice. Effort names are capitalized as in New Agent (FS-01.R65). Arrow keys, type-ahead, Enter
   and Escape work in each menu. **Permissions** rests as one control naming the current mode, for
@@ -1722,7 +1730,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   without revealing or requiring **Switch**, leaves the agent running with the same process and
   conversation, and persists as the agent's effort; a rejected apply returns the select to the
   agent's actual effort with a visible error; changing backend or model still stages and still
-  reveals **Switch**, and that switch request still carries effort. *Verify by* `ChatPanel.test.tsx`
+  reveals **Switch**, shows the staged model's default effort disabled, and sends no effort in
+  that switch request; reselecting the running model restores its actual effort. A reply
+  that arrives after a newer agent update leaves the newer values on screen. *Verify by* `ChatPanel.test.tsx`
   covering both groups, and a server test asserting the applied effort is persisted with no process
   restart.
 - **A29** (R46) — A model declaring no fast-mode capability renders no
@@ -2354,11 +2364,15 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   Closing the tab closes the file. A selection during an agent write shows Update available
   with Reload, which reads that tab once, and a failed first read offers Retry. Verify with
   `FileViewer.test.tsx`, `FileViewer.csv.test.tsx`, `ReaderWorkspace.test.tsx` and desktop browser checks.
-- **A108** (R140) — A running chat agent shows Backend, Model, Effort and Permissions in one font
+- **A108 (deferred with R140)** — A running chat agent shows Backend, Model, Effort and Permissions in one font
   and text size in every appearance. Each dropdown opens a styled menu that stays inside the window
   and works by keyboard. Permissions shows only the current mode until activated, lists every
   advertised mode when open, and folds with focus on its control after a pointer pick or Escape.
   *Verify:* `ChatPanel.test.tsx`, `PermissionModeToggle.test.tsx` and a rendered browser pass.
+- **A109** (R88) — Tab into Permissions and press an arrow key twice, waiting for each change:
+  each applies one mode and focus stays in the group. After a refusal focus also stays there.
+  Focus the person moves elsewhere while a change is pending is not pulled back.
+  *Verify:* `PermissionModeToggle.test.tsx` and a rendered browser pass.
 
 ## 6. Deviations & open decisions
 

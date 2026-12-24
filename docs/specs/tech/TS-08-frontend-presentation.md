@@ -552,9 +552,9 @@ primitive seam; the rejected alternatives are recorded in §5.
   local state compared against the agent's current runtime, that comparison reveals **Switch**, and
   only Switch sends anything. The live settings — fast mode (FS-03.R45) and effort (FS-03.R47) — are
   the opposite: they apply on change. Each live setting is held in its own state, excluded from the
-  picker's changed-versus-current comparison, and excluded from the switch request body. Effort
-  moving out of that comparison is the concrete change to shipped code: it is currently part of the
-  picker's selection object and part of what reveals **Switch**.
+  picker's changed-versus-current comparison, and excluded from the switch request body. While a
+  backend or model is staged, the effort control is disabled and shows the staged model's default,
+  derived from the catalog without touching the live value.
 
   This is a correctness constraint, not a layout preference. Folding a live setting into the picker's
   selection object would either send it through switch-runtime, which stops and restarts the CLI to

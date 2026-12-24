@@ -142,13 +142,6 @@ const backends = {
   },
 };
 
-async function choose(label: string, option: string) {
-  Element.prototype.scrollIntoView ??= () => undefined;
-  fireEvent.click(await screen.findByRole("combobox", { name: new RegExp(`^${label}:`) }));
-  fireEvent.click(await screen.findByRole("option", { name: option }));
-  await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
-}
-
 // FS-03.A61, FS-05.A33: a chat agent has no Transcript/Files bar, and an old
 // ?tab=commands link lands on a working transcript.
 it("shows the transcript alone and opens it for ?tab=commands", () => {
@@ -319,9 +312,9 @@ it("omits empty session settings and shows them for a capable staged model", asy
 
   expect(screen.getByRole("group", { name: "Runtime" })).toBeInTheDocument();
   expect(screen.queryByRole("group", { name: "Session settings" })).not.toBeInTheDocument();
-  await choose("Backend", "Codex");
+  fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "codex" } });
   expect(await screen.findByRole("group", { name: "Session settings" })).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: /^Effort:/ })).toBeInTheDocument();
+  expect(screen.getByLabelText("Effort")).toBeInTheDocument();
 });
 
 // FS-13.R16/A8: the missing-source recovery is destructive, so it may only claim
@@ -580,12 +573,12 @@ describe("ChatPanel sibling agents", () => {
     mocks.useBackends.mockReturnValue({ data: backends });
     seed({ a: sibling("a", "Ada"), b: sibling("b", "Bo") });
     renderPanel("a");
-    await choose("Backend", "Codex");
+    fireEvent.change(await screen.findByLabelText("Backend"), { target: { value: "codex" } });
     expect(screen.getByRole("button", { name: "Switch" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("link", { name: "Bo" }));
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bo"));
-    expect(await screen.findByRole("combobox", { name: "Backend: Claude" })).toBeInTheDocument();
+    expect((screen.getByLabelText("Backend") as HTMLSelectElement).value).toBe("claude");
     expect(screen.queryByRole("button", { name: "Switch" })).not.toBeInTheDocument();
   });
 });
@@ -711,16 +704,44 @@ describe("ChatPanel runtime picker", () => {
 
     renderPanel("a_live");
 
-    await screen.findByRole("combobox", { name: /^Backend:/ });
-    expect(await screen.findByRole("combobox", { name: "Model: Sonnet" })).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: /^Effort:/ })).not.toBeInTheDocument();
-    await choose("Backend", "Codex");
+    const backend = await screen.findByLabelText("Backend");
+    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("sonnet");
+    expect(screen.queryByLabelText("Effort")).not.toBeInTheDocument();
+    fireEvent.change(backend, { target: { value: "codex" } });
 
-    expect(await screen.findByRole("combobox", { name: "Model: GPT-5" })).toBeInTheDocument();
-    expect(await screen.findByRole("combobox", { name: "Effort: High" })).toBeInTheDocument();
+    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("gpt-5");
+    expect((screen.getByLabelText("Effort") as HTMLSelectElement).value).toBe("high");
     fireEvent.click(screen.getByRole("button", { name: "Switch" }));
 
-    await waitFor(() => expect(mocks.switchRuntime).toHaveBeenCalledWith("a_live", { backend: "codex", model: "gpt-5", effort: "high" }));
+    await waitFor(() => expect(mocks.switchRuntime).toHaveBeenCalledWith("a_live", { backend: "codex", model: "gpt-5" }));
+  });
+
+  // FS-03.R47/A30, TS-08.R55 — a staged model never touches the live effort.
+  it("keeps the live effort through a staged model and leaves effort out of Switch", async () => {
+    const codex = backends.backends.codex;
+    mocks.useBackends.mockReturnValue({ data: { ...backends, backends: { ...backends.backends, codex: {
+      ...codex, models: { ...codex.models, mini: { name: "Mini", model: "mini", efforts: ["low", "high"], default_effort: "high" } },
+    } } } });
+    mocks.switchRuntime.mockResolvedValue({ history_handoff: "native_resume" });
+    const running = { ...liveAgent("a_live"), backend: "codex", model: "gpt-5", effort: "low" } as never as ReturnType<typeof useAgentStore.getState>["agents"][string];
+    useAgentStore.setState({ agents: { a_live: running }, order: ["a_live"], hydrated: true, hydrating: false });
+
+    renderPanel("a_live");
+    const model = await screen.findByLabelText("Model");
+    const effort = screen.getByLabelText("Effort") as HTMLSelectElement;
+    fireEvent.change(model, { target: { value: "mini" } });
+    expect(effort.value).toBe("high");
+    expect(effort).toBeDisabled();
+    fireEvent.change(model, { target: { value: "gpt-5" } });
+    expect(effort.value).toBe("low");
+    expect(effort).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Switch" })).toBeNull();
+
+    fireEvent.change(model, { target: { value: "mini" } });
+    act(() => useAgentStore.setState({ agents: { a_live: { ...running, effort: "high" } } }));
+    fireEvent.click(screen.getByRole("button", { name: "Switch" }));
+    await waitFor(() => expect(mocks.switchRuntime).toHaveBeenCalledWith("a_live", { backend: "codex", model: "mini" }));
+    expect(mocks.setSessionConfig).not.toHaveBeenCalled();
   });
 
   it("restores the current runtime and explains a rejected switch", async () => {
@@ -730,11 +751,11 @@ describe("ChatPanel runtime picker", () => {
 
     renderPanel("a_live");
 
-    await choose("Backend", "Codex");
+    fireEvent.change(await screen.findByLabelText("Backend"), { target: { value: "codex" } });
     fireEvent.click(screen.getByRole("button", { name: "Switch" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("no runtime change requested");
-    expect(await screen.findByRole("combobox", { name: "Backend: Claude" })).toBeInTheDocument();
+    expect((screen.getByLabelText("Backend") as HTMLSelectElement).value).toBe("claude");
     expect(screen.queryByRole("button", { name: "Switch" })).not.toBeInTheDocument();
   });
 
@@ -749,11 +770,11 @@ describe("ChatPanel runtime picker", () => {
 
     renderPanel("a_live");
 
-    await choose("Model", "Opus");
+    fireEvent.change(await screen.findByLabelText("Model"), { target: { value: "opus" } });
     fireEvent.click(screen.getByRole("button", { name: "Switch" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Opus is reserved for release work");
-    expect(await screen.findByRole("combobox", { name: "Model: Sonnet" })).toBeInTheDocument();
+    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("sonnet");
     expect(useAgentStore.getState().agents.a_live.model).toBe("sonnet");
     expect(mocks.switchRuntime).toHaveBeenCalledTimes(1);
   });
@@ -766,23 +787,23 @@ describe("ChatPanel runtime picker", () => {
 
     expect(document.querySelector(".agent-heading-details")).toHaveTextContent("claude · sonnet");
     expect(screen.getByText("Stopped")).toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: /^Backend:/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Backend")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Switch" })).not.toBeInTheDocument();
   });
 
   // FS-12.R61 — Discard returns a staged backend/model to the current runtime
   // locally, without a switch request.
-  it("discards a staged runtime change without a request", async () => {
+  it("discards a staged runtime change without a request", () => {
     mocks.useBackends.mockReturnValue({ data: backends });
     useAgentStore.setState({ agents: { a_live: liveAgent("a_live") }, order: ["a_live"], hydrated: true, hydrating: false });
 
     renderPanel("a_live");
-    await choose("Backend", "Codex");
+    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "codex" } });
     expect(screen.getByText("Unapplied changes")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
 
-    expect(await screen.findByRole("combobox", { name: "Backend: Claude" })).toBeInTheDocument();
-    expect(await screen.findByRole("combobox", { name: "Model: Sonnet" })).toBeInTheDocument();
+    expect((screen.getByLabelText("Backend") as HTMLSelectElement).value).toBe("claude");
+    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("sonnet");
     expect(screen.queryByRole("button", { name: "Switch" })).toBeNull();
     expect(mocks.switchRuntime).not.toHaveBeenCalled();
   });
@@ -793,10 +814,10 @@ describe("ChatPanel runtime picker", () => {
 
     renderPanel("a_live");
 
-    expect(await screen.findByRole("combobox", { name: "Backend: claude" })).toBeInTheDocument();
-    expect(await screen.findByRole("combobox", { name: "Model: sonnet" })).toBeInTheDocument();
+    expect((await screen.findByLabelText("Backend") as HTMLSelectElement).value).toBe("claude");
+    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("sonnet");
     expect(screen.queryByRole("button", { name: "Switch" })).not.toBeInTheDocument();
-    await choose("Backend", "Codex");
+    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "codex" } });
     expect(screen.getByRole("button", { name: "Switch" })).toBeEnabled();
   });
 
@@ -806,11 +827,58 @@ describe("ChatPanel runtime picker", () => {
     useAgentStore.setState({ agents: { a_live: { ...liveAgent("a_live"), backend: "codex", model: "gpt-5", effort: "high" } }, order: ["a_live"], hydrated: true, hydrating: false });
 
     renderPanel("a_live");
-    await choose("Effort", "Low");
+    fireEvent.change(await screen.findByLabelText("Effort"), { target: { value: "low" } });
 
     await waitFor(() => expect(mocks.setSessionConfig).toHaveBeenCalledWith("a_live", { effort: "low" }));
     expect(mocks.switchRuntime).not.toHaveBeenCalled();
-    expect(await screen.findByRole("combobox", { name: "Effort: Low" })).toBeInTheDocument();
+    expect((screen.getByLabelText("Effort") as HTMLSelectElement).value).toBe("low");
+  });
+
+  // FS-03.A30, INV §1 — a reply that lands after a newer record must not replace it.
+  it.each(["accepted", "refused"])("keeps a newer agent record when a delayed effort change is %s", async (outcome) => {
+    const codex = backends.backends.codex;
+    mocks.useBackends.mockReturnValue({ data: { ...backends, backends: { ...backends.backends, codex: {
+      ...codex, models: { "gpt-5": { ...codex.models["gpt-5"], efforts: ["low", "medium", "high"] }, mini: { name: "Mini", model: "mini", efforts: ["low", "medium", "high"] } },
+    } } } });
+    let settle = () => {};
+    mocks.setSessionConfig.mockImplementation(() => new Promise((resolve, reject) => {
+      settle = () => outcome === "accepted" ? resolve({ effort: "high", fast: false }) : reject(new Error("refused"));
+    }));
+    const running = { ...liveAgent("a_live"), backend: "codex", model: "gpt-5", effort: "low", fast: false, fast_available: true } as never as ReturnType<typeof useAgentStore.getState>["agents"][string];
+    useAgentStore.setState({ agents: { a_live: running }, order: ["a_live"], hydrated: true, hydrating: false });
+
+    renderPanel("a_live");
+    const effort = await screen.findByLabelText("Effort") as HTMLSelectElement;
+    fireEvent.change(effort, { target: { value: "high" } });
+    await waitFor(() => expect(effort).toBeDisabled());
+    act(() => useAgentStore.setState({ agents: { a_live: { ...running, model: outcome === "accepted" ? "mini" : "gpt-5", effort: "medium", fast: true } } }));
+    expect(effort.value).toBe("medium");
+    await act(async () => settle());
+
+    await waitFor(() => expect(effort).toBeEnabled());
+    expect(effort.value).toBe("medium");
+    if (outcome === "refused") {
+      expect(screen.getByRole("alert")).toHaveTextContent("refused");
+      expect(screen.getByRole("checkbox", { name: /Fast mode/ })).toBeChecked();
+    }
+  });
+
+  it("returns a failed switch to the runtime the agent has now", async () => {
+    mocks.useBackends.mockReturnValue({ data: backends });
+    let refuse = () => {};
+    mocks.switchRuntime.mockImplementation(() => new Promise((_resolve, reject) => { refuse = () => reject(new Error("switch refused")); }));
+    const running = liveAgent("a_live") as ReturnType<typeof useAgentStore.getState>["agents"][string];
+    useAgentStore.setState({ agents: { a_live: running }, order: ["a_live"], hydrated: true, hydrating: false });
+
+    renderPanel("a_live");
+    fireEvent.change(await screen.findByLabelText("Backend"), { target: { value: "codex" } });
+    fireEvent.click(screen.getByRole("button", { name: "Switch" }));
+    act(() => useAgentStore.setState({ agents: { a_live: { ...running, backend: "codex", model: "gpt-5" } } }));
+    await act(async () => refuse());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("switch refused");
+    expect((screen.getByLabelText("Backend") as HTMLSelectElement).value).toBe("codex");
+    expect(screen.queryByRole("button", { name: "Switch" })).toBeNull();
   });
 
   it("shows and applies fast mode only for a capable current model", async () => {

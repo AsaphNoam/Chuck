@@ -41,13 +41,10 @@ Follow the selected skill. Archives are not live queues.
   their code is unchanged. Nothing was pushed or published. The README describes Ubuntu
   installation, which works only once a release with Ubuntu assets is published.
 
-- **Chat runtime band (2026-12-24)** — Implemented FS-03.R140/A108 from an operator request:
-  styled Backend, Model and Effort dropdowns, and Permissions folded behind the current mode.
-  Reviewed with [three open findings](#chat-runtime-review). All 1,778 UI tests, spec checks,
-  the embedded build and a Chromium pass
-  (four appearances at 1024 and 1440px, keyboard, mouse, a staged switch) passed with a fixture
-  agent. No live provider session was used. The script and screenshot are in shared resources
-  `chat-runtime-band/`.
+- **Chat runtime band (2026-12-24)** — Withdrawn from v0.31.0 at the operator's request. The
+  header has its earlier controls again, and the restyle is a
+  [paused change](../ready-changes/chat-runtime-band.md). The
+  [review findings](#chat-runtime-review) are closed, so this unit no longer holds v0.31.0.
 
 - **Busy count on project tabs (2026-12-24)** — Implemented FS-02.R90/A72 and FS-12.R75/A45 from
   the operator's chosen design: a still number inside a slowly turning amber arc.
@@ -1440,31 +1437,26 @@ Replay across a server restart was not tested. No live provider was used.
 
 <a id="chat-runtime-review"></a>
 
-### Chat runtime band — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Chat runtime band — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Reviewed `40056a41`. All 75 ChatPanel and PermissionModeToggle tests passed. Independent
-Chromium checks used fixture APIs in all four appearances at 1024 or 1440px. Pointer
-selection folded Permissions and returned focus. Three must fixes for `/fix` follow.
+Reviewed `40056a41`; its restyle and folding are withdrawn. All three findings are settled
+against the restored controls.
 
-- **Must fix** — BAND-FOCUS (medium, FS-03.R88/R140/A108, INV §8, INV §13, INV §17).
-  In `PermissionModeToggle.tsx`, Tab into Auto and press ArrowRight. Disabling the
-  pending fieldset drops focus to the body. After success all five modes remain open
-  but another arrow and Escape no longer reach the group. Retain keyboard focus through
-  settlement, including refusal, without stealing it back after deliberate navigation.
-  Verify consecutive arrows then Escape in Chromium. The test dispatches Escape directly
-  to a radio, bypassing actual focus.
-- **Must fix** — BAND-EFFORT (medium, FS-03.R47/R140, TS-08.R55, INV §1, INV §8, INV §17).
-  `ChatPanel.tsx` (303, 418–440) shares staged and live effort. Start at Low with a
-  Medium model default, choose another model, then reselect the running one. Switch
-  disappears and Effort reads Medium despite no settings request. Also, while staged,
-  choosing High only changes local state and Switch sends effort. Separate live effort
-  from the draft and verify the actual settings and switch bodies. The existing
-  ChatPanel test expects effort on Switch, contrary to TS-08.R55's header rule.
-  Preserve API support for combined switches (FS-03.R47). This coupling predates the restyle.
-- **Must fix** — BAND-MENU (easy, FS-03.A108, INV §13). At 1024×500 with 32 models,
-  `agent.css`'s `.chat-runtime-menu` opens at y=219 with height 300, clipping its
-  bottom by 19px. Cap height by Radix's available space as well as the existing limits.
-  Check the last option is visible and selectable after End in a short window.
+**BAND-FOCUS** repaired (FS-03.R88/A109). The earlier control also dropped focus while a
+change was pending. The group now stays focusable and ignores input until it settles.
+
+**BAND-EFFORT** repaired (FS-03.R47/A30, TS-08.R55). It predated the restyle. Live effort has
+its own state, the control is disabled while a model is staged, and Switch omits effort.
+
+**BAND-MENU** no longer applies. The custom menu is gone; Backend, Model and Effort are native selects.
+
+The independent Codex `gpt-6.3-astra` Medium check (`tk_3d24c6a04cce1e3d`) passed the withdrawal,
+focus, menu and request bodies. It found that a delayed settings reply could replace a newer
+agent update. That is repaired, along with the same stale restore after a failed Switch. New
+tests fail on the earlier code, and the check's Chromium reproduction now keeps the newer values.
+All 1,809 UI tests and a 35-check Chromium pass in four appearances succeeded with fixture
+agents. No live provider was used. Scripts and screenshots are in shared resources
+`chat-runtime-band/`.
 
 <a id="wsl-review"></a>
 
@@ -1839,13 +1831,6 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   at 360, 390 and 430px (TS-08.R180, INV §§13/17). The rendered suite went from 41/45 to 45/45.
 
 ## Blocked on human
-
-**Chat runtime band appearance.** The operator asked for a mockup after `40056a41` landed and
-has yet to choose: the committed outlined buttons, Quiet (no outlines until hover or open), or
-One bar (joined outline). Undoing the commit is also open. The working comparison is
-`runtime-mockup.html` in shared resources `chat-runtime-band/`. Until the choice is made, the
-[three review findings](#chat-runtime-review) and v0.31.0 preparation are held. The chosen look and
-those repairs then proceed as one unit in the single implementation slot.
 
 Antigravity inclusion for `darwin-arm64` needs an applicable redistribution grant from Google
 or a repository record of such a grant. The release owner owns that decision and evidence before

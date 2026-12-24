@@ -919,7 +919,7 @@ a.agent-mini-card:focus-visible {
 }
 
 /* Runtime band: backend/model stage behind Switch, effort and speed apply now
-   (FS-03.R47). */
+   (FS-03.R47). Borderless selects keep the band low. */
 .chat-runtime-picker {
   align-items: center;
   background: color-mix(in srgb, var(--ad-surface-panel) 60%, var(--ad-surface-raised));
@@ -927,7 +927,7 @@ a.agent-mini-card:focus-visible {
   display: flex;
   flex-wrap: wrap;
   font-size: var(--ad-size-compact);
-  gap: var(--ad-space-2);
+  gap: var(--ad-space-3) var(--ad-space-4);
   padding: var(--ad-space-3) var(--ad-space-8);
 }
 
@@ -937,130 +937,54 @@ a.agent-mini-card:focus-visible {
   border: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ad-space-2);
+  gap: var(--ad-space-4);
   margin: 0;
   min-width: 0;
   padding: 0;
 }
 
-/* Out of flow, so a hidden legend adds no gap before the first control. */
-.chat-runtime-picker legend {
+/* A legend cannot share a flex row, so the visible "Runtime" label floats
+   into it; the session group's legend is visually hidden. */
+.chat-runtime-staged legend {
+  color: var(--ad-text-muted);
+  float: left;
+  opacity: 0.8;
   padding: 0;
-  position: absolute;
 }
 
-/* Backend, Model, Effort and Permissions share one control (FS-03.R140). */
-.chat-runtime-control {
+.chat-session-settings legend {
+  float: left;
+  padding: 0;
+}
+
+.chat-runtime-picker .form-field {
   align-items: center;
-  background: var(--ad-surface-raised);
-  border: var(--ad-border-thin) solid var(--ad-border-default);
-  border-radius: var(--ad-radius-small);
-  box-shadow: none;
-  color: var(--ad-text-primary);
-  cursor: pointer;
-  display: inline-flex;
-  font-family: var(--ad-font-text);
-  font-size: var(--ad-size-menu);
-  font-weight: 550;
-  gap: var(--ad-space-2);
-  letter-spacing: normal;
-  line-height: 1.4;
-  max-width: 20rem;
-  min-height: 30px;
-  min-width: 0;
-  padding: var(--ad-space-1) var(--ad-space-2) var(--ad-space-1) var(--ad-space-3);
-  transition: border-color 120ms ease;
-}
-
-.chat-runtime-control-label {
-  color: var(--ad-text-muted);
-  font-weight: 450;
-}
-
-.chat-runtime-control-value {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chat-runtime-control .ad-icon {
-  color: var(--ad-text-muted);
-  flex: none;
-  height: 12px;
-  transition: transform 120ms ease;
-  width: 12px;
-}
-
-.chat-runtime-control[aria-expanded="true"] .ad-icon {
-  transform: rotate(180deg);
-}
-
-.chat-runtime-control:hover:not(:disabled),
-.chat-runtime-control[aria-expanded="true"] {
-  background: var(--ad-surface-raised);
-  border-color: var(--ad-border-strong);
-  box-shadow: none;
-  color: var(--ad-text-primary);
-  transform: none;
-}
-
-.chat-runtime-control:focus-visible {
-  outline: var(--ad-border-thick) solid var(--ad-action-secondary);
-  outline-offset: var(--ad-border-thin);
-}
-
-.chat-runtime-control:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.chat-runtime-menu {
-  background: var(--ad-surface-raised);
-  border: var(--ad-border-thin) solid var(--ad-border-default);
-  border-radius: var(--ad-radius-medium);
-  box-shadow: var(--ad-shadow-keyline), var(--ad-shadow-offset);
-  max-height: min(24rem, 60vh);
-  max-width: 28rem;
-  min-width: 12rem;
-  overflow: hidden;
-  padding: var(--ad-space-1);
-  z-index: 30;
-}
-
-.chat-runtime-option {
-  align-items: center;
-  border-radius: var(--ad-radius-small);
-  color: var(--ad-text-primary);
-  cursor: pointer;
   display: flex;
-  font-family: var(--ad-font-text);
-  font-size: var(--ad-size-menu);
-  gap: var(--ad-space-4);
-  justify-content: space-between;
-  line-height: 1.4;
-  min-height: 30px;
-  outline: none;
-  overflow-wrap: anywhere;
-  padding: var(--ad-space-1) var(--ad-space-2);
+  gap: var(--ad-space-2);
+  min-width: 0;
 }
 
-.chat-runtime-option[data-highlighted] {
-  background: color-mix(in srgb, var(--ad-text-primary) 7%, var(--ad-surface-raised));
+.chat-runtime-picker .form-field label {
+  color: var(--ad-text-muted);
+  font-size: var(--ad-size-body);
+  font-weight: 400;
 }
 
-.chat-runtime-option .ad-icon {
-  color: var(--ad-action-primary);
-  display: block;
-  height: 14px;
-  width: 14px;
+.chat-runtime-picker select {
+  background-color: transparent;
+  border: 0;
+  border-bottom: var(--ad-border-thin) solid transparent;
+  border-radius: 0;
+  color: var(--ad-text-primary);
+  cursor: pointer;
+  font-size: var(--ad-size-input);
+  max-width: 11rem;
+  min-height: 1.75rem;
+  padding: var(--ad-space-1) var(--ad-space-4) var(--ad-space-1) 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .chat-runtime-control,
-  .chat-runtime-control .ad-icon {
-    transition: none;
-  }
+.chat-runtime-picker select:hover:not(:disabled) {
+  border-bottom-color: var(--ad-border-default);
 }
 
 /* Fast mode is a checkbox drawn as a switch: native semantics, applied on change. */
@@ -1117,20 +1041,23 @@ a.agent-mini-card:focus-visible {
   }
 }
 
-/* Permission modes: the current mode, unfolding to native radios drawn as one
-   segmented choice that applies on selection (FS-03.R88, R140). */
+/* Permission modes: native radios drawn as one segmented choice, applied on
+   selection (FS-03.R88). The legend floats into the row like "Runtime". */
 .chat-permission-modes {
   align-items: center;
+  border: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ad-space-2);
-  min-width: 0;
-}
-
-.chat-permission-modes fieldset {
-  border: 0;
+  gap: var(--ad-space-2) var(--ad-space-3);
   margin: 0;
   min-width: 0;
+  padding: 0;
+}
+
+.chat-permission-modes legend {
+  color: var(--ad-text-muted);
+  float: left;
+  opacity: 0.8;
   padding: 0;
 }
 
@@ -1177,7 +1104,7 @@ a.agent-mini-card:focus-visible {
   outline-offset: var(--ad-border-thin);
 }
 
-.chat-permission-modes fieldset:disabled .chat-permission-mode {
+.chat-permission-modes[aria-busy="true"] .chat-permission-mode {
   cursor: progress;
   opacity: 0.7;
 }
@@ -1193,11 +1120,6 @@ a.agent-mini-card:focus-visible {
   font-size: var(--ad-size-compact);
   margin-left: auto;
   opacity: 0.85;
-}
-
-/* The unfolded permission choice needs the row more than the hint does. */
-.chat-runtime-picker:has(.chat-permission-modes fieldset) .chat-runtime-hint {
-  display: none;
 }
 
 .chat-runtime-pending {

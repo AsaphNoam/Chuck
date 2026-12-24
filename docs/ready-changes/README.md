@@ -112,6 +112,9 @@ None.
 
 ## Paused changes
 
+- [Restyle the chat runtime controls](chat-runtime-band.md) — withdrawn from v0.31.0; waiting for
+  the operator to choose a look.
+
 - [`migrate-internal-actions-from-mcp.md`](migrate-internal-actions-from-mcp.md) — replace only
   Chuck's internal MCP action delivery with the packaged direct-action command, preserving
   provider/user MCP support; waiting for a safe direct transport supported by packaged Codex/ACP.

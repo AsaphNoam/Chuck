@@ -28,11 +28,7 @@ function renderToggle(agentState = "idle") {
   return render(<QueryClientProvider client={client}><PermissionModeToggle agentId="a1" agentState={agentState} /></QueryClientProvider>);
 }
 
-async function unfold() {
-  fireEvent.click(await screen.findByRole("button", { name: /^Permissions:/ }));
-}
-
-// FS-03.A67, A108
+// FS-03.A67
 describe("PermissionModeToggle", () => {
   it("offers exactly the advertised modes and follows the reported mode", async () => {
     const posts: unknown[] = [];
@@ -44,11 +40,7 @@ describe("PermissionModeToggle", () => {
       }),
     );
     renderToggle();
-    const summary = await screen.findByRole("button", { name: "Permissions: Manual" });
-    expect(summary).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("radio")).toBeNull();
-    fireEvent.click(summary);
-    const manual = screen.getByRole("radio", { name: "Manual" });
+    const manual = await screen.findByRole("radio", { name: "Manual" });
     expect(manual).toBeChecked();
     expect(screen.getAllByRole("radio")).toHaveLength(3);
     expect(screen.getByText("Plan Mode").closest("label")).toHaveAttribute("title", "No tool execution");
@@ -57,36 +49,45 @@ describe("PermissionModeToggle", () => {
     expect(posts).toEqual([{ mode: "plan" }]);
   });
 
-  it("folds after a pointer pick or Escape and returns focus to the summary", async () => {
-    server.use(
-      http.get("/api/sessions/a1/modes", () => HttpResponse.json(advertised("default"))),
-      http.post("/api/sessions/a1/mode", () => HttpResponse.json(advertised("plan"))),
-    );
-    renderToggle();
-    await unfold();
-    fireEvent.pointerDown(screen.getByText("Plan Mode"));
-    fireEvent.click(screen.getByText("Plan Mode"));
-    await waitFor(() => expect(screen.queryByRole("radio")).toBeNull());
-    const summary = screen.getByRole("button", { name: "Permissions: Plan Mode" });
-    expect(summary).toHaveFocus();
-
-    fireEvent.click(summary);
-    fireEvent.keyDown(screen.getByRole("radio", { name: "Plan Mode" }), { key: "Escape" });
-    expect(screen.queryByRole("radio")).toBeNull();
-    expect(summary).toHaveFocus();
-  });
-
   it("restores the reported mode and shows the reason when the change is refused", async () => {
     server.use(
       http.get("/api/sessions/a1/modes", () => HttpResponse.json(advertised("default"))),
       http.post("/api/sessions/a1/mode", () => HttpResponse.json({ error: { code: "invalid_field", message: "provider rejected the setting: mode \"acceptEdits\"" } }, { status: 400 })),
     );
     renderToggle();
-    await unfold();
-    fireEvent.pointerDown(screen.getByRole("radio", { name: "Accept Edits" }));
-    fireEvent.click(screen.getByRole("radio", { name: "Accept Edits" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Accept Edits" }));
     expect(await screen.findByRole("alert")).toHaveTextContent('provider rejected the setting: mode "acceptEdits"');
     await waitFor(() => expect(screen.getByRole("radio", { name: "Manual" })).toBeChecked());
+  });
+
+  // FS-03.A109: disabling the pending group dropped focus to the page.
+  it.each(["accepted", "refused"])("keeps focus and ignores input while a change is pending, then %s", async (outcome) => {
+    let settle = () => {};
+    const posts: unknown[] = [];
+    server.use(
+      http.get("/api/sessions/a1/modes", () => HttpResponse.json(advertised("default"))),
+      http.post("/api/sessions/a1/mode", async ({ request }) => {
+        posts.push(await request.json());
+        await new Promise<void>((resolve) => { settle = resolve; });
+        return outcome === "accepted" ? HttpResponse.json(advertised("acceptEdits"))
+          : HttpResponse.json({ error: { code: "invalid_field", message: "refused" } }, { status: 400 });
+      }),
+    );
+    renderToggle();
+    const picked = await screen.findByRole("radio", { name: "Accept Edits" });
+    picked.focus();
+    fireEvent.click(picked);
+    await waitFor(() => expect(posts).toHaveLength(1));
+    const group = screen.getByRole("group", { name: "Permissions" });
+    expect(group).toHaveAttribute("aria-busy", "true");
+    expect(picked).toBeEnabled();
+    expect(fireEvent.keyDown(picked, { key: "ArrowRight" })).toBe(false);
+    fireEvent.click(screen.getByRole("radio", { name: "Plan Mode" }));
+    settle();
+    await waitFor(() => expect(group).toHaveAttribute("aria-busy", "false"));
+    expect(picked).toHaveFocus();
+    expect(posts).toEqual([{ mode: "acceptEdits" }]);
+    expect(fireEvent.keyDown(picked, { key: "ArrowRight" })).toBe(true);
   });
 
   it("rereads the mode when the agent's state changes", async () => {
@@ -95,10 +96,10 @@ describe("PermissionModeToggle", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = (state: string) => <QueryClientProvider client={client}><PermissionModeToggle agentId="a1" agentState={state} /></QueryClientProvider>;
     const { rerender } = render(view("busy"));
-    expect(await screen.findByRole("button", { name: "Permissions: Plan Mode" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "Plan Mode" })).toBeChecked();
     current = "default";
     rerender(view("idle"));
-    expect(await screen.findByRole("button", { name: "Permissions: Manual" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Manual" })).toBeChecked());
   });
 
   it.each([

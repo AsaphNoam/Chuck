@@ -6,9 +6,8 @@ import { RevealInFinderProvider } from "../../lib/revealInFinder";
 import { cancelTurn, resumeAgent, setSessionConfig, stopAgent, switchRuntime } from "../../api/client";
 import { useBackends, useProjects, useRoles } from "../../api/config";
 import { antigravityTerminalReason } from "../../schemas/backends";
-import { displayLabels, effortLabel, projectTitle as projectTitleFor } from "../../lib/labels";
+import { projectTitle as projectTitleFor } from "../../lib/labels";
 import { personaIdentityLabel } from "../../lib/personas";
-import type { AgentState } from "../../api/types";
 import { sseClient } from "../../api/sse";
 import { useAgentStore } from "../../store/agentStore";
 import { useAnnotationStore } from "../../store/annotationStore";
@@ -26,15 +25,15 @@ import { TranscriptView } from "./TranscriptView";
 import { AgentStage, type PanelSlots } from "./AgentStage";
 import { FilesTab } from "./FilesTab";
 import { PermissionModeToggle } from "./PermissionModeToggle";
-import { RuntimeSelect } from "./RuntimeSelect";
 import { TerminalTab } from "./TerminalTab";
-import { resetRuntimeForBackend, resetRuntimeForModel, type RuntimeSelection } from "../../lib/runtimeSelection";
+import { resetRuntimeForBackend, type RuntimeSelection } from "../../lib/runtimeSelection";
 import { ownerKey } from "../../features/fileTabs/model";
 import { CONVERSATION_FILE_KEYS, useFileTabRoute } from "../../features/fileTabs/useFileTabRoute";
 import { copyText } from "../../lib/copyText";
 import { RoomCue, ThinkTankTab } from "../../features/thinktank/RoomTurnNotice";
 import { useAgentThinkTanks } from "../../api/thinkTanks";
 import type { FileLink } from "./renderers/filePath";
+import { displayLabels } from "../../lib/labels";
 import { decodeQuotaState } from "../../lib/quota";
 import { QuotaBanner } from "../agent/QuotaBanner";
 import { OverflowMenu } from "../shell/OverflowMenu";
@@ -48,8 +47,11 @@ import { useFollowUpSource } from "../../features/followUps/useFollowUpSource";
 
 type PinnedView = "files" | "follow-ups";
 
-function runtimeSelection(agent: AgentState): RuntimeSelection {
-  return { backend: agent.backend, model: agent.model, effort: agent.effort ?? "" };
+// What Switch sends. Effort is a live setting with its own state (TS-08.R55).
+type StagedRuntime = Pick<RuntimeSelection, "backend" | "model">;
+
+function runtimeSelection({ backend, model }: StagedRuntime): StagedRuntime {
+  return { backend, model };
 }
 
 function runtimeErrorMessage(error: unknown): string {
@@ -140,10 +142,11 @@ function AgentPanel({ id }: { id: string }) {
   useEffect(() => { if (search.requested) setTab("transcript"); }, [search.requested, search.reveal?.key]);
   useEffect(() => { if (followUpSource.requested) { setTab("transcript"); setPinnedView(null); } }, [followUpSource.requested, followUpSource.reveal]);
   const [reveal, setReveal] = useState<{ seq: number } | null>(null);
-  const [runtime, setRuntime] = useState<RuntimeSelection>(() => agent ? runtimeSelection(agent) : { backend: "", model: "", effort: "" });
+  const [runtime, setRuntime] = useState<StagedRuntime>(() => agent ? runtimeSelection(agent) : { backend: "", model: "" });
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [applyingSetting, setApplyingSetting] = useState<"effort" | "fast" | null>(null);
+  const [liveEffort, setLiveEffort] = useState(agent?.effort ?? "");
   const [liveFast, setLiveFast] = useState(agent?.fast ?? false);
   const [headerMenu, setHeaderMenu] = useState<Pick<PointerMenuState, "x" | "y"> | null>(null);
   const [stopGeneration, setStopGeneration] = useState<string | null>(null);
@@ -169,11 +172,21 @@ function AgentPanel({ id }: { id: string }) {
     }
   }, [agent?.interface, params, search.requested, fileAddress]);
 
+  // A reply can arrive after a newer agent record. Settlement compares with the
+  // record on screen now, not the one the request started from.
+  const latestAgent = useRef(agent);
+  latestAgent.current = agent;
+
   // A successful switch is published as an updated agent record. Re-seed from
   // that authoritative identity instead of keeping the former pending choice.
   useEffect(() => {
     if (!agent) return;
     setRuntime(runtimeSelection(agent));
+  }, [agent?.backend, agent?.model]);
+  // A live setting changing must not discard a staged backend or model.
+  useEffect(() => {
+    if (!agent) return;
+    setLiveEffort(agent.effort ?? "");
     setLiveFast(agent.fast ?? false);
     setSwitchError(null);
   }, [agent?.backend, agent?.model, agent?.effort, agent?.fast]);
@@ -260,6 +273,9 @@ function AgentPanel({ id }: { id: string }) {
   const terminalResumeReason = agent.interface === "terminal" ? antigravityTerminalReason(backends, agent.backend, "resume", agent.model, agent.terminal_driver) : undefined;
   const currentModel = backends?.backends[agent.backend]?.models[agent.model];
   const stagedRuntime = runtime.backend !== agent.backend || runtime.model !== agent.model;
+  // The server gives a switched model its default effort, so a staged model
+  // shows that value; the live effort returns with the running model.
+  const shownEffort = stagedRuntime ? selectedModel?.default_effort ?? "" : liveEffort;
   const quota = decodeQuotaState(agent.quota);
   const cancelQuotaContinuation = async () => {
     if (!quota || quotaCancelPending) return;
@@ -284,11 +300,13 @@ function AgentPanel({ id }: { id: string }) {
     setSwitchError(null);
     try {
       const applied = await setSessionConfig(agent.agent_id, body);
-      if (kind === "effort" && applied.effort !== undefined) setRuntime((current) => ({ ...current, effort: applied.effort ?? "" }));
+      const now = latestAgent.current;
+      const superseded = !now || now.backend !== agent.backend || now.model !== agent.model || now.effort !== agent.effort || now.fast !== agent.fast;
+      if (superseded) return;
+      if (kind === "effort" && applied.effort !== undefined) setLiveEffort(applied.effort);
       if (kind === "fast") setLiveFast(applied.fast);
     } catch (error) {
-      setRuntime(currentRuntime);
-      setLiveFast(agent.fast);
+      // Nothing was shown as applied, so the confirmed values already stand.
       setSwitchError(runtimeErrorMessage(error));
     } finally {
       setApplyingSetting(null);
@@ -302,7 +320,7 @@ function AgentPanel({ id }: { id: string }) {
     try {
       await switchRuntime(agent.agent_id, runtime);
     } catch (error) {
-      setRuntime(currentRuntime);
+      setRuntime(runtimeSelection(latestAgent.current ?? agent));
       setSwitchError(runtimeErrorMessage(error));
     } finally {
       setSwitching(false);
@@ -412,33 +430,33 @@ function AgentPanel({ id }: { id: string }) {
         // Switch, effort and speed apply on selection (FS-12.R61).
         <div className="chat-runtime-picker">
           <fieldset className="chat-runtime-staged">
-            <legend><VisuallyHidden>Runtime</VisuallyHidden></legend>
-            <RuntimeSelect
-              label="Backend"
-              value={runtime.backend}
-              options={displayLabels(Object.entries(backends?.backends ?? {}).map(([id, backend]) => [id, backend.name]))}
-              disabled={!backends || switching}
-              onChange={(backend) => setRuntime(resetRuntimeForBackend(backends, backend))}
-            />
-            <RuntimeSelect
-              label="Model"
-              value={runtime.model}
-              options={displayLabels(Object.entries(selectedBackend?.models ?? {}).map(([id, model]) => [id, model.name]))}
-              disabled={!selectedBackend || switching}
-              onChange={(model) => setRuntime(resetRuntimeForModel(backends, runtime.backend, model))}
-            />
+            <legend>Runtime</legend>
+            <div className="form-field">
+              <label htmlFor="chat-runtime-backend">Backend</label>
+              <select id="chat-runtime-backend" value={runtime.backend} disabled={!backends || switching} onChange={(event) => setRuntime(runtimeSelection(resetRuntimeForBackend(backends, event.target.value)))}>
+                {!backends?.backends[runtime.backend] && runtime.backend && <option value={runtime.backend}>{runtime.backend}</option>}
+                {displayLabels(Object.entries(backends?.backends ?? {}).map(([id, backend]) => [id, backend.name])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="chat-runtime-model">Model</label>
+              <select id="chat-runtime-model" value={runtime.model} disabled={!selectedBackend || switching} onChange={(event) => setRuntime({ backend: runtime.backend, model: event.target.value })}>
+                {!selectedModel && runtime.model && <option value={runtime.model}>{runtime.model}</option>}
+                {displayLabels(Object.entries(selectedBackend?.models ?? {}).map(([id, model]) => [id, model.name])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </div>
           </fieldset>
           {sessionSettings && (
             <fieldset className="chat-session-settings">
               <legend><VisuallyHidden>Session settings</VisuallyHidden></legend>
               {(selectedModel?.efforts ?? []).length > 0 && (
-                <RuntimeSelect
-                  label="Effort"
-                  value={runtime.effort ?? ""}
-                  options={selectedModel!.efforts!.map((effort) => [effort, effortLabel(effort)])}
-                  disabled={switching || !!applyingSetting}
-                  onChange={(effort) => stagedRuntime ? setRuntime((current) => ({ ...current, effort })) : void applySetting({ effort }, "effort")}
-                />
+                <div className="form-field">
+                  <label htmlFor="chat-runtime-effort">Effort</label>
+                  <select id="chat-runtime-effort" value={shownEffort} disabled={switching || !!applyingSetting || stagedRuntime} title={stagedRuntime ? "Switch first, then change effort" : undefined} onChange={(event) => void applySetting({ effort: event.target.value }, "effort")}>
+                    {!selectedModel!.efforts!.includes(shownEffort) && <option value={shownEffort}>{shownEffort || "Not set"}</option>}
+                    {selectedModel!.efforts!.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
+                  </select>
+                </div>
               )}
               {currentModel?.fast && (
                 // The catalog says this model can go fast, but only the live
