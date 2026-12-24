@@ -43,7 +43,8 @@ Follow the selected skill. Archives are not live queues.
 
 - **Chat runtime band (2026-12-24)** — Implemented FS-03.R140/A108 from an operator request:
   styled Backend, Model and Effort dropdowns, and Permissions folded behind the current mode.
-  Awaiting review below. All 1,778 UI tests, spec checks, the embedded build and a Chromium pass
+  Reviewed with [three open findings](#chat-runtime-review). All 1,778 UI tests, spec checks,
+  the embedded build and a Chromium pass
   (four appearances at 1024 and 1440px, keyboard, mouse, a staged switch) passed with a fixture
   agent. No live provider session was used. The script and screenshot are in shared resources
   `chat-runtime-band/`.
@@ -658,9 +659,6 @@ is in progress.
 
 ## Review queue
 
-- **Chat runtime band** — the commit titled "Restyle the chat runtime controls and fold
-  permissions" (FS-03.R140/A108; adjacent FS-03.R47/R88, FS-12.R61, TS-08.R55; INV §§8/13/17).
-  Check that effort still applies live while backend and model stage, and focus after folding.
 - **Busy count on project tabs** — the commit titled "Show busy agent counts on project tabs"
   (FS-02.R90/A72, FS-12.R75/A45; adjacent FS-02.R54, FS-12.R39/R58, TS-08.R44; INV §§1/2/8/13/17).
   Check the shared `OverflowMenu`, which the chat breadcrumb also uses.
@@ -1385,6 +1383,34 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+<a id="chat-runtime-review"></a>
+
+### Chat runtime band — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Reviewed `40056a41`. All 75 ChatPanel and PermissionModeToggle tests passed. Independent
+Chromium checks used fixture APIs in all four appearances at 1024 or 1440px. Pointer
+selection folded Permissions and returned focus. Three must fixes for `/fix` follow.
+
+- **Must fix** — BAND-FOCUS (medium, FS-03.R88/R140/A108, INV §8, INV §13, INV §17).
+  In `PermissionModeToggle.tsx`, Tab into Auto and press ArrowRight. Disabling the
+  pending fieldset drops focus to the body. After success all five modes remain open
+  but another arrow and Escape no longer reach the group. Retain keyboard focus through
+  settlement, including refusal, without stealing it back after deliberate navigation.
+  Verify consecutive arrows then Escape in Chromium. The test dispatches Escape directly
+  to a radio, bypassing actual focus.
+- **Must fix** — BAND-EFFORT (medium, FS-03.R47/R140, TS-08.R55, INV §1, INV §8, INV §17).
+  `ChatPanel.tsx` (303, 418–440) shares staged and live effort. Start at Low with a
+  Medium model default, choose another model, then reselect the running one. Switch
+  disappears and Effort reads Medium despite no settings request. Also, while staged,
+  choosing High only changes local state and Switch sends effort. Separate live effort
+  from the draft and verify the actual settings and switch bodies. The existing
+  ChatPanel test expects effort on Switch, contrary to TS-08.R55's header rule.
+  Preserve API support for combined switches (FS-03.R47). This coupling predates the restyle.
+- **Must fix** — BAND-MENU (easy, FS-03.A108, INV §13). At 1024×500 with 32 models,
+  `agent.css`'s `.chat-runtime-menu` opens at y=219 with height 300, clipping its
+  bottom by 19px. Cap height by Radix's available space as well as the existing limits.
+  Check the last option is visible and selectable after End in a short window.
 
 <a id="idle-queue-review"></a>
 
