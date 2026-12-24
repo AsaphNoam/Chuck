@@ -264,6 +264,15 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 ## Active change
 
+<a id="ship-chuck-on-ubuntu-lts"></a>
+
+[Ship Chuck on Ubuntu LTS](../ready-changes/ubuntu-support.md) is in progress
+(FS-10.R30–R33/A17–A19, TS-06.R40–R44). Slice 1 landed the shared release target, the Ubuntu
+bootstrap, the verified lock descriptor and confirmed dashboard readiness. The real-binary
+journey in `internal/cli/installer_linux_test.go` passed on disposable Ubuntu 24.04 and 26.04
+ARM64 machines. Next slices: host capabilities and wording (R43), then private stack
+assembly, asset collection and the release workflow (R41, R44), then documentation.
+
 [Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
 implemented in `bf0c00cb..e3e46456`. The [fixture review](#antigravity-distribution-review) is
 closed. The release owner owes redistribution and artifact evidence. The provider qualification

@@ -17,7 +17,7 @@ func buildFakeVersion(t *testing.T, parent, version string) string {
 	t.Helper()
 	name := VersionDirName(version)
 	dir := filepath.Join(parent, name)
-	for _, rel := range requiredLayout {
+	for _, rel := range requiredLayout() {
 		if rel == internalManifestName {
 			continue
 		}
@@ -30,7 +30,7 @@ func buildFakeVersion(t *testing.T, parent, version string) string {
 		}
 	}
 	if err := WriteInternalManifest(dir, InternalManifest{
-		Version: version, Target: Target,
+		Version: version, Target: hostTarget.ID,
 		Components: testComponents(version),
 	}); err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestPackageRelease(t *testing.T) {
 	if err := VerifyArchive(filepath.Join(outDir, m.Archive), m); err != nil {
 		t.Fatalf("packaged archive failed verification: %v", err)
 	}
-	data, err := os.ReadFile(filepath.Join(outDir, "manifest.json"))
+	data, err := os.ReadFile(filepath.Join(outDir, hostTarget.Manifest))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestPackageRelease(t *testing.T) {
 // and matching release manifest.
 func releaseFrom(t *testing.T, srcDir, version string) (string, ReleaseManifest) {
 	t.Helper()
-	archive := filepath.Join(t.TempDir(), "chuck-"+version+"-"+Target+".tar.gz")
+	archive := filepath.Join(t.TempDir(), "chuck-"+version+"-"+hostTarget.ID+".tar.gz")
 	if err := CreateArchive(srcDir, archive); err != nil {
 		t.Fatalf("CreateArchive: %v", err)
 	}
@@ -85,7 +85,7 @@ func releaseFrom(t *testing.T, srcDir, version string) (string, ReleaseManifest)
 	}
 	info, _ := os.Stat(archive)
 	return archive, ReleaseManifest{
-		Version: version, Target: Target,
+		Version: version, Target: hostTarget.ID,
 		Archive: filepath.Base(archive), Size: info.Size(), SHA256: sum,
 	}
 }

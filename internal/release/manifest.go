@@ -25,14 +25,16 @@ var releaseVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-
 // verification, and tests agree (INV §2): adapter entrypoints come from the
 // backend launch table and bundled providers from the shared resolver
 // (TS-06.R30), so the layout cannot name a path launch does not use.
-var requiredLayout = []string{
-	"bin/chuck",             // wrapper
-	"libexec/chuck",         // FTS5 Go binary
-	"runtime/node/bin/node", // private Node runtime
-	filepath.Join("runtime", backend.ManagedEntrypoint("claude-acp")), // official Claude ACP adapter
-	filepath.Join("runtime", backend.ManagedEntrypoint("codex-acp")),  // official Codex ACP adapter
-	filepath.Join("runtime", BundledRelPath("claude", "darwin", "arm64")),
-	filepath.Join("runtime", BundledRelPath("codex", "darwin", "arm64")),
+func requiredLayout() []string {
+	return []string{
+		"bin/chuck",             // wrapper
+		"libexec/chuck",         // FTS5 Go binary
+		"runtime/node/bin/node", // private Node runtime
+		filepath.Join("runtime", backend.ManagedEntrypoint("claude-acp")), // official Claude ACP adapter
+		filepath.Join("runtime", backend.ManagedEntrypoint("codex-acp")),  // official Codex ACP adapter
+		filepath.Join("runtime", hostTarget.bundledRelPath("claude")),
+		filepath.Join("runtime", hostTarget.bundledRelPath("codex")),
+	}
 }
 
 // ReleaseManifest is the small, machine-readable file published alongside the
@@ -40,7 +42,7 @@ var requiredLayout = []string{
 // how to verify it before unpacking (TS-06.R17).
 type ReleaseManifest struct {
 	Version string `json:"version"`
-	Target  string `json:"target"`  // always "darwin-arm64" for the MVP
+	Target  string `json:"target"`  // a ReleaseTarget ID
 	Archive string `json:"archive"` // archive filename on the release
 	Size    int64  `json:"size"`    // archive size in bytes
 	SHA256  string `json:"sha256"`  // lowercase hex SHA-256 of the archive
@@ -56,16 +58,17 @@ type InternalManifest struct {
 }
 
 // Validate reports whether a release manifest is internally coherent and targets
-// this MVP's platform.
+// this host's platform. The archive name is canonical, so a crossed or
+// relabeled manifest cannot select another target's bytes (TS-06.R40).
 func (m ReleaseManifest) Validate() error {
 	if !releaseVersion.MatchString(m.Version) {
 		return fmt.Errorf("release manifest: invalid version")
 	}
-	if m.Target != Target {
-		return fmt.Errorf("release manifest: target %q is not %q (this MVP is macOS arm64 only)", m.Target, Target)
+	if m.Target != hostTarget.ID {
+		return fmt.Errorf("release manifest: target %q is not %q", m.Target, hostTarget.ID)
 	}
-	if m.Archive == "" || filepath.Base(m.Archive) != m.Archive || m.Archive == "." || m.Archive == ".." {
-		return fmt.Errorf("release manifest: invalid archive filename")
+	if want := hostTarget.ArchiveName(m.Version); m.Archive != want {
+		return fmt.Errorf("release manifest: archive %q is not %q", m.Archive, want)
 	}
 	if m.Size <= 0 {
 		return fmt.Errorf("release manifest: non-positive size %d", m.Size)
@@ -107,7 +110,8 @@ func manifestName(dir string) (string, error) {
 	switch {
 	case modernErr == nil && os.IsNotExist(legacyErr):
 		return internalManifestName, nil
-	case legacyErr == nil && os.IsNotExist(modernErr):
+	// Only the Mac release has predecessors with the legacy layout (TS-06.R40).
+	case legacyErr == nil && os.IsNotExist(modernErr) && hostTarget.GOOS == "darwin":
 		return legacyManifestName, nil
 	default:
 		return "", fmt.Errorf("release layout: expected exactly one internal runtime manifest")
@@ -131,7 +135,7 @@ func WriteInternalManifest(dir string, m InternalManifest) error {
 // VerifyLayout checks that an extracted version directory contains every required
 // component before it may become current (TS-06.R15, R17).
 func VerifyLayout(dir string) error {
-	for _, rel := range requiredLayout {
+	for _, rel := range requiredLayout() {
 		p := filepath.Join(dir, rel)
 		if _, err := os.Stat(p); err != nil {
 			return fmt.Errorf("release layout: missing %s: %w", rel, err)
@@ -144,31 +148,11 @@ func VerifyLayout(dir string) error {
 	return verifyAntigravity(dir, m.Antigravity)
 }
 
-// BundledRelPath is the fixed provider path under a managed runtime root.
+// BundledRelPath is the fixed provider path under a managed runtime root, or
+// empty on a platform no release packages.
 func BundledRelPath(providerID, goos, goarch string) string {
-	if goos != "darwin" {
-		return ""
-	}
-	var npmArch, triple string
-	switch goarch {
-	case "arm64":
-		npmArch, triple = "arm64", "aarch64-apple-darwin"
-	case "amd64":
-		npmArch, triple = "x64", "x86_64-apple-darwin"
-	default:
-		return ""
-	}
-	switch providerID {
-	case "claude":
-		return filepath.Join("node_modules", "@anthropic-ai", "claude-agent-sdk-darwin-"+npmArch, "claude")
-	case "codex":
-		return filepath.Join("node_modules", "@openai", "codex-darwin-"+npmArch, "vendor", triple, "bin", "codex")
-	case "antigravity":
-		if goarch == "arm64" {
-			return antigravityRuntimePath
-		}
-	}
-	return ""
+	t, _ := targetFor(goos, goarch)
+	return t.bundledRelPath(providerID)
 }
 
 // BundledPath resolves the fixed provider path for this process's platform.
@@ -188,8 +172,8 @@ func verifyInternalManifest(dir, wantVersion string) error {
 	if err != nil {
 		return err
 	}
-	if m.Target != Target {
-		return fmt.Errorf("internal manifest target %q is not %q", m.Target, Target)
+	if m.Target != hostTarget.ID {
+		return fmt.Errorf("internal manifest target %q is not %q", m.Target, hostTarget.ID)
 	}
 	if !releaseVersion.MatchString(m.Version) {
 		return fmt.Errorf("internal manifest has an invalid version")

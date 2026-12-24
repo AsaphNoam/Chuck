@@ -24,6 +24,9 @@ type AntigravityComponent struct {
 
 func verifyAntigravity(dir string, component *AntigravityComponent) error {
 	path := filepath.Join(dir, antigravityComponentPath)
+	if component != nil && hostTarget.GOOS != "darwin" {
+		return fmt.Errorf("release layout: %s releases do not include Antigravity", hostTarget.ID)
+	}
 	if component == nil {
 		if _, err := os.Lstat(path); os.IsNotExist(err) {
 			return nil
@@ -125,7 +128,7 @@ func SelectedAntigravity(runtimeRoot, expectedDigest string) (AntigravityCompone
 		return AntigravityComponent{}, nil, refuse
 	}
 	m, err := ReadInternalManifest(dir)
-	if err != nil || m.Version != versionFromName(filepath.Base(dir)) || m.Target != Target ||
+	if err != nil || m.Version != versionFromName(filepath.Base(dir)) || m.Target != hostTarget.ID ||
 		m.Antigravity == nil || expectedDigest != "" && expectedDigest != m.Antigravity.SHA256 {
 		return AntigravityComponent{}, nil, refuse
 	}

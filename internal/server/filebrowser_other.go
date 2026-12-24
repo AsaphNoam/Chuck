@@ -2,12 +2,20 @@
 
 package server
 
-import "github.com/pkg/browser"
+import (
+	"errors"
+
+	"github.com/AsaphNoam/Chuck/internal/hostbrowser"
+)
 
 // Other platforms use their system file URL handler. Chuck's default-web-browser
 // guarantee applies to its supported macOS host.
 func openHTMLInBrowser(path string) error {
-	return browser.OpenURL(htmlFileURL(path))
+	err := hostbrowser.Open(htmlFileURL(path))
+	if errors.Is(err, hostbrowser.ErrUnconfirmed) {
+		return nil // commonly a browser running in the foreground
+	}
+	return err
 }
 
 // revealSupported reports the Finder reveal capability (TS-03.R94); only the

@@ -16,7 +16,7 @@ func buildRunnableVersion(t *testing.T, l *Layout, version string) string {
 	t.Helper()
 	name := VersionDirName(version)
 	dir := l.VersionDir(name)
-	for _, rel := range requiredLayout {
+	for _, rel := range requiredLayout() {
 		if rel == internalManifestName || rel == "bin/chuck" {
 			continue
 		}
@@ -35,7 +35,7 @@ func buildRunnableVersion(t *testing.T, l *Layout, version string) string {
 	if err := WriteWrapper(dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteInternalManifest(dir, InternalManifest{Version: version, Target: Target, Components: testComponents(version)}); err != nil {
+	if err := WriteInternalManifest(dir, InternalManifest{Version: version, Target: hostTarget.ID, Components: testComponents(version)}); err != nil {
 		t.Fatal(err)
 	}
 	return name
@@ -94,7 +94,7 @@ func TestShimPublishesManagedRootWithoutShadowingProviders(t *testing.T) {
 // how the runtime and its own identity record drift apart (INV §2).
 func TestRequiredLayoutAndManifestComponentsAgree(t *testing.T) {
 	components := testComponents("1.0.0")
-	for _, rel := range requiredLayout {
+	for _, rel := range requiredLayout() {
 		base := filepath.Base(rel)
 		if base == "index.js" {
 			base = filepath.Base(filepath.Dir(filepath.Dir(rel))) // the adapter package

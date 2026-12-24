@@ -1,6 +1,6 @@
 # Ship Chuck on Ubuntu LTS
 
-**State:** Waiting to start
+**State:** In progress
 
 **Why:** The operator approved Ubuntu 24.04 and 26.04 LTS, desktop and headless, on
 both x64 and ARM64. Users should be able to install and run Chuck without building it.

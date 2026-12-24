@@ -5,25 +5,44 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/AsaphNoam/Chuck/internal/release"
 )
+
+func bundledRel(provider string) string {
+	return release.BundledRelPath(provider, runtime.GOOS, runtime.GOARCH)
+}
+
+// macOnly skips fixtures of predecessors that shipped only for the Mac.
+func macOnly(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		t.Skip("only Mac releases have a legacy layout (TS-06.R40)")
+	}
+}
 
 // buildArchive assembles a minimal but complete release version directory, packs
 // it, and writes the matching release manifest JSON. Returns the archive and
 // manifest paths.
 func buildArchive(t *testing.T, version string, legacy ...bool) (string, string) {
 	t.Helper()
+	return buildArchiveWith(t, version, []byte("#!/bin/sh\necho ran\n"), len(legacy) != 0 && legacy[0])
+}
+
+// buildArchiveWith is buildArchive with a chosen libexec/chuck.
+func buildArchiveWith(t *testing.T, version string, chuck []byte, legacy bool) (string, string) {
+	t.Helper()
 	work := t.TempDir()
 	dir := filepath.Join(work, release.VersionDirName(version))
 	files := map[string]string{
-		"libexec/chuck":         "#!/bin/sh\necho ran\n",
+		"libexec/chuck":         string(chuck),
 		"runtime/node/bin/node": "#!/bin/sh\n",
-		"runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js":              "#!/bin/sh\n",
-		"runtime/node_modules/@agentclientprotocol/codex-acp/dist/index.js":                     "#!/bin/sh\n",
-		"runtime/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude":               "#!/bin/sh\n",
-		"runtime/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex": "#!/bin/sh\n",
+		"runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js": "#!/bin/sh\n",
+		"runtime/node_modules/@agentclientprotocol/codex-acp/dist/index.js":        "#!/bin/sh\n",
+		"runtime/" + bundledRel("claude"):                                          "#!/bin/sh\n",
+		"runtime/" + bundledRel("codex"):                                           "#!/bin/sh\n",
 	}
 	for rel, body := range files {
 		p := filepath.Join(dir, rel)
@@ -37,18 +56,18 @@ func buildArchive(t *testing.T, version string, legacy ...bool) (string, string)
 	if err := release.WriteWrapper(dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := release.WriteInternalManifest(dir, release.InternalManifest{Version: version, Target: release.Target, Components: map[string]string{
+	if err := release.WriteInternalManifest(dir, release.InternalManifest{Version: version, Target: release.HostTarget().ID, Components: map[string]string{
 		"node": "22.0.0", "claude-agent-acp": "0.85.1", "codex-acp": "2.1.1+chuck.1",
 		"claude": "2.1.286", "codex": "0.159.3", "chuck": version,
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if len(legacy) != 0 && legacy[0] {
+	if legacy {
 		if err := os.Rename(filepath.Join(dir, "runtime-manifest.json"), filepath.Join(dir, "manifest.json")); err != nil {
 			t.Fatal(err)
 		}
 	}
-	archive := filepath.Join(work, "chuck-"+version+"-"+release.Target+".tar.gz")
+	archive := filepath.Join(work, "chuck-"+version+"-"+release.HostTarget().ID+".tar.gz")
 	if err := release.CreateArchive(dir, archive); err != nil {
 		t.Fatal(err)
 	}
@@ -57,8 +76,8 @@ func buildArchive(t *testing.T, version string, legacy ...bool) (string, string)
 		t.Fatal(err)
 	}
 	info, _ := os.Stat(archive)
-	m := release.ReleaseManifest{Version: version, Target: release.Target, Archive: filepath.Base(archive), Size: info.Size(), SHA256: sum}
-	manifest := filepath.Join(work, "manifest.json")
+	m := release.ReleaseManifest{Version: version, Target: release.HostTarget().ID, Archive: filepath.Base(archive), Size: info.Size(), SHA256: sum}
+	manifest := filepath.Join(work, release.HostTarget().Manifest)
 	data, _ := json.Marshal(m)
 	if err := os.WriteFile(manifest, data, 0o600); err != nil {
 		t.Fatal(err)

@@ -64,7 +64,7 @@ func TestOpenForUpdateBindsTheContainingApplicationRoot(t *testing.T) {
 		t.Fatalf("unmanaged override: %v, %v", l, err)
 	}
 	t.Setenv(appRootEnv, "")
-	if l, err := OpenForUpdate(); err != nil || l.Root() != NewLayout(filepath.Join(home, defaultAppRootSuffix)).Root() {
+	if l, err := OpenForUpdate(); err != nil || l.Root() != NewLayout(filepath.Join(home, defaultAppRootSuffix())).Root() {
 		t.Fatalf("unmanaged default: %v, %v", l, err)
 	}
 }

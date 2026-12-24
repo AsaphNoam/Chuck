@@ -1,4 +1,4 @@
-// Package release manages the macOS release runtime: the application root that
+// Package release manages the installed release runtime: the application root that
 // holds immutable version directories, the current/previous pointers that select
 // the active runtime, and the staged install/update/rollback transaction that
 // swaps them atomically. It is the single stage→verify→activate core shared by
@@ -13,17 +13,19 @@ import (
 	"strings"
 )
 
-// Target is the only release target this MVP supports (FS-10.R1, TS-06.R13).
-const Target = "darwin-arm64"
-
 // appRootEnv overrides the default application root. It mirrors CHUCK_HOME so
-// tests and non-darwin dev machines can exercise the transaction; production
-// installs use the default macOS Application Support location.
+// tests and development machines can exercise the transaction; production
+// installs use the platform default.
 const appRootEnv = "CHUCK_APP_ROOT"
 
-// defaultAppRootSuffix is appended to ~/Library/Application Support for the
-// default application root (TS-06.R16).
-var defaultAppRootSuffix = filepath.Join("Library", "Application Support", "Chuck")
+// defaultAppRootSuffix is the default application root below the user's home
+// (TS-06.R16, FS-10.R33). The bootstrap installer uses the same locations.
+func defaultAppRootSuffix() string {
+	if hostTarget.GOOS == "linux" {
+		return filepath.Join(".local", "share", "chuck")
+	}
+	return filepath.Join("Library", "Application Support", "Chuck")
+}
 
 // Layout resolves the paths under one application root. The application root is
 // deliberately distinct from $CHUCK_HOME: install, update, rollback, and
@@ -33,7 +35,7 @@ type Layout struct {
 }
 
 // AppRoot resolves the application root: $CHUCK_APP_ROOT when set, else
-// ~/Library/Application Support/Chuck.
+// the platform default below the user's home.
 func AppRoot() (string, error) {
 	if v := strings.TrimSpace(os.Getenv(appRootEnv)); v != "" {
 		abs, err := filepath.Abs(expandTilde(v))
@@ -46,7 +48,7 @@ func AppRoot() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve home directory: %w", err)
 	}
-	return filepath.Join(home, defaultAppRootSuffix), nil
+	return filepath.Join(home, defaultAppRootSuffix()), nil
 }
 
 // expandTilde expands a leading ~ to the user's home directory.
@@ -116,7 +118,7 @@ func (l *Layout) LockPath() string { return filepath.Join(l.root, "install.lock"
 // VersionDirName is the immutable directory name for a version, e.g.
 // "chuck-1.2.3-darwin-arm64".
 func VersionDirName(version string) string {
-	return fmt.Sprintf("chuck-%s-%s", version, Target)
+	return hostTarget.versionDirName(version)
 }
 
 // EnsureLayout creates the application root and its owner-only skeleton. It never

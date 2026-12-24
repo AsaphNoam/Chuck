@@ -66,6 +66,7 @@ func manifestOf(t *testing.T, path string) release.ReleaseManifest {
 // installBase builds version and installs it as the current runtime in appRoot.
 func installBase(t *testing.T, appRoot, version string) {
 	t.Helper()
+	macOnly(t)
 	archive, manifest := buildArchive(t, version, true)
 	if _, err := release.NewLayout(appRoot).Install(archive, manifestOf(t, manifest)); err != nil {
 		t.Fatalf("install base %s: %v", version, err)

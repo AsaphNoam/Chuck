@@ -3,7 +3,6 @@ package release
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -39,22 +38,6 @@ func TestAppRootHonorsEnvOverride(t *testing.T) {
 	}
 }
 
-func TestAppRootDefaultsToApplicationSupport(t *testing.T) {
-	t.Setenv(appRootEnv, "")
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip("no home dir")
-	}
-	got, err := AppRoot()
-	if err != nil {
-		t.Fatalf("AppRoot: %v", err)
-	}
-	want := filepath.Join(home, "Library", "Application Support", "Chuck")
-	if got != want {
-		t.Fatalf("AppRoot = %q, want %q", got, want)
-	}
-}
-
 // EnsureLayout creates an owner-only skeleton (TS-05.R12).
 func TestEnsureLayoutIsOwnerOnly(t *testing.T) {
 	l := newLayout(t)
@@ -82,12 +65,6 @@ func TestEnsureLayoutTightensExistingDir(t *testing.T) {
 	info, _ := os.Stat(root)
 	if perm := info.Mode().Perm(); perm != 0o700 {
 		t.Fatalf("root mode = %o, want 700", perm)
-	}
-}
-
-func TestVersionDirName(t *testing.T) {
-	if got := VersionDirName("1.2.3"); got != "chuck-1.2.3-darwin-arm64" {
-		t.Fatalf("VersionDirName = %q", got)
 	}
 }
 

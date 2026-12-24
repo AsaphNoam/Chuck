@@ -29,8 +29,8 @@ func PackageRelease(versionDir, outputDir, version string) (ReleaseManifest, err
 
 	m := ReleaseManifest{
 		Version: version,
-		Target:  Target,
-		Archive: fmt.Sprintf("chuck-%s-%s.tar.gz", version, Target),
+		Target:  hostTarget.ID,
+		Archive: hostTarget.ArchiveName(version),
 	}
 	archivePath := filepath.Join(outputDir, m.Archive)
 	if err := CreateArchive(versionDir, archivePath); err != nil {
@@ -53,7 +53,7 @@ func PackageRelease(versionDir, outputDir, version string) (ReleaseManifest, err
 		return ReleaseManifest{}, err
 	}
 	data = append(data, '\n')
-	if err := os.WriteFile(filepath.Join(outputDir, "manifest.json"), data, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(outputDir, hostTarget.Manifest), data, 0o600); err != nil {
 		return ReleaseManifest{}, err
 	}
 	return m, nil

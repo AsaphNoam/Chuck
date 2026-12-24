@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/release"
 )
 
@@ -20,7 +21,7 @@ func newReleaseCmd() *cobra.Command {
 		Short:  "Internal release-runtime operations",
 		Hidden: true,
 	}
-	cmd.AddCommand(newReleaseInstallCmd())
+	cmd.AddCommand(newReleaseInstallCmd(), newReleaseLaunchCmd())
 	cmd.AddCommand(newReleaseWrapperCmd(), newReleaseManifestCmd(), newReleasePackageCmd())
 	return cmd
 }
@@ -47,7 +48,7 @@ func newReleaseManifestCmd() *cobra.Command {
 		RunE: func(_ *cobra.Command, _ []string) error {
 			m := release.InternalManifest{
 				Version: version,
-				Target:  release.Target,
+				Target:  release.HostTarget().ID,
 				Components: map[string]string{
 					"node": node, "claude-agent-acp": claudeACP, "codex-acp": codexACP,
 					"claude": claudeCLI, "codex": codexCLI, "chuck": version,
@@ -131,10 +132,14 @@ func readReleaseManifest(path string) (release.ReleaseManifest, error) {
 func newReleaseInstallCmd() *cobra.Command {
 	var archive, manifest string
 	var lockHeld bool
+	var lockFD int
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: "Verify and activate a downloaded release archive",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := release.CheckHost(); err != nil {
+				return err
+			}
 			m, err := readReleaseManifest(manifest)
 			if err != nil {
 				return err
@@ -143,21 +148,35 @@ func newReleaseInstallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !lockHeld {
-				lock, err := layout.Lock()
-				if err != nil {
-					return err
-				}
-				defer lock.Release()
+			store, err := config.New()
+			if err != nil {
+				return err
 			}
+			if err := layout.CheckDestination(store.Home()); err != nil {
+				return err
+			}
+			// The Mac bootstrap holds the lock through lockf and says so with a
+			// marker. Elsewhere only a verified descriptor proves it (TS-06.R42).
+			var lock *release.Lock
+			switch {
+			case lockFD > 0:
+				lock, err = layout.AdoptLock(lockFD)
+			case lockHeld && release.HostTarget().GOOS == "darwin":
+			default:
+				lock, err = layout.Lock()
+			}
+			if err != nil {
+				return err
+			}
+			defer lock.Release()
 			if layout.Converted() {
 				running, err := layout.RunningWriter()
 				if err != nil {
 					return err
 				}
 				if writer, err := layout.SelectedWriter(); err == nil && !running {
-					return runReleaseWriter(cmd, layout, writer, "release", "install",
-						"--archive", archive, "--manifest", manifest, "--lock-held")
+					return runReleaseWriter(cmd, layout, lock, writer, "release", "install",
+						"--archive", archive, "--manifest", manifest)
 				}
 			}
 			name, err := layout.InstallWithLock(archive, m)
@@ -173,8 +192,10 @@ func newReleaseInstallCmd() *cobra.Command {
 	cmd.Flags().StringVar(&archive, "archive", "", "path to the downloaded release archive")
 	cmd.Flags().StringVar(&manifest, "manifest", "", "path to the release manifest JSON")
 	cmd.Flags().BoolVar(&lockHeld, "lock-held", false, "bootstrap installer already holds the install lock")
+	cmd.Flags().IntVar(&lockFD, "lock-fd", 0, "inherited descriptor of the held install lock")
 	_ = cmd.MarkFlagRequired("archive")
 	_ = cmd.MarkFlagRequired("manifest")
 	_ = cmd.Flags().MarkHidden("lock-held")
+	_ = cmd.Flags().MarkHidden("lock-fd")
 	return cmd
 }

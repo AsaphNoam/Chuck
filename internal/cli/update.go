@@ -49,7 +49,7 @@ func newUpdateCmd() *cobra.Command {
 					if rollback {
 						args = append(args, "--rollback")
 					}
-					return runReleaseWriter(cmd, layout, writer, args...)
+					return runReleaseWriter(cmd, layout, nil, writer, args...)
 				}
 			}
 			if rollback {
@@ -69,8 +69,13 @@ func newUpdateCmd() *cobra.Command {
 	return cmd
 }
 
-func runReleaseWriter(cmd *cobra.Command, layout *release.Layout, writer string, args ...string) error {
+// runReleaseWriter delegates to the root's stable writer. For an install, which
+// runs under the caller's lock, the writer continues under that same lock.
+func runReleaseWriter(cmd *cobra.Command, layout *release.Layout, lock *release.Lock, writer string, args ...string) error {
 	child := exec.CommandContext(cmd.Context(), writer, args...)
+	if args[0] == "release" {
+		child.Args = append(child.Args, lock.HandOff(child)...)
+	}
 	child.Env = append(os.Environ(), "CHUCK_APP_ROOT="+layout.Root(), "CHUCK_RUNTIME_ROOT=")
 	child.Stdin, child.Stdout, child.Stderr = cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
 	err := child.Run()
@@ -151,6 +156,9 @@ func runUpdate(cmd *cobra.Command, layout *release.Layout, f release.Fetcher, ch
 	if check && layout.PendingRecovery() {
 		fmt.Fprintln(out, layout.PendingRecoveryReport())
 		return nil
+	}
+	if err := release.CheckHost(); err != nil {
+		return err
 	}
 	cur, hasCur, err := layout.CurrentVersion()
 	if err != nil {

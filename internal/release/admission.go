@@ -38,7 +38,7 @@ func validDigest(s string) bool {
 }
 
 func versionFromName(name string) string {
-	version := strings.TrimSuffix(strings.TrimPrefix(name, "chuck-"), "-"+Target)
+	version := strings.TrimSuffix(strings.TrimPrefix(name, "chuck-"), "-"+hostTarget.ID)
 	if !releaseVersion.MatchString(version) || name != VersionDirName(version) {
 		return ""
 	}

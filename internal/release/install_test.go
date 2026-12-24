@@ -13,13 +13,13 @@ func TestInstallProducesRunnableShim(t *testing.T) {
 	name := buildRunnableVersion(t, l, "1.0.0")
 	// Repackage the built version into an archive, then install from scratch in a
 	// second, empty application root — the true fresh-home path.
-	archive := filepath.Join(t.TempDir(), "rel.tar.gz")
+	archive := filepath.Join(t.TempDir(), hostTarget.ArchiveName("1.0.0"))
 	if err := CreateArchive(l.VersionDir(name), archive); err != nil {
 		t.Fatal(err)
 	}
 	sum, _ := ChecksumFile(archive)
 	info, _ := os.Stat(archive)
-	m := ReleaseManifest{Version: "1.0.0", Target: Target, Archive: "rel.tar.gz", Size: info.Size(), SHA256: sum}
+	m := ReleaseManifest{Version: "1.0.0", Target: hostTarget.ID, Archive: filepath.Base(archive), Size: info.Size(), SHA256: sum}
 
 	fresh := NewLayout(t.TempDir())
 	got, err := fresh.Install(archive, m)
@@ -43,13 +43,13 @@ func TestInstallProducesRunnableShim(t *testing.T) {
 func TestInstallDoesNotTouchUserHome(t *testing.T) {
 	l := newLayout(t)
 	name := buildRunnableVersion(t, l, "1.0.0")
-	archive := filepath.Join(t.TempDir(), "rel.tar.gz")
+	archive := filepath.Join(t.TempDir(), hostTarget.ArchiveName("1.0.0"))
 	if err := CreateArchive(l.VersionDir(name), archive); err != nil {
 		t.Fatal(err)
 	}
 	sum, _ := ChecksumFile(archive)
 	info, _ := os.Stat(archive)
-	m := ReleaseManifest{Version: "1.0.0", Target: Target, Archive: "rel.tar.gz", Size: info.Size(), SHA256: sum}
+	m := ReleaseManifest{Version: "1.0.0", Target: hostTarget.ID, Archive: filepath.Base(archive), Size: info.Size(), SHA256: sum}
 
 	// A pre-existing user home with a sentinel config the install must not touch.
 	home := t.TempDir()
@@ -77,12 +77,12 @@ func TestInstallDoesNotTouchUserHome(t *testing.T) {
 func TestInstallCorruptLeavesNoCurrent(t *testing.T) {
 	l := newLayout(t)
 	name := buildRunnableVersion(t, l, "1.0.0")
-	archive := filepath.Join(t.TempDir(), "rel.tar.gz")
+	archive := filepath.Join(t.TempDir(), hostTarget.ArchiveName("1.0.0"))
 	if err := CreateArchive(l.VersionDir(name), archive); err != nil {
 		t.Fatal(err)
 	}
 	info, _ := os.Stat(archive)
-	m := ReleaseManifest{Version: "1.0.0", Target: Target, Archive: "rel.tar.gz", Size: info.Size(), SHA256: "deadbeef" + "00000000000000000000000000000000000000000000000000000000"}
+	m := ReleaseManifest{Version: "1.0.0", Target: hostTarget.ID, Archive: filepath.Base(archive), Size: info.Size(), SHA256: "deadbeef" + "00000000000000000000000000000000000000000000000000000000"}
 
 	fresh := NewLayout(t.TempDir())
 	if _, err := fresh.Install(archive, m); err == nil {

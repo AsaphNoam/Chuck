@@ -9,16 +9,18 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	goruntime "runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
-	"github.com/pkg/browser"
 	"github.com/spf13/cobra"
 
 	"github.com/AsaphNoam/Chuck/internal/agentknowledge"
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/hooks"
+	"github.com/AsaphNoam/Chuck/internal/hostbrowser"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/server"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -234,11 +236,21 @@ func startDetached(home string, port int) error {
 		fmt.Printf("already running pid=%d http://127.0.0.1:%d\n", info.PID, info.Port)
 		return nil
 	}
+	pid, err := spawnDashboard(home, port)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("started pid=%d http://127.0.0.1:%d\n", pid, port)
+	return nil
+}
 
+// spawnDashboard starts the daemon child, records it and confirms it survived
+// the start grace. The caller has already ruled out a live recorded dashboard.
+func spawnDashboard(home string, port int) (int, error) {
 	logPath := filepath.Join(home, "dashboard.log")
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer logFile.Close()
 
@@ -250,13 +262,13 @@ func startDetached(home string, port int) error {
 	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // detach from controlling terminal
 
 	if err := child.Start(); err != nil {
-		return err
+		return 0, err
 	}
 	// Capture the PID before Release(): on Unix, Process.Release() sets Pid to
 	// -1, so reading it afterwards would record/print -1.
 	pid := child.Process.Pid
 	if err := writePidfile(home, pidInfo{PID: pid, Port: port}); err != nil {
-		return err
+		return 0, err
 	}
 	// Release the child so it keeps running after the parent exits.
 	_ = child.Process.Release()
@@ -267,10 +279,9 @@ func startDetached(home string, port int) error {
 	// message would be a lie. Give it a brief grace window, then confirm.
 	time.Sleep(startConfirmGrace)
 	if !processAlive(pid) {
-		return fmt.Errorf("dashboard failed to start; see %s", logPath)
+		return 0, fmt.Errorf("dashboard failed to start; see %s", logPath)
 	}
-	fmt.Printf("started pid=%d http://127.0.0.1:%d\n", pid, port)
-	return nil
+	return pid, nil
 }
 
 // startConfirmGrace is how long the detach parent waits for the child to bind
@@ -333,7 +344,10 @@ func newDashboardOpenCmd() *cobra.Command {
 				return err
 			}
 			url := fmt.Sprintf("http://127.0.0.1:%d/", port)
-			if err := browser.OpenURL(url); err != nil {
+			if err := hostbrowser.Open(url); err != nil {
+				if goruntime.GOOS == "linux" {
+					return fmt.Errorf("%w\n%s", err, strings.TrimSuffix(reachDashboard(port), "\n"))
+				}
 				return fmt.Errorf("open %s: %w", url, err)
 			}
 			fmt.Printf("opening %s\n", url)

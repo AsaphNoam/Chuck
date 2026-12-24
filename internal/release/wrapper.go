@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // wrapperScript is the private-runtime wrapper shipped inside every archive at
@@ -61,10 +62,19 @@ func (l *Layout) shimScript() string {
 	if !l.Converted() {
 		return "#!/bin/sh\nexec " + shellSingleQuote(filepath.Join(l.CurrentLink(), "bin", "chuck")) + " \"$@\"\n"
 	}
-	return "#!/bin/sh\nCHUCK_APP_ROOT=" + shellSingleQuote(l.root) + "\nexport CHUCK_APP_ROOT\n" + stableShimBody
+	return "#!/bin/sh\nCHUCK_APP_ROOT=" + shellSingleQuote(l.root) + "\nexport CHUCK_APP_ROOT\n" + stableShimBody()
 }
 
-const stableShimBody = `state="$CHUCK_APP_ROOT/release-state"
+// stableShimBody uses the host's fixed system digest tool. The Mac text must
+// not change: shimMatches treats any difference as a shim needing repair.
+func stableShimBody() string {
+	if hostTarget.GOOS == "linux" {
+		return strings.Replace(macShimBody, "/usr/bin/shasum -a 256", "/usr/bin/sha256sum", 1)
+	}
+	return macShimBody
+}
+
+const macShimBody = `state="$CHUCK_APP_ROOT/release-state"
 repair() {
   echo "Chuck release writer is unavailable. Run the supporting Chuck installer to repair this application root." >&2
   exit 1

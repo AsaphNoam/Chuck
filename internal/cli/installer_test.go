@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -33,16 +34,19 @@ case "${1:-}:${2:-}" in
 release:install)
   mkdir -p "$CHUCK_APP_ROOT/bin"
   cp "$0" "$CHUCK_APP_ROOT/bin/chuck"
+  version="$(basename "$(dirname "$(dirname "$0")")")"
+  mkdir -p "$CHUCK_APP_ROOT/versions/$version/bin"
+  cp "$0" "$CHUCK_APP_ROOT/versions/$version/bin/chuck"
   ;;
-auth:*|dashboard:*) printf '%s\n' "$*" >> "$CHUCK_TEST_CALL_LOG" ;;
+release:launch|auth:*|dashboard:*) printf '%s\n' "$*" >> "$CHUCK_TEST_CALL_LOG" ;;
 --version:*) echo "chuck version test" ;;
 esac
 `,
 		"runtime/node/bin/node": "#!/bin/sh\n",
-		"runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js":              "#!/bin/sh\n",
-		"runtime/node_modules/@agentclientprotocol/codex-acp/dist/index.js":                     "#!/bin/sh\n",
-		"runtime/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude":               "#!/bin/sh\n",
-		"runtime/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex": "#!/bin/sh\n",
+		"runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js": "#!/bin/sh\n",
+		"runtime/node_modules/@agentclientprotocol/codex-acp/dist/index.js":        "#!/bin/sh\n",
+		"runtime/" + bundledRel("claude"):                                          "#!/bin/sh\n",
+		"runtime/" + bundledRel("codex"):                                           "#!/bin/sh\n",
 	}
 	for rel, body := range files {
 		path := filepath.Join(versionDir, rel)
@@ -57,12 +61,12 @@ esac
 		t.Fatal(err)
 	}
 	if err := release.WriteInternalManifest(versionDir, release.InternalManifest{
-		Version: version, Target: release.Target,
+		Version: version, Target: release.HostTarget().ID,
 		Components: map[string]string{"node": "22.0.0", "claude-agent-acp": "0.85.1", "codex-acp": "2.1.1+chuck.1", "claude": "2.1.286", "codex": "0.159.3", "chuck": version},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	archive = filepath.Join(dir, "chuck-"+version+"-"+release.Target+".tar.gz")
+	archive = filepath.Join(dir, "chuck-"+version+"-"+release.HostTarget().ID+".tar.gz")
 	if err := release.CreateArchive(versionDir, archive); err != nil {
 		t.Fatal(err)
 	}
@@ -74,8 +78,8 @@ esac
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := release.ReleaseManifest{Version: version, Target: release.Target, Archive: filepath.Base(archive), Size: info.Size(), SHA256: sum}
-	manifest = filepath.Join(dir, "manifest.json")
+	m := release.ReleaseManifest{Version: version, Target: release.HostTarget().ID, Archive: filepath.Base(archive), Size: info.Size(), SHA256: sum}
+	manifest = filepath.Join(dir, release.HostTarget().Manifest)
 	data, _ := json.Marshal(m)
 	if err := os.WriteFile(manifest, data, 0o600); err != nil {
 		t.Fatal(err)
@@ -91,6 +95,26 @@ func writeBootstrapCommand(t *testing.T, dir, name, body string) {
 	}
 }
 
+// fakeBootstrapHost makes the bootstrap see this test binary's own release
+// target. Ubuntu runs its real tools. A Mac gets a lockf stub that records the
+// lock it was given and then runs the guarded command, so only the contention
+// test depends on real lockf timing.
+func fakeBootstrapHost(t *testing.T, fakeBin string) {
+	t.Helper()
+	if err := release.CheckHost(); err != nil {
+		t.Skip(err)
+	}
+	if runtime.GOOS == "darwin" {
+		writeBootstrapCommand(t, fakeBin, "lockf", `
+while [ "$#" -gt 0 ]; do
+  case "$1" in -k) shift ;; -t) shift 2 ;; *) break ;; esac
+done
+[ -z "${CHUCK_TEST_LOCK_LOG:-}" ] || printf '%s\n' "$1" >> "$CHUCK_TEST_LOCK_LOG"
+shift
+exec "$@"`)
+	}
+}
+
 func TestBootstrapNonInteractiveDoesNotStartOrEditProfile(t *testing.T) {
 	fixture := t.TempDir()
 	archive, manifest := buildBootstrapFixture(t, "1.0.0", fixture)
@@ -98,17 +122,13 @@ func TestBootstrapNonInteractiveDoesNotStartOrEditProfile(t *testing.T) {
 	if err := os.MkdirAll(fakeBin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeBootstrapCommand(t, fakeBin, "uname", `case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; *) exit 1 ;; esac`)
-	// Stub lockf so this test is hermetic: it exercises the non-interactive
-	// activation path, not real lock contention, and CI runners (Linux) have no
-	// macOS lockf. The stub drops -k/-t and execs the guarded command.
-	writeBootstrapCommand(t, fakeBin, "lockf", "while [ \"$#\" -gt 0 ]; do\n  case \"$1\" in\n    -k) shift ;;\n    -t) shift 2 ;;\n    *) break ;;\n  esac\ndone\nshift\nexec \"$@\"")
+	fakeBootstrapHost(t, fakeBin)
 	writeBootstrapCommand(t, fakeBin, "curl", `
 out=""
 while [ "$#" -gt 0 ]; do
   case "$1" in -o) out="$2"; shift 2 ;; *) url="$1"; shift ;; esac
 done
-case "$url" in *manifest.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHUCK_TEST_ARCHIVE" "$out" ;; esac`)
+case "$url" in */manifest*.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHUCK_TEST_ARCHIVE" "$out" ;; esac`)
 
 	home := filepath.Join(fixture, "home")
 	appRoot := filepath.Join(fixture, "app")
@@ -180,16 +200,13 @@ func TestDownloadedNonExecutableBootstrapReachesLockHolder(t *testing.T) {
 	if err := os.MkdirAll(fakeBin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeBootstrapCommand(t, fakeBin, "uname", `case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; *) exit 1 ;; esac`)
-	// The stub records the guarded command before running it, so the test
-	// observes that the child ran under the lock rather than bypassing it.
-	writeBootstrapCommand(t, fakeBin, "lockf", "while [ \"$#\" -gt 0 ]; do\n  case \"$1\" in\n    -k) shift ;;\n    -t) shift 2 ;;\n    *) break ;;\n  esac\ndone\nprintf '%s\\n' \"$1\" >> \"$CHUCK_TEST_LOCK_LOG\"\nshift\nexec \"$@\"")
+	fakeBootstrapHost(t, fakeBin)
 	writeBootstrapCommand(t, fakeBin, "curl", `
 out=""
 while [ "$#" -gt 0 ]; do
   case "$1" in -o) out="$2"; shift 2 ;; *) url="$1"; shift ;; esac
 done
-case "$url" in *manifest.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHUCK_TEST_ARCHIVE" "$out" ;; esac`)
+case "$url" in */manifest*.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHUCK_TEST_ARCHIVE" "$out" ;; esac`)
 
 	downloadDir, installer := downloadedInstaller(t)
 	before, err := os.ReadFile(installer)
@@ -233,9 +250,11 @@ case "$url" in *manifest.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHUCK
 	if _, err := os.Stat(filepath.Join(appRoot, "bin", "chuck")); err != nil {
 		t.Fatalf("stable shim missing: %v\n%s", err, out)
 	}
-	locks, err := os.ReadFile(lockLog)
-	if err != nil || strings.TrimSpace(string(locks)) != filepath.Join(appRoot, "install.lock") {
-		t.Fatalf("install did not run under the shared lock: %q %v", locks, err)
+	if runtime.GOOS == "darwin" {
+		locks, err := os.ReadFile(lockLog)
+		if err != nil || strings.TrimSpace(string(locks)) != filepath.Join(appRoot, "install.lock") {
+			t.Fatalf("install did not run under the shared lock: %q %v", locks, err)
+		}
 	}
 	if calls, err := os.ReadFile(callLog); err == nil && strings.TrimSpace(string(calls)) != "" {
 		t.Fatalf("non-interactive install invoked post-install commands: %q", calls)
@@ -267,8 +286,7 @@ func TestPipedBootstrapMaterializesBeforeLockReexec(t *testing.T) {
 	if err := os.MkdirAll(fakeBin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeBootstrapCommand(t, fakeBin, "uname", `case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; *) exit 1 ;; esac`)
-	writeBootstrapCommand(t, fakeBin, "lockf", "while [ \"$#\" -gt 0 ]; do\n  case \"$1\" in\n    -k) shift ;;\n    -t) shift 2 ;;\n    *) break ;;\n  esac\ndone\nshift\nexec \"$@\"")
+	fakeBootstrapHost(t, fakeBin)
 	writeBootstrapCommand(t, fakeBin, "curl", `
 out=""
 while [ "$#" -gt 0 ]; do
@@ -276,7 +294,7 @@ while [ "$#" -gt 0 ]; do
 done
 case "$url" in
   *install.sh) cp "$CHUCK_TEST_BOOTSTRAP" "$out" ;;
-  *manifest.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;;
+  */manifest*.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;;
   *) cp "$CHUCK_TEST_ARCHIVE" "$out" ;;
 esac`)
 
@@ -344,9 +362,20 @@ func TestPipedBootstrapRemovesCopyOnEarlyExit(t *testing.T) {
 			if err := os.MkdirAll(fakeBin, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			writeBootstrapCommand(t, fakeBin, "uname", `case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; *) exit 1 ;; esac`)
-			// A contended lockf exits 75 without running the guarded command.
-			writeBootstrapCommand(t, fakeBin, "lockf", `echo "lockf: install.lock: already locked" >&2; exit 75`)
+			fakeBootstrapHost(t, fakeBin)
+			wantCode := 1
+			appRoot := filepath.Join(fixture, "app")
+			if runtime.GOOS == "darwin" {
+				// A contended lockf exits 75 without running the guarded command.
+				writeBootstrapCommand(t, fakeBin, "lockf", `echo "lockf: install.lock: already locked" >&2; exit 75`)
+				wantCode = 75
+			} else {
+				held, err := release.NewLayout(appRoot).Lock()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer held.Release()
+			}
 			writeBootstrapCommand(t, fakeBin, "curl", `
 out=""
 while [ "$#" -gt 0 ]; do
@@ -369,7 +398,7 @@ case "$url" in *install.sh) cp "$CHUCK_TEST_BOOTSTRAP" "$out" ;; *) exit 22 ;; e
 				"PATH="+fakeBin+":"+os.Getenv("PATH"),
 				"HOME="+filepath.Join(fixture, "home"),
 				"TMPDIR="+tmpDir,
-				"CHUCK_APP_ROOT="+filepath.Join(fixture, "app"),
+				"CHUCK_APP_ROOT="+appRoot,
 				"CHUCK_INSTALL_LOCK_HELD=",
 				"CHUCK_BOOTSTRAP_FILE=",
 				"CHUCK_TEST_BOOTSTRAP="+installer,
@@ -377,8 +406,8 @@ case "$url" in *install.sh) cp "$CHUCK_TEST_BOOTSTRAP" "$out" ;; *) exit 22 ;; e
 			out, err := cmd.CombinedOutput()
 			if tc.wantFail {
 				var exitErr *exec.ExitError
-				if !errors.As(err, &exitErr) || exitErr.ExitCode() != 75 {
-					t.Fatalf("contended piped install: %v, want exit 75\n%s", err, out)
+				if !errors.As(err, &exitErr) || exitErr.ExitCode() != wantCode {
+					t.Fatalf("contended piped install: %v, want exit %d\n%s", err, wantCode, out)
 				}
 			} else if err != nil {
 				t.Fatalf("piped --help: %v\n%s", err, out)
@@ -402,8 +431,10 @@ func TestBootstrapInteractiveStartupAndLockReexecModes(t *testing.T) {
 		name      string
 		args      []string
 		wantCalls string
+		// Ubuntu starts the activated version, which confirms its own readiness.
+		linuxCalls string
 	}{
-		{name: "interactive", args: []string{"--version", "1.0.0"}, wantCalls: "dashboard start --detach\ndashboard open"},
+		{name: "interactive", args: []string{"--version", "1.0.0"}, wantCalls: "dashboard start --detach\ndashboard open", linuxCalls: "release launch"},
 		{name: "no start", args: []string{"--version", "1.0.0", "--no-start"}},
 		{name: "non interactive", args: []string{"--version", "1.0.0", "--non-interactive"}},
 	} {
@@ -414,9 +445,8 @@ func TestBootstrapInteractiveStartupAndLockReexecModes(t *testing.T) {
 			if err := os.MkdirAll(fakeBin, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			writeBootstrapCommand(t, fakeBin, "uname", `case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; *) exit 1 ;; esac`)
-			writeBootstrapCommand(t, fakeBin, "lockf", "while [ \"$#\" -gt 0 ]; do\n  case \"$1\" in\n    -k) shift ;;\n    -t) shift 2 ;;\n    *) break ;;\n  esac\ndone\nshift\nexec \"$@\"")
-			writeBootstrapCommand(t, fakeBin, "curl", "out=\"\"\nwhile [ \"$#\" -gt 0 ]; do\n  case \"$1\" in -o) out=\"$2\"; shift 2 ;; *) url=\"$1\"; shift ;; esac\ndone\ncase \"$url\" in *manifest.json) cp \"$CHUCK_TEST_MANIFEST\" \"$out\" ;; *) cp \"$CHUCK_TEST_ARCHIVE\" \"$out\" ;; esac")
+			fakeBootstrapHost(t, fakeBin)
+			writeBootstrapCommand(t, fakeBin, "curl", "out=\"\"\nwhile [ \"$#\" -gt 0 ]; do\n  case \"$1\" in -o) out=\"$2\"; shift 2 ;; *) url=\"$1\"; shift ;; esac\ndone\ncase \"$url\" in */manifest*.json) cp \"$CHUCK_TEST_MANIFEST\" \"$out\" ;; *) cp \"$CHUCK_TEST_ARCHIVE\" \"$out\" ;; esac")
 
 			home := filepath.Join(fixture, "home")
 			appRoot := filepath.Join(fixture, "app")
@@ -459,8 +489,12 @@ func TestBootstrapInteractiveStartupAndLockReexecModes(t *testing.T) {
 			if err != nil && !os.IsNotExist(err) {
 				t.Fatal(err)
 			}
-			if strings.TrimSpace(string(calls)) != tc.wantCalls {
-				t.Fatalf("%s bootstrap commands = %q, want %q", tc.name, calls, tc.wantCalls)
+			want := tc.wantCalls
+			if runtime.GOOS == "linux" && tc.linuxCalls != "" {
+				want = tc.linuxCalls + " --command " + filepath.Join(appRoot, "bin", "chuck")
+			}
+			if strings.TrimSpace(string(calls)) != want {
+				t.Fatalf("%s bootstrap commands = %q, want %q", tc.name, calls, want)
 			}
 		})
 	}
@@ -469,8 +503,8 @@ func TestBootstrapInteractiveStartupAndLockReexecModes(t *testing.T) {
 // A second bootstrap exits while the first holds the shared lock through its
 // download, so it cannot independently reach activation (FS-10.R13, TS-06.R19).
 func TestBootstrapContenderExitsDuringDownload(t *testing.T) {
-	if _, err := exec.LookPath("lockf"); err != nil {
-		t.Skip("macOS lockf is required for the bootstrap contention test")
+	if err := release.CheckHost(); err != nil {
+		t.Skip(err)
 	}
 	fixture := t.TempDir()
 	archive, manifest := buildBootstrapFixture(t, "1.0.0", fixture)
@@ -478,7 +512,6 @@ func TestBootstrapContenderExitsDuringDownload(t *testing.T) {
 	if err := os.MkdirAll(fakeBin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeBootstrapCommand(t, fakeBin, "uname", `case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; *) exit 1 ;; esac`)
 	writeBootstrapCommand(t, fakeBin, "curl", `
 if [ -n "${CHUCK_TEST_CURL_STARTED:-}" ]; then
   : > "$CHUCK_TEST_CURL_STARTED"
@@ -488,12 +521,12 @@ out=""
 while [ "$#" -gt 0 ]; do
   case "$1" in -o) out="$2"; shift 2 ;; *) url="$1"; shift ;; esac
 done
-case "$url" in *manifest.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHUCK_TEST_ARCHIVE" "$out" ;; esac`)
+case "$url" in */manifest*.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHUCK_TEST_ARCHIVE" "$out" ;; esac`)
 
 	home := filepath.Join(fixture, "home")
 	appRoot := filepath.Join(fixture, "app")
 	started := filepath.Join(fixture, "curl-started")
-	// Exercise real lockf through the documented entry point: a downloaded,
+	// Exercise the real system lock through the documented entry point: a downloaded,
 	// non-executable copy run with `bash` (RELEASE-BOOTSTRAP-MODE-1).
 	_, installer := downloadedInstaller(t)
 	baseEnv := append(os.Environ(),
@@ -532,5 +565,128 @@ case "$url" in *manifest.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHUCK
 	}
 	if err := first.Wait(); err != nil {
 		t.Fatalf("first bootstrap: %v", err)
+	}
+}
+
+// bootstrapFor copies the installer with its os-release path pointed at a
+// fixture, and puts the platform's commands on a private PATH. On a Mac the
+// Ubuntu-only tools are stand-ins; the transaction itself is covered by the
+// Ubuntu journey.
+func bootstrapFor(t *testing.T, osName, arch, osRelease string) (installer, fakeBin string) {
+	t.Helper()
+	dir := t.TempDir()
+	fakeBin = filepath.Join(dir, "bin")
+	if err := os.Mkdir(fakeBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join("..", "..", "scripts", "release", "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := filepath.Join(dir, "os-release")
+	if err := os.WriteFile(fixture, []byte(osRelease), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(data, []byte("/etc/os-release")) {
+		t.Fatal("the installer no longer reads /etc/os-release")
+	}
+	installer = filepath.Join(dir, "install.sh")
+	if err := os.WriteFile(installer, bytes.ReplaceAll(data, []byte("/etc/os-release"), []byte(fixture)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeBootstrapCommand(t, fakeBin, "uname", `case "$1" in -s) echo `+osName+` ;; -m) echo `+arch+` ;; esac`)
+	writeBootstrapCommand(t, fakeBin, "curl", `printf '%s\n' "$*" >> "$CHUCK_TEST_CURL_LOG"; printf 404; exit 22`)
+	writeBootstrapCommand(t, fakeBin, "lockf", `shift 4; exec "$@"`)
+	if runtime.GOOS == "darwin" {
+		writeBootstrapCommand(t, fakeBin, "flock", "exit 0")
+		writeBootstrapCommand(t, fakeBin, "sha256sum", "exit 1")
+		writeBootstrapCommand(t, fakeBin, "realpath", `shift 2; HOME=/nonexistent exec /usr/bin/python3 -I -B -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$1"`)
+	}
+	return installer, fakeBin
+}
+
+// The standalone bootstrap repeats the target mapping because it runs before
+// any Chuck code exists; this holds it to the Go definition (TS-06.R40).
+func TestBootstrapSelectsEachPublishedTarget(t *testing.T) {
+	uname := map[string][2]string{
+		"darwin-arm64": {"Darwin", "arm64"}, "linux-amd64": {"Linux", "x86_64"}, "linux-arm64": {"Linux", "aarch64"},
+	}
+	for _, target := range release.Targets() {
+		for _, version := range []string{"24.04", "26.04"} {
+			host, ok := uname[target.ID]
+			if !ok {
+				t.Fatalf("no host identity for %s", target.ID)
+			}
+			installer, fakeBin := bootstrapFor(t, host[0], host[1], "NAME=\"Ubuntu\"\nVERSION_ID=\""+version+"\"\nID=ubuntu\n")
+			curlLog := filepath.Join(fakeBin, "curl.log")
+			cmd := exec.Command("bash", installer, "--version", "v1.0.0", "--non-interactive")
+			cmd.Env = append(os.Environ(), "PATH="+fakeBin+":"+os.Getenv("PATH"), "HOME="+t.TempDir(),
+				"CHUCK_APP_ROOT="+filepath.Join(t.TempDir(), "app"), "CHUCK_HOME=", "CHUCK_INSTALL_LOCK_HELD=", "CHUCK_TEST_CURL_LOG="+curlLog)
+			out, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Fatalf("%s: a missing release installed\n%s", target.ID, out)
+			}
+			for _, want := range []string{"has no Chuck build for " + target.ID, target.Manifest, "--version"} {
+				if !strings.Contains(string(out), want) {
+					t.Errorf("%s: output lacks %q:\n%s", target.ID, want, out)
+				}
+			}
+			calls, _ := os.ReadFile(curlLog)
+			if got := strings.TrimSpace(string(calls)); strings.Count(got, "\n") != 0 || !strings.Contains(got, "/releases/download/v1.0.0/"+target.Manifest+" ") {
+				t.Errorf("%s requested %q", target.ID, got)
+			}
+		}
+	}
+}
+
+// Unsupported hosts and unsafe destinations stop before a download or any
+// change to the destination (FS-10.R30, TS-06.R40, R42).
+func TestBootstrapRefusesBeforeDownloadOrChange(t *testing.T) {
+	const ubuntu = "ID=ubuntu\nVERSION_ID=\"24.04\"\n"
+	for _, tc := range []struct{ name, os, arch, release, root, want string }{
+		{"Intel Mac", "Darwin", "x86_64", "", "new", "Detected: Darwin/x86_64"},
+		{"32-bit ARM", "Linux", "armv7l", ubuntu, "new", "Detected: ubuntu 24.04 on armv7l"},
+		{"interim Ubuntu", "Linux", "x86_64", "ID=ubuntu\nVERSION_ID=\"25.10\"\n", "new", "Detected: ubuntu 25.10"},
+		{"derivative", "Linux", "x86_64", "ID=linuxmint\nID_LIKE=ubuntu\nVERSION_ID=\"24.04\"\n", "new", "Detected: linuxmint 24.04"},
+		{"ambiguous version", "Linux", "aarch64", ubuntu + "VERSION_ID=\"26.04\"\n", "new", "Detected: ubuntu unidentified"},
+		{"no os-release", "Linux", "aarch64", "", "new", "Detected: unidentified"},
+		{"inside Chuck home", "Linux", "x86_64", ubuntu, ".chuck/app", "overlaps the Chuck home"},
+		{"user home", "Linux", "x86_64", ubuntu, ".", "overlaps the Chuck home"},
+		{"someone's files", "Linux", "x86_64", ubuntu, "docs", "not part of a Chuck installation"},
+		{"another CPU's releases", "Linux", "aarch64", ubuntu, "foreign", "not a linux-arm64 release"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			installer, fakeBin := bootstrapFor(t, tc.os, tc.arch, tc.release)
+			home := t.TempDir()
+			for _, dir := range []string{".chuck", "docs/letters", "foreign/versions/chuck-1.0.0-linux-amd64"} {
+				if err := os.MkdirAll(filepath.Join(home, dir), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			list := func() string {
+				var b strings.Builder
+				_ = filepath.WalkDir(home, func(path string, e fs.DirEntry, err error) error {
+					info, _ := e.Info()
+					fmt.Fprintln(&b, path, info.Mode())
+					return err
+				})
+				return b.String()
+			}
+			before := list()
+			curlLog := filepath.Join(fakeBin, "curl.log")
+			cmd := exec.Command("bash", installer, "--version", "1.0.0", "--non-interactive")
+			cmd.Env = append(os.Environ(), "PATH="+fakeBin+":"+os.Getenv("PATH"), "HOME="+home,
+				"CHUCK_APP_ROOT="+filepath.Join(home, tc.root), "CHUCK_HOME=", "CHUCK_INSTALL_LOCK_HELD=1", "CHUCK_TEST_CURL_LOG="+curlLog)
+			out, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(out), tc.want) {
+				t.Fatalf("err %v, want %q:\n%s", err, tc.want, out)
+			}
+			if calls, err := os.ReadFile(curlLog); err == nil {
+				t.Errorf("downloaded before refusing: %s", calls)
+			}
+			if after := list(); after != before {
+				t.Errorf("changed the destination:\nbefore\n%s\nafter\n%s", before, after)
+			}
+		})
 	}
 }

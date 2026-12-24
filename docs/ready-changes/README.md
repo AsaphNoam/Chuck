@@ -52,12 +52,13 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-- [Ship Chuck on Ubuntu LTS](ubuntu-support.md) — desktop and headless installations,
-  updates and rollback on x64 and ARM64 for Ubuntu 24.04 and 26.04.
 - [Run Chuck in Ubuntu on WSL 2](wsl-support.md) — Windows 11 browser access,
   Linux provider selection and restart recovery. Uses the Ubuntu release above.
 
 ## Changes in progress
+
+- [Ship Chuck on Ubuntu LTS](ubuntu-support.md) — desktop and headless installations,
+  updates and rollback on x64 and ARM64 for Ubuntu 24.04 and 26.04.
 
 - [Support Antigravity chat controls and coordinated work](antigravity-chat-coordination.md) —
   AGY-CHAT-1/-2 repaired in `c1b92ea8` after independent checking. Signed-in A56/A64 gates remain.
