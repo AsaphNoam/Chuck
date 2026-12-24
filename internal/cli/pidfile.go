@@ -57,7 +57,11 @@ func writePidfile(home string, info pidInfo) error {
 		os.Remove(tmpName)
 		return err
 	}
-	return os.Rename(tmpName, path)
+	if err := os.Rename(tmpName, path); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return nil
 }
 
 // readPidfile reads {home}/dashboard.pid. A missing file returns (zero, false, nil).

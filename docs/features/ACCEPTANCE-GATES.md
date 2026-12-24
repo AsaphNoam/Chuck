@@ -457,6 +457,33 @@ Keep each route unavailable until its own receipt qualifies it.
   outside the fake-provider coverage.
 - **TS-06.R21:** credentialed Claude/Codex login/chat.
 
+<a id="wsl-2"></a>
+
+- **Windows 11 with Ubuntu on WSL 2 (FS-10.A20–A21, TS-06.R47).** The release owner
+  needs the same Ubuntu archives as R44 and disposable test distributions. Record
+  Windows build, WSL version, distribution, CPU, archive SHA-256 and browser per row.
+  Keep authorized provider sign-in and chat receipts separate from marker tests.
+
+  | Windows 11 | Ubuntu LTS | Install and access (A20) | Work and recovery (A21) |
+  | --- | --- | --- | --- |
+  | x64 | 24.04 | Owed | Owed |
+  | x64 | 26.04 | Owed | Owed |
+  | ARM64 | 24.04 | Owed | Owed |
+  | ARM64 | 26.04 | Owed | Owed |
+
+  - Follow the [guide](../wsl.md) from fresh and existing setups. Include a non-default
+    distribution, display present and absent, scripted install, update, rollback,
+    default and custom ports, Windows port conflict and unavailable forwarding.
+  - Put Windows shims first on PATH. Check symlinks, explicit provider and login
+    overrides, Linux markers and Bundle. Use a Linux-home repository. Verify REST,
+    SSE, terminal WebSocket input, approval, file save and browser reconnect.
+  - Record history, task owner and provider inputs. Terminate only the disposable
+    distribution mid-turn. Restart as the same user and compare the API and browser
+    with the saved evidence. Check for stale processes, duplicate prompts and
+    cross-distribution routing. Never shut down all distributions.
+  - Linux fixtures passed on Ubuntu 24.04 and 26.04 ARM64. The 24.04 ownership
+    tests also passed with the race detector. Windows access remains unverified.
+
 <a id="ubuntu-lts-releases"></a>
 
 - **Ubuntu LTS releases (FS-10.A17–A19, TS-06.R41/R44).** The release owner owes these before

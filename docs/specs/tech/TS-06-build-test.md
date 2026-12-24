@@ -683,7 +683,7 @@ and development instructions, release verification and platform claims together.
 
 ### Ubuntu on WSL 2
 
-**R45 (planned) — Use the Ubuntu distribution as the host.** FS-10.R34–R36 extend
+**R45 — Use the Ubuntu distribution as the host.** FS-10.R34–R36 extend
 R40–R44. Reuse the exact Ubuntu installer, Linux assets, target checks, application
 root, stable writer and update transaction. No additional release artifact, Windows
 helper, service, WSL configuration edit or dependency on Windows executable interop.
@@ -706,7 +706,7 @@ overrides in `internal/cli/auth.go`. Preserve Linux login commands, Bundle isola
 configured overrides and the user's PATH. Do not scan Windows
 profiles, route sign-in through a Windows shell or transfer credentials.
 
-**R46 (planned) — Describe Windows access from Linux evidence.** For FS-10.R35,
+**R46 — Describe Windows access from Linux evidence.** For FS-10.R35,
 use WSL distribution/environment or Microsoft WSL kernel markers for local guidance
 only. They establish neither the host Windows version nor access from Windows.
 Use the R43 readiness check and TS-01.R55 owner evidence. On WSL print the actual
@@ -785,6 +785,10 @@ shared target guarantees.
   publisher-authentication guarantee.
 
 ## 6. Traceability
+
+- WSL (R45–R47): `internal/wsl`, `internal/backend/providerexec`, `internal/runtime/chat.go`,
+  `internal/cli/{auth,dashboard,release_launch}.go`, TS-01.R55 and the
+  [Windows acceptance matrix](../../features/ACCEPTANCE-GATES.md#wsl-2).
 
 - Architectural release readiness (R36): `fix`, `architectural-review` and
   release skills, `scripts/check-architectural-review.mjs`, real-Git fixture tests in

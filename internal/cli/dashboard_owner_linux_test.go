@@ -56,7 +56,9 @@ func TestRecordedPIDNeverAuthorizesAnUnrelatedProcess(t *testing.T) {
 		stale bool
 	}{
 		"reused in the same boot": {func(i *pidInfo) { i.StartTicks-- }, true},
-		"from an earlier boot":    {func(i *pidInfo) { i.BootID = "earlier" }, true},
+		"from an earlier boot":    {func(i *pidInfo) { i.BootID = "0ba827db-d983-4ea2-b9d6-d535a6a2cd3c" }, true},
+		"truncated boot ID":       {func(i *pidInfo) { i.BootID = i.BootID[:10] }, false},
+		"overflowing PID":         {func(i *pidInfo) { i.PID += 1 << 32 }, false},
 		"legacy":                  {func(i *pidInfo) { i.BootID, i.StartTicks = "", 0 }, false},
 		"partly written identity": {func(i *pidInfo) { i.StartTicks = 0 }, false},
 		"impossible port":         {func(i *pidInfo) { i.Port = 70000 }, false},

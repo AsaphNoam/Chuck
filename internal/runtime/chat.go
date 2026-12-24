@@ -27,6 +27,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/configsource"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/strutil"
+	"github.com/AsaphNoam/Chuck/internal/wsl"
 )
 
 // defaultCancelGrace is how long Cancel waits for a peer to honor session/cancel
@@ -171,6 +172,13 @@ func (c *ChatRuntime) spawnCmd(ad backend.BackendAdapter, spec LaunchSpec) (*exe
 		// resolver selected and setup probed (TS-04.R115).
 		if _, direct := providerexec.AdapterForBackendType(ad.Type()); direct && spec.ProviderExecutable != "" {
 			bin = spec.ProviderExecutable
+		}
+		if wsl.Active() && !strings.Contains(bin, "/") {
+			path, err := providerexec.LookCommand(bin)
+			if err != nil {
+				return nil, fmt.Errorf("install the Linux %s adapter inside Ubuntu: %w", bin, err)
+			}
+			bin = path
 		}
 	}
 	if dp, ok := ad.(backend.DirArgsProvider); ok {

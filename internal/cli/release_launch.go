@@ -17,6 +17,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/hostbrowser"
 	"github.com/AsaphNoam/Chuck/internal/version"
+	"github.com/AsaphNoam/Chuck/internal/wsl"
 )
 
 // dashboardReadyTimeout bounds the wait for a newly started dashboard's health
@@ -93,7 +94,7 @@ func launchInstalledDashboard(ctx context.Context, out io.Writer, cfgStore *conf
 	// dashboard that is still failing to bind.
 	if conn, err := net.DialTimeout("tcp", loopbackAddress(port), time.Second); err == nil {
 		conn.Close()
-		retry(fmt.Sprintf("the dashboard was not started because another program is using port %d. Stop it, or add --port with a free port", port))
+		retry(fmt.Sprintf("the dashboard was not started because another program is using port %d. Add --port with a free port", port))
 		return
 	}
 	err = cfgStore.EnsureLayout() // the log's directory
@@ -118,6 +119,9 @@ func loopbackAddress(port int) string { return net.JoinHostPort("127.0.0.1", str
 // showDashboard opens a confirmed dashboard, or explains how to reach its
 // loopback address from the person's own computer. The listener stays local.
 func showDashboard(out io.Writer, port int) {
+	if showWindowsDashboard(out, port) {
+		return
+	}
 	url := "http://" + loopbackAddress(port) + "/"
 	err := hostbrowser.Open(url)
 	if err == nil {
@@ -128,6 +132,19 @@ func showDashboard(out io.Writer, port int) {
 		fmt.Fprintf(out, "Could not confirm that a browser opened: %v.\n", err)
 	}
 	fmt.Fprint(out, reachDashboard(port))
+}
+
+// WSLg can supply a display even when the operator wants a Windows browser.
+// Only call after confirming the dashboard inside Ubuntu (TS-06.R46).
+func showWindowsDashboard(out io.Writer, port int) bool {
+	if !wsl.Active() {
+		return false
+	}
+	fmt.Fprintf(out, "Dashboard ready in Ubuntu. Open http://%s/ in your Windows browser.\n"+
+		"Run 'chuck dashboard open' in the same distribution to check the address again.\n"+
+		"If Windows cannot reach it, check localhost forwarding and Windows port conflicts. "+
+		"Use --port with a free port on the next dashboard start.\n", loopbackAddress(port))
+	return true
 }
 
 func reachDashboard(port int) string {

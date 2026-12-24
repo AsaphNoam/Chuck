@@ -69,9 +69,9 @@ var authCommandFor = func(t authTarget) (*exec.Cmd, error) {
 	}
 	if v := strings.TrimSpace(os.Getenv(t.provider.LoginEnvVar)); v != "" && t.selection.Source != providerexec.SourceBundled {
 		fields := strings.Fields(v)
-		path, err := exec.LookPath(fields[0])
+		path, err := providerexec.LookCommand(fields[0])
 		if err != nil {
-			return nil, fmt.Errorf("the %s login command %q was not found on PATH", t.provider.Name, fields[0])
+			return nil, fmt.Errorf("fix or clear %s: %w", t.provider.LoginEnvVar, err)
 		}
 		command, args = path, fields[1:]
 	}
@@ -199,6 +199,9 @@ func describeAuthTarget(t authTarget) string {
 // unavailableAuthTarget explains a provider that cannot be started, with
 // install guidance instead of starting login (FS-10.R21).
 func unavailableAuthTarget(t authTarget) string {
+	if t.selection.State == providerexec.StateInvalid && t.selection.Problem != "" {
+		return t.selection.Provider.EnvKey + ": " + t.selection.Problem
+	}
 	switch t.selection.State {
 	case providerexec.StateBundleUnavailable:
 		if t.selection.Problem != "" {

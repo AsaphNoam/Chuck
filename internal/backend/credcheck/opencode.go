@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 
+	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
 )
 
@@ -20,7 +21,7 @@ func (opencodeProber) Check(ctx context.Context, _ config.Backend, _ config.Mode
 	if p := mergedEnv["OPENCODE_PATH"]; p != "" {
 		cliBin = p
 	}
-	if _, err := lookPath(cliBin); err != nil {
+	if _, err := providerexec.LookCommand(cliBin); err != nil {
 		return CredResult{Status: "skipped", Detail: "cli_not_installed"}
 	}
 	if ctx.Err() != nil {

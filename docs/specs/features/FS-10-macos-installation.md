@@ -183,21 +183,21 @@ person's provider credentials or Chuck configuration.
 
 ### Ubuntu on Windows Subsystem for Linux
 
-- **R34 (planned)** — Extend the Ubuntu release in R30–R33 to Windows 11 with WSL 2
+- **R34** — Extend the Ubuntu release in R30–R33 to Windows 11 with WSL 2
   running Ubuntu 24.04 or 26.04 LTS on x64 or ARM64. Separate one-time Windows setup
   from Chuck installation. Show how to identify the distribution and WSL generation,
   where administrator access and a restart may be required, and which commands run
   in PowerShell and which run in Ubuntu. Existing WSL 2 users can skip that setup.
   Install, start, stop, check, update and roll back Chuck as the same Ubuntu user in
   the selected distribution. Chuck never installs or reconfigures WSL itself.
-- **R35 (planned)** — For an interactive WSL installation that starts Chuck, show
+- **R35** — For an interactive WSL installation that starts Chuck, show
   the verified dashboard's loopback URL with the actual port for the Windows browser.
   Manual opening is sufficient. Replace R31's SSH suggestion with local Windows guidance.
   Distinguish readiness inside Ubuntu from successful access on Windows. For failed
   access, guide the user through checking the selected distribution, dashboard and port,
   including a Windows-side port conflict. Never widen the listener, change firewall rules
   or direct users to bypass local access checks. Keep R31's no-start and scripted behavior.
-- **R36 (planned)** — The existing Ubuntu dashboard, agent capabilities, operator CLI and
+- **R36** — The existing Ubuntu dashboard, agent capabilities, operator CLI and
   API operate in that Linux environment. Use Linux paths for projects, worktrees and
   attachments saved by Chuck. Recommend a project under the Ubuntu home. Explain how to
   recognize a Windows path and enter the corresponding Linux path without silently
@@ -205,7 +205,7 @@ person's provider credentials or Chuck configuration.
   home from R33. Provider selection and sign-in apply inside Ubuntu. Never import
   Windows credentials, settings or sessions automatically. Explain that removing the
   distribution can delete all data held there.
-- **R37 (planned)** — Closing the browser leaves the dashboard and agents running while
+- **R37** — Closing the browser leaves the dashboard and agents running while
   the host remains active. Document that stopping the distribution or restarting Windows
   interrupts live work. Show how to restart Chuck in the same distribution and reopen
   the dashboard. Preserve committed history and apply FS-01.R20–R21 reconciliation and
@@ -360,7 +360,9 @@ person's provider credentials or Chuck configuration.
 - R30–R33 were implemented 2026-12-24 and ship with the next published release. A17–A19 stay
   planned until hosted runs on both CPUs, a desktop walkthrough and the authorized provider runs
   are recorded ([acceptance gates](../../features/ACCEPTANCE-GATES.md#ubuntu-lts-releases)).
-- The WSL extension (R34–R37, A20–A21, TS-06.R45–R47, TS-01.R55) excludes
+- R34–R37 are implemented. A20–A21 remain planned until the
+  [Windows walkthroughs](../../features/ACCEPTANCE-GATES.md#wsl-2) are recorded.
+  The WSL extension (TS-06.R45–R47, TS-01.R55) excludes
   WSL 1, Windows 10, native Windows execution, a Windows installer
   or launcher, and certification of Windows-mounted storage such as `/mnt/c`.
 - The Ubuntu release (R30–R33, A17–A19, TS-06.R40–R44) excludes
@@ -374,6 +376,10 @@ person's provider credentials or Chuck configuration.
   distribution trust boundary is explicit in TS-05.R12.
 
 ## 7. Traceability
+
+- WSL 2 (R34–R37): [operator guide](../../wsl.md), `internal/wsl/`,
+  `internal/cli/{wsl,dashboard_owner}_linux_test.go`, `internal/backend/providerexec/wsl_test.go`
+  and `internal/runtime/wsl_linux_test.go`.
 
 - Existing first-run/config authority: FS-04.R14–R24; provider adapter and credential behavior:
   FS-09.R24–R30 and TS-04.R13.

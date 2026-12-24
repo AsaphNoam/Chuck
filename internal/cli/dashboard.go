@@ -24,6 +24,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/server"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/wsl"
 )
 
 // stopTimeout bounds how long `stop` waits for graceful SIGTERM exit before
@@ -246,8 +247,22 @@ func startDetached(ctx context.Context, cfgStore *config.Store, port int) error 
 	if err != nil {
 		return err
 	}
-	fmt.Printf("started pid=%d http://127.0.0.1:%d\n", target.info.PID, target.info.Port)
+	if wsl.Active() {
+		if err := confirmDashboard(ctx, target); err != nil {
+			return err
+		}
+	}
+	printDashboard("started", target.info)
 	return nil
+}
+
+func printDashboard(status string, info pidInfo) {
+	if wsl.Active() {
+		fmt.Printf("%s pid=%d http://127.0.0.1:%d/\n", status, info.PID, info.Port)
+		fmt.Println("Open this address in your Windows browser. Run 'chuck dashboard open' in the same distribution to check it again.")
+		return
+	}
+	fmt.Printf("%s pid=%d http://127.0.0.1:%d\n", status, info.PID, info.Port)
 }
 
 // reportRunning says where a dashboard already recorded for this home is. It
@@ -264,7 +279,7 @@ func reportRunning(ctx context.Context, cfgStore *config.Store) (bool, error) {
 	if err := confirmDashboard(ctx, dashboardTarget{cfgStore.Home(), info}); err != nil {
 		return false, err
 	}
-	fmt.Printf("already running pid=%d http://127.0.0.1:%d\n", info.PID, info.Port)
+	printDashboard("already running", info)
 	return true, nil
 }
 
@@ -370,7 +385,7 @@ func newDashboardStopCmd() *cobra.Command {
 func newDashboardOpenCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "open",
-		Short: "Open the dashboard UI in the default browser",
+		Short: "Open the dashboard in the default browser or print its address on WSL",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfgStore, err := config.New()
 			if err != nil {
@@ -383,6 +398,9 @@ func newDashboardOpenCmd() *cobra.Command {
 			port := target.info.Port
 			if err := confirmDashboard(cmd.Context(), target); err != nil {
 				return err
+			}
+			if showWindowsDashboard(cmd.OutOrStdout(), port) {
+				return nil
 			}
 			url := fmt.Sprintf("http://127.0.0.1:%d/", port)
 			if err := hostbrowser.Open(url); err != nil {

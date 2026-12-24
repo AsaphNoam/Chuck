@@ -56,11 +56,11 @@ None.
 
 ## Changes in progress
 
-- [Run Chuck in Ubuntu on WSL 2](wsl-support.md) — Windows 11 browser access,
-  Linux provider selection and restart recovery. Uses the Ubuntu release above.
-
 - [Ship Chuck on Ubuntu LTS](ubuntu-support.md) — review findings closed after
   independent checking. Hosted x64, desktop, SSH, signed-in provider and Mac gates are owed.
+
+- [Run Chuck in Ubuntu on WSL 2](wsl-support.md) — implemented, awaiting review
+  and Windows 11 walkthroughs with the Ubuntu archives.
 
 - [Support Antigravity chat controls and coordinated work](antigravity-chat-coordination.md) —
   AGY-CHAT-1/-2 repaired in `c1b92ea8` after independent checking. Signed-in A56/A64 gates remain.

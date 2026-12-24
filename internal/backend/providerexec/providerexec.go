@@ -12,12 +12,15 @@
 package providerexec
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/release"
+	"github.com/AsaphNoam/Chuck/internal/wsl"
 )
 
 // RuntimeRootEnv names the managed runtime root the release wrapper publishes
@@ -111,7 +114,7 @@ func ResolveAdapter(in Input) (Selection, bool) {
 		pathEnv = v
 	}
 	sel := Selection{Provider: p, Mode: "installed", Source: SourceDetected, State: StateMissing}
-	if path := lookPath(p.Command, searchDirs(pathEnv, in.Home), process[RuntimeRootEnv]); path != "" {
+	if path := lookPath(p.Command, searchDirs(pathEnv, in.Home), process[RuntimeRootEnv], wsl.WindowsDrives()); path != "" {
 		sel.Path, sel.State = path, StateAvailable
 	}
 	return sel, true
@@ -200,16 +203,20 @@ func Resolve(in Input) (Selection, bool) {
 	if v, ok := in.ModelEnv["PATH"]; ok {
 		pathEnv = v
 	}
+	drives := wsl.WindowsDrives()
 	if set && strings.TrimSpace(value) != "" {
 		sel.Source, sel.Override = source, value
 		switch {
+		case windowsLauncher(value, drives):
+			sel.State = StateInvalid
+			sel.Problem = "Choose a Linux executable inside Ubuntu or clear the Windows override."
 		case filepath.IsAbs(value):
 			sel.Path = value
 			sel.State = statExecutable(value)
 		case strings.ContainsRune(value, filepath.Separator):
 			sel.State = StateInvalid
 		default:
-			sel.Path = lookPath(value, searchDirs(pathEnv, ""), root)
+			sel.Path = lookPath(value, searchDirs(pathEnv, ""), root, drives)
 			if sel.Path == "" {
 				sel.State = StateMissing
 			} else {
@@ -219,7 +226,7 @@ func Resolve(in Input) (Selection, bool) {
 		return sel, true
 	}
 	sel.Source = SourceDetected
-	sel.Path = lookPath(p.Command, searchDirs(pathEnv, in.Home), root)
+	sel.Path = lookPath(p.Command, searchDirs(pathEnv, in.Home), root, drives)
 	if sel.Path == "" {
 		sel.State = StateMissing
 	} else {
@@ -325,22 +332,57 @@ func searchDirs(pathEnv, home string) []string {
 // lookPath finds the first executable name in dirs, skipping anything inside
 // the managed runtime root either lexically or through its canonical target,
 // so a private dependency copy can never shadow the user's install.
-func lookPath(name string, dirs []string, managedRoot string) string {
+func lookPath(name string, dirs []string, managedRoot string, drives wsl.Drives) string {
 	managed := managedPrefixes(managedRoot)
 	for _, dir := range dirs {
 		if within(dir, managed) {
 			continue
 		}
 		candidate := filepath.Join(dir, name)
-		if !isExecutableFile(candidate) {
+		if drives.Reject(candidate) || !isExecutableFile(candidate) {
 			continue
 		}
-		if target, err := filepath.EvalSymlinks(candidate); err == nil && within(target, managed) {
+		target, err := filepath.EvalSymlinks(candidate)
+		if drives != nil && err != nil || within(target, managed) || drives.Reject(target) {
 			continue
 		}
 		return candidate
 	}
 	return ""
+}
+
+func windowsLauncher(name string, drives wsl.Drives) bool {
+	if drives == nil {
+		return false
+	}
+	if drives.Reject(name) {
+		return true
+	}
+	if !strings.Contains(name, "/") {
+		return false
+	}
+	target, err := filepath.EvalSymlinks(name)
+	if err != nil {
+		return !os.IsNotExist(err)
+	}
+	absolute, err := filepath.Abs(target)
+	return err != nil || drives.Reject(absolute)
+}
+
+// LookCommand resolves login-only commands and PATH adapters without changing
+// PATH or adding the provider-specific home and package manager fallbacks.
+func LookCommand(name string) (string, error) {
+	drives := wsl.WindowsDrives()
+	if windowsLauncher(name, drives) {
+		return "", errors.New("choose a Linux executable inside Ubuntu")
+	}
+	if drives == nil || strings.Contains(name, "/") {
+		return exec.LookPath(name)
+	}
+	if path := lookPath(name, searchDirs(os.Getenv("PATH"), ""), "", drives); path != "" {
+		return path, nil
+	}
+	return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
 }
 
 func managedPrefixes(root string) []string {

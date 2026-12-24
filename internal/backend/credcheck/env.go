@@ -2,23 +2,8 @@ package credcheck
 
 import (
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 )
-
-// lookPath resolves a CLI binary: an absolute/relative path is used verbatim
-// (so fs-faked tests can point at a temp script), otherwise it is looked up on
-// PATH. Mirrors exec.LookPath's error contract.
-func lookPath(bin string) (string, error) {
-	if strings.ContainsRune(bin, filepath.Separator) {
-		if _, err := os.Stat(bin); err != nil {
-			return "", err
-		}
-		return bin, nil
-	}
-	return exec.LookPath(bin)
-}
 
 // homeDir resolves the user's home directory, preferring an explicit HOME in the
 // merged env (so credential probes are testable with a temp home) and falling

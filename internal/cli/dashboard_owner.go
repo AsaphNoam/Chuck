@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"time"
 )
 
@@ -106,6 +107,20 @@ func (c *dashboardClaim) publish(port int) error {
 		return err
 	}
 	c.published = &info
+	if provesDashboard {
+		// The file is synced before rename. Sync the directory entry too
+		// before acknowledging startup. Withdraw on failure before the
+		// server releases its listener.
+		dir, err := os.Open(c.home)
+		if err == nil {
+			err = dir.Sync()
+			_ = dir.Close()
+		}
+		if err != nil {
+			c.withdraw()
+			return fmt.Errorf("sync dashboard record directory: %w", err)
+		}
+	}
 	return nil
 }
 

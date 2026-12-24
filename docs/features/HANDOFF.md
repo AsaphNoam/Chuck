@@ -22,6 +22,15 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Ubuntu on WSL 2 (2026-12-24)** — Dashboard ownership, Linux executable
+  selection, Windows browser instructions and the [operator guide](../wsl.md)
+  are implemented. The build, spec checks and FTS5 suite with four server
+  shards passed on macOS. `make test` hit the untagged server package's
+  ten-minute timeout. Two [intermittent failures](#review-findings) from
+  the separate checks remain open. See the [review queue](#review-queue) and
+  [Windows acceptance matrix](ACCEPTANCE-GATES.md#wsl-2). Linux fixtures
+  cannot confirm Windows access.
+
 - **Ubuntu LTS releases (2026-12-24)** — All nine findings from the `d72572b7..4226c2d2` review
   are closed. The release owner has the [release gates](ACCEPTANCE-GATES.md#ubuntu-lts-releases),
   beginning with an unpublished hosted run, the first on x64. An ARM64 archive carrying the first
@@ -286,14 +295,10 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 <a id="run-chuck-in-ubuntu-on-wsl-2"></a>
 
-[Run Chuck in Ubuntu on WSL 2](../ready-changes/wsl-support.md) is in progress
-(FS-10.R34–R37, TS-06.R45–R47, TS-01.R55).
-
-- **Done: dashboard ownership (TS-01.R55).** `internal/cli/dashboard_owner*.go`. Linux CLI tests
-  pass on Ubuntu 24.04 ARM64; macOS CLI and runtime tests pass.
-- **Next: provider discovery (TS-06.R45)** in `internal/backend/providerexec` and
-  `internal/cli/auth.go`, then Windows browser guidance (R46) and user documentation.
-- **Then:** full completion checks, and the Windows walkthroughs recorded as acceptance gates.
+[Run Chuck in Ubuntu on WSL 2](../ready-changes/wsl-support.md) awaits review
+(FS-10.R34–R37, TS-06.R45–R47, TS-01.R55). Ubuntu 24.04 and 26.04 ARM64
+passed the WSL marker, installer and dashboard fixtures. The release owner
+owes [A20–A21](ACCEPTANCE-GATES.md#wsl-2) with the Ubuntu release artifacts.
 
 <a id="ship-chuck-on-ubuntu-lts"></a>
 
@@ -648,6 +653,14 @@ is in progress.
   switch shows it above the composer.
 
 ## Review queue
+
+- **Run Chuck in Ubuntu on WSL 2** — `6afac240` through the commit titled
+  "Keep WSL provider selection in Ubuntu and guide Windows browser access"
+  (FS-10.R34–R37/A20–A21, TS-01.R55, TS-06.R45–R47, TS-04.R71/R75,
+  INV §§1–2, 4–6, 8–10, 12, 14–15, 17, 20, 22–24). Review both commits
+  together, especially record replacement before a redial or signal, mounted
+  shims, login overrides and the distinction between Ubuntu readiness and
+  Windows reachability.
 
 - **Busy count on project tabs** — the commit titled "Show busy agent counts on project tabs"
   (FS-02.R90/A72, FS-12.R75/A45; adjacent FS-02.R54, FS-12.R39/R58, TS-08.R44; INV §§1/2/8/13/17).
@@ -1323,6 +1336,29 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+### WSL verification — open — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**WSL-CLI-1, must fix, medium.** During WSL verification on macOS, the untagged CLI
+suite failed `TestOperatorBuiltBinaryRealServerJourney` at
+`internal/cli/operator_process_test.go:567`. With concurrent suites running,
+the first standing stage still showed `queued`, revision 1 after the ten-second
+wait. This prevents verification of stale pipeline controls (FS-22.A7,
+TS-06.R34, TS-10.R2, INV §§17, 20). The test uses a fake adapter and an
+in-process server. The cause and any connection to the WSL change are unknown.
+Capture the task state and start attempts at the deadline, then distinguish
+late scheduling from failed or lost admission before changing the test.
+The subsequent full CLI run passed in both Go variants.
+
+**WSL-QUOTA-1, must fix, medium.** The untagged server shard failed
+`TestQuotaContinuationSettlesInterruptedInputOnly` in
+`internal/server/quota_recovery_offer_test.go:86`. After the fixture forced
+the scheduled continuation due, it saw only the initial prompt in ten seconds.
+The test could not verify settlement of the interrupted request (FS-01.R42,
+FS-03.R100, INV §§17–18). It passed with FTS5 and five times in isolation
+without tags. Capture the quota state, claim and turn ownership before the
+first dispatch and at timeout to distinguish a deferred attempt from a lost
+continuation. A link to WSL has not been established.
 
 <a id="usability-second-20261223"></a>
 

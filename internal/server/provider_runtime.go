@@ -77,6 +77,9 @@ func providerSelectionError(sel providerexec.Selection) *runtime.APIError {
 	default:
 		code = runtime.CodeProviderExecutableInvalid
 		msg = fmt.Sprintf("The %s executable set by %s (%s) is not a usable executable. Use an absolute path or a command name, or choose Chuck bundle for this backend.", p.Name, overrideLabel(sel), sel.Override)
+		if sel.Problem != "" {
+			msg = overrideLabel(sel) + ": " + sel.Problem
+		}
 	}
 	ae := apiError(code, msg)
 	ae.Details = map[string]any{"provider": p.ID, "source": sel.Source}

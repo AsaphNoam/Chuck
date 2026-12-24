@@ -7,7 +7,7 @@
 | `chuck --version` | print version, commit, build date |
 | `chuck dashboard start [--port N] [--detach]` | start the server (foreground or backgrounded) |
 | `chuck dashboard stop` | stop the server via pidfile |
-| `chuck dashboard open` | open the UI in the default browser |
+| `chuck dashboard open` | open the UI in the default browser or print the address on WSL |
 | `chuck auth <claude\|codex\|antigravity> [--backend ID] [--model ID]` | sign in with the provider that backend/model launches (default backend otherwise) |
 | `chuck update [--check\|--yes\|--rollback]` | explicitly check, install, or roll back a release |
 | `chuck <role>@<project> [--backend B] [--model M] [--name N]` | launch an agent (resumes a single inactive match by default; `--new` forces a fresh one) |
@@ -34,8 +34,9 @@ directory. An application root holds releases for one platform only.
 stay on their own release until you run `chuck dashboard stop` and start it again.
 `chuck update --rollback` selects the previous release and never changes `~/.chuck`.
 
-`chuck dashboard open` needs a desktop session. Over SSH it prints the dashboard address
-and a port-forward command instead.
+On [WSL 2](wsl.md), `chuck dashboard open` checks the Ubuntu server and prints the address
+for your Windows browser. On other Ubuntu hosts it uses the desktop browser when available
+and prints the dashboard address and a port-forward command over SSH.
 
 ## First upgrade to the supporting release layout
 

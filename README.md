@@ -87,7 +87,9 @@ computer you are using, then open <http://127.0.0.1:4317> there:
 ssh -N -L 127.0.0.1:4317:127.0.0.1:4317 you@your-server
 ```
 
-Other Linux distributions, Windows and WSL are not supported by the releases yet.
+On **Windows 11**, see [Ubuntu on WSL 2](docs/wsl.md) for setup, Windows browser access
+and restart instructions. This requires a release with the Ubuntu assets and WSL changes.
+Windows walkthroughs are pending. Chuck has no native Windows installer.
 
 > [!NOTE]
 > Release builds are **not signed**, and the Mac build is not notarized. macOS may ask you to

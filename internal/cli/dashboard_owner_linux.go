@@ -3,8 +3,10 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"syscall"
 	"time"
 
@@ -98,8 +100,13 @@ func ownPidInfo(port int) (pidInfo, error) {
 	return pidInfo{PID: os.Getpid(), Port: port, BootID: boot, StartTicks: stat.StartTicks}, nil
 }
 
+// A truncated boot ID cannot prove a restart. The kernel writes a UUID
+// in lowercase hexadecimal at /proc/sys/kernel/random/boot_id.
+var bootIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
 func classifyRecord(info pidInfo) (dashboardOwner, error) {
-	if info.PID <= 0 || info.Port <= 0 || info.Port > 65535 {
+	if info.PID <= 0 || info.PID > math.MaxInt32 || info.Port <= 0 || info.Port > 65535 ||
+		info.BootID != "" && !bootIDPattern.MatchString(info.BootID) {
 		return ownerUnproved, errors.New("the record is damaged")
 	}
 	gone := func() bool { return errors.Is(syscall.Kill(info.PID, 0), syscall.ESRCH) }
@@ -144,7 +151,7 @@ func stopDashboard(home string, timeout time.Duration) error {
 		return nil
 	}
 	pidfd := -1
-	if err == nil && info.PID > 0 {
+	if err == nil && info.PID > 0 && info.PID <= math.MaxInt32 {
 		fd, openErr := unix.PidfdOpen(info.PID, 0)
 		if openErr == nil {
 			pidfd = fd
