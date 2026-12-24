@@ -202,9 +202,14 @@ var errDashboardNotRunning = errors.New("no dashboard is running for this Chuck 
 // configured or default port, which may serve another home's dashboard
 // (INV §24, FS-22.R4).
 func dashboardPort(cfgStore *config.Store) (int, error) {
+	info, err := recordedDashboard(cfgStore)
+	return info.Port, err
+}
+
+func recordedDashboard(cfgStore *config.Store) (pidInfo, error) {
 	info, ok, err := readPidfile(cfgStore.Home())
 	if err != nil || !ok || info.Port <= 0 || !processAlive(info.PID) {
-		return 0, errDashboardNotRunning
+		return pidInfo{}, errDashboardNotRunning
 	}
-	return info.Port, nil
+	return info, nil
 }

@@ -141,6 +141,12 @@ func TestVerifyAssetsAcceptsOnlyOneCompleteMatchingSet(t *testing.T) {
 			must(t, os.Rename(c, a))
 			must(t, os.Rename(a+".x", c))
 		}},
+		{"duplicate target", "more than once", func(t *testing.T, dir string) {
+			path := filepath.Join(dir, "manifest-linux-amd64.json")
+			data, err := os.ReadFile(path)
+			must(t, err)
+			must(t, os.WriteFile(path, []byte(strings.Replace(string(data), "{", `{"target":"linux-arm64",`, 1)), 0o600))
+		}},
 		{"changed bytes", "checksum", func(t *testing.T, dir string) {
 			path := filepath.Join(dir, "chuck-1.2.3-darwin-arm64.tar.gz")
 			data, err := os.ReadFile(path)

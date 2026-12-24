@@ -583,8 +583,10 @@ bootstrap download. Check the local Go OS/architecture and supported distributio
 release installation and updates. Keep source builds independent. Reject missing or
 ambiguous identities, tag/version, archive name, internal/external target or layout
 disagreement. Never fall through to the Mac manifest or another CPU. A missing platform
-asset is distinct from “up to date”. Keep previously supported Mac installer, writer and
-legacy archive paths under R39.
+asset is distinct from “up to date”. A missing manifest and a missing archive both name the
+platform and `--version`; neither is a network failure. Each metadata document is one JSON
+value with no repeated field at any depth, compared without case, and nothing after it. Keep
+previously supported Mac installer, writer and legacy archive paths under R39.
 
 **R41 — Assemble a runnable private stack per CPU.** Build on matching Ubuntu
 24.04 systems with CGO, SQLite FTS5 and the same embedded UI sources. Test those exact
@@ -602,7 +604,13 @@ auth, probes, Settings, chat, terminal, resume and sidecars.
 checksum, credential and private-root rules to Ubuntu. Use FS-10.R33's default root in
 both bootstrap and Go, honor the same `CHUCK_APP_ROOT` override and resolve the same
 physical tree. Reject overlap with Chuck home, foreign target trees and unsafe or conflicting
-destinations before modifying them. Check Bash, curl, tar, gzip, core utilities and util-linux
+destinations before modifying them. Beyond empty layout directories, a tree is Chuck's only with
+an empty regular `install.lock` or a cutover seed, and `bin/chuck` only with a seed or the
+stable shim's exact form. Clean only staging entries whose whole contents are Chuck's own files,
+by name and never recursively. Without its seed, a tree whose pointers, pair, intent or shim
+show an earlier cutover is refused unchanged with restore guidance; a first install interrupted
+before sealing continues. Update, rollback and installation share these checks before any lock,
+layout write or recovery. Check Bash, curl, tar, gzip, core utilities, findutils and util-linux
 flock up front. Keep the same private `install.lock` inode across shell and Go operations.
 Hold a nonblocking exclusive flock through bootstrap and R39 handoff. Pass the open
 descriptor through each Ubuntu writer delegation, including Go child processes. Verify
@@ -632,7 +640,10 @@ Report an already running dashboard separately with its actual port and explicit
 restart guidance. Never attribute a prior process to the newly installed version.
 Before opening or directing the user to a URL, bound the readiness wait and confirm
 Chuck's existing `GET /api/health` status and version on the actual loopback port
-without redirects. A PID check alone is insufficient. Bound the browser launch attempt.
+without redirects. A PID check alone is insufficient. `dashboard open` and `dashboard start` confirm a recorded
+dashboard the same way.
+Looking for a running dashboard writes nothing to Chuck home; startup writes belong to the
+dashboard that starts. Bound the browser launch attempt.
 With no graphical session or a failed or timed-out opener, report the actual loopback
 address and a local-only SSH forward example using
 that port. A failed dashboard start gives the retry command and log path instead. Preserve
@@ -661,7 +672,9 @@ and prove a running dashboard cannot block a later update. Exercise delayed read
 a foreign listener and a stuck opener. Never mutate real installations.
 
 Exercise FS-10.A17–A19 with packaged installation, fake-provider and transaction checks
-on all four Ubuntu combinations. Verify the desktop and headless paths on each CPU,
+on all four Ubuntu combinations. Labelled stand-ins on PATH and in the bundle's place identify
+the executable Chuck selected while the installed command covers a project by path, each provider's
+chat, Stop and Resume from both sources, a terminal, messages and a dependent task. Verify the desktop and headless paths on each CPU,
 including a browser on a different client OS. Run a Mac regression for existing controls.
 Use R31's four authorized provider/source combinations once across Ubuntu, covering both
 providers on each CPU and both CPU bundles in automated probes. Record OS, CPU, versions,
@@ -791,8 +804,9 @@ shared target guarantees.
   `.github/workflows/release.yml`, `internal/cli/{installer,release,update,auth}_test.go` (FS-10).
 - Ubuntu targets (R40–R44): `internal/release/{target,destination,lock,assets}.go` with their
   tests, `scripts/release/{assemble,check-runtime,verify-ubuntu}.sh`,
-  `scripts/release/test-adapter-startup.mjs`, `internal/cli/installer_linux_test.go` and the
-  `assemble-ubuntu`, `verify-ubuntu` and `publish` jobs in `.github/workflows/release.yml`.
+  `scripts/release/{test-adapter-startup,test-packaged-journey,fake-provider}.mjs`,
+  `internal/release/ownership_test.go`, `internal/cli/release_launch_test.go`,
+  `internal/cli/{installer,installer_recovery}_linux_test.go` and the `assemble-ubuntu`, `verify-ubuntu` and `publish` jobs in `.github/workflows/release.yml`.
 - Symlink-free npm command packaging preserves package-relative module resolution:
   `TestCreateArchiveKeepsSymlinkedCommandTargetContext`.
 - Private Codex CLI pin (R22): `scripts/release/package.json` + lockfile declare `@openai/codex`

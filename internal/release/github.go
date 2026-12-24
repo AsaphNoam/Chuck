@@ -2,7 +2,6 @@ package release
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -53,21 +52,25 @@ func (g *GitHubFetcher) Latest(ctx context.Context) (ReleaseManifest, error) {
 		TagName string `json:"tag_name"`
 	}
 	apiURL := fmt.Sprintf("%s/repos/%s/releases/latest", githubAPI, g.Repo)
-	if err := g.getJSON(ctx, apiURL, &rel); err != nil {
+	latest, err := g.getMetadata(ctx, apiURL)
+	if err == nil {
+		err = decodeMetadata(latest, &rel)
+	}
+	if err != nil {
 		return ReleaseManifest{}, fmt.Errorf("resolve latest release: %w", err)
 	}
 	if rel.TagName == "" {
 		return ReleaseManifest{}, fmt.Errorf("latest release has no tag")
 	}
 	manifestURL := fmt.Sprintf("%s/%s/releases/download/%s/%s", githubWeb, g.Repo, rel.TagName, hostTarget.Manifest)
-	var m ReleaseManifest
-	if err := g.getJSON(ctx, manifestURL, &m); errors.Is(err, errNotFound) {
-		return ReleaseManifest{}, fmt.Errorf("%w: release %s has no %s archive; your installation is unchanged. Published versions: %s/%s/releases",
-			ErrNoPlatformRelease, rel.TagName, hostTarget.ID, githubWeb, g.Repo)
+	data, err := g.getMetadata(ctx, manifestURL)
+	if errors.Is(err, errNotFound) {
+		return ReleaseManifest{}, g.noPlatformRelease(rel.TagName, hostTarget.Manifest)
 	} else if err != nil {
 		return ReleaseManifest{}, fmt.Errorf("fetch release manifest: %w", err)
 	}
-	if err := m.Validate(); err != nil {
+	m, err := parseReleaseManifest(data, hostTarget)
+	if err != nil {
 		return ReleaseManifest{}, err
 	}
 	if "v"+m.Version != rel.TagName {
@@ -76,24 +79,33 @@ func (g *GitHubFetcher) Latest(ctx context.Context) (ReleaseManifest, error) {
 	return m, nil
 }
 
+// noPlatformRelease explains a release that lacks one of this target's assets,
+// which retrying cannot fix (FS-10.R14, R30).
+func (g *GitHubFetcher) noPlatformRelease(tag, asset string) error {
+	return fmt.Errorf("%w: release %s has no %s for %s; your installation is unchanged. Choose a version that lists it at %s/%s/releases and install it with the installer's --version option",
+		ErrNoPlatformRelease, tag, asset, hostTarget.ID, githubWeb, g.Repo)
+}
+
 // Download fetches the archive named by the manifest into destDir.
 func (g *GitHubFetcher) Download(ctx context.Context, m ReleaseManifest, destDir string) (string, error) {
 	tag := "v" + strings.TrimPrefix(m.Version, "v")
 	archiveURL := fmt.Sprintf("%s/%s/releases/download/%s/%s", githubWeb, g.Repo, tag, m.Archive)
 	dest := filepath.Join(destDir, m.Archive)
-	if err := g.getFile(ctx, archiveURL, dest); err != nil {
+	if err := g.getFile(ctx, archiveURL, dest); errors.Is(err, errNotFound) {
+		return "", g.noPlatformRelease(tag, m.Archive)
+	} else if err != nil {
 		return "", fmt.Errorf("download %s: %w", m.Archive, err)
 	}
 	return dest, nil
 }
 
-func (g *GitHubFetcher) getJSON(ctx context.Context, url string, v any) error {
+func (g *GitHubFetcher) getMetadata(ctx context.Context, url string) ([]byte, error) {
 	body, err := g.get(ctx, url)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer body.Close()
-	return json.NewDecoder(io.LimitReader(body, 1<<20)).Decode(v)
+	return readMetadata(body, 1<<20)
 }
 
 func (g *GitHubFetcher) getFile(ctx context.Context, url, dest string) error {

@@ -87,6 +87,9 @@ func (l *Layout) Rollback() error {
 		}
 		return l.transition(pair, pair.Previous)
 	}
+	if err := l.checkCutover(); err != nil {
+		return err
+	}
 	prev, hasPrev, err := l.Previous()
 	if err != nil {
 		return err

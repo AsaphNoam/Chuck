@@ -37,6 +37,54 @@ func (l *Layout) Converted() bool {
 	return !os.IsNotExist(err)
 }
 
+// checkCutover refuses a root whose sealed seed is gone although a cutover
+// happened. Such a root looks like a fresh one, and seeding it again would
+// replace the live selection with the legacy pointers, or with nothing
+// (TS-06.R39). An installation interrupted before sealing leaves none of this
+// evidence: it has no intent, no stable command, and has only ever selected
+// the legacy releases it was importing.
+func (l *Layout) checkCutover() error {
+	if l.Converted() {
+		return nil
+	}
+	evidence := ""
+	if l.PendingRecovery() {
+		evidence = "a release change is pending"
+	} else if l.isStableShim() {
+		evidence = "the stable Chuck command is installed"
+	}
+	var names []string
+	for _, which := range []string{"current", "previous"} {
+		name, err := readReleasePointer(l.statePath(which), "../versions/")
+		if err != nil {
+			evidence = "its " + which + " selection is unreadable"
+		}
+		names = append(names, name)
+	}
+	var pair releasePair
+	if err := readReleaseRecord(l.statePath("pair.json"), &pair); err == nil {
+		names = append(names, pair.Current.Name, pair.Previous.Name)
+	} else if !os.IsNotExist(err) {
+		evidence = "its recorded release pair is unreadable"
+	}
+	for _, name := range names {
+		if name == "" {
+			continue
+		}
+		if a, err := l.readAdmission(name); err != nil || !a.Legacy {
+			evidence = "it selects " + name
+			break
+		}
+	}
+	// A writer may have sealed its seed while this one was looking.
+	if evidence == "" || l.Converted() {
+		return nil
+	}
+	return fmt.Errorf("the installation record %s is missing, although %s; nothing was changed. "+
+		"Restore that file from a backup, or install into a separate application root by setting CHUCK_APP_ROOT",
+		l.statePath("seed.json"), evidence)
+}
+
 func readReleasePointer(path, prefix string) (string, error) {
 	raw, err := os.Readlink(path)
 	if os.IsNotExist(err) {

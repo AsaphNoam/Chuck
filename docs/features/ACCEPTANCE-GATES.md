@@ -461,13 +461,20 @@ Keep each route unavailable until its own receipt qualifies it.
 
 - **Ubuntu LTS releases (FS-10.A17–A19, TS-06.R41/R44).** The release owner owes these before
   the first published Ubuntu release. ARM64 packaged install, adapter and provider start-up, full-text
-  search and a headless dashboard passed on disposable 24.04 and 26.04 machines on 2026-12-24.
+  search, a headless dashboard and the fake-provider journey passed on disposable 24.04 and 26.04
+  machines on 2026-12-24.
   - **Hosted run.** Dispatch the release workflow without publishing. It is the first x64
-    assembly and the first run on all four version and CPU combinations.
-  - **Desktop.** On an Ubuntu desktop, run the README command, confirm the default browser opens
-    and complete first-run setup.
-  - **Signed-in providers (A18).** Run Claude and Codex, Installed and Bundled, once each across
-    Ubuntu with both providers on each CPU. Cover sign-in, chat, Stop and Resume.
+    assembly and the first run on all four version and CPU combinations, including the
+    fake-provider journey.
+  - **Desktop, one row per CPU.** On an Ubuntu desktop, run the README command, confirm the default
+    browser opens and complete first-run setup. **x64:** owed. **ARM64:** owed.
+  - **SSH, one row per CPU.** Install in an SSH session and reach the dashboard through the printed
+    forward from a browser on another OS. **x64:** owed. **ARM64:** owed.
+  - **Signed-in providers (A18, TS-06.R31).** One receipt per row, with both providers used on
+    each CPU: sign-in and R31's whole smoke journey (fresh chat, native resume, model and effort,
+    one approval and denial, cancellation, Steer where supported, a role or skill, an MCP action).
+    **Claude Installed:** owed. **Claude Bundled:** owed. **Codex Installed:** owed.
+    **Codex Bundled:** owed.
   - **Mac.** Install the published release over the previous one on a Mac, then update and roll back.
 
 - **TS-06.R31 / FS-09.A40/A42/A46/A47/R78 / FS-10.A10–A12:** finite four-combination provider

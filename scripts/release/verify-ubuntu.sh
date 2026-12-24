@@ -2,6 +2,7 @@
 # Install built Ubuntu release assets on this computer the way a person does and
 # use the result (TS-06.R44). The shipped installer runs from its documented
 # piped form; only its GitHub downloads are redirected to the given directory.
+# Stand-in providers then hold the conversations, so nothing needs credentials.
 # Everything happens in a temporary home, which is removed afterwards.
 #
 #   verify-ubuntu.sh ASSET_DIRECTORY VERSION
@@ -57,6 +58,21 @@ for provider in "$claude" "$codex"; do
   "$installed/runtime/$provider" --version
 done
 
+# The release's own providers have just run. From here a labelled stand-in takes
+# the place of each one, and another is what a person installed on PATH.
+node="$installed/runtime/node/bin/node"
+mkdir -p "$HOME/.local/bin"
+stand_in() { # PROVIDER LABEL DESTINATION
+  rm -f "$3"
+  printf '#!/bin/sh\nexec "%s" "%s" %s %s "$@"\n' "$node" "$here/fake-provider.mjs" "$1" "$2" > "$3"
+  chmod 755 "$3"
+}
+stand_in claude bundled "$installed/runtime/$claude"
+stand_in codex bundled "$installed/runtime/$codex"
+stand_in claude installed "$HOME/.local/bin/claude"
+stand_in codex installed "$HOME/.local/bin/codex"
+export PATH="$HOME/.local/bin:$PATH"
+
 echo "==> Using the dashboard"
 port="$(shuf -i 20000-60000 -n 1)"
 "$chuck" dashboard start --detach --port "$port"
@@ -68,6 +84,9 @@ done
 grep -qF "\"version\":\"${version}\"" "$work/health" || die "the dashboard did not report ${version}"
 /usr/bin/curl -fsS "$base/" | grep '<html data-host-os="linux"' >/dev/null || die "the packaged page does not name its host"
 /usr/bin/curl -fsS "$base/api/archive?q=chuck" | grep '"search_mode":"full_text"' >/dev/null || die "packaged archive search is not full text"
+
+echo "==> Working with agents"
+"$node" "$here/test-packaged-journey.mjs" "$chuck" "$base"
 
 # TS-06.R24: nothing installed spells the old product name.
 old='agent''deck'

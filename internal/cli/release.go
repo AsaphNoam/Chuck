@@ -164,20 +164,14 @@ func newReleaseVerifyAssetsCmd() *cobra.Command {
 	return cmd
 }
 
-// readReleaseManifest loads and validates a published release manifest file.
-func readReleaseManifest(path string) (release.ReleaseManifest, error) {
-	data, err := os.ReadFile(path)
+// preflightRelease checks the host and application root for every command that
+// may change an installation, before it creates or locks anything.
+func preflightRelease(layout *release.Layout) error {
+	store, err := config.New()
 	if err != nil {
-		return release.ReleaseManifest{}, err
+		return err
 	}
-	var m release.ReleaseManifest
-	if err := json.Unmarshal(data, &m); err != nil {
-		return release.ReleaseManifest{}, fmt.Errorf("parse release manifest: %w", err)
-	}
-	if err := m.Validate(); err != nil {
-		return release.ReleaseManifest{}, err
-	}
-	return m, nil
+	return layout.Preflight(store.Home())
 }
 
 func newReleaseInstallCmd() *cobra.Command {
@@ -188,22 +182,15 @@ func newReleaseInstallCmd() *cobra.Command {
 		Use:   "install",
 		Short: "Verify and activate a downloaded release archive",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := release.CheckHost(); err != nil {
-				return err
-			}
-			m, err := readReleaseManifest(manifest)
-			if err != nil {
-				return err
-			}
 			layout, err := release.Open()
 			if err != nil {
 				return err
 			}
-			store, err := config.New()
-			if err != nil {
+			if err := preflightRelease(layout); err != nil {
 				return err
 			}
-			if err := layout.CheckDestination(store.Home()); err != nil {
+			m, err := release.ReadReleaseManifest(manifest)
+			if err != nil {
 				return err
 			}
 			// The Mac bootstrap holds the lock through lockf and says so with a

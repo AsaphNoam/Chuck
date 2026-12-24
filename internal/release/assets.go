@@ -6,7 +6,6 @@ import (
 	"compress/gzip"
 	"debug/buildinfo"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -69,12 +68,9 @@ func verifyTargetAssets(dir, version string, t ReleaseTarget) (revision string, 
 	if err != nil {
 		return "", err
 	}
-	var m ReleaseManifest
-	if err := json.Unmarshal(data, &m); err != nil {
-		return "", fmt.Errorf("parse %s: %w", t.Manifest, err)
-	}
-	if err := m.validateFor(t); err != nil {
-		return "", err
+	m, err := parseReleaseManifest(data, t)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", t.Manifest, err)
 	}
 	if m.Version != version {
 		return "", fmt.Errorf("%s names version %s, not %s", t.Manifest, m.Version, version)
@@ -134,7 +130,11 @@ func inspectArchive(archive, version string, t ReleaseTarget) (revision string, 
 		}
 		if rel == internalManifestName {
 			var im InternalManifest
-			if err := json.NewDecoder(io.LimitReader(tr, 16<<10)).Decode(&im); err != nil {
+			data, err := readMetadata(tr, 16<<10)
+			if err == nil {
+				err = decodeMetadata(data, &im)
+			}
+			if err != nil {
 				return "", fmt.Errorf("parse %s: %w", rel, err)
 			}
 			if im.Target != t.ID || im.Version != version {

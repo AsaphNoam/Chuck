@@ -115,6 +115,35 @@ os_release() {
   sed -n "s/^$1=//p" /etc/os-release | sed "s/^\"\(.*\)\"\$/\1/; s/^'\(.*\)'\$/\1/"
 }
 
+exists() { [ -e "$1" ] || [ -L "$1" ]; }
+
+version_pattern='[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.-]+)?'
+
+# owns_staging PATH reports whether an interrupted run left this staging entry.
+# This script's own download directory may hold nothing, at any depth, but the
+# files it downloads and extracts; partial cleanup still leaves only those.
+owns_staging() {
+  case "${1##*/}" in
+    stage-*) return 0 ;;
+    bootstrap.??????) [ -d "$1" ] && [ ! -L "$1" ] || return 1 ;;
+    *) return 1 ;;
+  esac
+  build="chuck-${version_pattern}-${TARGET}"
+  contents="$(cd "$1" && find . -type d -exec printf 'd %s\n' {} + -o -type f -exec printf 'f %s\n' {} + \
+    -o -exec printf 'other %s\n' {} +)" || return 1
+  ! grep -Evqx "d \.(/${build}(/libexec)?)?|f \./(${MANIFEST}|${build}\.tar\.gz|${build}/libexec/chuck)" <<<"$contents"
+}
+
+# clear_staging PATH removes an owned download directory by its known names.
+# It never recurses, so anything that appears meanwhile stays.
+clear_staging() {
+  rm -f -- "$1/$MANIFEST" "$1"/chuck-*-"$TARGET".tar.gz "$1"/chuck-*-"$TARGET"/libexec/chuck
+  rmdir -- "$1"/chuck-*-"$TARGET"/libexec "$1"/chuck-*-"$TARGET" "$1" 2>/dev/null || true
+}
+
+# What a first install interrupted before its seed has recorded as selected.
+empty_pair='{"current":{"name":"","tree":""},"previous":{"name":"","tree":""}}'
+
 # resolve_ubuntu_root sets app_root to the same physical directory the Go
 # transaction uses and refuses one that is not safe to manage, before anything
 # in it changes. Layout.CheckDestination repeats these rules (TS-06.R42).
@@ -141,16 +170,53 @@ resolve_ubuntu_root() {
   for path in "$app_root"/* "$app_root"/.[!.]* "$app_root"/..?*; do
     [ -e "$path" ] || [ -L "$path" ] || continue
     case "${path##*/}" in
-      admissions | bin | current | install.lock | previous | release-state | staging | versions | .pointer-*) ;;
+      admissions | bin | release-state | staging | versions)
+        [ -d "$path" ] && [ ! -L "$path" ] || die "${refuse}: its ${path##*/} is not a directory; choose another CHUCK_APP_ROOT" ;;
+      current | install.lock | previous | .pointer-*) ;;
       *) die "${refuse}: it contains ${path##*/}, which is not part of a Chuck installation; choose another CHUCK_APP_ROOT" ;;
     esac
   done
-  for path in "$app_root"/versions/*; do
-    [ -e "$path" ] || continue
-    case "${path##*/}" in
-      chuck-*-"$TARGET") ;;
-      *) die "${refuse}: it holds ${path##*/}, which is not a ${TARGET} release; choose another CHUCK_APP_ROOT" ;;
-    esac
+  # Familiar names prove nothing. Chuck creates its empty lock file before it
+  # puts anything into a root, and seals a seed before it writes the command.
+  lock="$app_root/install.lock"
+  seed="$app_root/release-state/seed.json"
+  if exists "$lock"; then
+    [ -f "$lock" ] && [ ! -L "$lock" ] && [ ! -s "$lock" ] \
+      || die "${refuse}: its install.lock was not created by Chuck; choose another CHUCK_APP_ROOT"
+  elif ! exists "$seed"; then
+    stray="$(find "$app_root" -mindepth 1 ! \( -type d \( -path "$app_root/admissions" -o -path "$app_root/bin" \
+      -o -path "$app_root/release-state" -o -path "$app_root/staging" -o -path "$app_root/versions" \) \) -print -quit)"
+    [ -z "$stray" ] \
+      || die "${refuse}: it contains ${stray#"$app_root/"}, but Chuck has not installed anything there; choose another CHUCK_APP_ROOT"
+  fi
+  if ! exists "$seed"; then
+    # Without its seed a live installation looks like a fresh one. Linux has no
+    # older layout to import, so any selection here means a seed was lost.
+    state="$app_root/release-state"
+    evidence=""
+    if exists "$state/intent.json"; then
+      evidence="a release change is pending"
+    elif exists "$app_root/bin/chuck"; then
+      grep -qFx 'state="$CHUCK_APP_ROOT/release-state"' "$app_root/bin/chuck" 2>/dev/null \
+        || die "${refuse}: its bin/chuck was not installed by Chuck; choose another CHUCK_APP_ROOT"
+      evidence="the stable Chuck command is installed"
+    elif exists "$state/current" || exists "$state/previous"; then
+      evidence="it selects a release"
+    elif exists "$state/pair.json" && ! grep -qFx "$empty_pair" "$state/pair.json" 2>/dev/null; then
+      evidence="it records a selected release"
+    fi
+    # Another run may have sealed its seed while this one was looking.
+    [ -z "$evidence" ] || exists "$seed" || die "the installation record ${seed} is missing, although ${evidence}; nothing was changed.
+Restore that file from a backup, or install into a separate application root by setting CHUCK_APP_ROOT"
+  fi
+  for path in "$app_root"/staging/* "$app_root"/staging/.[!.]*; do
+    exists "$path" || continue
+    owns_staging "$path" || die "${refuse}: it contains staging/${path##*/}, which Chuck did not create; choose another CHUCK_APP_ROOT"
+  done
+  for path in "$app_root"/versions/* "$app_root"/versions/.[!.]*; do
+    exists "$path" || continue
+    [[ "${path##*/}" =~ ^chuck-${version_pattern}-${TARGET}$ ]] \
+      || die "${refuse}: it holds ${path##*/}, which is not a ${TARGET} release; choose another CHUCK_APP_ROOT"
   done
 }
 
@@ -161,6 +227,13 @@ fetch() {
     return 0
   fi
   case "$code" in *404) return 3 ;; *) return 1 ;; esac
+}
+
+# no_build ASSET explains a release that lacks one of this platform's assets,
+# which retrying cannot fix (FS-10.R14, R30).
+no_build() {
+  die "release ${tag} has no Chuck build for ${TARGET}: ${1} is missing. Choose a version that lists
+it at https://github.com/${REPO}/releases and pass it with --version."
 }
 
 # manifest_field NAME PATTERN prints the one value of a manifest field.
@@ -214,13 +287,13 @@ fi
 
 # --- Tool check ------------------------------------------------------------
 if [ "$os" = "Linux" ]; then
-  tools="curl tar gzip flock realpath sha256sum mktemp grep sed"
+  tools="curl tar gzip flock realpath sha256sum mktemp grep sed find"
 else
   tools="curl shasum tar mktemp lockf"
 fi
 for tool in $tools; do
   command -v "$tool" >/dev/null 2>&1 || {
-    [ "$os" = "Linux" ] && echo "On Ubuntu, the packages curl, tar, gzip, coreutils and util-linux provide the required tools." >&2
+    [ "$os" = "Linux" ] && echo "On Ubuntu, the packages curl, tar, gzip, coreutils, findutils and util-linux provide the required tools." >&2
     die "required tool not found: ${tool}"
   }
 done
@@ -240,7 +313,6 @@ if [ "$os" = "Linux" ]; then
   mkdir -p "$app_root" || die "could not create application root: ${app_root}"
   chmod 700 "$app_root" || die "could not secure application root: ${app_root}"
   lock="$app_root/install.lock"
-  [ ! -L "$lock" ] && { [ ! -e "$lock" ] || [ -f "$lock" ]; } || die "the install lock is not a regular file: ${lock}"
   exec 9<>"$lock" || die "could not open the install lock"
   flock -n 9 || die "another Chuck install or update is in progress; try again when it finishes"
 else
@@ -299,24 +371,26 @@ dl="https://github.com/${REPO}/releases/download"
 # --- Resolve version -------------------------------------------------------
 if [ -z "$VERSION" ]; then
   echo "==> Resolving latest release"
-  tag="$(curl -fsSL "${api}/releases/latest" \
-    | grep '"tag_name"' | head -1 | cut -d'"' -f4)" \
+  latest="$(curl -fsSL "${api}/releases/latest")" \
     || die "could not reach GitHub to resolve the latest release (check your network)"
-  [ -n "$tag" ] || die "no published release found for ${REPO}"
-  VERSION="$tag"
+  tags="$(grep -Eio '"tag_name"[[:space:]]*:[[:space:]]*("[^"]*")?' <<<"$latest")" \
+    || die "no published release found for ${REPO}"
+  [ "$(wc -l <<<"$tags" | tr -d ' ')" = 1 ] || die "GitHub's latest release names more than one version; choose one with --version"
+  VERSION="$(cut -d'"' -f4 <<<"$tags")"
 fi
 VERSION="${VERSION#v}"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.-]+)?$ ]] || die "invalid release version: ${VERSION}"
+[[ "$VERSION" =~ ^${version_pattern}$ ]] || die "invalid release version: ${VERSION}"
 tag="v${VERSION}"
 archive_name="chuck-${VERSION}-${TARGET}.tar.gz"
 
 # --- Download to a same-run staging dir ------------------------------------
 if [ "$os" = "Linux" ]; then
   # Servers often mount /tmp noexec, so stage beside the versions. Only the lock
-  # holder gets here, which makes an interrupted run's leftovers ours to clear.
-  [ ! -L "$app_root/staging" ] || die "the staging directory is a link: ${app_root}/staging"
+  # holder gets here, so no other run is using a download directory of ours.
   mkdir -p "$app_root/staging"
-  rm -rf "$app_root"/staging/bootstrap.??????
+  for path in "$app_root"/staging/bootstrap.??????; do
+    ! exists "$path" || ! owns_staging "$path" || clear_staging "$path"
+  done
   staging="$(mktemp -d "$app_root/staging/bootstrap.XXXXXX")"
 else
   staging="$(mktemp -d "${TMPDIR:-/tmp}/chuck-install.XXXXXX")"
@@ -326,11 +400,11 @@ manifest_file="${staging}/${MANIFEST}"
 echo "==> Downloading Chuck ${VERSION} (${TARGET})"
 status=0
 fetch "${dl}/${tag}/${MANIFEST}" "$manifest_file" 2>/dev/null || status=$?
-[ "$status" != 3 ] || die "release ${tag} has no Chuck build for ${TARGET}. Choose a version that lists
-${MANIFEST} at https://github.com/${REPO}/releases and pass it with --version."
+[ "$status" != 3 ] || no_build "$MANIFEST"
 [ "$status" = 0 ] || die "could not download the release manifest of ${tag} (check your network and retry)"
-fetch "${dl}/${tag}/${archive_name}" "${staging}/${archive_name}" \
-  || die "download failed for ${archive_name} (check your network and retry)"
+fetch "${dl}/${tag}/${archive_name}" "${staging}/${archive_name}" || status=$?
+[ "$status" != 3 ] || no_build "$archive_name"
+[ "$status" = 0 ] || die "download failed for ${archive_name} (check your network and retry)"
 
 # --- Verify the download before touching anything (TS-05.R12, TS-06.R42) ----
 # The manifest may be compact one-line JSON or pretty-printed JSON. Extract each
@@ -403,6 +477,8 @@ fi
 if ! on_path "${app_root}/bin"; then
   echo
   echo "note: ${app_root}/bin is not on your PATH."
+  # On Ubuntu --no-start asks nothing and edits nothing (FS-10.R31).
+  [ "$os" != "Linux" ] || [ "$NO_START" = 0 ] || offer=0
   if [ "$offer" = "1" ] && [ "$INTERACTIVE" = "1" ] && confirm "Add the Chuck command directory to ${profile}?"; then
     append_path_entry "$profile" || echo "Could not update ${profile}; use the absolute command path above."
   else

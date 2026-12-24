@@ -2,7 +2,6 @@ package release_test
 
 import (
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -16,8 +15,8 @@ import (
 // FS-09.A45). This runs the real resolver, so a layout path that launch does
 // not use, or an override that wins in Bundled mode, fails here.
 func TestPublishedRootSelectsTheBundledProviders(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("the release bundle exists only for macOS (TS-06.R13)")
+	if release.HostTarget().Platform == "" {
+		t.Skip("no release packages this platform")
 	}
 	l, name := release.BuildRunnableVersionForTest(t, t.TempDir(), "1.0.0")
 	if err := release.VerifyLayout(l.VersionDir(name)); err != nil {

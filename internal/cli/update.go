@@ -29,6 +29,14 @@ func newUpdateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if rollback && (check || yes) {
+				return errors.New("--rollback cannot be combined with --check or --yes")
+			}
+			if !check {
+				if err := preflightUpdate(layout); err != nil {
+					return err
+				}
+			}
 			if layout.Converted() {
 				running, err := layout.RunningWriter()
 				if err != nil {
@@ -53,9 +61,6 @@ func newUpdateCmd() *cobra.Command {
 				}
 			}
 			if rollback {
-				if check || yes {
-					return errors.New("--rollback cannot be combined with --check or --yes")
-				}
 				return runRollback(cmd, layout)
 			}
 			return runUpdate(cmd, layout, newFetcher(repo), check, yes)
@@ -67,6 +72,21 @@ func newUpdateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&repo, "repo", release.DefaultRepo, "GitHub owner/repo to fetch releases from")
 	_ = cmd.Flags().MarkHidden("repo")
 	return cmd
+}
+
+var errNotInstalled = errors.New("no Chuck release is installed; run the installer first")
+
+// preflightUpdate refuses an update or rollback on an unsupported host, in a
+// root that is not Chuck's, or where nothing is installed, before it takes the
+// lock, which creates the root's layout (TS-06.R42).
+func preflightUpdate(layout *release.Layout) error {
+	if err := preflightRelease(layout); err != nil {
+		return err
+	}
+	if _, ok, err := layout.Current(); err == nil && !ok && !layout.PendingRecovery() {
+		return errNotInstalled
+	}
+	return nil
 }
 
 // runReleaseWriter delegates to the root's stable writer. For an install, which
@@ -157,15 +177,17 @@ func runUpdate(cmd *cobra.Command, layout *release.Layout, f release.Fetcher, ch
 		fmt.Fprintln(out, layout.PendingRecoveryReport())
 		return nil
 	}
-	if err := release.CheckHost(); err != nil {
-		return err
+	if check {
+		if err := preflightRelease(layout); err != nil {
+			return err
+		}
 	}
 	cur, hasCur, err := layout.CurrentVersion()
 	if err != nil {
 		return err
 	}
 	if !hasCur {
-		return errors.New("no Chuck release is installed; run the installer first")
+		return errNotInstalled
 	}
 
 	m, err := f.Latest(cmd.Context())

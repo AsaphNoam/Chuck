@@ -386,6 +386,6 @@ person's provider credentials or Chuck configuration.
   publication: `.github/workflows/release.yml`; product documentation: `README.md`.
 - Ubuntu (R30–R33): `internal/release/{target,destination,assets}.go`, `internal/hostbrowser/`,
   `internal/cli/release_launch.go`, `internal/server/host.go` and `ui/src/lib/host.ts`; the
-  real-binary journey is `internal/cli/installer_linux_test.go` and packaged checks are
-  `scripts/release/{check-runtime,verify-ubuntu}.sh`.
+  real-binary journeys are `internal/cli/{installer,installer_recovery}_linux_test.go` and packaged
+  checks are `scripts/release/{check-runtime,verify-ubuntu}.sh` with `test-packaged-journey.mjs`.
 - Rename identity and supervised cutover (R15, R25–R26): TS-06.R24, TS-02.R40.

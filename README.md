@@ -76,7 +76,7 @@ First-run setup walks you through choosing a backend and adding your first proje
 ### Ubuntu
 
 The installer needs `curl`, which Ubuntu Desktop may not include (`sudo apt install curl`), and
-`bash`, `tar`, `gzip`, `coreutils` and `util-linux`, which it does. Agents that work in Git
+`bash`, `tar`, `gzip`, `coreutils`, `findutils` and `util-linux`, which it does. Agents that work in Git
 repositories need `git`, and `tmux` is optional. Chuck installs under `~/.local/share/chuck`.
 
 On a server without a desktop, the installer prints the dashboard address instead of opening a

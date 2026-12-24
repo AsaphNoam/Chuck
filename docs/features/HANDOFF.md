@@ -22,13 +22,19 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
-- **Ubuntu LTS releases (2026-12-24)** — Reviewed through `4226c2d2`. The implementation worker
-  owns [nine findings](#ubuntu-lts-release-review) before release qualification.
-  A real ARM64 archive assembled on Ubuntu 24.04 installed and ran on 24.04 and
-  26.04, and the Mac archive still assembles, installs and starts both adapters. The full Go suite
-  passed on macOS (both variants), Ubuntu 26.04 (FTS5) and 24.04 (untagged). Screenshots are in
-  shared resources `ubuntu-support/`. Nothing was pushed or published. The README now describes
-  Ubuntu installation, which works only once a release with Ubuntu assets is published.
+- **Ubuntu LTS releases (2026-12-24)** — All nine findings from the `d72572b7..4226c2d2` review
+  are closed. The release owner has the [release gates](ACCEPTANCE-GATES.md#ubuntu-lts-releases),
+  beginning with an unpublished hosted run, the first on x64. An ARM64 archive carrying the first
+  round of repairs passed `verify-ubuntu.sh` with the final installer on Ubuntu 24.04 and 26.04,
+  including the new fake-provider journey. Later Go changes to staging ownership and
+  `dashboard start` passed the release and CLI suites on both, built from source. The independent
+  Codex `gpt-6.3-astra` High check (`tk_5e0363a1f155727e`) found four findings incomplete. Those
+  gaps were repaired, and undoing each repair fails its test. The full FTS5 Go suite passed on
+  macOS. The untagged run failed one release fixture, since repaired, and two server tests,
+  `TestCoalescedMailProducesOnePromptAndIsNeverReplayed` and
+  `TestFormulationStartsWhileOwedCleanupsTimeOut`; both passed 10 of 10 on an idle machine and
+  their code is unchanged. Nothing was pushed or published. The README describes Ubuntu
+  installation, which works only once a release with Ubuntu assets is published.
 
 - **Busy count on project tabs (2026-12-24)** — Implemented FS-02.R90/A72 and FS-12.R75/A45 from
   the operator's chosen design: a still number inside a slowly turning amber arc. Awaiting review
@@ -280,9 +286,9 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 <a id="ship-chuck-on-ubuntu-lts"></a>
 
-[Ship Chuck on Ubuntu LTS](../ready-changes/ubuntu-support.md) awaits
-[repair](#ubuntu-lts-release-review) (FS-10.R30–R33/A17–A19, TS-06.R40–R44). The release owner
-owes the hosted x64 run, desktop, signed-in provider and Mac
+[Ship Chuck on Ubuntu LTS](../ready-changes/ubuntu-support.md) is implemented, reviewed and
+repaired (FS-10.R30–R33/A17–A19, TS-06.R40–R44). The release owner owes the hosted x64 run,
+desktop, SSH, signed-in provider and Mac
 [gates](ACCEPTANCE-GATES.md#ubuntu-lts-releases).
 
 [Offer an explicit bundled Antigravity runtime](../ready-changes/antigravity-distribution.md)
@@ -1306,83 +1312,6 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
-
-<a id="ubuntu-lts-release-review"></a>
-
-### Ship Chuck on Ubuntu LTS — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Reviewed `d72572b7..4226c2d2` on 2026-12-24. One repair unit for the implementation worker.
-Focused Go release, bootstrap, hostbrowser and server checks and 37 UI tests passed on macOS.
-Inspected the supplied Ubuntu project, Remote and phone renders. The unpaired phone entry
-exposes the serving OS through its HTML attribute. No new listener or provider driver.
-Keep the separate [release gates](ACCEPTANCE-GATES.md#ubuntu-lts-releases).
-
-1. **Must fix · medium — Conflicting destination can lose a command** (FS-10.R31/R33,
-   TS-06.R42, INV §§5/14/19). `scripts/release/install.sh:141–154,396` and
-   `internal/release/destination.go:CheckDestination` allow an existing tree containing
-   just `bin/chuck`. A fresh install in that custom root replaces a source executable
-   via `InstallWithLock → WriteShim` before the PATH check. The same top-level allowlist
-   lets bootstrap delete unrelated `staging/bootstrap.??????` entries. Require evidence
-   of Chuck ownership before replacement or cleanup. Test both sentinels and directory
-   modes before and after refusal, alongside legitimate interrupted installs and shim repair.
-2. **Must fix · medium — Update and rollback bypass preflight** (FS-10.R30/R33,
-   TS-06.R40/R42, INV §§2/9/14/15). In `internal/cli/update.go`, neither mutation calls
-   `CheckDestination`, rollback skips `CheckHost`, and update locks and recovers before
-   checking the distribution. After a distro change a rollback can still switch releases.
-   A source command with `CHUCK_APP_ROOT=$CHUCK_HOME` creates directories and a lock there
-   even with no install. Share preflight before layout writes and recovery. Verify unchanged
-   modes, files, intent and pointers on refusal and retain read-only pending checks.
-3. **Must fix · medium — Missing seed resets a live selection** (FS-10.R29/R33,
-   TS-06.R39/R42, INV §§9/15/23/24). `internal/release/transaction.go:Converted` treats
-   absent `seed.json` as a fresh tree even with an effective pair. `install.go:InstallWithLock`
-   then seeds from empty legacy pointers on Linux. Reproduced on the shared Mac writer with
-   disposable supporting archives. Installed 1.0.0, moved only the seed aside and installed
-   2.0.0. It succeeded with no previous release. Detect evidence of a prior cutover, preserve
-   the tree and give recovery guidance. Distinguish a genuine first install interrupted
-   before sealing. Test with two retained versions and an older incoming writer as well.
-4. **Must fix · trivial/easy — `--no-start` still prompts** (FS-10.R31/A17, INV §§10/17).
-   `scripts/release/install.sh:403–416` offers PATH before checking the flag. A Mac PTY
-   probe with Ubuntu tool stand-ins, Bash and a fresh PATH accepted queued `y` and wrote
-   `.bashrc`. The existing PTY test puts the shim on PATH. Test an off-PATH Ubuntu install
-   with no input, no prompt or profile edit and an absolute start command.
-5. **Must fix · medium — Checking a prior dashboard runs startup writes** (FS-10.R31/R33,
-   TS-06.R43, INV §§5/15/23). `internal/cli/release_launch.go:newReleaseLaunchCmd` calls
-   `resolveConfig` before reading the pidfile. This runs model autosync, persona preparation
-   and hook replacement from the incoming version even when the old dashboard stays live.
-   A disposable corrupt-pidfile probe created config, backends, hooks and upgrade state
-   before reporting refusal. Read the home and port without startup mutations. Leave those
-   writes to actual startup. Check an older live dashboard with distinct hook bytes and an
-   opted-in catalog change and assert both survive interactive reinstall.
-6. **Must fix · medium — Ambiguous metadata passes Go verification** (TS-06.R40/R42,
-   INV §§2/11/20). `internal/release/github.go:getJSON`, `assets.go:verifyTargetAssets`,
-   `manifest.go:ReadInternalManifest` and `internal/cli/release.go:readReleaseManifest`
-   use ordinary JSON decoding. Two conflicting target keys with the host last pass,
-   although the shell rejects repeated literal fields. Require one unambiguous identity
-   across tag, public and internal metadata. Try crossed duplicate keys in both orders
-   and trailing JSON in the fetcher. Refuse before accepting or publishing the release.
-7. **Must fix · trivial/easy — Missing archive is reported as network trouble**
-   (FS-10.R14/R30, TS-06.R40, INV §§8/12). With a valid manifest but a 404 on the tarball,
-   `scripts/release/install.sh:328–333` discards fetch status 3 and
-   `internal/release/github.go:Download` returns a generic GET error. Reuse the missing
-   platform guidance with version selection. Test missing archive separately from missing
-   manifest and transport failure, retaining the pair.
-8. **Must fix · trivial/easy — Manual open can direct users to another service**
-   (FS-10.R31, TS-06.R43, INV §§2/9/20/23). `internal/cli/dashboard.go:newDashboardOpenCmd`
-   uses only `dashboardPort` (live PID and recorded port) before invoking the opener or
-   printing SSH instructions. Reuse the bounded health check for Ubuntu. Run the existing
-   sleeper and foreign-listener case through `dashboard open` too, with no opener call or
-   advertised URL on failure and the actual custom port on success.
-9. **Must fix · medium — Release checks omit required Ubuntu journeys** (FS-10.A17–A19,
-   TS-06.R35/R44, INV §§10/17). The workflow runs `scripts/release/verify-ubuntu.sh`
-   through version probes, adapter initialization, health, HTML and FTS. The separate
-   `installer_linux_test.go` uses inert provider files, and `resolver_external_test.go`
-   still skips Linux. A broken packaged provider selection or agent launch can pass.
-   Exercise the installed command with fake providers and check the selected executable,
-   agent lifecycle, project, terminal and coordination behavior across the matrix. Add
-   controlled activation-to-launch update and delayed health cases, writer interruption
-   either side of commit and lost-result readback. The current handoff test closes a file
-   while a shell reads stdin, so also exercise parent death during real writer delegation.
-   Track desktop and SSH evidence per CPU and both providers' full R31 journeys separately.
 
 <a id="usability-second-20261223"></a>
 

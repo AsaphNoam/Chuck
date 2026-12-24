@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -47,8 +49,7 @@ func newUbuntuHost(t *testing.T) *ubuntuHost {
 			t.Fatal(err)
 		}
 	}
-	srv := httptest.NewServer(http.FileServer(http.Dir(h.assets)))
-	t.Cleanup(srv.Close)
+	server := ubuntuServer(t, h.assets)
 	realCurl, err := exec.LookPath("curl")
 	if err != nil {
 		t.Skip("curl is a documented prerequisite")
@@ -60,8 +61,8 @@ while [ "$n" -gt 0 ]; do
   a="$1"; shift; n=$((n-1))
   case "$a" in
     --proto) shift; n=$((n-1)); continue ;;
-    https://github.com/*) a="`+srv.URL+`/${a#https://github.com/}" ;;
-    https://api.github.com/*) a="`+srv.URL+`/${a#https://api.github.com/}" ;;
+    https://github.com/*) a="`+server+`/${a#https://github.com/}" ;;
+    https://api.github.com/*) a="`+server+`/${a#https://api.github.com/}" ;;
   esac
   set -- "$@" "$a"
 done
@@ -69,7 +70,7 @@ exec `+realCurl+` "$@"`)
 	h.port = freePort(t)
 	h.setPort(h.port)
 	for _, v := range []string{"1.0.0", "2.0.0"} {
-		h.build(srv.URL, v)
+		h.build(server, v)
 	}
 	t.Cleanup(func() { _, _ = h.chuck("dashboard", "stop") })
 	return h
@@ -105,14 +106,77 @@ func (h *ubuntuHost) releaseDir(version string) string {
 	return filepath.Join(h.assets, release.DefaultRepo, "releases/download/v"+version)
 }
 
+// ubuntuShared keeps what every host test can reuse: linking and compressing a
+// real Chuck takes far longer than any journey. Its release server serves the
+// running test's assets.
+var ubuntuShared struct {
+	dir      string // private to this test process, removed by TestMain
+	url      string
+	assets   atomic.Value
+	packaged map[string][2]string // version: archive and manifest contents
+	names    map[string]string
+}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if ubuntuShared.dir != "" {
+		_ = os.RemoveAll(ubuntuShared.dir)
+	}
+	os.Exit(code)
+}
+
+func ubuntuServer(t *testing.T, assets string) string {
+	t.Helper()
+	ubuntuShared.assets.Store(assets)
+	if ubuntuShared.url == "" {
+		dir, err := os.MkdirTemp("", "chuck-ubuntu-tests-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ubuntuShared.dir = dir
+		// It lives as long as the test process.
+		ubuntuShared.url = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.FileServer(http.Dir(ubuntuShared.assets.Load().(string))).ServeHTTP(w, r)
+		})).URL
+		ubuntuShared.packaged, ubuntuShared.names = map[string][2]string{}, map[string]string{}
+	}
+	setOSRelease(t, "24.04")
+	return ubuntuShared.url
+}
+
+// osReleaseFixture is the os-release the test releases read, so a test can
+// change the distribution under an installation.
+func osReleaseFixture() string {
+	return filepath.Join(ubuntuShared.dir, "os-release")
+}
+
+func setOSRelease(t *testing.T, version string) {
+	t.Helper()
+	if err := os.WriteFile(osReleaseFixture(), []byte("ID=ubuntu\nVERSION_ID=\""+version+"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // build links a real Chuck reporting version, reading releases from server,
 // and publishes it. The latest release is whichever was published last.
 func (h *ubuntuHost) build(server, version string) {
 	h.t.Helper()
+	if packaged, ok := ubuntuShared.packaged[version]; ok {
+		archive := filepath.Join(h.t.TempDir(), ubuntuShared.names[version])
+		manifest := filepath.Join(h.t.TempDir(), "manifest")
+		for path, body := range map[string]string{archive: packaged[0], manifest: packaged[1]} {
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				h.t.Fatal(err)
+			}
+		}
+		h.publish(version, archive, manifest)
+		return
+	}
 	binary := filepath.Join(h.t.TempDir(), "chuck")
 	pkg := "github.com/AsaphNoam/Chuck/internal/"
 	cmd := exec.Command("go", "build", "-tags", "sqlite_fts5", "-o", binary, "-ldflags",
-		"-X "+pkg+"version.Version="+version+" -X "+pkg+"release.githubAPI="+server+" -X "+pkg+"release.githubWeb="+server, "../../cmd/chuck")
+		"-X "+pkg+"version.Version="+version+" -X "+pkg+"release.githubAPI="+server+" -X "+pkg+"release.githubWeb="+server+
+			" -X "+pkg+"release.osReleasePath="+osReleaseFixture(), "../../cmd/chuck")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		h.t.Fatalf("build: %v\n%s", err, out)
 	}
@@ -122,6 +186,15 @@ func (h *ubuntuHost) build(server, version string) {
 	}
 	archive, manifest := buildArchiveWith(h.t, version, data, false)
 	h.publish(version, archive, manifest)
+	var packaged [2]string
+	for i, path := range []string{archive, manifest} {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		packaged[i] = string(body)
+	}
+	ubuntuShared.packaged[version], ubuntuShared.names[version] = packaged, filepath.Base(archive)
 }
 
 func (h *ubuntuHost) publish(version, archive, manifest string) {
@@ -164,30 +237,79 @@ func (h *ubuntuHost) install(args ...string) (string, error) {
 // installTTY runs an interactive install and answers its prompts.
 func (h *ubuntuHost) installTTY(answer string, args ...string) string {
 	h.t.Helper()
-	cmd := exec.Command("bash", append([]string{"../../scripts/release/install.sh"}, args...)...)
-	cmd.Env = h.env()
-	tty, err := pty.Start(cmd)
+	i := h.startTTY(args...)
+	i.answer(answer)
+	return i.finish()
+}
+
+// ttyInstall is an interactive install in progress.
+type ttyInstall struct {
+	h      *ubuntuHost
+	cmd    *exec.Cmd
+	tty    *os.File
+	mu     sync.Mutex
+	out    bytes.Buffer
+	copied chan struct{}
+}
+
+func (i *ttyInstall) Write(p []byte) (int, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.out.Write(p)
+}
+
+func (i *ttyInstall) output() string {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return strings.ReplaceAll(i.out.String(), "\r\n", "\n")
+}
+
+func (h *ubuntuHost) startTTY(args ...string) *ttyInstall {
+	h.t.Helper()
+	i := &ttyInstall{h: h, copied: make(chan struct{})}
+	i.cmd = exec.Command("bash", append([]string{"../../scripts/release/install.sh"}, args...)...)
+	i.cmd.Env = h.env()
+	tty, err := pty.Start(i.cmd)
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	defer tty.Close()
-	_, _ = io.WriteString(tty, answer)
-	var out bytes.Buffer
-	copied := make(chan struct{})
-	go func() { _, _ = io.Copy(&out, tty); close(copied) }()
+	i.tty = tty
+	h.t.Cleanup(func() { _ = tty.Close() })
+	go func() { _, _ = io.Copy(i, tty); close(i.copied) }()
+	return i
+}
+
+func (i *ttyInstall) answer(text string) { _, _ = io.WriteString(i.tty, text) }
+
+func (i *ttyInstall) waitFor(text string) {
+	i.h.t.Helper()
+	eventually(i.h.t, 60*time.Second, "output "+text, func() bool { return strings.Contains(i.output(), text) })
+}
+
+func (i *ttyInstall) finish() string {
+	i.h.t.Helper()
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	go func() { done <- i.cmd.Wait() }()
 	select {
-	case err = <-done:
+	case err := <-done:
+		<-i.copied
+		if err != nil {
+			i.h.t.Fatalf("interactive install: %v\n%s", err, i.output())
+		}
 	case <-time.After(60 * time.Second):
-		_ = cmd.Process.Kill()
-		h.t.Fatalf("interactive install did not finish")
+		_ = i.cmd.Process.Kill()
+		i.h.t.Fatalf("interactive install did not finish:\n%s", i.output())
 	}
-	<-copied
-	if err != nil {
-		h.t.Fatalf("interactive install: %v\n%s", err, out.String())
+	return i.output()
+}
+
+func eventually(t *testing.T, limit time.Duration, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(limit); !ok(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("never saw %s", what)
+		}
 	}
-	return strings.ReplaceAll(out.String(), "\r\n", "\n")
 }
 
 func (h *ubuntuHost) chuck(args ...string) (string, error) {
@@ -334,11 +456,7 @@ func TestUbuntuReleaseJourney(t *testing.T) {
 	h.setPort(h.port)
 	h.mustChuck("dashboard", "stop")
 	h.mustChuck("dashboard", "start", "--detach")
-	for deadline := time.Now().Add(15 * time.Second); h.healthVersion(h.port) != "2.0.0"; time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("after restart: %s", h.healthVersion(h.port))
-		}
-	}
+	eventually(t, 15*time.Second, "2.0.0 after the restart", func() bool { return h.healthVersion(h.port) == "2.0.0" })
 
 	h.want(h.mustChuck("update", "--rollback"), "rolled back to 1.0.0")
 	if h.pair() != "1.0.0,2.0.0" {
@@ -366,6 +484,22 @@ func TestUbuntuReleaseJourney(t *testing.T) {
 		if h.pair() != "1.0.0,2.0.0" {
 			t.Errorf("%s: pair %s", name, h.pair())
 		}
+	}
+	// A release that lost its archive, then its manifest too.
+	if err := os.WriteFile(served, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(h.releaseDir("3.0.0"), filepath.Base(archive))); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := h.install("--non-interactive"); err == nil || !strings.Contains(out, filepath.Base(archive)+" is missing") || !strings.Contains(out, "--version") {
+		t.Errorf("installer, missing archive: %v\n%s", err, out)
+	}
+	if out, err := h.chuck("update", "--yes"); err == nil || !strings.Contains(out, "no Chuck build for this platform") || !strings.Contains(out, "--version") {
+		t.Errorf("update, missing archive: %v\n%s", err, out)
+	}
+	if h.pair() != "1.0.0,2.0.0" {
+		t.Errorf("missing archive: pair %s", h.pair())
 	}
 	if err := os.Remove(served); err != nil {
 		t.Fatal(err)
@@ -417,19 +551,35 @@ func TestUbuntuInstallReportsUnconfirmedDashboards(t *testing.T) {
 	if strings.Contains(out, "already running") || strings.Contains(out, "ssh -N") {
 		t.Fatalf("trusted a recorded PID:\n%s", out)
 	}
+	// Opening by hand trusts the record no more than installing does.
+	opened := filepath.Join(h.home, "opened")
+	writeBootstrapCommand(t, h.bin, "xdg-open", `echo "$1" >> "$HOME/opened"`)
+	h.extraEnv = []string{"DISPLAY=:0"}
+	if out, err := h.chuck("dashboard", "open"); err == nil || !strings.Contains(out, "did not answer as Chuck") ||
+		strings.Contains(out, "http://") || strings.Contains(out, "ssh -N") {
+		t.Fatalf("dashboard open on a foreign service: %v\n%s", err, out)
+	}
+	if got, err := os.ReadFile(opened); err == nil {
+		t.Fatalf("opened %q", got)
+	}
 	if err := sleeper.Process.Signal(syscall.Signal(0)); err != nil {
 		t.Fatalf("the unrelated process was signaled: %v", err)
 	}
 	_ = removePidfile(h.chuckHome)
 	// With a desktop, the confirmed dashboard opens once in its browser.
 	_ = foreign.Close()
-	opened := filepath.Join(h.home, "opened")
-	writeBootstrapCommand(t, h.bin, "xdg-open", `echo "$1" >> "$HOME/opened"`)
-	h.extraEnv = []string{"DISPLAY=:0"}
 	out = h.installTTY("", "--version", "1.0.0")
 	url := fmt.Sprintf("http://127.0.0.1:%d/", h.port)
 	h.want(out, "Opening "+url+" in your browser")
 	if got, _ := os.ReadFile(opened); string(got) != url+"\n" {
 		t.Fatalf("opener received %q", got)
+	}
+	h.want(h.mustChuck("dashboard", "open"), "opening "+url)
+	if got, _ := os.ReadFile(opened); string(got) != url+"\n"+url+"\n" {
+		t.Fatalf("opener received %q", got)
+	}
+	h.extraEnv = nil
+	if out, err := h.chuck("dashboard", "open"); err == nil || !strings.Contains(out, "Open "+url) || !strings.Contains(out, "ssh -N") {
+		t.Fatalf("headless dashboard open: %v\n%s", err, out)
 	}
 }

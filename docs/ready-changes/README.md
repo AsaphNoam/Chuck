@@ -57,8 +57,8 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes in progress
 
-- [Ship Chuck on Ubuntu LTS](ubuntu-support.md) — implemented and awaiting
-  review. Hosted x64, desktop, signed-in provider and Mac gates are owed.
+- [Ship Chuck on Ubuntu LTS](ubuntu-support.md) — review findings closed after
+  independent checking. Hosted x64, desktop, SSH, signed-in provider and Mac gates are owed.
 
 - [Support Antigravity chat controls and coordinated work](antigravity-chat-coordination.md) —
   AGY-CHAT-1/-2 repaired in `c1b92ea8` after independent checking. Signed-in A56/A64 gates remain.

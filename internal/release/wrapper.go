@@ -51,11 +51,22 @@ func (l *Layout) WriteShim() error {
 
 func (l *Layout) shimMatches() bool {
 	info, err := os.Lstat(l.ShimPath())
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 || info.Size() > 8192 {
-		return false
+	return err == nil && info.Mode().Perm()&0o111 != 0 && bytes.Equal(l.readShim(), []byte(l.shimScript()))
+}
+
+// isStableShim reports whether bin/chuck is the command Chuck installs after a
+// cutover, whichever root path it was written for.
+func (l *Layout) isStableShim() bool {
+	return bytes.HasSuffix(l.readShim(), []byte("\nexport CHUCK_APP_ROOT\n"+stableShimBody()))
+}
+
+func (l *Layout) readShim() []byte {
+	info, err := os.Lstat(l.ShimPath())
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 8192 {
+		return nil
 	}
-	data, err := os.ReadFile(l.ShimPath())
-	return err == nil && bytes.Equal(data, []byte(l.shimScript()))
+	data, _ := os.ReadFile(l.ShimPath())
+	return data
 }
 
 func (l *Layout) shimScript() string {

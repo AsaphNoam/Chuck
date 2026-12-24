@@ -145,10 +145,22 @@ func newDashboardStartCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "start",
 		Short: "Start the dashboard server",
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfgStore, err := config.New()
 			if err != nil {
 				return err
+			}
+			// Refuse to start if a live instance already holds the pidfile,
+			// before this release's startup writes replace the hooks and
+			// catalogs that instance is using. Skipped for the re-exec'd daemon
+			// child: its parent intentionally launched it and pre-wrote the
+			// pidfile with this child's own PID, so the liveness check would
+			// otherwise match the child itself and make it exit immediately
+			// ("already running" against itself).
+			if !daemon {
+				if running, err := reportRunning(cmd.Context(), cfgStore); running || err != nil {
+					return err
+				}
 			}
 			if err := cfgStore.EnsureLayout(); err != nil {
 				return err
@@ -173,19 +185,7 @@ func newDashboardStartCmd() *cobra.Command {
 
 			// Detached parent: re-exec self as a daemon child and exit.
 			if detach && !daemon {
-				return startDetached(cfgStore.Home(), cfg.Port)
-			}
-
-			// Refuse to start if a live instance already holds the pidfile.
-			// Skipped for the re-exec'd daemon child: its parent intentionally
-			// launched it and pre-wrote the pidfile with this child's own PID,
-			// so the liveness check would otherwise match the child itself and
-			// make it exit immediately ("already running" against itself).
-			if !daemon {
-				if info, ok, _ := readPidfile(cfgStore.Home()); ok && processAlive(info.PID) {
-					fmt.Printf("already running pid=%d http://127.0.0.1:%d\n", info.PID, info.Port)
-					return nil
-				}
+				return startDetached(cmd.Context(), cfgStore, cfg.Port)
 			}
 
 			knowledge := prepareAgentKnowledge(cfgStore, log)
@@ -224,23 +224,50 @@ func newDashboardStartCmd() *cobra.Command {
 // startDetached re-execs the current binary as a background daemon, redirecting
 // stdio to {home}/dashboard.log, records the child PID in the pidfile, and prints
 // a confirmation. The parent then returns (exits 0).
-func startDetached(home string, port int) error {
-	// Refuse before spawning if a live instance already holds the pidfile. The
-	// foreground path checks this after the detach dispatch, so without this the
+func startDetached(ctx context.Context, cfgStore *config.Store, port int) error {
+	// Refuse again before spawning: another start may have recorded itself while
+	// this one prepared the home. Without this the
 	// detach parent would overwrite the live server's pidfile with a doomed
 	// child's PID; the child then dies on "address already in use" and its
 	// `defer removePidfile` deletes the pidfile entirely, leaving stop/open/
 	// reindex's sole-writer gate reporting "not running" while the original
 	// server still runs (techspec §5.3/§7).
-	if info, ok, _ := readPidfile(home); ok && processAlive(info.PID) {
-		fmt.Printf("already running pid=%d http://127.0.0.1:%d\n", info.PID, info.Port)
-		return nil
+	if running, err := reportRunning(ctx, cfgStore); running || err != nil {
+		return err
 	}
-	pid, err := spawnDashboard(home, port)
+	pid, err := spawnDashboard(cfgStore.Home(), port)
 	if err != nil {
 		return err
 	}
 	fmt.Printf("started pid=%d http://127.0.0.1:%d\n", pid, port)
+	return nil
+}
+
+// reportRunning says where a dashboard already recorded for this home is. It
+// only reads. On Ubuntu one that does not answer as Chuck is an error, never an
+// address: its process and port may belong to something else by now (TS-06.R43).
+func reportRunning(ctx context.Context, cfgStore *config.Store) (bool, error) {
+	info, ok, _ := readPidfile(cfgStore.Home())
+	if !ok || !processAlive(info.PID) {
+		return false, nil
+	}
+	if err := confirmDashboard(ctx, cfgStore.Home(), info); err != nil {
+		return false, err
+	}
+	fmt.Printf("already running pid=%d http://127.0.0.1:%d\n", info.PID, info.Port)
+	return true, nil
+}
+
+// confirmDashboard checks that the recorded dashboard answers as Chuck on
+// Ubuntu. The Mac keeps its released behavior.
+func confirmDashboard(ctx context.Context, home string, info pidInfo) error {
+	if goruntime.GOOS != "linux" {
+		return nil
+	}
+	if _, err := waitForDashboard(ctx, info.Port, "", dashboardProbeTimeout, func() bool { return processAlive(info.PID) }); err != nil {
+		return fmt.Errorf("a dashboard is recorded as process %d on port %d and did not answer as Chuck (%w). If it is still starting, retry shortly. If that process is not Chuck, remove %s. Log: %s",
+			info.PID, info.Port, err, pidfilePath(home), filepath.Join(home, "dashboard.log"))
+	}
 	return nil
 }
 
@@ -334,13 +361,17 @@ func newDashboardOpenCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "open",
 		Short: "Open the dashboard UI in the default browser",
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfgStore, err := config.New()
 			if err != nil {
 				return err
 			}
-			port, err := dashboardPort(cfgStore)
+			info, err := recordedDashboard(cfgStore)
 			if err != nil {
+				return err
+			}
+			port := info.Port
+			if err := confirmDashboard(cmd.Context(), cfgStore.Home(), info); err != nil {
 				return err
 			}
 			url := fmt.Sprintf("http://127.0.0.1:%d/", port)

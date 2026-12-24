@@ -26,6 +26,9 @@ func (l *Layout) Install(archivePath string, m ReleaseManifest) (string, error) 
 //
 // Callers must not invoke this without a held Layout lock (TS-06.R19).
 func (l *Layout) InstallWithLock(archivePath string, m ReleaseManifest) (string, error) {
+	if err := l.checkCutover(); err != nil {
+		return "", err
+	}
 	converted := l.Converted()
 	repairedWriter := false
 	if converted {

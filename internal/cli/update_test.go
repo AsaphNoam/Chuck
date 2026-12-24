@@ -363,3 +363,25 @@ func TestUpdateCheckReportsPendingRecoveryWithUnreadableSelection(t *testing.T) 
 		}
 	}
 }
+
+// Updating or rolling back where nothing is installed creates neither the
+// layout nor a lock, including in the Chuck home (TS-06.R42).
+func TestUpdateWithoutAnInstallationCreatesNothing(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "home")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CHUCK_HOME", home)
+	for _, root := range []string{home, filepath.Join(home, "..", "absent")} {
+		t.Setenv("CHUCK_APP_ROOT", root)
+		before := homeState(t, filepath.Dir(home))
+		for _, flag := range []string{"--yes", "--rollback"} {
+			if out, err := runUpdateCmd(t, flag); err == nil {
+				t.Errorf("%s in %s succeeded: %s", flag, root, out)
+			}
+			if after := homeState(t, filepath.Dir(home)); after != before {
+				t.Errorf("%s in %s changed:\n%s", flag, root, after)
+			}
+		}
+	}
+}

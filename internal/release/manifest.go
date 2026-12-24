@@ -81,6 +81,23 @@ func (m ReleaseManifest) validateFor(t ReleaseTarget) error {
 	return nil
 }
 
+// ReadReleaseManifest reads a downloaded public manifest for this host.
+func ReadReleaseManifest(path string) (ReleaseManifest, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ReleaseManifest{}, err
+	}
+	return parseReleaseManifest(data, hostTarget)
+}
+
+func parseReleaseManifest(data []byte, t ReleaseTarget) (ReleaseManifest, error) {
+	var m ReleaseManifest
+	if err := decodeMetadata(data, &m); err != nil {
+		return ReleaseManifest{}, fmt.Errorf("parse release manifest: %w", err)
+	}
+	return m, m.validateFor(t)
+}
+
 // ReadInternalManifest reads either supported layout's manifest.
 func ReadInternalManifest(dir string) (InternalManifest, error) {
 	name, err := manifestName(dir)
@@ -97,7 +114,7 @@ func ReadInternalManifest(dir string) (InternalManifest, error) {
 		return InternalManifest{}, fmt.Errorf("read internal manifest: %w", err)
 	}
 	var m InternalManifest
-	if err := json.Unmarshal(data, &m); err != nil {
+	if err := decodeMetadata(data, &m); err != nil {
 		return InternalManifest{}, fmt.Errorf("parse internal manifest: %w", err)
 	}
 	if name == legacyManifestName && m.Antigravity != nil {

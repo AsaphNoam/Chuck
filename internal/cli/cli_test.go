@@ -144,12 +144,13 @@ func TestServerRunningDetectsLiveProcess(t *testing.T) {
 // pidfile with a doomed child's PID, and the child's failure cleanup then deleted
 // the pidfile entirely, breaking stop/open/reindex against the still-live server.
 func TestStartDetachedRefusesWhenAlreadyRunning(t *testing.T) {
-	home := t.TempDir()
 	// A live instance holds the pidfile (this test process's own PID is alive).
-	if err := writePidfile(home, pidInfo{PID: os.Getpid(), Port: 4317}); err != nil {
-		t.Fatalf("writePidfile: %v", err)
+	home, port := olderDashboard(t)
+	store, err := config.New()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := startDetached(home, 4317); err != nil {
+	if err := startDetached(t.Context(), store, port); err != nil {
 		t.Fatalf("startDetached returned error: %v", err)
 	}
 	info, ok, err := readPidfile(home)

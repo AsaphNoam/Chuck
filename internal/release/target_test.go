@@ -183,6 +183,11 @@ func TestCheckDestinationProtectsOtherData(t *testing.T) {
 	mk("app", "versions", "chuck-1.0.0-linux-arm64")
 	mk("app", "release-state")
 	mk("foreign", "versions", "chuck-1.0.0-linux-amd64")
+	for _, root := range []string{"app", "foreign"} {
+		if err := os.WriteFile(filepath.Join(home, root, "install.lock"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.Symlink(chuckHome, filepath.Join(home, "alias")); err != nil {
 		t.Fatal(err)
 	}

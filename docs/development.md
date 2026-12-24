@@ -66,7 +66,8 @@ NODE_TARBALL=~/node-v22.22.0-linux-arm64.tar.gz VERSION=X.Y.Z scripts/release/as
 ```
 
 `scripts/release/verify-ubuntu.sh ASSETS X.Y.Z` installs built Ubuntu assets into a temporary home
-with the shipped installer and uses the result. `ASSETS` holds the archive, its manifest and a copy
+with the shipped installer and uses the result: the bundled adapters and providers start, then
+stand-in Claude and Codex CLIs hold conversations through them without credentials. `ASSETS` holds the archive, its manifest and a copy
 of `install.sh`. `chuck release verify-assets` checks that a directory holds one complete set for
 every platform; the release workflow runs it before publishing.
 

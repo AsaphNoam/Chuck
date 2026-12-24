@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/hostbrowser"
 	"github.com/AsaphNoam/Chuck/internal/version"
 )
@@ -36,11 +36,18 @@ func newReleaseLaunchCmd() *cobra.Command {
 		Use:   "launch",
 		Short: "Start the installed dashboard and show how to reach it",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfgStore, cfg, err := resolveConfig(slog.New(slog.DiscardHandler))
+			// Only read here. A dashboard from an earlier release may be live, and
+			// seeding, model import and hook installation belong to the release
+			// that starts: the new process does them itself (INV §15).
+			cfgStore, err := config.New()
 			if err != nil {
 				return err
 			}
-			launchInstalledDashboard(cmd.Context(), cmd.OutOrStdout(), cfgStore.Home(), cfg.Port, command)
+			cfg, err := cfgStore.ReadConfig()
+			if err != nil {
+				cfg = config.DefaultConfig()
+			}
+			launchInstalledDashboard(cmd.Context(), cmd.OutOrStdout(), cfgStore, cfg.Port, command)
 			return nil
 		},
 	}
@@ -49,7 +56,8 @@ func newReleaseLaunchCmd() *cobra.Command {
 	return cmd
 }
 
-func launchInstalledDashboard(ctx context.Context, out io.Writer, home string, port int, command string) {
+func launchInstalledDashboard(ctx context.Context, out io.Writer, cfgStore *config.Store, port int, command string) {
+	home := cfgStore.Home()
 	quoted := strconv.Quote(command)
 	retry := func(reason string) {
 		fmt.Fprintf(out, "Chuck is installed, but %s.\nRetry with: %s dashboard start --detach\nLog: %s\n",
@@ -86,7 +94,11 @@ func launchInstalledDashboard(ctx context.Context, out io.Writer, home string, p
 		retry(fmt.Sprintf("the dashboard was not started because another program is using port %d. Stop it, or add --port with a free port", port))
 		return
 	}
-	pid, err := spawnDashboard(home, port)
+	err := cfgStore.EnsureLayout() // the log's directory
+	pid := 0
+	if err == nil {
+		pid, err = spawnDashboard(home, port)
+	}
 	if err != nil {
 		retry("the dashboard did not start (" + err.Error() + ")")
 		return

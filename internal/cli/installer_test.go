@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -568,6 +569,34 @@ case "$url" in */manifest*.json) cp "$CHUCK_TEST_MANIFEST" "$out" ;; *) cp "$CHU
 	}
 }
 
+// homeState records every path, mode and file's contents below root.
+func homeState(t *testing.T, root string) string {
+	t.Helper()
+	var b strings.Builder
+	if err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := e.Info()
+		if err != nil {
+			return err
+		}
+		var content []byte
+		if info.Mode().IsRegular() {
+			content, err = os.ReadFile(path)
+		} else if info.Mode()&fs.ModeSymlink != 0 {
+			var target string
+			target, err = os.Readlink(path)
+			content = []byte(target)
+		}
+		fmt.Fprintf(&b, "%s %s %x\n", path, info.Mode(), sha256.Sum256(content))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
 // bootstrapFor copies the installer with its os-release path pointed at a
 // fixture, and puts the platform's commands on a private PATH. On a Mac the
 // Ubuntu-only tools are stand-ins; the transaction itself is covered by the
@@ -639,6 +668,73 @@ func TestBootstrapSelectsEachPublishedTarget(t *testing.T) {
 	}
 }
 
+// A retry clears what an interrupted run downloaded and keeps everything else,
+// including a first install that stopped before its seed (TS-06.R42).
+func TestBootstrapClearsOnlyItsOwnDownloads(t *testing.T) {
+	installer, fakeBin := bootstrapFor(t, "Linux", "aarch64", "ID=ubuntu\nVERSION_ID=\"24.04\"\n")
+	app := filepath.Join(t.TempDir(), "app")
+	for path, body := range map[string]string{
+		"install.lock":            "",
+		"release-state/pair.json": `{"current":{"name":"","tree":""},"previous":{"name":"","tree":""}}` + "\n",
+		"staging/bootstrap.abcdef/manifest-linux-arm64.json":             "{",
+		"staging/bootstrap.abcdef/chuck-1.0.0-linux-arm64.tar.gz":        "x",
+		"staging/bootstrap.abcdef/chuck-1.0.0-linux-arm64/libexec/chuck": "x",
+		"staging/stage-12/chuck-1.0.0-linux-arm64/libexec/chuck":         "x",
+	} {
+		path = filepath.Join(app, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(app, "staging/bootstrap.ghijkl"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", installer, "--version", "1.0.0", "--non-interactive")
+	cmd.Env = append(os.Environ(), "PATH="+fakeBin+":"+os.Getenv("PATH"), "HOME="+t.TempDir(),
+		"CHUCK_APP_ROOT="+app, "CHUCK_HOME=", "CHUCK_TEST_CURL_LOG="+filepath.Join(fakeBin, "curl.log"))
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "has no Chuck build") {
+		t.Fatalf("the retry did not reach its download: %v\n%s", err, out)
+	}
+	left, err := os.ReadDir(filepath.Join(app, "staging"))
+	if err != nil || len(left) != 1 || left[0].Name() != "stage-12" {
+		t.Fatalf("staging holds %v, %v", left, err)
+	}
+	if _, err := os.Stat(filepath.Join(app, "staging/stage-12/chuck-1.0.0-linux-arm64/libexec/chuck")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The latest release has one tag; the bootstrap never picks between two
+// (TS-06.R40).
+func TestBootstrapNeedsOneLatestVersion(t *testing.T) {
+	for _, tc := range []struct{ name, latest, want string }{
+		{"one", `{"tag_name":"v1.0.0","body":"says \"tag_name\": \"v3.0.0\""}`, "release v1.0.0 has no Chuck build"},
+		{"spread out", "{\n  \"tag_name\" : \"v1.0.0\"\n}", "release v1.0.0 has no Chuck build"},
+		{"two on one line", `{"tag_name":"v1.0.0","tag_name":"v2.0.0"}`, "more than one version"},
+		{"two lines", "{\"tag_name\":\"v1.0.0\",\n\"Tag_Name\":\"v2.0.0\"}", "more than one version"},
+		{"second document", `{"tag_name":"v1.0.0"}{"tag_name":"v1.0.0"}`, "more than one version"},
+		{"other type", `{"tag_name":null,"tag_name":"v2.0.0"}`, "more than one version"},
+		{"none", `{"message":"none"}`, "no published release"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			installer, fakeBin := bootstrapFor(t, "Linux", "aarch64", "ID=ubuntu\nVERSION_ID=\"24.04\"\n")
+			if err := os.WriteFile(filepath.Join(fakeBin, "latest"), []byte(tc.latest), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			writeBootstrapCommand(t, fakeBin, "curl", `case "$*" in *releases/latest*) cat "${0%/*}/latest" ;; *) printf 404; exit 22 ;; esac`)
+			cmd := exec.Command("bash", installer, "--non-interactive")
+			cmd.Env = append(os.Environ(), "PATH="+fakeBin+":"+os.Getenv("PATH"), "HOME="+t.TempDir(),
+				"CHUCK_APP_ROOT="+filepath.Join(t.TempDir(), "app"), "CHUCK_HOME=", "CHUCK_VERSION=")
+			if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), tc.want) {
+				t.Fatalf("err %v, want %q:\n%s", err, tc.want, out)
+			}
+		})
+	}
+}
+
 // Unsupported hosts and unsafe destinations stop before a download or any
 // change to the destination (FS-10.R30, TS-06.R40, R42).
 func TestBootstrapRefusesBeforeDownloadOrChange(t *testing.T) {
@@ -654,6 +750,15 @@ func TestBootstrapRefusesBeforeDownloadOrChange(t *testing.T) {
 		{"user home", "Linux", "x86_64", ubuntu, ".", "overlaps the Chuck home"},
 		{"someone's files", "Linux", "x86_64", ubuntu, "docs", "not part of a Chuck installation"},
 		{"another CPU's releases", "Linux", "aarch64", ubuntu, "foreign", "not a linux-arm64 release"},
+		{"source command", "Linux", "aarch64", ubuntu, "source", "has not installed anything there"},
+		{"source command beside a lock", "Linux", "aarch64", ubuntu, "locked", "bin/chuck was not installed by Chuck"},
+		{"unrelated staging", "Linux", "aarch64", ubuntu, "staged", "staging/bootstrap.abcdef"},
+		{"notes in an extracted build", "Linux", "aarch64", ubuntu, "nested", "staging/bootstrap.abcdef"},
+		{"notes in a familiar folder", "Linux", "aarch64", ubuntu, "personal", "staging/bootstrap.abcdef"},
+		{"lost seed", "Linux", "aarch64", ubuntu, "unsealed", "seed.json is missing"},
+		{"lost seed and command", "Linux", "aarch64", ubuntu, "selected", "seed.json is missing"},
+		{"lost seed, pending change", "Linux", "aarch64", ubuntu, "pending", "seed.json is missing"},
+		{"lost seed, recorded pair", "Linux", "aarch64", ubuntu, "paired", "seed.json is missing"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			installer, fakeBin := bootstrapFor(t, tc.os, tc.arch, tc.release)
@@ -663,16 +768,30 @@ func TestBootstrapRefusesBeforeDownloadOrChange(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			list := func() string {
-				var b strings.Builder
-				_ = filepath.WalkDir(home, func(path string, e fs.DirEntry, err error) error {
-					info, _ := e.Info()
-					fmt.Fprintln(&b, path, info.Mode())
-					return err
-				})
-				return b.String()
+			for path, body := range map[string]string{
+				"foreign/install.lock": "", "source/bin/chuck": "mine",
+				"locked/install.lock": "", "locked/bin/chuck": "mine",
+				"staged/install.lock": "", "staged/staging/bootstrap.abcdef/notes": "mine",
+				"nested/install.lock": "", "nested/staging/bootstrap.abcdef/chuck-1.0.0-linux-arm64/notes": "mine",
+				"personal/install.lock": "", "personal/staging/bootstrap.abcdef/chuck-personal-linux-arm64/libexec/chuck": "mine",
+				"selected/install.lock": "", "selected/release-state/writer": "x",
+				"pending/install.lock": "", "pending/release-state/intent.json": "{}",
+				"paired/install.lock":            "",
+				"paired/release-state/pair.json": `{"current":{"name":"chuck-1.0.0-linux-arm64","tree":"x"},"previous":{"name":"","tree":""}}` + "\n",
+				"unsealed/install.lock":          "", "unsealed/bin/chuck": "#!/bin/sh\nstate=\"$CHUCK_APP_ROOT/release-state\"\n",
+			} {
+				path = filepath.Join(home, path)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+					t.Fatal(err)
+				}
 			}
-			before := list()
+			if err := os.Symlink("../versions/chuck-1.0.0-linux-arm64", filepath.Join(home, "selected/release-state/current")); err != nil {
+				t.Fatal(err)
+			}
+			before := homeState(t, home)
 			curlLog := filepath.Join(fakeBin, "curl.log")
 			cmd := exec.Command("bash", installer, "--version", "1.0.0", "--non-interactive")
 			cmd.Env = append(os.Environ(), "PATH="+fakeBin+":"+os.Getenv("PATH"), "HOME="+home,
@@ -684,7 +803,7 @@ func TestBootstrapRefusesBeforeDownloadOrChange(t *testing.T) {
 			if calls, err := os.ReadFile(curlLog); err == nil {
 				t.Errorf("downloaded before refusing: %s", calls)
 			}
-			if after := list(); after != before {
+			if after := homeState(t, home); after != before {
 				t.Errorf("changed the destination:\nbefore\n%s\nafter\n%s", before, after)
 			}
 		})
