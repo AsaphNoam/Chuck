@@ -986,6 +986,177 @@ describe("NewAgentModal", () => {
     await waitFor(() => expect(choice("Model", "Sonnet 4.6")).toBeChecked());
   });
 
+  // FS-01.A47: catalog updates never choose for the person.
+  function mutableCatalog() {
+    const state = { doc: backendsFixture(), fail: false, launches: [] as Record<string, unknown>[] };
+    server.use(
+      http.get("/api/backends", () => state.fail ? new HttpResponse(null, { status: 503 }) : HttpResponse.json(state.doc)),
+      http.post("/api/sessions", async ({ request }) => {
+        state.launches.push(await request.json() as Record<string, unknown>);
+        return HttpResponse.json({ agent: { agent_id: "a", name: "A" } }, { status: 201 });
+      }),
+    );
+    return state;
+  }
+  const refetch = (qc: QueryClient) => act(() => qc.refetchQueries({ queryKey: ["backends"] }));
+
+  it("keeps a removed default model selected as unavailable instead of adopting the new default", async () => {
+    const catalog = mutableCatalog();
+    const { qc } = renderWithQuery(<NewAgentModal open onClose={() => {}} />);
+    await waitFor(() => expect(choice("Model", "Sonnet 4.6")).toBeChecked());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Launch" })).toBeEnabled());
+    delete (catalog.doc.backends.claude.models as Record<string, unknown>).sonnet;
+    catalog.doc.backends.claude.default_model = "haiku";
+    await refetch(qc);
+    await waitFor(() => expect(choice("Model", "sonnet (unavailable)")).toBeChecked());
+    expect(choice("Model", "Haiku 4.5")).not.toBeChecked();
+    expect(screen.getByText("This model is unavailable. Choose another model.")).toBeInTheDocument();
+    const launch = screen.getByRole("button", { name: "Launch" });
+    expect(launch).toBeDisabled();
+    fireEvent.submit(launch.closest("form")!);
+    choose("Model", "Haiku 4.5");
+    await clickLaunch();
+    await waitFor(() => expect(catalog.launches).toHaveLength(1));
+    expect(catalog.launches[0]).toMatchObject({ model: "haiku", effort: "medium" });
+  });
+
+  it("keeps the chosen model, effort and Fast mode when only the catalog default changes", async () => {
+    const catalog = mutableCatalog();
+    const { qc } = renderWithQuery(<NewAgentModal open onClose={() => {}} />);
+    await waitFor(() => expect(choice("Model", "Sonnet 4.6")).toBeChecked());
+    choose("Backend", "Codex");
+    choose("Effort", "Low");
+    fireEvent.click(screen.getByLabelText(/Fast mode/));
+    Object.assign(catalog.doc.backends.codex.models, { next: { name: "Next", model: "next", efforts: ["high"], default_effort: "high" } });
+    catalog.doc.backends.codex.default_model = "next";
+    await refetch(qc);
+    await waitFor(() => expect(choice("Model", "Next")).not.toBeChecked());
+    await clickLaunch();
+    await waitFor(() => expect(catalog.launches).toHaveLength(1));
+    expect(catalog.launches[0]).toMatchObject({ backend: "codex", model: "gpt-4o", effort: "low", fast: true });
+  });
+
+  it("opens on the current default when it changed while the dialog was closed and untouched", async () => {
+    const catalog = mutableCatalog();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
+    const ui = (open: boolean) => <QueryClientProvider client={qc}><NewAgentModal open={open} onClose={() => {}} /></QueryClientProvider>;
+    const { rerender } = render(ui(true));
+    await waitFor(() => expect(choice("Model", "Sonnet 4.6")).toBeChecked());
+    rerender(ui(false));
+    catalog.doc.backends.claude.default_model = "haiku";
+    await refetch(qc);
+    // Query notifications are batched on a timer; deliver them while closed.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    rerender(ui(true));
+    await waitFor(() => expect(choice("Model", "Haiku 4.5")).toBeChecked());
+    expect(choice("Effort", "Medium")).toBeChecked();
+  });
+
+  it("keeps a selected effort and Fast mode visible when the model stops offering them", async () => {
+    const catalog = mutableCatalog();
+    const { qc } = renderWithQuery(<NewAgentModal open onClose={() => {}} />);
+    await waitFor(() => expect(choice("Model", "Sonnet 4.6")).toBeChecked());
+    choose("Backend", "Codex");
+    choose("Effort", "Low");
+    fireEvent.click(screen.getByLabelText(/Fast mode/));
+    Object.assign(catalog.doc.backends.codex.models, { "gpt-4o": { name: "GPT-4o", model: "gpt-4o", efforts: [] } });
+    await refetch(qc);
+    await waitFor(() => expect(choice("Effort", "low (unavailable)")).toBeChecked());
+    const launch = screen.getByRole("button", { name: "Launch" });
+    expect(launch).toBeDisabled();
+    fireEvent.submit(launch.closest("form")!);
+    choose("Effort", "No effort setting");
+    expect(launch).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Fast mode (unavailable)"));
+    expect(screen.getByText("No effort setting")).toBeInTheDocument();
+    await clickLaunch();
+    await waitFor(() => expect(catalog.launches).toHaveLength(1));
+    expect(catalog.launches[0]).toMatchObject({ model: "gpt-4o", fast: false });
+    expect(catalog.launches[0]).not.toHaveProperty("effort");
+  });
+
+  it("does not erase a saved effort from an edited launch when all levels are removed", async () => {
+    const catalog = mutableCatalog();
+    const configured: Record<string, unknown>[] = [];
+    const { qc } = renderWithQuery(
+      <NewAgentModal open onClose={() => {}} groupPicker={false} configureLabel="Apply changes"
+        initialLaunch={{ role: "reviewer", backend: "claude", model: "haiku", effort: "high", name: "Cy" }}
+        onConfigure={(params) => configured.push({ ...params })} />,
+    );
+    await waitFor(() => expect(choice("Effort", "High")).toBeChecked());
+    const apply = screen.getByRole("button", { name: "Apply changes" });
+    await waitFor(() => expect(apply).toBeEnabled());
+    const levels = catalog.doc.backends.claude.models.haiku;
+    Object.assign(catalog.doc.backends.claude.models, { haiku: { name: "Haiku 4.5", model: "claude-haiku-4-5", efforts: [] } });
+    await refetch(qc);
+    await waitFor(() => expect(choice("Effort", "high (unavailable)")).toBeChecked());
+    expect(apply).toBeDisabled();
+    fireEvent.submit(apply.closest("form")!);
+    expect(configured).toHaveLength(0);
+    Object.assign(catalog.doc.backends.claude.models, { haiku: levels });
+    await refetch(qc);
+    await waitFor(() => expect(choice("Effort", "High")).toBeChecked());
+    fireEvent.click(apply);
+    expect(configured).toHaveLength(1);
+    expect(configured[0]).toMatchObject({ model: "haiku", effort: "high" });
+  });
+
+  it("reports a failed catalog refresh beside the retained choices and recovers without changing them", async () => {
+    const catalog = mutableCatalog();
+    const { qc } = renderWithQuery(<NewAgentModal open onClose={() => {}} />);
+    await waitFor(() => expect(choice("Model", "Sonnet 4.6")).toBeChecked());
+    choose("Model", "Haiku 4.5");
+    choose("Effort", "High");
+    catalog.fail = true;
+    await refetch(qc);
+    const alert = await screen.findByText(/Backends could not be refreshed/);
+    expect(choice("Model", "Haiku 4.5")).toBeChecked();
+    catalog.fail = false;
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByText(/Backends could not be refreshed/)).toBeNull());
+    expect(choice("Model", "Haiku 4.5")).toBeChecked();
+    expect(choice("Effort", "High")).toBeChecked();
+  });
+
+  it("holds a saved effort and Fast mode while the first catalog load fails", async () => {
+    const catalog = mutableCatalog();
+    catalog.fail = true;
+    const configured: Record<string, unknown>[] = [];
+    renderWithQuery(
+      <NewAgentModal open onClose={() => {}} groupPicker={false} configureLabel="Apply changes"
+        initialLaunch={{ role: "reviewer", backend: "codex", model: "gpt-4o", effort: "low", fast: true, name: "Cy" }}
+        onConfigure={(params) => configured.push({ ...params })} />,
+    );
+    const alert = await screen.findByText(/Backends could not be loaded/);
+    await waitFor(() => expect(screen.getByLabelText("Project")).toHaveValue("my-app"));
+    await waitFor(() => expect(choice("Persona", "Reviewer")).toBeChecked());
+    const apply = screen.getByRole("button", { name: "Apply changes" });
+    expect(apply).toBeDisabled();
+    fireEvent.submit(apply.closest("form")!);
+    expect(configured).toHaveLength(0);
+    catalog.fail = false;
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(choice("Effort", "Low")).toBeChecked());
+    fireEvent.click(apply);
+    expect(configured[0]).toMatchObject({ model: "gpt-4o", effort: "low", fast: true });
+  });
+
+  it("keeps Model default selected when the model gains a default effort", async () => {
+    const catalog = mutableCatalog();
+    const undecided = { name: "Undecided", model: "undecided", efforts: ["low", "high"] };
+    Object.assign(catalog.doc.backends.claude.models, { undecided });
+    const { qc } = renderWithQuery(<NewAgentModal open onClose={() => {}} />);
+    await waitFor(() => expect(choice("Model", "Sonnet 4.6")).toBeChecked());
+    choose("Model", "Undecided");
+    Object.assign(catalog.doc.backends.claude.models, { undecided: { ...undecided, name: "Decided", default_effort: "high" } });
+    await refetch(qc);
+    await waitFor(() => expect(choice("Model", "Decided")).toBeChecked());
+    expect(choice("Effort", "Model default")).toBeChecked();
+    await clickLaunch();
+    await waitFor(() => expect(catalog.launches).toHaveLength(1));
+    expect(catalog.launches[0]).not.toHaveProperty("effort");
+  });
+
   it("waits for saved configuration before choosing a fallback persona", async () => {
     let release!: () => void;
     const config = new Promise<Response>((resolve) => {

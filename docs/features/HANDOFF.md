@@ -59,7 +59,9 @@ Follow the selected skill. Archives are not live queues.
 
 - **Inline launch choices (2026-12-24)** — Implemented FS-01.R65/A47 from the operator's chosen
   mockup: the desktop New Agent modal shows backend, model, effort, Fast mode and persona with
-  Advanced closed. Reviewed with [three open findings](#inline-launch-review).
+  Advanced closed. All three review findings and
+  the three same-cause gaps from the independent fix check are closed; evidence is in shared
+  resources `inline-fix/`.
   All 1,769 UI tests, spec checks, the embedded build and a Chromium
   pass (four appearances at 1024px, keyboard, long names, 480px) passed. `persona-journey.mjs`
   passed its Core desktop and phone launches with fake ACP, then stopped in onboarding waiting for
@@ -1412,37 +1414,6 @@ ChatPanel and useInputDelivery. Shared resources contain the failing HTTP reprod
    responses. Assert the same episode and revision survive replay, including
    replay of an older accepted request, while a fresh manual Send still supersedes
    pending automation.
-
-<a id="inline-launch-review"></a>
-
-### Inline launch choices — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Reviewed `d72572b7`. All 45 NewAgentModal tests passed. Chromium at 1024px in four
-appearances confirmed keyboard selection, focus and fit. Full configured labels follow
-FS-01.R37/R65 and long names wrapped. Shared resources `inline-review/check.mjs`
-reproduces findings 1–2 with fixture catalogs via the launch options Retry button.
-Annotations, follow-up revisit and Think Tank participants and judges share this modal.
-
-1. **Must fix · medium · FS-01.R65/A47, INV §§1/8/17.** In
-   `ui/src/features/launch/NewAgentModal.tsx` the backend reset effect also runs when
-   `backendEntry?.default_model` changes. Remove selected default Sol and make Luna
-   the default on refetch. Chromium switched the draft to Luna, which Launch would
-   submit without a deliberate change. The removal test deletes only a nondefault.
-   Separate initial hydration and deliberate backend changes from catalog updates.
-   Verify the removed model stays checked as unavailable, and changing only the
-   catalog default preserves an explicit model, effort and Fast mode.
-2. **Must fix · medium · FS-01.R65, FS-09.R61, INV §§3/8.** In the same modal,
-   `offerEffort` gates the entire effort track and the submitted value. Select Medium,
-   then remove all levels from the model on refetch. Only “No effort setting” remains
-   and Apply changes can erase the saved effort in a Think Tank draft. Removing just
-   Medium while Low remains correctly shows Medium as unavailable. Preserve visible
-   unavailable state even at zero levels, keep unsupported options out of launch
-   requests and test explicit recovery in both launch and edit flows.
-3. **Worth fixing · easy · FS-01.R65, INV §8.** The Runs with branch checks
-   `backendsData` before `backendsError`. After a successful load, a failed refetch
-   retains cached data, hiding the failure and catalog Retry. The existing 503 test
-   starts empty. Test a successful load followed by a 503 and recovery. Show the
-   refresh failure alongside retained choices and preserve the draft through Retry.
 
 <a id="chat-runtime-review"></a>
 

@@ -9,7 +9,7 @@ import { useConfig } from "../../api/config";
 import { useLaunchAgent, type LaunchParams } from "../../api/config";
 import { useConfigSources } from "../../api/configSources";
 import { antigravityTerminalReason, launchSupportFor } from "../../schemas/backends";
-import { resetRuntimeForBackend, resetRuntimeForModel, terminalOptionTitle } from "../../lib/runtimeSelection";
+import { resetRuntimeForBackend, resetRuntimeForModel, terminalOptionTitle, type RuntimeSelection } from "../../lib/runtimeSelection";
 import { displayLabel, displayLabels, effortLabel } from "../../lib/labels";
 import { describeProviderRuntime, hasProviderSource } from "../../lib/providerRuntime";
 import { ChoiceTrack, LaunchRuntimePicker, withSelected, type Choice } from "./LaunchRuntimePicker";
@@ -67,15 +67,15 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
     Object.keys(backendsData?.backends ?? {})[0] ??
     "";
 
-  const seed = useRef(initialLaunch?.backend ? initialLaunch : undefined);
+  const seed = initialLaunch?.backend ? initialLaunch : undefined;
   const [role, setRole] = useState(initialLaunch?.role || initialRole || "");
   const roleInvalid = Boolean(role && rolesData && !rolesData[role]);
   const [project, setProject] = useState(fixedProject ?? initialProject ?? "");
-  const [backendId, setBackendId] = useState(seed.current?.backend || defaultBackendId);
-  const [modelId, setModelId] = useState(seed.current?.model ?? "");
-  const [deliberateModel, setDeliberateModel] = useState(!!seed.current?.model);
-  const [effort, setEffort] = useState(seed.current?.effort ?? "");
-  const [fast, setFast] = useState(seed.current?.fast ?? false);
+  const [backendId, setBackendId] = useState(seed?.backend || defaultBackendId);
+  const [modelId, setModelId] = useState(seed?.model ?? "");
+  const [deliberateModel, setDeliberateModel] = useState(!!seed?.model);
+  const [effort, setEffort] = useState(seed?.effort ?? "");
+  const [fast, setFast] = useState(seed?.fast ?? false);
   const [agentInterface, setAgentInterface] = useState<"chat" | "terminal">("chat");
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [terminalAvailable, setTerminalAvailable] = useState(true);
@@ -133,32 +133,20 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
     if (!fixedProject && project && projectsData && (!projectsData[project] || projectsData[project].archived)) setProject("");
   }, [fixedProject, project, projectsData]);
 
-  useEffect(() => {
-    if (!backendId && defaultBackendId) setBackendId(defaultBackendId);
-  }, [defaultBackendId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // When backend changes, reset model to that backend's default_model. Keyed on
-  // the backend entry (kept by reference across an unchanged refetch) so a
-  // launch-options retry does not overwrite the person's choices.
-  const backendEntry = backendsData?.backends[backendId];
-  const modelBackend = useRef(backendId);
-  useEffect(() => {
-    // A prefilled backend keeps its saved model until the person changes it.
-    if (seed.current) {
-      if (backendId === seed.current.backend && seed.current.model) return;
-      seed.current = undefined;
-    }
-    if (modelBackend.current === backendId && backendEntry?.type === "antigravity-acp" &&
-        deliberateModel && backendEntry.models[modelId]) return;
-    if (modelBackend.current !== backendId) {
-      modelBackend.current = backendId;
-      setDeliberateModel(false);
-    }
-    const runtime = resetRuntimeForBackend(backendsData, backendId);
+  // Catalog defaults fill an empty draft, and keep an untouched one current
+  // while the dialog is closed. Once shown or edited, only the person's own
+  // choices change it: a catalog update never picks for them (FS-01.R65).
+  const runtimeChosen = useRef(!!seed);
+  const applyRuntime = (runtime: RuntimeSelection) => {
+    setBackendId(runtime.backend);
     setModelId(runtime.model);
     setEffort(runtime.effort);
     setFast(false);
-  }, [backendId, backendEntry?.default_model]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
+  useEffect(() => {
+    if (!backendsData || (modelId && (open || runtimeChosen.current))) return;
+    applyRuntime(resetRuntimeForBackend(backendsData, (!modelId && backendId) || defaultBackendId));
+  }, [backendsData, open, modelId, backendId, defaultBackendId]);
 
   useEffect(() => {
     if (!open) return;
@@ -218,15 +206,6 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
     : undefined;
   const providerDescription = selectedBackend && providerRuntime && describeProviderRuntime(selectedBackend.type, providerRuntime);
 
-  useEffect(() => {
-    if (seed.current) {
-      if (modelId === seed.current.model) return;
-      seed.current = undefined;
-    }
-    setEffort(resetRuntimeForModel(backendsData, backendId, modelId).effort);
-    setFast(false);
-  }, [backendId, modelId]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Federation preflight: if the chosen backend has a linked configuration source
   // that is stale or broken, launch will be blocked server-side (422/409). Warn the
   // user up front so they can refresh/fix it in Settings instead of only hitting a
@@ -280,9 +259,22 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const offerEffort = effortLevels.length > 0 && !!interfaceSupport?.effort;
   const offerFast = !!selectedModel?.fast && !!interfaceSupport?.fast;
   const defaultEffort = selectedModel?.default_effort ?? "";
+  // A choice the catalog stops offering stays shown and blocks submission until
+  // the person replaces it. Missing support metadata is handled below instead.
+  const backendUnavailable = !!backendsData && !!backendId && !selectedBackend;
+  const modelUnavailable = !!selectedBackend && !!modelId && !selectedModel && !useConnectedModel;
+  const effortUnavailable = !!selectedModel && !!interfaceSupport && !!effort &&
+    (interfaceSupport.effort ? !effortLevels.includes(effort) : effort !== defaultEffort);
+  const fastUnavailable = !!selectedModel && !!interfaceSupport && fast && !offerFast;
+  const unavailableChoice = backendUnavailable ? "This backend is unavailable. Choose another backend."
+    : modelUnavailable ? "This model is unavailable. Choose another model."
+    : effortUnavailable ? "This effort is unavailable for this model. Choose another effort."
+    : fastUnavailable ? "Fast mode is unavailable for this model. Turn it off to continue."
+    : "";
   // A non-default choice made before support went missing must be re-verified
   // or cleared; an ordinary chat launch with defaults is never gated.
   const unverifiedSelection =
+    (!backendsData && (!!effort || fast)) ||
     (agentInterface === "terminal" && (terminalSupportMissing || !!terminalReason)) ||
     (agentInterface === "chat" && chatSupportMissing && (fast || effort !== defaultEffort));
 
@@ -292,27 +284,38 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
     const knownNoTerminal = !terminalAvailable || (!!terminalSupport && !terminalSupport.available);
     if (knownNoTerminal && !antigravity && agentInterface === "terminal") setAgentInterface("chat");
   }, [terminalAvailable, terminalSupport, antigravity, agentInterface]);
-  useEffect(() => {
-    if (interfaceSupport && !interfaceSupport.fast) setFast(false);
-  }, [interfaceSupport]);
 
-  const effortChoices: Choice[] = effortLevels.map((level) => [level, effortLabel(level)]);
-  if (!defaultEffort) effortChoices.unshift(["", "Model default"]);
+  const effortChoices: Choice[] = offerEffort ? effortLevels.map((level) => [level, effortLabel(level)]) : [];
+  if (!offerEffort || !defaultEffort || !effort) effortChoices.unshift(["", effortLevels.length ? "Model default" : "No effort setting"]);
   const modelChoices = withSelected(displayLabels(modelLabels), modelId);
 
   const chooseBackend = (id: string) => {
     setDisplayedSource(undefined);
     setSourceNeedsReload(false);
-    setBackendId(id);
+    setDeliberateModel(false);
+    runtimeChosen.current = true;
+    applyRuntime(resetRuntimeForBackend(backendsData, id));
   };
   const chooseModel = (id: string) => {
     if (boundPicker) {
       setDeliberateModel(id !== "");
       if (!id) return;
     }
-    const runtime = resetRuntimeForModel(backendsData, backendId, id);
-    setModelId(runtime.model);
-    setEffort(runtime.effort);
+    runtimeChosen.current = true;
+    applyRuntime(resetRuntimeForModel(backendsData, backendId, id));
+  };
+  const chooseEffort = (level: string) => {
+    runtimeChosen.current = true;
+    setEffort(level);
+  };
+  const chooseFast = (on: boolean) => {
+    runtimeChosen.current = true;
+    setFast(on);
+  };
+  const chooseInterface = (next: "chat" | "terminal") => {
+    setAgentInterface(next);
+    const nextSupport = next === "terminal" ? terminalSupport : chatSupport;
+    if (nextSupport && !nextSupport.fast) setFast(false);
   };
 
   const clearUnverified = () => {
@@ -324,7 +327,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setLaunchError(null);
-    if (unverifiedSelection || roleInvalid || !role || groupInvalid || sourceReadBlocked) return;
+    if (unverifiedSelection || unavailableChoice || roleInvalid || !role || groupInvalid || sourceReadBlocked) return;
     const params: LaunchParams = {
       name: name || undefined, role, project, backend: backendId || undefined,
       model: useConnectedModel ? undefined : modelId || undefined,
@@ -394,6 +397,12 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
 
             <div className="form-field">
               <span className="form-label">Runs with</span>
+              {backendsError && (
+                <p className="form-error" role="alert">
+                  {backendsData ? "Backends could not be refreshed. These choices may be out of date." : "Backends could not be loaded."}{" "}
+                  <button type="button" className="btn-link" onClick={() => void refetchBackends()} disabled={backendsFetching}>Retry</button>
+                </p>
+              )}
               {backendsData ? (
                 <LaunchRuntimePicker
                   backends={withSelected(displayLabels(backendLabels), backendId)}
@@ -403,20 +412,17 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
                   model={useConnectedModel ? "" : modelId}
                   onModel={chooseModel}
                   modelControls={<>
-                    {offerFast && (
+                    {(offerFast || fastUnavailable) && (
                       <label className="chat-fast-toggle" title="Faster responses with higher provider usage">
-                        Fast mode<input type="checkbox" checked={fast} onChange={(e) => setFast(e.target.checked)} />
+                        {fastUnavailable ? "Fast mode (unavailable)" : "Fast mode"}<input type="checkbox" checked={fast} onChange={(e) => chooseFast(e.target.checked)} />
                       </label>
                     )}
-                    {offerEffort && <ChoiceTrack label="Effort" choices={withSelected(effortChoices, effort)} value={effort} onChange={setEffort} />}
-                    {selectedModel && !useConnectedModel && effortLevels.length === 0 && <span className="form-hint">No effort setting</span>}
+                    {(offerEffort || effortUnavailable) && <ChoiceTrack label="Effort" choices={withSelected(effortChoices, effort)} value={effort} onChange={chooseEffort} />}
+                    {selectedModel && !useConnectedModel && effortLevels.length === 0 && !effortUnavailable && <span className="form-hint">No effort setting</span>}
                   </>}
                 />
-              ) : backendsError ? (
-                <p className="form-error" role="alert">Backends could not be loaded.{" "}
-                  <button type="button" className="btn-link" onClick={() => void refetchBackends()} disabled={backendsFetching}>Retry</button>
-                </p>
-              ) : <p className="form-hint" role="status">Loading backends…</p>}
+              ) : !backendsError && <p className="form-hint" role="status">Loading backends…</p>}
+              {unavailableChoice && <span className="form-error" role="alert">{unavailableChoice}</span>}
               {offerFast && fast && <span className="form-hint">Fast mode gives faster responses with higher provider usage.</span>}
               {sourceNeedsReload && <button type="button" className="btn-link" onClick={() => void reloadSource()}>Reload connected configuration</button>}
             </div>
@@ -455,11 +461,11 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
                   <label>Interface</label>
                   <div className="interface-controls">
                     <label className="interface-option">
-                      <input type="radio" name="interface" value="chat" checked={agentInterface === "chat"} onChange={() => setAgentInterface("chat")} />
+                      <input type="radio" name="interface" value="chat" checked={agentInterface === "chat"} onChange={() => chooseInterface("chat")} />
                       Chat
                     </label>
                     <label className={canTerminal ? "interface-option" : "interface-option interface-disabled"} title={terminalReason ?? terminalOptionTitle(canTerminal, terminalAvailable, terminalSupport)}>
-                      <input type="radio" name="interface" value="terminal" checked={agentInterface === "terminal"} disabled={!canTerminal} onChange={() => setAgentInterface("terminal")} />
+                      <input type="radio" name="interface" value="terminal" checked={agentInterface === "terminal"} disabled={!canTerminal} onChange={() => chooseInterface("terminal")} />
                       Terminal
                     </label>
                   </div>
@@ -506,7 +512,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
               <button
                 type="submit"
                 className="ad-button-primary"
-                disabled={launch.isPending || !role || roleInvalid || !project || unverifiedSelection || groupInvalid || sourceReadBlocked}
+                disabled={launch.isPending || !role || roleInvalid || !project || unverifiedSelection || !!unavailableChoice || groupInvalid || sourceReadBlocked}
               >
                 {onConfigure ? configureLabel : launch.isPending ? "Launching…" : "Launch"}
               </button>

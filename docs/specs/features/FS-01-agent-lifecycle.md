@@ -121,8 +121,12 @@ orphaned processes.
   persona, labelled as in R47. Any choice takes one activation, and arrow keys move within each
   group. Labels are the configured display names under R37. Long names and lists wrap inside the
   modal. A selected backend, model, effort or persona that is no longer offered stays visible and
-  selected as **unavailable** until the person picks another. While backends load the panel says
-  so; a failed load says so and offers Retry.
+  selected as **unavailable** until the person picks another, even when the model no longer
+  declares any effort; a Fast mode turned on earlier behaves the same until it is turned off. An
+  unavailable choice blocks launching or applying and says why. Reopening a saved draft for
+  editing shows its unavailable choices the same way. While the modal is open, a catalog
+  update, including a changed default, never changes a selection. While backends load the panel
+  says so; a failed load or refresh says so and offers Retry, keeping any loaded choices.
   Advanced keeps name, group and interface, and names **Terminal** on its closed heading when that
   is the chosen interface. Defaults, reset rules, connected configuration (FS-08.R39), warnings
   and submitted values are unchanged. Every use of the shared modal gets this layout, including
@@ -850,8 +854,9 @@ transitions:
   launch; the request carries exactly the selected values, and a backend or model change applies
   that model's default effort and turns Fast mode off. Only the chosen model's row has effort and
   Fast mode controls. Cover a model without efforts, one with efforts and no default, connected
-  Antigravity configuration, a persona and a model removed while selected, a failed backend load,
-  and Terminal named on the closed Advanced heading. *Verify:* `NewAgentModal.test.tsx` and a
+  Antigravity configuration, a persona and a model (including the default) removed while selected,
+  a changed catalog default, every effort level and Fast mode removed while selected in launch and
+  edit flows, a failed backend load and a failed refresh after a successful load, and Terminal named on the closed Advanced heading. *Verify:* `NewAgentModal.test.tsx` and a
   rendered pass at the desktop floor in every appearance, with keyboard selection and long names.
 
 - **A31 (implemented 2026-10-17; pinned-formatter parser and runtime/server contract coverage; live receipt owed)** (R48) — Replay supported pinned Claude/Codex terminal failures with structured

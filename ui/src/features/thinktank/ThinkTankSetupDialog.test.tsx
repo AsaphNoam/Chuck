@@ -272,6 +272,33 @@ describe("ThinkTankSetupDialog templates", () => {
     expect(screen.getByRole("alert").textContent).toContain("unavailable settings");
   });
 
+  it("opens Edit on unavailable saved choices and applies only after they are cleared", async () => {
+    templateServer();
+    const participants = savedTemplate.setup.participants.map((p, i) => i ? p : { ...p, launch: { ...p.launch, fast: true } });
+    server.use(
+      http.get("/api/think-tank-templates/ttt_1", () => HttpResponse.json({ ...savedTemplate, setup: { ...savedTemplate.setup, participants } })),
+      http.get("/api/backends", () => HttpResponse.json({
+        version: 2,
+        backends: { claude: { name: "Claude", type: "claude-acp", default_model: "opus", models: { opus: { name: "Opus", model: "opus", efforts: [] } } } },
+        backend_support: { "claude-acp": { chat: { available: true, effort: true, fast: true }, terminal: { available: false, effort: false, fast: false } } },
+      })),
+    );
+    renderDialog();
+    await screen.findByRole("option", { name: "Storage team" });
+    fireEvent.change(screen.getByLabelText("Template"), { target: { value: "ttt_1" } });
+    expect(await screen.findByText(/high effort is no longer available for opus/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Cy" }));
+    expect(await screen.findByRole("radio", { name: "high (unavailable)" })).toBeChecked();
+    const apply = screen.getByRole("button", { name: "Apply changes" });
+    expect(apply).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "No effort setting" }));
+    expect(apply).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("Fast mode (unavailable)"));
+    await waitFor(() => expect(apply).toBeEnabled());
+    fireEvent.click(apply);
+    await waitFor(() => expect(screen.queryByText(/no longer available for opus/)).toBeNull());
+  });
+
   it("loads further template pages on request", async () => {
     templateServer();
     server.use(http.get("/api/think-tank-templates", ({ request }) => {

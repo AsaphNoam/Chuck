@@ -127,16 +127,6 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
       fast: !!launch.fast && (!model.fast || chat?.fast === false),
     };
   };
-  /** editable drops unavailable runtime choices so the launch editor offers
-   *  current defaults for them; an unavailable persona stays flagged there. */
-  const editable = (launch: ThinkTankLaunch): ThinkTankLaunch => {
-    if (!backends) return launch;
-    const backend = launch.backend ? backends?.backends[launch.backend] : undefined;
-    if (!backend) return { ...launch, backend: "", model: "", effort: "", fast: false };
-    if (launch.model && !backend.models[launch.model]) return { ...launch, model: "", effort: "", fast: false };
-    const { effort, fast } = unsupported(launch);
-    return { ...launch, effort: effort ? "" : launch.effort, fast: fast ? false : launch.fast };
-  };
 
   const snapshot = JSON.stringify({ rows: rows.map(({ key: _key, ...r }) => r), openings, judge, instructions });
   const dirty = snapshot !== baseline && (rows.length > 0 || openings || judge !== null || instructions !== "" || baseline !== "");
@@ -461,7 +451,7 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
           title={`Edit ${editRow.label}`}
           configureLabel="Apply changes"
           initialProject={editRow.launch.project}
-          initialLaunch={editable(editRow.launch)}
+          initialLaunch={editRow.launch}
           onClose={closeEdit}
           onConfigure={(params) => {
             const launch: ThinkTankLaunch = { role: params.role, project: params.project, backend: params.backend, model: params.model, effort: params.effort, fast: params.fast, name: params.name };
