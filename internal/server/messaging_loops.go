@@ -85,7 +85,7 @@ func (s *Server) executeMailActivation(ctx context.Context, activation state.Act
 				return
 			} else if changed {
 				s.publishTaskUpdate(prepared)
-				go s.dispatchReadyTasks(context.Background())
+				go s.dispatchCommittedTasks()
 			}
 		}
 		return

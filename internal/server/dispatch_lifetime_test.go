@@ -1,0 +1,228 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/AsaphNoam/Chuck/internal/pipeline"
+	"github.com/AsaphNoam/Chuck/internal/state"
+)
+
+// adapterGate holds every adapter process at startup until it is opened, so a
+// test can act while a launch is in flight.
+type adapterGate struct{ started, open string }
+
+func gateAdapter(t *testing.T, srv *Server) adapterGate {
+	t.Helper()
+	dir := t.TempDir()
+	gate := adapterGate{started: filepath.Join(dir, "started"), open: filepath.Join(dir, "open")}
+	wrapper := filepath.Join(dir, "adapter")
+	script := fmt.Sprintf("#!/bin/sh\necho $$ >> '%s'\nwhile [ ! -e '%s' ]; do sleep 0.02; done\nexec '%s' \"$@\"\n",
+		gate.started, gate.open, buildFakeACP(t))
+	if err := os.WriteFile(wrapper, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	srv.registry.Chat().SetCommand(wrapper)
+	return gate
+}
+
+func (g adapterGate) release(t *testing.T) {
+	t.Helper()
+	if err := os.WriteFile(g.open, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (g adapterGate) hold(t *testing.T) {
+	t.Helper()
+	for _, path := range []string{g.open, g.started} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func createStandingTemplate(t *testing.T, srv *Server) {
+	t.Helper()
+	record, err := srv.pipelineTemplates.Create("standing", pipeline.Template{
+		Version: 2, Title: "Standing", OrchestratorRole: "impl", Inputs: []pipeline.ValueDecl{},
+		Stages: []pipeline.Stage{{ID: "work", Title: "Work", Objective: "Do the work",
+			Coordination: pipeline.CoordinationStanding, Inputs: []pipeline.StageInput{}, Outputs: []pipeline.StageOutput{}}},
+	})
+	if err != nil || !record.Valid {
+		t.Fatalf("create template = %+v err=%v", record, err)
+	}
+}
+
+func startStandingRun(t *testing.T, base string) string {
+	t.Helper()
+	resp, body := post(t, base+"/api/pipeline-runs", startPipelineRequest{StartRequest: pipeline.StartRequest{
+		RequestID: "dispatch-lifetime", TemplateID: "standing", Project: "tmpproj", Goal: "Ship it",
+		Inputs: map[string]string{}, Orchestrator: pipeline.RuntimeAssignment{Backend: "claude", Model: "sonnet"},
+	}})
+	var started struct {
+		Run pipeline.RunDetail `json:"run"`
+	}
+	if err := json.Unmarshal(body, &started); err != nil || resp.StatusCode != http.StatusCreated {
+		t.Fatalf("start run = %d %s err=%v", resp.StatusCode, body, err)
+	}
+	return started.Run.Run.RunID
+}
+
+func currentStageTaskRow(t *testing.T, srv *Server, runID string) state.Task {
+	t.Helper()
+	stages, err := srv.stateStore.ListPipelineStageTasks(runID)
+	if err != nil || len(stages) == 0 {
+		t.Fatalf("stage tasks = %+v err=%v", stages, err)
+	}
+	task, err := srv.stateStore.ReadTask(stages[len(stages)-1].TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return task
+}
+
+// waitStage polls the run's current stage task, failing as soon as a start
+// attempt is spent. This server has no ticker, so nothing else can retry it.
+func waitStage(t *testing.T, srv *Server, runID, what string, done func(state.Task) bool) state.Task {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		task := currentStageTaskRow(t, srv, runID)
+		if task.StartAttemptCount != 0 {
+			t.Fatalf("waiting for %s: spent %d start attempts, state %s, reason %q", what, task.StartAttemptCount, task.State, task.AttentionReason)
+		}
+		if done(task) {
+			return task
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s: %+v", what, task)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// WSL-CLI-1, FS-16.R25, TS-10.R17: each run control returns while the start it
+// committed is still launching. The end of that request must not cancel the
+// launch or spend one of its attempts.
+func TestPipelineControlLaunchOutlivesItsRequest(t *testing.T) {
+	for _, action := range []string{"start", "continue", "retry", "replace"} {
+		t.Run(action, func(t *testing.T) {
+			srv, ts := wakeTestServer(t)
+			srv.ownerStallNudgeOff = true // the fake owner never reports
+			gate := gateAdapter(t, srv)
+			createStandingTemplate(t, srv)
+			running := func(task state.Task) bool { return task.State == state.TaskRunning }
+
+			var runID string
+			if action == "start" {
+				runID = startStandingRun(t, ts.URL)
+			} else {
+				gate.release(t)
+				runID = startStandingRun(t, ts.URL)
+				owner := waitStage(t, srv, runID, "the first owner", func(task state.Task) bool {
+					return running(task) && !srv.lifecycleInFlight(task.AssignedAgentID)
+				}).AssignedAgentID
+				waitTurnReleased(t, srv, owner)
+				if resp, body := post(t, ts.URL+"/api/sessions/"+owner+"/stop", nil); resp.StatusCode != http.StatusOK {
+					t.Fatalf("stop owner = %d %s", resp.StatusCode, body)
+				}
+				run, err := srv.stateStore.ReadPipelineRun(runID)
+				for deadline := time.Now().Add(5 * time.Second); err == nil && run.State != "paused" && time.Now().Before(deadline); {
+					time.Sleep(5 * time.Millisecond)
+					run, err = srv.stateStore.ReadPipelineRun(runID)
+				}
+				if err != nil || run.State != "paused" {
+					t.Fatalf("stopped owner left run %+v err=%v", run, err)
+				}
+				gate.hold(t)
+				request := map[string]any{"revision": run.Revision}
+				if action == "replace" {
+					request["orchestrator"] = pipeline.RuntimeAssignment{Backend: "claude", Model: "sonnet"}
+				}
+				if resp, body := post(t, ts.URL+"/api/pipeline-runs/"+runID+"/"+action, request); resp.StatusCode != http.StatusOK {
+					t.Fatalf("%s = %d %s", action, resp.StatusCode, body)
+				}
+			}
+
+			waitStage(t, srv, runID, "the adapter to start", func(state.Task) bool {
+				_, err := os.Stat(gate.started)
+				return err == nil
+			})
+			// The response is already read. Give its cancelled context time to
+			// reach a launch that wrongly depends on it.
+			time.Sleep(100 * time.Millisecond)
+			gate.release(t)
+			waitStage(t, srv, runID, "the owner to run", running)
+		})
+	}
+}
+
+// WSL-CLI-1, TS-10.R17: a launch that outlives its request still belongs to the
+// server. Shutdown cancels it instead of waiting out the adapter, and leaves
+// neither a process nor a claimed runtime.
+func TestShutdownCancelsLaunchCommittedByAFinishedRequest(t *testing.T) {
+	srv, _ := wakeTestServer(t)
+	gate := gateAdapter(t, srv)
+	createStandingTemplate(t, srv)
+	srv.cfg.Port = freePort(t)
+	base := fmt.Sprintf("http://127.0.0.1:%d", srv.cfg.Port)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stopped := make(chan error, 1)
+	go func() { stopped <- srv.Start(ctx) }()
+	waitFor := func(what string, done func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); !done(); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s", what)
+			}
+		}
+	}
+	waitFor("the server", func() bool {
+		resp, err := http.Get(base + "/api/health")
+		if err == nil {
+			resp.Body.Close()
+		}
+		return err == nil
+	})
+	runID := startStandingRun(t, base)
+	var pid int
+	waitFor("the adapter to start", func() bool {
+		raw, _ := os.ReadFile(gate.started)
+		pid, _ = strconv.Atoi(strings.TrimSpace(string(raw)))
+		return pid > 0
+	})
+
+	cancel()
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatalf("shutdown: %v", err)
+		}
+	case <-time.After(shutdownTimeout - time.Second):
+		t.Fatal("shutdown waited for the launch instead of cancelling it")
+	}
+	waitFor("the adapter to exit", func() bool { return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) })
+	if rows, err := srv.stateStore.ListRunning(); err != nil || len(rows) != 0 {
+		t.Fatalf("running agents after shutdown = %+v err=%v", rows, err)
+	}
+	if task := currentStageTaskRow(t, srv, runID); task.State != state.TaskReady || task.AssignedAgentID != "" {
+		t.Fatalf("stage task after shutdown = %+v, want an unclaimed ready task", task)
+	}
+	// Nothing may be admitted once the server's lifetime has ended.
+	srv.dispatchCommittedTasks()
+	if task := currentStageTaskRow(t, srv, runID); task.State != state.TaskReady {
+		t.Fatalf("dispatch after shutdown admitted the task: %s", task.State)
+	}
+}

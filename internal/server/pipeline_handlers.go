@@ -215,7 +215,7 @@ func (s *Server) handleStartPipelineRun(w http.ResponseWriter, r *http.Request) 
 		// The task dispatcher is the sole launch authority. Kick it after the
 		// durable start transaction so normal ticker latency is not part of a run
 		// start, while the periodic sweep remains the recovery path.
-		s.dispatchReadyTasks(r.Context())
+		s.dispatchCommittedTasks()
 	}
 	response, err := s.pipelineRunResponse(detail)
 	if err != nil {
@@ -241,7 +241,7 @@ func (s *Server) handleContinuePipelineRun(w http.ResponseWriter, r *http.Reques
 		writePipelineError(w, err)
 		return
 	}
-	s.dispatchReadyTasks(r.Context())
+	s.dispatchCommittedTasks()
 	s.writePipelineRunResponse(w, detail)
 }
 
@@ -256,7 +256,7 @@ func (s *Server) handleRetryPipelineRun(w http.ResponseWriter, r *http.Request) 
 		writePipelineError(w, err)
 		return
 	}
-	s.dispatchReadyTasks(r.Context())
+	s.dispatchCommittedTasks()
 	s.writePipelineRunResponse(w, detail)
 }
 
@@ -276,7 +276,7 @@ func (s *Server) handleReplacePipelineRun(w http.ResponseWriter, r *http.Request
 		writePipelineError(w, err)
 		return
 	}
-	s.dispatchReadyTasks(r.Context())
+	s.dispatchCommittedTasks()
 	s.writePipelineRunResponse(w, detail)
 }
 

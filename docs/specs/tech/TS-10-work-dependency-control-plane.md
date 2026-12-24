@@ -62,6 +62,10 @@ parallel copy of them.
   failed attempt (FS-16.R25), so contention cannot exhaust work. Slot accounting is derived from
   committed runtime claims and recomputed at startup, never held only in memory (INV §9), so it cannot
   drift into a permanent deadlock after a crash.
+  A dispatch pass and every start it admits run for the server's lifetime, whichever caller
+  requested the pass. An HTTP request that commits ready work may trigger dispatch, but its end or
+  disconnect never cancels a start or spends an attempt. Beginning shutdown cancels in-flight starts
+  and admits no more.
 - **R5** — **The `dependency` activation kind declares its own contract.** The existing
   activation record (TS-01.R19, TS-02.R23) gains a nullable stable source work id, which the
   `dependency` kind sets to its owning task id and `mail` leaves empty. Its uniqueness key is one

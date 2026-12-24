@@ -61,6 +61,10 @@ type Server struct {
 	eventBus    *bus.Bus
 	recencyScan chan struct{}
 	registry    *runtime.Registry
+	// lifetime ends when shutdown begins. It bounds background work, including
+	// task starts that outlive the request that committed them (TS-10.R17).
+	lifetime    context.Context
+	endLifetime context.CancelFunc
 	// taskGeneration is the task dispatcher's generation lookup. Tests replace
 	// it to cover a runtime disappearing between wake and durable confirmation.
 	taskGeneration func(string) string
@@ -394,7 +398,10 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 	if len(knowledge) > 0 {
 		installedKnowledge = knowledge[0]
 	}
+	lifetime, endLifetime := context.WithCancel(context.Background())
 	s := &Server{
+		lifetime:                  lifetime,
+		endLifetime:               endLifetime,
 		configStore:               cfgStore,
 		stateStore:                stateStore,
 		stateMgr:                  stateMgr,
@@ -744,8 +751,9 @@ func (s *Server) Start(ctx context.Context) error {
 	s.log.Info("dashboard listening", "addr", "http://"+ln.Addr().String())
 
 	serveErr := make(chan error, 1)
-	sweepCtx, stopSweep := context.WithCancel(ctx)
+	sweepCtx, stopSweep := s.lifetime, s.endLifetime
 	defer stopSweep()
+	defer context.AfterFunc(ctx, stopSweep)()
 	if err := s.recoverAndPublish(sweepCtx); err != nil {
 		ln.Close()
 		stopSweep()

@@ -567,8 +567,20 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		live = showPipelineRun()
 	}
-	if live.State != "running" || live.Revision < 2 {
-		t.Fatalf("expected a running pipeline with an older positive revision, got %+v", live)
+	// The task rows tell a start that never happened from one that was lost and
+	// retried. An idle local start needs only its first attempt (FS-16.R25).
+	stageTasks, err := st.ListTasksForPipelineRun(pipelineID, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	starts := ""
+	spent := 0
+	for _, task := range stageTasks {
+		spent += task.StartAttemptCount
+		starts += fmt.Sprintf(" [state=%s revision=%d spent_starts=%d reserved=%v reason=%q]", task.State, task.Revision, task.StartAttemptCount, task.StartAttemptID != "", task.AttentionReason)
+	}
+	if live.State != "running" || live.Revision < 2 || spent != 0 {
+		t.Fatalf("expected a running pipeline with an older positive revision and no spent start, got %+v; tasks:%s", live, starts)
 	}
 	stale := live.Revision - 1
 	run(fmt.Sprintf(`{"revision":%d,"input":"continue"}`, stale), 1, "pipeline", "run", "continue", pipelineID, "--request-file", "-", "--json")

@@ -43,7 +43,7 @@ func (s *Server) continueQueuedInput() {
 		s.publishTaskUpdate(task)
 	}
 	if len(prepared) > 0 {
-		go s.dispatchReadyTasks(context.Background())
+		go s.dispatchCommittedTasks()
 	}
 	for _, queued := range executing {
 		// A busy turn may still yield to wait; its continuation then carries

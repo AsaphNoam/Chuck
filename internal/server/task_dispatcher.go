@@ -105,12 +105,20 @@ func (s *Server) recoverStartingTasks(ctx context.Context) {
 	}
 }
 
+// dispatchCommittedTasks starts work a caller has just committed without waiting
+// for the ticker. A pass admits any ready task and its starts outlive the caller,
+// so they belong to the server: a returned HTTP request must not cancel them and
+// shutdown must (TS-10.R17).
+func (s *Server) dispatchCommittedTasks() {
+	s.dispatchReadyTasks(s.lifetime)
+}
+
 // dispatchReadyTasks admits ready work in the order it became ready, up to the
 // budget. Admission is serial and the effect is not: the admitting statement is
 // one fast write whose order is the promise (FS-16.R7), while a launch takes
-// seconds and must not hold the pass behind it.
+// seconds and must not hold the pass behind it. ctx must outlive those launches.
 func (s *Server) dispatchReadyTasks(ctx context.Context) {
-	if s.recovering.Load() || s.registry == nil {
+	if s.recovering.Load() || s.registry == nil || ctx.Err() != nil {
 		return
 	}
 	s.taskSweepMu.Lock()
@@ -710,7 +718,7 @@ func (s *Server) finishTaskCleanupAt(ctx context.Context, task state.Task, endin
 		}
 		s.publishTaskUpdate(settled)
 		if settled.State == state.TaskReady {
-			go s.dispatchReadyTasks(context.Background())
+			go s.dispatchCommittedTasks()
 		}
 		s.reconcilePipelineForTask(task)
 		return
@@ -838,7 +846,7 @@ func (s *Server) publishWokenWaiters(changed []state.Task) {
 	for _, task := range changed {
 		s.publishTaskUpdate(task)
 		if task.State == state.TaskReady {
-			go s.dispatchReadyTasks(context.Background())
+			go s.dispatchCommittedTasks()
 		}
 	}
 }
