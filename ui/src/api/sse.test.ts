@@ -5,6 +5,7 @@ const serverAgents = vi.hoisted(() => new Set<string>());
 vi.mock("./client", () => ({
   getTranscript: vi.fn(async (id: string) => ({ agent_id: id, events: [] })),
   agentExists: vi.fn(async (id: string) => serverAgents.has(id)),
+  QUEUED_FOR_ASSIGNMENT_NOTICE: "Queued",
 }));
 
 // A minimal fake EventSource that records instances and lets the test drive
@@ -227,6 +228,24 @@ describe("SseClient watchdog reconnect", () => {
   // FS-03.R99 / TS-03.R73 — a permission notification whose request never
   // reached history re-reads the open transcript, and the unsaved request
   // renders as an approvable prompt; a request already loaded does not re-read.
+  // FS-03.R48/R50 — a closed chat keeps no transcript, but its delivery still ends its notice.
+  it("settles a queue notice from the delivery of a chat that is no longer open", async () => {
+    const { sseClient } = await import("./sse");
+    const { trackQueuedNotice } = await import("../lib/queuedNotice");
+    const { useUiStore } = await import("../store/uiStore");
+    sseClient.connect();
+    const deliver = (agent_id: string, request_id: string) => FakeEventSource.instances[0].emit("new_message", JSON.stringify({
+      type: "new_message", agent_id, ts: 1, data: { type: "user_text", seq: 5, ts: "t", data: { text: "go", request_id } },
+    }));
+    trackQueuedNotice("a_left", "req-1");
+    vi.advanceTimersByTime(300);
+    deliver("a_left", "req-2");
+    deliver("a_other", "req-1");
+    expect(useUiStore.getState().toasts).toHaveLength(1);
+    deliver("a_left", "req-1");
+    expect(useUiStore.getState().toasts).toHaveLength(0);
+  });
+
   it("shows an unsaved permission request from a permission notification", async () => {
     const { sseClient } = await import("./sse");
     const client = await import("./client");

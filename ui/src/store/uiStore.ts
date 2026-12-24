@@ -41,7 +41,7 @@ interface UiStoreState {
   /** Drops an agent's waiting/permission toasts once it no longer waits. */
   dismissAttention: (agentId: string) => void;
   pushError: (title: string, body?: string) => void;
-  pushNotice: (title: string, body?: string, agentId?: string, durationMs?: number) => void;
+  pushNotice: (title: string, body?: string, agentId?: string, durationMs?: number, id?: string) => void;
   dismissToast: (id: string) => void;
 }
 
@@ -103,10 +103,10 @@ export const useUiStore = create<UiStoreState>((set) => ({
       };
       return { toasts: [...state.toasts, toast].slice(-4) };
     }),
-  pushNotice: (title, body, agentId, durationMs) =>
+  pushNotice: (title, body, agentId, durationMs, id) =>
     set((state) => {
       const toast: ToastItem = {
-        id: `notice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        id: id ?? `notice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         title,
         body,
         type: "notice",

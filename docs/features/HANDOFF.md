@@ -720,7 +720,16 @@ useInputDelivery tests passed in the working tree. The operator subsequently
 requested suppression for fast handoffs. Desktop now waits 300 ms for matching
 delivery or a complete queue read before showing the notice. The four new
 Composer cases caught the immediate toast before the change. All 91 focused
-tests passed afterward. See [desktop queue review](#idle-queue-review) for repairs.
+tests passed afterward.
+
+Both review findings of `26884d98` and the timing-test gap are closed (INV §§1/8/17/19).
+`ui/src/lib/queuedNotice.ts` owns each desktop notice by agent and request from acceptance,
+so leaving the chat keeps it. Matching delivery, including for a closed chat, or a complete
+queue read settles it. The independent Codex `gpt-6.3-astra` Medium check
+(`tk_a755757aedb46b5e`) passed navigation and the 299/300 ms cases and found that
+attachment cleanup delayed tracking. That was repaired afterward; undoing it fails both
+new cases. All 1,791 UI tests, spec checks and the embedded build passed. No live browser
+was used.
 
 ### CI-FIRSTCHAT-BUNDLE-1 — repaired first-chat bundle selection assertion (2026-12-22)
 
@@ -1482,31 +1491,14 @@ selection folded Permissions and returned focus. Three must fixes for `/fix` fol
   bottom by 19px. Cap height by Radix's available space as well as the existing limits.
   Check the last option is visible and selectable after End in a short window.
 
-<a id="idle-queue-review"></a>
+### TRACKED-QUEUE-NOTICE-1 — Resent withdrawn text has no queue notice — **Fix model:** trivial/easy — cheapest advertised capable model.
 
-### IDLE-QUEUE-1 — Desktop queue notice grace period — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Reviewed `26884d98` in isolation. All 203 existing Composer, useInputDelivery
-and AgentScreen tests passed, including fast delivery, complete and truncated
-reads and phone feedback. Two temporary Composer probes failed. Keep the
-repairs together under one request-scoped notice owner (FS-03.R48/R50,
-INV §§1/8/19). Extend the timing cases to check 299 and 300 ms with a
-controlled clock. The current immediate and 400 ms samples would also
-accept a much shorter grace period (TS-06.R35, INV §17).
-
-- **Must fix** — Lost acknowledgment (INV §8). In `ui/src/components/chat/useInputDelivery.ts:41–48`,
-  changing agents or unmounting clears the timer even when the send remains
-  queued. After the accepted draft clears and the queue lists the request,
-  rerender Composer for another agent during the grace period. At 400 ms
-  there was no toast. Hand off pending feedback to a persistent owner keyed
-  by the original agent and request so navigation cannot lose or misattribute it.
-- **Must fix** — Stale acknowledgment (INV §19). The timer in `useInputDelivery.ts:223–236`
-  checks only the latest snapshot, then pushes a generic toast with no
-  request identity. Append matching sequenced user text at 400 ms. The toast
-  still claimed queued a second later. Treat three seconds as the maximum
-  lifetime and settle on the first matching delivery or complete post-acceptance
-  read missing the request, even after display. Check that unrelated delivery
-  and truncated reads leave it alone and cannot revive a settled notice.
+- **Worth fixing** — Found by inspection while closing IDLE-QUEUE-1; not reproduced
+  (FS-03.R48/R50, INV §8). In `ui/src/components/chat/useInputDelivery.ts`, `dispatchTracked`
+  sends text withdrawn from the queue and resent, but does nothing for a `queued`
+  response. The composer clears with no desktop toast or phone notice. Resend withdrawn
+  text to an agent whose assignment is waiting and check both surfaces. The desktop
+  can call `trackQueuedNotice`; the phone can use `setQueuedNotice`.
 
 <a id="wsl-review"></a>
 

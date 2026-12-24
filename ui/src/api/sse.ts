@@ -22,6 +22,7 @@ import { fileTabs } from "../features/fileTabs/store";
 import { listDrafts, purgeOwnerDrafts, restoreDrafts } from "../features/fileTabs/drafts";
 import { notificationAgentId, openAgentConversation } from "../lib/agentConversation";
 import { refreshInputQueries } from "../lib/heldMessage";
+import { observeQueuedDelivery } from "../lib/queuedNotice";
 import { pipelineAttentionText } from "../features/pipelines/pipelineLabels";
 import { nextMessageRecency, type RecencyEnvelope } from "../lib/messageRecency";
 
@@ -277,6 +278,7 @@ class SseClient {
         if (latePrompt || last > 0 && seq > last + 1) void this.refetchTranscript(agentId).catch(() => undefined);
       }
     }
+    observeQueuedDelivery(agentId, envelope.data);
     useTranscriptStore.getState().updatePreview(agentId, envelope.data);
     if (this.openAgents.has(agentId)) {
       useTranscriptStore.getState().appendMessage(agentId, envelope.data);

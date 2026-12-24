@@ -189,8 +189,11 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   seconds and fades out, not a standing composer line that outlives what it describes. Errors and
   recovery prompts stay in the composer. For assignment queues only, wait 300 ms after acceptance
   before showing the desktop toast. Skip it if R48's matching delivery or complete queue read
-  confirms the message has left by then. An incomplete read or another message's delivery cannot
-  suppress it. Verify with the fast handoff cases in `Composer.test.tsx`.
+  confirms the message has left by then, and remove it if that happens while it shows. Three seconds
+  is its longest life, and a settled notice does not return. An incomplete read or another message's
+  delivery cannot suppress or remove it. The notice belongs to the chat and request that were sent:
+  leaving the chat or page does not cancel it. It names that chat and opens it. Verify with the
+  waiting-assignment cases in `Composer.test.tsx` and the closed-chat delivery case in `sse.test.ts`.
   The phone has no toast surface and keeps its immediate inline notice.
 
 ### 2.3 Streaming and recovery

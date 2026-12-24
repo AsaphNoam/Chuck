@@ -1,15 +1,17 @@
 import React from "react";
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup, act } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { Composer } from "./Composer";
 import { getChatDraft, subscribeChatDraft } from "./drafts";
+import { useAgentStore } from "../../store/agentStore";
 import { useHeldStore } from "../../store/heldStore";
 import { readHeldRecovery, withdrawHeldMessage } from "../../lib/heldMessage";
-import type { AttachmentDescriptor } from "../../api/types";
+import { clearQueuedNoticesForTests } from "../../lib/queuedNotice";
+import type { AgentState, AttachmentDescriptor } from "../../api/types";
 import { useTranscriptStore } from "../../store/transcriptStore";
-import { clearAttachmentDraftCacheForTests } from "./attachments";
+import * as attachments from "./attachments";
 import { OUTCOME_TOAST_MS, useUiStore } from "../../store/uiStore";
 
 // Desktop Send/Steer outcomes are 3s toasts, not composer lines (FS-03.R50).
@@ -54,9 +56,11 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledRequest: "bypass" }));
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  clearQueuedNoticesForTests();
   useUiStore.setState({ toasts: [] });
   localStorage.clear();
-  clearAttachmentDraftCacheForTests();
+  attachments.clearAttachmentDraftCacheForTests();
   useHeldStore.setState({ byAgent: {}, afterSeqByAgent: {}, attachmentsByAgent: {}, recoveryByAgent: {}, recoveryUnreadByAgent: {}, heldIdByAgent: {}, requestIdByAgent: {}, holdRevisionByAgent: {}, queuedByAgent: {} });
   useTranscriptStore.setState({ byAgent: {}, rawByAgent: {}, pending: {}, appliedSeq: {} });
   server.resetHandlers();
@@ -573,29 +577,113 @@ describe("Composer queued follow-up and steering", () => {
     expect(useTranscriptStore.getState().byAgent.a_1 ?? []).toHaveLength(0);
   });
 
-  it.each(["pending", "delivered", "removed", "truncated"])("delays assignment feedback for a fast handoff (%s)", async (state) => {
-    const queued = state === "removed" || state === "truncated" ? [] :
-      [{ request_id: "req-q", text: "use opus for the fix", assignment_task_id: "task_1", attachments: [] }];
-    server.use(http.post("/api/sessions/:id/prompt", () =>
-      HttpResponse.json({ accepted: true, agent_id: "a_1", delivery: "queued", attachment_delivery: "queued", after_seq: 0, request_id: "req-q" }, { status: 202 })),
-      http.get("/api/sessions/:id/prompt", () => HttpResponse.json({ agent_id: "a_1", text: "", after_seq: 0, queued, queued_more: state === "truncated" })));
-    render(<Composer agentId="a_1" busy={false} />);
-    const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
-
-    type(ta, "use opus for the fix");
-    fireEvent.keyDown(ta, { key: "Enter" });
-
-    await waitFor(() => expect(ta.value).toBe(""));
-    expect(outcomeToasts()).toEqual([]);
-    act(() => useTranscriptStore.getState().appendMessage("a_1", {
-      kind: "user_text", seq: 42, request_id: state === "delivered" ? "req-q" : "other", text: "use opus for the fix",
+  describe("queued for a waiting assignment (FS-03.R48/R50)", () => {
+    const NOTICE = "Queued — it will be delivered when the agent's assignment continues.";
+    const entry = { request_id: "req-q", text: "use opus for the fix", assignment_task_id: "task_1", attachments: [] };
+    let snapshot: { queued: unknown[]; queued_more?: boolean };
+    const deliver = (request_id: string) => act(() => useTranscriptStore.getState().appendMessage("a_1", {
+      kind: "user_text", seq: request_id === "req-q" ? 43 : 42, request_id, text: entry.text,
     }));
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 400)); });
-    expect(outcomeToasts()).toEqual(state === "removed" || state === "delivered" ? [] :
-      ["Queued — it will be delivered when the agent's assignment continues."]);
-    expect(ta.value).toBe("");
-    expect(useHeldStore.getState().byAgent.a_1).toBeUndefined();
-    expect(useTranscriptStore.getState().byAgent.a_1).toHaveLength(1);
+    const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+    // Only the notice clock is controlled; requests settle on real I/O.
+    const until = async (done: () => boolean) => {
+      for (let i = 0; i < 500 && !done(); i++) await act(async () => { await new Promise((resolve) => setImmediate(resolve)); });
+      expect(done()).toBe(true);
+    };
+    const queueRead = () => useHeldStore.getState().queuedByAgent.a_1;
+    const send = async (leave?: (view: ReturnType<typeof render>) => void, { file, accepted = () => !!queueRead() }: { file?: File; accepted?: () => boolean } = {}) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      server.use(
+        http.post("/api/sessions/:id/prompt", () => HttpResponse.json({ accepted: true, agent_id: "a_1", delivery: "queued", attachment_delivery: "queued", after_seq: 0, request_id: "req-q" }, { status: 202 })),
+        http.get("/api/sessions/:id/prompt", () => HttpResponse.json({ agent_id: "a_1", text: "", after_seq: 0, ...snapshot })));
+      const view = render(<Composer agentId="a_1" busy={false} />);
+      const ta = screen.getByRole("textbox") as HTMLTextAreaElement;
+      type(ta, entry.text);
+      if (file) fireEvent.change(screen.getByLabelText("Choose files to attach"), { target: { files: [file] } });
+      fireEvent.keyDown(ta, { key: "Enter" });
+      leave?.(view);
+      await until(accepted);
+      if (!leave) expect(ta.value).toBe("");
+      return view;
+    };
+    beforeEach(() => { snapshot = { queued: [entry] }; });
+
+    it.each(["pending", "delivered", "removed", "truncated"])("waits 300 ms before the notice (%s)", async (state) => {
+      if (state === "removed" || state === "truncated") snapshot = { queued: [], queued_more: state === "truncated" };
+      await send();
+      deliver(state === "delivered" ? "req-q" : "other");
+      advance(299);
+      expect(outcomeToasts()).toEqual([]);
+      advance(1);
+      expect(outcomeToasts()).toEqual(state === "removed" || state === "delivered" ? [] : [NOTICE]);
+      expect(useHeldStore.getState().byAgent.a_1).toBeUndefined();
+      expect(useTranscriptStore.getState().byAgent.a_1).toHaveLength(1);
+    });
+
+    it.each([
+      ["another chat", false], ["another chat", true], ["unmounted", false],
+    ] as const)("keeps the notice with its own chat after leaving it (%s, before acceptance: %s)", async (destination, early) => {
+      useAgentStore.setState({ agents: { a_1: { agent_id: "a_1", name: "Sender" } as AgentState } });
+      const leave = (view: ReturnType<typeof render>) => destination === "unmounted"
+        ? view.unmount() : view.rerender(<Composer agentId="a_2" busy={false} />);
+      const view = await send(early ? leave : undefined);
+      if (!early) leave(view);
+      advance(300);
+      expect(outcomeToasts()).toEqual([NOTICE]);
+      expect(useUiStore.getState().toasts[0]).toMatchObject({ agentId: "a_1", body: "Sender" });
+      useAgentStore.setState({ agents: {} });
+    });
+
+    it.each(["delivery", "queue read"])("removes a shown notice on its own %s and never shows it again", async (evidence) => {
+      await send();
+      advance(300);
+      deliver("other");
+      snapshot = { queued: [], queued_more: true };
+      await act(() => readHeldRecovery("a_1"));
+      expect(outcomeToasts()).toEqual([NOTICE]);
+
+      if (evidence === "delivery") deliver("req-q");
+      else {
+        snapshot = { queued: [] };
+        await act(() => readHeldRecovery("a_1"));
+      }
+      expect(outcomeToasts()).toEqual([]);
+      snapshot = { queued: [entry] };
+      await act(() => readHeldRecovery("a_1"));
+      advance(OUTCOME_TOAST_MS);
+      expect(outcomeToasts()).toEqual([]);
+    });
+
+    it.each(["still queued", "left the queue"])("starts at acceptance while attachment cleanup is pending (%s)", async (state) => {
+      let finishCleanup = () => {};
+      const cleanup = vi.spyOn(attachments, "removeAcceptedAttachments").mockImplementation(() => new Promise<void>((resolve) => { finishCleanup = resolve; }));
+      await send(undefined, { file: new File(["notes"], "notes.txt", { type: "text/plain" }), accepted: () => cleanup.mock.calls.length > 0 });
+      if (state === "left the queue") {
+        snapshot = { queued: [] };
+        await act(() => readHeldRecovery("a_1"));
+      }
+      const expected = state === "still queued" ? [NOTICE] : [];
+      advance(299);
+      expect(outcomeToasts()).toEqual([]);
+      advance(1);
+      expect(outcomeToasts()).toEqual(expected);
+
+      // The read after cleanup is cut short, so it proves nothing new.
+      snapshot = { queued: [], queued_more: true };
+      const before = queueRead();
+      finishCleanup();
+      await until(() => queueRead() !== before);
+      advance(300);
+      expect(outcomeToasts()).toEqual(expected);
+    });
+
+    it("removes an unsettled notice after three seconds", async () => {
+      await send();
+      advance(300 + OUTCOME_TOAST_MS - 1);
+      expect(outcomeToasts()).toEqual([NOTICE]);
+      advance(1);
+      expect(outcomeToasts()).toEqual([]);
+    });
   });
 
   it("keeps queued assignment input from the prompt read, out of the transcript and the composer, until the read drops it (GOAL-LED-11)", async () => {
