@@ -226,3 +226,64 @@ func TestShutdownCancelsLaunchCommittedByAFinishedRequest(t *testing.T) {
 		t.Fatalf("dispatch after shutdown admitted the task: %s", task.State)
 	}
 }
+
+// WSL-CLI-1, TS-10.R17, INV §5: a pass that was already waiting for the sweep
+// when shutdown began reserves nothing. Its reservation would outlive the
+// process and cost an attempt at the next startup without any launch.
+func TestQueuedDispatchPassAdmitsNothingAfterShutdownBegins(t *testing.T) {
+	srv, _ := wakeTestServer(t)
+	task := newLaunchTask(t, srv, "queued behind shutdown")
+	if task.State != state.TaskReady {
+		t.Fatalf("new task = %s, want ready", task.State)
+	}
+	// Stand in for shutdown holding the sweep while the pass queues behind it.
+	srv.taskSweepMu.Lock()
+	passed := make(chan struct{})
+	go func() {
+		defer close(passed)
+		srv.dispatchCommittedTasks()
+	}()
+	time.Sleep(100 * time.Millisecond)
+	srv.cancelLifetime()
+	srv.taskSweepMu.Unlock()
+	<-passed
+	got, err := srv.stateStore.ReadTask(task.TaskID)
+	if err != nil || got.State != state.TaskReady || got.Revision != task.Revision {
+		t.Fatalf("task after shutdown = %s/%d err=%v, want it untouched at ready/%d", got.State, got.Revision, err, task.Revision)
+	}
+}
+
+// TS-10.R17: the other half of that exclusion. Shutdown of a real server does
+// not begin in the middle of a pass that is still admitting work.
+func TestShutdownWaitsForTheDispatchPassInProgress(t *testing.T) {
+	srv, _ := wakeTestServer(t)
+	srv.cfg.Port = freePort(t)
+	published := make(chan struct{})
+	srv.OnReady = func() error { close(published); return nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stopped := make(chan error, 1)
+	go func() { stopped <- srv.Start(ctx) }()
+	<-published
+
+	srv.taskSweepMu.Lock()
+	cancel()
+	select {
+	case <-srv.lifetime.Done():
+		srv.taskSweepMu.Unlock()
+		t.Fatal("shutdown began while a pass was admitting")
+	case <-time.After(200 * time.Millisecond):
+	}
+	srv.taskSweepMu.Unlock()
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatalf("shutdown: %v", err)
+		}
+	case <-time.After(shutdownTimeout):
+		t.Fatal("shutdown did not finish after the pass")
+	}
+	if srv.lifetime.Err() == nil {
+		t.Fatal("shutdown left the server lifetime open")
+	}
+}

@@ -113,16 +113,30 @@ func (s *Server) dispatchCommittedTasks() {
 	s.dispatchReadyTasks(s.lifetime)
 }
 
+// beginShutdown ends the server's lifetime between dispatch passes. A pass
+// already admitting finishes its bounded batch first, and a queued one then sees
+// the ended lifetime, so no start is reserved after shutdown begins and charged
+// an attempt at the next startup (TS-10.R17, FS-16.R25, INV §5).
+func (s *Server) beginShutdown() {
+	s.taskSweepMu.Lock()
+	defer s.taskSweepMu.Unlock()
+	s.cancelLifetime()
+}
+
 // dispatchReadyTasks admits ready work in the order it became ready, up to the
 // budget. Admission is serial and the effect is not: the admitting statement is
 // one fast write whose order is the promise (FS-16.R7), while a launch takes
 // seconds and must not hold the pass behind it. ctx must outlive those launches.
 func (s *Server) dispatchReadyTasks(ctx context.Context) {
-	if s.recovering.Load() || s.registry == nil || ctx.Err() != nil {
+	if s.recovering.Load() || s.registry == nil {
 		return
 	}
 	s.taskSweepMu.Lock()
 	defer s.taskSweepMu.Unlock()
+	// Checked under the lock beginShutdown takes, so it holds for the whole pass.
+	if ctx.Err() != nil {
+		return
+	}
 	budget := s.taskConcurrencyBudget()
 	capacityBlocked := s.taskSweepCapacityBlocked
 	if capacityBlocked {
