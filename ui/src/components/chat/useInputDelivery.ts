@@ -15,6 +15,8 @@ function sameAttachmentSet(left: DraftAttachment[], right: DraftAttachment[]) {
   return left.length === right.length && left.every((file) => right.some((candidate) => candidate.id === file.id));
 }
 
+const HELD_NOTICE = "Held — it will be sent when the current turn ends.";
+
 type Projection = {
   beforeSend?: () => number;
   acceptPrompt?: (result: PromptResult, pending: PendingAttachmentSend, beforeSeq: number) => void;
@@ -69,6 +71,19 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
   const matchingRetry = (text: string, files: DraftAttachment[]) =>
     retry && retry.text === text && sameAttachmentSet(retry.files, files) &&
       (!retry.draftRequestId || retry.draftRequestId === chatDraftRequestId(agentId)) ? retry : null;
+
+  // Every accepted Send acknowledges a waiting queue here, withdrawn text
+  // included. Call it at acceptance: later storage cleanup can be slow.
+  const acknowledgeWaiting = (result: PromptResult, requestId: string) => {
+    if (result.delivery === "queued" && !view.phone) trackQueuedNotice(agentId, requestId);
+    if (!view.phone || currentAgent.current !== agentId) return;
+    if (result.delivery === "queued") {
+      if (view.setQueuedNotice) view.setQueuedNotice(requestId);
+      else view.setNotice(QUEUED_FOR_ASSIGNMENT_NOTICE);
+    } else if (result.delivery === "held" || result.attachment_delivery === "held") {
+      view.setNotice(HELD_NOTICE);
+    }
+  };
 
   const deliver = async (text: string, files: DraftAttachment[], steer = false, options: {
     retry?: PendingAttachmentSend;
@@ -177,9 +192,7 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
         return;
       }
       if (prompt && !quotaPending) projection.acceptPrompt?.(prompt, pending, beforeSeq);
-      // Acceptance starts the notice; the storage cleanup below can be slow.
-      const queuedId = prompt?.request_id || pending.requestId;
-      if (prompt?.delivery === "queued" && !view.phone) trackQueuedNotice(agentId, queuedId);
+      if (prompt && !quotaPending) acknowledgeWaiting(prompt, prompt.request_id || pending.requestId);
       if (steered) await projection.acceptSteer(steered, options.held?.id);
       // Hydration can change the tab-local revision before a restored retry.
       // Its saved mark still identifies the original submission.
@@ -208,11 +221,7 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
         const outcome = (text: string) => view.phone
           ? view.setNotice(text)
           : useUiStore.getState().pushNotice(text, undefined, undefined, OUTCOME_TOAST_MS);
-        if (prompt?.delivery === "queued") {
-          if (view.phone && view.setQueuedNotice) view.setQueuedNotice(queuedId);
-          else if (view.phone) outcome(QUEUED_FOR_ASSIGNMENT_NOTICE);
-        }
-        else if (view.phone && (prompt?.delivery === "held" || status === "held")) view.setNotice("Held — it will be sent when the current turn ends.");
+        if (steered && view.phone && status === "held") view.setNotice(HELD_NOTICE);
         else if (steered) outcome(steered.outcome === "steered"
           ? "Delivered into the running turn."
           : "That turn had already ended — sent as a new turn.");
@@ -269,6 +278,7 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
         message = "This message is available in recovery. Check its delivery outcome there.";
       } else if (response.delivery !== "quota_pending") {
         projection.acceptPrompt?.(response, { ...send, text: trackedSendText(send), steer: false }, projection.beforeSend?.() ?? 0);
+        acknowledgeWaiting(response, response.request_id || send.requestId);
       }
     } catch (reason) {
       decision = await getDraftAdmission(agentId, send.requestId).catch(() => "unresolved");
@@ -290,6 +300,7 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
     active.current.add(agentId);
     setInFlight(running => ({ ...running, [agentId]: true }));
     view.setError(null);
+    view.setNotice(null);
     try {
       const decision: DraftAdmission = await getDraftAdmission(agentId, send.requestId).catch(() => "unresolved");
       if (decision === "unresolved") await dispatchTracked(send);

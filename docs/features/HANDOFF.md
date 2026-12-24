@@ -1434,15 +1434,6 @@ selection folded Permissions and returned focus. Three must fixes for `/fix` fol
   bottom by 19px. Cap height by Radix's available space as well as the existing limits.
   Check the last option is visible and selectable after End in a short window.
 
-### TRACKED-QUEUE-NOTICE-1 — Resent withdrawn text has no queue notice — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Worth fixing** — Found by inspection while closing IDLE-QUEUE-1; not reproduced
-  (FS-03.R48/R50, INV §8). In `ui/src/components/chat/useInputDelivery.ts`, `dispatchTracked`
-  sends text withdrawn from the queue and resent, but does nothing for a `queued`
-  response. The composer clears with no desktop toast or phone notice. Resend withdrawn
-  text to an agent whose assignment is waiting and check both surfaces. The desktop
-  can call `trackQueuedNotice`; the phone can use `setQueuedNotice`.
-
 <a id="wsl-review"></a>
 
 ### Run Chuck in Ubuntu on WSL 2 — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.

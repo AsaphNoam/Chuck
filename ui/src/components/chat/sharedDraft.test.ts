@@ -136,6 +136,44 @@ describe("shared chat draft ownership (FS-03.R36/R133, TS-08.R186)", () => {
     expect(storedText(id)).toBe(newer ? "Original" : "");
   });
 
+  // TRACKED-QUEUE-NOTICE-1 (FS-03.R48/R50): resent withdrawn text is
+  // acknowledged like any other accepted Send, on its first try or a retry.
+  it.each([
+    { phone: false, retried: false }, { phone: false, retried: true },
+    { phone: true, retried: false }, { phone: true, retried: true },
+  ])("acknowledges withdrawn text that waits for the assignment (phone=$phone, retried=$retried)", async ({ phone, retried }) => {
+    const id = "withdrawn-resend";
+    const tab = await openTab(id);
+    const { useUiStore } = await import("../../store/uiStore");
+    await tab.queue.storeWithdrawnDraft(id, {
+      handoff_token: "hand_1", handoff_expires_at: new Date(Date.now() + 60_000).toISOString(),
+      message: { request_id: "original", text: "Withdrawn text" },
+    } as Parameters<typeof tab.queue.storeWithdrawnDraft>[1]);
+    const setQueuedNotice = vi.fn();
+    const { result } = renderHook(() => tab.useInputDelivery(id, {
+      acceptSteer: vi.fn(), refreshRecovery: vi.fn(),
+    }, { phone, clearDraft: vi.fn(), setError: vi.fn(), setNotice: vi.fn(), setQueuedNotice, setAttachmentError: vi.fn() }));
+    let sentId = "";
+    const queued = async (request: RequestInit) => {
+      sentId = JSON.parse(String(request.body)).request_id;
+      return { delivery: "queued", request_id: sentId };
+    };
+    shared.dispatch = retried ? async () => { throw new Error("Lost response"); } : queued;
+    await act(async () => result.current.deliver("Withdrawn text", []));
+    if (retried) {
+      expect(result.current.trackedSends).toHaveLength(1);
+      expect(setQueuedNotice).not.toHaveBeenCalled();
+      shared.dispatch = queued;
+      await act(async () => result.current.retryTracked(result.current.trackedSends[0]));
+    }
+    expect(storedText(id)).toBe("");
+    expect(stored(id)?.sends).toEqual([]);
+    if (phone) expect(setQueuedNotice.mock.calls).toEqual([[sentId]]);
+    else await vi.waitFor(() => expect(useUiStore.getState().toasts.map((toast) => toast.title))
+      .toEqual(["Queued — it will be delivered when the agent's assignment continues."]));
+    if (!phone) expect(setQueuedNotice).not.toHaveBeenCalled();
+  });
+
   // CHAT-QUEUE-1: tab A's accepted ordinary Send clears only what it sent.
   it("keeps another tab's newer draft and later withdrawal when an ordinary Send is accepted", async () => {
     const a = await openTab("a_x");

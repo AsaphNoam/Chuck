@@ -193,7 +193,8 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   is its longest life, and a settled notice does not return. An incomplete read or another message's
   delivery cannot suppress or remove it. The notice belongs to the chat and request that were sent:
   leaving the chat or page does not cancel it. It names that chat and opens it. Verify with the
-  waiting-assignment cases in `Composer.test.tsx` and the closed-chat delivery case in `sse.test.ts`.
+  waiting-assignment cases in `Composer.test.tsx`, the closed-chat delivery case in `sse.test.ts`
+  and the resent withdrawn-text cases in `sharedDraft.test.ts`.
   The phone has no toast surface and keeps its immediate inline notice.
 
 ### 2.3 Streaming and recovery
