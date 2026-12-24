@@ -55,6 +55,14 @@
       ],
       "verified": true,
       "evidence": "Operator waiver exception for SKILL-PICK-IME-1, limited to tag v0.31.0 after v0.30.0; the finding stays open and its physical check stays owed. Independent Chuck blankslate Codex gpt-6.3-astra Medium tk_735f08fd9587f5a6 found no material defects in the exception, its tests or the waiver records. All 13 gate tests passed. Removing the entry, or ignoring its tag or previous release, each failed a test. make check-specs passed. No product code changed and no product suite was rerun."
+    },
+    {
+      "kind": "coverage",
+      "commits": [
+        "39869e03421c64394d1819a2b76af483b968011f"
+      ],
+      "verified": true,
+      "evidence": "Independent orchestrator inspection of the release closeout: no product code, dependencies or build inputs changed. The ready-change index now reflects the passed hosted Ubuntu and published Mac checks while retaining manual checks as owed; two Antigravity links now target the archived original findings with matching anchors and unchanged activation gates. Publication notes and handoff match the successful tagged run and retain the v0.31.0-only waivers. make check-specs, the 13 release-gate tests, link/anchor checks and git diff --check passed. This coverage records state and link maintenance only, without closing findings or claiming native qualification."
     }
   ]
 }

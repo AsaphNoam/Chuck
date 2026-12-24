@@ -123,7 +123,8 @@ all remain owed in the [acceptance gates](../../features/ACCEPTANCE-GATES.md).
 22:23:36 UTC (2026-12-25 local) from `ceefb78fd54a477d071775785c84d8a81f25bf30`. Main advanced
 from `395ac313` by two documentation commits in the same atomic push as the annotated tag
 `Release v0.31.0` (`78e5991f08a79b967ad3c65fe2d7575e8576b09e`). GitHub reports it as the latest
-release. The release page has no description; these notes were not posted there.
+release. The release page includes a public summary, database-upgrade warning and verification
+limits, with a link to these detailed notes.
 
 The [tagged release run](https://github.com/AsaphNoam/Chuck/actions/runs/51675041580) passed on its
 first attempt: the receipt gate under the Android exception, Mac assembly and fresh installation,
