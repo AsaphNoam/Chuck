@@ -29,8 +29,11 @@ Follow the selected skill. Archives are not live queues.
   Independent architectural review of `59838a06` is complete. The six
   [ARCH-POST030 repairs](#arch-post030) are verified in the
   [receipt](../archive/reviews/architecture/v0.30.0-next.json).
-  Tagging also waits on the two decisions in
-  [Blocked on human](#blocked-on-human). Main was pushed through `05b25236` on 2026-12-24,
+  The operator waived two sets of checks for v0.31.0 only on 2026-12-24: SKILL-PICK-IME-1 on a
+  physical Android phone, and the Ubuntu desktop, SSH and signed-in provider
+  [rows](ACCEPTANCE-GATES.md#ubuntu-lts-releases). All remain unverified. Pushing main and the
+  tag is authorized once the automated checks and receipt pass. The publication worker is next.
+  Main was pushed through `05b25236` on 2026-12-24,
   and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51638910631) passed there.
   The [unpublished release run](https://github.com/AsaphNoam/Chuck/actions/runs/51638905730)
   passed both Ubuntu assemblies and all four Ubuntu install jobs. The run as a whole failed:
@@ -102,7 +105,8 @@ Follow the selected skill. Archives are not live queues.
   Recovery pagination and retained-history scaling are verified. `302a6e2a` closes
   Switch refusal and rollback verification. See the [receipt](../archive/reviews/architecture/v0.29.0-next.json)
   and [fix evidence](../archive/reviews/architecture/v0.30.0-prepared-fix-evidence.md).
-  Only SKILL-PICK-IME-1 has a v0.30.0 waiver. Physical Android evidence remains owed.
+  SKILL-PICK-IME-1 was waived for v0.30.0, then separately for v0.31.0. Physical Android
+  evidence remains owed.
 - **Verification:** Native, provider and device gates in
   [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) remain owed, including FS-09.A56 for Antigravity.
 - **Gemini CLI research (2026-11-29):** General onboarding deferred. The
@@ -1700,23 +1704,14 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   Chromium with a Pixel profile verifies node replacement, focus, caret, the retained blue name,
   and canonical saved draft. Independent fix review found no material defects. Physical Android
   keyboard verification remains owed in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-  The operator approved publishing v0.30.0 with this check waived for that version only.
+  The operator waived this check for v0.30.0 on 2026-12-22 and for v0.31.0 on 2026-12-24. Each
+  waiver covers that version only.
 
   **SKILL-PICK-PAINT-1 repaired.** The active-pick selector now overrides the phone's default
   textarea color. The rendered phone matrix verifies transparent native text under the blue layer
   at 360, 390 and 430px (TS-08.R180, INV §§13/17). The rendered suite went from 41/45 to 45/45.
 
 ## Blocked on human
-
-**v0.31.0 publication.** Two choices are open. Preparation and the architectural review can
-proceed without them.
-
-- **SKILL-PICK-IME-1.** The Android keyboard check is still an open Must fix, and its waiver covered
-  v0.30.0 only. The release gate rejects v0.31.0 until the check passes on a phone or the
-  operator waives it for v0.31.0. A waiver needs an entry in the gate's exception list.
-- **First Ubuntu release.** The [Ubuntu gates](ACCEPTANCE-GATES.md#ubuntu-lts-releases) are owed
-  before the first published Ubuntu release. The unpublished hosted run has passed for Ubuntu.
-  The operator decides whether the desktop, SSH, signed-in provider and Mac upgrade rows must pass first or are waived.
 
 Antigravity inclusion for `darwin-arm64` needs an applicable redistribution grant from Google
 or a repository record of such a grant. The release owner owns that decision and evidence before

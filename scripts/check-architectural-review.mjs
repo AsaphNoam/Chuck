@@ -16,6 +16,7 @@ const receiptRoot = 'docs/archive/reviews/architecture/';
 const releaseExceptions = [
   { release: 'v0.28.0', previous: 'v0.27.0', finding: 'ARCH-POST027-1' },
   { release: 'v0.30.0', previous: 'v0.29.0', finding: 'SKILL-PICK-IME-1' },
+  { release: 'v0.31.0', previous: 'v0.30.0', finding: 'SKILL-PICK-IME-1' },
 ];
 
 function committed(candidate, path) {

@@ -55,7 +55,8 @@ All checks ran on 2026-12-24 on the candidate based on `e4f94307`, on an Apple-s
   dependency or configuration changed afterwards.
 - **Build:** `make dist VERSION=0.31.0` passed. The binary reports 0.31.0 with `sqlite_fts5`, and
   the generated embedded index matches the tracked one.
-- **Release gate:** its 12 tests passed. The gate itself refuses the candidate for now (below).
+- **Release gate:** its 12 tests passed. At that point the gate refused the candidate; the
+  Android waiver below came later.
 
 No release archive was assembled locally. Hosted CI does that. Logs are in shared resources
 under `release-v0.31.0/`.
@@ -78,13 +79,22 @@ these checksums identify only the tested ones. [Main CI](https://github.com/Asap
 passed on the same commit. Logs and manifests are in shared resources under
 `release-v0.31.0/ubuntu-preflight-51638905730/`.
 
-## Open before tagging
+## Checks waived for this release
 
-- **SKILL-PICK-IME-1.** The physical Android check is owed. Its waiver covered v0.30.0 only, so
-  the gate also refuses v0.31.0 until the check passes or the operator grants a new waiver.
-- **Ubuntu.** The desktop, SSH, signed-in provider and Mac upgrade
-  [gates](../../features/ACCEPTANCE-GATES.md#ubuntu-lts-releases) are owed before the first published
-  Ubuntu release, unless the operator waives them.
+On 2026-12-24 the operator waived these checks for v0.31.0 only. None of them has been run, and
+all remain owed in the [acceptance gates](../../features/ACCEPTANCE-GATES.md).
+
+- **Android keyboard (SKILL-PICK-IME-1).** The skill picker repair has not been confirmed on a
+  physical Android phone. The finding stays open, and the release gate excepts it for this
+  version alone.
+- **Ubuntu.** Desktop install and first-run setup, access over SSH from another computer, and
+  signed-in Claude and Codex use have not been checked on x64 or ARM64.
+
+## Still required
+
+Hosted CI must assemble the Mac archive and check the complete asset set before publication.
+After publication, the published release must be installed on a Mac over the previous one, then
+updated and rolled back.
 
 The [WSL 2 matrix](../../features/ACCEPTANCE-GATES.md#wsl-2) and the remaining signed-in provider,
 device and redistribution checks stay with their owners in the

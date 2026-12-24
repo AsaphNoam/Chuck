@@ -387,6 +387,11 @@ locally and in release CI. For release tag v0.30.0 after v0.29.0 it excepts that
 in the receipt and its single-finding handoff entry. The check remains outstanding. A complete
 prepared-candidate review and all other release checks are required.
 
+**One-finding exception — v0.31.0 (2026-12-24):** the operator waived the same physical Android
+check for this version. For release tag v0.31.0 after v0.30.0 the gate excepts only
+SKILL-PICK-IME-1, on the v0.30.0 terms above. The check remains outstanding, and later releases
+use the normal gate.
+
 **R37 (implemented 2026-12-09; R31-capped credentialed runs owed) — The December ACP refresh has reproducible inputs and bounded parity gates.**
 For FS-09.R89–R91/A57–A59 and TS-04.R119–R122, pin Claude ACP `0.115.1`, Codex ACP `2.13.0`
 and direct Codex `0.172.0`. Resolve one compatible Codex installation, not a second transitive

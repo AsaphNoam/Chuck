@@ -279,7 +279,8 @@ Keep each route unavailable until its own receipt qualifies it.
   still open suggestions. For SKILL-PICK-IME-1 on Android Chrome, type `/work` in an empty draft,
   tap **Work**, type `after`, and press Space. Verify the keyboard stays open, the blue `work`
   stays intact, and ordinary keyboard correction still works in the following text. The operator
-  waived this physical Android check for v0.30.0 on 2026-12-22. Physical evidence remains owed. Also accept
+  waived this physical Android check for v0.30.0 on 2026-12-22 and for v0.31.0 on 2026-12-24.
+  Physical evidence remains owed. Also accept
   a real Codex `$` skill and a Claude command against live
   adapters. Rendered Chromium evidence with a stubbed API: `ui/scripts/skill-names-render.mjs`,
   40/40 (desktop in all four appearances; phone at 360/390/430px).
@@ -489,9 +490,10 @@ Keep each route unavailable until its own receipt qualifies it.
 
 <a id="ubuntu-lts-releases"></a>
 
-- **Ubuntu LTS releases (FS-10.A17–A19, TS-06.R41/R44).** The release owner owes these before
-  the first published Ubuntu release. ARM64 packaged install, adapter and provider start-up, full-text
-  search, a headless dashboard and the fake-provider journey passed on disposable 24.04 and 26.04
+- **Ubuntu LTS releases (FS-10.A17–A19, TS-06.R41/R44).** On 2026-12-24 the operator
+  waived the desktop, SSH and signed-in provider rows for publishing v0.31.0 only. Those rows
+  remain owed and unverified. The hosted asset-set check and the Mac row are not waived.
+  ARM64 packaged install, adapter and provider start-up, full-text search, a headless dashboard and the fake-provider journey passed on disposable 24.04 and 26.04
   machines on 2026-12-24.
   - **Hosted run: Ubuntu jobs passed 2026-12-24** on `05b25236` in the
     [unpublished run](https://github.com/AsaphNoam/Chuck/actions/runs/51638905730).
@@ -507,7 +509,8 @@ Keep each route unavailable until its own receipt qualifies it.
     one approval and denial, cancellation, Steer where supported, a role or skill, an MCP action).
     **Claude Installed:** owed. **Claude Bundled:** owed. **Codex Installed:** owed.
     **Codex Bundled:** owed.
-  - **Mac.** Install the published release over the previous one on a Mac, then update and roll back.
+  - **Mac, after publication.** Install the published release over the previous one on a Mac, then
+    update and roll back.
 
 - **TS-06.R31 / FS-09.A40/A42/A46/A47/R78 / FS-10.A10–A12:** finite four-combination provider
   smoke (each provider with current Bundle and one current Installed CLI), plus Installed update →
