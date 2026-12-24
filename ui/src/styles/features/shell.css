@@ -119,7 +119,7 @@
   text-decoration: none;
 }
 
-.project-nav > a > span {
+.project-nav > a > span:first-child {
   background: color-mix(in srgb, var(--ad-border-default) 25%, var(--ad-surface-panel));
   border: var(--ad-border-thin) solid var(--ad-border-default);
   border-radius: var(--ad-radius-medium) var(--ad-radius-medium) 0 0;
@@ -135,7 +135,7 @@
 }
 
 /* The project's accent is a supporting strip, full strength only when selected. */
-.project-nav > a > span::after {
+.project-nav > a > span:first-child::after {
   background: var(--ad-project-accent, var(--ad-border-strong));
   content: "";
   height: 3px;
@@ -146,26 +146,26 @@
   top: 0;
 }
 
-.project-nav > a > span,
-.project-nav-menu a > span {
+.project-nav > a > span:first-child,
+.project-nav-menu a > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.project-nav > a:hover > span {
+.project-nav > a:hover > span:first-child {
   background: var(--ad-surface-panel);
   color: var(--ad-text-primary);
 }
 
-.project-nav > a.active > span {
+.project-nav > a.active > span:first-child {
   background: var(--ad-surface-canvas);
   border-bottom-color: var(--ad-surface-canvas);
   color: var(--ad-text-primary);
   font-weight: 600;
 }
 
-.project-nav > a.active > span::after {
+.project-nav > a.active > span:first-child::after {
   opacity: 1;
 }
 
@@ -173,9 +173,80 @@
   outline: none;
 }
 
-.project-nav > a:focus-visible > span {
+.project-nav > a:focus-visible > span:first-child {
   outline: var(--ad-border-thick) solid var(--ad-action-secondary);
   outline-offset: calc(-1 * var(--ad-border-thick));
+}
+
+/* Busy count (FS-12.R75): the number sits still inside a slowly turning arc. It is a
+   sibling of the title, so the title keeps its own truncation. */
+.project-nav > a,
+.project-nav-menu a {
+  position: relative;
+}
+
+.project-nav > a:has(.project-nav-busy) > span:first-child {
+  max-width: 186px;
+  padding-right: var(--ad-space-8);
+}
+
+.project-nav-busy {
+  border-radius: var(--ad-radius-round);
+  color: var(--ad-text-primary);
+  display: inline-grid;
+  font-family: var(--ad-font-text);
+  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  height: 20px;
+  line-height: 1;
+  place-items: center;
+  position: absolute;
+  right: var(--ad-space-2);
+  top: var(--ad-space-2);
+  width: 20px;
+}
+
+.project-nav-busy svg {
+  animation: ad-spin 3.2s linear infinite;
+  fill: none;
+  inset: 0;
+  position: absolute;
+  stroke: var(--ad-state-busy);
+  stroke-width: 2;
+}
+
+.project-nav-busy circle:first-child {
+  opacity: 0.28;
+}
+
+.project-nav-busy circle:last-child {
+  stroke-dasharray: 35 360;
+  stroke-linecap: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-nav-busy svg { animation: none; }
+}
+
+/* Smaller windows move the count to the tab's corner so names keep their room. */
+@media (max-width: 1199px) {
+  .project-nav {
+    padding-left: var(--ad-space-1);
+  }
+
+  .project-nav > a > span:first-child,
+  .project-nav > a:has(.project-nav-busy) > span:first-child {
+    padding: 0 var(--ad-space-1);
+  }
+
+  .project-nav > a > .project-nav-busy {
+    background: var(--ad-surface-panel);
+    outline: var(--ad-border-thick) solid var(--ad-surface-panel);
+    right: -6px;
+    top: -12px;
+    z-index: 1;
+  }
 }
 
 .project-nav-overflow {
@@ -194,6 +265,15 @@
   font-size: var(--ad-size-compact);
   height: 26px;
   padding: 0 var(--ad-space-2);
+}
+
+.project-nav-overflow > button > .project-nav-busy {
+  height: 18px;
+  position: relative;
+  right: auto;
+  top: auto;
+  vertical-align: middle;
+  width: 18px;
 }
 
 .project-nav-overflow > button:hover,
@@ -221,7 +301,7 @@
   text-decoration: none;
 }
 
-.project-nav-menu a > span {
+.project-nav-menu a > span:first-child {
   border-left: 4px solid var(--ad-project-accent);
   border-radius: var(--ad-radius-small);
   color: var(--ad-text-secondary);
@@ -231,9 +311,13 @@
   padding: var(--ad-space-2) var(--ad-space-3);
 }
 
-.project-nav-menu a:hover > span,
-.project-nav-menu a:focus-visible > span,
-.project-nav-menu a.active > span {
+.project-nav-menu a:has(.project-nav-busy) > span:first-child {
+  padding-right: var(--ad-space-8);
+}
+
+.project-nav-menu a:hover > span:first-child,
+.project-nav-menu a:focus-visible > span:first-child,
+.project-nav-menu a.active > span:first-child {
   background: var(--ad-surface-emphasis);
   color: var(--ad-text-primary);
 }

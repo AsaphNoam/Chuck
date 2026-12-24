@@ -735,6 +735,13 @@ actions at the desktop floor. It counts the same agents
 the grid shows and updates live with no refresh. A project with no agents shows no summary; its
 empty state already says so (operator request 2026-12-12).
 
+**R90 — Busy agents on project tabs.** Each R54 project link shows how many of the project's
+running, non-archived agents are `busy`. Idle, waiting, done and errored agents are not counted, and
+a project with none shows no count. Counts follow live state without a refresh. The `+n` control
+shows the total busy across the projects it hides, and each hidden project shows its own count in
+the menu. The count never changes which projects appear or their order (operator request
+2026-12-24). FS-12.R75 owns its appearance.
+
 ## 5. Acceptance criteria
 
 **A1.** Launching an agent adds its card within ~1s with no manual refresh; a status change flips the
@@ -1195,6 +1202,11 @@ grapheme cluster and another labelled with 256 `W`s leave the page without horiz
 each header keeps the logo, its label and Stop group and Archive group visible.
 *Verify:* `CardGrid.test.tsx` stylesheet check and a rendered screenshot.
 
+**A72** (R90) — With two busy, one idle and one waiting agent, a project's tab shows `2` and is
+named "Alpha: 2 busy agents"; stopped and archived agents add nothing. When its turns end the count
+disappears without a reload. A busy agent in an overflowed project counts on `+n` and in its menu
+row. *Verify:* `ActiveProjectNav.test.tsx`.
+
 ## 6. Deviations & open decisions
 
 - **Confirmed 2026-10-24 (shipped 2026-10-24):** R80–R82/A61–A63; keep this a small change using
@@ -1232,7 +1244,8 @@ each header keeps the logo, its label and Stop group and Archive group visible.
 - **Confirmed active-project shell boundary.** R54 uses `running` as the sole activity test,
   excludes unavailable project configurations, retains the current project only across its last
   agent stopping, and uses title/id alphabetical order with a `+n` overflow. It adds no pinning,
-  recency tracking, activity ranking, count badge, or project-specific persistence.
+  recency tracking, activity ranking, or project-specific persistence. R90 later added the busy
+  count, which this boundary originally excluded.
 
 - **Confirmed grid-stability and legibility boundary.** R55–R59 keep expansion in place and change
   only what the reported experience named: the pane's track span, an explicit collapse control, one

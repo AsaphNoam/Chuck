@@ -670,6 +670,12 @@ Requirements are user-observable.
   Think Tank setup, Rename, Move to group, Switch runtime, New role, New project or Add backend
   restores focus to the opener or the card's conversation link. Entering queued-message or file
   editing puts focus in the editable text when it is ready.
+- **R75 — Busy count on project tabs.** FS-02.R90's count is a still number inside a pale ring in
+  the busy state color, with one short arc turning once every 3.2 seconds. It follows the project
+  name. Below 1200px it sits on the tab's top corner so names keep their room. The `+n` control
+  and its menu rows use the same ring. With reduced motion the arc does not turn. The link or
+  control's accessible name states the count, for example "Chuck: 3 busy agents". R39's single
+  row, link cap and 1024px fit still hold.
 
 ## 5. Acceptance criteria
 
@@ -947,6 +953,10 @@ Requirements are user-observable.
 - **A44 (R74)** — Dismiss each agent and Settings dialog using Escape, then Tab from
   the restored control. Open a queued-message edit and a file source edit and type directly
   into the focused field.
+- **A45** (R75) — In every appearance, at 1024px and 1440px, five tabs plus `+n` with one- and
+  two-digit counts stay on one row without covering a name, the primary tabs or the connection
+  state. The arc takes 3.2 seconds per turn and is still under reduced motion. *Verify:*
+  `ActiveProjectNav.test.tsx`, the visual matrix fixture and a rendered browser pass.
 
 ## 6. Deviations & open decisions
 

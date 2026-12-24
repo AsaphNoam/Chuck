@@ -55,6 +55,19 @@ describe("deriveActiveProjects", () => {
     expect(result.visible.map(({ id }) => id)).toEqual(["alpha", "bravo", "charlie", "delta", "foxtrot"]);
     expect(result.overflow.map(({ id }) => id)).toEqual(["echo"]);
   });
+
+  it("counts only running, unarchived agents that are busy", () => {
+    const busy = (id: string, project: string, running = true, archived = false) => ({ ...agent(id, project, running, archived), state: "busy" as const });
+    const agents = Object.fromEntries([
+      busy("one", "alpha"), busy("two", "alpha"), agent("idle", "alpha"),
+      { ...agent("waiting", "alpha"), state: "waiting_input" as const },
+      busy("stopped", "alpha", false), busy("archived", "alpha", true, true),
+      agent("quiet", "bravo"),
+    ].map((entry) => [entry.agent_id, entry]));
+
+    expect(deriveActiveProjects(projects, agents, undefined).visible.map(({ id, busy: count }) => [id, count]))
+      .toEqual([["alpha", 2], ["bravo", 0]]);
+  });
 });
 
 describe("ActiveProjectNav", () => {
@@ -78,6 +91,31 @@ describe("ActiveProjectNav", () => {
     overflowLink.focus();
     fireEvent.keyDown(overflowLink, { key: "Escape" });
     expect(screen.queryByRole("menuitem", { name: "Echo" })).not.toBeInTheDocument();
+  });
+
+  it("shows and names busy counts on tabs, the overflow control and its menu as agents work", () => {
+    const busy = (id: string) => ({ ...agent(id, id), state: "busy" as const });
+    useAgentStore.setState({
+      agents: Object.fromEntries(Object.keys(projects).map((id) => [id, agent(id, id)])),
+      order: Object.keys(projects), hydrated: true, hydrating: false,
+    });
+    render(<MemoryRouter><ActiveProjectNav /></MemoryRouter>);
+    expect(screen.getByRole("link", { name: "Alpha" })).toHaveTextContent(/^Alpha$/);
+
+    act(() => {
+      useAgentStore.getState().applyStateUpdate(busy("alpha"));
+      useAgentStore.getState().applyStateUpdate({ ...busy("alpha"), agent_id: "second" });
+      useAgentStore.getState().applyStateUpdate(busy("foxtrot"));
+    });
+    expect(screen.getByRole("link", { name: "Alpha: 2 busy agents" })).toHaveTextContent(/^Alpha2$/);
+    const more = screen.getByRole("button", { name: "1 more active project: 1 busy agent" });
+    expect(more).toHaveTextContent(/^\+11$/);
+    fireEvent.click(more);
+    expect(screen.getByRole("menuitem", { name: "Foxtrot: 1 busy agent" })).toHaveTextContent(/^Foxtrot1$/);
+
+    act(() => useAgentStore.getState().applyStateUpdate(agent("foxtrot", "foxtrot")));
+    expect(screen.getByRole("button", { name: "1 more active project" })).toHaveTextContent(/^\+1$/);
+    expect(screen.getByRole("menuitem", { name: "Foxtrot" })).toBeInTheDocument();
   });
 
   it("reacts to store membership changes without a retained copy", () => {

@@ -30,6 +30,12 @@ Follow the selected skill. Archives are not live queues.
   shared resources `ubuntu-support/`. Nothing was pushed or published. The README now describes
   Ubuntu installation, which works only once a release with Ubuntu assets is published.
 
+- **Busy count on project tabs (2026-12-24)** — Implemented FS-02.R90/A72 and FS-12.R75/A45 from
+  the operator's chosen design: a still number inside a slowly turning amber arc. Awaiting review
+  below. All 1,774 UI tests, spec checks, the embedded build and a Chromium pass (four appearances
+  at 1024, 1200, 1280 and 1440px, `+n` menu, live updates, reduced motion) passed with fixture
+  agents. The script and screenshot are in shared resources `busy-project-tabs/`.
+
 - **Inline launch choices (2026-12-24)** — Implemented FS-01.R65/A47 from the operator's chosen
   mockup: the desktop New Agent modal shows backend, model, effort, Fast mode and persona with
   Advanced closed. Awaiting review below. All 1,769 UI tests, spec checks, the embedded build and a Chromium
@@ -626,6 +632,9 @@ is in progress.
 
 ## Review queue
 
+- **Busy count on project tabs** — the commit titled "Show busy agent counts on project tabs"
+  (FS-02.R90/A72, FS-12.R75/A45; adjacent FS-02.R54, FS-12.R39/R58, TS-08.R44; INV §§1/2/8/13/17).
+  Check the shared `OverflowMenu`, which the chat breadcrumb also uses.
 - **Inline launch choices** — the commit titled "Show launch choices inline in the New Agent
   modal" (FS-01.R65/A47; adjacent FS-08.R39, FS-09.R61/R72, FS-21.R62; INV §§2/3/8/13/17).
   Check the shared callers: annotations, follow-up revisit, and Think Tank participants and

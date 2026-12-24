@@ -467,6 +467,7 @@ const fixtureProjects = ["Alpha", "Bravo workspace with a long title", "Charlie"
   id: title.split(" ")[0].toLowerCase(),
   title,
   color: PROJECT_COLOR_PRESETS[index].color,
+  busy: [3, 1, 0, 12, 1, 0][index],
 }));
 
 function ShellNavFixture({ visible, overflow, currentProjectID }: Parameters<typeof ProjectNav>[0]) {

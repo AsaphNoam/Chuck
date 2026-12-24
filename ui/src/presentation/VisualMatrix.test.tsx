@@ -69,8 +69,8 @@ describe("VisualMatrix", () => {
     render(<MemoryRouter><VisualMatrix /></MemoryRouter>);
     const fixture = screen.getByRole("heading", { name: "Active-project shell navigation" }).parentElement!;
     expect(fixture.querySelectorAll('nav[aria-label="Active projects"]')).toHaveLength(3);
-    expect(fixture.querySelectorAll('button[aria-label="1 more active project"]')).toHaveLength(1);
-    expect(screen.getAllByRole("link", { name: "Alpha" })).toHaveLength(3);
+    expect(fixture.querySelectorAll('button[aria-label^="1 more active project"]')).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Alpha: 3 busy agents" })).toHaveLength(3);
   });
 
   it("renders the timeline-first Pipelines contract fixture", () => {
