@@ -54,6 +54,8 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 - [Ship Chuck on Ubuntu LTS](ubuntu-support.md) — desktop and headless installations,
   updates and rollback on x64 and ARM64 for Ubuntu 24.04 and 26.04.
+- [Run Chuck in Ubuntu on WSL 2](wsl-support.md) — Windows 11 browser access,
+  Linux provider selection and restart recovery. Uses the Ubuntu release above.
 
 ## Changes in progress
 

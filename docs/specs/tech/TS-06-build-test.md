@@ -668,6 +668,68 @@ providers on each CPU and both CPU bundles in automated probes. Record OS, CPU, 
 source and outcome. Keep signed-in evidence distinct from fixtures. Update README, operator
 and development instructions, release verification and platform claims together.
 
+### Ubuntu on WSL 2
+
+**R45 (planned) — Use the Ubuntu distribution as the host.** FS-10.R34–R36 extend
+R40–R44. Reuse the exact Ubuntu installer, Linux assets, target checks, application
+root, stable writer and update transaction. No additional release artifact, Windows
+helper, service, WSL configuration edit or dependency on Windows executable interop.
+Document [Windows setup](https://ubuntu.com/wsl/docs/latest/howto/install-ubuntu-wsl2/)
+separately from the Ubuntu shell commands. Show `wsl --list --verbose`, selection
+with `wsl --distribution <name> --user <user>`, and verification of the Ubuntu version,
+architecture and home inside that shell. Do not assume a default distribution or
+that a shell profile was applied. Include the absolute shim path for repeat starts.
+
+Keep Chuck state, release locks, projects and worktrees on the distribution's Linux
+filesystem for qualification. Explain `~/src`, Linux mount paths and Windows path
+syntax without converting stored paths or changing mount policy. Preserve TS-04.R71/R75
+selection precedence. WSL can append Windows directories to PATH. For implicit provider
+and adapter discovery on WSL exclude Windows drive mounts, including symlinks resolving
+there, so a Windows npm launcher cannot win ahead of an installed Linux CLI. Apply
+the same check to bare-name lookup. An explicit unsupported Windows executable or
+mounted Windows launcher gets the existing invalid-selection repair without falling
+through. Use the same Windows drive exclusion for TS-04.R71's login-only command
+overrides in `internal/cli/auth.go`. Preserve Linux login commands, Bundle isolation,
+configured overrides and the user's PATH. Do not scan Windows
+profiles, route sign-in through a Windows shell or transfer credentials.
+
+**R46 (planned) — Describe Windows access from Linux evidence.** For FS-10.R35,
+use WSL distribution/environment or Microsoft WSL kernel markers for local guidance
+only. They establish neither the host Windows version nor access from Windows.
+Use the R43 readiness check and TS-01.R55 owner evidence. On WSL print the actual
+`http://127.0.0.1:<port>/` for a Windows browser even with a graphical session.
+Manual opening replaces installer browser automation and SSH instructions there.
+Keep no-start installs quiet about readiness. On restart show how to obtain the
+running port again. Never claim that Windows opened or reached the page.
+
+Document the separate [Windows localhost check](https://learn.microsoft.com/en-us/windows/wsl/networking)
+and troubleshooting for disabled forwarding or a conflicting host port. Compare
+the intended distribution and session before using a page. If needed show how to
+choose an unused port with `chuck dashboard start --port <port>` at the next
+explicit start. Never stop an unknown listener, bypass TS-05.R1/R23, expose a VM
+address, change firewall rules or install a port proxy. Leave phone pairing separate.
+
+**R47 (planned) — Validate the WSL boundary.** For FS-10.A20–A21, record Windows
+and WSL versions, distribution, CPU, Linux artifact digest and browser. Exercise
+both Ubuntu versions on both Windows 11 architectures with the same R44 archives.
+Use isolated homes. Test the published command sequence, a second non-default
+distribution, port conflicts, forwarding unavailable, WSL with and without a display,
+scripted installation, update and rollback. Verify Windows browser REST, SSE,
+terminal WebSocket input, approval, file save and reconnect against Linux state.
+Use marker executables to prove provider choice with a Windows PATH entry first,
+symlinked shims, explicit provider and login overrides and Bundle. Keep authorized
+live-provider evidence separate.
+
+Close the browser during work, reconnect, then terminate only an isolated test
+distribution mid-turn and restart it as the same user. Never shut down all
+distributions. Compare persisted history, task owner and provider input counts before
+and after. Include Linux process tests for stale and reused PIDs, unverified legacy
+records, corrupt record recovery, competing starts, failed bind, Stop during replacement,
+offline reindex and lock release after abrupt exit. Substitute another same-version
+dashboard between discovery and connection, including on redial, and assert that it
+receives no command. Confirm no unrelated signal, command routing,
+duplicate process or prompt. Ubuntu CI alone cannot certify Windows access.
+
 ## 3. Interfaces & data shapes
 
 The canonical commands are below; select the applicable ones through R5 and [completion checks](../../features/CHECKS.md) rather

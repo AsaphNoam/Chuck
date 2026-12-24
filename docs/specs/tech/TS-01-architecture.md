@@ -1001,6 +1001,50 @@ admissions vanish with the released entries. Late callbacks can settle only the 
 owned. Whole-turn Edit continues to require a clear turn gate, including the absence of queued
 follow-ups (R51).
 
+### Dashboard ownership across WSL restarts
+
+**R55 (planned) — Verify the dashboard process for the selected Linux home.**
+For FS-10.R37/A21 and FS-22.R4, keep one dashboard per Chuck home across WSL shutdown,
+PID reuse and concurrent starts. Extend the existing private `dashboard.pid` record
+additively with the Linux process birth at TS-02.R54 precision. Keep PID and port readable.
+Use the CLI's shared pidfile boundary for foreground and detached start, Stop, open,
+operator port discovery and the offline reindex gate. Reuse the kernel birth reader
+and owned, exited and unverified distinction. Treat permission denial as unknown
+unless independent evidence proves exit. No PID-only claim, default port fallback,
+new agent generation format or Windows PID mapping.
+
+Serialize Linux dashboard admission and offline reindex per physical home with an
+exclusive advisory lock held through the protected work. The actual server holds
+the dashboard claim from before opening the database through cleanup. For detach
+let the child acquire and publish its own identity and acknowledge startup to its
+parent. Publish only after binding the chosen loopback port and completing required
+startup recovery. A competing or failed start cannot replace a live record.
+Keep the claim out of agent children. Atomically
+publish a synced owner-only record and remove only that same generation under the
+claim. An abrupt exit releases the claim even if its record survives.
+
+Only use a live verified record for client routing. Withdraw it before releasing
+the listener on orderly shutdown. Check readiness on its recorded port under TS-06.R43.
+Health and version alone cannot identify a home. Across TS-03.R64 and legacy launch,
+resume and pipeline requests, use one Linux loopback dial path. After connecting
+and before sending request bytes, recheck the original record and live owner,
+including on retries. Never follow redirects. Refuse a different owner
+on redial. A cached port cannot authorize a request to a replacement listener.
+
+For Linux Stop open a pidfd before comparing live birth with the record and use that descriptor
+for both graceful and escalated signals. If unavailable, refuse to signal. A replaced
+record or process cancels the action. Confirm exit before reporting success. A proven
+stale record can be retired under the claim without signaling. Refuse ambiguous live
+legacy records, unreadable proof or damaged records with bounded guidance to check
+the original dashboard, close it from its owning environment and retry. For corrupt
+or ambiguous legacy records document how to set aside the record after independently
+verifying that no dashboard is using that home and preventing concurrent starts. Do not
+invent birth evidence or permit offline writes on uncertainty. Preserve macOS behavior.
+
+After restart use normal running-row and terminal-driver reconciliation (FS-01.R20–R21,
+TS-02.R54), task and pipeline recovery. Browser reconnection observes those results
+through existing snapshots and streams. It grants no launch, delivery or replay authority.
+
 ## 3. Interfaces & data shapes
 
 **Runtime interface** (`internal/runtime/runtime.go`, minimum surface):

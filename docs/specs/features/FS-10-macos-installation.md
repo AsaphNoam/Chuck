@@ -181,6 +181,40 @@ person's provider credentials or Chuck configuration.
   the older dashboard cannot open the home. With no previous release, refuse rollback
   without changing the installation.
 
+### Ubuntu on Windows Subsystem for Linux
+
+- **R34 (planned)** — Extend the Ubuntu release in R30–R33 to Windows 11 with WSL 2
+  running Ubuntu 24.04 or 26.04 LTS on x64 or ARM64. Separate one-time Windows setup
+  from Chuck installation. Show how to identify the distribution and WSL generation,
+  where administrator access and a restart may be required, and which commands run
+  in PowerShell and which run in Ubuntu. Existing WSL 2 users can skip that setup.
+  Install, start, stop, check, update and roll back Chuck as the same Ubuntu user in
+  the selected distribution. Chuck never installs or reconfigures WSL itself.
+- **R35 (planned)** — For an interactive WSL installation that starts Chuck, show
+  the verified dashboard's loopback URL with the actual port for the Windows browser.
+  Manual opening is sufficient. Replace R31's SSH suggestion with local Windows guidance.
+  Distinguish readiness inside Ubuntu from successful access on Windows. For failed
+  access, guide the user through checking the selected distribution, dashboard and port,
+  including a Windows-side port conflict. Never widen the listener, change firewall rules
+  or direct users to bypass local access checks. Keep R31's no-start and scripted behavior.
+- **R36 (planned)** — The existing Ubuntu dashboard, agent capabilities, operator CLI and
+  API operate in that Linux environment. Use Linux paths for projects, worktrees and
+  attachments saved by Chuck. Recommend a project under the Ubuntu home. Explain how to
+  recognize a Windows path and enter the corresponding Linux path without silently
+  translating, copying or moving a repository. Use the Ubuntu installation and Chuck
+  home from R33. Provider selection and sign-in apply inside Ubuntu. Never import
+  Windows credentials, settings or sessions automatically. Explain that removing the
+  distribution can delete all data held there.
+- **R37 (planned)** — Closing the browser leaves the dashboard and agents running while
+  the host remains active. Document that stopping the distribution or restarting Windows
+  interrupts live work. Show how to restart Chuck in the same distribution and reopen
+  the dashboard. Preserve committed history and apply FS-01.R20–R21 reconciliation and
+  existing task recovery rules. Never present interrupted processes as still connected
+  or automatically resubmit prompts because WSL restarted. No Windows service or
+  automatic launch at sign-in. A stale dashboard record must never cause Chuck to
+  signal an unrelated process or send commands to another dashboard. When ownership
+  is uncertain, report the problem and how to verify the host before retrying.
+
 ## 3. States & transitions
 
 - **R10** — A release runtime is either absent, staged, current, previous, or retained.
@@ -296,6 +330,21 @@ person's provider credentials or Chuck configuration.
   release and incompatible data recovery. *Verify by* release integration tests using
   independently recorded versions, checksums and data sentinels.
 
+- **A20 (planned)** (R34–R35) — Follow the Windows instructions from fresh and existing
+  WSL 2 setups. Confirm the selected distribution and CPU, run the Ubuntu installer,
+  reach the dashboard in a Windows browser on default and custom ports, then check
+  non-interactive setup, update and rollback. Exercise an occupied Windows port and
+  unavailable forwarding without exposing Chuck or losing the installation. *Verify by*
+  packaged tests and Windows 11 walkthroughs on both CPUs and both Ubuntu releases.
+- **A21 (planned)** (R36–R37) — With a disposable distribution and a Linux-home repository,
+  configure a provider, start chat, approve a tool, edit a file and run a task. Check
+  terminal input and live updates from Windows, close and reopen the browser, then
+  terminate only that test distribution mid-turn. Restart and compare API and dashboard
+  status, history and task ownership. Verify no duplicated prompt, ghost process or
+  unexpected Windows provider change. Exercise a reused dashboard PID and a second
+  distribution using a different port. *Verify by* lifecycle fixtures, a Windows browser
+  walkthrough and separately authorized provider sign-in and chat checks.
+
 ## 6. Deviations & open decisions
 
 - R15 and R26 shipped 2026-10-04 with the rename; A7 and A13 are covered by the installer and
@@ -308,7 +357,10 @@ person's provider credentials or Chuck configuration.
   superseded. Automated fixtures cover the implemented behavior, but A10–A12 stay planned until the
   rendered journeys and the authorized credentialed provider runs (TS-06.R31) are recorded.
 
-- The Ubuntu release (R30–R33, A17–A19, TS-06.R40–R44) excludes
+- The WSL extension (R34–R37, A20–A21, TS-06.R45–R47, TS-01.R55) excludes
+  WSL 1, Windows 10, native Windows execution, a Windows installer
+  or launcher, and certification of Windows-mounted storage such as `/mnt/c`.
+- The base Ubuntu release (R30–R33, A17–A19, TS-06.R40–R44) excludes
   other Linux distributions, WSL certification, Windows, native Linux desktop
   integrations, distro packages and bundled Antigravity.
 - The shipped MVP intentionally excludes Intel macOS, Windows, Linux, Homebrew, signing, notarization,
