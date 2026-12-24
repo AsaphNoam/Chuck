@@ -284,6 +284,17 @@ links the setup change, seven expansion units and their provider acceptance crit
 
 ## Active change
 
+<a id="run-chuck-in-ubuntu-on-wsl-2"></a>
+
+[Run Chuck in Ubuntu on WSL 2](../ready-changes/wsl-support.md) is in progress
+(FS-10.R34–R37, TS-06.R45–R47, TS-01.R55).
+
+- **Done: dashboard ownership (TS-01.R55).** `internal/cli/dashboard_owner*.go`. Linux CLI tests
+  pass on Ubuntu 24.04 ARM64; macOS CLI and runtime tests pass.
+- **Next: provider discovery (TS-06.R45)** in `internal/backend/providerexec` and
+  `internal/cli/auth.go`, then Windows browser guidance (R46) and user documentation.
+- **Then:** full completion checks, and the Windows walkthroughs recorded as acceptance gates.
+
 <a id="ship-chuck-on-ubuntu-lts"></a>
 
 [Ship Chuck on Ubuntu LTS](../ready-changes/ubuntu-support.md) is implemented, reviewed and

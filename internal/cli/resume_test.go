@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strconv"
 	"testing"
 )
@@ -100,7 +99,7 @@ func TestRunLaunchArchiveSelectionBoundary(t *testing.T) {
 			port, _ := strconv.Atoi(u.Port())
 			home := t.TempDir()
 			t.Setenv("CHUCK_HOME", home)
-			if err := writePidfile(home, pidInfo{PID: os.Getpid(), Port: port}); err != nil {
+			if err := recordThisProcess(home, port); err != nil {
 				t.Fatal(err)
 			}
 			args := []string{"impl@app"}
@@ -146,9 +145,10 @@ func TestListInactiveSessionsNameFilter(t *testing.T) {
 
 	u, _ := url.Parse(ts.URL)
 	port, _ := strconv.Atoi(u.Port())
+	target := recordedTarget(t, port)
 
 	// No name → all inactive impl@app sessions.
-	all, err := listInactiveSessions(port, "impl", "app", "")
+	all, err := listInactiveSessions(target, "impl", "app", "")
 	if err != nil {
 		t.Fatalf("listInactiveSessions: %v", err)
 	}
@@ -158,7 +158,7 @@ func TestListInactiveSessionsNameFilter(t *testing.T) {
 
 	// With --name Atlas → only the impl@app session named Atlas (a_1), not Borg,
 	// and not the impl@other Atlas or the active one.
-	named, err := listInactiveSessions(port, "impl", "app", "Atlas")
+	named, err := listInactiveSessions(target, "impl", "app", "Atlas")
 	if err != nil {
 		t.Fatalf("listInactiveSessions (named): %v", err)
 	}

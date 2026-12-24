@@ -126,7 +126,7 @@ func runLaunch(args []string) int {
 	if la.ResumeID != "" {
 		return runResumeByID(la.ResumeID)
 	}
-	port, perr := dashboardPort(cfgStore)
+	target, perr := recordedDashboard(cfgStore)
 	if perr != nil {
 		fmt.Println(perr)
 		return 1
@@ -135,7 +135,7 @@ func runLaunch(args []string) int {
 	// --new forces a fresh launch with no inactive-session check.
 	if !la.ForceNew {
 		// Bare-form: check for a single inactive match with the same role@project.
-		matches, merr := listInactiveSessions(port, la.Role, la.Project, la.Name)
+		matches, merr := listInactiveSessions(target, la.Role, la.Project, la.Name)
 		if merr != nil {
 			fmt.Printf("could not determine inactive sessions: %v — specify one with --resume <id> or use --new\n", merr)
 			return 1
@@ -154,9 +154,9 @@ func runLaunch(args []string) int {
 		// No inactive match after a complete archive lookup → launch a new session.
 	}
 
-	resp, body, err := postLaunch(port, la.body())
+	resp, body, err := postLaunch(target, la.body())
 	if err != nil {
-		fmt.Printf("could not reach dashboard on 127.0.0.1:%d — run `chuck dashboard start` first (%v)\n", port, err)
+		fmt.Printf("could not reach dashboard on 127.0.0.1:%d — run `chuck dashboard start` first (%v)\n", target.info.Port, err)
 		return 1
 	}
 	if resp.StatusCode != http.StatusCreated {
@@ -176,16 +176,14 @@ func runLaunch(args []string) int {
 }
 
 // postLaunch POSTs the launch body to the local dashboard.
-func postLaunch(port int, b launchBody) (*http.Response, []byte, error) {
+func postLaunch(target dashboardTarget, b launchBody) (*http.Response, []byte, error) {
 	payload, _ := json.Marshal(b)
-	url := fmt.Sprintf("http://127.0.0.1:%d/api/sessions", port)
-	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(payload))
+	req, err := http.NewRequest(http.MethodPost, target.url("/api/sessions"), bytes.NewReader(payload))
 	if err != nil {
 		return nil, nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := target.client(30 * time.Second).Do(req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -197,19 +195,17 @@ func postLaunch(port int, b launchBody) (*http.Response, []byte, error) {
 // errDashboardNotRunning reports that this home has no live dashboard.
 var errDashboardNotRunning = errors.New("no dashboard is running for this Chuck home; run `chuck dashboard start` first")
 
-// dashboardPort returns the port recorded by this home's live dashboard. A
-// missing, corrupt or stale pidfile fails closed rather than trying the
-// configured or default port, which may serve another home's dashboard
-// (INV §24, FS-22.R4).
-func dashboardPort(cfgStore *config.Store) (int, error) {
-	info, err := recordedDashboard(cfgStore)
-	return info.Port, err
-}
-
-func recordedDashboard(cfgStore *config.Store) (pidInfo, error) {
-	info, ok, err := readPidfile(cfgStore.Home())
-	if err != nil || !ok || info.Port <= 0 || !processAlive(info.PID) {
-		return pidInfo{}, errDashboardNotRunning
+// recordedDashboard returns this home's live dashboard. A missing or stale
+// pidfile fails closed rather than trying the configured or default port, which
+// may serve another home's dashboard (INV §24, FS-22.R4). One that cannot be
+// verified says so instead of claiming that nothing runs.
+func recordedDashboard(cfgStore *config.Store) (dashboardTarget, error) {
+	info, owner, err := inspectDashboard(cfgStore.Home())
+	if err != nil && provesDashboard {
+		return dashboardTarget{}, err
 	}
-	return info, nil
+	if owner != ownerLive || info.Port <= 0 {
+		return dashboardTarget{}, errDashboardNotRunning
+	}
+	return dashboardTarget{cfgStore.Home(), info}, nil
 }

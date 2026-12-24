@@ -12,10 +12,14 @@ import (
 const pidfileName = "dashboard.pid"
 
 // pidInfo is the JSON payload of the pidfile, so both `stop` and `open` can read
-// the running PID and port.
+// the running PID and port. Linux adds the process's kernel identity, because a
+// PID alone may name another process after WSL or the computer restarts
+// (TS-01.R55). Records without it come from other systems or older versions.
 type pidInfo struct {
-	PID  int `json:"pid"`
-	Port int `json:"port"`
+	PID        int    `json:"pid"`
+	Port       int    `json:"port"`
+	BootID     string `json:"boot_id,omitempty"`
+	StartTicks int64  `json:"start_ticks,omitempty"`
 }
 
 // pidfilePath returns {home}/dashboard.pid.

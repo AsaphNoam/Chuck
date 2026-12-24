@@ -64,11 +64,13 @@ func launchInstalledDashboard(ctx context.Context, out io.Writer, cfgStore *conf
 			reason, quoted, filepath.Join(home, "dashboard.log"))
 	}
 
-	if info, ok, err := readPidfile(home); err != nil {
-		retry("the record of a running dashboard is unreadable (" + err.Error() + ")")
+	info, owner, err := inspectDashboard(home)
+	if err != nil {
+		retry("its dashboard was not started: " + err.Error())
 		return
-	} else if ok && processAlive(info.PID) {
-		running, err := waitForDashboard(ctx, info.Port, "", dashboardProbeTimeout, func() bool { return processAlive(info.PID) })
+	}
+	if owner == ownerLive {
+		running, err := waitForDashboard(ctx, dashboardTarget{home, info}, "", dashboardProbeTimeout)
 		if err != nil {
 			retry(fmt.Sprintf("a dashboard is recorded as process %d on port %d and did not answer as Chuck (%v)", info.PID, info.Port, err))
 			fmt.Fprintf(out, "If that process is Chuck, stop it first with: %s dashboard stop\n", quoted)
@@ -94,16 +96,16 @@ func launchInstalledDashboard(ctx context.Context, out io.Writer, cfgStore *conf
 		retry(fmt.Sprintf("the dashboard was not started because another program is using port %d. Stop it, or add --port with a free port", port))
 		return
 	}
-	err := cfgStore.EnsureLayout() // the log's directory
-	pid := 0
+	err = cfgStore.EnsureLayout() // the log's directory
+	var target dashboardTarget
 	if err == nil {
-		pid, err = spawnDashboard(home, port)
+		target, err = spawnDashboard(home, port)
 	}
 	if err != nil {
 		retry("the dashboard did not start (" + err.Error() + ")")
 		return
 	}
-	if _, err := waitForDashboard(ctx, port, version.Version, dashboardReadyTimeout, func() bool { return processAlive(pid) }); err != nil {
+	if _, err := waitForDashboard(ctx, target, version.Version, dashboardReadyTimeout); err != nil {
 		retry("the dashboard is not confirmed ready (" + err.Error() + ")")
 		return
 	}
@@ -140,24 +142,21 @@ From another computer, forward the port over SSH, then open the same address the
 // and returns the version that answered. A live PID is not enough: the port may
 // belong to something else, so a redirect, another service or another version
 // never counts as ready.
-func waitForDashboard(ctx context.Context, port int, want string, timeout time.Duration, alive func() bool) (string, error) {
+func waitForDashboard(ctx context.Context, target dashboardTarget, want string, timeout time.Duration) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	client := &http.Client{
-		Timeout:       2 * time.Second,
-		Transport:     &http.Transport{DisableKeepAlives: true},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	client := target.client(2 * time.Second)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	for {
-		if !alive() {
+		if target.verify() != nil {
 			return "", errors.New("its process exited")
 		}
-		got, err := dashboardHealth(ctx, client, port)
+		got, err := dashboardHealth(ctx, client, target)
 		if err == nil && (want == "" || got == want) {
 			return got, nil
 		}
 		if err == nil {
-			err = fmt.Errorf("port %d is served by Chuck %s", port, got)
+			err = fmt.Errorf("port %d is served by Chuck %s", target.info.Port, got)
 		}
 		select {
 		case <-ctx.Done():
@@ -167,11 +166,12 @@ func waitForDashboard(ctx context.Context, port int, want string, timeout time.D
 	}
 }
 
-func dashboardHealth(ctx context.Context, client *http.Client, port int) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+loopbackAddress(port)+"/api/health", nil)
+func dashboardHealth(ctx context.Context, client *http.Client, target dashboardTarget) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.url("/api/health"), nil)
 	if err != nil {
 		return "", err
 	}
+	req.Close = true // each probe asks the port again
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", errors.New("no health response")

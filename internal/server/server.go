@@ -47,6 +47,12 @@ const shutdownTimeout = ShutdownTimeout
 
 // Server owns the HTTP lifecycle and its dependencies.
 type Server struct {
+	// OnReady runs once the loopback listener is bound and required startup
+	// recovery is complete; its error stops the server. OnClosing runs on
+	// orderly shutdown before the listener is released (TS-01.R55).
+	OnReady   func() error
+	OnClosing func()
+
 	configStore *config.Store
 	stateStore  *state.Store
 	stateMgr    *state.Manager
@@ -780,6 +786,14 @@ func (s *Server) Start(ctx context.Context) error {
 		}
 	}
 
+	if s.OnReady != nil {
+		if err := s.OnReady(); err != nil {
+			cancelBase()
+			_ = srv.Shutdown(context.Background())
+			return fmt.Errorf("announce dashboard: %w", err)
+		}
+	}
+
 	select {
 	case err := <-serveErr:
 		return err
@@ -802,6 +816,9 @@ func (s *Server) Start(ctx context.Context) error {
 		s.remote.Disable()
 		// End open streaming handlers (SSE) so Shutdown doesn't block on them.
 		cancelBase()
+		if s.OnClosing != nil {
+			s.OnClosing()
+		}
 		if err := srv.Shutdown(shutCtx); err != nil {
 			return fmt.Errorf("shutdown: %w", err)
 		}

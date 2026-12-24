@@ -52,10 +52,12 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-- [Run Chuck in Ubuntu on WSL 2](wsl-support.md) — Windows 11 browser access,
-  Linux provider selection and restart recovery. Uses the Ubuntu release above.
+None.
 
 ## Changes in progress
+
+- [Run Chuck in Ubuntu on WSL 2](wsl-support.md) — Windows 11 browser access,
+  Linux provider selection and restart recovery. Uses the Ubuntu release above.
 
 - [Ship Chuck on Ubuntu LTS](ubuntu-support.md) — review findings closed after
   independent checking. Hosted x64, desktop, SSH, signed-in provider and Mac gates are owed.

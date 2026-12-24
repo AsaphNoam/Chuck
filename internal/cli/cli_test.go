@@ -116,26 +116,53 @@ func TestDashboardLoggerRejectsUnavailableLog(t *testing.T) {
 	}
 }
 
-// Regression (review fix): reindex refuses to run against a live server. It gates
-// on serverRunning, which must report true only for an actually-alive pid (a stale
-// pidfile — a dead pid — must not block reindex).
-func TestServerRunningDetectsLiveProcess(t *testing.T) {
-	home := t.TempDir()
-	if running, err := serverRunning(home); err != nil || running {
-		t.Fatal("serverRunning with no pidfile = true")
+// recordThisProcess records the test process as home's dashboard, as a started
+// server does for itself.
+func recordThisProcess(home string, port int) error {
+	info, err := ownPidInfo(port)
+	if err != nil {
+		return err
 	}
-	if err := writePidfile(home, pidInfo{PID: os.Getpid(), Port: 4317}); err != nil {
+	return writePidfile(home, info)
+}
+
+// recordedTarget addresses a test server as the dashboard of a new home.
+func recordedTarget(t *testing.T, port int) dashboardTarget {
+	t.Helper()
+	home := t.TempDir()
+	if err := recordThisProcess(home, port); err != nil {
 		t.Fatal(err)
 	}
-	if running, err := serverRunning(home); err != nil || !running {
-		t.Fatal("serverRunning with a live pid = false")
+	info, _, err := inspectDashboard(home)
+	if err != nil {
+		t.Fatal(err)
 	}
+	return dashboardTarget{home, info}
+}
+
+// Regression (review fix): reindex refuses to run against a live server, and a
+// stale pidfile — a dead pid — must not block it.
+func TestClaimOfflineDetectsLiveProcess(t *testing.T) {
+	home := t.TempDir()
+	offline := func(want bool) {
+		t.Helper()
+		claim, err := claimOffline(home)
+		if (err == nil) != want {
+			t.Fatalf("claimOffline: %v, want offline=%v", err, want)
+		}
+		if err == nil {
+			claim.release()
+		}
+	}
+	offline(true)
+	if err := recordThisProcess(home, 4317); err != nil {
+		t.Fatal(err)
+	}
+	offline(false)
 	if err := writePidfile(home, pidInfo{PID: 2_000_000_000, Port: 4317}); err != nil {
 		t.Fatal(err)
 	}
-	if running, err := serverRunning(home); err != nil || running {
-		t.Fatal("serverRunning with a dead pid = true (a stale pidfile must not block reindex)")
-	}
+	offline(true)
 }
 
 // Regression (review fix, BLOCKING): `dashboard start --detach` must not spawn a
@@ -307,7 +334,7 @@ func TestDashboardPortFailsClosedWithoutLivePidfile(t *testing.T) {
 	if err := store.WriteConfig(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dashboardPort(store); !errors.Is(err, errDashboardNotRunning) {
+	if _, err := recordedDashboard(store); !errors.Is(err, errDashboardNotRunning) {
 		t.Fatalf("no pidfile: err=%v", err)
 	}
 	if _, err := newOperatorClient(); operatorExitCode(err) != 3 || !strings.Contains(err.Error(), "chuck dashboard start") {
@@ -316,14 +343,14 @@ func TestDashboardPortFailsClosedWithoutLivePidfile(t *testing.T) {
 	if err := writePidfile(home, pidInfo{PID: 2_000_000_000, Port: 4888}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := dashboardPort(store); !errors.Is(err, errDashboardNotRunning) {
+	if _, err := recordedDashboard(store); !errors.Is(err, errDashboardNotRunning) {
 		t.Fatalf("stale pidfile: err=%v", err)
 	}
-	if err := writePidfile(home, pidInfo{PID: os.Getpid(), Port: 4888}); err != nil {
+	if err := recordThisProcess(home, 4888); err != nil {
 		t.Fatal(err)
 	}
-	if port, err := dashboardPort(store); err != nil || port != 4888 {
-		t.Fatalf("live pidfile: port=%d err=%v", port, err)
+	if target, err := recordedDashboard(store); err != nil || target.info.Port != 4888 {
+		t.Fatalf("live pidfile: %+v err=%v", target, err)
 	}
 }
 

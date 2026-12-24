@@ -331,11 +331,11 @@ func runPipelineRequest(method, path string, body any) error {
 	if err != nil {
 		return err
 	}
-	port, err := dashboardPort(store)
+	target, err := recordedDashboard(store)
 	if err != nil {
 		return err
 	}
-	status, data, err := pipelineAPIRequest(port, method, path, body)
+	status, data, err := pipelineAPIRequest(target, method, path, body)
 	if err != nil {
 		return fmt.Errorf("could not reach dashboard; run `chuck dashboard start` first: %w", err)
 	}
@@ -355,7 +355,7 @@ func runPipelineRequest(method, path string, body any) error {
 	return nil
 }
 
-func pipelineAPIRequest(port int, method, path string, body any) (int, []byte, error) {
+func pipelineAPIRequest(target dashboardTarget, method, path string, body any) (int, []byte, error) {
 	var payload []byte
 	var err error
 	if body != nil {
@@ -364,12 +364,12 @@ func pipelineAPIRequest(port int, method, path string, body any) (int, []byte, e
 			return 0, nil, err
 		}
 	}
-	request, err := http.NewRequest(method, fmt.Sprintf("http://127.0.0.1:%d%s", port, path), bytes.NewReader(payload))
+	request, err := http.NewRequest(method, target.url(path), bytes.NewReader(payload))
 	if err != nil {
 		return 0, nil, err
 	}
 	request.Header.Set("Content-Type", "application/json")
-	response, err := (&http.Client{Timeout: 30 * time.Second}).Do(request)
+	response, err := target.client(30 * time.Second).Do(request)
 	if err != nil {
 		return 0, nil, err
 	}

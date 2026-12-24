@@ -1003,10 +1003,13 @@ follow-ups (R51).
 
 ### Dashboard ownership across WSL restarts
 
-**R55 (planned) — Verify the dashboard process for the selected Linux home.**
+**R55 — Verify the dashboard process for the selected Linux home.**
 For FS-10.R37/A21 and FS-22.R4, keep one dashboard per Chuck home across WSL shutdown,
 PID reuse and concurrent starts. Extend the existing private `dashboard.pid` record
-additively with the Linux process birth at TS-02.R54 precision. Keep PID and port readable.
+additively with the Linux process birth at TS-02.R54 precision: the kernel's boot ID and
+the process start in clock ticks since that boot. A wall-clock birth would move when WSL
+corrects its clock after the host sleeps, and a live dashboard would then look exited.
+Keep PID and port readable.
 Use the CLI's shared pidfile boundary for foreground and detached start, Stop, open,
 operator port discovery and the offline reindex gate. Reuse the kernel birth reader
 and owned, exited and unverified distinction. Treat permission denial as unknown
@@ -1044,6 +1047,10 @@ invent birth evidence or permit offline writes on uncertainty. Preserve macOS be
 After restart use normal running-row and terminal-driver reconciliation (FS-01.R20–R21,
 TS-02.R54), task and pipeline recovery. Browser reconnection observes those results
 through existing snapshots and streams. It grants no launch, delivery or replay authority.
+
+*Implementation:* `internal/cli/dashboard_owner*.go` owns the record, claim and client
+dial. The claim is an open-file-description lock on `{home}/dashboard.lock`, a file that is
+never removed. `server.OnReady` publishes and `server.OnClosing` withdraws.
 
 ## 3. Interfaces & data shapes
 

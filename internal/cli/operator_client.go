@@ -58,14 +58,15 @@ func newOperatorClient() (*operatorClient, error) {
 	if err != nil {
 		return nil, &operatorError{Code: "invalid_input", Message: err.Error(), ExitCode: 2}
 	}
-	port, err := dashboardPort(store)
+	target, err := recordedDashboard(store)
 	if err != nil {
 		return nil, &operatorError{Code: "dashboard_unavailable", Message: err.Error(), ExitCode: 3}
 	}
-	return &operatorClient{
-		HTTP:    &http.Client{},
-		BaseURL: fmt.Sprintf("http://127.0.0.1:%d", port),
-	}, nil
+	return target.operatorClient(), nil
+}
+
+func (t dashboardTarget) operatorClient() *operatorClient {
+	return &operatorClient{HTTP: t.client(0), BaseURL: t.url("")}
 }
 
 func (c *operatorClient) Request(ctx context.Context, method, path string, body any, headers http.Header) (json.RawMessage, error) {
@@ -138,6 +139,10 @@ func (c *operatorClient) requestReader(ctx context.Context, method, path string,
 		}
 	}
 	resp, err := c.httpClient().Do(req)
+	if errors.Is(err, errDashboardChanged) {
+		// Refused before the connection carried this request.
+		return nil, &operatorError{Code: "dashboard_unavailable", Message: errDashboardChanged.Error(), ExitCode: 3}
+	}
 	if err != nil {
 		code, message, exit := "dashboard_unavailable", "could not reach dashboard; run `chuck dashboard start` first", 3
 		if method != http.MethodGet && method != http.MethodHead && method != http.MethodOptions {

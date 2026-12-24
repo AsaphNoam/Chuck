@@ -64,7 +64,7 @@ func olderDashboard(t *testing.T) (home string, port int) {
 	}))
 	t.Cleanup(srv.Close)
 	port = srv.Listener.Addr().(*net.TCPAddr).Port
-	if err := writePidfile(home, pidInfo{PID: os.Getpid(), Port: port}); err != nil {
+	if err := recordThisProcess(home, port); err != nil {
 		t.Fatal(err)
 	}
 	// No browser may open from a test.
@@ -123,7 +123,7 @@ func TestStartingBesideARecordedProcessPreparesNothing(t *testing.T) {
 	}
 	port := silent.Addr().(*net.TCPAddr).Port
 	_ = silent.Close()
-	if err := writePidfile(home, pidInfo{PID: os.Getpid(), Port: port}); err != nil {
+	if err := recordThisProcess(home, port); err != nil {
 		t.Fatal(err)
 	}
 	before := homeState(t, home)

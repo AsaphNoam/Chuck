@@ -82,22 +82,9 @@ func newDashboardLogger(home string, daemon bool, terminal io.Writer) (*slog.Log
 	return newJSONLogger(io.MultiWriter(terminal, logFile)), logFile.Close, nil
 }
 
-// resolveConfig opens the store, ensures the layout, seeds defaults, and returns
-// the effective config (falling back to defaults on corrupt config.json).
-func resolveConfig(log *slog.Logger) (*config.Store, config.Config, error) {
-	cfgStore, err := config.New()
-	if err != nil {
-		return nil, config.Config{}, err
-	}
-	if err := cfgStore.EnsureLayout(); err != nil {
-		return nil, config.Config{}, err
-	}
-	cfg, err := resolvePreparedConfig(cfgStore, log)
-	return cfgStore, cfg, err
-}
-
 // resolvePreparedConfig completes startup configuration after the caller has
-// created the Chuck home and established its dashboard log.
+// created the Chuck home and claimed it. It falls back to defaults on a corrupt
+// config.json.
 func resolvePreparedConfig(cfgStore *config.Store, log *slog.Logger) (config.Config, error) {
 	if err := cfgStore.SeedIfAbsent(); err != nil {
 		return config.Config{}, err
@@ -153,8 +140,8 @@ func newDashboardStartCmd() *cobra.Command {
 			// Refuse to start if a live instance already holds the pidfile,
 			// before this release's startup writes replace the hooks and
 			// catalogs that instance is using. Skipped for the re-exec'd daemon
-			// child: its parent intentionally launched it and pre-wrote the
-			// pidfile with this child's own PID, so the liveness check would
+			// child: its parent intentionally launched it and, outside Linux,
+			// pre-wrote the pidfile with this child's own PID, so the liveness check would
 			// otherwise match the child itself and make it exit immediately
 			// ("already running" against itself).
 			if !daemon {
@@ -165,11 +152,30 @@ func newDashboardStartCmd() *cobra.Command {
 			if err := cfgStore.EnsureLayout(); err != nil {
 				return err
 			}
+			// The Linux child claims the home before it writes anything, so its
+			// parent leaves startup writes to it.
+			if detach && !daemon && provesDashboard {
+				if port <= 0 {
+					cfg, err := cfgStore.ReadConfig()
+					if err != nil {
+						cfg = config.DefaultConfig()
+					}
+					port = cfg.Port
+				}
+				return startDetached(cmd.Context(), cfgStore, port)
+			}
 			log, closeLog, err := newDashboardLogger(cfgStore.Home(), daemon, os.Stderr)
 			if err != nil {
 				return err
 			}
 			defer closeLog()
+
+			// Held from before the first startup write until this process ends.
+			claim, err := claimDashboard(cfgStore.Home())
+			if err != nil {
+				return err
+			}
+			defer claim.release()
 
 			previousDefault := slog.Default()
 			slog.SetDefault(log)
@@ -205,12 +211,13 @@ func newDashboardStartCmd() *cobra.Command {
 			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
 
-			if err := writePidfile(cfgStore.Home(), pidInfo{PID: os.Getpid(), Port: cfg.Port}); err != nil {
+			srv := server.New(cfgStore, stateStore, registry, cfg, log, knowledge)
+			if provesDashboard {
+				srv.OnReady = func() error { return claim.publish(cfg.Port) }
+				srv.OnClosing = claim.withdraw
+			} else if err := claim.publish(cfg.Port); err != nil {
 				return err
 			}
-			defer removePidfile(cfgStore.Home())
-
-			srv := server.New(cfgStore, stateStore, registry, cfg, log, knowledge)
 			return srv.Start(ctx)
 		},
 	}
@@ -222,24 +229,24 @@ func newDashboardStartCmd() *cobra.Command {
 }
 
 // startDetached re-execs the current binary as a background daemon, redirecting
-// stdio to {home}/dashboard.log, records the child PID in the pidfile, and prints
-// a confirmation. The parent then returns (exits 0).
+// stdio to {home}/dashboard.log, and prints a confirmation. The parent then
+// returns (exits 0).
 func startDetached(ctx context.Context, cfgStore *config.Store, port int) error {
 	// Refuse again before spawning: another start may have recorded itself while
 	// this one prepared the home. Without this the
 	// detach parent would overwrite the live server's pidfile with a doomed
-	// child's PID; the child then dies on "address already in use" and its
-	// `defer removePidfile` deletes the pidfile entirely, leaving stop/open/
+	// child's PID; the child then dies on "address already in use" and
+	// withdraws the pidfile entirely, leaving stop/open/
 	// reindex's sole-writer gate reporting "not running" while the original
 	// server still runs (techspec §5.3/§7).
 	if running, err := reportRunning(ctx, cfgStore); running || err != nil {
 		return err
 	}
-	pid, err := spawnDashboard(cfgStore.Home(), port)
+	target, err := spawnDashboard(cfgStore.Home(), port)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("started pid=%d http://127.0.0.1:%d\n", pid, port)
+	fmt.Printf("started pid=%d http://127.0.0.1:%d\n", target.info.PID, target.info.Port)
 	return nil
 }
 
@@ -247,11 +254,14 @@ func startDetached(ctx context.Context, cfgStore *config.Store, port int) error 
 // only reads. On Ubuntu one that does not answer as Chuck is an error, never an
 // address: its process and port may belong to something else by now (TS-06.R43).
 func reportRunning(ctx context.Context, cfgStore *config.Store) (bool, error) {
-	info, ok, _ := readPidfile(cfgStore.Home())
-	if !ok || !processAlive(info.PID) {
+	info, owner, err := inspectDashboard(cfgStore.Home())
+	if err != nil && provesDashboard {
+		return false, err
+	}
+	if owner != ownerLive {
 		return false, nil
 	}
-	if err := confirmDashboard(ctx, cfgStore.Home(), info); err != nil {
+	if err := confirmDashboard(ctx, dashboardTarget{cfgStore.Home(), info}); err != nil {
 		return false, err
 	}
 	fmt.Printf("already running pid=%d http://127.0.0.1:%d\n", info.PID, info.Port)
@@ -260,24 +270,25 @@ func reportRunning(ctx context.Context, cfgStore *config.Store) (bool, error) {
 
 // confirmDashboard checks that the recorded dashboard answers as Chuck on
 // Ubuntu. The Mac keeps its released behavior.
-func confirmDashboard(ctx context.Context, home string, info pidInfo) error {
-	if goruntime.GOOS != "linux" {
+func confirmDashboard(ctx context.Context, target dashboardTarget) error {
+	if !provesDashboard {
 		return nil
 	}
-	if _, err := waitForDashboard(ctx, info.Port, "", dashboardProbeTimeout, func() bool { return processAlive(info.PID) }); err != nil {
-		return fmt.Errorf("a dashboard is recorded as process %d on port %d and did not answer as Chuck (%w). If it is still starting, retry shortly. If that process is not Chuck, remove %s. Log: %s",
-			info.PID, info.Port, err, pidfilePath(home), filepath.Join(home, "dashboard.log"))
+	if _, err := waitForDashboard(ctx, target, "", dashboardProbeTimeout); err != nil {
+		return fmt.Errorf("the dashboard recorded as process %d on port %d did not answer as Chuck (%w). Retry shortly, or run `chuck dashboard stop` and start it again. Log: %s",
+			target.info.PID, target.info.Port, err, filepath.Join(target.home, "dashboard.log"))
 	}
 	return nil
 }
 
-// spawnDashboard starts the daemon child, records it and confirms it survived
-// the start grace. The caller has already ruled out a live recorded dashboard.
-func spawnDashboard(home string, port int) (int, error) {
+// spawnDashboard starts the daemon child and confirms it started. The caller
+// has already ruled out a live recorded dashboard.
+func spawnDashboard(home string, port int) (dashboardTarget, error) {
+	target := dashboardTarget{home: home}
 	logPath := filepath.Join(home, "dashboard.log")
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
-		return 0, err
+		return target, err
 	}
 	defer logFile.Close()
 
@@ -289,26 +300,53 @@ func spawnDashboard(home string, port int) (int, error) {
 	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // detach from controlling terminal
 
 	if err := child.Start(); err != nil {
-		return 0, err
+		return target, err
 	}
 	// Capture the PID before Release(): on Unix, Process.Release() sets Pid to
 	// -1, so reading it afterwards would record/print -1.
 	pid := child.Process.Pid
-	if err := writePidfile(home, pidInfo{PID: pid, Port: port}); err != nil {
-		return 0, err
+	if provesDashboard {
+		return awaitPublished(home, child, logPath)
+	}
+	target.info = pidInfo{PID: pid, Port: port}
+	if err := writePidfile(home, target.info); err != nil {
+		return target, err
 	}
 	// Release the child so it keeps running after the parent exits.
 	_ = child.Process.Release()
 
 	// Verify the child is still alive before reporting success: if the port was
 	// already taken (by a non-chuck process, say) the child exits almost
-	// immediately and its `defer removePidfile` clears the pidfile, so a "started"
+	// immediately and withdraws the pidfile, so a "started"
 	// message would be a lie. Give it a brief grace window, then confirm.
 	time.Sleep(startConfirmGrace)
 	if !processAlive(pid) {
-		return 0, fmt.Errorf("dashboard failed to start; see %s", logPath)
+		return target, fmt.Errorf("dashboard failed to start; see %s", logPath)
 	}
-	return pid, nil
+	return target, nil
+}
+
+// awaitPublished waits for the child to publish its own proven record, which it
+// does only after binding its port and finishing startup recovery (TS-01.R55).
+func awaitPublished(home string, child *exec.Cmd, logPath string) (dashboardTarget, error) {
+	exited := make(chan struct{})
+	go func() { _ = child.Wait(); close(exited) }()
+	deadline := time.After(dashboardReadyTimeout)
+	for {
+		if info, owner, _ := inspectDashboard(home); owner == ownerLive && info.PID == child.Process.Pid {
+			return dashboardTarget{home, info}, nil
+		}
+		select {
+		case <-exited:
+			if dashboardClaimHeld(home) {
+				return dashboardTarget{}, errDashboardBusy
+			}
+			return dashboardTarget{}, fmt.Errorf("dashboard failed to start; see %s", logPath)
+		case <-deadline:
+			return dashboardTarget{}, fmt.Errorf("dashboard process %d is still starting; check it with `chuck dashboard open`. Log: %s", child.Process.Pid, logPath)
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
 
 // startConfirmGrace is how long the detach parent waits for the child to bind
@@ -324,35 +362,7 @@ func newDashboardStopCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			info, ok, err := readPidfile(cfgStore.Home())
-			if err != nil {
-				return err
-			}
-			if !ok {
-				fmt.Println("not running")
-				return nil
-			}
-			if !processAlive(info.PID) {
-				_ = removePidfile(cfgStore.Home())
-				fmt.Println("not running (removed stale pidfile)")
-				return nil
-			}
-
-			// Graceful SIGTERM, then poll, then SIGKILL fallback.
-			_ = syscall.Kill(info.PID, syscall.SIGTERM)
-			deadline := time.Now().Add(stopTimeout)
-			for time.Now().Before(deadline) {
-				if !processAlive(info.PID) {
-					_ = removePidfile(cfgStore.Home())
-					fmt.Printf("stopped pid=%d\n", info.PID)
-					return nil
-				}
-				time.Sleep(100 * time.Millisecond)
-			}
-			_ = syscall.Kill(info.PID, syscall.SIGKILL)
-			_ = removePidfile(cfgStore.Home())
-			fmt.Printf("killed pid=%d (did not exit gracefully)\n", info.PID)
-			return nil
+			return stopDashboard(cfgStore.Home(), stopTimeout)
 		},
 	}
 }
@@ -366,12 +376,12 @@ func newDashboardOpenCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			info, err := recordedDashboard(cfgStore)
+			target, err := recordedDashboard(cfgStore)
 			if err != nil {
 				return err
 			}
-			port := info.Port
-			if err := confirmDashboard(cmd.Context(), cfgStore.Home(), info); err != nil {
+			port := target.info.Port
+			if err := confirmDashboard(cmd.Context(), target); err != nil {
 				return err
 			}
 			url := fmt.Sprintf("http://127.0.0.1:%d/", port)

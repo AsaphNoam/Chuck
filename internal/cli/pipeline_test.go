@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -62,7 +61,7 @@ func TestPipelineErrorsShowAPIDiagnostics(t *testing.T) {
 	port, _ := strconv.Atoi(u.Port())
 	home := t.TempDir()
 	t.Setenv("CHUCK_HOME", home)
-	if err := writePidfile(home, pidInfo{PID: os.Getpid(), Port: port}); err != nil {
+	if err := recordThisProcess(home, port); err != nil {
 		t.Fatal(err)
 	}
 	err = runPipelineRequest(http.MethodPost, "/api/pipelines/validate", map[string]any{"id": "q"})
@@ -88,7 +87,8 @@ func TestPipelineAPIRequestContract(t *testing.T) {
 	if _, err := fmt.Sscanf(portPart, "%d", &port); err != nil {
 		t.Fatal(err)
 	}
-	status, _, err := pipelineAPIRequest(port, http.MethodPost, "/api/pipeline-runs", map[string]any{"request_id": "r1"})
+	target := recordedTarget(t, port)
+	status, _, err := pipelineAPIRequest(target, http.MethodPost, "/api/pipeline-runs", map[string]any{"request_id": "r1"})
 	if err != nil || status != http.StatusCreated || gotMethod != http.MethodPost || gotPath != "/api/pipeline-runs" || gotBody["request_id"] != "r1" {
 		t.Fatalf("request status=%d err=%v method=%s path=%s body=%v", status, err, gotMethod, gotPath, gotBody)
 	}

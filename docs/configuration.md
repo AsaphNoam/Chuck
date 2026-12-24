@@ -35,6 +35,29 @@ tail -n 500 "${CHUCK_HOME:-$HOME/.chuck}/dashboard.log" > chuck-dashboard.log
 
 Review `chuck-dashboard.log` before attaching or sending it.
 
+## Recover a dashboard record
+
+A running dashboard records itself in `~/.chuck/dashboard.pid`. On Linux, Chuck checks that the
+recorded process really is that dashboard before it stops it, sends it a command or starts another
+one. A record left by a restart is cleared for you at the next `chuck dashboard start`.
+
+If Chuck says it **cannot verify the dashboard**, it has changed nothing. The process may be a
+dashboard started by an older version, or the record may be damaged.
+
+1. Stop the dashboard where it was started: press Ctrl+C in its terminal, or close that session.
+2. Check that none is left for this Chuck home. `pgrep -af "chuck dashboard"` lists candidates.
+   Inspect a process before ending it.
+3. Close anything that could start Chuck again, then set the record aside:
+
+   ```sh
+   mv "${CHUCK_HOME:-$HOME/.chuck}/dashboard.pid" "${CHUCK_HOME:-$HOME/.chuck}/dashboard.pid.old"
+   ```
+
+4. Start Chuck again.
+
+Leave `dashboard.lock` in place. It keeps two dashboards from using one Chuck home, and the system
+releases it when the dashboard ends.
+
 ## Roles
 
 Seeding is per-file and if-absent: new roles appear on the next `dashboard start`, and your edits

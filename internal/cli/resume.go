@@ -21,15 +21,15 @@ func runResumeByID(agentID string) int {
 		fmt.Printf("config: %v\n", cerr)
 		return 1
 	}
-	port, perr := dashboardPort(cfgStore)
+	target, perr := recordedDashboard(cfgStore)
 	if perr != nil {
 		fmt.Println(perr)
 		return 1
 	}
 
-	resp, body, err := postResume(port, agentID, nil)
+	resp, body, err := postResume(target, agentID, nil)
 	if err != nil {
-		fmt.Printf("could not reach dashboard on 127.0.0.1:%d — run `chuck dashboard start` first (%v)\n", port, err)
+		fmt.Printf("could not reach dashboard on 127.0.0.1:%d — run `chuck dashboard start` first (%v)\n", target.info.Port, err)
 		return 1
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -51,19 +51,17 @@ func runResumeByID(agentID string) int {
 }
 
 // postResume POSTs to /api/sessions/{id}/resume with an optional body.
-func postResume(port int, agentID string, body map[string]string) (*http.Response, []byte, error) {
+func postResume(target dashboardTarget, agentID string, body map[string]string) (*http.Response, []byte, error) {
 	var payload []byte
 	if body != nil {
 		payload, _ = json.Marshal(body)
 	}
-	url := fmt.Sprintf("http://127.0.0.1:%d/api/sessions/%s/resume", port, agentID)
-	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(payload))
+	req, err := http.NewRequest(http.MethodPost, target.url("/api/sessions/"+agentID+"/resume"), bytes.NewReader(payload))
 	if err != nil {
 		return nil, nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := target.client(30 * time.Second).Do(req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -90,12 +88,12 @@ const (
 // matching the given role and project. When name is non-empty it also filters
 // by name, so a bare `role@project --name X` only auto-resumes the session
 // actually named X rather than any inactive role@project session.
-func listInactiveSessions(port int, role, project, name string) ([]archiveResult, error) {
+func listInactiveSessions(target dashboardTarget, role, project, name string) ([]archiveResult, error) {
 	// The global archive is grouped by project. Its existing project detail
 	// route supplies the flat agent rows the legacy matching rule consumes.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	client := &operatorClient{HTTP: &http.Client{}, BaseURL: fmt.Sprintf("http://127.0.0.1:%d", port)}
+	client := target.operatorClient()
 	var matches []archiveResult
 	var total *int
 	for page := 0; page < archiveLookupMaxPages; page++ {

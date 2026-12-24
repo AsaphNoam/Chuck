@@ -116,7 +116,7 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	// `dashboard start` records its pid/port; this in-process server does the same.
-	if err := writePidfile(home, pidInfo{PID: os.Getpid(), Port: port}); err != nil {
+	if err := recordThisProcess(home, port); err != nil {
 		t.Fatal(err)
 	}
 	run := func(input string, exit int, args ...string) json.RawMessage {
@@ -331,7 +331,7 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 	defer proxy.Close()
 	proxyPort := proxy.Listener.Addr().(*net.TCPAddr).Port
 	// The CLI addresses only the port this home's live pidfile records.
-	if err := writePidfile(home, pidInfo{PID: os.Getpid(), Port: proxyPort}); err != nil {
+	if err := recordThisProcess(home, proxyPort); err != nil {
 		t.Fatal(err)
 	}
 	run("", 3, "agent", "send", id, "--attach", lossSource, "--request-id", "loss-1", "--json")
@@ -343,7 +343,7 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 	if submissions.Load() != 3 {
 		t.Fatalf("mutation replayed automatically: submissions=%d", submissions.Load())
 	}
-	if err := writePidfile(home, pidInfo{PID: os.Getpid(), Port: port}); err != nil {
+	if err := recordThisProcess(home, port); err != nil {
 		t.Fatal(err)
 	}
 	proxy.Close()

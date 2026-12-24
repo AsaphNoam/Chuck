@@ -490,6 +490,7 @@ unavailable. §9 covers the SQLite object upgrade mechanism.
 | `takePending` | `internal/runtime/permission.go` | atomic claim for racy resolutions (§5) |
 | `SubscribeWithSnapshot` | `internal/bus/bus.go` | any snapshot+subscribe consumer (§5) |
 | `runtime.ClassifyProcess` / `StopRecordedProcess` / `ReconcileStale` | `internal/runtime/procstart.go`, `reconcile.go` | every liveness decision, signal or prune for a process the registry doesn't hold; proof is recorded leader PID + kernel birth (§4, §9) |
+| `inspectDashboard` / `claimDashboard` / `dashboardTarget.client` | `internal/cli/dashboard_owner*.go` | every CLI decision about a home's dashboard: start, Stop, open, offline database writes and each request it sends (§2, §9, §24) |
 | PTY hub pattern | `internal/runtime/terminal/ptyhub.go` | any shared-fd broadcast need (§6) |
 | `insertTranscriptDocument` / `replaceMetadataDocument` | `internal/index/indexer.go` | durable transcript documents and separately replaced metadata; do not replace whole history from a process-local buffer (§9) |
 | `config.ValidSlug` | `internal/config/validate.go` | every path-param on every verb (§2) |

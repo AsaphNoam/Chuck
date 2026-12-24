@@ -15,7 +15,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -538,12 +537,8 @@ func TestUbuntuInstallReportsUnconfirmedDashboards(t *testing.T) {
 		t.Fatal("shadowed the existing chuck command")
 	}
 
-	sleeper := exec.Command("sleep", "60")
-	if err := sleeper.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = sleeper.Process.Kill(); _ = sleeper.Wait() }()
-	if err := writePidfile(h.chuckHome, pidInfo{PID: sleeper.Process.Pid, Port: h.port}); err != nil {
+	sleeper := sleeperRecord(t, h.port)
+	if err := writePidfile(h.chuckHome, sleeper); err != nil {
 		t.Fatal(err)
 	}
 	out = h.installTTY("", "--version", "1.0.0")
@@ -562,9 +557,7 @@ func TestUbuntuInstallReportsUnconfirmedDashboards(t *testing.T) {
 	if got, err := os.ReadFile(opened); err == nil {
 		t.Fatalf("opened %q", got)
 	}
-	if err := sleeper.Process.Signal(syscall.Signal(0)); err != nil {
-		t.Fatalf("the unrelated process was signaled: %v", err)
-	}
+	stillRunning(t, sleeper.PID)
 	_ = removePidfile(h.chuckHome)
 	// With a desktop, the confirmed dashboard opens once in its browser.
 	_ = foreign.Close()
