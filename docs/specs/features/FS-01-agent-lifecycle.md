@@ -110,6 +110,25 @@ orphaned processes.
   No persona stays Chuck aware. Creation contains no Chuck-awareness checkbox or per-agent
   override; a named persona uses its saved awareness choice under FS-04.R56/FS-18.R20.
 
+- **R65 — Runtime and persona are chosen in the open on desktop.** Superseding R37/R47
+  only for where the desktop New Agent modal places these choices, the modal shows them without
+  opening Advanced and has no separate runtime summary. **Runs with** is one panel: the configured
+  backends as a toggle, then one row per model of the chosen backend in catalog order. The chosen
+  model's row carries its own effort toggle, in the model's declared order, and a **Fast mode**
+  switch when FS-09.R61 offers them; no other row does. A model that declares no efforts says
+  **No effort setting**. One that declares efforts without a default offers **Model default** first.
+  Turning on Fast mode states its higher provider usage. **Persona** is a toggle of every available
+  persona, labelled as in R47. Any choice takes one activation, and arrow keys move within each
+  group. Labels are the configured display names under R37. Long names and lists wrap inside the
+  modal. A selected backend, model, effort or persona that is no longer offered stays visible and
+  selected as **unavailable** until the person picks another. While backends load the panel says
+  so; a failed load says so and offers Retry.
+  Advanced keeps name, group and interface, and names **Terminal** on its closed heading when that
+  is the chosen interface. Defaults, reset rules, connected configuration (FS-08.R39), warnings
+  and submitted values are unchanged. Every use of the shared modal gets this layout, including
+  room participants and judges, annotation and follow-up launches. Onboarding keeps R47's
+  composition and the phone form keeps FS-20.R61.
+
 ### Stop, cancel, rename, clone
 
 - **R6** — **Stop** (`POST /api/sessions/{id}/stop`) terminates the agent's process group, deletes the
@@ -816,13 +835,21 @@ transitions:
   choice is retained. *Verify:* focused launch/onboarding/phone component tests, server composition
   and lifecycle tests, provider instruction-delivery contracts, and one rendered launch journey.
 
-- **A30** (R47) — From desktop global/project launch, phone launch and onboarding,
-  launch with Advanced closed and observe No persona in the summary and no persona text in the
+- **A30** (R47, R65) — From desktop global/project launch, phone launch and onboarding,
+  launch with Advanced closed and observe No persona in the summary (desktop: the Persona toggle) and no persona text in the
   composed base prompt. Open Advanced, select a named persona, collapse/reopen and launch; the
   summary, retained draft and actual submitted choice agree. A custom saved default is honestly
   named while collapsed; an invalid hidden selection reveals its repair. No UI labels present
   the internal Default role as a selectable persona. *Verify:* focused form/component tests and
   a rendered keyboard journey at the desktop floor and phone widths in all three appearances.
+
+- **A47** (R65) — With Advanced closed, switch backend, model, effort, Fast mode and persona and
+  launch; the request carries exactly the selected values, and a backend or model change applies
+  that model's default effort and turns Fast mode off. Only the chosen model's row has effort and
+  Fast mode controls. Cover a model without efforts, one with efforts and no default, connected
+  Antigravity configuration, a persona and a model removed while selected, a failed backend load,
+  and Terminal named on the closed Advanced heading. *Verify:* `NewAgentModal.test.tsx` and a
+  rendered pass at the desktop floor in every appearance, with keyboard selection and long names.
 
 - **A31 (implemented 2026-10-17; pinned-formatter parser and runtime/server contract coverage; live receipt owed)** (R48) — Replay supported pinned Claude/Codex terminal failures with structured
   resets, provider-text resets, missing/conflicting times and non-quota controls through ordinary
@@ -1098,6 +1125,8 @@ restart writes R20's outcome. Real driver/provider receipts are required by FS-0
   eligibility in `ui/src/components/chat/forkActions.ts`. Fake-provider evidence:
   `internal/server/edit_rewind_test.go`, `edit_test.go`, `edit_interrupt_test.go`,
   `internal/runtime/cursor_test.go`, `internal/state/turn_cursors_test.go`.
+- Desktop launch choices (R65, A47): `ui/src/features/launch/NewAgentModal.tsx` and
+  `LaunchRuntimePicker.tsx`; `NewAgentModal.test.tsx`.
 - Missing-FTS5 write degradation: `internal/index/indexer.go` (`ftsWritesAvailable`, metadata and
   turn-document write boundaries).
 - Bug classes guarded: INV §2 (identity across resume/switch), §4 (orphan reaping / liveness), §6

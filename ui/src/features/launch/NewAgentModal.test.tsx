@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
-import { act, render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
@@ -98,12 +98,18 @@ function renderWithQuery(ui: React.ReactElement) {
 async function openOptions() {
   // Roles, projects, and backends load independently. Wait until the selected
   // backend's default model has reached component state before changing runtime
-  // controls; the model select can display its first option while modelId is
+  // controls; no model is selected while modelId is
   // still empty, and the pending defaulting effect would then overwrite a test
   // change made in that window.
-  await screen.findByText("Sonnet 4.6", { selector: ".new-agent-runtime span" });
+  await waitFor(() => expect(choice("Model", "Sonnet 4.6")).toBeChecked());
   fireEvent.click(screen.getByText("Advanced"));
 }
+
+// The launch choices are native radios inside labelled groups (FS-01.R65).
+const group = (name: string) => screen.getByLabelText(name, { selector: "[role]" });
+const choice = (name: string, option: string) => within(group(name)).getByRole("radio", { name: option });
+const choose = (name: string, option: string) => fireEvent.click(choice(name, option));
+const optionsOf = (name: string) => within(group(name)).getAllByRole("radio").map((radio) => radio.parentElement!.textContent);
 
 // Launch stays disabled until persona, project and saved configuration settle
 // and while a launch is pending; clicking it earlier is a silent no-op.
@@ -112,7 +118,7 @@ async function clickLaunch() {
   fireEvent.click(screen.getByRole("button", { name: "Launch" }));
 }
 
-// FS-01.A30: Advanced, summary and request preserve the selected persona.
+// FS-01.A30/A47: the shown choices and the request agree.
 describe("NewAgentModal", () => {
   it("preserves deliberate Antigravity catalog choices and omits model for connected configuration", async () => {
     let defaultModel = "catalog-alias";
@@ -149,22 +155,21 @@ describe("NewAgentModal", () => {
     fireEvent.submit(launch.closest("form")!);
     expect(launches).toHaveLength(0);
     finishRead();
-    await screen.findByText("Connected override (provider-override)");
-    fireEvent.click(screen.getByText("Advanced"));
-    const picker = screen.getByLabelText("Model");
-    expect(picker).toHaveValue("");
+    await screen.findByText(/Connected override \(provider-override\)/);
+    const connected = choice("Model", "Use connected configuration · Connected override (provider-override)");
+    expect(connected).toBeChecked();
     await clickLaunch();
     await waitFor(() => expect(launches).toHaveLength(1));
     expect(launches[0]).toMatchObject({ config_source_revision: "connected-1" });
     expect(launches[0]).not.toHaveProperty("model");
-    fireEvent.change(picker, { target: { value: "catalog-alias" } });
+    choose("Model", "Catalog default");
     defaultModel = "alternative";
     await act(async () => { await qc.invalidateQueries({ queryKey: ["backends"] }); });
-    expect(picker).toHaveValue("catalog-alias");
+    expect(choice("Model", "Catalog default")).toBeChecked();
     await clickLaunch();
     await waitFor(() => expect(launches).toHaveLength(2));
     expect(launches[1]).toMatchObject({ model: "catalog-alias", config_source_revision: "connected-1" });
-    fireEvent.change(picker, { target: { value: "" } });
+    fireEvent.click(connected);
     await clickLaunch();
     await waitFor(() => expect(launches).toHaveLength(3));
     expect(launches[2]).not.toHaveProperty("model");
@@ -199,9 +204,9 @@ describe("NewAgentModal", () => {
     expect(launches[0]).toMatchObject({ backend: "agy", model: "catalog" });
     expect(launches[0]).not.toHaveProperty("config_source_revision");
   });
-  it("renders role and project selects from API", async () => {
+  it("renders personas and projects from API", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    expect(await screen.findByRole("option", { name: "Implementer (implementer)" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "Implementer (implementer)" })).toBeInTheDocument();
     expect(await screen.findByRole("option", { name: "My App (my-app)" })).toBeInTheDocument();
   });
 
@@ -223,10 +228,10 @@ describe("NewAgentModal", () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
     expect(await screen.findByText(/Installed Claude Code · \/Users\/me\/\.local\/bin\/claude · version 2\.1\.300/)).toBeInTheDocument();
     await openOptions();
-    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "haiku" } });
+    choose("Model", "Haiku 4.5");
     expect(await screen.findByText(/The Claude Code executable path was not found/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open backend settings (opens in a new tab)" })).toHaveAttribute("href", "/settings?tab=backends&backend=claude");
-    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "codex" } });
+    choose("Backend", "Codex");
     expect(await screen.findByText(/Chuck bundle Codex · \/app\/runtime\/codex · version not checked/)).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "Chuck bundle" })).toBeNull();
   });
@@ -246,7 +251,7 @@ describe("NewAgentModal", () => {
     );
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
     await openOptions();
-    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "haiku" } });
+    choose("Model", "Haiku 4.5");
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Keep this name" } });
     const launch = screen.getByRole("button", { name: "Launch" });
     await waitFor(() => expect(launch).toBeEnabled());
@@ -257,7 +262,7 @@ describe("NewAgentModal", () => {
     fireEvent.focus(window);
     expect(await screen.findByText("Provider checked. Review your choices and launch when ready.")).toBeInTheDocument();
     expect(checkedValidator).toBe('"repaired"');
-    expect(screen.getByLabelText("Model")).toHaveValue("haiku");
+    expect(choice("Model", "Haiku 4.5")).toBeChecked();
     expect(screen.getByLabelText("Name")).toHaveValue("Keep this name");
     expect(screen.queryByText("Provider needs repair")).toBeNull();
     expect(launches).toBe(1);
@@ -266,11 +271,10 @@ describe("NewAgentModal", () => {
   // FS-09.A40: a cache version difference is not an incompatibility warning.
   it("shows no Codex cache-version warning, even from a legacy runtime field", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
-    const backendSelect = screen.getByLabelText("Backend");
-    fireEvent.change(backendSelect, { target: { value: "codex" } });
-    expect(await screen.findByText("GPT-4o", { selector: ".new-agent-runtime span" })).toBeInTheDocument();
+    choose("Backend", "Codex");
+    expect(await screen.findByRole("radio", { name: "GPT-4o" })).toBeInTheDocument();
     expect(screen.queryByText(/Model auto-sync skipped cache/)).toBeNull();
     expect(screen.queryByText(/Codex runtime 0\.144\.0/)).toBeNull();
   });
@@ -284,9 +288,7 @@ describe("NewAgentModal", () => {
     expect(projectSelect).toHaveTextContent("My App (my-app-copy)");
     expect(projectSelect).toHaveTextContent("Billing");
     expect(projectSelect).not.toHaveTextContent("Billing (billing)");
-    const roleSelect = screen.getByLabelText("Persona");
-    expect(roleSelect).toHaveTextContent("Implementer (implementer)");
-    expect(roleSelect).toHaveTextContent("Implementer (implementer-copy)");
+    expect(optionsOf("Persona")).toEqual(["Implementer (implementer)", "Implementer (implementer-copy)", "Reviewer"]);
   });
 
   it("shows a scoped launch's fixed project without rendering a picker", async () => {
@@ -299,7 +301,7 @@ describe("NewAgentModal", () => {
     );
 
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} fixedProject="billing" />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
 
     expect(await screen.findByLabelText("Project")).toHaveTextContent("Billing");
     expect(screen.queryByRole("combobox", { name: "Project" })).toBeNull();
@@ -327,7 +329,7 @@ describe("NewAgentModal", () => {
         <NewAgentModal open={true} onClose={onClose} fixedProject="my-app" />
       </QueryClientProvider>,
     );
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
 
     view.rerender(
       <QueryClientProvider client={qc}>
@@ -345,80 +347,72 @@ describe("NewAgentModal", () => {
   it("auto-suggests name from the role", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
     // The suggested name is just the (capitalized) role once the role default loads.
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     const nameInput = screen.getByPlaceholderText("e.g. Atlas") as HTMLInputElement;
     await waitFor(() => expect(nameInput.value).toBe("Implementer"));
   });
 
   it("model select shows only models for the chosen backend", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
     // Default backend is "claude" with sonnet and haiku.
-    expect(screen.getByLabelText("Model")).toHaveTextContent("Sonnet 4.6");
-    expect(screen.getByLabelText("Model")).not.toHaveTextContent("GPT-4o");
+    expect(optionsOf("Model")).toEqual(["Sonnet 4.6", "Haiku 4.5"]);
   });
 
   it("changing backend resets model to that backend's default", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
 
     // Change backend to codex
-    const backendSelect = screen.getByLabelText("Backend");
-    fireEvent.change(backendSelect, { target: { value: "codex" } });
+    choose("Backend", "Codex");
 
-    expect(screen.getByLabelText("Model")).toHaveTextContent("GPT-4o");
-    expect(screen.getByLabelText("Model")).not.toHaveTextContent("Sonnet 4.6");
+    await waitFor(() => expect(choice("Model", "GPT-4o")).toBeChecked());
+    expect(within(group("Model")).queryByRole("radio", { name: "Sonnet 4.6" })).toBeNull();
   });
 
   // FS-09.R37/A14 — the effort control is offered only for models that declare
   // efforts, preselects default_effort, and follows the selected model.
   it("shows an effort control preselecting the model's default_effort", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
 
     // Sonnet declares no efforts → no control until a model with efforts is picked.
-    expect(screen.queryByText("Effort")).toBeNull();
-    const modelSelect = screen.getByLabelText("Model");
-    fireEvent.change(modelSelect, { target: { value: "haiku" } });
+    expect(screen.queryByRole("radiogroup", { name: "Effort" })).toBeNull();
+    choose("Model", "Haiku 4.5");
 
-    const effortSelect = (await screen.findByText("Effort")).parentElement!.querySelector("select") as HTMLSelectElement;
-    await waitFor(() => expect(effortSelect.value).toBe("medium"));
-    expect(effortSelect).toHaveTextContent("low");
-    expect(effortSelect).toHaveTextContent("high");
+    await waitFor(() => expect(choice("Effort", "Medium")).toBeChecked());
+    expect(optionsOf("Effort")).toEqual(["Low", "Medium", "High"]);
   });
 
   it("hides the effort control for a model that declares no efforts", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
 
     // Reveal it on haiku, then switch back to effort-less sonnet: it disappears.
-    const modelSelect = screen.getByLabelText("Model");
-    fireEvent.change(modelSelect, { target: { value: "haiku" } });
-    await screen.findByText("Effort");
-    fireEvent.change(modelSelect, { target: { value: "sonnet" } });
-    await waitFor(() => expect(screen.queryByText("Effort")).toBeNull());
+    choose("Model", "Haiku 4.5");
+    await screen.findByRole("radiogroup", { name: "Effort" });
+    expect(screen.queryByText("No effort setting")).toBeNull();
+    choose("Model", "Sonnet 4.6");
+    await waitFor(() => expect(screen.queryByRole("radiogroup", { name: "Effort" })).toBeNull());
   });
 
   it("resets effort to the new model's default when the model changes", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
 
     // Switch backend to codex → gpt-4o defaults its effort to "high".
-    const backendSelect = screen.getByLabelText("Backend");
-    fireEvent.change(backendSelect, { target: { value: "codex" } });
-    expect(screen.getByLabelText("Model")).toHaveTextContent("GPT-4o");
-    const effortSelect = (await screen.findByText("Effort")).parentElement!.querySelector("select") as HTMLSelectElement;
-    await waitFor(() => expect(effortSelect.value).toBe("high"));
+    choose("Backend", "Codex");
+    await waitFor(() => expect(choice("Effort", "High")).toBeChecked());
   });
 
   it("terminal interface option is enabled when capabilities allow it", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
 
     const terminalRadio = screen.getByRole("radio", { name: /Terminal/i });
@@ -427,7 +421,7 @@ describe("NewAgentModal", () => {
 
   it("disables the Terminal option for a non-claude backend", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
 
     const terminalRadio = screen.getByRole("radio", { name: /Terminal/i }) as HTMLInputElement;
@@ -435,14 +429,13 @@ describe("NewAgentModal", () => {
     await waitFor(() => expect(terminalRadio).toBeEnabled());
 
     // Switch to codex (codex-acp, no verified terminal path) → terminal disabled.
-    const backendSelect = screen.getByLabelText("Backend");
-    fireEvent.change(backendSelect, { target: { value: "codex" } });
+    choose("Backend", "Codex");
     await waitFor(() => expect(terminalRadio).toBeDisabled());
   });
 
   it("resets a terminal selection to chat when switching to a non-claude backend", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
 
     const terminalRadio = screen.getByRole("radio", { name: /Terminal/i }) as HTMLInputElement;
@@ -451,8 +444,7 @@ describe("NewAgentModal", () => {
     fireEvent.click(terminalRadio);
     expect(terminalRadio.checked).toBe(true);
 
-    const backendSelect = screen.getByLabelText("Backend");
-    fireEvent.change(backendSelect, { target: { value: "codex" } });
+    choose("Backend", "Codex");
     await waitFor(() => expect(chatRadio.checked).toBe(true));
     expect(terminalRadio.checked).toBe(false);
   });
@@ -473,15 +465,15 @@ describe("NewAgentModal", () => {
       return HttpResponse.json(doc);
     }));
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
-    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "codex" } });
+    choose("Backend", "Codex");
     const terminalRadio = screen.getByRole("radio", { name: /Terminal/i });
     await waitFor(() => expect(terminalRadio).toBeEnabled());
-    expect(screen.queryByLabelText("Effort")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Effort" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Fast mode/)).not.toBeInTheDocument();
     fireEvent.click(terminalRadio);
-    expect(await screen.findByLabelText("Effort")).toBeInTheDocument();
+    expect(await screen.findByRole("radiogroup", { name: "Effort" })).toBeInTheDocument();
     expect(screen.queryByLabelText(/Fast mode/)).not.toBeInTheDocument();
   });
 
@@ -505,11 +497,11 @@ describe("NewAgentModal", () => {
       }),
     );
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
-    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "haiku" } });
+    choose("Model", "Haiku 4.5");
 
-    expect(await screen.findByLabelText("Effort")).toBeInTheDocument();
+    expect(await screen.findByRole("radiogroup", { name: "Effort" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Terminal/i })).toBeDisabled();
     expect(screen.getByText(/Launch options could not be loaded for Terminal/)).toBeInTheDocument();
 
@@ -538,14 +530,14 @@ describe("NewAgentModal", () => {
       }),
     );
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
-    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "haiku" } });
+    choose("Model", "Haiku 4.5");
     const terminalRadio = screen.getByRole("radio", { name: /Terminal/i });
     await waitFor(() => expect(terminalRadio).toBeEnabled());
     fireEvent.click(terminalRadio);
 
-    expect(await screen.findByLabelText("Effort")).toBeInTheDocument();
+    expect(await screen.findByRole("radiogroup", { name: "Effort" })).toBeInTheDocument();
     expect(screen.getByText(/Launch options could not be loaded for Chat/)).toBeInTheDocument();
 
     await clickLaunch();
@@ -556,7 +548,7 @@ describe("NewAgentModal", () => {
   it("withholds Terminal when the host lacks it even if the backend supports it", async () => {
     server.use(http.get("/api/capabilities", () => HttpResponse.json({ terminal: { available: false } })));
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
     await waitFor(() => expect(screen.getByRole("radio", { name: /Terminal/i })).toBeDisabled());
   });
@@ -584,15 +576,15 @@ describe("NewAgentModal", () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
     await openOptions();
     const terminal = screen.getByRole("radio", { name: /Terminal/i });
-    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "one" } });
+    choose("Backend", "Antigravity one");
     expect(terminal).toBeEnabled();
-    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "pro" } });
+    choose("Model", "Pro");
     expect(await screen.findByText("No Terminal receipt covers this model.")).toBeInTheDocument();
     expect(terminal).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "flash" } });
+    choose("Model", "Flash");
     await waitFor(() => expect(terminal).toBeEnabled());
     fireEvent.click(terminal);
-    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "two" } });
+    choose("Backend", "Antigravity two");
     expect(await screen.findByText("This item's Terminal receipt is stale.")).toBeInTheDocument();
     expect(terminal).toBeDisabled();
     expect(terminal).toBeChecked();
@@ -614,12 +606,12 @@ describe("NewAgentModal", () => {
       }),
     );
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
-    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "codex" } });
+    choose("Backend", "Codex");
     expect(await screen.findByText(/Launch options could not be loaded/)).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: /Terminal/i })).toBeDisabled();
-    expect(screen.queryByLabelText("Effort")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Effort" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Fast mode/)).not.toBeInTheDocument();
 
     await clickLaunch();
@@ -637,10 +629,10 @@ describe("NewAgentModal", () => {
     }));
     const qc = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
     render(<QueryClientProvider client={qc}><NewAgentModal open={true} onClose={() => {}} /></QueryClientProvider>);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kept" } });
-    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "haiku" } });
+    choose("Model", "Haiku 4.5");
     const terminalRadio = screen.getByRole("radio", { name: /Terminal/i }) as HTMLInputElement;
     await waitFor(() => expect(terminalRadio).toBeEnabled());
     fireEvent.click(terminalRadio);
@@ -656,7 +648,7 @@ describe("NewAgentModal", () => {
     await waitFor(() => expect(screen.queryByText(/Launch options could not be loaded/)).not.toBeInTheDocument());
     expect(terminalRadio.checked).toBe(true);
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Kept");
-    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("haiku");
+    expect(choice("Model", "Haiku 4.5")).toBeChecked();
     expect(screen.getByRole("button", { name: "Launch" })).toBeEnabled();
 
     withSupport = false;
@@ -678,13 +670,12 @@ describe("NewAgentModal", () => {
     );
 
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await screen.findByRole("option", { name: "My App (my-app)" });
 
-    const roleSelect = screen.getByLabelText("Persona") as HTMLSelectElement;
     const projectSelect = screen.getByLabelText("Project") as HTMLSelectElement;
     // Configured defaults (the second entries) must win over the first entry.
-    await waitFor(() => expect(roleSelect.value).toBe("reviewer"));
+    await waitFor(() => expect(choice("Persona", "Reviewer")).toBeChecked());
     await waitFor(() => expect(projectSelect.value).toBe("billing"));
   });
 
@@ -699,14 +690,14 @@ describe("NewAgentModal", () => {
     );
 
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
 
     const launchButton = screen.getByRole("button", { name: "Launch" });
     await waitFor(() => expect(launchButton).toBeEnabled());
     fireEvent.click(launchButton);
 
     expect(await screen.findByText(/project cwd does not exist/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Backend")).toBeVisible();
+    expect(screen.getByLabelText("Name")).toBeVisible();
   });
 
   it("submits correct payload on Launch", async () => {
@@ -723,7 +714,7 @@ describe("NewAgentModal", () => {
 
     const onClose = { called: false };
     renderWithQuery(<NewAgentModal open={true} onClose={() => { onClose.called = true; }} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
 
     const launchButton = screen.getByRole("button", { name: "Launch" });
     await waitFor(() => expect(launchButton).toBeEnabled());
@@ -742,7 +733,7 @@ describe("NewAgentModal", () => {
     await waitFor(() => expect(onClose.called).toBe(true));
   });
 
-  it("keeps customized launch values through Advanced toggles and submits the summarized runtime", async () => {
+  it("keeps customized launch values through Advanced toggles and submits the shown runtime", async () => {
     let capturedBody: Record<string, unknown> | undefined;
     server.use(http.post("/api/sessions", async ({ request }) => {
       capturedBody = await request.json() as Record<string, unknown>;
@@ -750,22 +741,22 @@ describe("NewAgentModal", () => {
     }));
 
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Custom Worker" } });
-    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "codex" } });
-    fireEvent.change(screen.getByLabelText("Effort"), { target: { value: "low" } });
+    choose("Backend", "Codex");
+    choose("Effort", "Low");
     fireEvent.click(screen.getByLabelText(/Fast mode/));
 
     fireEvent.click(screen.getByText("Advanced"));
-    expect(screen.getByLabelText("Backend")).not.toBeVisible();
-    expect(screen.getByText("GPT-4o", { selector: ".new-agent-runtime span" })).toBeInTheDocument();
-    expect(screen.getByText("low effort")).toBeInTheDocument();
-    expect(screen.getByText("Fast mode")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).not.toBeVisible();
+    expect(choice("Backend", "Codex")).toBeVisible();
+    expect(choice("Effort", "Low")).toBeVisible();
+    expect(screen.getByText(/higher provider usage/)).toBeVisible();
     fireEvent.click(screen.getByText("Advanced"));
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Custom Worker");
-    expect((screen.getByLabelText("Backend") as HTMLSelectElement).value).toBe("codex");
-    expect((screen.getByLabelText("Effort") as HTMLSelectElement).value).toBe("low");
+    expect(choice("Backend", "Codex")).toBeChecked();
+    expect(choice("Effort", "Low")).toBeChecked();
     expect((screen.getByLabelText(/Fast mode/) as HTMLInputElement).checked).toBe(true);
 
     await clickLaunch();
@@ -793,7 +784,7 @@ describe("NewAgentModal", () => {
     );
 
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     // The stale/invalid bound source for the default (claude) backend is flagged
     // BEFORE launch, rather than only surfacing as a late server error.
     expect(await screen.findByText(/linked configuration needs attention/)).toBeInTheDocument();
@@ -811,7 +802,7 @@ describe("NewAgentModal", () => {
       return HttpResponse.json({ agent: { agent_id: "a1", name: "Atlas" } }, { status: 201 });
     }));
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
     const picker = screen.getByRole("combobox", { name: "Group" });
     fireEvent.focus(picker);
@@ -835,7 +826,7 @@ describe("NewAgentModal", () => {
       order: [],
     });
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
     const picker = screen.getByRole("combobox", { name: "Group" });
     fireEvent.focus(picker);
@@ -868,7 +859,7 @@ describe("NewAgentModal", () => {
       }),
     );
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
     const picker = screen.getByRole("combobox", { name: "Group" });
     fireEvent.focus(picker);
@@ -892,7 +883,7 @@ describe("NewAgentModal", () => {
           : HttpResponse.json({ agent: { agent_id: "a2", name: "Atlas 2" } }, { status: 201 });
     }));
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
     await clickLaunch();
     await waitFor(() => expect(bodies[0]).toBeDefined());
@@ -908,17 +899,91 @@ describe("NewAgentModal", () => {
     await waitFor(() => expect(calls).toBe(3));
   });
 
-  it("keeps persona selection inside Advanced and exposes no creation awareness control", async () => {
+  it("offers every persona without opening Advanced and exposes no creation awareness control", async () => {
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     expect(screen.queryByRole("checkbox", { name: /Chuck aware agent/ })).toBeNull();
+    choose("Persona", "Reviewer");
+    expect(screen.getByText("Advanced").closest("details")).not.toHaveAttribute("open");
+    expect(choice("Persona", "Reviewer")).toBeVisible();
+    expect(choice("Persona", "Reviewer")).toBeChecked();
+  });
+
+  // FS-01.A47: launch choices need no disclosure, and only the chosen model's
+  // row carries that model's own controls.
+  it("launches choices made with Advanced closed and drops them when the model changes", async () => {
+    const launches: Record<string, unknown>[] = [];
+    server.use(
+      http.get("/api/backends", () => {
+        const doc = backendsFixture();
+        Object.assign(doc.backends.codex.models, {
+          plain: { name: "Plain", model: "plain", efforts: [] },
+          undecided: { name: "Undecided", model: "undecided", efforts: ["low", "xhigh"], fast: true },
+        });
+        return HttpResponse.json(doc);
+      }),
+      http.post("/api/sessions", async ({ request }) => {
+        launches.push(await request.json() as Record<string, unknown>);
+        return HttpResponse.json({ agent: { agent_id: "a", name: "A" } }, { status: 201 });
+      }),
+    );
+    renderWithQuery(<NewAgentModal open onClose={() => {}} />);
+    await waitFor(() => expect(choice("Model", "Sonnet 4.6")).toBeChecked());
+    expect(screen.getByText("No effort setting")).toBeInTheDocument();
+    choose("Persona", "Reviewer");
+    choose("Backend", "Codex");
+    await waitFor(() => expect(choice("Effort", "High")).toBeChecked());
+    choose("Effort", "Low");
+    fireEvent.click(screen.getByLabelText(/Fast mode/));
+    expect(screen.getAllByRole("radiogroup", { name: "Effort" })).toHaveLength(1);
+    expect(group("Effort").closest(".launch-model")).toHaveTextContent("GPT-4o");
+    await clickLaunch();
+    await waitFor(() => expect(launches).toHaveLength(1));
+    expect(launches[0]).toMatchObject({ role: "reviewer", backend: "codex", model: "gpt-4o", effort: "low", fast: true });
+
+    choose("Model", "Undecided");
+    await waitFor(() => expect(choice("Effort", "Model default")).toBeChecked());
+    expect(optionsOf("Effort")).toEqual(["Model default", "Low", "X-high"]);
+    expect(screen.getByLabelText(/Fast mode/)).not.toBeChecked();
+    await clickLaunch();
+    await waitFor(() => expect(launches).toHaveLength(2));
+    expect(launches[1]).toMatchObject({ model: "undecided", fast: false });
+    expect(launches[1]).not.toHaveProperty("effort");
+    choose("Model", "Plain");
+    expect(await screen.findByText("No effort setting")).toBeInTheDocument();
+    expect(screen.getByText("Advanced").closest("details")).not.toHaveAttribute("open");
+  });
+
+  it("keeps a removed model visible as unavailable and names a hidden Terminal choice", async () => {
+    let removed = false;
+    server.use(http.get("/api/backends", () => {
+      const doc = backendsFixture();
+      if (removed) delete (doc.backends.claude.models as Record<string, unknown>).haiku;
+      return HttpResponse.json(doc);
+    }));
+    const { qc } = renderWithQuery(<NewAgentModal open onClose={() => {}} />);
+    await openOptions();
+    choose("Model", "Haiku 4.5");
+    const terminal = screen.getByRole("radio", { name: /Terminal/i });
+    await waitFor(() => expect(terminal).toBeEnabled());
+    fireEvent.click(terminal);
     fireEvent.click(screen.getByText("Advanced"));
-    const persona = screen.getByLabelText("Persona") as HTMLSelectElement;
-    fireEvent.change(persona, { target: { value: "reviewer" } });
-    fireEvent.click(screen.getByText("Advanced"));
-    expect(screen.getByText("Reviewer", { selector: ".new-agent-runtime span" })).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Advanced"));
-    expect((screen.getByLabelText("Persona") as HTMLSelectElement).value).toBe("reviewer");
+    expect(await screen.findByText("Terminal", { selector: "summary span" })).toBeVisible();
+    removed = true;
+    await act(() => qc.refetchQueries({ queryKey: ["backends"] }));
+    await waitFor(() => expect(choice("Model", "haiku (unavailable)")).toBeChecked());
+    choose("Model", "Sonnet 4.6");
+    await waitFor(() => expect(within(group("Model")).queryByRole("radio", { name: /unavailable/ })).toBeNull());
+  });
+
+  it("reports a failed backend load and recovers on Retry", async () => {
+    let fail = true;
+    server.use(http.get("/api/backends", () => fail ? new HttpResponse(null, { status: 503 }) : HttpResponse.json(backendsFixture())));
+    renderWithQuery(<NewAgentModal open onClose={() => {}} />);
+    const alert = await screen.findByText(/Backends could not be loaded/);
+    fail = false;
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(choice("Model", "Sonnet 4.6")).toBeChecked());
   });
 
   it("waits for saved configuration before choosing a fallback persona", async () => {
@@ -929,11 +994,11 @@ describe("NewAgentModal", () => {
     server.use(http.get("/api/config", () => config));
 
     renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     expect(screen.getByRole("button", { name: "Launch" })).toBeDisabled();
 
     release();
-    await waitFor(() => expect((screen.getByLabelText("Persona") as HTMLSelectElement).value).toBe("reviewer"));
+    await waitFor(() => expect(choice("Persona", "Reviewer")).toBeChecked());
     expect(screen.getByRole("button", { name: "Launch" })).toBeEnabled();
   });
 
@@ -949,7 +1014,7 @@ describe("NewAgentModal", () => {
       }),
     );
     renderWithQuery(<NewAgentModal open onClose={() => {}} />);
-    await screen.findByRole("option", { name:"No persona" });
+    await screen.findByRole("radio", { name:"No persona" });
     await waitFor(() => expect(screen.getByRole("button", { name:"Launch" })).toBeEnabled());
     await openOptions();
     expect(screen.getByLabelText("Name")).toHaveValue("");
@@ -962,13 +1027,13 @@ describe("NewAgentModal", () => {
   it("preserves an explicit persona through config and role refetches", async () => {
     server.use(http.get("/api/config", () => HttpResponse.json({ default_role: "implementer" })));
     const { qc } = renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
-    fireEvent.change(screen.getByLabelText("Persona"), { target: { value: "reviewer" } });
+    choose("Persona", "Reviewer");
 
     await qc.refetchQueries({ queryKey: ["config"] });
     await qc.refetchQueries({ queryKey: ["roles"] });
-    expect((screen.getByLabelText("Persona") as HTMLSelectElement).value).toBe("reviewer");
+    expect(choice("Persona", "Reviewer")).toBeChecked();
   });
 
   it("retains a removed explicit persona as unavailable and blocks launch", async () => {
@@ -982,19 +1047,18 @@ describe("NewAgentModal", () => {
       http.get("/api/roles", () => HttpResponse.json(currentRoles)),
     );
     const { qc } = renderWithQuery(<NewAgentModal open={true} onClose={() => {}} />);
-    await screen.findByRole("option", { name: "Implementer (implementer)" });
+    await screen.findByRole("radio", { name: "Implementer (implementer)" });
     await openOptions();
-    fireEvent.change(screen.getByLabelText("Persona"), { target: { value: "reviewer" } });
+    choose("Persona", "Reviewer");
     currentRoles = { implementer: { title: "Implementer", system_prompt: "", skip_permissions: null } };
     await qc.refetchQueries({ queryKey: ["roles"] });
     await qc.setQueryData(["roles"], currentRoles);
 
     await waitFor(() => {
-      expect(screen.getByRole("option", { name: "reviewer (unavailable)" })).toBeInTheDocument();
+      expect(screen.getByRole("radio", { name: "reviewer (unavailable)" })).toBeInTheDocument();
       expect(screen.getByText("This persona is unavailable. Choose another persona.")).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Launch" })).toBeDisabled();
-    expect(screen.getByText("Advanced").closest("details")).toHaveAttribute("open");
   });
 });
 
@@ -1009,8 +1073,8 @@ describe("NewAgentModal prefilled launch", () => {
         initialLaunch={{ role: "reviewer", backend: "codex", model: "gpt-4o", effort: "low", name: "Cy" }}
         onConfigure={(params) => { configured = params as unknown as Record<string, unknown>; }} />,
     );
-    await waitFor(() => expect(screen.getAllByRole("option", { name: "GPT-4o" }).length).toBeGreaterThan(0));
-    await waitFor(() => expect(screen.getAllByRole("option", { name: "Reviewer" }).length).toBeGreaterThan(0));
+    await waitFor(() => expect(choice("Model", "GPT-4o")).toBeChecked());
+    await waitFor(() => expect(choice("Persona", "Reviewer")).toBeChecked());
     expect(screen.getByLabelText(/name/i)).toHaveValue("Cy");
     fireEvent.click(screen.getByRole("button", { name: "Apply changes" }));
     await waitFor(() => expect(configured).not.toBeNull());

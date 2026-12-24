@@ -10,13 +10,16 @@ import { useLaunchAgent, type LaunchParams } from "../../api/config";
 import { useConfigSources } from "../../api/configSources";
 import { antigravityTerminalReason, launchSupportFor } from "../../schemas/backends";
 import { resetRuntimeForBackend, resetRuntimeForModel, terminalOptionTitle } from "../../lib/runtimeSelection";
-import { displayLabel } from "../../lib/labels";
+import { displayLabel, displayLabels } from "../../lib/labels";
 import { describeProviderRuntime, hasProviderSource } from "../../lib/providerRuntime";
+import { ChoiceTrack, LaunchRuntimePicker, withSelected, type Choice } from "./LaunchRuntimePicker";
 import { useSuggestedName } from "./useSuggestedName";
 import { useAgentStore } from "../../store/agentStore";
 import { BackendSettingsLink, isProviderSetupErrorCode } from "../settings/backendSettingsLink";
 import { GroupPicker, groupNameError, projectGroupLabels } from "../../components/ui/GroupPicker";
 import { isCanonicalNoPersona, personaLabel } from "../../lib/personas";
+
+const effortLabel = (level: string) => level === "xhigh" ? "X-high" : level.charAt(0).toUpperCase() + level.slice(1);
 
 interface NewAgentModalProps {
   open: boolean;
@@ -50,7 +53,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const dialogFocus = useDialogFocusReturn(open);
   const { data: rolesData } = useRoles();
   const { data: projectsData } = useProjects();
-  const { data: backendsData, refetch: refetchBackends, isFetching: backendsFetching } = useBackends();
+  const { data: backendsData, refetch: refetchBackends, isFetching: backendsFetching, isError: backendsError } = useBackends();
   const { data: configData, isError: configError } = useConfig();
   const launch = useLaunchAgent();
   const agents = useAgentStore((state) => state.agents);
@@ -76,9 +79,6 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const [fast, setFast] = useState(seed.current?.fast ?? false);
   const [agentInterface, setAgentInterface] = useState<"chat" | "terminal">("chat");
   const [optionsOpen, setOptionsOpen] = useState(false);
-  useEffect(() => {
-    if (roleInvalid) setOptionsOpen(true);
-  }, [roleInvalid]);
   const [terminalAvailable, setTerminalAvailable] = useState(true);
   const [launchError, setLaunchError] = useState<{ message: string; backendId?: string; modelId?: string } | null>(null);
   const [repairBackendId, setRepairBackendId] = useState<string | null>(null);
@@ -297,6 +297,25 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
     if (interfaceSupport && !interfaceSupport.fast) setFast(false);
   }, [interfaceSupport]);
 
+  const effortChoices: Choice[] = effortLevels.map((level) => [level, effortLabel(level)]);
+  if (!defaultEffort) effortChoices.unshift(["", "Model default"]);
+  const modelChoices = withSelected(displayLabels(modelLabels), modelId);
+
+  const chooseBackend = (id: string) => {
+    setDisplayedSource(undefined);
+    setSourceNeedsReload(false);
+    setBackendId(id);
+  };
+  const chooseModel = (id: string) => {
+    if (boundPicker) {
+      setDeliberateModel(id !== "");
+      if (!id) return;
+    }
+    const runtime = resetRuntimeForModel(backendsData, backendId, id);
+    setModelId(runtime.model);
+    setEffort(runtime.effort);
+  };
+
   const clearUnverified = () => {
     setAgentInterface("chat");
     setFast(false);
@@ -374,14 +393,33 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
               </div>
             )}
 
-            <div className="new-agent-runtime" aria-live="polite">
-              <span>Runs with</span>
-              <strong>{displayLabel(backendLabels, backendId) || "Configured backend"}</strong>
-              <span>{useConnectedModel ? connectedModelLabel : displayLabel(modelLabels, modelId) || "Default model"}</span>
-              {effort && <span>{effort} effort</span>}
-              {fast && <span>Fast mode</span>}
-              <span>{agentInterface === "terminal" ? "Terminal" : "Chat"}</span>
-              <span>{role ? displayLabel(personaLabels, role) || role : "Loading persona…"}</span>
+            <div className="form-field">
+              <span className="form-label">Runs with</span>
+              {backendsData ? (
+                <LaunchRuntimePicker
+                  backends={withSelected(displayLabels(backendLabels), backendId)}
+                  backend={backendId}
+                  onBackend={chooseBackend}
+                  models={boundPicker ? [["", `Use connected configuration · ${connectedModelLabel}`], ...modelChoices] : modelChoices}
+                  model={useConnectedModel ? "" : modelId}
+                  onModel={chooseModel}
+                  modelControls={<>
+                    {offerFast && (
+                      <label className="chat-fast-toggle" title="Faster responses with higher provider usage">
+                        Fast mode<input type="checkbox" checked={fast} onChange={(e) => setFast(e.target.checked)} />
+                      </label>
+                    )}
+                    {offerEffort && <ChoiceTrack label="Effort" choices={withSelected(effortChoices, effort)} value={effort} onChange={setEffort} />}
+                    {selectedModel && !useConnectedModel && effortLevels.length === 0 && <span className="form-hint">No effort setting</span>}
+                  </>}
+                />
+              ) : backendsError ? (
+                <p className="form-error" role="alert">Backends could not be loaded.{" "}
+                  <button type="button" className="btn-link" onClick={() => void refetchBackends()} disabled={backendsFetching}>Retry</button>
+                </p>
+              ) : <p className="form-hint" role="status">Loading backends…</p>}
+              {offerFast && fast && <span className="form-hint">Fast mode gives faster responses with higher provider usage.</span>}
+              {sourceNeedsReload && <button type="button" className="btn-link" onClick={() => void reloadSource()}>Reload connected configuration</button>}
             </div>
             {providerDescription && (
               <p className={providerDescription.problem ? "form-warning" : "new-agent-provider"}>
@@ -390,18 +428,17 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
               </p>
             )}
 
+            <div className="form-field">
+              <span className="form-label">Persona</span>
+              {rolesData && roleEntries.length === 0 && !role
+                ? <span className="form-hint">No personas</span>
+                : <ChoiceTrack label="Persona" choices={rolesData ? withSelected(displayLabels(personaLabels), role) : []} value={role} onChange={setRole} />}
+              {roleInvalid && <span className="form-error">This persona is unavailable. Choose another persona.</span>}
+            </div>
+
             <details className="new-agent-options" open={optionsOpen} onToggle={(event) => setOptionsOpen(event.currentTarget.open)}>
-              <summary>Advanced</summary>
+              <summary>Advanced{agentInterface === "terminal" && !optionsOpen && <span className="form-hint">Terminal</span>}</summary>
               <div className="config-form">
-                <div className="form-field">
-                  <label htmlFor="new-agent-role">Persona</label>
-                  <select id="new-agent-role" value={role} onChange={(e) => setRole(e.target.value)}>
-                    {roleInvalid && <option value={role}>{role} (unavailable)</option>}
-                    {roleEntries.length === 0 && <option value="">No personas</option>}
-                    {roleEntries.map(([id]) => <option key={id} value={id}>{displayLabel(personaLabels, id)}</option>)}
-                  </select>
-                  {roleInvalid && <span className="form-error">This persona is unavailable. Choose another persona.</span>}
-                </div>
                 <div className="form-field">
                   <label htmlFor="new-agent-name">Name</label>
                   <input id="new-agent-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Atlas" />
@@ -413,50 +450,6 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
                     <GroupPicker id="new-agent-group" value={group} groups={groups} onChange={setGroup} disabled={!project} />
                     <span className="form-hint">Leave blank to launch ungrouped.</span>
                   </div>
-                )}
-
-                <div className="form-field">
-                  <label htmlFor="new-agent-backend">Backend</label>
-                  <select id="new-agent-backend" value={backendId} onChange={(e) => {
-                    setDisplayedSource(undefined);
-                    setSourceNeedsReload(false);
-                    setBackendId(e.target.value);
-                  }}>
-                    {backendEntries.map(([id]) => <option key={id} value={id}>{displayLabel(backendLabels, id)}</option>)}
-                  </select>
-                </div>
-
-                <div className="form-field">
-                  <label htmlFor="new-agent-model">Model</label>
-                  <select id="new-agent-model" value={useConnectedModel ? "" : modelId} onChange={(e) => {
-                    if (boundPicker) {
-                      setDeliberateModel(e.target.value !== "");
-                      if (!e.target.value) return;
-                    }
-                    const runtime = resetRuntimeForModel(backendsData, backendId, e.target.value);
-                    setModelId(runtime.model);
-                    setEffort(runtime.effort);
-                  }}>
-                    {boundPicker && <option value="">Use connected configuration</option>}
-                    {modelEntries.map(([id]) => <option key={id} value={id}>{displayLabel(modelLabels, id)}</option>)}
-                  </select>
-                  {sourceNeedsReload && <button type="button" className="btn-link" onClick={() => void reloadSource()}>Reload connected configuration</button>}
-                </div>
-
-                {offerEffort && (
-                  <div className="form-field">
-                    <label htmlFor="new-agent-effort">Effort</label>
-                    <select id="new-agent-effort" value={effort} onChange={(e) => setEffort(e.target.value)}>
-                      {effortLevels.map((level) => <option key={level} value={level}>{level}</option>)}
-                    </select>
-                  </div>
-                )}
-
-                {offerFast && (
-                  <label className="form-field">
-                    <span>Speed</span>
-                    <span><input type="checkbox" checked={fast} onChange={(e) => setFast(e.target.checked)} /> Fast mode — faster responses with higher provider usage</span>
-                  </label>
                 )}
 
                 <div className="form-field">

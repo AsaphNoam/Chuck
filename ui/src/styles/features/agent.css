@@ -1180,6 +1180,171 @@ a.agent-mini-card:focus-visible {
   width: fit-content;
 }
 
+.new-agent-options > summary > .form-hint {
+  font-weight: 400;
+  margin-left: var(--ad-space-2);
+}
+
+/* Launch choices (FS-01.R65): native radios drawn as segmented toggles, and a
+   panel of model rows whose chosen row carries that model's own controls. */
+.launch-track,
+.launch-backends {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.launch-track {
+  background: var(--ad-surface-subtle);
+  border: var(--ad-border-thin) solid var(--ad-border-default);
+  border-radius: var(--ad-radius-medium);
+  gap: var(--ad-border-thick);
+  padding: var(--ad-border-thick);
+}
+
+.form-field :is(.launch-track, .launch-backends, .launch-model) > label {
+  color: var(--ad-text-secondary);
+  cursor: pointer;
+  font-weight: 400;
+  letter-spacing: normal;
+  min-width: 0;
+  position: relative;
+}
+
+.form-field :is(.launch-track, .launch-backends) > label {
+  flex: 1 1 auto;
+  font-size: var(--ad-size-menu);
+}
+
+:is(.launch-track, .launch-backends, .launch-model) > label > input[type="radio"] {
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 1px;
+}
+
+:is(.launch-track, .launch-backends) > label > span {
+  align-items: center;
+  display: flex;
+  height: 100%;
+  justify-content: center;
+  min-height: var(--ad-space-8);
+  overflow-wrap: anywhere;
+  padding: var(--ad-space-1) var(--ad-space-2);
+  text-align: center;
+}
+
+.launch-track > label > span {
+  border: var(--ad-border-thin) solid transparent;
+  border-radius: var(--ad-radius-small);
+}
+
+:is(.launch-track, .launch-backends, .launch-model) > label:hover > span,
+:is(.launch-track, .launch-backends, .launch-model) > label > input:checked + span {
+  color: var(--ad-text-primary);
+}
+
+:is(.launch-track, .launch-backends, .launch-model) > label > input:checked + span {
+  font-weight: 600;
+}
+
+.launch-track > label > input:checked + span {
+  background: var(--ad-surface-raised);
+  border-color: var(--ad-border-strong);
+}
+
+:is(.launch-track, .launch-backends, .launch-model) > label > input:focus-visible + span {
+  outline: var(--ad-border-thick) solid var(--ad-action-secondary);
+  outline-offset: calc(-1 * var(--ad-border-thick));
+}
+
+.launch-runtime {
+  background: var(--ad-surface-raised);
+  border: var(--ad-border-thin) solid var(--ad-border-default);
+  border-radius: var(--ad-radius-medium);
+  overflow: hidden;
+}
+
+/* Separators are drawn by the gaps, so wrapped backends keep them too. */
+.launch-backends {
+  background: var(--ad-border-default);
+  border-bottom: var(--ad-border-thin) solid var(--ad-border-default);
+  gap: var(--ad-border-thin);
+}
+
+.launch-backends > label > span {
+  background: var(--ad-surface-subtle);
+  min-height: calc(var(--ad-space-8) + var(--ad-space-2));
+}
+
+.launch-backends > label > input:checked + span {
+  background: var(--ad-surface-raised);
+}
+
+.launch-model {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ad-space-3);
+  min-height: calc(var(--ad-space-8) + var(--ad-space-2));
+  padding: var(--ad-border-thick) var(--ad-space-2);
+}
+
+.launch-model + .launch-model {
+  border-top: var(--ad-border-thin) solid var(--ad-border-default);
+}
+
+.launch-model[data-selected] {
+  background: color-mix(in srgb, var(--ad-surface-subtle) 45%, var(--ad-surface-raised));
+}
+
+.form-field .launch-model > label:first-child {
+  align-self: stretch;
+  display: flex;
+  flex: 1 1 calc(var(--ad-space-12) * 2.5);
+}
+
+.launch-model > label:first-child > span {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  gap: var(--ad-space-2);
+  min-height: var(--ad-space-8);
+  overflow-wrap: anywhere;
+  padding-left: var(--ad-space-1);
+}
+
+.launch-model > label:first-child > span::before {
+  border: var(--ad-border-thin) solid var(--ad-text-muted);
+  border-radius: var(--ad-radius-round);
+  box-sizing: border-box;
+  content: "";
+  flex: none;
+  height: var(--ad-space-4);
+  width: var(--ad-space-4);
+}
+
+.launch-model > label:first-child > input:checked + span::before {
+  border: var(--ad-space-1) solid var(--ad-action-primary);
+}
+
+.launch-model > .launch-track {
+  border-radius: var(--ad-radius-medium);
+  max-width: 100%;
+}
+
+.form-field .launch-model > .launch-track > label {
+  font-size: var(--ad-size-compact);
+}
+
+.launch-model > .launch-track > label > span {
+  min-height: var(--ad-space-6);
+}
+
+.form-field .launch-model > .chat-fast-toggle {
+  font-size: var(--ad-size-compact);
+}
+
 .new-agent-options > .config-form {
   margin-top: var(--ad-space-3);
 }

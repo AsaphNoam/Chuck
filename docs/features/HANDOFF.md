@@ -22,6 +22,15 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **Inline launch choices (2026-12-24)** — Implemented FS-01.R65/A47 from the operator's chosen
+  mockup: the desktop New Agent modal shows backend, model, effort, Fast mode and persona with
+  Advanced closed. Awaiting review below. All 1,769 UI tests, spec checks, the embedded build and a Chromium
+  pass (four appearances at 1024px, keyboard, long names, 480px) passed. `persona-journey.mjs`
+  passed its Core desktop and phone launches with fake ACP, then stopped in onboarding waiting for
+  **Validate & Continue**; that later part and its other appearances did not run. Onboarding was
+  not changed here and the cause is not diagnosed. Evidence is in shared resources
+  `new-agent-inline/`; mockups are in `new-agent-toggles/`.
+
 - **Resumed factory pass (2026-12-24)** — All 24 USABILITY-SECOND-20261223 findings
   closed in `ce392e71`; all three usability-review units are now closed (53 findings).
   Folder attachment review findings 1–6 closed in `d073908c`, both toolbar findings in
@@ -601,6 +610,12 @@ is in progress.
   switch shows it above the composer.
 
 ## Review queue
+
+- **Inline launch choices** — the commit titled "Show launch choices inline in the New Agent
+  modal" (FS-01.R65/A47; adjacent FS-08.R39, FS-09.R61/R72, FS-21.R62; INV §§2/3/8/13/17).
+  Check the shared callers: annotations, follow-up revisit, and Think Tank participants and
+  judges. Two choices to confirm: rows show full configured model names, where the mockup
+  shortened them, and unavailable selections stay visible instead of falling to the first option.
 
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
