@@ -676,6 +676,31 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 
 ## Confirmed investigations
 
+### QUOTA-PROGRESS-1 — Continuing and recovery while work resumes (2026-12-24)
+
+**Confirmed, matches current requirements.** Desktop screenshot of Small Design
+Touchups showed “Quota reached / Continuing…” and “Send recovered message”
+while Claude was working. macOS, installed CLI 0.30.0 (`45f50ed3`), dashboard
+build unverified. For `a_04b35f` the dashboard logged a quota refusal on turn 14
+at 13:48 UTC+2. Its original request `bba031be…` remained `unknown` on the
+same quota chain. At 14:31 transcript events 1912–1914 show assistant output,
+Chuck's notice and more output, followed by tool calls. At 14:42 turn 15 was
+still busy, with provider start and notice confirmed but no successful finish.
+
+`internal/state/quota_projection.go` maps the entire claim to `starting`
+(TS-03.R60). Progress warrants the notice (TS-10.R44, FS-01.R50).
+`internal/server/quota.go` and `internal/state/quota.go` require successful
+completion before clearing the banner and settling that exact original input
+(FS-01.R42/R44, FS-03.R100). No later repair through `26884d98` since
+`45f50ed3` on these paths. Both isolated server tests passed,
+`TestQuotaProgressCommitsNoticeBeforeTurnEnds` and
+`TestQuotaContinuationSettlesInterruptedInputOnly`.
+
+**Undetermined after completion.** A stale display after success would require
+comparing the terminal receipt with the client's quota and recovery refresh.
+No such failure was observed. [Product idea](../ideas.md#known-things-to-improve)
+records the missing distinction during progress. No code repair queued.
+
 ### IDLE-QUEUE-1 — Idle chat shows a queue notice (2026-12-24) — **Fix model** none
 
 **Confirmed, working as specified.** Operator reported “message delivered into queue”

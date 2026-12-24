@@ -686,6 +686,15 @@ These describe incomplete or deliberately limited shipped behavior. Their owning
 the authority; move an item to ready changes only after its exact requirements and acceptance checks
 are clear.
 
+- **Show when quota-interrupted work has resumed (QUOTA-PROGRESS-1).** Once the
+  exact continuation produces confirmed progress, retire the “Quota reached /
+  Continuing…” banner and pause the resend offer for its original input. Keep
+  the receipt until success. Restore recovery on failure or another quota
+  interruption and leave unrelated offers alone. Verify live and reconnected
+  views during a long tool run. This would change FS-01.R42/R44/R50,
+  FS-03.R100 and TS-03.R60. The current API exposes only `starting` throughout
+  that turn.
+
 - **Same-machine trust boundary.** The loopback API relies on same-machine trust, and agent
   processes inherit the full environment except for backend strip keys (TS-05 §5). Revisit loopback
   authentication only with an explicit threat model and UI/CLI handshake design whose benefit
