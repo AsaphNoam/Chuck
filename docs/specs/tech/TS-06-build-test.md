@@ -562,6 +562,112 @@ disposable roots. Check the legacy archive refusal before stage reuse, the suppo
 writer and ordinary-command dispatch by executable identity, refusal without pointer changes,
 and crash recovery by independent on-disk readback. Fixtures qualify the transaction only.
 
+### Ubuntu release targets
+
+**R40 (planned) — Resolve the release target once.** For FS-10.R30–R33 extend R13–R17,
+R21 and R30 with the following targets. Preserve the existing Mac archive and public
+`manifest.json` for already installed clients. Keep the public manifest schema and
+`chuck-<version>-<target>.tar.gz` naming. Linux begins at R39's supporting layout.
+
+| Host | Target | Node and npm platform | Public manifest |
+| --- | --- | --- | --- |
+| Darwin arm64 | darwin-arm64 | darwin-arm64 | `manifest.json` |
+| Ubuntu x86_64 | linux-amd64 | linux-x64 | `manifest-linux-amd64.json` |
+| Ubuntu aarch64 | linux-arm64 | linux-arm64 | `manifest-linux-arm64.json` |
+
+Use one target definition in `internal/release` for assembly inputs, package names,
+`BundledRelPath`, required layout, verification, version identities and GitHubFetcher.
+Generate or contract-test the standalone installer's corresponding mapping. Match Linux
+`uname` and Ubuntu `ID=ubuntu`, `VERSION_ID` 24.04 or 26.04 from os-release before
+bootstrap download. Check the local Go OS/architecture and supported distribution for
+release installation and updates. Keep source builds independent. Reject missing or
+ambiguous identities, tag/version, archive name, internal/external target or layout
+disagreement. Never fall through to the Mac manifest or another CPU. A missing platform
+asset is distinct from “up to date”. Keep previously supported Mac installer, writer and
+legacy archive paths under R39.
+
+**R41 (planned) — Assemble a runnable private stack per CPU.** Build on matching Ubuntu
+24.04 systems with CGO, SQLite FTS5 and the same embedded UI sources. Test those exact
+archives on both releases. Pin and verify each Linux distribution of R14's Node version
+by digest. Use the existing npm lock, patch checks and official adapters with the matching
+glibc Claude SDK package and Codex platform package, including required vendor helpers.
+Derive fixed executable paths from the inspected pinned payloads. Confirm correct ELF
+machine, executable permissions, dependency availability, version probes and adapter
+startup on the target. A lockfile entry alone cannot qualify a bundle. Fail assembly on
+an absent or incompatible dependency. Reject Antigravity component input, declaration or
+payload for Linux. Keep R38's Mac gates and the Installed/Bundle resolver shared across
+auth, probes, Settings, chat, terminal, resume and sidecars.
+
+**R42 (planned) — Bootstrap and recover under one release owner.** Extend TS-05.R12's
+checksum, credential and private-root rules to Ubuntu. Use FS-10.R33's default root in
+both bootstrap and Go, honor the same `CHUCK_APP_ROOT` override and resolve the same
+physical tree. Reject overlap with Chuck home, foreign target trees and unsafe or conflicting
+destinations before modifying them. Check Bash, curl, tar, gzip, core utilities and util-linux
+flock up front. Keep the same private `install.lock` inode across shell and Go operations.
+Hold a nonblocking exclusive flock through bootstrap and R39 handoff. Pass the open
+descriptor through each Ubuntu writer delegation, including Go child processes. Verify
+the descriptor against the physical lock file and claim or confirm the exclusive flock
+before mutation. A flag or environment marker alone conveys no authority. Parent death
+must leave the final writer protected until it exits. Preserve interactive input and
+piped mode across re-exec. Close all lock descriptors and clear handoff markers before
+dashboard startup. No parallel Linux writer.
+
+Check the requested version, target, archive basename, size and SHA-256 against the
+matching published metadata before extraction. Verify the archive's fixed bootstrap
+entry is a regular executable in private staging before invoking it. Use Ubuntu's
+`sha256sum` in bootstrap and a fixed system path for digest verification in the stable
+shim. Preserve Mac `shasum`. Clean up private temporary downloads and use same-filesystem
+staging for activation. Reverify the incoming archive in Go. Apply R39's verified writer,
+selection, intent, sync, recovery-only exit and repair rules unchanged, starting with an
+empty pair on fresh Ubuntu. Validate target and version on retained destinations and
+writer admission before mutation. Keep physical runtime roots pinned for live processes.
+Leave a conflicting command accessible and print the absolute shim path. For Bash use
+one consented, escaped `~/.bashrc` entry when applicable. Preserve other profiles.
+
+**R43 (planned) — Use host capabilities for Ubuntu setup.** Retain the local listener
+and Host/Origin checks (TS-05.R23), phone guard and authentication boundaries. Separate
+dashboard readiness from a browser launch attempt. Start via the verified physical
+wrapper selected by this activation, even if a later update repoints the stable shim.
+Report an already running dashboard separately with its actual port and explicit
+restart guidance. Never attribute a prior process to the newly installed version.
+Before opening or directing the user to a URL, bound the readiness wait and confirm
+Chuck's existing `GET /api/health` status and version on the actual loopback port
+without redirects. A PID check alone is insufficient. Bound the browser launch attempt.
+With no graphical session or a failed or timed-out opener, report the actual loopback
+address and a local-only SSH forward example using
+that port. A failed dashboard start gives the retry command and log path instead. Preserve
+the no-start and non-interactive paths. Do not start a tunnel or change remote settings.
+
+Gate the shared Browse control on the serving host's macOS picker support (a flag on
+the desktop HTML entry suffices). Never infer it from the browser OS. Keep editable
+primary and additional paths in onboarding and Settings. On Ubuntu a direct picker
+request uses TS-03.R26's existing unavailable launch failure without invoking AppleScript.
+Use existing Finder, keep-awake and terminal capability checks throughout. Keep platform
+guidance accurate on desktop and phone. No new public API, provider protocol, runtime
+driver, database migration or retention behavior.
+
+**R44 (planned) — Prove the published artifacts.** Extend the release workflow with
+native Linux jobs for both CPUs and retain the Mac checks. Build from one revision and
+version. Before publication, a single collecting job checks the complete set of three
+archive/manifest pairs and one installer, retaining R36 and existing publication triggers.
+Reject missing, duplicate or mismatched assets. Exercise previous Mac metadata lookup.
+Use disposable roots and independently check tag, archive bytes, architecture, embedded
+build tags, FTS search and executable identities. Test the shipped shell installer and
+stable shim against release-shaped fixtures, including crossed manifests and missing
+Linux assets, lock contention against Go, a stale lock marker, parent death during
+delegation, failure before and after commit, lost result and detached restart. Race
+another update between activation and launch. Check a prior dashboard on a custom port
+and prove a running dashboard cannot block a later update. Exercise delayed readiness,
+a foreign listener and a stuck opener. Never mutate real installations.
+
+Exercise FS-10.A17–A19 with packaged installation, fake-provider and transaction checks
+on all four Ubuntu combinations. Verify the desktop and headless paths on each CPU,
+including a browser on a different client OS. Run a Mac regression for existing controls.
+Use R31's four authorized provider/source combinations once across Ubuntu, covering both
+providers on each CPU and both CPU bundles in automated probes. Record OS, CPU, versions,
+source and outcome. Keep signed-in evidence distinct from fixtures. Update README, operator
+and development instructions, release verification and platform claims together.
+
 ## 3. Interfaces & data shapes
 
 The canonical commands are below; select the applicable ones through R5 and [completion checks](../../features/CHECKS.md) rather
@@ -598,8 +704,8 @@ shared target guarantees.
 - Release/install documentation has historically drifted from actual optional adapter and shell-tool
   prerequisites; README, source-install, and release-installer changes must now be reviewed against
   R12–R22.
-- The macOS MVP deliberately has no signing, notarization, Homebrew formula, Intel build, Windows or
-  Linux archive. TS-05.R12 records the resulting delivery-trust limitation rather than implying a
+- The shipped macOS MVP has no signing, notarization, Homebrew formula, Intel build, Windows or
+  Linux archive. R40–R44 plan Ubuntu archives. TS-05.R12 records the delivery-trust limitation rather than implying a
   publisher-authentication guarantee.
 
 ## 6. Traceability

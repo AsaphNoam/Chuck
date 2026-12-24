@@ -1,4 +1,4 @@
-# FS-10 — macOS installation, setup & updates
+# FS-10 — Installation, setup & updates
 
 **Status:** Partial
 **Code:** `scripts/release/`, `internal/release/`, `internal/cli/`, `.github/workflows/release.yml`, `README.md` · **Journeys:** J1, J2
@@ -141,6 +141,46 @@ person's provider credentials or Chuck configuration.
   in a separate application root while preserving the affected installation. Preserve user
   state and the release root of any running dashboard throughout.
 
+### Ubuntu release
+
+- **R30 (planned)** — Extend R1 and A6 to Ubuntu 24.04 and 26.04 LTS on both x64
+  (AMD64) and ARM64, desktop and headless. Keep Apple-silicon installation and updates
+  compatible. Publish one documented per-user shell installation flow for the latest
+  or a selected release. State supported hosts,
+  prerequisites by task and the limits of unsigned checksums. Require no administrator access,
+  checkout, compiler, global Node, npm or adapters. Reject unsupported OS or CPU combinations
+  before downloading a runtime or changing an installation. If that version lacks a matching
+  release, explain how to select a supported version. Never substitute another target.
+- **R31 (planned)** — Apply R2–R4, R6, R12–R14 and R27 on Ubuntu with these adjustments.
+  Offer a single Bash PATH entry only with interactive consent when needed. Otherwise print
+  the absolute command when PATH setup is needed. Preserve unrelated commands and source
+  installations. Report the installed version, dashboard status and next action separately.
+  Identify an already running dashboard and explain when to restart. If readiness cannot
+  be confirmed, give retry and log guidance without opening a potentially unrelated service.
+  If the dashboard starts without a usable desktop browser, print its loopback URL and
+  explain how to reach it through local SSH forwarding. Never widen the listener. Piped,
+  non-interactive and `--no-start` installs print the start command and skip browser launch,
+  dashboard startup, prompts and profile changes.
+- **R32 (planned)** — Apply R11, R21 and R23–R24 to Ubuntu Claude and Codex. Default to
+  Installed, offer each private bundle explicitly and delegate sign-in to the selected CLI.
+  A missing provider or cancelled login leaves the dashboard usable for setup. Keep existing
+  chat, coordination, worktrees, files, archive search and operator CLI behavior. Agents and
+  API clients use the same contracts and see available host and provider capabilities.
+  Keep embedded terminals for supported backends and offer tmux when detected. Omit iTerm2,
+  Finder actions and Mac keep-awake controls. On Ubuntu, FS-04.R42 uses editable paths
+  including `~` without the Mac Browse action. Retain explicit project confirmation and
+  validation. No change to phone access policy or provider permissions.
+- **R33 (planned)** — Apply R7–R10, R13–R14, R24, R26 and R29 to Ubuntu releases.
+  Use R15's command identity with the following Ubuntu application location.
+  Install privately under `~/.local/share/chuck` by default, separate from `$CHUCK_HOME`
+  (default `~/.chuck`). Never overwrite configuration, sessions, tasks, credentials or
+  repositories during install, reinstall, update, rollback or runtime removal. Check and
+  install updates only on request for this host. Keep a running dashboard and agents on
+  their existing release until explicitly restarted. Rollback selects the previous verified
+  application without downgrading data. Explain how to return to a compatible release if
+  the older dashboard cannot open the home. With no previous release, refuse rollback
+  without changing the installation.
+
 ## 3. States & transitions
 
 - **R10** — A release runtime is either absent, staged, current, previous, or retained.
@@ -234,6 +274,28 @@ person's provider credentials or Chuck configuration.
   command can return to the supporting release. Use no vendor executables, credentials,
   production downloads or live installations.
 
+- **A17 (planned)** (R30–R31) — Run the published instructions in clean homes on each
+  supported Ubuntu version and CPU without development tools. Verify the command and version
+  from a fresh shell, consent and refusal, repeat install, selected version, piped install and
+  no-start modes. Check unsupported hosts, missing artifacts, conflicting commands and
+  missing prerequisites leave existing installs intact. Verify browser launch on desktop,
+  then reach a headless dashboard via the printed instructions with only a loopback bind.
+  *Verify by* installer integration tests, release documentation review, a desktop walkthrough
+  and a headless SSH session. Repeat the existing macOS install and update checks.
+- **A18 (planned)** (R32) — On Ubuntu, add a project by path, test invalid input and
+  cancellation, then launch, stop and resume chat. Exercise installed and explicitly bundled
+  Claude and Codex, absent CLI and cancelled login. Confirm file editing, searchable history,
+  messaging, a dependent task, a pipeline and a Git worktree. Check CLI and dashboard agree
+  with API capabilities, exercise an embedded terminal and check absent desktop actions.
+  *Verify by* packaged integration tests, rendered journeys and separate authorized provider
+  sign-in and chat checks for both providers.
+- **A19 (planned)** (R33) — In disposable Ubuntu homes, update and roll back between
+  packaged versions with a live dashboard. Compare version output, running process identity,
+  selected provider and user data before and after restart. Exercise check-only, concurrent
+  writers, corrupt and wrong-target downloads, interruption and retry, missing previous
+  release and incompatible data recovery. *Verify by* release integration tests using
+  independently recorded versions, checksums and data sentinels.
+
 ## 6. Deviations & open decisions
 
 - R15 and R26 shipped 2026-10-04 with the rename; A7 and A13 are covered by the installer and
@@ -246,7 +308,10 @@ person's provider credentials or Chuck configuration.
   superseded. Automated fixtures cover the implemented behavior, but A10–A12 stay planned until the
   rendered journeys and the authorized credentialed provider runs (TS-06.R31) are recorded.
 
-- This MVP intentionally excludes Intel macOS, Windows, Linux, Homebrew, signing, notarization,
+- The Ubuntu release (R30–R33, A17–A19, TS-06.R40–R44) excludes
+  other Linux distributions, WSL certification, Windows, native Linux desktop
+  integrations, distro packages and bundled Antigravity.
+- The shipped MVP intentionally excludes Intel macOS, Windows, Linux, Homebrew, signing, notarization,
   auto-updates, launch-at-login, global adapter installation, and automatic migration of a source
   installation. Each is a future product decision, not an implied compatibility promise.
 - A GitHub Release checksum detects accidental corruption and many delivery mistakes, but because

@@ -52,7 +52,8 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-None. The Antigravity units previously listed here have landed implementation and repair.
+- [Ship Chuck on Ubuntu LTS](ubuntu-support.md) — desktop and headless installations,
+  updates and rollback on x64 and ARM64 for Ubuntu 24.04 and 26.04.
 
 ## Changes in progress
 
