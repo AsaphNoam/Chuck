@@ -50,8 +50,9 @@ Follow the selected skill. Archives are not live queues.
   `chat-runtime-band/`.
 
 - **Busy count on project tabs (2026-12-24)** — Implemented FS-02.R90/A72 and FS-12.R75/A45 from
-  the operator's chosen design: a still number inside a slowly turning amber arc. Awaiting review
-  below. All 1,774 UI tests, spec checks, the embedded build and a Chromium pass (four appearances
+  the operator's chosen design: a still number inside a slowly turning amber arc.
+  [One menu finding](#busy-tabs-review) remains for /fix.
+  All 1,774 UI tests, spec checks, the embedded build and a Chromium pass (four appearances
   at 1024, 1200, 1280 and 1440px, `+n` menu, live updates, reduced motion) passed with fixture
   agents. The script and screenshot are in shared resources `busy-project-tabs/`.
 
@@ -659,9 +660,6 @@ is in progress.
 
 ## Review queue
 
-- **Busy count on project tabs** — the commit titled "Show busy agent counts on project tabs"
-  (FS-02.R90/A72, FS-12.R75/A45; adjacent FS-02.R54, FS-12.R39/R58, TS-08.R44; INV §§1/2/8/13/17).
-  Check the shared `OverflowMenu`, which the chat breadcrumb also uses.
 - **Inline launch choices** — the commit titled "Show launch choices inline in the New Agent
   modal" (FS-01.R65/A47; adjacent FS-08.R39, FS-09.R61/R72, FS-21.R62; INV §§2/3/8/13/17).
   Check the shared callers: annotations, follow-up revisit, and Think Tank participants and
@@ -1383,6 +1381,26 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+<a id="busy-tabs-review"></a>
+
+### Busy count on project tabs — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+Reviewed `229e3873`. All 14 ActiveProjectNav and VisualMatrix tests and the ChatPanel
+keyboard overflow test passed. Chromium fixtures covered four appearances at 1024, 1200
+and 1440px, keyboard access, two hidden counts totaling 14 and reduced motion.
+Scripts and screenshots are in shared resources `busy-tabs-review/`.
+
+- **Must fix** — BUSY-MENU (easy, FS-12.R39/R58/R75, FS-02.R90, INV §13).
+  In `ui/src/styles/features/shell.css`, the right-aligned `.project-nav-menu` grid sizes
+  to its longest title. Busy padding adds 20px. At 1024px with five long tabs, hide
+  “Research” followed by 55 Ws and “Zed” under +2. With Zed busy, starting work in
+  Research moves the menu's left edge from x=2 to x=−18 (`edge.mjs` checks the reverse).
+  The underlying unbounded width also affects idle titles. With a valid 120-character
+  title, Zed's name disappears entirely while its ring still reads 12 (`long1024.png`).
+  Bound the menu to available space, allow rows to shrink and ellipsize the title
+  while preserving the full accessible name. Verify both names remain identifiable
+  beside their rings through live updates at 1024px.
 
 <a id="chat-runtime-review"></a>
 
