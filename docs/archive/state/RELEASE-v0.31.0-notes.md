@@ -56,7 +56,7 @@ All checks ran on 2026-12-24 on the candidate based on `e4f94307`, on an Apple-s
 - **Build:** `make dist VERSION=0.31.0` passed. The binary reports 0.31.0 with `sqlite_fts5`, and
   the generated embedded index matches the tracked one.
 - **Release gate:** its 12 tests passed. At that point the gate refused the candidate; the
-  Android waiver below came later.
+  Android waiver below came later. With its exception added, all 13 tests pass.
 
 No release archive was assembled locally. Hosted CI does that. Logs are in shared resources
 under `release-v0.31.0/`.

@@ -47,6 +47,14 @@
       ],
       "verified": true,
       "evidence": "Darwin arm64. Fake ACP and SQLite restart snapshots covered plain and /compact input before write and during silence, streamed follow-ups, completed leads and quota suppression. Held busy pages yielded to unrelated work and retained same-agent FIFO and attempt counts. Tested boot/tick comparison, stale and legacy proof, Stop, chat and terminal sweeps, reopened rows and legacy sidecar updates. Echoed RPC text stayed out of logs and the inherited bundle marker stayed untouched. Migration retained 5,000 tasks with a covering index. The FTS5 probe averaged 62 µs for blocked admission at 50,000 finished tasks. Independent Chuck blankslate Codex gpt-6.3-astra High tk_56e739b28c7eebba identified follow-up, FIFO and sidecar gaps, reproduced and repaired with regressions. Passed make test, make build, focused race checks, 78 affected UI tests and git diff --check. Linux ARM64 cross-compile only. Native WSL and device gates remain open."
+    },
+    {
+      "kind": "coverage",
+      "commits": [
+        "cd35cbb171fc4866bd4fa304d5599216ae127129"
+      ],
+      "verified": true,
+      "evidence": "Operator waiver exception for SKILL-PICK-IME-1, limited to tag v0.31.0 after v0.30.0; the finding stays open and its physical check stays owed. Independent Chuck blankslate Codex gpt-6.3-astra Medium tk_735f08fd9587f5a6 found no material defects in the exception, its tests or the waiver records. All 13 gate tests passed. Removing the entry, or ignoring its tag or previous release, each failed a test. make check-specs passed. No product code changed and no product suite was rerun."
     }
   ]
 }
