@@ -18,7 +18,7 @@
   use an absolute path open. Downloading and running the installer now works as documented.
 - Repairs close 53 findings from three usability reviews.
 
-The database moves from migration 103 to 104. v0.30.0 and earlier cannot open it afterwards.
+The database moves from migration 103 to 106. v0.30.0 and earlier cannot open it afterwards.
 Rollback preserves the database, so return to v0.31.0 or later with the stable `chuck update`
 command. [Upgrade and rollback](../../operator-cli.md#first-upgrade-to-the-supporting-release-layout)
 
@@ -117,10 +117,47 @@ all remain owed in the [acceptance gates](../../features/ACCEPTANCE-GATES.md).
 - **Ubuntu.** Desktop install and first-run setup, access over SSH from another computer, and
   signed-in Claude and Codex use have not been checked on x64 or ARM64.
 
+## Publication
+
+[v0.31.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.31.0) published on 2026-12-24 at
+22:23:36 UTC (2026-12-25 local) from `ceefb78fd54a477d071775785c84d8a81f25bf30`. Main advanced
+from `395ac313` by two documentation commits in the same atomic push as the annotated tag
+`Release v0.31.0` (`78e5991f08a79b967ad3c65fe2d7575e8576b09e`). GitHub reports it as the latest
+release. The release page has no description; these notes were not posted there.
+
+The [tagged release run](https://github.com/AsaphNoam/Chuck/actions/runs/51675041580) passed on its
+first attempt: the receipt gate under the Android exception, Mac assembly and fresh installation,
+both Ubuntu assemblies, all four Ubuntu install jobs, and the check of all three targets before
+publishing. [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51675041462) passed both Go
+variants, vet, the UI suite and the UI build on the same commit.
+
+| Published archive | Bytes | SHA-256 |
+|---|---|---|
+| `chuck-0.31.0-darwin-arm64.tar.gz` | 446,280,075 | `e619af3a13df63dbde88ae813a2390151cde82dc03f00e9b69f2763910b646b9` |
+| `chuck-0.31.0-linux-amd64.tar.gz` | 476,630,253 | `e6e13d28115f0e616ba8f0738ad331c1fd7d11e2a2689838b7e3f5803e49b704` |
+| `chuck-0.31.0-linux-arm64.tar.gz` | 477,540,167 | `11a47bfb55004d08f93663ddcc7af87f512ad4e0af25cf13636f5efe26b34aea` |
+
+Each public manifest matches GitHub's size and digest for its archive. The public `install.sh`
+matches the tagged source. The Linux archives were not downloaded again after publication.
+
+**Mac upgrade.** On an Apple-silicon Mac (macOS 15), using only published files and isolated roots:
+
+- Published v0.30.0 was installed and its dashboard started once.
+- The public installer put v0.31.0 over it. `chuck update --rollback` returned to 0.30.0, and
+  `chuck update --yes` moved forward to 0.31.0 again.
+- The v0.31.0 dashboard answered over HTTP after both upgrades. No agent was launched.
+- The database moved from migration 103 to 106 and passed its integrity check. As documented,
+  v0.30.0 refuses to open it.
+- The Chuck home marker, shell profiles and the machine's real installation were unchanged.
+- The installed binary is Darwin arm64 with `sqlite_fts5` at `ceefb78f`. Component versions match
+  the pins above, with native Claude 2.1.337 and no Antigravity entry.
+
+Earlier drafts of these notes said migration 104. The architecture repairs in `5b8f2167` added 105
+and 106. Logs are in shared resources under `release-v0.31.0/publication-51675041580/`.
+
 ## Still required
 
-The tagged run must pass the same hosted checks on the archives it builds. After publication, the published release must be installed on a Mac over the previous one, then
-updated and rolled back.
+The waived Android and Ubuntu checks above remain owed.
 
 The [WSL 2 matrix](../../features/ACCEPTANCE-GATES.md#wsl-2) and the remaining signed-in provider,
 device and redistribution checks stay with their owners in the

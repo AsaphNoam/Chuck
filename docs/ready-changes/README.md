@@ -57,7 +57,8 @@ None.
 ## Changes in progress
 
 - [Ship Chuck on Ubuntu LTS](ubuntu-support.md) — review findings closed after
-  independent checking. Hosted x64, desktop, SSH, signed-in provider and Mac gates are owed.
+  independent checking. Published in v0.31.0; hosted and Mac gates passed. Desktop, SSH and
+  signed-in provider gates are owed.
 
 - [Run Chuck in Ubuntu on WSL 2](wsl-support.md) — review findings closed.
   Windows 11 walkthroughs with the Ubuntu archives remain open.

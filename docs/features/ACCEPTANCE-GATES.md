@@ -10,7 +10,7 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
   queue disclosure, revision conflicts, attachment recovery, and reload during draft handoff
   or a tracked Send. The rendered journeys used Chromium's iPhone 13 emulation through
   authenticated phone routes. Desktop browser and isolated-provider receipts cover the
-  queue, draft, quota and delivery boundaries in the [review handoff](HANDOFF.md#five-message-chat-queue).
+  queue, draft, quota and delivery boundaries in the [review handoff](../archive/state/HANDOFF-through-2026-12-25.md#five-message-chat-queue).
 
 ## Other gates
 
@@ -330,7 +330,7 @@ Keep each route unavailable until its own receipt qualifies it.
   isolated signed-in setup and workspace. Record actual user/project scope and model readback,
   native file preservation, and the qualified operation. Bound native execution stays unavailable
   until that evidence qualifies it. The isolated reader and fake-ACP evidence are recorded in
-  the [implementation review handoff](HANDOFF.md#antigravity-configuration-implementation-review).
+  the [implementation review handoff](../archive/state/HANDOFF-through-2026-12-25.md#antigravity-configuration-implementation-review).
 
 - **FS-07.A12 — real tmux/iTerm2 ownership receipts (ASW-3):** neither tmux nor iTerm2 is
   installed on the implementing machine. On a host with both: two terminal agents against an
@@ -492,14 +492,14 @@ Keep each route unavailable until its own receipt qualifies it.
 
 - **Ubuntu LTS releases (FS-10.A17–A19, TS-06.R41/R44).** On 2026-12-24 the operator
   waived the desktop, SSH and signed-in provider rows for publishing v0.31.0 only. Those rows
-  remain owed and unverified. The Mac row is not waived.
+  remain owed and unverified. The Mac row passed.
   ARM64 packaged install, adapter and provider start-up, full-text search, a headless dashboard and the fake-provider journey passed on disposable 24.04 and 26.04
   machines on 2026-12-24.
-  - **Hosted run: passed 2026-12-24** on `395ac313` in the
-    [unpublished run](https://github.com/AsaphNoam/Chuck/actions/runs/51659001273).
+  - **Hosted run: passed 2026-12-25** on the published v0.31.0 archives in the
+    [tagged run](https://github.com/AsaphNoam/Chuck/actions/runs/51675041580).
     Ubuntu 24.04 and 26.04 on x64 and ARM64 each installed the uploaded archive and completed the
     fake-provider journey. The Mac archive was assembled and installed fresh, and the complete
-    asset set passed its check. The tagged run builds new archives and repeats these checks.
+    asset set passed its check before publication.
   - **Desktop, one row per CPU.** On an Ubuntu desktop, run the README command, confirm the default
     browser opens and complete first-run setup. **x64:** owed. **ARM64:** owed.
   - **SSH, one row per CPU.** Install in an SSH session and reach the dashboard through the printed
@@ -509,8 +509,9 @@ Keep each route unavailable until its own receipt qualifies it.
     one approval and denial, cancellation, Steer where supported, a role or skill, an MCP action).
     **Claude Installed:** owed. **Claude Bundled:** owed. **Codex Installed:** owed.
     **Codex Bundled:** owed.
-  - **Mac, after publication.** Install the published release over the previous one on a Mac, then
-    update and roll back.
+  - **Mac, after publication: passed 2026-12-25.** On an Apple-silicon Mac, published v0.31.0
+    installed over v0.30.0, rolled back, then updated forward, in isolated roots.
+    [Evidence](../archive/state/RELEASE-v0.31.0-notes.md#publication).
 
 - **TS-06.R31 / FS-09.A40/A42/A46/A47/R78 / FS-10.A10–A12:** finite four-combination provider
   smoke (each provider with current Bundle and one current Installed CLI), plus Installed update →

@@ -1,7 +1,7 @@
 # Generate follow-ups in isolated Antigravity sessions
 
 **State:** Fixture implementation complete on main. The
-[product review findings](../features/HANDOFF.md#generate-follow-ups-in-isolated-antigravity-sessions)
+[product review findings](../archive/state/HANDOFF-through-2026-12-25.md#generate-follow-ups-in-isolated-antigravity-sessions)
 AGY-FOLLOWUP-1 through -4 closed in `11dc09dd`. Design verification in `a3c15798`
 closed AGY-FOLLOWUP-DESIGN-1 through -3.
 The separate fresh and native FS-09.A63 activation gates remain open.
