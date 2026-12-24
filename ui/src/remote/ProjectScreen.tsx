@@ -21,6 +21,7 @@ import { usePhoneGroupChoices } from "./groupChoices";
 import type { PipelineStartRequest } from "../schemas/pipeline";
 import { focusStartDiagnostic, startDiagnosticText } from "../features/pipelines/startDiagnostics";
 import { pipelineActionError, pipelineOptionLabels, pipelineStageLabels } from "../features/pipelines/pipelineLabels";
+import { hostNoun } from "../lib/host";
 
 function StartPipeline({ project, onClose }: { project: string; onClose: () => void }) {
   const offline = useConnection((state) => state.link !== "connected");
@@ -46,7 +47,7 @@ function StartPipeline({ project, onClose }: { project: string; onClose: () => v
 
   if (templates.isLoading) return <p className="phone-empty">Loading pipeline templates…</p>;
   if (templates.isError && !template) return <p className="phone-error" role="alert">Could not load pipeline templates. Reopen this form to try again.</p>;
-  if (!template) return <p className="phone-empty">No valid pipeline templates. Create one on the Mac.</p>;
+  if (!template) return <p className="phone-empty">No valid pipeline templates. Create one on the {hostNoun()}.</p>;
 
   const runName = name.trim() || template.template.title;
   const requiredMissing = template.template.inputs.some((input) => input.required && !inputs[input.name]?.trim());
@@ -115,8 +116,8 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
   const choices = usePhoneGroupChoices((state) => state.choices);
   const toggleGroup = usePhoneGroupChoices((state) => state.toggle);
   const [actionAgent, setActionAgent] = useState<string | null>(null);
-  if (projects.data?.[projectID]?.archived) return <p className="phone-empty">Archived on the Mac. <button type="button" className="phone-link ad-button-secondary" onClick={() => navigate("/")}>Home</button></p>;
-  if (!project) return <p className="phone-empty">{projects.data ? "This project is no longer on the Mac." : "Loading…"} <button type="button" className="phone-link ad-button-secondary" onClick={() => navigate("/")}>Home</button></p>;
+  if (projects.data?.[projectID]?.archived) return <p className="phone-empty">Archived on the {hostNoun()}. <button type="button" className="phone-link ad-button-secondary" onClick={() => navigate("/")}>Home</button></p>;
+  if (!project) return <p className="phone-empty">{projects.data ? `This project is no longer on the ${hostNoun()}.` : "Loading…"} <button type="button" className="phone-link ad-button-secondary" onClick={() => navigate("/")}>Home</button></p>;
   const runs = (home.data?.active_runs ?? []).filter((run) => run.project === projectID);
   const roleLabel = (id: string) => roleCatalog.data?.[id] ? personaLabel(id, roleCatalog.data[id]) : id;
   return <div className="phone-project">

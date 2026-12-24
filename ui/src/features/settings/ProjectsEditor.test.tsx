@@ -269,6 +269,17 @@ describe("ProjectsEditor", () => {
     expect(pending.value).toBe("");
   });
 
+  it("adds a typed directory without Browse when Chuck runs on Ubuntu", async () => {
+    document.documentElement.dataset.hostOs = "linux";
+    renderWithQuery(<ProjectsEditor />);
+    await screen.findByText("My App");
+    fireEvent.click(screen.getByText("New project"));
+    expect(screen.queryByRole("button", { name: /Browse/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("~/extra-dir"), { target: { value: "~/shared" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByRole("button", { name: "Remove ~/shared" })).toBeInTheDocument();
+  });
+
   // J9 (INV §8): a typed-but-unadded directory is never silently dropped on save.
   it("refuses to save while an additional directory is typed but not added", async () => {
     let posts = 0;

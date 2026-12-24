@@ -34,9 +34,10 @@ func spaHandler(fsys fs.FS) http.Handler {
 		}
 		if _, err := fs.Stat(fsys, reqPath); err != nil || phoneFiles[reqPath] {
 			// Not a real asset → SPA fallback to index.html.
-			r2 := r.Clone(r.Context())
-			r2.URL.Path = "/"
-			fileServer.ServeHTTP(w, r2)
+			reqPath = "index.html"
+		}
+		if reqPath == "index.html" {
+			serveEntry(w, r, fsys, reqPath)
 			return
 		}
 		fileServer.ServeHTTP(w, r)
@@ -68,7 +69,7 @@ func phoneSPAHandlerWithGraph(fsys fs.FS, initialAssets map[string]bool, refresh
 			reqPath = "remote.html"
 		}
 		if st, err := fs.Stat(fsys, reqPath); err == nil && !st.IsDir() && !assets[reqPath] {
-			writeRemoteError(w, http.StatusNotFound, codeRemoteRouteNotAvailable, "this file is only available on the Mac")
+			writeRemoteError(w, http.StatusNotFound, codeRemoteRouteNotAvailable, "this file is only available on the "+hostNoun)
 			return
 		} else if err != nil || st.IsDir() {
 			if strings.HasPrefix(reqPath, "assets/") {
@@ -83,6 +84,8 @@ func phoneSPAHandlerWithGraph(fsys fs.FS, initialAssets map[string]bool, refresh
 				writeRemoteError(w, http.StatusNotFound, codeRemoteRouteNotAvailable, "the phone app is not built")
 				return
 			}
+			serveEntry(w, r, fsys, reqPath)
+			return
 		}
 		// Serve under the resolved name: ServeFileFS redirects any request
 		// path ending in /index.html.

@@ -338,7 +338,7 @@ func (s *Server) remoteRoutes(domain string, whois func(context.Context, string)
 	authed.HandleFunc("PATCH /api/remote/self", s.handleRenameSelf)
 	authed.HandleFunc("DELETE /api/remote/self", s.handleUnpairSelf)
 	authed.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
-		writeRemoteError(w, http.StatusNotFound, codeRemoteRouteNotAvailable, "this action is only available on the Mac")
+		writeRemoteError(w, http.StatusNotFound, codeRemoteRouteNotAvailable, "this action is only available on the "+hostNoun)
 	})
 
 	// Pairing is the only unauthenticated non-static surface (TS-13.R8).
@@ -366,7 +366,7 @@ func (s *Server) remoteRoutes(domain string, whois func(context.Context, string)
 		case r.Method == http.MethodGet || r.Method == http.MethodHead:
 			static.ServeHTTP(w, r)
 		default:
-			writeRemoteError(w, http.StatusNotFound, codeRemoteRouteNotAvailable, "this action is only available on the Mac")
+			writeRemoteError(w, http.StatusNotFound, codeRemoteRouteNotAvailable, "this action is only available on the "+hostNoun)
 		}
 	})
 	return s.remoteRequestLog(s.remoteGuard(domain, whois, outer))
@@ -423,12 +423,12 @@ func (s *Server) remoteAuth(next http.Handler) http.Handler {
 		rr := remoteFrom(r.Context())
 		c, err := r.Cookie(remoteDeviceCookie)
 		if err != nil || c.Value == "" {
-			writeRemoteError(w, http.StatusUnauthorized, codeRemoteUnpaired, "pair this phone from Chuck on your Mac")
+			writeRemoteError(w, http.StatusUnauthorized, codeRemoteUnpaired, "pair this phone from Chuck on your "+hostNoun)
 			return
 		}
 		device, err := s.stateStore.RemoteDeviceByTokenHash(hashRemoteToken(c.Value))
 		if errors.Is(err, state.ErrNotFound) {
-			writeRemoteError(w, http.StatusUnauthorized, codeRemoteUnpaired, "pair this phone from Chuck on your Mac")
+			writeRemoteError(w, http.StatusUnauthorized, codeRemoteUnpaired, "pair this phone from Chuck on your "+hostNoun)
 			return
 		}
 		if err != nil {
@@ -466,7 +466,7 @@ func (s *Server) remoteAuth(next http.Handler) http.Handler {
 			return nil
 		})
 		if errors.Is(err, state.ErrNotFound) {
-			writeRemoteError(w, http.StatusUnauthorized, codeRemoteUnpaired, "pair this phone from Chuck on your Mac")
+			writeRemoteError(w, http.StatusUnauthorized, codeRemoteUnpaired, "pair this phone from Chuck on your "+hostNoun)
 			return
 		}
 		if err != nil {

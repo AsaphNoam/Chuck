@@ -1,3 +1,5 @@
+import { hostNoun } from "../lib/host";
+
 // Phone-side calls to the tailnet-only routes (TS-13 §3). Shared session, task,
 // and pipeline calls come from ui/src/api; the device cookie rides along
 // automatically on this same origin.
@@ -24,11 +26,11 @@ export async function phoneFetch<T>(url: string, init?: RequestInit): Promise<T>
   try {
     response = await fetch(url, { credentials: "same-origin", ...init });
   } catch {
-    throw new MacUnreachableError("The Mac is unreachable.");
+    throw new MacUnreachableError(`The ${hostNoun()} is unreachable.`);
   }
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { error?: { code?: string; message?: string; details?: { code?: unknown } } };
-    if (response.status >= 502 && !body.error) throw new MacUnreachableError("The Mac is unreachable.");
+    if (response.status >= 502 && !body.error) throw new MacUnreachableError(`The ${hostNoun()} is unreachable.`);
     const detailCode = typeof body.error?.details?.code === "string" ? body.error.details.code : "";
     throw new PhoneAPIError(response.status, body.error?.code || "error", body.error?.message || `${response.status} ${response.statusText}`, detailCode);
   }

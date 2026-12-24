@@ -188,7 +188,7 @@ func TestRemoteProviderErrorsRedactPaths(t *testing.T) {
 	if rec.Code != 422 || errorCode(t, rec) != rt.CodeProviderExecutableMissing {
 		t.Fatalf("phone launch = %d %s", rec.Code, rec.Body)
 	}
-	if body := rec.Body.String(); strings.Contains(body, "/Users/secret") || !strings.Contains(body, "Settings on the Mac") {
+	if body := rec.Body.String(); strings.Contains(body, "/Users/secret") || !strings.Contains(body, "Settings on the "+hostNoun) {
 		t.Fatalf("phone error leaked a path or lacks guidance: %s", body)
 	}
 	// The desktop route keeps the path for repair.
@@ -207,8 +207,8 @@ func TestProviderIncompatibleErrorCarriesSource(t *testing.T) {
 	for _, tc := range []struct {
 		source, phone string
 	}{
-		{"bundled", "The Chuck bundle's Claude Code on the Mac is 2.1.100; this request needs 2.1.300 or newer. Choose Installed provider"},
-		{"backend", "The installed Claude Code on the Mac is 2.1.100; this request needs 2.1.300 or newer. Update Claude Code on the Mac, or choose Chuck bundle"},
+		{"bundled", "The Chuck bundle's Claude Code on the HOST is 2.1.100; this request needs 2.1.300 or newer. Choose Installed provider"},
+		{"backend", "The installed Claude Code on the HOST is 2.1.100; this request needs 2.1.300 or newer. Update Claude Code on the HOST, or choose Chuck bundle"},
 	} {
 		tooOld := &rt.ProviderTooOldError{Have: "2.1.100", Need: "2.1.300", Source: tc.source}
 		ae := providerIncompatibleError(fmt.Errorf("%w; update the Claude Code at /Users/secret/bin/claude, then retry", tooOld))
@@ -220,7 +220,7 @@ func TestProviderIncompatibleErrorCarriesSource(t *testing.T) {
 			t.Fatal(err)
 		}
 		phone := string(remoteProviderError(desktop))
-		if !strings.Contains(phone, tc.phone) || !strings.Contains(phone, `"source":"`+tc.source+`"`) || strings.Contains(phone, "/Users/secret") {
+		if !strings.Contains(phone, strings.ReplaceAll(tc.phone, "HOST", hostNoun)) || !strings.Contains(phone, `"source":"`+tc.source+`"`) || strings.Contains(phone, "/Users/secret") {
 			t.Fatalf("%s: phone error = %s", tc.source, phone)
 		}
 	}

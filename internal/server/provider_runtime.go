@@ -147,23 +147,23 @@ func remoteProviderError(body []byte) []byte {
 	var msg string
 	switch env.Error.Code {
 	case runtime.CodeBundledProviderMissing:
-		msg = fmt.Sprintf("The Chuck bundle for %s is unavailable on the Mac. Change this backend's provider in Chuck Settings on the Mac, then retry.", name)
+		msg = fmt.Sprintf("The Chuck bundle for %s is unavailable on the %s. Change this backend's provider in Chuck Settings on the %[2]s, then retry.", name, hostNoun)
 	case runtime.CodeProviderIncompatible:
-		subject, repair := name+" on the Mac", "Update it or change this backend's provider in Chuck Settings on the Mac, then retry."
+		subject, repair := name+" on the "+hostNoun, "Update it or change this backend's provider in Chuck Settings on the "+hostNoun+", then retry."
 		switch src := details["source"]; {
 		case src == providerexec.SourceBundled:
-			subject = "The Chuck bundle's " + name + " on the Mac"
-			repair = "Choose Installed provider for this backend in Chuck Settings on the Mac, or update Chuck, then retry."
+			subject = "The Chuck bundle's " + name + " on the " + hostNoun
+			repair = "Choose Installed provider for this backend in Chuck Settings on the " + hostNoun + ", or update Chuck, then retry."
 		case src != nil:
-			subject = "The installed " + name + " on the Mac"
-			repair = "Update " + name + " on the Mac, or choose Chuck bundle for this backend in Chuck Settings on the Mac, then retry."
+			subject = "The installed " + name + " on the " + hostNoun
+			repair = "Update " + name + " on the " + hostNoun + ", or choose Chuck bundle for this backend in Chuck Settings on the " + hostNoun + ", then retry."
 		}
 		msg = fmt.Sprintf("%s is too old for this request. %s", subject, repair)
 		if have, need := details["version"], details["required_version"]; have != nil && need != nil {
 			msg = fmt.Sprintf("%s is %v; this request needs %v or newer. %s", subject, have, need, repair)
 		}
 	default:
-		msg = fmt.Sprintf("%s is not available for this backend on the Mac. Repair it in Chuck Settings on the Mac, then retry.", name)
+		msg = fmt.Sprintf("%s is not available for this backend on the %s. Repair it in Chuck Settings on the %[2]s, then retry.", name, hostNoun)
 	}
 	env.Error.Message, env.Error.Details = msg, details
 	out, err := json.Marshal(env)

@@ -1,4 +1,5 @@
 import { ConfirmDialog } from "../components/ui";
+import { hostNoun } from "../lib/host";
 
 export function StopAgentDialog({ open, busy, offline, error, onCancel, onStop, onArchive }: {
   open: boolean;
@@ -18,7 +19,7 @@ export function StopAgentDialog({ open, busy, offline, error, onCancel, onStop, 
       destructive
       pending={busy}
       confirmDisabled={offline}
-      confirmDisabledReason="Reconnect to the Mac to stop this agent."
+      confirmDisabledReason={`Reconnect to the ${hostNoun()} to stop this agent.`}
       onCancel={() => { if (!busy) onCancel(); }}
       onConfirm={onStop}
     >

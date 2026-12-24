@@ -14,6 +14,7 @@ import { PhoneSettings } from "./PhoneSettings";
 import { RunScreen } from "./RunScreen";
 import { ProjectScreen } from "./ProjectScreen";
 import { recallPlace, rememberPlace } from "./scrollMemory";
+import { hostNoun, hostNounCapitalized } from "../lib/host";
 
 function Banner() {
   const link = useConnection((state) => state.link);
@@ -23,7 +24,7 @@ function Banner() {
   const at = since ? new Date(since).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
   return (
     <p className="phone-banner phone-banner-alert" role="alert">
-      Mac unreachable since {at}. Showing the last known state; actions are off until it is back.
+      {hostNounCapitalized()} unreachable since {at}. Showing the last known state; actions are off until it is back.
     </p>
   );
 }
@@ -119,7 +120,7 @@ export function PhoneApp() {
     if (wasPaired() && path !== "/pair") return <UnpairedScreen onPairAgain={() => navigate("/pair")} />;
     return <PairScreen onPaired={paired} />;
   }
-  if (link === "checking") return <main className="phone-screen phone-center">Connecting to your Mac…</main>;
+  if (link === "checking") return <main className="phone-screen phone-center">Connecting to your {hostNoun()}…</main>;
   return <Shell back={path !== "/"}>{screenFor(path)}</Shell>;
 }
 

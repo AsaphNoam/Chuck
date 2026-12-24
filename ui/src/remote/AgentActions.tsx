@@ -7,6 +7,7 @@ import { PhoneSheet } from "./PhoneSheet";
 import { StopAgentDialog } from "./StopAgentDialog";
 import { useConnection } from "./connection";
 import { navigate, navigationFromHere } from "./router";
+import { hostNoun } from "../lib/host";
 
 export function AgentPress({ onOpen, children }: { onOpen: () => void; children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -60,7 +61,7 @@ export function AgentActions({ agentId, onClose }: { agentId: string; onClose: (
   };
   const disabled = offline || busy;
   return <PhoneSheet title={action === "rename" ? "Rename agent" : action === "group" ? "Move to group" : action === "runtime" ? "Switch runtime" : agent.name || "Agent actions"} onClose={onClose}>
-    {offline && <p className="phone-meta">Reconnect to the Mac to change this agent.</p>}
+    {offline && <p className="phone-meta">Reconnect to the {hostNoun()} to change this agent.</p>}
     {action ? <AgentManagement agent={agent as AgentState} offline={offline} busy={busy} act={(...args) => { void act(...args); }} rename={name} setRename={setName} error={error} action={action} /> : <div className="phone-form">
       <button type="button" onClick={() => { navigate(`/agent/${encodeURIComponent(agentId)}`); onClose(); }}>Open chat</button>
       <button type="button" disabled={disabled} onClick={() => setAction("rename")}>Rename</button>
@@ -81,7 +82,7 @@ export function AgentActions({ agentId, onClose }: { agentId: string; onClose: (
       onStop={() => void act(() => stopAgent(agentId))}
       onArchive={() => void act(() => archiveAgent(agentId))}
     />
-    <ConfirmDialog open={confirm === "archive"} title="Archive this agent?" confirmLabel="Archive agent" destructive pending={busy} confirmDisabled={offline} confirmDisabledReason="Reconnect to the Mac to archive this agent." onCancel={() => setConfirm(null)} onConfirm={() => void act(() => archiveAgent(agentId))}>
+    <ConfirmDialog open={confirm === "archive"} title="Archive this agent?" confirmLabel="Archive agent" destructive pending={busy} confirmDisabled={offline} confirmDisabledReason={`Reconnect to the ${hostNoun()} to archive this agent.`} onCancel={() => setConfirm(null)} onConfirm={() => void act(() => archiveAgent(agentId))}>
       <p>Restore is available on the desktop.</p>
       {error && <p className="phone-error" role="alert">{error}</p>}
     </ConfirmDialog>

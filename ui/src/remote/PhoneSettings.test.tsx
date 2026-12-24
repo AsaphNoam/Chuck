@@ -127,6 +127,16 @@ describe("PhoneSettings", () => {
     expect(calls).toContain("unpair");
   });
 
+  // FS-10.R32: the phone describes the host it is paired with.
+  it("never calls an Ubuntu host a Mac", async () => {
+    document.documentElement.dataset.hostOs = "linux";
+    useConnection.setState({ link: "unreachable" });
+    renderSettings();
+    expect(await screen.findByText("Paired with your computer")).toBeInTheDocument();
+    expect(screen.getAllByText("Computer unreachable").length).toBeGreaterThan(0);
+    expect(document.body).not.toHaveTextContent(/\bMac\b/);
+  });
+
   it("keeps unpairing unavailable while the Mac is unreachable", async () => {
     useConnection.setState({ link: "unreachable" });
     renderSettings();

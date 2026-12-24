@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { configErrorMessage, pickDirectory } from "../../api/config";
+import { hostHasFolderPicker } from "../../lib/host";
 
 interface BrowseDirectoryButtonProps {
   /** Receives the absolute directory the person selected. It is not called when
@@ -18,7 +19,8 @@ interface BrowseDirectoryButtonProps {
  * project directory field (FS-04.R42) — Settings cwd, the pending additional
  * directory, and onboarding cwd — so the three cannot drift (INV §2). It only
  * reports the chosen path upward: committing it to the form, and saving the
- * project, stay with the form as they were.
+ * project, stay with the form as they were. It renders nothing when Chuck runs
+ * on a computer without the macOS folder panel; the path field stays editable.
  */
 export function BrowseDirectoryButton({
   onPicked,
@@ -39,6 +41,8 @@ export function BrowseDirectoryButton({
       setBrowsing(false);
     }
   };
+
+  if (!hostHasFolderPicker()) return null;
 
   return (
     <button

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"testing"
 	"testing/fstest"
 )
@@ -102,5 +103,37 @@ func TestPhoneStylesheetAfterDevRebuild(t *testing.T) {
 	}
 	if code, body := serveBody(t, handler, "/assets/new.css"); code != 200 || body != "body { color: blue; }" {
 		t.Fatalf("rebuilt stylesheet = %d %q, want current CSS", code, body)
+	}
+}
+
+// TS-06.R43: both entries carry the serving host's OS on every route that
+// falls back to them, and nothing else is rewritten.
+func TestHTMLEntriesNameTheServingHost(t *testing.T) {
+	dist := fstest.MapFS{
+		"index.html":       {Data: []byte(`<!doctype html><html lang="en"><body>desktop</body></html>`)},
+		"remote.html":      {Data: []byte(`<!doctype html><html lang="en"><body>phone</body></html>`)},
+		"assets/page.html": {Data: []byte(`<html lang="en">`)},
+	}
+	stamp := `<!doctype html><html data-host-os="` + goruntime.GOOS + `" lang="en"><body>`
+	for _, path := range []string{"/", "/index.html", "/settings"} {
+		if code, body := serveBody(t, spaHandler(dist), path); code != 200 || body != stamp+"desktop</body></html>" {
+			t.Errorf("desktop %s = %d %q", path, code, body)
+		}
+	}
+	for _, path := range []string{"/", "/agent/a1"} {
+		rec := httptest.NewRecorder()
+		phoneSPAHandler(dist).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != 200 || rec.Body.String() != stamp+"phone</body></html>" {
+			t.Errorf("phone %s = %d %q", path, rec.Code, rec.Body)
+		}
+		if got := rec.Header().Get("Content-Type") + "|" + rec.Header().Get("Cache-Control"); got != "text/html; charset=utf-8|no-cache" {
+			t.Errorf("phone %s headers = %q", path, got)
+		}
+	}
+	if _, body := serveBody(t, spaHandler(dist), "/assets/page.html"); body != `<html lang="en">` {
+		t.Errorf("asset was rewritten: %q", body)
+	}
+	if hostNounFor("darwin") != "Mac" || hostNounFor("linux") != "computer" {
+		t.Errorf("host nouns = %q, %q", hostNounFor("darwin"), hostNounFor("linux"))
 	}
 }

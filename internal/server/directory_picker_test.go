@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
@@ -313,6 +314,9 @@ func TestDirectoryPickerCommandUsesFastFixedJXAArgv(t *testing.T) {
 // exec.CommandContext refuse to start osascript, and the runner reports the
 // context error rather than a cancellation or a bogus path.
 func TestPickDirectoryViaOSAScriptHonorsCancelledContext(t *testing.T) {
+	if goruntime.GOOS != "darwin" {
+		t.Skip("the folder panel exists only on macOS")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -322,5 +326,17 @@ func TestPickDirectoryViaOSAScriptHonorsCancelledContext(t *testing.T) {
 	}
 	if path != "" || cancelled {
 		t.Errorf("got (%q, %v), want no path and no user cancellation", path, cancelled)
+	}
+}
+
+// TS-06.R43: on Ubuntu a direct request is the ordinary unavailable failure,
+// decided without starting osascript.
+func TestDirectoryPickerIsUnavailableOffMacOS(t *testing.T) {
+	if goruntime.GOOS == "darwin" {
+		t.Skip("macOS has the folder panel")
+	}
+	path, cancelled, err := pickDirectoryViaOSAScript(context.Background())
+	if !errors.Is(err, errPickerUnavailable) || path != "" || cancelled {
+		t.Fatalf("got (%q, %v, %v), want the unavailable failure", path, cancelled, err)
 	}
 }

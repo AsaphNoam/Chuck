@@ -83,6 +83,7 @@ import { decodeQuotaState } from "../lib/quota";
 import { QuotaBanner } from "../components/agent/QuotaBanner";
 import { QuotaHpBar } from "./QuotaHpBar";
 import { PEER_STOP_CONSEQUENCE, peerLabel, peerLabelPeers, peerStopRequest } from "../lib/peerStop";
+import { hostNoun } from "../lib/host";
 
 // The phone reads a bounded window, shows at most EARLIER_PAGES older ones on
 // View more, and keeps the next older one read ahead but unshown (FS-20.R13).
@@ -160,7 +161,7 @@ function PermissionCard({ agent, event, latest, disabled, onSettled }: {
       await decidePermission(agent.agent_id, String(event.tool_call_id), decision);
     } catch (err) {
       // The first decision wins; a later one learns what happened (FS-20.R24).
-      setError(/already resolved/i.test(errorText(err)) ? "Already answered on the Mac or another phone." : errorText(err));
+      setError(/already resolved/i.test(errorText(err)) ? `Already answered on the ${hostNoun()} or another phone.` : errorText(err));
     } finally {
       setBusy(false);
       onSettled();
@@ -1235,13 +1236,13 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     setFocusNewest(0);
   }, [agentId]);
 
-  if (!agent) return <p className="phone-empty">This agent is not on the Mac any more. <button type="button" className="phone-link ad-button-secondary" onClick={() => navigate("/")}>Home</button></p>;
+  if (!agent) return <p className="phone-empty">This agent is not on the {hostNoun()} any more. <button type="button" className="phone-link ad-button-secondary" onClick={() => navigate("/")}>Home</button></p>;
   // Archived from either device: the screen stops offering work (FS-20.R39).
   if (agent.archived) {
     return (
       <div className="phone-agent">
         <header className="phone-agent-header"><h1>{agentTitle(agent, roles?.[agent.role])}</h1></header>
-        <p className="phone-empty">Archived on the Mac. Restore is available on the desktop.</p>
+        <p className="phone-empty">Archived on the {hostNoun()}. Restore is available on the desktop.</p>
         <div className="phone-actions">
           <button type="button" onClick={() => navigate(`/project/${encodeURIComponent(agent.project)}`)}>Project</button>
           <button type="button" onClick={() => navigate("/")}>Home</button>
@@ -1428,7 +1429,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         </section>
       )}
       {!chat ? (
-        <p className="phone-empty">This is a terminal agent. Its terminal is on the Mac; the phone shows its status only.</p>
+        <p className="phone-empty">This is a terminal agent. Its terminal is on the {hostNoun()}; the phone shows its status only.</p>
       ) : (
         <>
           {wantEarlier || (gap && loadingEarlier) ? (
@@ -1679,7 +1680,7 @@ export function AgentManagement({ agent, offline, busy, act, rename, setRename, 
         destructive
         pending={busy}
         confirmDisabled={offline}
-        confirmDisabledReason="Reconnect to the Mac to archive this agent."
+        confirmDisabledReason={`Reconnect to the ${hostNoun()} to archive this agent.`}
         onCancel={() => setArchiveConfirm(false)}
         onConfirm={() => { const go = navigationFromHere(); act(() => archiveAgent(agent.agent_id), () => go(`/project/${encodeURIComponent(agent.project)}`)); }}
       >

@@ -111,11 +111,16 @@ describe("RemoteEditor", () => {
     await waitFor(() => expect(calls).toContain("revoke d1"));
   });
 
-  it("disables keep-awake off macOS and saves it on macOS", async () => {
+  it("omits keep-awake off macOS and saves it on macOS", async () => {
+    document.documentElement.dataset.hostOs = "linux";
     status = { ...base, keep_awake_available: false };
     renderEditor();
-    expect(await screen.findByRole("checkbox", { name: /Keep this Mac awake/ })).toBeDisabled();
+    expect(await screen.findByRole("checkbox", { name: "Remote control" })).toBeInTheDocument();
+    expect(screen.getByText(/while this computer keeps working/)).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /awake/ })).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/\bMac\b|macOS/);
     cleanup();
+    document.documentElement.dataset.hostOs = "darwin";
     status = { ...base };
     renderEditor();
     fireEvent.click(await screen.findByRole("checkbox", { name: /Keep this Mac awake/ }));

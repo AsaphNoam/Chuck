@@ -434,6 +434,7 @@ arguments rather than a shell. One process-wide non-blocking claim allows at mos
 a concurrent request receives the R3 `409 directory_picker_busy` error instead of queueing or
 opening another panel. Selection is verified as an existing absolute directory and returns
 `200 {"path":"<absolute-path>"}`. User cancellation returns `204` with no error and no path.
+A server that is not running on macOS answers as a launch failure without starting any process.
 Launch failure, invalid output, or a selected path that cannot be verified returns the safe R3
 `500 directory_picker_failed` error without exposing script stderr or a filesystem path.
 

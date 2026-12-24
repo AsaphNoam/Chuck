@@ -5,6 +5,7 @@ import { disconnect, rememberPaired, useConnection } from "./connection";
 import { ConfirmDialog } from "../components/ui";
 import { PhoneIcon } from "./PhoneIcon";
 import { BORING_NIGHT_SKIN, effectiveAppearance, SKY_GROVE_SKIN, STUDIO_SKIN } from "../features/appearance/appearance";
+import { hostNoun, hostNounCapitalized } from "../lib/host";
 
 interface Self {
   id: string;
@@ -80,7 +81,7 @@ export function PhoneSettings() {
   if (!s) return <p className="phone-empty">{self.isError ? errorText(self.error) : "Loading…"}</p>;
   const withdrawn = pushSupported() && Notification.permission === "denied";
   const lapsed = s.notifications === "expired" || (s.notifications === "on" && withdrawn);
-  const connection = link === "connected" ? "Connected" : link === "unreachable" ? "Mac unreachable" : "Reconnecting";
+  const connection = link === "connected" ? "Connected" : link === "unreachable" ? `${hostNounCapitalized()} unreachable` : "Reconnecting";
 
   return (
     <div className="phone-agent">
@@ -93,7 +94,7 @@ export function PhoneSettings() {
         <PhoneIcon name="phone" size={34} />
         <div>
           <strong>{s.name}</strong>
-          <span>Paired with your Mac</span>
+          <span>Paired with your {hostNoun()}</span>
           <span className="phone-status" data-tone={offline ? "waiting" : "connected"}>
             <i aria-hidden="true" />{connection}
           </span>
@@ -130,7 +131,7 @@ export function PhoneSettings() {
       <section className="phone-section" aria-label="Theme">
         <div className="phone-section-title"><h2>Theme</h2></div>
         <div className="phone-settings-card">
-          <p className="phone-help">Applies to all Chuck browsers, including your Mac and other phones.</p>
+          <p className="phone-help">Applies to all Chuck browsers, including your {hostNoun()} and other phones.</p>
           <label className="phone-field">
             Theme
             <select value={effectiveAppearance(appearance.isError ? undefined : appearance.data?.appearance_skin)} disabled={offline || busy || !appearance.data} onChange={(event) => {
@@ -148,7 +149,7 @@ export function PhoneSettings() {
             </select>
           </label>
           {(appearance.isError || appearance.data?.appearance_skin_warning) && <p className="phone-help" role="status">The saved theme is unavailable. Chuck Core is active.</p>}
-          {offline && <p className="phone-help">Reconnect to your Mac to change the theme.</p>}
+          {offline && <p className="phone-help">Reconnect to your {hostNoun()} to change the theme.</p>}
         </div>
       </section>
       <section className="phone-section" aria-label="Notifications">
@@ -177,10 +178,10 @@ export function PhoneSettings() {
       </section>
       <section className="phone-section" aria-label="Connection">
         <div className="phone-section-title"><h2>Connection</h2></div><div className="phone-settings-card">
-        <div className="phone-keyvalue"><span>Desktop</span><strong>Your Mac</strong></div>
+        <div className="phone-keyvalue"><span>Desktop</span><strong>Your {hostNoun()}</strong></div>
         <div className="phone-keyvalue"><span>Status</span><strong>{connection}</strong></div>
-        <p className="phone-help">Your Mac runs the work. This phone is a remote companion.</p>
-        {offline && <p className="phone-help">The last known state is shown. Actions are unavailable until your Mac reconnects.</p>}
+        <p className="phone-help">Your {hostNoun()} runs the work. This phone is a remote companion.</p>
+        {offline && <p className="phone-help">The last known state is shown. Actions are unavailable until your {hostNoun()} reconnects.</p>}
         </div>
       </section>
       {error && <p className="phone-error" role="alert">{error}</p>}
@@ -192,8 +193,8 @@ export function PhoneSettings() {
       >
         Unpair this phone
       </button>
-      <p className="phone-help">Unpairing revokes this phone’s access. Your agents keep running on your Mac.</p>
-      <div className="phone-help phone-desktop-note"><PhoneIcon name="shield" size={18} /><p>Projects, roles, runtimes, and templates are managed on your Mac.</p></div>
+      <p className="phone-help">Unpairing revokes this phone’s access. Your agents keep running on your {hostNoun()}.</p>
+      <div className="phone-help phone-desktop-note"><PhoneIcon name="shield" size={18} /><p>Projects, roles, runtimes, and templates are managed on your {hostNoun()}.</p></div>
       <ConfirmDialog
         open={unpairOpen}
         title="Unpair this phone?"
@@ -210,8 +211,8 @@ export function PhoneSettings() {
           setUnpairOpen(false);
         })}
       >
-        <p>This phone will lose access to Chuck and will need to be paired again from the Mac.</p>
-        <p>Your agents keep running on your Mac.</p>
+        <p>This phone will lose access to Chuck and will need to be paired again from the {hostNoun()}.</p>
+        <p>Your agents keep running on your {hostNoun()}.</p>
         {error && <p className="phone-error" role="alert">{error}</p>}
       </ConfirmDialog>
     </div>

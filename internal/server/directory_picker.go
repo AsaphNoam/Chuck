@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -107,6 +108,9 @@ func (s *Server) handleDirectoryPicker(w http.ResponseWriter, r *http.Request) {
 // same rule probeNativeLogin and the Claude startup classifier follow, for the
 // same reason (TS-04.R15, TS-05.R15).
 func pickDirectoryViaOSAScript(ctx context.Context) (string, bool, error) {
+	if goruntime.GOOS != "darwin" {
+		return "", false, errPickerUnavailable
+	}
 	cmd := directoryPickerCommand(ctx)
 	cmd.Stdin = nil
 	var stdout, stderr strings.Builder

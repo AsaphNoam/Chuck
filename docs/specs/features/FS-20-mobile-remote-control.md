@@ -12,7 +12,8 @@ terminals, credentials, backends, configuration, and agent execution stay on the
 remains authoritative for every state and decision. The phone is designed for being away, not built
 from shrunken desktop screens: it opens on what needs the person, gives each decision its context,
 and lets them continue conversations and start work against projects already configured on the
-desktop.
+desktop. This spec says "the Mac" for the computer running Chuck. When that is an Ubuntu computer,
+the desktop and phone say "computer" instead (FS-10.R32).
 
 The phone reaches the Mac only over the person's own Tailscale network (tailnet), and only after
 being paired from the desktop. Nothing is exposed to the public internet and Chuck operates no
@@ -258,7 +259,7 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
   this Mac awake while work is active**, off by default and usable with or without remote control.
   While on, Chuck prevents idle system sleep whenever any agent is busy or waiting on a
   permission request or any pipeline run is active, and allows sleep again once none is. It states
-  that closing the lid or choosing Sleep still sleeps the Mac.
+  that closing the lid or choosing Sleep still sleeps the Mac. Chuck on Ubuntu omits this control.
 
 - **R42 — Commands leaves the phone agent views.** The agent screen offers Chat,
   Files and Manage without Commands. This supersedes only R37's Commands-view promise; its Files

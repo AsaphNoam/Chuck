@@ -350,7 +350,7 @@ type createTaskArgs struct {
 	// Attachments are context_ref_ids you can already read; the assignee reads
 	// them through its own assignment, not through a share to it.
 	Attachments []createAttachmentInput `json:"attachments,omitempty" jsonschema:"context references to attach for the assignee"`
-	StartAt     string                  `json:"start_at,omitempty" jsonschema:"optional start time: RFC 3339, or YYYY-MM-DDTHH:MM in the Mac's local time; must be in the future"`
+	StartAt     string                  `json:"start_at,omitempty" jsonschema:"optional start time: RFC 3339, or YYYY-MM-DDTHH:MM in the local time of the computer running Chuck; must be in the future"`
 	// RunOnlyOnTime is a pointer so an omitted value keeps the default of true.
 	RunOnlyOnTime *bool `json:"run_only_on_time,omitempty" jsonschema:"default true: if Chuck was off or asleep at start_at, park the task instead of starting it late"`
 }

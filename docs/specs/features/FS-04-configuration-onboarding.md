@@ -83,7 +83,8 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
 - **R42** — Every first-party project form that asks for a user-selected project
   directory provides a **Browse** action: Settings create/edit covers both the primary `cwd` and
   each new `add_dirs` entry, while onboarding covers its primary `cwd`. Browse opens the standard
-  macOS folder picker. Choosing a directory replaces
+  macOS folder picker and appears only when Chuck runs on a Mac; on Ubuntu the same path fields
+  stay editable without it (FS-10.R32). Choosing a directory replaces
   `cwd` or fills the pending additional-directory entry with that directory's absolute path;
   confirming the project form or explicitly adding the pending additional directory remains the
   only operation that changes the form, and confirming the project form remains the only operation

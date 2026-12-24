@@ -12,6 +12,7 @@ import {
 } from "../../api/remote";
 import { useUiStore } from "../../store/uiStore";
 import { SettingsHeader } from "./SettingsHeader";
+import { hostNoun } from "../../lib/host";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -32,7 +33,7 @@ function StatusLine({ status }: { status: RemoteStatus }) {
     case "needs_login":
       return (
         <div className="remote-status">
-          <p>Needs Tailscale sign-in. Approve this Mac as a device on your tailnet.</p>
+          <p>Needs Tailscale sign-in. Approve this {hostNoun()} as a device on your tailnet.</p>
           {status.auth_url ? (
             <a href={status.auth_url} target="_blank" rel="noreferrer">
               Sign in to Tailscale
@@ -226,7 +227,7 @@ export function RemoteEditor() {
 
   return (
     <div className="config-editor" data-ui="config-editor" data-variant="remote">
-      <SettingsHeader eyebrow="Remote" title="Remote" description="Supervise and direct Chuck from your phone while this Mac keeps working." />
+      <SettingsHeader eyebrow="Remote" title="Remote" description={`Supervise and direct Chuck from your phone while this ${hostNoun()} keeps working.`} />
       {remote.isError && <p className="form-error">{errorText(remote.error)}</p>}
       {status && (
         <>
@@ -258,20 +259,23 @@ export function RemoteEditor() {
               ))}
             </ul>
           )}
-          <label className="toggle-row">
-            <input
-              type="checkbox"
-              checked={status.keep_awake}
-              disabled={!status.keep_awake_available || putRemote.isPending}
-              onChange={(event) => save({ keep_awake: event.target.checked }, "keep awake")}
-            />
-            Keep this Mac awake while work is active
-          </label>
-          <p className="config-notice">
-            {status.keep_awake_available
-              ? "Prevents idle sleep while an agent is busy, a permission is waiting, or a pipeline run is active. Closing the lid or choosing Sleep still sleeps the Mac."
-              : "Keeping the computer awake is available only on macOS."}
-          </p>
+          {status.keep_awake_available && (
+            <>
+              <label className="toggle-row">
+                <input
+                  type="checkbox"
+                  checked={status.keep_awake}
+                  disabled={putRemote.isPending}
+                  onChange={(event) => save({ keep_awake: event.target.checked }, "keep awake")}
+                />
+                Keep this Mac awake while work is active
+              </label>
+              <p className="config-notice">
+                Prevents idle sleep while an agent is busy, a permission is waiting, or a pipeline run is active.
+                Closing the lid or choosing Sleep still sleeps the Mac.
+              </p>
+            </>
+          )}
         </>
       )}
     </div>

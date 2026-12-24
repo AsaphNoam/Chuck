@@ -80,4 +80,15 @@ describe("ProjectStep", () => {
     fireEvent.change(cwdInput, { target: { value: "/Users/me/code/sub" } });
     expect(cwdInput.value).toBe("/Users/me/code/sub");
   });
+
+  // TS-06.R43, FS-10.R32: only the server's host decides, so a Mac browser
+  // looking at Ubuntu gets no Browse and keeps the typed path.
+  it("keeps an editable path without Browse when Chuck runs on Ubuntu", () => {
+    document.documentElement.dataset.hostOs = "linux";
+    render(<QueryClientProvider client={new QueryClient()}><ProjectStep onDone={() => {}} /></QueryClientProvider>);
+    expect(screen.queryByRole("button", { name: /Browse/ })).not.toBeInTheDocument();
+    const cwdInput = screen.getByPlaceholderText("~/Projects/my-app") as HTMLInputElement;
+    fireEvent.change(cwdInput, { target: { value: "~/code" } });
+    expect(cwdInput.value).toBe("~/code");
+  });
 });

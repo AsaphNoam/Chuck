@@ -3,6 +3,7 @@ import { claimPairing, PhoneAPIError, waitPairing } from "./api";
 import { rememberPaired } from "./connection";
 import { navigate } from "./router";
 import { PhoneIcon } from "./PhoneIcon";
+import { hostNoun } from "../lib/host";
 
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
 const isStandalone = () =>
@@ -15,11 +16,11 @@ function proposedName() {
   return "Phone";
 }
 
-const startAgain = "That code did not work. Show a new code in Chuck on your Mac and try again.";
+const startAgain = () => `That code did not work. Show a new code in Chuck on your ${hostNoun()} and try again.`;
 // A refusal after the code was accepted means the Mac declined the request, it
 // timed out, or a newer request replaced it; the server does not say which
 // (TS-13.R8), but the code itself was right (FS-20.R6).
-const notAllowed = "Chuck on your Mac did not allow this phone, or the request timed out. Show a new code in Chuck on your Mac and try again.";
+const notAllowed = () => `Chuck on your ${hostNoun()} did not allow this phone, or the request timed out. Show a new code in Chuck on your ${hostNoun()} and try again.`;
 
 export function PairScreen({ onPaired }: { onPaired: () => void }) {
   const [code, setCode] = useState(() => window.location.hash.replace(/^#/, "").toUpperCase());
@@ -69,7 +70,7 @@ export function PairScreen({ onPaired }: { onPaired: () => void }) {
       onPaired();
     } catch (err) {
       setPhase("form");
-      if (err instanceof PhoneAPIError && err.code === "remote_pairing_invalid") setError(claimed ? notAllowed : startAgain);
+      if (err instanceof PhoneAPIError && err.code === "remote_pairing_invalid") setError(claimed ? notAllowed() : startAgain());
       else setError(err instanceof Error ? err.message : String(err));
     }
   };
@@ -81,11 +82,11 @@ export function PairScreen({ onPaired }: { onPaired: () => void }) {
         <header className="phone-page-heading">
           <span className="phone-eyebrow">DESKTOP → PHONE</span>
           <h1>Waiting for approval</h1>
-          <p>Allow this phone in Chuck on your Mac to finish pairing.</p>
+          <p>Allow this phone in Chuck on your {hostNoun()} to finish pairing.</p>
         </header>
         <section className="phone-settings-card">
           <span className="phone-status" data-tone="waiting"><i aria-hidden="true" />Waiting for desktop approval</span>
-          <p>Chuck on your Mac is asking <strong>Allow this phone?</strong> for “{name.trim()}”. Keep this screen open.</p>
+          <p>Chuck on your {hostNoun()} is asking <strong>Allow this phone?</strong> for “{name.trim()}”. Keep this screen open.</p>
         </section>
       </main>
     );
@@ -97,7 +98,7 @@ export function PairScreen({ onPaired }: { onPaired: () => void }) {
       <header className="phone-page-heading">
         <span className="phone-eyebrow">DESKTOP → PHONE</span>
         <h1>Pair this phone</h1>
-        <p>Start pairing in Chuck on your Mac, then enter the one-time code here.</p>
+        <p>Start pairing in Chuck on your {hostNoun()}, then enter the one-time code here.</p>
       </header>
       <section className="phone-settings-card">
         <div className="phone-section-title"><PhoneIcon name="shield" size={19} /><h2>Private to your tailnet</h2></div>
@@ -138,7 +139,7 @@ export function UnpairedScreen({ onPairAgain }: { onPairAgain: () => void }) {
   return (
     <main className="phone-screen phone-center">
       <h1>This phone was unpaired</h1>
-      <p>It can no longer see or control Chuck. Pair it again from Chuck on your Mac.</p>
+      <p>It can no longer see or control Chuck. Pair it again from Chuck on your {hostNoun()}.</p>
       <button
         type="button"
         className="ad-button-primary"

@@ -19,6 +19,7 @@ import type { Task, TaskArm } from "../../schemas/task";
 import { WORK_RESULT_OUTCOMES } from "../../schemas/task";
 import { startTimeLabel, taskStatus } from "./taskWork";
 import { useAgentStore } from "../../store/agentStore";
+import { hostNoun } from "../../lib/host";
 
 type WorkSourceKind = "task" | "pipeline_run";
 type WorkPrerequisiteSelection = { sourceKind: WorkSourceKind; sourceID: string; mode: "named" | "manual"; outcomes: string[] };
@@ -377,7 +378,7 @@ export function RunOnlyOnTimeField({ checked, onChange }: { checked: boolean; on
   return (
     <div className="task-check">
       <label><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-describedby={hintID} /> Run only on time</label>
-      <small id={hintID}>If Chuck is off or the Mac is asleep at that time, skip it instead of starting late.</small>
+      <small id={hintID}>If Chuck is off or the {hostNoun()} is asleep at that time, skip it instead of starting late.</small>
     </div>
   );
 }
@@ -448,7 +449,7 @@ export function CreateTaskForm({ projects, initialProject }: { projects: string[
             arms: dependencyArms(selection, signal),
             attachments: contextRefID.trim() ? [{ context_ref_id: contextRefID.trim(), label: contextLabel, description: contextDescription }] : [],
             // The offset-free local form is read in the server's own zone, the
-            // same Mac this browser runs on (TS-10.R56).
+            // same computer this browser runs on (TS-10.R56).
             start_at: startAt || undefined,
             run_only_on_time: startAt ? onTimeOnly : undefined,
           })
