@@ -393,8 +393,10 @@ func TestAntigravityHistoryStoppedExecutableReplacement(t *testing.T) {
 	f.prompt(t, id, "stopped after success")
 	first, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
 	f.call(t, id, "stop", nil, http.StatusOK)
-	original, err := os.ReadFile(f.executable)
-	if err != nil {
+	// Move the signed binary aside and back. Rewriting it in place lets macOS
+	// kill the restored copy with an invalid code signature.
+	original := f.executable + ".original"
+	if err := os.Rename(f.executable, original); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(f.executable, []byte("#!/bin/sh\nexit 8\n"), 0o755); err != nil {
@@ -412,7 +414,7 @@ func TestAntigravityHistoryStoppedExecutableReplacement(t *testing.T) {
 		len(f.wire(t, "initialize")) != 1 || len(f.wire(t, "session/fork")) != 0 {
 		t.Fatalf("stale submissions must give Resume guidance without waking: %s %s", clone, edit)
 	}
-	if err := os.WriteFile(f.executable, original, 0o755); err != nil {
+	if err := os.Rename(original, f.executable); err != nil {
 		t.Fatal(err)
 	}
 	f.call(t, id, "resume", nil, http.StatusOK)
