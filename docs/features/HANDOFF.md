@@ -691,7 +691,8 @@ caught lost-response retries directing the person to resend. The HTTP test
 also exposed replay cancelling the schedule. Both now preserve the pending
 request and its continuation. Three focused race runs passed.
 
-**Closed by `/fix`.** All 1,782 UI tests, the production UI build, embedded
+**Reopened after review** with [one replay finding](#quota-progress-review).
+At implementation, all 1,782 UI tests, the production UI build, embedded
 build, spec checks and untagged Go suite passed with the installed runtime
 override unset for Go. All FTS5 packages passed except the unrelated credential
 probe below, which passed separately. Chromium with a fake provider verified
@@ -1379,6 +1380,29 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 
 ## Review findings
 
+<a id="quota-progress-review"></a>
+
+### QUOTA-PROGRESS-1 — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Reviewed `36bce30c`. The three focused Go tests for live progress, interruption
+settlement and recovery availability passed, as did 94 UI tests across QuotaBanner,
+ChatPanel and useInputDelivery. Shared resources contain the failing HTTP reproducer
+`quota-progress-1/review_replay_test.go` for package `internal/server`.
+
+1. **Must fix · medium · FS-01.R42/R43, FS-03.R100, TS-03.R99, INV §§15/17/19.**
+   In `internal/server/quota_controls.go`, `quotaControlHandler` exempts only
+   `quotaPending` responses from schedule cancellation. Have fake ACP stream output
+   before the quota refusal (`FAKEACP_PROMPT_REJECT_AFTER_OUTPUT=1`), lose the
+   original response, then repeat the same prompt and request ID after scheduling.
+   Output proves consumption, so `writeAttachmentAcceptance` in `attachments.go`
+   returns 202 sent/submitted. I observed one provider prompt and the schedule
+   changing from scheduled to cancelled. Work will never resume automatically.
+   The existing replay test covers only unknown delivery. Carry replay identity
+   independently of delivery status through prompt, recovery, Steer and Send now
+   responses. Assert the same episode and revision survive replay, including
+   replay of an older accepted request, while a fresh manual Send still supersedes
+   pending automation.
+
 <a id="inline-launch-review"></a>
 
 ### Inline launch choices — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
@@ -1933,6 +1957,13 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   at 360, 390 and 430px (TS-08.R180, INV §§13/17). The rendered suite went from 41/45 to 45/45.
 
 ## Blocked on human
+
+**Chat runtime band appearance.** The operator asked for a mockup after `40056a41` landed and
+has yet to choose: the committed outlined buttons, Quiet (no outlines until hover or open), or
+One bar (joined outline). Undoing the commit is also open. The working comparison is
+`runtime-mockup.html` in shared resources `chat-runtime-band/`. Until the choice is made, the
+[three review findings](#chat-runtime-review) and v0.31.0 preparation are held. The chosen look and
+those repairs then proceed as one unit in the single implementation slot.
 
 Antigravity inclusion for `darwin-arm64` needs an applicable redistribution grant from Google
 or a repository record of such a grant. The release owner owns that decision and evidence before
