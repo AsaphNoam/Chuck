@@ -347,7 +347,11 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
                         <label>Turn limit<input type="number" min={1} max={1000} value={r.limit} onChange={(e) => update(r.key, { limit: Number(e.target.value) })} /></label>
                         <label className="think-tank-check"><input type="checkbox" checked={r.mayLeave} onChange={(e) => update(r.key, { mayLeave: e.target.checked })} /> May leave</label>
                         <button type="button" className="ad-button-icon" id={`think-tank-edit-${r.key}`} aria-label={`Edit ${r.label}`}
-                          onClick={() => setEditing({ row: { ...r }, index })}><PencilIcon /></button>
+                          onClick={() => {
+                            // The edit copy owns this row before it changes the setup snapshot.
+                            loadToken.current++;
+                            setEditing({ row: { ...r }, index });
+                          }}><PencilIcon /></button>
                       </li>
                     );
                   })}
@@ -358,7 +362,10 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
                     <div className="form-field">
                       <label htmlFor="think-tank-search-agents">Search existing chats</label>
                       <input id="think-tank-search-agents" type="search" value={search} placeholder="Name or project"
-                        onChange={(event) => { setSearch(event.target.value); setPick(""); }} />
+                        onChange={(event) => { setSearch(event.target.value); setPick(""); }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+                        }} />
                     </div>
                     <div className="think-tank-setup-add">
                       <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Existing agent">

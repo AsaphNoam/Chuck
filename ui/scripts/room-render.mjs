@@ -9,6 +9,7 @@
 // queued message), "ended" (operator ended, judge synthesis complete), "openings"
 // (hidden concurrent openings), "project"
 // (room discovery cards), "interaction" (Files menu and tray at short desktop height),
+// "setup" (native keyboard behavior in room creation),
 // or "matrix" (the development presentation matrix).
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -26,6 +27,7 @@ const member = (agent_id, name, project, order, limit, completed, extra = {}) =>
   setup_state: "ready", exists: true, running: true, agent_status: "idle", ...extra,
 });
 const interaction = state === "interaction";
+const setup = state === "setup";
 const live = state === "live" || interaction;
 const room = {
   version: 1, room_id: "tt_demo", title: "Session cache invalidation", goal: "Choose the cache invalidation strategy for the session store, including how stale reads are bounded under failover.",
@@ -118,8 +120,9 @@ const agents = room.members.filter((m) => m.exists).map((m) => ({
   interface: "chat", created_at: at, running: true, state: m.agent_status || "idle", detail: "", context_pct: 0, updated_at: 0, archived: false,
 }));
 
-const server = await createServer({ server: { port: 5198, strictPort: true }, logLevel: "error" });
+const server = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 await server.listen();
+const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
 const browser = await chromium.launch();
 let failed = false;
 try {
@@ -141,8 +144,13 @@ try {
           close() {}
         };
       }, [...agents.map((data) => ({ agent_id: data.agent_id, data })), { agent_id: "__hydrated__", data: { hydrated: true } }]);
+      let creations = 0;
       await context.route((url) => url.pathname.startsWith("/api/"), (route) => {
         const path = new URL(route.request().url()).pathname;
+        if (setup && path === "/api/think-tanks" && route.request().method() === "POST") {
+          creations++;
+          return route.fulfill({ status: 201, json: room });
+        }
         if (path === "/api/think-tanks") return route.fulfill({ json: { version: 1, rooms: cards, clipped: false } });
         if (path === "/api/think-tanks/tt_demo") return route.fulfill({ json: room });
         if (path === "/api/think-tanks/tt_demo/files") return route.fulfill({ json: { version: 1, files, sources } });
@@ -154,6 +162,7 @@ try {
         if (path === "/api/think-tanks/tt_demo/entries") return route.fulfill({ json: { version: 1, entries: openings ? entries.filter((e) => e.input_id) : entries, complete: true } });
         if (path === "/api/think-tanks/tt_demo/activity") return route.fulfill({ json: { version: 1, activity: openings ? [] : activity, complete: true } });
         if (path === "/api/projects") return route.fulfill({ json: { alpha: { title: "Alpha", cwd: "/tmp", color: [80, 120, 200] }, beta: { title: "Beta", cwd: "/tmp", color: [60, 160, 120] } } });
+        if (path === "/api/follow-ups") return route.fulfill({ json: { collection: { collection_id: "fuc_demo", project: "alpha", title: "Follow-ups" }, items: [], open_counts: {}, open_total: 0 } });
         if (path === "/api/config") return route.fulfill({ json: { appearance_skin: skin, onboarded: true } });
         if (path === "/api/layout") return route.fulfill({ json: { order: [], density: { perRow: 3, gap: 16 } } });
         if (path === "/api/backends") return route.fulfill({ json: { version: 2, backends: {} } });
@@ -166,7 +175,13 @@ try {
       const matrix = state === "matrix";
       // "file" opens a participant's file in the room's shared viewer (FS-03.A71).
       const file = state === "file" ? "?file=docs%2Fnotes.md&source=a_ari" : "";
-      await page.goto(matrix ? "http://localhost:5198/__visual-matrix" : project ? "http://localhost:5198/project/alpha" : `http://localhost:5198/think-tank/tt_demo${file}`);
+      await page.goto(origin + (matrix ? "/__visual-matrix" : project || setup ? "/project/alpha" : `/think-tank/tt_demo${file}`));
+      if (setup) {
+        await checkSetupSearch(page, () => creations);
+        console.log(`verified setup search (${skin || "core"} ${width})`);
+        await context.close();
+        continue;
+      }
       if (file) {
         await page.locator(".file-viewer-rendered").waitFor({ timeout: 15_000 });
         const overflow = await page.evaluate(() => {
@@ -255,7 +270,80 @@ async function checkInteraction(page, capturePath) {
   await end.waitFor({ state: "hidden" });
   await page.locator(".think-tank-action-menu > button:focus").waitFor();
   await page.screenshot({ path: `${capturePath}-tray-collapsed.png` });
+  await checkConstrainedDraft(page, capturePath);
   await expand.press("Enter");
   assert.equal(await instruction.inputValue(), "Compare freshness guarantees.");
   assert.equal(await tray.getByRole("radio", { name: "New agent" }).isChecked(), true);
+}
+
+async function checkConstrainedDraft(page, capturePath) {
+  const draft = page.getByRole("textbox", { name: "Message the room" });
+  const discussion = page.locator(".think-tank-discussion");
+  const send = page.getByRole("button", { name: "Send to room" });
+  const text = Array.from({ length: 18 }, (_, i) => `Draft line ${i + 1}`).join("\n");
+  await draft.fill(text);
+  const layout = await discussion.evaluate((element) => {
+    const draft = element.querySelector("#think-tank-message");
+    const send = element.querySelector("button[aria-label='Send to room']");
+    return {
+      discussionBottom: element.getBoundingClientRect().bottom,
+      sendBottom: send.getBoundingClientRect().bottom,
+      draftScrolls: draft.scrollHeight > draft.clientHeight,
+    };
+  });
+  assert(layout.sendBottom <= layout.discussionBottom, JSON.stringify(layout));
+  assert(layout.draftScrolls, "the long draft must scroll within its field");
+  const scrolls = await page.evaluate(() => {
+    const history = document.querySelector(".think-tank-discussion > .think-tank-entries");
+    const rail = document.querySelector(".think-tank-side");
+    const historyTop = history.scrollTop;
+    const railTop = rail.scrollTop;
+    history.scrollTop = 0;
+    rail.scrollTop = rail.scrollHeight;
+    const railEnd = rail.scrollTop;
+    const historyStayed = history.scrollTop === 0;
+    history.scrollTop = history.scrollHeight;
+    const independent = railEnd > 0 && historyStayed && history.scrollTop > 0 && rail.scrollTop === railEnd;
+    history.scrollTop = historyTop;
+    rail.scrollTop = railTop;
+    return independent;
+  });
+  assert(scrolls, "history and participants must scroll independently");
+  await send.click({ trial: true, timeout: 3000 });
+  await page.locator(".think-tank-goal > summary").click({ trial: true, timeout: 3000 });
+  for (const name of ["Approve", "Deny"]) {
+    await page.getByRole("button", { name, exact: true }).click({ trial: true, timeout: 3000 });
+  }
+  assert.equal(await draft.inputValue(), text);
+  await page.screenshot({ path: `${capturePath}-reader-long-draft.png` });
+  await draft.clear();
+}
+
+async function checkSetupSearch(page, creations) {
+  await page.getByRole("button", { name: "Think Tank", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New Think Tank" });
+  await dialog.getByLabel("Title").fill("Cache strategy");
+  await dialog.getByLabel("Goal", { exact: true }).fill("Compare invalidation strategies.");
+  const picker = dialog.getByRole("combobox", { name: "Existing agent" });
+  await picker.selectOption("a_ari");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await dialog.getByRole("checkbox", { name: "Include other projects" }).check();
+  await picker.selectOption("a_bea");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  const search = dialog.getByRole("searchbox", { name: "Search existing chats" });
+  await search.fill("unknown");
+  await picker.getByRole("option", { name: "No matching chats" }).waitFor({ state: "attached" });
+  // Observe native implicit submission synchronously, even before its fetch.
+  await dialog.locator("form").evaluate((form) => {
+    form.addEventListener("submit", () => { form.dataset.submitted = "true"; });
+  });
+  await search.press("Enter");
+  assert.equal(await dialog.locator("form").getAttribute("data-submitted"), null);
+  assert.equal(creations(), 0);
+  const created = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/api/think-tanks" && response.request().method() === "POST");
+  await dialog.getByRole("button", { name: "Start Think Tank" }).press("Enter");
+  assert.equal((await created).status(), 201);
+  await page.waitForURL("**/think-tank/tt_demo");
+  assert.equal(creations(), 1);
 }

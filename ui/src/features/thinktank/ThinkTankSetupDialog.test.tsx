@@ -1,6 +1,6 @@
 import React from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { http, HttpResponse } from "msw";
@@ -294,6 +294,34 @@ describe("ThinkTankSetupDialog templates", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.getByLabelText("Turn limit")).toHaveValue(27);
     expect(screen.queryByText("Cy")).toBeNull();
+  });
+
+  it.each(["Apply participant settings", "Cancel"])("keeps the participant editor open across a late template reply and handles %s", async (action) => {
+    templateServer();
+    let release!: (response: Response) => void;
+    const reply = new Promise<Response>((resolve) => { release = resolve; });
+    const realFetch = globalThis.fetch;
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
+      String(input) === "/api/think-tank-templates/ttt_1" ? reply : realFetch(input, init));
+    renderDialog();
+    fireEvent.change(await screen.findByRole("combobox", { name: "Existing agent" }), { target: { value: "a_one" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await screen.findByRole("option", { name: "Storage team" });
+    fireEvent.change(screen.getByLabelText("Template"), { target: { value: "ttt_1" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Replace setup" }));
+    expect(fetch).toHaveBeenCalledWith("/api/think-tank-templates/ttt_1", expect.anything());
+    fireEvent.click(screen.getByRole("button", { name: "Edit Ari" }));
+    fireEvent.change(screen.getByLabelText("Instructions for Ari"), { target: { value: "Check failover." } });
+    await act(async () => {
+      release(HttpResponse.json(savedTemplate));
+      await reply;
+    });
+    expect(screen.getByLabelText("Instructions for Ari")).toHaveValue("Check failover.");
+    fireEvent.click(screen.getByRole("button", { name: action }));
+    const edit = screen.getByRole("button", { name: "Edit Ari" });
+    await waitFor(() => expect(edit).toHaveFocus());
+    fireEvent.click(edit);
+    expect(screen.getByLabelText("Instructions for Ari")).toHaveValue(action === "Cancel" ? "" : "Check failover.");
   });
 
   it("does not restore a template that answers after returning to blank setup", async () => {

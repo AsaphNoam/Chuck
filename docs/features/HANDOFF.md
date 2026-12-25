@@ -1365,6 +1365,16 @@ same-name, same-project mention, identical paths and commands through concurrent
 openings. Nothing published after the first finish. Normal release and a participant
 read preserved the exact body. Full suites remain with the operator.
 
+**Repair checkpoint.** All four findings remain open pending independent check.
+The setup editor fences late template replies on entry and keeps search Enter local.
+The room draft caps growth against the discussion row. The membership test asserts
+the exact supplied live ceiling and retains the ended dash case. All 78 focused
+Vitest cases passed. Chromium verified reader reflow with a long draft at 1024 × 720
+and 1440 × 720 and native setup Enter at 1024 in all four appearances. The regressions
+caught the three pre-fix defects and a constant live count. Captures are in shared
+resources under `think-tank-desktop-fix/`. The operator coordinates the full UI suite
+and routes the independent medium-band check.
+
 ### Application services R79 private room turns (`15170fcc`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Both findings predate extraction and follow the capture state into its new owner.

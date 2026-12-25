@@ -42,7 +42,7 @@ function renderTab() {
 const rooms = (list: Room[]) => () => HttpResponse.json({ version: 1, rooms: list });
 
 it("links the room and every other surviving member, omitting this agent", async () => {
-  response = rooms([room()]);
+  response = rooms([room({ total_remaining: 17 })]);
   renderTab();
   expect(await screen.findByRole("link", { name: "Cache choice" })).toHaveAttribute("href", "/think-tank/tt_fixture");
   expect(screen.getByRole("link", { name: "Ari" })).toHaveAttribute("href", "/agent/a_one");
@@ -52,7 +52,7 @@ it("links the room and every other surviving member, omitting this agent", async
   expect(screen.getByText("Gone (unavailable)")).toBeInTheDocument();
   expect(screen.queryByRole("button")).toBeNull();
   expect(screen.getByText("Discussion", { exact: true })).toBeInTheDocument();
-  expect(screen.getByLabelText("Remaining participant turns")).toHaveTextContent(/turns remaining/);
+  expect(screen.getByLabelText("Remaining participant turns")).toHaveTextContent(/^17 turns remaining$/);
 });
 
 it("moves active-turn emphasis with running attempts and clears it when settled", async () => {

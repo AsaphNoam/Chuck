@@ -142,7 +142,7 @@ export function RoomComposer({ room, onSent }: { room: ThinkTankDetail; onSent: 
           <AutoGrowTextarea
             id="think-tank-message"
             ref={textareaRef}
-            maxHeight="40vh"
+            maxHeight="min(40vh, 30cqh)"
             value={text}
             readOnly={send.isPending}
           placeholder="Message everyone…"

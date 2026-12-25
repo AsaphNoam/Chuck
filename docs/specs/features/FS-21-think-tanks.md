@@ -766,11 +766,14 @@ completion; R37 defines partial opening publication and pending input on End.
 
 - **A47** (R65) — Repeat A41 with search, add a new agent and an existing chat,
   edit each by keyboard via its pencil, cancel and reopen, replace, reorder and remove.
+  Release a delayed template response during a row edit and verify Apply, Cancel and focus
+  return. Press Enter in the search with no matches and verify it does not start a room.
   Verify instructions and limits follow the correct row. Save and reuse a template, then
   start once with the intended roster. *Verify:* setup tests and rendered creation journey.
 
 - **A48** (R66) — Repeat A40 with status and remaining turns visible. Check
-  simultaneous speakers, failed, paused and ended rooms, judge membership, unavailable
+  the exact live total and the ended dash with unused allowance. Check simultaneous
+  speakers, failed, paused and ended rooms, judge membership, unavailable
   names, narrow wrapping and keyboard links. Verify private Send/Steer is unchanged.
   *Verify:* agent tab tests and rendered chat journey in each appearance.
 

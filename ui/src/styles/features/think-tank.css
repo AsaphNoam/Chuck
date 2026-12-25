@@ -398,6 +398,8 @@
   background: var(--ad-surface-raised);
   border: var(--ad-border-thin) solid var(--ad-border-default);
   border-radius: var(--ad-radius-medium);
+  /* Composer growth follows this row, including when the reader stacks the rail. */
+  container-type: size;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto auto;
   min-height: 0;
@@ -776,7 +778,6 @@ a.think-tank-author:hover {
 
 .think-tank-composer .composer textarea {
   background: transparent;
-  max-height: 180px;
   min-height: 65px;
   padding: var(--ad-space-4) calc(var(--ad-space-4) + var(--ad-space-2)) var(--ad-space-1);
 }

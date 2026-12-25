@@ -995,8 +995,10 @@ Requirements are user-observable.
   together without scrolling the page. Check the absence of a routine Live badge, Goal above
   separate participant cards, matched speaker tints and right-aligned user bubbles. Repeat
   with duplicate initials, a long roster, code and tables. Check opening, pause and retry states, long goal
-  expansion, file reader and annotation tray. Open all five dialogs by keyboard, exercise
-  long paths, failed reads, failed save and cancel end. Check no clipping, reachable actions,
+  expansion, file reader and annotation tray. With the reader open and a multiline draft
+  long enough to scroll, verify Send, Goal and pending approval buttons are reachable and
+  the discussion and participant rail scroll independently. Open all five dialogs by keyboard
+  and exercise long paths, failed reads, failed save and cancel end. Check no clipping, reachable actions,
   nested Escape and focus return. *Verify:* real-browser captures and focused interaction tests.
 
 ## 6. Deviations & open decisions
