@@ -83,8 +83,12 @@ Follow the selected skill. Archives are not live queues.
   Focused room and quota checks, focused races, `make build` and both Go variants in `make test`
   passed. Independent review of `15170fcc` found two inherited capture lifetime and size
   issues. Next, /fix ROOM-CAPTURE-1 and -2 together before moving progression and teardown.
-  For submission, compare the real Go writers against the final
-  reviewed R188 examples from `9bdf3a19` before moving the stable admission path.
+  R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
+  actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
+  ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
+  passed shuffled in plain SQLite and with `-race -tags sqlite_fts5` on pinned
+  `55796a1d` plus this checkpoint. Spec checks passed. Route R83-PROMOTION-REVISION-1
+  to repair before moving admission.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -310,7 +314,9 @@ chooses a look.
 
 ## Review queue
 
-None.
+- **Application services R83 submission characterization** (TS-01.R83, TS-08.R188).
+  Commit titled “Characterize submission replies against reviewed examples.”
+  Review the Go comparison and the stale-revision evidence below before admission moves.
 
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1336,6 +1342,17 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Application services R83 submission characterization (TS-01.R83, TS-08.R188) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** R83-PROMOTION-REVISION-1 (TS-03.R99, INV §§5/19).
+  `handleMessageAction` validates `expected_revision` syntax for empty Steer but does
+  not pass the supplied revision into the queue-head claim. On pinned `55796a1d`,
+  hold a message, edit it from revision 1 to 2 under the same held ID, then POST
+  empty Steer with that held ID and `expected_revision: 1`. The fake ACP integration
+  probe received 202 with `outcome: "steered"`, `attachment_delivery: "submitted"`
+  and `revision: 2`. Enforce the supplied revision at the atomic claim and verify
+  `409 held_changed`, an unchanged queue entry and no provider Steer call.
 
 ### Conversation and frontend architecture R193 (`9c386fa5`, TS-08.R193, TS-04.R144–R145) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
