@@ -37,26 +37,6 @@ var ErrForkUnavailable = errors.New("runtime: this agent's runtime cannot fork i
 
 const forkDeleteTimeout = 5 * time.Second
 
-// sessionForkParams builds session/fork's params. Claude ACP 0.115.1 starts
-// the fork's query inside session/fork, so it receives the same startup inputs
-// as the replay load that follows; the adapter then reuses that query instead
-// of starting a second one (TS-04.R101/R122). Copy-only peers ignore them.
-func sessionForkParams(spec LaunchSpec, sourceSessionID string) map[string]any {
-	mcp := make([]map[string]any, 0, len(spec.MCPServers))
-	for _, m := range spec.MCPServers {
-		mcp = append(mcp, mcpServerParam(m))
-	}
-	if spec.BackendType == "claude-acp" {
-		return map[string]any{"sessionId": sourceSessionID, "cwd": spec.Cwd, "mcpServers": mcp, "_meta": claudeSessionMeta(spec, "")}
-	}
-	return map[string]any{
-		"sessionId":             sourceSessionID,
-		"cwd":                   spec.Cwd,
-		"mcpServers":            mcp,
-		"additionalDirectories": spec.StartAddDirs(),
-	}
-}
-
 // openFork forks the plan's source session and returns the new provider
 // session id and its response. Only a non-empty returned id is trusted. A plan
 // with a fork point sends it only to a verified adapter, or forks at the next
@@ -70,24 +50,9 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 		return "", nil, ErrForkUnavailable
 	}
 	point := spec.Fork.ForkPoint
-	params := withInitialConfig(sessionForkParams(spec, spec.Fork.SourceSessionID), initialConfigEntries(as, spec))
-	switch {
-	case spec.Fork.CursorID != "":
-		// A standard cursor fork needs no adapter identity (TS-04.R128).
-		if point == nil || point.Fingerprint == "" {
-			return "", nil, &ForkRefusal{Reason: ForkReasonNoReplyIdentity}
-		}
-		params["cursorId"] = spec.Fork.CursorID
-	case point != nil:
-		if !ForkPointAdapterVerified(as.adapterInfo.Name, as.adapterInfo.Version) {
-			return "", nil, &ForkRefusal{Reason: ForkReasonUnverifiedAdapter}
-		}
-		meta, _ := params["_meta"].(map[string]any)
-		if meta == nil {
-			meta = map[string]any{}
-		}
-		maps.Copy(meta, forkMeta(point))
-		params["_meta"] = meta
+	params := withInitialConfig(as.startupPolicy.params(spec, chatFork, spec.Fork.SourceSessionID), initialConfigEntries(as, spec))
+	if err := applyForkHistoryProof(params, spec.Fork.CursorID, point, as.adapterInfo.Name, as.adapterInfo.Version); err != nil {
+		return "", nil, err
 	}
 	as.mu.Lock()
 	as.loadReplay = true
@@ -121,12 +86,12 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 	// generation's MCP/directory registrations before any
 	// configuration or prompt (TS-04.R101). A fork point also needs the fork's
 	// own replay, which Codex's fork does not send, so it loads too.
-	if forkOpensByLoad(spec.BackendType) || point != nil {
+	if as.startupPolicy.reopenFork || point != nil {
 		as.mu.Lock()
 		as.loadReplay = true
 		as.replayMsg.reset()
 		as.mu.Unlock()
-		loaded, err := c.startupCall(ctx, as.transport, "session/load", withInitialConfig(sessionLoadParams(spec, body.SessionID), initialConfigEntries(as, spec)))
+		loaded, err := c.startupCall(ctx, as.transport, "session/load", withInitialConfig(as.startupPolicy.params(spec, chatLoad, body.SessionID), initialConfigEntries(as, spec)))
 		as.mu.Lock()
 		as.loadReplay = false
 		as.mu.Unlock()
@@ -175,7 +140,27 @@ type ForkRefusal struct{ Reason string }
 func (e *ForkRefusal) Error() string { return "runtime: " + e.Reason }
 
 // forkOpensByLoad reports adapters whose fork returns an unregistered id.
-func forkOpensByLoad(backendType string) bool { return backendType == "claude-acp" }
+func applyForkHistoryProof(params map[string]any, cursor string, point *ForkPoint, adapterName, adapterVersion string) error {
+	switch {
+	case cursor != "":
+		// A standard cursor fork needs no adapter identity (TS-04.R128).
+		if point == nil || point.Fingerprint == "" {
+			return &ForkRefusal{Reason: ForkReasonNoReplyIdentity}
+		}
+		params["cursorId"] = cursor
+	case point != nil:
+		if !ForkPointAdapterVerified(adapterName, adapterVersion) {
+			return &ForkRefusal{Reason: ForkReasonUnverifiedAdapter}
+		}
+		meta, _ := params["_meta"].(map[string]any)
+		if meta == nil {
+			meta = map[string]any{}
+		}
+		maps.Copy(meta, forkMeta(point))
+		params["_meta"] = meta
+	}
+	return nil
+}
 
 // deleteForkedSession removes a forked provider session whose local commit
 // failed, best-effort, before the process is torn down (TS-01.R35, INV §15).

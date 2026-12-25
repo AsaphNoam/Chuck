@@ -332,8 +332,8 @@ func TestQuotaUpdateClearedBySuccessfulResultWithoutMetadata(t *testing.T) {
 	}
 	as.mu.Lock()
 	defer as.mu.Unlock()
-	if as.turn.turnFailure != nil || as.turn.turnQuota != nil {
-		t.Fatalf("success left stale active failure: %+v / %+v", as.turn.turnFailure, as.turn.turnQuota)
+	if as.turn.turnFailure != nil {
+		t.Fatalf("success left stale active failure: %+v", as.turn.turnFailure)
 	}
 }
 
@@ -656,9 +656,9 @@ func TestQuotaNotificationIgnoredForReplayAndChildScope(t *testing.T) {
 	params := []byte(`{"sessionId":"` + as.sessionID + `","update":{"sessionUpdate":"session_info_update","_meta":{"jetbrains":{"air":{"version":1,"sessionFailure":` + quota + `}}}}}`)
 	c.onNotification(as, "session/update", params)
 	as.mu.Lock()
-	if as.turn.turnFailure != nil || as.turn.turnQuota != nil {
+	if as.turn.turnFailure != nil {
 		as.mu.Unlock()
-		t.Fatalf("replay captured quota: failure=%+v quota=%+v", as.turn.turnFailure, as.turn.turnQuota)
+		t.Fatalf("replay captured failure: %+v", as.turn.turnFailure)
 	}
 	as.loadReplay = false
 	as.caps.Subagents = true
@@ -673,8 +673,8 @@ func TestQuotaNotificationIgnoredForReplayAndChildScope(t *testing.T) {
 	c.onNotification(as, "session/update", childParams)
 	as.mu.Lock()
 	defer as.mu.Unlock()
-	if as.turn.turnFailure != nil || as.turn.turnQuota != nil {
-		t.Fatalf("child activity captured root quota: failure=%+v quota=%+v (agent %s)", as.turn.turnFailure, as.turn.turnQuota, h.AgentID)
+	if as.turn.turnFailure != nil {
+		t.Fatalf("child activity captured root failure: %+v (agent %s)", as.turn.turnFailure, h.AgentID)
 	}
 }
 

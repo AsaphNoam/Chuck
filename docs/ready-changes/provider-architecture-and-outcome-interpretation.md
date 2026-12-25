@@ -1,6 +1,6 @@
 # Isolate provider decisions and preserve prompt interpretation
 
-**State:** In progress
+**State:** Fixture-backed implementation ready for independent review
 **Why:** The operator wants provider changes isolated from session, turn and continuation orchestration.
 **Relevant requirements:** [TS-04.R139–R145](../specs/tech/TS-04-integration-protocols.md#provider-decisions-and-prompt-evidence),
 TS-04.R12/R22/R54/R86/R96–R97/R101/R105/R107/R109/R111/R116/R121/R126–R128/R130–R133/R135,
@@ -45,9 +45,22 @@ fixtures, including separate source restoration evidence.
 Focused runtime cases, loopback Antigravity API tests, the desktop selection rerun,
 spec checks and the Go and UI builds passed. The full loopback run is tracked in the
 provider task.
-The orchestrator schedules independent review. Chat interpretation and startup integration
-follow TURN-TRIAL, the separate Cancel repairs and the shared execution opener. Quota RPC
-carrier extraction and history migration remain open.
+The independent follow-on findings closed in `3e74c5ba`. The integration checkpoint
+builds on the reviewed shared opener `123e609d`.
+
+## Runtime integration
+
+Chat and activation share failure selection with checks and sidecars. Chat retains
+the selected failure and derives quota at the existing turn settlement claim.
+Provider RPC carriers and subscription reset evidence have their own decoding
+paths. The shared opener binds New, Load and Fork startup fields, advertised
+requirements, model configuration and safe failure guidance by adapter.
+
+History admission and proof are checked per operation. The standard cursor and
+legacy fork paths retain their separate proof, and Antigravity checks the scope,
+source, attempt and boundary of each receipt before the runtime publishes a
+candidate or accepts a cut. The lifecycle caller still owns retries, cleanup and
+publication. The orchestrator schedules the integration review within this unit.
 
 ## Implementation slices and acceptance
 

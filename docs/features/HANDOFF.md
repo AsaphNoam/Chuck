@@ -82,8 +82,8 @@ Follow the selected skill. Archives are not live queues.
   and spec checks passed. The runtime package passed in the pinned plain suite.
   Full Go closure remains tracked in shared resources `provider-fix-evidence/`.
   Signed-in acceptance remains in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-  Next owner: provider continuation through the orchestrator, using the reviewed
-  TS-01.R57–R58 opener at `123e609d`. Remaining slices are listed in the change.
+  The provider continuation used the reviewed TS-01.R57–R58 opener at `123e609d`.
+  The integration checkpoint is in the review queue.
 
 - [Agent execution and lifecycle](../ready-changes/agent-execution-and-lifecycle.md) — slice 1
   shares a lazy fake ACP build per suite and gives each test a private executable.
@@ -214,6 +214,17 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **Provider architecture and outcome interpretation** — commit titled
+  "Integrate provider prompt, startup and history decisions" (TS-04.R139–R145,
+  TS-01.R42/R57–R58). This completes the integration on the opener, following
+  the independent provider checkpoints and repair closure `3e74c5ba`.
+  Verify chat precedence and Cancel, registered New/Load/Fork parameters,
+  bounded startup guidance, and action-specific history proof. Focused runtime,
+  FTS5 and runtime/server race checks passed during integration. The final
+  focused runs and full Go closure are tracked in `provider-integration-evidence/`.
+  The orchestrator owns the independent review slot. Signed-in acceptance remains
+  in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native

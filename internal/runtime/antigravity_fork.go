@@ -52,7 +52,7 @@ func (c *ChatRuntime) openAntigravityFork(ctx context.Context, as *agentState, s
 	if err := c.store.BeginAntigravityFork(attempt); err != nil {
 		return "", nil, err
 	}
-	params := sessionLoadParams(spec, fork.SourceSessionID)
+	params := as.startupPolicy.params(spec, chatLoad, fork.SourceSessionID)
 	proofRequest := map[string]any{"version": 1, "attemptId": attempt.Attempt, "expectedBoundary": plan.Boundary}
 	params["_meta"].(map[string]any)["chuckHistory"] = proofRequest
 	if plan.Historical {
@@ -91,15 +91,12 @@ func (c *ChatRuntime) openAntigravityFork(ctx context.Context, as *agentState, s
 	if !as.ownsAntigravityChild(attempt, receipt, child) || c.store.RecordAntigravityChild(attempt.Attempt, child) != nil {
 		return fail(ForkReasonProofFailed)
 	}
-	load, err := call("session/load", sessionLoadParams(spec, child))
+	load, err := call("session/load", as.startupPolicy.params(spec, chatLoad, child))
 	if err != nil {
 		return fail(ForkReasonProofFailed)
 	}
 	proof := readHistoryReceipt(load)
-	expected := plan.Boundary
-	expected.Session = child
-	if historySessionID(load) != child || proof.Scope != as.historyQualification.Scope || proof.Source != attempt.SourceSession ||
-		proof.Attempt != attempt.Attempt || proof.Boundary != expected || !proof.Registered {
+	if historySessionID(load) != child || !proof.provesForkLoad(as.historyQualification.Scope, attempt, child, plan.Boundary) {
 		return fail(ForkReasonProofFailed)
 	}
 	return child, load, nil
@@ -116,7 +113,7 @@ func historySessionID(raw json.RawMessage) string {
 }
 
 func (as *agentState) ownsAntigravityChild(a state.AntigravityForkAttempt, r antigravityHistoryReceipt, session string) bool {
-	return r.Scope == as.historyQualification.Scope && r.Attempt == a.Attempt && r.Source == a.SourceSession &&
+	return r.matches(as.historyQualification.Scope, a.Attempt, a.SourceSession) &&
 		r.Allocated && session != a.SourceSession && session != "" && len(session) <= state.MaxCursorBytes
 }
 
@@ -126,7 +123,7 @@ func (c *ChatRuntime) reconcileAntigravityFork(as *agentState, a state.Antigravi
 	params := map[string]any{"sourceSessionId": a.SourceSession, "attemptId": a.Attempt}
 	raw, err := as.transport.Call(ctx, "_chuck/historyForkLookup", params)
 	receipt := readHistoryReceipt(raw)
-	if err != nil || receipt.Scope != as.historyQualification.Scope || receipt.Source != a.SourceSession || receipt.Attempt != a.Attempt {
+	if err != nil || !receipt.matches(as.historyQualification.Scope, a.Attempt, a.SourceSession) {
 		return false
 	}
 	if !receipt.NoEffect {
@@ -137,8 +134,7 @@ func (c *ChatRuntime) reconcileAntigravityFork(as *agentState, a state.Antigravi
 		params["sessionId"] = child
 		raw, err = as.transport.Call(ctx, "session/delete", params)
 		receipt = readHistoryReceipt(raw)
-		if err != nil || !receipt.NoEffect || receipt.Scope != as.historyQualification.Scope ||
-			receipt.Attempt != a.Attempt || receipt.Source != a.SourceSession {
+		if err != nil || !receipt.NoEffect || !receipt.matches(as.historyQualification.Scope, a.Attempt, a.SourceSession) {
 			return false
 		}
 	}

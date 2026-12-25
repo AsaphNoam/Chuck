@@ -84,6 +84,19 @@ func TestClaudeForkLoadCarriesSourceResumeInstructions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var wire struct {
+		SessionID string `json:"sessionId"`
+		Meta      struct {
+			ClaudeCode struct {
+				Options struct {
+					Resume string `json:"resume"`
+				} `json:"options"`
+			} `json:"claudeCode"`
+		} `json:"_meta"`
+	}
+	if err := json.Unmarshal(raw, &wire); err != nil || wire.SessionID != h.SessionID || wire.Meta.ClaudeCode.Options.Resume != h.SessionID {
+		t.Fatalf("fork load does not attach to returned child %q: %s (%v)", h.SessionID, raw, err)
+	}
 	for _, text := range []string{spec.SystemPrompt, spec.HistoryPrimer, spec.RuntimeSystemPromptSuffix} {
 		if !bytes.Contains(raw, []byte(text)) {
 			t.Fatalf("fork load omits %q: %s", text, raw)

@@ -542,89 +542,103 @@ func exhaustedQuotaReset(provider string, raw json.RawMessage, modelID string, n
 		}
 		return true
 	}
+	var known bool
 	switch provider {
 	case "claude":
-		body, err := decodeClaudeQuota(raw)
-		if err != nil || !body.Available {
-			return nil
-		}
-		model := strings.ToLower(modelID)
-		// A family window counts only when the model id names its family; an
-		// exhausted window whose family cannot be read is unknown.
-		family := func(name string, w *claudeQuotaWindowPayload) (applies, unknown bool) {
-			if name == "" {
-				return false, w.Utilization != nil && *w.Utilization >= 100
-			}
-			return model != "" && strings.Contains(model, name), false
-		}
-		var applicable []*claudeQuotaWindowPayload
-		for name, w := range body.Windows {
-			if w == nil {
-				continue
-			}
-			applies, unknown := true, false
-			switch name {
-			case "five_hour", "seven_day":
-			case "seven_day_opus", "seven_day_sonnet":
-				applies, unknown = family(strings.TrimPrefix(name, "seven_day_"), w)
-			default:
-				applies, unknown = family("", w)
-			}
-			if unknown {
-				return nil
-			}
-			if applies {
-				applicable = append(applicable, w)
-			}
-		}
-		for i := range body.ModelScoped {
-			w := &body.ModelScoped[i]
-			applies, unknown := family(strings.ToLower(strings.TrimSpace(w.DisplayName)), &w.claudeQuotaWindowPayload)
-			if unknown {
-				return nil
-			}
-			if applies {
-				applicable = append(applicable, &w.claudeQuotaWindowPayload)
-			}
-		}
-		for _, w := range applicable {
-			var reset time.Time
-			known := false
-			if w.ResetsAt != nil {
-				if t, err := time.Parse(time.RFC3339, *w.ResetsAt); err == nil {
-					reset, known = t.UTC(), true
-				}
-			}
-			if !exhausted(w.Utilization, reset, known) {
-				return nil
-			}
-		}
+		known = scanClaudeExhaustedWindows(raw, modelID, exhausted)
 	case "codex":
-		var body struct {
-			Snapshots []struct {
-				Primary   *codexQuotaWindowPayload `json:"primary"`
-				Secondary *codexQuotaWindowPayload `json:"secondary"`
-			} `json:"snapshots"`
-		}
-		if json.Unmarshal(raw, &body) != nil || len(body.Snapshots) == 0 {
-			return nil
-		}
-		for _, w := range []*codexQuotaWindowPayload{body.Snapshots[0].Primary, body.Snapshots[0].Secondary} {
-			if w == nil || w.UsedPercent == nil || *w.UsedPercent < 100 {
-				continue
-			}
-			if w.WindowDurationMins == nil || (*w.WindowDurationMins != 300 && *w.WindowDurationMins != 10080) {
-				return nil
-			}
-			var reset time.Time
-			known := w.ResetsAt != nil && *w.ResetsAt > 0
-			if known {
-				reset = time.Unix(*w.ResetsAt, 0).UTC()
-			}
-			if !exhausted(w.UsedPercent, reset, known) {
-				return nil
-			}
-		}
+		known = scanCodexExhaustedWindows(raw, exhausted)
+	}
+	if !known {
+		return nil
 	}
 	return latest
+}
+
+func scanClaudeExhaustedWindows(raw json.RawMessage, modelID string, exhausted func(*float64, time.Time, bool) bool) bool {
+	body, err := decodeClaudeQuota(raw)
+	if err != nil || !body.Available {
+		return false
+	}
+	model := strings.ToLower(modelID)
+	// A family window counts only when the model id names its family; an
+	// exhausted window whose family cannot be read is unknown.
+	family := func(name string, w *claudeQuotaWindowPayload) (applies, unknown bool) {
+		if name == "" {
+			return false, w.Utilization != nil && *w.Utilization >= 100
+		}
+		return model != "" && strings.Contains(model, name), false
+	}
+	var applicable []*claudeQuotaWindowPayload
+	for name, w := range body.Windows {
+		if w == nil {
+			continue
+		}
+		applies, unknown := true, false
+		switch name {
+		case "five_hour", "seven_day":
+		case "seven_day_opus", "seven_day_sonnet":
+			applies, unknown = family(strings.TrimPrefix(name, "seven_day_"), w)
+		default:
+			applies, unknown = family("", w)
+		}
+		if unknown {
+			return false
+		}
+		if applies {
+			applicable = append(applicable, w)
+		}
+	}
+	for i := range body.ModelScoped {
+		w := &body.ModelScoped[i]
+		applies, unknown := family(strings.ToLower(strings.TrimSpace(w.DisplayName)), &w.claudeQuotaWindowPayload)
+		if unknown {
+			return false
+		}
+		if applies {
+			applicable = append(applicable, &w.claudeQuotaWindowPayload)
+		}
+	}
+	for _, w := range applicable {
+		var reset time.Time
+		known := false
+		if w.ResetsAt != nil {
+			if t, err := time.Parse(time.RFC3339, *w.ResetsAt); err == nil {
+				reset, known = t.UTC(), true
+			}
+		}
+		if !exhausted(w.Utilization, reset, known) {
+			return false
+		}
+	}
+	return true
+}
+
+func scanCodexExhaustedWindows(raw json.RawMessage, exhausted func(*float64, time.Time, bool) bool) bool {
+	var body struct {
+		Snapshots []struct {
+			Primary   *codexQuotaWindowPayload `json:"primary"`
+			Secondary *codexQuotaWindowPayload `json:"secondary"`
+		} `json:"snapshots"`
+	}
+	if json.Unmarshal(raw, &body) != nil || len(body.Snapshots) == 0 {
+		return false
+	}
+	for _, w := range []*codexQuotaWindowPayload{body.Snapshots[0].Primary, body.Snapshots[0].Secondary} {
+		if w == nil || w.UsedPercent == nil || *w.UsedPercent < 100 {
+			continue
+		}
+		if w.WindowDurationMins == nil || (*w.WindowDurationMins != 300 && *w.WindowDurationMins != 10080) {
+			return false
+		}
+		var reset time.Time
+		known := w.ResetsAt != nil && *w.ResetsAt > 0
+		if known {
+			reset = time.Unix(*w.ResetsAt, 0).UTC()
+		}
+		if !exhausted(w.UsedPercent, reset, known) {
+			return false
+		}
+	}
+	return true
 }

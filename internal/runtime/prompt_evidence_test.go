@@ -8,6 +8,40 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/backend"
 )
 
+func TestChatPromptEvidenceGatesQuotaAndRetainsFailure(t *testing.T) {
+	warning := &SessionFailureRecord{ID: "f", Revision: 2, Severity: "warning"}
+	quota := &SessionFailureRecord{ID: "f", Revision: 1, Severity: "error", Quota: true}
+	rpc := &rpcError{Code: -32603, Data: json.RawMessage(`{"codexErrorInfo":"usageLimitExceeded"}`)}
+	for _, tc := range []struct {
+		name, backend         string
+		evidence              promptEvidence
+		negotiated, cancelled bool
+		failure               *SessionFailureRecord
+		quotaID               string
+		terminal              bool
+	}{
+		{"clean recovery", "codex-acp", promptEvidence{current: warning, provider: TurnCompleted}, true, false, nil, "", false},
+		{"retained failure suppresses RPC", "codex-acp", promptEvidence{current: warning, err: rpc}, true, false, warning, "", false},
+		{"RPC without AIR evidence", "codex-acp", promptEvidence{err: rpc}, false, false, nil, "rpc:turn", false},
+		{"older result leaves warning", "codex-acp", promptEvidence{current: warning, result: quota, provider: TurnCompleted}, true, false, warning, "", false},
+		{"unnegotiated result", "codex-acp", promptEvidence{result: quota}, false, false, quota, "", false},
+		{"unqualified Antigravity quota", antigravityBackendType, promptEvidence{result: quota}, true, false, quota, "", true},
+		{"accepted cancel", "codex-acp", promptEvidence{result: quota}, true, true, quota, "", false},
+		{"negotiated result", "codex-acp", promptEvidence{result: quota}, true, false, quota, "f", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := interpretChatPrompt(tc.backend, "turn", tc.evidence, tc.negotiated, tc.cancelled, rateLimitEvidence{}, time.Time{}, nil)
+			var quotaID string
+			if got.quota != nil {
+				quotaID = got.quota.FailureID
+			}
+			if got.failure != tc.failure || got.terminalFailure != tc.terminal || quotaID != tc.quotaID {
+				t.Fatalf("failure=%+v quota=%q terminal=%v; want %+v %q %v", got.failure, quotaID, got.terminalFailure, tc.failure, tc.quotaID, tc.terminal)
+			}
+		})
+	}
+}
+
 // TS-04.R105 and R140. Cross-feed the provider carriers to every registered
 // adapter, including the adapters without a qualified terminal quota carrier.
 func TestPromptRPCCarrierByRegisteredAdapter(t *testing.T) {

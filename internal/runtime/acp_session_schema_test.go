@@ -23,6 +23,23 @@ var (
 	acpLoadSessionSchema = []string{"sessionId", "cwd", "additionalDirectories", "mcpServers", "_meta"}
 )
 
+func TestRegisteredStartupForkParameters(t *testing.T) {
+	const generic = `{"additionalDirectories":["/extra"],"cwd":"/work","mcpServers":[],"sessionId":"parent"}`
+	want := map[string]string{
+		"claude-acp":      `{"_meta":{"claudeCode":{"options":{"additionalDirectories":["/extra"],"model":"chosen"}},"systemPrompt":{"append":"context","preset":"claude_code","type":"preset"}},"cwd":"/work","mcpServers":[],"sessionId":"parent"}`,
+		"codex-acp":       generic,
+		"opencode-acp":    generic,
+		"antigravity-acp": generic, // The qualified path adds a separate allocation proof.
+	}
+	for _, kind := range backend.Types() {
+		spec := LaunchSpec{BackendType: kind, Cwd: "/work", AddDirs: []string{"/extra"}, ModelID: "chosen", SystemPrompt: "context"}
+		raw, err := json.Marshal(chatStartupPolicyFor(kind).params(spec, chatFork, "parent"))
+		if err != nil || string(raw) != want[kind] {
+			t.Errorf("%s fork params = %s (%v), want %s", kind, raw, err, want[kind])
+		}
+	}
+}
+
 // acpOutOfSchemaMembers records, per backend type, the top-level members
 // Chuck still sends outside that schema. A pinned decoder strips them, so
 // every entry is an *unverified* delivery path rather than a working one, and

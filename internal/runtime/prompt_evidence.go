@@ -45,6 +45,33 @@ func (e promptEvidence) failure(isolated, cancelled bool) *SessionFailureRecord 
 	return selectPromptFailure(e.current, e.result, true, isolated)
 }
 
+type chatPromptEvidence struct {
+	failure         *SessionFailureRecord
+	quota           *QuotaEvidence
+	terminalFailure bool
+}
+
+func interpretChatPrompt(backendType, turnID string, e promptEvidence, negotiated, cancelled bool, rate rateLimitEvidence, arrival time.Time, zone *time.Location) chatPromptEvidence {
+	failure := e.failure(false, cancelled)
+	out := chatPromptEvidence{failure: failure}
+	if cancelled {
+		return out
+	}
+	switch {
+	case negotiated && failure != nil && failure.Quota && backendType != antigravityBackendType:
+		quota := promptQuotaReset(backendType, failure, e.err, rate, arrival, zone)
+		quota.FailureID, quota.Revision = failure.ID, failure.Revision
+		out.quota = &quota
+	case failure == nil && rpcQuotaRefusal(backendType, e.err):
+		quota := promptQuotaReset(backendType, nil, e.err, rate, arrival, zone)
+		quota.FailureID, quota.Revision = "rpc:"+turnID, 1
+		out.quota = &quota
+	}
+	out.terminalFailure = negotiated && failure != nil &&
+		(out.quota != nil || e.result != nil && failure.Severity == "error")
+	return out
+}
+
 func interpretQuotaCheck(backendType string, e promptEvidence, tool, hasReply bool, rate rateLimitEvidence, arrival time.Time, zone *time.Location) QuotaCheckOutcome {
 	failure := e.failure(true, false)
 	if failure != nil && failure.Quota || failure == nil && rpcQuotaRefusal(backendType, e.err) {

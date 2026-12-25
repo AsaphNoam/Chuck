@@ -39,7 +39,7 @@ func initialConfigEntries(as *agentState, spec LaunchSpec) []map[string]string {
 			entries = append(entries, map[string]string{"configId": id, "value": value})
 		}
 	}
-	if spec.BackendType == "codex-acp" || spec.BackendType == "claude-acp" {
+	if as.startupPolicy.setsModelOption() {
 		add(modelID, spec.ModelID)
 	}
 	if spec.Effort != "" {

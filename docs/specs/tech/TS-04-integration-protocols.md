@@ -2974,6 +2974,8 @@ Antigravity failure text redacted on updates and results before it can enter a t
 Supply time explicitly, including the existing fallback for unstamped errors.
 
 Return the selected failure, recovery, refusal and reset evidence needed by that caller.
+For chat, retain the selected failure as the evidence for subsequent frames and derive
+terminal quota from it at settlement, with the negotiated and provider gates applied there.
 Keep transport, synchronization, snapshot reads, logging, mutation and effects outside this
 calculation. TS-01.R42 alone resolves and decodes the chat turn outcome. Keep its raw-reason
 guard, accepted Cancel precedence and existing settlement claim, receipt and exit ordering.

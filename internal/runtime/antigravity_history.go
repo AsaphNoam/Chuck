@@ -263,7 +263,7 @@ func (as *agentState) historyCapabilities(raw json.RawMessage) (SessionCapabilit
 	if ad.Version != 1 || ad.Scope != q.Scope {
 		return caps, false
 	}
-	appendSetup := requireStartCapabilities(antigravityBackendType, raw) == nil
+	appendSetup := antigravityAppendSupported(raw)
 	load := q.ReadBack && ad.ReadBack && init.AgentCapabilities.Load
 	caps.AntigravityHistory = &state.AntigravityHistoryRoutes{
 		Binding:        q.Routes.Binding,
@@ -327,6 +327,20 @@ type antigravityHistoryReceipt struct {
 	Allocated  bool                    `json:"allocated"`
 	Registered bool                    `json:"registered"`
 	NoEffect   bool                    `json:"noEffect"`
+}
+
+func (r antigravityHistoryReceipt) matches(scope, attempt, source string) bool {
+	return r.Scope == scope && r.Attempt == attempt && r.Source == source
+}
+
+func (r antigravityHistoryReceipt) provesFreshEdit(scope, attempt, candidate, original string) bool {
+	return r.matches(scope, attempt, "") && r.Allocated &&
+		candidate != "" && candidate != original && len(candidate) <= state.MaxCursorBytes
+}
+
+func (r antigravityHistoryReceipt) provesForkLoad(scope string, attempt state.AntigravityForkAttempt, candidate string, boundary CompleteHistoryBoundary) bool {
+	boundary.Session = candidate
+	return r.matches(scope, attempt.Attempt, attempt.SourceSession) && r.Boundary == boundary && r.Registered
 }
 
 func readHistoryReceipt(raw json.RawMessage) antigravityHistoryReceipt {

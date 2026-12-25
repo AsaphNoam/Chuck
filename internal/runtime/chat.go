@@ -361,6 +361,7 @@ type agentState struct {
 	sessionID               string
 	transport               *Transport
 	adapter                 backend.BackendAdapter
+	startupPolicy           chatStartupPolicy
 	// configOptions is the live session's configuration advertisement, kept
 	// current by every set_config_option response because a model change rebuilds
 	// it (TS-04.R46). Guarded by mu, like every other live session field.
@@ -499,7 +500,6 @@ type currentTurn struct {
 	// terminal emission. Events carry it so a consumer never infers ownership
 	// from the counter (TS-14.R4).
 	execTurnID     string
-	turnQuota      *QuotaEvidence
 	turnFailure    *SessionFailureRecord
 	turnRateLimit  rateLimitEvidence // applicable rejected Claude windows this turn
 	turnActive     bool
@@ -610,7 +610,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		}
 		sess.SessionID, newRes = sid, res
 	} else {
-		params := withInitialConfig(sessionNewParams(spec), initialConfigEntries(as, spec))
+		params := withInitialConfig(as.startupPolicy.params(spec, chatNew, ""), initialConfigEntries(as, spec))
 		sid, res, err := c.openNewChat(ctx, as, spec, params)
 		if err != nil {
 			return nil, err
@@ -643,7 +643,9 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		failForked()
 		return nil, err
 	}
-	nameCodexSession(ctx, as.transport, spec, sess.SessionID)
+	if name := as.startupPolicy.nameSession; name != nil {
+		name(ctx, as.transport, spec, sess.SessionID)
+	}
 	if err := c.openPersistence(as, spec, sess.SessionID); err != nil {
 		failForked()
 		return nil, err
@@ -1808,7 +1810,6 @@ func (as *agentState) setExecTurnLocked(turnID string) {
 	as.turn.fileReportRequest = ""
 	as.turn.quotaContinuation = false
 	as.releaseTurnToolInputsLocked(turnID)
-	as.turn.turnQuota = nil
 	as.turn.turnFailure = nil
 	as.turn.turnRateLimit = rateLimitEvidence{}
 	as.turn.liveMsg.reset()
@@ -2091,7 +2092,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		as.mu.Lock()
 		as.context = contextReading{}
 		as.mu.Unlock()
-		params := withInitialConfig(sessionNewParams(spec), initialConfigEntries(as, spec))
+		params := withInitialConfig(as.startupPolicy.params(spec, chatNew, ""), initialConfigEntries(as, spec))
 		if edit := spec.AntigravityFirstEdit; edit != nil {
 			if !edit.allowed(as.capabilities().AntigravityHistory) {
 				as.shutdown()
@@ -2106,8 +2107,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		resolvedSessionID = newID
 		if edit := spec.AntigravityFirstEdit; edit != nil {
 			r := readHistoryReceipt(newRes)
-			if r.Scope != as.historyQualification.Scope || r.Attempt != spec.Generation || !r.Allocated || r.Source != "" ||
-				newID == edit.OriginalSession || len(newID) > state.MaxCursorBytes ||
+			if !r.provesFreshEdit(as.historyQualification.Scope, spec.Generation, newID, edit.OriginalSession) ||
 				!c.store.NativeSessionUnused(newID) {
 				as.shutdown()
 				return nil, errors.New("runtime: could not verify the Antigravity Edit candidate identity")
@@ -2556,15 +2556,7 @@ func (c *ChatRuntime) onNotification(as *agentState, method string, params json.
 	if failure, ok := as.decodeTurnFailure(params); ok {
 		as.mu.Lock()
 		if as.caps.SessionFailure && !as.loadReplay && as.turn.execTurnID != "" && as.turn.turnActive {
-			if as.turn.turnFailure == nil ||
-				(as.turn.turnFailure.ID == failure.ID && failure.Revision > as.turn.turnFailure.Revision) ||
-				(failure.ID != as.turn.turnFailure.ID && failure.Quota && !as.turn.turnFailure.Quota) {
-				as.turn.turnFailure = &failure
-				as.turn.turnQuota = nil
-				if failure.Quota {
-					as.turn.turnQuota = &QuotaEvidence{FailureID: failure.ID, Revision: failure.Revision}
-				}
-			}
+			as.turn.turnFailure = selectPromptFailure(as.turn.turnFailure, &failure, false, false)
 		}
 		as.mu.Unlock()
 		return
@@ -3783,15 +3775,6 @@ func (c *ChatRuntime) codexAppendDelivery(ad backend.BackendAdapter, spec Launch
 	return backend.ManagedArtifactDigest(ad, os.Getenv(providerexec.RuntimeRootEnv)) == backend.CodexACPPatchedSHA256
 }
 
-// The prompt was withheld from CODEX_CONFIG on the append route, so a peer
-// without the capability must fail before creating a session (TS-04.R121).
-func requireCodexAppendCapability(spec LaunchSpec, initRes json.RawMessage) error {
-	if spec.codexAppend && !advertisesSystemPrompt(initRes) {
-		return errors.New("runtime: Codex initialize: the managed adapter did not advertise system prompt delivery; reinstall Chuck, then retry")
-	}
-	return nil
-}
-
 // advertisesSystemPrompt reads agentCapabilities.sessionCapabilities.systemPrompt.
 func advertisesSystemPrompt(initRes json.RawMessage) bool {
 	var body struct {
@@ -4098,9 +4081,11 @@ func (c *ChatRuntime) setupFailure(as *agentState, spec LaunchSpec, stage string
 		as.shutdown()
 		return boundAntigravityStartError(spec, cause)
 	}
-	if tooOld := claudeVersionTooOld(cause); tooOld != nil && spec.BackendType == "claude-acp" {
-		as.shutdown()
-		return fmt.Errorf("runtime: Claude %s: %w", stage, withProviderGuidance(tooOld, spec))
+	if classify := as.startupPolicy.setupRefusal; classify != nil {
+		if refusal := classify(spec, stage, cause); refusal != nil {
+			as.shutdown()
+			return refusal
+		}
 	}
 	return c.startupFailure(as, spec, stage, cause)
 }
@@ -4120,13 +4105,8 @@ func (c *ChatRuntime) startupFailure(as *agentState, spec LaunchSpec, stage stri
 	}
 
 	backendType := spec.BackendType
-	provider := backendType
-	switch backendType {
-	case "claude-acp":
-		provider = "Claude"
-	case antigravityBackendType:
-		provider = "Antigravity"
-	}
+	policy := as.startupPolicy
+	provider := cmp.Or(policy.label, backendType)
 	if errors.Is(cause, context.DeadlineExceeded) {
 		return fmt.Errorf("runtime: %s %s timed out; verify the adapter installation and provider authentication, then retry", provider, stage)
 	}
@@ -4137,8 +4117,8 @@ func (c *ChatRuntime) startupFailure(as *agentState, spec LaunchSpec, stage stri
 			return fmt.Errorf("runtime: %s: %w", stage, cause)
 		}
 		logStartupRefusal(as.agentID, backendType, stage, cause)
-		if backendType == antigravityBackendType && authRequired(cause) {
-			return &startupRefusal{text: fmt.Sprintf("runtime: Antigravity %s: %s", stage, antigravitySignInGuidance(spec)), cause: cause}
+		if policy.authGuidance != nil && authRequired(cause) {
+			return &startupRefusal{text: fmt.Sprintf("runtime: %s %s: %s", provider, stage, policy.authGuidance(spec)), cause: cause}
 		}
 		// The peer's message and data stay in the diagnostic: neither crosses
 		// the API (TS-04.R12/R22).
@@ -4146,11 +4126,8 @@ func (c *ChatRuntime) startupFailure(as *agentState, spec LaunchSpec, stage stri
 	}
 
 	guidance := "the adapter exited before responding; verify the adapter installation and provider authentication, then retry"
-	switch backendType {
-	case "claude-acp":
-		guidance = claudeStartupGuidance(as.stderr.Tail())
-	case antigravityBackendType:
-		guidance = "agy exited before responding; run `agy` in a terminal to check its installation and sign-in, then retry"
+	if policy.exitGuidance != nil {
+		guidance = policy.exitGuidance(as.stderr.Tail())
 	}
 	return fmt.Errorf("runtime: %s %s failed: %s", provider, stage, guidance)
 }
@@ -4277,163 +4254,6 @@ func checkACPVersion(initRes json.RawMessage) error {
 			ErrProtocolVersion, initResp.ProtocolVersion, minACPVersion, maxACPVersion)
 	}
 	return nil
-}
-
-// claudeSystemPrompt keeps Claude Code's native coding preset and appends the
-// composed Chuck prompt (TS-04.R69). The pinned adapter replaces the preset
-// outright for a string, so an object is sent even when the addition is empty.
-func claudeSystemPrompt(spec LaunchSpec) map[string]any {
-	return map[string]any{
-		"type":   "preset",
-		"preset": "claude_code",
-		"append": spec.StartSystemPrompt(),
-	}
-}
-
-// claudeSessionMeta is the Claude adapter's startup `_meta` for session/new,
-// session/load and session/fork. A non-empty resume attaches the stored
-// conversation; the adapter excludes it from the startup inputs it compares.
-func claudeSessionMeta(spec LaunchSpec, resume string) map[string]any {
-	options := map[string]any{"additionalDirectories": spec.StartAddDirs()}
-	if resume != "" {
-		options["resume"] = resume
-	}
-	// An empty ModelID means "inherit native resolution" (federation §2.3):
-	// omit the model flag so the CLI resolves its own configured model rather
-	// than being overridden by a Chuck default. A non-empty id is either an
-	// explicit launch choice or a source override, and is passed through.
-	if spec.ModelID != "" {
-		options["model"] = spec.ModelID
-	}
-	return map[string]any{
-		"systemPrompt": claudeSystemPrompt(spec),
-		"claudeCode":   map[string]any{"options": options},
-	}
-}
-
-// sessionNewParams builds the session/new params from the launch spec (§4.1).
-func sessionNewParams(spec LaunchSpec) map[string]any {
-	mcp := make([]map[string]any, 0, len(spec.MCPServers))
-	for _, m := range spec.MCPServers {
-		mcp = append(mcp, mcpServerParam(m))
-	}
-	if spec.BackendType == "claude-acp" {
-		return map[string]any{"cwd": spec.Cwd, "mcpServers": mcp, "_meta": claudeSessionMeta(spec, "")}
-	}
-	if spec.BackendType == antigravityBackendType {
-		return antigravitySessionParams(spec, mcp, "")
-	}
-	params := map[string]any{
-		"cwd":                   spec.Cwd,
-		"mcpServers":            mcp,
-		"additionalDirectories": spec.StartAddDirs(),
-	}
-	// Codex takes only a standard text append; otherwise its prompt is supplied
-	// through the CODEX_CONFIG developer_instructions overlay (TS-04.R121).
-	switch {
-	case spec.codexAppend:
-		params["systemPrompt"] = map[string]any{"mode": "append",
-			"content": []map[string]any{{"type": "text", "text": spec.StartSystemPrompt()}}}
-	case spec.BackendType != "codex-acp":
-		params["systemPrompt"] = spec.StartSystemPrompt()
-	}
-	if model := deliveredModelID(spec); model != "" {
-		params["model"] = model
-	}
-	return params
-}
-
-// sessionLoadParams builds the session/load params. It carries the SAME fields as
-// session/new (cwd, mcpServers, model, additionalDirectories, and where
-// supported systemPrompt) plus the sessionId to restore. Codex obtains its
-// prompt through its process config overlay; other generic adapters retain the
-// top-level systemPrompt shape. Without model here, a same-backend model swap
-// that uses native resume would silently keep the old model.
-func sessionLoadParams(spec LaunchSpec, sessionID string) map[string]any {
-	mcp := make([]map[string]any, 0, len(spec.MCPServers))
-	for _, m := range spec.MCPServers {
-		mcp = append(mcp, mcpServerParam(m))
-	}
-	if spec.BackendType == "claude-acp" {
-		return map[string]any{"sessionId": sessionID, "cwd": spec.Cwd, "mcpServers": mcp, "_meta": claudeSessionMeta(spec, sessionID)}
-	}
-	if spec.BackendType == antigravityBackendType {
-		return antigravitySessionParams(spec, mcp, sessionID)
-	}
-	params := map[string]any{
-		"sessionId":             sessionID,
-		"cwd":                   spec.Cwd,
-		"mcpServers":            mcp,
-		"additionalDirectories": spec.StartAddDirs(),
-	}
-	if spec.BackendType != "codex-acp" {
-		params["systemPrompt"] = spec.StartSystemPrompt()
-	}
-	if model := deliveredModelID(spec); model != "" {
-		params["model"] = model
-	}
-	return params
-}
-
-const antigravityBackendType = "antigravity-acp"
-
-// antigravitySessionParams is session/new (empty sessionID) or session/load
-// for the installed Antigravity CLI (TS-04.R116). The composed prompt is
-// appended to the native prompt through the advertised _meta capability;
-// additional directories ride --add-dir, and the model is applied and read
-// back afterwards, because a load reverts to the provider default.
-func antigravitySessionParams(spec LaunchSpec, mcp []map[string]any, sessionID string) map[string]any {
-	params := map[string]any{
-		"cwd":        spec.Cwd,
-		"mcpServers": mcp,
-		"_meta": map[string]any{"antigravity": map[string]any{
-			"systemPrompt": map[string]any{"append": spec.StartSystemPrompt()},
-		}},
-	}
-	if sessionID != "" {
-		params["sessionId"] = sessionID
-	}
-	return params
-}
-
-// requireStartCapabilities refuses an adapter that does not advertise a
-// capability this backend's start contract depends on, before any session is
-// created or loaded (TS-04.R116).
-func requireStartCapabilities(backendType string, initRes json.RawMessage) error {
-	if backendType != antigravityBackendType {
-		return nil
-	}
-	var init struct {
-		AgentCapabilities struct {
-			Meta struct {
-				Antigravity struct {
-					SystemPrompt struct {
-						Append bool `json:"append"`
-					} `json:"systemPrompt"`
-				} `json:"antigravity"`
-			} `json:"_meta"`
-		} `json:"agentCapabilities"`
-	}
-	if json.Unmarshal(initRes, &init) != nil || !init.AgentCapabilities.Meta.Antigravity.SystemPrompt.Append {
-		return fmt.Errorf("runtime: Antigravity initialize: this agy version does not advertise appended instructions; update agy, then retry")
-	}
-	return nil
-}
-
-func deliveredModelID(spec LaunchSpec) string {
-	if spec.BackendType == "codex-acp" {
-		return ""
-	}
-	model := spec.ModelID
-	if model == "" || spec.Effort == "" {
-		return model
-	}
-	if ad, ok := backend.For(spec.BackendType); ok {
-		if mode, _ := ad.EffortDelivery(spec.Agent.Interface); mode == backend.EffortModelSuffix {
-			return model + "[" + spec.Effort + "]"
-		}
-	}
-	return model
 }
 
 // claudeVersionTooOldPattern matches the provider sentence the pinned Claude
@@ -4574,27 +4394,6 @@ func promptFailureMessage(as *agentState, err error) string {
 	}
 	slog.Warn("runtime: provider prompt failed", attrs...)
 	return msg
-}
-
-// nameCodexSession explicitly names a new native Codex conversation before its
-// first model prompt. Codex ACP otherwise spends one background title-model
-// turn after that prompt on a title Chuck never displays (TS-04.R103). The
-// pinned adapter handles `/rename` locally without a model turn; failure only
-// forgoes the saving, so it never fails launch.
-func nameCodexSession(ctx context.Context, transport *Transport, spec LaunchSpec, sessionID string) {
-	if spec.BackendType != "codex-acp" {
-		return
-	}
-	name := strutil.ClipRunes(strings.Join(strings.Fields(spec.Agent.Name), " "), 80)
-	if name == "" {
-		name = "Chuck agent"
-	}
-	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if _, err := transport.Call(callCtx, "session/prompt", map[string]any{"sessionId": sessionID,
-		"prompt": []map[string]any{{"type": "text", "text": "/rename " + name}}}); err != nil {
-		slog.Debug("runtime: codex session name not set", "session", sessionID, "err", err)
-	}
 }
 
 // providerUpdateGuidance is the repair for an incompatible selected provider,
@@ -4892,6 +4691,10 @@ func (spec *LaunchSpec) recordAppliedFast(fast bool) {
 // Each call carries the startup bound so a peer that never answers cannot hold
 // the candidate process and its registration open (TS-04.R22/R116).
 func applySessionConfig(ctx context.Context, bound time.Duration, as *agentState, ad backend.BackendAdapter, spec LaunchSpec, sessionID string, advertised sessionConfigAdvertisement, initial []map[string]string) (sessionConfigResult, error) {
+	return chatStartupPolicyFor(ad.Type()).applyConfig(ctx, bound, as, ad, spec, sessionID, advertised, initial)
+}
+
+func (p chatStartupPolicy) applyConfig(ctx context.Context, bound time.Duration, as *agentState, ad backend.BackendAdapter, spec LaunchSpec, sessionID string, advertised sessionConfigAdvertisement, initial []map[string]string) (sessionConfigResult, error) {
 	transport := as.transport
 	bounded := func(apply func(context.Context) error) error {
 		callCtx, cancel := context.WithTimeout(ctx, bound)
@@ -4904,14 +4707,14 @@ func applySessionConfig(ctx context.Context, bound time.Duration, as *agentState
 	// An initial value the setup response confirms needs no second call; any
 	// other takes the bounded configure/readback path below (TS-04.R121).
 	confirmed := func(id, value string) bool { return initialConfirmed(initial, advertised, id, value) }
-	if (spec.BackendType == "codex-acp" || spec.BackendType == "claude-acp") && spec.ModelID != "" && !confirmed(modelID, spec.ModelID) {
+	if p.setsModelOption() && spec.ModelID != "" && !confirmed(modelID, spec.ModelID) {
 		if err := bounded(func(ctx context.Context) error {
-			return applyRequiredOption(ctx, caller, transport, sessionID, modelID, spec.ModelID, advertised, spec.BackendType == "claude-acp")
+			return applyRequiredOption(ctx, caller, transport, sessionID, modelID, spec.ModelID, advertised, p.model == modelClaudeConfigOption)
 		}); err != nil {
 			return sessionConfigResult{}, withProviderGuidance(err, spec)
 		}
 	}
-	if spec.BackendType == antigravityBackendType && spec.ModelID != "" {
+	if p.model == modelAntigravityReadBack && spec.ModelID != "" {
 		if err := bounded(func(ctx context.Context) error {
 			return applyAntigravityModel(ctx, as, spec, sessionID, modelID, advertised)
 		}); err != nil {

@@ -75,6 +75,7 @@ func (c *ChatRuntime) prepareChatProcess(ctx context.Context, spec *LaunchSpec, 
 		// Install replay protection before starting the notification reader.
 		loadReplay:     suppressReplay,
 		adapter:        ad,
+		startupPolicy:  chatStartupPolicyFor(ad.Type()),
 		processZone:    processZone(cmd.Env),
 		quotaSelection: quotaSelectionOf(*spec),
 		backendID:      spec.Agent.Backend,
@@ -113,13 +114,11 @@ func (c *ChatRuntime) initializeChat(ctx context.Context, as *agentState, spec *
 		as.shutdown()
 		return err
 	}
-	if err := requireStartCapabilities(spec.BackendType, initRes); err != nil {
-		as.shutdown()
-		return err
-	}
-	if err := requireCodexAppendCapability(*spec, initRes); err != nil {
-		as.shutdown()
-		return err
+	if validate := as.startupPolicy.validateInit; validate != nil {
+		if err := validate(*spec, initRes); err != nil {
+			as.shutdown()
+			return err
+		}
 	}
 	c.readAdapterIdentity(as, as.adapter, initRes)
 	as.setHistoryCapabilities(initRes)
@@ -147,7 +146,7 @@ func (c *ChatRuntime) openNewChat(ctx context.Context, as *agentState, spec Laun
 
 func (c *ChatRuntime) openLoadedChat(ctx context.Context, as *agentState, spec LaunchSpec, requested string) (string, sessionConfigAdvertisement, error) {
 	const method = "session/load"
-	res, err := c.startupCall(ctx, as.transport, method, withInitialConfig(sessionLoadParams(spec, requested), initialConfigEntries(as, spec)))
+	res, err := c.startupCall(ctx, as.transport, method, withInitialConfig(as.startupPolicy.params(spec, chatLoad, requested), initialConfigEntries(as, spec)))
 	if err != nil {
 		if spec.AntigravityConfig == nil && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, errTransportClosed) {
 			if incompatible := claudeVersionTooOld(err); incompatible != nil {
@@ -190,7 +189,7 @@ func (c *ChatRuntime) openLoadedChat(ctx context.Context, as *agentState, spec L
 }
 
 func (c *ChatRuntime) configureOpenedChat(ctx context.Context, as *agentState, spec *LaunchSpec, sessionID string, advertised sessionConfigAdvertisement) (sessionConfigResult, error) {
-	applied, err := applySessionConfig(ctx, c.startupTimeout(), as, as.adapter, *spec, sessionID, advertised, initialConfigEntries(as, *spec))
+	applied, err := as.startupPolicy.applyConfig(ctx, c.startupTimeout(), as, as.adapter, *spec, sessionID, advertised, initialConfigEntries(as, *spec))
 	if err != nil {
 		return sessionConfigResult{}, boundAntigravityStartError(*spec, err)
 	}

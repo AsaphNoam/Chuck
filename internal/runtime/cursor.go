@@ -190,11 +190,8 @@ func (c *ChatRuntime) rewind(ctx context.Context, agentID, sessionID, cursorID, 
 		if as.stopping || as.stopped || !as.caps.SessionRewind || sessionID == "" || as.sessionID != sessionID {
 			return ErrRewindUnavailable
 		}
-		route := as.caps.AntigravityHistory
-		if route != nil || evidence != nil {
-			if route == nil || evidence == nil || requestID == "" || !route.LaterEdit || route.Binding != evidence.Binding || !evidence.Valid(sessionID) {
-				return ErrRewindUnavailable
-			}
+		if !rewindEvidenceAllows(as.caps.AntigravityHistory, evidence, sessionID, requestID) {
+			return ErrRewindUnavailable
 		}
 		return nil
 	}
@@ -223,20 +220,31 @@ func (c *ChatRuntime) rewind(ctx context.Context, agentID, sessionID, cursorID, 
 	if evidence == nil {
 		return classifyRewind(res, callErr), nil
 	}
+	return classifyAntigravityRewind(res, callErr, as.historyQualification.Scope, sessionID, requestID, *evidence), nil
+}
+
+func rewindEvidenceAllows(route *state.AntigravityHistoryRoutes, evidence *AntigravityRewind, sessionID, requestID string) bool {
+	if route == nil && evidence == nil {
+		return true
+	}
+	return route != nil && evidence != nil && requestID != "" && route.LaterEdit &&
+		route.Binding == evidence.Binding && evidence.Valid(sessionID)
+}
+
+func classifyAntigravityRewind(res json.RawMessage, callErr error, scope, sessionID, requestID string, evidence AntigravityRewind) RewindResult {
 	receipt := readHistoryReceipt(res)
-	if callErr == nil && receipt.Scope == as.historyQualification.Scope && receipt.Attempt == requestID &&
-		receipt.Source == sessionID {
+	if callErr == nil && receipt.matches(scope, requestID, sessionID) {
 		if receipt.NoEffect && receipt.Boundary == evidence.Uncut {
-			return RewindResult{Outcome: RewindRefused, Reason: RewindReasonRefused}, nil
+			return RewindResult{Outcome: RewindRefused, Reason: RewindReasonRefused}
 		}
 		var answer struct {
 			Rewound bool `json:"rewound"`
 		}
 		if !receipt.NoEffect && receipt.Boundary == evidence.Cut && json.Unmarshal(res, &answer) == nil && answer.Rewound {
-			return RewindResult{Outcome: RewindApplied}, nil
+			return RewindResult{Outcome: RewindApplied}
 		}
 	}
-	return RewindResult{Outcome: RewindUnknown, Detail: "Antigravity did not confirm the exact conversation cut"}, nil
+	return RewindResult{Outcome: RewindUnknown, Detail: "Antigravity did not confirm the exact conversation cut"}
 }
 
 func classifyRewind(res json.RawMessage, callErr error) RewindResult {
