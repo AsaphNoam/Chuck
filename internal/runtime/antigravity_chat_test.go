@@ -331,6 +331,7 @@ func TestAntigravityChatFileReportWithdrawalBeforeWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	drainTurn(t, events)
+	waitTurnSettled(t, c, h.AgentID)
 	wire, err := os.ReadFile(dump)
 	if err != nil {
 		t.Fatal(err)

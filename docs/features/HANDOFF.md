@@ -1172,19 +1172,6 @@ failed as above (quota/remount and delayed failure with and without switching).
 TS-06.R35 / INV §17 review accepts the four-second wait. It still requires the
 capacity refusal, folder error, excluded eleventh file and exact ordered Send payload.
 
-### Antigravity file report withdrawal verification — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Must fix** AGY-WITHDRAWAL-VERIFY-1 (TS-06.R35, INV §17).
-  In `internal/runtime/antigravity_chat_test.go:360`, the test sends its second
-  prompt immediately after observing the first `turn_end`. The runtime publishes
-  that event before releasing the turn admission gate, so the second prompt can
-  fail with “a turn is already in flight” before the withdrawal barrier.
-  Reproduced once in the opener's shuffled race group and four times in 20
-  isolated race runs at pre-opener `3119fa01`. Wait for release of the actual
-  admission gate and retain the wire assertions around the second prompt.
-  Route to the runtime/provider test owner. Logs are in shared resources under
-  `agent-execution-lifecycle/opener/`.
-
 ### Asynchronous Codex questions design (`3391bd2c`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** ASYNC-TURN-1 before implementation. [TS-04.R146](../specs/tech/TS-04-integration-protocols.md)
