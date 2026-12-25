@@ -44,8 +44,13 @@ export function needsRecovery({ disposition }: SubmissionReply): boolean {
 
 /** `refused` needs the server's definite answer. A lost reply, a timeout or a
  * server fault leaves the request `unresolved` and safe only for an exact retry. */
-export function interpretSubmissionError(error: unknown): "uncertain" | "refused" | "unresolved" {
+export function interpretSubmissionError(error: unknown, steer: boolean): "uncertain" | "refused" | "unresolved" {
   const { status, code, message } = (error && typeof error === "object" ? error : {}) as { status?: unknown; code?: unknown; message?: unknown };
-  if (code === "delivery_uncertain" || typeof message === "string" && /delivery[_ ]uncertain|may already have reached/i.test(message)) return "uncertain";
+  if (code === "delivery_uncertain") return "uncertain";
+  // The existing Steer writer uses this fixed prefix for a proven refusal,
+  // including failed receipt replay. The 500 status alone proves nothing.
+  if (steer && status === 500 && code === "internal" &&
+    typeof message === "string" && message.startsWith("The agent refused this steered message; nothing was delivered.")) return "refused";
+  if (typeof message === "string" && /delivery[_ ]uncertain|may already have reached/i.test(message)) return "uncertain";
   return typeof status === "number" && status >= 400 && status < 500 && status !== 408 ? "refused" : "unresolved";
 }

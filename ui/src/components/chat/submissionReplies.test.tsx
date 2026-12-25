@@ -100,7 +100,12 @@ const composerCases: Record<string, Expected> = {
   "steer-files-running-turn": { draft: "cleared", phone: STEERED, desktop: STEERED },
   "steer-uncertain": recoverable(UNCERTAIN),
   "steer-refused": { draft: "kept", error: /refused this steered message/, newId: true },
+  "steer-files-refused": { draft: "kept", error: /refused this steered message/, newId: true },
 };
+
+function postedMessage(body: BodyInit) {
+  return JSON.parse(String(body instanceof FormData ? body.get("message") : body));
+}
 
 function mountDelivery(phone: boolean) {
   const view = { error: null as string | null, notice: null as string | null };
@@ -134,14 +139,12 @@ it.each(named(["send", "send_files", "steer", "steer_files"]).flatMap((example) 
     const post = vi.spyOn(globalThis, "fetch");
     server.use(http.post(`${path}/${steer ? "steer" : "prompt"}`, reply(example), { once: true }));
 
-    const { result, view, acceptPrompt, acceptSteer, refreshRecovery } = mountDelivery(phone);
+    const { result, view, acceptPrompt, acceptSteer, refreshRecovery, unmount } = mountDelivery(phone);
     await act(async () => result.current.deliver(text, files, steer));
 
     // A second submission has no handler, so the strict server reports it.
     expect(post).toHaveBeenCalledTimes(1);
-    const body = post.mock.calls[0][1]!.body!;
-    const message = body instanceof FormData ? body.get("message") : body;
-    expect(JSON.parse(String(message))).toMatchObject({ request_id: requestId, text });
+    expect(postedMessage(post.mock.calls[0][1]!.body!)).toMatchObject({ request_id: requestId, text });
     expect(getChatDraft(agentId)).toBe(expected.draft === "kept" ? text : "");
     expect(await restoreAttachments(agentId)).toHaveLength(expected.draft === "kept" ? files.length : 0);
     if (expected.error) expect(view.error).toMatch(expected.error);
@@ -156,11 +159,62 @@ it.each(named(["send", "send_files", "steer", "steer_files"]).flatMap((example) 
     const retry = result.current.retry;
     expect(retry ? (retry.retryable === false ? "blocked" : "exact") : undefined).toBe(expected.retry);
     if (expected.draft === "kept") {
-      if (expected.newId) expect(chatDraftRequestId(agentId)).not.toBe(requestId);
-      else expect(chatDraftRequestId(agentId)).toBe(requestId);
+      if (!expected.newId) expect(chatDraftRequestId(agentId)).toBe(requestId);
+    }
+    if (expected.newId) {
+      // Reopen before retrying so an old saved receipt cannot mask the new ID.
+      unmount();
+      const reopened = mountDelivery(phone);
+      server.use(http.post(`${path}/steer`, reply(example), { once: true }));
+      await act(async () => reopened.result.current.deliver(text, await restoreAttachments(agentId), true));
+      expect(post).toHaveBeenCalledTimes(2);
+      const secondBody = post.mock.calls[1][1]!.body!;
+      const message = postedMessage(secondBody);
+      expect(message).toMatchObject({ request_id: expect.any(String), text });
+      expect(message.request_id).not.toBe(requestId);
+      if (files.length) expect((secondBody as FormData).get("file_0")).toMatchObject({ name: files[0].name, size: files[0].size });
     }
   },
 );
+
+it.each(shells.flatMap(phone => [408, 500, 504].map(status => ({ phone, status }))))(
+  "reuses the text Steer ID after HTTP $status, phone=$phone",
+  async ({ phone, status }) => {
+    composeDraft([]);
+    const post = vi.spyOn(globalThis, "fetch");
+    server.use(http.post(`${path}/steer`, () => HttpResponse.json({
+      error: { code: "internal", message: "cannot verify message acceptance" },
+    }, { status })));
+    const { result } = mountDelivery(phone);
+    await act(async () => result.current.deliver(text, [], true));
+    await act(async () => result.current.deliver(text, [], true));
+    expect(post.mock.calls.map(([, init]) => postedMessage(init!.body!))).toEqual([
+      { request_id: requestId, text }, { request_id: requestId, text },
+    ]);
+  },
+);
+
+it.each(shells)("preserves the newer draft's Steer ID after a late refusal, phone=%s", async phone => {
+  composeDraft([]);
+  const post = vi.spyOn(globalThis, "fetch");
+  const refused = examples.find(example => example.name === "steer-refused")!;
+  let newerId = "";
+  server.use(http.post(`${path}/steer`, () => {
+    setChatDraft(agentId, "A newer thought");
+    newerId = chatDraftRequestId(agentId);
+    return reply(refused)();
+  }, { once: true }));
+  const { result } = mountDelivery(phone);
+  await act(async () => result.current.deliver(text, [], true));
+  expect(getChatDraft(agentId)).toBe("A newer thought");
+  expect(newerId).toBeTruthy();
+  expect(newerId).not.toBe(requestId);
+  server.use(http.post(`${path}/steer`, reply(refused), { once: true }));
+  await act(async () => result.current.deliver("A newer thought", [], true));
+  expect(post.mock.calls.map(([, init]) => postedMessage(init!.body!))).toEqual([
+    { request_id: requestId, text }, { request_id: newerId, text: "A newer thought" },
+  ]);
+});
 
 // Client-only: these are not server replies, so they have no shared example.
 it.each(shells.flatMap((phone) => [

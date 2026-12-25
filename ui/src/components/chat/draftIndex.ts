@@ -73,10 +73,11 @@ export function noteDraftChange(
 
 // A definite refusal settles the draft's request ID on the server, so retrying
 // the unchanged draft needs a new one (FS-03.R50).
-export function renewDraftRequestId(agentId: string) {
+export function renewDraftRequestId(agentId: string, refusedRequestId: string) {
   const index = readIndex();
-  if (!index[agentId]) return;
-  index[agentId] = { ...index[agentId], requestId: newRequestId() };
+  const entry = index[agentId];
+  if (!entry || entry.requestId !== refusedRequestId) return;
+  index[agentId] = { ...entry, requestId: newRequestId() };
   localStorage.setItem(indexKey, JSON.stringify(index));
 }
 

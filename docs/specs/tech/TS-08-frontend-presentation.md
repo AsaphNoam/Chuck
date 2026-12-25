@@ -2764,6 +2764,12 @@ rendered-document-relative file targets through `resolveFromFile` before opening
     their distinct R164 recovery and retry behavior. Never infer refusal from a lost reply.
     Separate delivery evidence from R186 tracked Send admission. An unresolved transfer
     stays reserved. Later uncertainty cannot undo a confirmed admission.
+    On both shells, an unresolved Steer reply keeps the original request ID for an exact
+    retry. A definite Steer refusal clears its matching retry receipt, preserves the draft and
+    files, and renews the draft ID only if the current draft still owns the refused request ID.
+    The existing HTTP 500 `internal` Steer refusal has a fixed server message prefix
+    (the agent refused this steered message). Use that prefix for text and media until a
+    typed refusal is coordinated with TS-01.R83.
   - Preserve R163 desktop reconciliation, phone sequenced-only rendering, assignment notice
     timing and promotion of the exact hold. A successful promotion cannot clear unrelated
     composer input. Preserve conditional draft writes and matching attachment cleanup even
@@ -2772,7 +2778,6 @@ rendered-document-relative file targets through `resolveFromFile` before opening
     `components/chat/submissionReply.ts` interprets them. A receipt being withdrawn replies
     `released` and is never an accepted Send. A promoted Steer that replies `held` was not
     steered, so its pending row stays. Name a Steer's turn only when the reply carries it.
-    A definite Steer refusal renews an unchanged text draft's request ID on both shells.
 
 - **R189 (implemented 2026-12-25) — Share composer attachment draft ownership.** Extend R122–R123 with
   one agent-scoped hook used by Composer and AgentScreen. Reuse the existing draft index,

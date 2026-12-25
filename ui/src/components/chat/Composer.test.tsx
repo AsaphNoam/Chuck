@@ -1136,7 +1136,9 @@ describe("Composer queued follow-up and steering", () => {
         const body = await request.text();
         steerBodies.push(body);
         if (JSON.parse(body).text !== "") {
-          return HttpResponse.json({ error: { code: "internal", message: "the model cannot accept that" } }, { status: 500 });
+          return HttpResponse.json({
+            error: { code: "internal", message: "The agent refused this steered message; nothing was delivered. The model cannot accept that." },
+          }, { status: 500 });
         }
         return HttpResponse.json({ accepted: true, agent_id: "a_1", outcome: "steered" }, { status: 202 });
       }),

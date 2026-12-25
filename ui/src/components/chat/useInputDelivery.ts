@@ -239,7 +239,11 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
     } catch (reason) {
       const message = reason instanceof Error && reason.message ? reason.message : view.phone ? String(reason) : "the agent may have stopped";
       const code = (reason as { code?: string } | null)?.code;
-      const failure = interpretSubmissionError(reason);
+      const failure = interpretSubmissionError(reason, pending.steer);
+      if (failure === "refused" && pending.steer && !promoting) {
+        // A newer draft may already own a different ID. Compare at the write.
+        try { renewDraftRequestId(agentId, pending.requestId); } catch { storageError(); }
+      }
       if (failure === "uncertain") {
         await retainForRecovery();
         error(view.phone ? message : pending.steer
@@ -255,11 +259,6 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
         }
       } else if (pending.steer) {
         if (code === "held_changed" && !view.phone) projection.refreshRecovery();
-        // The server answered with a refusal, so it holds a failed receipt for
-        // this ID; a retry of the unchanged draft must ask the adapter again.
-        else if (!promoting && pending.requestId === draftRequestId && typeof (reason as { status?: unknown } | null)?.status === "number") {
-          renewDraftRequestId(agentId);
-        }
         error(view.phone ? message : `Could not steer — ${message}.`);
       } else if (view.phone || managed) {
         error(message);

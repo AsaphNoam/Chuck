@@ -457,6 +457,18 @@
     }
   },
   {
+    "name": "steer-files-refused",
+    "operation": "steer_files",
+    "prior": "An exact multipart Steer replay found its retained failed receipt.",
+    "status": 500,
+    "body": {
+      "error": {
+        "code": "internal",
+        "message": "The agent refused this steered message; nothing was delivered."
+      }
+    }
+  },
+  {
     "name": "promote-running-turn",
     "operation": "promote",
     "prior": "The displayed queue head was injected into the running turn.",
