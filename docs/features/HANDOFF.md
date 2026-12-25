@@ -1333,48 +1333,6 @@ Focused plain Go and shuffled FTS5 runtime race checks passed. Implementation
 logs are under `chat-turn-reservations/` in project resources. Both full Go
 variants and the build await the coordinated post-FACTORY-031 slot.
 
-### [Think Tank desktop cleanup](../ready-changes/think-tank-desktop-cleanup.md) (`a22a6eff`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** TANK-EDIT-1 (FS-21.R61–R62/R65, TS-08.R196, INV §§1/3).
-  In `ThinkTankSetupDialog.tsx`, delay the template detail response after Replace setup,
-  open an existing row's pencil and type instructions. The edit copy leaves the snapshot
-  unchanged, so the late response replaces the rows. Now `editing` hides setup and the
-  missing `original` hides the editor. Chromium showed zero dialogs even after clicking
-  Think Tank again. Invalidate the load on entry to editing or serialize these actions.
-  Release a delayed response inside the editor and verify Apply, Cancel and focus return.
-- **Must fix** TANK-SEARCH-1 (FS-21.R61/R65, TS-08.R196, INV §10).
-  With title, goal and two participants set, Enter in Search existing chats submits the
-  outer form in `ThinkTankSetupDialog.tsx`. Chromium posted the current pair to
-  `/api/think-tanks` while searching for a third chat, even with zero matches. Keep
-  search Enter local and check that only explicit Start creates the room.
-- **Must fix** TANK-REFLOW-1 (FS-12.R76/A46, TS-08.R194, INV §13).
-  In `think-tank.css` the reader's stacked grid and `RoomComposer`'s 40vh growth
-  exceed the discussion row. At 1024 × 720 with a file open and 18 draft lines,
-  the discussion ended at y526 and Send extended to y634. The toolbar covered Goal
-  and pending approval controls were clipped. Bound growth by available space and
-  preserve usable independent scrolling. Extend `room-render.mjs` to check the open
-  reader with a grown draft and hit-test the rail and pending actions.
-- **Worth fixing** TANK-COUNT-1 (FS-21.A48, TS-08.R197, TS-06.R35, INV §17).
-  `ThinkTankTab.test.tsx` checks only the suffix of the live ceiling. All five tests
-  passed with a constant “999 turns remaining” in an isolated copy. Supply a distinct
-  total and assert its exact display alongside the existing ended dash.
-
-Review passed 63 focused UI tests and the Chromium interaction matrix across four
-appearances at 1024 and 1440. A focused SQLite FTS5 overlay replayed the browser's
-same-name, same-project mention, identical paths and commands through concurrent
-openings. Nothing published after the first finish. Normal release and a participant
-read preserved the exact body. Full suites remain with the operator.
-
-**Repair checkpoint.** All four findings remain open pending independent check.
-The setup editor fences late template replies on entry and keeps search Enter local.
-The room draft caps growth against the discussion row. The membership test asserts
-the exact supplied live ceiling and retains the ended dash case. All 78 focused
-Vitest cases passed. Chromium verified reader reflow with a long draft at 1024 × 720
-and 1440 × 720 and native setup Enter at 1024 in all four appearances. The regressions
-caught the three pre-fix defects and a constant live count. Captures are in shared
-resources under `think-tank-desktop-fix/`. The operator coordinates the full UI suite
-and routes the independent medium-band check.
-
 ### Application services R79 private room turns (`15170fcc`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Both findings predate extraction and follow the capture state into its new owner.

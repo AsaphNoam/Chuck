@@ -1,6 +1,6 @@
 # Think Tank desktop cleanup
 
-**State:** Implemented, awaiting review
+**State:** Implementation `a22a6eff` reviewed. All four findings are closed.
 
 **Why:** The operator approved the compact right-sidebar design and the room, setup,
 dialog and agent-tab changes on 2026-12-25.
@@ -35,3 +35,19 @@ dialogs and agent tab). The specifications govern the pencil, widths and interac
   cover shared delivery, workspace switching and stale replies, setup edits and template
   reuse, and membership navigation. Use focused component tests and the rendered fake-provider
   journey. Capture the actual UI for comparison with the approved mockups.
+
+## Review closure
+
+Repair `522c58a2` fences late template replies, keeps Enter in existing-chat search,
+bounds draft growth with the reader open and checks the exact live ceiling. Independent
+check `tk_a75c3cfc2f45dc37` passed TANK-SEARCH-1, TANK-REFLOW-1 and TANK-COUNT-1 with
+22 focused tests and Chromium in four appearances. Its remaining TANK-EDIT-1 case
+returned focus to the body when the row editor closed during the setup dialog's exit.
+Switching editor dialogs now unmounts the outgoing focus scope. The Chromium probe
+held setup at its exit boundary and failed on `522c58a2`. It passed in all four appearances
+with immediate Apply and Cancel, preserved instructions and focus return from New agent.
+All 2,028 UI tests passed.
+
+The original review also replayed same-name workspace references through concurrent
+openings in SQLite FTS5. The released discussion and participant read preserved the
+exact body. Reader captures are in shared resources under `think-tank-desktop-fix/`.

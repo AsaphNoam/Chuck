@@ -767,7 +767,8 @@ completion; R37 defines partial opening publication and pending input on End.
 - **A47** (R65) — Repeat A41 with search, add a new agent and an existing chat,
   edit each by keyboard via its pencil, cancel and reopen, replace, reorder and remove.
   Release a delayed template response during a row edit and verify Apply, Cancel and focus
-  return. Press Enter in the search with no matches and verify it does not start a room.
+  return, including when the row editor closes before the setup exit animation would finish.
+  Press Enter in the search with no matches and verify it does not start a room.
   Verify instructions and limits follow the correct row. Save and reuse a template, then
   start once with the intended roster. *Verify:* setup tests and rendered creation journey.
 

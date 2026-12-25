@@ -9,7 +9,7 @@
 // queued message), "ended" (operator ended, judge synthesis complete), "openings"
 // (hidden concurrent openings), "project"
 // (room discovery cards), "interaction" (Files menu and tray at short desktop height),
-// "setup" (native keyboard behavior in room creation),
+// "setup" (native keyboard behavior and participant focus return in room creation),
 // or "matrix" (the development presentation matrix).
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -178,7 +178,7 @@ try {
       await page.goto(origin + (matrix ? "/__visual-matrix" : project || setup ? "/project/alpha" : `/think-tank/tt_demo${file}`));
       if (setup) {
         await checkSetupSearch(page, () => creations);
-        console.log(`verified setup search (${skin || "core"} ${width})`);
+        console.log(`verified setup search and focus return (${skin || "core"} ${width})`);
         await context.close();
         continue;
       }
@@ -330,6 +330,7 @@ async function checkSetupSearch(page, creations) {
   await dialog.getByRole("checkbox", { name: "Include other projects" }).check();
   await picker.selectOption("a_bea");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await checkSetupEditFocus(page, dialog);
   const search = dialog.getByRole("searchbox", { name: "Search existing chats" });
   await search.fill("unknown");
   await picker.getByRole("option", { name: "No matching chats" }).waitFor({ state: "attached" });
@@ -346,4 +347,34 @@ async function checkSetupSearch(page, creations) {
   assert.equal((await created).status(), 201);
   await page.waitForURL("**/think-tank/tt_demo");
   assert.equal(creations(), 1);
+}
+
+async function checkSetupEditFocus(page, setup) {
+  const pencil = setup.getByRole("button", { name: "Edit Ari", exact: true });
+  // Keep the outgoing setup dialog at its exit boundary while the editor closes.
+  // This controls the race independently of browser or CI scheduling.
+  const paused = await page.addStyleTag({
+    content: '.think-tank-setup[data-state="closed"] { animation-play-state: paused !important; }',
+  });
+  for (const [action, instructions, retained] of [
+    ["Apply participant settings", "Check failover.", ""],
+    ["Cancel", "Discard this change.", "Check failover."],
+    ["Cancel", "Check failover.", "Check failover."],
+  ]) {
+    await pencil.press("Enter");
+    const editor = page.getByRole("dialog", { name: "Edit Ari", exact: true });
+    const input = editor.getByRole("textbox", { name: "Instructions for Ari" });
+    assert.equal(await input.inputValue(), retained);
+    await input.fill(instructions);
+    await editor.getByRole("button", { name: action, exact: true }).press("Enter");
+    await setup.waitFor();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Edit Ari", undefined, { timeout: 2000 });
+  }
+  const add = setup.getByRole("button", { name: "New agent…" });
+  await add.press("Enter");
+  const launch = page.getByRole("dialog", { name: "New participant", exact: true });
+  await launch.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
+  await setup.waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === "think-tank-edit-add", undefined, { timeout: 2000 });
+  await paused.evaluate((element) => element.remove());
 }

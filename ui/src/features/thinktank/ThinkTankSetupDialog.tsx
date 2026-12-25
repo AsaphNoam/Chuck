@@ -268,7 +268,8 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
 
   return (
     <>
-      <Dialog.Root open={open && !launchFor && !editing} onOpenChange={(o) => { if (!o) onClose(); }}>
+      {/* Switching editors must release this focus scope before the next one mounts. */}
+      {!launchFor && !editing && <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
         <Dialog.Portal>
           <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
           <Dialog.Content
@@ -277,7 +278,7 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
             data-slot="content"
             data-variant="default"
             onOpenAutoFocus={(event) => {
-              // Closing a row's launch editor returns focus to that row (FS-21.R62).
+              // Returning from a child editor can target a row or the add control.
               const target = returnFocus.current && document.getElementById(`think-tank-edit-${returnFocus.current}`);
               returnFocus.current = "";
               if (target) {
@@ -415,7 +416,7 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
             </form>
           </Dialog.Content>
         </Dialog.Portal>
-      </Dialog.Root>
+      </Dialog.Root>}
       <ConfirmDialog
         open={open && pendingTemplate !== null}
         title="Replace the current setup?"
@@ -438,8 +439,8 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
           setCommandID(newCommandID());
         }}
       />
-      {editing && editRow && original && (
-        <Dialog.Root open={!editLaunch} onOpenChange={(next) => { if (!next) closeEdit(); }}>
+      {editing && editRow && original && !editLaunch && (
+        <Dialog.Root open onOpenChange={(next) => { if (!next) closeEdit(); }}>
           <Dialog.Portal>
             <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
             <Dialog.Content className="dialog-content dialog-layout dialog-layout-readable" data-ui="dialog" data-slot="content" data-variant="default"
