@@ -63,11 +63,9 @@ Follow the selected skill. Archives are not live queues.
   submission on TS-08.R188 examples and stable admission.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
-  Independent checkpoint covers provider characterization, check and sidecar prompt
-  interpretation, quota window projection and exact desktop terminal eligibility.
-  The work is in the commit titled "Characterize provider prompt evidence and isolate readiness decisions".
-  Review the TS-04.R140 precedence cases, Antigravity redaction and R144 lookup with this checkpoint.
-  Focused runtime, loopback Antigravity server and desktop schema and selection tests passed.
+  Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
+  tests now distinguish equal-revision replacement from the quota override and
+  exercise competing failure IDs in both directions. The later slices remain separate.
   The follow-up commit titled "Isolate provider reset date conventions" separates Claude and Codex
   time-only rules from shared clock validation. Focused reset and RPC-refusal tests passed.
   The commit titled "Share provider requirements for isolated sessions" records the common

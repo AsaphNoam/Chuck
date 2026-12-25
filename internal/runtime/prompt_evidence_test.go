@@ -37,6 +37,9 @@ func TestIsolatedPromptEvidencePrecedence(t *testing.T) {
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	service := &SessionFailureRecord{ID: "same", Revision: 2, Category: "service", Severity: "error", ObservedAt: now}
 	quota := &SessionFailureRecord{ID: "same", Revision: 1, Category: "limit", Severity: "error", Quota: true, ObservedAt: now}
+	equalService, otherService := *service, *service
+	equalService.Revision = quota.Revision
+	otherService.ID = "other"
 	rpc := &rpcError{Code: -32603, Data: json.RawMessage(`{"codexErrorInfo":"usageLimitExceeded"}`)}
 	for _, tc := range []struct {
 		name     string
@@ -48,6 +51,9 @@ func TestIsolatedPromptEvidencePrecedence(t *testing.T) {
 	}{
 		{"older quota result replaces non-quota update", promptEvidence{current: service, result: quota, provider: TurnCompleted}, false, true, "quota", SidecarQuota},
 		{"newer non-quota result replaces quota update", promptEvidence{current: quota, result: service, provider: TurnCompleted}, false, true, "failed", SidecarFailed},
+		{"equal non-quota result replaces quota update", promptEvidence{current: quota, result: &equalService, provider: TurnCompleted}, false, true, "failed", SidecarFailed},
+		{"higher revision from another ID cannot clear quota", promptEvidence{current: quota, result: &otherService, provider: TurnCompleted}, false, true, "quota", SidecarQuota},
+		{"quota from another ID displaces non-quota", promptEvidence{current: &otherService, result: quota, provider: TurnCompleted}, false, true, "quota", SidecarQuota},
 		{"retained non-quota update with quota RPC", promptEvidence{current: service, err: rpc}, false, true, "failed", SidecarQuota},
 		{"tool and quota RPC", promptEvidence{err: rpc}, true, true, "quota", SidecarIsolation},
 		{"clean recovery", promptEvidence{current: quota, provider: TurnCompleted}, false, true, "ready", SidecarSucceeded},
