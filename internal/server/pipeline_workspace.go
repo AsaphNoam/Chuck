@@ -355,68 +355,6 @@ func canonicalCheckoutPath(path string) string {
 	return path
 }
 
-// holdStartCheckout records the checkout agentID's claimed start enters,
-// refusing it while that checkout is being removed. A caller without a claimed
-// agent id (composition tests) records nothing.
-func (s *Server) holdStartCheckout(agentID, cwd string) *runtime.APIError {
-	if agentID == "" || cwd == "" {
-		return nil
-	}
-	path := canonicalCheckoutPath(cwd)
-	s.lifecycleMu.Lock()
-	defer s.lifecycleMu.Unlock()
-	if s.removingCheckouts[path] {
-		return apiError(runtime.CodeConflict, "this checkout is being removed; start the agent again once removal finishes")
-	}
-	s.startCheckouts[agentID] = path
-	return nil
-}
-
-// startsInCheckout counts claimed starts that have entered path.
-func (s *Server) startsInCheckout(path string) int {
-	path = canonicalCheckoutPath(path)
-	s.lifecycleMu.Lock()
-	defer s.lifecycleMu.Unlock()
-	return s.startsInCheckoutLocked(path)
-}
-
-func (s *Server) checkoutRemovalInFlight(path string) bool {
-	path = canonicalCheckoutPath(path)
-	s.lifecycleMu.Lock()
-	defer s.lifecycleMu.Unlock()
-	return s.removingCheckouts[path]
-}
-
-func (s *Server) startsInCheckoutLocked(path string) int {
-	n := 0
-	for _, held := range s.startCheckouts {
-		if held == path {
-			n++
-		}
-	}
-	return n
-}
-
-// beginCheckoutRemoval refuses new starts in path until the returned release,
-// unless a claimed start or another removal already entered it.
-func (s *Server) beginCheckoutRemoval(path string) (func(), *runtime.APIError) {
-	path = canonicalCheckoutPath(path)
-	s.lifecycleMu.Lock()
-	defer s.lifecycleMu.Unlock()
-	if n := s.startsInCheckoutLocked(path); n > 0 {
-		return nil, checkoutInUse(n)
-	}
-	if s.removingCheckouts[path] {
-		return nil, apiError(runtime.CodeConflict, "this checkout is already being removed")
-	}
-	s.removingCheckouts[path] = true
-	return func() {
-		s.lifecycleMu.Lock()
-		delete(s.removingCheckouts, path)
-		s.lifecycleMu.Unlock()
-	}, nil
-}
-
 func checkoutInUse(n int) *runtime.APIError {
 	return apiError(runtime.CodeConflict, fmt.Sprintf("%d agent(s) are still running in this checkout; stop them first", n))
 }

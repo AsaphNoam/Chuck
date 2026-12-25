@@ -170,36 +170,12 @@ type Server struct {
 	switchMu  sync.Mutex
 	switching map[string]bool
 
-	// lifecycleMu guards lifecycleBusy: the set of agents with an in-flight
-	// exclusive lifecycle transition (TS-01.R16). Explicit resume, both wake paths,
-	// and Stop take it before any registration side effect, so a losing racer never
-	// replaces or tears down the winner's agent-keyed artifacts. Stop belongs here
-	// because the registry's in-progress nil sentinel is indistinguishable from
-	// "no handle": without the claim, a Stop landing inside a wake tore down the
-	// wake's hook token, MCP session, and hook-settings file while the resume ran
-	// on to report success (INV §4).
-	//
-	// lifecycleClosed/lifecycleWG let shutdown quiesce this set: a mail activation
-	// resumes a stopped recipient from a detached goroutine, so the registry must
-	// not be snapshotted and cleared while such a transition is mid-flight (INV
-	// §4/§9). Add happens only under lifecycleMu after the closed check.
-	lifecycleMu   sync.Mutex
-	lifecycleBusy map[string]chan struct{}
+	lifecycleGate
+
 	// providerModels holds each agent's latest unrecorded provider model
 	// report; one worker per agent drains it in order (TS-04.R118).
 	providerModelMu sync.Mutex
 	providerModels  map[string]runtime.ModelObservation
-	lifecycleClosed bool
-	lifecycleWG     sync.WaitGroup
-	// editControls holds each running Edit's Stop/Cancel control until its
-	// worker releases the lifecycle claim (TS-01.R51). Guarded by lifecycleMu.
-	editControls map[string]*editControl
-	forkControls map[string]*forkControl
-	// startCheckouts names the canonical checkout each claimed start entered,
-	// until its claim releases after durable registration; removingCheckouts
-	// refuses new starts there while a removal runs (TS-12.R15, INV §5).
-	startCheckouts    map[string]string
-	removingCheckouts map[string]bool
 
 	// pickerMu guards pickerBusy: the process-wide claim that keeps at most one
 	// macOS folder panel open (TS-03.R26). It is a single flag, not a per-key
@@ -427,11 +403,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		hookTokens:                map[string]string{},
 		mcpCleanups:               map[string]func(){},
 		switching:                 map[string]bool{},
-		lifecycleBusy:             map[string]chan struct{}{},
-		editControls:              map[string]*editControl{},
-		forkControls:              map[string]*forkControl{},
-		startCheckouts:            map[string]string{},
-		removingCheckouts:         map[string]bool{},
+		lifecycleGate:             newLifecycleGate(),
 		archiveGate:               newArchiveGate(),
 		credCheck:                 credcheck.Check,
 		writeProject:              cfgStore.WriteProject,

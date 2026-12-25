@@ -1128,8 +1128,10 @@ owns counted starts, transitions and cancellation. Reserve before waiting, block
 release and notify on cancellation. Preserve R16's agent/group archive order and project drain.
 Server composes a private archive gate that owns its mutex, reservation counters and notifications.
 The lifecycle owner controls exclusive per-agent claims, Edit controls, checkout holds and
-shutdown admission. Pass a held scope to claimed operations. They cannot reacquire or release
-the caller's claim. A claim has one final release, including on error. Keep nonblocking
+shutdown admission. Server composes that gate separately from archive reservations and
+keeps checkout holds under the same mutex as their claims. Pass a held scope to claimed
+operations. They cannot reacquire or release the caller's claim. A claim has one final
+release, including on error. Keep nonblocking
 contention outcomes, group reservation before stopping members and the approved peer Stop's
 atomic inheritance of an interruptible matching Edit claim through worker completion
 (TS-04.R95). Refuse stale targets and preserve decision and read-back exclusions.

@@ -100,8 +100,9 @@ Follow the selected skill. Archives are not live queues.
   configuration, with separate native Load and Fork and caller-owned publication and
   discard. Focused runtime race checks, server publication checks, spec checks and
   the build passed. The broader race group passed twice with the pre-existing
-  AGY-WITHDRAWAL-VERIFY-1 case isolated separately. Both Go variants are running
-  on the pinned opener snapshot. Evidence is under `agent-execution-lifecycle/opener/`.
+  AGY-WITHDRAWAL-VERIFY-1 case isolated separately. Both pinned Go variants passed
+  runtime and terminal. Their server receipt assertions reproduced SENT-CHECK-SERVER-1.
+  Evidence is under `agent-execution-lifecycle/opener/`.
   Provider has the shared startup slot after `123e609d`. Review of that opener
   checkpoint closed cleanly in `tk_098799d874cf149c`. It covered replay gating,
   Load refusal, configuration and caller-owned publication and cleanup.
@@ -109,11 +110,14 @@ Follow the selected skill. Archives are not live queues.
   cancellation test checks the HTTP response, stored archive flag, and subsequent
   start while the earlier lease is held. The checkout checkpoint moves canonical path
   resolution outside the lifecycle mutex and rejects a second removal through an alias.
-  The alias test failed before the repair. Focused FTS5 checks, three shuffled
-  race runs and the build passed on the pinned combined snapshot. Both full
-  variants are running. Evidence is under `agent-execution-lifecycle/archive-checkout/`.
-  Next, isolate per-agent claim scope and registration ownership with the
-  application-services owner after the startup integration handoff.
+  The alias test failed before the repair. Both full Go variants, focused race
+  checks and the build passed on the combined archive and checkout snapshot.
+  Evidence is under `agent-execution-lifecycle/archive-checkout/`. The per-agent
+  lifecycle gate now owns claims, shutdown drain, Edit and Fork controls and
+  checkout holds. Its focused FTS5, race, and registration characterization
+  checks passed. The shared full-suite owner verifies the next combined pin.
+  Next, pass the held claim to start operations and separate composition from
+  generation-bound registration with the application-services and provider owners.
 
 - [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)
   — R188 reviewed at `14ad4032`. Route Steer retry identity to /fix (R188-STEER below).
