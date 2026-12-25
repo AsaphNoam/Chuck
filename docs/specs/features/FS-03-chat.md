@@ -2294,7 +2294,11 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
 - **A111 (planned)** (R142) — Ask for job preferences while searching. Verify search
   continues and an answer reaches the same turn once. Race desktop and phone responses,
   finish before submission, require explicit follow-up consent and verify exactly one
-  new turn. Advance past five minutes and reload while busy and idle. Only blocking
+  new turn. Hold a click or touch across the mode change and verify release sends
+  nothing. Withdraw an idle answer at the provider write boundary and verify the
+  sibling stays open. Check one visible note on the resolved card live and after
+  reload, and compare an older page's outcome with the exact question read.
+  Advance past five minutes and reload while busy and idle. Only blocking
   forms time out. Find an older open question through the count after paging it out.
   Try two choices with distinct notes, a partial answer and a blank idle submission.
   Confirm notes stay paired and a blank submission starts nothing.

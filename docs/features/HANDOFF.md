@@ -62,8 +62,8 @@ Follow the selected skill. Archives are not live queues.
   disables actions on read failure. All 2,035 UI tests and the embed build passed
   on `e46b03a6`. Both full Go variants, the build and the spec checks passed on
   `f2df504a` after the R83 fixture repair. Evidence is in project resources under
-  `async-codex-questions/`. Next is `/fix` for the four ASYNC findings below. Signed-in
-  Codex and physical phone push remain release acceptance gates.
+  `async-codex-questions/`. The four ASYNC repairs are awaiting their independent
+  fix check below. Signed-in Codex and physical phone push remain release acceptance gates.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
@@ -1448,6 +1448,17 @@ Focused FTS5 race tests passed in runtime, state, server and CLI. Isolated Chrom
 with the pinned adapter and synthetic app-server passed keyboard and paired touch
 targeting, draft retention and stale sibling display. The additional probes above
 failed. Signed-in Codex and physical phone push remain in [acceptance gates](ACCEPTANCE-GATES.md).
+
+**Repair checkpoint:** ASYNC-CONSENT-1, ASYNC-WITHDRAW-1, ASYNC-DISPLAY-1 and
+ASYNC-HISTORY-1 remain open pending the independent fix check. Review the
+activation boundary, withdrawal against the exact claimed receipt, and the live
+and bounded-history projections. Check a reload or adjacent consumer and confirm
+the regression tests can fail. Focused SQLite FTS5 race checks, 180 UI tests,
+`make embed` and `make check-specs` passed. Chrome with the pinned adapter and
+synthetic app-server passed split mouse and touch activation and showed one answer
+live and after reload on desktop and paired phone. The shared coordinator owns
+the full Go variants and Go build. Repair evidence is under project resources
+`async-codex-questions/repair/`.
 
 ### Application services R79 opening and turn progression (`916d9dc4`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

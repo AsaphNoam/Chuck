@@ -255,11 +255,11 @@ func (t *Transport) Call(ctx context.Context, method string, params any) (json.R
 // returned as is. Any error before the hook runs is likewise a definite
 // non-write; only an error after it succeeds may have left a partial frame.
 func (t *Transport) CallBeforeWrite(ctx context.Context, method string, params any, beforeWrite func() error) (json.RawMessage, error) {
-	return t.call(ctx, method, params, beforeWrite, nil, false)
+	return t.call(ctx, method, params, beforeWrite, nil, nil, false)
 }
 
 func (t *Transport) callWithWriteDeadline(ctx context.Context, method string, params any, beforeWrite func() error) (json.RawMessage, error) {
-	return t.call(ctx, method, params, beforeWrite, nil, true)
+	return t.call(ctx, method, params, beforeWrite, nil, nil, true)
 }
 
 // paramsAtWrite serializes live parameters after admission, inside the write
@@ -269,10 +269,10 @@ type paramsAtWrite func() (json.RawMessage, error)
 // callOnResponse consumes a successful reply on the read goroutine, in wire
 // order with notifications. The callback must use only read-loop-safe state.
 func (t *Transport) callOnResponse(ctx context.Context, method string, params any, onResponse func(json.RawMessage)) (json.RawMessage, error) {
-	return t.call(ctx, method, params, nil, onResponse, false)
+	return t.call(ctx, method, params, nil, nil, onResponse, false)
 }
 
-func (t *Transport) call(ctx context.Context, method string, params any, beforeWrite func() error, onResponse func(json.RawMessage), bounded bool) (json.RawMessage, error) {
+func (t *Transport) call(ctx context.Context, method string, params any, beforeWrite func() error, afterWrite func(), onResponse func(json.RawMessage), bounded bool) (json.RawMessage, error) {
 	prepare, deferred := params.(paramsAtWrite)
 	var raw json.RawMessage
 	if !deferred {
@@ -295,7 +295,11 @@ func (t *Transport) call(ctx context.Context, method string, params any, beforeW
 	t.mu.Unlock()
 
 	msg := rpcMessage{JSONRPC: jsonrpcVersion, ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: raw}
-	if err := t.writeMessageBefore(ctx, msg, beforeWrite, prepare, bounded); err != nil {
+	err := t.writeMessageBefore(ctx, msg, beforeWrite, prepare, bounded)
+	if afterWrite != nil {
+		afterWrite()
+	}
+	if err != nil {
 		t.mu.Lock()
 		delete(t.pending, id)
 		t.mu.Unlock()

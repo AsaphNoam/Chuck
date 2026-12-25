@@ -543,6 +543,10 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const pinnedQuestion = questionId
     ? pendingQuestions?.find((question) => question.question_id === questionId)
     : pendingQuestions?.find((question) => question.delivery !== "async");
+  const showQuestionTarget = questionId && !pinnedQuestion && (offline || (transcript.data && !transcript.isPlaceholderData));
+  const recordedTarget = showQuestionTarget
+    ? events.find((event) => event.kind === "question_request" && event.question_id === questionId && event.resolved)
+    : undefined;
   const questionActionsStale = transcript.isPlaceholderData || transcript.isError;
   // Chat tab contents remount. Keep a known-closed question read-only until a
   // current window removes it from the agent's pending set.
@@ -777,7 +781,9 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               <AnnotationLinkContext.Provider value={annotation.link}>
                 <AnnotationJumpContext.Provider value={annotation.jump}>
                   <RevealTaskContext.Provider value={annotation.jump}>
-                    <TurnList agentId={agentId} events={rows} lead={lead} choices={choices} renderEvents={(list) => renderRows(agentId, list, toolResults, annotate, openTranscriptFile, [], 1)} />
+                    <TurnList agentId={agentId} events={rows} lead={lead} choices={choices} renderEvents={(list) => renderRows(agentId,
+                      recordedTarget ? list.filter((event) => event.kind !== "question_request" || event.question_id !== questionId) : list,
+                      toolResults, annotate, openTranscriptFile, [], 1)} />
                   </RevealTaskContext.Provider>
                 </AnnotationJumpContext.Provider>
               </AnnotationLinkContext.Provider>
@@ -799,8 +805,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               }}
               onConflict={async () => { await transcript.refetch({ throwOnError: true }); }} />
           )}
-          {questionId && !pinnedQuestion && (offline || (transcript.data && !transcript.isPlaceholderData)) && (
-            <QuestionTarget agentId={agentId} questionId={questionId} offline={offline} phone />
+          {showQuestionTarget && (
+            <QuestionTarget agentId={agentId} questionId={questionId} offline={offline} phone recorded={recordedTarget} />
           )}
           <QueuedInput agentId={agentId} queued={queuedInput} phone />
           {agent.runtime_capabilities?.antigravity_history && <RunningTaskControls key={agent.generation} agent={agent} events={events} offline={offline} phone />}

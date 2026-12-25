@@ -102,4 +102,22 @@ describe("live, replayed and buffered history render alike", () => {
     expect(live(trace).map((event) => event.message_id ?? event.request_id)).toEqual(["r1", "r2"]);
     expect(buffered(trace, 0, 1).map((event) => event.message_id ?? event.request_id)).toEqual(["r1", "r2"]);
   });
+
+  it("shows a follow-up answer only on its card and keeps an identical ordinary message", () => {
+    const text = 'Answer to your questions:\n[{"question":"Which files?","note":"Only docs"}]';
+    const prompt = at(2, "user_text", { request_id: "answer_1", question_id: "q1", text });
+    const ordinary = at(4, "user_text", { request_id: "answer_other", text });
+    const trace = [
+      at(1, "question_request", { question_id: "q1", delivery: "async", message: "Which files?", fields: [] }),
+      prompt,
+      at(3, "question_resolved", { question_id: "q1", request_id: "answer_1", outcome: "answered", answers: { note: "Only docs" } }),
+      ordinary,
+    ];
+    for (const events of [live(trace), foldTranscript(trace), buffered(trace, 1, 2)]) {
+      expect(events.map((event) => event.seq)).toEqual([1, 4]);
+      expect(events[0]).toMatchObject({ resolved: "answered", answers: { note: "Only docs" } });
+      expect(events[1]).toMatchObject({ request_id: "answer_other", text });
+    }
+    expect(foldTranscript([prompt, ordinary]).map((event) => event.seq)).toEqual([4]);
+  });
 });

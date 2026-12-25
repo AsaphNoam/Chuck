@@ -477,6 +477,27 @@ describe("AgentScreen", () => {
       expect(posts.filter((post) => post.startsWith("question"))).toHaveLength(0);
     });
 
+    it("shows one recorded answer when a phone link still targets the resolved card", async () => {
+      const asyncQuestion = { ...question, expires_at: undefined, delivery: "async" };
+      const resolution = { ...resolved.data, request_id: "answer_linked" };
+      live = { ...pendingWindow, pending_questions: [], events: [
+        ...events.slice(0, 2), { ...request, data: asyncQuestion },
+        { ...resolved, type: "user_text", data: {
+          question_id: "q_1", request_id: "answer_linked", text: "Answer to your questions: Memory",
+        } },
+        { ...resolved, seq: 5, data: resolution },
+      ] };
+      server.use(http.get("/api/sessions/a1/question", () => HttpResponse.json({ question: asyncQuestion, resolution })));
+      act(() => navigate("/agent/a1?question=q_1"));
+      renderScreen();
+      const card = await screen.findByRole("region", { name: "Selected question" });
+      expect(await within(card).findByText("Memory")).toBeInTheDocument();
+      expect(screen.getAllByText("Memory")).toHaveLength(1);
+      expect(screen.queryByText(/Answer to your questions:/)).not.toBeInTheDocument();
+      cleanup();
+      navigate("/agent/a1");
+    });
+
     it("shows the desktop's answer after losing the race", async () => {
       questionStatus = 409;
       renderScreen();

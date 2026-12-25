@@ -3179,8 +3179,14 @@ queue and permission checks. Supersede sibling forms only on actual new-turn adm
 Never redirect an active answer onto a successor. A concurrent close wins before
 dispatch or defers to the claimed receipt after dispatch. On ambiguous loss, including
 restart during dispatch, project delivery unknown without retry. Reconcile from the
-existing durable input receipt before folding orphan requests. A confirmed receipt
-wins over later cancellation. Deduplicate transcript display by receipt and question.
+existing durable input receipt before folding orphan requests. The idle prompt's final
+write check arbitrates closure against the exact dispatch claim. A proven refusal at
+that boundary leaves sibling cards open and the receipt unavailable for recovery.
+A confirmed receipt wins over later cancellation. Use the journal outcome across
+transcript page boundaries before treating a request as orphaned. Keep the outcome
+projection bounded by the retained page. Bind the idle prompt event to its question
+and receipt so chat shows the answer on the card. Resolve that binding from the
+receipt for older events that lack question provenance.
 
 **R147 (implemented 2026-12-26) — Project live question actions and target notifications.** For
 FS-03.R142–R143 extend TS-03.R97, TS-08.R183 and TS-13.R33. Async requests alone

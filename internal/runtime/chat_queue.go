@@ -434,7 +434,7 @@ func (c *ChatRuntime) settleWritten(as *agentState, requestID, claimTurn, delive
 // whether the exact claim reached writing. A false result with unconfirmed
 // set means the commit outcome is unknown; the caller establishes it with
 // settleUnwrittenClaim after leaving the write slot, and no byte is sent.
-func (c *ChatRuntime) markWriting(as *agentState, turnID, requestID, claimTurn string, files []attachment.Descriptor) (wrote, unconfirmed bool, refusal error) {
+func (c *ChatRuntime) markWriting(as *agentState, turnID, requestID, claimTurn string, files []attachment.Descriptor, answer *asyncAnswerDispatch) (wrote, unconfirmed bool, refusal error) {
 	if c.beforePromptWrite != nil {
 		c.beforePromptWrite(requestID)
 	}
@@ -443,6 +443,13 @@ func (c *ChatRuntime) markWriting(as *agentState, turnID, requestID, claimTurn s
 	as.mu.Lock()
 	if !as.turn.turnActive || as.turn.execTurnID != turnID || as.turnUnavailableLocked() ||
 		as.turn.cancelledTurnSeq != 0 && as.turn.cancelledTurnSeq == as.turn.turnSeq {
+		as.mu.Unlock()
+		return false, false, nil
+	}
+	// A close that won the exact follow-up claim before this point leaves
+	// the receipt claimed, so the unsent path can settle it as failed.
+	if answer != nil && (as.asyncDispatch != answer || answer.requestID != requestID ||
+		as.asyncQuestions[answer.question.data.QuestionID] != answer.question || answer.question.closed != "") {
 		as.mu.Unlock()
 		return false, false, nil
 	}

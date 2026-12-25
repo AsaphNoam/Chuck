@@ -165,6 +165,10 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
     void send("answer");
   };
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (asynchronous && event.key === "Enter" && event.repeat) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       void send("answer");
@@ -214,7 +218,8 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
         {/* The primary Submit sits last, after the safer Skip (FS-12.R61). */}
         <div data-slot="actions">
           <button type="button" className="ad-button-secondary" disabled={busy || offline || question.claimed} onClick={() => void send("skip")}>Skip</button>
-          <button type="submit" className="ad-button-primary" disabled={busy || offline || !ready || !valid}>
+          {/* A mode change replaces the activation target while preserving the form. */}
+          <button key={mode ?? "submit"} type="submit" className="ad-button-primary" disabled={busy || offline || !ready || !valid}>
             {mode === "follow_up" ? "Answer and start follow-up" : asynchronous ? "Send answer" : "Submit"}
           </button>
         </div>

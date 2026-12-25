@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"time"
@@ -35,6 +36,18 @@ func (s *Store) QuestionInputOutcome(agentID, questionID string) (AttachmentRece
 WHERE agent_id=? AND question_id=? AND delivery IN ('submitted','writing','unknown')
 ORDER BY rowid DESC LIMIT 1`, agentID, questionID).Scan(&receipt.Delivery, &receipt.RequestID, &receipt.OriginalJSON)
 	return receipt, err
+}
+
+// QuestionForPrompt identifies an older journal prompt using its exact
+// receipt. A normal prompt's receipt has no question provenance.
+func (s *Store) QuestionForPrompt(agentID, requestID string) (string, error) {
+	var questionID string
+	err := s.receipts.QueryRow(`SELECT question_id FROM attachment_receipts
+WHERE agent_id=? AND request_id=? AND question_id IS NOT NULL AND action='prompt'`, agentID, requestID).Scan(&questionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return questionID, err
 }
 
 func (s *Store) ClaimQuestionInput(ctx context.Context, r AttachmentReceipt, questionID, turnID string) (bool, error) {

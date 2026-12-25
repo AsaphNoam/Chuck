@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"log/slog"
 
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
+
+var errAsyncFollowUpUnsent = errors.New("runtime: question follow-up was not sent")
 
 func (c *ChatRuntime) dispatchAsyncFollowUp(ctx context.Context, as *agentState, d *asyncAnswerDispatch, text string, recorded map[string]any) error {
 	refuse := func() error { return c.settleAsyncAnswer(as, d, "failed", nil, true, false) }

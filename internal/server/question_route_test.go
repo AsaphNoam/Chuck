@@ -12,6 +12,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 func questionServer(t *testing.T, env map[string]string) (*Server, *httptest.Server, <-chan sseFrame) {
@@ -70,6 +71,80 @@ func pendingOverHTTP(t *testing.T, ts *httptest.Server, agentID, query string) [
 		t.Fatalf("transcript lacks pending_questions: %s", body)
 	}
 	return *out.Pending
+}
+
+func TestAsyncQuestionHistoryKeepsOutcomeOutsidePage(t *testing.T) {
+	s := testServer(t, true)
+	id := seedHookAgent(t, s)
+	q := runtime.QuestionRequestData{QuestionID: "q_paged", Delivery: "async", Message: "Which files?"}
+	writeSessionTranscript(t, s, id, transcriptEvent(t, id, 1, runtime.EvQuestionRequest, q)+
+		transcriptEvent(t, id, 2, runtime.EvTurnEnd, runtime.TurnEndData{})+
+		transcriptEvent(t, id, 3, runtime.EvQuestionResolved, runtime.QuestionResolvedData{QuestionID: q.QuestionID, Outcome: runtime.QuestionSkipped}))
+	route := s.routes()
+	url := "http://localhost/api/sessions/" + id
+	read := func(path string) (int, []byte) {
+		w := httptest.NewRecorder()
+		route.ServeHTTP(w, httptest.NewRequest(http.MethodGet, url+path, nil))
+		return w.Code, w.Body.Bytes()
+	}
+	code, body := read("/question?question_id=" + q.QuestionID)
+	var exact struct {
+		Resolution runtime.QuestionResolvedData `json:"resolution"`
+	}
+	if code != http.StatusOK || json.Unmarshal(body, &exact) != nil || exact.Resolution.Outcome != runtime.QuestionSkipped {
+		t.Fatalf("exact question = %d: %s", code, body)
+	}
+	code, body = read("/transcript?limit=1&before_seq=2")
+	var page struct {
+		Events []runtime.Event `json:"events"`
+	}
+	if code != http.StatusOK || json.Unmarshal(body, &page) != nil || len(page.Events) != 1 || page.Events[0].Seq != 1 {
+		t.Fatalf("transcript page = %d: %s", code, body)
+	}
+	var card struct {
+		Resolved string `json:"resolved"`
+	}
+	if err := json.Unmarshal(page.Events[0].Data, &card); err != nil || card.Resolved != exact.Resolution.Outcome {
+		t.Fatalf("paged outcome = %q, exact = %q, unmarshal error = %v", card.Resolved, exact.Resolution.Outcome, err)
+	}
+}
+
+func TestAsyncQuestionHistoryBindsLegacyAnswerPromptByReceipt(t *testing.T) {
+	s := testServer(t, true)
+	id := seedHookAgent(t, s)
+	receipt := state.AttachmentReceipt{AgentID: id, RequestID: "answer_legacy", Action: "prompt"}
+	if ok, err := s.stateStore.ClaimQuestionInput(t.Context(), receipt, "q_legacy", "t_legacy"); err != nil || !ok {
+		t.Fatalf("claim legacy receipt = %v, %v", ok, err)
+	}
+	if ok, err := s.stateStore.MarkChatInputWriting(id, receipt.RequestID, "t_legacy"); err != nil || !ok {
+		t.Fatalf("mark legacy receipt = %v, %v", ok, err)
+	}
+	text := "Answer to your questions:\n[]"
+	writeSessionTranscript(t, s, id, transcriptEvent(t, id, 1, runtime.EvUserPrompt, runtime.UserPromptData{
+		RequestID: receipt.RequestID, Text: text, Delivery: runtime.PromptPendingWrite,
+	})+transcriptEvent(t, id, 2, runtime.EvPromptWritten, runtime.PromptReceiptData{RequestID: receipt.RequestID})+
+		transcriptEvent(t, id, 3, runtime.EvUserPrompt, runtime.UserPromptData{RequestID: "answer_ordinary", Text: text}))
+	w := httptest.NewRecorder()
+	s.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://localhost/api/sessions/"+id+"/transcript?limit=3", nil))
+	var page struct {
+		Events []runtime.Event `json:"events"`
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &page) != nil {
+		t.Fatalf("transcript = %d: %s", w.Code, w.Body.String())
+	}
+	got := make(map[string]string)
+	for _, ev := range page.Events {
+		if ev.Type == runtime.EvUserPrompt {
+			var prompt runtime.UserPromptData
+			if err := json.Unmarshal(ev.Data, &prompt); err != nil {
+				t.Fatal(err)
+			}
+			got[prompt.RequestID] = prompt.QuestionID
+		}
+	}
+	if len(got) != 2 || got["answer_legacy"] != "q_legacy" || got["answer_ordinary"] != "" {
+		t.Fatalf("projected prompt question IDs = %v", got)
+	}
 }
 
 // FS-03.A98/A100, TS-03.R97: status codes, projection in both reads and the

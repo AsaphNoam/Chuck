@@ -32,6 +32,10 @@ type transcriptWindow struct {
 	start   int
 	bytes   int
 	hasMore bool
+	// Only requests retained in the finished page can need a later outcome.
+	// The map is initialized after the scan crosses beforeSeq.
+	pageQuestions   map[string]bool
+	questionResults map[string]runtime.QuestionResolvedData
 
 	// mergeText folds consecutive assistant_text fragments of one activity into
 	// one event at the first fragment's seq, so a paired phone's page counts and
@@ -64,6 +68,9 @@ func (tw *transcriptWindow) visit(ev runtime.Event) error {
 	isText := ev.Type == runtime.EvAssistantText && json.Unmarshal(ev.Data, &text) == nil
 	tw.track(ev, text.Delta)
 	if (tw.sinceSeq > 0 && ev.Seq <= tw.sinceSeq) || (tw.beforeSeq > 0 && ev.Seq >= tw.beforeSeq) {
+		if tw.beforeSeq > 0 && ev.Seq >= tw.beforeSeq && ev.Type == runtime.EvQuestionResolved {
+			tw.trackLaterQuestionResult(ev)
+		}
 		return nil
 	}
 	fold := tw.mergeText && isText
@@ -89,8 +96,12 @@ func (tw *transcriptWindow) visit(ev runtime.Event) error {
 			tw.run.WriteString(text.Delta)
 		}
 	}
-	// Drop the oldest until both bounds hold; the newest event is always kept
-	// (a single record is already capped by the reader, a merged one above).
+	tw.trim()
+	return nil
+}
+
+// Drop the oldest until both bounds hold. The newest event is always kept.
+func (tw *transcriptWindow) trim() {
 	for n := len(tw.events) - tw.start; n > tw.limit || (tw.bytes > transcriptWindowMaxBytes && n > 1); n-- {
 		tw.bytes -= eventSize(tw.events[tw.start])
 		tw.events[tw.start] = runtime.Event{}
@@ -101,7 +112,22 @@ func (tw *transcriptWindow) visit(ev runtime.Event) error {
 		tw.events = slices.Delete(tw.events, 0, tw.start)
 		tw.start = 0
 	}
-	return nil
+}
+
+func (tw *transcriptWindow) trackLaterQuestionResult(ev runtime.Event) {
+	if tw.pageQuestions == nil {
+		tw.pageQuestions = make(map[string]bool)
+		for _, event := range tw.events[tw.start:] {
+			if request, ok := asyncQuestionRequest(event); ok {
+				tw.pageQuestions[request.QuestionID] = true
+			}
+		}
+		tw.questionResults = make(map[string]runtime.QuestionResolvedData)
+	}
+	var result runtime.QuestionResolvedData
+	if json.Unmarshal(ev.Data, &result) == nil && tw.pageQuestions[result.QuestionID] {
+		tw.questionResults[result.QuestionID] = result
+	}
 }
 
 // closeRun writes the merged text into the tail event it belongs to.

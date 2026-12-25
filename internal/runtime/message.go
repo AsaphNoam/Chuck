@@ -93,6 +93,9 @@ func (c *ChatRuntime) SetMessageOutcomeHandler(fn func(string, string, string) e
 // recordClaimedPrompt keeps both events hidden until the transport commits writing.
 func (c *ChatRuntime) recordClaimedPrompt(as *agentState, message Message) (Event, error) {
 	data := message.promptData()
+	if message.questionAnswer != nil {
+		data.QuestionID = message.questionAnswer.question.data.QuestionID
+	}
 	data.Delivery = PromptPendingWrite
 	recorded, ok := c.emitDeferred(as, EvUserPrompt, data)
 	if !ok {

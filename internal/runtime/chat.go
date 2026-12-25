@@ -1443,7 +1443,9 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 	decision := &promptDecision{ch: make(chan struct{})}
 	as.turn.promptDecided = decision
 	as.mu.Unlock()
-	c.supersedeAsyncQuestions(as, turnID)
+	if prompt.questionAnswer == nil {
+		c.supersedeAsyncQuestions(as, turnID)
+	}
 	if prompt.mailNotice != nil {
 		c.emit(as, EvNotice, *prompt.mailNotice)
 	}
@@ -1515,7 +1517,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			beforeWrite = func() error {
 				hookRan = true
 				var refusal error
-				wrote, unconfirmed, refusal = c.markWriting(as, turnID, writeID, claim, files)
+				wrote, unconfirmed, refusal = c.markWriting(as, turnID, writeID, claim, files, prompt.questionAnswer)
 				if refusal != nil {
 					return refusal
 				}
@@ -1592,7 +1594,17 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 					return nil
 				}
 			}
-			res, err = as.transport.CallBeforeWrite(as.ctx, "session/prompt", wireFor(content), hook)
+			if prompt.questionAnswer != nil {
+				res, err = as.transport.call(as.ctx, "session/prompt", wireFor(content), hook, func() {
+					// Closing the provider RPCs may itself write. Do it after
+					// releasing the prompt's write slot.
+					if wrote {
+						c.supersedeAsyncQuestions(as, turnID)
+					}
+				}, nil, false)
+			} else {
+				res, err = as.transport.CallBeforeWrite(as.ctx, "session/prompt", wireFor(content), hook)
+			}
 			if i > 0 && errors.Is(err, errLeadEnded) {
 				res, err = leadRes, nil
 			} else if i > 0 {
@@ -1638,6 +1650,10 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			}
 			if !c.canContinueAfterLead(as, turnID) {
 				c.completePromptTurn(as, turnID, prompt.deliveryKey, promptReceipts{}, nil, nil)
+				return
+			}
+			if prompt.questionAnswer != nil {
+				c.completePromptTurn(as, turnID, prompt.deliveryKey, promptReceipts{}, nil, errAsyncFollowUpUnsent)
 				return
 			}
 			c.emit(as, EvError, ErrorData{Scope: "internal", Message: "The message could not be recorded for delivery and was not sent; recover it from the message notice.", Fatal: false})

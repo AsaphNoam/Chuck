@@ -82,7 +82,7 @@ export function matchesPromptDelivery(
   event: TranscriptEvent, text: string, requestId: string | undefined, afterSeq = 0,
 ): boolean {
   const delivery = promptDeliveryEvent(event);
-  return kindOf(delivery) === "user_text" && !delivery.steer_pending && delivery.seq != null &&
+  return kindOf(delivery) === "user_text" && !delivery.question_id && !delivery.steer_pending && delivery.seq != null &&
     (delivery.request_id ? delivery.request_id === requestId : delivery.seq > afterSeq && textOf(delivery) === text);
 }
 
@@ -180,6 +180,9 @@ function suppressedAnnotationPrompt(events: TranscriptEvent[], event: Transcript
 }
 
 export function appendRenderedEvent(events: TranscriptEvent[], event: TranscriptEvent) {
+  // Idle answers have one visible home, the question card. The provider
+  // prompt carries its exact receipt and question even on a separate page.
+  if (kindOf(event) === "user_text" && event.request_id && event.question_id) return;
   if (kindOf(event) === "steer_resolution") {
     const index = events.findIndex((candidate) => candidate.seq === event.prompt_seq && candidate.steer_pending);
     if (index >= 0 && event.outcome === "retracted") {

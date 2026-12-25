@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, it } from "vitest";
 import type { QuestionAnswerMode, TranscriptEvent } from "../../../api/types";
@@ -7,6 +7,35 @@ import { strictServer } from "../../../test/strictServer";
 import { QuestionCard } from "./QuestionCard";
 
 const server = strictServer();
+
+it("invalidates a button press when answering would now start work", async () => {
+  const submissions: unknown[] = [];
+  server.use(http.post("/api/sessions/a_async/question", async ({ request }) => {
+    submissions.push(await request.json());
+    return HttpResponse.json({ question_id: "q_split_press", outcome: "answered" });
+  }));
+  const card = (mode: QuestionAnswerMode) => (
+    <QuestionCard agentId="a_async" event={{
+      kind: "question_request", question_id: "q_split_press", delivery: "async", answer_mode: mode,
+      message: "Search preferences", fields: [{ key: "scope", kind: "text", title: "Which files?" }],
+    } as TranscriptEvent} live={["q_split_press"]} disabled={false} onConflict={() => undefined} onResolved={() => undefined} />
+  );
+  const { rerender } = render(card("steer"));
+  fireEvent.change(screen.getByRole("textbox", { name: "Which files?" }), { target: { value: "docs" } });
+  const pressed = screen.getByRole("button", { name: "Send answer" });
+  fireEvent.pointerDown(pressed);
+  rerender(card("follow_up"));
+  const followUp = screen.getByRole("button", { name: "Answer and start follow-up" });
+  fireEvent.pointerUp(followUp);
+  // Browsers dispatch the click to the common ancestor if the press and
+  // release targets differ. A detached press target cannot submit.
+  fireEvent.click(pressed === followUp ? followUp : followUp.parentElement!);
+  expect(followUp).toBeEnabled();
+  expect(screen.getByRole("textbox", { name: "Which files?" })).toHaveValue("docs");
+  fireEvent.click(followUp);
+  await waitFor(() => expect(screen.getByText("Answered")).toBeInTheDocument());
+  expect(submissions).toEqual([{ question_id: "q_split_press", action: "answer", answers: { scope: "docs" }, answer_mode: "follow_up" }]);
+});
 
 it("keeps notes when Steer is refused and requires a new follow-up activation", async () => {
   const submissions: unknown[] = [];

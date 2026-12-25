@@ -809,9 +809,11 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 			return
 		}
-		events := tw.page()
 		pending := s.pendingQuestions(id)
-		s.decorateOrphanedAsyncQuestions(id, events, pending)
+		tw.bytes += s.decorateAsyncQuestions(id, tw.page(), pending, tw.questionResults)
+		tw.trim()
+		events := tw.page()
+		s.bindLegacyQuestionPrompts(id, events)
 		if remote {
 			// The phone renders turn outcomes but has no fork or rewind controls.
 			for i := range events {
@@ -841,7 +843,8 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 		s.decorateTurnEnd(&events[i], native)
 	}
 	pending := s.pendingQuestions(id)
-	s.decorateOrphanedAsyncQuestions(id, events, pending)
+	s.decorateAsyncQuestions(id, events, pending, nil)
+	s.bindLegacyQuestionPrompts(id, events)
 	body := map[string]any{"agent_id": id, "events": events, "history_revision": revision,
 		"pending_questions": pending}
 	// A live request whose record did not commit rides beside history, never

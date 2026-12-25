@@ -220,9 +220,16 @@ func TestAsyncAnswerRequiresFreshConsentAfterPromptRequired(t *testing.T) {
 	if out, err := r.c.AnswerQuestion(t.Context(), id, first.QuestionID, "answer", values, QuestionModeFollowUp); err != nil || out != QuestionAnswered {
 		t.Fatalf("follow-up = %q, %v", out, err)
 	}
+	var prompt UserPromptData
+	if err := json.Unmarshal(waitForEvent(t, r.ch, EvUserPrompt).Data, &prompt); err != nil || prompt.QuestionID != first.QuestionID || prompt.RequestID == "" {
+		t.Fatalf("follow-up prompt provenance = %+v, %v", prompt, err)
+	}
 	got := map[string]string{}
 	for len(got) < 2 {
 		closed := r.resolved(t)
+		if closed.QuestionID == first.QuestionID && closed.RequestID != prompt.RequestID {
+			t.Fatalf("answered card receipt = %q, prompt receipt = %q", closed.RequestID, prompt.RequestID)
+		}
 		got[closed.QuestionID] = closed.Outcome
 	}
 	if got[first.QuestionID] != QuestionAnswered || got[second.QuestionID] != QuestionSuperseded {
@@ -230,6 +237,49 @@ func TestAsyncAnswerRequiresFreshConsentAfterPromptRequired(t *testing.T) {
 	}
 	if wire, _ := os.ReadFile(r.promptLog); strings.Count(string(wire), "\n") != 2 || !strings.Contains(string(wire), "Which branch?") {
 		t.Fatalf("prompt log = %s", wire)
+	}
+}
+
+func TestAsyncFollowUpWithdrawalBeforePromptWrite(t *testing.T) {
+	r := startAsyncQuestionAgent(t, "injected")
+	first, second := r.askAsync(t)
+	id := r.h.AgentID
+	signalAsyncFixture(t, r.finish)
+	waitForEvent(t, r.ch, EvTurnEnd)
+	waitTurnSettled(t, r.c, id)
+	as, _ := r.c.lookup(id)
+	as.mu.Lock()
+	cancel, err := json.Marshal(map[string]json.RawMessage{"requestId": as.asyncQuestions[first.QuestionID].req.ID})
+	as.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempt := make(chan string, 1)
+	r.c.beforePromptWrite = func(requestID string) {
+		attempt <- requestID
+		r.c.onCancelRequest(as, cancel)
+	}
+	_, err = r.c.AnswerQuestion(t.Context(), id, first.QuestionID, "answer",
+		map[string]json.RawMessage{"question_1_note": json.RawMessage(`"only docs"`)}, QuestionModeFollowUp)
+	var conflict *QuestionActionConflict
+	if !errors.As(err, &conflict) || conflict.Outcome != QuestionWithdrawn {
+		t.Fatalf("follow-up = %v, want withdrawn", err)
+	}
+	requestID := <-attempt
+	if closed := r.resolved(t); closed.QuestionID != first.QuestionID || closed.Outcome != QuestionWithdrawn || closed.RequestID != requestID {
+		t.Fatalf("resolution = %+v", closed)
+	}
+	if wire := waitAsyncFixtureWire(t, r.promptLog); strings.Count(wire, "\n") != 1 || strings.Contains(wire, "only docs") {
+		t.Fatalf("withdrawn answer reached the wire: %s", wire)
+	}
+	if receipt, err := as.store.AttachmentReceipt(id, requestID); err != nil || receipt.Delivery != "failed" {
+		t.Fatalf("withdrawn receipt = %q, %v", receipt.Delivery, err)
+	}
+	if claimed, err := as.store.ClaimAttachmentRecovery(id, requestID, "replay", "hash"); err != nil || claimed {
+		t.Fatalf("withdrawn receipt recovery = %v, %v", claimed, err)
+	}
+	if pending := r.c.PendingQuestions(id); len(pending) != 1 || pending[0].QuestionID != second.QuestionID || pending[0].AnswerMode != QuestionModeFollowUp {
+		t.Fatalf("sibling state = %+v", pending)
 	}
 }
 

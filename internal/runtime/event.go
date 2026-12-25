@@ -128,6 +128,8 @@ type UserPromptData struct {
 	Text         string                  `json:"text"`
 	Attachments  []attachment.Descriptor `json:"attachments,omitempty"`
 	RequestID    string                  `json:"request_id,omitempty"`
+	// QuestionID binds an idle answer's provider prompt to its visible card.
+	QuestionID string `json:"question_id,omitempty"`
 	// Delivery is "pending_write" for a claimed receipt's prompt: readers
 	// resolve it against the receipt and hide it until the receipt reaches
 	// writing, submitted or unknown (TS-01.R54). Legacy events omit it.
