@@ -139,6 +139,8 @@ Follow the selected skill. Archives are not live queues.
   Three shuffled FTS5 race trials passed for checkout refusal, both task origins,
   changed rooms, superseded quota wakes, restart orphans, Switch and rewind.
   Removing either generation fence failed its focused regression.
+  The interrupted first Edit fixture now takes the production claim before
+  staging its restart candidate. It passed three shuffled FTS5 race runs.
   The full Go/spec and build checks are running on the combined source.
   Evidence is in shared project resources under `agent-execution-lifecycle/registration-wake/`.
 

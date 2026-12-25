@@ -506,7 +506,11 @@ func TestAntigravityHistoryInterruptedFirstEdit(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if !f.srv.claimLifecycle(id) {
+		t.Fatal("could not claim first Edit preparation")
+	}
 	candidate, err := f.srv.prepareEditCandidate(context.Background(), src.Agent, snap, plan)
+	f.srv.releaseLifecycle(id)
 	candidateFile := filepath.Join(f.dir, candidate+".json")
 	if err != nil || candidate == original || !fileExists(candidateFile) {
 		t.Fatalf("failed to stage the private candidate: %q (%v)", candidate, err)
