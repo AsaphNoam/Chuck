@@ -27,12 +27,13 @@ it("invalidates a button press when answering would now start work", async () =>
   rerender(card("follow_up"));
   const followUp = screen.getByRole("button", { name: "Answer and start follow-up" });
   fireEvent.pointerUp(followUp);
-  // Browsers dispatch the click to the common ancestor if the press and
-  // release targets differ. A detached press target cannot submit.
-  fireEvent.click(pressed === followUp ? followUp : followUp.parentElement!);
+  // Touch compatibility clicks can land on the replacement button.
+  fireEvent.click(followUp, { detail: 1 });
   expect(followUp).toBeEnabled();
   expect(screen.getByRole("textbox", { name: "Which files?" })).toHaveValue("docs");
-  fireEvent.click(followUp);
+  fireEvent.pointerDown(followUp);
+  fireEvent.pointerUp(followUp);
+  fireEvent.click(followUp, { detail: 1 });
   await waitFor(() => expect(screen.getByText("Answered")).toBeInTheDocument());
   expect(submissions).toEqual([{ question_id: "q_split_press", action: "answer", answers: { scope: "docs" }, answer_mode: "follow_up" }]);
 });

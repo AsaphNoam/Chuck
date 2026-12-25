@@ -3212,7 +3212,8 @@ never solely by agent state. Use three times NotificationCenter's shared normal
 duration, a separate dismiss button and a keyboard-operable name CTA. Navigate by
 agent and question ID, load the matching card or its outcome, and retain composer
 drafts. Reuse QuestionCard on desktop and phone with live mode labels, preserve
-fields across mode changes and require a new activation. Include async in Needs you
+fields across mode changes and require a new activation, including when a touch
+release clicks a replacement button at the same coordinates. Include async in Needs you
 and existing privacy-filtered push, without forced pane opening or waiting status.
 Test FS-03.A111–A112 with race barriers, pinned adapter fixtures and real clients.
 

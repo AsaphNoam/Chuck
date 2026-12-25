@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { answerQuestion } from "../../../api/questions";
 import type { QuestionField, QuestionRequest, TranscriptEvent } from "../../../api/types";
 import { answerText, buildAnswers, initialValues, outcomeLabel, remainingText, type QuestionValue, type QuestionValues } from "../../../lib/questionForm";
@@ -100,6 +100,7 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
   const remaining = useRemaining(asynchronous ? undefined : question.expires_at);
   const { answers, errors, valid } = buildAnswers(fields, values, asynchronous);
   const formId = useId();
+  const pressedSubmit = useRef<HTMLButtonElement | null>(null);
 
   const update = (key: string, value: QuestionValue) => {
     const next = { ...values, [key]: value };
@@ -164,6 +165,15 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
     event.preventDefault();
     void send("answer");
   };
+  const guardSubmitClick = (event: MouseEvent<HTMLButtonElement>) => {
+    const pressed = pressedSubmit.current;
+    pressedSubmit.current = null;
+    const native = event.nativeEvent;
+    const pointerClick = event.detail > 0 || ("pointerType" in native && Boolean(native.pointerType));
+    // A touch release can synthesize a click on the replacement button.
+    // Require that this button received the press before letting it submit.
+    if (asynchronous && pointerClick && pressed !== event.currentTarget) event.preventDefault();
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (asynchronous && event.key === "Enter" && event.repeat) {
       event.preventDefault();
@@ -219,7 +229,10 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
         <div data-slot="actions">
           <button type="button" className="ad-button-secondary" disabled={busy || offline || question.claimed} onClick={() => void send("skip")}>Skip</button>
           {/* A mode change replaces the activation target while preserving the form. */}
-          <button key={mode ?? "submit"} type="submit" className="ad-button-primary" disabled={busy || offline || !ready || !valid}>
+          <button key={mode ?? "submit"} type="submit" className="ad-button-primary" disabled={busy || offline || !ready || !valid}
+            onPointerDown={(event) => { if (event.isPrimary !== false) pressedSubmit.current = event.currentTarget; }}
+            onPointerCancel={() => { pressedSubmit.current = null; }}
+            onClick={guardSubmitClick}>
             {mode === "follow_up" ? "Answer and start follow-up" : asynchronous ? "Send answer" : "Submit"}
           </button>
         </div>
