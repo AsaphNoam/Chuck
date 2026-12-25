@@ -659,8 +659,6 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 		writeAPIError(w, apiError(runtime.CodeValidation, "text or attachments are required"))
 		return
 	}
-	// Legacy requests receive a recovery identity too, without promising that
-	// a later id-less request is a replay of this command.
 	promoting := action == "steer" && strings.TrimSpace(msg.Text) == "" && len(msg.Attachments) == 0
 	if req.RecoveryRequestID != "" && (action != "prompt" || !validRequestID(req.RecoveryRequestID) || msg.RequestID == "" || req.RecoveryRequestID == msg.RequestID) {
 		writeAPIError(w, apiError(runtime.CodeValidation, "recovery Send requires distinct source and command request IDs"))
@@ -681,6 +679,33 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 	}
 	if req.ExpectedRevision < 0 || req.ExpectedRevision > 0 && req.HeldID == "" {
 		writeAPIError(w, apiError(runtime.CodeValidation, "expected revision requires held id"))
+		return
+	}
+	retainFiles := func() {
+		if err := attachment.New(s.configStore.Home()).Retain(id, created); err != nil {
+			s.log.Error("retain accepted attachment markers", "agent", id, "err", err)
+		}
+	}
+	if action == "prompt" {
+		op := sendSubmission{
+			store: s.stateStore, log: s.log, attachmentStartupErr: s.attachmentStartupErr,
+			admitConversation: s.admitConversationInput, continueQueuedInput: s.continueQueuedInput,
+			expireHandoffs: s.publishExpiredChatHandoffs, notifyRecoveryChanged: s.publishInputRecoveryChanged,
+			sendMessage: s.registry.SendMessageOrHold, wake: s.wakeAgent,
+		}
+		result, ae := op.submit(r.Context(), id, msg, req.RecoveryRequestID, req.TrackDraftAdmission, func() {
+			owned = true
+			retainFiles()
+		})
+		owned = result.filesTransferred
+		switch {
+		case ae != nil:
+			writeAPIError(w, ae)
+		case result.replay:
+			s.writeAttachmentReplay(w, result.receipt)
+		default:
+			s.writeAttachmentAcceptance(w, result.receipt)
+		}
 		return
 	}
 	receiptMessage := msg
@@ -710,202 +735,68 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 	} else {
 		msg = receiptMessage
 	}
-	msg.Recovery = req.RecoveryRequestID != ""
 	receiptBearing := receiptMessage.RequestID != "" && (receiptMessage.Text != "" || len(receiptMessage.Attachments) > 0)
 	if receiptBearing && s.attachmentStartupErr != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, "attachment recovery is unavailable; restart after repairing storage"))
 		return
 	}
-	hash := messagePayloadHash(action, receiptMessage)
-	if req.RecoveryRequestID != "" {
-		hash = messagePayloadHash(action+"/recovery/"+req.RecoveryRequestID, receiptMessage)
-	}
-	var finishRecovery func()
-	finish := func() {
-		if finishRecovery != nil {
-			finishRecovery()
-			finishRecovery = nil
-		}
-	}
-	defer finish()
-	writeAcceptance := func(receipt state.AttachmentReceipt) {
-		finish()
-		s.writeAttachmentAcceptance(w, receipt)
-	}
-	writeReplay := func(receipt state.AttachmentReceipt) {
-		if sourceID := req.RecoveryRequestID; sourceID != "" {
-			repaired, err := s.stateStore.RepairAttachmentRecovery(id, sourceID, msg.RequestID, hash)
-			if err != nil {
-				s.log.Error("repair message recovery claim", "agent", id, "request_id", sourceID, "err", err)
-			} else if repaired {
-				s.publishInputRecoveryChanged(id, sourceID)
-			}
-		}
-		s.writeAttachmentReplay(w, receipt)
-	}
 	if receiptBearing {
+		hash := messagePayloadHash(action, receiptMessage)
 		// Input this conversation accepted may since have moved to its
 		// assignment's new owner; a replay still answers with that receipt.
 		old, err := s.stateStore.AcceptedAttachmentReceipt(id, msg.RequestID)
 		promoteReceipt := err == nil && promoting && old.Delivery == "held" && old.AgentID == id
-		if err == nil {
-			// Promoting an existing hold advances its original receipt through
-			// the runtime; it is not a second submission of that Send.
-			if !promoteReceipt && old.PayloadHash != hash {
-				writeAPIError(w, apiError(runtime.CodeConflict, "request id already belongs to different content"))
-				return
+		if err == nil && !promoteReceipt {
+			if old.PayloadHash != hash {
+				writeAPIError(w, apiError(runtime.CodeConflict, errRequestContentConflict.Error()))
+			} else {
+				s.writeAttachmentReplay(w, old)
 			}
-			if !promoteReceipt {
-				writeReplay(old)
-				return
-			}
+			return
 		}
 		if err != nil && !errors.Is(err, state.ErrNotFound) {
 			writeAPIError(w, apiError(runtime.CodeInternal, "cannot read message receipt"))
 			return
 		}
 		if !promoteReceipt {
-			if sourceID := req.RecoveryRequestID; sourceID != "" {
-				if err := s.publishExpiredChatHandoffs(); err != nil {
-					writeAPIError(w, apiError(runtime.CodeInternal, "cannot claim message recovery"))
-					return
-				}
-				claimed, err := s.stateStore.ClaimAttachmentRecovery(id, sourceID, msg.RequestID, hash)
-				if err != nil {
-					writeAPIError(w, apiError(runtime.CodeInternal, "cannot claim message recovery"))
-					return
-				}
-				if !claimed {
-					// A same-ID Send may have won since our first receipt read.
-					old, err := s.stateStore.AcceptedAttachmentReceipt(id, msg.RequestID)
-					if err == nil {
-						if old.PayloadHash == hash {
-							writeReplay(old)
-						} else {
-							writeAPIError(w, apiError(runtime.CodeConflict, "request id already belongs to different content"))
-						}
-						return
-					}
-					if !errors.Is(err, state.ErrNotFound) {
-						writeAPIError(w, apiError(runtime.CodeInternal, "cannot read message receipt"))
-						return
-					}
-					writeAPIError(w, recoveryChangedError())
-					return
-				}
-				finishRecovery = func() {
-					finished, err := s.stateStore.FinishAttachmentRecovery(id, sourceID, msg.RequestID, hash)
-					if err != nil {
-						s.log.Error("settle message recovery claim", "agent", id, "request_id", sourceID, "err", err)
-					} else if finished {
-						s.publishInputRecoveryChanged(id, sourceID)
-					}
-				}
-			}
 			data, _ := json.Marshal(receiptMessage)
 			receipt := state.AttachmentReceipt{AgentID: id, RequestID: msg.RequestID, PayloadHash: hash, MessageJSON: string(data), Action: action,
-				OriginalJSON: originalRequestJSON(action, req.RecoveryRequestID, receiptMessage), DraftTracked: req.TrackDraftAdmission && action == "prompt"}
-			if action == "prompt" {
-				// Input for an assignment that must resume first is retained
-				// with that assignment and carried by its continuation turn,
-				// never answered with an empty wake and a refusal (TS-09.R69).
-				admitted, queued, err := s.admitConversationInput(r.Context(), receipt, receiptMessage)
-				owned = queued
-				if err != nil {
-					finish()
-					if errors.Is(err, state.ErrDraftSendRefused) {
-						writeAPIError(w, draftSendRefusedError())
-						return
-					}
-					writePipelineError(w, err)
-					return
-				}
-				if queued {
-					owned = true
-					if err := attachment.New(s.configStore.Home()).Retain(id, created); err != nil {
-						s.log.Error("retain accepted attachment markers", "agent", id, "err", err)
-					}
-					s.continueQueuedInput()
-					writeAcceptance(admitted)
-					return
-				}
-			}
+				OriginalJSON: originalRequestJSON(action, "", receiptMessage)}
 			if err := s.stateStore.CreateAttachmentReceipt(receipt); err != nil {
 				if errors.Is(err, state.ErrDraftSendRefused) {
-					finish()
 					writeAPIError(w, draftSendRefusedError())
 					return
 				}
-				replay, accepted, replayErr := s.replayConversationInput(state.AttachmentReceipt{AgentID: id, RequestID: msg.RequestID, PayloadHash: hash}, err)
+				replay, accepted, replayErr := replayConversationInput(s.stateStore, receipt, err)
 				if accepted {
-					writeAcceptance(replay)
-					return
+					s.writeAttachmentAcceptance(w, replay)
+				} else {
+					writePipelineError(w, replayErr)
 				}
-				finish()
-				writePipelineError(w, replayErr)
 				return
 			}
 			owned = true
 		}
-		// The receipt remains authoritative if removing the provisional marker
-		// fails; startup retains its referenced bytes before pruning anything.
-		if err := attachment.New(s.configStore.Home()).Retain(id, created); err != nil {
-			s.log.Error("retain accepted attachment markers", "agent", id, "err", err)
-		}
+		retainFiles()
 	}
-	held := false
-	outcome := runtime.SteerOutcome("")
-	if action == "steer" {
-		if strings.TrimSpace(msg.Text) == "" && len(msg.Attachments) == 0 {
-			msg.Text = ""
-		}
-		outcome, err = s.registry.SteerMessage(r.Context(), id, msg)
-	} else {
-		held, err = s.registry.SendMessageOrHold(r.Context(), id, msg)
-		if errors.Is(err, runtime.ErrNoHandle) {
-			woken, ae := s.wakeAgent(r.Context(), id)
-			if ae != nil {
-				err = ae
-			} else if woken {
-				held, err = s.registry.SendMessageOrHold(r.Context(), id, msg)
-			}
-		}
+	if strings.TrimSpace(msg.Text) == "" && len(msg.Attachments) == 0 {
+		msg.Text = ""
 	}
+	outcome, err := s.registry.SteerMessage(r.Context(), id, msg)
 	if err != nil {
-		// A hold replaced or consumed between the snapshot and the atomic
-		// promotion was not steered. Its older receipt must not turn this
-		// definite refusal into an accepted response with an empty outcome.
-		if action == "steer" && (errors.Is(err, runtime.ErrHeldChanged) || errors.Is(err, runtime.ErrNothingHeld)) {
+		// An older receipt cannot turn a failed promotion into acceptance.
+		if errors.Is(err, runtime.ErrHeldChanged) || errors.Is(err, runtime.ErrNothingHeld) {
 			writeAPIError(w, steerError(err))
 			return
 		}
 		if receiptBearing {
-			// Only a receipt still untouched by runtime delivery can roll back. Once
-			// submitted or held, return acceptance so a network retry cannot consume twice.
 			rec, readErr := s.stateStore.AttachmentReceipt(id, msg.RequestID)
-			if action == "steer" && errors.Is(err, runtime.ErrSteerRefused) {
+			if errors.Is(err, runtime.ErrSteerRefused) || readErr == nil && rec.Delivery == "failed" {
 				writeAPIError(w, apiError(runtime.CodeInternal, steerRefusalText(err)))
 				return
 			}
-			if readErr == nil && rec.Delivery == "failed" {
-				finish()
-				// A definite adapter refusal stays retained for recovery but is
-				// reported as the refusal, never as a sent message (FS-03.R50).
-				if action == "steer" {
-					writeAPIError(w, apiError(runtime.CodeInternal, steerRefusalText(err)))
-				} else if ae, ok := err.(*runtime.APIError); ok {
-					writeAPIError(w, ae)
-				} else {
-					writeAPIError(w, sessionOpError(err))
-				}
-				return
-			}
-			if readErr == nil && errors.Is(err, runtime.ErrMessageAccepted) {
-				writeAcceptance(rec)
-				return
-			}
-			if readErr == nil && rec.Delivery != "prepared" {
-				writeAcceptance(rec)
+			if readErr == nil && (errors.Is(err, runtime.ErrMessageAccepted) || rec.Delivery != "prepared") {
+				s.writeAttachmentAcceptance(w, rec)
 				return
 			}
 			if readErr != nil {
@@ -922,28 +813,19 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 					writeAPIError(w, apiError(runtime.CodeInternal, "cannot verify message acceptance"))
 					return
 				}
-				writeAcceptance(rec)
+				s.writeAttachmentAcceptance(w, rec)
 				return
 			}
 			owned = false
 		}
-		finish()
 		if errors.Is(err, state.ErrDraftSendRefused) {
 			writeAPIError(w, draftSendRefusedError())
-			return
-		}
-		if errors.Is(err, runtime.ErrAttachmentCapability) {
+		} else if errors.Is(err, runtime.ErrAttachmentCapability) {
 			writeAPIError(w, apiError(runtime.CodeAttachmentCapability, "This agent does not support native image input; select an image-capable runtime or remove the image"))
-			return
-		}
-		if ae, ok := err.(*runtime.APIError); ok {
+		} else if ae, ok := err.(*runtime.APIError); ok {
 			writeAPIError(w, ae)
-			return
-		}
-		if action == "steer" {
-			writeAPIError(w, steerError(err))
 		} else {
-			writeAPIError(w, sessionOpError(err))
+			writeAPIError(w, steerError(err))
 		}
 		return
 	}
@@ -956,21 +838,11 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 			writeAPIError(w, apiError(runtime.CodeInternal, "message accepted; receipt temporarily unavailable"))
 			return
 		}
-		if action == "steer" {
-			rec.Action = "steer"
-		}
-		writeAcceptance(rec)
+		rec.Action = "steer"
+		s.writeAttachmentAcceptance(w, rec)
 		return
 	}
-	if action == "steer" {
-		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "agent_id": id, "outcome": string(outcome)})
-		return
-	}
-	after := int64(0)
-	if held {
-		_, after, _ = s.registry.Held(id)
-	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "agent_id": id, "delivery": promptDelivery(held), "after_seq": after})
+	writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "agent_id": id, "outcome": string(outcome)})
 }
 
 // Outcomes of a chat-input receipt read after its sender lost the result.

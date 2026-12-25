@@ -1442,7 +1442,13 @@ Preserve original evidence across queue edits, moved assignment receipts, draft 
 legacy requests, stale hold conflicts and identity-specific rollback. Separate accepted,
 refused, released and uncertain results from wire projection. Preserve quota precedence and
 promotion of the original receipt. Move Send, promotion, Steer and Send now separately. Require
-process-free replay and disposition tests before package extraction.
+process-free replay and disposition tests before package extraction. The ordinary Send
+checkpoint keeps a private operation in server. It returns the current receipt or typed
+refusal, replay status and transfer of newly created files. HTTP retains the upload slot,
+file cleanup and final reply. The operation invokes marker retention once a receipt owns
+the files, before assignment continuation or runtime admission. When a definite refusal
+allows removal of the untouched receipt, HTTP cleans up the files. Runtime still owns
+the asynchronous delivery that follows admission.
 
 **R84 (planned) — Retain run coordination and workspace ownership.** Keep the existing
 `internal/pipeline` manager responsible for reconciliation, stage decisions and output acceptance.

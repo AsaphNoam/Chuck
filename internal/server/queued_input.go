@@ -16,7 +16,7 @@ import (
 func (s *Server) admitConversationInput(ctx context.Context, receipt state.AttachmentReceipt, msg runtime.Message) (state.AttachmentReceipt, bool, error) {
 	taskID, queued, err := s.stateStore.QueueAssignmentInput(receipt)
 	if err != nil {
-		return s.replayConversationInput(receipt, err)
+		return replayConversationInput(s.stateStore, receipt, err)
 	}
 	if queued {
 		receipt.Delivery, receipt.AssignmentTaskID = "prepared", taskID
@@ -105,7 +105,7 @@ func (s *Server) continueRunFromConversation(ctx context.Context, receipt state.
 	}
 	ok, err := s.pipelineMgr.ContinueFromOwner(ctx, strings.TrimSpace(msg.Text), receipt)
 	if err != nil {
-		if replay, accepted, replayErr := s.replayConversationInput(receipt, nil); accepted || replayErr != nil {
+		if replay, accepted, replayErr := replayConversationInput(s.stateStore, receipt, nil); accepted || replayErr != nil {
 			return replay, accepted, replayErr
 		}
 		reason := "store_failure"
@@ -119,7 +119,7 @@ func (s *Server) continueRunFromConversation(ctx context.Context, receipt state.
 	}
 	if !ok {
 		// A concurrent copy of this command may already have advanced the run.
-		if replay, accepted, err := s.replayConversationInput(receipt, nil); accepted || err != nil {
+		if replay, accepted, err := replayConversationInput(s.stateStore, receipt, nil); accepted || err != nil {
 			return replay, accepted, err
 		}
 		return state.AttachmentReceipt{}, false, nil
@@ -132,8 +132,8 @@ func (s *Server) continueRunFromConversation(ctx context.Context, receipt state.
 	return recorded, true, nil
 }
 
-func (s *Server) replayConversationInput(receipt state.AttachmentReceipt, cause error) (state.AttachmentReceipt, bool, error) {
-	previous, err := s.stateStore.AcceptedAttachmentReceipt(receipt.AgentID, receipt.RequestID)
+func replayConversationInput(store *state.Store, receipt state.AttachmentReceipt, cause error) (state.AttachmentReceipt, bool, error) {
+	previous, err := store.AcceptedAttachmentReceipt(receipt.AgentID, receipt.RequestID)
 	if err != nil {
 		return state.AttachmentReceipt{}, false, cause
 	}

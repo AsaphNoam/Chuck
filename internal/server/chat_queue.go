@@ -236,27 +236,34 @@ func draftSendRefusedError() *runtime.APIError {
 	return apiError(runtime.CodeConflict, "This Send was already refused; send the corrected draft with a new request.")
 }
 
-// recordDraftRefusal writes the exact decision before a definite refusal is
-// returned. It handles the response itself when admission already won or
-// when the durable decision cannot be verified.
-func (s *Server) recordDraftRefusal(w http.ResponseWriter, agentID, requestID, reason string) bool {
-	decision, err := s.stateStore.RecordDraftSendRefusal(agentID, requestID, reason)
+// resolveDraftRefusal returns the acceptance that won the race, a failure to
+// verify the decision, or neither when the refusal is durable.
+func resolveDraftRefusal(store *state.Store, agentID, requestID, reason string) (state.AttachmentReceipt, *runtime.APIError) {
+	decision, err := store.RecordDraftSendRefusal(agentID, requestID, reason)
 	if err == nil && decision == "refused" {
-		return false
+		return state.AttachmentReceipt{}, nil
 	}
 	if err == nil && decision == "accepted" {
-		if rec, err := s.stateStore.AcceptedAttachmentReceipt(agentID, requestID); err == nil {
-			if reason == "message_too_large" {
-				// This body was never admitted, so the acceptance is an earlier
-				// request's. An admission refusal may have raced its own.
-				s.writeAttachmentReplay(w, rec)
-			} else {
-				s.writeAttachmentAcceptance(w, rec)
-			}
-			return true
+		if rec, err := store.AcceptedAttachmentReceipt(agentID, requestID); err == nil {
+			return rec, nil
 		}
 	}
-	writeAPIError(w, apiError(runtime.CodeInternal, "cannot verify the Send decision; check its status before retrying"))
+	return state.AttachmentReceipt{}, apiError(runtime.CodeInternal, "cannot verify the Send decision; check its status before retrying")
+}
+
+func (s *Server) recordDraftRefusal(w http.ResponseWriter, agentID, requestID, reason string) bool {
+	rec, ae := resolveDraftRefusal(s.stateStore, agentID, requestID, reason)
+	switch {
+	case ae != nil:
+		writeAPIError(w, ae)
+	case rec.RequestID == "":
+		return false
+	case reason == "message_too_large":
+		// This body was never admitted. Replay the earlier request.
+		s.writeAttachmentReplay(w, rec)
+	default:
+		s.writeAttachmentAcceptance(w, rec)
+	}
 	return true
 }
 

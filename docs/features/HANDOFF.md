@@ -115,7 +115,17 @@ Follow the selected skill. Archives are not live queues.
   displayed held ID and revision when a second entry is pending. Focused runtime
   FTS5 race checks passed. On pin `f2df504a`, spec checks, both full Go variants
   and `make build` passed with the verified `e46b03a6` UI assets. Logs are under
-  `async-codex-questions/` in project resources. Next R83 step is moving admission.
+  `async-codex-questions/` in project resources.
+  The ordinary Send checkpoint moves replay, recovery claims, assignment routing, wake and
+  admission into a private operation. HTTP retains upload slots, cleanup and the reply writers.
+  Runtime still owns atomic admission and asynchronous delivery. Focused shuffled server
+  checks passed in plain SQLite and with the FTS5 race detector, including the R188 writers,
+  multipart cleanup, moved assignment replay, recovery and promotion. Focused FTS5 race
+  checks of quota admission, unwritten markers and the state writer inventory passed.
+  Process-free SQLite tests cover claim-before-write, replay and draft refusal. A mutation
+  that incorrectly transferred files on refusal failed its test. Broad checks stay with the
+  coordinator on a combined pin. Review ordinary Send before migrating promotion, Steer and
+  Send now as separate checkpoints.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -340,6 +350,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- [Application services R83 ordinary Send](../ready-changes/application-services-and-server-composition.md) —
+  review the checkpoint titled `Extract ordinary Send admission` for TS-01.R75/R83,
+  TS-02.R73, TS-03.R99 and TS-08.R188. Check replay, recovery settlement, attachment
+  ownership, and admission before asynchronous delivery.
 
 - [Asynchronous Codex questions](../ready-changes/asynchronous-codex-questions.md) —
   review async question commits in `bcaa5ba8^..e46b03a6` for FS-03.R142–R143 and
