@@ -44,7 +44,7 @@ export async function settleRecoveryLocally(agentId: string, requestId: string) 
     if (pending.draftMark || ownsDraft()) {
       await clearSentChatDraft(agentId, pending.text, pending.draftMark);
       if (pending.files.length) {
-        await removeAcceptedAttachments(agentId, pending.files.map((file) => file.id), getChatDraft(agentId) !== "");
+        await removeAcceptedAttachments(agentId, pending.files.map((file) => file.id));
       }
     }
   } finally {

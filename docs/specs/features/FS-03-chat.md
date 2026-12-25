@@ -1457,6 +1457,8 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   visible before Send and enforced by the host; rejected items name the reason without discarding
   other attachments or typed text. Preparation and delivery have distinct visible states. A newer
   same-agent draft created during an earlier send is never cleared or overwritten by its outcome.
+  This also applies when another tab in the same browser saves the draft. After acceptance, a
+  fresh tab restores the saved files that were outside the accepted submission.
   Selecting, removing, previewing or retrying an attachment never sends a prompt. This feature adds
   no image editor, OCR/transcription service, server-side ZIP extraction or external hosting.
   Dropped folders become ordinary ZIP attachments named after the folder, preserving nested
@@ -1998,6 +2000,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   misleading MIME/name, incomplete upload, unavailable capability, and storage failure. Typed text
   and accepted attachments survive rejection; concurrent sends preserve newer drafts. *Verify:*
   negative API tests, component tests and bounded-allocation checks.
+  Delay acceptance in one tab while another saves a newer file selection. Open a fresh tab and
+  verify the unsent files and their bytes restore. Also check that accepting the last file clears
+  the draft's attachment indicator once its send receipt is settled. *Verify:* `chat-attachments-browser.mjs`.
   For dropped folders, also check the generated name against the host's rules, the exact archive
   byte, entry and directory depth limits, and ordered admission while a read is stalled.
   *Verify:* `attachmentDrop.test.tsx`, `folderArchive.test.ts`.

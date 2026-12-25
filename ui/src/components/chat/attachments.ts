@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { AttachmentCapabilities, AttachmentDescriptor } from "../../api/types";
-import { noteDraftChange, registerDraftEvictionListener } from "./draftIndex";
+import { ensureAttachmentDraftIndexed, noteDraftChange, registerDraftEvictionListener } from "./draftIndex";
 import { reportBrowserDiagnostic } from "../../lib/browserDiagnostics";
 import { blobReadable } from "../../lib/readableBlob";
 import { folderArchive } from "./folderArchive";
@@ -364,7 +364,15 @@ export async function persistAttachments(agentId: string, files: DraftAttachment
   await queueDraftWrite(agentId, (store) => {
     if ((draftVersions.get(agentId) ?? 0) !== version) return;
     if (files.length === 0) store.delete(agentId);
-    else store.put({ entries: files.map(({ id, name, type, size, blob }) => ({ id, name, type, size, blob })) }, agentId);
+    else {
+      const write = store.put({ entries: files.map(({ id, name, type, size, blob }) => ({ id, name, type, size, blob })) }, agentId);
+      write.onsuccess = () => {
+        if ((draftVersions.get(agentId) ?? 0) !== version) return;
+        // The request runs under the write lock. An earlier cleanup may have
+        // cleared the index while this transaction was waiting for that lock.
+        try { ensureAttachmentDraftIndexed(agentId); } catch { /* Still save the bytes. */ }
+      };
+    }
   });
 }
 
@@ -378,13 +386,36 @@ export function touchAttachmentDraft(agentId: string, files: DraftAttachment[], 
   }
 }
 
-export async function removeAcceptedAttachments(agentId: string, acceptedIds: string[], hasText: boolean) {
+export async function removeAcceptedAttachments(agentId: string, acceptedIds: string[]) {
   const restored = await restoreAttachments(agentId);
   const existing = draftsInMemory.get(agentId) ?? restored;
   const accepted = new Set(acceptedIds);
   const remaining = existing.filter((file) => !accepted.has(file.id));
-  touchAttachmentDraft(agentId, remaining, hasText, false);
-  await persistAttachments(agentId, remaining);
+  // Remove sent files from this tab immediately. Let an already queued edit
+  // reach storage so the following transaction can filter that edit too.
+  draftsInMemory.set(agentId, remaining);
+  draftListeners.get(agentId)?.forEach((listener) => listener(remaining));
+  await queueDraftWrite(agentId, (store) => {
+    const read = store.get(agentId);
+    read.onsuccess = () => {
+      const saved = read.result as PersistedDraft | undefined;
+      if (!Array.isArray(saved?.entries)) return;
+      const entries = saved.entries.filter((file) => !accepted.has(file?.id));
+      if (entries.length === saved.entries.length) return;
+      if (entries.length) store.put({ entries }, agentId);
+      else store.delete(agentId);
+    };
+  });
+  // Project the committed selection under the same store's write lock. An
+  // empty index entry here must not schedule another, unconditional delete.
+  await queueDraftWrite(agentId, (store) => {
+    const read = store.get(agentId);
+    read.onsuccess = () => {
+      const saved = read.result as PersistedDraft | undefined;
+      try { noteDraftChange(agentId, { attachments: !!saved?.entries?.length }, false, "index-only"); }
+      catch { /* The durable selection is already settled. */ }
+    };
+  });
   return remaining;
 }
 
@@ -480,5 +511,5 @@ export async function clearPendingAttachmentSend(agentId: string, requestId?: st
   if (!cleared) return;
   const latest = pendingInMemory.get(agentId);
   if (!latest || latest.requestId === requestId) pendingInMemory.set(agentId, null);
-  noteDraftChange(agentId, { pending: false }, false);
+  noteDraftChange(agentId, { pending: false }, false, "index-only");
 }

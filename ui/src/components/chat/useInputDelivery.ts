@@ -211,7 +211,7 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
         }
       }
       if (hasFiles) {
-        try { await removeAcceptedAttachments(agentId, pending.files.map((file) => file.id), getChatDraft(agentId) !== ""); }
+        try { await removeAcceptedAttachments(agentId, pending.files.map((file) => file.id)); }
         catch { storageError("Message was accepted, but attachment cleanup could not be saved. Remove any sent files before sending again."); }
       }
       if (ownsView()) {

@@ -229,7 +229,7 @@ async function mutate<T>(agentId: string, current: Current, change: (record: Dra
     current.pieces = next.pieces;
     if (textOf(next.pieces) !== before) current.publish(textOf(next.pieces));
   }
-  if (acceptedFiles.size) await removeAcceptedAttachments(agentId, [...acceptedFiles], next.pieces.length > 0).catch(current.error);
+  if (acceptedFiles.size) await removeAcceptedAttachments(agentId, [...acceptedFiles]).catch(current.error);
   return result!;
 }
 

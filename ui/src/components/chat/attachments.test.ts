@@ -21,7 +21,7 @@ describe("shared attachment drafts", () => {
     const newer = file("newer");
     rememberAttachments(agentId, [sent]);
 
-    const accepted = removeAcceptedAttachments(agentId, [sent.id], true);
+    const accepted = removeAcceptedAttachments(agentId, [sent.id]);
     rememberAttachments(agentId, [sent, newer]);
 
     await expect(accepted).rejects.toThrow("IndexedDB is unavailable");

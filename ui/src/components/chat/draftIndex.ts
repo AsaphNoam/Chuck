@@ -27,7 +27,16 @@ export function hasPersistedAttachmentDraft(agentId: string) {
   return entry?.attachments === true || entry?.pending === true;
 }
 
-export function noteDraftChange(agentId: string, change: { text?: boolean; attachments?: boolean; pending?: boolean; queueEdit?: boolean }, edited = true) {
+export function ensureAttachmentDraftIndexed(agentId: string) {
+  if (!readIndex()[agentId]?.attachments) noteDraftChange(agentId, { attachments: true }, false, "index-only");
+}
+
+export function noteDraftChange(
+  agentId: string,
+  change: { text?: boolean; attachments?: boolean; pending?: boolean; queueEdit?: boolean },
+  edited = true,
+  emptyDraft: "prune" | "index-only" = "prune",
+) {
   const index = readIndex();
   const existing = index[agentId];
   const next: DraftIndexEntry = {
@@ -49,7 +58,7 @@ export function noteDraftChange(agentId: string, change: { text?: boolean; attac
     .map(([id]) => id);
   evicted.forEach((id) => delete index[id]);
   localStorage.setItem(indexKey, JSON.stringify(index));
-  if (removed) {
+  if (removed && emptyDraft === "prune") {
     pruneTextDrafts([agentId]);
     void deleteAttachmentDrafts([agentId]).catch(() => undefined);
     notifyEvicted([agentId], false);

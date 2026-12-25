@@ -1176,26 +1176,6 @@ Go paging tests passed. Stubbed 390px Chromium reached all 2,100 replies exactly
 once in four selections with 0.25px maximum drift. Physical pairing remains in
 [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
-### CHAT-ATTACH-TABS-1 — Late acceptance deletes another tab's saved files — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** (existing behavior, FS-03.R84/R86, INV §§5/19). In the same browser profile,
-tab A sends file A. Before acceptance, tab B saves A plus B for the same agent.
-`useInputDelivery.ts` calls `removeAcceptedAttachments` in `attachments.ts:381–388`.
-It filters A's page-local cache and persists an empty selection over the newer record.
-The version guard is page-local too. A Chromium probe of the real storage helpers at
-`76663fd6` restored [A, B] in a fresh page before cleanup and [] afterward. Reload loses
-unsent B. The existing attachments test shares one cache and lacks IndexedDB.
-The draft owner should condition cleanup on the durable selection in a read-write
-transaction, preserve the index's attachment flag and check that a fresh page restores
-only B after delayed acceptance. Include the last-file path through draftIndex deletion.
-This is the separate baseline issue anticipated by R189.
-
-The scoped repair and Chromium probe are in the working tree. The probe reproduced the
-loss before the repair and verified restored bytes, the attachment flag, and last-file
-recovery afterward. The orchestrator armed independent check `tk_bd9d0872b03db9a2`.
-Closure continuation `tk_041855e658b21cd1` owns verdict reconciliation and scoped staging
-alongside R188. Evidence and the standalone patch are in shared resources `chat-attach-tabs-1/`.
-
 ### SETUP-CLOSURE-RUNTIME-1 — cancellation escalation verification — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 **Must fix · cause undetermined.** During setup-diagnostic closure, loopback-enabled
