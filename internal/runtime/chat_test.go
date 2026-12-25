@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -50,42 +49,6 @@ func TestNewSessionMetaAwarenessAlwaysEncodesResolvedChoice(t *testing.T) {
 	}
 }
 
-var (
-	fakeOnce sync.Once
-	fakePath string
-	fakeErr  error
-)
-
-// buildFakeACP compiles the standalone fake ACP CLI once and returns its path.
-func buildFakeACP(t *testing.T) string {
-	t.Helper()
-	fakeOnce.Do(func() {
-		dir := t.TempDir()
-		out := filepath.Join(dir, "fakeacp")
-		cmd := exec.Command("go", "build", "-o", out, "./testdata/fakeacp")
-		if b, err := cmd.CombinedOutput(); err != nil {
-			fakeErr = err
-			t.Logf("build fakeacp: %s", b)
-			return
-		}
-		fakePath = out
-	})
-	if fakeErr != nil {
-		t.Fatalf("build fakeacp: %v", fakeErr)
-	}
-	// The binary lives under the first builder's TempDir, which is removed at
-	// that test's end. Rebuild per top-level test by resetting if missing.
-	if _, err := os.Stat(fakePath); err != nil {
-		out := filepath.Join(t.TempDir(), "fakeacp")
-		cmd := exec.Command("go", "build", "-o", out, "./testdata/fakeacp")
-		if b, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("rebuild fakeacp: %v\n%s", err, b)
-		}
-		fakePath = out
-	}
-	return fakePath
-}
-
 // newChatTest builds a ChatRuntime wired to the fake CLI plus a temp state store
 // pre-seeded with an agent identity row (FK target for running/status).
 func newChatTest(t *testing.T, scenario string) (*ChatRuntime, LaunchSpec) {
@@ -118,7 +81,7 @@ func newChatTest(t *testing.T, scenario string) (*ChatRuntime, LaunchSpec) {
 		Cwd:         t.TempDir(),
 		BackendType: "claude-acp",
 		ModelID:     "claude-sonnet-4-6",
-		Env:         []string{"FAKEACP_SCENARIO=" + scenario, "HOME=" + os.Getenv("HOME")},
+		Env:         []string{"FAKEACP_SCENARIO=" + scenario, "HOME=" + t.TempDir()},
 		// Production launches always carry a generation; with one, every turn
 		// writes the durable row the composition check reads (TS-01.R46).
 		Generation: "g_test",

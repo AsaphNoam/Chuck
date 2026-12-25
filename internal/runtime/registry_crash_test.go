@@ -3,7 +3,6 @@ package runtime
 import (
 	"context"
 	"errors"
-	"os"
 	"testing"
 	"time"
 
@@ -33,7 +32,7 @@ func TestRegistryForgetsAgentAfterCrash(t *testing.T) {
 
 	spec := LaunchSpec{
 		Agent: agent, Cwd: t.TempDir(), BackendType: "claude-acp", ModelID: "claude-sonnet-4-6",
-		Env: []string{"FAKEACP_SCENARIO=crash_midturn", "HOME=" + os.Getenv("HOME")},
+		Env: []string{"FAKEACP_SCENARIO=crash_midturn", "HOME=" + t.TempDir()},
 	}
 	ctx := context.Background()
 	h, err := r.Launch(ctx, spec)
@@ -107,7 +106,7 @@ func TestResumedAgentCrashCarriesItsGeneration(t *testing.T) {
 	spec := LaunchSpec{
 		Agent: agent, Cwd: t.TempDir(), BackendType: "claude-acp", ModelID: "claude-sonnet-4-6",
 		Generation: "gen-resume-1", LastSessionID: "prior-session-id",
-		Env: []string{"FAKEACP_SCENARIO=crash_midturn", "HOME=" + os.Getenv("HOME")},
+		Env: []string{"FAKEACP_SCENARIO=crash_midturn", "HOME=" + t.TempDir()},
 	}
 	ctx := context.Background()
 	h, err := r.Resume(ctx, spec)
@@ -142,7 +141,7 @@ func TestResumedAgentCrashCarriesItsGeneration(t *testing.T) {
 
 	// A second Resume on the same agent must not be blocked by stale ownership.
 	spec.Generation = "gen-resume-2"
-	spec.Env = []string{"FAKEACP_SCENARIO=stream_text", "HOME=" + os.Getenv("HOME")}
+	spec.Env = []string{"FAKEACP_SCENARIO=stream_text", "HOME=" + t.TempDir()}
 	if _, err := r.Resume(ctx, spec); err != nil {
 		t.Fatalf("re-resume after crash: %v", err)
 	}
@@ -176,7 +175,7 @@ func TestCancelEscalatedExitHookCarriesCancelledEnding(t *testing.T) {
 	ctx := context.Background()
 	h, err := r.Launch(ctx, LaunchSpec{
 		Agent: agent, Cwd: t.TempDir(), BackendType: "claude-acp", ModelID: "claude-sonnet-4-6",
-		Generation: "gen-cancel", Env: []string{"FAKEACP_SCENARIO=ignore_cancel", "HOME=" + os.Getenv("HOME")},
+		Generation: "gen-cancel", Env: []string{"FAKEACP_SCENARIO=ignore_cancel", "HOME=" + t.TempDir()},
 	})
 	if err != nil {
 		t.Fatalf("Launch: %v", err)

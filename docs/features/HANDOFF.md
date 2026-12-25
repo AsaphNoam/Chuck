@@ -51,8 +51,20 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
-No implementation or review is running. These changes are implemented and reviewed; each waits
-only on the acceptance named here. [Ready changes](../ready-changes/README.md) has their status.
+- [Agent execution and lifecycle](../ready-changes/agent-execution-and-lifecycle.md) — slice 1
+  shares a lazy fake ACP build per suite and gives each test a private executable.
+  New, Load refusal/retry and Fork characterization passed focused checks. Runtime
+  and fixture race checks, suite cleanup after a build failure, and focused server
+  registration, launch recovery, and terminal bootstrap checks passed. The normal repeated
+  and shuffled runtime groups went from 14 peer builds to one. The matched server
+  build-count runs are in progress. Evidence is in project resources under
+  `agent-execution-lifecycle/`. The orchestrator schedules independent review.
+  Start the New opener extraction after TURN-TRIAL repair/check releases `chat.go` and
+  `queue_steer_test.go`. Sequence provider integration after the opener and coordinate
+  shared server integration with the application-services owner.
+
+These other changes are implemented and reviewed. Each waits on the acceptance named here.
+[Ready changes](../ready-changes/README.md) has their status.
 
 | Change | Waits on |
 |---|---|

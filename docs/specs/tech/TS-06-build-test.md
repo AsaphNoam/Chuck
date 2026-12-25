@@ -750,7 +750,7 @@ dashboard between discovery and connection, including on redial, and assert that
 receives no command. Confirm no unrelated signal, command routing,
 duplicate process or prompt. Ubuntu CI alone cannot certify Windows access.
 
-**R48 (planned) — Reuse the fake ACP build and isolate execution.** Extend R9 and R35 for
+**R48 — Reuse the fake ACP build and isolate execution.** Extend R9 and R35 for
 TS-01.R56–R64. Runtime and server test binaries each lazily build the standard fake ACP peer
 once in a suite-owned temporary directory. Synchronize first use and retain build failure
 diagnostics for every caller. Never cache a test's temporary path. Give each caller a private

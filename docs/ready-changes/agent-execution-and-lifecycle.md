@@ -1,6 +1,6 @@
 # Agent execution and lifecycle
 
-**State:** Waiting to start
+**State:** In progress
 **Why:** New launch and wake paths should inherit the existing execution safety guarantees.
 **Relevant requirements:** [TS-01.R56–R64](../specs/tech/TS-01-architecture.md#session-opening-and-agent-lifecycle),
 TS-06.R48, TS-02.R54, TS-02.R69, TS-04.R95, TS-04.R127, TS-10.R48, TS-12.R15–R16.

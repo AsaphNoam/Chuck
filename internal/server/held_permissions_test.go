@@ -48,7 +48,7 @@ func readHeldTranscript(t *testing.T, srv *Server, path string) heldTranscript {
 // out of history, and cleared once it resolves.
 func TestUnsavedPermissionStaysApprovable(t *testing.T) {
 	srv := testServer(t, true)
-	srv.registry.Chat().SetCommand(buildServerFakeACP(t))
+	srv.registry.Chat().SetCommand(buildFakeACP(t))
 	srv.registry.SetPersistence(srv.configStore.Home(), func(home, id string, meta *runtime.SessionMetaData) (runtime.TranscriptWriter, error) {
 		w, err := transcript.Open(home, id, meta)
 		return permissionAppendFailureWriter{w}, err

@@ -39,7 +39,7 @@ func startPermAgent(t *testing.T, skip bool, timeout string) (*ChatRuntime, *Han
 	env := []string{
 		"FAKEACP_SCENARIO=permission",
 		"FAKEACP_SENTINEL=" + sentinel,
-		"HOME=" + os.Getenv("HOME"),
+		"HOME=" + t.TempDir(),
 	}
 	if title := os.Getenv("FAKEACP_PERMISSION_TITLE"); title != "" {
 		env = append(env, "FAKEACP_PERMISSION_TITLE="+title)
@@ -723,7 +723,7 @@ func TestCrashMidTurn(t *testing.T) {
 	c.command = bin
 	h, err := c.Start(context.Background(), LaunchSpec{
 		Agent: agent, Cwd: t.TempDir(), BackendType: "claude-acp", ModelID: "claude-sonnet-4-6",
-		Env: []string{"FAKEACP_SCENARIO=crash_midturn", "HOME=" + os.Getenv("HOME")},
+		Env: []string{"FAKEACP_SCENARIO=crash_midturn", "HOME=" + t.TempDir()},
 	})
 	if err != nil {
 		t.Fatalf("Start: %v", err)

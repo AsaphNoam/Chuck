@@ -8,10 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -19,25 +17,6 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
-
-var (
-	fakeBuildOnce sync.Once
-	fakeBuildPath string
-)
-
-// buildFakeACP compiles the fake ACP CLI (in the runtime package's testdata) for
-// the server integration tests.
-func buildFakeACP(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	out := filepath.Join(dir, "fakeacp")
-	cmd := exec.Command("go", "build", "-o", out, "../runtime/testdata/fakeacp")
-	if b, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build fakeacp: %v\n%s", err, b)
-	}
-	fakeBuildOnce.Do(func() { fakeBuildPath = out })
-	return out
-}
 
 // sseFrame is one parsed SSE frame.
 type sseFrame struct {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -67,7 +66,7 @@ func TestRegisterMessagingMCPWritesHTTPConfigAndCleanup(t *testing.T) {
 
 func TestMailActivationStartsIdleAgentWithoutMutatingMailProvenance(t *testing.T) {
 	srv := testServer(t, true)
-	fake := buildServerFakeACP(t)
+	fake := buildFakeACP(t)
 	promptDump := filepath.Join(t.TempDir(), "prompt.json")
 	srv.registry.Chat().SetCommand(fake)
 
@@ -83,7 +82,7 @@ func TestMailActivationStartsIdleAgentWithoutMutatingMailProvenance(t *testing.T
 		Cwd:         t.TempDir(),
 		BackendType: "claude-acp",
 		ModelID:     "claude-sonnet-4-6",
-		Env:         []string{"FAKEACP_SCENARIO=stream_text", "FAKEACP_PROMPT_DUMP=" + promptDump, "HOME=" + os.Getenv("HOME")},
+		Env:         []string{"FAKEACP_SCENARIO=stream_text", "FAKEACP_PROMPT_DUMP=" + promptDump, "HOME=" + t.TempDir()},
 	}
 	h, err := srv.registry.Launch(context.Background(), spec)
 	if err != nil {
@@ -127,14 +126,4 @@ func TestMailActivationStartsIdleAgentWithoutMutatingMailProvenance(t *testing.T
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-}
-
-func buildServerFakeACP(t *testing.T) string {
-	t.Helper()
-	out := filepath.Join(t.TempDir(), "fakeacp")
-	cmd := exec.Command("go", "build", "-o", out, "../runtime/testdata/fakeacp")
-	if b, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build fakeacp: %v\n%s", err, b)
-	}
-	return out
 }

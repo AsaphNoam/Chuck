@@ -234,7 +234,7 @@ func startQuestionAgent(t *testing.T, scenario string, skip bool, env ...string)
 	c.command = bin
 	spec := LaunchSpec{Agent: agent, Cwd: t.TempDir(), BackendType: "claude-acp", ModelID: "claude-sonnet-4-6",
 		SkipPerms: skip, Generation: "g_q",
-		Env: append([]string{"FAKEACP_SCENARIO=" + scenario, "FAKEACP_QUESTION_LOG=" + log, "HOME=" + os.Getenv("HOME")}, env...)}
+		Env: append([]string{"FAKEACP_SCENARIO=" + scenario, "FAKEACP_QUESTION_LOG=" + log, "HOME=" + t.TempDir()}, env...)}
 	h, err := c.Start(context.Background(), spec)
 	if err != nil {
 		t.Fatalf("Start: %v", err)

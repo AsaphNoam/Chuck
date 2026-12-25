@@ -6,8 +6,17 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
+	"github.com/AsaphNoam/Chuck/internal/testfixture"
 )
+
+var fakeACP testfixture.FakeACP
+
+func buildFakeACP(t *testing.T) string {
+	t.Helper()
+	return fakeACP.Copy(t)
+}
 
 // TestMain makes provider selection hermetic: launch tests use a fake ACP
 // adapter, but the shared resolver still requires a selectable Claude/Codex
@@ -21,6 +30,9 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "bootstrap:", err)
 		os.Exit(1)
 	}
+	if err := os.Unsetenv(providerexec.RuntimeRootEnv); err != nil {
+		panic(err)
+	}
 	dir, err := os.MkdirTemp("", "chuck-providers-")
 	if err != nil {
 		panic(err)
@@ -33,6 +45,11 @@ func TestMain(m *testing.M) {
 		os.Setenv(key, path)
 	}
 	code := m.Run()
-	os.RemoveAll(dir)
+	for _, err := range []error{fakeACP.Close(), os.RemoveAll(dir)} {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			code = 1
+		}
+	}
 	os.Exit(code)
 }

@@ -44,7 +44,7 @@ func testStopDisconnectDuringJournalClose(t *testing.T, action string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.registry.Chat().SetCommand(buildServerFakeACP(t))
+	s.registry.Chat().SetCommand(buildFakeACP(t))
 	closing, release, closed := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	releaseWriter := func() { once.Do(func() { close(release) }) }
