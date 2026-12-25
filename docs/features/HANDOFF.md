@@ -1268,7 +1268,7 @@ The orchestrator queued continuation `tk_efa6d2003d1db2af` for the next plain
 and FTS5 full runs after the older project-wide runs finish. The earlier
 interrupted plain run is partial evidence.
 
-### CANCEL-CHECK-CLI-1 — full-suite verification failure — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### CANCEL-CHECK-CLI-1 — full-suite verification failure — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 **Must fix before claiming clean completion checks.** During the Cancel-before-submit
 unit's loopback-capable `make test` on the shared working tree, untagged
@@ -1303,6 +1303,20 @@ INV §§4/6/17/18). Preserve the stale and fresh Stop checks (FS-22.A7).
 Keep open until repaired (TS-06.R5/R35). Shared evidence and the disposable
 diagnostic patch are in `cancel-check-cli-1/`. Original log in
 `cancel-before-submit/chuck-cancel-test-final.log`.
+
+**Independent fix check on `e50e7662` — Must fix remains** (TS-10.R17,
+TS-06.R35, INV §§4/6/17/18). The CLI source isolation, diagnostics and
+stale/fresh Stop checks hold. The server test blocks guard acquisition.
+Once a launch owns the guard, holding publication at `codexprofile.go:366`
+through shutdown reproduces a late database write. A real FIFO blocking the
+manifest read at line 168 reproduces it too. After five seconds
+`quiesceLifecycle` logs and returns. `Server.Start` returned nil with a
+reserved starting task and provisional agent. Only releasing publication
+returned the task to ready, after the caller could close the store. No late
+manifest or adapter start was observed. The server/runtime owner should
+settle the provisional launch and reservation before returning and fence late
+cleanup from the closed store. Check both sides of release with the guard
+already acquired. Shared evidence in `cancel-check-cli-1/independent-*`.
 
 <a id="arch-post030"></a>
 
