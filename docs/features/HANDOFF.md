@@ -118,8 +118,10 @@ Follow the selected skill. Archives are not live queues.
   withdrawing replay shown as sent, an unsteered held message shown as sent, a Steer outcome the
   reply did not name, and a refused phone Steer that kept its spent request ID. A refused Steer
   with files still keeps its spent ID on both shells, because the reply is an untyped 500.
-  Next is R189. Its storage and `AgentScreen.tsx` owners released their files in `3119fa01`
-  and `b369fa7c`. R190 precedes R191, and R193 waits on TS-04.R144–R145.
+  R188 is `14ad4032`; review is `tk_27366729bc560a08`. R189 is the commit titled "Share composer
+  attachment drafts between desktop and phone" and needs its own review. It fixes a removed file
+  returning when another was attached before a render, and a replaced agent's storage error
+  showing on the next agent. Next is R190, then R191. R193 waits on TS-04.R144–R145.
 
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
 [Ready changes](../ready-changes/README.md) has their status.

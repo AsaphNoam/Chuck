@@ -7,11 +7,12 @@ import { invalidateHeldReads, readHeldRecovery, reconcileSteerRecovery, withdraw
 import { useHeldStore } from "../../store/heldStore";
 import { RunningTasks } from "./RunningTasks";
 import { matchesPromptDelivery, undeliveredQueued, useTranscriptStore } from "../../store/transcriptStore";
-import { bumpChatDraftRevision, getChatDraft, setChatDraft, subscribeChatDraft } from "./drafts";
+import { getChatDraft, setChatDraft, subscribeChatDraft } from "./drafts";
 import { useAutocomplete } from "./autocomplete";
 import { InlinePickLayer } from "./InlinePickLayer";
 import { useComposerEditing } from "./useComposerEditing";
-import { addFiles, useDroppedFiles, ATTACHMENT_RESTORE_NOTICE, DROP_READING_NOTICE, attachmentErrorForStorage, hasPersistedAttachmentDraft, isPreviewImage, persistAttachments, restoreAttachments, subscribeAttachmentDraft, touchAttachmentDraft, type DraftAttachment } from "./attachments";
+import { DROP_READING_NOTICE, isPreviewImage } from "./attachments";
+import { useAttachmentDraft } from "./useAttachmentDraft";
 import { useInputDelivery } from "./useInputDelivery";
 import { DraftAttachments } from "./AttachmentView";
 import type { AttachmentCapabilities } from "../../api/types";
@@ -46,9 +47,10 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
   // Steer's outcome is best-effort by nature and the two outcomes mean different
   // things, so it is reported rather than left to be inferred (FS-03.R50).
   const [notice, setNotice] = useState<string | null>(null);
-  const [files, setFiles] = useState<DraftAttachment[]>([]);
-  const [filesReady, setFilesReady] = useState(() => !hasPersistedAttachmentDraft(agentId));
-  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const {
+    files, ready: filesReady, error: attachmentError, setError: setAttachmentError, add: addAttachments, remove: removeAttachment,
+    drop: dropFiles, readingDrops, dropErrors, clearDropErrors,
+  } = useAttachmentDraft(agentId, attachmentCapabilities);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const held = useHeldStore((state) => state.byAgent[agentId]);
   const queue = useHeldStore((state) => state.queueSnapshotByAgent[agentId]?.chat_queue);
@@ -127,54 +129,9 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
   }, [agentId, replaceDraftBaseline]);
 
   useEffect(() => {
-    let current = true;
     setError(null);
     setNotice(null);
-    setFiles([]);
-    const needsAttachmentRestore = hasPersistedAttachmentDraft(agentId);
-    setFilesReady(!needsAttachmentRestore);
-    setAttachmentError(null);
-    if (needsAttachmentRestore) {
-      void restoreAttachments(agentId).then((restored) => { if (current) { setFiles(restored); setFilesReady(true); } }).catch(() => { if (current) setAttachmentError("Saved attachments could not be restored. Reload before sending to avoid losing them."); });
-    }
-    return () => { current = false; };
   }, [agentId]);
-
-  useEffect(() => subscribeAttachmentDraft(agentId, setFiles), [agentId]);
-
-  const saveFiles = (next: DraftAttachment[]) => {
-    setFiles(next);
-    setAttachmentError(null);
-    const indexed = touchAttachmentDraft(agentId, next, text !== "");
-    bumpChatDraftRevision(agentId);
-    if (!indexed) setAttachmentError(attachmentErrorForStorage());
-    void persistAttachments(agentId, next).catch(() => setAttachmentError(attachmentErrorForStorage()));
-  };
-
-  // Admissions can follow each other before a render, so each one joins the
-  // set the previous one produced.
-  const filesRef = useRef(files);
-  filesRef.current = files;
-  const canAttach = () => {
-    if (!filesReady) setAttachmentError((error) => error ?? ATTACHMENT_RESTORE_NOTICE);
-    return filesReady;
-  };
-  const acceptFiles = (list: FileList | File[], source: "picker" | "paste" | "drop") => {
-    if (!canAttach()) return [];
-    const current = filesRef.current;
-    const result = addFiles(current, list, source, attachmentCapabilities);
-    if (result.files.length !== current.length) {
-      filesRef.current = result.files;
-      saveFiles(result.files);
-    }
-    if (source !== "drop") {
-      clearDropErrors();
-      setAttachmentError(result.errors[0] ?? null);
-    }
-    return result.errors;
-  };
-  const { drop: dropFiles, reading: readingDrops, errors: dropErrors, clearErrors: clearDropErrors } =
-    useDroppedFiles(agentId, () => filesRef.current.length, attachmentCapabilities?.max_files, (file) => acceptFiles([file], "drop"));
 
   const onPaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const images = [...event.clipboardData.items]
@@ -182,7 +139,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
       .map((item) => item.getAsFile())
       .filter((file): file is File => !!file);
     if (!images.length) return;
-    acceptFiles(images, "paste");
+    addAttachments(images, "paste");
     // Keep any available text once through the normal textarea paste behavior.
     if (!event.clipboardData.getData("text/plain")) event.preventDefault();
   };
@@ -271,9 +228,9 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
       onDragEnter={(event) => { if ([...event.dataTransfer.types].includes("Files")) { event.preventDefault(); setDraggingFiles(true); } }}
       onDragOver={(event) => { if ([...event.dataTransfer.types].includes("Files")) event.preventDefault(); }}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingFiles(false); }}
-      onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDraggingFiles(false); if (canAttach()) dropFiles(event.dataTransfer); }}>
-      <input ref={pickerRef} className="ad-visually-hidden" type="file" multiple aria-label="Choose files to attach" onChange={(event) => { if (event.target.files) acceptFiles(event.target.files, "picker"); event.target.value = ""; }} />
-      <DraftAttachments files={files} onRemove={(id) => saveFiles(files.filter((file) => file.id !== id))} disabled={sending} />
+      onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDraggingFiles(false); dropFiles(event.dataTransfer); }}>
+      <input ref={pickerRef} className="ad-visually-hidden" type="file" multiple aria-label="Choose files to attach" onChange={(event) => { if (event.target.files) addAttachments(event.target.files, "picker"); event.target.value = ""; }} />
+      <DraftAttachments files={files} onRemove={removeAttachment} disabled={sending} />
       {!!trackedSends.length && <div className="chat-queue-send-status" role="status">
         <span>A previous Send needs confirmation. You can keep editing unrelated text.</span>
         <button type="button" className="ad-button-secondary" disabled={sending || offline} onClick={() => void checkTracked()}>Check Send status</button>

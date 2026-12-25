@@ -61,7 +61,7 @@ import { PhoneIcon } from "./PhoneIcon";
 import { PhoneSheet } from "./PhoneSheet";
 import { usePullUpRefresh } from "./pullUpRefresh";
 import { recallPlace, rememberPlace } from "./scrollMemory";
-import { bumpChatDraftRevision, getChatDraft, setChatDraft, subscribeChatDraft } from "../components/chat/drafts";
+import { getChatDraft, setChatDraft, subscribeChatDraft } from "../components/chat/drafts";
 import { useAutocomplete } from "../components/chat/autocomplete";
 import { InlinePickLayer } from "../components/chat/InlinePickLayer";
 import { expandPicks, writePickClipboard, type InlinePick } from "../components/chat/inlinePicks";
@@ -70,7 +70,8 @@ import { reconcileRecoverySettlement, refreshInputQueries, withdrawHeldMessage }
 import { useInputDelivery } from "../components/chat/useInputDelivery";
 import { RecoveryOffer } from "../components/chat/RecoveryOffer";
 import { ChatQueue } from "../components/chat/ChatQueue";
-import { addFiles, useDroppedFiles, ATTACHMENT_RESTORE_NOTICE, DROP_READING_NOTICE, attachmentErrorForStorage, hasPersistedAttachmentDraft, isPreviewImage, persistAttachments, restoreAttachments, subscribeAttachmentDraft, touchAttachmentDraft, type DraftAttachment } from "../components/chat/attachments";
+import { DROP_READING_NOTICE, isPreviewImage } from "../components/chat/attachments";
+import { useAttachmentDraft } from "../components/chat/useAttachmentDraft";
 import { AssistantImageRow, DraftAttachments, MessageAttachments } from "../components/chat/AttachmentView";
 import { ContextBar } from "../components/grid/ContextBar";
 import { SubscriptionQuotaDisclosure } from "../components/chat/SubscriptionQuotaDisclosure";
@@ -522,9 +523,10 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const offline = link !== "connected";
   const client = useQueryClient();
   const [text, setText] = useState(() => getChatDraft(agentId));
-  const [attachments, setAttachments] = useState<DraftAttachment[]>([]);
-  const [attachmentsReady, setAttachmentsReady] = useState(() => !hasPersistedAttachmentDraft(agentId));
-  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const {
+    files: attachments, ready: attachmentsReady, error: attachmentError, setError: setAttachmentError, add: addAttachments,
+    remove: removeAttachment, drop: dropPhoneFiles, readingDrops, dropErrors, clearDropErrors,
+  } = useAttachmentDraft(agentId, agent?.attachment_capabilities);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const attachmentPicker = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -765,53 +767,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     if (Math.abs(shift) >= 1) window.scrollBy(0, shift);
   }, [focusNewest]);
 
-  useEffect(() => {
-    let current = true;
-    replaceDraft(getChatDraft(agentId));
-    setAttachments([]);
-    const needsAttachmentRestore = hasPersistedAttachmentDraft(agentId);
-    setAttachmentsReady(!needsAttachmentRestore);
-    setAttachmentError(null);
-    if (needsAttachmentRestore) {
-      void restoreAttachments(agentId).then((restored) => { if (current) { setAttachments(restored); setAttachmentsReady(true); } }).catch(() => { if (current) setAttachmentError("Saved attachments could not be restored. Reload before sending to avoid losing them."); });
-    }
-    return () => { current = false; };
-  }, [agentId]);
-
+  useEffect(() => { replaceDraft(getChatDraft(agentId)); }, [agentId]);
   useEffect(() => subscribeChatDraft(agentId, replaceDraft), [agentId, replaceDraft]);
-  useEffect(() => subscribeAttachmentDraft(agentId, setAttachments), [agentId]);
-
-  const saveAttachments = (next: DraftAttachment[]) => {
-    setAttachments(next);
-    setAttachmentError(null);
-    if (!touchAttachmentDraft(agentId, next, text !== "")) setAttachmentError(attachmentErrorForStorage());
-    bumpChatDraftRevision(agentId);
-    void persistAttachments(agentId, next).catch(() => setAttachmentError(attachmentErrorForStorage()));
-  };
-  // Admissions can follow each other before a render, so each one joins the
-  // set the previous one produced.
-  const attachmentsRef = useRef(attachments);
-  attachmentsRef.current = attachments;
-  const canAttach = () => {
-    if (!attachmentsReady) setAttachmentError((error) => error ?? ATTACHMENT_RESTORE_NOTICE);
-    return attachmentsReady;
-  };
-  const acceptPhoneFiles = (files: FileList | File[], source: "picker" | "paste" | "drop") => {
-    if (!canAttach()) return [];
-    const current = attachmentsRef.current;
-    const result = addFiles(current, files, source, agent?.attachment_capabilities);
-    if (result.files.length !== current.length) {
-      attachmentsRef.current = result.files;
-      saveAttachments(result.files);
-    }
-    if (source !== "drop") {
-      clearDropErrors();
-      setAttachmentError(result.errors[0] ?? null);
-    }
-    return result.errors;
-  };
-  const { drop: dropPhoneFiles, reading: readingDrops, errors: dropErrors, clearErrors: clearDropErrors } =
-    useDroppedFiles(agentId, () => attachmentsRef.current.length, agent?.attachment_capabilities?.max_files, (file) => acceptPhoneFiles([file], "drop"));
 
   // Older windows cover seqs before `anchor`; while they are shown, the live
   // window reads from the anchor, inclusive, so the two stay contiguous and a
@@ -1502,14 +1459,14 @@ export function AgentScreen({ agentId }: { agentId: string }) {
               onDragEnter={(event) => { if ([...event.dataTransfer.types].includes("Files")) { event.preventDefault(); setDraggingFiles(true); } }}
               onDragOver={(event) => { if ([...event.dataTransfer.types].includes("Files")) event.preventDefault(); }}
               onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingFiles(false); }}
-              onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDraggingFiles(false); if (canAttach()) dropPhoneFiles(event.dataTransfer); }}
+              onDrop={(event) => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDraggingFiles(false); dropPhoneFiles(event.dataTransfer); }}
               onSubmit={(event) => {
                 event.preventDefault();
                 sendPhoneMessage(false);
               }}
             >
-              <input ref={attachmentPicker} className="ad-visually-hidden" type="file" multiple aria-label="Choose files to attach" onChange={(event) => { if (event.target.files) acceptPhoneFiles(event.target.files, "picker"); event.target.value = ""; }} />
-              <DraftAttachments files={attachments} onRemove={(id) => saveAttachments(attachments.filter((file) => file.id !== id))} disabled={busy} />
+              <input ref={attachmentPicker} className="ad-visually-hidden" type="file" multiple aria-label="Choose files to attach" onChange={(event) => { if (event.target.files) addAttachments(event.target.files, "picker"); event.target.value = ""; }} />
+              <DraftAttachments files={attachments} onRemove={removeAttachment} disabled={busy} />
               {!!trackedSends.length && <div className="chat-queue-send-status phone-actions" role="status">
                 <span>A previous Send needs confirmation. You can keep editing unrelated text.</span>
                 <button type="button" disabled={busy || offline} onClick={() => void checkTracked()}>Check Send status</button>
@@ -1543,7 +1500,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
                   onBlur={() => autocomplete.clearTrigger()}
                   onPaste={(event) => {
                   const images = [...event.clipboardData.items].filter((item) => item.kind === "file" && item.type.startsWith("image/")).map((item) => item.getAsFile()).filter((file): file is File => !!file);
-                  if (images.length) { acceptPhoneFiles(images, "paste"); if (!event.clipboardData.getData("text/plain")) event.preventDefault(); }
+                  if (images.length) { addAttachments(images, "paste"); if (!event.clipboardData.getData("text/plain")) event.preventDefault(); }
                 }} />
               </label>
               <InlinePickLayer textareaRef={composerRef} text={text} picks={inlinePicks.picks} />

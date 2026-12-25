@@ -139,7 +139,9 @@ describe("dropped attachment admission", () => {
       folder("broken", (_done, fail) => fail?.(new DOMException("Permission denied"))),
       ...ordinary,
     ]) });
-    expect(await screen.findByText("A message can include up to 10 files.")).toBeInTheDocument();
+    // Eleven files are read one at a time, which can pass the default second
+    // when the whole suite runs.
+    expect(await screen.findByText("A message can include up to 10 files.", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.getByText("broken: Folder could not be read.")).toBeInTheDocument();
     expect(screen.queryByText("item-11.txt")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Send" }));

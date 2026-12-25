@@ -2774,7 +2774,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
     steered, so its pending row stays. Name a Steer's turn only when the reply carries it.
     A definite Steer refusal renews an unchanged text draft's request ID on both shells.
 
-- **R189 (planned) — Share composer attachment draft ownership.** Extend R122–R123 with
+- **R189 (implemented 2026-12-25) — Share composer attachment draft ownership.** Extend R122–R123 with
   one agent-scoped hook used by Composer and AgentScreen. Reuse the existing draft index,
   attachment storage, subscriptions, addFiles and useDroppedFiles. Route picker, paste,
   drop and removal through the same current ordered selection, updated synchronously before
@@ -2788,6 +2788,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   handoff. Preserve the storage format, 20-draft limit and browser-local lifetime.
   Keep drag visuals, focus, editing, caret and IME in each shell. Share text synchronization
   only where desktop layout-effect and phone passive-effect ordering are proven equivalent.
+  `components/chat/useAttachmentDraft.ts` owns this. Text synchronization stays in each shell.
 
 - **R190 (planned) — Project the same events without a desktop store dependency.**
   Extract the existing normalization, folding, identity and delivery predicates from

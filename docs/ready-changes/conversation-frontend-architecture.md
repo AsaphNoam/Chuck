@@ -1,6 +1,6 @@
 # Share conversation behavior and isolate shell effects
 
-**State:** In progress. R188's UI side is ready for review. R189 is next.
+**State:** In progress. R188's UI side and R189 are ready for review. R190 is next.
 **Why:** The operator wants desktop and phone to share conversation rules while preserving their different interaction and history behavior.
 **Relevant requirements:** [TS-08.R188–R193](../specs/tech/TS-08-frontend-presentation.md#220-conversation-ownership-across-desktop-and-phone),
 TS-03.R74/R97/R99, TS-13.R18/R28–R29/R34, FS-03.R2–R5/R12/R36/R48–R50/R81–R86/R100/R118/R124–R129/R132–R137,
