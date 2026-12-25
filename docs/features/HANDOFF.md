@@ -106,9 +106,12 @@ Follow the selected skill. Archives are not live queues.
   Provider has the shared startup slot after `123e609d`. Review of that opener
   checkpoint closed cleanly in `tk_098799d874cf149c`. It covered replay gating,
   Load refusal, configuration and caller-owned publication and cleanup.
-  The private archive gate landed in `1148f75f`. The
-  cancellation test checks the HTTP response, stored archive flag, and subsequent
-  start while the earlier lease is held. The checkout checkpoint moves canonical path
+  Independent review of archive and checkout (`1148f75f`, `c6943108`) closed
+  ARCHIVE-CANCEL-1 at `507d4c1e` (TS-01.R59, INV §§5/17). Both cancellation
+  regressions failed five times before repair and passed five shuffled FTS5
+  race runs each at one and four CPUs after repair. Project cancellation
+  preserves the stored flag and allows retry. Agent cancellation also releases
+  the project transition. The checkout checkpoint moves canonical path
   resolution outside the lifecycle mutex and rejects a second removal through an alias.
   The alias test failed before the repair. Both full Go variants, focused race
   checks and the build passed on the combined archive and checkout snapshot.
@@ -1152,27 +1155,6 @@ Twelve focused runtime checks passed for prompt precedence, Cancel, reset,
 startup parameters and standard rewind. No helper launches or broad suites.
 Shared Go coverage stays with `tk_efa6d2003d1db2af` and signed-in checks with
 [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-
-### Agent execution and lifecycle archive and checkout (`1148f75f`, `c6943108`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** ARCHIVE-CANCEL-1 (TS-01.R59, INV §5/§17). In
-  `internal/server/archive_gate.go:118–174` both waits can accept a cancelled
-  request. An unrelated release wakes the waiter on `changed`. Cancel while
-  the older start is still held, then release that start before the waiter
-  reacquires the mutex. It sees zero leases and returns success without
-  rechecking cancellation. On `c6943108` the project POST returned 200 and
-  persisted archived=true in 5/5 attempts. The agent gate also admitted a
-  cancelled waiter. Recheck cancellation under the lock before granting either
-  reservation, unwind counts and notify. Extend the HTTP check across this
-  wakeup and verify conflict, unchanged flags and later admission.
-  Project resources `agent-execution-lifecycle/archive-checkout/review_cancel_test.go`
-  reproduces with `go test -race -tags sqlite_fts5 ./internal/server -run '^TestReviewHTTP$' -cpu=1 -count=5`.
-  The five existing focused gate tests passed three shuffled race runs.
-  No separate checkout finding. Repair source `507d4c1e` passed focused plain
-  checks, ten FTS5 race repetitions, the tagged build and spec checks. Both
-  new regressions failed in all five pre-fix repetitions. The orchestrator
-  owns the independent check. The shared verifier has the repair source for
-  the next full Go pin. Evidence is under `agent-execution-lifecycle/archive-cancel/`.
 
 ### Conversation and frontend architecture R189 (`8e9bce3e`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
