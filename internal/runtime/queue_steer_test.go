@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -302,6 +303,140 @@ func TestHeldSuccessorOwnsGateBeforeNewerSend(t *testing.T) {
 	if err != nil || head.Delivery != "claimed" || head.ClaimTurnID != turnID || !head.IndexPending {
 		t.Fatalf("successor receipt %+v %v", head, err)
 	}
+}
+
+func TestConsumedSteerHandsOffToFreshQueueTurn(t *testing.T) {
+	for _, mode := range []string{"no cancel", "cancel grace", "cancel write", "no queue claim"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			ack, seen, ended := filepath.Join(dir, "ack"), filepath.Join(dir, "steer"), filepath.Join(dir, "ended")
+			a := newBeginPathAgent(t, "FAKEACP_STEERING=1", "FAKEACP_STEER_ACK_FILE="+ack,
+				"FAKEACP_STEER_LOG="+seen, "FAKEACP_PROMPT_END_FILE="+ended)
+			const grace = time.Second
+			a.c.SetCancelGrace(grace)
+			ctx := context.Background()
+			as, err := a.c.lookup(a.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeEntered, unblockWrite := make(chan struct{}), make(chan struct{})
+			releaseWrite := sync.OnceFunc(func() { close(unblockWrite) })
+			defer releaseWrite()
+			if mode == "cancel write" {
+				as.transport.writeSlot <- struct{}{}
+				as.transport.w = &cancelBarrierWriter{as.transport.w, writeEntered, unblockWrite}
+				<-as.transport.writeSlot
+			}
+			if err := a.c.SendPrompt(ctx, a.id, "first"); err != nil {
+				t.Fatal(err)
+			}
+			waitForChunk(t, a.ch, "working")
+			steered := make(chan error, 1)
+			go func() {
+				_, err := a.c.Steer(ctx, a.id, "correction")
+				steered <- err
+			}()
+			waitFor(t, "native Steer request", func() bool { _, err := os.Stat(seen); return err == nil })
+			a.release()
+			waitFor(t, "fake peer reset prompt hold", func() bool { _, err := os.Stat(ended); return err == nil })
+			waitFor(t, "Steer owns the gate", func() bool {
+				as.mu.Lock()
+				defer as.mu.Unlock()
+				return as.turn.steerFallback.TurnID == "t_000000000002"
+			})
+			cancelled := make(chan error, 1)
+			if mode == "cancel grace" || mode == "cancel write" {
+				go func() {
+					ok, err := a.c.Cancel(ctx, a.id)
+					if err == nil && !ok {
+						err = errors.New("Cancel did not claim the waiting Steer")
+					}
+					cancelled <- err
+				}()
+				if mode == "cancel write" {
+					select {
+					case <-writeEntered:
+					case <-time.After(5 * time.Second):
+						t.Fatal("Cancel did not enter the provider write")
+					}
+				} else if err := <-cancelled; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if held, err := a.c.SendMessageOrHold(ctx, a.id, Message{Text: "separate Send", RequestID: "next"}); err != nil || !held {
+				t.Fatalf("queued Send held=%v err=%v", held, err)
+			}
+			if mode == "no queue claim" {
+				if _, err := a.c.store.DB().Exec(`CREATE TRIGGER refuse_next_claim BEFORE UPDATE ON attachment_receipts
+WHEN NEW.request_id='next' AND NEW.delivery='claimed' BEGIN SELECT RAISE(ABORT, 'refuse claim'); END`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(ack, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-steered; err != nil {
+				t.Fatal(err)
+			}
+			if mode == "no queue claim" {
+				if got := promptTexts(t, a.promptLog); len(got) != 1 {
+					t.Fatalf("provider prompts = %q, want only the original", got)
+				}
+				receipt, err := a.c.store.AttachmentReceipt(a.id, "next")
+				if err != nil || receipt.Delivery != "held" || receipt.ClaimTurnID != "" {
+					t.Fatalf("failed claim receipt = %+v, err=%v", receipt, err)
+				}
+				as.mu.Lock()
+				turn, ok := as.claimTurnLocked()
+				as.mu.Unlock()
+				if !ok || turn != "t_000000000003" {
+					t.Fatalf("next reservation after refused claim = %q, claimed=%v", turn, ok)
+				}
+				return
+			}
+			if mode == "cancel write" {
+				if got := promptTexts(t, a.promptLog); len(got) != 1 {
+					t.Fatalf("successor crossed a blocked Cancel write: %q", got)
+				}
+				releaseWrite()
+				if err := <-cancelled; err != nil {
+					t.Fatal(err)
+				}
+			}
+			waitForChunk(t, a.ch, "working")
+			if mode == "cancel grace" || mode == "cancel write" {
+				// Hold the second prompt through the old reservation's signal deadline.
+				time.Sleep(grace + 50*time.Millisecond)
+			}
+			a.release()
+			waitTurnSettled(t, a.c, a.id)
+			receipt, err := a.c.store.AttachmentReceipt(a.id, "next")
+			if err != nil || receipt.Delivery != "submitted" || receipt.ClaimTurnID != "t_000000000003" {
+				t.Fatalf("successor receipt = %+v, err=%v, want submitted on turn 3", receipt, err)
+			}
+			row := a.turn(t)
+			if row.TurnID != receipt.ClaimTurnID || row.Outcome != "completed" {
+				t.Fatalf("successor settlement = %+v, want normal completion", row)
+			}
+			if got := promptTexts(t, a.promptLog); len(got) != 2 || got[0] != "first" || got[1] != "separate Send" {
+				t.Fatalf("provider prompts = %q, want original and separate Send", got)
+			}
+		})
+	}
+}
+
+type cancelBarrierWriter struct {
+	io.Writer
+	entered, release chan struct{}
+}
+
+func (w *cancelBarrierWriter) Write(p []byte) (int, error) {
+	var frame struct{ Method string }
+	if json.Unmarshal(p, &frame) == nil && frame.Method == "session/cancel" {
+		close(w.entered)
+		<-w.release
+	}
+	return w.Writer.Write(p)
 }
 
 // TestWithdrawnFollowUpIsNeverSent covers the withdraw half of FS-03.A31 and

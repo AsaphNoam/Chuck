@@ -51,6 +51,13 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+- [Chat turn reservations](../ready-changes/chat-turn-reservations.md) — implementing
+  TS-01.R65–R66 from reviewed design `e2f533aa`. R65 shares reservation installation
+  and abandonment. The consumed Steer baseline reused turn 2 for a distinct Send.
+  Focused FTS5 checks passed for a fresh claim, failed claim, Cancel grace and
+  blocked write, both receipt-bearing cancelled fallbacks, and held ordering.
+  Next is R66 and focused race coverage. Full suites follow FACTORY-031.
+
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
   lost dispatch kicks and retained history across a permission append failure. Focused server and

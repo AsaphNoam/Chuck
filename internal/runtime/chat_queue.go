@@ -113,8 +113,7 @@ func (c *ChatRuntime) SendMessageOrHold(ctx context.Context, agentID string, mes
 	if !as.queuePendingLocked() && as.turn.steerFallback.message().empty() {
 		if turnID, claimed := as.claimTurnForLocked(message.RequestID); claimed {
 			if err := as.claimDirectLocked(&message, turnID); err != nil {
-				as.turn.turnActive = false
-				as.setExecTurnLocked("")
+				as.abandonReservationLocked()
 				as.mu.Unlock()
 				return false, err
 			}
@@ -149,7 +148,7 @@ func (c *ChatRuntime) SendMessageOrHold(ctx context.Context, agentID string, mes
 	var next Message
 	nextTurn := ""
 	if !as.turn.turnActive && as.turn.steerFallback.message().empty() {
-		next, nextTurn = as.claimQueueHeadLocked("")
+		next, nextTurn = as.claimQueueEntryLocked(nil, false)
 	}
 	as.mu.Unlock()
 	c.observeTransition(agentID, message.RequestID, "held")
@@ -175,24 +174,15 @@ func (as *agentState) claimDirectLocked(m *Message, turnID string) error {
 	return nil
 }
 
-// claimQueueHeadLocked claims the oldest waiting entry for a turn. With an
-// empty turnID it reserves the free gate for a new turn; otherwise the gate
-// already belongs to that turn and is transferred to the entry (INV §5).
-func (as *agentState) claimQueueHeadLocked(turnID string) (Message, string) {
-	return as.claimQueueEntryLocked(turnID, nil, false)
-}
-
-// claimQueueEntryLocked is claimQueueHeadLocked for an exact displayed head
-// when heldID is set; a changed head claims nothing.
-func (as *agentState) claimQueueEntryLocked(turnID string, manual *state.ChatManualAdmission, pendingOnly bool) (Message, string) {
+// claimQueueEntryLocked reserves a fresh turn for the oldest waiting input.
+// Manual admission must match the exact displayed head. Install the reservation
+// only after the durable claim yields usable input (INV §§5, 19).
+func (as *agentState) claimQueueEntryLocked(manual *state.ChatManualAdmission, pendingOnly bool) (Message, string) {
 	if as.store == nil || as.turnUnavailableLocked() {
 		return Message{}, ""
 	}
+	candidate := as.prospectiveTurnIDLocked()
 	for range state.ChatQueueCapacity + 1 {
-		candidate := turnID
-		if candidate == "" {
-			candidate = fmt.Sprintf("t_%012d", as.turn.turnSeq+1)
-		}
 		claim := state.ChatQueueClaim{Generation: as.queueGeneration(), TurnID: candidate, Manual: manual, QuotaBlocked: as.quotaBlocked, PendingManualOnly: pendingOnly}
 		if manual != nil {
 			claim.HeldID, claim.Revision = manual.HeldID, manual.Revision
@@ -215,16 +205,10 @@ func (as *agentState) claimQueueEntryLocked(turnID string, manual *state.ChatMan
 			}
 			continue
 		}
-		if turnID == "" {
-			as.nextTurnIDLocked()
-			as.setExecTurnLocked(candidate)
-		}
-		as.turn.turnActive = true
+		as.installReservationLocked()
 		as.quotaBlocked = false
 		as.quotaBlockedGeneration = ""
 		as.quotaBlockedTurnID = ""
-		as.turn.cancelEscalated = false
-		as.turn.resolved = map[string]struct{}{}
 		m.claimTurn = candidate
 		return m, candidate
 	}
@@ -642,7 +626,7 @@ func (c *ChatRuntime) SendNow(ctx context.Context, agentID, requestID, heldID st
 		}
 		return err
 	}
-	next, nextTurn := as.claimQueueEntryLocked("", &manual, false)
+	next, nextTurn := as.claimQueueEntryLocked(&manual, false)
 	as.mu.Unlock()
 	if next.empty() {
 		if _, _, _, err := as.store.ChatQueueAdmission(agentID, requestID); err == nil {
@@ -668,7 +652,7 @@ func (r *Registry) ReconsiderQuotaChatQueue(agentID, generation string) {
 	var next Message
 	var turn string
 	if !as.turn.turnActive && as.turn.steerFallback.message().empty() {
-		next, turn = as.claimQueueEntryLocked("", nil, true)
+		next, turn = as.claimQueueEntryLocked(nil, true)
 	}
 	as.mu.Unlock()
 	r.chat.runReservedHeld(as, next, turn)

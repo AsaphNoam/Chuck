@@ -1,6 +1,6 @@
 # Share chat turn reservation and scope prompt authority
 
-**State:** Waiting to start
+**State:** In progress
 **Why:** Give fresh reservations one owner and keep the previous prompt’s authority out of a waiting successor.
 **Relevant requirements:** [TS-01.R65–R66](../specs/tech/TS-01-architecture.md#chat-turn-reservation-and-handoff)
 under TS-01.R42–R45, TS-01.R54, TS-02.R67, TS-02.R73,

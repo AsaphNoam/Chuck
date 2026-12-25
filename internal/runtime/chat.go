@@ -1103,21 +1103,14 @@ func (as *agentState) resolveSteerFallback(outcome SteerOutcome, callErr error, 
 		return Message{}, "", nil
 	}
 	if restoredPromoted {
-		as.turn.turnActive = false
-		as.setExecTurnLocked("")
+		as.abandonReservationLocked()
 		return Message{}, "", nil
 	}
-	// The idle Steer's reserved turn passes to the oldest waiting entry.
-	turnID := fallback.TurnID
-	if as.turn.cancelledTurnSeq == as.turn.turnSeq {
-		// Cancel targeted this Steer reservation. A different request needs
-		// its own turn so it cannot inherit that cancellation.
-		turnID = ""
-	}
-	message, turnID := as.claimQueueHeadLocked(turnID)
+	// The gate stays held through the claim, but a different input gets a
+	// fresh turn. Its receipt and cancellation belong to that new identity.
+	message, turnID := as.claimQueueEntryLocked(nil, false)
 	if message.empty() {
-		as.turn.turnActive = false
-		as.setExecTurnLocked("")
+		as.abandonReservationLocked()
 		return Message{}, "", nil
 	}
 	return message, turnID, nil
@@ -1144,12 +1137,28 @@ func (as *agentState) claimTurnForLocked(requestID string) (string, bool) {
 	if as.turn.turnActive || as.turnUnavailableLocked() || as.editBlocksLocked(requestID) {
 		return "", false
 	}
+	return as.installReservationLocked(), true
+}
+
+func (as *agentState) prospectiveTurnIDLocked() string {
+	return fmt.Sprintf("t_%012d", as.turn.turnSeq+1)
+}
+
+// installReservationLocked gives a fresh input the gate and its next identity.
+// A same-input Steer fallback keeps the reservation it already owns.
+func (as *agentState) installReservationLocked() string {
+	turnID := as.prospectiveTurnIDLocked()
+	as.turn.turnSeq++
 	as.turn.turnActive = true
 	as.turn.cancelEscalated = false
 	as.turn.resolved = map[string]struct{}{}
-	turnID := as.nextTurnIDLocked()
 	as.setExecTurnLocked(turnID)
-	return turnID, true
+	return turnID
+}
+
+func (as *agentState) abandonReservationLocked() {
+	as.turn.turnActive = false
+	as.setExecTurnLocked("")
 }
 
 func (as *agentState) editBlocksLocked(requestID string) bool {
@@ -1358,9 +1367,8 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		var next Message
 		var nextTurn string
 		if as.turn.execTurnID == turnID && !as.stopped {
-			as.turn.turnActive = false
-			as.setExecTurnLocked("")
-			next, nextTurn = as.claimQueueEntryLocked("", nil, true)
+			as.abandonReservationLocked()
+			next, nextTurn = as.claimQueueEntryLocked(nil, true)
 		}
 		as.mu.Unlock()
 		c.clearInlineMail(as.agentID, prompt.deliveryKey)
@@ -1782,7 +1790,7 @@ func (c *ChatRuntime) finishTurn(as *agentState, turnID string) (Message, string
 	as.releaseTurnToolInputsLocked("")
 	if observed == nil {
 		as.turn.turnActive = false
-		next, turn := as.claimQueueEntryLocked("", nil, true)
+		next, turn := as.claimQueueEntryLocked(nil, true)
 		as.mu.Unlock()
 		return next, turn
 	}
@@ -1830,8 +1838,7 @@ func (as *agentState) reserveHeldSuccessorLocked() (Message, string) {
 	message := as.turn.steerFallback.message()
 	if !message.empty() {
 		if as.turn.steerFallback.TurnID == "" {
-			as.turn.steerFallback.TurnID = as.nextTurnIDLocked()
-			as.setExecTurnLocked(as.turn.steerFallback.TurnID)
+			as.turn.steerFallback.TurnID = as.installReservationLocked()
 		}
 		if !as.turn.steerFallback.Ready {
 			return Message{}, ""
@@ -1839,13 +1846,11 @@ func (as *agentState) reserveHeldSuccessorLocked() (Message, string) {
 		turnID := as.turn.steerFallback.TurnID
 		message = as.turn.steerFallback.fallbackMessage()
 		as.turn.steerFallback = heldMessage{}
-		as.turn.cancelEscalated = false
-		as.turn.resolved = map[string]struct{}{}
 		return message, turnID
 	}
 	// The same critical section hands the gate to the oldest waiting entry
 	// (TS-01.R54).
-	message, turnID := as.claimQueueHeadLocked("")
+	message, turnID := as.claimQueueEntryLocked(nil, false)
 	if message.empty() {
 		as.turn.turnActive = false
 		return Message{}, ""
@@ -3852,11 +3857,6 @@ func (as *agentState) applyLive(st *state.Status) {
 	as.mu.Unlock()
 	reading.applyTo(st)
 	st.BackgroundRunning = open
-}
-
-func (as *agentState) nextTurnIDLocked() string {
-	as.turn.turnSeq++
-	return fmt.Sprintf("t_%012d", as.turn.turnSeq)
 }
 
 // Open-call input memory is bounded: past either limit the oldest call is
