@@ -163,7 +163,11 @@ Follow the selected skill. Archives are not live queues.
   Fixture-backed Chromium checks passed for both shells, including durable room
   draft cleanup, phone foreground recovery and pairing revocation. At `dcd525ab`,
   all 2,023 UI tests passed, along with `npm run build`, `make embed` and spec
-  checks. R193 waits on TS-04.R144–R145.
+  checks. Independent review of `ef14e405` and `dcd525ab` closed cleanly.
+  All 64 focused tests passed. Reversing task and run invalidation and admitting
+  stale reasoning each failed the corresponding regression test in isolation
+  from the shared checkout. Evidence is under `conversation-frontend-r192/`
+  in shared project resources. R193 waits on TS-04.R144–R145.
 
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
 [Ready changes](../ready-changes/README.md) has their status.
@@ -251,11 +255,7 @@ chooses a look.
 
 ## Review queue
 
-- [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md),
-  TS-08.R192 at `ef14e405` and `dcd525ab`. Review desktop handler ordering,
-  reconnect and transcript reconciliation together with phone event admission,
-  hydration and recovery. Evidence is under `conversation-frontend-r192/` in
-  shared project resources.
+None.
 
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
