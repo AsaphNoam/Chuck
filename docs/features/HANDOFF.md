@@ -83,7 +83,7 @@ Follow the selected skill. Archives are not live queues.
   Full Go closure remains tracked in shared resources `provider-fix-evidence/`.
   Signed-in acceptance remains in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
   The provider continuation used the reviewed TS-01.R57–R58 opener at `123e609d`.
-  The integration checkpoint is in the review queue.
+  The integration checkpoint `e3864208` awaits repair in Review findings.
 
 - [Agent execution and lifecycle](../ready-changes/agent-execution-and-lifecycle.md) — slice 1
   shares a lazy fake ACP build per suite and gives each test a private executable.
@@ -224,16 +224,7 @@ chooses a look.
 
 ## Review queue
 
-- **Provider architecture and outcome interpretation** — `e3864208` (TS-04.R139–R145,
-  TS-01.R42/R57–R58). This completes the integration on the opener, following
-  the independent provider checkpoints and repair closure `3e74c5ba`.
-  Verify chat precedence and Cancel, registered New/Load/Fork parameters,
-  bounded startup guidance, and action-specific history proof. Focused runtime,
-  FTS5 and runtime/server race checks passed during integration. Final focused
-  evidence is in `provider-integration-evidence/`. The shared full Go run
-  `tk_efa6d2003d1db2af` will cover this commit after admission.
-  The orchestrator owns the independent review slot. Signed-in acceptance remains
-  in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+None.
 
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1132,6 +1123,35 @@ SENT-CHECK-SERVER-1 for the next pinned plain and FTS5 pair. Logs are in project
 resources `cancel-before-submit/`. Execution has the shared runtime edit window.
 
 ## Review findings
+
+### Provider architecture and outcome interpretation (`e3864208`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** PROVIDER-REWIND-1 (TS-04.R132/R144–R145, INV §20).
+  In `internal/runtime/cursor.go`, `classifyAntigravityRewind` accepts a matching
+  uncut receipt with `noEffect:true` even when the same reply says `rewound:true`.
+  `internal/server/edit_rewind.go:165` then aborts Edit without the same-session
+  read-back that resolves uncertainty. The focused overlay in shared resources
+  `provider-e3864208-review/` reproduced Refused instead of Unknown. Require
+  consistent evidence and verify contradictory replies enter read-back before
+  releasing the edit or sending a replacement. This route remains fixture-only.
+- **Must fix** PROVIDER-LOAD-1 (TS-04.R139/R142, INV §2/§12).
+  `internal/runtime/chat_open.go:151` still calls `claudeVersionTooOld` directly
+  for any Load without Antigravity config. A Codex or OpenCode RPC carrying
+  `unknown option '--initialize-fields'` produces a typed Claude incompatibility
+  and incorrect repair guidance. Route Load through the bound setup classifier.
+  Cross-feed that refusal to all adapters and retain timeout and EOF guidance.
+- **Must fix** PROVIDER-FORK-1 (TS-04.R132/R142/R145, INV §17).
+  `TestRegisteredStartupForkParameters` in `internal/runtime/acp_session_schema_test.go`
+  asserts generic directories for Antigravity. `fork.go:46` always diverts that
+  adapter to `antigravity_fork.go:55`, which builds Load fields and adds history
+  proof. Losing the fork prompt append would leave this test green. Exercise the
+  qualified builder with both head and cursor proof, assert append and omitted
+  top-level directories on the fork wire, and remove the unreachable policy case.
+
+Twelve focused runtime checks passed for prompt precedence, Cancel, reset,
+startup parameters and standard rewind. No helper launches or broad suites.
+Shared Go coverage stays with `tk_efa6d2003d1db2af` and signed-in checks with
+[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 ### Agent execution and lifecycle archive and checkout (`1148f75f`, `c6943108`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
