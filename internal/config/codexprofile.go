@@ -1,13 +1,13 @@
 package config
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 )
 
 // Codex session-isolation profile (FS-09.R43/R44, TS-02.R19, TS-04.R20/R21).
@@ -63,15 +63,17 @@ type codexProfileManifest struct {
 	Managed []string `json:"managed"`
 }
 
-// codexProfileMu serializes profile refreshes so concurrent codex-acp starts do
+// codexProfileSlot serializes profile refreshes so concurrent codex-acp starts do
 // not race the mirror and manifest for the shared profile (TS-04.R21).
-var codexProfileMu sync.Mutex
+var codexProfileSlot = make(chan struct{}, 1)
 
 // writeCodexProfileManifest is a seam for the transaction regression test. A
 // manifest-write failure must restore the prior profile just like a copy failure
 // does; otherwise a start reports failure after exposing a new partial
 // generation (INV §5/§15).
-var writeCodexProfileManifest = writeJSONAtomic
+var writeCodexProfileManifest = func(ctx context.Context, path string, value any) error {
+	return writeJSON(ctx, path, value, false)
+}
 
 // CodexProfileDir returns the Chuck-owned CODEX_HOME for codex-acp children
 // under the given Chuck home. It is the single source of truth for both the
@@ -89,10 +91,8 @@ func CodexProfileDir(home string) string {
 // uncopyable selected asset fails so the caller can abort before spawn — and,
 // because the whole generation is staged before anything is published, such a
 // failure leaves the previously published profile untouched (INV §5/§15).
-func RefreshCodexProfile(profileDir string) error {
-	codexProfileMu.Lock()
-	defer codexProfileMu.Unlock()
-	return refreshCodexProfile(profileDir)
+func RefreshCodexProfile(ctx context.Context, profileDir string) error {
+	return WithRefreshedCodexProfile(ctx, profileDir, nil)
 }
 
 // WithRefreshedCodexProfile runs start while the refreshed profile lock is held.
@@ -100,21 +100,37 @@ func RefreshCodexProfile(profileDir string) error {
 // generation while the first child is being created to consume the one it just
 // prepared (INV §5/§15). The callback must only perform the process start, not
 // wait for the process, so concurrent Codex agents remain independently live.
-func WithRefreshedCodexProfile(profileDir string, start func() error) error {
-	codexProfileMu.Lock()
-	defer codexProfileMu.Unlock()
-	if err := refreshCodexProfile(profileDir); err != nil {
+func WithRefreshedCodexProfile(ctx context.Context, profileDir string, start func() error) error {
+	select {
+	case codexProfileSlot <- struct{}{}:
+		defer func() { <-codexProfileSlot }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return start()
+	if err := refreshCodexProfile(ctx, profileDir); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if start != nil {
+		return start()
+	}
+	return nil
 }
 
-func refreshCodexProfile(profileDir string) error {
+func refreshCodexProfile(ctx context.Context, profileDir string) error {
 	// Resolve and reject source/profile overlap before creating or chmodding the
 	// destination. In particular, CODEX_HOME=<chuck-home> must not cause us
 	// to create the profile inside the personal source before rejecting it.
 	root, err := resolveCodexSource(profileDir)
 	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 
@@ -140,7 +156,7 @@ func refreshCodexProfile(profileDir string) error {
 	// 1. Build a COMPLETE generation of the setup mirror in staging. Every risky
 	//    step (reading/copying/validating personal assets) happens here, so a
 	//    failure returns with the live profile untouched (INV §5/§15).
-	managed, err := stageCodexSetup(root, stagingDir)
+	managed, err := stageCodexSetup(ctx, root, stagingDir)
 	if err != nil {
 		return err
 	}
@@ -150,7 +166,7 @@ func refreshCodexProfile(profileDir string) error {
 	//    new child receives a completed refresh. Existing children must tolerate
 	//    a setup entry changing while a later child refreshes this shared profile.
 	prior := readCodexManifest(manifestPath)
-	if err := publishCodexGeneration(stagingDir, profileDir, manifestPath, managed, prior.Managed); err != nil {
+	if err := publishCodexGeneration(ctx, stagingDir, profileDir, manifestPath, managed, prior.Managed); err != nil {
 		return err
 	}
 	return nil
@@ -220,7 +236,7 @@ func resolveCodexSource(profileDir string) (root string, err error) {
 // personal root into a fresh stagingDir and returns the sorted managed names.
 // Session/history/runtime entries are excluded by the allowlist. root == ""
 // means there is no personal home, so nothing is staged.
-func stageCodexSetup(root, stagingDir string) ([]string, error) {
+func stageCodexSetup(ctx context.Context, root, stagingDir string) ([]string, error) {
 	if root == "" {
 		return []string{}, nil
 	}
@@ -239,7 +255,7 @@ func stageCodexSetup(root, stagingDir string) ([]string, error) {
 		}
 		src := filepath.Join(root, name)
 		dst := filepath.Join(stagingDir, name)
-		copied, err := copyCodexEntry(src, dst, root)
+		copied, err := copyCodexEntry(ctx, src, dst, root)
 		if err != nil {
 			return nil, err
 		}
@@ -255,7 +271,10 @@ func stageCodexSetup(root, stagingDir string) ([]string, error) {
 // prunes managed copies of setup that has left the personal home. Only names a
 // prior refresh mirrored are eligible for pruning, and each must be a safe single
 // path element so a corrupt manifest cannot delete outside the profile (INV §14).
-func publishCodexGeneration(stagingDir, profileDir, manifestPath string, managed, prior []string) error {
+func publishCodexGeneration(ctx context.Context, stagingDir, profileDir, manifestPath string, managed, prior []string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	for _, name := range managed {
 		if !isSafeCodexName(name) {
 			return fmt.Errorf("config: unsafe staged codex setup name %q", name)
@@ -291,6 +310,10 @@ func publishCodexGeneration(stagingDir, profileDir, manifestPath string, managed
 	}
 	for _, name := range managed {
 		dst := filepath.Join(profileDir, name)
+		if err := ctx.Err(); err != nil {
+			rollback()
+			return err
+		}
 		backup := filepath.Join(backupDir, name)
 		hadOld := false
 		if _, err := os.Lstat(dst); err == nil {
@@ -313,6 +336,10 @@ func publishCodexGeneration(stagingDir, profileDir, manifestPath string, managed
 		replaced = append(replaced, replacement{name: name, hadOld: hadOld})
 	}
 	for _, name := range prior {
+		if err := ctx.Err(); err != nil {
+			rollback()
+			return err
+		}
 		if _, ok := managedSet[name]; ok {
 			continue
 		}
@@ -332,7 +359,11 @@ func publishCodexGeneration(stagingDir, profileDir, manifestPath string, managed
 		}
 		pruned = append(pruned, name)
 	}
-	if err := writeCodexProfileManifest(manifestPath, codexProfileManifest{Version: codexProfileManifestVer, Managed: managed}); err != nil {
+	if err := ctx.Err(); err != nil {
+		rollback()
+		return err
+	}
+	if err := writeCodexProfileManifest(ctx, manifestPath, codexProfileManifest{Version: codexProfileManifestVer, Managed: managed}); err != nil {
 		rollback()
 		return fmt.Errorf("config: publish codex profile manifest: %w", err)
 	}
@@ -347,7 +378,10 @@ func publishCodexGeneration(stagingDir, profileDir, manifestPath string, managed
 // that stay inside the personal root and failing on any that escape it. Irregular
 // files (sockets, devices, fifos) are a non-fatal skip; anything selected but
 // uncopyable is an error so the caller aborts before spawn (TS-04.R21).
-func copyCodexEntry(src, dst, root string) (bool, error) {
+func copyCodexEntry(ctx context.Context, src, dst, root string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	info, err := os.Lstat(src)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -370,12 +404,12 @@ func copyCodexEntry(src, dst, root string) (bool, error) {
 	}
 	switch {
 	case info.IsDir():
-		if err := copyCodexTree(src, dst, root); err != nil {
+		if err := copyCodexTree(ctx, src, dst, root); err != nil {
 			return false, err
 		}
 		return true, nil
 	case info.Mode().IsRegular():
-		if err := copyCodexFile(src, dst, info.Mode()); err != nil {
+		if err := copyCodexFile(ctx, src, dst, info.Mode()); err != nil {
 			return false, err
 		}
 		return true, nil
@@ -386,7 +420,7 @@ func copyCodexEntry(src, dst, root string) (bool, error) {
 
 // copyCodexTree recursively mirrors dir into dst with owner-only modes, applying
 // the same symlink-escape safety to every nested entry.
-func copyCodexTree(dir, dst, root string) error {
+func copyCodexTree(ctx context.Context, dir, dst, root string) error {
 	if err := os.MkdirAll(dst, 0o700); err != nil {
 		return fmt.Errorf("config: create codex setup dir %q: %w", dst, err)
 	}
@@ -396,7 +430,7 @@ func copyCodexTree(dir, dst, root string) error {
 	}
 	for _, entry := range entries {
 		src := filepath.Join(dir, entry.Name())
-		if _, err := copyCodexEntry(src, filepath.Join(dst, entry.Name()), root); err != nil {
+		if _, err := copyCodexEntry(ctx, src, filepath.Join(dst, entry.Name()), root); err != nil {
 			return err
 		}
 	}
@@ -407,7 +441,7 @@ func copyCodexTree(dir, dst, root string) error {
 // source owner-execute bit is preserved so executable setup assets (plugin/skill
 // scripts and binaries) stay runnable in the profile, but group/world bits are
 // always stripped since these copies can carry secrets (INV §10/§14).
-func copyCodexFile(src, dst string, mode os.FileMode) error {
+func copyCodexFile(ctx context.Context, src, dst string, mode os.FileMode) error {
 	perm := os.FileMode(0o600)
 	if mode&0o100 != 0 {
 		perm |= 0o100
@@ -421,7 +455,7 @@ func copyCodexFile(src, dst string, mode os.FileMode) error {
 	if err != nil {
 		return fmt.Errorf("config: create codex setup copy %q: %w", dst, err)
 	}
-	if _, err := io.Copy(out, in); err != nil {
+	if _, err := io.Copy(out, codexSetupReader{ctx: ctx, file: in}); err != nil {
 		out.Close()
 		return fmt.Errorf("config: copy codex setup %q: %w", src, err)
 	}
@@ -434,6 +468,18 @@ func copyCodexFile(src, dst string, mode os.FileMode) error {
 		return fmt.Errorf("config: chmod codex setup copy %q: %w", dst, err)
 	}
 	return nil
+}
+
+type codexSetupReader struct {
+	ctx  context.Context
+	file *os.File
+}
+
+func (r codexSetupReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.file.Read(p)
 }
 
 // withinRoot reports whether p is root or lies inside it, both already resolved

@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,14 +19,17 @@ import (
 // target. On any failure the temp file is removed and no partial file is ever
 // visible under the real name.
 func writeJSONAtomic(path string, v any) error {
-	return writeJSON(path, v, false)
+	return writeJSON(context.Background(), path, v, false)
 }
 
 func writeJSONAtomicSynced(path string, v any) error {
-	return writeJSON(path, v, true)
+	return writeJSON(context.Background(), path, v, true)
 }
 
-func writeJSON(path string, v any, requireSync bool) error {
+func writeJSON(ctx context.Context, path string, v any, requireSync bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("config: mkdir %s: %w", dir, err)
@@ -58,6 +62,10 @@ func writeJSON(path string, v any, requireSync bool) error {
 	if err := tmp.Close(); err != nil {
 		os.Remove(tmpName)
 		return fmt.Errorf("config: close temp %s: %w", tmpName, err)
+	}
+	if err := ctx.Err(); err != nil {
+		os.Remove(tmpName)
+		return err
 	}
 	if err := os.Rename(tmpName, path); err != nil {
 		os.Remove(tmpName)

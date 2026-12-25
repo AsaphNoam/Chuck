@@ -354,9 +354,13 @@ profile destination must be a real directory and a canonical source/destination 
 before mutation. Regular setup copies are owner-only while retaining a source owner-execute bit for
 executable setup assets. The helper stages all selected entries and its managed-path manifest before
 publication, and holds its serial guard through child process creation so every new child receives a
-completed refresh. Existing children share this profile and may observe a selected setup entry being
-replaced during a later refresh; publication does not promise a snapshot-atomic view to those running
-children. An error at any stage retains the previous profile and manifest. The assumptions that the
+completed refresh. The startup context cancels waiting for the profile guard and is checked during
+staging, before publishing the manifest and before creating the child. Cancellation observed
+before manifest publication restores any already replaced entries. A completed refresh remains
+available if cancellation prevents the subsequent child start. Existing children share this
+profile and may observe a selected setup entry being replaced during a later refresh; publication
+does not promise a snapshot-atomic view to those running children. A staging or publication error
+retains the previous profile and manifest. The assumptions that the
 packaged `codex-acp` honors `CODEX_HOME` for its rollout store, recognizes the refreshed setup, and
 resumes against a non-default home are external-CLI compatibility gates (INV §12) confirmed by
 credentialed acceptance before a release claims isolation, extending R11. Fake-ACP tests assert the

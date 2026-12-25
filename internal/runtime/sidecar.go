@@ -603,7 +603,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, pol
 	defer cancel()
 	sink := &sidecarSink{retrieval: spec.Retrieval, provider: spec.Selection.BackendType}
 	isolate := withCodexSidecarIsolation
-	as, err := c.startIsolatedProcess(ad, spec.Selection, cwd, isolate, sink.onNotification, sink.onRequest)
+	as, err := c.startIsolatedProcess(ctx, ad, spec.Selection, cwd, isolate, sink.onNotification, sink.onRequest)
 	if err != nil {
 		out.Cleaned = os.RemoveAll(cwd) == nil
 		if errors.Is(err, errQuotaCheckUnsupported) {

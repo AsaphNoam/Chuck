@@ -188,7 +188,7 @@ func (c *ChatRuntime) RunQuotaCheck(ctx context.Context, spec QuotaCheckSpec) Qu
 	checkCtx, cancel := context.WithTimeout(ctx, QuotaCheckTimeout)
 	defer cancel()
 	probe := &quotaCheckProbe{}
-	as, err := c.startQuotaCheckProcess(ad, spec, cwd, probe)
+	as, err := c.startQuotaCheckProcess(checkCtx, ad, spec, cwd, probe)
 	if err != nil {
 		cleaned := os.RemoveAll(cwd) == nil
 		if errors.Is(err, errQuotaCheckUnsupported) {
@@ -206,8 +206,8 @@ func (c *ChatRuntime) RunQuotaCheck(ctx context.Context, spec QuotaCheckSpec) Qu
 
 var errQuotaCheckUnsupported = errors.New("runtime: quota check isolation unsupported")
 
-func (c *ChatRuntime) startQuotaCheckProcess(ad backend.BackendAdapter, spec QuotaCheckSpec, cwd string, probe *quotaCheckProbe) (*agentState, error) {
-	return c.startIsolatedProcess(ad, spec, cwd, withCodexCheckIsolation, probe.onNotification, func(req *IncomingRequest) {
+func (c *ChatRuntime) startQuotaCheckProcess(ctx context.Context, ad backend.BackendAdapter, spec QuotaCheckSpec, cwd string, probe *quotaCheckProbe) (*agentState, error) {
+	return c.startIsolatedProcess(ctx, ad, spec, cwd, withCodexCheckIsolation, probe.onNotification, func(req *IncomingRequest) {
 		// No permission, elicitation, file or terminal authority is offered.
 		if req.Method == "session/request_permission" {
 			_ = req.Respond(map[string]any{"outcome": map[string]any{"outcome": "cancelled"}})
@@ -223,7 +223,7 @@ func (c *ChatRuntime) startQuotaCheckProcess(ad backend.BackendAdapter, spec Quo
 // startIsolatedProcess starts one short-lived adapter process for an isolated
 // operation (quota check or contextual sidecar) in cwd. isolate rewrites the
 // Codex environment before start; the handlers own every inbound frame.
-func (c *ChatRuntime) startIsolatedProcess(ad backend.BackendAdapter, spec QuotaCheckSpec, cwd string, isolate func([]string) ([]string, error),
+func (c *ChatRuntime) startIsolatedProcess(ctx context.Context, ad backend.BackendAdapter, spec QuotaCheckSpec, cwd string, isolate func([]string) ([]string, error),
 	onNotification func(string, json.RawMessage), onRequest func(*IncomingRequest)) (*agentState, error) {
 	cmd, err := c.isolatedCommand(ad, spec, cwd)
 	if err != nil {
@@ -240,11 +240,14 @@ func (c *ChatRuntime) startIsolatedProcess(ad backend.BackendAdapter, spec Quota
 				return err
 			}
 			cmd.Env = env
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			return cmd.Start()
 		}
 		if home := envValue(cmd.Env, "CODEX_HOME"); home != "" {
 			plain := start
-			start = func() error { return config.WithRefreshedCodexProfile(home, plain) }
+			start = func() error { return config.WithRefreshedCodexProfile(ctx, home, plain) }
 		}
 	}
 	return startIsolatedCommand(cmd, ad, start, onNotification, onRequest)
@@ -430,7 +433,7 @@ func (c *ChatRuntime) cleanupIsolatedSession(ctx context.Context, spec QuotaChec
 		return err
 	}
 	probe := &quotaCheckProbe{}
-	as, err := c.startIsolatedProcess(ad, spec, cwd, isolate, probe.onNotification, func(req *IncomingRequest) {
+	as, err := c.startIsolatedProcess(ctx, ad, spec, cwd, isolate, probe.onNotification, func(req *IncomingRequest) {
 		_ = req.RespondError(-32601, "not supported during cleanup")
 	})
 	if err != nil {

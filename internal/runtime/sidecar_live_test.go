@@ -79,7 +79,7 @@ func claudeParent(t *testing.T, c *ChatRuntime, model, first, second string) (st
 	var mu sync.Mutex
 	var reply strings.Builder
 	sel := liveSelection("claude-acp", model)
-	as, err := c.startIsolatedProcess(ad, sel, cwd, func(env []string) ([]string, error) { return env, nil },
+	as, err := c.startIsolatedProcess(t.Context(), ad, sel, cwd, func(env []string) ([]string, error) { return env, nil },
 		func(method string, params json.RawMessage) {
 			if _, kind := peekSessionUpdate(params); kind == "agent_message_chunk" {
 				mu.Lock()
@@ -247,7 +247,7 @@ func codexParent(t *testing.T, c *ChatRuntime, model, first, second string) (str
 		t.Fatal(err)
 	}
 	sel := liveSelection("codex-acp", model)
-	as, err := c.startIsolatedProcess(ad, sel, t.TempDir(), withCodexSidecarIsolation, func(string, json.RawMessage) {},
+	as, err := c.startIsolatedProcess(t.Context(), ad, sel, t.TempDir(), withCodexSidecarIsolation, func(string, json.RawMessage) {},
 		func(req *IncomingRequest) { _ = req.RespondError(-32601, "not supported") })
 	if err != nil {
 		t.Fatal(err)

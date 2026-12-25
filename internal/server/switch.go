@@ -264,7 +264,12 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	// artifacts (INV §4/§15). Preparing here keeps the old runtime live on failure;
 	// the target/rollback resumes re-run the now-succeeding, idempotent refresh.
 	if s.backendType(agent.Backend) == "codex-acp" || s.backendType(target.Backend) == "codex-acp" {
-		if err := config.RefreshCodexProfile(config.CodexProfileDir(s.configStore.Home())); err != nil {
+		refreshCtx, cancelRefresh := context.WithCancel(r.Context())
+		stopRefresh := context.AfterFunc(s.lifetime, cancelRefresh)
+		err := config.RefreshCodexProfile(refreshCtx, config.CodexProfileDir(s.configStore.Home()))
+		stopRefresh()
+		cancelRefresh()
+		if err != nil {
 			s.logSwitchFailure(id, runtime.CodeInternal, "prepare codex profile: "+err.Error())
 			writeAPIError(w, apiError(runtime.CodeInternal, "prepare codex profile: "+err.Error()))
 			return

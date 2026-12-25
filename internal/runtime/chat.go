@@ -281,10 +281,13 @@ func (c *ChatRuntime) startCmdContext(ctx context.Context, cmd *exec.Cmd, spec *
 			spec.nativeInstructions = &ManifestLayer{Kind: "native_instructions", SHA256: hashText(native), Bytes: len(native)}
 		}
 		cmd.Env = env
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		return cmd.Start()
 	}
 	if home := envValue(cmd.Env, "CODEX_HOME"); home != "" {
-		if err := config.WithRefreshedCodexProfile(home, start); err != nil {
+		if err := config.WithRefreshedCodexProfile(ctx, home, start); err != nil {
 			return fmt.Errorf("runtime: refresh/start codex profile: %w", err)
 		}
 		return nil

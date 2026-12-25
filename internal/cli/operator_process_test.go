@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/pprof"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -30,6 +31,8 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("CHUCK_HOME", home)
 	t.Setenv("CHUCK_RUNTIME_ROOT", "")
+	// The fake peer still starts through the real Codex profile refresh.
+	t.Setenv("CODEX_HOME", t.TempDir())
 	build := func(target, pkg string) {
 		t.Helper()
 		c := exec.Command("go", "build", "-o", target, pkg)
@@ -86,12 +89,29 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 	defer st.Close()
 	registry := runtime.NewRegistry(st)
 	registry.Chat().SetCommand(fake)
-	srv := server.New(cfgStore, st, registry, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	serverLog, err := os.Create(filepath.Join(t.TempDir(), "server.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = serverLog.Close()
+		if t.Failed() {
+			log, err := os.ReadFile(serverLog.Name())
+			if err != nil {
+				t.Logf("read server diagnostics: %v", err)
+				return
+			}
+			t.Logf("server diagnostics:\n%s", log)
+		}
+	})
+	logger := slog.New(slog.NewTextHandler(serverLog, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	srv := server.New(cfgStore, st, registry, cfg, logger)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- srv.Start(ctx) }()
 	defer func() {
+		shutdownStarted := time.Now()
 		cancel()
 		select {
 		case err := <-done:
@@ -100,6 +120,9 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 			}
 		case <-time.After(10 * time.Second):
 			t.Error("server shutdown timed out")
+		}
+		if t.Failed() {
+			t.Logf("server shutdown wait: %s", time.Since(shutdownStarted))
 		}
 	}()
 	base := fmt.Sprintf("http://127.0.0.1:%d", port)
@@ -580,6 +603,11 @@ func TestOperatorBuiltBinaryRealServerJourney(t *testing.T) {
 		starts += fmt.Sprintf(" [state=%s revision=%d spent_starts=%d reserved=%v reason=%q]", task.State, task.Revision, task.StartAttemptCount, task.StartAttemptID != "", task.AttentionReason)
 	}
 	if live.State != "running" || live.Revision < 2 || spent != 0 {
+		if live.State != "running" {
+			var stacks bytes.Buffer
+			_ = pprof.Lookup("goroutine").WriteTo(&stacks, 2)
+			t.Logf("pipeline %s startup goroutines:\n%s", pipelineID, &stacks)
+		}
 		t.Fatalf("expected a running pipeline with an older positive revision and no spent start, got %+v; tasks:%s", live, starts)
 	}
 	stale := live.Revision - 1

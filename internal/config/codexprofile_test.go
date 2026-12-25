@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -41,7 +43,7 @@ func TestRefreshCodexProfileMirrorsSetupNotHistory(t *testing.T) {
 	writeFile(t, filepath.Join(personal, "session_index.jsonl"), "{}")
 	writeFile(t, filepath.Join(personal, "history.jsonl"), "{}")
 
-	if err := RefreshCodexProfile(profile); err != nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
 
@@ -83,7 +85,7 @@ func TestRefreshCodexProfilePrunesRemovedSetupKeepsSessions(t *testing.T) {
 	// Codex's own private session data already in the profile must survive.
 	writeFile(t, filepath.Join(profile, "sessions", "own.jsonl"), "{}")
 
-	if err := RefreshCodexProfile(profile); err != nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err != nil {
 		t.Fatalf("first refresh: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(profile, "plugins", "p.toml")); err != nil {
@@ -94,7 +96,7 @@ func TestRefreshCodexProfilePrunesRemovedSetupKeepsSessions(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(personal, "plugins")); err != nil {
 		t.Fatal(err)
 	}
-	if err := RefreshCodexProfile(profile); err != nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err != nil {
 		t.Fatalf("second refresh: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(profile, "plugins")); !os.IsNotExist(err) {
@@ -109,14 +111,14 @@ func TestRefreshCodexProfileReflectsInnerRemoval(t *testing.T) {
 	personal, profile := setupCodexHomes(t)
 	writeFile(t, filepath.Join(personal, "prompts", "a.md"), "a")
 	writeFile(t, filepath.Join(personal, "prompts", "b.md"), "b")
-	if err := RefreshCodexProfile(profile); err != nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err != nil {
 		t.Fatalf("first refresh: %v", err)
 	}
 
 	if err := os.Remove(filepath.Join(personal, "prompts", "b.md")); err != nil {
 		t.Fatal(err)
 	}
-	if err := RefreshCodexProfile(profile); err != nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err != nil {
 		t.Fatalf("second refresh: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(profile, "prompts", "b.md")); !os.IsNotExist(err) {
@@ -139,7 +141,7 @@ func TestRefreshCodexProfileRejectsEscapingSymlink(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(personal, "skills", "leak.md")); err != nil {
 		t.Fatal(err)
 	}
-	if err := RefreshCodexProfile(profile); err == nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err == nil {
 		t.Fatal("expected refresh to fail on a root-escaping symlink")
 	}
 	// The staged generation failed before publish, so nothing landed in the profile.
@@ -169,7 +171,7 @@ func TestRefreshCodexProfileExcludesRuntimeStateAndKeepsChildState(t *testing.T)
 	// runtime files; a refresh must not replace them with personal copies.
 	writeFile(t, filepath.Join(profile, "state_5.sqlite"), "child-private")
 
-	if err := RefreshCodexProfile(profile); err != nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
 
@@ -206,7 +208,7 @@ func TestRefreshCodexProfilePreservesExecutableSetupBit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := RefreshCodexProfile(profile); err != nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
 	if fi, err := os.Stat(filepath.Join(profile, "plugins", "hook.sh")); err != nil {
@@ -227,7 +229,7 @@ func TestRefreshCodexProfileRetainsPriorGenerationOnFailure(t *testing.T) {
 	personal, profile := setupCodexHomes(t)
 	writeFile(t, filepath.Join(personal, "config.toml"), "good = 1\n")
 	writeFile(t, filepath.Join(personal, "plugins", "p.toml"), "good = 2\n")
-	if err := RefreshCodexProfile(profile); err != nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err != nil {
 		t.Fatalf("first refresh: %v", err)
 	}
 
@@ -243,7 +245,7 @@ func TestRefreshCodexProfileRetainsPriorGenerationOnFailure(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(personal, "config.toml"), "changed = 1\n")
 
-	if err := RefreshCodexProfile(profile); err == nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err == nil {
 		t.Fatal("expected refresh to fail on the escaping symlink")
 	}
 	// The prior generation is retained byte-for-byte; the failed pass published nothing.
@@ -265,7 +267,7 @@ func TestRefreshCodexProfileRollsBackManifestFailure(t *testing.T) {
 	personal, profile := setupCodexHomes(t)
 	writeFile(t, filepath.Join(personal, "config.toml"), "good = 1\n")
 	writeFile(t, filepath.Join(personal, "plugins", "p.toml"), "good = 2\n")
-	if err := RefreshCodexProfile(profile); err != nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err != nil {
 		t.Fatalf("first refresh: %v", err)
 	}
 	if err := os.RemoveAll(filepath.Join(personal, "plugins")); err != nil {
@@ -274,9 +276,9 @@ func TestRefreshCodexProfileRollsBackManifestFailure(t *testing.T) {
 	writeFile(t, filepath.Join(personal, "config.toml"), "changed = 1\n")
 
 	originalWrite := writeCodexProfileManifest
-	writeCodexProfileManifest = func(string, any) error { return errors.New("injected manifest failure") }
+	writeCodexProfileManifest = func(context.Context, string, any) error { return errors.New("injected manifest failure") }
 	t.Cleanup(func() { writeCodexProfileManifest = originalWrite })
-	if err := RefreshCodexProfile(profile); err == nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err == nil {
 		t.Fatal("expected refresh to fail while publishing manifest")
 	}
 	if got, _ := os.ReadFile(filepath.Join(profile, "config.toml")); string(got) != "good = 1\n" {
@@ -284,6 +286,46 @@ func TestRefreshCodexProfileRollsBackManifestFailure(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(profile, "plugins", "p.toml")); err != nil {
 		t.Errorf("pruned setup not restored after manifest failure: %v", err)
+	}
+}
+
+func TestRefreshCodexProfileCancellationBeforeManifestCommit(t *testing.T) {
+	personal, profile := setupCodexHomes(t)
+	source := filepath.Join(personal, "config.toml")
+	writeFile(t, source, "generation = 1\n")
+	if err := RefreshCodexProfile(t.Context(), profile); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(filepath.Dir(profile), dirCache, fileCodexProfileManifest)
+	before, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, source, "generation = 2\n")
+	writeFile(t, filepath.Join(personal, "AGENTS.md"), "new instructions\n")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	write := writeCodexProfileManifest
+	t.Cleanup(func() { writeCodexProfileManifest = write })
+	writeCodexProfileManifest = func(ctx context.Context, path string, value any) error {
+		cancel()
+		return write(ctx, path, value)
+	}
+	err = WithRefreshedCodexProfile(ctx, profile, func() error {
+		t.Error("cancelled refresh invoked child start")
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("refresh error = %v, want cancellation", err)
+	}
+	if after, err := os.ReadFile(manifest); err != nil || !bytes.Equal(after, before) {
+		t.Fatalf("cancelled refresh changed the manifest: %q, err=%v", after, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(profile, "config.toml")); err != nil || string(got) != "generation = 1\n" {
+		t.Fatalf("cancelled refresh changed the prior profile: %q, err=%v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(profile, "AGENTS.md")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cancelled refresh left a new profile entry: %v", err)
 	}
 }
 
@@ -301,7 +343,7 @@ func TestRefreshCodexProfileConcurrentStartsAreConsistent(t *testing.T) {
 	for i := 0; i < n; i++ {
 		go func() {
 			<-start
-			errs <- RefreshCodexProfile(profile)
+			errs <- RefreshCodexProfile(t.Context(), profile)
 		}()
 	}
 	close(start)
@@ -327,7 +369,7 @@ func TestWithRefreshedCodexProfileHoldsLockThroughStart(t *testing.T) {
 	releaseFirst := make(chan struct{})
 	firstDone := make(chan error, 1)
 	go func() {
-		firstDone <- WithRefreshedCodexProfile(profile, func() error {
+		firstDone <- WithRefreshedCodexProfile(t.Context(), profile, func() error {
 			close(firstStarted)
 			<-releaseFirst
 			return nil
@@ -338,7 +380,7 @@ func TestWithRefreshedCodexProfileHoldsLockThroughStart(t *testing.T) {
 	secondStarted := make(chan struct{})
 	secondDone := make(chan error, 1)
 	go func() {
-		secondDone <- WithRefreshedCodexProfile(profile, func() error {
+		secondDone <- WithRefreshedCodexProfile(t.Context(), profile, func() error {
 			close(secondStarted)
 			return nil
 		})
@@ -384,7 +426,7 @@ func TestRefreshCodexProfileRejectsSymlinkDestination(t *testing.T) {
 	writeFile(t, filepath.Join(home, dirCache, fileCodexProfileManifest),
 		`{"version":1,"managed":["config.toml"]}`)
 
-	if err := RefreshCodexProfile(profile); err == nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err == nil {
 		t.Fatal("expected refresh to reject a symlink profile destination")
 	}
 	// The personal setup behind the alias is untouched.
@@ -403,7 +445,7 @@ func TestRefreshCodexProfileRejectsOverlappingPersonalHomeBeforeMutation(t *test
 	t.Setenv("CODEX_HOME", personal)
 	profile := filepath.Join(personal, "chuck-child")
 
-	if err := RefreshCodexProfile(profile); err == nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err == nil {
 		t.Fatal("expected overlapping source/profile to be rejected")
 	}
 	if _, err := os.Stat(profile); !os.IsNotExist(err) {
@@ -417,7 +459,7 @@ func TestRefreshCodexProfileDereferencesInsideSymlink(t *testing.T) {
 	if err := os.Symlink(filepath.Join(personal, "real", "config.toml"), filepath.Join(personal, "config.toml")); err != nil {
 		t.Fatal(err)
 	}
-	if err := RefreshCodexProfile(profile); err != nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
 	fi, err := os.Lstat(filepath.Join(profile, "config.toml"))
@@ -432,7 +474,7 @@ func TestRefreshCodexProfileDereferencesInsideSymlink(t *testing.T) {
 func TestRefreshCodexProfileMissingPersonalHome(t *testing.T) {
 	profile := CodexProfileDir(t.TempDir())
 	t.Setenv("CODEX_HOME", filepath.Join(t.TempDir(), "does-not-exist"))
-	if err := RefreshCodexProfile(profile); err != nil {
+	if err := RefreshCodexProfile(t.Context(), profile); err != nil {
 		t.Fatalf("missing personal home must be a non-fatal skip: %v", err)
 	}
 	if fi, err := os.Stat(profile); err != nil || !fi.IsDir() {

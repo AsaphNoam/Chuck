@@ -307,7 +307,9 @@ receipts explicitly owed. Fake ACP and documentation checks cannot satisfy those
 closure runs only spec lint, applicable twin-skill comparisons and diff checks.
 
 **R34 — CLI parity closes through independent wire and process evidence.** FS-22.A1–A9
-use temporary Chuck homes and loopback-only real server/fake-provider fixtures. Compare the Cobra
+use temporary Chuck homes and loopback-only real server/fake-provider fixtures. When a journey
+exercises the real Codex profile refresh, supply a temporary personal profile source and retain
+server startup and shutdown diagnostics on failure. Compare the Cobra
 surface against an independently reviewed FS-22.R8 operation list and registered server routes,
 including explicit exclusions; do not derive expected coverage from the command table under test.
 Assert actual method/path/query/headers/body, stdin bytes, output streams, exit status and durable

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/pipeline"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -64,11 +65,11 @@ func createStandingTemplate(t *testing.T, srv *Server) {
 	}
 }
 
-func startStandingRun(t *testing.T, base string) string {
+func startStandingRun(t *testing.T, base string, orchestrator pipeline.RuntimeAssignment) string {
 	t.Helper()
 	resp, body := post(t, base+"/api/pipeline-runs", startPipelineRequest{StartRequest: pipeline.StartRequest{
 		RequestID: "dispatch-lifetime", TemplateID: "standing", Project: "tmpproj", Goal: "Ship it",
-		Inputs: map[string]string{}, Orchestrator: pipeline.RuntimeAssignment{Backend: "claude", Model: "sonnet"},
+		Inputs: map[string]string{}, Orchestrator: orchestrator,
 	}})
 	var started struct {
 		Run pipeline.RunDetail `json:"run"`
@@ -126,10 +127,10 @@ func TestPipelineControlLaunchOutlivesItsRequest(t *testing.T) {
 
 			var runID string
 			if action == "start" {
-				runID = startStandingRun(t, ts.URL)
+				runID = startStandingRun(t, ts.URL, pipeline.RuntimeAssignment{Backend: "claude", Model: "sonnet"})
 			} else {
 				gate.release(t)
-				runID = startStandingRun(t, ts.URL)
+				runID = startStandingRun(t, ts.URL, pipeline.RuntimeAssignment{Backend: "claude", Model: "sonnet"})
 				owner := waitStage(t, srv, runID, "the first owner", func(task state.Task) bool {
 					return running(task) && !srv.lifecycleInFlight(task.AssignedAgentID)
 				}).AssignedAgentID
@@ -196,7 +197,7 @@ func TestShutdownCancelsLaunchCommittedByAFinishedRequest(t *testing.T) {
 		}
 		return err == nil
 	})
-	runID := startStandingRun(t, base)
+	runID := startStandingRun(t, base, pipeline.RuntimeAssignment{Backend: "claude", Model: "sonnet"})
 	var pid int
 	waitFor("the adapter to start", func() bool {
 		raw, _ := os.ReadFile(gate.started)
@@ -224,6 +225,92 @@ func TestShutdownCancelsLaunchCommittedByAFinishedRequest(t *testing.T) {
 	srv.dispatchCommittedTasks()
 	if task := currentStageTaskRow(t, srv, runID); task.State != state.TaskReady {
 		t.Fatalf("dispatch after shutdown admitted the task: %s", task.State)
+	}
+}
+
+// CANCEL-CHECK-CLI-1, TS-10.R17: shutdown must settle a Codex stage whose
+// profile refresh is blocked by another child start in the same process.
+func TestShutdownCancelsStageWaitingForCodexProfile(t *testing.T) {
+	t.Setenv("CODEX_HOME", t.TempDir())
+	srv, _ := wakeTestServer(t)
+	gate := gateAdapter(t, srv)
+	createStandingTemplate(t, srv)
+	srv.cfg.Port = freePort(t)
+	base := fmt.Sprintf("http://127.0.0.1:%d", srv.cfg.Port)
+
+	holding := make(chan struct{})
+	release := make(chan struct{})
+	holderDone := make(chan error, 1)
+	otherProfile := config.CodexProfileDir(t.TempDir())
+	go func() {
+		holderDone <- config.WithRefreshedCodexProfile(t.Context(), otherProfile, func() error {
+			close(holding)
+			<-release
+			return nil
+		})
+	}()
+	defer func() {
+		close(release)
+		if err := <-holderDone; err != nil {
+			t.Errorf("profile holder: %v", err)
+		}
+	}()
+	select {
+	case <-holding:
+	case <-time.After(5 * time.Second):
+		t.Fatal("profile holder did not reach its child-start callback")
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	stopped := make(chan struct{})
+	var shutdownErr error
+	go func() {
+		shutdownErr = srv.Start(ctx)
+		close(stopped)
+	}()
+	defer func() {
+		cancel()
+		<-stopped
+	}()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		resp, err := http.Get(base + "/api/health")
+		if err == nil {
+			_ = resp.Body.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("server startup: %v", err)
+		}
+	}
+	runID := startStandingRun(t, base, pipeline.RuntimeAssignment{Backend: "codex", Model: "gpt-5.6-sol"})
+	admitted := waitStage(t, srv, runID, "the reserved stage to persist its launch identity", func(task state.Task) bool {
+		if task.State != state.TaskStarting || task.StartAttemptID == "" {
+			return false
+		}
+		_, err := srv.stateStore.ReadAgent(task.AssignedAgentID)
+		return err == nil
+	})
+
+	cancel()
+	select {
+	case <-stopped:
+		if shutdownErr != nil {
+			t.Fatalf("shutdown: %v", shutdownErr)
+		}
+	case <-time.After(shutdownTimeout - time.Second):
+		t.Fatal("shutdown waited on the held Codex profile")
+	}
+	if task := currentStageTaskRow(t, srv, runID); task.State != state.TaskReady ||
+		task.StartAttemptID != "" || task.StartAttemptCount != 0 || task.RuntimeClaim != "" {
+		t.Fatalf("stage after shutdown = %+v, want ready with no reservation or spent attempt", task)
+	}
+	if _, err := srv.stateStore.ReadAgent(admitted.AssignedAgentID); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("provisional agent survived shutdown: %v", err)
+	}
+	for _, artifact := range []string{config.CodexProfileDir(srv.configStore.Home()), gate.started} {
+		if _, err := os.Stat(artifact); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("launch created %s while profile refresh was blocked: %v", artifact, err)
+		}
 	}
 }
 

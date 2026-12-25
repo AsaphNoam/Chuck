@@ -366,6 +366,10 @@ func (s *Server) startLaunchedTask(ctx context.Context, task state.Task) {
 		Effort: task.Effort, Fast: task.Fast, Interface: "chat", Name: task.DisplayName, Group: task.Group,
 	}, launchOptions{AgentID: task.AssignedAgentID, Generation: task.AssignedGeneration, OrchestratorInstructions: instructions, WorkspaceID: workspaceID})
 	if ae != nil {
+		if ctx.Err() != nil {
+			s.deferTaskStart(task, "server shutting down")
+			return
+		}
 		s.failTaskStart(task, "launch failed: "+ae.Message)
 		return
 	}
