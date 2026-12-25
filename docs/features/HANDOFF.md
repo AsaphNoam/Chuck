@@ -163,23 +163,6 @@ chooses a look.
 
 ## Review queue
 
-- **Cancel before prompt submission** (task tk_12f216b5ffd68c85; commit titled
-  "Honor Cancel before prompt submission"): FS-03.R9, TS-01.R45/R54, INV §§5/17/19.
-  The final pre-write guard checks the cancelled-turn marker, releases the exact
-  receipt unsent and settles the turn without a delivery error. Receipt-free turns
-  obey the same guard. Fake-provider regression fails with the old guard (submitted
-  receipt), passes with the fix, and verifies no cancelled prompt plus one next-turn
-  prompt on the wire. Focused `go test -race ./internal/runtime` over Cancel-before-write,
-  lock release, next-turn cancellation and Stop-before-write passed three repetitions;
-  `make build`, spec checks and `git diff --check` passed. Go commands used unset
-  CHUCK_RUNTIME_ROOT, GOFLAGS=-p=1 and /private/tmp/chuck-sent-cache.
-  Full untagged run hit CANCEL-CHECK-CLI-1 below; remaining full-suite checks and the
-  separately started sqlite_fts5 suite are still running. Verification owner: assigning
-  agent; collect `/private/tmp/chuck-cancel-test-final.log` and
-  `/private/tmp/chuck-cancel-fts-final.log` before claiming clean closure. Targeted
-  evidence is in shared resources `cancel-before-submit/`. Process teardown stays
-  outside this unit. Next: independent review and resolve the full-suite finding.
-
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
 rewind, ACP refresh and agent questions were stale. Their implementation reviews are complete;
@@ -1049,6 +1032,32 @@ R191 and TS-04.R144–R145 before R193. The existing attachment loss below needs
 repair and a regression check when migrating R189.
 
 ## Review findings
+
+### Cancel before prompt submission (`136cf28d`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** CANCEL-FALLBACK-1 (FS-03.R9/R56, TS-01.R45/R54, INV §§5/19).
+  Cancel the reserved Steer after the original turn ends, before the adapter returns
+  `promptRequired`. The adapter consumed nothing. In `internal/runtime/chat.go:1050–1061,
+  1362–1366,1677–1681` the fallback has a request ID but no claim. Preparation and
+  Steer acknowledgement both mark it submitted. The new guard suppresses the prompt
+  and settles without releasing that receipt. SQLite recovery omits the correction.
+  Route the same input through exact claim settlement and prevent the late Steer
+  acknowledgement from overwriting it. Verify zero fallback writes, released unsent
+  recovery and a cancelled end. Shared `cancel-before-submit/cancel_review_test.go`
+  reproduced only the initial prompt and a submitted SQLite receipt under `-race`.
+- **Must fix** CANCEL-ESCALATION-1 (SETUP-CLOSURE-RUNTIME-1, TS-06.R35, INV §17).
+  `internal/runtime/permission_test.go:TestCancelEscalatesToSIGINT` waits for busy.
+  That precedes receipt-free submission. On an isolated export the test failed under
+  `-race`. Adding fake ACP prompt logging showed zero received prompts on failure.
+  Waiting for the first logged prompt instead passed with `go` received. Gate Cancel
+  on peer receipt and retain the process, status and fatal-error assertions.
+
+Runtime `/fix` owner should coordinate with TURN-RESERVATION-1. A different queued
+  request also inherits this Cancel and gets released unsent. Cover both identities
+  before closure. The direct Cancel-before-write regression passed under `-race`.
+  Both original full logs in `/private/tmp/chuck-cancel-{test,fts}-final.log` failed
+  escalation. Plain also hit CANCEL-CHECK-CLI-1 and a removed server probe. FTS5
+  timed out in server at 10m. Verification owner should rerun both on a stable tree.
 
 ### Sender publication ordering (`c0b1c01c`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
