@@ -33,6 +33,15 @@ type transcriptWindow struct {
 	bytes   int
 	hasMore bool
 
+	// mergeText folds consecutive assistant_text fragments of one activity into
+	// one event at the first fragment's seq, so a paired phone's page counts and
+	// starts at whole messages (TS-13.R18). run holds the open tail message;
+	// runBytes is what tw.bytes counts for its payload.
+	mergeText bool
+	runOpen   bool
+	run       strings.Builder
+	runBytes  int
+
 	pending            []pendingPermission
 	current, completed string
 	// hostPending reports whether a host-owned request is still live in the
@@ -51,14 +60,28 @@ type pendingPermission struct {
 }
 
 func (tw *transcriptWindow) visit(ev runtime.Event) error {
-	tw.track(ev)
+	var text runtime.AssistantTextData
+	isText := ev.Type == runtime.EvAssistantText && json.Unmarshal(ev.Data, &text) == nil
+	tw.track(ev, text.Delta)
 	if (tw.sinceSeq > 0 && ev.Seq <= tw.sinceSeq) || (tw.beforeSeq > 0 && ev.Seq >= tw.beforeSeq) {
 		return nil
 	}
-	tw.events = append(tw.events, ev)
-	tw.bytes += eventSize(ev)
+	if tw.runOpen && isText && ev.ActivityID == tw.events[len(tw.events)-1].ActivityID &&
+		tw.runBytes+len(text.Delta) <= transcriptWindowMaxBytes {
+		tw.run.WriteString(text.Delta)
+		tw.runBytes += len(text.Delta)
+		tw.bytes += len(text.Delta)
+	} else {
+		tw.closeRun()
+		tw.events = append(tw.events, ev)
+		tw.bytes += eventSize(ev)
+		if tw.mergeText && isText {
+			tw.runOpen, tw.runBytes = true, len(ev.Data)
+			tw.run.WriteString(text.Delta)
+		}
+	}
 	// Drop the oldest until both bounds hold; the newest event is always kept
-	// (a single record is already capped by the reader).
+	// (a single record is already capped by the reader, a merged one above).
 	for n := len(tw.events) - tw.start; n > tw.limit || (tw.bytes > transcriptWindowMaxBytes && n > 1); n-- {
 		tw.bytes -= eventSize(tw.events[tw.start])
 		tw.events[tw.start] = runtime.Event{}
@@ -72,7 +95,25 @@ func (tw *transcriptWindow) visit(ev runtime.Event) error {
 	return nil
 }
 
-func (tw *transcriptWindow) track(ev runtime.Event) {
+// closeRun writes the merged text into the tail event it belongs to.
+func (tw *transcriptWindow) closeRun() {
+	if !tw.runOpen {
+		return
+	}
+	raw, _ := json.Marshal(runtime.AssistantTextData{Delta: tw.run.String()})
+	tw.events[len(tw.events)-1].Data = raw
+	tw.bytes += len(raw) - tw.runBytes
+	tw.runOpen = false
+	tw.run.Reset()
+}
+
+// page returns the retained events, oldest first.
+func (tw *transcriptWindow) page() []runtime.Event {
+	tw.closeRun()
+	return tw.events[tw.start:]
+}
+
+func (tw *transcriptWindow) track(ev runtime.Event, delta string) {
 	switch ev.Type {
 	case runtime.EvPermissionRequest, runtime.EvPermissionResolved:
 		var d struct {
@@ -92,9 +133,8 @@ func (tw *transcriptWindow) track(ev runtime.Event) {
 		}
 	case runtime.EvAssistantText:
 		// A native child's text is not the agent's reply (FS-03.R58).
-		var d runtime.AssistantTextData
-		if ev.ActivityID == "" && json.Unmarshal(ev.Data, &d) == nil {
-			tw.current = keepTailBytes(tw.current+d.Delta, 4*latestAssistantRunes)
+		if ev.ActivityID == "" {
+			tw.current = keepTailBytes(tw.current+delta, 4*latestAssistantRunes)
 		}
 	case runtime.EvTurnEnd:
 		if ev.ActivityID != "" {
@@ -126,7 +166,7 @@ func (tw *transcriptWindow) response(agentID string) map[string]any {
 	}
 	return map[string]any{
 		"agent_id":           agentID,
-		"events":             append([]runtime.Event{}, tw.events[tw.start:]...),
+		"events":             append([]runtime.Event{}, tw.page()...),
 		"has_more":           tw.hasMore,
 		"pending_permission": pending,
 		"latest_assistant":   clipPreview(strings.TrimSpace(latest), latestAssistantRunes),

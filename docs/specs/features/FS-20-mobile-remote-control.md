@@ -93,25 +93,27 @@ cloud service or account. This is the one planned exception to FS-00.R1/R2 (FS-0
   message, with **Approve** and **Deny** exactly as on the desktop (FS-03.R15/R21). A `waiting_input`
   question shows the agent's latest message and a reply box. Each card also opens the full
   conversation.
-- **R13 — Conversations can be continued.** Opening an agent shows its transcript for
-  reading on a phone (messages in full; tool calls collapsed to one line that expands; diffs
-  viewable) and a composer offering Send, the held follow-up while the agent is busy, and Steer where
-  the runtime supports it (FS-03.R6/R48–R50). Cancel, Stop, and Resume follow FS-01.R6/R7/R10.
+- **R13 — Conversations can be continued.** Opening an agent shows its transcript for reading on a
+  phone (messages in full; tool calls collapsed to one line that expands; diffs viewable) and a
+  composer offering Send, the held follow-up while the agent is busy, and Steer where the runtime
+  supports it (FS-03.R6/R48–R50). Cancel, Stop, and Resume follow FS-01.R6/R7/R10.
   Terminal-interface agents show status only; the terminal itself is desktop-only. The phone loads
-  the latest bounded window of the conversation; while older history exists, a **View more**
-  control above the conversation shows up to three older windows, one per selection. Each window
-  holds at most 1,500 events and about 2 MiB; the phone retains at most 6,000 events and about
-  8 MiB across the live and older windows. The phone reads the next older window in the background
-  and keeps it unshown, so View more shows it at once and starts reading the one after; a selection
-  before that read finishes shows a loading status and then the window. A background read that
-  fails is retried on the next selection. One older or gap-recovery read runs at a time. Showing a
-  window preserves the visible message position; an exhausted history stops fetching and removes
-  the control. A window the retention bound would discard entirely is not counted or read again;
-  the phone states that earlier messages are outside its retained history. A failed selection states the error and retries on the next selection. Live
-  refreshes preserve contiguous loaded history and recover intervening pages
-  without duplicates; recovery is limited to three reads, after which the phone visibly states
-  that it returned to the latest window instead of showing a gap. Changing agents clears retained
-  history and pending recovery. A pending
+  the latest bounded window of the conversation; while older history exists, a **View more** control
+  above the conversation shows one older window per selection, up to the start of the conversation.
+  No number of windows or total size ends it early. A streamed message counts as one event and is
+  never split between windows, so every window starts at the beginning of a message. The latest
+  window holds at most 500 events and each older one at most 1,500, both within about 2 MiB; a
+  single message over 2 MiB is the only one delivered in parts, which join when both are loaded.
+  Windows the person has shown stay loaded until the conversation is left or revised. The phone
+  reads the next older window in the background and keeps it unshown, so View more shows it at once
+  and starts reading the one after; a selection before that read finishes shows a loading status and
+  then the window. A background read that fails is retried on the next selection. One older or
+  gap-recovery read runs at a time. Showing a window preserves the visible message position; an
+  exhausted history stops fetching and removes the control. A failed selection states the error and
+  retries on the next selection. Live refreshes preserve contiguous loaded history and recover
+  intervening pages without duplicates; recovery is limited to three reads, after which the phone
+  visibly states that it returned to the latest window instead of showing a gap, and View more
+  continues from there. Changing agents clears retained history and pending recovery. A pending
   permission request or the latest reply that falls before the window still appears (TS-13.R18).
 - **R14 — Tasks and runs can be redirected.** A task offers Retry, Re-arm (reusing its
   existing prerequisites or removing them), Record result, and Cancel under their FS-16.R22–R25 rules.
@@ -411,7 +413,7 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   values, composer text and selected attachments, and transcript reading position rather than
   navigating Home, reloading the page or jumping to the newest message. Refreshed state follows the
   existing archival/removal behavior (R39) and bounded transcript/history recovery (R13), including
-  its explicit latest-window fallback when the retained history cannot be bridged. Draft ownership,
+  its explicit latest-window fallback when the loaded history cannot be bridged. Draft ownership,
   retention and deletion remain R49 and FS-03.R36/R86; recovery never overwrites newer input.
   Browser termination or a cold launch retains existing route/draft restoration behavior and adds
   no promise to restore transient forms or scroll position across page destruction.
@@ -885,7 +887,10 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   first decision wins).
 - R13: `ui/src/remote/AgentScreen.test.tsx` verifies contiguous, duplicate-free history after
   two successive live gaps, including retry after a failed bridge read, and separately checks
-  the visible return to the latest window when the recovery bound is exhausted.
+  the visible return to the latest window when the recovery bound is exhausted. It also verifies
+  View more to the conversation's start past any fixed count or size, and a reply that grows at the
+  live window's edge; `internal/server/transcript_window_test.go`
+  (`TestRemoteTranscriptPagesHoldWholeMessages`) verifies whole-message pages over the paired route.
 - Settings: `ui/src/features/settings/RemoteEditor.test.tsx`.
 - A9 (automated half): `AgentScreen.test.tsx` (diff annotation);
   `internal/server/remote_routes_test.go` (`TestRemoteReplaceValidatesChosenRuntime`,

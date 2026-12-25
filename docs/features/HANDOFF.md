@@ -137,7 +137,13 @@ chooses a look.
 
 ## Review queue
 
-None.
+- **Phone transcript paging** (FS-20.R13, TS-13.R18, INV §16): the commit titled "Page phone
+  history by whole messages up to the start". Paired-phone reads fold streamed reply fragments
+  before counting; View more has no page or size limit; the live window is 500 events and older
+  ones 1,500. The human directed it without a design step. Review the inclusive live anchor, the
+  live-run join when the window slides, and the choice to keep every shown window loaded.
+  Evidence, timings and screenshots: shared resources `phone-paging-2026-12-25/`. The physical
+  paired-phone check stays in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native

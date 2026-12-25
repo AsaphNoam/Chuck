@@ -794,7 +794,7 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 	// (FS-20.R13); loopback callers opt in with limit or before_seq.
 	remote := remoteFrom(r.Context()) != nil
 	if limit > 0 || beforeSeq > 0 || remote {
-		tw := &transcriptWindow{sinceSeq: sinceSeq, beforeSeq: beforeSeq, limit: transcriptWindowDefault}
+		tw := &transcriptWindow{sinceSeq: sinceSeq, beforeSeq: beforeSeq, limit: transcriptWindowDefault, mergeText: remote}
 		if limit > 0 {
 			tw.limit = int(min(limit, transcriptWindowMax))
 		}
@@ -809,7 +809,7 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 			return
 		}
-		events := tw.events[tw.start:]
+		events := tw.page()
 		if remote {
 			// The phone renders turn outcomes but has no fork or rewind controls.
 			for i := range events {

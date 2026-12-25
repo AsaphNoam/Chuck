@@ -85,44 +85,20 @@ import { QuotaHpBar } from "./QuotaHpBar";
 import { PEER_STOP_CONSEQUENCE, peerLabel, peerLabelPeers, peerStopRequest } from "../lib/peerStop";
 import { hostNoun } from "../lib/host";
 
-// The phone reads a bounded window, shows at most EARLIER_PAGES older ones on
-// View more, and keeps the next older one read ahead but unshown (FS-20.R13).
-const TRANSCRIPT_PAGE = 1500;
-const EARLIER_PAGES = 3;
-const EARLIER_EVENTS = TRANSCRIPT_PAGE * EARLIER_PAGES;
-const EARLIER_BYTES = 6 * 1024 * 1024;
-const LIVE_BYTES = 2 * 1024 * 1024;
+// The phone reads history one bounded window at a time. View more shows one
+// older window per selection, with the next one read ahead but unshown, until
+// the conversation's start (FS-20.R13). The live window is smaller because every
+// refresh during a streaming reply reads it again; an older one is read once.
+const LIVE_PAGE = 500;
+const OLDER_PAGE = 1500;
+// Reads that may reconnect shown history to a live window that moved past it.
+const RECOVERY_PAGES = 3;
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const reloadPage = () => window.location.reload();
 const isAtLatest = () => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 48;
 
-const eventEncoder = new TextEncoder();
-const eventBytes = new WeakMap<TranscriptEvent, number>();
-
-function encodedEventBytes(event: TranscriptEvent) {
-  let size = eventBytes.get(event);
-  if (size === undefined) {
-    size = eventEncoder.encode(JSON.stringify(event)).byteLength;
-    eventBytes.set(event, size);
-  }
-  return size;
-}
-
-function retainTail(events: TranscriptEvent[], maxEvents: number, maxBytes: number, keepNewest = false) {
-  let bytes = 0;
-  let start = events.length;
-  while (start > 0 && events.length - start < maxEvents) {
-    const size = encodedEventBytes(events[start - 1]);
-    if (bytes + size > maxBytes && (start < events.length || !keepNewest)) break;
-    bytes += size;
-    start--;
-  }
-  return events.slice(start);
-}
-
-function retainEarlier(events: TranscriptEvent[]) {
-  const unique = [...new Map(events.map((event) => [event.seq, event])).values()].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
-  return retainTail(unique, EARLIER_EVENTS, EARLIER_BYTES, true);
+function joinEvents(events: TranscriptEvent[]) {
+  return [...new Map(events.map((event) => [event.seq, event])).values()].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
 }
 
 export function agentTitle(agent: Pick<AgentState, "name" | "role" | "project">, role?: Partial<RoleResponse>) {
@@ -838,12 +814,13 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     useDroppedFiles(agentId, () => attachmentsRef.current.length, agent?.attachment_capabilities?.max_files, (file) => acceptPhoneFiles([file], "drop"));
 
   // Older windows cover seqs before `anchor`; while they are shown, the live
-  // window reads from the anchor so the two stay contiguous.
+  // window reads from the anchor, inclusive, so the two stay contiguous and a
+  // message that opens there keeps growing whole (TS-13.R18).
   // `revision` is the conversation revision the older pages were read under.
-  const [earlier, setEarlier] = useState<{ anchor: number; revision: number; events: TranscriptEvent[]; pages: number; hasMore: boolean; recoveredLiveStart?: number; recoveryPages?: number; bridgeEnd?: number } | null>(null);
+  const [earlier, setEarlier] = useState<{ anchor: number; revision: number; events: TranscriptEvent[]; hasMore: boolean; recoveredLiveStart?: number; recoveryPages?: number; bridgeEnd?: number } | null>(null);
   // The next older window, read ahead and not shown until View more. `before` is
-  // the seq it adjoins; `anchor`/`edge` seed the first older window (TS-13.R18).
-  const [bank, setBank] = useState<{ before: number; anchor: number; edge: TranscriptEvent[]; revision: number; page: Pick<TranscriptWindow, "events" | "has_more"> } | null>(null);
+  // the seq it adjoins; `anchor` seeds the first older window (TS-13.R18).
+  const [bank, setBank] = useState<{ before: number; anchor: number; revision: number; page: Pick<TranscriptWindow, "events" | "has_more"> } | null>(null);
   // View more was selected while the next window was still unread.
   const [wantEarlier, setWantEarlier] = useState(false);
   const wantEarlierRef = useRef(false);
@@ -882,7 +859,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
 
   const transcript = useQuery({
     queryKey: ["transcript", agentId, rev, earlier?.anchor, epoch],
-    queryFn: ({ signal }) => getTranscriptWindow(agentId, { limit: TRANSCRIPT_PAGE, sinceSeq: earlier?.anchor }, signal),
+    queryFn: ({ signal }) => getTranscriptWindow(agentId, { limit: LIVE_PAGE, sinceSeq: earlier ? earlier.anchor - 1 : undefined }, signal),
     // The observer can keep one placeholder during a refresh. Unobserved
     // live ticks do not keep their windows in the query cache.
     gcTime: 0,
@@ -896,8 +873,6 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const staleEarlier = !!transcript.data && !transcript.isPlaceholderData &&
     [earlier?.revision, bank?.revision, earlierRead.current?.revision].some((previous) => previous !== undefined && previous !== revision);
   const gap = !!earlier && !staleEarlier && !transcript.isPlaceholderData && !!transcript.data?.has_more && earlier.recoveredLiveStart !== liveStart;
-  const earlierEvents = earlier?.events;
-  const earlierBytes = useMemo(() => earlierEvents?.reduce((total, event) => total + encodedEventBytes(event), 0) ?? 0, [earlierEvents]);
   // The contiguous run of live events read under this anchor and revision. When a
   // recovered live window slides, the span it slid over joins the bridge from
   // this run, so the tail stays on screen and nothing is read again
@@ -909,17 +884,14 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     const run = liveRun.current?.key === key ? liveRun.current.events : [];
     const runEnd = run[run.length - 1]?.seq;
     const overlaps = runEnd !== undefined && (run[0]?.seq ?? Infinity) <= liveStart && liveStart <= runEnd;
-    // The live window shares its events with the run. Charge anything that
-    // slid out of it to the remaining older-history budget while recovering.
-    const floor = Math.max(earlier.anchor + 1, earlier.recoveredLiveStart ?? 0);
+    // Everything that slid out is kept until the recovery it belongs to lands.
+    const floor = Math.max(earlier.anchor, earlier.recoveredLiveStart ?? 0);
     const slid = overlaps ? run.filter((event) => (event.seq ?? 0) >= floor && (event.seq ?? 0) < liveStart) : [];
-    const bridge = retainTail(slid, Math.min(TRANSCRIPT_PAGE, EARLIER_EVENTS - earlier.events.length), Math.min(LIVE_BYTES, EARLIER_BYTES - earlierBytes));
-    liveRun.current = { key, events: [...bridge, ...transcript.data.events] };
+    liveRun.current = { key, events: [...slid, ...transcript.data.events] };
     const recovered = earlier.recoveredLiveStart;
     const from = slid[0]?.seq;
     if (gap && recovered !== undefined && recovered < liveStart && from !== undefined && from <= recovered) {
-      const events = retainEarlier([...earlier.events, ...slid]);
-      setEarlier({ ...earlier, events, hasMore: earlier.hasMore || events[0]?.seq !== earlier.events[0]?.seq, recoveredLiveStart: liveStart, bridgeEnd: liveStart });
+      setEarlier({ ...earlier, events: joinEvents([...earlier.events, ...slid]), recoveredLiveStart: liveStart, bridgeEnd: liveStart });
     }
   }
   const held = useQuery({
@@ -946,7 +918,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   // into one message even across a window edge (TS-08.R73).
   const events = useMemo(() => {
     const joined = [...(staleEarlier ? [] : earlier?.events ?? []), ...(gap ? [] : (transcript.data?.events ?? []))];
-    return foldTranscript([...new Map(joined.map((event) => [event.seq, event])).values()].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)), knownQuestions.current.byId);
+    return foldTranscript(joinEvents(joined), knownQuestions.current.byId);
   }, [earlier, staleEarlier, gap, transcript.data]);
   // Settle the queued acknowledgment from the same projection as the queued
   // tail: its sequenced delivery in history, or its absence from a prompt read
@@ -1009,9 +981,6 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const liveQuestions = useMemo(() => pendingQuestions?.map((question) => question.question_id), [pendingQuestions]);
   const refresh = () => void client.invalidateQueries({ queryKey: ["transcript", agentId] });
   const olderAvailable = earlier ? earlier.hasMore : !!transcript.data?.has_more;
-
-  const shownPages = earlier?.pages ?? 0;
-  const canShowEarlier = olderAvailable && shownPages < EARLIER_PAGES;
   // Where the next older window must end: before the oldest shown event.
   const nextBefore = earlier?.events[0]?.seq ?? liveStart;
 
@@ -1020,14 +989,13 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     const anchor = earlier?.anchor ?? liveStart;
     const before = nextBefore;
     if (!anchor || !before || !transcript.data) return;
-    const edge = earlier ? [] : transcript.data.events.slice(0, 1);
     const revision = earlier?.revision ?? transcript.data.history_revision ?? 0;
     const request = new AbortController();
     earlierRead.current = { controller: request, revision };
     setLoadingEarlier(true);
     let failed = false;
     try {
-      const page = await getTranscriptWindow(agentId, { limit: TRANSCRIPT_PAGE, beforeSeq: before }, request.signal);
+      const page = await getTranscriptWindow(agentId, { limit: OLDER_PAGE, beforeSeq: before }, request.signal);
       if (request.signal.aborted) return;
       if ((page.history_revision ?? 0) !== revision) {
         dropEarlier();
@@ -1035,7 +1003,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         return;
       }
       bankFailed.current = false;
-      setBank({ before, anchor, edge, revision, page: { events: page.events, has_more: page.has_more } });
+      setBank({ before, anchor, revision, page: { events: page.events, has_more: page.has_more } });
     } catch (err) {
       if (request.signal.aborted) return;
       failed = true;
@@ -1052,9 +1020,9 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     }
   };
 
-  // Keep the next older window read ahead while another can still be shown.
+  // Keep the next older window read ahead while the conversation has one.
   useEffect(() => {
-    if (!chat || !transcript.data || transcript.isPlaceholderData || staleEarlier || gap || bank || earlierRead.current || !canShowEarlier) return;
+    if (!chat || !transcript.data || transcript.isPlaceholderData || staleEarlier || gap || bank || earlierRead.current || !olderAvailable) return;
     if (!wantEarlier && bankFailed.current) return;
     void readEarlier();
   });
@@ -1069,22 +1037,17 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       return;
     }
     scrollAnchor.current = { height: document.documentElement.scrollHeight, top: window.scrollY };
-    // A recovered bridge to the live window stays recovered (FS-20.R13).
-    setEarlier((prev) => {
-      const events = retainEarlier([...bank.page.events, ...(prev?.events ?? []), ...(prev ? [] : bank.edge)]);
-      // A window that retention trims away entirely reaches the retained limit
-      // instead of being read again.
-      const pageEnd = bank.page.events[bank.page.events.length - 1]?.seq;
-      const trimmed = pageEnd !== undefined && (events[0]?.seq ?? Infinity) > pageEnd;
-      return {
-        ...prev,
-        anchor: prev?.anchor ?? bank.anchor,
-        revision: bank.revision,
-        events,
-        pages: trimmed ? EARLIER_PAGES : (prev?.pages ?? 0) + 1,
-        hasMore: trimmed || bank.page.has_more,
-      };
-    });
+    // A recovered bridge to the live window stays recovered (FS-20.R13). The
+    // first older window already meets the live one at the anchor, so a live
+    // window that then slides joins from the live run without another read.
+    setEarlier((prev) => ({
+      recoveredLiveStart: bank.anchor,
+      ...prev,
+      anchor: prev?.anchor ?? bank.anchor,
+      revision: bank.revision,
+      events: joinEvents([...bank.page.events, ...(prev?.events ?? [])]),
+      hasMore: bank.page.has_more,
+    }));
     setBank(null);
     setWantEarlier(false);
     setError(null);
@@ -1095,7 +1058,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       setGapRetry((value) => value + 1);
       return;
     }
-    if (canShowEarlier) setWantEarlier(true);
+    if (olderAvailable) setWantEarlier(true);
   };
 
   useLayoutEffect(() => {
@@ -1167,14 +1130,14 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   useEffect(() => {
     if (!chat || !gap || earlierRead.current || !earlier || !liveStart) return;
     if (earlier.recoveredLiveStart && earlier.recoveredLiveStart !== liveStart) {
-      setEarlier({ ...earlier, events: earlier.events.filter((event) => (event.seq ?? 0) <= earlier.anchor), recoveredLiveStart: undefined, recoveryPages: 0, bridgeEnd: undefined });
+      setEarlier({ ...earlier, events: earlier.events.filter((event) => (event.seq ?? 0) < earlier.anchor), recoveredLiveStart: undefined, recoveryPages: 0, bridgeEnd: undefined });
       return;
     }
-    if ((earlier.recoveryPages ?? 0) >= EARLIER_PAGES) {
+    if ((earlier.recoveryPages ?? 0) >= RECOVERY_PAGES) {
       // The read-ahead window adjoined the dropped history; the next one starts
       // from the latest window's edge.
       dropEarlier();
-      setError("New activity exceeded the phone's retained history. The phone returned to the latest messages.");
+      setError("There was too much new activity to catch up in place. The phone returned to the latest messages.");
       return;
     }
     const recover = async () => {
@@ -1182,13 +1145,13 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       earlierRead.current = { controller: request, revision: earlier.revision };
       setLoadingEarlier(true);
       try {
-        const bridge = earlier.events.filter((event) => (event.seq ?? 0) > earlier.anchor);
+        const bridge = earlier.events.filter((event) => (event.seq ?? 0) >= earlier.anchor);
         const beforeSeq = bridge[0]?.seq ?? liveStart;
         // The bridge ends where its first page started, even when the live
         // window slides while later pages are read; the slid span then joins
         // from the live run (FS-20.R13).
         const bridgeEnd = bridge.length ? earlier.bridgeEnd ?? liveStart : beforeSeq;
-        const page = await getTranscriptWindow(agentId, { limit: TRANSCRIPT_PAGE, beforeSeq }, request.signal);
+        const page = await getTranscriptWindow(agentId, { limit: OLDER_PAGE, beforeSeq }, request.signal);
         if (request.signal.aborted) return;
         if ((page.history_revision ?? 0) !== earlier.revision) {
           dropEarlier();
@@ -1197,7 +1160,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         }
         setEarlier((prev) => prev && ({
           ...prev,
-          events: retainEarlier([...prev.events, ...page.events.filter((event) => (event.seq ?? 0) >= prev.anchor)]),
+          events: joinEvents([...prev.events, ...page.events.filter((event) => (event.seq ?? 0) >= prev.anchor)]),
           recoveryPages: (prev.recoveryPages ?? 0) + 1,
           bridgeEnd,
           recoveredLiveStart: (page.events[0]?.seq ?? 0) <= prev.anchor ? bridgeEnd : prev.recoveredLiveStart,
@@ -1434,11 +1397,8 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         <>
           {wantEarlier || (gap && loadingEarlier) ? (
             <p className="phone-meta" role="status">Loading earlier messages…</p>
-          ) : (gap || canShowEarlier) && (
+          ) : (gap || olderAvailable) && (
             <button type="button" className="phone-view-more" onClick={showEarlier}>View more</button>
-          )}
-          {olderAvailable && shownPages >= EARLIER_PAGES && (
-            <p className="phone-meta">Earlier messages are outside the phone's retained history.</p>
           )}
           <div className="phone-transcript phone-transcript-bubbles" role="list" aria-label="Conversation" ref={listRef} onFocus={trackFocus}>
             <LiveQuestionsContext.Provider value={liveQuestions}>

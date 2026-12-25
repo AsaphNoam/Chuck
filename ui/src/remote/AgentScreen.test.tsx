@@ -846,7 +846,7 @@ describe("AgentScreen", () => {
     const card = await screen.findByRole("region", { name: "Permission request" });
     expect(card).toHaveTextContent("rm -rf dist");
     expect(card).toHaveTextContent("Reply from before the window");
-    expect(reads[0]).toContain("limit=1500");
+    expect(reads[0]).toContain("limit=500");
   });
 
   it("presents a peer Stop request with both agents and Approve once", async () => {
@@ -1058,7 +1058,7 @@ describe("AgentScreen", () => {
     expect(screen.getByText("Older question")).toBeInTheDocument();
     expect(screen.queryByText("Loading earlier messages…")).toBeNull();
     expect(reads.filter((read) => read.includes("before_seq"))).toHaveLength(1);
-    await waitFor(() => expect(reads).toContain("?limit=1500&since_seq=151"));
+    await waitFor(() => expect(reads).toContain("?limit=500&since_seq=150"));
     // An exhausted history removes the control.
     expect(screen.queryByRole("button", { name: "View more" })).toBeNull();
     expect(window.scrollTo).toHaveBeenCalled();
@@ -1124,23 +1124,20 @@ describe("AgentScreen", () => {
     // Rendering 3,000 rows is slow in jsdom under a loaded run; the bound is liveness.
   }, 30_000);
 
-  it("shows at most three older windows on View more without duplicate events", async () => {
-    // Windows of two events stand in for full ones; the wire limit stays 1,500.
+  it("shows older windows on View more until the conversation's start without duplicate events", async () => {
+    // Windows of two events stand in for full ones; the wire limits stay fixed.
     const history = questions(1, 9);
     serveHistory(history, 2);
     renderScreen();
     await screen.findByText("Q 9");
-    for (const expected of ["Q 6", "Q 4", "Q 2"]) {
+    for (const expected of ["Q 6", "Q 4", "Q 2", "Q 1"]) {
       fireEvent.click(await screen.findByRole("button", { name: "View more" }));
       await screen.findByText(expected);
     }
-    // The server still has Q 1, but the phone keeps three older windows.
     expect(screen.queryByRole("button", { name: "View more" })).toBeNull();
-    expect(screen.getByText("Earlier messages are outside the phone's retained history.")).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(reads.filter((read) => read.includes("before_seq"))).toEqual(["?limit=1500&before_seq=8", "?limit=1500&before_seq=6", "?limit=1500&before_seq=4"]);
-    expect(screen.queryByText("Q 1")).toBeNull();
-    for (let seq = 2; seq <= 9; seq++) expect(screen.getAllByText(`Q ${seq}`)).toHaveLength(1);
+    expect(reads.filter((read) => read.includes("before_seq"))).toEqual(["?limit=1500&before_seq=8", "?limit=1500&before_seq=6", "?limit=1500&before_seq=4", "?limit=1500&before_seq=2"]);
+    for (let seq = 1; seq <= 9; seq++) expect(screen.getAllByText(`Q ${seq}`)).toHaveLength(1);
   });
 
   it("restarts read-ahead from the latest window after new activity exceeds retained history", async () => {
@@ -1153,7 +1150,7 @@ describe("AgentScreen", () => {
     await waitFor(() => expect(reads).toContain("?limit=1500&before_seq=3"));
     history.push(...questions(7, 20));
     act(() => useConnection.setState({ transcriptRev: { a1: 20 } }));
-    await screen.findByText("New activity exceeded the phone's retained history. The phone returned to the latest messages.");
+    await screen.findByText("There was too much new activity to catch up in place. The phone returned to the latest messages.");
     await screen.findByText("Q 20");
     // The abandoned read-ahead window is gone; the next one adjoins the latest edge.
     await waitFor(() => expect(reads.at(-1)).toBe("?limit=1500&before_seq=19"));
@@ -1296,39 +1293,36 @@ describe("AgentScreen", () => {
     expect(aborted).toEqual([0, 1]);
   });
 
-  it("reports the retained limit when a shown window would be trimmed away entirely", async () => {
-    // Two events fill the retained byte budget, so the second older window
-    // cannot be kept; the phone must not re-read and count it (FS-20.R13).
+  it("keeps every shown window however large the loaded history grows", async () => {
+    // 17 MB of messages: well past any one window's byte bound (FS-20.R13).
     const big = "x".repeat(2_200_000);
-    const history = Array.from({ length: 8 }, (_, index) => ({
+    serveHistory(Array.from({ length: 8 }, (_, index) => ({
       agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `${index + 1}:${big}` },
-    }));
-    serveHistory(history, 2);
+    })), 2);
     renderScreen();
     await screen.findByText(/^8:/);
-    fireEvent.click(await screen.findByRole("button", { name: "View more" }));
-    await screen.findByText(/^6:/);
-    await waitFor(() => expect(reads).toContain("?limit=1500&before_seq=6"));
-    fireEvent.click(screen.getByRole("button", { name: "View more" }));
-    await screen.findByText("Earlier messages are outside the phone's retained history.");
+    for (const oldest of [5, 3, 1]) {
+      fireEvent.click(await screen.findByRole("button", { name: "View more" }));
+      await screen.findByText(new RegExp(`^${oldest}:`));
+    }
     expect(screen.queryByRole("button", { name: "View more" })).toBeNull();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(reads.filter((read) => read === "?limit=1500&before_seq=6")).toHaveLength(1);
-    expect(screen.queryByText(/^5:/)).toBeNull();
-    expect(screen.getByText(/^6:/)).toBeInTheDocument();
+    for (let seq = 1; seq <= 8; seq++) expect(screen.getAllByText(new RegExp(`^${seq}:`))).toHaveLength(1);
   });
 
-  it("bounds retained older payload bytes while keeping the adjoining live edge", async () => {
-    live = { agent_id: "a1", events: [{ agent_id: "a1", seq: 1401, type: "user_text", ts: "", data: { text: "Live edge" } }], has_more: true, pending_permission: null, latest_assistant: "" };
-    earlierPage = { agent_id: "a1", events: Array.from({ length: 1400 }, (_, index) => ({
-      agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `${index + 1}:${"x".repeat(5000)}` },
-    })), has_more: false, pending_permission: null, latest_assistant: "" };
+  // The server returns a streamed message as one event at its first sequence.
+  it("keeps a reply whole when it opens the live window and grows after View more", async () => {
+    const reply = { agent_id: "a1", seq: 5, type: "assistant_text", ts: "", data: { delta: "The build" } };
+    const history = [...questions(1, 4), reply];
+    serveHistory(history, 1);
     renderScreen();
-    await screen.findByText("Live edge");
+    await screen.findByText("The build");
     fireEvent.click(await screen.findByRole("button", { name: "View more" }));
-    await screen.findByText(/^1400:/);
-    expect(screen.queryByText(/^1:/)).toBeNull();
-    expect(screen.getByText("Live edge")).toBeInTheDocument();
+    await screen.findByText("Q 4");
+    history[4] = { ...reply, data: { delta: "The build is green" } };
+    act(() => useConnection.setState({ transcriptRev: { a1: 9 } }));
+    expect(await screen.findByText("The build is green")).toBeInTheDocument();
+    expect(screen.queryByText("The build")).toBeNull();
+    expect(screen.getByText("Q 4")).toBeInTheDocument();
   });
 
   // FS-20.R13: each recovery reconnects the loaded history within three reads.
@@ -1368,7 +1362,7 @@ describe("AgentScreen", () => {
   });
 
   // BUG-PHONE-JITTER-1: once View more is open and the turn after its anchor
-  // outgrows the 1,500-event live window, every new event slides the window's
+  // outgrows the live window, every new event slides the window's
   // start, reopens the gap and hides the live tail until the bridge read lands.
   it("keeps the live tail on screen while a recovered gap keeps sliding (BUG-PHONE-JITTER-1)", async () => {
     const history = Array.from({ length: 3000 }, (_, index) => ({ agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `Slide question ${index + 1}` } }));
@@ -1404,10 +1398,10 @@ describe("AgentScreen", () => {
     expect(reads.filter((search) => search.includes("before_seq"))).toHaveLength(bridgeReads);
     expect(screen.getByText("Slide question 1")).toBeInTheDocument();
     expect(screen.getByText("Slide question 1502")).toBeInTheDocument();
-    expect(screen.queryByText(/exceeded the phone's retained history/)).toBeNull();
+    expect(screen.queryByText(/too much new activity/)).toBeNull();
   }, 60_000);
 
-  it("keeps a recovered live tail contiguous when a slide fills the older byte budget", async () => {
+  it("keeps a recovered live tail and all shown history when large events slide out", async () => {
     const padding = "x".repeat(1_950_000);
     const history = questions(1, 13).map((event) => ({
       ...event,
@@ -1436,7 +1430,7 @@ describe("AgentScreen", () => {
     }
     expect(reads.filter((read) => read.includes("before_seq"))).toHaveLength(olderReads);
     expect(screen.getByText("Q 11")).toBeInTheDocument();
-    expect(screen.queryByText("Q 4")).toBeNull();
+    for (let seq = 2; seq <= 13; seq++) expect(screen.getAllByText(`Q ${seq}`)).toHaveLength(1);
   });
 
   // A multi-page recovery ends its bridge where the first page started; a live

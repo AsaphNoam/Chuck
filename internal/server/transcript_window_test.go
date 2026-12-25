@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -149,6 +150,97 @@ func TestRemoteTranscriptIsAlwaysWindowed(t *testing.T) {
 	page := getWindow(t, h, phoneRequest(http.MethodGet, "/api/sessions/a_phone/transcript", "", token))
 	if len(page.Events) != transcriptWindowDefault || page.HasMore == nil || !*page.HasMore {
 		t.Fatalf("phone read = %d events, has_more %v; want the default window", len(page.Events), page.HasMore)
+	}
+}
+
+// A phone page counts whole messages and starts at one, however many streamed
+// fragments each holds; loopback readers keep every durable event (TS-13.R18).
+func TestRemoteTranscriptPagesHoldWholeMessages(t *testing.T) {
+	s := testServer(t, true)
+	const id = "a_stream"
+	seedWindowTranscript(t, s, id, 0, 0)
+	w, err := transcript.Open(s.configStore.Home(), id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Latest reply", "child text"}
+	for reply := 0; reply < 5; reply++ {
+		// Two adjoining activities, then a tool call: fragments join only
+		// within one activity's uninterrupted run.
+		for _, activity := range []string{"", "child-2"} {
+			text := ""
+			for i := 0; i < 700; i++ {
+				delta := fmt.Sprintf("%s%d.%d <é\n", activity, reply, i)
+				text += delta
+				raw, _ := json.Marshal(runtime.AssistantTextData{Delta: delta})
+				if err := w.Append(runtime.Event{Type: runtime.EvAssistantText, Data: raw, ActivityID: activity}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want = append(want, text)
+		}
+		if err := w.Append(runtime.Event{Type: runtime.EvToolCall, Data: json.RawMessage(`{"tool_call_id":"c"}`)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h := s.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "node-phone"}))
+	token := pairTestDevice(t, s, "d1", "node-phone")
+	texts := func(events []runtime.Event) (out []string) {
+		for _, ev := range events {
+			var d runtime.AssistantTextData
+			if ev.Type == runtime.EvAssistantText && json.Unmarshal(ev.Data, &d) == nil {
+				out = append(out, d.Delta)
+			}
+		}
+		return out
+	}
+
+	// A two-event page always starts inside a fragment run in the raw log.
+	var got []string
+	query := "limit=2"
+	for more := true; more; {
+		page := getWindow(t, h, phoneRequest(http.MethodGet, "/api/sessions/"+id+"/transcript?"+query, "", token))
+		if len(page.Events) == 0 || len(page.Events) > 2 {
+			t.Fatalf("page %s = %d events", query, len(page.Events))
+		}
+		got = append(texts(page.Events), got...)
+		// Reading on from a page's own start returns its first message whole.
+		if first := page.Events[0]; first.Seq > 1 {
+			again := getWindow(t, h, phoneRequest(http.MethodGet,
+				fmt.Sprintf("/api/sessions/%s/transcript?since_seq=%d&before_seq=%d", id, first.Seq-1, page.Events[len(page.Events)-1].Seq+1), "", token))
+			if again.Events[0].Seq != first.Seq || (len(page.Events) > 1 && string(again.Events[0].Data) != string(first.Data)) {
+				t.Fatalf("reread from seq %d changed its first message", first.Seq)
+			}
+		}
+		query = fmt.Sprintf("limit=2&before_seq=%d", page.Events[0].Seq)
+		more = *page.HasMore
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("pages held %d messages, want the %d whole ones", len(got), len(want))
+	}
+
+	raw := getWindow(t, s.routes(), newLocalRequest(http.MethodGet, "/api/sessions/"+id+"/transcript?limit=100", nil))
+	if len(raw.Events) != 100 || raw.Events[98].Seq != raw.Events[99].Seq-1 {
+		t.Fatalf("loopback window merged durable events: %d", len(raw.Events))
+	}
+}
+
+// Merged text stays inside the page's byte bound (INV §16).
+func TestTranscriptWindowBoundsMergedText(t *testing.T) {
+	tw := &transcriptWindow{limit: 10, mergeText: true}
+	raw, _ := json.Marshal(runtime.AssistantTextData{Delta: strings.Repeat("x", 100_000)})
+	for seq := int64(1); seq <= 60; seq++ {
+		_ = tw.visit(runtime.Event{Seq: seq, Type: runtime.EvAssistantText, Data: raw})
+	}
+	size := 0
+	for _, ev := range tw.page() {
+		size += eventSize(ev)
+	}
+	if size > transcriptWindowMaxBytes+1024 || size != tw.bytes || !tw.hasMore {
+		t.Fatalf("merged window holds %d bytes, counted %d, has_more %v", size, tw.bytes, tw.hasMore)
 	}
 }
 

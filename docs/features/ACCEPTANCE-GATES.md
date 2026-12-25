@@ -369,8 +369,9 @@ Keep each route unavailable until its own receipt qualifies it.
   sections, counts, collapse and layout (shared resources `mobile-recency-review-2026-12-01/`).
   Physical paired-device verification is owed.
 
-- **FS-20.R13 — phone View more history:** on a paired phone, select **View more** three times
-  on a long chat and confirm each read-ahead window appears without a wait and the reading position
+- **FS-20.R13 — phone View more history:** on a paired phone, select **View more** until
+  it disappears on a long chat. Confirm the start of the conversation shows, no reply is cut at a
+  window edge, each read-ahead window appears without a wait and the reading position
   holds. Component tests and stubbed 390px Chromium (shared resources
   `phone-view-more-review-6b7a099d/`) pass.
 

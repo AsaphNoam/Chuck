@@ -172,22 +172,31 @@ the installed app on iOS.
   FS-16.R15/R23, not only the current set or an empty set. The remote chain bounds and
   schema-validates the request, while the shared handler remains the one graph/state validator
   (FS-20.R30).
-- **R18 — Phone transcript reads are windowed.** `GET /api/sessions/{id}/transcript` accepts
-  `limit` (clamped to 1,500) and `before_seq`; a windowed read streams the file and retains at most
-  that many events and about 2 MiB of event payload, answering `{agent_id, events, has_more,
+- **R18 — Phone transcript reads are windowed.** `GET /api/sessions/{id}/transcript` accepts `limit`
+  (clamped to 1,500) and `before_seq`; a windowed read streams the file and retains at most that
+  many events and about 2 MiB of event payload, answering `{agent_id, events, has_more,
   pending_permission, latest_assistant}`. The newest unresolved permission request and the latest
   top-level assistant reply are derived from the whole session in constant space, so they survive
   the window boundary. A tailnet read is always windowed (1,500 events by default); a loopback read
-  without `limit` or `before_seq` keeps the unwindowed `{agent_id, events}` shape (FS-20.R13,
-  INV §16). The phone holds at most one prefetched older window outside the shown history, reads
-  it only while fewer than three older windows are shown, and discards it with the shown older
-  windows on a revision change, agent change or rebase. The phone serializes older, prefetch and
-  gap-recovery reads and cancels obsolete reads when their history is discarded. The observed
-  live window may hold its previous response during refresh, and superseded cache entries are
-  released when unobserved. Slipped live events kept for recovery share the older-window byte
-  and event budget. Phone transcript responses include turn outcomes and omit fork affordances.
-  The phone bounds a gap recovery to three
-  windows, and rebases visibly to the latest window if that bound cannot reconnect retained history.
+  without `limit` or `before_seq` keeps the unwindowed `{agent_id, events}` shape (FS-20.R13, INV
+  §16). A tailnet read folds each uninterrupted run of `assistant_text` events of one activity into
+  one event with the first fragment's `seq` and `ts` before either bound is applied, so a window
+  counts whole messages and starts at one. A folded payload stops growing at the window byte bound
+  and continues in a further event (INV §16). `since_seq` and `before_seq` select durable events
+  before folding. Loopback reads never fold: their events and cursors are the durable sequence
+  (TS-03.R67). The phone asks for 500 events for the live window, which every refresh of a streaming
+  reply reads again, and 1,500 for an older or recovery window. While older windows are shown the
+  live window is read from its anchor inclusive (`since_seq` = anchor − 1), so a message that opens
+  there is replaced whole as it grows. The phone holds at most one prefetched older window outside
+  the shown history and discards it with the shown older windows on a revision change, agent change
+  or rebase. Shown history is admitted one bounded window per selection, never exceeds the
+  conversation, and is released with the screen. The phone serializes older, prefetch and
+  gap-recovery reads and cancels obsolete reads when their history is discarded. The observed live
+  window may hold its previous response during refresh, and superseded cache entries are released
+  when unobserved. Live events that slip out of the window while older windows are shown join the
+  shown history. Phone transcript responses include turn outcomes and omit fork affordances. The
+  phone bounds a gap recovery to three windows, and rebases visibly to the latest window if that
+  bound cannot reconnect retained history.
 - **R19 (shipped 2026-10-02) — The phone mirrors the desktop dashboard from existing data.** Phone routes
   are `/` (project dashboard), `/project/{id}`, `/agent/{id}`, `/run/{id}`, `/phone`, and `/pair`;
   `/new`, `/task/{id}`, and any other path render Home. Home and the project page are derived in the
