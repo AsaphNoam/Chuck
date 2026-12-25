@@ -52,8 +52,13 @@ func TestConversationPromptCallSites(t *testing.T) {
 	// Quota checks and sidecars prompt only their own isolated temporary
 	// session (TS-04.R97/R133, TS-15.R7). The Antigravity HTTP fixtures verify
 	// the R133 call's exact allocation, child, model and private result.
-	want := map[string]int{"chat.go:beginTurn": 1, "chat.go:nameCodexSession": 1, "quota_check.go:driveQuotaCheck": 2,
-		"sidecar.go:driveSidecar": 2, "antigravity_sidecar.go:driveAntigravitySidecar": 1}
+	want := map[string]int{
+		"chat.go:beginTurn":                              1,
+		"chat_startup_policy.go:nameCodexSession":        1,
+		"quota_check.go:driveQuotaCheck":                 2,
+		"sidecar.go:driveSidecar":                        2,
+		"antigravity_sidecar.go:driveAntigravitySidecar": 1,
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("provider prompt call sites = %v, want %v", got, want)
 	}

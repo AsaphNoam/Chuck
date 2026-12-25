@@ -87,6 +87,9 @@ Follow the selected skill. Archives are not live queues.
   and PROVIDER-FORK-1 for `e3864208`. Seven focused sqlite_fts5 checks passed.
   Overlays caught the old Load and rewind decisions and an incorrect frozen
   persona on both fork routes. Antigravity history remains fixture-only.
+  PROVIDER-PROMPT-INVENTORY-1 is closed in this unit. The stale Codex naming
+  location reproduced in the focused inventory. The corrected inventory passed
+  in both Go variants and still checks the exact set and counts of prompt calls.
   Shared Go coverage stays with `tk_efa6d2003d1db2af`.
 
 - [Agent execution and lifecycle](../ready-changes/agent-execution-and-lifecycle.md) — slice 1
@@ -1161,18 +1164,6 @@ build passed. Exact source, environment, logs and sibling probe evidence
 are in `sent-check-server-1/final-verification.md` in project resources.
 
 ## Review findings
-
-### Provider architecture prompt inventory (`e3864208`) — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Must fix** PROVIDER-PROMPT-INVENTORY-1 (TS-04.R97/R133, INV §17).
-  Both pinned Go variants at `a20ef932` fail `TestConversationPromptCallSites`.
-  `internal/runtime/conversation_turn_test.go:55` still expects
-  `chat.go:nameCodexSession`, but the provider extraction moved that function
-  to `chat_startup_policy.go`. Update the inventory location while retaining
-  its exact call counts and unexpected-call rejection. Verify the focused
-  inventory in both Go variants within the original provider unit. See
-  `sent-check-server-1/final-plain.jsonl` and `sent-check-server-1/final-fts5.jsonl`
-  in project resources. Focused repair is queued as `tk_a9983b7dff0d43a7`.
 
 ### Asynchronous Codex questions design (`3391bd2c`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
