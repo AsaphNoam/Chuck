@@ -544,6 +544,20 @@ evidence; prompt delivery alone cannot establish improvement. History separates 
 recovery (`fb410fdb`); it does not establish when the reported inference began. No product code,
 specs, live user state or unrelated dirty files changed.
 
+## Application services and server composition design review
+
+Closed at `15a67818` on 2026-12-25 with no design findings. The
+[implementation owner](../ready-changes/application-services-and-server-composition.md)
+can start with ordering and route characterization. TS-01.R75–R84 preserve the
+separate remote allowlist, task cancellation contexts, synchronous room settlement
+and durable recovery owners. In particular, `recoverThinkTanks` synchronizes phases
+before pipeline startup, while the live room loop accepts outputs without waiting
+for dispatched workers.
+
+Keep room progression behind the guarded execution trial and submission behind
+TS-08.R188 examples and stable admission. Recheck TURN-TRIAL-1 and TURN-TRIAL-2
+before touching the affected paths. Those runtime findings remain separate.
+
 ## Antigravity quota design verification
 
 Closed **AGY-QUOTA-DESIGN-1**. TS-04.R131 traces the selected `ProviderExecutable` from
