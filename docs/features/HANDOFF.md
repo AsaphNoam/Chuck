@@ -126,8 +126,8 @@ Follow the selected skill. Archives are not live queues.
   withdrawing replay shown as sent, an unsteered held message shown as sent, a Steer outcome the
   reply did not name, and a refused phone Steer that kept its spent request ID. A refused Steer
   with files still keeps its spent ID on both shells, because the reply is an untyped 500.
-  R188 is `14ad4032`; review is `tk_27366729bc560a08`. R189 is `8e9bce3e` and needs its own
-  review. It fixes a removed file returning when another was attached before a render, and a
+  R188 is `14ad4032`; review is `tk_27366729bc560a08`. R189 reviewed at `8e9bce3e`.
+  Route R189-STORAGE below to /fix. It fixes a removed file returning before a render, and a
   replaced agent's storage error showing on the next agent. R190 is the commit titled "Project
   conversation history without the desktop store" and needs its own review. It fixes a desktop
   answer that lost the race dropping events streamed while the outcome was read back. Next is
@@ -1144,6 +1144,28 @@ resources `cancel-before-submit/`. Execution has the shared runtime edit window.
   reproduces with `go test -race -tags sqlite_fts5 ./internal/server -run '^TestReviewHTTP$' -cpu=1 -count=5`.
   The five existing focused gate tests passed three shuffled race runs.
   No separate checkout finding. Next, execution owner runs `/fix` for this unit.
+
+### Conversation and frontend architecture R189 (`8e9bce3e`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** R189-STORAGE-1 (TS-08.R123/R189, INV §§1/8). In
+  `useAttachmentDraft.ts:28–36,49–56,79–84`, pick or paste a first file when localStorage
+  rejects the draft index write but IndexedDB accepts the bytes. The admission clears
+  the synchronous warning. Returning to the agent skips even the page cache because
+  the index has no entry. The next pick can replace the hidden selection. This failure
+  path predates extraction. Preserve the warning and recover the current in-memory
+  files on remount while respecting eviction, deletion and the 20-draft bound.
+- **Worth fixing** R189-STORAGE-2 (TS-08.R189, INV §§1/5/23). At
+  `useAttachmentDraft.ts:49–56`, add two files in successive edits, delay the first
+  write, fail it and let the queued second write succeed. The old warning remains
+  on the saved selection. Checking agent ID also accepts a stale failure after
+  A → B → A in a reused hook. Production shells key by agent, so the same-agent
+  case is the direct UI trigger. Scope warnings to the current owner and edit.
+
+Review evidence at `8e9bce3e` (isolated Vitest/jsdom). All 21 existing
+`useAttachmentDraft` and `attachmentDrop` tests passed. Three additional probes
+failed as above (quota/remount and delayed failure with and without switching).
+TS-06.R35 / INV §17 review accepts the four-second wait. It still requires the
+capacity refusal, folder error, excluded eleventh file and exact ordered Send payload.
 
 ### Conversation and frontend architecture R188 (`14ad4032`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
