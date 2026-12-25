@@ -525,4 +525,4 @@ Delivered anchors: annotation endpoint in `internal/server`;
 `internal/state/messages.go`; index wiring in `internal/index/indexer.go`; the docked column, its
 container query, and the collapsed strip in `ui/src/styles/features/agent.css`; the collapsed flag on
 the tray record in `ui/src/store/annotationStore.ts`; prompt suppression in `appendRenderedEvent`
-(`ui/src/store/transcriptStore.ts`) against `annotationBlockSentinel` in `ui/src/lib/annotations.ts`.
+against `annotationBlockSentinel`, both in `ui/src/lib/conversation.ts`.

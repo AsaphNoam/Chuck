@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { AgentState } from "../../api/types";
 import { readHeldRecovery } from "../../lib/heldMessage";
 import { useHeldStore } from "../../store/heldStore";
-import { matchesPromptDelivery, useTranscriptStore } from "../../store/transcriptStore";
+import { matchesPromptDelivery } from "../../lib/conversation";
+import { useTranscriptStore } from "../../store/transcriptStore";
 
 // Every live desktop chat surface — the agent screen and the expanded dashboard
 // pane — hydrates and settles the held follow-up the same way (INV §2, §10).

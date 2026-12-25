@@ -1,7 +1,8 @@
 import React from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { foldTranscript, useTranscriptStore } from "../../store/transcriptStore";
+import { foldTranscript } from "../../lib/conversation";
+import { useTranscriptStore } from "../../store/transcriptStore";
 import { AssistantText } from "./renderers/AssistantText";
 import { SearchEventContext, SearchPassageContext, sourceTextRanges, utf8Offset } from "./searchPassage";
 

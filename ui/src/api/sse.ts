@@ -14,7 +14,8 @@ import { useAgentStore } from "../store/agentStore";
 import { useAnnotationStore } from "../store/annotationStore";
 import { useReasoningStore } from "../store/reasoningStore";
 import { openTurnKey } from "../components/chat/turnActivity";
-import { matchesPromptDelivery, useTranscriptStore } from "../store/transcriptStore";
+import { matchesPromptDelivery } from "../lib/conversation";
+import { useTranscriptStore } from "../store/transcriptStore";
 import { useUiStore } from "../store/uiStore";
 import { removeChatDraft } from "../components/chat/drafts";
 import { ownerKey } from "../features/fileTabs/model";
@@ -431,6 +432,15 @@ class SseClient {
       useUiStore.getState().setConnection("down");
       this.connect();
     }, 5_000);
+  }
+
+  /** Reads an agent's transcript back on request. An open chat joins the ordered
+   *  reconciliation, so events streamed during the read survive it. Elsewhere,
+   *  such as a room attempt, nothing streams into the store and it is replaced. */
+  async refreshTranscript(agentId: string) {
+    if (this.openAgents.has(agentId)) return this.refetchTranscript(agentId);
+    const transcript = await getTranscript(agentId);
+    useTranscriptStore.getState().setTranscript(agentId, transcript.events, (transcript.pending_questions ?? []).map((question) => question.question_id));
   }
 
   private async refetchTranscript(agentId: string) {

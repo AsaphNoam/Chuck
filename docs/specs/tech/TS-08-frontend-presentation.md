@@ -530,7 +530,7 @@ primitive seam; the rejected alternatives are recorded in §5.
 - **R54** — **Suppressing the annotation prompt is one more
   rule in the shipped transcript projection, and it recognizes the block without respelling its
   format.** FS-13.R23 is implemented inside `appendRenderedEvent` in
-  `ui/src/store/transcriptStore.ts` — the seam `foldTranscript` and the live append already share,
+  `ui/src/lib/conversation.ts` — the seam `foldTranscript` and the live append already share,
   the same place `permission_resolved` folding lives — so bulk replay, archive replay, and a live
   frame produce identical rendered lists by construction (INV §1/§2). Adding it to
   `foldTranscript` alone would leave the live path drawing an event the reload then removes. A
@@ -2790,13 +2790,14 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   only where desktop layout-effect and phone passive-effect ordering are proven equivalent.
   `components/chat/useAttachmentDraft.ts` owns this. Text synchronization stays in each shell.
 
-- **R190 (planned) — Project the same events without a desktop store dependency.**
+- **R190 (implemented 2026-12-25) — Project the same events without a desktop store dependency.**
   Extract the existing normalization, folding, identity and delivery predicates from
   transcriptStore into a pure conversation module. Preserve incremental and replay parity,
   R86/R163/R184–R186, pending-event visibility and the existing legacy match for events
   without request IDs. Desktop owns buffered pushes and snapshot reconciliation. Phone
   owns window joining. Neither the pure projection nor its imports may depend on React,
   shell stores, network or DOM effects. Check this dependency direction automatically.
+  `lib/conversation.ts` is that module, and `src/test/importBoundaries.test.ts` is the check.
   - Keep one R183 QuestionCard and questionForm. Supply live IDs (unknown differs from
     empty), disabled state, successful settlement and conflict refresh explicitly at the
     shell boundary. Remove desktop store and full transcript reads from the shared card.
@@ -2804,7 +2805,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
     immediate local resolution, pinned versus inline placement, in-memory unsaved answers
     across remounts, secret masking and server deadlines. A late result can settle only
     its original question. Check both shells without initializing the other shell's store
-    for question handling.
+    for question handling. `components/chat/DesktopQuestion.tsx` is the desktop boundary. Its
+    conflict refresh joins the open chat's ordered reconciliation, so events streamed during
+    that read stay on screen.
 
 - **R191 (planned) — Isolate phone history without changing read policy.** For FS-20.R13/R52
   and TS-13.R18/R28–R29, model window transitions separately from Query scheduling and DOM

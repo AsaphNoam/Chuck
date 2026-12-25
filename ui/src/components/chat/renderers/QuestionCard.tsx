@@ -1,8 +1,7 @@
 import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
-import { answerQuestion, getTranscript } from "../../../api/client";
+import { answerQuestion } from "../../../api/questions";
 import type { QuestionField, QuestionRequest, TranscriptEvent } from "../../../api/types";
 import { answerText, buildAnswers, initialValues, outcomeLabel, remainingText, type QuestionValue, type QuestionValues } from "../../../lib/questionForm";
-import { useTranscriptStore } from "../../../store/transcriptStore";
 
 // One question card for desktop and phone (TS-08.R183). Unsaved input lives in
 // memory keyed by question id, survives a remount and is dropped on resolution;
@@ -11,35 +10,45 @@ const unsaved = new Map<string, QuestionValues>();
 
 const INPUT_TYPES: Record<string, string> = { email: "email", uri: "url", date: "date", "date-time": "datetime-local" };
 
-/** The phone passes its own live set and refetch; the desktop reads both from
- *  the transcript store. */
-export function QuestionCard({ agentId, event, live: liveProp, onSettled, disabled = false }: {
+/** Each shell supplies its own conversation state (TS-08.R190): this card reads
+ *  no store and no transcript. */
+export function QuestionCard({ agentId, event, live, disabled, onResolved, onConflict }: {
   agentId: string;
   event: TranscriptEvent;
-  live?: string[];
-  onSettled?: () => void;
-  disabled?: boolean;
+  /** Question ids the runtime still holds; undefined while that is unknown,
+   *  which leaves an unresolved question pending. */
+  live: string[] | undefined;
+  disabled: boolean;
+  /** This device's answer or skip was accepted. */
+  onResolved: (questionId: string, outcome: string, answers?: Record<string, unknown>) => void;
+  /** Another device or the timer settled it first: read what happened. */
+  onConflict: () => void | Promise<void>;
 }) {
   const question = event as unknown as QuestionRequest & { resolved?: string; answers?: Record<string, unknown> };
   const id = question.question_id;
   const fields = question.fields ?? [];
-  const storeLive = useTranscriptStore((state) => state.liveQuestions[agentId]);
-  const live = liveProp ?? storeLive;
-  // This device's own answer shows at once, before any refetch lands.
-  const [settled, setSettled] = useState<{ outcome: string; answers?: Record<string, unknown> }>();
+  // This device's own answer shows at once, before any refetch lands. It names
+  // its question, so a late reply never settles another one shown here.
+  const [ownResult, setOwnResult] = useState<{ id: string; outcome: string; answers?: Record<string, unknown> }>();
+  const settled = ownResult?.id === id ? ownResult : undefined;
   // A request the runtime no longer holds, with no recorded end, was cancelled
   // by a restart or stop (TS-03.R97).
   const resolved = question.resolved ?? settled?.outcome ?? (live && !live.includes(id) ? "cancelled" : undefined);
-  if (resolved) {
-    unsaved.delete(id);
-    return <ResolvedQuestion question={question} fields={fields} outcome={resolved} answers={question.answers ?? settled?.answers} />;
-  }
-  return <PendingQuestion agentId={agentId} question={question} fields={fields} onSettled={onSettled} offline={disabled}
-    onResolved={(outcome, answers) => setSettled({ outcome, answers })} />;
+  if (resolved) return <ResolvedQuestion event={event} outcome={resolved} answers={question.answers ?? settled?.answers} />;
+  return <PendingQuestion key={id} agentId={agentId} question={question} fields={fields} offline={disabled} onConflict={onConflict}
+    onResolved={(outcome, answers) => {
+      setOwnResult({ id, outcome, answers });
+      onResolved(id, outcome, answers);
+    }} />;
 }
 
-function ResolvedQuestion({ question, fields, outcome, answers: recorded }: { question: QuestionRequest; fields: QuestionField[]; outcome: string; answers?: Record<string, unknown> }) {
-  const answers = recorded ?? {};
+/** The read-only card, which needs no answer path. Drawing it drops the unsaved
+ *  input for its question. */
+export function ResolvedQuestion({ event, outcome, answers: recorded }: { event: TranscriptEvent; outcome: string; answers?: Record<string, unknown> }) {
+  const question = event as unknown as QuestionRequest & { answers?: Record<string, unknown> };
+  unsaved.delete(question.question_id);
+  const answers = recorded ?? question.answers ?? {};
+  const fields = question.fields ?? [];
   const shown = fields.filter((field) => answers[field.key] !== undefined);
   return (
     <article className="question-card resolved" data-ui="question-card" data-state={outcome === "answered" ? "answered" : outcome === "skipped" ? "skipped" : outcome === "timed_out" ? "timed-out" : outcome === "withdrawn" ? "withdrawn" : "cancelled"}>
@@ -59,16 +68,15 @@ function ResolvedQuestion({ question, fields, outcome, answers: recorded }: { qu
   );
 }
 
-function PendingQuestion({ agentId, question, fields, onSettled, onResolved, offline }: {
+function PendingQuestion({ agentId, question, fields, onResolved, onConflict, offline }: {
   agentId: string;
   question: QuestionRequest;
   fields: QuestionField[];
   offline: boolean;
-  onSettled?: () => void;
   onResolved: (outcome: string, answers?: Record<string, unknown>) => void;
+  onConflict: () => void | Promise<void>;
 }) {
   const id = question.question_id;
-  const resolveLocally = useTranscriptStore((state) => state.resolveQuestion);
   const [values, setValues] = useState<QuestionValues>(() => unsaved.get(id) ?? initialValues(fields));
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
@@ -93,10 +101,7 @@ function PendingQuestion({ agentId, question, fields, onSettled, onResolved, off
     try {
       const result = await answerQuestion(agentId, action === "answer" ? { question_id: id, action, answers } : { question_id: id, action });
       unsaved.delete(id);
-      const recorded = action === "answer" ? recordedAnswers(fields, answers) : undefined;
-      resolveLocally(agentId, id, result.outcome, recorded);
-      onResolved(result.outcome, recorded);
-      onSettled?.();
+      onResolved(result.outcome, action === "answer" ? recordedAnswers(fields, answers) : undefined);
     } catch (err) {
       const failure = err as Error & { status?: number; details?: { field?: string } };
       if (failure.status === 422 && failure.details?.field) {
@@ -106,13 +111,8 @@ function PendingQuestion({ agentId, question, fields, onSettled, onResolved, off
       } else if (failure.status === 409) {
         // Another device or the timer won; show what happened in place.
         unsaved.delete(id);
-        if (onSettled) {
-          onSettled();
-          return;
-        }
         try {
-          const transcript = await getTranscript(agentId);
-          useTranscriptStore.getState().setTranscript(agentId, transcript.events, (transcript.pending_questions ?? []).map((q) => q.question_id));
+          await onConflict();
         } catch {
           setError("This question is no longer waiting for an answer.");
         }

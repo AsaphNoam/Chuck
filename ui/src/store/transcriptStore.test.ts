@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { foldTranscript, useTranscriptStore } from "./transcriptStore";
+import { foldTranscript } from "../lib/conversation";
+import { useTranscriptStore } from "./transcriptStore";
 
 beforeEach(() => {
   useTranscriptStore.setState({ byAgent: {}, rawByAgent: {}, pending: {}, appliedSeq: {} });

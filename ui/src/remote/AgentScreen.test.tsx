@@ -10,6 +10,7 @@ import { navigate } from "./router";
 import type { AgentState } from "../api/types";
 import { useAnnotationStore } from "../store/annotationStore";
 import { useReasoningStore } from "../store/reasoningStore";
+import { useTranscriptStore } from "../store/transcriptStore";
 import { fileTabs as savedFileTabs, flushFileTabs, useFileTabsStore } from "../features/fileTabs/store";
 import { clearAttachmentDraftCacheForTests } from "../components/chat/attachments";
 import { checkRecoveryRefresh } from "../components/chat/recoveryRefresh.testing";
@@ -485,6 +486,28 @@ describe("AgentScreen", () => {
       expect(screen.getByText("Which store?")).toBeInTheDocument();
       expect(screen.getByText("Memory")).toBeInTheDocument();
       expect(posts.filter((p) => p.startsWith("question"))).toHaveLength(1);
+    });
+
+    // TS-08.R190: the phone settles a question from its own bounded window. The
+    // desktop transcript store is never written, and unsaved input outlives a remount.
+    it.each([[200, "Redis"], [409, "Memory"]])("handles a %i reply without the desktop's transcript", async (status, shown) => {
+      questionStatus = status;
+      const desktop = vi.fn();
+      const stop = useTranscriptStore.subscribe(desktop);
+      const fullRead = vi.fn(() => HttpResponse.json({ agent_id: "a1", events: [] }));
+      server.use(http.get("/api/sessions/a1/transcript", ({ request: req }) => (new URL(req.url).searchParams.has("limit") ? undefined : fullRead())));
+      renderScreen();
+      fireEvent.click(within(await screen.findByRole("region", { name: "Agent question" })).getByLabelText("Redis"));
+      cleanup();
+      renderScreen();
+      const card = await screen.findByRole("region", { name: "Agent question" });
+      expect(within(card).getByLabelText("Redis")).toBeChecked();
+      fireEvent.click(within(card).getByRole("button", { name: "Submit" }));
+      await waitFor(() => expect(screen.queryByRole("region", { name: "Agent question" })).not.toBeInTheDocument());
+      expect(await screen.findByText(shown)).toBeInTheDocument();
+      expect(desktop).not.toHaveBeenCalled();
+      expect(fullRead).not.toHaveBeenCalled();
+      stop();
     });
 
     it("folds a request the runtime no longer holds as cancelled", async () => {

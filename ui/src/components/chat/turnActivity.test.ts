@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TranscriptEvent } from "../../api/types";
-import { foldTranscript, normalizeEvent } from "../../store/transcriptStore";
+import { foldTranscript, normalizeEvent } from "../../lib/conversation";
 import { nestActivities } from "./runtimeActivity";
 import { projectTurns, turnOutcome } from "./turnActivity";
 

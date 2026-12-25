@@ -68,15 +68,3 @@ export function annotationBatch(drafts: AnnotationDraft[], overall: string, agen
     target: agentId ? { kind: "agent", agent_id: agentId } : { kind: "self" },
   };
 }
-
-// The first line of the machine annotation block `runtime.FormatAnnotationBlock`
-// writes (`internal/runtime/event.go`). It is the only part of that format the
-// client borrows: the transcript store recognizes a self-targeted send's prompt
-// by this prefix (FS-13.R23) instead of respelling the block's layout, which
-// would drift the moment either side changed. `internal/server` pins the pair by
-// reading this constant and asserting the emitted block still starts with it.
-export const annotationBlockSentinel = "[Chuck annotations]";
-
-export function isAnnotationBlock(text: string) {
-  return text.startsWith(annotationBlockSentinel);
-}

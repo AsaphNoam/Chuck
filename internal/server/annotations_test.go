@@ -543,7 +543,7 @@ func TestAnnotationAppendFailureDeliversNoMailAndRetrySendsOnce(t *testing.T) {
 // fail a Go test instead of silently un-quieting every transcript.
 func annotationBlockSentinelFromUI(t *testing.T) string {
 	t.Helper()
-	path := filepath.Join("..", "..", "ui", "src", "lib", "annotations.ts")
+	path := filepath.Join("..", "..", "ui", "src", "lib", "conversation.ts")
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)

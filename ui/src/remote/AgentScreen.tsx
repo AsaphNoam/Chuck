@@ -28,10 +28,10 @@ import { QueuedInput } from "../components/chat/QueuedInput";
 import { RunningTaskControls } from "../components/chat/RunningTasks";
 import type { AgentState, AnnotationDraft, AttachmentDescriptor, QuestionRequest, TranscriptEvent } from "../api/types";
 import type { TranscriptWindow } from "../api/client";
-import { QuestionCard } from "../components/chat/renderers/QuestionCard";
+import { QuestionCard, ResolvedQuestion } from "../components/chat/renderers/QuestionCard";
 import { useAnnotationStore } from "../store/annotationStore";
 import { useReasoningStore } from "../store/reasoningStore";
-import { foldTranscript, normalizeEvent, undeliveredQueued } from "../store/transcriptStore";
+import { foldTranscript, normalizeEvent, undeliveredQueued } from "../lib/conversation";
 import { WorkingIndicator } from "../components/chat/WorkingIndicator";
 import { AssistantText } from "../components/chat/renderers/AssistantText";
 import { DiffBlock } from "../components/chat/renderers/DiffBlock";
@@ -203,7 +203,8 @@ function PhoneQuestionCard({ agent, question, live, latest, disabled, onSettled 
           {clip(latest, 600)}
         </blockquote>
       )}
-      <QuestionCard agentId={agent.agent_id} event={{ kind: "question_request", ...question } as TranscriptEvent} live={live} disabled={disabled} onSettled={onSettled} />
+      <QuestionCard agentId={agent.agent_id} event={{ kind: "question_request", ...question } as TranscriptEvent} live={live} disabled={disabled}
+        onResolved={onSettled} onConflict={onSettled} />
     </section>
   );
 }
@@ -275,10 +276,10 @@ const LiveQuestionsContext = createContext<string[] | undefined>(undefined);
 
 /** A question in the list: pinned while pending, inline once resolved, and
  *  Cancelled when the runtime no longer holds an unresolved one. */
-function InlineQuestion({ agentId, event }: { agentId: string; event: TranscriptEvent }) {
+function InlineQuestion({ event }: { event: TranscriptEvent }) {
   const live = useContext(LiveQuestionsContext);
   if (!event.resolved && (!live || live.includes(String(event.question_id ?? "")))) return null;
-  return <QuestionCard agentId={agentId} event={event} live={live} />;
+  return <ResolvedQuestion event={event} outcome={String(event.resolved ?? "cancelled")} />;
 }
 
 function PhoneAnnotationRow({ event }: { event: TranscriptEvent }) {
@@ -306,7 +307,7 @@ function EventRow({ agentId, event, result, onAnnotate, onOpenFile }: { agentId:
     case "diff":
       return <DiffBlock event={event} onAnnotate={onAnnotate} onOpenFile={onOpenFile} selectHint="Tap line numbers to select a range." />;
     case "question_request":
-      return <InlineQuestion agentId={agentId} event={event} />;
+      return <InlineQuestion event={event} />;
     case "permission_request":
       return event.resolved ? <p className="phone-meta">{String(event.name ?? "Permission")} · {String(event.resolved)}</p> : null;
     case "error":

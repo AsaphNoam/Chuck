@@ -2,7 +2,8 @@ import { QUEUED_FOR_ASSIGNMENT_NOTICE } from "../api/client";
 import type { TranscriptEvent } from "../api/types";
 import { useAgentStore } from "../store/agentStore";
 import { useHeldStore } from "../store/heldStore";
-import { normalizeEvent, undeliveredQueued, useTranscriptStore } from "../store/transcriptStore";
+import { normalizeEvent, undeliveredQueued } from "./conversation";
+import { useTranscriptStore } from "../store/transcriptStore";
 import { OUTCOME_TOAST_MS, useUiStore } from "../store/uiStore";
 import { invalidateHeldReads } from "./heldMessage";
 

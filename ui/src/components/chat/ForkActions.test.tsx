@@ -173,7 +173,7 @@ describe("message hover actions (FS-01.R60, R62, TS-08.R171)", () => {
 });
 
 it("keeps a wire turn end's fork affordance through normalization", async () => {
-  const { normalizeEvent } = await import("../../store/transcriptStore");
+  const { normalizeEvent } = await import("../../lib/conversation");
   const event = normalizeEvent({ type: "turn_end", seq: 3, data: { stop_reason: "end_turn" }, fork: { available: false, reason: "No fork point." } });
   expect(event).toMatchObject({ kind: "turn_end", stop_reason: "end_turn", fork: { available: false, reason: "No fork point." } });
 });
@@ -235,7 +235,7 @@ describe("Fork from here at provider points (FS-01.R64)", () => {
 });
 
 it("keeps a wire turn end's provider point and fork target through normalization", async () => {
-  const { normalizeEvent } = await import("../../store/transcriptStore");
+  const { normalizeEvent } = await import("../../lib/conversation");
   const point = { fork: { available: true }, rewind: { available: false, reason: "No point." } };
   const fork_target = { plain: { available: true }, cursor: { available: false, reason: "No proof." } };
   expect(normalizeEvent({ type: "turn_end", seq: 3, data: { stop_reason: "end_turn" }, point, fork_target })).toMatchObject({ kind: "turn_end", point, fork_target });

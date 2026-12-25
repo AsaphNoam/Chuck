@@ -4,29 +4,7 @@ import { useAgentStore } from "../store/agentStore";
 import { useUiStore } from "../store/uiStore";
 import { reportBrowserDiagnostic, type BrowserDiagnosticOperation } from "../lib/browserDiagnostics";
 import { blobReadable } from "../lib/readableBlob";
-
-async function json<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
-  const response = await fetch(input, init);
-  if (!response.ok) {
-    // Session routes return the §7.7 nested envelope { error: { code, message } };
-    // surface that message so callers can show a meaningful toast instead of a
-    // bare status line. Fall back to the status text if the body isn't JSON.
-    let message = `${response.status} ${response.statusText}`;
-    let code = "";
-    let details: Record<string, unknown> | undefined;
-    try {
-      const body = (await response.json()) as { error?: { code?: string; message?: string; details?: Record<string, unknown> } };
-      code = body?.error?.code ?? "";
-      details = body?.error?.details;
-      if (body?.error?.message) message = body.error.message;
-    } catch {
-      /* non-JSON body — keep the status line */
-    }
-    // status lets a reader tell an unknown record (404) from a failed read.
-    throw Object.assign(new Error(message), { status: response.status, code, details });
-  }
-  return (await response.json()) as T;
-}
+import { json } from "./http";
 
 export function getCurrentSessions() {
   return json<Array<{ agent: { agent_id: string; name: string } }>>("/api/sessions");
@@ -106,14 +84,6 @@ export function getTranscript(agentId: string, includeMeta = false) {
   // unretained_permissions are live requests whose record did not commit; they
   // are approvable but never history (TS-03.R73).
   return json<{ agent_id: string; events: TranscriptEvent[]; unretained_permissions?: TranscriptEvent[]; history_revision?: number; pending_questions?: QuestionRequest[] }>(`/api/sessions/${agentId}/transcript${suffix}`);
-}
-
-/** Answers or skips a pending question; 409 when no longer pending, 422
- * `invalid_answer` naming the field (TS-03.R97). */
-export function answerQuestion(agentId: string, body: { question_id: string; action: "answer" | "skip"; answers?: Record<string, unknown> }) {
-  return json<{ question_id: string; outcome: string }>(`/api/sessions/${encodeURIComponent(agentId)}/question`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  });
 }
 
 /** The edit-last operation's state (FS-01.R61). `text` returns for recovery. */

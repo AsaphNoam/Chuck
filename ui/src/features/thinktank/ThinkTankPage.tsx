@@ -36,7 +36,7 @@ import { resultsByCall } from "../../components/chat/toolLine";
 import { canAnnotate, eventDraft, selectionWithin } from "../../lib/annotations";
 import { markBackgrounded, nestActivities } from "../../components/chat/runtimeActivity";
 import { TurnList, useTurnChoices } from "../../components/chat/TurnList";
-import { foldTranscript } from "../../store/transcriptStore";
+import { foldTranscript } from "../../lib/conversation";
 import { useAnnotationStore } from "../../store/annotationStore";
 import { useUiStore } from "../../store/uiStore";
 import { clipAnnotationExcerpt } from "../../lib/annotations";
