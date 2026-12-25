@@ -7,9 +7,98 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
+
+func TestSteerReceiptFailureRunsQueuedSend(t *testing.T) {
+	c, spec := newChatTest(t, "stream_text")
+	dir := t.TempDir()
+	promptLog, steerLog := filepath.Join(dir, "prompts.log"), filepath.Join(dir, "steer.log")
+	spec.Env = append(spec.Env, "FAKEACP_STEERING=1", "FAKEACP_PROMPT_LOG="+promptLog, "FAKEACP_STEER_LOG="+steerLog)
+	ctx := context.Background()
+	h, err := c.Start(ctx, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Stop(ctx, h.AgentID)
+	events, unsubscribe, err := c.Subscribe(h.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+	if err := c.store.CreateAttachmentReceipt(state.AttachmentReceipt{
+		AgentID: h.AgentID, RequestID: "steer", PayloadHash: "hash", Action: "steer", MessageJSON: "{}",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.store.DB().Exec(`CREATE TRIGGER fail_steer_receipt BEFORE UPDATE ON attachment_receipts
+WHEN NEW.request_id='steer' AND NEW.delivery='unknown'
+BEGIN SELECT RAISE(ABORT, 'injected Steer receipt failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	entered, unblock := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(unblock) })
+	defer release()
+	c.SetMessageOutcomeHandler(func(agentID, id, delivery string) error {
+		if id == "steer" && delivery == "unknown" {
+			close(entered)
+			<-unblock
+		}
+		return c.store.SetAttachmentDelivery(agentID, id, delivery)
+	})
+	steered := make(chan error, 1)
+	go func() {
+		_, err := c.SteerMessage(ctx, h.AgentID, Message{Text: "Steer input", RequestID: "steer"})
+		steered <- err
+	}()
+	select {
+	case <-entered:
+	case err := <-steered:
+		t.Fatalf("Steer returned before the fault: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Steer did not reach its receipt write")
+	}
+	if held, err := c.SendMessageOrHold(ctx, h.AgentID, Message{Text: "queued successor", RequestID: "queued"}); err != nil || !held {
+		t.Fatalf("queued Send held=%v, err=%v", held, err)
+	}
+	release()
+	if err := <-steered; !errors.Is(err, ErrMessageAccepted) {
+		t.Fatalf("Steer error = %v, want accepted input with receipt error", err)
+	}
+	end := waitForEvent(t, events, EvTurnEnd)
+	receipt, err := c.store.AttachmentReceipt(h.AgentID, "queued")
+	if err != nil || receipt.Delivery != "submitted" || receipt.ClaimTurnID != end.TurnID {
+		t.Fatalf("queued receipt = %+v, err=%v, want submitted for %s", receipt, err, end.TurnID)
+	}
+	if err := c.Stop(ctx, h.AgentID); err != nil {
+		t.Fatal(err)
+	}
+	restarted := NewChatRuntime(c.store)
+	restarted.command = c.command
+	spec.Generation = "second-generation"
+	if _, err := restarted.Start(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	defer restarted.Stop(ctx, h.AgentID)
+	if err := restarted.SendPrompt(ctx, h.AgentID, "after restart"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "prompt after restart", func() bool {
+		raw, _ := os.ReadFile(promptLog)
+		return strings.Contains(string(raw), "after restart")
+	})
+	raw, err := os.ReadFile(promptLog)
+	if err != nil || strings.Count(string(raw), "\n") != 2 || strings.Count(string(raw), "queued successor") != 1 || strings.Contains(string(raw), "Steer input") {
+		t.Fatalf("provider prompt log = %q, err=%v", raw, err)
+	}
+	if raw, err := os.ReadFile(steerLog); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("native Steer crossed the wire after receipt failure: log=%q, err=%v", raw, err)
+	}
+}
 
 // busyAgent starts an agent on the hold_turn scenario and leaves one turn open,
 // which is the state every queue and steer requirement is about. It returns the

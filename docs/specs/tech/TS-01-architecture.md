@@ -885,6 +885,9 @@ overtake the head. The assignment continuation and explicit Steer keep their sep
 rules. Empty Steer claims the displayed head and revision. Its claim reserves capacity until
 settlement, so a definite provider refusal can restore the entry at the head. A confirmed
 no-consumption Steer fallback transfers the same claim to the next ordinary turn.
+If the idle Steer's pending receipt cannot be recorded before the native call, release its
+reservation or run the exact queued successor claimed during fallback. Verify with a faulted
+receipt write and a concurrent Send, including an ordinary turn after runtime restart.
 
 Queue claims fence the exact generation, turn and receipt revision before any provider write.
 Every receipt-bearing prompt turn on this path, queued or direct, crosses these durable points in

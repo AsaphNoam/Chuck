@@ -964,7 +964,8 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 	// Reserve uncertainty durably before the native call. A failed receipt
 	// update after consumption must not leave a replay claiming confirmed success.
 	if err := c.messageTransitionReason(agentID, message.RequestID, "unknown", "steer", "native_call_pending"); err != nil {
-		as.resolveSteerFallback("", err, promoted)
+		nextMessage, nextTurnID := as.resolveSteerFallback("", err, promoted)
+		c.runReservedHeld(as, nextMessage, nextTurnID)
 		if persisted {
 			return "", fmt.Errorf("%w: delivery receipt unavailable", ErrMessageAccepted)
 		}
