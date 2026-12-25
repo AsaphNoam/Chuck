@@ -1404,11 +1404,23 @@ retains host integration, live Codex and paired-phone verification for implement
   Propagate definite pre-claim refusals without removing the original hold.
   Keep post-claim uncertainty and provider refusal distinct.
 
-Inventory the promotion exits in `prepare` and `finish` against the original
-Send and the current Steer attempt separately. Include the earlier stale revision
-and legacy selector cases, a turn ending at each read, and a pre-claim refusal.
-Focused server and runtime FTS5 race checks passed twice shuffled on the pin.
-The new selector test caught a mutation dropping the revision.
+Focused server and runtime FTS5 race checks passed twice shuffled on the review pin.
+The selector test caught a mutation dropping the revision.
+
+Repair pending independent fix check. A stale selector at the snapshot, an
+advanced or missing Send receipt, or a stale runtime claim each returns
+`held_changed` for the selected entry. Runtime still checks legacy single-entry
+selection and the expected revision in the claim transaction. A pre-claim
+refusal returns its own error while Send retains the queue entry. A successful
+promotion reports the original receipt, an acknowledged ownership transfer
+with an error projects its delivery state, and a provider refusal reports the
+refusal with runtime responsible for restoring the hold. The repair regressions
+exercise automatic admission on either side of the HTTP operation's receipt
+read and capability refusal at the route. Both reported errors reproduced
+against `4bd4ba63` with the final regression assertions. Focused shuffled server
+and runtime checks passed in plain SQLite and twice under the FTS5 race
+detector. Spec and whitespace checks passed. The shared coordinator owns
+broad Go coverage and the build.
 
 ### [Asynchronous Codex questions](../ready-changes/asynchronous-codex-questions.md) (async commits in `bcaa5ba8^..e46b03a6`, FS-03.R142–R143, TS-04.R146–R147) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

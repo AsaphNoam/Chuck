@@ -438,6 +438,32 @@ func TestSteerRouteConflictsWhereThereIsNothingToSteer(t *testing.T) {
 			t.Fatalf("empty steer status = %d: %s, want 409", resp.StatusCode, body)
 		}
 	})
+
+	t.Run("held head on unadvertised adapter", func(t *testing.T) {
+		steerLog := filepath.Join(t.TempDir(), "steers")
+		t.Setenv("FAKEACP_STEERING", "")
+		t.Setenv("FAKEACP_STEER_LOG", steerLog)
+		srv, handler, id, _ := busyAttachmentTestServer(t)
+		base := "/api/sessions/" + id
+		resp, body := postJSONHandler(t, handler, base+"/prompt", map[string]string{
+			"text": "keep waiting", "request_id": "original-send",
+		})
+		heldID := fieldOf(t, body, "held_id")
+		if resp.StatusCode != http.StatusAccepted || heldID == "" {
+			t.Fatalf("hold: %d %s", resp.StatusCode, body)
+		}
+		before, err := srv.stateStore.ChatQueue(id)
+		if err != nil || len(before) != 1 {
+			t.Fatalf("queue before Steer: %+v, %v", before, err)
+		}
+		resp, body = postJSONHandler(t, handler, base+"/steer", map[string]string{
+			"held_id": heldID, "request_id": "steer-intent",
+		})
+		if resp.StatusCode != http.StatusConflict || !strings.Contains(string(body), "does not support steering") {
+			t.Errorf("unsupported promotion: %d %s", resp.StatusCode, body)
+		}
+		assertSteerRefusalPreservedQueue(t, srv, id, steerLog, before)
+	})
 }
 
 // TestSteerRoutePromotesTheHeldMessage is TS-03.R39's promotion path end to end:

@@ -720,7 +720,7 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 	if msg.RequestID == "" {
 		msg.RequestID = mintHookToken()
 	}
-	prepared, ae := op.prepare(id, msg, false)
+	prepared, ae := op.prepare(id, msg)
 	if ae != nil || prepared.receipt.RequestID != "" {
 		s.writeSteerSubmission(w, id, prepared, ae)
 		return

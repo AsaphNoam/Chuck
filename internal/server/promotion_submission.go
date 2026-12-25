@@ -31,13 +31,21 @@ func (op promotionSubmission) submit(ctx context.Context, id string, msg runtime
 		held = msg
 	}
 	requestID := ""
-	if held.Text != "" || len(held.Attachments) > 0 {
-		if held.RequestID == "" {
-			held.RequestID = mintHookToken()
+	if held.HeldID != "" {
+		if ae := op.receipts.checkAvailable(); ae != nil {
+			return steerSubmissionResult{}, ae
 		}
-		prepared, ae := op.receipts.prepare(id, held, true)
-		if ae != nil || prepared.receipt.RequestID != "" {
-			return prepared, ae
+		// A queue entry already owns a Send receipt. A competing claim may
+		// have advanced it since the snapshot, making this selection stale.
+		saved, err := op.receipts.store.AttachmentReceipt(id, held.RequestID)
+		if errors.Is(err, state.ErrNotFound) {
+			return steerSubmissionResult{}, steerError(runtime.ErrHeldChanged)
+		}
+		if err != nil {
+			return steerSubmissionResult{}, apiError(runtime.CodeInternal, "cannot read message receipt")
+		}
+		if saved.Delivery != "held" || saved.QueueEntryID != held.HeldID {
+			return steerSubmissionResult{}, steerError(runtime.ErrHeldChanged)
 		}
 		requestID = held.RequestID
 	}
@@ -46,6 +54,11 @@ func (op promotionSubmission) submit(ctx context.Context, id string, msg runtime
 	// enforce the legacy single-entry condition at claim time.
 	selector := runtime.Message{RequestID: held.RequestID, HeldID: heldID, ExpectedRevision: revision}
 	outcome, err := op.steerMessage(ctx, id, selector)
+	// Only this Steer's runtime result can establish acceptance. The Send
+	// receipt can still be held when runtime refuses before claiming it.
+	if err != nil && !errors.Is(err, runtime.ErrMessageAccepted) && !errors.Is(err, runtime.ErrSteerRefused) {
+		return steerSubmissionResult{}, steerSubmissionError(err)
+	}
 	return op.receipts.finish(id, requestID, outcome, err, false)
 }
 
@@ -63,18 +76,21 @@ type steerSubmissionResult struct {
 	filesTransferred bool
 }
 
-// prepare returns an existing receipt on replay. A local held receipt is
-// already prepared for promotion and keeps its original fingerprint.
-func (op steerReceiptOperation) prepare(id string, msg runtime.Message, promoting bool) (steerSubmissionResult, *runtime.APIError) {
+func (op steerReceiptOperation) checkAvailable() *runtime.APIError {
 	if op.attachmentStartupErr != nil {
-		return steerSubmissionResult{}, apiError(runtime.CodeInternal, "attachment recovery is unavailable; restart after repairing storage")
+		return apiError(runtime.CodeInternal, "attachment recovery is unavailable; restart after repairing storage")
+	}
+	return nil
+}
+
+// prepare creates a receipt for typed Steer or returns an existing replay.
+func (op steerReceiptOperation) prepare(id string, msg runtime.Message) (steerSubmissionResult, *runtime.APIError) {
+	if ae := op.checkAvailable(); ae != nil {
+		return steerSubmissionResult{}, ae
 	}
 	hash := messagePayloadHash("steer", msg)
 	old, err := op.store.AcceptedAttachmentReceipt(id, msg.RequestID)
 	if err == nil {
-		if promoting && old.Delivery == "held" && old.AgentID == id {
-			return steerSubmissionResult{}, nil
-		}
 		if old.PayloadHash != hash {
 			return steerSubmissionResult{}, apiError(runtime.CodeConflict, errRequestContentConflict.Error())
 		}
@@ -96,7 +112,7 @@ func (op steerReceiptOperation) prepare(id string, msg runtime.Message, promotin
 		}
 		return steerSubmissionResult{}, pipelineAPIError(replayErr)
 	}
-	return steerSubmissionResult{filesTransferred: !promoting}, nil
+	return steerSubmissionResult{filesTransferred: true}, nil
 }
 
 // An empty requestID here means there was no receipt to project or settle.
@@ -149,15 +165,19 @@ func (op steerReceiptOperation) finish(id, requestID string, outcome runtime.Ste
 		}
 		result.filesTransferred = false
 	}
+	return result, steerSubmissionError(err)
+}
+
+func steerSubmissionError(err error) *runtime.APIError {
 	switch {
 	case errors.Is(err, state.ErrDraftSendRefused):
-		return result, draftSendRefusedError()
+		return draftSendRefusedError()
 	case errors.Is(err, runtime.ErrAttachmentCapability):
-		return result, apiError(runtime.CodeAttachmentCapability, "This agent does not support native image input; select an image-capable runtime or remove the image")
+		return apiError(runtime.CodeAttachmentCapability, "This agent does not support native image input; select an image-capable runtime or remove the image")
 	default:
 		if ae, ok := err.(*runtime.APIError); ok {
-			return result, ae
+			return ae
 		}
-		return result, steerError(err)
+		return steerError(err)
 	}
 }

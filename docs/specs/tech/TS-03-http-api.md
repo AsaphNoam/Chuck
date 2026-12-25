@@ -1942,6 +1942,10 @@ Retained collapse preferences are not migrated.
 - **Empty Steer selectors (R99):** `TestSteerRouteRejectsStaleHoldRevision` and
   `TestSteerRoutePromotesOnlyExpectedHold` check the HTTP refusal, retained queue and provider
   wire. `TestSteerRoutePromotesTheHeldMessage` covers a selectorless request with one entry.
+  `TestPromotionSubmissionLosesHeadToAutomaticAdmission` checks the stale reply and winning
+  Send receipt when automatic admission wins on either side of the promotion's receipt read.
+  `TestSteerRouteConflictsWhereThereIsNothingToSteer` covers capability refusal with the
+  original Send still held.
 - Errors/middleware: `internal/server/apierror.go`, `middleware.go`, `security.go`.
 - SSE/bus: `internal/server/sse.go`, `internal/bus/bus.go`, `ui/src/api/sse.ts`.
 - Terminal upgrade: `internal/server/terminal.go`.
