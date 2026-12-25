@@ -141,7 +141,7 @@ Follow the selected skill. Archives are not live queues.
   Removing either generation fence failed its focused regression.
   The interrupted first Edit fixture now takes the production claim before
   staging its restart candidate. It passed three shuffled FTS5 race runs.
-  The full Go/spec and build checks are running on the combined source.
+  At `5a3f1a53`, both Go variants, spec checks and the build passed sequentially.
   Evidence is in shared project resources under `agent-execution-lifecycle/registration-wake/`.
 
 - [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)
@@ -267,7 +267,11 @@ chooses a look.
 
 ## Review queue
 
-None.
+- [Agent execution and lifecycle](../ready-changes/agent-execution-and-lifecycle.md),
+  `8171c4e2` through `5a3f1a53` (TS-01.R59/R61–R64, INV §§4–6/9/15/17/23).
+  Review generation-bound registration, claimed wake and teardown, orphan proof
+  and replacement recovery. Root routes the review. Signed-in provider and
+  external driver checks remain in [acceptance gates](ACCEPTANCE-GATES.md).
 
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
