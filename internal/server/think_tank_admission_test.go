@@ -57,7 +57,7 @@ func TestThinkTankFinalAdmissionRechecksEligibility(t *testing.T) {
 			room := createTestRoom(t, srv, agents, 2)
 			d, _ := srv.stateStore.ReadThinkTank(room)
 			next, ok := state.NextThinkTankOpportunity(d)
-			if !ok || srv.thinkTankIneligible(next.AgentID) != "" {
+			if !ok || srv.roomProgression.thinkTankIneligible(next.AgentID) != "" {
 				t.Fatal("initial opportunity ineligible")
 			}
 			switch mode {
@@ -80,7 +80,7 @@ func TestThinkTankFinalAdmissionRechecksEligibility(t *testing.T) {
 					t.Fatalf("reserve = %v %v", ok, err)
 				}
 			}
-			if srv.startThinkTankTurn(context.Background(), d, next) {
+			if srv.roomProgression.startThinkTankTurn(context.Background(), d, next) {
 				t.Fatal("stale opportunity started")
 			}
 			got, _ := srv.stateStore.ReadThinkTank(room)

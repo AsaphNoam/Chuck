@@ -1381,7 +1381,10 @@ launch, guarded activation, exact-turn cancellation and guarded owned-generation
 restart proof. The participant setup checkpoint keeps placement, slot claims and launch outcome
 recording in private room progression. It calls the ordinary reserved launch with the committed
 identity and generation, and publishes each recorded result before requesting another pass.
-Room policy decides eligibility and abandonment. A changed room can leave the
+Private room progression also owns bounded opening starts, opportunity selection, eligibility
+and attempt admission. Server supplies lifecycle claims, ordinary resume and guarded activation.
+Admission uses the execution's generation and actual turn ID and opens capture before prompt
+start. It compensates a committed attempt on start refusal. A changed room can leave the
 resumed agent idle. Pipeline Stop closes the room durably before targeting matching turns and
 marked owned launches. Preserve late-launch cleanup, private successors and pending teardown
 on failure. Keep progression local if the trial needs registry internals or teardown authority.

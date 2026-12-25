@@ -137,11 +137,8 @@ type Server struct {
 	thinkTankRoomMu sync.Mutex
 	thinkTankRooms  map[string]struct{}
 	thinkTankMissed bool
-	// thinkTankOpeningSlots bounds concurrent opening starts process-wide
-	// (TS-14.R23).
-	thinkTankOpeningSlots chan struct{}
-	roomTurns             *roomTurnService
-	roomProgression       roomProgression
+	roomTurns       *roomTurnService
+	roomProgression roomProgression
 	// taskStartMu protects taskStartLocks. The locks themselves are per task, so
 	// unrelated task launches retain the configured concurrency (INV §5).
 	taskStartMu    sync.Mutex
@@ -395,7 +392,6 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		thinkTankKick:             make(chan struct{}, 1),
 		thinkTankSlots:            make(chan struct{}, thinkTankProgressBatch),
 		thinkTankRooms:            map[string]struct{}{},
-		thinkTankOpeningSlots:     make(chan struct{}, thinkTankOpeningStartsTotal),
 		taskStartLocks:            map[string]*taskStartLock{},
 		startupStartRetries:       map[string]string{},
 		cfg:                       cfg,
@@ -427,6 +423,19 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		store: stateStore, log: log,
 		launchReserved: s.launchReservedThinkTankAgent,
 		publish:        s.publishThinkTankUpdate,
+		turns:          s.roomTurns,
+		openingSlots:   make(chan struct{}, thinkTankOpeningStartsTotal),
+		readProject:    s.configStore.ReadProject,
+		claimRunning:   s.claimRunningThinkTankTurn,
+		ownsRunning:    s.registry.Owns,
+		wakeCandidate: func(agentID string) (bool, *runtime.APIError) {
+			_, ok, ae := s.wakeCandidate(agentID)
+			return ok, ae
+		},
+		resume: func(ctx context.Context, agentID string, after func() error) *runtime.APIError {
+			return s.resumeSessionWithHooks(ctx, agentID, resumeOverride{}, nil, after)
+		},
+		activate: s.activateThinkTankTurn,
 	}
 	s.newRemoteNode = func() (remote.Node, error) {
 		return remote.NewTSNetNode(filepath.Join(cfgStore.Home(), "remote", "tailscale"), remoteHostname, log)

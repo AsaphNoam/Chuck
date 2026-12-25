@@ -360,7 +360,7 @@ func TestThinkTankRoomChangeDuringResumeKeepsAgentRunning(t *testing.T) {
 	if _, _, err := srv.stateStore.AddThinkTankRecord(room, "note", "context", ""); err != nil {
 		t.Fatal(err)
 	}
-	if srv.startThinkTankTurn(context.Background(), d, next) {
+	if srv.roomProgression.startThinkTankTurn(context.Background(), d, next) {
 		t.Fatal("a stale selection was admitted")
 	}
 	if _, err := srv.stateStore.ReadRunning(agents[0]); err != nil {

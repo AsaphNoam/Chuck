@@ -22,9 +22,6 @@ import (
 const (
 	thinkTankSweepInterval = 5 * time.Second
 	thinkTankProgressBatch = 4
-	// Bounded concurrent opening starts (TS-14.R23).
-	thinkTankOpeningStartsPerRoom = 32
-	thinkTankOpeningStartsTotal   = 128
 )
 
 func (s *Server) kickThinkTanks() {
@@ -173,214 +170,34 @@ func (s *Server) progressThinkTank(ctx context.Context, roomID string) {
 		s.launchThinkTankJudge(ctx, d)
 		return
 	}
-	if r.Phase == state.ThinkTankPhaseOpenings {
-		s.startThinkTankOpenings(ctx, d)
-		return
-	}
-	next, ok := state.NextThinkTankOpportunity(d)
-	if !ok {
-		return
-	}
-	s.startThinkTankOpportunity(ctx, d, next)
+	s.roomProgression.progressTurns(ctx, d)
 }
 
-// startThinkTankOpenings starts every eligible opening concurrently, bounded
-// per room and process-wide, and waits only for the starts — not provider
-// completion — so the room claim covers admission alone. A busy member stays
-// unattempted without blocking its peers (FS-21.R48, TS-14.R23).
-func (s *Server) startThinkTankOpenings(ctx context.Context, d state.ThinkTankDetail) {
-	var wg sync.WaitGroup
-	room := make(chan struct{}, thinkTankOpeningStartsPerRoom)
-	for _, next := range state.ThinkTankOpeningOpportunities(d) {
-		select {
-		case room <- struct{}{}:
-		case <-ctx.Done():
-			wg.Wait()
-			return
-		}
-		select {
-		case s.thinkTankOpeningSlots <- struct{}{}:
-		case <-ctx.Done():
-			<-room
-			wg.Wait()
-			return
-		}
-		wg.Add(1)
-		go func(next state.ThinkTankOpportunity) {
-			defer wg.Done()
-			defer func() { <-s.thinkTankOpeningSlots; <-room }()
-			s.startThinkTankOpportunity(ctx, d, next)
-		}(next)
-	}
-	wg.Wait()
-}
-
-// startThinkTankOpportunity checks one opportunity's eligibility and starts it.
-func (s *Server) startThinkTankOpportunity(ctx context.Context, d state.ThinkTankDetail, next state.ThinkTankOpportunity) {
-	roomID := d.Room.RoomID
-	if reason := s.thinkTankIneligible(next.AgentID); reason != "" {
-		if next.Turn == state.ThinkTankTurnJudge {
-			reason = "The judge cannot start: " + reason
-		}
-		if held, err := s.stateStore.SetThinkTankHold(roomID, reason); err == nil {
-			s.publishThinkTankUpdate(held)
-		}
-		return
-	}
-	// Assigned work holds the same speaker rather than racing or skipping it
-	// (FS-21.R28, R34); private busy turns are refused by StartActivation.
-	if admission, err := s.stateStore.DecideTurnAdmission(state.TurnAdmissionRequest{
-		AgentID: next.AgentID, Check: state.AdmitRoomAssignment,
-	}); err == nil && !admission.Allowed {
-		return
-	}
-	if s.startThinkTankTurn(ctx, d, next) {
-		if fresh, err := s.stateStore.ReadThinkTank(roomID); err == nil {
-			s.publishThinkTankUpdate(fresh)
-		}
-	}
-}
-
-// thinkTankIneligible names why a participant cannot take a room turn now,
-// or "" when it can. Deleted identities are never substituted (FS-21.R37).
-func (s *Server) thinkTankIneligible(agentID string) string {
-	agent, err := s.stateStore.ReadAgent(agentID)
-	if errors.Is(err, state.ErrNotFound) {
-		return "a participant was deleted. End the discussion to keep its history."
-	}
-	if err != nil {
-		return "A participant's identity cannot be read. Retry after restoring it, or end the discussion."
-	}
-	switch {
-	case agent.Archived:
-		return agent.Name + " is archived. Restore it and resume, or end the discussion."
-	case agent.Interface != "chat":
-		return agent.Name + " is no longer a chat agent. Switch it back and resume, or end the discussion."
-	}
-	project, err := s.configStore.ReadProject(agent.Project)
-	if err != nil {
-		return agent.Name + "'s project is missing or unreadable. Restore it and resume, or end the discussion."
-	}
-	if project.Archived {
-		return agent.Name + "'s project is archived. Unarchive it and resume, or end the discussion."
-	}
-	return ""
-}
-
-// startThinkTankTurn starts the selected opportunity as one guarded
-// activation. The room attempt commits inside the runtime's before callback
-// with the actual generation and executing turn id, before the provider frame
-// (TS-14.R3). A busy agent reports not-started and keeps the speaker.
-func (s *Server) startThinkTankTurn(ctx context.Context, d state.ThinkTankDetail, next state.ThinkTankOpportunity) bool {
-	agentID := next.AgentID
-	var member state.ThinkTankMember
-	for _, m := range d.Members {
-		if m.AgentID == agentID {
-			member = m
-		}
-	}
-	var begun *state.ThinkTankAttempt
-	begin := func(turnID string) error {
-		if reason := s.thinkTankIneligible(agentID); reason != "" {
-			if held, err := s.stateStore.SetThinkTankHold(d.Room.RoomID, reason); err == nil {
-				s.publishThinkTankUpdate(held)
-			}
-			return errors.New(reason)
-		}
-		a, err := s.stateStore.BeginThinkTankAttempt(state.ThinkTankBegin{
-			RoomID: d.Room.RoomID, Revision: d.Room.Revision, AgentID: agentID, Turn: next.Turn,
-			Generation: s.registry.Generation(agentID), TurnID: turnID,
-		})
-		if err == nil {
-			begun = &a
-			s.roomTurns.beginThinkTankCapture(agentID, a, member.AgentName, member.Project)
-		}
-		return err
-	}
-	// An attempt committed in before() whose provider frame then never went
-	// out has no turn end to settle it; fail it now so the room shows the
-	// intervention instead of a turn that never finishes (TS-14.R6).
-	abandon := func(cause error) {
-		s.roomTurns.abandonThinkTankStart(agentID, begun, cause)
-	}
-	if _, err := s.stateStore.ReadRunning(agentID); err == nil {
-		if !s.claimLifecycle(agentID) {
-			return false
-		}
-		defer s.releaseLifecycle(agentID)
-		agent, err := s.stateStore.ReadAgent(agentID)
-		if err != nil {
-			return false
-		}
-		if ae := s.acquireAgentStart(agent.Project, agentID); ae != nil {
-			return false
-		}
-		defer s.releaseAgentStart(agent.Project, agentID)
-		started, err := s.registry.StartActivation(ctx, agentID, state.ActivationKindThinkTank, begin)
-		if err != nil {
-			s.log.Debug("start think tank turn", "room", d.Room.RoomID, "agent", agentID, "err", err)
-			if !s.registry.Owns(agentID) {
-				if held, holdErr := s.stateStore.SetThinkTankHold(d.Room.RoomID, "The agent's running session is unavailable. Stop it and resume the room."); holdErr == nil {
-					s.publishThinkTankUpdate(held)
-				}
-			}
-		}
-		if !started {
-			abandon(err)
-		}
-		return started
-	} else if !errors.Is(err, state.ErrNotFound) {
-		return false
-	}
-	// A stopped speaker that cannot be resumed holds the room with a reason
-	// instead of being retried by every sweep (FS-21.R37, TS-14.R6). A lost
-	// resume race or an archival in progress is transient and left to the next
-	// sweep, where eligibility names the lasting reason.
-	who := member.AgentName
-	if next.Turn == state.ThinkTankTurnJudge {
-		who = "The judge"
-	} else if who == "" {
-		who = "A participant"
-	}
-	hold := func(reason string) {
-		if held, err := s.stateStore.SetThinkTankHold(d.Room.RoomID, reason); err == nil {
-			s.publishThinkTankUpdate(held)
-		}
-	}
-	if _, ok, ae := s.wakeCandidate(agentID); ae != nil {
-		hold(who + " could not start: " + ae.Message + ". Resume it manually, or end the discussion.")
-		return false
-	} else if !ok {
-		if _, err := s.stateStore.ReadRunning(agentID); errors.Is(err, state.ErrNotFound) {
-			hold(who + " has no saved session to resume. Resume it manually, or end the discussion.")
-		}
-		return false
-	}
-	started := false
-	ae := s.resumeSessionWithHooks(ctx, agentID, resumeOverride{}, nil, func() error {
-		var err error
-		started, err = s.registry.StartActivation(ctx, agentID, state.ActivationKindThinkTank, begin)
-		// Not admitted — the gate was busy or the room moved during the
-		// resume — leaves the resumed agent running idle; the next sweep takes
-		// the running branch instead of stopping it.
-		if !started && begun == nil && (err == nil || errors.Is(err, state.ErrThinkTankConflict)) {
-			return nil
-		}
-		return err
+// activateThinkTankTurn supplies the concrete execution identity from within
+// the turn reservation. The caller holds the agent's lifecycle claim.
+func (s *Server) activateThinkTankTurn(ctx context.Context, agentID string, begin roomTurnAdmission) (bool, error) {
+	return s.registry.StartActivation(ctx, agentID, state.ActivationKindThinkTank, func(turnID string) error {
+		return begin(s.registry.Generation(agentID), turnID)
 	})
-	if ae != nil {
-		s.log.Debug("resume for think tank turn", "room", d.Room.RoomID, "agent", agentID, "err", ae.Message)
-		switch {
-		case started:
-		case begun != nil:
-			abandon(errors.New(ae.Message))
-		case ae.Code != runtime.CodeConflict && ae.Code != runtime.CodeAgentArchiving && ae.Code != runtime.CodeProjectArchiving:
-			if s.thinkTankIneligible(agentID) == "" {
-				hold(who + " could not start: " + ae.Message + ". Resume it manually, or end the discussion.")
-			}
-		}
+}
+
+func (s *Server) claimRunningThinkTankTurn(agentID string) (release func()) {
+	if !s.claimLifecycle(agentID) {
+		return nil
 	}
-	return started
+	agent, err := s.stateStore.ReadAgent(agentID)
+	if err != nil {
+		s.releaseLifecycle(agentID)
+		return nil
+	}
+	if ae := s.acquireAgentStart(agent.Project, agentID); ae != nil {
+		s.releaseLifecycle(agentID)
+		return nil
+	}
+	return func() {
+		s.releaseAgentStart(agent.Project, agentID)
+		s.releaseLifecycle(agentID)
+	}
 }
 
 func (s *Server) interruptThinkTankOnExit(agentID, generation, cause string, ending runtime.TurnOutcome) {
