@@ -83,12 +83,13 @@ Follow the selected skill. Archives are not live queues.
   and fixture race checks, suite cleanup after a build failure, and focused server
   registration, launch recovery, and terminal bootstrap checks passed. Repeated normal,
   shuffled and race groups went from 14 peer builds to one in runtime and eight to one
-  in server. Evidence is in project resources under
-  `agent-execution-lifecycle/`. Review of `625661ef` closed after strengthening
-  retry wire checks and private copy mutation coverage. Both caught injected defects.
-  Start the New opener extraction after TURN-TRIAL repair/check releases `chat.go` and
-  `queue_steer_test.go`. Sequence provider integration after the opener and coordinate
-  shared server integration with the application-services owner.
+  in server. Eleven server lifecycle barrier tests passed. Evidence is in project resources
+  under `agent-execution-lifecycle/`. Review of `625661ef` closed in `e01e3824`
+  after strengthening retry wire checks and private copy mutation coverage. Both caught
+  injected defects. TURN-TRIAL released its files after `802f5293` and `6fcb935e`.
+  Start New opener extraction after the Cancel review repairs (`tk_9027a5b687a71bc8`)
+  and their independent check. Provider integration follows the opener. Coordinate shared
+  server integration with the application-services owner.
 
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
 [Ready changes](../ready-changes/README.md) has their status.
