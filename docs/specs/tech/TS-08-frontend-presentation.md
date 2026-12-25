@@ -2789,7 +2789,10 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   on owner replacement. Within the same active drop queue, admit finished items against
   the latest selection and limits even if the person typed or removed a file meanwhile.
   Failed restore keeps the existing visible send block. Keep storage failure
-  distinct from preparation failure. R164 alone submits and R186 retains its conditional
+  distinct from preparation failure. A storage warning describes the agent's current files in every
+  composer showing them. It returns with them after switching agents, and a later saved edit clears it.
+  When the draft index cannot be written, the page keeps the unsaved entries in memory, so returning
+  recovers the files and eviction, removal and the 20-draft limit still apply. R164 alone submits and R186 retains its conditional
   handoff. Preserve the storage format, 20-draft limit and browser-local lifetime.
   Keep drag visuals, focus, editing, caret and IME in each shell. Share text synchronization
   only where desktop layout-effect and phone passive-effect ordering are proven equivalent.

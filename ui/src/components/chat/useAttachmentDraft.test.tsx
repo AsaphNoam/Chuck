@@ -152,3 +152,109 @@ it("separates a storage failure from a file that could not be read", async () =>
   expect(result.current.dropErrors).toEqual([]);
   expect(names(result.current.files)).toEqual(["kept.txt"]);
 });
+
+const indexKey = "chuck-chat-draft-index";
+function rejectIndexWrites() {
+  const write = Storage.prototype.setItem;
+  return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (key === indexKey) throw new DOMException("Full", "QuotaExceededError");
+    write.call(this, key, value);
+  });
+}
+
+// TS-08.R123/R189, INV §§1/8: the page keeps what the browser refused to index.
+it("recovers files and their warning after returning when the draft index could not be saved", async () => {
+  save();
+  rejectIndexWrites();
+  const first = mount();
+  act(() => first.result.current.add([file("one.txt")], "picker"));
+  expect(first.result.current.error).toBe(storage.attachmentErrorForStorage());
+  first.unmount();
+  const { result } = mount();
+  await waitFor(() => expect(names(result.current.files)).toEqual(["one.txt"]));
+  expect(result.current).toMatchObject({ ready: true, error: storage.attachmentErrorForStorage() });
+  act(() => result.current.add([file("two.txt")], "paste"));
+  act(() => result.current.add([file("two.txt")], "picker"));
+  expect(names(result.current.files)).toEqual(["one.txt", "two.txt"]);
+});
+
+it("keeps the twenty newest drafts when the index cannot be saved", async () => {
+  save();
+  touchAttachmentDraft("a_saved", [draft("saved.txt")]);
+  const blocked = rejectIndexWrites();
+  for (let n = 1; n <= 20; n++) touchAttachmentDraft(`a_${n}`, [draft(`${n}.txt`)]);
+  expect(storage.hasPersistedAttachmentDraft("a_saved")).toBe(false);
+  expect(storage.hasPersistedAttachmentDraft("a_1")).toBe(true);
+  touchAttachmentDraft("a_21", [draft("21.txt")]);
+  const { result, rerender } = mount("a_1");
+  expect(result.current).toMatchObject({ files: [], ready: true, error: null });
+  rerender("a_2");
+  await waitFor(() => expect(names(result.current.files)).toEqual(["2.txt"]));
+  blocked.mockRestore();
+  touchAttachmentDraft("a_21", [draft("21.txt")]);
+  expect(Object.keys(JSON.parse(localStorage.getItem(indexKey)!)).sort()).toEqual(
+    Array.from({ length: 20 }, (_, n) => `a_${n + 2}`).sort());
+});
+
+it("does not bring back a draft removed while the index could not be saved", () => {
+  save();
+  touchAttachmentDraft("a_1", [draft("one.txt")]);
+  rejectIndexWrites();
+  touchAttachmentDraft("a_1", []);
+  const { result } = mount();
+  expect(result.current).toMatchObject({ files: [], ready: true, error: null });
+});
+
+// TS-08.R189, INV §§1/5/23: a warning belongs to the selection that failed.
+it("drops a failed write's warning once a later selection was saved", async () => {
+  const writes: { resolve: () => void; reject: (reason: Error) => void }[] = [];
+  vi.spyOn(storage, "persistAttachments").mockImplementation(() => new Promise((resolve, reject) => { writes.push({ resolve, reject }); }));
+  const { result } = mount();
+  act(() => result.current.add([file("one.txt")], "picker"));
+  act(() => result.current.add([file("two.txt")], "picker"));
+  await act(async () => { writes[0].reject(new Error("Full")); });
+  expect(result.current.error).toBeNull();
+  await act(async () => { writes[1].resolve(); });
+  expect(result.current.error).toBeNull();
+  await act(async () => { result.current.add([file("three.txt")], "picker"); writes[2].reject(new Error("Full")); });
+  expect(result.current.error).toBe(storage.attachmentErrorForStorage());
+  await act(async () => { result.current.remove(result.current.files[2].id); writes[3].resolve(); });
+  expect(result.current.error).toBeNull();
+});
+
+it("shows a failed write only on the agent whose current files it left unsaved", async () => {
+  const fail: (() => void)[] = [];
+  vi.spyOn(storage, "persistAttachments").mockImplementation(() => new Promise((_, reject) => { fail.push(() => reject(new Error("Full"))); }));
+  const { result, rerender } = mount();
+  act(() => result.current.add([file("one.txt")], "picker"));
+  rerender("a_2");
+  rerender("a_1");
+  await waitFor(() => expect(names(result.current.files)).toEqual(["one.txt"]));
+  act(() => result.current.add([file("two.txt")], "picker"));
+  await act(async () => fail[0]());
+  expect(result.current.error).toBeNull();
+  rerender("a_2");
+  await act(async () => fail[1]());
+  expect(result.current.error).toBeNull();
+  rerender("a_1");
+  await waitFor(() => expect(result.current.error).toBe(storage.attachmentErrorForStorage()));
+});
+
+it("reports a refused file together with a storage failure", () => {
+  save();
+  rejectIndexWrites();
+  const { result } = mount("a_1", { max_files: 1 } as Parameters<typeof useAttachmentDraft>[1]);
+  act(() => result.current.add([file("one.txt"), file("two.txt")], "picker"));
+  expect(result.current.error).toBe(`A message can include up to 1 files. ${storage.attachmentErrorForStorage()}`);
+});
+
+it.each(["before", "after"])("clears the warning with its files when Send is accepted %s the write fails", async (order) => {
+  let fail!: () => void;
+  vi.spyOn(storage, "persistAttachments").mockImplementation(() => new Promise((_, reject) => { fail = () => reject(new Error("Full")); }));
+  const { result } = mount();
+  act(() => result.current.add([file("sent.txt")], "picker"));
+  const accept = () => removeAcceptedAttachments("a_1", [result.current.files[0].id]).catch(() => undefined);
+  await act(async () => { if (order === "before") await accept(); else fail(); });
+  await act(async () => { if (order === "before") fail(); else await accept(); });
+  expect(result.current).toMatchObject({ files: [], error: null });
+});

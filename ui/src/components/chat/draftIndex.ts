@@ -14,6 +14,32 @@ export function registerDraftEvictionListener(listener: (agentIds: string[], evi
   return () => { evictionListeners.delete(listener); };
 }
 
+// Entries this page could not write to browser storage, null once removed. They
+// keep its drafts and the 20-draft bound working until a later write saves them.
+const unsaved = new Map<string, { entry: DraftIndexEntry | null; editedAt: number }>();
+
+export function hasUnsavedDraftIndex(agentId: string) {
+  return unsaved.has(agentId);
+}
+
+export function clearUnsavedDraftIndexForTests() {
+  unsaved.clear();
+}
+
+// readIndex includes the unsaved entries, so one successful write saves them all.
+function writeIndex(index: DraftIndex) {
+  localStorage.setItem(indexKey, JSON.stringify(index));
+  unsaved.clear();
+}
+
+function keepUnsaved(index: DraftIndex, previous: DraftIndex, ids: string[]) {
+  for (const id of ids) {
+    const entry = index[id] ?? null;
+    const editedAt = (entry ?? previous[id])?.editedAt;
+    if (editedAt !== undefined) unsaved.set(id, { entry, editedAt });
+  }
+}
+
 function notifyEvicted(agentIds: string[], evicted: boolean) {
   evictionListeners.forEach((listener) => listener(agentIds, evicted));
 }
@@ -28,7 +54,7 @@ export function hasPersistedAttachmentDraft(agentId: string) {
 }
 
 export function ensureAttachmentDraftIndexed(agentId: string) {
-  if (!readIndex()[agentId]?.attachments) noteDraftChange(agentId, { attachments: true }, false, "index-only");
+  if (unsaved.has(agentId) || !readIndex()[agentId]?.attachments) noteDraftChange(agentId, { attachments: true }, false, "index-only");
 }
 
 export function noteDraftChange(
@@ -38,6 +64,7 @@ export function noteDraftChange(
   emptyDraft: "prune" | "index-only" = "prune",
 ) {
   const index = readIndex();
+  const previous = { ...index };
   const existing = index[agentId];
   const next: DraftIndexEntry = {
     editedAt: edited || change.queueEdit === true
@@ -57,7 +84,13 @@ export function noteDraftChange(
     .slice(20)
     .map(([id]) => id);
   evicted.forEach((id) => delete index[id]);
-  localStorage.setItem(indexKey, JSON.stringify(index));
+  let failure: { reason: unknown } | undefined;
+  try {
+    writeIndex(index);
+  } catch (reason) {
+    failure = { reason };
+    keepUnsaved(index, previous, [agentId, ...evicted]);
+  }
   if (removed && emptyDraft === "prune") {
     pruneTextDrafts([agentId]);
     void deleteAttachmentDrafts([agentId]).catch(() => undefined);
@@ -68,6 +101,7 @@ export function noteDraftChange(
     void deleteAttachmentDrafts(evicted).catch(() => undefined);
     notifyEvicted(evicted, true);
   }
+  if (failure) throw failure.reason;
   return next.requestId;
 }
 
@@ -78,7 +112,12 @@ export function renewDraftRequestId(agentId: string, refusedRequestId: string) {
   const entry = index[agentId];
   if (!entry || entry.requestId !== refusedRequestId) return;
   index[agentId] = { ...entry, requestId: newRequestId() };
-  localStorage.setItem(indexKey, JSON.stringify(index));
+  try {
+    writeIndex(index);
+  } catch (reason) {
+    keepUnsaved(index, index, [agentId]);
+    throw reason;
+  }
 }
 
 export function preserveDraftRequestId(agentId: string) {
@@ -90,7 +129,7 @@ export function ensureDraftIndexed(agentId: string, draft: { text: boolean; edit
   if (index[agentId]) {
     if (!index[agentId].text) {
       index[agentId] = { ...index[agentId], text: draft.text, editedAt: Math.max(index[agentId].editedAt, draft.editedAt) };
-      localStorage.setItem(indexKey, JSON.stringify(index));
+      writeIndex(index);
     }
     return true;
   }
@@ -100,7 +139,7 @@ export function ensureDraftIndexed(agentId: string, draft: { text: boolean; edit
     .slice(20)
     .map(([id]) => id);
   evicted.forEach((id) => delete index[id]);
-  localStorage.setItem(indexKey, JSON.stringify(index));
+  writeIndex(index);
   if (evicted.length) {
     pruneTextDrafts(evicted);
     void deleteAttachmentDrafts(evicted).catch(() => undefined);
@@ -110,6 +149,17 @@ export function ensureDraftIndexed(agentId: string, draft: { text: boolean; edit
 }
 
 function readIndex(): DraftIndex {
+  const index = readSavedIndex();
+  for (const [id, { entry, editedAt }] of unsaved) {
+    // Another tab may have saved a newer edit since.
+    if (index[id] && index[id].editedAt > editedAt) continue;
+    if (entry) index[id] = entry;
+    else delete index[id];
+  }
+  return index;
+}
+
+function readSavedIndex(): DraftIndex {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(indexKey) ?? "{}");
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};

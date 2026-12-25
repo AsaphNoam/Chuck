@@ -1,8 +1,8 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AttachmentCapabilities } from "../../api/types";
 import {
-  ATTACHMENT_RESTORE_NOTICE, addFiles, attachmentErrorForStorage, hasPersistedAttachmentDraft, persistAttachments,
-  restoreAttachments, subscribeAttachmentDraft, touchAttachmentDraft, useDroppedFiles, type DraftAttachment,
+  ATTACHMENT_RESTORE_NOTICE, addFiles, attachmentErrorForStorage, attachmentSaveFailed, hasPersistedAttachmentDraft, persistAttachments,
+  restoreAttachments, subscribeAttachmentDraft, subscribeAttachmentSaveFailures, touchAttachmentDraft, trackAttachmentSave, useDroppedFiles, type DraftAttachment,
 } from "./attachments";
 import { bumpChatDraftRevision, getChatDraft } from "./drafts";
 
@@ -14,6 +14,7 @@ type Selection = { agentId: string; files: DraftAttachment[]; ready: boolean };
 export function useAttachmentDraft(agentId: string, limits?: AttachmentCapabilities) {
   const [selection, setSelection] = useState<Selection>(() => ({ agentId, files: [], ready: !hasPersistedAttachmentDraft(agentId) }));
   const [error, setError] = useState<string | null>(null);
+  const saveFailed = useSyncExternalStore(subscribeAttachmentSaveFailures, () => attachmentSaveFailed(agentId));
   // Changes can follow each other before a render, so each one starts from the
   // selection the previous one published.
   const current = useRef(selection);
@@ -49,11 +50,10 @@ export function useAttachmentDraft(agentId: string, limits?: AttachmentCapabilit
   const save = (files: DraftAttachment[]) => {
     setError(null);
     const owner = current.current.agentId;
-    const storageError = () => { if (current.current.agentId === owner) setError(attachmentErrorForStorage()); };
     // Publishes to this composer and any other one open on the same agent.
-    if (!touchAttachmentDraft(owner, files, getChatDraft(owner) !== "")) storageError();
+    const indexed = touchAttachmentDraft(owner, files, getChatDraft(owner) !== "");
     bumpChatDraftRevision(owner);
-    void persistAttachments(owner, files).catch(storageError);
+    trackAttachmentSave(owner, files, indexed, persistAttachments(owner, files));
   };
 
   const canAttach = () => {
@@ -72,10 +72,12 @@ export function useAttachmentDraft(agentId: string, limits?: AttachmentCapabilit
 
   const dropped = useDroppedFiles(agentId, () => current.current.files.length, limits?.max_files, (file) => admit([file], "drop"));
 
+  const storageError = saveFailed ? attachmentErrorForStorage() : null;
+
   return {
     files: shown.files,
     ready: shown.ready,
-    error,
+    error: error && storageError && error !== storageError ? `${error} ${storageError}` : error ?? storageError,
     setError,
     add: (files: FileList | File[], source: "picker" | "paste") => {
       if (!canAttach()) return;

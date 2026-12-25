@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { AttachmentCapabilities, AttachmentDescriptor } from "../../api/types";
-import { ensureAttachmentDraftIndexed, noteDraftChange, registerDraftEvictionListener } from "./draftIndex";
+import { clearUnsavedDraftIndexForTests, ensureAttachmentDraftIndexed, hasUnsavedDraftIndex, noteDraftChange, registerDraftEvictionListener } from "./draftIndex";
 import { reportBrowserDiagnostic } from "../../lib/browserDiagnostics";
 import { blobReadable } from "../../lib/readableBlob";
 import { folderArchive } from "./folderArchive";
@@ -26,6 +26,9 @@ const pendingInMemory = new Map<string, PendingAttachmentSend | null>();
 const draftVersions = new Map<string, number>();
 const writeQueues = new Map<string, Promise<void>>();
 const draftListeners = new Map<string, Set<(files: DraftAttachment[]) => void>>();
+// The draft version whose save failed. Any later edit or eviction outdates it.
+const failedSaves = new Map<string, number>();
+const saveFailureListeners = new Set<() => void>();
 const pendingClearListeners = new Map<string, Set<(requestId: string) => void>>();
 
 export function subscribePendingSendCleared(agentId: string, listener: (requestId: string) => void) {
@@ -38,6 +41,35 @@ export function subscribePendingSendCleared(agentId: string, listener: (requestI
 export function clearAttachmentDraftCacheForTests() {
   draftsInMemory.clear();
   pendingInMemory.clear();
+  failedSaves.clear();
+  clearUnsavedDraftIndexForTests();
+}
+
+export function subscribeAttachmentSaveFailures(listener: () => void) {
+  saveFailureListeners.add(listener);
+  return () => { saveFailureListeners.delete(listener); };
+}
+
+/** Whether browser storage failed to save the files this agent has now. */
+export function attachmentSaveFailed(agentId: string) {
+  return failedSaves.has(agentId) && failedSaves.get(agentId) === draftVersions.get(agentId);
+}
+
+/** Records how saving the agent's current files ends, for every composer that
+ * shows them. Call it in the same step as the edit it saves. */
+export function trackAttachmentSave(agentId: string, files: DraftAttachment[], indexed: boolean, write: Promise<void>) {
+  const version = draftVersions.get(agentId) ?? 0;
+  const settle = (failed: boolean) => {
+    if ((draftVersions.get(agentId) ?? 0) !== version) return;
+    // An accepted Send may have taken the files this write was saving.
+    if (failed && files.length && !draftsInMemory.get(agentId)?.length) return;
+    if (failed) failedSaves.set(agentId, version);
+    else failedSaves.delete(agentId);
+    saveFailureListeners.forEach((listener) => listener());
+  };
+  if (!indexed) settle(true);
+  // Saving the bytes retries the index. With no files left there is nothing to lose.
+  void write.then(() => { if (!files.length || !hasUnsavedDraftIndex(agentId)) settle(false); }, () => settle(true));
 }
 
 export function subscribeAttachmentDraft(agentId: string, listener: (files: DraftAttachment[]) => void) {
@@ -394,6 +426,7 @@ export async function removeAcceptedAttachments(agentId: string, acceptedIds: st
   // Remove sent files from this tab immediately. Let an already queued edit
   // reach storage so the following transaction can filter that edit too.
   draftsInMemory.set(agentId, remaining);
+  if (!remaining.length) failedSaves.delete(agentId);
   draftListeners.get(agentId)?.forEach((listener) => listener(remaining));
   await queueDraftWrite(agentId, (store) => {
     const read = store.get(agentId);
