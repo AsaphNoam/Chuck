@@ -1106,6 +1106,26 @@ project resources
 `turn-trial-verification/` and `architecture-384c4ffe/E-trial/`. The shared runtime
 edit window is released to execution and provider integration.
 
+## Cancel before prompt submission repair (`136cf28d`)
+
+`bf254c82` repairs CANCEL-FALLBACK-1 and CANCEL-ESCALATION-1 (also
+SETUP-CLOSURE-RUNTIME-1). Cancel releases the exact unwritten Steer receipt
+for recovery. A different queue request receives its own turn. The escalation
+fixture now waits for the peer to receive its prompt before cancelling.
+(FS-03.R9/R56/A38, TS-01.R45/R54, TS-06.R35, INV §§5/17/19).
+
+The independent check `tk_4d27588323f841f1` verified HTTP acceptance and restart
+recovery. With the repair reverted, the regressions caught missing direct and
+promoted Steer recovery, a lost queue successor and premature delivery on early
+acknowledgement. Five focused race runs, the focused HTTP fallback and quota
+replay tests, spec checks, the build, and both runtime package runs passed.
+
+Both broad runs reached the server package's ten-minute timeout. The plain run
+was in quota replay after 1 second of that subtest. FTS5 was entering the
+rolled-back Switch logging case. Full completion evidence remains open under
+SENT-CHECK-SERVER-1 for the next pinned plain and FTS5 pair. Logs are in project
+resources `cancel-before-submit/`. Execution has the shared runtime edit window.
+
 ## Review findings
 
 ### Conversation and frontend architecture R188 (`14ad4032`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
@@ -1197,26 +1217,6 @@ Design review checked the planned items against room controls, autocomplete, set
   dialog focus, speaker slots and membership summaries. The design owner should resolve
   TANK-SOURCE-1 before starting the [change](../ready-changes/think-tank-desktop-cleanup.md).
   Browser and fake-provider acceptance remain with implementation.
-
-### Cancel before prompt submission (`136cf28d`) — closed
-
-`bf254c82` repairs CANCEL-FALLBACK-1 and CANCEL-ESCALATION-1 (also
-SETUP-CLOSURE-RUNTIME-1). Cancel releases the exact unwritten Steer receipt
-for recovery. A different queue request receives its own turn. The escalation
-fixture now waits for the peer to receive its prompt before cancelling.
-(FS-03.R9/R56/A38, TS-01.R45/R54, TS-06.R35, INV §§5/17/19).
-
-The independent check `tk_4d27588323f841f1` verified HTTP acceptance and restart
-recovery. With the repair reverted, the regressions caught missing direct and
-promoted Steer recovery, a lost queue successor and premature delivery on early
-acknowledgement. Five focused race runs, the focused HTTP fallback and quota
-replay tests, spec checks, the build, and both runtime package runs passed.
-
-Both broad runs reached the server package's ten-minute timeout. The plain run
-was in quota replay after 1 second of that subtest. FTS5 was entering the
-rolled-back Switch logging case. Full completion evidence remains open under
-SENT-CHECK-SERVER-1 for the next pinned plain and FTS5 pair. Logs are in project
-resources `cancel-before-submit/`. Execution has the shared runtime edit window.
 
 ### SENT-CHECK-SERVER-1 — server verification failures — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
