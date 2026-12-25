@@ -288,16 +288,7 @@ chooses a look.
 
 ## Review queue
 
-- [Chat turn reservations](../ready-changes/chat-turn-reservations.md) — review
-  `2b579996^..328d7c32` for TS-01.R65–R66, INV §§5/15/17/19/20/23.
-  A distinct queued Send gets a fresh turn after Steer. An exact
-  `promptRequired` fallback keeps its reservation, receipt and Cancel.
-  Prompt authority retires at settlement. The baseline reused turn 2 for a
-  different Send. Retaining the old decision failed all three pre-begin authority
-  assertions. Focused plain Go, two shuffled FTS5 runtime race runs, loopback
-  room race checks and spec checks passed. Logs are in project resources under
-  `chat-turn-reservations/`. Both full Go variants and the build await the
-  coordinated post-FACTORY-031 verification slot.
+None.
 
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1317,6 +1308,24 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### [Chat turn reservations](../ready-changes/chat-turn-reservations.md) (`2b579996^..328d7c32`, TS-01.R65–R66) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** TURN-RESET-1 (TS-01.R65, INV §§5/23).
+  In `internal/runtime/chat.go`, `reserveHeldSuccessorLocked` now calls
+  `installReservationLocked` before checking Steer readiness. That clears
+  `turn.resolved` while the native reply is outstanding. Resolve a permission
+  on A, settle A before Steer replies, then retry that permission from another
+  client. The conflict now says “no pending permission” instead of “already
+  resolved”, even after `SteerInjected` with no queue. Questions share this map.
+  A temporary Go overlay using `markResolved`, the locked handoff and `Permission`
+  passed both checks on the parent and failed both on the reviewed code.
+  Preserve caller-specific reset timing within the shared reservation path.
+  Test delayed and ready replies, including reset for an actual fresh queue claim.
+
+Focused plain Go and shuffled FTS5 runtime race checks passed. Implementation
+logs are under `chat-turn-reservations/` in project resources. Both full Go
+variants and the build await the coordinated post-FACTORY-031 slot.
 
 ### [Think Tank desktop cleanup](../ready-changes/think-tank-desktop-cleanup.md) (`a22a6eff`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
