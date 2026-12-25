@@ -148,13 +148,7 @@ func (c *ChatRuntime) openLoadedChat(ctx context.Context, as *agentState, spec L
 	const method = "session/load"
 	res, err := c.startupCall(ctx, as.transport, method, withInitialConfig(as.startupPolicy.params(spec, chatLoad, requested), initialConfigEntries(as, spec)))
 	if err != nil {
-		if spec.AntigravityConfig == nil && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, errTransportClosed) {
-			if incompatible := claudeVersionTooOld(err); incompatible != nil {
-				as.shutdown()
-				return "", sessionConfigAdvertisement{}, fmt.Errorf("runtime: Claude session/load: %w", withProviderGuidance(incompatible, spec))
-			}
-		}
-		return "", sessionConfigAdvertisement{}, c.startupFailure(as, spec, method, err)
+		return "", sessionConfigAdvertisement{}, c.setupFailure(as, spec, method, err)
 	}
 	if modes, ok := decodeSessionModes(res); ok {
 		as.setModes(modes)

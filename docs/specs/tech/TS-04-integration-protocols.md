@@ -2499,7 +2499,8 @@ the provider cannot establish the head, child or interruption contract.
 **Later Edit and read-back.** Qualify the actual write as conversation-only, with no file
 restore, tool rerun or replacement-session side effect. Prove which replies are definite
 no-effect refusals and which success responses confirm the exact cut on the original native
-session. Other replies, timeouts and process loss are uncertain. Persist the R127
+session. A reply that claims a rewind and no effect is uncertain even with a matching
+boundary receipt. Other unproved replies, timeouts and process loss are also uncertain. Persist the R127
 `rewinding` transition with exact source, selected cursor, and both expected boundaries
 before dispatch (TS-02.R69/R72). Require a qualified `session/load` of the same native
 conversation to distinguish the full uncut head from the full preceding boundary, with
@@ -3014,7 +3015,8 @@ reads, check allowance, holds, continuation and notices with existing recovery p
 resolved selection and operation purpose under TS-01.R40 with the negotiated evidence
 required by R22, R71, R101, R116, R121 and R130. Factor common session fields once and keep
 provider differences in parameter construction, required capabilities, read-back and safe stage-specific
-errors. Preserve Claude metadata, Codex append versus process overlay, OpenCode environment
+errors. Interpret Load refusals using the resolved adapter's setup policy. Preserve Claude
+metadata, Codex append versus process overlay, OpenCode environment
 and qualified model, and Antigravity append, directory arguments and model confirmation.
 Retain omitted versus empty fields, native ID handling, permission and registration requirements
 and the existing New, Load and Fork distinctions. No provider policy opens a second session,
@@ -3063,7 +3065,9 @@ Inject distinctive AIR failure IDs and text into a source-bound Antigravity chat
 feedback and absence of those markers from live events, retained history and diagnostics.
 For R144 compare actual catalog responses, preflight and desktop choices, including a valid
 target with an unrestorable source. Check that a changed provider fixture needs no edits to
-unrelated dispatchers. Keep the existing signed-in and packaged gates separate.
+unrelated dispatchers. Check the qualified Antigravity head and cursor fork wire for the
+frozen prompt append, missing top-level directories and the route's history proof. Keep
+the existing signed-in and packaged gates separate.
 
 **R146 (planned) — Keep async Codex questions with the live chat.** For FS-03.R142,
 amend R118–R120 only for an exact async marker on a verified R120 Codex session,

@@ -151,6 +151,44 @@ func (f antigravityHistoryFixture) wire(t *testing.T, method string) []json.RawM
 	return matches
 }
 
+func assertAntigravityForkWire(t *testing.T, raw json.RawMessage, sessionID string, historical bool) {
+	t.Helper()
+	var request struct {
+		SessionID string          `json:"sessionId"`
+		Cursor    string          `json:"cursorId"`
+		AddDirs   json.RawMessage `json:"additionalDirectories"`
+		Meta      struct {
+			Antigravity struct {
+				SystemPrompt struct {
+					Append string `json:"append"`
+				} `json:"systemPrompt"`
+			} `json:"antigravity"`
+			History struct {
+				Version  int                              `json:"version"`
+				Attempt  string                           `json:"attemptId"`
+				Boundary runtime.CompleteHistoryBoundary  `json:"expectedBoundary"`
+				Head     *runtime.CompleteHistoryBoundary `json:"expectedHead"`
+			} `json:"chuckHistory"`
+		} `json:"_meta"`
+	}
+	if err := json.Unmarshal(raw, &request); err != nil {
+		t.Fatal(err)
+	}
+	proof := request.Meta.History
+	if request.SessionID != sessionID || request.AddDirs != nil ||
+		!strings.Contains(request.Meta.Antigravity.SystemPrompt.Append, "frozen fixture persona") ||
+		proof.Version != 1 || proof.Attempt == "" || !proof.Boundary.Valid(sessionID) {
+		t.Fatalf("fork lost the source identity, frozen prompt or boundary proof: %s", raw)
+	}
+	if historical {
+		if !strings.HasPrefix(request.Cursor, "before-") || proof.Head != nil {
+			t.Fatalf("historical fork did not use the cursor proof: %s", raw)
+		}
+	} else if request.Cursor != "" || proof.Head == nil || *proof.Head != proof.Boundary {
+		t.Fatalf("head fork did not bind to the source head: %s", raw)
+	}
+}
+
 func TestAntigravityHistoryHeadFork(t *testing.T) {
 	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "head-fixture", HeadFork: true})
 	launched := f.launch(t)
@@ -176,6 +214,7 @@ func TestAntigravityHistoryHeadFork(t *testing.T) {
 	if len(forks) != 1 || len(loads) != 1 || len(news) != 1 {
 		t.Fatalf("setup counts = fork %d load %d new %d", len(forks), len(loads), len(news))
 	}
+	assertAntigravityForkWire(t, forks[0], launched.Running.SessionID, false)
 	type setup struct {
 		Cwd string
 		MCP []json.RawMessage `json:"mcpServers"`
@@ -623,6 +662,7 @@ func TestAntigravityHistoryEarlierForkProvesExactCut(t *testing.T) {
 		t.Fatal("wrong cuts must each dispose one child")
 	}
 	for _, fork := range forks {
+		assertAntigravityForkWire(t, fork, source.Running.SessionID, true)
 		if !bytes.Contains(fork, []byte(`"cursorId":"before-`)) || bytes.Contains(fork, []byte("expectedHead")) || bytes.Contains(fork, []byte("messageFingerprint")) {
 			t.Fatalf("historical route sent an alternate point format: %s", fork)
 		}
@@ -639,6 +679,7 @@ func TestAntigravityHistoryRewindOutcomes(t *testing.T) {
 		{"definite refusal", "rewind-refused", state.EditAborted, 0},
 		{"uncut after loss", "rewind-exit-before", state.EditAborted, 0},
 		{"exact cut after loss", "rewind-exit-after", state.EditCommitted, 1},
+		{"exact cut after contradictory reply", "rewind-contradictory", state.EditCommitted, 1},
 		{"incomplete load", "incomplete-load", state.EditRewinding, 0},
 		{"foreign load", "foreign-load", state.EditRewinding, 0},
 		{"failed load", "fail-load", state.EditRewinding, 0},
@@ -661,6 +702,7 @@ func TestAntigravityHistoryRewindOutcomes(t *testing.T) {
 			}
 			latest, _ := lastRootPrompt(t, readEvents(t, f.srv, id))
 			promptsBefore, rewindsBefore := len(f.wire(t, "session/prompt")), len(f.wire(t, "_session/rewind"))
+			loadsBefore := len(f.wire(t, "session/load"))
 			f.mode(t, tc.mode)
 			req := editRequest{RequestID: "edit-rewind", MessageSeq: latest.Seq, Text: "replacement turn"}
 			f.call(t, id, "edit-last", req, http.StatusAccepted)
@@ -683,6 +725,15 @@ func TestAntigravityHistoryRewindOutcomes(t *testing.T) {
 			}
 			if got := len(f.wire(t, "session/prompt")) - promptsBefore; got != tc.replacements {
 				t.Fatalf("replacement wire count = %d, want %d", got, tc.replacements)
+			}
+			if tc.mode == "rewind-contradictory" {
+				loads := f.wire(t, "session/load")[loadsBefore:]
+				var load struct {
+					SessionID string `json:"sessionId"`
+				}
+				if len(loads) != 1 || json.Unmarshal(loads[0], &load) != nil || load.SessionID != source.Running.SessionID {
+					t.Fatalf("contradictory rewind did not read back the same native session: %s", loads)
+				}
 			}
 			if contents, err := os.ReadFile(sourceFile); err != nil || string(contents) != "prior side effect" {
 				t.Fatalf("rewind altered the workspace: %q %v", contents, err)

@@ -232,15 +232,15 @@ func rewindEvidenceAllows(route *state.AntigravityHistoryRoutes, evidence *Antig
 }
 
 func classifyAntigravityRewind(res json.RawMessage, callErr error, scope, sessionID, requestID string, evidence AntigravityRewind) RewindResult {
+	var answer struct {
+		Rewound bool `json:"rewound"`
+	}
 	receipt := readHistoryReceipt(res)
-	if callErr == nil && receipt.matches(scope, requestID, sessionID) {
-		if receipt.NoEffect && receipt.Boundary == evidence.Uncut {
+	if callErr == nil && receipt.matches(scope, requestID, sessionID) && json.Unmarshal(res, &answer) == nil {
+		if !answer.Rewound && receipt.NoEffect && receipt.Boundary == evidence.Uncut {
 			return RewindResult{Outcome: RewindRefused, Reason: RewindReasonRefused}
 		}
-		var answer struct {
-			Rewound bool `json:"rewound"`
-		}
-		if !receipt.NoEffect && receipt.Boundary == evidence.Cut && json.Unmarshal(res, &answer) == nil && answer.Rewound {
+		if answer.Rewound && !receipt.NoEffect && receipt.Boundary == evidence.Cut {
 			return RewindResult{Outcome: RewindApplied}
 		}
 	}

@@ -1363,6 +1363,57 @@ func TestResumeProviderIncompatibilityDoesNotReplaceTheSession(t *testing.T) {
 	}
 }
 
+func TestResumeLoadRefusalIsBoundToAdapter(t *testing.T) {
+	for _, kind := range backend.Types() {
+		t.Run(kind, func(t *testing.T) {
+			c, spec := newChatTest(t, "stream_text")
+			spec.BackendType = kind
+			if kind == "claude-acp" {
+				spec.ProviderSource = "bundled"
+			}
+			newDump := filepath.Join(t.TempDir(), "new.json")
+			spec.Env = append(spec.Env, "FAKEACP_NEW_DUMP="+newDump, "FAKEACP_ANTIGRAVITY=1",
+				`FAKEACP_LOAD_REJECT_DATA={"details":"error: unknown option '--initialize-fields=settings'"}`)
+
+			handle, err := c.Resume(t.Context(), spec, "prior-session-id")
+			if handle != nil || err == nil {
+				t.Fatalf("refused Load returned handle %v and error %v", handle, err)
+			}
+			if kind == "claude-acp" {
+				var tooOld *ProviderTooOldError
+				if !errors.As(err, &tooOld) || tooOld.Source != "bundled" {
+					t.Fatalf("Load error = %v, want bundled Claude incompatibility", err)
+				}
+			} else {
+				var refusal *startupRefusal
+				if errors.Is(err, ErrProviderIncompatible) || !errors.As(err, &refusal) ||
+					!strings.Contains(err.Error(), "refused session/load") || strings.Contains(err.Error(), "initialize-fields") {
+					t.Fatalf("Load error = %v, want safe session/load refusal for %s", err, kind)
+				}
+			}
+			if _, err := os.Stat(newDump); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("refused Load unexpectedly sent New: %v", err)
+			}
+		})
+	}
+}
+
+func TestResumeLoadTransportFailureKeepsStartupGuidance(t *testing.T) {
+	for _, tc := range []struct{ name, env, want string }{
+		{"timeout", "FAKEACP_LOAD_HANG=1", "Claude session/load timed out"},
+		{"exit", "FAKEACP_LOAD_EXIT=1", "Claude session/load failed: the adapter exited before responding; run `chuck auth claude`"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, spec := newChatTest(t, "stream_text")
+			c.startupCallTimeout = 500 * time.Millisecond
+			spec.Env = append(spec.Env, tc.env)
+			if _, err := c.Resume(t.Context(), spec, "prior-session-id"); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Load error = %v, want guidance containing %q", err, tc.want)
+			}
+		})
+	}
+}
+
 // TS-06.R37, TS-04.R76 — Claude ACP 0.115.1 refuses a selected Claude Code
 // older than 2.1.328 at session setup (claude-cli.js outdatedCliError). The
 // start is a typed incompatibility naming the evidenced minimum and the

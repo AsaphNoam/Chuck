@@ -26,12 +26,16 @@ var (
 func TestRegisteredStartupForkParameters(t *testing.T) {
 	const generic = `{"additionalDirectories":["/extra"],"cwd":"/work","mcpServers":[],"sessionId":"parent"}`
 	want := map[string]string{
-		"claude-acp":      `{"_meta":{"claudeCode":{"options":{"additionalDirectories":["/extra"],"model":"chosen"}},"systemPrompt":{"append":"context","preset":"claude_code","type":"preset"}},"cwd":"/work","mcpServers":[],"sessionId":"parent"}`,
-		"codex-acp":       generic,
-		"opencode-acp":    generic,
-		"antigravity-acp": generic, // The qualified path adds a separate allocation proof.
+		"claude-acp":   `{"_meta":{"claudeCode":{"options":{"additionalDirectories":["/extra"],"model":"chosen"}},"systemPrompt":{"append":"context","preset":"claude_code","type":"preset"}},"cwd":"/work","mcpServers":[],"sessionId":"parent"}`,
+		"codex-acp":    generic,
+		"opencode-acp": generic,
 	}
 	for _, kind := range backend.Types() {
+		// This route is exercised on the actual head and cursor fork wire
+		// by the server's qualified Antigravity history tests.
+		if kind == antigravityBackendType {
+			continue
+		}
 		spec := LaunchSpec{BackendType: kind, Cwd: "/work", AddDirs: []string{"/extra"}, ModelID: "chosen", SystemPrompt: "context"}
 		raw, err := json.Marshal(chatStartupPolicyFor(kind).params(spec, chatFork, "parent"))
 		if err != nil || string(raw) != want[kind] {

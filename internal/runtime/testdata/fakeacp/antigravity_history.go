@@ -279,6 +279,10 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 		}
 		fixtureSave(dir, retained)
 		switch mode {
+		case "rewind-contradictory":
+			receipt["noEffect"], receipt["boundary"] = true, head
+			withHistory(map[string]any{"rewound": true}, receipt)
+			return
 		case "rewind-exit-after", "incomplete-load", "foreign-load", "fail-load":
 			os.Exit(0)
 		case "hold-rewind-after":

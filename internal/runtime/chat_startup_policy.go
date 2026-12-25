@@ -109,11 +109,6 @@ func codexOpeningFields(spec LaunchSpec, operation chatOpening, _ string, params
 }
 
 func antigravityOpeningFields(spec LaunchSpec, operation chatOpening, sessionID string, params map[string]any) {
-	if operation == chatFork {
-		// The qualified Antigravity fork uses the separate allocation path.
-		params["additionalDirectories"] = spec.StartAddDirs()
-		return
-	}
 	if operation == chatLoad && sessionID == "" {
 		delete(params, "sessionId")
 	}

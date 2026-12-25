@@ -486,6 +486,9 @@ func handle(msg *rpcMessage) {
 		if os.Getenv("FAKEACP_LOAD_HANG") != "" {
 			return
 		}
+		if os.Getenv("FAKEACP_LOAD_EXIT") != "" {
+			os.Exit(0)
+		}
 		// FAKEACP_LOAD_REJECT_DATA fails session/load the way the Claude adapter
 		// reports a provider error: a bare `Internal error` with provider data.
 		// FAKEACP_REJECT_MESSAGE replaces that message, as an adapter that
