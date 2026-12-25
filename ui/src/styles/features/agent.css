@@ -1733,8 +1733,14 @@ a.agent-mini-card:focus-visible {
   padding-left: var(--ad-space-6);
 }
 
-.assistant-message code:not([class*="language-"]),
-.file-viewer-rendered code:not([class*="language-"]) {
+.assistant-message pre > code,
+.file-viewer-rendered pre > code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-message code:not(pre code, [class*="language-"]),
+.file-viewer-rendered code:not(pre code, [class*="language-"]) {
   background: var(--ad-surface-subtle);
   border: var(--ad-border-thin) solid var(--ad-border-default);
   border-radius: var(--ad-radius-small);
@@ -2702,7 +2708,7 @@ a.agent-mini-card:focus-visible {
 }
 
 /* Rendered Markdown reads as a document at the ordinary chat size, without the
-   assistant bubble's chrome. Prose, links and inline code wrap; technical
+   assistant bubble's chrome. Prose, links and plain code wrap. Highlighted
    blocks keep their own horizontal scroll. */
 .file-viewer-rendered {
   color: var(--ad-text-secondary);

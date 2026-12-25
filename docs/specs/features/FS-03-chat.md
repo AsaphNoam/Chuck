@@ -24,7 +24,8 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   identity is an inline picker that can switch it (R23). The same surface also exposes the session's
   Files and Commands tabs (FS-05).
 - **R2.** The Transcript renders normalized events in sequence: user prompts; assistant text as sanitized
-  GitHub-flavored Markdown with syntax-highlighted fenced code; tool calls as R108's one-line
+  GitHub-flavored Markdown with syntax highlighting for language-tagged code and wrapping
+  for untagged blocks as in R92; tool calls as R108's one-line
   summaries with their results folded in, where input or a title the adapter supplies after the
   call first appears updates that call's line (TS-04.R98);
   unified file diffs; permission prompts; turn errors; turn boundaries; and backend-switch dividers.
@@ -774,7 +775,9 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
 - **R92 — Files have a contained, readable document surface.** Rendered Markdown in
   the shared file viewer has clear paragraph, heading, list and blockquote spacing, with body
   text at the ordinary chat reading size. Prose, links and inline code wrap within the available
-  document width. Wide tables, fenced code and diagrams stay within their own bounded surfaces;
+  document width. Untagged code blocks use the block's text and background colors and wrap
+  by default, including long paths, preserving whitespace and the original text when copied.
+  Wide tables, language-tagged code and diagrams stay within their own bounded surfaces;
   horizontal scrolling is local to content that needs it, never the whole document or page.
   Focused prose uses a comfortable reading measure while technical blocks may use the reader's
   available width. The file path remains discoverable in full and actions remain reachable at
@@ -1996,6 +1999,7 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
 
 - **A71** (R92) — Read representative Markdown with long paths/URLs/inline code,
   nested lists, blockquotes, wide tables, long fenced lines, diagrams and a long filename.
+  Verify untagged prompts wrap legibly while wide highlighted code scrolls locally.
   At 1024px and wider desktop widths in Core, Sky & Grove and Studio, prose remains contained
   and legible, document/page horizontal overflow is absent, needed technical scrolling stays
   local, and header actions remain reachable. Check both adjacent and focus forms plus the
@@ -2453,6 +2457,9 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   the two ship together.
 
 ## 7. Traceability
+
+- **Markdown blocks (R2, R92, A71)** use `SanitizedMarkdown`, `styles/features/agent.css`
+  and `ui/scripts/file-reader-journey.mjs` for browser verification.
 
 - **Runtime/events:** `internal/runtime/chat.go` (`Start`, `Resume`, `SendPrompt`, `Cancel`, `emit`,
   ACP update normalization), `internal/runtime/event.go`, `internal/runtime/permission.go`.

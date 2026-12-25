@@ -39,7 +39,7 @@ Follow the selected skill. Archives are not live queues.
   - Physical Finder folder drag and live-provider ZIP extraction for folder attachments.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
-- **Open findings.** MD-FENCE-CONTRAST-1 and SKILL-PICK-IME-1 (Must fix) and CI-RETRIES-1 (Worth fixing, release
+- **Open findings.** SKILL-PICK-IME-1 (Must fix, above) and CI-RETRIES-1 (Worth fixing, release
   diagnostics). Older reports under **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. Its tracked files are unchanged since v0.30.0. The untracked
   `website.zip` and `dist/` predate this release and were left alone.
@@ -152,26 +152,6 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 ## Confirmed investigations
-
-### MD-FENCE-CONTRAST-1 — unreadable Markdown prompts (2026-12-25) — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-**Must fix · confirmed.** The operator opened agent `a_f70bd7`'s
-`reliability-4af21071/design-prompts.md` from Judge in the desktop light split viewer.
-The Rendered screenshot shows pale strips obscuring all nine prompts. Browser, running
-version and logs were unavailable. At `4af21071` the relevant renderer and styles are
-unchanged since v0.31.0. Chromium with the actual 55-line file, shared renderer and
-embedded CSS reproduced the screenshot in the viewer wrapper and the same colors in
-the assistant wrapper. Incident attribution is **probable** given the matching strips.
-
-`FileViewer.tsx:472` uses `SanitizedMarkdown.tsx:140`. Fences without a language
-produce plain `pre > code`. The text inherits #f2f0e9 from the dark #171a1f pre
-(`styles/integrations.css:2`), but `styles/features/agent.css:1736` paints the
-inline-code background (~#ebe9e3) behind it, giving only 1.06:1 contrast.
-Source bypasses this rule. Long single lines scroll locally as specified.
-
-Fix owner should exclude code inside pre from both inline selectors. Verify in a
-browser across skins with unlabelled fences, ordinary inline code, labelled fences
-and local scrolling (FS-03.R92, TS-08.R131, INV §13).
 
 ### CI-RETRIES-1 — repeated release attempts (2026-12-24) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

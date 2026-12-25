@@ -1634,7 +1634,10 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   file-reader content without importing assistant-bubble chrome. Prose in focus is centered
   and capped at 76ch; technical blocks may use the full allocated width. All shrinkable layout
   tracks and children have a zero intrinsic minimum; prose, inline code and paths wrap, while
-  tables, source lines and fences retain local horizontal scrolling. Bound diagram dimensions
+  tables, source lines and language-tagged fences retain local horizontal scrolling.
+  In the reader and assistant messages, exclude code inside pre from inline styling.
+  Soft-wrap untagged blocks even within long tokens without altering source whitespace.
+  Bound diagram dimensions
   through the existing renderer rules. Reflow the header without hiding actions and retain
   access to the full path. Keep all authored labels, accessible names and messages intentional
   English (FS-03.R97), and reuse repository icons instead of arbitrary text glyphs. Do not
@@ -2927,6 +2930,7 @@ boundary; the manifest remains the visual contract and arbitrary ids never becom
   and R57's no-context constraint only for focused menu placement (`MenuPortalContext`). The
   existing room file loader, dashboard navigation, phone composition, server read authority,
   sanitization and annotation retention remain governed by their existing requirements.
+  The file reader journey checks R131's plain block wrapping and highlighted code scrolling.
   Seams: `AgentStage.tsx` (allocation, dividers, the only inline-style exception),
   `readerLayout.ts` (allocation), `ReaderWorkspace.tsx` (read/tray owners, Focus file),
   `useFileReader`/`FileViewerView` and `useAnnotationDelivery`/`AnnotationTrayView`. When the

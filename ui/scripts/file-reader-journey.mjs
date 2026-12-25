@@ -50,6 +50,10 @@ const FILE_MD = [
   `func Handler() { log.Printf("${"a very long log line ".repeat(10)}") }`,
   "```",
   "",
+  "```",
+  `/design-feature Read ${LONG_PATH}`,
+  "```",
+  "",
   "```mermaid",
   "graph LR",
   "  A[Start] --> B[Middle] --> C[End] --> D[Done] --> E[Archive] --> F[Report]",
@@ -105,6 +109,9 @@ function apiHandler(skin, reads) {
     if (path === "/api/projects") return route.fulfill({ json: { demo: { title: "Demo", archived: false, color: [90, 130, 210] } } });
     if (path === "/api/layout") return route.fulfill({ json: { order: [], density: { perRow: 2, gap: 16 }, expanded: [] } });
     if (path === "/api/tasks") return route.fulfill({ json: { tasks: [] } });
+    if (path === "/api/follow-ups") return route.fulfill({ json: {
+      collection: { collection_id: "demo", project: "demo", title: "Demo" }, items: [], open_counts: {}, open_total: 0,
+    } });
     if (path === "/api/think-tanks") return route.fulfill({ json: { rooms: [], clipped: false } });
     const transcript = path.match(/^\/api\/sessions\/(a[12])\/transcript$/);
     if (transcript) return route.fulfill({ json: { agent_id: transcript[1], has_more: false, events: transcriptFor(transcript[1]) } });
@@ -155,6 +162,7 @@ async function documentMetrics(page, scope) {
     const body = viewer.querySelector(".file-viewer-body");
     const rendered = viewer.querySelector(".file-viewer-rendered");
     const table = viewer.querySelector(".markdown-table");
+    const prompt = rendered?.querySelector("pre > code");
     const fence = viewer.querySelector('.file-viewer-rendered pre');
     const header = viewer.querySelector(".file-viewer-header").getBoundingClientRect();
     const actions = [...viewer.querySelectorAll(".file-viewer-actions button")].map((button) => {
@@ -165,6 +173,10 @@ async function documentMetrics(page, scope) {
     const chatMessage = document.querySelector(".chat-panel .message");
     return {
       bodyOverflow: body.scrollWidth - body.clientWidth,
+      promptWraps: prompt && prompt.getClientRects().length > 1 &&
+        prompt.parentElement.scrollWidth <= prompt.parentElement.clientWidth,
+      promptUsesBlockColors: prompt && getComputedStyle(prompt).backgroundColor === "rgba(0, 0, 0, 0)" &&
+        getComputedStyle(prompt).color === getComputedStyle(prompt.parentElement).color,
       renderedFont: rendered ? getComputedStyle(rendered).fontSize : null,
       chatFont: chatMessage ? getComputedStyle(chatMessage).fontSize : null,
       tableLocal: table ? table.scrollWidth > table.clientWidth && ["auto", "scroll"].includes(getComputedStyle(table).overflowX) : null,
@@ -221,6 +233,8 @@ async function run(browser, skin, width, archived) {
     record(`${label}: no page overflow`, !(await pageOverflow(page)));
     record(`${label}: rendered text at chat size`, doc.renderedFont === doc.chatFont, `${doc.renderedFont} vs ${doc.chatFont}`);
     record(`${label}: wide table scrolls locally`, doc.tableLocal);
+    record(`${label}: plain prompt wraps`, doc.promptWraps);
+    record(`${label}: plain prompt uses block colors`, doc.promptUsesBlockColors);
     record(`${label}: long fence scrolls locally`, doc.fenceLocal, doc.fenceDetail);
     record(`${label}: header actions reachable`, doc.actions.every((a) => a.inside && a.hit), JSON.stringify(doc.actions.filter((a) => !(a.inside && a.hit))));
     record(`${label}: file Unicode preserved`, doc.cjkPreserved);
