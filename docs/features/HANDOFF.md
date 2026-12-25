@@ -495,7 +495,7 @@ same-project links that were refused. See the project shared-resource review uni
 `TestRemoteTrackedFileRead` against the paired route fixture. The reported phone error is
 visible in the operator's screenshot.
 
-### FACTORY-031 — Mac session loss and task admission during a limit change (2026-12-25) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### FACTORY-031 — Mac session loss investigation and closed task admission fix (2026-12-25)
 
 **Confirmed** on macOS 15.7.7, 16 GB, times local (+02). During the post-v0.31 factory,
 Spotlight logged low disk at 17:52:45 and AssetCache urgent need at 17:54:27.
@@ -519,7 +519,9 @@ supervisor transcript and dashboard config PUTs at 18:14:59 and 18:20:57). Fifte
 distinct agents started sessions between restart and the reduction. Eleven transcripts
 (supervisor plus ten workers) show activity spanning 18:15:00 without intervening
 turn ends. This supports the headcount. It does not establish eleven charged claims
-or a new over-budget admission.
+or a new over-budget admission. The operator reports that they did not change the
+setting and understood it to have been four for a while. The recorded post-restart
+changes were attributed to the supervising agent.
 
 FS-04.R43, FS-16.R4/R7/R17/R21 and TS-10.R15/R17/R19/R29/R30 match bounded checks.
 `internal/state/tasks.go` counts install-wide created and task-woken claims through
@@ -541,7 +543,7 @@ The only dashboard session start observed between the two PUTs was a resume of
 wake-enabled mail at 18:14:58 and its transcript shows mail delivery at 18:15:06.
 This fits ordinary mail wake. No surviving task row shows a start in that interval.
 
-**Must fix — repair pending independent check** (FS-16.R21, TS-10.R17, INV §§5/17).
+**Task admission finding closed in `20eecf17`** (FS-16.R21, TS-10.R17, INV §§5/17).
 The ordinary dispatcher could admit a fifth charged task after the limit fell
 from seven to four, or after a read failure restored the startup budget.
 Charged reservations now share the settings publication lock, and a config
@@ -551,8 +553,11 @@ the fifth task to running after the settings PUT lowered the limit. The repair
 keeps the task ready at its original revision until capacity returns.
 Two shuffled focused FTS5 race runs passed. Both sequential Go variants, spec
 checks and the build passed on `99bf028c` plus the repair. Both admission
-regressions also passed on `dd605a0a` plus the repair. The independent check
-is owed under the medium fix route. The incident link remains undetermined.
+regressions also passed on `dd605a0a` plus the repair. Independent check
+`tk_f156a1fff50b03f9` verified the lock through the SQL commit, passed five
+focused tests including quota check and resume, and reproduced both failures
+with the parent dispatcher in a temporary overlay. The incident link remains
+undetermined.
 
 On recurrence the operator should preserve aligned disk, swap, pressure and process
 samples, dashboard exit status and admission-time budget, claim, generation and
