@@ -31,7 +31,9 @@ settlement changed observable results. Keep arbitration separate.
 | Final begin check passes | Begun with its own decision. Turn budget and receipt retain separate evidence | Live activity can update busy under existing guards. Keep correlated output and successful result evidence distinct from admission. Uncertain writing commit keeps the gate fenced pending resolution |
 | Cancel or grace expires | Exact turn retains ownership through result or interruption | Honor accepted Cancel, including before write. A stale escalation cannot affect the successor |
 | Result or call failure claims settlement | Prompt owns ending. SQLite owns receipt, quota, turn and status under their existing rules | Preserve quota short-circuit and mail ordering. Failed normal end write reports an error and still permits boundary and handoff. Seal applicable room before successor |
-| Terminal callbacks finish | Retire decision. Transfer to reserved Steer or eligible queue head, otherwise release. Receipt store owns waiting input | Reuse the reservation after confirmed no-consumption. A consumed or uncertain Steer cannot prompt again automatically. Keep quota hold, manual override and promoted refusal restoration |
+| Terminal callbacks finish | Retire decision. Transfer the gate to a reserved Steer or eligible queue head, otherwise release. Receipt store owns waiting input | A consumed or uncertain Steer cannot prompt again automatically. Keep quota hold, manual override and promoted refusal restoration |
+| `promptRequired` for the reserved Steer | Same input takes the ordinary prompt path with its original claim and turn ID | Carry the accepted Cancel through the pre-write guard and settle that claim unsent if cancelled |
+| Steer reservation ends and a different queue entry is eligible | Keep the gate held. Claim the exact queue head under a prospective fresh turn ID and install it under the turn lock after a usable claim | The predecessor's Cancel and grace timer lose authority over the new turn. Drain an in-flight Cancel write before submitting the successor to the provider session |
 | Stop or EOF | Existing process and turn owners under R42–R45. Receipt store owns recovery | Preserve completion’s claim and Stop’s final `done` fence. EOF respects delivered result. No successor on dead execution |
 | Restart, replacement or late callback | Live reservations expire with execution. Existing receipt repair and feature owners recover durable work | No automatic replay from a reservation. Old waiters, replies and timers confer no authority on a new turn or launch |
 
@@ -40,8 +42,21 @@ settlement changed observable results. Keep arbitration separate.
 Use temporary SQLite, fake ACP, barriers and independent frame, event and row assertions.
 Extend `TestSteerPromptRequiredRunsAHostOwnedTurn` across the reserved interval and
 actual start. Check busy eligibility, consumption and strict report acceptance separately.
-Finish A, refuse B and verify `ContinueSettledChat` sees A. Prove exact receipt identity
-and no extra sequence advance on transfer. Cover both reply orders and a newer Send.
+Finish A, refuse B and verify `ContinueSettledChat` sees A. Cover both Steer reply orders
+relative to predecessor settlement. Assert exact receipt identity and no extra sequence
+advance when `promptRequired` continues the same input. Assert one sequence advance on a
+successful claim for a different queue entry and none when an eligible claim cannot be made.
+
+Use the real Cancel and Send entry points while a consumed Steer acknowledgement is held
+past predecessor settlement. Cancel the reservation, queue a new Send, then release the
+acknowledgement. Hold the successor active across the old Cancel deadline, and separately
+delay the old Cancel write across the handoff. Assert provider prompt count and order,
+the queued Send's durable `submitted` receipt after settlement, and no stale provider Cancel
+or SIGINT interrupting that prompt. Repeat with a receipt-bearing `SteerMessage` or promoted
+head and a `promptRequired` reply. Assert zero ordinary prompt writes for the cancelled
+Steer, its exact durable receipt released as unsent after settlement, and exactly one prompt
+for the queued Send. Use the existing reproduction to confirm the delivery assertions fail
+when reservations are reused across requests.
 
 Run both Go variants and focused race tests for queue, Steer, delivery faults, quota,
 room ordering, Cancel escalation, claimed completion versus Stop and result before EOF

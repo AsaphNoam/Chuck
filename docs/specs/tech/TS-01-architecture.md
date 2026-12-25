@@ -1228,7 +1228,13 @@ R54, share the operation that advances the sequence, occupies the gate and insta
 executing identity with its existing per-turn resets. Use it for direct claims, newly
 claimed queue entries and a Steer fallback that needs a successor. Compute the prospective
 queue ID by the same rule without advancing. Install it only after the exact durable claim
-and usable input are available. Transfer an existing reservation without advancing again.
+and usable input are available. Keep an existing Steer reservation's generation, turn ID
+and cancellation when `promptRequired` hands the exact same input and claim to an ordinary
+prompt. When the reservation ends and a different queue request takes the gate, claim its
+exact receipt with a fresh turn ID and install that identity under the same turn lock.
+The old reservation's Cancel marker and grace timer apply only to its generation and turn.
+Recheck that identity before escalation and preserve the existing Cancel write fence before
+the successor can submit to the provider session.
 Share the inverse for abandoned reservations that currently clear both the gate and
 identity. Retain caller-specific eligibility, reset timing, compensation and retry rules.
 Never turn refusal into ordinary completion or release the gate between eligible owners.
@@ -1249,8 +1255,12 @@ handoff. No new Stop wait or change to exit arbitration. *Why:* reusing an old d
 can give a pending Steer the previous prompt's authority. The newest sequence can also
 name a refused turn. *Verify R65–R66:* race a held successor against Send, refuse the
 next begin before owner continuation, and check busy, output and report eligibility on
-both sides of a delayed Steer reply. Exercise result before EOF, Cancel, Stop, quota and
-failed receipt and end writes against the existing event, row and delivery contracts.
+both sides of a delayed Steer reply. Cancel a waiting Steer reservation, queue a new Send,
+then acknowledge Steer consumption. Verify the Send's fresh receipt claim, one provider
+prompt for that Send and no stale interrupt after handoff. With `promptRequired` for a
+cancelled receipt-bearing Steer, verify the original claim is settled unsent with zero
+prompt writes. Exercise result before EOF, Stop, quota and failed receipt and end writes
+against the existing event, row and delivery contracts.
 
 ### Server composition and application services
 
