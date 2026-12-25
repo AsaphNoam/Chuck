@@ -51,11 +51,6 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
-**Worktree setup cancellation diagnostics** (TS-12.R5/R11, FS-19.R3/A2): caller
-cancellation, parent deadline and the setup execution limit now have distinct diagnostics.
-Descendant containment is unchanged. Focused real-process tests passed; full Go variants,
-focused race checks and build are running. Next: finish verification and queue review.
-
 No implementation or review is running. These changes are implemented and reviewed; each waits
 only on the acceptance named here. [Ready changes](../ready-changes/README.md) has their status.
 
@@ -141,6 +136,15 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **Worktree setup cancellation diagnostics** — `bb6f5897` (TS-12.R5/R11,
+  FS-19.R3/A2, INV §§8/17): distinguish caller cancellation, parent deadline and the
+  setup execution limit using a dedicated context cause, retaining descendant cleanup.
+  Focused real-process checks passed in plain, FTS5 and race modes; spec checks,
+  `make build` and diff checks passed. Full plain suite failed on
+  `TestCancelEscalatesToSIGINT` and a concurrently removed probe file; see the finding below.
+  Full FTS5 is still running, log `/private/tmp/chuck-setup-fts.log`.
+  Next owner: independent reviewer; completion owner must reconcile full-suite evidence.
 
 - **Cancel before prompt submission** (task tk_12f216b5ffd68c85; commit titled
   "Honor Cancel before prompt submission"): FS-03.R9, TS-01.R45/R54, INV §§5/17/19.
@@ -973,6 +977,20 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+### SETUP-CLOSURE-RUNTIME-1 — cancellation escalation verification — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix · cause undetermined.** During setup-diagnostic closure, loopback-enabled
+`make test` failed at `internal/runtime/permission_test.go:808`,
+`TestCancelEscalatesToSIGINT`: agent still running after cancel; SIGINT escalation
+did not reach the hung peer. Runtime package took 511.807s. This lifecycle failure
+stays open pending investigation; a passing rerun alone does not close it (TS-06.R5,
+INV §§6/17). Route to the runtime cancellation owner, separately from `bb6f5897`.
+The same run's server compile lost another worker's temporary
+`interrupted_launch_probe_test.go`; repeat server closure on a stable tree.
+Evidence: `/private/tmp/chuck-setup-test-loopback.log`; focused setup lifecycle checks
+passed in plain, FTS5 and race modes. Full FTS5 remains running at
+`/private/tmp/chuck-setup-fts.log`; completion owner must collect it.
 
 ### CANCEL-CHECK-CLI-1 — full-suite verification failure — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
