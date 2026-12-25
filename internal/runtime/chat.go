@@ -1131,6 +1131,7 @@ func (as *agentState) claimTurnForLocked(requestID string) (string, bool) {
 	if as.turn.turnActive || as.turnUnavailableLocked() || as.editBlocksLocked(requestID) {
 		return "", false
 	}
+	as.turn.resolved = nil
 	return as.installReservationLocked(), true
 }
 
@@ -1139,13 +1140,12 @@ func (as *agentState) prospectiveTurnIDLocked() string {
 }
 
 // installReservationLocked gives a fresh input the gate and its next identity.
-// A same-input Steer fallback keeps the reservation it already owns.
+// An unresolved native Steer can own the gate before it needs a fresh prompt.
 func (as *agentState) installReservationLocked() string {
 	turnID := as.prospectiveTurnIDLocked()
 	as.turn.turnSeq++
 	as.turn.turnActive = true
 	as.turn.cancelEscalated = false
-	as.turn.resolved = map[string]struct{}{}
 	as.setExecTurnLocked(turnID)
 	return turnID
 }
@@ -1841,6 +1841,7 @@ func (as *agentState) reserveHeldSuccessorLocked() (Message, string) {
 		if !as.turn.steerFallback.Ready {
 			return Message{}, ""
 		}
+		as.turn.resolved = nil
 		turnID := as.turn.steerFallback.TurnID
 		message = as.turn.steerFallback.fallbackMessage()
 		as.turn.steerFallback = heldMessage{}

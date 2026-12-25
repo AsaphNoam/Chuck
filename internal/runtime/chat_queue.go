@@ -206,6 +206,7 @@ func (as *agentState) claimQueueEntryLocked(manual *state.ChatManualAdmission, p
 			continue
 		}
 		as.installReservationLocked()
+		as.turn.resolved = nil
 		as.quotaBlocked = false
 		as.quotaBlockedGeneration = ""
 		as.quotaBlockedTurnID = ""

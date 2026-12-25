@@ -1254,6 +1254,9 @@ Recheck that identity before escalation and preserve the existing Cancel write f
 the successor can submit to the provider session.
 Share the inverse for abandoned reservations that currently clear both the gate and
 identity. Retain caller-specific eligibility, reset timing, compensation and retry rules.
+Keep resolved permission and question IDs when handing the gate to a Steer whose
+native reply is outstanding. Clear them on a direct reservation, a usable fresh queue
+claim, or handoff to a fallback whose `promptRequired` reply is already recorded.
 Never turn refusal into ordinary completion or release the gate between eligible owners.
 
 **R66 (implemented 2026-12-25) — Scope the prompt decision to the executing turn.** Use the existing
@@ -1272,7 +1275,9 @@ handoff. No new Stop wait or change to exit arbitration. *Why:* reusing an old d
 can give a pending Steer the previous prompt's authority. The newest sequence can also
 name a refused turn. *Verify R65–R66:* race a held successor against Send, refuse the
 next begin before owner continuation, and check busy, output and report eligibility on
-both sides of a delayed Steer reply. Cancel a waiting Steer reservation, queue a new Send,
+both sides of a delayed Steer reply. Retry a resolved permission while the native reply
+is outstanding and after consumption without a successor. Verify a ready fallback and a
+fresh queue claim clear the prior ID. Cancel a waiting Steer reservation, queue a new Send,
 then acknowledge Steer consumption. Verify the Send's fresh receipt claim, one provider
 prompt for that Send and no stale interrupt after handoff. With `promptRequired` for a
 cancelled receipt-bearing Steer, verify the original claim is settled unsent with zero

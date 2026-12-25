@@ -305,8 +305,29 @@ func TestHeldSuccessorOwnsGateBeforeNewerSend(t *testing.T) {
 	}
 }
 
+func resolveTurnPermission(t *testing.T, c *ChatRuntime, agentID, generation string) string {
+	t.Helper()
+	p, err := c.RequestHostPermission(agentID, HostPermissionRequest{
+		Generation: generation, Origin: "test", Name: "Turn permission",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Permission(context.Background(), agentID, p.ID, "deny"); err != nil {
+		t.Fatal(err)
+	}
+	return p.ID
+}
+
+func checkPermissionRetry(t *testing.T, c *ChatRuntime, agentID, permissionID string, want error) {
+	t.Helper()
+	if err := c.Permission(context.Background(), agentID, permissionID, "approve"); !errors.Is(err, want) {
+		t.Errorf("permission retry = %v, want %v", err, want)
+	}
+}
+
 func TestConsumedSteerHandsOffToFreshQueueTurn(t *testing.T) {
-	for _, mode := range []string{"no cancel", "cancel grace", "cancel write", "no queue claim"} {
+	for _, mode := range []string{"no cancel", "cancel grace", "cancel write", "no queue claim", "no queued Send"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
 			ack, seen, ended := filepath.Join(dir, "ack"), filepath.Join(dir, "steer"), filepath.Join(dir, "ended")
@@ -331,9 +352,12 @@ func TestConsumedSteerHandsOffToFreshQueueTurn(t *testing.T) {
 				t.Fatal(err)
 			}
 			waitForChunk(t, a.ch, "working")
+			permissionID := resolveTurnPermission(t, a.c, a.id, a.generation)
+			var steerOutcome SteerOutcome
 			steered := make(chan error, 1)
 			go func() {
-				_, err := a.c.Steer(ctx, a.id, "correction")
+				var err error
+				steerOutcome, err = a.c.Steer(ctx, a.id, "correction")
 				steered <- err
 			}()
 			waitFor(t, "native Steer request", func() bool { _, err := os.Stat(seen); return err == nil })
@@ -344,6 +368,20 @@ func TestConsumedSteerHandsOffToFreshQueueTurn(t *testing.T) {
 				defer as.mu.Unlock()
 				return as.turn.steerFallback.TurnID == "t_000000000002"
 			})
+			checkPermissionRetry(t, a.c, a.id, permissionID, ErrPermissionAlreadyResolved)
+			if mode == "no queued Send" {
+				if err := os.WriteFile(ack, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := <-steered; err != nil {
+					t.Fatal(err)
+				}
+				if steerOutcome != SteerInjected {
+					t.Fatalf("Steer outcome = %q, want %q", steerOutcome, SteerInjected)
+				}
+				checkPermissionRetry(t, a.c, a.id, permissionID, ErrPermissionAlreadyResolved)
+				return
+			}
 			cancelled := make(chan error, 1)
 			if mode == "cancel grace" || mode == "cancel write" {
 				go func() {
@@ -379,6 +417,7 @@ WHEN NEW.request_id='next' AND NEW.delivery='claimed' BEGIN SELECT RAISE(ABORT, 
 				t.Fatal(err)
 			}
 			if mode == "no queue claim" {
+				checkPermissionRetry(t, a.c, a.id, permissionID, ErrPermissionAlreadyResolved)
 				if got := promptTexts(t, a.promptLog); len(got) != 1 {
 					t.Fatalf("provider prompts = %q, want only the original", got)
 				}
@@ -404,6 +443,7 @@ WHEN NEW.request_id='next' AND NEW.delivery='claimed' BEGIN SELECT RAISE(ABORT, 
 				}
 			}
 			waitForChunk(t, a.ch, "working")
+			checkPermissionRetry(t, a.c, a.id, permissionID, ErrNoPendingPermission)
 			if mode == "cancel grace" || mode == "cancel write" {
 				// Hold the second prompt through the old reservation's signal deadline.
 				time.Sleep(grace + 50*time.Millisecond)
@@ -697,6 +737,7 @@ func TestSteerPromptRequiredRunsAHostOwnedTurn(t *testing.T) {
 	if lookupErr != nil {
 		t.Fatal(lookupErr)
 	}
+	permissionID := resolveTurnPermission(t, c, h.AgentID, as.generation)
 	as.mu.Lock()
 	as.strictReports = true
 	as.mu.Unlock()
@@ -765,6 +806,7 @@ func TestSteerPromptRequiredRunsAHostOwnedTurn(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("fallback did not reach preparation")
 	}
+	checkPermissionRetry(t, c, h.AgentID, permissionID, ErrNoPendingPermission)
 	if as.ownsBusy() {
 		t.Error("reserved fallback inherited the old prompt's busy authority")
 	}

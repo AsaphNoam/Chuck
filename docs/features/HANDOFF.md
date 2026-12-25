@@ -1394,23 +1394,16 @@ retains host integration, live Codex and paired-phone verification for implement
   three suites, retaining their per-suite cleanup. Verify that an extra
   caught POST still fails and that each suite resets handlers between tests.
 
-### [Chat turn reservations](../ready-changes/chat-turn-reservations.md) (`2b579996^..328d7c32`, TS-01.R65–R66) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### [Chat turn reservations](../ready-changes/chat-turn-reservations.md) (`2b579996^..328d7c32`, TS-01.R65–R66) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Must fix** TURN-RESET-1 (TS-01.R65, INV §§5/23).
-  In `internal/runtime/chat.go`, `reserveHeldSuccessorLocked` now calls
-  `installReservationLocked` before checking Steer readiness. That clears
-  `turn.resolved` while the native reply is outstanding. Resolve a permission
-  on A, settle A before Steer replies, then retry that permission from another
-  client. The conflict now says “no pending permission” instead of “already
-  resolved”, even after `SteerInjected` with no queue. Questions share this map.
-  A temporary Go overlay using `markResolved`, the locked handoff and `Permission`
-  passed both checks on the parent and failed both on the reviewed code.
-  Preserve caller-specific reset timing within the shared reservation path.
-  Test delayed and ready replies, including reset for an actual fresh queue claim.
-
-Focused plain Go and shuffled FTS5 runtime race checks passed. Implementation
-logs are under `chat-turn-reservations/` in project resources. Both full Go
-variants and the build await the coordinated post-FACTORY-031 slot.
+TURN-RESET-1 closed after independent check `tk_3ff0f7740bce7997` (INV §§5/17/23).
+Permission retries retain the prior resolution during a pending native Steer reply and
+after consumption without a fresh claim. The parent reproduced both conflicts, and
+removing either reset failed the ready fallback or fresh queue claim check.
+Focused plain Go, three shuffled FTS5 race runs and 135 UI tests passed. Both full Go
+variants, spec checks and the build passed on `4472eaae` plus the scoped R79 and
+TURN-RESET-1 patches. Evidence is under `chat-turn-reservations/turn-reset-1/`
+and `r79-room-capture/combined-4472eaae/` in project resources.
 
 ### Application services R79 private room turns (`15170fcc`) — closed
 
