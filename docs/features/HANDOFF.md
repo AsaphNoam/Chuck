@@ -55,8 +55,9 @@ Follow the selected skill. Archives are not live queues.
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
   lost dispatch kicks and retained history across a permission append failure. Focused server and
   state tests and spec checks passed on an isolated `c4365d90` plus the scoped change. The
-  dispatcher inventory catches an intentional due-time and schedule order reversal. The orchestrator
-  schedules review. Next, characterize room output progress while a worker is blocked and carry
+  dispatcher inventory catches an intentional due-time and schedule order reversal. Review of
+  `a61b3468` closed cleanly. Two shuffled runs of the focused server and listener guard tests
+  passed at that commit. Next, characterize room output progress while a worker is blocked and carry
   the bounded-pass and writer inventories into package moves. Confirm TURN-TRIAL-1/2 with their
   repair owner before shared runtime integration. Gate room progression on the R62 trial and
   submission on TS-08.R188 examples and stable admission.
