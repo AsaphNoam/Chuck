@@ -51,11 +51,6 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
-- [Think Tank desktop cleanup](../ready-changes/think-tank-desktop-cleanup.md) — desktop
-  room, setup and membership implemented, including TANK-ROW-1. The focused UI tests,
-  build and embed, spec checks and rendered room matrix passed. Evidence is in project
-  resources under `think-tank-desktop-cleanup/`. Independent review is next.
-
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
   lost dispatch kicks and retained history across a permission append failure. Focused server and
@@ -292,6 +287,15 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- [Think Tank desktop cleanup](../ready-changes/think-tank-desktop-cleanup.md) —
+  review `a22a6eff` against FS-12.R76–R77, FS-21.R64–R66 and TS-08.R194–R197.
+  TANK-ROW-1 is repaired. The 156 focused UI tests, seven focused FTS5 tests,
+  spec checks, embed, four-appearance browser matrix and real fake-ACP setup,
+  openings, End publication and template journey passed. Evidence is in project
+  resources under `think-tank-desktop-cleanup/`. Full suites await the operator's
+  coordinated integration run. Review the normal opening boundary through a participant read
+  with duplicate-name references.
 
 - [Chat turn reservations](../ready-changes/chat-turn-reservations.md) — review
   `2b579996^..328d7c32` for TS-01.R65–R66, INV §§5/15/17/19/20/23.
@@ -1350,18 +1354,15 @@ made the uncommitted-source test fail. Both probes above reproduced on the same 
 
 ### Think Tank desktop cleanup design (`c4365d90`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Must fix** TANK-ROW-1 during setup implementation (existing behavior, FS-21.R62/R65,
-  TS-08.R196, INV §3). In `ThinkTankSetupDialog.tsx`, replace A with B, then add A again.
-  Candidates exclude current agent IDs only. Replacement retains A's key and addExisting
-  assigns it again. Editing the limit changes both rows and Remove drops both. The design
-  already requires independent row identity. Allocate a fresh row key as for new launches,
-  keep agent ID for eligibility, and exercise this sequence in A47 through save and start.
+- **Closed** TANK-ROW-1 in `a22a6eff` (FS-21.R62/R65, TS-08.R196, INV §3).
+  Existing-chat additions allocate a fresh row key. A47 replaces a chat and re-adds
+  the original, verifies independent limits and instructions through save and start,
+  and checks that removal leaves the replacement intact.
 
 Design review checked the planned items against room controls, autocomplete, setup,
 dialog focus, speaker slots and membership summaries. Independent review of `4c72f030`
-closed TANK-SOURCE-1 (INV §8). A46 checks distinct workspace labels through publication
-and agent reads. Browser and fake-provider acceptance remain with
-[implementation](../ready-changes/think-tank-desktop-cleanup.md).
+closed TANK-SOURCE-1 (INV §8). The implementation review queue records the remaining
+end-to-end acceptance check.
 
 <a id="arch-post030"></a>
 
