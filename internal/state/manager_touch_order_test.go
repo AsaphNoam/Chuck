@@ -76,3 +76,31 @@ func TestTouchPublishesBeforeLaterHookMutation(t *testing.T) {
 		t.Fatalf("published %q then %q, want idle then busy", first, second)
 	}
 }
+
+// The pulse row is computed before it is published, so releasing the lock in
+// between would let a newer status publish first and then be overwritten.
+func TestTouchSentPublishesUnderWriteLock(t *testing.T) {
+	st, _ := newTestStore(t)
+	agent := testAgent("a_touch_sent", time.Now())
+	if err := st.WriteAgent(agent); err != nil {
+		t.Fatal(err)
+	}
+	var mgr *Manager
+	pulses := 0
+	mgr = NewManager(st, touchOrderPublisher(func(update AgentStateUpdate) {
+		if update.LastSentAt == "" {
+			t.Error("sender published without its Sent pulse")
+		}
+		pulses++
+		if mgr.writeMu.TryLock() {
+			mgr.writeMu.Unlock()
+			t.Error("Sent pulse published without the manager write lock")
+		}
+	}))
+	if _, err := mgr.TouchSent(agent.AgentID); err != nil {
+		t.Fatal(err)
+	}
+	if pulses != 1 {
+		t.Fatalf("published %d pulses, want one", pulses)
+	}
+}

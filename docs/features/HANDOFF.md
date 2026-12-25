@@ -1209,25 +1209,6 @@ Runtime `/fix` owner should coordinate with TURN-RESERVATION-1. A different queu
   escalation. Plain also hit CANCEL-CHECK-CLI-1 and a removed server probe. FTS5
   timed out in server at 10m. Verification owner should rerun both on a stable tree.
 
-### Sender publication ordering (`c0b1c01c`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** SENT-ORDER-1 (TS-06.R35, INV §§5/17). In
-  `internal/server/messaging_route_test.go:TestSentPublicationPreservesConcurrentStatus`,
-  the test starts a status goroutine and immediately releases the paused pulse.
-  The pulse can finish before Touch even starts. Removing only TouchSent's lock
-  with a Go overlay passed 24 of 25 runs (one live-order failure at line 87,
-  `/private/tmp/sent-review.vEAOdx/mutant.log`). A sender that drops the manager
-  lock before publication can therefore pass while still allowing an old pulse
-  to overwrite a newer live row and reconnect snapshot. The MCP test catches
-  a separate initial sender row but cannot distinguish an unlocked single publish.
-  Coordinate manager and publisher test coverage so it proves exclusion while the
-  pulse is held and verifies both bus outcomes against SQLite. Demonstrate failure
-  with only TouchSent's lock removed and with unlock moved before publication.
-  Keep the production lock and shared recomputation path (FS-02.R1/R3/R7,
-  TS-03.R7, INV §1). No production defect found. Prior focused Go, race, UI and
-  build evidence in shared resources `sent-publication-ordering/`. Track suite
-  failures separately under SETUP-CLOSURE-RUNTIME-1 and SENT-CHECK-SERVER-1.
-
 ### SETUP-CLOSURE-RUNTIME-1 — cancellation escalation verification — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 **Must fix · cause undetermined.** During setup-diagnostic closure, loopback-enabled
@@ -1277,6 +1258,13 @@ that run. Quota and Fork passed all five unmodified focused runs.
   `provider_output` settlement for the same stopped agent. The quota incident's
   later receipt state was not captured. Keep the wire count and content
   checks and read the receipt after provider settlement.
+- **Must fix** the same receipt observation (TS-09.R69, INV §17) in
+  `internal/server/waiting_prompt_repro_test.go:71`
+  (`TestPromptToWaitingAssigneeIsDeliveredByContinuation`), which `e09cc899` did not
+  change. A full FTS5 server run at `14ad4032` read `writing` there and at the
+  since-repaired activation assertion. Plain server passed in 812s and FTS5 took
+  827s under concurrent load. Log: shared resources
+  `sent-publication-ordering/sent-order-1/full-fts5.log`.
 - **Must fix** the Fork fault injection (TS-04.R132, INV §17).
   **Confirmed** fixture defect. **Probable** incident cause.
   The fixture rewrites the mode file in place. If the peer reads between

@@ -28,8 +28,9 @@ func (p *pausedSentPublisher) PublishStateUpdate(u state.AgentStateUpdate) {
 	p.bus.PublishStateUpdate(u)
 }
 
-// Hold the pulse at publication while a newer status is written. The manager
-// must serialize its subsequent Touch, preserving both live and hydration order.
+// Hold the pulse at publication while a newer status is written and touched. The
+// newer row must reach live subscribers and the reconnect snapshot last.
+// TestTouchSentPublishesUnderWriteLock proves the exclusion without a time window.
 func TestSentPublicationPreservesConcurrentStatus(t *testing.T) {
 	srv := testServer(t, true)
 	const id = "a_sender"
@@ -55,7 +56,20 @@ func TestSentPublicationPreservesConcurrentStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	statusDone := make(chan error, 1)
-	go func() { _, err := mgr.Touch(id); statusDone <- err }()
+	statusStarted := make(chan struct{})
+	go func() {
+		close(statusStarted)
+		_, err := mgr.Touch(id)
+		statusDone <- err
+	}()
+	<-statusStarted
+	// Keep the pulse paused long enough for an unserialized Touch to overtake it.
+	select {
+	case err := <-statusDone:
+		t.Errorf("newer status overtook the paused pulse (err = %v)", err)
+		statusDone <- err
+	case <-time.After(250 * time.Millisecond):
+	}
 	close(p.release)
 	for _, done := range []chan error{sentDone, statusDone} {
 		select {
