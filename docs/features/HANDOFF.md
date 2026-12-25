@@ -1014,6 +1014,19 @@ operation-specific receipts before real routes are enabled.
 at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the two existing
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
+## Agent execution and lifecycle design review
+
+Closed the [design](../ready-changes/agent-execution-and-lifecycle.md) at `15a67818`
+on 2026-12-25 with no design findings. TS-01.R56–R64 preserve the separate publication
+points and recovery owners. In particular, a changed room can leave a resumed agent idle,
+failed mail activation uses claimed Stop, and invalidated Antigravity quota admission
+unlocks policy before discarding its own start. Keep those outcomes distinct in the trial.
+
+The implementation owner can begin TS-06.R48 fixture isolation and characterize New,
+Load and Fork. Recheck TURN-TRIAL-1 and TURN-TRIAL-2 before touching shared runtime
+paths. Transport-loss policy remains a separate draft. All seven server tests named
+in the change passed against `76663fd6`. Live provider and driver gates remain open.
+
 ## Review findings
 
 ### TURN-TRIAL-1 — Stop during claimed completion — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
