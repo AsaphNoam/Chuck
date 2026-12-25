@@ -62,7 +62,7 @@ Follow the selected skill. Archives are not live queues.
   disables actions on read failure. All 2,035 UI tests and the embed build passed
   on `e46b03a6`. Both full Go variants, the build and the spec checks passed on
   `f2df504a` after the R83 fixture repair. Evidence is in project resources under
-  `async-codex-questions/`. Next is independent implementation review. Signed-in
+  `async-codex-questions/`. Next is `/fix` for the four ASYNC findings below. Signed-in
   Codex and physical phone push remain release acceptance gates.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
@@ -355,12 +355,6 @@ chooses a look.
   review the checkpoint titled `Extract ordinary Send admission` for TS-01.R75/R83,
   TS-02.R73, TS-03.R99 and TS-08.R188. Check replay, recovery settlement, attachment
   ownership, and admission before asynchronous delivery.
-
-- [Asynchronous Codex questions](../ready-changes/asynchronous-codex-questions.md) —
-  review async question commits in `bcaa5ba8^..e46b03a6` for FS-03.R142–R143 and
-  TS-04.R146–R147. Check generation ownership through native dispatch, exact-card
-  navigation, and privacy. The signed-in and physical device receipts are tracked
-  in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1386,6 +1380,45 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### [Asynchronous Codex questions](../ready-changes/asynchronous-codex-questions.md) (async commits in `bcaa5ba8^..e46b03a6`, FS-03.R142–R143, TS-04.R146–R147) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** ASYNC-CONSENT-1 (FS-03.R142/A111, TS-04.R147, INV §§5/17/19).
+  In `ui/src/components/chat/renderers/QuestionCard.tsx`, the same submit button
+  changes modes under an active gesture. In Chrome, press down on **Send answer**,
+  finish the turn, wait for the idle label and release at the same point. One
+  gesture posted `answer_mode: follow_up`, started work and superseded the sibling.
+  Invalidate a pending activation on mode change and retain the draft. Test the
+  split gesture and a subsequent deliberate click. The two separate clicks in
+  `AsyncQuestionCard.test.tsx` miss this transition.
+- **Must fix** ASYNC-WITHDRAW-1 (FS-03.R142, TS-04.R146, INV §§5/19/23).
+  `withdrawAsyncQuestion` marks the claimed card closed, but the idle path in
+  `internal/runtime/async_question_prompt.go` checks it only before reservation.
+  `chat_queue.go`'s `markWriting` checks the turn alone. In the async runtime rig,
+  finish normally, submit a follow-up and deliver the matching `$/cancel_request`
+  via `onCancelRequest` in `beforePromptWrite`. The fake ACP prompt log contained
+  the withdrawn answer and Chuck returned answered. At the final write boundary
+  arbitrate withdrawal against the exact claim. A winning withdrawal must leave
+  no answer frame, a withdrawn card and no replayable input.
+- **Must fix** ASYNC-DISPLAY-1 (TS-04.R146, FS-03.R129/R142, INV §§2/8/19).
+  After an idle note-only answer Chrome showed the note on the resolved card and
+  again as a user bubble containing the raw JSON sent to Codex. The follow-up
+  uses `internal/runtime/chat_queue.go`'s `publishWritten` and the transcript
+  fold in `ui/src/lib/conversation.ts` keeps both. Correlate by question and
+  receipt, preserving ordinary messages with identical text. Check one visible
+  answer live and after reload on desktop and phone.
+- **Must fix** ASYNC-HISTORY-1 (FS-03.R129/R142, TS-04.R146–R147, INV §§1/11/20).
+  In `internal/server/question_read.go`, `decorateOrphanedAsyncQuestions` treats
+  a resolution outside the page as missing. Skip, Stop, then GET the transcript
+  with `limit=1` and `before_seq` one above the request sequence. Loopback returned
+  cancelled while the exact question GET returned skipped. Consult the journal's
+  actual outcome before orphan fallback, keeping window reads bounded. Compare
+  both routes across a page boundary after the live generation is gone.
+
+Focused FTS5 race tests passed in runtime, state, server and CLI. Isolated Chrome
+with the pinned adapter and synthetic app-server passed keyboard and paired touch
+targeting, draft retention and stale sibling display. The additional probes above
+failed. Signed-in Codex and physical phone push remain in [acceptance gates](ACCEPTANCE-GATES.md).
 
 ### Application services R79 opening and turn progression (`916d9dc4`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
