@@ -177,14 +177,6 @@ chooses a look.
   claim. Next owners: assigning agent collects remaining checks; independent reviewer
   checks `c0b1c01c`; runtime cancellation owner resolves the shared closure blocker.
 
-- **Phone transcript paging** (FS-20.R13, TS-13.R18, INV §16): the commit titled "Page phone
-  history by whole messages up to the start". Paired-phone reads fold streamed reply fragments
-  before counting; View more has no page or size limit; the live window is 500 events and older
-  ones 1,500. The human directed it without a design step. Review the inclusive live anchor, the
-  live-run join when the window slides, and the choice to keep every shown window loaded.
-  Evidence, timings and screenshots: shared resources `phone-paging-2026-12-25/`. The physical
-  paired-phone check stays in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
 rewind, ACP refresh and agent questions were stale. Their implementation reviews are complete;
@@ -1054,6 +1046,30 @@ R191 and TS-04.R144–R145 before R193. The existing attachment loss below needs
 repair and a regression check when migrating R189.
 
 ## Review findings
+
+### Phone transcript paging (`4af21071`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** PHONE-PAGE-1 (FS-20.R13, TS-13.R18, INV §§1/24).
+  In `ui/src/remote/AgentScreen.tsx:1132–1166` a new gap discards every recovered
+  event from the original anchor onward. The three reads then have to recover old
+  spans again. With three events per window (e.g. byte-limited pages), show Q1–6,
+  refresh to Q11 then Q16. The second gap needs only Q12–13 but reads before
+  14, 11 and 8, rebases and loses Q1. Preserve the contiguous prefix and bridge
+  to its current edge, refreshing the last possibly growing reply inclusively.
+  Extend the two-gap test beyond three cumulative pages and check all rows once.
+- **Must fix** PHONE-PAGE-2 (FS-20.R13, TS-13.R18, INV §§16/17).
+  `internal/server/transcript_window.go:visit/closeRun` charges decoded bytes after
+  the first fragment. Escaping happens after admission and the final run bypasses
+  eviction. Two hundred fragments of 10,000 less-than signs yielded 12,003,768
+  serialized bytes in one response with has_more false. Account for encoded
+  payload before appending and split at durable boundaries. Check serialized
+  pages and exact reassembly with escaping, beyond the existing plain x test.
+
+Next owner is /fix for both. Shared resources `phone-paging-review/` holds the
+failing Go overlay and component probe, logs and Chromium screenshots. Both focused
+Go paging tests passed. Stubbed 390px Chromium reached all 2,100 replies exactly
+once in four selections with 0.25px maximum drift. Physical pairing remains in
+[ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 ### TURN-RESERVATION-1 — Chat turn reservations design — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
