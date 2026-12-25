@@ -71,11 +71,14 @@ Follow the selected skill. Archives are not live queues.
   time-only rules from shared clock validation. Focused reset and RPC-refusal tests passed.
   The commit titled "Share provider requirements for isolated sessions" records the common
   Claude setup and the disposal and title requirements. Focused check and sidecar tests passed.
-  The full loopback suite and final build checks are tracked in the provider task.
+  The commit titled "Isolate sidecar opening and read-back decisions" moves Claude and Codex
+  opening parameters and Codex read-back refusal into the sidecar policy. Focused sidecar tests passed.
+  The shared-checkout suite collected a mixed source tree. Loopback verification on
+  pinned `157fcedd` records its statuses in shared resources `provider-architecture-evidence/`.
   The orchestrator schedules independent review and the shared runtime slot.
-  TURN-TRIAL finishes first, then execution lands TS-01.R57–R58. Provider chat and startup
-  integration follow in that slot. The remaining provider-policy, isolated execution and
-  history work are listed in the change.
+  TURN-TRIAL and the separate Cancel findings finish before execution lands TS-01.R57–R58.
+  Provider chat and startup integration follow in that slot. Remaining provider-policy
+  and history work are listed in the change.
 
 - [Agent execution and lifecycle](../ready-changes/agent-execution-and-lifecycle.md) — slice 1
   shares a lazy fake ACP build per suite and gives each test a private executable.
