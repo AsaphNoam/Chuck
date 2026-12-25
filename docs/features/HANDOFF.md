@@ -87,8 +87,10 @@ Follow the selected skill. Archives are not live queues.
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
   passed shuffled in plain SQLite and with `-race -tags sqlite_fts5` on pinned
-  `55796a1d` plus this checkpoint. Spec checks passed. Route R83-PROMOTION-REVISION-1
-  to repair before moving admission.
+  `55796a1d` plus this checkpoint. Spec checks passed. Independent review of `af6c837d`
+  passed seven focused tests and caught a mutation exposing consumed held IDs.
+  Fake ACP confirmed two unsafe promotions. Next, /fix R83-PROMOTION-REVISION-1
+  and R83-PROMOTION-LEGACY-1 together before moving admission.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -314,11 +316,7 @@ chooses a look.
 
 ## Review queue
 
-- **Application services R83 submission characterization** (TS-01.R83, TS-08.R188).
-  Commit titled “Characterize submission replies against reviewed examples.”
-  Review the Go comparison and the stale-revision evidence below before admission moves.
-
-Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
+None. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
 rewind, ACP refresh and agent questions were stale. Their implementation reviews are complete;
 remaining acceptance and native-rewind slice 4 work are recorded separately above and in
@@ -1343,7 +1341,7 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### Application services R83 submission characterization (TS-01.R83, TS-08.R188) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Application services R83 submission characterization (`af6c837d`, TS-01.R83, TS-08.R188) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** R83-PROMOTION-REVISION-1 (TS-03.R99, INV §§5/19).
   `handleMessageAction` validates `expected_revision` syntax for empty Steer but does
@@ -1351,8 +1349,17 @@ retains host integration, live Codex and paired-phone verification for implement
   hold a message, edit it from revision 1 to 2 under the same held ID, then POST
   empty Steer with that held ID and `expected_revision: 1`. The fake ACP integration
   probe received 202 with `outcome: "steered"`, `attachment_delivery: "submitted"`
-  and `revision: 2`. Enforce the supplied revision at the atomic claim and verify
+  and `revision: 2`. Independent review on `af6c837d` logged the revised text at the
+  provider. Enforce the supplied revision at the atomic claim and verify
   `409 held_changed`, an unchanged queue entry and no provider Steer call.
+- **Must fix** R83-PROMOTION-LEGACY-1 (TS-03.R99, INV §§5/19).
+  In `internal/server/attachments.go`, `handleMessageAction` fills in the current
+  head ID even when empty Steer omitted both selectors. With a busy fake ACP turn
+  and two queued messages, POST `{}` to the session's `/steer` returned 202 and
+  the adapter logged the first message. Carry the missing selectors through to
+  the atomic claim. Require `409 held_changed`, both entries unchanged and zero
+  adapter calls for an ambiguous queue. Preserve single-entry legacy promotion
+  (202 in the control) and explicit head selection.
 
 ### Conversation and frontend architecture R193 (`9c386fa5`, TS-08.R193, TS-04.R144–R145) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
