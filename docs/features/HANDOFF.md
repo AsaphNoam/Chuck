@@ -82,7 +82,7 @@ Follow the selected skill. Archives are not live queues.
   SQLite test covers successful sealing and withholding after an uncommitted source event.
   Focused room and quota checks, focused races, `make build` and both Go variants in `make test`
   passed. Independent review of `15170fcc` found two inherited capture lifetime and size
-  issues. Next, /fix ROOM-CAPTURE-1 and -2 together before moving progression and teardown.
+  issues. ROOM-CAPTURE-1 and -2 closed after independent verification and the combined Go suites.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -1412,30 +1412,14 @@ Focused plain Go and shuffled FTS5 runtime race checks passed. Implementation
 logs are under `chat-turn-reservations/` in project resources. Both full Go
 variants and the build await the coordinated post-FACTORY-031 slot.
 
-### Application services R79 private room turns (`15170fcc`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Application services R79 private room turns (`15170fcc`) — closed
 
-Both findings predate extraction and follow the capture state into its new owner.
-
-- **Must fix** ROOM-CAPTURE-1 (TS-01.R79, TS-14.R10/R17, INV §16).
-  In `internal/server/think_tank_capture.go`, `projectThinkTankData` retains every distinct
-  Chuck tool ID before SQLite applies its byte limits. A probe sent 17 committed calls to
-  `read_think_tank` with distinct 4 MiB IDs plus decimal prefixes. SQLite truncated two
-  rows while the live map retained 71,303,193 ID bytes and could keep growing. Bound
-  correlation state before retaining IDs. Exercise overflow followed by a nameless update
-  and result. Keep private arguments and results out of storage and SSE even at the limit.
-- **Must fix** ROOM-CAPTURE-2 (TS-01.R77/R79, INV §§4/16/23).
-  `internal/server/quota.go` commits the failed room attempt in `ObserveOwnedQuota`.
-  The quota-blocked return in `server.go` skips settlement and exit only visits running
-  attempts. A SQLite probe captured one Chuck call, ran `settleQuotaTurn` with quota evidence
-  and interrupted that generation on exit. The failed attempt still retained its capture
-  and tool ID until replacement or server shutdown. Release the exact capture on committed
-  quota interruption, including when the subsequent detail read fails. Preserve a newer
-  turn, failed-write recovery and the skip of ordinary completion.
-
-Review `tk_3034e76fc3cdb259` passed focused shuffled server/state tests on isolated
-`15170fcc` in plain and race + sqlite_fts5 runs. The service and direct SQLite test ran
-in a separate package without server dependencies. Filtering before the commit check
-made the uncommitted-source test fail. Both probes above reproduced on the same revision.
+ROOM-CAPTURE-1 and -2 closed after independent check `tk_1bbca4950720b161`.
+The repairs bound Chuck tool correlation before room projection and retire the exact capture
+after a committed quota interruption. Both regression tests failed before repair. Focused plain
+and FTS5 race checks passed. Both Go variants in `make test` and `make build` passed on
+`4472eaae` with the scoped R79 and TURN-RESET-1 patches. Evidence is in project resources under
+`r79-room-capture/combined-4472eaae/`.
 
 ### Think Tank desktop cleanup design (`c4365d90`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

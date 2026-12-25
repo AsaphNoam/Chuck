@@ -115,6 +115,9 @@ func (s *Server) settleQuotaTurnEvidence(agentID, generation, turnID string, evi
 		return err
 	}
 	if q.Owner.Kind == "room" {
+		// SQLite has already failed the exact room attempt. Retire its
+		// capture before refreshing detail, which can fail independently.
+		s.roomTurns.endThinkTankCapture(agentID, generation, turnID)
 		if detail, err := s.stateStore.ReadThinkTank(q.Owner.RoomID); err == nil {
 			s.publishThinkTankUpdate(detail)
 		} else {

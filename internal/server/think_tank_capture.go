@@ -46,11 +46,16 @@ type thinkTankCapture struct {
 	agentName, project, cwd               string
 	opening                               bool
 	// internal names Chuck's own tool calls in this turn, so their results
-	// are projected as receipts too.
+	// are projected as receipts too. A nil map marks correlation overflow.
 	internal map[string]bool
 	// failed records a storage failure; the turn then cannot publish.
 	failed bool
 }
+
+const (
+	maxRoomToolIDs     = 256
+	maxRoomToolIDBytes = 4 << 10
+)
 
 var thinkTankCapturedTypes = map[string]bool{
 	runtime.EvToolCall: true, runtime.EvToolCallUpdate: true, runtime.EvToolResult: true, runtime.EvDiff: true,
@@ -187,10 +192,17 @@ func (s *roomTurnService) captureThinkTankEvent(obs runtime.Observation) {
 		c.failed = true
 		return
 	}
-	payload, err := json.Marshal(map[string]any{
+	data := s.projectThinkTankData(c, ev)
+	event := map[string]any{
 		"type": ev.Type, "seq": ev.Seq, "ts": ev.Ts, "activity_id": ev.ActivityID,
-		"parent_activity_id": ev.ParentActivityID, "data": s.projectThinkTankData(c, ev),
-	})
+		"parent_activity_id": ev.ParentActivityID,
+	}
+	if data == nil {
+		event["truncated"] = true
+	} else {
+		event["data"] = data
+	}
+	payload, err := json.Marshal(event)
 	if err != nil {
 		c.failed = true
 		return
@@ -198,7 +210,7 @@ func (s *roomTurnService) captureThinkTankEvent(obs runtime.Observation) {
 	rec, err := s.store.AppendThinkTankActivity(state.ThinkTankActivity{
 		RoomID: c.roomID, AttemptID: c.attemptID, AgentID: ev.AgentID, AgentName: c.agentName,
 		Project: c.project, Cwd: c.cwd, Generation: c.generation, TurnID: c.turnID,
-		SourceSeq: ev.Seq, Payload: string(payload),
+		SourceSeq: ev.Seq, Payload: string(payload), Truncated: data == nil,
 	}, ev.Type)
 	if err != nil {
 		if !errors.Is(err, state.ErrThinkTankStale) {
@@ -233,17 +245,36 @@ func (s *roomTurnService) chuckToolOf(name, title string) string {
 	return ""
 }
 
+func (c *thinkTankCapture) rememberChuckTool(id string) bool {
+	if len(id) > maxRoomToolIDBytes || (len(c.internal) == maxRoomToolIDs && !c.internal[id]) {
+		c.internal = nil
+		return false
+	}
+	c.internal[id] = true
+	return true
+}
+
 // projectThinkTankData is the shared public projector for Chuck's own tool
 // calls: action and outcome only. Their raw arguments and results can carry
 // turn tokens, read receipts, repeated peer bodies or private mail, context
 // and task payloads, none of which may enter room rows, REST or SSE (R10).
+// A nil projection is a truncation marker. Once correlation overflows, later
+// tool events may belong to an untracked private call, so withhold their data.
 func (s *roomTurnService) projectThinkTankData(c *thinkTankCapture, ev runtime.Event) any {
+	if c.internal == nil {
+		switch ev.Type {
+		case runtime.EvToolCall, runtime.EvToolCallUpdate, runtime.EvToolResult:
+			return nil
+		}
+	}
 	switch ev.Type {
 	case runtime.EvToolCall:
 		var d runtime.ToolCallData
 		if json.Unmarshal(ev.Data, &d) == nil {
 			if tool := s.chuckToolOf(d.Name, d.Title); tool != "" {
-				c.internal[d.ToolCallID] = true
+				if !c.rememberChuckTool(d.ToolCallID) {
+					return nil
+				}
 				return runtime.ToolCallData{ToolCallID: d.ToolCallID, Name: d.Name, Title: chuckToolReceipt(tool),
 					Args: json.RawMessage(`{}`), Status: d.Status}
 			}
@@ -254,9 +285,11 @@ func (s *roomTurnService) projectThinkTankData(c *thinkTankCapture, ev runtime.E
 		if json.Unmarshal(ev.Data, &d) == nil {
 			tool := s.chuckToolOf(d.Name, d.Title)
 			if tool != "" || c.internal[d.ToolCallID] {
-				c.internal[d.ToolCallID] = true
 				receipt := "" // empty keeps the call's receipt title
 				if tool != "" {
+					if !c.rememberChuckTool(d.ToolCallID) {
+						return nil
+					}
 					receipt = chuckToolReceipt(tool)
 				}
 				return runtime.ToolCallUpdateData{ToolCallID: d.ToolCallID, Name: d.Name, Title: receipt, Args: json.RawMessage(`{}`)}

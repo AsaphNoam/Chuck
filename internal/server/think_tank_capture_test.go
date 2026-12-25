@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -108,6 +109,80 @@ VALUES(?, ?, 'impl', 'alpha', 'claude', '', 'chat', ?, '', '2026-10-06T09:00:00Z
 	}
 	srv.roomTurns.beginThinkTankCapture(agentID, a, agentID, "alpha")
 	return a
+}
+
+// TS-14.R10/R17: overflow must bound the live state before SQLite clipping and
+// withhold input and output even when the provider omits the tool name.
+func TestThinkTankCaptureCorrelationOverflow(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fill int
+		id   string
+	}{
+		{"ID bytes", 1, strings.Repeat("x", 4097)},
+		{"ID count", 256, "one-too-many"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, h := roomRESTServer(t)
+			var room thinkTankDetailWire
+			if err := json.Unmarshal(doJSON(t, h, http.MethodPost, "/api/think-tanks", roomBody("a_one", "a_two")).Body.Bytes(), &room); err != nil {
+				t.Fatal(err)
+			}
+			a := beginCapturedTurn(t, srv, room.RoomID, "a_one", "t1", t.TempDir())
+			var seq int64
+			emit := func(typ string, data any) {
+				t.Helper()
+				seq++
+				ev := roomEvent(t, a.AgentID, a.Generation, a.TurnID, seq, typ, data)
+				srv.roomTurns.captureThinkTankEvent(runtime.Observation{Event: ev, Outcome: runtime.CommitCommitted})
+			}
+			call := func(id string) {
+				emit(runtime.EvToolCall, runtime.ToolCallData{ToolCallID: id, Name: "read_think_tank",
+					Args: json.RawMessage(`{"token":"private-room-token"}`)})
+			}
+			for i := 0; i < tc.fill; i++ {
+				call(fmt.Sprintf("%04d", i) + strings.Repeat("x", 4092))
+			}
+			if got := len(srv.roomTurns.captures[a.AgentID].internal); got != tc.fill {
+				t.Fatalf("at limit: retained %d IDs, want %d", got, tc.fill)
+			}
+			live, unsubscribe := srv.eventBus.Subscribe()
+			defer unsubscribe()
+			call(tc.id)
+			emit(runtime.EvToolCallUpdate, runtime.ToolCallUpdateData{ToolCallID: tc.id,
+				Args: json.RawMessage(`{"cursor":"private-room-cursor"}`)})
+			emit(runtime.EvToolResult, runtime.ToolResultData{ToolCallID: tc.id, Status: "completed",
+				Content: json.RawMessage(`"private-room-result"`)})
+			if got := len(srv.roomTurns.captures[a.AgentID].internal); got != 0 {
+				t.Errorf("after overflow: retained %d IDs, want zero", got)
+			}
+			rows, err := srv.stateStore.ListThinkTankActivity(room.RoomID, int64(tc.fill)+1, 10)
+			if err != nil || len(rows) != 3 {
+				t.Fatalf("overflow rows = %d, err = %v", len(rows), err)
+			}
+			for i, typ := range []string{runtime.EvToolCall, runtime.EvToolCallUpdate, runtime.EvToolResult} {
+				wantSeq := int64(tc.fill + i + 1)
+				check := func(surface string, truncated bool, sourceSeq int64, payload string) {
+					t.Helper()
+					if !truncated || sourceSeq != wantSeq || !strings.Contains(payload, `"type":"`+typ+`"`) ||
+						strings.Contains(payload, "private-room-") {
+						t.Errorf("%s: event %s seq=%d truncated=%v leaked=%v", surface, typ, sourceSeq, truncated, strings.Contains(payload, "private-room-"))
+					}
+				}
+				check("SQLite", rows[i].Truncated, rows[i].SourceSeq, rows[i].Payload)
+				select {
+				case ev := <-live:
+					wire, ok := ev.Data.(thinkTankActivityWire)
+					if ev.Type != "think_tank_activity" || !ok {
+						t.Fatalf("unexpected live event: %s (%T)", ev.Type, ev.Data)
+					}
+					check("SSE", wire.Truncated, wire.SourceSeq, string(wire.Event))
+				default:
+					t.Fatalf("missing live event %s", typ)
+				}
+			}
+		})
+	}
 }
 
 // TS-14.R10, R12, FS-21.A15, A19, A29: room-turn activity is copied with

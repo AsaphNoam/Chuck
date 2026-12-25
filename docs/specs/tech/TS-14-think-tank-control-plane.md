@@ -130,6 +130,8 @@ host activations, and REST/SSE for the UI. Shipped 2026-10-06; §5 lists the dev
   unstarted judge. Stale reads fail and delayed producers cannot launch or recreate deleted rooms.
   Generation-scoped agent exit fails and releases its running room attempts and capture, including
   requested Stop paths without a terminal event; no contribution allowance is charged.
+  A committed quota interruption releases the exact attempt's capture before reading room detail
+  for notification. A failed quota write leaves capture with the running attempt.
 - **R15** — UI uses a full room route, project creation/list entry and distinct Archive
   room entries without changing legacy agent Archive payloads. Reuse scoped `foldTranscript`/
   `appendRenderedEvent`, `groupTranscriptRows`/`ToolRun`, content renderers and annotation helpers;
@@ -156,7 +158,10 @@ host activations, and REST/SSE for the UI. Shipped 2026-10-06; §5 lists the dev
   pages 32 KiB entry/activity text with continuation and separately bounded goal/metadata;
   REST activity windows 500 records/1 MiB; executor batches 32.
   Capture caps are 8 MiB per normalized record (the existing transcript-record ceiling) and 64 MiB
-  per attempt. Preserve identity/anchors
+  per attempt. Per-turn Chuck tool correlation admits at most 256 distinct IDs of at most 4 KiB
+  each. On overflow, release the IDs and use truncation markers for tool calls, updates and
+  results through the end of that turn so an unrecognized follow-up cannot expose private data.
+  Preserve identity/anchors
   and explicit truncation markers for bounded display payloads. REST byte limits include encoded
   record metadata; an oversized first record becomes an explicit bounded display marker with the
   same sequence/attempt anchor so pagination progresses. Never silently truncate a submitted
