@@ -119,6 +119,9 @@ Follow the selected skill. Archives are not live queues.
   lifecycle gate now owns claims, shutdown drain, Edit and Fork controls and
   checkout holds. Its focused FTS5, race, and registration characterization
   checks passed. The shared full-suite owner verifies the next combined pin.
+  Review of `7fa48948` closed cleanly. On that pin, the checkout alias test and
+  a temporary in-process test of competing claims, shutdown and hold release
+  passed three FTS5 race runs each at one and four CPUs.
   Next, pass the held claim to start operations and separate composition from
   generation-bound registration with the application-services and provider owners.
 
