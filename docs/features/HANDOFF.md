@@ -154,7 +154,11 @@ Follow the selected skill. Archives are not live queues.
   R191-GAP-1 was repaired after independent check `tk_1930bbc199315561` identified a
   displaced first anchored window as well as the refresh gap. The phone hides disconnected
   placeholders in both cases. Physical paired-device acceptance remains open.
-  Next is R192. R193 waits on TS-04.R144–R145.
+  R192 desktop routes query, room and notification events through shell handlers.
+  Task invalidation precedes run-detail invalidation, and room deletion targets
+  room-owned state. The R190 conflict reader and reconnect reconciliation stay
+  with the stream owner. Next is the phone dispatcher and combined verification.
+  R193 waits on TS-04.R144–R145.
 
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
 [Ready changes](../ready-changes/README.md) has their status.

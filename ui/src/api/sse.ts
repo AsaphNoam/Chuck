@@ -1,15 +1,6 @@
 import { agentExists, getTranscript } from "./client";
-import { QUERY_KEYS, queryClient } from "./config";
-import { REMOTE_QUERY_KEY } from "./remote";
-import { PIPELINE_QUERY_KEYS } from "./pipelines";
-import { TASK_QUERY_KEYS } from "./tasks";
-import { SCHEDULE_QUERY_KEYS } from "./schedules";
-import { THINK_TANK_KEYS, noteThinkTankActivity } from "./thinkTanks";
-import { thinkTankUpdateSchema } from "../schemas/thinkTank";
-import type { Config } from "../schemas/config";
+import { queryClient } from "./config";
 import type { AgentState, BusEvent, NotificationPayload, RuntimeActivity, TranscriptEvent } from "./types";
-import { notificationMuteKey } from "./types";
-import { pipelineUpdateSchema, type PipelineRunDetail } from "../schemas/pipeline";
 import { useAgentStore } from "../store/agentStore";
 import { useAnnotationStore } from "../store/annotationStore";
 import { useReasoningStore } from "../store/reasoningStore";
@@ -20,20 +11,21 @@ import { useUiStore } from "../store/uiStore";
 import { removeChatDraft } from "../components/chat/drafts";
 import { ownerKey } from "../features/fileTabs/model";
 import { fileTabs } from "../features/fileTabs/store";
-import { listDrafts, purgeOwnerDrafts, restoreDrafts } from "../features/fileTabs/drafts";
-import { notificationAgentId, openAgentConversation } from "../lib/agentConversation";
 import { refreshInputQueries } from "../lib/heldMessage";
 import { observeQueuedDelivery } from "../lib/queuedNotice";
-import { pipelineAttentionText } from "../features/pipelines/pipelineLabels";
 import { nextMessageRecency, type RecencyEnvelope } from "../lib/messageRecency";
-
-function parseBusData(raw: string): unknown {
-  try {
-    return (JSON.parse(raw) as BusEvent<unknown>).data;
-  } catch {
-    return undefined;
-  }
-}
+import {
+  onConfigSourceUpdate,
+  onNotification,
+  onPipelineProposalUpdate,
+  onPipelineUpdate,
+  onRemoteUpdate,
+  onScheduleUpdate,
+  onTaskCapacityUpdate,
+  onTaskUpdate,
+  onThinkTankActivity,
+  onThinkTankUpdate,
+} from "./sseEvents";
 
 class SseClient {
   private es: EventSourceLike | null = null;
@@ -103,61 +95,22 @@ class SseClient {
       } catch { /* The next authoritative read reconciles the offer. */ }
     });
     this.es.addEventListener("runtime_activity", (event) => this.onRuntimeActivity(event as MessageEvent<string>));
-    this.es.addEventListener("notification", (event) => this.onNotification(event as MessageEvent<string>));
-    this.es.addEventListener("pipeline_update", (event) => this.onPipelineUpdate(event as MessageEvent<string>));
-    this.es.addEventListener("pipeline_proposal_update", () => queryClient.invalidateQueries({ queryKey: PIPELINE_QUERY_KEYS.proposals }));
-    // A task_update carries only enough to decide whether to refetch; detail
-    // comes back over REST, and a reconnect rehydrates the same way (TS-03.R28).
-    this.es.addEventListener("task_update", () => {
-      queryClient.invalidateQueries({ queryKey: TASK_QUERY_KEYS.all });
-      queryClient.invalidateQueries({ queryKey: PIPELINE_QUERY_KEYS.runDetails });
+    this.es.addEventListener("notification", (event) => {
+      onNotification(event, (notification) => this.discoverUnsavedPermission(notification));
     });
-    this.es.addEventListener("task_capacity_update", () => queryClient.invalidateQueries({ queryKey: TASK_QUERY_KEYS.all }));
-    // schedule_update is the same refetch signal for schedules (TS-10.R60).
-    this.es.addEventListener("schedule_update", () => queryClient.invalidateQueries({ queryKey: SCHEDULE_QUERY_KEYS.all }));
-    // Room events are notifications only: committed room state comes back over
-    // REST, and a reconnect refills it the same way (TS-14.R16).
-    this.es.addEventListener("think_tank_update", (event) => this.onThinkTankUpdate(event as MessageEvent<string>));
-    this.es.addEventListener("think_tank_activity", (event) => this.onThinkTankActivity(event as MessageEvent<string>));
-    this.es.addEventListener("config_source_update", () => this.onConfigSourceUpdate());
-    // Remote-control state is refetched, never trusted from the event (TS-13.R3).
-    this.es.addEventListener("remote_update", () => queryClient.invalidateQueries({ queryKey: REMOTE_QUERY_KEY }));
+    this.es.addEventListener("pipeline_update", onPipelineUpdate);
+    this.es.addEventListener("pipeline_proposal_update", onPipelineProposalUpdate);
+    this.es.addEventListener("task_update", onTaskUpdate);
+    this.es.addEventListener("task_capacity_update", onTaskCapacityUpdate);
+    this.es.addEventListener("schedule_update", onScheduleUpdate);
+    this.es.addEventListener("think_tank_update", onThinkTankUpdate);
+    this.es.addEventListener("think_tank_activity", onThinkTankActivity);
+    this.es.addEventListener("config_source_update", onConfigSourceUpdate);
+    this.es.addEventListener("remote_update", onRemoteUpdate);
     this.es.addEventListener("ping", () => {
       this.lastPing = Date.now();
     });
     this.startWatchdog();
-  }
-
-  private onThinkTankUpdate(event: MessageEvent<string>) {
-    const parsed = thinkTankUpdateSchema.safeParse(parseBusData(event.data));
-    queryClient.invalidateQueries({ queryKey: [...THINK_TANK_KEYS.all, "list"] });
-    // A committed synthesis or a deleted room changes judge chats' results.
-    queryClient.invalidateQueries({ queryKey: [...THINK_TANK_KEYS.all, "results"] });
-    if (!parsed.success) {
-      queryClient.invalidateQueries({ queryKey: THINK_TANK_KEYS.all });
-      return;
-    }
-    if (parsed.data.deleted) {
-      queryClient.removeQueries({ queryKey: THINK_TANK_KEYS.room(parsed.data.room_id) });
-      // Room drafts are browser state with no other cleanup boundary (INV §1).
-      useAnnotationStore.getState().discard(`room:${parsed.data.room_id}`);
-      const owner = ownerKey("room", parsed.data.room_id);
-      void restoreDrafts().then(async () => {
-        const count = listDrafts(owner).length;
-        if (count > 0 && window.location.pathname.includes(encodeURIComponent(parsed.data.room_id))) {
-          useUiStore.getState().pushError("Think Tank deleted", `${count} unsaved file edit${count === 1 ? " was" : "s were"} removed with the room.`);
-        }
-        await purgeOwnerDrafts(owner);
-      });
-      fileTabs.dropOwner(owner);
-      return;
-    }
-    queryClient.invalidateQueries({ queryKey: THINK_TANK_KEYS.room(parsed.data.room_id) });
-  }
-
-  private onThinkTankActivity(event: MessageEvent<string>) {
-    const parsed = thinkTankUpdateSchema.safeParse(parseBusData(event.data));
-    if (parsed.success) noteThinkTankActivity(queryClient, parsed.data.room_id);
   }
 
   registerOpenAgent(agentId: string) {
@@ -229,7 +182,7 @@ class SseClient {
       const previous = useAgentStore.getState().agents[envelope.agent_id];
       const running = !envelope.data.removed && envelope.data.running === true;
       if (running !== (previous?.running === true)) {
-        queryClient.invalidateQueries({ queryKey: TASK_QUERY_KEYS.all });
+        onTaskCapacityUpdate();
       }
     }
     if (envelope.data.removed && envelope.agent_id) {
@@ -316,45 +269,6 @@ class SseClient {
     useReasoningStore.getState().append(activity, events.length, openTurnKey(events));
   }
 
-  // A federation source changed on disk (or was refreshed/bound): invalidate the
-  // project-scoped config-source queries so the Settings panel re-fetches the
-  // effective view, health and inventory. Invalidating the prefix key covers
-  // every project's query.
-  private onConfigSourceUpdate() {
-    queryClient.invalidateQueries({ queryKey: ["config-sources"] });
-  }
-
-  private onNotification(event: MessageEvent<string>) {
-    const envelope = JSON.parse(event.data) as BusEvent<NotificationPayload>;
-    const received = envelope.data;
-    const notification = received.notification_type === "pipeline_needs_attention" && received.body
-      ? { ...received, body: pipelineAttentionText(received.body) }
-      : received;
-    this.discoverUnsavedPermission(notification);
-    const cfg = queryClient.getQueryData<Config>(QUERY_KEYS.config);
-    if (cfg?.notifications?.muted?.[notificationMuteKey(notification.notification_type)]) return;
-
-    const canDesktop =
-      cfg?.notifications?.desktop_enabled !== false &&
-      typeof document !== "undefined" &&
-      document.visibilityState === "hidden" &&
-      "Notification" in window &&
-      Notification.permission === "granted";
-    if (canDesktop) {
-      const desktop = new Notification(notification.title, { body: notification.body, tag: notification.agent_id });
-      const agentId = notificationAgentId(notification);
-      if (agentId) {
-        desktop.onclick = () => {
-          window.focus();
-          openAgentConversation(agentId);
-          desktop.close();
-        };
-      }
-      return;
-    }
-    useUiStore.getState().pushToast(notification);
-  }
-
   // A permission notification with no loaded request means its record did not
   // commit; the transcript read carries it beside history, so an open
   // conversation re-reads to show its approval controls (FS-03.R99).
@@ -367,23 +281,6 @@ class SseClient {
       (event) => (event.kind ?? event.type) === "permission_request" && String(event.tool_call_id ?? "") === toolCallId,
     );
     if (!loaded) void this.refetchTranscript(agentId).catch(() => undefined);
-  }
-
-  private onPipelineUpdate(event: MessageEvent<string>) {
-    const envelope = JSON.parse(event.data) as BusEvent<unknown>;
-    const update = pipelineUpdateSchema.parse(envelope.data);
-    const key = PIPELINE_QUERY_KEYS.run(update.run_id);
-    const cached = queryClient.getQueryData<PipelineRunDetail>(key);
-    const attentionChanged = cached?.run.revision === update.revision
-      && cached.run.attention_reason !== undefined
-      && cached.run.attention_reason !== update.attention_reason;
-    if (!cached || cached.run.revision < update.revision || attentionChanged) {
-      queryClient.invalidateQueries({ queryKey: key });
-    }
-    queryClient.invalidateQueries({ queryKey: PIPELINE_QUERY_KEYS.runs });
-    // Workspace state (removal, dirty/unknown) changes without a run revision,
-    // so every pipeline update refetches the open workspace views (TS-09.R65).
-    queryClient.invalidateQueries({ queryKey: PIPELINE_QUERY_KEYS.workspaces });
   }
 
   // The shared worker is preferred, but SharedWorker EXISTING is not proof that

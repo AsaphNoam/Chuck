@@ -660,6 +660,42 @@ describe("SseClient watchdog reconnect", () => {
     expect(getChatDraft("a_keep")).toBe("keep draft");
   });
 
+  it("removes a deleted room and its drafts while keeping participant state", async () => {
+    const { sseClient } = await import("./sse");
+    const { queryClient } = await import("./config");
+    const { useAgentStore } = await import("../store/agentStore");
+    const { useAnnotationStore } = await import("../store/annotationStore");
+    const drafts = await import("../features/fileTabs/drafts");
+    const purge = vi.spyOn(drafts, "purgeOwnerDrafts");
+    const { fileTabs, useFileTabsStore } = await import("../features/fileTabs/store");
+    const { useTranscriptStore } = await import("../store/transcriptStore");
+    fileTabs.open("room:r1", { source: "source1", path: "notes.md" });
+    fileTabs.open("conversation:a1", { path: "notes.md" });
+    useAnnotationStore.getState().add("room:r1", { seq: 1, excerpt: "note", instruction: "read" });
+    useTranscriptStore.getState().appendMessage("a1", { seq: 1, kind: "assistant_text", text: "participant reply" });
+    sseClient.connect();
+    const stream = FakeEventSource.instances[0];
+    stream.onopen?.();
+    stream.emit("state_update", JSON.stringify({ agent_id: "a1", data: { agent_id: "a1" } }));
+    stream.emit("state_update", JSON.stringify({ data: { hydrated: true } }));
+    const detail = ["think-tanks", "room", "r1", "entries"];
+    const list = ["think-tanks", "list", "project"];
+    const results = ["think-tanks", "results", "a1"];
+    for (const key of [detail, list, results]) queryClient.setQueryData(key, []);
+
+    stream.emit("think_tank_update", JSON.stringify({ data: { version: 1, room_id: "r1", deleted: true } }));
+
+    expect(queryClient.getQueryState(detail)).toBeUndefined();
+    expect(queryClient.getQueryState(list)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(results)?.isInvalidated).toBe(true);
+    expect(useAnnotationStore.getState().bySource["room:r1"]).toBeUndefined();
+    expect(useFileTabsStore.getState().owners["room:r1"]).toBeUndefined();
+    expect(useFileTabsStore.getState().owners["conversation:a1"]?.tabs).toHaveLength(1);
+    await vi.waitFor(() => expect(purge.mock.calls).toEqual([["room:r1"]]));
+    expect(useAgentStore.getState().agents.a1).toBeDefined();
+    expect(useTranscriptStore.getState().byAgent.a1).toHaveLength(1);
+  });
+
   it("invalidates config-source queries on a config_source_update event", async () => {
     const { sseClient } = await import("./sse");
     const { queryClient } = await import("./config");
@@ -741,7 +777,7 @@ describe("SseClient watchdog reconnect", () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ["pipelines", "workspaces"] });
   });
 
-  it("refetches open pipeline details but keeps run-list pagination on task updates", async () => {
+  it("invalidates tasks before open run details and keeps run-list pagination", async () => {
     const { sseClient } = await import("./sse");
     const { queryClient } = await import("./config");
     const spy = vi.spyOn(queryClient, "invalidateQueries");
@@ -751,8 +787,10 @@ describe("SseClient watchdog reconnect", () => {
 
     FakeEventSource.instances[0].emit("task_update", JSON.stringify({ type: "task_update", data: { task_id: "task_1" } }));
 
-    expect(spy).toHaveBeenCalledWith({ queryKey: ["pipelines", "run-detail"] });
-    expect(spy).not.toHaveBeenCalledWith({ queryKey: ["pipelines", "run-list"] });
+    expect(spy.mock.calls).toEqual([
+      [{ queryKey: ["tasks"] }],
+      [{ queryKey: ["pipelines", "run-detail"] }],
+    ]);
   });
 
   it("refreshes task capacity on runtime liveness and budget changes", async () => {

@@ -2844,7 +2844,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
     `screenLifetimes.test.tsx` covers what stays mounted. The reader and the composer's markup
     stay in AgentScreen, which owns their shared state.
 
-- **R192 (planned) — Dispatch shell events in explicit order.** In desktop api/sse and
+- **R192 — Dispatch shell events in explicit order.** In desktop api/sse and
   phone remote/connection keep transport lifetimes, connection identity and reconnect
   policy local. Extract ordered feature handlers within each shell. Preserve desktop
   task_update invalidation of tasks and run details, room deletion cleanup and dependent
@@ -2852,6 +2852,11 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   Preserve phone hydration revisions, stale-stream fencing, foreground ownership and
   revocation. Retain Query, Zustand and local state responsibilities. No new stream,
   asynchronous fan-out, phone exposure or shared history cache.
+  The desktop stream owner calls feature handlers for query invalidation, room
+  events and notifications. It keeps transcript reader ownership and reconnect
+  reconciliation. The phone owner admits events from its current source and
+  controls the hydration boundary. Phone handlers apply snapshot and live updates
+  to the existing store before the owner publishes the connected state.
 
 - **R193 (planned) — Share only equivalent desktop selection transitions.** Consume
   TS-04.R144–R145 provider evidence and eligibility rules. Keep unavailable, unverified and available
