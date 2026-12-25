@@ -3060,6 +3060,87 @@ For R144 compare actual catalog responses, preflight and desktop choices, includ
 target with an unrestorable source. Check that a changed provider fixture needs no edits to
 unrelated dispatchers. Keep the existing signed-in and packaged gates separate.
 
+**R146 (planned) — Keep async Codex questions with the live chat.** For FS-03.R142,
+amend R118–R120 only for an exact async marker on a verified R120 Codex session,
+root interactive turn and known current session. Exclude managed tasks, pipelines,
+rooms, children and replay. Keep R119 refusal elsewhere. Validate the complete
+nonsecret Codex choice/text form under R118 bounds before admission. Refuse unknown
+or secret shapes without forwarding any content. Limit each session to 16 outstanding
+async forms, refuse overflow visibly under R119 without evicting a question.
+
+One RPC owns one card. In the async branch only, normalize Codex user_note links
+from property `_meta.codex.questionId` to a unique choice key and expose that key
+as `note_for`. Reject malformed links and secret markers. Apply R125 constraints
+but allow the pinned optional fields. Require a selection or nonblank free text
+across the card (422 before claim). Pair notes by key, omit unanswered groups and
+resolve the whole RPC once. Include a real generated multi-question schema in tests.
+
+Keep the request and cancellation binding in the session generation under the existing
+agent lock, keyed by opaque R118 question ID and originating turn. Use a separate
+collection from turn.pending so completion, waiting status and timers cannot consume it.
+Publish only after journal commit, rechecking liveness. No expiry, keep-awake lease,
+permission bypass, turn reservation or queue hold while awaiting input. Normal settlement
+moves open forms to idle. Invalidate them at the next accepted turn, failed settlement,
+Cancel, Stop, session loss or replacement. Match provider withdrawal by request and
+generation. On closure settle a still-live RPC once via R119's side-effect-free error
+path (withdrawal uses RPC cancellation), including Skip and publication failure.
+Do no I/O under the lock. Restart folds orphaned open requests as cancelled.
+
+The bundled Codex 2.13.0 AsyncQuestionElicitations.answer can start idle work on accept
+and steers on decline/cancel. It gives Chuck no injection receipt. Therefore deliver
+answers through Chuck's existing input path and close the form RPC without model
+feedback. Never also send ACP accept. Encode validated selections, notes and text
+as bounded JSON question/answer pairs with a fixed answer label in a plain user
+message. Use normalized field labels and selected values only, no privileged context,
+raw metadata or synthetic native IDs. Do not interpret commands, mentions or attachments.
+Prove the resulting answer is understood in live Codex before release.
+
+Validate before claiming. Serialize claim with other senders and check generation,
+turn, question and requested mode again at admission. Bind one input receipt to the
+question before dispatch. Persist the question ID as nullable indexed provenance
+on the existing input receipt (legacy rows remain ordinary). Allow only one unresolved
+or delivered attempt per question. Exclude these receipts at both listing and claim
+from prompt recovery, including exact-ID attachment recovery, queue promotion and
+quota resend. Keep refused attempts terminal in the receipt ledger. Only a fresh
+card submission can retry a proven refusal. For active answers reuse R120 steering with promptRequired
+but disable automatic prompt fallback and queue promotion for this input. Only injected
+confirms delivery. On proven non-consumption reopen if still current, recompute mode
+after settlement and require fresh consent for idle work. Idle answers require an
+atomic ordinary prompt reservation against the same idle predecessor, including quota,
+queue and permission checks. Supersede sibling forms only on actual new-turn admission.
+Never redirect an active answer onto a successor. A concurrent close wins before
+dispatch or defers to the claimed receipt after dispatch. On ambiguous loss, including
+restart during dispatch, project delivery unknown without retry. Reconcile from the
+existing durable input receipt before folding orphan requests. A confirmed receipt
+wins over later cancellation. Deduplicate transcript display by receipt and question.
+
+**R147 (planned) — Project live question actions and target notifications.** For
+FS-03.R142–R143 extend TS-03.R97, TS-08.R183 and TS-13.R33. Async requests alone
+carry `delivery:"async"` and omit expires_at. Missing delivery remains blocking.
+Live pending rows add `answer_mode:"steer"|"follow_up"` for async. Refresh pending
+actions on settlement, reconnect and navigation even outside the loaded page. Disable
+actions while stale or claimed. On the same guarded question POST require matching
+answer_mode for async answers only. The CLI defaults to steer and requires
+`--start-follow-up` for follow_up. Skip needs no mode. Preserve R97 validation and
+limits. Return 409 with current mode or terminal outcome on conflict, 422 on invalid
+input, and a retryable refusal only on proven non-dispatch. Extend question_resolved
+with superseded and delivery_unknown outcomes. Unknown delivery returns an explicit
+non-success with that outcome, no automatic resend. Retain R129 redaction throughout.
+
+Use the existing question_required event plus opaque question_id for both modes.
+Publish from the committed request through the shared bus payload builder. Preserve
+its name-only title and blank detail, never copying fields or answers to notifications.
+Derive the Questions count and navigation list from authoritative pending rows.
+Deduplicate by agent and question across publication and reconnect. Replace only
+the corresponding generic wait. Clear by resolution or authoritative absence,
+never solely by agent state. Use three times NotificationCenter's shared normal
+duration, a separate dismiss button and a keyboard-operable name CTA. Navigate by
+agent and question ID, load the matching card or its outcome, and retain composer
+drafts. Reuse QuestionCard on desktop and phone with live mode labels, preserve
+fields across mode changes and require a new activation. Include async in Needs you
+and existing privacy-filtered push, without forced pane opening or waiting status.
+Test FS-03.A111–A112 with race barriers, pinned adapter fixtures and real clients.
+
 ## 3. Interfaces & data shapes
 
 R97's internal check operation accepts a sanitized frozen provider selection (backend type,
@@ -3223,6 +3304,11 @@ durable/public contract. FS-01.A34 verifies these callbacks at the actual ACP fr
   packaged CLI honors the isolated profile is confirmed only by the credentialed A7 gate.
 
 ## 6. Traceability
+
+- R146–R147 (planned), FS-03.A111–A112. Extend `internal/runtime/question.go`,
+  `chat.go`, `internal/bus/bus.go`, the existing question route, CLI and shared
+  QuestionCard, notification store and NotificationCenter. Extend
+  `scripts/release/test-codex-async-question-contract.mjs` for both delivery branches.
 
 - ACP/runtime: `internal/runtime/chat.go`, `transport.go`, `event.go`, `permission.go`.
 - Available commands (R24): decode in `internal/runtime/acpmap.go`, replace-only snapshot on

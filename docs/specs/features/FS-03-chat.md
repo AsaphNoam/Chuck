@@ -1171,6 +1171,43 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   the isolated quota check (FS-01) neither offer nor receive questions. Switching an agent's
   collaboration mode (Codex Plan mode, for example) is outside this change.
 
+- **R142 (planned) — Answer while Codex keeps working.** For ordinary interactive Codex
+  chats, an asynchronous question uses the R125 form and R129 transcript rules. Unlike
+  R124/R130 it leaves the turn running, the composer usable and the dashboard status
+  accurate. Show **Agent keeps working** while active. Chuck sets no deadline or
+  countdown for async questions. R127's five minutes still applies to blocking forms.
+  Desktop chat, phone Needs you, operator CLI and API expose the question ID, delivery mode and
+  whether answering would start work. Separate cards resolve independently. On a
+  multi-question card, select an option or enter a nonblank answer to at least one
+  question. A note alone can answer a choice question. Show that sending closes the
+  entire card and omits unanswered items. Never submit an empty form.
+  **Send answer** directs the original running turn. If that turn finishes normally,
+  keep the question open in that live session. Show **Answer and start
+  follow-up** while idle and require explicit consent to start that turn on every client.
+  If the turn ends during submission, preserve the draft and ask again before starting
+  work. Never redirect an answer to a different turn or bypass normal admission checks.
+  A new turn supersedes outstanding questions from the old turn. Withdrawal, Cancel,
+  Stop, failed turn, session replacement and restart close affected questions. **Skip**
+  closes only that question without sending feedback or starting work. Dismissing a
+  notification has no effect on it. Reload restores pending cards. Keep a **Questions**
+  link with the open count in chat, including when the card is above the loaded history.
+  Only the first valid response wins. Show stale clients the outcome.
+  Preserve correctable input on rejection, report
+  uncertain delivery honestly and never retry it automatically. Blocking questions keep
+  their existing behavior. Managed runs and child agents retain existing async refusal.
+
+- **R143 (planned) — Open a question from its notification.** Amend R128 and FS-02.R22–R24
+  for both blocking and asynchronous questions. Show one in-app toast per new question
+  with the actionable text **{agentName} has a question** using the displayed agent name.
+  Keep it for three times the normal notification duration (currently 18 seconds).
+  Click, tap or keyboard activation opens the right chat and focuses the exact card,
+  preserving unrelated drafts. A separate accessible dismiss action, stack eviction
+  and toast expiry leave the question open and discoverable in chat and Needs you.
+  Clear the toast on resolution, never on continued work alone. A stale link shows the
+  resolved state. Suppress duplicate waiting alerts and replayed toasts. Async questions
+  do not automatically open a pane or take focus. Keep existing mute, hidden-tab,
+  phone push, privacy and stack rules. OS notification lifetime remains platform controlled.
+
 ### 2.16 Chat follow-up queue
 
 - **R132 (planned) — Queue up to five chat follow-ups.** In a live chat, Send appends a follow-up
@@ -2243,6 +2280,21 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
 - **A100 (implemented 2026-12-02)** (R125) — A question with a field type outside R125 is declined
   automatically with a recorded notice, and the turn continues. A sign-in-page request is never
   shown as a question.
+- **A111 (planned)** (R142) — Ask for job preferences while searching. Verify search
+  continues and an answer reaches the same turn once. Race desktop and phone responses,
+  finish before submission, require explicit follow-up consent and verify exactly one
+  new turn. Advance past five minutes and reload while busy and idle. Only blocking
+  forms time out. Find an older open question through the count after paging it out.
+  Try two choices with distinct notes, a partial answer and a blank idle submission.
+  Confirm notes stay paired and a blank submission starts nothing.
+  Exercise CLI/API, rejection, unknown delivery, Skip, withdrawal, Stop,
+  replacement and restart. Verify no unintended input or work. *Verify:* integration
+  tests and a live Codex chat across desktop and paired phone.
+- **A112 (planned)** (R143) — From another chat with a draft, receive two questions
+  from the same agent. Verify exact CTA, 18 versus 6 seconds, independent dismissal,
+  keyboard and touch targeting, retained draft, resolution cleanup, stale links, mute,
+  privacy and no duplicate alerts on reconnect. Repeat with a blocking question.
+  *Verify:* controlled timer tests and desktop and phone walkthroughs.
 - **A101 (planned)** (R124, R130) — With the pinned Claude and Codex adapters and real
   credentials, Claude's multiple-choice question and a Codex user-input question each reach the
   card. The Codex session is in Plan mode, or Codex's own configuration enables its default-mode

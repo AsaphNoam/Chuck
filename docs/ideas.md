@@ -79,10 +79,6 @@ adding background model calls or automatic control.
   inspect or follow native conversations without taking their writer ownership. Define source
   identity, access, freshness and the boundary with Chuck's archive before adding import/resume.
   [Read contract](https://github.com/agentclientprotocol/codex-acp/blob/v2.13.0/docs/session-read.md).
-- **Asynchronous agent questions.** Evaluate Codex's questions that remain open while work
-  continues. Define answer ownership when it steers active work or starts idle work, timeout,
-  Stop, late answers and desktop/phone/CLI parity before changing the current blocking form flow.
-  [Async contract](https://github.com/agentclientprotocol/codex-acp/blob/v2.13.0/docs/async-questions.md).
 - **Adapter-backed model discovery.** Evaluate Claude `_providers/models` and per-model effort
   metadata against the existing add-only catalog refresh. Preserve account/source provenance,
   manual selectors and requested-versus-effective settings; avoid a second model registry.

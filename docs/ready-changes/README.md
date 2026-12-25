@@ -52,6 +52,9 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
+- [Asynchronous Codex questions](asynchronous-codex-questions.md) — answer during work
+  or explicitly start a follow-up, with longer question notifications.
+
 - [Think Tank desktop cleanup](think-tank-desktop-cleanup.md) — wider discussion, tinted
   bubbles, separate participant cards, room input, setup, dialogs and agent membership tab.
 
