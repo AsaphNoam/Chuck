@@ -75,8 +75,15 @@ func TestMessageDeliveryDiagnostics(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
+			head, _, err := c.HeldMessage(h.AgentID)
+			if err != nil || head.RequestID != "steered" || head.HeldID == "" || head.revision <= 0 {
+				t.Fatalf("read held Steer target: id=%q held_id=%q revision=%d err=%v", head.RequestID, head.HeldID, head.revision, err)
+			}
 			done := make(chan error, 1)
-			go func() { _, err := c.SteerMessage(ctx, h.AgentID, Message{}); done <- err }()
+			go func() {
+				_, err := c.SteerMessage(ctx, h.AgentID, Message{HeldID: head.HeldID, ExpectedRevision: head.revision})
+				done <- err
+			}()
 			if outcome == "lost_ack" {
 				waitForPrompts(t, steerLog, 1)
 				cancel()

@@ -583,7 +583,11 @@ func TestCancelBeforeSteerFallbackWrite(t *testing.T) {
 				if held, err := c.SendMessageOrHold(ctx, h.AgentID, correction); err != nil || !held {
 					t.Fatalf("hold correction: held=%v err=%v", held, err)
 				}
-				correction = Message{}
+				head, _, err := c.HeldMessage(h.AgentID)
+				if err != nil || head.RequestID != correctionID || head.HeldID == "" || head.revision <= 0 {
+					t.Fatalf("read held correction: id=%q held_id=%q revision=%d err=%v", head.RequestID, head.HeldID, head.revision, err)
+				}
+				correction = Message{HeldID: head.HeldID, ExpectedRevision: head.revision}
 			} else if err := c.store.CreateAttachmentReceipt(state.AttachmentReceipt{
 				AgentID: h.AgentID, RequestID: correctionID, PayloadHash: "hash", Action: "steer",
 				MessageJSON: `{"text":"correct the first prompt","request_id":"correction"}`,
