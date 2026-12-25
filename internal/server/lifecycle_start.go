@@ -7,7 +7,6 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
-	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
@@ -23,7 +22,7 @@ func (s *Server) recoverIncompleteLaunches() {
 				s.log.Warn("reap unpublished Antigravity fork", "attempt", a.Attempt, "err", err)
 				continue
 			}
-			s.teardownAgentRegistration(a.CandidateAgent)
+			s.teardownAgentRegistration(a.CandidateAgent, "")
 			if err := s.indexer.RemovePrivateAntigravityFork(s.configStore.Home(), a.CandidateAgent); err != nil {
 				s.log.Warn("remove unpublished Antigravity fork", "attempt", a.Attempt, "err", err)
 			}
@@ -53,7 +52,7 @@ func (s *Server) recoverIncompleteLaunches() {
 			s.log.Warn("read incomplete launch process", "agent_id", id, "err", err)
 			continue
 		}
-		s.teardownAgentRegistration(id)
+		s.teardownAgentRegistration(id, "")
 		if err := s.stateStore.DeleteAgent(id); err != nil {
 			s.log.Warn("delete incomplete launch", "agent_id", id, "err", err)
 		}
@@ -80,12 +79,23 @@ func (s *Server) recoverTerminalStarts() {
 // startRuntimeClaimed owns registration through the applied-field write.
 // The origin retains its admission checks and holds its claim across this step
 // and any origin-specific work before or after it.
-func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose func() (runtime.LaunchSpec, *runtime.APIError), prepare func(*runtime.LaunchSpec) *runtime.APIError) (*runtime.APIError, error) {
+func (s *Server) startRuntimeClaimed(ctx context.Context, id string, fresh bool, compose func() (runtime.LaunchSpec, *runtime.APIError), prepare func(*runtime.LaunchSpec) *runtime.APIError) (*runtime.APIError, error) {
+	if !s.lifecycleInFlight(id) {
+		return apiError(runtime.CodeConflict, "agent start requires a lifecycle claim"), nil
+	}
 	spec, ae := compose()
 	if ae != nil {
-		return ae, nil // the composer owns partial registration
+		return ae, nil
 	}
-	id := spec.Agent.AgentID
+	if spec.Agent.AgentID != id {
+		return apiError(runtime.CodeInternal, "composed start does not match the claimed agent"), nil
+	}
+	if s.registry.Owns(id) {
+		return apiError(runtime.CodeConflict, runtime.ErrAlreadyStarted.Error()), nil
+	}
+	if ae := s.registerStart(&spec); ae != nil {
+		return ae, nil
+	}
 	// A terminal start commits its running row before the applied identity.
 	// Keep the committed archive to restore if that last write fails.
 	var priorAgent *state.Agent
@@ -99,12 +109,12 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 	}
 	if prepare != nil {
 		if ae := prepare(&spec); ae != nil {
-			s.teardownAgentRegistration(id)
+			s.teardownAgentRegistration(id, spec.Generation)
 			return ae, nil
 		}
 	}
 	if ae := s.admitAntigravityTerminal(&spec, fresh); ae != nil {
-		s.teardownAgentRegistration(id)
+		s.teardownAgentRegistration(id, spec.Generation)
 		if fresh {
 			s.discardFreshLaunch(id)
 		}
@@ -120,7 +130,7 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 	}
 	if spec.AntigravityConfig != nil {
 		if err != nil {
-			s.teardownAgentRegistration(id)
+			s.teardownAgentRegistration(id, spec.Generation)
 			if fresh {
 				s.discardFreshLaunch(id)
 			}
@@ -135,7 +145,7 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 			s.touchState(id)
 			return nil, nil
 		}
-		s.teardownAgentRegistration(id)
+		s.teardownAgentRegistration(id, spec.Generation)
 		if _, readErr := s.stateStore.ReadAgent(id); readErr == nil {
 			s.touchState(id)
 			return nil, nil
@@ -144,7 +154,7 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 	}
 	if err != nil {
 		if spec.Agent.Interface == "terminal" {
-			s.teardownAgentRegistration(id)
+			s.teardownAgentRegistration(id, spec.Generation)
 			if errors.Is(err, runtime.ErrTerminalCleanupPending) {
 				ae := apiError(runtime.CodeConflict, "Terminal startup cleanup is pending. Use Stop to retry.")
 				// A fresh Launch keeps the agent that owns the cleanup; name it.
@@ -162,7 +172,7 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, fresh bool, compose fu
 			_ = s.stateStore.DeleteStatus(id)
 			_ = s.stateStore.DeleteAgent(id)
 		}
-		s.teardownAgentRegistration(id)
+		s.teardownAgentRegistration(id, spec.Generation)
 		return startError(err), nil
 	}
 	spec.Agent.Fast = handle.Fast
@@ -217,8 +227,8 @@ type startSpec struct {
 	fork           *runtime.ForkPlan
 }
 
-// buildLaunchSpec registers the process and assembles the fresh or frozen
-// inputs selected by its origin.
+// buildLaunchSpec assembles fresh or frozen inputs and preflights the child
+// before any registration artifacts or credentials are installed.
 func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.APIError) {
 	agent := in.agent
 	if _, err := s.stateStore.ReadTerminalStart(agent.AgentID); err == nil {
@@ -231,9 +241,9 @@ func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.API
 	if generation == "" {
 		generation = token
 	}
+	spec := s.applyKnowledgeOverlay(s.launchSpecFromSelection(in, s.hookEnv(agent, token)))
+	spec.Generation, spec.HookToken = generation, token
 	if in.backend.Type == "antigravity-acp" && agent.Interface == "chat" {
-		spec := s.applyKnowledgeOverlay(s.launchSpecFromSelection(in, s.hookEnv(agent, token)))
-		spec.Generation, spec.HookToken = generation, token
 		ctx := in.ctx
 		if ctx == nil {
 			ctx = context.Background()
@@ -241,38 +251,8 @@ func (s *Server) buildLaunchSpec(in startSpec) (runtime.LaunchSpec, *runtime.API
 		if ae := s.preflightAntigravityConfig(ctx, &spec, in.sourceRevision, in.backend, nil); ae != nil {
 			return runtime.LaunchSpec{}, ae
 		}
-		s.rememberHookToken(agent.AgentID, token)
-		spec.RegisterAntigravityMessaging = func(strict bool) (runtime.MCPServerSpec, error) {
-			return s.registerMessagingIdentity(agent, messaging.SessionIdentity{
-				AgentID: agent.AgentID, Generation: generation, StrictReports: strict,
-			})
-		}
-		return spec, nil
 	}
-	s.rememberHookToken(agent.AgentID, token)
-	if agent.Interface == "terminal" && in.backend.Type == "antigravity-acp" {
-		// The terminal profile owns launch-scoped delivery when qualified.
-		// Registration here carries no Claude settings or chat MCP authority.
-		spec := s.launchSpecFromSelection(in, s.hookEnv(agent, token))
-		spec.Generation, spec.HookToken = generation, token
-		return s.applyKnowledgeOverlay(spec), nil
-	}
-	args, err := s.composeHookRegistration(agent, in.backend.Type)
-	if err != nil {
-		s.teardownAgentRegistration(agent.AgentID)
-		return runtime.LaunchSpec{}, apiError(runtime.CodeInternal, err.Error())
-	}
-	spec := s.launchSpecFromSelection(in, s.hookEnv(agent, token))
-	spec.Generation = generation
-	spec.HookToken = token
-	mcp, err := s.registerMessagingMCP(agent, generation)
-	if err != nil {
-		s.teardownAgentRegistration(agent.AgentID)
-		return runtime.LaunchSpec{}, apiError(runtime.CodeInternal, err.Error())
-	}
-	spec.MCPServers = []runtime.MCPServerSpec{mcp}
-	spec.ExtraArgs = args
-	return s.applyKnowledgeOverlay(spec), nil
+	return spec, nil
 }
 
 // launchSpecFromSelection is also used for passive stopped-chat qualification,

@@ -458,7 +458,7 @@ func TestAntigravityChatOrdinaryReportRetainsOriginThroughApproval(t *testing.T)
 	waitTaskState(t, srv, waiter.TaskID, state.TaskArmed)
 	srv.registry.SetEventSink(nil)
 	srv.registry.Shutdown(t.Context())
-	srv.teardownAgentRegistration(agent)
+	srv.teardownAgentRegistration(agent, "")
 	reopened, err := state.Open(srv.configStore.Home())
 	if err != nil {
 		t.Fatal(err)

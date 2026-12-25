@@ -129,8 +129,11 @@ Follow the selected skill. Archives are not live queues.
   Review of `7fa48948` closed cleanly. On that pin, the checkout alias test and
   a temporary in-process test of competing claims, shutdown and hold release
   passed three FTS5 race runs each at one and four CPUs.
-  Next, pass the held claim to start operations and separate composition from
-  generation-bound registration with the application-services and provider owners.
+  Provider integration closed and the shared startup slot returned to this unit.
+  R61 separates LaunchSpec composition and source preflight from generation-bound
+  registration. Focused FTS5 loopback race checks and spec checks passed, including
+  partial setup, stale exit, deferred registration, Switch rollback and shutdown.
+  Next, trial R62–R64 with the existing work owners and verify the combined Go pin.
 
 - [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)
   — R188-STEER-1 through -3 closed after independent check `tk_b7962c4b7d6c2e86`.

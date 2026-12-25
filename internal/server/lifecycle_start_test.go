@@ -94,8 +94,13 @@ func TestBuildLaunchSpecPreservesOriginInputs(t *testing.T) {
 				spec.SystemPrompt != "frozen persona" || spec.HistoryPrimer != tc.primer || spec.ChuckAware == nil || *spec.ChuckAware ||
 				spec.Driver != tc.driver || spec.LastSessionID != tc.nativeID || spec.LastContextPct != tc.contextPct || spec.Fork != tc.fork ||
 				spec.Effort != "high" || !spec.Fast || !spec.SkipPerms || spec.ExecutionContract != contract ||
-				spec.ProviderExecutable != "/provider" || spec.ProviderSource != "bundled" || len(spec.MCPServers) != 1 {
+				spec.ProviderExecutable != "/provider" || spec.ProviderSource != "bundled" || len(spec.MCPServers) != 0 {
 				t.Fatalf("spec for %s = %+v", tc.origin, spec)
+			}
+			for _, path := range []string{srv.messagingMCPConfigPath(agent.AgentID), filepath.Join(hooks.Dir(srv.configStore.Home()), "agents", agent.AgentID+".json")} {
+				if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("composition created registration at %s: %v", path, err)
+				}
 			}
 		})
 	}

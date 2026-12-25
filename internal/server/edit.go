@@ -582,7 +582,7 @@ func (s *Server) runEdit(ctx context.Context, ctl *editControl, agent state.Agen
 				s.log.Error("stop unpublished edit candidate", "agent", id, "err", err)
 			}
 			stopCancel()
-			s.teardownAgentRegistration(id)
+			s.teardownAgentRegistration(id, "")
 		}
 		if rec, err := s.stateStore.ReadEdit(id, requestID); err == nil {
 			s.recoverEdit(rec)
@@ -627,8 +627,8 @@ func (s *Server) prepareEditCandidate(ctx context.Context, agent state.Agent, sn
 			return "", fmt.Errorf("reap orphan runtime: %w", err)
 		}
 	}
-	s.teardownAgentRegistration(id)
-	ae, stopErr := s.startRuntimeClaimed(ctx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
+	s.teardownAgentRegistration(id, "")
+	ae, stopErr := s.startRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
 		return s.composeSwitchSpecFrom(ctx, agent, "", snap, nil)
 	}, func(spec *runtime.LaunchSpec) *runtime.APIError {
 		if plan.fork == nil {
@@ -666,7 +666,7 @@ func (s *Server) abortEdit(agent state.Agent, snap state.SessionSnapshot, reques
 		if err := s.registry.Stop(ctx, id); err != nil && !errors.Is(err, runtime.ErrNoHandle) {
 			s.log.Error("stop edit candidate", "agent", id, "err", err)
 		}
-		s.teardownAgentRegistration(id)
+		s.teardownAgentRegistration(id, "")
 	}
 	// A failed candidate start can have written its applied agent identity.
 	if err := s.stateStore.RestoreSwitchSource(agent, snap); err != nil {
@@ -682,7 +682,7 @@ func (s *Server) abortEdit(agent state.Agent, snap state.SessionSnapshot, reques
 		return
 	}
 	if restart {
-		ae, stopErr := s.startRuntimeClaimed(ctx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
+		ae, stopErr := s.startRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
 			return s.composeSwitchSpecFrom(ctx, agent, snap.LastSessionID, snap, nil)
 		}, nil)
 		if ae != nil || stopErr != nil {

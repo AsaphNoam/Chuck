@@ -217,7 +217,7 @@ func (s *Server) cleanupInterruptedFreshEdit(rec state.EditTransition) bool {
 		}
 		return false
 	}
-	s.teardownAgentRegistration(rec.AgentID)
+	s.teardownAgentRegistration(rec.AgentID, "")
 	return true
 }
 

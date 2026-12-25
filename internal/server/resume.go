@@ -279,8 +279,8 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 	if _, ae := continuedContract(snap, resumeAgent, backend, model, false); ae != nil {
 		return ae
 	}
-	// Mail commits its non-replayable attempt immediately before composition, the
-	// first resume side effect (hook token, MCP registration, hook-settings file).
+	// Mail commits its non-replayable attempt before checkout preparation and
+	// registration.
 	// All preceding validation must leave the claimed opportunity releasable.
 	if before != nil {
 		if err := before(backend); err != nil {
@@ -297,7 +297,7 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 	if refreshSetup {
 		snap.LaunchConfig = refreshedConfig
 	}
-	if ae, _ := s.startRuntimeClaimed(ctx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
+	if ae, _ := s.startRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
 		return s.composeResumeSpecContextWithSource(ctx, resumeAgent, snap, backend, model, "", notice, sourceRevision)
 	}, nil); ae != nil {
 		return ae
@@ -340,7 +340,7 @@ func (s *Server) stopFailedStart(id string) error {
 			return err
 		}
 	}
-	s.teardownAgentRegistration(id)
+	s.teardownAgentRegistration(id, "")
 	return nil
 }
 
@@ -435,11 +435,8 @@ func (s *Server) addressableAgents() ([]state.LiveAgent, error) {
 	return out, nil
 }
 
-// composeResumeSpec mints a fresh hook token + MCP registration and builds the
-// resume LaunchSpec entirely from the frozen snapshot (cwd/system_prompt/
-// last_session_id plus the frozen skip_permissions/add_dirs) — mirroring
-// composeSwitchSpec. On registration failure it rolls back its own side effects
-// and returns an APIError.
+// composeResumeSpec builds the resume LaunchSpec from the frozen snapshot.
+// The claimed start installs registration after composition.
 func (s *Server) composeResumeSpec(agent state.Agent, snap state.SessionSnapshot, be config.Backend, model config.Model) (runtime.LaunchSpec, *runtime.APIError) {
 	return s.composeResumeSpecContext(context.Background(), agent, snap, be, model, "", nil)
 }

@@ -1162,7 +1162,7 @@ owner rechecks durable users across bindings and process proof even after restar
 blocks deletion. Keep consent, Git checks, preparation, removal persistence and reconciliation
 with the workspace owner. Release the reservation on every return.
 
-**R61 (planned) — Separate composition and registration.** One composer resolves catalog,
+**R61 (implemented 2026-12-25) — Separate composition and registration.** One composer resolves catalog,
 persona, knowledge, environment, permissions, federation and provider selection into the existing
 single LaunchSpec builder under a held start. Keep fresh checkout resolution before selection
 where it determines cwd, R40 frozen continuation and explicit refresh, and R48 runtime-only

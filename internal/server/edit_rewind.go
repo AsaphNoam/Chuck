@@ -286,7 +286,7 @@ func (s *Server) startEditRuntime(ctx context.Context, agent state.Agent, snap s
 		return errors.New(ae.Message)
 	}
 	defer s.releaseAgentStart(agent.Project, id)
-	ae, stopErr := s.startRuntimeClaimed(ctx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
+	ae, stopErr := s.startRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
 		return s.composeSwitchSpecFrom(ctx, agent, snap.LastSessionID, snap, nil)
 	}, nil)
 	if stopErr != nil {
@@ -305,7 +305,7 @@ func (s *Server) stopEditRuntime(id string) {
 	if err := s.registry.Stop(ctx, id); err != nil && !errors.Is(err, runtime.ErrNoHandle) {
 		s.log.Error("stop edit runtime", "agent", id, "err", err)
 	}
-	s.teardownAgentRegistration(id)
+	s.teardownAgentRegistration(id, "")
 }
 
 // decideRewindFromReplay resolves a rewinding edit from the running

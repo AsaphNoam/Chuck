@@ -153,7 +153,7 @@ func TestSwitchTakesLifecycleClaim(t *testing.T) {
 	waitRunning(t, srv, id, true)
 	srv.hookMu.Lock()
 	token := srv.hookTokens[id]
-	_, mcpOK := srv.mcpCleanups[id]
+	_, mcpOK := srv.registrations[id]
 	srv.hookMu.Unlock()
 	if token == "" || !mcpOK {
 		t.Fatalf("switch registration torn down by the racing stop: token=%q mcp=%v", token, mcpOK)
@@ -1536,7 +1536,7 @@ func assertNoStartRegistration(t *testing.T, srv *Server, id string) {
 	}
 	srv.hookMu.Lock()
 	_, tokenLeft := srv.hookTokens[id]
-	_, mcpLeft := srv.mcpCleanups[id]
+	_, mcpLeft := srv.registrations[id]
 	srv.hookMu.Unlock()
 	if tokenLeft || mcpLeft {
 		t.Fatalf("registration survived failed start: hook=%v mcp=%v", tokenLeft, mcpLeft)

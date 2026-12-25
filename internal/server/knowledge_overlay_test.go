@@ -30,7 +30,7 @@ func TestDefaultPersonaUsesOrdinaryLaunchComposition(t *testing.T) {
 	if !strings.HasPrefix(spec.SystemPrompt, "project guidance") || !strings.Contains(spec.SystemPrompt, "task guidance") || strings.Contains(spec.SystemPrompt, operatingContextPrompt) {
 		t.Fatalf("frozen prompt = %q", spec.SystemPrompt)
 	}
-	if strings.Count(spec.StartSystemPrompt(), operatingContextPrompt) != 1 || len(spec.MCPServers) == 0 || len(spec.AutoApproveTools) == 0 {
+	if strings.Count(spec.StartSystemPrompt(), operatingContextPrompt) != 1 || len(spec.AutoApproveTools) == 0 {
 		t.Fatal("empty persona lost guidance or tools")
 	}
 }

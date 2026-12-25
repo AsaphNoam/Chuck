@@ -192,7 +192,7 @@ func TestPromptWakeFailureReturnsResumeErrorAndTearsDown(t *testing.T) {
 	}
 	srv.hookMu.Lock()
 	_, tokenLeft := srv.hookTokens[id]
-	_, mcpLeft := srv.mcpCleanups[id]
+	_, mcpLeft := srv.registrations[id]
 	srv.hookMu.Unlock()
 	if tokenLeft || mcpLeft {
 		t.Fatalf("registration leaked after failed wake: token=%v mcp=%v", tokenLeft, mcpLeft)
@@ -266,7 +266,7 @@ func TestConcurrentWakesResumeOnceAndKeepWinnerRegistration(t *testing.T) {
 	// The winner's three registration artifacts must all still be in place.
 	srv.hookMu.Lock()
 	token := srv.hookTokens[id]
-	_, mcpOK := srv.mcpCleanups[id]
+	_, mcpOK := srv.registrations[id]
 	srv.hookMu.Unlock()
 	if token == "" || !mcpOK {
 		t.Fatalf("winner registration incomplete: hook token=%q mcp=%v", token, mcpOK)
@@ -566,7 +566,7 @@ func TestStopDuringWakeConflictsAndKeepsRegistration(t *testing.T) {
 	waitRunning(t, srv, id, true)
 	srv.hookMu.Lock()
 	token := srv.hookTokens[id]
-	_, mcpOK := srv.mcpCleanups[id]
+	_, mcpOK := srv.registrations[id]
 	srv.hookMu.Unlock()
 	if token == "" || !mcpOK {
 		t.Fatalf("resume registration torn down by the racing stop: token=%q mcp=%v", token, mcpOK)
@@ -631,7 +631,7 @@ func TestReleaseGroupDuringWakeKeepsRegistration(t *testing.T) {
 	waitRunning(t, srv, id, true)
 	srv.hookMu.Lock()
 	token := srv.hookTokens[id]
-	_, mcpOK := srv.mcpCleanups[id]
+	_, mcpOK := srv.registrations[id]
 	srv.hookMu.Unlock()
 	if token == "" || !mcpOK {
 		t.Fatalf("wake registration torn down by the racing release: token=%q mcp=%v", token, mcpOK)
@@ -888,7 +888,7 @@ func TestReleaseGroupRespectsLifecycleClaim(t *testing.T) {
 	// held transition owns is intact.
 	srv.hookMu.Lock()
 	token := srv.hookTokens[id]
-	_, mcpOK := srv.mcpCleanups[id]
+	_, mcpOK := srv.registrations[id]
 	srv.hookMu.Unlock()
 	if token == "" || !mcpOK {
 		t.Fatalf("release tore down a claimed agent's registration: token=%q mcp=%v", token, mcpOK)

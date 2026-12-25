@@ -158,7 +158,7 @@ func (s *Server) launchAgent(ctx context.Context, req launchRequest, options lau
 	var notice worktreeStartNotice
 	options.Notice = &notice
 	var id string
-	ae, _ := s.startRuntimeClaimed(ctx, true, func() (runtime.LaunchSpec, *runtime.APIError) {
+	ae, _ := s.startRuntimeClaimed(ctx, options.AgentID, true, func() (runtime.LaunchSpec, *runtime.APIError) {
 		spec, agent, ae := s.composeLaunchWithOptions(ctx, req, options)
 		id = agent.AgentID
 		return spec, ae
@@ -866,35 +866,8 @@ func launchStartError(err error) *runtime.APIError {
 	}
 }
 
-func (s *Server) rememberHookToken(agentID, token string) {
-	s.hookMu.Lock()
-	s.hookTokens[agentID] = token
-	s.hookMu.Unlock()
-}
-
-func (s *Server) forgetHookToken(agentID string) {
-	s.hookMu.Lock()
-	delete(s.hookTokens, agentID)
-	s.hookMu.Unlock()
-}
-
-// teardownAgentRegistration removes every per-agent server-side registration
-// artifact — the in-memory hook token, the messaging MCP session + on-disk
-// mcp/{id}.mcp.json, and the per-agent hooks settings file. It is the single
-// teardown unit invoked from every agent exit: solicited stop AND the runtime
-// crash path (wired as the Registry exit hook in server.New). Without the crash
-// path, a crashed agent left a live hook token + MCP session behind — a spoofable
-// messaging identity that an orphaned child/hook could still send/check as — plus
-// leaked files that grow per crash.
-func (s *Server) teardownAgentRegistration(agentID string) {
-	s.forgetHookToken(agentID)
-	s.cleanupMessagingMCP(agentID)
-	s.cleanupHookSettings(agentID)
-}
-
 // cleanupHookSettings deletes the per-agent hook settings file on agent
-// teardown, mirroring cleanupMessagingMCP so the two registration artifacts
-// share a lifecycle (review fix: the settings file is no longer orphaned).
+// teardown, alongside messaging cleanup.
 func (s *Server) cleanupHookSettings(agentID string) {
 	if err := hooks.RemoveAgentSettings(s.configStore.Home(), agentID); err != nil {
 		s.log.Warn("cleanup hook settings", "agent_id", agentID, "err", err)
@@ -930,7 +903,7 @@ func (s *Server) reapOrphanRuntime(agentID string) error {
 		if s.terminal == nil {
 			return runtime.ErrTerminalCleanupPending
 		}
-		s.teardownAgentRegistration(agentID)
+		s.teardownAgentRegistration(agentID, "")
 		if err := s.terminal.Stop(context.Background(), agentID); err != nil {
 			return err
 		}

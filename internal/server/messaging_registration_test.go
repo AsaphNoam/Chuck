@@ -20,10 +20,11 @@ func TestRegisterMessagingMCPWritesHTTPConfigAndCleanup(t *testing.T) {
 		AgentID: "a_msgreg", Name: "Atlas", Role: "implementer", Project: "my-app",
 		Backend: "claude", Model: "sonnet", Interface: "chat",
 	}
-	spec, err := srv.registerMessagingMCP(agent, "test-generation")
-	if err != nil {
-		t.Fatalf("registerMessagingMCP: %v", err)
+	start := runtime.LaunchSpec{Agent: agent, BackendType: "claude-acp", Generation: "test-generation", HookToken: mintHookToken()}
+	if ae := srv.registerStart(&start); ae != nil {
+		t.Fatal(ae)
 	}
+	spec := start.MCPServers[0]
 	if spec.Name != messagingMCPName || spec.Type != "http" || spec.URL != "http://127.0.0.1:4317/mcp" {
 		t.Fatalf("spec = %+v, want HTTP messaging spec on configured port", spec)
 	}
@@ -55,12 +56,47 @@ func TestRegisterMessagingMCPWritesHTTPConfigAndCleanup(t *testing.T) {
 		t.Fatalf("config entry = %+v ok=%v, want matching HTTP entry", entry, ok)
 	}
 
-	srv.cleanupMessagingMCP(agent.AgentID)
+	srv.teardownAgentRegistration(agent.AgentID, start.Generation)
 	if _, ok := srv.messaging.Lookup(token); ok {
 		t.Fatal("token still registered after cleanup")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("config stat after cleanup err = %v, want not exist", err)
+	}
+}
+
+func TestRetiredRegistrationCannotAffectSuccessor(t *testing.T) {
+	srv := testServer(t, true)
+	agent := state.Agent{AgentID: "a_msgreg", Interface: "chat"}
+	old := runtime.LaunchSpec{Agent: agent, BackendType: "antigravity-acp", Generation: "old", HookToken: mintHookToken()}
+	if ae := srv.registerStart(&old); ae != nil {
+		t.Fatal(ae)
+	}
+	first, err := old.RegisterAntigravityMessaging(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.RegisterAntigravityMessaging(false); err == nil {
+		t.Fatal("deferred registration completed twice")
+	}
+	next := runtime.LaunchSpec{Agent: agent, BackendType: "claude-acp", Generation: "next", HookToken: mintHookToken()}
+	if ae := srv.registerStart(&next); ae != nil {
+		t.Fatal(ae)
+	}
+	token := next.MCPServers[0].Headers[messaging.TokenHeader]
+	if _, ok := srv.messaging.Lookup(first.Headers[messaging.TokenHeader]); ok {
+		t.Fatal("replacement left the old messaging session authorized")
+	}
+	srv.handleAgentExit(agent.AgentID, old.Generation, "process_exit", runtime.TurnUnknown)
+	if _, err := old.RegisterAntigravityMessaging(true); err == nil {
+		t.Fatal("retired callback installed messaging")
+	}
+	if got, ok := srv.messaging.Lookup(token); !ok || got != agent.AgentID {
+		t.Fatalf("successor's session = %q, %v", got, ok)
+	}
+	raw, err := os.ReadFile(srv.messagingMCPConfigPath(agent.AgentID))
+	if err != nil || !strings.Contains(string(raw), token) {
+		t.Fatalf("successor's messaging config missing or replaced: %v", err)
 	}
 }
 

@@ -7,22 +7,81 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
-	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 const messagingMCPName = "chuck-messaging"
 
-// registerMessagingMCP wires one agent to the dashboard-owned MCP server
-// (techspec §3.6). The live CLI verdict is still gated, so both current chat
-// backends receive the preferred HTTP transport entry.
-func (s *Server) registerMessagingMCP(agent state.Agent, generation string) (runtime.MCPServerSpec, error) {
-	return s.registerMessagingIdentity(agent, messaging.SessionIdentity{AgentID: agent.AgentID, Generation: generation})
+// agentRegistration serializes deferred messaging with retirement of this
+// execution. Lifecycle claims serialize replacement of the per-agent files.
+type agentRegistration struct {
+	generation string
+	mu         sync.Mutex
+	retired    bool
+	revoke     func()
 }
 
-func (s *Server) registerMessagingIdentity(agent state.Agent, identity messaging.SessionIdentity) (runtime.MCPServerSpec, error) {
+func (s *Server) registerStart(spec *runtime.LaunchSpec) *runtime.APIError {
+	agent := spec.Agent
+	id, generation := agent.AgentID, spec.Generation
+	s.hookMu.Lock()
+	previous := s.registrations[id]
+	s.hookMu.Unlock()
+	if previous != nil {
+		s.teardownAgentRegistration(id, previous.generation)
+	}
+	reg := &agentRegistration{generation: generation}
+	reg.mu.Lock()
+	s.hookMu.Lock()
+	if s.registrationClosed {
+		s.hookMu.Unlock()
+		reg.mu.Unlock()
+		return apiError(runtime.CodeTransitionInProgress, "agent execution is shutting down")
+	}
+	s.registrations[id] = reg
+	s.hookTokens[id] = spec.HookToken
+	s.hookMu.Unlock()
+
+	if spec.BackendType == "antigravity-acp" {
+		if agent.Interface == "chat" {
+			spec.RegisterAntigravityMessaging = func(strict bool) (runtime.MCPServerSpec, error) {
+				reg.mu.Lock()
+				defer reg.mu.Unlock()
+				return s.registerMessagingIdentity(reg, messaging.SessionIdentity{
+					AgentID: id, Generation: generation, StrictReports: strict,
+				})
+			}
+		}
+		// Terminal delivery belongs to the qualified terminal profile.
+		reg.mu.Unlock()
+		return nil
+	}
+	args, err := s.composeHookRegistration(agent, spec.BackendType)
+	if err == nil {
+		var mcp runtime.MCPServerSpec
+		mcp, err = s.registerMessagingIdentity(reg, messaging.SessionIdentity{AgentID: id, Generation: generation})
+		if err == nil {
+			spec.ExtraArgs = args
+			spec.MCPServers = []runtime.MCPServerSpec{mcp}
+		}
+	}
+	reg.mu.Unlock()
+	if err != nil {
+		s.teardownAgentRegistration(id, generation)
+		return apiError(runtime.CodeInternal, err.Error())
+	}
+	return nil
+}
+
+// registerMessagingIdentity installs messaging once while the registration is
+// held, including for Antigravity's post-initialize completion.
+func (s *Server) registerMessagingIdentity(reg *agentRegistration, identity messaging.SessionIdentity) (runtime.MCPServerSpec, error) {
+	if reg.retired || reg.revoke != nil {
+		return runtime.MCPServerSpec{}, fmt.Errorf("messaging registration is retired or already complete")
+	}
 	token, err := mintMessagingToken()
 	if err != nil {
 		return runtime.MCPServerSpec{}, err
@@ -46,15 +105,14 @@ func (s *Server) registerMessagingIdentity(agent state.Agent, identity messaging
 		},
 	}
 
-	path, err := s.writeMessagingMCPConfig(agent.AgentID, spec)
+	_, err = s.writeMessagingMCPConfig(identity.AgentID, spec)
 	if err != nil {
 		s.messaging.Revoke(token)
 		return runtime.MCPServerSpec{}, err
 	}
-	s.rememberMessagingCleanup(agent.AgentID, func() {
+	reg.revoke = func() {
 		s.messaging.Revoke(token)
-		_ = os.Remove(path)
-	})
+	}
 	return spec, nil
 }
 
@@ -99,22 +157,38 @@ func mintMessagingToken() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
-func (s *Server) rememberMessagingCleanup(agentID string, cleanup func()) {
+// teardownAgentRegistration takes an exact generation for execution callbacks.
+// A claimed caller or startup recovery can retire the current owner with an
+// empty generation, including files left by a previous dashboard process.
+func (s *Server) teardownAgentRegistration(agentID, generation string) {
 	s.hookMu.Lock()
-	s.mcpCleanups[agentID] = cleanup
+	reg := s.registrations[agentID]
 	s.hookMu.Unlock()
-}
-
-func (s *Server) cleanupMessagingMCP(agentID string) {
-	s.hookMu.Lock()
-	cleanup := s.mcpCleanups[agentID]
-	delete(s.mcpCleanups, agentID)
-	s.hookMu.Unlock()
-	if cleanup != nil {
-		cleanup()
+	if generation != "" && (reg == nil || reg.generation != generation) {
 		return
 	}
-	// A restart loses the registration closure but keeps the pathname.
+	if reg != nil {
+		reg.mu.Lock()
+		defer reg.mu.Unlock()
+		if reg.retired {
+			return
+		}
+		reg.retired = true
+		if reg.revoke != nil {
+			reg.revoke()
+		}
+	}
+	s.cleanupMessagingMCPFile(agentID)
+	s.cleanupHookSettings(agentID)
+	if reg != nil {
+		s.hookMu.Lock()
+		delete(s.registrations, agentID)
+		delete(s.hookTokens, agentID)
+		s.hookMu.Unlock()
+	}
+}
+
+func (s *Server) cleanupMessagingMCPFile(agentID string) {
 	path := s.messagingMCPConfigPath(agentID)
 	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
@@ -125,14 +199,15 @@ func (s *Server) cleanupMessagingMCP(agentID string) {
 	}
 }
 
-func (s *Server) cleanupAllMessagingMCP() {
+func (s *Server) closeAgentRegistrations() {
 	s.hookMu.Lock()
-	cleanups := s.mcpCleanups
-	s.mcpCleanups = map[string]func(){}
+	s.registrationClosed = true
+	registrations := make(map[string]string, len(s.registrations))
+	for id, reg := range s.registrations {
+		registrations[id] = reg.generation
+	}
 	s.hookMu.Unlock()
-	for _, cleanup := range cleanups {
-		if cleanup != nil {
-			cleanup()
-		}
+	for id, generation := range registrations {
+		s.teardownAgentRegistration(id, generation)
 	}
 }

@@ -426,7 +426,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 
 func (s *Server) stopInvalidatedQuotaResume(agentID string) {
 	if err := s.stopFailedStart(agentID); err == nil {
-		s.teardownAgentRegistration(agentID)
+		s.teardownAgentRegistration(agentID, "")
 	}
 }
 

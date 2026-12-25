@@ -1075,7 +1075,7 @@ func (s *Server) stopAgentClaimed(ctx context.Context, id string) *runtime.APIEr
 			return orphanReapAPIError("reap orphan agent: ", rerr)
 		}
 	}
-	s.teardownAgentRegistration(id)
+	s.teardownAgentRegistration(id, "")
 	if err := s.recoverTerminalSwitch(id); err != nil {
 		return orphanReapAPIError("recover terminal switch: ", err)
 	}

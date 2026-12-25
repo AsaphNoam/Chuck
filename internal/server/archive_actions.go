@@ -24,7 +24,7 @@ func (s *Server) stopForArchive(ctx context.Context, id string) *runtime.APIErro
 			return orphanReapAPIError("reap orphan agent: ", err)
 		}
 	}
-	s.teardownAgentRegistration(id)
+	s.teardownAgentRegistration(id, "")
 	return nil
 }
 

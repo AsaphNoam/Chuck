@@ -255,7 +255,7 @@ func (s *Server) stopStageLocked(ctx context.Context, agentID string) error {
 			return err
 		}
 	}
-	s.teardownAgentRegistration(agentID)
+	s.teardownAgentRegistration(agentID, "")
 	return nil
 }
 

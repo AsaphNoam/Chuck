@@ -204,11 +204,8 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Validate the target backend/model/session snapshot exist before tearing
-	// anything down — WITHOUT the registration side effects. composeSwitchSpec
-	// (below) writes the per-agent hook settings file and registers a fresh MCP
-	// token, both keyed by the unchanged agent_id; doing that here would let the
-	// old-artifact cleanup (step 2) wipe the target's just-created registration.
+	// Validate the target selection before disturbing the source. The target
+	// registration is installed only after source teardown.
 	var targetSetup, rollbackSetup func(context.Context) error
 	var targetProvider switchRuntimeSelection
 	preflightCtx, cancelPreflight := context.WithCancel(r.Context())
@@ -301,22 +298,16 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 2. Clean the OLD runtime's MCP token + hook settings (keyed by agent_id)
-	//    BEFORE composing the target spec. Because the agent_id is unchanged,
-	//    composeSwitchSpec re-registers a fresh MCP token and rewrites the
-	//    per-agent hook settings file under the same id; cleaning afterward would
-	//    revoke the new token and delete the settings file the resume needs (and
-	//    orphan the old MCP token, whose cleanup closure the new register overwrote).
-	s.teardownAgentRegistration(id)
+	// 2. Retire the source registration before installing the target.
+	s.teardownAgentRegistration(id, "")
 
-	// 3. Compose the target launch spec (registers a fresh MCP token + writes the
-	//    per-agent hook settings file for the target identity).
+	// 3. Compose, register, and start the target.
 	// Any failure from here on happens AFTER the old runtime was stopped + cleaned,
 	// so it must roll back to the previous identity (re-register + re-resume) rather
 	// than leave the agent dead with no running row — the same recovery step 5 uses.
 	var worktreeNotice worktreeStartNotice
 	ctx := s.lifetime
-	ae, stopErr := s.startRuntimeClaimed(ctx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
+	ae, stopErr := s.startRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
 		return s.composeSwitchSpecContext(ctx, target, resumeID, &worktreeNotice, targetProvider)
 	}, func(spec *runtime.LaunchSpec) *runtime.APIError {
 		spec.Driver = targetDriver
@@ -436,7 +427,7 @@ func (s *Server) rollbackSwitch(w http.ResponseWriter, prevAgent state.Agent, pr
 	}
 	// Compose from the pre-switch snapshot: a target startup may already have
 	// written its own metadata (bridge, launch object, contract) before failing.
-	ae, stopErr := s.startRuntimeClaimed(rollbackCtx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
+	ae, stopErr := s.startRuntimeClaimed(rollbackCtx, prevAgent.AgentID, false, func() (runtime.LaunchSpec, *runtime.APIError) {
 		spec, ae := s.composeSwitchSpecFrom(rollbackCtx, prevAgent, prevSessionID, previousSnapshot, nil, frozenSwitchRuntime(previousSnapshot))
 		if ae != nil {
 			return runtime.LaunchSpec{}, apiError(ae.Code, "recompose previous: "+ae.Message)
@@ -707,9 +698,8 @@ func (s *Server) validateSwitchTargetFor(ctx context.Context, target state.Agent
 
 // composeSwitchSpec builds the resume LaunchSpec for the target identity from the
 // frozen session snapshot (cwd/system_prompt/skip_permissions/add_dirs) plus the
-// target backend/model env, minting a fresh hook token and MCP registration
-// (mirrors handleResume). Switch overrides only backend/model/interface; the
-// permission policy and add_dirs stay frozen to the original launch (§12.4).
+// target backend/model env. The claimed start registers the composed target.
+// The permission policy and add_dirs stay frozen to the original launch.
 func (s *Server) composeSwitchSpec(target state.Agent, resumeID string) (runtime.LaunchSpec, *runtime.APIError) {
 	return s.composeSwitchSpecContext(context.Background(), target, resumeID, nil)
 }

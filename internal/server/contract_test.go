@@ -222,7 +222,7 @@ func TestContractLegacySnapshots(t *testing.T) {
 		if spec.ModelID != tc.want || spec.ExecutionContract == nil {
 			t.Fatalf("%s: ModelID=%q contract=%+v, want %q", name, spec.ModelID, spec.ExecutionContract, tc.want)
 		}
-		srv.teardownAgentRegistration(agent.AgentID)
+		srv.teardownAgentRegistration(agent.AgentID, "")
 	}
 }
 

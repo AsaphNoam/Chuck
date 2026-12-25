@@ -618,7 +618,7 @@ func TestPostResumeActivationFailureLeavesNoRegistration(t *testing.T) {
 	}
 	srv.hookMu.Lock()
 	_, tokenLeft := srv.hookTokens[id]
-	_, mcpLeft := srv.mcpCleanups[id]
+	_, mcpLeft := srv.registrations[id]
 	srv.hookMu.Unlock()
 	if tokenLeft || mcpLeft {
 		t.Fatalf("registration leaked: token=%v mcp=%v", tokenLeft, mcpLeft)

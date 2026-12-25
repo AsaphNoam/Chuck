@@ -780,7 +780,7 @@ func (s *Server) stopTaskRuntime(ctx context.Context, task state.Task, endingTur
 	if err != nil || !stopped {
 		return false, err
 	}
-	s.teardownAgentRegistration(agentID)
+	s.teardownAgentRegistration(agentID, "")
 	return true, nil
 }
 

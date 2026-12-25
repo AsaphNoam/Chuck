@@ -26,7 +26,7 @@ func TestResumeAPIRedactsStartupRefusal(t *testing.T) {
 	waitRunning(t, srv, id, false)
 	srv.hookMu.Lock()
 	_, tokenLeft := srv.hookTokens[id]
-	_, mcpLeft := srv.mcpCleanups[id]
+	_, mcpLeft := srv.registrations[id]
 	srv.hookMu.Unlock()
 	if srv.registry.Owns(id) || tokenLeft || mcpLeft {
 		t.Fatalf("failed resume left a registration: owned=%v token=%v mcp=%v", srv.registry.Owns(id), tokenLeft, mcpLeft)

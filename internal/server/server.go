@@ -163,9 +163,10 @@ type Server struct {
 	startupStartRetries    map[string]string
 	startupStartRetryOrder []string
 
-	hookMu      sync.Mutex
-	hookTokens  map[string]string // agent_id -> per-launch hook token (Phase 2 persists these)
-	mcpCleanups map[string]func()
+	hookMu             sync.Mutex
+	hookTokens         map[string]string // agent_id -> per-launch hook token (Phase 2 persists these)
+	registrations      map[string]*agentRegistration
+	registrationClosed bool
 
 	// switchMu guards switching: the set of agents with an in-flight
 	// switch-runtime (techspec §5.4 per-agent switch lock). A concurrent switch
@@ -404,7 +405,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		heldPermissions:           map[string]runtime.Event{},
 		peerStopRequesters:        map[string]bool{},
 		hookTokens:                map[string]string{},
-		mcpCleanups:               map[string]func(){},
+		registrations:             map[string]*agentRegistration{},
 		switching:                 map[string]bool{},
 		lifecycleGate:             newLifecycleGate(),
 		archiveGate:               newArchiveGate(),
@@ -547,15 +548,12 @@ func (s *Server) handleAgentExit(agentID, generation, cause string, ending runti
 		// the registry because N+1 may already have completed before this callback
 		// reached the claim (TS-01.R16, TS-04.R7, INV §4/§5).
 		if s.waitLifecycle(agentID) {
-			current := s.registry.Generation(agentID)
-			if current == "" || current == generation {
-				s.teardownAgentRegistration(agentID)
-			}
+			s.teardownAgentRegistration(agentID, generation)
 			s.releaseLifecycle(agentID)
 		}
 	} else {
 		// Requested stops already run inside their caller's lifecycle claim.
-		s.teardownAgentRegistration(agentID)
+		s.teardownAgentRegistration(agentID, generation)
 	}
 	s.interruptTaskOnExit(agentID, generation, cause)
 	s.interruptThinkTankOnExit(agentID, generation, cause, ending)
@@ -833,7 +831,7 @@ func (s *Server) shutdownAgents(shutCtx context.Context) {
 	if s.registry != nil {
 		s.registry.Shutdown(shutCtx)
 	}
-	s.cleanupAllMessagingMCP()
+	s.closeAgentRegistrations()
 	if err := hooks.RemoveAllAgentSettings(s.configStore.Home()); err != nil {
 		s.log.Warn("cleanup hook settings dir", "err", err)
 	}

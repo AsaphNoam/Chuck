@@ -19,7 +19,7 @@ func TestStoppedQuotaCheckUsesFrozenModel(t *testing.T) {
 	if ae != nil {
 		t.Fatal(ae)
 	}
-	srv.teardownAgentRegistration(agent.AgentID)
+	srv.teardownAgentRegistration(agent.AgentID, "")
 	if err := srv.stateStore.WriteAgent(agent); err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestForkKeepsSourcePermissions(t *testing.T) {
 	if ae != nil {
 		t.Fatal(ae)
 	}
-	srv.teardownAgentRegistration(agent.AgentID)
+	srv.teardownAgentRegistration(agent.AgentID, "")
 	snap := snapshotOf(agent, spec)
 	snap.SkipPermissions = spec.SkipPerms
 	role, err := srv.configStore.ReadRole("implementer")
