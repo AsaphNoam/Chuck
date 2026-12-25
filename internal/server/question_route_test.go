@@ -84,6 +84,14 @@ func TestQuestionRouteContract(t *testing.T) {
 			t.Fatalf("pending%s = %+v", query, got)
 		}
 	}
+	var target struct {
+		Question   runtime.QuestionRequestData   `json:"question"`
+		Resolution *runtime.QuestionResolvedData `json:"resolution"`
+	}
+	if resp, raw := getJSON(t, url+"?question_id="+q.QuestionID); resp.StatusCode != http.StatusOK ||
+		json.Unmarshal(raw, &target) != nil || target.Question.QuestionID != q.QuestionID || target.Resolution != nil {
+		t.Fatalf("live exact question = %d: %s", resp.StatusCode, raw)
+	}
 
 	req, _ := http.NewRequest(http.MethodPost, url, strings.NewReader("{not json"))
 	resp, err := http.DefaultClient.Do(req)
@@ -131,6 +139,11 @@ func TestQuestionRouteContract(t *testing.T) {
 	}
 	if got := pendingOverHTTP(t, ts, agentID, ""); len(got) != 0 {
 		t.Fatalf("pending after answer = %+v", got)
+	}
+	if resp, raw := getJSON(t, url+"?question_id="+q.QuestionID); resp.StatusCode != http.StatusOK ||
+		json.Unmarshal(raw, &target) != nil || target.Question.QuestionID != q.QuestionID ||
+		target.Resolution == nil || target.Resolution.Outcome != runtime.QuestionAnswered {
+		t.Fatalf("closed exact question = %d: %s", resp.StatusCode, raw)
 	}
 	if resp, _ := post(t, url, map[string]any{"question_id": q.QuestionID, "action": "skip"}); resp.StatusCode != http.StatusConflict {
 		t.Fatalf("late skip = %d", resp.StatusCode)
@@ -193,7 +206,7 @@ func TestQuestionReachesPairedPhone(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if item.Reason != reasonAgentQuestion {
+	if item.Reason != reasonAgentQuestion || item.QuestionID != q.QuestionID {
 		t.Fatalf("needs you item = %+v, want %q", item, reasonAgentQuestion)
 	}
 	if !srv.workActive() {
@@ -222,6 +235,17 @@ func TestQuestionReachesPairedPhone(t *testing.T) {
 	for name, cookie := range map[string]string{"unpaired": "", "revoked": revoked} {
 		if rec := viaPhone(skip, cookie); rec.Code != http.StatusUnauthorized {
 			t.Fatalf("%s phone = %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	for name, cookie := range map[string]string{"paired": token, "unpaired": "", "revoked": revoked} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, phoneRequest(http.MethodGet, "/api/sessions/"+agentID+"/question?question_id="+q.QuestionID, "", cookie))
+		if name == "paired" {
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), q.QuestionID) {
+				t.Fatalf("paired question read = %d %s", rec.Code, rec.Body)
+			}
+		} else if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s question read = %d %s", name, rec.Code, rec.Body)
 		}
 	}
 	// The desktop answers first; the paired phone loses the race and claims nothing.

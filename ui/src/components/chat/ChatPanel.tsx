@@ -5,6 +5,7 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { RevealInFinderProvider } from "../../lib/revealInFinder";
 import { cancelTurn, resumeAgent, setSessionConfig, stopAgent, switchRuntime } from "../../api/client";
 import { useBackends, useProjects, useRoles } from "../../api/config";
+import { useQuestionActions } from "../../api/questions";
 import { antigravityTerminalReason } from "../../schemas/backends";
 import { projectTitle as projectTitleFor } from "../../lib/labels";
 import { personaIdentityLabel } from "../../lib/personas";
@@ -22,6 +23,7 @@ import { BackIcon, FileIcon } from "../ui/icons";
 import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextMenu";
 import { Composer } from "./Composer";
 import { TranscriptView } from "./TranscriptView";
+import { QuestionLinks, QuestionTarget } from "./QuestionNavigation";
 import { AgentStage, type PanelSlots } from "./AgentStage";
 import { FilesTab } from "./FilesTab";
 import { PermissionModeToggle } from "./PermissionModeToggle";
@@ -89,7 +91,7 @@ export function ChatPanel() {
 
 function AgentPanel({ id }: { id: string }) {
   const [params] = useSearchParams();
-  const { state: routeState } = useLocation();
+  const { state: routeState, key: routeKey } = useLocation();
   const archiveSearch = typeof routeState?.archiveSearch === "string" ? routeState.archiveSearch : undefined;
   const agent = useAgentStore((state) => state.agents[id]);
   const agentsHydrated = useAgentStore((state) => state.hydrated);
@@ -106,6 +108,12 @@ function AgentPanel({ id }: { id: string }) {
   const discardAnnotations = useAnnotationStore((state) => state.discard);
   const events = useTranscriptStore((state) => state.byAgent[id] ?? []);
   const transcriptSettled = useTranscriptStore((state) => Boolean(state.settled[id]));
+  const pendingQuestionIDs = useTranscriptStore((state) => state.liveQuestions[id]);
+  const offline = useUiStore((state) => state.connection !== "open");
+  const questions = useQuestionActions(id, Boolean(pendingQuestionIDs?.length && agent?.running) && !offline);
+  const selectedQuestion = params.get("question");
+  const questionSeq = selectedQuestion ? events.find((event) => event.question_id === selectedQuestion && (event.kind ?? event.type) === "question_request")?.seq : undefined;
+  const workspace = useRef<HTMLElement>(null);
   const search = useSearchReference(id, agentsHydrated && transcriptSettled, agent?.archived);
   const followUpSource = useFollowUpSource(events, agentsHydrated && transcriptSettled);
   const pushError = useUiStore((state) => state.pushError);
@@ -140,6 +148,26 @@ function AgentPanel({ id }: { id: string }) {
     wasLegacyFiles.current = legacyFiles;
   }, [legacyFiles, legacyListAddress]);
   useEffect(() => { if (search.requested) setTab("transcript"); }, [search.requested, search.reveal?.key]);
+  useEffect(() => {
+    if (!selectedQuestion) return;
+    setTab("transcript");
+    if (typeof questionSeq !== "number") return;
+    setReveal({ seq: questionSeq });
+    let inner = 0;
+    const frame = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        const row = workspace.current?.querySelector<HTMLElement>(`[data-seq="${questionSeq}"]`);
+        if (!row) return;
+        row.tabIndex = -1;
+        row.scrollIntoView?.({ block: "center" });
+        row.focus({ preventScroll: true });
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(inner);
+    };
+  }, [id, questionSeq, routeKey, selectedQuestion]);
   useEffect(() => { if (followUpSource.requested) { setTab("transcript"); setPinnedView(null); } }, [followUpSource.requested, followUpSource.reveal]);
   const [reveal, setReveal] = useState<{ seq: number } | null>(null);
   const [runtime, setRuntime] = useState<StagedRuntime>(() => agent ? runtimeSelection(agent) : { backend: "", model: "" });
@@ -362,8 +390,10 @@ function AgentPanel({ id }: { id: string }) {
   );
 
   const currentGeneration = agent.running ? agent.generation : undefined;
-  // Pending terminal cleanup has no generation; its Stop retries that cleanup.
-  const recovery = agent.running ? undefined : agent.terminal_recovery;
+  const questionRecovery = agent.question_dispatch === "recovery_required";
+  // A stopped agent can still owe cleanup for its previous generation.
+  const recovery = agent.running ? undefined : agent.terminal_recovery ?? (questionRecovery
+    ? { reason: "Chuck still needs to verify that the previous Codex session ended." } : undefined);
   const stopUnavailable = recovery ? undefined : !agent.running ? "The agent is stopped." : !currentGeneration ? "The current execution is unavailable." : undefined;
   const staleStop = stopGeneration !== null && (stopGeneration === "" ? !recovery : stopGeneration !== currentGeneration);
   const headerActions: PointerMenuState["actions"] = [{
@@ -385,7 +415,7 @@ function AgentPanel({ id }: { id: string }) {
     // is open. .chat-panel's max-width is set outside the transcript container, so
     // a container query cannot reach it; this is a state attribute of the kind the
     // annotation tray already carries, not a measurement (FS-03.R53, TS-08.R57).
-    <section className="chat-panel" data-ui="agent-workspace" data-state="active" data-file-open={fileTabs.shown ? "true" : undefined} data-variant={agent.interface === "terminal" ? "terminal" : "chat"}>
+    <section ref={workspace} className="chat-panel" data-ui="agent-workspace" data-state="active" data-file-open={fileTabs.shown ? "true" : undefined} data-variant={agent.interface === "terminal" ? "terminal" : "chat"}>
       <AgentBreadcrumb backTarget={backTarget} backState={archiveSearch !== undefined ? { archiveReturnKey: routeState?.archiveReturnKey } : undefined} backLabel={archiveSearch !== undefined ? "Back to Archive" : projectActive ? "Back to project" : "Back"} project={projectTitle} name={agent.name} agentId={agent.agent_id} siblings={siblings} />
       <AgentStage source={agent.agent_id} onSlots={setPanelSlots}>
       <div className="chat-card">
@@ -411,11 +441,16 @@ function AgentPanel({ id }: { id: string }) {
         </button>}
         </div>
         {!agent.running && (
-          <button type="button" className="resume-btn ad-button-primary" disabled={resuming || !!terminalResumeReason} title={terminalResumeReason} onClick={() => void resume()}>
+          <button type="button" className="resume-btn ad-button-primary" disabled={resuming || questionRecovery || !!terminalResumeReason} title={terminalResumeReason} onClick={() => void resume()}>
             {resuming ? "Resuming…" : "Resume"}
           </button>
         )}
       </header>
+      {agent.question_dispatch === "sending" && <p className="form-info" role="status">Checking answer delivery. New turns will wait.</p>}
+      {questionRecovery && <div className="archive-error" role="status">
+        <p>Chuck has yet to verify that the previous Codex session ended. Retry cleanup before resuming.</p>
+        {!agent.running && <button className="ad-button-secondary" type="button" onClick={() => { setStopError(""); setStopGeneration(""); }}>Retry cleanup</button>}
+      </div>}
       {!agent.running && resumeError && (
         <p className="archive-error" role="alert">Resume failed: {resumeError}</p>
       )}
@@ -528,6 +563,9 @@ function AgentPanel({ id }: { id: string }) {
         <Tabs.Content value="transcript" className="chat-tab-content" data-slot="content">
           {search.notice}
           {followUpSource.notice}
+          {agent.running && <QuestionLinks questions={questions.data?.pending_questions.filter((question) => pendingQuestionIDs?.includes(question.question_id))} open={(qid) => navigate(agentConversationPath(id, qid))} />}
+          {selectedQuestion && transcriptSettled && questionSeq === undefined &&
+            <QuestionTarget agentId={id} questionId={selectedQuestion} offline={offline} />}
           <TranscriptView agentId={id} events={events} sharedRoot={projects?.[agent.project]?.resource_dir ?? ""} sourceActive={!agent.archived} annotationsEnabled={agent.interface === "chat"} forkActionsEnabled={agent.interface === "chat" && !agent.archived} busy={agent.state === "busy"} fileTabs={fileTabs} onOpenFile={openFileInViewer} taskControl={agent.running && Boolean(agent.runtime_capabilities?.background_task_stop)} reveal={followUpSource.reveal ?? reveal} searchReveal={search.reveal} readingSearch={search.requested} panelSlots={panelSlots}
             filesList={{ open: filesList, setOpen: setFilesList, content: <FilesTab agentId={id} onReveal={revealInTranscript} onOpenFile={openFileInViewer} /> }}
             followUpsList={agent.project ? { open: pinnedView === "follow-ups", setOpen: setFollowUpsOpen, count: followUpCount, project: agent.project, origin: { agent_id: id, name: agent.name }, onOpenSource: openFollowUpSource } : undefined} />

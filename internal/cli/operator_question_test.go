@@ -20,12 +20,16 @@ const pendingQuestionFixture = `{"agent_id":"a","events":[],"pending_questions":
 // questionDashboard answers the windowed transcript read with one pending
 // question and records each POST /question body.
 func questionDashboard(t *testing.T, status int, reply string) (*[]map[string]any, func()) {
+	return questionDashboardWithFixture(t, status, reply, pendingQuestionFixture)
+}
+
+func questionDashboardWithFixture(t *testing.T, status int, reply, fixture string) (*[]map[string]any, func()) {
 	t.Helper()
 	var posts []map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == "GET" && r.URL.Path == "/api/sessions/a/transcript" && r.URL.Query().Get("limit") == "1":
-			_, _ = w.Write([]byte(pendingQuestionFixture))
+			_, _ = w.Write([]byte(fixture))
 		case r.Method == "POST" && r.URL.Path == "/api/sessions/a/question":
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -42,6 +46,22 @@ func questionDashboard(t *testing.T, status int, reply string) (*[]map[string]an
 		return &operatorClient{HTTP: server.Client(), BaseURL: server.URL}, nil
 	}
 	return &posts, func() { operatorClientFactory = old; server.Close() }
+}
+
+func TestOperatorAsyncQuestionModeIsExplicit(t *testing.T) {
+	const fixture = `{"agent_id":"a","events":[],"pending_questions":[{"question_id":"q_1","delivery":"async","answer_mode":"follow_up","fields":[{"key":"choice","kind":"text"}]}]}`
+	posts, done := questionDashboardWithFixture(t, 200, `{"question_id":"q_1","outcome":"answered"}`, fixture)
+	defer done()
+	args := []string{"answer", "a", "--question-id", "q_1", "--field", "choice=x"}
+	if _, err := runAgentCmd("", args...); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runAgentCmd("", append(args, "--start-follow-up")...); err != nil {
+		t.Fatal(err)
+	}
+	if len(*posts) != 2 || (*posts)[0]["answer_mode"] != "steer" || (*posts)[1]["answer_mode"] != "follow_up" {
+		t.Fatalf("posted modes = %#v", *posts)
+	}
 }
 
 func runAgentCmd(stdin string, args ...string) (string, error) {

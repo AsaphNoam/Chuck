@@ -34,7 +34,7 @@ export function QuestionCard({ agentId, event, live, disabled, onResolved, onCon
 }) {
   const question = event as unknown as QuestionRequest & { resolved?: string; answers?: Record<string, unknown> };
   const id = question.question_id;
-  const fields = question.fields ?? [];
+  const fields = questionFields(question);
   // This device's own answer shows at once, before any refetch lands. It names
   // its question, so a late reply never settles another one shown here.
   const [ownResult, setOwnResult] = useState<{ id: string; outcome: string; answers?: Record<string, unknown> }>();
@@ -56,7 +56,7 @@ export function ResolvedQuestion({ event, outcome, answers: recorded }: { event:
   const question = event as unknown as QuestionRequest & { answers?: Record<string, unknown> };
   unsaved.delete(question.question_id);
   const answers = recorded ?? question.answers ?? {};
-  const fields = question.fields ?? [];
+  const fields = questionFields(question);
   const shown = fields.filter((field) => answers[field.key] !== undefined);
   return (
     <article className="question-card resolved" data-ui="question-card" data-state={outcome === "answered" ? "answered" : outcome === "skipped" ? "skipped" : outcome === "timed_out" ? "timed-out" : outcome === "withdrawn" ? "withdrawn" : "cancelled"}>
@@ -86,6 +86,9 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
   conflictRead?: QuestionConflictRead;
 }) {
   const id = question.question_id;
+  const asynchronous = question.delivery === "async";
+  const mode = question.answer_mode;
+  const ready = !asynchronous || Boolean(mode);
   const [values, setValues] = useState<QuestionValues>(() => unsaved.get(id) ?? initialValues(fields));
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
@@ -94,8 +97,8 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
   const [localOutcomeRead, setLocalOutcomeRead] = useState<QuestionOutcomeRead>();
   const outcomeRead = conflictRead ? conflictRead.status : localOutcomeRead;
   const setOutcomeRead = conflictRead?.setStatus ?? setLocalOutcomeRead;
-  const remaining = useRemaining(question.expires_at);
-  const { answers, errors, valid } = buildAnswers(fields, values);
+  const remaining = useRemaining(asynchronous ? undefined : question.expires_at);
+  const { answers, errors, valid } = buildAnswers(fields, values, asynchronous);
   const formId = useId();
 
   const update = (key: string, value: QuestionValue) => {
@@ -117,19 +120,35 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
   };
 
   const send = async (action: "answer" | "skip") => {
-    if (busy || offline || outcomeRead || (action === "answer" && !valid)) return;
+    if (busy || offline || question.claimed || outcomeRead || (action === "answer" && (!ready || !valid))) return;
     setBusy(true);
     setError(null);
     try {
-      const result = await answerQuestion(agentId, action === "answer" ? { question_id: id, action, answers } : { question_id: id, action });
+      const result = await answerQuestion(agentId, action === "answer" ? { question_id: id, action, answers, answer_mode: mode } : { question_id: id, action });
       unsaved.delete(id);
       onResolved(result.outcome, action === "answer" ? recordedAnswers(fields, answers) : undefined);
     } catch (err) {
-      const failure = err as Error & { status?: number; details?: { field?: string } };
+      const failure = err as Error & { status?: number; details?: { field?: string; outcome?: string } };
       if (failure.status === 422 && failure.details?.field) {
         const field = failure.details.field;
-        setServerErrors((current) => ({ ...current, [field]: failure.message.replace(`${field}: `, "") }));
-        setTouched((current) => ({ ...current, [field]: true }));
+        if (fields.some((item) => item.key === field)) {
+          setServerErrors((current) => ({ ...current, [field]: failure.message.replace(`${field}: `, "") }));
+          setTouched((current) => ({ ...current, [field]: true }));
+        } else {
+          setError(failure.message);
+        }
+      } else if (asynchronous) {
+        if (failure.details?.outcome) {
+          unsaved.delete(id);
+          onResolved(failure.details.outcome);
+        } else {
+          setError(failure.status === 409 ? failure.message : "Check the question before trying again. Chuck could not confirm this submission.");
+        }
+        try {
+          await onConflict();
+        } catch {
+          setError("Could not refresh this question. Check the connection and reload the chat.");
+        }
       } else if (failure.status === 409) {
         unsaved.delete(id);
         await readOutcome();
@@ -171,10 +190,14 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
       <span className="permission-symbol" aria-hidden="true">?</span>
       <strong data-slot="title">Question</strong>
       <p data-slot="message" id={`${formId}-message`}>{question.message}</p>
-      <p data-slot="timer">
+      {!asynchronous ? <p data-slot="timer">
         {remaining > 0 ? <>Skips in <time>{remainingText(remaining)}</time> if unanswered</> : "Skipping…"}
         <span className="ad-visually-hidden" aria-live="polite">{remaining > 0 && remaining <= 60_000 ? "One minute left to answer." : ""}</span>
-      </p>
+      </p> : <>
+        {mode === "steer" && <p data-slot="timer">Agent keeps working</p>}
+        {!mode && <p data-slot="timer" role="status">{question.claimed ? "Checking answer delivery…" : "Checking answer availability…"}</p>}
+        <p data-slot="timer">Sending closes this card and leaves unanswered items out.</p>
+      </>}
       <form data-slot="fields" onSubmit={submit} onKeyDown={onKeyDown} noValidate>
         {fields.map((field) => (
           <QuestionFieldInput
@@ -190,8 +213,10 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
         {error && <p className="permission-error" data-slot="error" role="alert">{error}</p>}
         {/* The primary Submit sits last, after the safer Skip (FS-12.R61). */}
         <div data-slot="actions">
-          <button type="button" className="ad-button-secondary" disabled={busy || offline} onClick={() => void send("skip")}>Skip</button>
-          <button type="submit" className="ad-button-primary" disabled={busy || offline || !valid}>Submit</button>
+          <button type="button" className="ad-button-secondary" disabled={busy || offline || question.claimed} onClick={() => void send("skip")}>Skip</button>
+          <button type="submit" className="ad-button-primary" disabled={busy || offline || !ready || !valid}>
+            {mode === "follow_up" ? "Answer and start follow-up" : asynchronous ? "Send answer" : "Submit"}
+          </button>
         </div>
       </form>
     </article>
@@ -294,8 +319,8 @@ function recordedAnswers(fields: QuestionField[], answers: Record<string, unknow
 }
 
 /** Milliseconds left before the server deadline; the server stays authoritative. */
-function useRemaining(expiresAt: string) {
-  const deadline = Date.parse(expiresAt);
+function useRemaining(expiresAt?: string) {
+  const deadline = expiresAt ? Date.parse(expiresAt) : NaN;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (Number.isNaN(deadline)) return;
@@ -303,4 +328,15 @@ function useRemaining(expiresAt: string) {
     return () => window.clearInterval(timer);
   }, [deadline]);
   return Number.isNaN(deadline) ? Infinity : deadline - now;
+}
+
+function questionFields(question: QuestionRequest): QuestionField[] {
+  const fields = question.fields ?? [];
+  if (question.delivery !== "async") return fields;
+  return fields.filter((field) => !field.note_for).flatMap((field) => [
+    field,
+    ...fields.filter((note) => note.note_for === field.key).map((note) => ({
+      ...note, title: `Note for ${field.title || field.key}`,
+    })),
+  ]);
 }

@@ -1,5 +1,6 @@
 import { agentExists, getTranscript } from "./client";
 import { queryClient } from "./config";
+import { getQuestionActions, questionActionsKey } from "./questions";
 import type { AgentState, BusEvent, NotificationPayload, RuntimeActivity, TranscriptEvent } from "./types";
 import { useAgentStore } from "../store/agentStore";
 import { useAnnotationStore } from "../store/annotationStore";
@@ -79,10 +80,25 @@ class SseClient {
       // The server also ends an overflowed stream to land here: anything that
       // stream dropped is recovered only by these refetches (TS-03.R9).
       void queryClient.invalidateQueries();
+      const toasts = useUiStore.getState().toasts.filter(({ agentId, questionId }) => agentId && questionId);
+      for (const agentId of new Set(toasts.map((toast) => toast.agentId!))) {
+        void getQuestionActions(agentId).then(({ pending_questions }) => {
+          const live = new Set(pending_questions.map((question) => question.question_id));
+          for (const toast of toasts) {
+            if (toast.agentId === agentId && toast.questionId && !live.has(toast.questionId)) {
+              useUiStore.getState().dismissQuestion(agentId, toast.questionId);
+            }
+          }
+        }).catch(() => undefined);
+      }
     };
     this.es.onerror = () => useUiStore.getState().setConnection("reconnecting");
     this.es.addEventListener("state_update", (event) => this.onStateUpdate(event as MessageEvent<string>));
     this.es.addEventListener("new_message", (event) => this.onNewMessage(event as MessageEvent<string>));
+    this.es.addEventListener("question_actions", (event) => {
+      const { agent_id } = JSON.parse((event as MessageEvent<string>).data) as BusEvent<unknown>;
+      if (agent_id) this.refreshQuestionActions(agent_id);
+    });
     this.es.addEventListener("message_recency", (event) => {
       try {
         this.applyRecency("message_recency", JSON.parse((event as MessageEvent<string>).data) as RecencyEnvelope);
@@ -211,6 +227,12 @@ class SseClient {
     const envelope = JSON.parse(event.data) as BusEvent<TranscriptEvent>;
     if (!envelope.agent_id) return;
     const agentId = envelope.agent_id;
+    const kind = envelope.data.type ?? envelope.data.kind;
+    if (kind === "question_request" || kind === "question_resolved") {
+      this.refreshQuestionActions(agentId);
+      const data = (envelope.data.data ?? envelope.data) as { question_id?: string };
+      if (kind === "question_resolved" && data.question_id) useUiStore.getState().dismissQuestion(agentId, data.question_id);
+    }
     this.applyRecency("new_message", envelope);
     // An edit replaced active history: drop this view and read the whole
     // transcript again, never since a seq (FS-01.R61, TS-03.R91).
@@ -238,6 +260,11 @@ class SseClient {
     if (this.openAgents.has(agentId)) {
       useTranscriptStore.getState().appendMessage(agentId, envelope.data);
     }
+  }
+
+  private refreshQuestionActions(agentId: string) {
+    void queryClient.invalidateQueries({ queryKey: questionActionsKey(agentId) });
+    void queryClient.invalidateQueries({ queryKey: ["question-target", agentId] });
   }
 
   private applyRecency(type: string, envelope: RecencyEnvelope) {

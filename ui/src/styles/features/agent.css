@@ -1951,6 +1951,31 @@ a.agent-mini-card:focus-visible {
 /* An agent's question (TS-08.R183): the permission prompt's waiting frame with
    the message, time left, one fieldset per field, then Skip before the primary
    Submit (FS-12.R61). Desktop and phone differ only here, through layout. */
+.question-links,
+.question-target {
+  margin: var(--ad-space-3);
+}
+
+.question-links > summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.question-links ul {
+  display: grid;
+  gap: var(--ad-space-2);
+  list-style: none;
+  margin: var(--ad-space-2) 0 0;
+  padding: 0;
+}
+
+.question-links li button {
+  max-width: 100%;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .question-card {
   background: color-mix(in srgb, var(--ad-state-waiting) 5%, var(--ad-surface-raised));
   border: var(--ad-border-thin) solid color-mix(in srgb, var(--ad-state-waiting) 32%, var(--ad-surface-raised));

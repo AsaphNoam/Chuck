@@ -2578,6 +2578,10 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   - *Errors.* A pending request disables repeat actions. A `422` marks the named field. A `409`
     refetches and shows the resolved outcome while keeping the reader's place. Other failures
     keep the input and show the error (INV §8/§19).
+  - *Asynchronous actions (TS-04.R147).* Preserve draft fields when the active action becomes
+    a follow-up. Render the confirmed mode from the live projection and require a new activation.
+    Show the pending count and navigation even when a card is outside the transcript window.
+    A question notification focuses its exact card or reads the exact outcome via TS-03.R97.
   - *Time remaining.* The countdown derives from `expires_at`, and the server deadline is
     authoritative. An `aria-live` announcement is made once at one minute left.
   - *Resolved cards.* They show the outcome label and read-only values, and **Hidden** for

@@ -78,6 +78,7 @@ export interface AgentState {
   edit_recovery?: { request_id: string; message_seq: number; text: string; reason?: string };
   /** Terminal cleanup a failed start or switch still owes; Stop retries it (FS-09.A65). */
   terminal_recovery?: { phase: "startup" | "switch"; reason: string };
+  question_dispatch?: "sending" | "recovery_required";
   /** Driver saved with the last terminal session; Resume uses it by default. */
   terminal_driver?: string;
   interface: string;
@@ -156,6 +157,7 @@ export interface QuestionField {
   maximum?: number;
   min_items?: number;
   max_items?: number;
+  note_for?: string;
   secret: boolean;
 }
 
@@ -165,15 +167,20 @@ export interface QuestionRequest {
   tool_call_id?: string;
   message: string;
   fields: QuestionField[];
-  expires_at: string;
+  expires_at?: string;
+  delivery?: "async";
+  answer_mode?: QuestionAnswerMode;
+  claimed?: boolean;
 }
 
-export type QuestionOutcome = "answered" | "skipped" | "timed_out" | "cancelled" | "withdrawn";
+export type QuestionAnswerMode = "steer" | "follow_up";
+export type QuestionOutcome = "answered" | "skipped" | "timed_out" | "cancelled" | "withdrawn" | "superseded" | "delivery_unknown";
 
 /** question_resolved payload; a secret answer is `{hidden: true}`. */
 export interface QuestionResolved {
   question_id: string;
   outcome: QuestionOutcome;
+  request_id?: string;
   answers?: Record<string, string | number | boolean | string[] | { hidden: true }>;
 }
 
@@ -182,6 +189,7 @@ export interface NotificationPayload {
   notification_type: NotificationType;
   agent_id: string;
   agent_name?: string;
+  question_id?: string;
   address?: string;
   title: string;
   body?: string;

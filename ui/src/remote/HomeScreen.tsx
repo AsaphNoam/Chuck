@@ -11,12 +11,13 @@ import { projectTitle } from "../lib/labels";
 import { countNoun } from "../lib/agentStateCounts";
 import { pipelineAttentionText } from "../features/pipelines/pipelineLabels";
 import { hostNoun } from "../lib/host";
+import { agentConversationPath } from "../lib/agentConversation";
 const DEBOUNCE_MS = 400;
 
 /** itemPath is where a Home row opens. */
 export function itemPath(item: AttentionItem): string {
   if (item.kind === "run") return `/run/${encodeURIComponent(item.id)}`;
-  return `/agent/${encodeURIComponent(item.id)}`;
+  return agentConversationPath(item.id, item.question_id);
 }
 
 function relative(iso: string): string {

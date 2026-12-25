@@ -9,7 +9,7 @@ import type { Config } from "../schemas/config";
 import { notificationMuteKey, type BusEvent, type NotificationPayload } from "./types";
 import { pipelineUpdateSchema, type PipelineRunDetail } from "../schemas/pipeline";
 import { useAnnotationStore } from "../store/annotationStore";
-import { useUiStore } from "../store/uiStore";
+import { noticeQuestionOnce, useUiStore } from "../store/uiStore";
 import { ownerKey } from "../features/fileTabs/model";
 import { fileTabs } from "../features/fileTabs/store";
 import { listDrafts, purgeOwnerDrafts, restoreDrafts } from "../features/fileTabs/drafts";
@@ -106,6 +106,9 @@ export function onNotification(event: MessageEvent<string>, discoverUnsavedPermi
   discoverUnsavedPermission(notification);
   const cfg = queryClient.getQueryData<Config>(QUERY_KEYS.config);
   if (cfg?.notifications?.muted?.[notificationMuteKey(notification.notification_type)]) return;
+  const agentId = notificationAgentId(notification);
+  const questionId = notification.notification_type === "question_required" ? notification.question_id : undefined;
+  if (agentId && questionId && !noticeQuestionOnce(agentId, questionId)) return;
 
   const canDesktop =
     cfg?.notifications?.desktop_enabled !== false &&
@@ -114,12 +117,12 @@ export function onNotification(event: MessageEvent<string>, discoverUnsavedPermi
     "Notification" in window &&
     Notification.permission === "granted";
   if (canDesktop) {
-    const desktop = new Notification(notification.title, { body: notification.body, tag: notification.agent_id });
-    const agentId = notificationAgentId(notification);
+    const tag = questionId ? `${notification.agent_id}:question:${questionId}` : notification.agent_id;
+    const desktop = new Notification(notification.title, { body: notification.body, tag });
     if (agentId) {
       desktop.onclick = () => {
         window.focus();
-        openAgentConversation(agentId);
+        openAgentConversation(agentId, questionId);
         desktop.close();
       };
     }

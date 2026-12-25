@@ -1,7 +1,7 @@
 import React from "react";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, act, cleanup, fireEvent } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useParams, useSearchParams } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NotificationCenter } from "./NotificationCenter";
 import { ChatPanel } from "../chat/ChatPanel";
@@ -20,7 +20,8 @@ vi.mock("../../api/sse", () => ({
 }));
 
 function AgentRoute() {
-  return <p>conversation {useParams().id}</p>;
+  const [params] = useSearchParams();
+  return <><p>conversation {useParams().id}</p>{params.has("question") && <p>question {params.get("question")}</p>}</>;
 }
 
 function renderCenter() {
@@ -93,6 +94,33 @@ describe("NotificationCenter per-toast timers", () => {
     });
     expect(screen.queryByText("Delivered into the running turn.")).not.toBeInTheDocument();
     expect(screen.getByText("standing")).toBeInTheDocument();
+  });
+
+  it("keeps independently targeted questions for 18 seconds", () => {
+    renderCenter();
+    const question = (id: string) => ({
+      type: "notification" as const, notification_type: "question_required" as const,
+      agent_id: "alex", question_id: id, title: "Alex has a question", ts: "same-second",
+    });
+    act(() => {
+      useUiStore.getState().pushToast(question("q_one"));
+      useUiStore.getState().pushToast(question("q_two"));
+      useUiStore.getState().pushToast(question("q_two"));
+      useUiStore.getState().dismissAttention("alex");
+      useUiStore.getState().pushError("Ordinary alert");
+      vi.advanceTimersByTime(0);
+    });
+    act(() => { vi.advanceTimersByTime(6_000); });
+    expect(screen.queryByText("Ordinary alert")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Alex has a question" })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Dismiss notification" })[0]);
+    expect(screen.getByText("tasks page")).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(11_999); });
+    fireEvent.click(screen.getByRole("button", { name: "Alex has a question" }));
+    expect(screen.getByText("question q_two")).toBeInTheDocument();
+    act(() => { useUiStore.getState().pushToast(question("q_three")); });
+    act(() => { vi.advanceTimersByTime(18_000); });
+    expect(screen.queryByRole("button", { name: "Alex has a question" })).not.toBeInTheDocument();
   });
 });
 

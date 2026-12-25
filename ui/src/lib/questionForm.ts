@@ -59,7 +59,7 @@ function wireDateTime(text: string) {
 
 /** Validates values and builds the answers payload. Empty optional fields are
  * omitted; errors are keyed by field. */
-export function buildAnswers(fields: QuestionField[], values: QuestionValues) {
+export function buildAnswers(fields: QuestionField[], values: QuestionValues, asynchronous = false) {
   const errors: Record<string, string> = {};
   const answers: Record<string, unknown> = {};
   for (const field of fields) {
@@ -97,7 +97,7 @@ export function buildAnswers(fields: QuestionField[], values: QuestionValues) {
       }
       default: {
         const text = String(value ?? "");
-        if (text === "") {
+        if (text === "" || (asynchronous && field.kind === "text" && !text.trim())) {
           if (field.required) errors[field.key] = field.kind === "single" ? "Choose one." : "Required.";
           break;
         }
@@ -114,7 +114,7 @@ export function buildAnswers(fields: QuestionField[], values: QuestionValues) {
       }
     }
   }
-  return { answers, errors, valid: Object.keys(errors).length === 0 };
+  return { answers, errors, valid: Object.keys(errors).length === 0 && (!asynchronous || Object.keys(answers).length > 0) };
 }
 
 const OUTCOME_LABELS: Record<QuestionOutcome, string> = {
@@ -123,6 +123,8 @@ const OUTCOME_LABELS: Record<QuestionOutcome, string> = {
   timed_out: "Skipped — no answer in 5 minutes",
   cancelled: "Cancelled",
   withdrawn: "Withdrawn",
+  superseded: "Closed when a new turn started",
+  delivery_unknown: "Delivery could not be confirmed",
 };
 
 export function outcomeLabel(outcome: string): string {

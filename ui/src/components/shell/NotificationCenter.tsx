@@ -1,14 +1,14 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { openAgentConversation, registerConversationNavigator } from "../../lib/agentConversation";
-import { OUTCOME_TOAST_MS, useUiStore, type ToastItem } from "../../store/uiStore";
+import { NORMAL_TOAST_MS, OUTCOME_TOAST_MS, useUiStore, type ToastItem } from "../../store/uiStore";
 
 // Toast owns its own auto-dismiss timer (6s unless the toast names a shorter
 // life), keyed to its id, so a newly pushed toast doesn't restart the timers of
 // older ones (the previous single effect depended on the whole toasts array,
 // resetting every timer on each new toast so older toasts lingered).
 function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: string) => void }) {
-  const life = toast.durationMs ?? 6_000;
+  const life = toast.durationMs ?? NORMAL_TOAST_MS;
   useEffect(() => {
     const timer = window.setTimeout(() => dismiss(toast.id), life);
     return () => window.clearTimeout(timer);
@@ -17,7 +17,7 @@ function Toast({ toast, dismiss }: { toast: ToastItem; dismiss: (id: string) => 
   // An agent toast opens that agent's conversation (FS-02.R64); an error toast
   // names no agent and only dismisses.
   const open = () => {
-    if (toast.agentId) openAgentConversation(toast.agentId);
+    if (toast.agentId) openAgentConversation(toast.agentId, toast.questionId);
     dismiss(toast.id);
   };
 

@@ -60,9 +60,12 @@ Follow the selected skill. Archives are not live queues.
   The generation worker and guarded API now own async requests and answer
   receipts through settlement. Focused race checks covered disconnect,
   successor fencing, pre-write completion, idle consent, deadline and Stop.
-  The pinned adapter schema matches the stored test fixture. Next are the
-  desktop and phone checkpoint, the full adapter queue probe, browser capture,
-  and broad checks on an isolated pin after R79 and R193 review.
+  The pinned adapter schema matches the stored test fixture. Desktop and
+  phone share the live form, exact question navigation and mode conflict
+  handling. The 175 focused UI checks and the loopback exact-card route and
+  paired-device guard checks passed. Next are the full adapter queue probe,
+  browser capture and broad checks on an isolated pin. R79 released the Go
+  slot and R193 review finished. R193 repair uses its own UI snapshot.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,

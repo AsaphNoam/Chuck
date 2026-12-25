@@ -22,6 +22,7 @@ type operatorQuestionField struct {
 
 type operatorQuestion struct {
 	QuestionID string                  `json:"question_id"`
+	Delivery   string                  `json:"delivery"`
 	Fields     []operatorQuestionField `json:"fields"`
 }
 
@@ -52,15 +53,23 @@ func newAgentQuestionCmds() []*cobra.Command {
 		if qid == "" {
 			return operatorInvalid("--question-id is required")
 		}
-		answers, err := operatorQuestionAnswers(c, args[0], qid)
+		question, err := readOperatorQuestion(c, args[0], qid)
+		if err != nil {
+			return err
+		}
+		answers, err := operatorQuestionAnswers(c, question.Fields)
 		if err != nil {
 			return err
 		}
 		body := map[string]any{"question_id": qid, "action": "answer", "answers": answers}
 		followUp, _ := c.Flags().GetBool("start-follow-up")
-		body["answer_mode"] = "steer"
-		if followUp {
-			body["answer_mode"] = "follow_up"
+		if question.Delivery == "async" {
+			body["answer_mode"] = "steer"
+			if followUp {
+				body["answer_mode"] = "follow_up"
+			}
+		} else if followUp {
+			return operatorInvalid("--start-follow-up requires an asynchronous question")
 		}
 		return operatorRun(c, "POST", "/api/sessions/"+url.PathEscape(args[0])+"/question", body, nil)
 	}
@@ -108,7 +117,49 @@ func operatorPendingQuestionsRaw(c *cobra.Command, id string) (json.RawMessage, 
 	return body.Pending, nil
 }
 
-func operatorQuestionAnswers(c *cobra.Command, id, qid string) (map[string]json.RawMessage, error) {
+func readOperatorQuestion(c *cobra.Command, id, qid string) (operatorQuestion, error) {
+	raw, err := operatorPendingQuestionsRaw(c, id)
+	if err != nil {
+		return operatorQuestion{}, err
+	}
+	var pending []operatorQuestion
+	if json.Unmarshal(raw, &pending) != nil {
+		return operatorQuestion{}, &operatorError{Code: "invalid_response", Message: "dashboard returned invalid questions", ExitCode: 1}
+	}
+	for _, q := range pending {
+		if q.QuestionID == qid {
+			return q, nil
+		}
+	}
+	var out struct {
+		Question   operatorQuestion `json:"question"`
+		Resolution struct {
+			Outcome string `json:"outcome"`
+		} `json:"resolution"`
+	}
+	client, err := commandClient(c)
+	if err != nil {
+		return out.Question, err
+	}
+	ctx, cancel, err := operatorContext(c)
+	if err != nil {
+		return out.Question, err
+	}
+	defer cancel()
+	data, err := client.Request(ctx, "GET", "/api/sessions/"+url.PathEscape(id)+"/question?question_id="+url.QueryEscape(qid), nil, nil)
+	if err != nil {
+		return out.Question, err
+	}
+	if json.Unmarshal(data, &out) != nil || out.Question.QuestionID != qid {
+		return out.Question, &operatorError{Code: "invalid_response", Message: "dashboard returned an invalid question", ExitCode: 1}
+	}
+	if out.Resolution.Outcome != "" {
+		return out.Question, &operatorError{Code: "conflict", Message: "question outcome: " + out.Resolution.Outcome, ExitCode: 1}
+	}
+	return out.Question, nil
+}
+
+func operatorQuestionAnswers(c *cobra.Command, questionFields []operatorQuestionField) (map[string]json.RawMessage, error) {
 	answers := map[string]json.RawMessage{}
 	if file, _ := c.Flags().GetString("answers-file"); file != "" {
 		data, err := operatorReadInput(c, file)
@@ -123,24 +174,9 @@ func operatorQuestionAnswers(c *cobra.Command, id, qid string) (map[string]json.
 	if len(pairs) == 0 {
 		return answers, nil
 	}
-	raw, err := operatorPendingQuestionsRaw(c, id)
-	if err != nil {
-		return nil, err
-	}
-	var pending []operatorQuestion
-	_ = json.Unmarshal(raw, &pending)
 	fields := map[string]operatorQuestionField{}
-	found := false
-	for _, q := range pending {
-		if q.QuestionID == qid {
-			found = true
-			for _, f := range q.Fields {
-				fields[f.Key] = f
-			}
-		}
-	}
-	if !found {
-		return nil, &operatorError{Code: "conflict", Message: "that question is no longer pending", ExitCode: 1}
+	for _, field := range questionFields {
+		fields[field.Key] = field
 	}
 	multi := map[string][]string{}
 	for _, pair := range pairs {

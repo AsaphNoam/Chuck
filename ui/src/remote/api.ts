@@ -52,6 +52,7 @@ export interface AttentionItem {
   state: string;
   reason: string;
   agent_id?: string;
+  question_id?: string;
   stage_number?: number;
   stage_count?: number;
   outcome?: string;

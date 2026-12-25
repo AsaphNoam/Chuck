@@ -25,7 +25,7 @@ export const rememberPaired = (paired: boolean) =>
 export const wasPaired = () => localStorage.getItem(PAIRED_KEY) === "1";
 
 /** Events that can change what Home shows. */
-const homeEvents = ["state_update", "task_update", "pipeline_update", "notification"];
+const homeEvents = ["state_update", "task_update", "pipeline_update", "notification", "question_actions"];
 
 // Connection recovery (FS-20.R51–R53, TS-13.R27–R28). One owner per page: at
 // most one source, one health read and one deadline (liveness, opening,
@@ -273,5 +273,6 @@ function open(gen: number) {
   onLiveEvent("runtime_activity", admitReasoning);
   onLiveEvent("message_recency", onMessageRecency);
   onLiveEvent("input_recovery_changed", onInputRecoveryChanged);
+  onLiveEvent("question_actions", onNewMessage);
   onLiveEvent("new_message", onNewMessage);
 }

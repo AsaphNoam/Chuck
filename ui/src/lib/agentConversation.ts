@@ -2,8 +2,9 @@ import type { NotificationPayload } from "../api/types";
 
 // One conversation path for every notification surface (TS-03.R51, INV §2):
 // toasts and desktop Web Notifications both open it through the app router.
-export function agentConversationPath(agentId: string) {
-  return `/agent/${encodeURIComponent(agentId)}`;
+export function agentConversationPath(agentId: string, questionId?: string) {
+  const path = `/agent/${encodeURIComponent(agentId)}`;
+  return questionId ? `${path}?question=${encodeURIComponent(questionId)}` : path;
 }
 
 const AGENT_NOTIFICATION_TYPES = new Set(["permission_required", "question_required", "waiting_input", "done", "budget_exceeded"]);
@@ -23,6 +24,6 @@ export function registerConversationNavigator(navigate: ((path: string) => void)
   navigateTo = navigate;
 }
 
-export function openAgentConversation(agentId: string) {
-  navigateTo?.(agentConversationPath(agentId));
+export function openAgentConversation(agentId: string, questionId?: string) {
+  navigateTo?.(agentConversationPath(agentId, questionId));
 }

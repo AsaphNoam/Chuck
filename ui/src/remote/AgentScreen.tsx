@@ -9,6 +9,8 @@ import { RunningTaskControls } from "../components/chat/RunningTasks";
 import type { AgentState, AnnotationDraft, AttachmentDescriptor, QuestionRequest, TranscriptEvent } from "../api/types";
 import { usePhoneHistory } from "./usePhoneHistory";
 import { QuestionCard, type QuestionConflictRead, type QuestionOutcomeRead } from "../components/chat/renderers/QuestionCard";
+import { QuestionLinks, QuestionTarget } from "../components/chat/QuestionNavigation";
+import { agentConversationPath } from "../lib/agentConversation";
 import { useAnnotationStore } from "../store/annotationStore";
 import { useReasoningStore } from "../store/reasoningStore";
 import { foldTranscript, normalizeEvent, undeliveredQueued } from "../lib/conversation";
@@ -145,7 +147,7 @@ function PermissionCard({ agent, event, latest, disabled, onSettled }: {
 /** PhoneQuestionCard pins the oldest pending question like a permission, with
  *  the agent and its latest message (FS-20.R63). The first answer from any
  *  device wins; a lost race refetches and shows the recorded outcome. */
-function PhoneQuestionCard({ agent, question, live, latest, disabled, onSettled, onConflict, conflictRead }: {
+function PhoneQuestionCard({ agent, question, live, latest, disabled, onSettled, onConflict, conflictRead, targeted }: {
   agent: AgentState;
   question: QuestionRequest;
   live: string[];
@@ -154,10 +156,17 @@ function PhoneQuestionCard({ agent, question, live, latest, disabled, onSettled,
   onSettled: () => void;
   onConflict: () => Promise<void>;
   conflictRead: QuestionConflictRead;
+  targeted: boolean;
 }) {
   const { data: roles } = useRoles();
+  const target = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!targeted) return;
+    target.current?.scrollIntoView?.({ block: "nearest" });
+    target.current?.focus({ preventScroll: true });
+  }, [question.question_id, targeted]);
   return (
-    <section className="phone-card phone-decision phone-question" aria-label="Agent question">
+    <section ref={target} tabIndex={targeted ? -1 : undefined} className="phone-card phone-decision phone-question" aria-label="Agent question">
       <p className="phone-card-kicker">{agentTitle(agent, roles?.[agent.role])} has a question</p>
       {latest && (
         <blockquote className="phone-quote">
@@ -294,6 +303,16 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const [runtimeOpen, setRuntimeOpen] = useState(false);
   const runtimeOptions = useQuery({ queryKey: ["runtime-options"], queryFn: getRuntimeOptions });
   const [tab, setTab] = useState<"chat" | "files" | "manage">("chat");
+  const [questionId, setQuestionId] = useState(() => new URLSearchParams(window.location.search).get("question"));
+  useEffect(() => {
+    const read = () => {
+      const id = new URLSearchParams(window.location.search).get("question");
+      setQuestionId(id);
+      if (id) setTab("chat");
+    };
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  }, []);
   const readerHistory = usePhoneOverlay<"open">(`file:${agentId}`);
   const readerOpen = readerHistory.value === "open";
   const archived = !!agent?.archived;
@@ -521,7 +540,9 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const latest = transcript.data?.latest_assistant ?? "";
   const pendingQuestions = transcript.data?.pending_questions;
   const liveQuestions = useMemo(() => pendingQuestions?.map((question) => question.question_id), [pendingQuestions]);
-  const pinnedQuestion = pendingQuestions?.[0];
+  const pinnedQuestion = questionId
+    ? pendingQuestions?.find((question) => question.question_id === questionId)
+    : pendingQuestions?.find((question) => question.delivery !== "async");
   // Chat tab contents remount. Keep a known-closed question read-only until a
   // current window removes it from the agent's pending set.
   const [conflictReads, setConflictReads] = useState<Record<string, QuestionOutcomeRead | undefined>>({});
@@ -633,7 +654,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const status = agentStatus(agent);
   const resumeInChat = !agent.running && chat && tab === "chat";
   const resumeButton = (
-    <button type="button" className={resumeInChat ? "ad-button-primary" : "ad-button-secondary"} disabled={offline || busy} onClick={() => void act(() => resumeAgent(agentId))}>Resume</button>
+    <button type="button" className={resumeInChat ? "ad-button-primary" : "ad-button-secondary"} disabled={offline || busy || agent.question_dispatch === "recovery_required"} onClick={() => void act(() => resumeAgent(agentId))}>Resume</button>
   );
   // The effort button steps through the live model's efforts in order and wraps;
   // "model default" counts as the model's default effort.
@@ -675,6 +696,11 @@ export function AgentScreen({ agentId }: { agentId: string }) {
       {chat && tab !== "manage" && <PhoneAnnotationButton sourceId={agentId} onOpen={() => setTrayOpen(true)} />}
       <PhoneAnnotations delivery={delivery} open={trayOpen} focusNewest={focusNewest} onClose={closeTray} />
       {epoch > 0 && transcript.isError && <p className="phone-error" role="alert">Could not reload the edited conversation: {errorText(transcript.error)}</p>}
+      {agent.question_dispatch === "sending" && <p className="phone-meta" role="status">Checking answer delivery. New turns will wait.</p>}
+      {agent.question_dispatch === "recovery_required" && <section className="phone-card">
+        <p role="status">Chuck has yet to verify that the previous Codex session ended. Retry cleanup before resuming.</p>
+        {!agent.running && <button type="button" className="ad-button-secondary" disabled={offline || busy} onClick={() => void act(() => stopAgent(agentId))}>Retry cleanup</button>}
+      </section>}
       {!agent.running && !resumeInChat && tab !== "manage" && error && <p className="phone-error" role="alert">{error}</p>}
       {!showReader && <FileTabsNotice />}
       {(tab === "files" || showReader) && <section className="phone-section phone-files" aria-label="Files">
@@ -739,6 +765,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         <p className="phone-empty">This is a terminal agent. Its terminal is on the {hostNoun()}; the phone shows its status only.</p>
       ) : (
         <>
+          <QuestionLinks questions={pendingQuestions} open={(qid) => navigate(agentConversationPath(agentId, qid))} />
           {loadingOlder ? (
             <p className="phone-meta" role="status">Loading earlier messages…</p>
           ) : canShowEarlier && (
@@ -763,12 +790,16 @@ export function AgentScreen({ agentId }: { agentId: string }) {
           {pending && <PermissionCard agent={agent} event={pending} latest={latest} disabled={offline} onSettled={refresh} />}
           {pinnedQuestion && liveQuestions && (
             <PhoneQuestionCard key={pinnedQuestion.question_id} agent={agent} question={pinnedQuestion} live={liveQuestions}
-              latest={pending ? "" : latest} disabled={offline} onSettled={refresh}
+              latest={pending ? "" : latest} disabled={offline || (pinnedQuestion.delivery === "async" && transcript.isPlaceholderData)} onSettled={refresh}
+              targeted={questionId === pinnedQuestion.question_id}
               conflictRead={{
                 status: conflictReads[pinnedQuestion.question_id],
                 setStatus: (status) => setConflictReads((current) => ({ ...current, [pinnedQuestion.question_id]: status })),
               }}
               onConflict={async () => { await transcript.refetch({ throwOnError: true }); }} />
+          )}
+          {questionId && !pinnedQuestion && (offline || (transcript.data && !transcript.isPlaceholderData)) && (
+            <QuestionTarget agentId={agentId} questionId={questionId} offline={offline} phone />
           )}
           <QueuedInput agentId={agentId} queued={queuedInput} phone />
           {agent.runtime_capabilities?.antigravity_history && <RunningTaskControls key={agent.generation} agent={agent} events={events} offline={offline} phone />}
