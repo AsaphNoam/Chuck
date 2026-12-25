@@ -1148,7 +1148,11 @@ resources `cancel-before-submit/`. Execution has the shared runtime edit window.
   Project resources `agent-execution-lifecycle/archive-checkout/review_cancel_test.go`
   reproduces with `go test -race -tags sqlite_fts5 ./internal/server -run '^TestReviewHTTP$' -cpu=1 -count=5`.
   The five existing focused gate tests passed three shuffled race runs.
-  No separate checkout finding. Next, execution owner runs `/fix` for this unit.
+  No separate checkout finding. Repair source `507d4c1e` passed focused plain
+  checks, ten FTS5 race repetitions, the tagged build and spec checks. Both
+  new regressions failed in all five pre-fix repetitions. The orchestrator
+  owns the independent check. The shared verifier has the repair source for
+  the next full Go pin. Evidence is under `agent-execution-lifecycle/archive-cancel/`.
 
 ### Conversation and frontend architecture R189 (`8e9bce3e`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
