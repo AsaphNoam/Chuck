@@ -47,6 +47,41 @@ func thinkTankUpdateFor(d state.ThinkTankDetail) thinkTankUpdate {
 	return u
 }
 
+// thinkTankLiveActivityLimit bounds one think_tank_activity SSE payload; a
+// larger record is announced and refetched over REST (TS-14.R16, INV §16).
+const thinkTankLiveActivityLimit = 256 << 10
+
+type thinkTankActivityWire struct {
+	Version   int             `json:"version"`
+	RoomID    string          `json:"room_id"`
+	Seq       int64           `json:"seq"`
+	AttemptID string          `json:"attempt_id"`
+	AgentID   string          `json:"agent_id"`
+	AgentName string          `json:"agent_name"`
+	Project   string          `json:"project"`
+	SourceSeq int64           `json:"source_seq"`
+	Truncated bool            `json:"truncated,omitempty"`
+	Published bool            `json:"published,omitempty"`
+	Event     json.RawMessage `json:"event,omitempty"`
+	CreatedAt string          `json:"created_at"`
+}
+
+func thinkTankActivityFor(a state.ThinkTankActivity) thinkTankActivityWire {
+	return thinkTankActivityWire{Version: thinkTankWireVersion, RoomID: a.RoomID, Seq: a.Seq, AttemptID: a.AttemptID,
+		AgentID: a.AgentID, AgentName: a.AgentName, Project: a.Project, SourceSeq: a.SourceSeq,
+		Truncated: a.Truncated, Published: a.Published, Event: json.RawMessage(a.Payload), CreatedAt: a.CreatedAt.Format("2006-01-02T15:04:05Z07:00")}
+}
+
+// thinkTankActivityLive omits an oversized event body; the client refetches
+// that record over REST.
+func thinkTankActivityLive(a state.ThinkTankActivity) thinkTankActivityWire {
+	w := thinkTankActivityFor(a)
+	if len(a.Payload) > thinkTankLiveActivityLimit {
+		w.Event = nil
+	}
+	return w
+}
+
 func (s *Server) publishThinkTankUpdate(d state.ThinkTankDetail) {
 	s.eventBus.Publish("think_tank_update", nil, thinkTankUpdateFor(d))
 	// A pipeline room's phase projects onto its run: hold/failure pauses it,

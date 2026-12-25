@@ -102,7 +102,7 @@ func (s *Server) progressThinkTanks(ctx context.Context) {
 // is in flight or no slot is free is retried when a slot is released.
 func (s *Server) dispatchThinkTanks(ctx context.Context) *sync.WaitGroup {
 	var wg sync.WaitGroup
-	s.retryThinkTankFailures()
+	s.roomTurns.retryThinkTankFailures()
 	ids, err := s.stateStore.ListActiveThinkTankRooms()
 	if err != nil {
 		s.log.Debug("list think tanks", "err", err)
@@ -291,7 +291,7 @@ func (s *Server) startThinkTankTurn(ctx context.Context, d state.ThinkTankDetail
 		})
 		if err == nil {
 			begun = &a
-			s.beginThinkTankCapture(agentID, a, member.AgentName, member.Project)
+			s.roomTurns.beginThinkTankCapture(agentID, a, member.AgentName, member.Project)
 		}
 		return err
 	}
@@ -299,7 +299,7 @@ func (s *Server) startThinkTankTurn(ctx context.Context, d state.ThinkTankDetail
 	// out has no turn end to settle it; fail it now so the room shows the
 	// intervention instead of a turn that never finishes (TS-14.R6).
 	abandon := func(cause error) {
-		s.abandonThinkTankStart(agentID, begun, cause)
+		s.roomTurns.abandonThinkTankStart(agentID, begun, cause)
 	}
 	if _, err := s.stateStore.ReadRunning(agentID); err == nil {
 		if !s.claimLifecycle(agentID) {
@@ -417,31 +417,10 @@ func (s *Server) launchThinkTankSetup(ctx context.Context, d state.ThinkTankDeta
 	}
 }
 
-// Requested Stop suppresses turn_end. Settle only attempts owned by the exiting
-// generation, releasing capture and allowance-free intervention on every exit.
 func (s *Server) interruptThinkTankOnExit(agentID, generation, cause string, ending runtime.TurnOutcome) {
-	attempts, err := s.stateStore.RunningThinkTankAttempts(agentID, generation)
-	if err != nil {
-		s.log.Warn("read exiting think tank attempts", "agent", agentID, "err", err)
-		return
+	if s.roomTurns.interruptThinkTankOnExit(agentID, generation, cause, ending) {
+		s.kickThinkTanks()
 	}
-	// This runs before the interrupted turn's turn_end reaches the room, so it
-	// names the ending that event will carry (TS-01.R42): an accepted Cancel
-	// that ended the process is a cancelled turn, not an unrelated exit.
-	reason := "The agent stopped (" + cause + "). Retry explicitly, or end the discussion."
-	if ending == runtime.TurnCancelled {
-		reason = thinkTankStopText(ending) + " The agent stopped. Retry explicitly, or end the discussion."
-	}
-	for _, a := range attempts {
-		s.endThinkTankCapture(agentID, generation, a.TurnID)
-		f, err := s.failThinkTankAttempt(agentID, generation, a.TurnID, reason)
-		if err == nil {
-			s.publishThinkTankUpdate(f.Detail)
-		} else if !errors.Is(err, state.ErrNotFound) {
-			s.log.Warn("settle exiting think tank attempt", "agent", agentID, "err", err)
-		}
-	}
-	s.kickThinkTanks()
 }
 
 // roomPlacement is where a room's fresh agents start: the room-title group, or
@@ -532,46 +511,12 @@ func (s *Server) launchThinkTankJudge(ctx context.Context, d state.ThinkTankDeta
 	s.kickThinkTanks()
 }
 
-// finishThinkTankTurn settles the room attempt owned by exactly this event's
-// generation and executing turn id (TS-14.R6). Any other turn end may free a
-// waiting speaker, so it only nudges the loop.
+// finishThinkTankTurn settles synchronously before the runtime can release a
+// successor. Any turn end can also free a waiting speaker.
 func (s *Server) finishThinkTankTurn(ev runtime.Event) {
 	defer s.kickThinkTanks()
-	if ev.TurnID == "" {
-		return
-	}
-	outcome, _, _ := runtime.DecodeTurnEnd(ev)
-	var finish state.ThinkTankFinish
-	var err error
-	captureFailed := s.endThinkTankCapture(ev.AgentID, ev.Generation, ev.TurnID)
-	if retained, ok := s.retainedThinkTankFailure(ev.AgentID, ev.Generation, ev.TurnID); ok {
-		// An uncommitted failure fences finalization until it commits.
-		finish, err = s.failThinkTankAttempt(ev.AgentID, ev.Generation, ev.TurnID, retained)
-	} else if captureFailed {
-		// Storage failure prevents final publication (TS-14.R10).
-		finish, err = s.failThinkTankAttempt(ev.AgentID, ev.Generation, ev.TurnID,
-			"Room activity for this turn could not be saved.")
-	} else if outcome == runtime.TurnCompleted {
-		finish, err = s.stateStore.FinalizeThinkTankAttemptAt(ev.AgentID, ev.Generation, ev.TurnID, ev.Seq)
-	} else {
-		finish, err = s.failThinkTankAttempt(ev.AgentID, ev.Generation, ev.TurnID, thinkTankStopText(outcome))
-	}
-	if errors.Is(err, state.ErrNotFound) {
-		return
-	}
-	if err != nil {
-		// A store failure leaves the attempt running, which holds the room; it
-		// is never published from assistant output instead (R6, R10). Say so in
-		// the room: stopping the speaker fences the attempt.
-		s.log.Warn("finish think tank turn", "agent", ev.AgentID, "err", err)
-		attempts, _ := s.stateStore.RunningThinkTankAttempts(ev.AgentID, ev.Generation)
-		for _, a := range attempts {
-			if a.TurnID == ev.TurnID {
-				if held, err := s.stateStore.SetThinkTankHold(a.RoomID, "The turn's result could not be saved. Stop the speaker to recover, then resume or end the discussion."); err == nil {
-					s.publishThinkTankUpdate(held)
-				}
-			}
-		}
+	finish, ok := s.roomTurns.settle(ev)
+	if !ok {
 		return
 	}
 	s.publishThinkTankUpdate(finish.Detail)
@@ -583,22 +528,5 @@ func (s *Server) finishThinkTankTurn(ev runtime.Event) {
 				s.log.Warn("accept pipeline room output", "run", room.PipelineRunID, "err", err)
 			}
 		}()
-	}
-}
-
-func thinkTankStopText(outcome runtime.TurnOutcome) string {
-	switch outcome {
-	case runtime.TurnCancelled:
-		return "The turn was cancelled."
-	case runtime.TurnProviderTruncated:
-		return "The turn was cut off at the provider's output limit."
-	case runtime.TurnRequestLimit:
-		return "The turn stopped at the provider's request limit."
-	case runtime.TurnRefused:
-		return "The provider refused the request."
-	case runtime.TurnProcessEnded:
-		return "The agent process exited."
-	default:
-		return "The provider reported an error."
 	}
 }

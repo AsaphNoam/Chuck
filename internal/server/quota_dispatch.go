@@ -287,7 +287,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		var err error
 		started, err = s.registry.StartActivation(ctx, q.AgentID, kind, before)
 		if !started {
-			s.abandonThinkTankStart(q.AgentID, begun, err)
+			s.roomTurns.abandonThinkTankStart(q.AgentID, begun, err)
 		}
 		if errors.Is(err, errQuotaSelectionChanged) {
 			return nil
@@ -509,7 +509,7 @@ func (s *Server) beginQuotaRoomTurn(q state.QuotaIntent, generation, turn string
 			name, project = m.AgentName, m.Project
 		}
 	}
-	s.beginThinkTankCapture(q.AgentID, a, name, project)
+	s.roomTurns.beginThinkTankCapture(q.AgentID, a, name, project)
 	return a, nil
 }
 

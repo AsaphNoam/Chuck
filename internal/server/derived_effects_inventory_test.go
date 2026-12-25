@@ -26,6 +26,7 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 	}{
 		{"park the dependents of a parked task", "server.runTaskDispatcher", "server.reconcileParkedTaskSources", "ParkedTaskSourcesAfter", "parkedTaskAfter"},
 		{"rediscover rooms with pending work", "server.startThinkTanks", "server.dispatchThinkTanks", "ListActiveThinkTankRooms", ""},
+		{"retry retained room failures", "server.dispatchThinkTanks", "server.retryThinkTankFailures", "failThinkTankAttempt", ""},
 		{"project a room phase onto its run", "server.startThinkTanks", "server.syncPipelineRoomPhases", "SyncRoomPhase", "roomPhaseAfter"},
 		{"accept a published synthesis after a missed kick", "server.startThinkTanks", "pipeline.AcceptRoomOutputs", "PendingThinkTankStageOutputs", ""},
 		{"release a runtime after a reported or yielded turn", "server.runTaskDispatcher", "server.reconcileTaskCleanup", "DueTaskCleanup", ""},
@@ -61,7 +62,7 @@ func TestCompositionInvocationOrder(t *testing.T) {
 		function string
 		order    []string
 	}{
-		{"New", []string{"recoverAttachmentStorage", "SetHistoryPublisher", "SetEventSink", "SetExitHook"}},
+		{"New", []string{"newRoomTurnService", "recoverAttachmentStorage", "SetHistoryPublisher", "SetEventSink", "SetExitHook"}},
 		{"recoverAndPublish", []string{
 			"recoverIncompleteLaunches", "recoverEdits", "startReconciliationSweep",
 			"RecoverQuotaClaims", "repairQuotaNotices", "RecoverMailActivations",

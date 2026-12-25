@@ -140,12 +140,7 @@ type Server struct {
 	// thinkTankOpeningSlots bounds concurrent opening starts process-wide
 	// (TS-14.R23).
 	thinkTankOpeningSlots chan struct{}
-	// thinkTankCaptures maps an agent to its running room attempt capture.
-	thinkTankCaptureMu sync.Mutex
-	thinkTankCaptures  map[string]*thinkTankCapture
-	// thinkTankFailures retains attempt failures whose transition has not
-	// committed yet, also under thinkTankCaptureMu.
-	thinkTankFailures map[thinkTankAttemptKey]string
+	roomTurns             *roomTurnService
 	// taskStartMu protects taskStartLocks. The locks themselves are per task, so
 	// unrelated task launches retain the configured concurrency (INV §5).
 	taskStartMu    sync.Mutex
@@ -394,8 +389,6 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		thinkTankSlots:            make(chan struct{}, thinkTankProgressBatch),
 		thinkTankRooms:            map[string]struct{}{},
 		thinkTankOpeningSlots:     make(chan struct{}, thinkTankOpeningStartsTotal),
-		thinkTankCaptures:         map[string]*thinkTankCapture{},
-		thinkTankFailures:         map[thinkTankAttemptKey]string{},
 		taskStartLocks:            map[string]*taskStartLock{},
 		startupStartRetries:       map[string]string{},
 		cfg:                       cfg,
@@ -419,6 +412,10 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		worktreeLocks:             map[string]*worktreeLock{},
 		repoBackedCache:           map[string]repoBackedEntry{},
 	}
+	s.roomTurns = newRoomTurnService(stateStore, log, msg.ToolNames(),
+		func(activity state.ThinkTankActivity) {
+			eventBus.Publish("think_tank_activity", nil, thinkTankActivityLive(activity))
+		}, s.publishThinkTankUpdate)
 	s.newRemoteNode = func() (remote.Node, error) {
 		return remote.NewTSNetNode(filepath.Join(cfgStore.Home(), "remote", "tailscale"), remoteHostname, log)
 	}
@@ -508,7 +505,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 					s.log.Error("confirm quota continuation progress", "agent", ev.AgentID, "err", err)
 				}
 			}
-			s.captureThinkTankEvent(obs)
+			s.roomTurns.captureThinkTankEvent(obs)
 			if ev.Type == runtime.EvPermissionRequest || ev.Type == runtime.EvPermissionResolved {
 				s.handlePermissionEvent(ev)
 			}

@@ -63,8 +63,17 @@ Follow the selected skill. Archives are not live queues.
   pipeline and checks pipeline's server import boundary. The writer inventory also tracks
   activation, room attempt and attachment receipt updates across `internal/`. Focused checks
   passed twice shuffled, with SQLite FTS5, and twice with the race detector for the room loop
-  and composition inventories. The orchestrator schedules review. TURN-TRIAL repairs landed at
-  `802f5293` and `6fcb935e`. Hold dependent room migration for the R62 trial.
+  and composition inventories. Independent review of `e5cbe54d` closed cleanly
+  (`tk_d20b3c9974b19023`). Five focused tests passed twice shuffled. Review caught mutations
+  that removed the pending-output read, introduced a forbidden import, and added a lowercase
+  receipt writer. TURN-TRIAL repairs landed at `802f5293` and `6fcb935e`. The R61–R64 trial
+  and review are complete after EXEC-RETIRE-1 closure at `f654e5b8`. The first R79 checkpoint
+  gives one private room-turn service capture, failure fencing and synchronous settlement for
+  ordinary and quota turns. Server owns the hook order, projection and pipeline kick. A direct
+  SQLite test covers successful sealing and withholding after an uncommitted source event.
+  Focused room and quota checks, focused races, `make build` and both Go variants in `make test`
+  passed. Next, review the private service
+  checkpoint and test its package boundary before moving room progression and teardown.
   For submission, compare the real Go writers against the final
   reviewed R188 examples from `9bdf3a19` before moving the stable admission path.
 

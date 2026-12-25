@@ -1361,6 +1361,10 @@ new storage or broad database handle in a feature contract.
 **R79 (planned) — Separate room decisions from execution and run progression.** Extend
 TS-14.R1–R14, R19–R23 and R26. Move matching, bounded capture, redaction, failure fencing and
 synchronous finish together. Match attempt, activation or token, generation and actual turn.
+The first move keeps one private room-turn service in server, with the state store, tool-name
+catalog and publication callbacks. Server owns the runtime observation and exit hooks, room
+dispatch and the post-commit pipeline acceptance kick. The room-turn service owns capture and
+retained failure state and returns the result of synchronous settlement.
 Preserve the atomic contribution, allowance, checkpoint, boundary input, room transition and
 activation retirement. Keep hidden parallel openings and ordered release. Ordinary and quota
 attempts share the room admission and exact pre-delivery failure compensation. Preserve

@@ -75,16 +75,16 @@ WHEN OLD.turn_id<>'quota-source' AND NEW.state='failed' BEGIN SELECT RAISE(FAIL,
 				t.Fatalf("provider prompts=%d", n)
 			}
 			if tc.failCompensation {
-				s.thinkTankCaptureMu.Lock()
-				pending := len(s.thinkTankFailures)
-				s.thinkTankCaptureMu.Unlock()
+				s.roomTurns.mu.Lock()
+				pending := len(s.roomTurns.failures)
+				s.roomTurns.mu.Unlock()
 				if pending != 1 {
 					t.Fatalf("failed compensation lost recovery owner: %d", pending)
 				}
 				if _, err := s.stateStore.DB().Exec(`DROP TRIGGER fail_room_compensation`); err != nil {
 					t.Fatal(err)
 				}
-				s.retryThinkTankFailures()
+				s.roomTurns.retryThinkTankFailures()
 			}
 			d, err = s.stateStore.ReadThinkTank(room)
 			if err != nil {
@@ -110,9 +110,9 @@ WHEN OLD.turn_id<>'quota-source' AND NEW.state='failed' BEGIN SELECT RAISE(FAIL,
 			if contributions != 0 {
 				t.Fatalf("failed start published %d entries", contributions)
 			}
-			s.thinkTankCaptureMu.Lock()
-			capture := s.thinkTankCaptures[id]
-			s.thinkTankCaptureMu.Unlock()
+			s.roomTurns.mu.Lock()
+			capture := s.roomTurns.captures[id]
+			s.roomTurns.mu.Unlock()
 			if capture != nil {
 				t.Fatalf("capture survived failed start: %+v", capture)
 			}
