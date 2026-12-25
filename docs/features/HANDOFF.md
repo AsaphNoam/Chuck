@@ -1048,7 +1048,11 @@ Both full runs on the initial repair exposed a test fixture that ended the same
 turn twice. The test now holds the real terminal observation open and passes
 under race and FTS5. Both full runs also reproduced `TestCancelEscalatesToSIGINT`
 (SETUP-CLOSURE-RUNTIME-1). The plain run reported a bootstrap installer timeout.
-The Go run logs retain the broader results. Evidence is in project resources
+Both server suites ran out of disk space building fake ACP fixtures for Antigravity
+configuration tests and reached the ten-minute package timeout during
+`TestAntigravityFollowUpRouteAdmission`. Server verification remains open under
+SENT-CHECK-SERVER-1. Evidence, including `full-plain.log` and `full-fts5.log`, is in
+project resources
 `turn-trial-verification/` and `architecture-384c4ffe/E-trial/`. The shared runtime
 edit window is released to execution and provider integration.
 
