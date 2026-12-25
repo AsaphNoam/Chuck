@@ -140,12 +140,8 @@ Follow the selected skill. Archives are not live queues.
   build, spec checks and two Chromium probes. Its warning regression failed on `1e695a44`.
   Evidence is under `r189-storage/` in shared project resources. R190 reviewed at `14360114`.
   Route R190-CONFLICT below to /fix for desktop reopen and phone refresh failures.
-  R191's history part is the commit titled "Separate phone history from its screen" (`e7e4d8a2`) and needs its
-  own review. Recorded traces match the old screen exactly. They also show an older fault, kept
-  as is: while a refresh loads during an open gap, the live tail is drawn straight after older
-  history with messages missing between. R191's screen parts are the commit titled "Divide the
-  phone agent screen into parts", to be reviewed with it. Next is R192. R193 waits on
-  TS-04.R144–R145.
+  R191 history and screen extraction reviewed together at `e7e4d8a2` and `dac2542f`.
+  Route R191-GAP-1 below to /fix. Next is R192. R193 waits on TS-04.R144–R145.
 
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
 [Ready changes](../ready-changes/README.md) has their status.
@@ -1132,6 +1128,24 @@ SENT-CHECK-SERVER-1 for the next pinned plain and FTS5 pair. Logs are in project
 resources `cancel-before-submit/`. Execution has the shared runtime edit window.
 
 ## Review findings
+
+### Conversation and frontend architecture — R191 phone history and screen (`e7e4d8a2`, `dac2542f`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** R191-GAP-1 (FS-20.R13/R52, TS-08.R191, INV §§1/17). In
+  `ui/src/remote/history.ts:72–81`, a refresh placeholder clears a known gap.
+  Show 4–9, let the live window jump to 15–17, hold the bridge read and
+  trigger another refresh. The phone shows 9 followed by 15 and offers View
+  more while 10–14 are still missing. This predates extraction and the new
+  `testdata/history-traces.json:126` case requires it. Keep the disconnected
+  tail hidden across refreshes until the bridge joins or fallback takes over.
+  Distinguish adjoining placeholders and preserve one read, retry and scroll
+  behavior. Assert continuity while each read is pending and after settlement.
+
+Pinned `dac2542f` passed 166 focused tests. All 38 trace and lifetime cases
+also passed on `9bdf3a19`, including the faulty sequence. A separate probe
+joined a split assistant reply across View more on both. Phone-width Chromium
+with a simulated Mac passed recovery, scroll, focus, file, form, fallback and
+revocation checks. Physical paired-device acceptance remains open.
 
 ### Conversation and frontend architecture — R190 conflict refresh (`14360114`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
