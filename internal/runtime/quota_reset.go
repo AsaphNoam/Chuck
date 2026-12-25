@@ -127,7 +127,7 @@ func hour12(h int, meridiem string) (int, bool) {
 // to corroborate or the caller to reject. present reports that the text carried
 // time evidence at all, so an invalid or conflicting mention is never mistaken
 // for absence. A date or zone qualifier no clock consumed is unknown too.
-func textResetCandidates(backendType, text string, observed time.Time, zone *time.Location) (cands []time.Time, present bool) {
+func textResetCandidates(text string, observed time.Time, zone *time.Location, timeOnly timeOnlyReset) (cands []time.Time, present bool) {
 	text = urlToken.ReplaceAllString(text, " ")
 	unconsumed := []byte(text)
 	for _, m := range clockToken.FindAllStringSubmatchIndex(text, -1) {
@@ -135,7 +135,7 @@ func textResetCandidates(backendType, text string, observed time.Time, zone *tim
 			continue
 		}
 		present = true
-		got, start, end, ok := resolveClock(backendType, text, m, observed, zone)
+		got, start, end, ok := resolveClock(text, m, observed, zone, timeOnly)
 		if !ok {
 			return nil, true
 		}
@@ -184,7 +184,7 @@ func clockBounded(text string, start, end int) bool {
 // run of zones and dates after it — and returns the text span they consume.
 // Every qualifier must agree: differing dates, or zones denoting different
 // instants, conflict.
-func resolveClock(backendType, text string, m []int, observed time.Time, zone *time.Location) ([]time.Time, int, int, bool) {
+func resolveClock(text string, m []int, observed time.Time, zone *time.Location, timeOnly timeOnlyReset) ([]time.Time, int, int, bool) {
 	group := func(i int) string {
 		if m[2*i] < 0 {
 			return ""
@@ -233,7 +233,7 @@ func resolveClock(backendType, text string, m []int, observed time.Time, zone *t
 	}
 	var out []time.Time
 	for i, loc := range zones {
-		got, ok := resolveWall(backendType, dates, hh, mm, observed, loc)
+		got, ok := resolveWall(dates, hh, mm, observed, loc, timeOnly)
 		if !ok || i > 0 && !slices.EqualFunc(out, got, time.Time.Equal) {
 			return nil, 0, 0, false
 		}
@@ -254,51 +254,60 @@ func submatches(text string, idx []int) []string {
 	return out
 }
 
-// resolveWall applies a clock's date in loc, then the provider's convention
-// for what the text leaves open: Claude's time-only value is today or tomorrow
-// within its 24-hour horizon (both plausible is ambiguous); Codex's is the
-// process-local date, and a past one is stale, never rolled forward.
-func resolveWall(backendType string, dates [][]string, hh, mm int, observed time.Time, loc *time.Location) ([]time.Time, bool) {
+type timeOnlyReset func(local time.Time, hh, mm int) ([]time.Time, bool)
+
+// resolveWall validates explicitly dated clocks the same way for every
+// provider. The caller supplies the provider's convention for clocks without
+// a date.
+func resolveWall(dates [][]string, hh, mm int, observed time.Time, loc *time.Location, timeOnly timeOnlyReset) ([]time.Time, bool) {
 	if loc == nil {
 		return nil, false
 	}
 	local := observed.In(loc)
-	plausible := func(t time.Time) bool { return t.Add(time.Minute).After(observed) }
-	if len(dates) > 0 {
-		y, mo, d, ok := parseDate(dates[0], local)
-		if !ok {
-			return nil, false
-		}
-		for _, other := range dates[1:] {
-			if oy, omo, od, ok := parseDate(other, local); !ok || oy != y || omo != mo || od != d {
-				return nil, false
-			}
-		}
-		t, ok := localWall(loc, y, mo, d, hh, mm)
-		if !ok || !plausible(t) {
-			return nil, false
-		}
-		return []time.Time{t.UTC()}, true
+	if len(dates) == 0 {
+		return timeOnly(local, hh, mm)
 	}
-	if backendType == "codex-acp" {
-		y, mo, d := local.Date()
-		if local.Sub(time.Date(y, mo, d, 0, 0, 0, 0, loc)) < codexMidnightGuard {
-			return nil, false
-		}
-		t, ok := localWall(loc, y, mo, d, hh, mm)
-		if !ok || !t.After(observed) {
-			return nil, false
-		}
-		return []time.Time{t.UTC()}, true
+	y, mo, d, ok := parseDate(dates[0], local)
+	if !ok {
+		return nil, false
 	}
+	for _, other := range dates[1:] {
+		if oy, omo, od, ok := parseDate(other, local); !ok || oy != y || omo != mo || od != d {
+			return nil, false
+		}
+	}
+	t, ok := localWall(loc, y, mo, d, hh, mm)
+	if !ok || !t.Add(time.Minute).After(observed) {
+		return nil, false
+	}
+	return []time.Time{t.UTC()}, true
+}
+
+// Codex's date is the process-local date. A past value is stale.
+func codexTimeOnlyReset(local time.Time, hh, mm int) ([]time.Time, bool) {
+	y, mo, d := local.Date()
+	loc := local.Location()
+	if local.Sub(time.Date(y, mo, d, 0, 0, 0, 0, loc)) < codexMidnightGuard {
+		return nil, false
+	}
+	t, ok := localWall(loc, y, mo, d, hh, mm)
+	if !ok || !t.After(local) {
+		return nil, false
+	}
+	return []time.Time{t.UTC()}, true
+}
+
+// Claude's reset may be today or tomorrow within its 24-hour horizon.
+// Retain both plausible candidates for structured corroboration.
+func claudeTimeOnlyReset(local time.Time, hh, mm int) ([]time.Time, bool) {
 	var out []time.Time
 	for day := 0; day <= 1; day++ {
 		y, mo, d := local.AddDate(0, 0, day).Date()
-		t, ok := localWall(loc, y, mo, d, hh, mm)
+		t, ok := localWall(local.Location(), y, mo, d, hh, mm)
 		if !ok {
 			return nil, false
 		}
-		if plausible(t) && !t.After(observed.Add(24*time.Hour)) {
+		if t.Add(time.Minute).After(local) && !t.After(local.Add(24*time.Hour)) {
 			out = append(out, t.UTC())
 		}
 	}
@@ -420,14 +429,18 @@ func (e *rateLimitEvidence) observe(params json.RawMessage) {
 // evidence is unknown. Intervention reports explicit credit/plan/spend-cap
 // text, counted only when no reset was established.
 func resolveQuotaReset(backendType, text string, structured rateLimitEvidence, observed time.Time, zone *time.Location) (*time.Time, bool) {
+	var timeOnly timeOnlyReset
+	var interventionText []string
 	switch backendType {
 	case "claude-acp":
+		timeOnly, interventionText = claudeTimeOnlyReset, claudeInterventionText
 	case "codex-acp":
+		timeOnly, interventionText = codexTimeOnlyReset, codexInterventionText
 		structured = rateLimitEvidence{} // no verified structured carrier
 	default:
 		return nil, false
 	}
-	cands, hasText := textResetCandidates(backendType, text, observed, zone)
+	cands, hasText := textResetCandidates(text, observed, zone, timeOnly)
 	var reset *time.Time
 	switch {
 	case structured.unknown:
@@ -443,20 +456,7 @@ func resolveQuotaReset(backendType, text string, structured rateLimitEvidence, o
 		reset = &cands[0]
 	}
 	if reset == nil || !reset.After(observed) {
-		return nil, quotaInterventionText(backendType, text)
+		return nil, slices.ContainsFunc(interventionText, func(phrase string) bool { return strings.Contains(text, phrase) })
 	}
 	return reset, false
-}
-
-func quotaInterventionText(backendType, text string) bool {
-	phrases := claudeInterventionText
-	if backendType == "codex-acp" {
-		phrases = codexInterventionText
-	}
-	for _, p := range phrases {
-		if strings.Contains(text, p) {
-			return true
-		}
-	}
-	return false
 }

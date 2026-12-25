@@ -51,6 +51,20 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+- **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
+  Independent checkpoint covers provider characterization, check and sidecar prompt
+  interpretation, quota window projection and exact desktop terminal eligibility.
+  The work is in the commit titled "Characterize provider prompt evidence and isolate readiness decisions".
+  Review the TS-04.R140 precedence cases, Antigravity redaction and R144 lookup with this checkpoint.
+  Focused runtime, loopback Antigravity server and desktop schema and selection tests passed.
+  The follow-up commit titled "Isolate provider reset date conventions" separates Claude and Codex
+  time-only rules from shared clock validation. Focused reset and RPC-refusal tests passed.
+  The full loopback suite and final build checks are tracked in the provider task.
+  The orchestrator schedules independent review and the shared runtime slot.
+  TURN-TRIAL finishes first, then execution lands TS-01.R57–R58. Provider chat and startup
+  integration follow in that slot. The remaining provider-policy, isolated execution and
+  history work are listed in the change.
+
 - [Agent execution and lifecycle](../ready-changes/agent-execution-and-lifecycle.md) — slice 1
   shares a lazy fake ACP build per suite and gives each test a private executable.
   New, Load refusal/retry and Fork characterization passed focused checks. Runtime
