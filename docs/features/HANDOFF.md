@@ -1272,6 +1272,13 @@ in project resources.
   Pinned refusal and steering contracts passed with stub peers. Live provider
   and phone acceptance remain due at implementation.
 
+  The design repair specifies a generation-owned dispatch reservation, a durable
+  native-session reuse fence and bounded teardown. Spec checks passed. A pinned
+  real-queue probe reproduced delivery to B with successor admission enabled
+  and returned `promptRequired` when admission waited. The probe models the host
+  gate. The independent design check requested through the orchestrator is owed
+  before closure. Evidence is under `async-turn-1/` in project resources.
+
 ### Think Tank desktop cleanup design (`c4365d90`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** TANK-SOURCE-1 before implementation. [TS-08.R195](../specs/tech/TS-08-frontend-presentation.md)

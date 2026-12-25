@@ -3117,7 +3117,61 @@ from prompt recovery, including exact-ID attachment recovery, queue promotion an
 quota resend. Keep refused attempts terminal in the receipt ledger. Only a fresh
 card submission can retry a proven refusal. For active answers reuse R120 steering with promptRequired
 but disable automatic prompt fallback and queue promotion for this input. Only injected
-confirms delivery. On proven non-consumption reopen if still current, recompute mode
+confirms delivery. Codex 2.13.0 chooses its native target when its session steering
+queue dequeues, so promptRequired alone only protects the idle case.
+
+**Active answer dispatch and successor admission.** The session generation owns a
+dispatch reservation keyed by provider session, originating turn, question and input
+receipt. Acquire it under the same lock as turn admission. Keep it separate from the
+ordinary Steer fallback reservation and turn completion. Once claimed, a bounded
+generation-owned operation owns the write and response. An HTTP disconnect
+detaches the waiter. Under the transport write slot, persist possible dispatch
+and the session reuse fence, then recheck the exact claim, live question,
+generation and active turn under the admission lock. This final check commits
+dispatch against turn completion and close, before any byte is written and with
+no I/O under the agent lock. A normal finish that wins before this check produces
+a proven refusal and reopens the card in idle mode if still current. A crash after
+the durable write but before the frame is conservatively possible dispatch.
+Allow the originating turn to finish after dispatch,
+but fence every path that could create a successor on that native session, including
+direct prompts, fallback Steer, queue promotion and automatic continuations. Keep
+accepted queued input in its existing owner while admission is fenced. Qualification
+must also establish that the adapter cannot start a successor outside this gate while
+an active answer is pending.
+
+Release the reservation on a proven pre-write refusal, or after the matching
+adapter response proves the request has finished and cannot execute later. Settle
+the receipt and card before giving the gate back to normal admission. Completion,
+an HTTP timeout, Cancel, transport closure and loss of the RPC waiter do not prove
+peer settlement. Bound the worker from claim through peer settlement to 30 seconds,
+including both write-slot and adapter-queue waits. On partial or ambiguous write,
+transport loss or deadline without proof of drain, retain the fence and retire the
+generation via existing bounded Stop teardown (INV §4). Stop and shutdown can take
+over teardown immediately without waiting for the answer RPC. Cancel may end the
+turn but cannot clear the fence or promote a successor. Make the pending dispatch
+and any recovery-required state visible through the existing receipt and agent
+status paths. Preserve a confirmed delivery, otherwise settle possible dispatch as
+unknown. Never replay it.
+
+Keep the durable session reuse fence on the originating receipt until drain or
+retirement is proved, including when the answer outcome is already unknown. Bind
+it to the adapter generation and its recorded process identity plus the underlying
+native session identity in its provider scope. Receipt pruning and running-row
+reconciliation must preserve the fence and its ownership evidence. Choose either
+settlement or retirement under the same generation claim when a reply races the
+deadline or Stop. Teardown ends the admission fence only after verified retirement
+of the adapter and any app-server work that could still use the native session.
+A local transport close, a Stop return alone or a different Chuck generation is
+insufficient. On incomplete retirement
+keep admission refused with an actionable Stop/recovery result; use the existing
+bounded teardown retry. Before a restart, Load, or other replacement reuses that
+native session, use the durable possible-dispatch receipt to require the same
+retirement proof. If proof is unavailable, refuse reuse of that session; an
+independently authorized fresh session with a distinct native identity remains
+available after lifecycle teardown. Late replies cannot change the settled receipt
+or operate on a replacement. No answer content moves into a replacement input.
+
+On proven non-consumption reopen if still current, recompute mode
 after settlement and require fresh consent for idle work. Idle answers require an
 atomic ordinary prompt reservation against the same idle predecessor, including quota,
 queue and permission checks. Supersede sibling forms only on actual new-turn admission.
@@ -3322,6 +3376,15 @@ durable/public contract. FS-01.A34 verifies these callbacks at the actual ACP fr
   `chat.go`, `internal/bus/bus.go`, the existing question route, CLI and shared
   QuestionCard, notification store and NotificationCenter. Extend
   `scripts/release/test-codex-async-question-contract.mjs` for both delivery branches.
+  Exercise the bundled adapter's actual steering queue with a stub app-server and
+  the host admission gate. Hold the first ordinary Steer, disconnect its waiter,
+  queue the answer for A behind it and disconnect the answer waiter. Finish A and
+  make successor admission eligible before releasing the first Steer. Verify that
+  B waits until the answer drains, inspect native turn IDs and answer content, and
+  prove that disabling the gate reproduces delivery to B. Also hold the answer
+  before its first byte, and exercise Stop, drain timeout, teardown refusal and
+  restart with a durable possibly dispatched receipt. Verify zero automatic replay
+  and that confirmed retirement permits unrelated work to proceed.
 
 - ACP/runtime: `internal/runtime/chat.go`, `transport.go`, `event.go`, `permission.go`.
 - Available commands (R24): decode in `internal/runtime/acpmap.go`, replace-only snapshot on

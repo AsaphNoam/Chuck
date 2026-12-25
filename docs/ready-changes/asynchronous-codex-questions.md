@@ -35,13 +35,19 @@ Extend the existing R97 question route and R120 input ownership under TS-04.R146
 | Open, Skip or provider withdrawal | Skipped or withdrawn, journal | No feedback. Other cards remain. |
 | Open, another turn admitted | Superseded, journal | Old action disabled. |
 | Open, Cancel, Stop, failed turn, restart or owner loss | Cancelled, journal or orphan fold | No restored waiter. Old callbacks cannot affect successors. |
-| Claimed, interruption or lost acknowledgment | Receipt governs, cancelled before dispatch, confirmed if proven, otherwise unknown | No replay. Late callbacks cannot target a new owner. |
+| Claimed active answer, HTTP disconnect or original turn finishes after dispatch | Generation-owned dispatch remains until peer settlement or retirement | Successor admission waits. Queued input keeps its owner. |
+| Claimed, proven refusal before dispatch | Receipt settles and releases admission fence | A normally finished turn's current card offers explicit follow-up. |
+| Claimed, ambiguous write, loss or 30-second dispatch deadline | Receipt records uncertainty and fences native session reuse through verified retirement | Stop uses bounded teardown. If retirement cannot be proved, same-session reuse stays refused. No replay. |
 
 ## How we will know it works
 
 Run FS-03.A111–A112, the existing blocking form suite and the pinned adapter contract
 test. Exercise the real bundled Codex adapter with a running search and idle follow-up.
-Race shutdown and settlement against dispatch. Check generic recovery listing and
+Use the real bundled adapter steering queue and stub app-server to force both
+disconnects, normal completion, competing successor admission, and Stop. Verify
+the native target and payload, with a disabled-gate control that delivers to the
+successor. Exercise pre-write completion, timeout, failed retirement, restart and
+safe reuse. Check generic recovery listing and
 exact-ID claims during dispatch, after refusal and after restart. Neither can retrieve
 or reissue an answer. Verify blank and partial multi-question forms, touch and keyboard
 navigation, two cards for one agent, muted notifications and private push content.

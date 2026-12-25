@@ -1192,8 +1192,10 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   notification has no effect on it. Reload restores pending cards. Keep a **Questions**
   link with the open count in chat, including when the card is above the loaded history.
   Only the first valid response wins. Show stale clients the outcome.
-  Preserve correctable input on rejection, report
-  uncertain delivery honestly and never retry it automatically. Blocking questions keep
+  Preserve correctable input on rejection. If an answer is still in flight when the
+  turn ends, defer new work on that session while Chuck checks the delivery. If Chuck
+  cannot safely drain the submission, stop the session and explain any recovery needed
+  before reuse. Report uncertain delivery honestly and never retry it automatically. Blocking questions keep
   their existing behavior. Managed runs and child agents retain existing async refusal.
 
 - **R143 (planned) — Open a question from its notification.** Amend R128 and FS-02.R22–R24
@@ -2297,7 +2299,12 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   Try two choices with distinct notes, a partial answer and a blank idle submission.
   Confirm notes stay paired and a blank submission starts nothing.
   Exercise CLI/API, rejection, unknown delivery, Skip, withdrawal, Stop,
-  replacement and restart. Verify no unintended input or work. *Verify:* integration
+  replacement and restart. Disconnect a slow ordinary Steer and then disconnect an
+  answer queued behind it in the real bundled adapter. Finish the original turn and
+  make a successor eligible. Verify the successor waits for safe settlement, receives
+  no answer from the original turn, and runs after the fence clears. Repeat with Stop
+  and an unresponsive adapter. Verify bounded recovery, retained queued input,
+  refusal of unsafe session reuse and no answer replay. *Verify:* integration
   tests and a live Codex chat across desktop and paired phone.
 - **A112 (planned)** (R143) — From another chat with a draft, receive two questions
   from the same agent. Verify exact CTA, 18 versus 6 seconds, independent dismissal,
