@@ -290,6 +290,20 @@ WHERE agent_id=? AND request_id=? AND queue_entry_id<>'' AND claim_turn_id='`+st
 		formatTime(time.Now().UTC()), agentID, requestID)
 }
 
+// ClaimSteerFallback transfers a no-consumption Steer to its ordinary prompt
+// turn. With no turn yet, retain it under the Steer claim until handoff.
+func (s *Store) ClaimSteerFallback(agentID, requestID, turnID string) (bool, error) {
+	if turnID == "" {
+		turnID = steerClaimTurn
+	}
+	return s.chatTransition(`UPDATE attachment_receipts
+SET delivery='claimed',claim_turn_id=?,index_pending=1,updated_at=?
+WHERE agent_id=? AND request_id=? AND dismissed=0 AND recovery_attempt_id=''
+AND ((action='steer' AND claim_turn_id='' AND delivery='unknown')
+  OR (claim_turn_id='`+steerClaimTurn+`' AND delivery IN ('claimed','unknown')))`,
+		turnID, formatTime(time.Now().UTC()), agentID, requestID)
+}
+
 // MarkChatInputWriting is the pre-write hook's commit (TS-01.R54 step 4). It
 // succeeds only for the exact claim.
 func (s *Store) MarkChatInputWriting(agentID, requestID, claimTurn string) (bool, error) {

@@ -969,7 +969,7 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 	// Reserve uncertainty durably before the native call. A failed receipt
 	// update after consumption must not leave a replay claiming confirmed success.
 	if err := c.messageTransitionReason(agentID, message.RequestID, "unknown", "steer", "native_call_pending"); err != nil {
-		nextMessage, nextTurnID := as.resolveSteerFallback("", err, promoted)
+		nextMessage, nextTurnID, _ := as.resolveSteerFallback("", err, promoted)
 		c.runReservedHeld(as, nextMessage, nextTurnID)
 		if persisted {
 			return "", fmt.Errorf("%w: delivery receipt unavailable", ErrMessageAccepted)
@@ -982,7 +982,7 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 	recorded := c.emit(as, EvUserPrompt, prompt)
 	if recorded.Seq == 0 {
 		err := errors.New("runtime: could not record Steer before delivery")
-		nextMessage, nextTurnID := as.resolveSteerFallback("", err, promoted)
+		nextMessage, nextTurnID, _ := as.resolveSteerFallback("", err, promoted)
 		if !nextMessage.empty() {
 			_ = c.runMessageTurn(as, nextMessage, nextTurnID)
 		}
@@ -1052,19 +1052,27 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 	if !settled && resolution == "accepted" {
 		err = errors.New("runtime: Steer delivery could not be confirmed in history")
 	}
-	nextMessage, nextTurnID := as.resolveSteerFallback(outcome, err, restorePromoted)
+	nextMessage, nextTurnID, fallbackErr := as.resolveSteerFallback(outcome, err, restorePromoted)
+	if fallbackErr != nil {
+		err = fallbackErr
+	}
 	if !nextMessage.empty() {
 		if runErr := c.runMessageTurn(as, nextMessage, nextTurnID); runErr != nil {
 			err = runErr
 		}
 	}
+	if outcome == steerPromptRequired {
+		// Only the ordinary prompt path may settle this receipt. The native
+		// response explicitly reported that it consumed nothing.
+		if err != nil && persisted {
+			err = errors.Join(ErrMessageAccepted, err)
+		}
+		return SteerNewTurn, err
+	}
 	if err == nil {
 		if receiptErr := c.messageTransitionReason(agentID, message.RequestID, "submitted", "steer", "provider_acknowledged"); receiptErr != nil {
 			return outcome, errors.Join(ErrMessageAccepted, receiptErr)
 		}
-	}
-	if err == nil && outcome == steerPromptRequired {
-		return SteerNewTurn, nil
 	}
 	if err != nil {
 		if refused {
@@ -1162,20 +1170,29 @@ func (as *agentState) claimTurn() (string, bool) {
 // resolveSteerFallback commits the reservation only after the adapter guarantees
 // it consumed nothing. Until then turn settlement transfers the gate to the
 // reservation without firing it, so a concurrent Send remains behind it.
-func (as *agentState) resolveSteerFallback(outcome SteerOutcome, callErr error, promoted bool) (Message, string) {
+func (as *agentState) resolveSteerFallback(outcome SteerOutcome, callErr error, promoted bool) (Message, string, error) {
 	as.mu.Lock()
 	defer as.mu.Unlock()
 	fallback := as.turn.steerFallback
 	if fallback.message().empty() {
-		return Message{}, ""
+		return Message{}, "", nil
 	}
 	if callErr == nil && outcome == steerPromptRequired {
-		as.turn.steerFallback.Ready = true
 		if fallback.TurnID == "" {
-			return Message{}, ""
+			if fallback.RequestID != "" {
+				// An acknowledgement can arrive while the original turn is
+				// still settling. Keep the input claimed until it gets a turn.
+				claimed, err := as.store.ClaimSteerFallback(as.agentID, fallback.RequestID, "")
+				if err != nil || !claimed {
+					as.turn.steerFallback = heldMessage{}
+					return Message{}, "", errors.Join(errPromptNotRecorded, err)
+				}
+			}
+			as.turn.steerFallback.Ready = true
+			return Message{}, "", nil
 		}
 		as.turn.steerFallback = heldMessage{}
-		return fallback.message(), fallback.TurnID
+		return fallback.fallbackMessage(), fallback.TurnID, nil
 	}
 	as.turn.steerFallback = heldMessage{}
 	restoredPromoted := false
@@ -1191,21 +1208,27 @@ func (as *agentState) resolveSteerFallback(outcome SteerOutcome, callErr error, 
 		}
 	}
 	if fallback.TurnID == "" {
-		return Message{}, ""
+		return Message{}, "", nil
 	}
 	if restoredPromoted {
 		as.turn.turnActive = false
 		as.setExecTurnLocked("")
-		return Message{}, ""
+		return Message{}, "", nil
 	}
 	// The idle Steer's reserved turn passes to the oldest waiting entry.
-	message, turnID := as.claimQueueHeadLocked(fallback.TurnID)
+	turnID := fallback.TurnID
+	if as.turn.cancelledTurnSeq == as.turn.turnSeq {
+		// Cancel targeted this Steer reservation. A different request needs
+		// its own turn so it cannot inherit that cancellation.
+		turnID = ""
+	}
+	message, turnID := as.claimQueueHeadLocked(turnID)
 	if message.empty() {
 		as.turn.turnActive = false
 		as.setExecTurnLocked("")
-		return Message{}, ""
+		return Message{}, "", nil
 	}
-	return message, turnID
+	return message, turnID, nil
 }
 
 // steerRestored reports whether a refused promotion went back to the head.
@@ -1285,7 +1308,20 @@ func (c *ChatRuntime) runMessageTurn(as *agentState, message Message, turnID str
 
 func (c *ChatRuntime) runMessageTurnFrom(as *agentState, message Message, turnID string, origin state.TurnOrigin) error {
 	origin.Generation = as.generation
+	var claimErr error
+	if message.steerFallback && message.RequestID != "" {
+		var claimed bool
+		claimed, claimErr = as.store.ClaimSteerFallback(as.agentID, message.RequestID, turnID)
+		if claimed {
+			message.claimTurn = turnID
+		} else if claimErr == nil {
+			claimErr = errPromptNotRecorded
+		}
+	}
 	started, err := c.beginTurn(as, turnID, false, func() (turnPrompt, error) {
+		if claimErr != nil {
+			return turnPrompt{}, claimErr
+		}
 		return c.prepareMessageTurn(as, message, turnID, origin)
 	})
 	if !started {
@@ -1910,6 +1946,7 @@ func (as *agentState) reserveHeldSuccessorLocked() (Message, string) {
 			return Message{}, ""
 		}
 		turnID := as.turn.steerFallback.TurnID
+		message = as.turn.steerFallback.fallbackMessage()
 		as.turn.steerFallback = heldMessage{}
 		as.turn.cancelEscalated = false
 		as.turn.resolved = map[string]struct{}{}
@@ -1977,7 +2014,7 @@ func (c *ChatRuntime) runReservedHeld(as *agentState, message Message, turnID st
 		c.observeTransition(as.agentID, message.RequestID, "claimed")
 	}
 	if err := c.runMessageTurn(as, message, turnID); err != nil {
-		if message.claimTurn == "" {
+		if message.claimTurn == "" && !message.steerFallback {
 			_ = c.messageTransition(as.agentID, message.RequestID, "failed")
 		}
 		// A refused claim was released as unsent for explicit recovery; the

@@ -16,6 +16,7 @@ import (
 
 func TestSteerReceiptFailureRunsQueuedSend(t *testing.T) {
 	c, spec := newChatTest(t, "stream_text")
+	c.SetCancelGrace(0)
 	dir := t.TempDir()
 	promptLog, steerLog := filepath.Join(dir, "prompts.log"), filepath.Join(dir, "steer.log")
 	spec.Env = append(spec.Env, "FAKEACP_STEERING=1", "FAKEACP_PROMPT_LOG="+promptLog, "FAKEACP_STEER_LOG="+steerLog)
@@ -64,6 +65,9 @@ BEGIN SELECT RAISE(ABORT, 'injected Steer receipt failure'); END`); err != nil {
 	}
 	if held, err := c.SendMessageOrHold(ctx, h.AgentID, Message{Text: "queued successor", RequestID: "queued"}); err != nil || !held {
 		t.Fatalf("queued Send held=%v, err=%v", held, err)
+	}
+	if cancelled, err := c.Cancel(ctx, h.AgentID); err != nil || !cancelled {
+		t.Fatalf("Cancel Steer reservation: cancelled=%v err=%v", cancelled, err)
 	}
 	release()
 	if err := <-steered; !errors.Is(err, ErrMessageAccepted) {
@@ -383,6 +387,93 @@ func TestCancelDeliversTheHeldFollowUp(t *testing.T) {
 	}
 }
 
+func TestCancelBeforeSteerFallbackWrite(t *testing.T) {
+	for _, promoted := range []bool{false, true} {
+		name := "direct"
+		if promoted {
+			name = "promoted"
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			ack := filepath.Join(dir, "ack")
+			c, h, events, release, prompts := busyAgent(t, "FAKEACP_STEERING=1",
+				"FAKEACP_STEER_OUTCOME=promptRequired", "FAKEACP_PROMPT_END_FILE="+filepath.Join(dir, "end"),
+				"FAKEACP_STEER_WAIT_FILE="+ack)
+			c.SetCancelGrace(0)
+			c.SetMessageOutcomeHandler(c.store.SetAttachmentDelivery)
+			ctx := context.Background()
+			const correctionID = "correction"
+			correction := Message{Text: "correct the first prompt", RequestID: correctionID}
+			if promoted {
+				if held, err := c.SendMessageOrHold(ctx, h.AgentID, correction); err != nil || !held {
+					t.Fatalf("hold correction: held=%v err=%v", held, err)
+				}
+				correction = Message{}
+			} else if err := c.store.CreateAttachmentReceipt(state.AttachmentReceipt{
+				AgentID: h.AgentID, RequestID: correctionID, PayloadHash: "hash", Action: "steer",
+				MessageJSON: `{"text":"correct the first prompt","request_id":"correction"}`,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if held, err := c.SendMessageOrHold(ctx, h.AgentID, Message{Text: "separate Send", RequestID: "next"}); err != nil || !held {
+				t.Fatalf("hold separate Send: held=%v err=%v", held, err)
+			}
+
+			done := make(chan struct{})
+			var outcome SteerOutcome
+			var steerErr error
+			go func() {
+				outcome, steerErr = c.SteerMessage(ctx, h.AgentID, correction)
+				close(done)
+			}()
+			as, err := c.lookup(h.AgentID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fallbackTurn string
+			waitFor(t, "original end transferred the gate to Steer", func() bool {
+				as.mu.Lock()
+				defer as.mu.Unlock()
+				fallbackTurn = as.turn.steerFallback.TurnID
+				return fallbackTurn != ""
+			})
+			if cancelled, err := c.Cancel(ctx, h.AgentID); err != nil || !cancelled {
+				t.Fatalf("Cancel: cancelled=%v err=%v", cancelled, err)
+			}
+			if err := os.WriteFile(ack, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("Steer did not settle")
+			}
+			if steerErr != nil || outcome != SteerNewTurn {
+				t.Fatalf("Steer outcome=%q err=%v, want new_turn", outcome, steerErr)
+			}
+			waitForEvent(t, events, EvTurnEnd) // original prompt
+			end := waitForEvent(t, events, EvTurnEnd)
+			var data TurnEndData
+			if err := json.Unmarshal(end.Data, &data); err != nil || end.TurnID != fallbackTurn || data.StopReason != "cancelled" {
+				t.Fatalf("fallback end=%s %s err=%v", end.TurnID, end.Data, err)
+			}
+			if got := waitForPrompts(t, prompts, 2); len(got) != 2 || got[0] != "first" || got[1] != "separate Send" {
+				t.Fatalf("peer received %q, want original and separate Send only", got)
+			}
+			receipt, err := c.store.AttachmentRecovery(h.AgentID)
+			if err != nil || receipt.RequestID != correctionID || receipt.Delivery != "released" || receipt.ReleaseReason != "unsent" || receipt.ClaimTurnID != fallbackTurn {
+				t.Fatalf("recovery request=%q delivery=%q reason=%q claim=%q err=%v", receipt.RequestID, receipt.Delivery, receipt.ReleaseReason, receipt.ClaimTurnID, err)
+			}
+			release()
+			waitTurnSettled(t, c, h.AgentID)
+			next, err := c.store.AttachmentReceipt(h.AgentID, "next")
+			if err != nil || next.Delivery != "submitted" || next.ClaimTurnID == fallbackTurn {
+				t.Fatalf("separate Send delivery=%q claim=%q err=%v", next.Delivery, next.ClaimTurnID, err)
+			}
+		})
+	}
+}
+
 // TestSteerInjectsIntoTheRunningTurn is FS-03.A33's advertised-runtime case: the
 // message reaches the adapter's steering extension, not a second prompt, and the
 // runtime reports the adapter's own outcome.
@@ -465,12 +556,22 @@ func TestSteerPromptRequiredRunsAHostOwnedTurn(t *testing.T) {
 		"FAKEACP_PROMPT_END_FILE="+ended,
 		"FAKEACP_STEER_WAIT_FILE="+steerReply,
 	)
+	settling, finishOriginal := blockSettlement(c)
+	defer finishOriginal()
+	const requestID = "late-correction"
+	c.SetMessageOutcomeHandler(c.store.SetAttachmentDelivery)
+	if err := c.store.CreateAttachmentReceipt(state.AttachmentReceipt{
+		AgentID: h.AgentID, RequestID: requestID, PayloadHash: "hash", Action: "steer",
+		MessageJSON: `{"text":"late correction","request_id":"late-correction"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	steerDone := make(chan struct{})
 	var outcome SteerOutcome
 	var err error
 	go func() {
-		outcome, err = c.Steer(context.Background(), h.AgentID, "late correction")
+		outcome, err = c.SteerMessage(context.Background(), h.AgentID, Message{Text: "late correction", RequestID: requestID})
 		close(steerDone)
 	}()
 	deadline := time.Now().Add(5 * time.Second)
@@ -486,6 +587,11 @@ func TestSteerPromptRequiredRunsAHostOwnedTurn(t *testing.T) {
 	if held, sendErr := c.SendPromptOrHold(context.Background(), h.AgentID, "after fallback"); sendErr != nil || !held {
 		t.Fatalf("SendPromptOrHold while steering reply waits = held %v err %v, want held", held, sendErr)
 	}
+	select {
+	case <-settling:
+	case <-time.After(5 * time.Second):
+		t.Fatal("original turn did not enter settlement")
+	}
 	if writeErr := os.WriteFile(steerReply, []byte("reply"), 0o600); writeErr != nil {
 		t.Fatalf("release steer reply: %v", writeErr)
 	}
@@ -496,6 +602,11 @@ func TestSteerPromptRequiredRunsAHostOwnedTurn(t *testing.T) {
 	if outcome != SteerNewTurn {
 		t.Fatalf("outcome = %q, want %q", outcome, SteerNewTurn)
 	}
+	receipt, readErr := c.store.AttachmentReceipt(h.AgentID, requestID)
+	if readErr != nil || receipt.Delivery != "claimed" {
+		t.Fatalf("fallback waiting on the original turn: delivery=%q err=%v, want claimed", receipt.Delivery, readErr)
+	}
+	finishOriginal()
 	if got := waitForPrompts(t, promptLog, 2); got[1] != "late correction" {
 		t.Fatalf("provider prompts = %v, want unchanged fallback once", got)
 	}
@@ -510,7 +621,7 @@ func TestSteerPromptRequiredRunsAHostOwnedTurn(t *testing.T) {
 	}
 	// The cancel ended only the fallback turn; the successor runs until released.
 	release()
-	waitForRuntimeStatus(t, c, h.AgentID, "idle")
+	waitTurnSettled(t, c, h.AgentID)
 
 	events := history()
 	userCounts := map[string]int{}

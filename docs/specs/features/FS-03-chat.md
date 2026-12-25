@@ -1822,6 +1822,10 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   that returns `startedNewTurn` is covered as an incompatible legacy contract, not as a passing
   fallback. *Verify by* focused runtime and route tests over a fake ACP scenario plus the Composer
   outcome test.
+  When Cancel claims the reserved fallback before its prompt is written, the peer receives no
+  fallback prompt, the exact correction is offered for unsent recovery, and the reserved turn
+  ends cancelled. A separate queued Send keeps its own turn. *Verify by*
+  `internal/runtime/queue_steer_test.go` using peer receipt logs and SQLite recovery.
 
 - **A39** (R57) — Root and child reasoning chunks stream into one collapsed disclosure
   per reasoning span, remain readable while opened, and never enter transcript reads, archive,

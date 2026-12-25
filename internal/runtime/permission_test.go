@@ -770,6 +770,8 @@ func TestCrashMidTurn(t *testing.T) {
 func TestCancelEscalatesToSIGINT(t *testing.T) {
 	c, spec := newChatTest(t, "ignore_cancel")
 	c.SetCancelGrace(100 * time.Millisecond)
+	promptLog := filepath.Join(t.TempDir(), "prompts.log")
+	spec.Env = append(spec.Env, "FAKEACP_PROMPT_LOG="+promptLog)
 
 	h, err := c.Start(context.Background(), spec)
 	if err != nil {
@@ -784,17 +786,8 @@ func TestCancelEscalatesToSIGINT(t *testing.T) {
 		t.Fatalf("SendPrompt: %v", err)
 	}
 
-	// Wait until the turn is active.
-	busy := false
-	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
-		if st, _ := c.store.ReadStatus(h.AgentID); st.State == "busy" {
-			busy = true
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if !busy {
-		t.Fatal("turn never became busy")
+	if got := waitForPrompts(t, promptLog, 1); len(got) != 1 || got[0] != "go" {
+		t.Fatalf("peer received %q, want exactly one go prompt", got)
 	}
 
 	// The peer ignores session/cancel → Cancel must escalate to SIGINT.

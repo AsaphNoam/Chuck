@@ -23,6 +23,8 @@ type Message struct {
 	// claimTurn is the exact receipt claim this message runs under; empty for
 	// input on the legacy transition path (TS-01.R54).
 	claimTurn string
+	// steerFallback carries an adapter's explicit no-consumption response.
+	steerFallback bool
 	// revision and afterSeq describe a queue entry (TS-02.R73).
 	revision, afterSeq int64
 }
@@ -42,6 +44,11 @@ func hold(m Message, seq int64) heldMessage {
 }
 func (h heldMessage) message() Message {
 	return Message{Text: h.Text, Attachments: h.Attachments, RequestID: h.RequestID, HeldID: h.HeldID}
+}
+func (h heldMessage) fallbackMessage() Message {
+	m := h.message()
+	m.steerFallback = true
+	return m
 }
 func (c *ChatRuntime) messageTransition(agentID, requestID, outcome string) error {
 	return c.messageTransitionReason(agentID, requestID, outcome, "delivery", "runtime_transition")
