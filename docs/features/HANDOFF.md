@@ -1041,6 +1041,18 @@ Load and Fork. Recheck TURN-TRIAL-1 and TURN-TRIAL-2 before touching shared runt
 paths. Transport-loss policy remains a separate draft. All seven server tests named
 in the change passed against `76663fd6`. Live provider and driver gates remain open.
 
+## Conversation and frontend architecture — design verification
+
+Independent review of the [waiting change](../ready-changes/conversation-frontend-architecture.md)
+at `15a67818` against `76663fd6` is complete. No blocking design findings. TS-08.R188–R193
+are marked planned. The Go receipt writer and UI client distinguish quota ownership from
+ordinary uncertainty. Both composers already use the drop queue. QuestionCard currently
+reads the desktop store even on phone, while AgentScreen owns bounded history and conflict
+refresh. The proposed separation preserves those distinct read policies and keeps stream
+recovery local. The frontend owner can start R188's shared examples. Retain R190 before
+R191 and TS-04.R144–R145 before R193. The existing attachment loss below needs separate
+repair and a regression check when migrating R189.
+
 ## Review findings
 
 ### TURN-RESERVATION-1 — Chat turn reservations design — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
@@ -1065,6 +1077,20 @@ head a fresh sequence under the held lock. Verify one delivery after Cancel, no 
 interrupt, and continued cancellation of the same input on `promptRequired`. Keep
 TURN-TRIAL-1/2 separate. Review checks cover the probe, `make check-specs` and
 `git diff --check`.
+
+### CHAT-ATTACH-TABS-1 — Late acceptance deletes another tab's saved files — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** (existing behavior, FS-03.R84/R86, INV §§5/19). In the same browser profile,
+tab A sends file A. Before acceptance, tab B saves A plus B for the same agent.
+`useInputDelivery.ts` calls `removeAcceptedAttachments` in `attachments.ts:381–388`.
+It filters A's page-local cache and persists an empty selection over the newer record.
+The version guard is page-local too. A Chromium probe of the real storage helpers at
+`76663fd6` restored [A, B] in a fresh page before cleanup and [] afterward. Reload loses
+unsent B. The existing attachments test shares one cache and lacks IndexedDB.
+The draft owner should condition cleanup on the durable selection in a read-write
+transaction, preserve the index's attachment flag and check that a fresh page restores
+only B after delayed acceptance. Include the last-file path through draftIndex deletion.
+This is the separate baseline issue anticipated by R189.
 
 ### TURN-TRIAL-1 — Stop during claimed completion — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
