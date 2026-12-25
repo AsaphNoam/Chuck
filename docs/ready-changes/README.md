@@ -52,9 +52,6 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-- [Asynchronous Codex questions](asynchronous-codex-questions.md) — answer during work
-  or explicitly start a follow-up, with longer question notifications.
-
 These five architecture changes preserve existing behavior. Start with execution fixtures
 and the session opener. Provider characterization, frontend work and service ordering
 tests can proceed in parallel. Land changes to shared runtime paths one at a time.
@@ -65,6 +62,9 @@ tests can proceed in parallel. Land changes to shared runtime paths one at a tim
 | [Chat turn reservations](chat-turn-reservations.md) | Preserve turn settlement and Stop ordering. Coordinate changes to runtime admission with submission. |
 
 ## Changes in progress
+
+- [Asynchronous Codex questions](asynchronous-codex-questions.md) — implemented and queued
+  for review. See the acceptance gates for the signed-in and physical phone checks.
 
 - [Conversation and frontend](conversation-frontend-architecture.md) —
   R193 desktop selection is implemented and queued for review.

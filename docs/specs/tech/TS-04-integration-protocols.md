@@ -3073,7 +3073,7 @@ unrelated dispatchers. Check the qualified Antigravity head and cursor fork wire
 frozen prompt append, missing top-level directories and the route's history proof. Keep
 the existing signed-in and packaged gates separate.
 
-**R146 (planned) — Keep async Codex questions with the live chat.** For FS-03.R142,
+**R146 (implemented 2026-12-26) — Keep async Codex questions with the live chat.** For FS-03.R142,
 amend R118–R120 only for an exact async marker on a verified R120 Codex session,
 root interactive turn and known current session. Exclude managed tasks, pipelines,
 rooms, children and replay. Keep R119 refusal elsewhere. Validate the complete
@@ -3182,7 +3182,7 @@ restart during dispatch, project delivery unknown without retry. Reconcile from 
 existing durable input receipt before folding orphan requests. A confirmed receipt
 wins over later cancellation. Deduplicate transcript display by receipt and question.
 
-**R147 (planned) — Project live question actions and target notifications.** For
+**R147 (implemented 2026-12-26) — Project live question actions and target notifications.** For
 FS-03.R142–R143 extend TS-03.R97, TS-08.R183 and TS-13.R33. Async requests alone
 carry `delivery:"async"` and omit expires_at. Missing delivery remains blocking.
 Live pending rows add `answer_mode:"steer"|"follow_up"` for async. Refresh pending
@@ -3374,7 +3374,7 @@ durable/public contract. FS-01.A34 verifies these callbacks at the actual ACP fr
 
 ## 6. Traceability
 
-- R146–R147 (planned), FS-03.A111–A112. Extend `internal/runtime/question.go`,
+- R146–R147, FS-03.A111–A112. Extend `internal/runtime/question.go`,
   `chat.go`, `internal/bus/bus.go`, the existing question route, CLI and shared
   QuestionCard, notification store and NotificationCenter. Extend
   `scripts/release/test-codex-async-question-contract.mjs` for both delivery branches.

@@ -123,7 +123,7 @@ Keep each route unavailable until its own receipt qualifies it.
   with each Bundle and one current Installed CLI, recording versions, platform, auth mode and
   patch artifacts. Combine persona/workspace, launch/resume, required settings (initial
   `configOptions` readback, refused model, Fast fallback), Codex fresh-session `systemPrompt`
-  append, permission, question (Codex async form refused with no feedback turn), scoped
+  append, permission, question (Codex async form refused outside eligible interactive chat), scoped
   coordination and Steer (idle `promptRequired`, running `injected`). Capture live and replay
   native-child events on the legacy AIR route, one retained-context Edit/Fork per provider
   (turn ending in tool output), one quota read per provider, the Claude absorbed-prompt
@@ -131,6 +131,14 @@ Keep each route unavailable until its own receipt qualifies it.
   upgraded home with customized backends and a pre-refresh fork point. 2026-12-09 evidence is
   automated only: staged assembly contracts, captured initialize fixtures and fake-runtime tests;
   a real Codex `session/new` probe needs sign-in.
+
+- **Asynchronous Codex questions (FS-03.A111–A112, TS-04.R146–R147):** on the signed-in
+  packaged Codex stack, ask for preferences during a search, submit a partial answer
+  while the original turn is active, and verify explicit consent for an idle follow-up.
+  Record which native turn receives each answer. On a physically paired phone, verify
+  the name-only push targets the exact card and that an answer on desktop closes the
+  stale action on phone. The bundled-adapter race probe and paired browser flow used a
+  controlled native process. Evidence is in project resources under `async-codex-questions/`.
 
 - **Agent questions (FS-03.A101, FS-20.A35 device part):** with the pinned, unpatched adapters
   (claude-agent-acp 0.85.1, codex-acp 2.1.1), have Claude ask through `AskUserQuestion` and Codex

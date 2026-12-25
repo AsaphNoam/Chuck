@@ -1,6 +1,6 @@
 # Answer Codex questions while work continues
 
-**State:** Active. See the [handoff](../features/HANDOFF.md#active-change).
+**State:** Implemented and queued for review. See the [handoff](../features/HANDOFF.md#review-queue).
 
 **Why:** The operator wants to answer a running agent without pausing it or racing a timer.
 

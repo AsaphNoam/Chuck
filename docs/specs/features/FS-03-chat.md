@@ -1171,7 +1171,7 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   the isolated quota check (FS-01) neither offer nor receive questions. Switching an agent's
   collaboration mode (Codex Plan mode, for example) is outside this change.
 
-- **R142 (planned) — Answer while Codex keeps working.** For ordinary interactive Codex
+- **R142 (implemented 2026-12-26) — Answer while Codex keeps working.** For ordinary interactive Codex
   chats, an asynchronous question uses the R125 form and R129 transcript rules. Unlike
   R124/R130 it leaves the turn running, the composer usable and the dashboard status
   accurate. Show **Agent keeps working** while active. Chuck sets no deadline or
@@ -1198,7 +1198,7 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   before reuse. Report uncertain delivery honestly and never retry it automatically. Blocking questions keep
   their existing behavior. Managed runs and child agents retain existing async refusal.
 
-- **R143 (planned) — Open a question from its notification.** Amend R128 and FS-02.R22–R24
+- **R143 (implemented 2026-12-26) — Open a question from its notification.** Amend R128 and FS-02.R22–R24
   for both blocking and asynchronous questions. Show one in-app toast per new question
   with the actionable text **{agentName} has a question** using the displayed agent name.
   Keep it for three times the normal notification duration (currently 18 seconds).

@@ -52,30 +52,19 @@ Follow the selected skill. Archives are not live queues.
 ## Active change
 
 - [Asynchronous Codex questions](../ready-changes/asynchronous-codex-questions.md) —
-  implementing design repair `83b21fcc` (FS-03.R142–R143, TS-04.R146–R147).
-  Committed question notifications carry the opaque ID and passed the focused
-  loopback privacy and targeting check. Question-bound receipts now exclude both
-  exact-ID and listed recovery and retain the native reuse fence after restart.
-  Focused state, queue, quota recovery and legacy migration checks passed.
-  The generation worker and guarded API now own async requests and answer
-  receipts through settlement. Focused race checks covered disconnect,
-  successor fencing, pre-write completion, idle consent, deadline and Stop.
-  The pinned adapter schema matches the stored test fixture. Desktop and
-  phone share the live form, exact question navigation and mode conflict
-  handling. Focused UI, exact-card loopback, paired-device guard and CLI checks
-  passed. The full bundled adapter probe exposed the Air note markers. The
-  corrected probe passed with both HTTP callers disconnected, with explicit
-  Stop, and with active injection and idle follow-up. Disabling the fence let
-  the answer reach the successor in the control. The first broad UI run
-  identified an import boundary regression which passed focused verification
-  after repair. An idle follow-up now checks queue, quota and managed ownership
-  in the same transaction that claims its receipt. Focused SQLite FTS5 race
-  checks passed twice, including queue priority and an unverified retirement.
-  The complete UI suite passed 2,032 tests. The first plain Go run found the
-  three receipt writers missing from the status writer inventory. That
-  inventory check passed with their ownership recorded. Next are browser
-  capture and the final isolated Go pair.
-  R79 released the Go slot and R193 repair uses its own UI snapshot.
+  design repair `83b21fcc` implemented for FS-03.R142–R143 and TS-04.R146–R147.
+  Focused runtime, storage, loopback, CLI and UI checks passed. The bundled Codex
+  ACP 2.13.0 probe verified active injection, idle consent, Stop, and a race in
+  which a native reply outlives its HTTP caller. With the fence disabled, the
+  answer reached the successor in the control. Desktop keyboard targeting and
+  paired phone touch targeting passed in Chrome, including retained drafts and
+  the stale phone outcome. The final phone refresh fix preserves draft input and
+  disables actions on read failure. Evidence is in project resources under
+  `async-codex-questions/`. The first full plain run on `c564fb10` found two Steer
+  fixtures using selectorless promotion against a two-entry queue. Both passed
+  on `91eeac5b^`, before R83 tightened that contract. The coordinator has the
+  result. Next is independent implementation review. Signed-in Codex and
+  physical phone push remain release acceptance gates.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
@@ -343,7 +332,13 @@ chooses a look.
 
 ## Review queue
 
-None. The operator removed the standalone website on 2026-12-22. Reconciliation against
+- [Asynchronous Codex questions](../ready-changes/asynchronous-codex-questions.md) —
+  review async question commits in `bcaa5ba8^..e46b03a6` for FS-03.R142–R143 and
+  TS-04.R146–R147. Check generation ownership through native dispatch, exact-card
+  navigation, and privacy. The signed-in and physical device receipts are tracked
+  in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+
+The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
 rewind, ACP refresh and agent questions were stale. Their implementation reviews are complete;
 remaining acceptance and native-rewind slice 4 work are recorded separately above and in
