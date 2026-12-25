@@ -116,9 +116,9 @@ Follow the selected skill. Archives are not live queues.
   application-services owner after the startup integration handoff.
 
 - [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)
-  — R188's UI slice is ready for independent review, scheduled by the orchestrator. Review the
-  43 wire examples in `internal/server/testdata/submission_replies.json` before the
-  application-services owner compares Go writers with them (TS-01.R83). The slice also fixes a
+  — R188 reviewed at `14ad4032`. Route Steer retry identity to /fix (R188-STEER below).
+  The 43 wire examples in `internal/server/testdata/submission_replies.json` were reviewed.
+  The application-services owner compares Go writers with them (TS-01.R83). The slice also fixes a
   withdrawing replay shown as sent, an unsteered held message shown as sent, a Steer outcome the
   reply did not name, and a refused phone Steer that kept its spent request ID. A refused Steer
   with files still keeps its spent ID on both shells, because the reply is an untyped 500.
@@ -1090,6 +1090,33 @@ project resources
 edit window is released to execution and provider integration.
 
 ## Review findings
+
+### Conversation and frontend architecture R188 (`14ad4032`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** R188-STEER-1 (TS-08.R188, TS-03.R74, FS-03.R100, INV §2/§19/§20).
+  In `useInputDelivery.ts:256–262`, text Steer renews the ID for any numeric HTTP
+  status even when `interpretSubmissionError` says unresolved. This now affects phone
+  too. Retrying unchanged text after 408, generic 500 or 504 posts a fresh command
+  that can deliver twice. The server can return 500 when it cannot verify acceptance
+  (`attachments.go:911`). Keep the original ID for ambiguous replies in both shells.
+- **Must fix** R188-STEER-2 (FS-03.R50, TS-08.R188, INV §11/§19).
+  Conversely, the persisted retry branch at `useInputDelivery.ts:248–255` keeps the
+  spent ID after the explicit `steer-refused` 500 with files on both shells. Retry
+  replays the refusal indefinitely (`attachments.go:1061–1064`). Distinguish definite
+  refusal from generic faults once for text and media. Preserve files and give the
+  next deliberate attempt a fresh ID. Include the media refusal in the shared cases.
+- **Must fix** R188-STEER-3 (FS-03.R36/R100, TS-08.R188, INV §19/§23).
+  At `useInputDelivery.ts:260` both compared IDs were captured before dispatch.
+  Edit the draft while text Steer is pending, then return the explicit refusal.
+  `draftIndex.ts:76` replaces the newer draft's ID on both shells, breaking exact
+  retry if that draft was already submitted elsewhere. Renew only the matching
+  current submission and test that the newer ID survives.
+
+Review evidence at the isolated checkpoint: 123 tests passed across submissionReplies,
+sharedDraft and strictServer. Seven additional temporary hook probes failed as above
+(three ambiguous phone statuses, media retry and newer draft on both shells).
+The frontend /fix owner should assert IDs on the second POST and coordinate any
+wire change with the TS-01.R83 owner.
 
 ### Antigravity file report withdrawal verification — **Fix model:** trivial/easy — cheapest advertised capable model.
 
