@@ -299,7 +299,12 @@ chooses a look.
 
 ## Review queue
 
-None.
+- **Conversation and frontend architecture R193** (`9c386fa5`) — TS-08.R193
+  and TS-04.R144–R145. Review desktop Launch, saved-driver Resume and Switch
+  against the server catalog and preflight evidence, including qualified
+  direction with refused source restoration. Check catalog withdrawal and
+  exact pipeline assignments. Focused verification and Chromium captures
+  are recorded under Active change. Coordinate the full UI suite with the operator.
 
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
