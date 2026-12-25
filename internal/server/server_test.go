@@ -140,6 +140,12 @@ func TestFailedPublicationAdmitsNoLaunch(t *testing.T) {
 	if err := srv.Start(t.Context()); !errors.Is(err, failure) {
 		t.Fatalf("start: %v", err)
 	}
+	addr := fmt.Sprintf("127.0.0.1:%d", srv.cfg.Port)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatalf("failed publication did not release %s: %v", addr, err)
+	}
+	ln.Close()
 	if row, err := srv.stateStore.ReadTask(task.TaskID); err != nil || row.State != state.TaskReady {
 		t.Errorf("task state %s: %v", row.State, err)
 	}

@@ -51,6 +51,16 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+- [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
+  — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
+  lost dispatch kicks and retained history across a permission append failure. Focused server and
+  state tests and spec checks passed on an isolated `c4365d90` plus the scoped change. The
+  dispatcher inventory catches an intentional due-time and schedule order reversal. The orchestrator
+  schedules review. Next, characterize room output progress while a worker is blocked and carry
+  the bounded-pass and writer inventories into package moves. Confirm TURN-TRIAL-1/2 with their
+  repair owner before shared runtime integration. Gate room progression on the R62 trial and
+  submission on TS-08.R188 examples and stable admission.
+
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Independent checkpoint covers provider characterization, check and sidecar prompt
   interpretation, quota window projection and exact desktop terminal eligibility.

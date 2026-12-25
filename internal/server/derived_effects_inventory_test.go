@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -47,7 +48,55 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 	}
 }
 
-type funcFacts struct{ calls, assigns map[string]bool }
+// This inventory pins invocation order, including the room loop's independent
+// output pass and the exit hook's task-before-room order (TS-01.R76–R77).
+// Runtime completion and shutdown races are covered through the live paths.
+func TestCompositionInvocationOrder(t *testing.T) {
+	funcs := serverFuncFacts(t)
+	for _, tc := range []struct {
+		function string
+		order    []string
+	}{
+		{"New", []string{"recoverAttachmentStorage", "SetHistoryPublisher", "SetEventSink", "SetExitHook"}},
+		{"recoverAndPublish", []string{
+			"recoverIncompleteLaunches", "recoverEdits", "startReconciliationSweep",
+			"RecoverQuotaClaims", "repairQuotaNotices", "RecoverMailActivations",
+			"reconcileRemovingWorkspaces", "recoverTasks", "recoverThinkTanks", "Startup", "OnReady",
+		}},
+		{"recoverThinkTanks", []string{"RecoverThinkTanks", "ListActivePipelineRuns", "SyncRoomPhase"}},
+		{"runTaskDispatcher", []string{
+			"repairQuotaNotices", "dispatchQuotaContinuations", "reconcileTaskCleanup",
+			"ReconcilePending", "recoverMissedStageStalls", "reconcileTaskWaits",
+			"reconcileParkedTaskSources", "resolveDueTimeArms", "processDueSchedules",
+			"recoverStartingTasks", "continueQueuedInput", "dispatchReadyTasks",
+		}},
+		{"startThinkTanks", []string{"dispatchThinkTanks", "syncPipelineRoomPhases", "AcceptRoomOutputs"}},
+		{"handleAgentExit", []string{
+			"interruptTaskOnExit", "interruptThinkTankOnExit", "clearPermissionTools", "ClearPermissionAttention",
+		}},
+	} {
+		t.Run(tc.function, func(t *testing.T) {
+			facts := funcs[tc.function]
+			if facts == nil {
+				t.Fatalf("composition boundary %s not found", tc.function)
+			}
+			var got []string
+			for _, call := range facts.callOrder {
+				if slices.Contains(tc.order, call) {
+					got = append(got, call)
+				}
+			}
+			if !slices.Equal(got, tc.order) {
+				t.Errorf("invocations = %v, want %v", got, tc.order)
+			}
+		})
+	}
+}
+
+type funcFacts struct {
+	calls, assigns map[string]bool
+	callOrder      []string
+}
 
 func serverFuncFacts(t *testing.T) map[string]*funcFacts {
 	t.Helper()
@@ -66,7 +115,7 @@ func serverFuncFacts(t *testing.T) map[string]*funcFacts {
 		}
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Recv == nil || fn.Body == nil {
+			if !ok || fn.Body == nil || (fn.Recv == nil && fn.Name.Name != "New") {
 				continue
 			}
 			facts := &funcFacts{calls: map[string]bool{}, assigns: map[string]bool{}}
@@ -75,6 +124,7 @@ func serverFuncFacts(t *testing.T) map[string]*funcFacts {
 				case *ast.CallExpr:
 					if sel, ok := n.Fun.(*ast.SelectorExpr); ok {
 						facts.calls[sel.Sel.Name] = true
+						facts.callOrder = append(facts.callOrder, sel.Sel.Name)
 					}
 				case *ast.AssignStmt:
 					for _, lhs := range n.Lhs {

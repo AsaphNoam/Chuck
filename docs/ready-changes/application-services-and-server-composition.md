@@ -1,6 +1,6 @@
 # Separate server composition from application decisions
 
-**State:** Waiting to start
+**State:** In progress
 **Why:** The operator wants to change and verify feature policy independently of HTTP and provider startup.
 **Relevant requirements:** [TS-01.R75–R84](../specs/tech/TS-01-architecture.md#server-composition-and-application-services),
 TS-01.R19–R21/R39/R47–R50/R56–R64, TS-02.R45/R68/R73, TS-03.R74/R99, TS-04.R140–R141/R143, TS-05.R23,

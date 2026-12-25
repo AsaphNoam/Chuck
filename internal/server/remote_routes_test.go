@@ -51,6 +51,61 @@ func TestRemoteRouteInventoryIsClassified(t *testing.T) {
 	}
 }
 
+// Exercise the two production mux chains independently of routeTable and the
+// exposure maps. The desktop-only reads and removal canary are specified by
+// FS-20.R40, FS-21.R40, TS-16.R9 and TS-09.R65.
+func TestApplicationRoutesRespectListenerScope(t *testing.T) {
+	s := testServer(t, true)
+	desktop := s.routes()
+	phone := s.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "node-phone"}))
+	token := pairTestDevice(t, s, "d-scope", "node-phone")
+	const chatID = "a_route_scope"
+	if err := s.stateStore.WriteAgent(state.Agent{
+		AgentID: chatID, Name: "Route scope", Project: "my-app",
+		Backend: "claude", Model: "sonnet", Interface: "chat", CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name, method, path, body   string
+		desktopStatus, phoneStatus int
+		phoneCode                  string
+	}{
+		{"chat read", http.MethodGet, "/api/sessions/" + chatID + "/prompt", "", 200, 200, ""},
+		{"chat write reaches handler", http.MethodPost, "/api/sessions/no-such-agent/prompt", `{"text":"hello"}`, 404, 404, "not_found"},
+		{"identity forbidden field", http.MethodPost, "/api/sessions/no-such-agent/identity", `{"group":"review","name":"Renamed"}`, 404, 400, "remote_field_not_allowed"},
+		{"tasks", http.MethodGet, "/api/tasks?project=my-app", "", 200, 404, "remote_route_not_available"},
+		{"rooms", http.MethodGet, "/api/think-tanks", "", 200, 404, "remote_route_not_available"},
+		{"follow-ups", http.MethodGet, "/api/follow-ups?project=my-app", "", 200, 404, "remote_route_not_available"},
+		{"checkout removal", http.MethodPost, "/api/pipeline-workspaces/INVALID!/remove", `{}`, 422, 404, "remote_route_not_available"},
+		{"unlisted", http.MethodGet, "/api/unlisted-composition-route", "", 404, 404, "remote_route_not_available"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			local := httptest.NewRecorder()
+			desktop.ServeHTTP(local, newLocalRequest(tc.method, tc.path, strings.NewReader(tc.body)))
+			if local.Code != tc.desktopStatus {
+				t.Errorf("desktop = %d %s, want %d", local.Code, local.Body, tc.desktopStatus)
+			}
+			remote := httptest.NewRecorder()
+			phone.ServeHTTP(remote, phoneRequest(tc.method, tc.path, tc.body, token))
+			if remote.Code != tc.phoneStatus || errorCode(t, remote) != tc.phoneCode {
+				t.Errorf("phone = %d %s, want %d with %q", remote.Code, remote.Body, tc.phoneStatus, tc.phoneCode)
+			}
+			if tc.name == "chat read" {
+				for listener, rec := range map[string]*httptest.ResponseRecorder{"desktop": local, "phone": remote} {
+					var body struct {
+						AgentID string `json:"agent_id"`
+					}
+					if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.AgentID != chatID {
+						t.Errorf("%s chat read = %s, want agent %q", listener, rec.Body, chatID)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestRemoteGroupRoutesUseNarrowBodiesAndRemoveLegacyRoute(t *testing.T) {
 	s := testServer(t, true)
 	h := s.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "node-phone"}))

@@ -287,3 +287,56 @@ func TestShutdownWaitsForTheDispatchPassInProgress(t *testing.T) {
 		t.Fatal("shutdown left the server lifetime open")
 	}
 }
+
+// TS-01.R76 and TS-10.R2: a ready row committed without its immediate kick
+// still starts through the real periodic dispatcher after publication.
+func TestPublishedDispatcherFindsReadyTaskWithoutKick(t *testing.T) {
+	srv, _, promptLog := activationTestServer(t)
+	task := newLaunchTask(t, srv, "ready without a kick")
+	srv.cfg.Port = freePort(t)
+	published := make(chan struct{})
+	release := make(chan struct{})
+	ctx, cancel := context.WithCancel(t.Context())
+	srv.OnReady = func() error {
+		close(published)
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return nil
+	}
+	stopped := make(chan struct{})
+	var startErr error
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case <-stopped:
+			if startErr != nil {
+				t.Errorf("server: %v", startErr)
+			}
+		case <-time.After(shutdownTimeout + time.Second):
+			t.Error("server did not stop")
+		}
+	})
+	go func() {
+		defer close(stopped)
+		startErr = srv.Start(ctx)
+	}()
+	select {
+	case <-published:
+	case <-stopped:
+		t.Fatal("server stopped before readiness")
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not reach readiness")
+	}
+	before, err := srv.stateStore.ReadTask(task.TaskID)
+	if err != nil || before.State != state.TaskReady || before.Revision != task.Revision {
+		t.Fatalf("task before publication = %s/%d, err = %v", before.State, before.Revision, err)
+	}
+	close(release)
+	after := waitTaskState(t, srv, task.TaskID, state.TaskRunning)
+	if after.AssignedAgentID == "" || after.StartAttemptCount != 0 {
+		t.Fatalf("periodic dispatch assignment = %q, failed attempts = %d", after.AssignedAgentID, after.StartAttemptCount)
+	}
+	waitPrompts(t, promptLog, 1)
+}

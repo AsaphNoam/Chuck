@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -69,6 +70,17 @@ func TestUnsavedPermissionStaysApprovable(t *testing.T) {
 	defer srv.registry.Shutdown(context.Background())
 	events, unsub := srv.eventBus.Subscribe()
 	defer unsub()
+	var published []int64
+	recordHistory := func(typ string, data any) int64 {
+		ev, ok := data.(runtime.Event)
+		if typ != "new_message" || !ok || ev.AgentID != id {
+			return 0
+		}
+		if len(published) != 0 || ev.Type == runtime.EvUserPrompt {
+			published = append(published, ev.Seq)
+		}
+		return ev.Seq
+	}
 	if err := srv.registry.Chat().SendPrompt(context.Background(), id, "ask first"); err != nil {
 		t.Fatal(err)
 	}
@@ -77,6 +89,7 @@ wait:
 	for {
 		select {
 		case event := <-events:
+			recordHistory(event.Type, event.Data)
 			raw, _ := json.Marshal(event.Data)
 			if event.Type == "notification" && strings.Contains(string(raw), "permission_required") {
 				break wait
@@ -116,6 +129,48 @@ wait:
 	}
 	if after := readHeldTranscript(t, srv, "/api/sessions/"+id+"/transcript"); len(after.Unretained) != 0 {
 		t.Fatalf("unretained_permissions after approval = %+v, want none", after.Unretained)
+	}
+
+	// The failed append fences further writes until the history admission
+	// gate repairs the writer. A committed marker bounds the comparison
+	// without depending on provider turn completion.
+	journals := srv.registry.Journals()
+	journal := journals.Acquire(id)
+	defer journals.Release(journal)
+	if err := journal.Admit(); err != nil {
+		t.Fatalf("repair history: %v", err)
+	}
+	marker, err := srv.registry.AppendHistory(id, runtime.CommitRequest{Event: runtime.Event{
+		Type: runtime.EvNotice, Data: json.RawMessage(`{"severity":"info","title":"After the failed append"}`),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.After(5 * time.Second)
+marked:
+	for {
+		select {
+		case event := <-events:
+			if recordHistory(event.Type, event.Data) == marker.Seq {
+				break marked
+			}
+		case <-deadline:
+			t.Fatalf("committed marker %d missing from live history %v", marker.Seq, published)
+		}
+	}
+	// The fallback notification is live control state. The live history
+	// before and after it must match the retained turn in commit order.
+	var retained []int64
+	for _, ev := range readHeldTranscript(t, srv, "/api/sessions/"+id+"/transcript").Events {
+		if len(retained) != 0 || ev.Type == runtime.EvUserPrompt {
+			retained = append(retained, ev.Seq)
+		}
+		if ev.Seq == marker.Seq {
+			break
+		}
+	}
+	if len(retained) < 3 || !slices.Equal(published, retained) {
+		t.Fatalf("published history = %v, retained history through marker = %v", published, retained)
 	}
 	srv.permissionMu.Lock()
 	held := len(srv.heldPermissions)
