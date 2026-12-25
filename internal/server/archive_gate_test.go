@@ -5,20 +5,33 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 )
 
-// The cancelled action releases its reservation while the older start still
-// holds its lease. It must leave the persisted project archive flag alone.
+// The cancelled action releases its reservation whether the older start still
+// holds its lease or drains during a wakeup. The stored archive flag stays put.
 func TestCancelledProjectArchiveReleasesReservation(t *testing.T) {
+	t.Run("older start remains", func(t *testing.T) { checkCancelledProjectArchive(t, false) })
+	t.Run("older start drains after wake", func(t *testing.T) { checkCancelledProjectArchive(t, true) })
+}
+
+func checkCancelledProjectArchive(t *testing.T, drain bool) {
+	t.Helper()
 	srv := testServer(t, true)
 	const project = "my-app"
 	if ae := srv.acquireProjectStart(project); ae != nil {
 		t.Fatal(ae)
 	}
-	defer srv.releaseProjectStart(project)
+	if drain {
+		if ae := srv.acquireProjectStart("other"); ae != nil {
+			t.Fatal(ae)
+		}
+	} else {
+		defer srv.releaseProjectStart(project)
+	}
 
 	ctx, cancel := context.WithCancel(t.Context())
 	finished := make(chan struct{})
@@ -34,11 +47,17 @@ func TestCancelledProjectArchiveReleasesReservation(t *testing.T) {
 		<-finished
 	})
 	waitForArchiveGate(t, srv, func() bool { return srv.archiveGate.projectArchiving[project] })
+	if drain {
+		srv.releaseProjectStart("other")
+	}
 	cancel()
+	if drain {
+		srv.releaseProjectStart(project)
+	}
 	select {
 	case <-finished:
 	case <-time.After(2 * time.Second):
-		t.Fatal("cancelled archive did not finish while the older start held its lease")
+		t.Fatal("cancelled archive did not finish")
 	}
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("archive status = %d, want conflict: %s", rec.Code, rec.Body)
@@ -54,6 +73,42 @@ func TestCancelledProjectArchiveReleasesReservation(t *testing.T) {
 	if saved.Archived {
 		t.Fatal("cancelled archive changed the persisted project")
 	}
+}
+
+func TestCancelledAgentArchiveReleasesProjectTransition(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := newArchiveGate()
+		const project, agent = "project", "a_resume"
+		if ae := g.acquireAgentStart(project, agent); ae != nil {
+			t.Fatal(ae)
+		}
+		if ae := g.acquireProjectStart("other"); ae != nil {
+			t.Fatal(ae)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		finished := make(chan *runtime.APIError, 1)
+		go func() { finished <- g.beginAgentArchive(ctx, project, agent) }()
+		synctest.Wait()
+
+		g.releaseProjectStart("other")
+		cancel()
+		g.releaseAgentStart(project, agent)
+		if ae := <-finished; ae == nil || ae.Code != runtime.CodeConflict {
+			t.Fatalf("cancelled agent archive = %v, want conflict", ae)
+		}
+		if ae := g.acquireAgentStart(project, agent); ae != nil {
+			t.Fatalf("start after archive cancellation: %v", ae)
+		}
+		g.releaseAgentStart(project, agent)
+
+		projectCtx, stop := context.WithTimeout(t.Context(), time.Second)
+		defer stop()
+		if ae := g.beginProjectArchive(projectCtx, project); ae != nil {
+			t.Fatalf("agent cancellation left a transition blocking project archive: %v", ae)
+		}
+		g.endProjectArchive(project)
+	})
 }
 
 func waitForArchiveGate(t *testing.T, srv *Server, predicate func() bool) {

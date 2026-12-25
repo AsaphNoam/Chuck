@@ -1125,7 +1125,9 @@ proof rules. Control of a child for cleanup alone cannot admit user or backgroun
 
 **R59 (planned) — Separate archive reservations from execution claims.** The archive gate
 owns counted starts, transitions and cancellation. Reserve before waiting, block later starts,
-release and notify on cancellation. Preserve R16's agent/group archive order and project drain.
+and recheck cancellation under the gate mutex before granting the reservation, including after
+the last older start drains. Release and notify on cancellation. Preserve R16's agent/group
+archive order and project drain.
 Server composes a private archive gate that owns its mutex, reservation counters and notifications.
 The lifecycle owner controls exclusive per-agent claims, Edit controls, checkout holds and
 shutdown admission. Server composes that gate separately from archive reservations and

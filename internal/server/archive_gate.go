@@ -117,26 +117,17 @@ func (g *archiveGate) releaseAgentStart(project, agent string) {
 // leapfrogging an archive request.
 func (g *archiveGate) beginProjectArchive(ctx context.Context, project string) *runtime.APIError {
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	if g.projectArchiving[project] {
-		g.mu.Unlock()
 		return apiError(runtime.CodeProjectArchiving, "project archival is in progress")
 	}
 	g.projectArchiving[project] = true
-	for g.projectStartLeases[project] != 0 || g.projectTransitions[project] != 0 {
-		changed := g.changed
-		g.mu.Unlock()
-		select {
-		case <-ctx.Done():
-			g.mu.Lock()
-			delete(g.projectArchiving, project)
-			g.signalChangedLocked()
-			g.mu.Unlock()
-			return apiError(runtime.CodeConflict, "project archival was cancelled")
-		case <-changed:
-		}
-		g.mu.Lock()
+	if !g.waitForArchiveDrainLocked(ctx, func() bool {
+		return g.projectStartLeases[project] != 0 || g.projectTransitions[project] != 0
+	}) {
+		g.endProjectArchiveLocked(project)
+		return apiError(runtime.CodeConflict, "project archival was cancelled")
 	}
-	g.mu.Unlock()
 	return nil
 }
 
@@ -145,38 +136,48 @@ func (g *archiveGate) beginProjectArchive(ctx context.Context, project string) *
 // has taken its snapshot.
 func (g *archiveGate) beginAgentArchive(ctx context.Context, project, agent string) *runtime.APIError {
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	if g.projectArchiving[project] {
-		g.mu.Unlock()
 		return apiError(runtime.CodeProjectArchiving, "project archival is in progress")
 	}
 	if g.agentArchiving[agent] {
-		g.mu.Unlock()
 		return apiError(runtime.CodeAgentArchiving, "agent archival is in progress")
 	}
 	g.agentArchiving[agent] = true
 	g.projectTransitions[project]++
-	for g.agentStartLeases[agent] != 0 {
+	if !g.waitForArchiveDrainLocked(ctx, func() bool {
+		return g.agentStartLeases[agent] != 0
+	}) {
+		g.endAgentArchiveLocked(project, agent)
+		return apiError(runtime.CodeConflict, "agent archival was cancelled")
+	}
+	return nil
+}
+
+// waitForArchiveDrainLocked returns with the gate held. A wakeup can race
+// cancellation, so admission depends on the final context check under the lock.
+func (g *archiveGate) waitForArchiveDrainLocked(ctx context.Context, busy func() bool) bool {
+	for ctx.Err() == nil && busy() {
 		changed := g.changed
 		g.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			g.mu.Lock()
-			g.endAgentArchiveLocked(project, agent)
-			g.mu.Unlock()
-			return apiError(runtime.CodeConflict, "agent archival was cancelled")
 		case <-changed:
 		}
 		g.mu.Lock()
 	}
-	g.mu.Unlock()
-	return nil
+	return ctx.Err() == nil
 }
 
 func (g *archiveGate) endProjectArchive(project string) {
 	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.endProjectArchiveLocked(project)
+}
+
+func (g *archiveGate) endProjectArchiveLocked(project string) {
 	delete(g.projectArchiving, project)
 	g.signalChangedLocked()
-	g.mu.Unlock()
 }
 
 func (g *archiveGate) endAgentArchive(project, agent string) {
