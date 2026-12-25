@@ -97,10 +97,15 @@ Follow the selected skill. Archives are not live queues.
   checkpoint shares child preparation, initialization, New validation, and session
   configuration, with separate native Load and Fork and caller-owned publication and
   discard. Focused runtime race checks, server publication checks, spec checks and
-  the build passed. Broader race and both Go variants are running on the pinned
-  opener snapshot. Evidence is under `agent-execution-lifecycle/opener/`. Provider
-  now takes the shared startup slot. Archive gate work can proceed independently
-  after coordinating server ownership with application services.
+  the build passed. The broader race group passed twice with the pre-existing
+  AGY-WITHDRAWAL-VERIFY-1 case isolated separately. Both Go variants are running
+  on the pinned opener snapshot. Evidence is under `agent-execution-lifecycle/opener/`.
+  Provider has the shared startup slot after `123e609d`. Application services
+  cleared the separate archive gate checkpoint. The private gate owns the archive
+  reservation state and synchronization. Focused FTS5 checks and the build passed.
+  The new cancellation test checks the HTTP response, stored archive flag and
+  subsequent start while the earlier lease is held. Race and both full variants
+  are running on the archive snapshot.
 
 - [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)
   — R188's UI slice is ready for independent review, scheduled by the orchestrator. Review the
@@ -1075,6 +1080,19 @@ project resources
 edit window is released to execution and provider integration.
 
 ## Review findings
+
+### Antigravity file report withdrawal verification — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+- **Must fix** AGY-WITHDRAWAL-VERIFY-1 (TS-06.R35, INV §17).
+  In `internal/runtime/antigravity_chat_test.go:360`, the test sends its second
+  prompt immediately after observing the first `turn_end`. The runtime publishes
+  that event before releasing the turn admission gate, so the second prompt can
+  fail with “a turn is already in flight” before the withdrawal barrier.
+  Reproduced once in the opener's shuffled race group and four times in 20
+  isolated race runs at pre-opener `3119fa01`. Wait for release of the actual
+  admission gate and retain the wire assertions around the second prompt.
+  Route to the runtime/provider test owner. Logs are in shared resources under
+  `agent-execution-lifecycle/opener/`.
 
 ### Provider architecture and outcome interpretation (`a07f248c`, `510d61f5`, `157fcedd`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

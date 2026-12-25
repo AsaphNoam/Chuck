@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -30,147 +31,171 @@ func (s *Server) projectArchiveGate(projectID, archivedMsg string) *runtime.APIE
 	}
 }
 
+// archiveGate holds the counted starts and reservations for archive transitions.
+// Start leases span runtime registration. Archive operations reserve first and
+// wait with the mutex released.
+type archiveGate struct {
+	mu                 sync.Mutex
+	projectArchiving   map[string]bool
+	projectStartLeases map[string]int
+	agentArchiving     map[string]bool
+	agentStartLeases   map[string]int
+	projectTransitions map[string]int
+	changed            chan struct{}
+}
+
+func newArchiveGate() archiveGate {
+	return archiveGate{
+		projectArchiving:   map[string]bool{},
+		projectStartLeases: map[string]int{},
+		agentArchiving:     map[string]bool{},
+		agentStartLeases:   map[string]int{},
+		projectTransitions: map[string]int{},
+		changed:            make(chan struct{}),
+	}
+}
+
 // acquireProjectStart is the shared launch boundary. It deliberately spans the
 // final registry registration so a project archive cannot stop a snapshot of
 // agents and then race a new process into the durable archive commit.
-func (s *Server) acquireProjectStart(project string) *runtime.APIError {
-	s.archiveMu.Lock()
-	defer s.archiveMu.Unlock()
-	if s.projectArchiving[project] {
+func (g *archiveGate) acquireProjectStart(project string) *runtime.APIError {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.projectArchiving[project] {
 		return apiError(runtime.CodeProjectArchiving, "project archival is in progress")
 	}
-	s.projectStartLeases[project]++
+	g.projectStartLeases[project]++
 	return nil
 }
 
 // acquireAgentStart joins a process-start path to both project and agent
 // transition gates. Resume and switch use it so an individual archive claim
 // cannot commit beside a newly registered runtime.
-func (s *Server) acquireAgentStart(project, agent string) *runtime.APIError {
-	s.archiveMu.Lock()
-	defer s.archiveMu.Unlock()
-	if s.projectArchiving[project] {
+func (g *archiveGate) acquireAgentStart(project, agent string) *runtime.APIError {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.projectArchiving[project] {
 		return apiError(runtime.CodeProjectArchiving, "project archival is in progress")
 	}
-	if s.agentArchiving[agent] {
+	if g.agentArchiving[agent] {
 		return apiError(runtime.CodeAgentArchiving, "agent archival is in progress")
 	}
-	s.projectStartLeases[project]++
-	s.agentStartLeases[agent]++
+	g.projectStartLeases[project]++
+	g.agentStartLeases[agent]++
 	return nil
 }
 
-func (s *Server) releaseProjectStart(project string) {
-	s.archiveMu.Lock()
-	defer s.archiveMu.Unlock()
-	if s.projectStartLeases[project] <= 1 {
-		delete(s.projectStartLeases, project)
+func (g *archiveGate) releaseProjectStart(project string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.projectStartLeases[project] <= 1 {
+		delete(g.projectStartLeases, project)
 	} else {
-		s.projectStartLeases[project]--
+		g.projectStartLeases[project]--
 	}
-	s.signalArchiveChangedLocked()
+	g.signalChangedLocked()
 }
 
-func (s *Server) releaseAgentStart(project, agent string) {
-	s.archiveMu.Lock()
-	defer s.archiveMu.Unlock()
-	if s.projectStartLeases[project] <= 1 {
-		delete(s.projectStartLeases, project)
+func (g *archiveGate) releaseAgentStart(project, agent string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.projectStartLeases[project] <= 1 {
+		delete(g.projectStartLeases, project)
 	} else {
-		s.projectStartLeases[project]--
+		g.projectStartLeases[project]--
 	}
-	if s.agentStartLeases[agent] <= 1 {
-		delete(s.agentStartLeases, agent)
+	if g.agentStartLeases[agent] <= 1 {
+		delete(g.agentStartLeases, agent)
 	} else {
-		s.agentStartLeases[agent]--
+		g.agentStartLeases[agent]--
 	}
-	s.signalArchiveChangedLocked()
+	g.signalChangedLocked()
 }
 
 // beginProjectArchive reserves its exclusive claim before waiting for older
 // starts or agent transitions. Reserving first prevents later starts from
 // leapfrogging an archive request.
-func (s *Server) beginProjectArchive(ctx context.Context, project string) *runtime.APIError {
-	s.archiveMu.Lock()
-	if s.projectArchiving[project] {
-		s.archiveMu.Unlock()
+func (g *archiveGate) beginProjectArchive(ctx context.Context, project string) *runtime.APIError {
+	g.mu.Lock()
+	if g.projectArchiving[project] {
+		g.mu.Unlock()
 		return apiError(runtime.CodeProjectArchiving, "project archival is in progress")
 	}
-	s.projectArchiving[project] = true
-	for s.projectStartLeases[project] != 0 || s.projectTransitions[project] != 0 {
-		changed := s.archiveChanged
-		s.archiveMu.Unlock()
+	g.projectArchiving[project] = true
+	for g.projectStartLeases[project] != 0 || g.projectTransitions[project] != 0 {
+		changed := g.changed
+		g.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			s.archiveMu.Lock()
-			delete(s.projectArchiving, project)
-			s.signalArchiveChangedLocked()
-			s.archiveMu.Unlock()
+			g.mu.Lock()
+			delete(g.projectArchiving, project)
+			g.signalChangedLocked()
+			g.mu.Unlock()
 			return apiError(runtime.CodeConflict, "project archival was cancelled")
 		case <-changed:
 		}
-		s.archiveMu.Lock()
+		g.mu.Lock()
 	}
-	s.archiveMu.Unlock()
+	g.mu.Unlock()
 	return nil
 }
 
 // beginAgentArchive blocks Resume/Switch for one agent and participates in the
 // project archive wait, so Restore cannot clear a flag after a project archive
 // has taken its snapshot.
-func (s *Server) beginAgentArchive(ctx context.Context, project, agent string) *runtime.APIError {
-	s.archiveMu.Lock()
-	if s.projectArchiving[project] {
-		s.archiveMu.Unlock()
+func (g *archiveGate) beginAgentArchive(ctx context.Context, project, agent string) *runtime.APIError {
+	g.mu.Lock()
+	if g.projectArchiving[project] {
+		g.mu.Unlock()
 		return apiError(runtime.CodeProjectArchiving, "project archival is in progress")
 	}
-	if s.agentArchiving[agent] {
-		s.archiveMu.Unlock()
+	if g.agentArchiving[agent] {
+		g.mu.Unlock()
 		return apiError(runtime.CodeAgentArchiving, "agent archival is in progress")
 	}
-	s.agentArchiving[agent] = true
-	s.projectTransitions[project]++
-	for s.agentStartLeases[agent] != 0 {
-		changed := s.archiveChanged
-		s.archiveMu.Unlock()
+	g.agentArchiving[agent] = true
+	g.projectTransitions[project]++
+	for g.agentStartLeases[agent] != 0 {
+		changed := g.changed
+		g.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			s.archiveMu.Lock()
-			s.endAgentArchiveLocked(project, agent)
-			s.archiveMu.Unlock()
+			g.mu.Lock()
+			g.endAgentArchiveLocked(project, agent)
+			g.mu.Unlock()
 			return apiError(runtime.CodeConflict, "agent archival was cancelled")
 		case <-changed:
 		}
-		s.archiveMu.Lock()
+		g.mu.Lock()
 	}
-	s.archiveMu.Unlock()
+	g.mu.Unlock()
 	return nil
 }
 
-func (s *Server) endProjectArchive(project string) {
-	s.archiveMu.Lock()
-	delete(s.projectArchiving, project)
-	s.signalArchiveChangedLocked()
-	s.archiveMu.Unlock()
+func (g *archiveGate) endProjectArchive(project string) {
+	g.mu.Lock()
+	delete(g.projectArchiving, project)
+	g.signalChangedLocked()
+	g.mu.Unlock()
 }
 
-func (s *Server) endAgentArchive(project, agent string) {
-	s.archiveMu.Lock()
-	s.endAgentArchiveLocked(project, agent)
-	s.archiveMu.Unlock()
+func (g *archiveGate) endAgentArchive(project, agent string) {
+	g.mu.Lock()
+	g.endAgentArchiveLocked(project, agent)
+	g.mu.Unlock()
 }
 
-func (s *Server) endAgentArchiveLocked(project, agent string) {
-	delete(s.agentArchiving, agent)
-	if s.projectTransitions[project] <= 1 {
-		delete(s.projectTransitions, project)
+func (g *archiveGate) endAgentArchiveLocked(project, agent string) {
+	delete(g.agentArchiving, agent)
+	if g.projectTransitions[project] <= 1 {
+		delete(g.projectTransitions, project)
 	} else {
-		s.projectTransitions[project]--
+		g.projectTransitions[project]--
 	}
-	s.signalArchiveChangedLocked()
+	g.signalChangedLocked()
 }
 
-func (s *Server) signalArchiveChangedLocked() {
-	close(s.archiveChanged)
-	s.archiveChanged = make(chan struct{})
+func (g *archiveGate) signalChangedLocked() {
+	close(g.changed)
+	g.changed = make(chan struct{})
 }

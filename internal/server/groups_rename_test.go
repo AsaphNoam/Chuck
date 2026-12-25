@@ -137,12 +137,12 @@ func TestProjectGroupRenameValidation(t *testing.T) {
 }
 
 // pauseAfterSelection holds every rename between membership selection and its
-// store write (the start gate blocks on archiveMu) until each agent in claimed
+// store write (the start gate blocks on the archive gate mutex) until each agent in claimed
 // carries a lifecycle claim, then runs during and releases the gate.
 func pauseAfterSelection(t *testing.T, srv *Server, claimed []string, requests []string, during func()) []*httptest.ResponseRecorder {
 	t.Helper()
 	results := make([]chan *httptest.ResponseRecorder, len(requests))
-	srv.archiveMu.Lock()
+	srv.archiveGate.mu.Lock()
 	for i, raw := range requests {
 		results[i] = make(chan *httptest.ResponseRecorder, 1)
 		go func(out chan *httptest.ResponseRecorder, raw string) { out <- renameGroupRequest(t, srv, raw) }(results[i], raw)
@@ -159,7 +159,7 @@ func pauseAfterSelection(t *testing.T, srv *Server, claimed []string, requests [
 	if reached && during != nil {
 		during()
 	}
-	srv.archiveMu.Unlock()
+	srv.archiveGate.mu.Unlock()
 	recs := make([]*httptest.ResponseRecorder, len(requests))
 	for i := range results {
 		recs[i] = <-results[i]

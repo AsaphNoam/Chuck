@@ -208,13 +208,7 @@ type Server struct {
 	pickerMu   sync.Mutex
 	pickerBusy bool
 
-	archiveMu          sync.Mutex
-	projectArchiving   map[string]bool
-	projectStartLeases map[string]int
-	agentArchiving     map[string]bool
-	agentStartLeases   map[string]int
-	projectTransitions map[string]int
-	archiveChanged     chan struct{}
+	archiveGate
 
 	// credCheck is the credential probe function; defaults to credcheck.Check.
 	// Tests inject a stub so real network/CLI calls are avoided.
@@ -438,12 +432,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		forkControls:              map[string]*forkControl{},
 		startCheckouts:            map[string]string{},
 		removingCheckouts:         map[string]bool{},
-		projectArchiving:          map[string]bool{},
-		projectStartLeases:        map[string]int{},
-		agentArchiving:            map[string]bool{},
-		agentStartLeases:          map[string]int{},
-		projectTransitions:        map[string]int{},
-		archiveChanged:            make(chan struct{}),
+		archiveGate:               newArchiveGate(),
 		credCheck:                 credcheck.Check,
 		writeProject:              cfgStore.WriteProject,
 		writeConfig:               cfgStore.WriteConfig,

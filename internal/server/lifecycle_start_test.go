@@ -181,9 +181,9 @@ func TestDeleteProjectRechecksAgentAfterStartLease(t *testing.T) {
 	}()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		srv.archiveMu.Lock()
-		claimed := srv.projectArchiving[project]
-		srv.archiveMu.Unlock()
+		srv.archiveGate.mu.Lock()
+		claimed := srv.archiveGate.projectArchiving[project]
+		srv.archiveGate.mu.Unlock()
 		if claimed {
 			break
 		}
