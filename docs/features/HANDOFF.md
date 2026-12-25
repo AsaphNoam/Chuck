@@ -100,8 +100,10 @@ Follow the selected skill. Archives are not live queues.
   the build passed. The broader race group passed twice with the pre-existing
   AGY-WITHDRAWAL-VERIFY-1 case isolated separately. Both Go variants are running
   on the pinned opener snapshot. Evidence is under `agent-execution-lifecycle/opener/`.
-  Provider has the shared startup slot after `123e609d`. Exact opener review is
-  `tk_098799d874cf149c`. The private archive gate landed in `1148f75f`. The
+  Provider has the shared startup slot after `123e609d`. Review of that opener
+  checkpoint closed cleanly in `tk_098799d874cf149c`. It covered replay gating,
+  Load refusal, configuration and caller-owned publication and cleanup.
+  The private archive gate landed in `1148f75f`. The
   cancellation test checks the HTTP response, stored archive flag, and subsequent
   start while the earlier lease is held. The checkout checkpoint moves canonical path
   resolution outside the lifecycle mutex and rejects a second removal through an alias.
