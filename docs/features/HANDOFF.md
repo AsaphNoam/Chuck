@@ -1194,55 +1194,25 @@ Design review checked the planned items against room controls, autocomplete, set
   TANK-SOURCE-1 before starting the [change](../ready-changes/think-tank-desktop-cleanup.md).
   Browser and fake-provider acceptance remain with implementation.
 
-### Cancel before prompt submission (`136cf28d`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Cancel before prompt submission (`136cf28d`) — closed
 
-- **Must fix** CANCEL-FALLBACK-1 (FS-03.R9/R56, TS-01.R45/R54, INV §§5/19).
-  Cancel the reserved Steer after the original turn ends, before the adapter returns
-  `promptRequired`. The adapter consumed nothing. In `internal/runtime/chat.go:1050–1061,
-  1362–1366,1677–1681` the fallback has a request ID but no claim. Preparation and
-  Steer acknowledgement both mark it submitted. The new guard suppresses the prompt
-  and settles without releasing that receipt. SQLite recovery omits the correction.
-  Route the same input through exact claim settlement and prevent the late Steer
-  acknowledgement from overwriting it. Verify zero fallback writes, released unsent
-  recovery and a cancelled end. Shared `cancel-before-submit/cancel_review_test.go`
-  reproduced only the initial prompt and a submitted SQLite receipt under `-race`.
-- **Must fix** CANCEL-ESCALATION-1 (SETUP-CLOSURE-RUNTIME-1, TS-06.R35, INV §17).
-  `internal/runtime/permission_test.go:TestCancelEscalatesToSIGINT` waits for busy.
-  That precedes receipt-free submission. On an isolated export the test failed under
-  `-race`. Adding fake ACP prompt logging showed zero received prompts on failure.
-  Waiting for the first logged prompt instead passed with `go` received. Gate Cancel
-  on peer receipt and retain the process, status and fatal-error assertions.
+`bf254c82` repairs CANCEL-FALLBACK-1 and CANCEL-ESCALATION-1 (also
+SETUP-CLOSURE-RUNTIME-1). Cancel releases the exact unwritten Steer receipt
+for recovery. A different queue request receives its own turn. The escalation
+fixture now waits for the peer to receive its prompt before cancelling.
+(FS-03.R9/R56/A38, TS-01.R45/R54, TS-06.R35, INV §§5/17/19).
 
-Runtime `/fix` owner should coordinate with TURN-RESERVATION-1. A different queued
-  request also inherits this Cancel and gets released unsent. Cover both identities
-  before closure. The direct Cancel-before-write regression passed under `-race`.
-  Both original full logs in `/private/tmp/chuck-cancel-{test,fts}-final.log` failed
-  escalation. Plain also hit CANCEL-CHECK-CLI-1 and a removed server probe. FTS5
-  timed out in server at 10m. Verification owner should rerun both on a stable tree.
+The independent check `tk_4d27588323f841f1` verified HTTP acceptance and restart
+recovery. With the repair reverted, the regressions caught missing direct and
+promoted Steer recovery, a lost queue successor and premature delivery on early
+acknowledgement. Five focused race runs, the focused HTTP fallback and quota
+replay tests, spec checks, the build, and both runtime package runs passed.
 
-### SETUP-CLOSURE-RUNTIME-1 — cancellation escalation verification — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-**Must fix · cause undetermined.** During setup-diagnostic closure, loopback-enabled
-`make test` failed at `internal/runtime/permission_test.go:808`,
-`TestCancelEscalatesToSIGINT`: agent still running after cancel; SIGINT escalation
-did not reach the hung peer. Runtime package took 511.807s. This lifecycle failure
-stays open pending investigation; a passing rerun alone does not close it (TS-06.R5,
-INV §§6/17). Route to the runtime cancellation owner, separately from `bb6f5897`.
-The same run's server compile lost another worker's temporary
-`interrupted_launch_probe_test.go`; repeat server closure on a stable tree.
-Evidence: `/private/tmp/chuck-setup-test-loopback.log`; focused setup lifecycle checks
-passed in plain, FTS5 and race modes. Full FTS5 reproduced the SIGINT failure
-and hit the server package's ten-minute timeout while
-`TestLaunchRegistrationFailureTearsDown/applied_identity` had run for less than
-one second (`/private/tmp/chuck-setup-fts.log`). The launch test passed with
-the focused FTS5 setup tests in 15.6s. The server verification owner
-should repeat both variants on a stable tree and check aggregate runtime before
-attributing the timeout to an individual test.
-
-Sender publication closure independently reproduced the same SIGINT failure in
-435.767s and the removed-probe compile failure; see
-`/private/tmp/chuck-sent-test-loopback.log`. Sender-focused Go and three race runs
-passed. Do not treat those targeted passes as closing this lifecycle finding.
+Both broad runs reached the server package's ten-minute timeout. The plain run
+was in quota replay after 1 second of that subtest. FTS5 was entering the
+rolled-back Switch logging case. Full completion evidence remains open under
+SENT-CHECK-SERVER-1 for the next pinned plain and FTS5 pair. Logs are in project
+resources `cancel-before-submit/`. Execution has the shared runtime edit window.
 
 ### SENT-CHECK-SERVER-1 — server verification failures — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
@@ -1299,8 +1269,7 @@ tests only 1–3 seconds into their runs. Retain both full checks and measure
 their headroom again after the fixture fixes, with sequential package runs.
 Route both repairs through `/fix SENT-CHECK-SERVER-1`.
 Application services and execution reported no planned overlap in these tests.
-`TestCancelEscalatesToSIGINT` remains under
-SETUP-CLOSURE-RUNTIME-1.
+The `TestCancelEscalatesToSIGINT` finding closed with the Cancel repair.
 
 Fixture repairs in `e09cc899` pass three focused repetitions in both Go variants.
 Fault replay and mutation evidence is in `sent-check-server-1/repair-verification.md`
