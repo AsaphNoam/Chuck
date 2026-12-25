@@ -78,6 +78,11 @@ describe("conversation import boundaries", () => {
     expect(card.packages).toEqual(["react"]);
   });
 
+  // TS-08.R191: window transitions know nothing of Query, React or the page.
+  it("keeps the phone's window transitions free of scheduling and the page", () => {
+    expect(loads("remote/history.ts")).toEqual({ modules: ["remote/history.ts"], packages: [], globals: [] });
+  });
+
   // The same check must see what it forbids, including through another module.
   it("notices a store, a package, a browser global and an indirect import", () => {
     const store = loads("store/transcriptStore.ts");

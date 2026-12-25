@@ -129,9 +129,13 @@ Follow the selected skill. Archives are not live queues.
   R188 is `14ad4032`; review is `tk_27366729bc560a08`. R189 reviewed at `8e9bce3e`.
   Route R189-STORAGE below to /fix. It fixes a removed file returning before a render, and a
   replaced agent's storage error showing on the next agent. R190 is the commit titled "Project
-  conversation history without the desktop store" and needs its own review. It fixes a desktop
-  answer that lost the race dropping events streamed while the outcome was read back. Next is
-  R191. R193 waits on TS-04.R144–R145.
+  conversation history without the desktop store" (`14360114`) and needs its own review. It fixes
+  a desktop answer that lost the race dropping events streamed while the outcome was read back.
+  R191's history part is the commit titled "Separate phone history from its screen" and needs its
+  own review. Recorded traces match the old screen exactly. They also show an older fault, kept
+  as is: while a refresh loads during an open gap, the live tail is drawn straight after older
+  history with messages missing between. Next are R191's screen parts, then R192. R193 waits on
+  TS-04.R144–R145.
 
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
 [Ready changes](../ready-changes/README.md) has their status.

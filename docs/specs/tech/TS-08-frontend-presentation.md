@@ -2814,7 +2814,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
     conflict refresh joins the open chat's ordered reconciliation, so events streamed during
     that read stay on screen.
 
-- **R191 (planned) — Isolate phone history without changing read policy.** For FS-20.R13/R52
+- **R191 (history and reading place implemented 2026-12-25; screen parts planned) — Isolate phone history without changing read policy.** For FS-20.R13/R52
   and TS-13.R18/R28–R29, model window transitions separately from Query scheduling and DOM
   positioning. Track agent, revision epoch, history revision, anchor, contiguous pages,
   unshown prefetch, gap budget and current older or gap read identity. Live query refresh
@@ -2829,6 +2829,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
     evidence that tab, sheet, agent and reconnect transitions preserve their current mount,
     selection, focus and draft behavior. If the trial cannot preserve these boundaries,
     retain the tested orchestration and report the gap before proceeding.
+  - `remote/history.ts` holds the pure transitions, `remote/usePhoneHistory.ts` the reads and
+    `remote/useReadingPlace.ts` the page position. `remote/testdata/history-traces.json` was
+    recorded from AgentScreen before the move, and `historyTraces.test.tsx` compares it.
 
 - **R192 (planned) — Dispatch shell events in explicit order.** In desktop api/sse and
   phone remote/connection keep transport lifetimes, connection identity and reconnect
