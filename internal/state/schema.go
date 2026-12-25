@@ -1382,6 +1382,25 @@ ALTER TABLE antigravity_fork_attempts ADD COLUMN start_ticks INTEGER NOT NULL DE
 CREATE INDEX idx_tasks_ready_target ON tasks(COALESCE(NULLIF(assigned_agent_id,''),target_agent_id),ready_order)
 WHERE state='ready';`,
 	},
+	{
+		version: 107,
+		sql: `ALTER TABLE attachment_receipts ADD COLUMN question_id TEXT;
+ALTER TABLE attachment_receipts ADD COLUMN question_native_session TEXT;
+ALTER TABLE attachment_receipts ADD COLUMN question_dispatch_owner TEXT;
+CREATE INDEX idx_question_receipts ON attachment_receipts(agent_id,question_id) WHERE question_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_question_current_attempt ON attachment_receipts(agent_id,question_id)
+WHERE question_id IS NOT NULL AND delivery<>'failed';
+CREATE INDEX idx_question_reuse_fence ON attachment_receipts(question_native_session)
+WHERE question_dispatch_owner IS NOT NULL;
+CREATE TRIGGER preserve_question_reuse_fence BEFORE DELETE ON attachment_receipts
+WHEN OLD.question_dispatch_owner IS NOT NULL
+BEGIN
+  SELECT RAISE(ABORT, 'question dispatch requires verified retirement');
+END;
+DROP INDEX IF EXISTS idx_attachment_recovery_offered;
+CREATE INDEX idx_attachment_recovery_offered ON attachment_receipts(agent_id)
+WHERE question_id IS NULL AND delivery IN ('released','failed','unknown') AND dismissed=0 AND recovery_attempt_id='';`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

@@ -54,8 +54,10 @@ Follow the selected skill. Archives are not live queues.
 - [Asynchronous Codex questions](../ready-changes/asynchronous-codex-questions.md) —
   implementing design repair `83b21fcc` (FS-03.R142–R143, TS-04.R146–R147).
   Committed question notifications carry the opaque ID and passed the focused
-  loopback privacy and targeting check. Next are receipt provenance, the generation
-  dispatch fence and exact question actions on each client. Broad Go follows R79
+  loopback privacy and targeting check. Question-bound receipts now exclude both
+  exact-ID and listed recovery and retain the native reuse fence after restart.
+  Focused state, queue, quota recovery and legacy migration checks passed. Next
+  are the generation dispatch fence and client actions. Broad Go follows R79
   and broad UI follows R193 review, coordinated with the operator.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)

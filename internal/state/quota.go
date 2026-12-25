@@ -329,7 +329,7 @@ func bindQuotaInputTx(tx *sql.Tx, in QuotaObservation) (QuotaIntent, error) {
 		return QuotaIntent{}, err
 	}
 	for _, requestID := range in.SourceRequestIDs {
-		if _, err := tx.Exec(`UPDATE attachment_receipts SET quota_chain_id=? WHERE agent_id=? AND request_id=?`, q.ChainID, in.AgentID, requestID); err != nil {
+		if _, err := tx.Exec(`UPDATE attachment_receipts SET quota_chain_id=? WHERE agent_id=? AND request_id=? AND question_id IS NULL`, q.ChainID, in.AgentID, requestID); err != nil {
 			return QuotaIntent{}, fmt.Errorf("state: bind quota input: %w", err)
 		}
 	}

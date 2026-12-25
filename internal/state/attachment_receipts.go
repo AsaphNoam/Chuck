@@ -146,7 +146,7 @@ const quotaRecoveryPending = `(delivery='unknown' AND quota_chain_id<>'' AND EXI
  SELECT 1 FROM quota_intents q WHERE q.agent_id=source.agent_id AND q.chain_id=source.quota_chain_id
  AND q.state IN ('scheduled','deferred','claimed')))`
 
-const recoveryOffered = `delivery IN ` + recoveringAttachmentDeliveries + ` AND dismissed=0 AND recovery_attempt_id='' AND NOT ` + quotaRecoveryPending
+const recoveryOffered = `question_id IS NULL AND delivery IN ` + recoveringAttachmentDeliveries + ` AND dismissed=0 AND recovery_attempt_id='' AND NOT ` + quotaRecoveryPending
 
 func (s *Store) AttachmentRecovery(agentID string) (AttachmentReceipt, error) {
 	return scanAttachmentReceipt(s.db.QueryRow(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts AS source
@@ -168,7 +168,7 @@ func (s *Store) AttachmentRecoveryStatus(agentID, requestID string) (string, err
 	WHEN recovery_attempt_id<>'' AND `+settledRecoverySuccessor+` THEN 'settled'
 	WHEN recovery_attempt_id<>'' OR delivery IN ('prepared','held','claimed','withdrawing') OR `+quotaRecoveryPending+` THEN 'pending'
 	WHEN delivery IN `+recoveringAttachmentDeliveries+` THEN 'offered' ELSE 'unavailable' END
-FROM attachment_receipts AS source WHERE agent_id=? AND request_id=?`, agentID, requestID).Scan(&status)
+FROM attachment_receipts AS source WHERE agent_id=? AND request_id=? AND question_id IS NULL`, agentID, requestID).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "unavailable", nil
 	}
