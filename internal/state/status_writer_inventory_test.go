@@ -28,6 +28,7 @@ var statusTableWriters = map[string]map[string]int{
 		"internal/state/attachment_receipts.go": 12,
 		"internal/state/chat_queue.go":          16,
 		"internal/state/pipeline_tasks.go":      1,
+		"internal/state/question_receipts.go":   3, // Own possible dispatch, peer settlement and verified retirement on the same question receipt (TS-04.R146).
 		"internal/state/quota.go":               2,
 	},
 	"think_tank_attempts": {

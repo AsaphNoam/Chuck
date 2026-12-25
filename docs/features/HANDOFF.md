@@ -71,7 +71,10 @@ Follow the selected skill. Archives are not live queues.
   after repair. An idle follow-up now checks queue, quota and managed ownership
   in the same transaction that claims its receipt. Focused SQLite FTS5 race
   checks passed twice, including queue priority and an unverified retirement.
-  Next are browser capture and the final isolated broad checks.
+  The complete UI suite passed 2,032 tests. The first plain Go run found the
+  three receipt writers missing from the status writer inventory. That
+  inventory check passed with their ownership recorded. Next are browser
+  capture and the final isolated Go pair.
   R79 released the Go slot and R193 repair uses its own UI snapshot.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
