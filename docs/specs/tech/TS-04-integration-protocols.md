@@ -2288,7 +2288,9 @@ keep the affected slice open. Other operations in that unit may ship independent
 
 **R130 (partially implemented, provider qualification owed) — Set up Antigravity and select models.** Use the item-scoped create operation and
 returned backend ID in both setup paths. Route readiness, login, discovery and launch through one
-effective executable/environment selection. Detect supported subcommands before calling them. Use
+effective executable/environment selection. Detect supported subcommands before calling them.
+Accept command and flag listings from either stdout or stderr of a successful bounded help
+probe. Parse structured model output from stdout alone. Use
 bounded, noninteractive status for readiness and reserve interactive login for the operator's
 terminal; older installations retain the unknown-status/try-chat path. Read provider model IDs via a
 bounded structured catalog or advertised session options. Merge using the catalog revision and the

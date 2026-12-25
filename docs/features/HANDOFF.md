@@ -39,8 +39,7 @@ Follow the selected skill. Archives are not live queues.
   - Physical Finder folder drag and live-provider ZIP extraction for folder attachments.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
-- **Open findings.** AGY-HELP-1 (Must fix, Antigravity refresh), SKILL-PICK-IME-1
-  (Must fix, above) and CI-RETRIES-1 (Worth fixing, release
+- **Open findings.** SKILL-PICK-IME-1 (Must fix, above) and CI-RETRIES-1 (Worth fixing, release
   diagnostics). Older reports under **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. Its tracked files are unchanged since v0.30.0. The untracked
   `website.zip` and `dist/` predate this release and were left alone.
@@ -213,33 +212,15 @@ At `3c3f231f`, runtime tests TestAsyncQuestionRefusedWithError and
 TestQuestionMetadataOtherThanAsyncIsIgnored passed. Supporting answers while work
 continues would require a separate product decision.
 
-### AGY-HELP-1 — Antigravity help on stderr (2026-12-25) — **Fix model:** trivial/easy — cheapest advertised capable model.
+### AGY-HELP-1 — Antigravity help on stderr — closed (2026-12-25) — **Fix model:** trivial/easy — cheapest advertised capable model.
 
-**Must fix · confirmed defect, probable incident cause.** [Issue #11](https://github.com/AsaphNoam/Chuck/issues/11)
-reports Settings and `chuck backend refresh` returning `skipped/status_check_unavailable`
-on v0.31.0 linux-amd64, WSL 2, installed agy 1.6.4. The reporter measured 4,247 and 301
-bytes exclusively on stderr for top-level and login help, both exit 0. Manual
-`login --status` exited 0. Refresh reached only version and top-level help.
-
-- In `internal/backend/providerexec/antigravity.go:151–242`, `agyRead` captures only
-  stdout. Either empty help result prevents `AntigravitySignIn` from reaching status.
-  The same lookup selects legacy `acp --login` for terminal login and blocks structured
-  model discovery. The probe and refresh paths are unchanged from v0.31.0 through
-  `6a0d9a51`. FS-09.R92/A60, TS-04.R130, INV §§8, 12, 17 cover this behavior.
-- **Confirmed** on Darwin arm64 via a temporary Go overlay of
-  `TestAntigravitySetupRefresh` in `internal/server`. Redirect only the fixture's
-  top-level help or all help to stderr and full refresh calls version and help twice
-  (one help per check), skips status and returns catalog unavailable. Redirect only
-  login help and status is skipped while import succeeds. Redirect only models help
-  and credentials are OK while import is unavailable. Stdout control reaches both
-  status and JSON discovery. Local agy 1.5.20 also emits help on stderr but lacks login.
-- **Undetermined** whether 1.6.4 can import models after repair. Plain `agy models`
-  success does not establish advertised `--json` or a compatible schema. Verify the
-  command and flag lines on 1.6.4 and the structured result shape if supported.
-  No WSL run or raw 1.6.4 help text here.
-- **Next for /fix** — inspect both bounded streams for successful help probes only.
-  Preserve exact token checks, timeouts, unsupported-command fallback and stdout-only
-  catalog parsing. Cover each stream independently in refresh and terminal login tests.
+[Issue #11](https://github.com/AsaphNoam/Chuck/issues/11) reproduced in saved-backend
+refresh and terminal login. Both regressions failed before repair and passed after.
+Successful bounded help now accepts listings on either stream. Model JSON stays
+stdout-only. FS-09.R92/A60, TS-04.R130, INV §§8, 12, 17. Build and spec checks
+passed. Both Go variants reproduced SETUP-CLOSURE-RUNTIME-1 below. Provider
+qualification still owes live WSL 2 verification with agy 1.6.4, including whether
+it advertises a compatible structured catalog.
 
 ### CI-RETRIES-1 — repeated release attempts (2026-12-24) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

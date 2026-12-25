@@ -164,7 +164,7 @@ func TestAntigravityAuthUsesSelectedModelEnvironment(t *testing.T) {
 	otherMarker := filepath.Join(dir, "other-args")
 	const agy = `#!/bin/sh
 case "$*" in
-  --help) [ "$FIXTURE" = modern ] && printf '  login  Sign in\n'; exit 0 ;;
+  --help) [ "$FIXTURE" = modern ] && printf '  login  Sign in\n' >&2; exit 0 ;;
   'login --help') printf '  --status  Report sign-in\n' ;;
   'login --status') exit 0 ;;
   'acp --login'|login) printf '%s\n' "$*" > "$MARKER" ;;

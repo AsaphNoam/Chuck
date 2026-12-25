@@ -30,6 +30,12 @@ func TestAntigravitySetupRefresh(t *testing.T) {
 	const script = `#!/bin/sh
 mode=$(cat "$FIXTURE/mode")
 printf '%s\n' "$*" >> "$FIXTURE/calls"
+if [ "$mode" = stderr ]; then
+  case "$*" in
+    *--help) exec >&2 ;;
+    'models --json') printf 'diagnostic\n' >&2 ;;
+  esac
+fi
 case "$*" in
   --version) printf '1.5.28\n' ;;
   --help)
@@ -109,6 +115,9 @@ esac
 	if imported == etag || check(imported, "", "ok", "", "unchanged") != imported {
 		t.Fatal("model import did not advance exactly one catalog revision")
 	}
+	// agy 1.6.4 advertises login and its status flag on stderr (issue #11).
+	setMode("stderr")
+	check(imported, "", "ok", "", "unchanged")
 	now, err := srv.configStore.ReadBackends()
 	if err != nil {
 		t.Fatal(err)

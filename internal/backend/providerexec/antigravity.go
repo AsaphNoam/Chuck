@@ -233,11 +233,20 @@ func agyRead(ctx context.Context, sel Selection, env []string, limit int, args .
 	cmd.WaitDelay = 250 * time.Millisecond
 	out := &cappedBuffer{limit: limit}
 	cmd.Stdout = out
+	// agy can print help on stderr. Keep streams separate so partial lines
+	// cannot form a token, and keep diagnostics out of structured results.
+	help := &cappedBuffer{limit: limit}
+	if len(args) > 0 && args[len(args)-1] == "--help" {
+		cmd.Stderr = help
+	}
 	err := RunAntigravityCommand(cmd, sel.Digest, cmd.Run)
-	if ctx.Err() != nil || out.truncated {
+	if ctx.Err() != nil || out.truncated || help.truncated || len(out.buf)+len(help.buf) > limit {
 		return nil, -1
 	}
 	if err == nil {
+		if len(help.buf) > 0 {
+			out.buf = append(append(out.buf, '\n'), help.buf...)
+		}
 		return out.buf, 0
 	}
 	var exit *exec.ExitError
