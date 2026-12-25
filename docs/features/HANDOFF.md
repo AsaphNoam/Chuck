@@ -51,17 +51,6 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
-- [Chat turn reservations](../ready-changes/chat-turn-reservations.md) — implementing
-  TS-01.R65–R66 from reviewed design `e2f533aa`. R65 shares reservation installation
-  and abandonment. The consumed Steer baseline reused turn 2 for a distinct Send.
-  Focused FTS5 checks passed for a fresh claim, failed claim, Cancel grace and
-  blocked write, both receipt-bearing cancelled fallbacks, and held ordering.
-  R66 retires prompt authority at settlement. Two shuffled FTS5 runtime race runs
-  passed for the reservation, receipt, exit, quota and cancellation cases.
-  Retaining the old decision failed all three authority assertions before fallback
-  begin. A refused reservation preserved settled-chat continuation. Spec checks
-  passed. Focused room checks are running. Full suites follow FACTORY-031.
-
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
   lost dispatch kicks and retained history across a permission append failure. Focused server and
@@ -299,7 +288,16 @@ chooses a look.
 
 ## Review queue
 
-None.
+- [Chat turn reservations](../ready-changes/chat-turn-reservations.md) — review
+  `2b579996^..328d7c32` for TS-01.R65–R66, INV §§5/15/17/19/20/23.
+  A distinct queued Send gets a fresh turn after Steer. An exact
+  `promptRequired` fallback keeps its reservation, receipt and Cancel.
+  Prompt authority retires at settlement. The baseline reused turn 2 for a
+  different Send. Retaining the old decision failed all three pre-begin authority
+  assertions. Focused plain Go, two shuffled FTS5 runtime race runs, loopback
+  room race checks and spec checks passed. Logs are in project resources under
+  `chat-turn-reservations/`. Both full Go variants and the build await the
+  coordinated post-FACTORY-031 verification slot.
 
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native

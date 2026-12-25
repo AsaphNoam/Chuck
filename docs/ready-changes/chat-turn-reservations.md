@@ -1,6 +1,7 @@
 # Share chat turn reservation and scope prompt authority
 
-**State:** In progress
+**State:** Runtime implementation ready for review in `2b579996^..328d7c32`.
+Focused checks passed. Full Go suites and the build await the coordinated post-FACTORY-031 run.
 **Why:** Give fresh reservations one owner and keep the previous prompt’s authority out of a waiting successor.
 **Relevant requirements:** [TS-01.R65–R66](../specs/tech/TS-01-architecture.md#chat-turn-reservation-and-handoff)
 under TS-01.R42–R45, TS-01.R54, TS-02.R67, TS-02.R73,
