@@ -361,7 +361,7 @@ function AgentPanel({ id }: { id: string }) {
   // Resume reuses the card menu's endpoint and failure toast (FS-02.R27/R28);
   // the page also keeps the refusal beside Resume until the next attempt.
   const resume = async () => {
-    if (resuming) return;
+    if (resuming || terminalResumeReason) return;
     setResuming(true);
     setResumeError(undefined);
     try {

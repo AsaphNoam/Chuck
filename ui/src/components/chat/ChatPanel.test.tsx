@@ -1253,8 +1253,16 @@ describe("ChatPanel stopped states", () => {
 
     expect(screen.queryByTestId("terminal-bridge")).not.toBeInTheDocument();
     expect(screen.queryByText("Terminal agents receive input in the terminal tab.")).not.toBeInTheDocument();
+    const resume = screen.getByRole("button", { name: "Resume" });
+    expect(resume).toBeDisabled();
+    fireEvent.click(resume);
+    expect(mocks.resumeAgent).not.toHaveBeenCalled();
+
+    mocks.useBackends.mockReturnValue({ data: backends });
+    act(() => useAgentStore.setState({ agents: { a_term: { ...stopped } } }));
     expect(screen.getByText("This terminal agent is stopped. Resume to restart it.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(resume).toBeEnabled();
+    fireEvent.click(resume);
     await waitFor(() => expect(mocks.resumeAgent).toHaveBeenCalledWith("a_term"));
 
     useAgentStore.setState({ agents: { a_term: { ...stopped, running: true, state: "idle" } } });
@@ -1263,6 +1271,7 @@ describe("ChatPanel stopped states", () => {
   });
 
   it("surfaces a rejected Resume", async () => {
+    mocks.useBackends.mockReturnValue({ data: backends });
     mocks.resumeAgent.mockRejectedValue(new Error("resume refused"));
     useAgentStore.setState({ agents: { a_term: { ...liveAgent("a_term"), interface: "terminal", running: false, state: "done" } }, order: ["a_term"], hydrated: true, hydrating: false });
 

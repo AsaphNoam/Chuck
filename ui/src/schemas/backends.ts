@@ -158,7 +158,9 @@ export function antigravityTerminalEligibility(
   model?: string,
   driver?: string,
 ): TerminalEligibility | undefined {
-  if (backends?.backends[item]?.type !== "antigravity-acp") return;
+  const backend = backends?.backends[item];
+  if (!backend) return { state: "unverified", reason: "Terminal eligibility could not be verified because the backend is missing from the catalog." };
+  if (backend.type !== "antigravity-acp") return;
   const verdict = model
     ? backends.terminal_selections?.[item]?.[model]?.[driver || "xterm"]?.[operation]
     : backends.terminal_operations?.[item]?.[operation];

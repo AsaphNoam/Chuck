@@ -1,6 +1,6 @@
 import React from "react";
-import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
@@ -9,7 +9,7 @@ import { useAgentStore } from "../../store/agentStore";
 import { useUiStore } from "../../store/uiStore";
 import type { AgentState } from "../../api/types";
 import { BACKEND_SUPPORT_WIRE } from "../../test/backendSupport";
-import { strictRequestServer } from "../../test/strictRequests";
+import { strictServer } from "../../test/strictServer";
 
 const agent: AgentState = {
   agent_id: "a_1",
@@ -27,23 +27,16 @@ const agent: AgentState = {
   updated_at: 1,
 };
 
-const requests = strictRequestServer(
+const server = strictServer(
   http.get("/api/backends", () => HttpResponse.json(switchBackends())),
   http.get("/api/capabilities", () => HttpResponse.json({ terminal: { available: true } })),
 );
-const { server } = requests;
-
-beforeAll(requests.listen);
-afterAll(() => server.close());
-
 beforeEach(() => {
   useAgentStore.setState({ agents: { a_1: agent }, order: ["a_1"], hydrating: false });
   useUiStore.setState({ contextMenu: { agentId: "a_1", x: 0, y: 0 }, toasts: [] });
 });
 
 afterEach(() => {
-  cleanup();
-  requests.reset();
   vi.restoreAllMocks();
 });
 
@@ -124,6 +117,7 @@ describe("CardContextMenu error surfacing", () => {
     renderMenu();
     fireEvent.click(screen.getByRole("button", { name: /Switch runtime/i }));
     const interfaceSelect = await screen.findByLabelText("Interface");
+    await waitFor(() => expect(screen.getByRole("option", { name: "Terminal" })).toBeEnabled());
     fireEvent.change(interfaceSelect, { target: { value: "terminal" } });
     fireEvent.click(screen.getByRole("button", { name: /^Switch runtime$/i }));
 
@@ -148,6 +142,7 @@ describe("CardContextMenu error surfacing", () => {
 
     renderMenu();
     fireEvent.click(screen.getByRole("button", { name: /Switch runtime/i }));
+    await waitFor(() => expect(screen.getByRole("option", { name: "Terminal" })).toBeEnabled());
     fireEvent.change(await screen.findByLabelText("Interface"), { target: { value: "terminal" } });
     fireEvent.click(screen.getByRole("button", { name: /^Switch runtime$/i }));
 
@@ -199,7 +194,8 @@ describe("CardContextMenu error surfacing", () => {
     useAgentStore.setState({ agents: { a_1: { ...agent, interface: "terminal" } }, order: ["a_1"], hydrating: false });
     renderMenu();
     fireEvent.click(screen.getByRole("button", { name: /Switch runtime/i }));
-    expect(await screen.findByText(/Retry to verify the Terminal switch/)).toBeInTheDocument();
+    await screen.findByRole("option", { name: "Opus" });
+    expect(screen.getByText(/Retry to verify the Terminal switch/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Model"), { target: { value: "opus" } });
     expect((screen.getByLabelText("Interface") as HTMLSelectElement).value).toBe("terminal");
     expect(screen.getByRole("button", { name: /^Switch runtime$/i })).toBeDisabled();
@@ -211,6 +207,33 @@ describe("CardContextMenu error surfacing", () => {
     expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("opus");
     fireEvent.click(screen.getByRole("button", { name: /^Switch runtime$/i }));
     await waitFor(() => expect(switched).toMatchObject({ interface: "terminal", backend: "claude", model: "opus" }));
+  });
+
+  it("keeps the pending Terminal selection and withholds submission if its backend is withdrawn", async () => {
+    const { client } = renderMenu();
+    fireEvent.click(screen.getByRole("button", { name: "Switch runtime" }));
+    await waitFor(() => expect(screen.getByRole("option", { name: "Terminal" })).toBeEnabled());
+    fireEvent.change(screen.getByLabelText("Interface"), { target: { value: "terminal" } });
+    server.use(http.get("/api/backends", () => {
+      const doc = switchBackends();
+      return HttpResponse.json({ ...doc, backends: { codex: doc.backends.codex } });
+    }));
+    await act(() => client.refetchQueries());
+
+    const submit = screen.getByRole("button", { name: "Switch runtime" });
+    expect(await screen.findByRole("option", { name: "claude" })).toBeDisabled();
+    expect(screen.getByLabelText("Backend")).toHaveValue("claude");
+    expect(screen.getByLabelText("Model")).toHaveValue("sonnet");
+    expect(screen.getByLabelText("Interface")).toHaveValue("terminal");
+    expect(submit).toBeDisabled();
+    fireEvent.submit(submit.closest("form")!);
+
+    server.resetHandlers();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(screen.getByLabelText("Interface")).toHaveValue("terminal");
+    expect(screen.getByLabelText("Backend")).toHaveValue("claude");
+    expect(screen.getByLabelText("Model")).toHaveValue("sonnet");
   });
 
   it("shows an error toast when rename fails", async () => {
@@ -272,30 +295,35 @@ describe("CardContextMenu error surfacing", () => {
   it("reads the Antigravity Resume verdict for the saved driver and model", async () => {
     const agy = { name: "Antigravity", type: "antigravity-acp", default_model: "flash",
       models: { flash: { name: "Flash", model: "f" }, pro: { name: "Pro", model: "p" } } };
-    server.use(http.get("/api/backends", () => HttpResponse.json({
+    let catalogFailed = true;
+    let tmuxResume = { available: false, reason: "No tmux Resume receipt." };
+    server.use(http.get("/api/backends", () => catalogFailed ? HttpResponse.error() : HttpResponse.json({
       ...switchBackends(),
       backends: { ...switchBackends().backends, agy },
       terminal_operations: { agy: { resume: { available: true } } },
       terminal_selections: { agy: {
-        flash: { xterm: { resume: { available: true } }, tmux: { resume: { available: false, reason: "No tmux Resume receipt." } } },
+        flash: { xterm: { resume: { available: true } }, tmux: { resume: tmuxResume } },
         pro: { xterm: { resume: { available: false, reason: "No Pro Resume receipt." } } },
       } },
     })));
     const stopped = { ...agent, backend: "agy", model: "flash", interface: "terminal", running: false, terminal_driver: "tmux" };
     useAgentStore.setState({ agents: { a_1: stopped } });
-    renderMenu();
-    await waitFor(() => expect(screen.getByRole("button", { name: /^Resume$/i })).toHaveAttribute("title", "No tmux Resume receipt."));
-    expect(screen.getByRole("button", { name: /^Resume$/i })).toBeDisabled();
-    cleanup();
-    useAgentStore.setState({ agents: { a_1: { ...stopped, terminal_driver: "xterm" } } });
-    useUiStore.setState({ contextMenu: { agentId: "a_1", x: 0, y: 0 } });
-    renderMenu();
-    await waitFor(() => expect(screen.getByRole("button", { name: /^Resume$/i })).toBeEnabled());
-    cleanup();
-    useAgentStore.setState({ agents: { a_1: { ...stopped, model: "pro", terminal_driver: "xterm" } } });
-    useUiStore.setState({ contextMenu: { agentId: "a_1", x: 0, y: 0 } });
-    renderMenu();
-    await waitFor(() => expect(screen.getByRole("button", { name: /^Resume$/i })).toHaveAttribute("title", "No Pro Resume receipt."));
+    const { client } = renderMenu();
+    const resume = screen.getByRole("button", { name: "Resume" });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(resume).toBeDisabled();
+    fireEvent.click(resume);
+
+    catalogFailed = false;
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(resume).toHaveAttribute("title", "No tmux Resume receipt."));
+    expect(resume).toBeDisabled();
+    tmuxResume = { available: true, reason: "" };
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(resume).toBeEnabled());
+    act(() => useAgentStore.setState({ agents: { a_1: { ...stopped, model: "pro", terminal_driver: "xterm" } } }));
+    expect(resume).toHaveAttribute("title", "No Pro Resume receipt.");
+    expect(resume).toBeDisabled();
   });
 
   // Mirrors TestAntigravityTerminalEligibilityAtAPIBoundary: the direction
@@ -306,11 +334,12 @@ describe("CardContextMenu error surfacing", () => {
     const refusal = "The saved terminal cannot be restored.";
     const direction = { available: true };
     let restore = { available: false, reason: refusal };
+    let sourceListed = true;
     const switched: unknown[] = [];
     server.use(
       http.get("/api/backends", () => HttpResponse.json({
         ...switchBackends(),
-        backends: { ...switchBackends().backends, agy },
+        backends: sourceListed ? { ...switchBackends().backends, agy } : switchBackends().backends,
         terminal_operations: { agy: { resume: direction, terminal_to_chat: direction } },
         terminal_selections: { agy: { flash: {
           xterm: { resume: direction, terminal_to_chat: direction },
@@ -335,7 +364,17 @@ describe("CardContextMenu error surfacing", () => {
     expect(switched).toEqual([]);
 
     restore = { available: true, reason: "" };
-    await client.refetchQueries();
+    sourceListed = false;
+    await act(() => client.refetchQueries());
+    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "codex" } });
+    expect(await screen.findByText(/backend is missing from the catalog/)).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+    fireEvent.submit(submit.closest("form")!);
+
+    sourceListed = true;
+    await act(() => client.refetchQueries());
+    await screen.findByRole("option", { name: "Antigravity" });
+    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "agy" } });
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
     await waitFor(() => expect(switched).toEqual([{ interface: "chat", backend: "agy", model: "flash", effort: "" }]));

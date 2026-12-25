@@ -1,14 +1,14 @@
 import React from "react";
-import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
-import { act, render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
+import { describe, it, expect, afterEach } from "vitest";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { NewAgentModal } from "./NewAgentModal";
 import { BACKEND_SUPPORT_WIRE } from "../../test/backendSupport";
-import { strictRequestServer } from "../../test/strictRequests";
+import { strictServer } from "../../test/strictServer";
 import { useAgentStore } from "../../store/agentStore";
 
-const requests = strictRequestServer(
+const server = strictServer(
   http.get("/api/roles", () =>
     HttpResponse.json({
       implementer: { title: "Implementer", system_prompt: "", skip_permissions: null },
@@ -82,14 +82,9 @@ function backendsFixture() {
   };
 }
 
-const { server } = requests;
-beforeAll(requests.listen);
 afterEach(() => {
-  cleanup();
   useAgentStore.setState({ agents: {}, order: [] });
-  requests.reset();
 });
-afterAll(() => server.close());
 
 function renderWithQuery(ui: React.ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });

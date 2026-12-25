@@ -1,11 +1,11 @@
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { asPipelineProposal } from "./proposalSummary";
 import { RunStartForm } from "./RunStartForm";
-import { strictRequestServer } from "../../test/strictRequests";
+import { strictServer } from "../../test/strictServer";
 
 const template = {
   version: 2,
@@ -21,7 +21,7 @@ const template = {
 
 let starts: unknown[] = [];
 
-const requests = strictRequestServer(
+const server = strictServer(
   http.get("/api/pipelines", () => HttpResponse.json([{ id: "delivery", template, valid: true, diagnostics: [] }])),
   http.get("/api/projects", () => HttpResponse.json({ app: { title: "App", cwd: "/tmp/app", color: [1, 2, 3], add_dirs: [], context_prompt: "" } })),
   http.get("/api/backends", () => HttpResponse.json({
@@ -57,14 +57,9 @@ const requests = strictRequestServer(
   }),
 );
 
-const { server } = requests;
-beforeAll(requests.listen);
 afterEach(() => {
-  cleanup();
   starts = [];
-  requests.reset();
 });
-afterAll(() => server.close());
 
 describe("RunStartForm", () => {
   it("renders field diagnostics from a rejected run start", async () => {

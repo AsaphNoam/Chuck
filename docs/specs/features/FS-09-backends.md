@@ -1235,6 +1235,12 @@ implementation but cannot activate a production route.
   a surviving descendant. Verify exact source restore, isolated cleanup, and recovery across
   restart without overlapping generations.
 
+  On desktop, withdraw a selected terminal target from a refreshed catalog and verify
+  Switch preserves the visible selection, withholds submission, and offers retry. With
+  a missing terminal source item or failed initial catalog read, verify that desktop
+  Resume and Switch withhold submission until source evidence is available. Check
+  recovery using the saved driver and verify ordinary terminal and plain chat Resume.
+
   Activation requires packaged signed-in evidence on the exact provider/driver selection under
   TS-04.R135 for Launch with safe Stop and exit cleanup, Resume, chat-to-terminal Switch and
   terminal-to-chat Switch individually. Capture effective inputs, launch-only registration,

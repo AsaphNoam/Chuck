@@ -84,8 +84,10 @@ export function ArchiveAgentPage() {
     };
   }, [id, attempt, setTranscript, settle]);
   const unknown = load.state === "unknown";
+  const resumeBlocked = !!resumeReason || (!agent && load.state === "loading");
 
   const doResume = async () => {
+    if (resuming || resumeBlocked) return;
     setResuming(true);
     setError(null);
     try {
@@ -129,7 +131,7 @@ export function ArchiveAgentPage() {
           <button
             type="button"
             className="resume-btn ad-button-primary"
-            disabled={resuming || !!resumeReason}
+            disabled={resuming || resumeBlocked}
             title={resumeReason}
             onClick={() => void (agent?.archived ? doRestore() : doResume())}
           >

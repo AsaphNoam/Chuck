@@ -1,6 +1,6 @@
 import React from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
@@ -30,7 +30,7 @@ const server = setupServer(
 
 function renderArchive(id: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`/archive/${id}`]}>
         <Routes>
@@ -39,6 +39,7 @@ function renderArchive(id: string) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { client, ...view };
 }
 
 beforeAll(() => server.listen({ onUnhandledRequest: "bypass" }));
@@ -72,6 +73,46 @@ describe("ArchiveAgentPage switched session identity", () => {
 });
 
 describe("ArchiveAgentPage", () => {
+  it("waits for the archived terminal's catalog item and its saved driver receipt before Resume", async () => {
+    let catalogAvailable = false;
+    let resumeCalls = 0;
+    server.use(
+      http.get("/api/backends", () => catalogAvailable ? HttpResponse.json({
+        version: 2,
+        backends: { agy: { name: "Antigravity", type: "antigravity-acp", default_model: "flash", models: { flash: { name: "Flash", model: "flash" } } } },
+        terminal_selections: { agy: { flash: {
+          tmux: { resume: { available: true } },
+          xterm: { resume: { available: false, reason: "No xterm receipt." } },
+        } } },
+      }) : HttpResponse.error()),
+      http.get("/api/sessions/a_term/transcript", () => HttpResponse.json({
+        agent_id: "a_term",
+        events: [
+          { seq: 1, type: "session_meta", ts: "t1", data: {
+            name: "Saved terminal", interface: "terminal", backend: "agy", model: "flash", terminal_driver: "tmux",
+          } },
+        ],
+      })),
+      http.post("/api/sessions/a_term/resume", () => {
+        resumeCalls += 1;
+        return HttpResponse.json({ resumed: true });
+      }),
+    );
+    const { client } = renderArchive("a_term");
+    const resume = screen.getByRole("button", { name: "Resume" });
+    expect(resume).toBeDisabled();
+    await screen.findByRole("heading", { name: "Saved terminal" });
+    expect(resume).toBeDisabled();
+    expect(resume).toHaveAttribute("title", expect.stringMatching(/backend is missing from the catalog/));
+    fireEvent.click(resume);
+
+    catalogAvailable = true;
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(resume).toBeEnabled());
+    fireEvent.click(resume);
+    await waitFor(() => expect(resumeCalls).toBe(1));
+  });
+
   // MEM-2, INV §16: full history belongs to a mounted reader, so visiting
   // archived sessions must not turn the page-lifetime store into a history cache.
   it("releases its full transcript after leaving the archived session", async () => {
