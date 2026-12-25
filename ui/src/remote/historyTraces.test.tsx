@@ -11,7 +11,8 @@ import { useConnection } from "./connection";
 
 // TS-08.R191: what the phone shows and reads under fixed orders of new events,
 // View more, replies, failures, edits and agent changes. The expected traces
-// were recorded from AgentScreen before its history was separated from it.
+// were recorded before the history extraction, then corrected where a
+// placeholder exposed a disconnected tail (FS-20.R13).
 //
 // CHUCK_RECORD_TRACES=<file> writes the traces instead of comparing them, and
 // CHUCK_TRACE_SEEDS=<n> widens the generated set; use both to compare two
@@ -137,6 +138,11 @@ class Phone {
 
   describe() {
     const rows = [...document.querySelectorAll(".phone-user")].map((row) => row.textContent ?? "");
+    const sequences = rows.map((row) => Number(row.match(/\d+(?=\+*$)/)?.[0]));
+    if (sequences.length) {
+      expect(sequences, `visible rows: ${rows.join(" ")}`).toEqual(rows.map((_, index) => sequences[0] + index));
+    }
+    expect(this.open().filter((read) => read.before).length).toBeLessThanOrEqual(1);
     const fresh = this.reads.slice(this.reported).map((read) => `${read.agent}${read.before ? `<${read.before}` : read.since !== undefined ? `>${read.since}` : ""}`);
     this.reported = this.reads.length;
     const cancelled = this.reads.filter((read) => read.signal?.aborted && !read.done && !this.aborted.has(read));
@@ -224,7 +230,5 @@ describe("phone history traces", () => {
     for (const step of steps) trace.push(await phone.run(step));
     if (record) written[name] = trace;
     else expect(trace).toEqual(expected[name]);
-    // One older or bridge read is open at a time, whatever the order.
-    expect(phone.open().filter((read) => read.before).length).toBeLessThanOrEqual(1);
   });
 });

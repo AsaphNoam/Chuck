@@ -889,7 +889,11 @@ Phone connection: `Connected ↔ Reconnecting → Mac unreachable (since <time>)
   two successive live gaps, including retry after a failed bridge read, and separately checks
   the visible return to the latest window when the recovery bound is exhausted. It also verifies
   View more to the conversation's start past any fixed count or size, and a reply that grows at the
-  live window's edge; `internal/server/transcript_window_test.go`
+  live window's edge. `ui/src/remote/historyTraces.test.tsx` checks that a refresh during bridge
+  recovery and a delayed first anchored read keep disconnected tails hidden. The traces check
+  reading position and the single older or bridge read while the windows are pending and through
+  settlement.
+  `internal/server/transcript_window_test.go`
   (`TestRemoteTranscriptPagesHoldWholeMessages`) verifies whole-message pages over the paired route.
 - Settings: `ui/src/features/settings/RemoteEditor.test.tsx`.
 - A9 (automated half): `AgentScreen.test.tsx` (diff annotation);

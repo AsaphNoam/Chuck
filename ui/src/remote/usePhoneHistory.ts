@@ -141,7 +141,7 @@ export function usePhoneHistory({ agentId, enabled, rev, epoch, onError, onPrepe
   }, [history.wanted, ahead, shown, stale]);
 
   useEffect(() => {
-    if (!enabled || !gap || openRead.current || !shown || !liveStart) return;
+    if (!enabled || transcript.isPlaceholderData || !gap || openRead.current || !shown || !liveStart) return;
     const read = bridgeRead(shown, liveStart);
     if (read === "spent") {
       // The read-ahead window adjoined the dropped history; the next one starts
@@ -151,7 +151,7 @@ export function usePhoneHistory({ agentId, enabled, rev, epoch, onError, onPrepe
       return;
     }
     void start(read, () => onError(null), (err) => onError(errorText(err)));
-  }, [agentId, enabled, gap, gapRetry, shown, liveStart, aheadSettled, ahead]);
+  }, [agentId, enabled, transcript.isPlaceholderData, gap, gapRetry, shown, liveStart, aheadSettled, ahead]);
 
   // An edit revised this conversation: drop older windows and read from the start.
   const seenEpoch = useRef(epoch);

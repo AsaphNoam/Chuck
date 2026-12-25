@@ -69,14 +69,13 @@ export function viewHistory({ shown, ahead }: PhoneHistory, { latest, placeholde
   return {
     liveStart,
     stale,
-    gap: !!shown && !stale && !placeholder && !!latest?.has_more && shown.recoveredLiveStart !== liveStart,
+    gap: !!shown && !stale && !!latest?.has_more && shown.recoveredLiveStart !== liveStart,
     hasOlder: shown ? shown.hasMore : !!latest?.has_more,
   };
 }
 
-/** The recorded events on screen, joined across windows. The live tail stays out
- *  once an answered live read shows a gap. A refresh in flight cannot tell, so it
- *  keeps drawing the previous tail. */
+/** The recorded events on screen, joined across windows. A refresh placeholder
+ *  is the previous live window and stays hidden if it still has a gap. */
 export function shownEvents({ shown }: PhoneHistory, latest: TranscriptWindow | undefined, { stale, gap }: { stale: boolean; gap: boolean }) {
   return joinEvents([...(stale ? [] : shown?.events ?? []), ...(gap ? [] : latest?.events ?? [])]);
 }
