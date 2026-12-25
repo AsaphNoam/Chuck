@@ -244,27 +244,32 @@ func TestBackgroundFrameAfterTurnSettlesCannotReopenBusy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	settled, resume := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(resume) })
+	defer release()
+	c.SetEventSink(func(obs Observation) {
+		if obs.Event.Type == EvTurnEnd {
+			close(settled)
+			<-resume
+		}
+	})
 	if err := c.SendPrompt(context.Background(), h.AgentID, "work"); err != nil {
 		t.Fatal(err)
 	}
 	waitForChunk(t, ch, "working")
-	as.mu.Lock()
-	turnID := as.turn.execTurnID
-	as.turn.promptSettlement = make(chan struct{}) // the completion's claim
-	as.mu.Unlock()
-	if ended, err := c.endTurn(as, turnID, TurnCompleted, "", "", ""); !ended || err != nil {
-		t.Fatalf("end turn ended=%v err=%v", ended, err)
+	if err := os.WriteFile(holdFile, []byte("go"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	as.mu.Lock()
-	as.turn.promptSettlement = nil
-	as.mu.Unlock()
+	select {
+	case <-settled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("turn end did not reach the control sink")
+	}
 	c.mapScoped(as, activityScope{}, "tool_call", toolCallFrame("background", `{"file_path":"a.go"}`))
 	if got := readState(t, c, h.AgentID); got != "idle" {
 		t.Fatalf("status after a background frame = %q, want idle", got)
 	}
-	if err := os.WriteFile(holdFile, []byte("go"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	release()
 	waitForEvent(t, ch, EvTurnEnd)
 }
 

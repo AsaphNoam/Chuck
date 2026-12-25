@@ -1029,6 +1029,29 @@ recovery local. The frontend owner can start R188's shared examples. Retain R190
 R191 and TS-04.R144–R145 before R193. The existing attachment loss below needs separate
 repair and a regression check when migrating R189.
 
+## TURN-TRIAL repair
+
+**TURN-TRIAL-1** closed at `6fcb935e` (TS-01.R39/R45, FS-09.R83, INV §§4–5/15/17/23).
+Stop preserves a claimed completion with final `done`, one live and retained
+boundary and the same control outcome. Exit during a reservation-only idle Steer
+emits no turn boundary. The independent check found a missed quota refresh when Stop
+published first. The follow-up refreshes through a surviving session in the same
+scope. The added assertion fails without the follow-up and passes under the race
+detector with it.
+
+**TURN-TRIAL-2** closed at `802f5293` (TS-01.R54, INV §§5/17–19). The independent
+check confirmed the exact queued Send reached the provider once across runtime
+restart after the Steer receipt write failed.
+
+`make check-specs`, `make build` and focused runtime checks passed in isolation.
+Both full runs on the initial repair exposed a test fixture that ended the same
+turn twice. The test now holds the real terminal observation open and passes
+under race and FTS5. Both full runs also reproduced `TestCancelEscalatesToSIGINT`
+(SETUP-CLOSURE-RUNTIME-1). The plain run reported a bootstrap installer timeout.
+The Go run logs retain the broader results. Evidence is in project resources
+`turn-trial-verification/` and `architecture-384c4ffe/E-trial/`. The shared runtime
+edit window is released to execution and provider integration.
+
 ## Review findings
 
 ### Cancel before prompt submission (`136cf28d`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
@@ -1137,30 +1160,11 @@ transaction, preserve the index's attachment flag and check that a fresh page re
 only B after delayed acceptance. Include the last-file path through draftIndex deletion.
 This is the separate baseline issue anticipated by R189.
 
-### TURN-TRIAL-1 — Stop during claimed completion — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-**Must fix.** At `384c4ffe`, pause a claimed completion in the quota callback and
-let Stop finish before releasing it. The runtime records `process_ended` and emits
-no live or retained `turn_end` despite the completion claim (TS-01.R45). Compare
-`TestClaimedCompletionEndsTurnDespiteStop`, which parks Stop before final status.
-The runtime owner should cover both orders, preserving the final `done` fence and
-checking the outcome received by each consumer. An unconditional wait blocked on
-the callback in the trial. Separately check reachability of an exit after reservation
-before begin. A forced probe emitted a boundary with no turn row.
-
-### TURN-TRIAL-2 — queued Send after Steer receipt failure — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-**Must fix.** Queue a Send while an idle Steer's `native_call_pending` receipt
-write is blocked, then fail that write. `internal/runtime/chat.go:965–970` drops
-the successor returned by `resolveSteerFallback` at line 1196. The Send was claimed
-with the gate occupied, no decision and zero prompt bytes at 300 ms. The runtime
-queue owner should prove exact handoff or recoverability with no duplicate after
-restart (TS-01.R54, INV §§18–19). Long-term recovery was not tested.
-
-Both findings predate the [reservation design](../ready-changes/chat-turn-reservations.md).
-Keep repairs separate and recheck their outcomes before changing the affected paths.
-Shared evidence for both is in `architecture-384c4ffe/E-trial/README.md`,
-`TestEProbe` and `TestESteerFault` in the disposable Go overlay.
+The scoped repair and Chromium probe are in the working tree. The probe reproduced the
+loss before the repair and verified restored bytes, the attachment flag, and last-file
+recovery afterward. The orchestrator armed independent check `tk_bd9d0872b03db9a2`.
+Closure continuation `tk_041855e658b21cd1` owns verdict reconciliation and scoped staging
+alongside R188. Evidence and the standalone patch are in shared resources `chat-attach-tabs-1/`.
 
 ### SETUP-CLOSURE-RUNTIME-1 — cancellation escalation verification — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
