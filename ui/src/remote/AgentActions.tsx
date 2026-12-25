@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AgentState } from "../api/types";
 import { archiveAgent, cloneAgent, resumeAgent, stopAgent } from "../api/client";
 import { ConfirmDialog } from "../components/ui";
-import { AgentManagement } from "./AgentScreen";
+import { AgentManagement } from "./AgentManagement";
 import { PhoneSheet } from "./PhoneSheet";
 import { StopAgentDialog } from "./StopAgentDialog";
 import { useConnection } from "./connection";

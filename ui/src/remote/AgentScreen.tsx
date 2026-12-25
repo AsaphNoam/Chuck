@@ -1,42 +1,19 @@
-import { AutoGrowTextarea, ConfirmDialog, VisuallyHidden } from "../components/ui";
+import { AutoGrowTextarea, VisuallyHidden } from "../components/ui";
 import { StopAgentDialog } from "./StopAgentDialog";
 import { agentStatus } from "../lib/agentStatus";
-import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
-import { flushSync } from "react-dom";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  cancelTurn,
-  archiveAgent,
-  cloneAgent,
-  decidePermission,
-  getHeldPrompt,
-  getTrackedFiles,
-  QUEUED_FOR_ASSIGNMENT_NOTICE,
-  probeFileContent,
-  renameAgent,
-  getTranscriptWindow,
-  resumeAgent,
-  setSessionConfig,
-  stopAgent,
-  switchRuntime,
-  updateAgentIdentity,
-  type QueuedPrompt,
-  type HeldPrompt,
-  type TrackedFilesResult,
-} from "../api/client";
+import { cancelTurn, archiveAgent, decidePermission, getHeldPrompt, getTrackedFiles, QUEUED_FOR_ASSIGNMENT_NOTICE, probeFileContent, getTranscriptWindow, resumeAgent, setSessionConfig, stopAgent, type QueuedPrompt, type HeldPrompt, type TrackedFilesResult } from "../api/client";
 import { QueuedInput } from "../components/chat/QueuedInput";
 import { RunningTaskControls } from "../components/chat/RunningTasks";
 import type { AgentState, AnnotationDraft, AttachmentDescriptor, QuestionRequest, TranscriptEvent } from "../api/types";
 import { usePhoneHistory } from "./usePhoneHistory";
-import { QuestionCard, ResolvedQuestion } from "../components/chat/renderers/QuestionCard";
+import { QuestionCard } from "../components/chat/renderers/QuestionCard";
 import { useAnnotationStore } from "../store/annotationStore";
 import { useReasoningStore } from "../store/reasoningStore";
 import { foldTranscript, normalizeEvent, undeliveredQueued } from "../lib/conversation";
 import { WorkingIndicator } from "../components/chat/WorkingIndicator";
-import { AssistantText } from "../components/chat/renderers/AssistantText";
-import { DiffBlock } from "../components/chat/renderers/DiffBlock";
-import { AnnotationCard, annotationTargetId } from "../components/chat/renderers/AnnotationCard";
-import { AnnotationJumpContext, AnnotationLinkContext, useAnnotationNavigation, useAnnotationSource } from "../components/chat/annotationNavigation";
+import { AnnotationJumpContext, AnnotationLinkContext, useAnnotationNavigation } from "../components/chat/annotationNavigation";
 import { FileViewerView } from "../components/chat/FileViewer";
 import { MenuPortalContext } from "../components/ui/PointerContextMenu";
 import type { FileLink } from "../components/chat/renderers/filePath";
@@ -44,14 +21,10 @@ import { FileTabsNotice, FileTabsReader } from "../features/fileTabs/FileTabs";
 import { ownerKey, pathKey } from "../features/fileTabs/model";
 import { fileTabs as savedFileTabs, useFileTabsStore } from "../features/fileTabs/store";
 import { useFileTabSet } from "../features/fileTabs/useFileTabSet";
-import { canAnnotate, eventDraft, selectionWithin } from "../lib/annotations";
-import { NoticeRow } from "../components/chat/renderers/NoticeRow";
-import { ToolCall } from "../components/chat/renderers/ToolCall";
+import { eventDraft } from "../lib/annotations";
 import { currentToolLabel, resultsByCall } from "../components/chat/toolLine";
-import { groupTranscriptRows, ToolRun, transcriptRowKey } from "../components/chat/toolRun";
-import { hideFileChanges, markBackgrounded, nestActivities, withReasoning, type ChildNode } from "../components/chat/runtimeActivity";
+import { hideFileChanges, markBackgrounded, nestActivities, withReasoning } from "../components/chat/runtimeActivity";
 import { carryLeadKey, projectTurns } from "../components/chat/turnActivity";
-import { ChildActivity } from "../components/chat/renderers/ChildActivity";
 import { RevealTaskContext, TurnList, useFocusReturn, useTurnChoices } from "../components/chat/TurnList";
 import { PhoneAnnotationButton, PhoneAnnotations, usePhoneAnnotationDelivery } from "./AnnotationForm";
 import { useConnection, watchReasoning, type OpenTranscript } from "./connection";
@@ -61,21 +34,17 @@ import { PhoneIcon } from "./PhoneIcon";
 import { PhoneSheet } from "./PhoneSheet";
 import { usePullUpRefresh } from "./pullUpRefresh";
 import { useReadingPlace, type PrependFrom } from "./useReadingPlace";
-import { getChatDraft, setChatDraft, subscribeChatDraft } from "../components/chat/drafts";
-import { useAutocomplete } from "../components/chat/autocomplete";
 import { InlinePickLayer } from "../components/chat/InlinePickLayer";
-import { expandPicks, writePickClipboard, type InlinePick } from "../components/chat/inlinePicks";
-import { useInlinePicks } from "../components/chat/useInlinePicks";
+import { writePickClipboard } from "../components/chat/inlinePicks";
 import { reconcileRecoverySettlement, refreshInputQueries, withdrawHeldMessage } from "../lib/heldMessage";
 import { useInputDelivery } from "../components/chat/useInputDelivery";
 import { RecoveryOffer } from "../components/chat/RecoveryOffer";
 import { ChatQueue } from "../components/chat/ChatQueue";
 import { DROP_READING_NOTICE, isPreviewImage } from "../components/chat/attachments";
 import { useAttachmentDraft } from "../components/chat/useAttachmentDraft";
-import { AssistantImageRow, DraftAttachments, MessageAttachments } from "../components/chat/AttachmentView";
+import { DraftAttachments, MessageAttachments } from "../components/chat/AttachmentView";
 import { ContextBar } from "../components/grid/ContextBar";
 import { SubscriptionQuotaDisclosure } from "../components/chat/SubscriptionQuotaDisclosure";
-import { GroupPicker, groupNameError, projectGroupLabels } from "../components/ui/GroupPicker";
 import { useProjects, useRoles } from "../api/config";
 import { agentName } from "../lib/labels";
 import { personaIdentityLabel } from "../lib/personas";
@@ -85,6 +54,10 @@ import { QuotaBanner } from "../components/agent/QuotaBanner";
 import { QuotaHpBar } from "./QuotaHpBar";
 import { PEER_STOP_CONSEQUENCE, peerLabel, peerLabelPeers, peerStopRequest } from "../lib/peerStop";
 import { hostNoun } from "../lib/host";
+import { AgentManagement } from "./AgentManagement";
+import { EventRow, LiveQuestionsContext, phoneDrawnSource, renderRows } from "./ConversationRows";
+import { SelectionPencil } from "./SelectionPencil";
+import { usePhoneComposer } from "./usePhoneComposer";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const reloadPage = () => window.location.reload();
@@ -258,219 +231,6 @@ function ReaderModal({ open, dialogRef, onCancel, children }: {
   );
 }
 
-// The question ids the runtime holds for the open agent; undefined until read.
-const LiveQuestionsContext = createContext<string[] | undefined>(undefined);
-
-/** A question in the list: pinned while pending, inline once resolved, and
- *  Cancelled when the runtime no longer holds an unresolved one. */
-function InlineQuestion({ event }: { event: TranscriptEvent }) {
-  const live = useContext(LiveQuestionsContext);
-  if (!event.resolved && (!live || live.includes(String(event.question_id ?? "")))) return null;
-  return <ResolvedQuestion event={event} outcome={String(event.resolved ?? "cancelled")} />;
-}
-
-function PhoneAnnotationRow({ event }: { event: TranscriptEvent }) {
-  const targetId = annotationTargetId(event);
-  const recipientName = useConnection((state) => (targetId ? state.agents[targetId]?.name : undefined));
-  return <AnnotationCard event={event} recipientName={recipientName} />;
-}
-
-function EventRow({ agentId, event, result, onAnnotate, onOpenFile }: { agentId: string; event: TranscriptEvent; result?: TranscriptEvent; onAnnotate: (draft: AnnotationDraft) => void; onOpenFile: (link: FileLink) => void }) {
-  switch (event.kind) {
-    case "user_text":
-      return (
-        <div className="phone-user">
-          {String(event.text ?? "")}
-          <MessageAttachments agentId={agentId} attachments={event.attachments ?? []} />
-          {event.steer_pending ? <div><small>Steer delivery unconfirmed</small></div> : null}
-        </div>
-      );
-    case "assistant_text":
-      return <AssistantText event={event} agentId={agentId} onOpenFile={onOpenFile} />;
-    case "assistant_image":
-      return <div className="assistant-message"><AssistantImageRow agentId={agentId} attachment={event.attachment} path={typeof event.path === "string" ? event.path : undefined} name={typeof event.name === "string" ? event.name : undefined} error={typeof event.error === "string" ? event.error : undefined} /></div>;
-    case "tool_call":
-      return <ToolCall event={event} result={result} />;
-    case "diff":
-      return <DiffBlock event={event} onAnnotate={onAnnotate} onOpenFile={onOpenFile} selectHint="Tap line numbers to select a range." />;
-    case "question_request":
-      return <InlineQuestion event={event} />;
-    case "permission_request":
-      return event.resolved ? <p className="phone-meta">{String(event.name ?? "Permission")} · {String(event.resolved)}</p> : null;
-    case "error":
-      return <p className="phone-error">{String(event.message ?? event.text ?? "The turn failed.")}</p>;
-    case "notice":
-      return <NoticeRow event={event} />;
-    case "reasoning":
-      return <p className="thinking-text">{String(event.text ?? "")}</p>;
-    case "annotation":
-      return <PhoneAnnotationRow event={event} />;
-    default:
-      return null;
-  }
-}
-
-// Rows the phone draws with text worth pointing at; recorded annotation cards
-// and status-only rows are not capture sources (FS-13.R28, R31).
-const annotatableKinds = new Set(["user_text", "assistant_text", "tool_call", "diff", "error", "notice", "reasoning"]);
-
-function phoneAnnotationSource(event: TranscriptEvent) {
-  return canAnnotate(event) && annotatableKinds.has(String(event.kind));
-}
-
-// A sent excerpt can point at a row captured on the desktop that the phone draws
-// but does not offer for capture; the jump resolves against what is drawn here.
-function phoneDrawnSource(event: TranscriptEvent) {
-  if (event.kind === "permission_request") return canAnnotate(event) && Boolean(event.resolved);
-  return phoneAnnotationSource(event) || (canAnnotate(event) && event.kind === "assistant_image");
-}
-
-// AnnotatableEvent adds the quiet Annotate action: it takes the selection inside
-// this event, read on press because a tap can collapse it before click, and
-// otherwise the whole event (TS-08.R133). Native long-press selection, link taps
-// and scrolling are left alone.
-function AnnotatableEvent({ agentId, event, result, onAnnotate, onOpenFile }: { agentId: string; event: TranscriptEvent; result?: TranscriptEvent; onAnnotate: (draft: AnnotationDraft) => void; onOpenFile: (link: FileLink) => void }) {
-  const host = useAnnotationSource(event.seq);
-  const pressed = useRef<string | null | undefined>(undefined);
-  const annotatable = phoneAnnotationSource(event);
-  const inBubble = event.kind === "user_text" || event.kind === "assistant_text";
-  const selected = () => (host.current ? selectionWithin(host.current) : null);
-  const action = annotatable && !inBubble ? (
-    <button
-      type="button"
-      className="phone-annotate-event"
-      onPointerDown={() => { pressed.current = selected(); }}
-      onPointerCancel={() => { pressed.current = undefined; }}
-      onClick={(click) => {
-        const text = pressed.current !== undefined ? pressed.current : selected();
-        pressed.current = undefined;
-        // A tap does not focus a button on phones; the tray returns focus here.
-        click.currentTarget.focus({ preventScroll: true });
-        onAnnotate(eventDraft(event, text));
-      }}
-    >
-      Annotate
-    </button>
-  ) : null;
-  const row = <EventRow agentId={agentId} event={event} result={result} onAnnotate={onAnnotate} onOpenFile={onOpenFile} />;
-  if (!annotatable) return phoneDrawnSource(event) ? <div ref={host}>{row}</div> : row;
-  return (
-    <div ref={host} className="phone-annotatable" data-annotation-seq={event.seq}>
-      {row}
-      {action}
-    </div>
-  );
-}
-
-type SelectedAnnotation = { source: HTMLElement; text: string; seq: number };
-
-// The pencil leaves with the selection, so the captured event holds focus for
-// the tray to return to (TS-08.R134). It is focusable only until focus leaves it
-// for somewhere other than a dialog, so ordinary taps never focus a message.
-function holdReturnFocus(source: HTMLElement) {
-  if (!source.hasAttribute("tabindex")) {
-    source.tabIndex = -1;
-    const release = (event: FocusEvent) => {
-      if (event.relatedTarget instanceof Element && event.relatedTarget.closest("[role=dialog]")) return;
-      source.removeAttribute("tabindex");
-      source.removeEventListener("focusout", release);
-    };
-    source.addEventListener("focusout", release);
-  }
-  source.focus({ preventScroll: true });
-}
-
-function SelectionPencil({ listRef, onCapture }: { listRef: RefObject<HTMLDivElement | null>; onCapture: (selection: SelectedAnnotation) => void }) {
-  const [selected, setSelected] = useState<SelectedAnnotation | null>(null);
-  const pressed = useRef<SelectedAnnotation | null>(null);
-
-  const readSelection = useCallback(() => {
-    if (pressed.current) return;
-    const selection = window.getSelection();
-    const node = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0).commonAncestorContainer : null;
-    const element = node instanceof HTMLElement ? node : node?.parentElement;
-    const source = element?.closest<HTMLElement>("[data-annotation-seq]");
-    const text = source && listRef.current?.contains(source) ? selectionWithin(source) : null;
-    setSelected(source && text ? { source, text, seq: Number(source.dataset.annotationSeq) } : null);
-  }, [listRef]);
-
-  useEffect(() => {
-    document.addEventListener("selectionchange", readSelection);
-    return () => document.removeEventListener("selectionchange", readSelection);
-  }, [readSelection]);
-
-  const clearPress = () => {
-    pressed.current = null;
-    readSelection();
-  };
-
-  if (!selected?.source.isConnected) return null;
-  const capture = (selection: SelectedAnnotation) => {
-    pressed.current = null;
-    if (!listRef.current?.contains(selection.source)) return;
-    window.getSelection()?.removeAllRanges();
-    setSelected(null);
-    holdReturnFocus(selection.source);
-    onCapture(selection);
-  };
-  return (
-    <button
-      type="button"
-      className="phone-selection-pencil"
-      aria-label="Annotate selected text"
-      onPointerDown={(event) => {
-        if (event.button !== 0) return;
-        // Touch can clear the browser's selection before click.
-        pressed.current = selected;
-        event.preventDefault();
-      }}
-      onPointerUp={(event) => {
-        if (!pressed.current || event.button !== 0) return;
-        const rect = event.currentTarget.getBoundingClientRect();
-        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
-          clearPress();
-          return;
-        }
-        capture(pressed.current);
-      }}
-      onPointerCancel={clearPress}
-      onPointerLeave={(event) => { if (event.pointerType === "mouse" && event.buttons) clearPress(); }}
-      onClick={(event) => { if (event.detail === 0) capture(selected); }}
-    >
-      <PhoneIcon name="annotate" size={17} />
-    </button>
-  );
-}
-
-// renderRows is the phone's row renderer inside the shared turn list: tool runs,
-// nested native children and ordinary rows, each one list item (FS-03.R77).
-// results maps every tool result in the conversation, so a call reads a result
-// recorded in another turn part (TS-08.R147).
-function renderRows(agentId: string, list: TranscriptEvent[], results: Map<string, TranscriptEvent>, onAnnotate: (draft: AnnotationDraft) => void, onOpenFile: (link: FileLink) => void, ancestry: string[], depth: number): ReactNode {
-  const nested = (events: TranscriptEvent[], path: string[], level: number) => renderRows(agentId, events, results, onAnnotate, onOpenFile, path, level);
-  return groupTranscriptRows(list, results).map((row, index) => {
-    if (row.kind === "tool-run") {
-      const first = row.events[0];
-      const key = `run:${transcriptRowKey(first, index)}`;
-      return (
-        <div className="phone-message" role="listitem" key={key} data-place={`run:${first.seq ?? first.message_id ?? index}`}>
-          <ToolRun events={row.events} results={row.results} boundary={row.boundary} renderEvent={(event, eventIndex, result) => <AnnotatableEvent key={transcriptRowKey(event, eventIndex)} agentId={agentId} event={event} result={result} onAnnotate={onAnnotate} onOpenFile={onOpenFile} />} />
-        </div>
-      );
-    }
-    const event = row.event;
-    return (
-      <div className="phone-message" role="listitem" key={`${event.seq ?? event.message_id ?? index}:${event.kind}`} data-place={`${event.seq ?? event.message_id ?? index}:${event.kind}`}>
-        {event.kind === "activity" ? (
-          <ChildActivity node={event.node as ChildNode} ancestry={ancestry} depth={depth} renderEvents={nested} />
-        ) : (
-          <AnnotatableEvent agentId={agentId} event={event} onAnnotate={onAnnotate} onOpenFile={onOpenFile} />
-        )}
-      </div>
-    );
-  });
-}
-
 // The phone stores a span's anchor as the last seq it had seen; place it before
 // the first later row of the current window.
 function slotAfter(events: TranscriptEvent[], seq: number) {
@@ -510,7 +270,6 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const link = useConnection((state) => state.link);
   const offline = link !== "connected";
   const client = useQueryClient();
-  const [text, setText] = useState(() => getChatDraft(agentId));
   const {
     files: attachments, ready: attachmentsReady, error: attachmentError, setError: setAttachmentError, add: addAttachments,
     remove: removeAttachment, drop: dropPhoneFiles, readingDrops, dropErrors, clearDropErrors,
@@ -618,6 +377,10 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     enabled: diffSeq !== null,
   });
   const diffCard = useRef<HTMLElement | null>(null);
+  const {
+    text, draftText, picks: inlinePicks, autocomplete, composerRef, attachComposer, inputVersion: composerInputVersion,
+    composing, pendingCaret, syncAfterEdit, writeDraft, replaceDraft, syncCommandTrigger,
+  } = usePhoneComposer(agentId, agent, !offline && chat);
   const { deliver, matchingRetry, retry: retryPhoneSend, sending, trackedSends, checkTracked, retryTracked } = useInputDelivery(agentId, {
     acceptSteer: async (result, promotedId) => {
       await client.cancelQueries({ queryKey: ["held", agentId] });
@@ -642,96 +405,6 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   }, { phone: true, clearDraft: () => replaceDraft(""), setError, setNotice, setQueuedNotice, setAttachmentError });
   const busy = acting || sending;
 
-  // Command suggestions and inline picked names for the phone composer
-  // (FS-20.R57–R58, TS-08.R176–R177/R180). Suggestions belong to this agent's
-  // live runtime and stop while offline.
-  const composerRef = useRef<HTMLTextAreaElement | null>(null);
-  const [composerInputVersion, setComposerInputVersion] = useState(0);
-  const composing = useRef(false);
-  // The composition flag belongs to one textarea: a field replaced or unmounted
-  // mid-composition (pane switch, Stop/Resume, Android remount) never delivers
-  // its compositionend, so attaching or detaching a field clears it.
-  const attachComposer = useCallback((el: HTMLTextAreaElement | null) => {
-    composerRef.current = el;
-    composing.current = false;
-  }, []);
-  const pendingCaret = useRef<number | null>(null);
-  const inlinePicks = useInlinePicks();
-  const writeDraft = (next: string, caret: number, added?: InlinePick, span?: { from: number; to: number }) => {
-    const canonical = inlinePicks.edit(text, next, caret, added);
-    setText(next);
-    setChatDraft(agentId, canonical, next === canonical ? span : undefined);
-  };
-  const commandSource = !offline && agent?.running && chat ? agentId : "";
-  const autocomplete = useAutocomplete({
-    sourceId: commandSource,
-    sourceKey: `${agent?.backend ?? ""}\u0000${agent?.session_id ?? ""}\u0000${agent?.started_at ?? ""}`,
-    text,
-    textareaRef: composerRef,
-    composer: true,
-    prefixes: "/#$@",
-    commandsOnly: true,
-    onReplace: (next, caret, pick) => {
-      if (composing.current) return;
-      pendingCaret.current = caret;
-      if (pick && /Android/.test(navigator.userAgent)) {
-        // Give the keyboard a fresh input connection with the new word boundary.
-        // Commit and refocus within the acceptance gesture so typing can continue.
-        flushSync(() => {
-          setComposerInputVersion((version) => version + 1);
-          writeDraft(next, caret, pick);
-        });
-      } else {
-        writeDraft(next, caret, pick);
-      }
-    },
-  });
-  const { reset: resetAutocomplete } = autocomplete;
-  const { clear: clearPicks } = inlinePicks;
-  // Any draft written outside this composer replaces its text as plain text.
-  const replaceDraft = useCallback((next: string) => {
-    clearPicks();
-    resetAutocomplete();
-    setText(next);
-  }, [clearPicks, resetAutocomplete]);
-  // After a typed edit, detect the token at the committed caret; after an
-  // accepted suggestion, restore focus and the caret (TS-08.R177).
-  const syncAfterEdit = useRef(false);
-  useLayoutEffect(() => {
-    const caret = pendingCaret.current;
-    const el = composerRef.current;
-    if (!el) return;
-    if (caret !== null) {
-      pendingCaret.current = null;
-      el.setSelectionRange(caret, caret);
-      el.focus({ preventScroll: true });
-    } else if (syncAfterEdit.current && !composing.current) autocomplete.syncTrigger(el);
-    syncAfterEdit.current = false;
-  }, [text, composerInputVersion]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Size the suggestion list to the space above the field that remains
-  // visible with the software keyboard open (TS-08.R177).
-  const pickerOpen = autocomplete.picker !== null;
-  useEffect(() => {
-    const el = composerRef.current;
-    const list = el?.closest(".phone-composer-field")?.querySelector<HTMLElement>(".composer-picker");
-    if (!pickerOpen || !el || !list) return;
-    const viewport = window.visualViewport;
-    const fit = () => {
-      const top = el.getBoundingClientRect().top - (viewport?.offsetTop ?? 0);
-      list.style.maxHeight = `min(14rem, ${Math.max(88, Math.floor(top - 8))}px)`;
-    };
-    fit();
-    viewport?.addEventListener("resize", fit);
-    viewport?.addEventListener("scroll", fit);
-    return () => {
-      viewport?.removeEventListener("resize", fit);
-      viewport?.removeEventListener("scroll", fit);
-      list.style.maxHeight = "";
-    };
-  }, [pickerOpen]);
-  const draftText = expandPicks(text, inlinePicks.picks);
-  const syncCommandTrigger = (el: HTMLTextAreaElement) => { if (!composing.current) autocomplete.syncTrigger(el); };
-
   useEffect(() => {
     if (tab === "chat" && focusedDiff.data) diffCard.current?.scrollIntoView?.({ block: "start" });
   }, [tab, focusedDiff.data]);
@@ -754,9 +427,6 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     const shift = anchor.element.getBoundingClientRect().top - anchor.top;
     if (Math.abs(shift) >= 1) window.scrollBy(0, shift);
   }, [focusNewest]);
-
-  useEffect(() => { replaceDraft(getChatDraft(agentId)); }, [agentId]);
-  useEffect(() => subscribeChatDraft(agentId, replaceDraft), [agentId, replaceDraft]);
 
   // Older messages are added above the message being read: note where the page
   // was, and put it back once they are drawn.
@@ -1241,74 +911,5 @@ export function AgentScreen({ agentId }: { agentId: string }) {
         }}
       />
     </div>
-  );
-}
-
-export function AgentManagement({ agent, offline, busy, act, rename, setRename, error, action }: { agent: AgentState; offline: boolean; busy: boolean; act: (fn: () => Promise<unknown>, after?: (result: unknown) => void) => void; rename: string; setRename: (value: string) => void; error: string | null; action?: "rename" | "group" | "runtime" }) {
-  const { data: roles } = useRoles();
-  const options = useQuery({ queryKey: ["runtime-options"], queryFn: getRuntimeOptions });
-  const [runtime, setRuntime] = useState({ backend: agent.backend, model: agent.model, effort: agent.effort ?? "" });
-  const allAgents = useConnection((state) => state.agents);
-  const groups = useMemo(() => projectGroupLabels(allAgents, agent.project), [allAgents, agent.project]);
-  const [group, setGroup] = useState(agent.group ?? "");
-  const groupInvalid = !!groupNameError(group);
-  const [archiveConfirm, setArchiveConfirm] = useState(false);
-  // A runtime change from either device restarts the switch draft from the
-  // agent's live runtime (FS-20.R17).
-  useEffect(() => setRuntime({ backend: agent.backend, model: agent.model, effort: agent.effort ?? "" }), [agent.backend, agent.model, agent.effort]);
-  useEffect(() => setGroup(agent.group ?? ""), [agent.agent_id, agent.group]);
-  const findModel = (backendID: string, modelID: string) => options.data?.backends.find((item) => item.id === backendID)?.models.find((item) => item.id === modelID);
-  const backend = options.data?.backends.find((item) => item.id === runtime.backend);
-  const model = findModel(runtime.backend, runtime.model);
-  const disable = offline || busy || !agent.running || agent.interface !== "chat";
-  // Choosing a model always starts from that model's default effort.
-  const selectModel = (backendID: string, modelID: string) => setRuntime({ backend: backendID, model: modelID, effort: findModel(backendID, modelID)?.default_effort ?? "" });
-  const selectBackend = (backendID: string) => {
-    const next = options.data?.backends.find((item) => item.id === backendID);
-    selectModel(backendID, (next?.models.find((item) => item.id === next.default_model) ?? next?.models[0])?.id ?? "");
-  };
-  return (
-    <section className="phone-section phone-manage" aria-label="Agent management">
-      {(!action || action === "rename") && <form className="phone-card phone-form phone-manage-rename" onSubmit={(event) => { event.preventDefault(); if (rename.trim()) act(() => renameAgent(agent.agent_id, rename.trim()), () => setRename("")); }}>
-        <label className="phone-field">Name<input value={rename} placeholder={agent.name || personaIdentityLabel(agent.role, roles?.[agent.role])} onChange={(event) => setRename(event.target.value)} /></label>
-        <button type="submit" disabled={offline || busy || !rename.trim()}>Rename</button>
-      </form>}
-      {(!action || action === "group") && <form className="phone-card phone-form phone-manage-group" onSubmit={(event) => { event.preventDefault(); if (groupInvalid) return; act(() => updateAgentIdentity(agent.agent_id, { group: group.trim() }), () => setGroup(group.trim())); }}>
-        <label className="phone-field">Group<GroupPicker id="phone-manage-group" value={group} groups={groups} onChange={setGroup} disabled={offline || busy} /></label>
-        <button type="submit" disabled={offline || busy || groupInvalid}>Save group</button>
-      </form>}
-      {(!action || action === "runtime") && agent.running && agent.interface === "chat" && (
-        <form className="phone-card phone-form" onSubmit={(event) => { event.preventDefault(); act(() => switchRuntime(agent.agent_id, runtime)); }}>
-          <p className="phone-card-kicker">Runtime</p>
-          <label className="phone-field">Backend<select value={runtime.backend} onChange={(event) => selectBackend(event.target.value)}><option value="">Choose…</option>{(options.data?.backends ?? []).map((item) => <option key={item.id} value={item.id}>{item.name || item.id}</option>)}</select></label>
-          <label className="phone-field">Model<select value={runtime.model} onChange={(event) => selectModel(runtime.backend, event.target.value)}>{(backend?.models ?? []).map((item) => <option key={item.id} value={item.id}>{item.name || item.id}</option>)}</select></label>
-          {(model?.efforts.length ?? 0) > 0 && <label className="phone-field">Effort<select value={runtime.effort} onChange={(event) => setRuntime({ ...runtime, effort: event.target.value })}><option value="">Model default</option>{model!.efforts.map((effort) => <option key={effort} value={effort}>{effort}</option>)}</select></label>}
-          <button type="submit" disabled={disable || !runtime.backend || !runtime.model}>Switch runtime</button>
-        </form>
-      )}
-      {!action && <>
-      {agent.fast_available && <label className="phone-card phone-check"><input type="checkbox" checked={agent.fast} disabled={disable} onChange={(event) => act(() => setSessionConfig(agent.agent_id, { fast: event.target.checked }))} /> Fast mode</label>}
-      <div className="phone-card phone-manage-lifecycle">
-        <button type="button" disabled={offline || busy || !agent.clone?.available} title={agent.clone?.reason} onClick={() => { const go = navigationFromHere(); act(() => cloneAgent(agent.agent_id), (result) => go(`/agent/${encodeURIComponent((result as { agent: { agent_id: string } }).agent.agent_id)}`)); }}>Clone</button>
-        {agent.clone && !agent.clone.available && <p className="phone-meta">{agent.clone.reason}</p>}
-        <button type="button" className="ad-button-danger" disabled={offline || busy} onClick={() => setArchiveConfirm(true)}>Archive</button>
-      </div>
-      </>}
-      {!archiveConfirm && error && <p className="phone-error" role="alert">{error}</p>}
-      <ConfirmDialog
-        open={archiveConfirm}
-        title="Archive this agent?"
-        confirmLabel="Archive agent"
-        destructive
-        pending={busy}
-        confirmDisabled={offline}
-        confirmDisabledReason={`Reconnect to the ${hostNoun()} to archive this agent.`}
-        onCancel={() => setArchiveConfirm(false)}
-        onConfirm={() => { const go = navigationFromHere(); act(() => archiveAgent(agent.agent_id), () => go(`/project/${encodeURIComponent(agent.project)}`)); }}
-      >
-        <p>Restore is available on the desktop.</p>
-        {error && <p className="phone-error" role="alert">{error}</p>}
-      </ConfirmDialog>
-    </section>
   );
 }

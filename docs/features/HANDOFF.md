@@ -131,10 +131,11 @@ Follow the selected skill. Archives are not live queues.
   replaced agent's storage error showing on the next agent. R190 is the commit titled "Project
   conversation history without the desktop store" (`14360114`) and needs its own review. It fixes
   a desktop answer that lost the race dropping events streamed while the outcome was read back.
-  R191's history part is the commit titled "Separate phone history from its screen" and needs its
+  R191's history part is the commit titled "Separate phone history from its screen" (`e7e4d8a2`) and needs its
   own review. Recorded traces match the old screen exactly. They also show an older fault, kept
   as is: while a refresh loads during an open gap, the live tail is drawn straight after older
-  history with messages missing between. Next are R191's screen parts, then R192. R193 waits on
+  history with messages missing between. R191's screen parts are the commit titled "Divide the
+  phone agent screen into parts", to be reviewed with it. Next is R192. R193 waits on
   TS-04.R144–R145.
 
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
