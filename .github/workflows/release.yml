@@ -198,3 +198,19 @@ jobs:
             dist/release/chuck-*.tar.gz
             dist/release/manifest*.json
             dist/release/install.sh
+
+  # Reports only. An unacquired job can end as cancelled, and nothing here lets publish run.
+  diagnose:
+    needs: [assemble-mac, assemble-ubuntu, verify-ubuntu, publish]
+    if: ${{ always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Explain the failed jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-diagnostics.mjs "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"

@@ -686,6 +686,12 @@ providers on each CPU and both CPU bundles in automated probes. Record OS, CPU, 
 source and outcome. Keep signed-in evidence distinct from fixtures. Update README, operator
 and development instructions, release verification and platform claims together.
 
+When a job in the release run fails or is cancelled, the run summary names and links that job and
+says whether GitHub never provided a runner, the job ended before any step ran, or a named step
+failed. It includes GitHub's own annotations, because a job without a runner has no log. The
+operator can produce the same report for any attempt. Reporting never replaces a required job or
+permits publication.
+
 ### Ubuntu on WSL 2
 
 **R45 — Use the Ubuntu distribution as the host.** FS-10.R34–R36 extend
@@ -849,6 +855,9 @@ shared target guarantees.
   `scripts/check-skills.py` checks provider parity, skill metadata and nonempty instructions.
   Review changes to role decisions with representative examples.
 - CI: `.github/workflows/ci.yml`.
+- Release failure report (R44): `scripts/release-diagnostics.mjs` with its test and captured
+  responses in `scripts/testdata/release-runs.json`, and the `diagnose` job in
+  `.github/workflows/release.yml`.
 - Fake integration peer: `internal/runtime/testdata/fakeacp`, server integration tests. Its
   `stress_stream` scenario (`FAKEACP_STRESS_CHUNKS`, `FAKEACP_STRESS_CHUNK_BYTES`,
   `FAKEACP_STRESS_DELAY_MS`) drives `scripts/stress-fixture`, the manual multi-tab fixture that

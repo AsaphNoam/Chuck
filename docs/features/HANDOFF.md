@@ -39,8 +39,8 @@ Follow the selected skill. Archives are not live queues.
   - Physical Finder folder drag and live-provider ZIP extraction for folder attachments.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
-- **Open findings.** SKILL-PICK-IME-1 (Must fix, above) and CI-RETRIES-1 (Worth fixing, release
-  diagnostics). Older reports under **Investigations awaiting evidence** need incident evidence.
+- **Open findings.** SKILL-PICK-IME-1 (Must fix, above). Older reports under
+  **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. Its tracked files are unchanged since v0.30.0. The untracked
   `website.zip` and `dist/` predate this release and were left alone.
 - **Ideas for discussion.** [Parallel supervision](../ideas.md#supervising-parallel-work): Catch me up
@@ -217,34 +217,15 @@ passed. Both Go variants reproduced SETUP-CLOSURE-RUNTIME-1 below. Provider
 qualification still owes live WSL 2 verification with agy 1.6.4, including whether
 it advertises a compatible structured catalog.
 
-### CI-RETRIES-1 — repeated release attempts (2026-12-24) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### CI-RETRIES-1 — repeated release attempts — closed (2026-12-25) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Operator reports persistent flaky CI across releases. No logs supplied. Compared GitHub
-Actions attempts, job annotations and repair history through `395ac313`.
-
-- **Confirmed external blocker.** [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51659000306)
-  passed first try. In [v0.31.0 manual verification](https://github.com/AsaphNoam/Chuck/actions/runs/51659001273)
-  all three `assemble-mac` jobs (159683343287, 159690949018, 159698272028) ended after
-  15m02s each with no runner or steps. GitHub reported failed hosted runner acquisition
-  and macOS arm64 capacity constraints. Ubuntu passed. Publication requires the Mac
-  artifact (FS-10.R1, TS-06.R44). Release owner should retry failed jobs when capacity
-  returns and verify the full asset set. The earlier SKILL-PICK-IME-1 gate ran on
-  `05b25236`. **Resolved for this run:** attempt 6 got a Mac runner on 2026-12-24. The gate,
-  Mac job and full asset-set check passed on `395ac313`.
-- **Confirmed historical pattern.** All seven v0.24.0–v0.30.0 tag builds succeeded on
-  attempt one. Separate Ubuntu main CI failed on four corresponding revisions
-  (TS-06.R5/R8/R9, INV §17). Runs 44996540911 and 47184007186 counted an extra
-  owner-stall prompt in different tests. The former also exposed a real rollback race
-  (repairs `5c0f2c70`, `111d17a0`). Run 49077455834 read a pending React default
-  (recurred in 51011489668, fixed in `181256b1`). Run 50998213575 lacked a fixture
-  executable (fixed in `4ccae237`). **Probable** cause of 51016873884 attempt 1 is
-  the withdrawal test sending before turn admission reopened. Same SHA passed on retry.
-  The matching race was reproduced and fixed in `a0d8e918`. The focused withdrawn
-  test passed 10/10 locally with GOMAXPROCS=1 on `395ac313`.
-- **Worth fixing** CI-RETRIES-1 (INV §17) — The release operator has to inspect check
-  annotations when no job log exists. Surface runner acquisition failure and the
-  failed job link in release diagnostics. Verify against the three jobs above and
-  the executed gate failure in run 51638905730. Keep the native checks mandatory.
+A release job that never got a hosted runner had no log, so its cause was visible only in check
+annotations. The release run now names and links each failed job with its reason (TS-06.R44,
+INV §17). `node scripts/release-diagnostics.mjs <run-id> [attempt]` gives the same report. It was
+verified against the three unacquired Mac jobs in run 51659001273 and the gate failure in run
+51638905730. The independent fix check found no defects. The hosted `diagnose` job first runs
+when a release run next fails. The earlier CI test races from this investigation were already repaired
+in `5c0f2c70`, `111d17a0`, `181256b1`, `4ccae237` and `a0d8e918`.
 
 ### ATTACH-WAKE-1 — false unconfirmed-send warning from a tab open across an upgrade (2026-12-24)
 
