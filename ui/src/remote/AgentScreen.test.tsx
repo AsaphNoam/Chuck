@@ -143,13 +143,14 @@ function serveHistory(history: { seq: number }[], size: number) {
   }));
 }
 
-function renderScreen(agentId = "a1") {
+function renderScreen(agentId = "a1", reactStrictMode = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <AgentScreen agentId={agentId} />
-    </QueryClientProvider>,
+    </QueryClientProvider>, { reactStrictMode },
   );
+  return client;
 }
 
 describe("AgentScreen", () => {
@@ -1334,22 +1335,23 @@ describe("AgentScreen", () => {
       const url = new URL(request.url);
       const before = Number(url.searchParams.get("before_seq"));
       if (before) olderReads.push(before);
-      if (before === 8 && !firstGapReadFailed) {
+      if (before === 9 && !firstGapReadFailed) {
         firstGapReadFailed = true;
         return HttpResponse.json({ error: { code: "internal", message: "temporary history read failure" } }, { status: 500 });
       }
       return HttpResponse.json(historyWindow(history, url, 3));
     }));
-    renderScreen();
+    const client = renderScreen("a1", true);
     await screen.findByText("Q 6");
     fireEvent.click(await screen.findByRole("button", { name: "View more" }));
     await screen.findByText("Q 1");
-    // The windows starting at Q 8 and Q 11 take two and three
-    // successful bridge reads respectively to reconnect to Q 4.
-    for (const end of [10, 13]) {
+    await waitFor(() => expect(client.getQueryData(["transcript", "a1", 0, 4, 0])).toBeDefined());
+    // The second gap uses the whole recovery budget even with Q 11 retained.
+    // StrictMode replay must preserve that edge.
+    for (const end of [11, 22]) {
       history.push(...questions(history.length + 1, end));
       act(() => useConnection.setState({ transcriptRev: { a1: end } }));
-      if (end === 10) {
+      if (end === 11) {
         await screen.findByText("temporary history read failure");
         fireEvent.click(screen.getByRole("button", { name: "View more" }));
       }
@@ -1358,7 +1360,25 @@ describe("AgentScreen", () => {
       expect(screen.getAllByText(/^Q \d+$/).map((row) => row.textContent))
         .toEqual(history.map((event) => event.data.text));
     }
-    expect(olderReads).toEqual([4, 8, 8, 5, 11, 8, 5]);
+    expect(olderReads).toEqual([4, 9, 9, 20, 17, 14]);
+  });
+
+  it("refreshes the last contiguous reply when bridging a live gap", async () => {
+    const reply = { agent_id: "a1", seq: 6, type: "assistant_text", ts: "", data: { delta: "The build" } };
+    const history = [...questions(1, 5), reply];
+    serveHistory(history, 3);
+    const client = renderScreen();
+    await screen.findByText("The build");
+    fireEvent.click(screen.getByRole("button", { name: "View more" }));
+    await screen.findByText("Q 1");
+    await waitFor(() => expect(client.getQueryData(["transcript", "a1", 0, 4, 0])).toBeDefined());
+    history[5] = { ...reply, data: { delta: "The build is green" } };
+    history.push(...questions(7, 11));
+    act(() => useConnection.setState({ transcriptRev: { a1: 11 } }));
+    expect(await screen.findByText("The build is green")).toBeInTheDocument();
+    expect(screen.queryByText("The build")).toBeNull();
+    expect(screen.getByText("Q 1")).toBeInTheDocument();
+    expect(screen.getByText("Q 11")).toBeInTheDocument();
   });
 
   // BUG-PHONE-JITTER-1: once View more is open and the turn after its anchor
@@ -1436,38 +1456,33 @@ describe("AgentScreen", () => {
   // A multi-page recovery ends its bridge where the first page started; a live
   // slide while a later page is read joins from the live run, not as a gap.
   it("keeps events the live window slid over during a multi-page recovery (BUG-PHONE-JITTER-1)", async () => {
-    const history = Array.from({ length: 3000 }, (_, index) => ({ agent_id: "a1", seq: index + 1, type: "user_text", ts: "", data: { text: `Bridge question ${index + 1}` } }));
+    const history = questions(1, 6);
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
     let holding = false;
-    let slid = false;
     server.use(http.get("/api/sessions/a1/transcript", async ({ request }) => {
       const url = new URL(request.url);
       const before = Number(url.searchParams.get("before_seq"));
-      const since = Number(url.searchParams.get("since_seq"));
-      if (before === 3201) { holding = true; await held; }
-      const eligible = history.filter((event) => (!before || event.seq < before) && event.seq > since);
-      if (!before && history.length === 4705) slid = true;
-      return HttpResponse.json({ agent_id: "a1", events: eligible.slice(-1500), has_more: eligible.length > 1500, pending_permission: null, latest_assistant: "" });
+      if (before === 9) { holding = true; await held; }
+      return HttpResponse.json(historyWindow(history, url, 3));
     }));
-    const grow = (end: number) => { for (let seq = history.length + 1; seq <= end; seq++) history.push({ agent_id: "a1", seq, type: "user_text", ts: "", data: { text: `Bridge question ${seq}` } }); };
-    renderScreen();
-    await screen.findByText("Bridge question 1501");
+    const client = renderScreen();
+    await screen.findByText("Q 6");
     fireEvent.click(await screen.findByRole("button", { name: "View more" }));
-    await screen.findByText("Bridge question 1");
-    // 1,699 events after the anchor before the live window: two recovery pages.
-    grow(4700);
-    act(() => useConnection.setState({ transcriptRev: { a1: 4700 } }));
-    await waitFor(() => expect(holding).toBe(true), { timeout: 20_000 });
-    grow(4705);
-    act(() => useConnection.setState({ transcriptRev: { a1: 4705 } }));
-    await waitFor(() => expect(slid).toBe(true), { timeout: 20_000 });
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    await screen.findByText("Q 1");
+    await waitFor(() => expect(client.getQueryData(["transcript", "a1", 0, 4, 0])).toBeDefined());
+    // Bridging the live window starting at Q 12 requires two pages to reach Q 6.
+    history.push(...questions(7, 14));
+    act(() => useConnection.setState({ transcriptRev: { a1: 14 } }));
+    await waitFor(() => expect(holding).toBe(true));
+    history.push(...questions(15, 16));
+    act(() => useConnection.setState({ transcriptRev: { a1: 16 } }));
+    await waitFor(() => expect(client.getQueryData(["transcript", "a1", 16, 4, 0])).toBeDefined());
     release();
-    await screen.findByText("Bridge question 4705", {}, { timeout: 20_000 });
-    await screen.findByText("Bridge question 1502", {}, { timeout: 20_000 });
-    for (const seq of [3200, 3201, 3205, 3206, 4705]) expect(screen.getByText(`Bridge question ${seq}`)).toBeInTheDocument();
-  }, 60_000);
+    await screen.findByText("Q 16");
+    expect(screen.getAllByText(/^Q \d+$/).map((row) => row.textContent))
+      .toEqual(history.map((event) => event.data.text));
+  });
 
   it("shows only status for a terminal agent", async () => {
     useConnection.setState({ agents: { a1: { ...agent, interface: "terminal", state: "busy" } } });

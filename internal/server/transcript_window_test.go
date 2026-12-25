@@ -228,19 +228,70 @@ func TestRemoteTranscriptPagesHoldWholeMessages(t *testing.T) {
 	}
 }
 
-// Merged text stays inside the page's byte bound (INV §16).
+// Escaped streamed text stays inside the wire budget and rejoins across
+// durable cursors without losing or duplicating fragments (TS-13.R18).
 func TestTranscriptWindowBoundsMergedText(t *testing.T) {
-	tw := &transcriptWindow{limit: 10, mergeText: true}
-	raw, _ := json.Marshal(runtime.AssistantTextData{Delta: strings.Repeat("x", 100_000)})
-	for seq := int64(1); seq <= 60; seq++ {
-		_ = tw.visit(runtime.Event{Seq: seq, Type: runtime.EvAssistantText, Data: raw})
+	s := testServer(t, true)
+	const id = "a_escaped"
+	seedWindowTranscript(t, s, id, 0, 0)
+	w, err := transcript.Open(s.configStore.Home(), id, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	size := 0
-	for _, ev := range tw.page() {
-		size += eventSize(ev)
+	var want strings.Builder
+	for i := range 200 {
+		delta := fmt.Sprintf("%03d%s", i, strings.Repeat("<>&\n", 2500))
+		want.WriteString(delta)
+		raw, err := json.Marshal(runtime.AssistantTextData{Delta: delta})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Append(runtime.Event{Type: runtime.EvAssistantText, ActivityID: "stream", Data: raw}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if size > transcriptWindowMaxBytes+1024 || size != tw.bytes || !tw.hasMore {
-		t.Fatalf("merged window holds %d bytes, counted %d, has_more %v", size, tw.bytes, tw.hasMore)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h := s.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "node-phone"}))
+	token := pairTestDevice(t, s, "d1", "node-phone")
+	var chunks []string
+	for before := int64(0); ; {
+		rec := httptest.NewRecorder()
+		path := "/api/sessions/" + id + "/transcript?limit=500"
+		if before > 0 {
+			path += fmt.Sprintf("&before_seq=%d", before)
+		}
+		h.ServeHTTP(rec, phoneRequest(http.MethodGet, path, "", token))
+		if rec.Code != http.StatusOK || rec.Body.Len() > 2<<20+1024 {
+			t.Fatalf("page before %d: status %d, encoded size %d", before, rec.Code, rec.Body.Len())
+		}
+		var page windowBody
+		if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Events) == 0 || page.HasMore == nil || (before > 0 && page.Events[0].Seq >= before) {
+			t.Fatalf("invalid continuation before %d", before)
+		}
+		for i := len(page.Events) - 1; i >= 0; i-- {
+			event := page.Events[i]
+			if event.Type != runtime.EvAssistantText || event.ActivityID != "stream" {
+				continue
+			}
+			var text runtime.AssistantTextData
+			if err := json.Unmarshal(event.Data, &text); err != nil {
+				t.Fatal(err)
+			}
+			chunks = append(chunks, text.Delta)
+		}
+		if !*page.HasMore {
+			break
+		}
+		before = page.Events[0].Seq
+	}
+	slices.Reverse(chunks)
+	if len(chunks) < 2 || strings.Join(chunks, "") != want.String() {
+		t.Fatalf("%d chunks did not reassemble the original stream", len(chunks))
 	}
 }
 

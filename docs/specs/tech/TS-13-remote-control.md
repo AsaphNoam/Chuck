@@ -181,8 +181,9 @@ the installed app on iOS.
   without `limit` or `before_seq` keeps the unwindowed `{agent_id, events}` shape (FS-20.R13, INV
   §16). A tailnet read folds each uninterrupted run of `assistant_text` events of one activity into
   one event with the first fragment's `seq` and `ts` before either bound is applied, so a window
-  counts whole messages and starts at one. A folded payload stops growing at the window byte bound
-  and continues in a further event (INV §16). `since_seq` and `before_seq` select durable events
+  counts whole messages and starts at one. Folded text is charged at its JSON-escaped size before
+  admission. A folded payload that would cross the window byte bound continues at the next durable
+  fragment (INV §16). `since_seq` and `before_seq` select durable events
   before folding. Loopback reads never fold: their events and cursors are the durable sequence
   (TS-03.R67). The phone asks for 500 events for the live window, which every refresh of a streaming
   reply reads again, and 1,500 for an older or recovery window. While older windows are shown the
@@ -195,8 +196,9 @@ the installed app on iOS.
   window may hold its previous response during refresh, and superseded cache entries are released
   when unobserved. Live events that slip out of the window while older windows are shown join the
   shown history. Phone transcript responses include turn outcomes and omit fork affordances. The
-  phone bounds a gap recovery to three windows, and rebases visibly to the latest window if that
-  bound cannot reconnect retained history.
+  phone bridges a gap to the last contiguous event, rereading that event inclusively to pick up a
+  reply that grew. Each gap recovery is bounded to three windows, and rebases visibly to the latest
+  window if that bound cannot reconnect retained history.
 - **R19 (shipped 2026-10-02) — The phone mirrors the desktop dashboard from existing data.** Phone routes
   are `/` (project dashboard), `/project/{id}`, `/agent/{id}`, `/run/{id}`, `/phone`, and `/pair`;
   `/new`, `/task/{id}`, and any other path render Home. Home and the project page are derived in the

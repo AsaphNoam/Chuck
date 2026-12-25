@@ -36,7 +36,7 @@ type transcriptWindow struct {
 	// mergeText folds consecutive assistant_text fragments of one activity into
 	// one event at the first fragment's seq, so a paired phone's page counts and
 	// starts at whole messages (TS-13.R18). run holds the open tail message;
-	// runBytes is what tw.bytes counts for its payload.
+	// runBytes is its estimated wire size, including the event envelope.
 	mergeText bool
 	runOpen   bool
 	run       strings.Builder
@@ -66,17 +66,26 @@ func (tw *transcriptWindow) visit(ev runtime.Event) error {
 	if (tw.sinceSeq > 0 && ev.Seq <= tw.sinceSeq) || (tw.beforeSeq > 0 && ev.Seq >= tw.beforeSeq) {
 		return nil
 	}
-	if tw.runOpen && isText && ev.ActivityID == tw.events[len(tw.events)-1].ActivityID &&
-		tw.runBytes+len(text.Delta) <= transcriptWindowMaxBytes {
+	fold := tw.mergeText && isText
+	var fragmentBytes int
+	if fold {
+		// Measure with the same JSON escaping used for the final run. Each
+		// fragment adds only its string contents, without another wrapper.
+		ev.Data, _ = json.Marshal(text)
+		fragmentBytes = len(ev.Data) - len(`{"delta":""}`)
+	}
+	if tw.runOpen && fold && ev.ActivityID == tw.events[len(tw.events)-1].ActivityID &&
+		tw.runBytes+fragmentBytes <= transcriptWindowMaxBytes {
 		tw.run.WriteString(text.Delta)
-		tw.runBytes += len(text.Delta)
-		tw.bytes += len(text.Delta)
+		tw.runBytes += fragmentBytes
+		tw.bytes += fragmentBytes
 	} else {
 		tw.closeRun()
 		tw.events = append(tw.events, ev)
-		tw.bytes += eventSize(ev)
-		if tw.mergeText && isText {
-			tw.runOpen, tw.runBytes = true, len(ev.Data)
+		size := eventSize(ev)
+		tw.bytes += size
+		if fold {
+			tw.runOpen, tw.runBytes = true, size
 			tw.run.WriteString(text.Delta)
 		}
 	}
@@ -102,7 +111,6 @@ func (tw *transcriptWindow) closeRun() {
 	}
 	raw, _ := json.Marshal(runtime.AssistantTextData{Delta: tw.run.String()})
 	tw.events[len(tw.events)-1].Data = raw
-	tw.bytes += len(raw) - tw.runBytes
 	tw.runOpen = false
 	tw.run.Reset()
 }
