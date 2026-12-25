@@ -305,7 +305,7 @@ func (c *ChatRuntime) answerAsyncQuestion(ctx context.Context, as *agentState, q
 		as.mu.Unlock()
 		return "", &QuestionActionConflict{Message: "The question action changed or the chat is busy settling input. Refresh the card and try again.", AnswerMode: current}
 	}
-	if mode == QuestionModeFollowUp && (as.queuePendingLocked() || !as.turn.steerFallback.message().empty()) {
+	if mode == QuestionModeFollowUp && !as.turn.steerFallback.message().empty() {
 		as.mu.Unlock()
 		return "", &QuestionActionConflict{Message: "Send or withdraw queued input before starting a follow-up", AnswerMode: current}
 	}
@@ -349,7 +349,7 @@ func (c *ChatRuntime) dispatchAsyncAnswer(ctx context.Context, as *agentState, d
 	receipt := state.AttachmentReceipt{AgentID: as.agentID, RequestID: d.requestID, MessageJSON: string(raw), OriginalJSON: string(answers), Action: "steer"}
 	claimed, err := as.store.ClaimQuestionInput(ctx, receipt, q.data.QuestionID, q.scope.TurnID)
 	if err != nil || !claimed {
-		return c.settleAsyncAnswer(as, d, "failed", nil, true, false)
+		return c.refuseAsyncAnswer(as, d, err)
 	}
 	c.touchState(as.agentID)
 	owner := state.QuestionDispatchOwner{Generation: as.generation, ProviderScope: as.quotaScope,
@@ -362,7 +362,8 @@ func (c *ChatRuntime) dispatchAsyncAnswer(ctx context.Context, as *agentState, d
 		as.mu.Lock()
 		defer as.mu.Unlock()
 		if as.asyncDispatch != d || q.closed != "" || ctx.Err() != nil ||
-			as.asyncQuestions[q.data.QuestionID] != q || !as.asyncQuestionTurnLocked(q.scope.TurnID) {
+			as.asyncQuestions[q.data.QuestionID] != q || !as.asyncQuestionTurnLocked(q.scope.TurnID) ||
+			as.quotaBlocked || len(as.turn.pending) != 0 || as.editBlocksLocked("") {
 			return ErrTurnInFlight
 		}
 		d.committed = true
@@ -397,6 +398,30 @@ func (c *ChatRuntime) dispatchAsyncAnswer(ctx context.Context, as *agentState, d
 	default:
 		return c.settleAsyncAnswer(as, d, "unknown", nil, false, true)
 	}
+}
+
+func (c *ChatRuntime) refuseAsyncAnswer(as *agentState, d *asyncAnswerDispatch, cause error) error {
+	// An interrupted receipt commit can report failure after retention. A
+	// reread of this attempt can settle it as refused before any frame exists.
+	var claimed bool
+	if d.requestID != "" && cause != nil {
+		receipt, err := as.store.AttachmentReceipt(as.agentID, d.requestID)
+		claimed = err == nil && receipt.Delivery == "claimed"
+	}
+	err := c.settleAsyncAnswer(as, d, "failed", nil, true, claimed)
+	var conflict *QuestionActionConflict
+	if !errors.As(err, &conflict) || conflict.Outcome != "" {
+		return err
+	}
+	switch {
+	case errors.Is(cause, state.ErrQuotaConflict):
+		conflict.Message = "Quota is blocking this chat. Your answer is still in the card."
+	case errors.Is(cause, state.ErrQuestionQueuePending):
+		conflict.Message = "Queued chat input has the next turn. Your answer is still in the card."
+	case errors.Is(cause, state.ErrQuotaOwner):
+		conflict.Message = "A managed run now owns this chat. Your answer is still in the card."
+	}
+	return err
 }
 
 func (c *ChatRuntime) settleAsyncAnswer(as *agentState, d *asyncAnswerDispatch, delivery string, recorded map[string]any, drained, claimed bool) error {

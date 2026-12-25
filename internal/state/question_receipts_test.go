@@ -73,3 +73,28 @@ func TestQuestionReceiptsKeepRecoveryAndNativeReuseSeparate(t *testing.T) {
 	}
 	claim("replay-after-retirement", false)
 }
+
+func TestQuestionFollowUpCannotPassQueuedInput(t *testing.T) {
+	s, _ := newTestStore(t)
+	const agent = "a_follow_up"
+	if err := s.WriteAgent(testAgent(agent, timeNow())); err != nil {
+		t.Fatal(err)
+	}
+	input := AttachmentReceipt{AgentID: agent, RequestID: "queued", PayloadHash: "queued", MessageJSON: "{}", Action: "prompt"}
+	if err := s.CreateAttachmentReceipt(input); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.QueueChatInput(agent, input.RequestID, ChatEnqueue{Generation: "g_live"}); err != nil {
+		t.Fatal(err)
+	}
+	answer := AttachmentReceipt{AgentID: agent, RequestID: "answer", MessageJSON: "{}", Action: "prompt"}
+	if claimed, err := s.ClaimQuestionInput(t.Context(), answer, "q_live", "t_new"); claimed || !errors.Is(err, ErrQuestionQueuePending) {
+		t.Fatalf("follow-up overtook the queue: %v, %v", claimed, err)
+	}
+	if _, err := s.AttachmentReceipt(agent, answer.RequestID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("refused follow-up left a receipt: %v", err)
+	}
+	if head, err := s.ChatQueueHead(agent); err != nil || head.RequestID != input.RequestID {
+		t.Fatalf("queue owner changed: %+v, %v", head, err)
+	}
+}

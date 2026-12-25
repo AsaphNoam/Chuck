@@ -68,7 +68,10 @@ Follow the selected skill. Archives are not live queues.
   Stop, and with active injection and idle follow-up. Disabling the fence let
   the answer reach the successor in the control. The first broad UI run
   identified an import boundary regression which passed focused verification
-  after repair. Next are browser capture and the final isolated broad checks.
+  after repair. An idle follow-up now checks queue, quota and managed ownership
+  in the same transaction that claims its receipt. Focused SQLite FTS5 race
+  checks passed twice, including queue priority and an unverified retirement.
+  Next are browser capture and the final isolated broad checks.
   R79 released the Go slot and R193 repair uses its own UI snapshot.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)

@@ -11,20 +11,15 @@ import (
 
 func (c *ChatRuntime) dispatchAsyncFollowUp(ctx context.Context, as *agentState, d *asyncAnswerDispatch, text string, recorded map[string]any) error {
 	refuse := func() error { return c.settleAsyncAnswer(as, d, "failed", nil, true, false) }
-	gate, err := as.store.DecideTurnAdmission(state.TurnAdmissionRequest{AgentID: as.agentID, Check: state.AdmitWithQuotaGate})
-	if err != nil || !gate.Allowed || !as.unmanagedQuestionOwner() {
-		return refuse()
-	}
 	as.mu.Lock()
 	if as.asyncDispatch != d || d.question.closed != "" || as.turn.turnActive ||
 		as.turnUnavailableLocked() || as.quotaBlocked || as.editBlocksLocked("") ||
-		len(as.turn.pending) != 0 || as.queuePendingLocked() || !as.turn.steerFallback.message().empty() {
+		len(as.turn.pending) != 0 || !as.turn.steerFallback.message().empty() {
 		as.mu.Unlock()
 		return refuse()
 	}
 	d.requestID = "answer_" + rand.Text()
 	d.promptResult = make(chan bool, 2)
-	as.turn.resolved = nil
 	turnID := as.installReservationLocked()
 	as.mu.Unlock()
 	message := Message{Text: text, RequestID: d.requestID, claimTurn: turnID, questionAnswer: d}
@@ -38,8 +33,13 @@ func (c *ChatRuntime) dispatchAsyncFollowUp(ctx context.Context, as *agentState,
 			as.abandonReservationLocked()
 		}
 		as.mu.Unlock()
-		return refuse()
+		return c.refuseAsyncAnswer(as, d, err)
 	}
+	as.mu.Lock()
+	if as.turn.execTurnID == turnID {
+		as.turn.resolved = nil
+	}
+	as.mu.Unlock()
 	if err := c.runMessageTurn(as, message, turnID); err != nil {
 		slog.Warn("runtime: question follow-up could not start", "agent", as.agentID, "generation", as.generation,
 			"question", d.question.data.QuestionID, "request_id", d.requestID)

@@ -7,7 +7,10 @@ import (
 	"time"
 )
 
-var ErrQuestionCleanupPending = errors.New("state: question dispatch retirement is still pending")
+var (
+	ErrQuestionCleanupPending = errors.New("state: question dispatch retirement is still pending")
+	ErrQuestionQueuePending   = errors.New("state: queued chat input owns next turn")
+)
 
 // QuestionDispatchOwner identifies a process group and generation whose
 // queued steering could still target the native session. It survives receipt
@@ -35,7 +38,29 @@ ORDER BY rowid DESC LIMIT 1`, agentID, questionID).Scan(&receipt.Delivery, &rece
 }
 
 func (s *Store) ClaimQuestionInput(ctx context.Context, r AttachmentReceipt, questionID, turnID string) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `INSERT INTO attachment_receipts
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	if _, err := decideTurnAdmission(tx, TurnAdmissionRequest{AgentID: r.AgentID, Check: AdmitQuotaUnassigned}); err != nil {
+		return false, err
+	}
+	if r.Action == "prompt" {
+		quota, err := decideTurnAdmission(tx, TurnAdmissionRequest{AgentID: r.AgentID, Check: AdmitWithQuotaGate})
+		if err != nil {
+			return false, err
+		}
+		if !quota.Allowed {
+			return false, ErrQuotaConflict
+		}
+		if _, err := chatQueueHead(tx, r.AgentID); err == nil {
+			return false, ErrQuestionQueuePending
+		} else if !errors.Is(err, ErrNotFound) {
+			return false, err
+		}
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO attachment_receipts
 (agent_id,request_id,payload_hash,message_json,original_json,action,delivery,updated_at,claim_turn_id,question_id,index_pending)
 VALUES(?,?,?,?,?,?,'claimed',?,?,?,?)
 ON CONFLICT(agent_id,question_id) WHERE question_id IS NOT NULL AND delivery<>'failed' DO NOTHING`,
@@ -44,7 +69,10 @@ ON CONFLICT(agent_id,question_id) WHERE question_id IS NOT NULL AND delivery<>'f
 		return false, err
 	}
 	n, err := res.RowsAffected()
-	return n == 1, err
+	if err != nil || n != 1 {
+		return false, err
+	}
+	return true, tx.Commit()
 }
 
 func (s *Store) MarkQuestionDispatch(ctx context.Context, agentID, requestID, nativeSession string, owner QuestionDispatchOwner) (bool, error) {
