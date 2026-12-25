@@ -136,8 +136,8 @@ Follow the selected skill. Archives are not live queues.
   R189-STORAGE-1 and -2 closed in `1e695a44` and `83444d4f` after independent check
   `tk_1dd8039386558a43`. Refused index writes preserve the current draft and its warning on
   remount. A later index save clears the index warning and leaves any byte-write failure visible.
-  The initial repair passed all 2,015 UI tests. The follow-up passed 238 focused UI tests, the UI
-  build, spec checks and two Chromium probes. Its warning regression failed on `1e695a44`.
+  The final repair passed all 2,017 UI tests, the UI build, spec checks and two Chromium probes.
+  Its warning regression failed on `1e695a44`.
   Evidence is under `r189-storage/` in shared project resources. R190 reviewed at `14360114`.
   Route R190-CONFLICT below to /fix for desktop reopen and phone refresh failures.
   R191 history and screen extraction reviewed together at `e7e4d8a2` and `dac2542f`.
