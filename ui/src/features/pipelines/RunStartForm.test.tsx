@@ -2,10 +2,10 @@ import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { asPipelineProposal } from "./proposalSummary";
 import { RunStartForm } from "./RunStartForm";
+import { strictRequestServer } from "../../test/strictRequests";
 
 const template = {
   version: 2,
@@ -21,7 +21,7 @@ const template = {
 
 let starts: unknown[] = [];
 
-const server = setupServer(
+const requests = strictRequestServer(
   http.get("/api/pipelines", () => HttpResponse.json([{ id: "delivery", template, valid: true, diagnostics: [] }])),
   http.get("/api/projects", () => HttpResponse.json({ app: { title: "App", cwd: "/tmp/app", color: [1, 2, 3], add_dirs: [], context_prompt: "" } })),
   http.get("/api/backends", () => HttpResponse.json({
@@ -57,11 +57,12 @@ const server = setupServer(
   }),
 );
 
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
-  afterEach(() => {
+const { server } = requests;
+beforeAll(requests.listen);
+afterEach(() => {
   cleanup();
   starts = [];
-  server.resetHandlers();
+  requests.reset();
 });
 afterAll(() => server.close());
 

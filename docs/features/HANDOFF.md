@@ -200,7 +200,18 @@ Follow the selected skill. Archives are not live queues.
   All 64 focused tests passed. Reversing task and run invalidation and admitting
   stale reasoning each failed the corresponding regression test in isolation
   from the shared checkout. Evidence is under `conversation-frontend-r192/`
-  in shared project resources. R193 waits on TS-04.R144–R145.
+  in shared project resources. R193 used the R144–R145 desktop evidence in
+  `b6ef9dda` and the provider integration closure in `d3fbcbdf`. New Agent and
+  Switch share terminal target eligibility. Switch checks source restoration
+  separately. New Agent and pipeline setup share catalog default lookup and
+  backend/model resets while keeping their own draft and payload rules.
+  Three focused SQLite FTS5 provider checks and 88 focused UI tests passed.
+  Both unexpected-request probes failed as intended. Spec checks and `make embed`
+  passed. Chromium passed desktop Launch, saved-driver Resume and Switch
+  with refused restoration, plus a phone project smoke check using fixture APIs.
+  Captures are under `conversation-frontend-r193/` in shared project resources.
+  The full UI suite awaits a coordinated slot. Signed-in provider and physical
+  phone acceptance stay in their existing gates.
 
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
 [Ready changes](../ready-changes/README.md) has their status.

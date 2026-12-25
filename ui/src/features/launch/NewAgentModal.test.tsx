@@ -2,13 +2,13 @@ import React from "react";
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { NewAgentModal } from "./NewAgentModal";
 import { BACKEND_SUPPORT_WIRE } from "../../test/backendSupport";
+import { strictRequestServer } from "../../test/strictRequests";
 import { useAgentStore } from "../../store/agentStore";
 
-const server = setupServer(
+const requests = strictRequestServer(
   http.get("/api/roles", () =>
     HttpResponse.json({
       implementer: { title: "Implementer", system_prompt: "", skip_permissions: null },
@@ -82,11 +82,12 @@ function backendsFixture() {
   };
 }
 
-beforeAll(() => server.listen({ onUnhandledRequest: "bypass" }));
+const { server } = requests;
+beforeAll(requests.listen);
 afterEach(() => {
   cleanup();
   useAgentStore.setState({ agents: {}, order: [] });
-  server.resetHandlers();
+  requests.reset();
 });
 afterAll(() => server.close());
 

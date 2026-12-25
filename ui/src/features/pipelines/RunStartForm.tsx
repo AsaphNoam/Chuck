@@ -3,7 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useBackends, useConfig, useProjects, useRoles } from "../../api/config";
 import { personaLabel } from "../../lib/personas";
-import { resetRuntimeForBackend, resetRuntimeForModel } from "../../lib/runtimeSelection";
+import { defaultRuntimeBackend, resetRuntimeForBackend, resetRuntimeForModel } from "../../lib/runtimeSelection";
 import {
   pipelineDiagnostics,
   previewPipelineWorkspace,
@@ -135,7 +135,7 @@ export function RunStartForm({
   );
   const template = templateRecord?.template;
   const backendEntries = Object.entries(backends.data?.backends ?? {});
-  const defaultBackend = backendEntries.find(([, backend]) => backend.default)?.[0] ?? backendEntries[0]?.[0] ?? "";
+  const defaultBackend = defaultRuntimeBackend(backends.data);
 
   useEffect(() => {
     if (!proposalSeed) return;

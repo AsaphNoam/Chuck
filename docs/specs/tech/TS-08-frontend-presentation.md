@@ -2858,7 +2858,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   controls the hydration boundary. Phone handlers apply snapshot and live updates
   to the existing store before the owner publishes the connected state.
 
-- **R193 (planned) — Share only equivalent desktop selection transitions.** Consume
+- **R193 — Share only equivalent desktop selection transitions.** Consume
   TS-04.R144–R145 provider evidence and eligibility rules. Keep unavailable, unverified and available
   distinct, check source restoration separately from target choice and leave qualification
   to the server. Compare desktop launch, resume and switch against server cases before
@@ -2866,6 +2866,10 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   identical default, override and reset semantics. Preserve FS-14.R18/R80 per-assignment
   validation and frozen selections, R181 phone behavior and each form's submission shape.
   Where behavior differs, keep separate transitions and the comparison tests.
+  New Agent and Switch runtime share the terminal target projection. Switch
+  checks the direction and the saved terminal's Resume evidence separately.
+  New Agent and pipeline setup share catalog default lookup and explicit
+  backend/model resets. Each form owns when it applies defaults and what it submits.
 
 - **R194 — Give the discussion the available desktop space.** For FS-12.R76
   and FS-21.R64 retain R87/R115's feature boundaries and slots. In ThinkTankPage use a

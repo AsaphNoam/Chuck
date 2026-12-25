@@ -1,16 +1,38 @@
-import type { BackendsConfig, LaunchSupport } from "../schemas/backends";
+import {
+  antigravityTerminalEligibility,
+  launchSupportFor,
+  type BackendsConfig,
+  type BackendsResponse,
+  type TerminalEligibility,
+} from "../schemas/backends";
 
-export function terminalOptionTitle(canTerminal: boolean, hostAvailable: boolean, support: LaunchSupport | undefined): string {
-  if (canTerminal) return "Terminal runtime";
-  if (!hostAvailable) return "Terminal is unavailable on this host";
-  if (!support) return "Launch options could not be loaded";
-  return "This backend does not support Terminal";
+export function terminalTargetEligibility(
+  catalog: BackendsResponse | undefined,
+  item: string,
+  model: string | undefined,
+  operation: "launch" | "chat_to_terminal" | "resume",
+  hostAvailable: boolean,
+  driver?: string,
+): TerminalEligibility {
+  const exact = antigravityTerminalEligibility(catalog, item, operation, model, driver);
+  if (exact) return exact;
+
+  const support = launchSupportFor(catalog?.backend_support, catalog?.backends[item]?.type, "terminal");
+  if (!hostAvailable) return { state: "unavailable", reason: "Terminal is unavailable on this host" };
+  if (!support) return { state: "unverified", reason: "Launch options could not be loaded" };
+  if (!support.available) return { state: "unavailable", reason: "This backend does not support Terminal" };
+  return { state: "available" };
 }
 
 export interface RuntimeSelection {
   backend: string;
   model: string;
   effort: string;
+}
+
+export function defaultRuntimeBackend(backends: BackendsConfig | undefined): string {
+  const entries = Object.entries(backends?.backends ?? {});
+  return entries.find(([, backend]) => backend.default)?.[0] ?? entries[0]?.[0] ?? "";
 }
 
 // Keep every backend/model picker on the same reset path. The catalog permits a

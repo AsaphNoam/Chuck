@@ -3,13 +3,13 @@ import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } 
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { CardContextMenu } from "./CardContextMenu";
 import { useAgentStore } from "../../store/agentStore";
 import { useUiStore } from "../../store/uiStore";
 import type { AgentState } from "../../api/types";
 import { BACKEND_SUPPORT_WIRE } from "../../test/backendSupport";
+import { strictRequestServer } from "../../test/strictRequests";
 
 const agent: AgentState = {
   agent_id: "a_1",
@@ -27,9 +27,13 @@ const agent: AgentState = {
   updated_at: 1,
 };
 
-const server = setupServer();
+const requests = strictRequestServer(
+  http.get("/api/backends", () => HttpResponse.json(switchBackends())),
+  http.get("/api/capabilities", () => HttpResponse.json({ terminal: { available: true } })),
+);
+const { server } = requests;
 
-beforeAll(() => server.listen({ onUnhandledRequest: "bypass" }));
+beforeAll(requests.listen);
 afterAll(() => server.close());
 
 beforeEach(() => {
@@ -39,13 +43,13 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  server.resetHandlers();
+  requests.reset();
   vi.restoreAllMocks();
 });
 
 function renderMenu() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: 0 } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <CardContextMenu />
@@ -53,6 +57,7 @@ function renderMenu() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { client, ...view };
 }
 
 function switchBackends() {
@@ -291,6 +296,49 @@ describe("CardContextMenu error surfacing", () => {
     useUiStore.setState({ contextMenu: { agentId: "a_1", x: 0, y: 0 } });
     renderMenu();
     await waitFor(() => expect(screen.getByRole("button", { name: /^Resume$/i })).toHaveAttribute("title", "No Pro Resume receipt."));
+  });
+
+  // Mirrors TestAntigravityTerminalEligibilityAtAPIBoundary: the direction
+  // can be qualified while the running terminal's restore plan is refused.
+  it("blocks a qualified terminal-to-chat switch until the source can be restored", async () => {
+    const agy = { name: "Antigravity", type: "antigravity-acp", default_model: "flash",
+      models: { flash: { name: "Flash", model: "f" } } };
+    const refusal = "The saved terminal cannot be restored.";
+    const direction = { available: true };
+    let restore = { available: false, reason: refusal };
+    const switched: unknown[] = [];
+    server.use(
+      http.get("/api/backends", () => HttpResponse.json({
+        ...switchBackends(),
+        backends: { ...switchBackends().backends, agy },
+        terminal_operations: { agy: { resume: direction, terminal_to_chat: direction } },
+        terminal_selections: { agy: { flash: {
+          xterm: { resume: direction, terminal_to_chat: direction },
+          tmux: { resume: restore, terminal_to_chat: direction },
+        } } },
+      })),
+      http.post("/api/sessions/:id/switch-runtime", async ({ request }) => {
+        switched.push(await request.json());
+        return HttpResponse.json({ history_handoff: "native_resume" });
+      }),
+    );
+    useAgentStore.setState({ agents: { a_1: { ...agent, backend: "agy", model: "flash", interface: "terminal", driver: "tmux" } } });
+
+    const { client } = renderMenu();
+    fireEvent.click(screen.getByRole("button", { name: /^Switch runtime$/i }));
+    await screen.findByRole("option", { name: "Antigravity" });
+    fireEvent.change(screen.getByLabelText("Interface"), { target: { value: "chat" } });
+    expect(await screen.findByText(refusal)).toBeInTheDocument();
+    const submit = screen.getByRole("button", { name: /^Switch runtime$/i });
+    expect(submit).toBeDisabled();
+    fireEvent.submit(submit.closest("form")!);
+    expect(switched).toEqual([]);
+
+    restore = { available: true, reason: "" };
+    await client.refetchQueries();
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    await waitFor(() => expect(switched).toEqual([{ interface: "chat", backend: "agy", model: "flash", effort: "" }]));
   });
 
   it("keeps Stop disabled for a stopped card without pending cleanup", () => {

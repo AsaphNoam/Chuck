@@ -7,7 +7,7 @@ import { useBackends } from "../../api/config";
 import type { AgentState } from "../../api/types";
 import { antigravityTerminalReason, launchSupportFor } from "../../schemas/backends";
 import { useMenuPlacement } from "../../lib/menuPlacement";
-import { resetRuntimeForBackend, resetRuntimeForModel, terminalOptionTitle } from "../../lib/runtimeSelection";
+import { resetRuntimeForBackend, resetRuntimeForModel, terminalTargetEligibility } from "../../lib/runtimeSelection";
 import { useAgentStore } from "../../store/agentStore";
 import { useUiStore } from "../../store/uiStore";
 import { ConfirmDialog } from "../ui";
@@ -73,29 +73,31 @@ export function CardContextMenu() {
   const targetAntigravity = selectedBackend?.type === "antigravity-acp";
   // Each verdict names the exact item, model and driver the request uses; a
   // terminal source also needs its Resume restore plan (FS-09.R97).
-  const sourceDriver = dialog?.agent.driver || dialog?.agent.terminal_driver;
-  const targetTerminalReason = dialog?.agent.interface === "terminal"
-    ? antigravityTerminalReason(backends, runtime.backend, "resume", runtime.model, sourceDriver)
-    : antigravityTerminalReason(backends, runtime.backend, "chat_to_terminal", runtime.model);
-  const sourceTerminalReason = dialog?.agent.interface === "terminal"
-    ? (runtime.interface === "chat" ? antigravityTerminalReason(backends, dialog.agent.backend, "terminal_to_chat", dialog.agent.model, sourceDriver) : undefined) ||
-      antigravityTerminalReason(backends, dialog.agent.backend, "resume", dialog.agent.model, sourceDriver)
+  const sourceIsTerminal = dialog?.agent.interface === "terminal";
+  const sourceDriver = sourceIsTerminal ? dialog.agent.driver || dialog.agent.terminal_driver : undefined;
+  const terminalTarget = terminalTargetEligibility(backends, runtime.backend, runtime.model,
+    sourceIsTerminal ? "resume" : "chat_to_terminal", terminalAvailable, sourceDriver);
+  const switchDirectionReason = sourceIsTerminal && runtime.interface === "chat"
+    ? antigravityTerminalReason(backends, dialog.agent.backend, "terminal_to_chat", dialog.agent.model, sourceDriver)
     : undefined;
+  const sourceRestoreReason = sourceIsTerminal
+    ? antigravityTerminalReason(backends, dialog.agent.backend, "resume", dialog.agent.model, sourceDriver)
+    : undefined;
+  const sourceTerminalReason = switchDirectionReason || sourceRestoreReason;
   const resumeReason = agent?.interface === "terminal" ? antigravityTerminalReason(backends, agent.backend, "resume", agent.model, agent.terminal_driver) : undefined;
   const terminalSupportMissing = !!selectedBackend && !targetAntigravity && !terminalSupport;
-  const terminalOK = targetAntigravity ? !targetTerminalReason : terminalAvailable && !!terminalSupport?.available;
-  const interfaceReason = sourceTerminalReason || targetTerminalReason ||
-    (!terminalOK && selectedBackend && (!terminalSupportMissing || !terminalAvailable)
-      ? terminalOptionTitle(false, terminalAvailable, terminalSupport)
+  const terminalOK = terminalTarget.state === "available";
+  const interfaceReason = sourceTerminalReason ||
+    (terminalTarget.state !== "available" && selectedBackend && (!terminalSupportMissing || !terminalAvailable)
+      ? terminalTarget.reason
       : undefined);
-  const knownNoTerminal = !terminalAvailable || (!!terminalSupport && !terminalSupport.available);
-  const terminalUnverified = runtime.interface === "terminal" && (terminalSupportMissing || !!targetTerminalReason);
+  const terminalBlocked = runtime.interface === "terminal" && !!selectedBackend && !terminalOK;
 
   useEffect(() => {
-    if (runtime.interface === "terminal" && selectedBackend && knownNoTerminal && !targetAntigravity && !sourceTerminalReason) {
+    if (runtime.interface === "terminal" && selectedBackend && terminalTarget.state === "unavailable" && !targetAntigravity && !sourceTerminalReason) {
       setRuntime((current) => ({ ...current, interface: "chat" }));
     }
-  }, [runtime.interface, selectedBackend, knownNoTerminal, targetAntigravity, sourceTerminalReason]);
+  }, [runtime.interface, selectedBackend, terminalTarget.state, targetAntigravity, sourceTerminalReason]);
 
   const openDialog = (kind: DialogKind) => {
     if (!agent) return;
@@ -125,7 +127,7 @@ export function CardContextMenu() {
     updateAgentIdentity(dialog.agent.agent_id, { group: group.trim() }).then(closeDialog).catch((err) => reportError("Move to group failed", err));
   };
   const submitSwitch = () => {
-    if (!dialog || terminalUnverified || sourceTerminalReason) return;
+    if (!dialog || terminalBlocked || sourceTerminalReason) return;
     if (runtime.interface === dialog.agent.interface && runtime.backend === dialog.agent.backend && runtime.model === dialog.agent.model && runtime.effort === (dialog.agent.effort ?? "")) {
 		setDialogError("Choose an interface, backend, model, or effort that differs from the current runtime.");
       return;
@@ -245,13 +247,13 @@ export function CardContextMenu() {
                   {(selectedBackend?.models[runtime.model]?.efforts ?? []).length > 0 && <div className="form-field"><label htmlFor="runtime-effort">Effort</label><select id="runtime-effort" value={runtime.effort} onChange={(event) => setRuntime((current) => ({ ...current, effort: event.target.value }))}>{(selectedBackend?.models[runtime.model]?.efforts ?? []).map((level) => <option key={level} value={level}>{level}</option>)}</select></div>}
                   {terminalSupportMissing && (
                     <div className="form-warning" role="status">
-                      <p id={interfaceReason ? undefined : "runtime-interface-reason"}>Launch options could not be loaded, so Terminal is not offered.{terminalUnverified && " Retry to verify the Terminal switch."}</p>
+                      <p id={interfaceReason ? undefined : "runtime-interface-reason"}>Launch options could not be loaded, so Terminal is not offered.{terminalBlocked && " Retry to verify the Terminal switch."}</p>
                       <button type="button" className="ad-button-secondary" onClick={() => void refetchBackends()} disabled={backendsFetching}>{backendsFetching ? "Retrying…" : "Retry"}</button>
                     </div>
                   )}
                   {switching && <p className="form-hint" role="status">Stopping the current runtime and starting the new one…</p>}
                   {dialogError && <p className="form-error" role="alert">{dialogError}</p>}
-                  <div className="form-actions" data-slot="actions"><button type="button" onClick={closeDialog}>Cancel</button><button type="submit" className="ad-button-primary" disabled={switching || !runtime.backend || !runtime.model || terminalUnverified || !!sourceTerminalReason}>{switching ? "Switching…" : "Switch runtime"}</button></div>
+                  <div className="form-actions" data-slot="actions"><button type="button" onClick={closeDialog}>Cancel</button><button type="submit" className="ad-button-primary" disabled={switching || !runtime.backend || !runtime.model || terminalBlocked || !!sourceTerminalReason}>{switching ? "Switching…" : "Switch runtime"}</button></div>
                 </form>
               )}
             </Dialog.Content>

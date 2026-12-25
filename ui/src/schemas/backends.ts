@@ -145,7 +145,7 @@ type TerminalOperations = z.infer<typeof terminalOperations>;
 const terminalSelections = z.record(z.string(), z.record(z.string(), terminalOperations));
 type TerminalSelections = z.infer<typeof terminalSelections>;
 
-type TerminalEligibility =
+export type TerminalEligibility =
   | { state: "available" }
   | { state: "unavailable" | "unverified"; reason: string };
 

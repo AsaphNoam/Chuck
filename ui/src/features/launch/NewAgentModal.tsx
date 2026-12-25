@@ -8,8 +8,8 @@ import { useBackends } from "../../api/config";
 import { useConfig } from "../../api/config";
 import { useLaunchAgent, type LaunchParams } from "../../api/config";
 import { useConfigSources } from "../../api/configSources";
-import { antigravityTerminalReason, launchSupportFor } from "../../schemas/backends";
-import { resetRuntimeForBackend, resetRuntimeForModel, terminalOptionTitle, type RuntimeSelection } from "../../lib/runtimeSelection";
+import { launchSupportFor } from "../../schemas/backends";
+import { defaultRuntimeBackend, resetRuntimeForBackend, resetRuntimeForModel, terminalTargetEligibility, type RuntimeSelection } from "../../lib/runtimeSelection";
 import { displayLabel, displayLabels, effortLabel } from "../../lib/labels";
 import { describeProviderRuntime, hasProviderSource } from "../../lib/providerRuntime";
 import { ChoiceTrack, LaunchRuntimePicker, withSelected, type Choice } from "./LaunchRuntimePicker";
@@ -62,10 +62,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const projectEntries = Object.entries(projectsData ?? {}).filter(([, project]) => !project.archived);
   const projectLabels = projectEntries.map(([id, project]) => [id, project.title] as [string, string]);
 
-  const defaultBackendId =
-    Object.entries(backendsData?.backends ?? {}).find(([, b]) => b.default)?.[0] ??
-    Object.keys(backendsData?.backends ?? {})[0] ??
-    "";
+  const defaultBackendId = defaultRuntimeBackend(backendsData);
 
   const seed = initialLaunch?.backend ? initialLaunch : undefined;
   const [role, setRole] = useState(initialLaunch?.role || initialRole || "");
@@ -249,13 +246,14 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const chatSupport = launchSupportFor(support, selectedBackend?.type, "chat");
   const terminalSupport = launchSupportFor(support, selectedBackend?.type, "terminal");
   const antigravity = selectedBackend?.type === "antigravity-acp";
-  const terminalReason = antigravityTerminalReason(backendsData, backendId, "launch", modelId || selectedBackend?.default_model);
+  const terminalTarget = terminalTargetEligibility(backendsData, backendId, modelId || selectedBackend?.default_model, "launch", terminalAvailable);
+  const terminalReason = terminalTarget.state === "available" ? undefined : terminalTarget.reason;
   const interfaceSupport = agentInterface === "terminal" ? terminalSupport : chatSupport;
   const chatSupportMissing = !!selectedBackend && !chatSupport;
   const terminalSupportMissing = !!selectedBackend && !antigravity && !terminalSupport;
   const supportMissing = chatSupportMissing || terminalSupportMissing;
   // Room participants and judges are chat agents (FS-21.R34).
-  const canTerminal = !onConfigure && (antigravity ? !terminalReason : terminalAvailable && !!terminalSupport?.available);
+  const canTerminal = !onConfigure && terminalTarget.state === "available";
   const offerEffort = effortLevels.length > 0 && !!interfaceSupport?.effort;
   const offerFast = !!selectedModel?.fast && !!interfaceSupport?.fast;
   const defaultEffort = selectedModel?.default_effort ?? "";
@@ -275,15 +273,14 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   // or cleared; an ordinary chat launch with defaults is never gated.
   const unverifiedSelection =
     (!backendsData && (!!effort || fast)) ||
-    (agentInterface === "terminal" && (terminalSupportMissing || !!terminalReason)) ||
+    (agentInterface === "terminal" && terminalTarget.state !== "available") ||
     (agentInterface === "chat" && chatSupportMissing && (fast || effort !== defaultEffort));
 
   // A known-unsupported Terminal must not leave a stale selection; unknown
   // support keeps it for re-verification instead of silently changing it.
   useEffect(() => {
-    const knownNoTerminal = !terminalAvailable || (!!terminalSupport && !terminalSupport.available);
-    if (knownNoTerminal && !antigravity && agentInterface === "terminal") setAgentInterface("chat");
-  }, [terminalAvailable, terminalSupport, antigravity, agentInterface]);
+    if (terminalTarget.state === "unavailable" && !antigravity && agentInterface === "terminal") setAgentInterface("chat");
+  }, [terminalTarget.state, antigravity, agentInterface]);
 
   const effortChoices: Choice[] = offerEffort ? effortLevels.map((level) => [level, effortLabel(level)]) : [];
   if (!offerEffort || !defaultEffort || !effort) effortChoices.unshift(["", effortLevels.length ? "Model default" : "No effort setting"]);
@@ -464,12 +461,12 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
                       <input type="radio" name="interface" value="chat" checked={agentInterface === "chat"} onChange={() => chooseInterface("chat")} />
                       Chat
                     </label>
-                    <label className={canTerminal ? "interface-option" : "interface-option interface-disabled"} title={terminalReason ?? terminalOptionTitle(canTerminal, terminalAvailable, terminalSupport)}>
+                    <label className={canTerminal ? "interface-option" : "interface-option interface-disabled"} title={terminalReason ?? (canTerminal ? "Terminal runtime" : "This backend does not support Terminal")}>
                       <input type="radio" name="interface" value="terminal" checked={agentInterface === "terminal"} disabled={!canTerminal} onChange={() => chooseInterface("terminal")} />
                       Terminal
                     </label>
                   </div>
-                  {terminalReason && <p className="form-hint">{terminalReason}</p>}
+                  {antigravity && terminalReason && <p className="form-hint">{terminalReason}</p>}
                 </div>
               </div>
             </details>
