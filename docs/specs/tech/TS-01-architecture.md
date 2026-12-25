@@ -1151,7 +1151,9 @@ The held start records the canonical checkout path before readiness for every bi
 an ordinary cwd alias. Keep it through claim handoff and final release, overlapping the durable
 running record on success. The same gate either admits the start or reserves removal. Refuse
 conflict immediately in both orders. Waiting here while holding workspace ownership can deadlock
-readiness. Resolve paths outside the gate mutex. Under the removal reservation the workspace
+readiness. A removal reservation also excludes another removal through the same canonical path.
+Resolve paths outside the gate mutex, including inspection of a removal or a held checkout.
+Under the removal reservation the workspace
 owner rechecks durable users across bindings and process proof even after restart. Uncertain use
 blocks deletion. Keep consent, Git checks, preparation, removal persistence and reconciliation
 with the workspace owner. Release the reservation on every return.

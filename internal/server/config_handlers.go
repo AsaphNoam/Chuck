@@ -846,10 +846,7 @@ func (s *Server) firstChatProjectLaunchable(ctx context.Context, projectID strin
 	if err != nil || project.Archived {
 		return false
 	}
-	s.lifecycleMu.Lock()
-	removing := s.removingCheckouts[canonicalCheckoutPath(cwd)]
-	s.lifecycleMu.Unlock()
-	if removing {
+	if s.checkoutRemovalInFlight(cwd) {
 		return false
 	}
 	owned, exists, err := s.readOwnedWorktree(projectID)

@@ -374,9 +374,17 @@ func (s *Server) holdStartCheckout(agentID, cwd string) *runtime.APIError {
 
 // startsInCheckout counts claimed starts that have entered path.
 func (s *Server) startsInCheckout(path string) int {
+	path = canonicalCheckoutPath(path)
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
-	return s.startsInCheckoutLocked(canonicalCheckoutPath(path))
+	return s.startsInCheckoutLocked(path)
+}
+
+func (s *Server) checkoutRemovalInFlight(path string) bool {
+	path = canonicalCheckoutPath(path)
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	return s.removingCheckouts[path]
 }
 
 func (s *Server) startsInCheckoutLocked(path string) int {
@@ -390,13 +398,16 @@ func (s *Server) startsInCheckoutLocked(path string) int {
 }
 
 // beginCheckoutRemoval refuses new starts in path until the returned release,
-// unless a claimed start already entered it.
+// unless a claimed start or another removal already entered it.
 func (s *Server) beginCheckoutRemoval(path string) (func(), *runtime.APIError) {
 	path = canonicalCheckoutPath(path)
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 	if n := s.startsInCheckoutLocked(path); n > 0 {
 		return nil, checkoutInUse(n)
+	}
+	if s.removingCheckouts[path] {
+		return nil, apiError(runtime.CodeConflict, "this checkout is already being removed")
 	}
 	s.removingCheckouts[path] = true
 	return func() {

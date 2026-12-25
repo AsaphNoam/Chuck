@@ -589,6 +589,55 @@ func TestPipelineRunWorkspaceExplicitRemoval(t *testing.T) {
 // and however many retained conversations precede it: an ordinary agent whose
 // project points at the retained checkout, a run conversation beyond any page
 // of idle ones, and a claimed start racing the removal in either order.
+func TestCheckoutReservationsExcludeAliases(t *testing.T) {
+	srv := testServer(t, true)
+	checkout := t.TempDir()
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(checkout, alias); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("start first", func(t *testing.T) {
+		if !srv.claimLifecycle("starter") {
+			t.Fatal("claim start")
+		}
+		defer srv.releaseLifecycle("starter")
+		if ae := srv.holdStartCheckout("starter", alias); ae != nil {
+			t.Fatal(ae)
+		}
+		if release, ae := srv.beginCheckoutRemoval(checkout); ae == nil || ae.Code != runtime.CodeConflict {
+			if release != nil {
+				release()
+			}
+			t.Fatalf("removal during aliased start = %v, want conflict", ae)
+		}
+	})
+	t.Run("removal first", func(t *testing.T) {
+		release, ae := srv.beginCheckoutRemoval(alias)
+		if ae != nil {
+			t.Fatal(ae)
+		}
+		defer release()
+		if !srv.claimLifecycle("late") {
+			t.Fatal("claim late start")
+		}
+		defer srv.releaseLifecycle("late")
+		if ae := srv.holdStartCheckout("late", checkout); ae == nil || ae.Code != runtime.CodeConflict {
+			t.Fatalf("start during aliased removal = %v, want conflict", ae)
+		}
+		if duplicateRelease, ae := srv.beginCheckoutRemoval(checkout); ae == nil || ae.Code != runtime.CodeConflict {
+			if duplicateRelease != nil {
+				duplicateRelease()
+			}
+			t.Fatalf("second removal through canonical path = %v, want conflict", ae)
+		}
+	})
+	release, ae := srv.beginCheckoutRemoval(checkout)
+	if ae != nil {
+		t.Fatalf("reservation failed after prior removal released: %v", ae)
+	}
+	release()
+}
+
 func TestPipelineRunWorkspaceRemovalSeesEveryUser(t *testing.T) {
 	srv, _, ts := workspaceTestServer(t)
 	ctx := context.Background()

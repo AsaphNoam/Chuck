@@ -100,12 +100,16 @@ Follow the selected skill. Archives are not live queues.
   the build passed. The broader race group passed twice with the pre-existing
   AGY-WITHDRAWAL-VERIFY-1 case isolated separately. Both Go variants are running
   on the pinned opener snapshot. Evidence is under `agent-execution-lifecycle/opener/`.
-  Provider has the shared startup slot after `123e609d`. Application services
-  cleared the separate archive gate checkpoint. The private gate owns the archive
-  reservation state and synchronization. Focused FTS5 checks and the build passed.
-  The new cancellation test checks the HTTP response, stored archive flag and
-  subsequent start while the earlier lease is held. Race and both full variants
-  are running on the archive snapshot.
+  Provider has the shared startup slot after `123e609d`. Exact opener review is
+  `tk_098799d874cf149c`. The private archive gate landed in `1148f75f`. The
+  cancellation test checks the HTTP response, stored archive flag, and subsequent
+  start while the earlier lease is held. The checkout checkpoint moves canonical path
+  resolution outside the lifecycle mutex and rejects a second removal through an alias.
+  The alias test failed before the repair. Focused FTS5 checks, three shuffled
+  race runs and the build passed on the pinned combined snapshot. Both full
+  variants are running. Evidence is under `agent-execution-lifecycle/archive-checkout/`.
+  Next, isolate per-agent claim scope and registration ownership with the
+  application-services owner after the startup integration handoff.
 
 - [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)
   — R188's UI slice is ready for independent review, scheduled by the orchestrator. Review the
