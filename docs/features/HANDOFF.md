@@ -1275,11 +1275,34 @@ unit's loopback-capable `make test` on the shared working tree, untagged
 `TestOperatorBuiltBinaryRealServerJourney` failed at `operator_process_test.go:583`:
 the run was queued revision 1 while its task was starting revision 2, zero spent
 starts and reserved. Cleanup also reported a nonempty temporary cache directory.
-INV §17/§18; TS-06.R5/R35. Cause is unresolved; concurrent verification may affect
-timing but is not established as the cause. Owner: next verification/investigation
-worker. Distinguish by running this journey alone and inspecting the pipeline/task
-transition and child cleanup. Keep open even if a rerun passes. Evidence: shared
-resources `cancel-before-submit/chuck-cancel-test-final.log`.
+**Confirmed.** Admission succeeded. Under TS-10.R4/R64, the run stays queued
+until the live turn confirms the reserved task and binds its standing owner in
+the same transaction. The incident log records database-close errors at
+15:24:20. The surviving file in the failed test home was
+`cache/codex-profile.json`, written at 15:24:21. The fake executable still uses
+the real Codex profile refresh, and the fixture inherits the personal
+`CODEX_HOME` source (TS-04.R21).
+
+**Confirmed by fault injection on `136cf28d`.** The isolated unmodified
+journey passed in 53.42s. Blocking the stage's Codex profile publication
+reproduced the queued run and reserved start with zero spent starts. The
+deadline stack placed the launch in profile publication. Shutdown exhausted
+its lifecycle wait, the manifest was written after the server returned, and
+the late task-start failure tried to use the closed database.
+
+**Probable.** Slow profile refresh contributed to the deadline and overlapped
+teardown. **Undetermined.** The incident log discarded server diagnostics and
+has no stage launch, profile lock, ACP startup or assignment timings to identify
+where the stage spent its ten seconds or which caller wrote the manifest.
+
+**Fix routing.** The CLI fixture owner should pin a synthetic personal Codex
+home and record launch and shutdown diagnostics on failure. The runtime and
+server owners should use the blocked-refresh diagnostic to verify the start
+settles without late writes or a late child spawn (TS-10.R17,
+INV §§4/6/17/18). Preserve the stale and fresh Stop checks (FS-22.A7).
+Keep open until repaired (TS-06.R5/R35). Shared evidence and the disposable
+diagnostic patch are in `cancel-check-cli-1/`. Original log in
+`cancel-before-submit/chuck-cancel-test-final.log`.
 
 <a id="arch-post030"></a>
 
