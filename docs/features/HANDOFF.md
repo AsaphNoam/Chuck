@@ -593,6 +593,20 @@ fallbacks, plus the shared recovery guards and settlement through fake ACP. The 
 provider contracts for display, terminal exhaustion, reset and isolated check remain open in
 [Acceptance gates](ACCEPTANCE-GATES.md#antigravity-quota-activation).
 
+## Provider architecture and outcome interpretation design review
+
+Independent review of the [waiting change](../ready-changes/provider-architecture-and-outcome-interpretation.md)
+at `15a67818` against `76663fd6` closes with no design findings. TS-04.R139–R145
+are planned. R140 matches the existing callers. An older quota result cannot displace
+a newer non-quota update with the same ID in chat, but can in checks and sidecars.
+Only the sidecar accepts RPC quota over retained non-quota evidence. Keep settlement
+with TS-01.R42 and cleanup with the existing operation owners.
+
+Ten focused runtime tests passed for pinned schemas and negotiation, AIR, cancellation,
+turn outcomes, resets and exact-session cleanup. The provider owner can begin characterization
+and add the newer error case beside the warning fixture. Coordinate startup with the
+TS-01.R57–R58 opener and desktop eligibility with TS-08.R193. Live gates remain separate.
+
 <a id="antigravity-history-design-review"></a>
 
 ## Antigravity history design verification
