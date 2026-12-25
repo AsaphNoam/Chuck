@@ -1084,6 +1084,30 @@ edit window is released to execution and provider integration.
   Pinned refusal and steering contracts passed with stub peers. Live provider
   and phone acceptance remain due at implementation.
 
+### Think Tank desktop cleanup design (`c4365d90`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** TANK-SOURCE-1 before implementation. [TS-08.R195](../specs/tech/TS-08-frontend-presentation.md)
+  disambiguates workspaces before insertion but directs preserving existing qualification.
+  When two agents named Ari offer the same path or command, both picks become identical
+  in the operator's draft and the shared discussion. `RoomComposer.tsx` qualifies with
+  `sourceName` alone. `useThinkTankMessage` sends only body, command ID and person mentions,
+  so recipients cannot recover which workspace was meant (FS-21.R35/R46/R64, INV §8).
+  Carry the distinct workspace label into inserted text, using project and a stable
+  identity cue where needed. Extend A46 to pick identical tokens from same-named
+  sources, including within one project, and check both labels after a switch,
+  refused send and publication. No wire change needed.
+- **Must fix** TANK-ROW-1 during setup implementation (existing behavior, FS-21.R62/R65,
+  TS-08.R196, INV §3). In `ThinkTankSetupDialog.tsx`, replace A with B, then add A again.
+  Candidates exclude current agent IDs only. Replacement retains A's key and addExisting
+  assigns it again. Editing the limit changes both rows and Remove drops both. The design
+  already requires independent row identity. Allocate a fresh row key as for new launches,
+  keep agent ID for eligibility, and exercise this sequence in A47 through save and start.
+
+Design review checked the planned items against room controls, autocomplete, setup,
+  dialog focus, speaker slots and membership summaries. The design owner should resolve
+  TANK-SOURCE-1 before starting the [change](../ready-changes/think-tank-desktop-cleanup.md).
+  Browser and fake-provider acceptance remain with implementation.
+
 ### Cancel before prompt submission (`136cf28d`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** CANCEL-FALLBACK-1 (FS-03.R9/R56, TS-01.R45/R54, INV §§5/19).
