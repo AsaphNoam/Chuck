@@ -60,6 +60,11 @@ func TestPromptToWaitingAssigneeIsDeliveredByContinuation(t *testing.T) {
 	srv.dispatchReadyTasks(context.Background())
 	dispatchUntilTaskState(t, srv, taskID, state.TaskRunning)
 	waitPrompts(t, promptLog, 1)
+	// A logged prompt can still be awaiting provider settlement.
+	waitTurnReleased(t, srv, id)
+	if got := promptCount(t, promptLog); got != 1 {
+		t.Fatalf("provider prompts after continuation = %d, want 1", got)
+	}
 	raw, err := os.ReadFile(promptLog)
 	if err != nil {
 		t.Fatal(err)
