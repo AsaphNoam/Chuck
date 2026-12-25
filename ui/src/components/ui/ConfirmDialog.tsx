@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 
@@ -15,6 +15,8 @@ interface ConfirmDialogProps {
   /** Shown inside the dialog while confirmDisabled, so the reason stays reachable in the focus trap. */
   confirmDisabledReason?: string;
   destructive?: boolean;
+  layout?: "readable" | "wide" | "split";
+  returnFocus?: RefObject<HTMLElement | null>;
 }
 
 export function ConfirmDialog({
@@ -29,6 +31,8 @@ export function ConfirmDialog({
   confirmDisabled = false,
   confirmDisabledReason,
   destructive = false,
+  layout,
+  returnFocus,
 }: ConfirmDialogProps) {
   const restoreFocusRef = useRef<HTMLElement | null>(null);
   // The choice the pending request belongs to carries the progress label.
@@ -40,17 +44,23 @@ export function ConfirmDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
         <Dialog.Content
-          className="dialog-content"
+          className={layout ? `dialog-content dialog-layout dialog-layout-${layout}` : "dialog-content"}
           data-ui="dialog"
           data-slot="content"
           data-variant="default"
+          onKeyDown={layout ? (event) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            event.preventDefault();
+            event.stopPropagation();
+            onCancel();
+          } : undefined}
           onOpenAutoFocus={() => {
             setChosen("confirm");
             restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            restoreFocusRef.current?.focus();
+            (returnFocus?.current ?? restoreFocusRef.current)?.focus();
             restoreFocusRef.current = null;
           }}
         >

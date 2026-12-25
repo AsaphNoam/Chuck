@@ -1,18 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { useRetainedCommand, useSaveThinkTankTemplate } from "../../api/thinkTanks";
-import { Button, ConfirmDialog } from "../../components/ui";
+import { ConfirmDialog } from "../../components/ui";
 
 /** RoomSaveSetup saves an active or ended room's participants and discussion
  *  settings as a template, including raised ceilings and without its title,
  *  goal, files or history (FS-21.R60). The room stays open; a failed save
  *  keeps the name for retry. */
-export function RoomSaveSetup({ roomID, title }: { roomID: string; title: string }) {
+export function RoomSaveSetup({ roomID, title, open, onClose, returnFocus }: {
+  roomID: string; title: string; open: boolean; onClose: () => void; returnFocus: RefObject<HTMLElement | null>;
+}) {
   const save = useSaveThinkTankTemplate();
   const command = useRetainedCommand();
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    setName((current) => current || title);
+    setNote("");
+    setError("");
+  }, [open, title]);
   const submit = () => {
     setError("");
     if (!name.trim()) {
@@ -20,20 +27,21 @@ export function RoomSaveSetup({ roomID, title }: { roomID: string; title: string
       return;
     }
     save.mutate({ command_id: command.idFor({ name, roomID }), name, room_id: roomID }, {
-      onSuccess: (saved) => { command.acknowledge(); setOpen(false); setNote(`Saved “${saved.name}”.`); },
+      onSuccess: (saved) => { command.acknowledge(); onClose(); setNote(`Saved “${saved.name}”.`); },
       onError: (err) => setError(err instanceof Error ? `The setup could not be saved: ${err.message}` : "The setup could not be saved."),
     });
   };
   return (
     <>
-      <Button type="button" onClick={() => { setOpen(true); setNote(""); setError(""); setName((n) => n || title); }}>Save setup</Button>
       {note && <span className="think-tank-count" role="status">{note}</span>}
       <ConfirmDialog
         open={open}
         title="Save this setup as a template"
         confirmLabel="Save template"
         pending={save.isPending}
-        onCancel={() => setOpen(false)}
+        layout="readable"
+        returnFocus={returnFocus}
+        onCancel={onClose}
         onConfirm={submit}
       >
         <div className="form-field">

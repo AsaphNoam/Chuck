@@ -404,7 +404,7 @@ each participant keeps its own ordinary provider session. TS-14 owns the archite
   other participants' room inputs, the judge's synthesis input and ordinary private activations
   receive no automatic copy. R55 continues to govern the judge's own instructions.
 
-- **R64 (planned) — Make the audience explicit.** Use FS-12.R76's room layout. Match
+- **R64 — Make the audience explicit.** Use FS-12.R76's room layout. Match
   dashboard agent chat bubble shapes and spacing. Left-align participant messages, retaining
   R47's distinct speaker tints across bubbles, initials and separate sidebar card accents.
   Right-align the operator's shared messages in a distinct tint. Keep attributed names, projects,
@@ -422,7 +422,7 @@ each participant keeps its own ordinary provider session. TS-14 owns the archite
   references or audience. If the source disappears, clear stale choices and allow another
   source or ordinary room text. No source is needed to mention a person.
 
-- **R65 (planned) — Simplify New Think Tank.** Start blank with **Use template** available.
+- **R65 — Simplify New Think Tank.** Start blank with **Use template** available.
   Keep title, goal, attachments, independent openings and optional judge together. Search
   eligible existing chats by name or project within R58's scope and select to add once.
   Keep New agent separate. Show speaking order, editable numeric turn limit with step controls
@@ -433,7 +433,7 @@ each participant keeps its own ordinary provider session. TS-14 owns the archite
   on reuse and what stays in the room on save. End confirmation states whether a turn finishes
   first, whether synthesis follows and that private work continues.
 
-- **R66 (planned) — Scan rooms from a participant or judge chat.** In the Think Tank tab,
+- **R66 — Scan rooms from a participant or judge chat.** In the Think Tank tab,
   show a compact row per room with linked title, phase or actionable status, other members
   and total remaining participant turns as a ceiling. Use a dash after completion. Allow rows
   to wrap in narrow chat panes. This supersedes R57's exclusion of state and allowances.
@@ -752,7 +752,7 @@ completion; R37 defines partial opening publication and pending input on End.
   turns and shared history receive no automatic copy. Reload and inspect both participant
   instructions as the operator. *Verify:* fake-provider activation and room-read integration tests.
 
-- **A46 (planned)** (R64) — During parallel openings and a live turn, type plain text,
+- **A46** (R64) — During parallel openings and a live turn, type plain text,
   mention one of two identically named agents and choose files and commands from different
   workspaces. Pick the same path and the same command from two agents with one name, first in
   different projects and then in one project. Each inserted reference carries its own workspace
@@ -764,12 +764,12 @@ completion; R37 defines partial opening publication and pending input on End.
   Match each speaker's bubbles to their sidebar card before and after reload and departure.
   *Verify:* composer tests and a rendered fake-provider journey.
 
-- **A47 (planned)** (R65) — Repeat A41 with search, add a new agent and an existing chat,
+- **A47** (R65) — Repeat A41 with search, add a new agent and an existing chat,
   edit each by keyboard via its pencil, cancel and reopen, replace, reorder and remove.
   Verify instructions and limits follow the correct row. Save and reuse a template, then
   start once with the intended roster. *Verify:* setup tests and rendered creation journey.
 
-- **A48 (planned)** (R66) — Repeat A40 with status and remaining turns visible. Check
+- **A48** (R66) — Repeat A40 with status and remaining turns visible. Check
   simultaneous speakers, failed, paused and ended rooms, judge membership, unavailable
   names, narrow wrapping and keyboard links. Verify private Send/Steer is unchanged.
   *Verify:* agent tab tests and rendered chat journey in each appearance.
@@ -813,6 +813,10 @@ contributions, verifies the opening barrier, shared input, live ceiling, scrolli
 judge results live/reloaded/in Archive. Credentialed Claude/Codex smoke (TS-06.R33) remains owed.
 
 ## 7. Traceability
+
+- Desktop delivery, setup and membership (R64–R66/A46–A48):
+  `ui/src/features/thinktank/{RoomComposer,ThinkTankSetupDialog,RoomTurnNotice}.tsx`
+  and the corresponding page, setup and tab component tests.
 
 - Origin: resumed **Think tanks** entry in `docs/ideas.md`; human scope revision 2026-10-05.
 - Adjacent capabilities: FS-01 independent agent lifecycle; FS-03 ordinary provider chat and

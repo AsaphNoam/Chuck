@@ -441,6 +441,41 @@ input[type="radio"] {
   z-index: 41;
 }
 
+.dialog-content.dialog-layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ad-space-3);
+  overflow: hidden;
+  width: min(var(--ad-dialog-width), calc(100vw - var(--ad-space-8)));
+  max-width: none;
+}
+
+.dialog-layout-readable { --ad-dialog-width: 620px; }
+.dialog-layout-wide { --ad-dialog-width: 980px; }
+.dialog-layout-split { --ad-dialog-width: 1120px; }
+
+.dialog-layout > :is([data-slot="body"], .dialog-form),
+.dialog-layout .dialog-scroll-body {
+  min-height: 0;
+}
+
+.dialog-layout > [data-slot="body"],
+.dialog-layout .dialog-scroll-body {
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.dialog-layout .dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ad-space-3);
+}
+
+.dialog-layout [data-slot="actions"] {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
 /* Titles and messages can quote a user label with no break opportunity (a
    256-character group name, FS-02.R87). Wrap it inside the dialog so the
    form and its actions keep the dialog width. */

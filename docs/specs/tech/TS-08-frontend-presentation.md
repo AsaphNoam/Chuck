@@ -2867,7 +2867,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   validation and frozen selections, R181 phone behavior and each form's submission shape.
   Where behavior differs, keep separate transitions and the comparison tests.
 
-- **R194 (planned) — Give the discussion the available desktop space.** For FS-12.R76
+- **R194 — Give the discussion the available desktop space.** For FS-12.R76
   and FS-21.R64 retain R87/R115's feature boundaries and slots. In ThinkTankPage use a
   compact header above a flexible discussion and a roughly 300px right rail, narrowing
   toward 268px at 1024px. Target about 1060px discussion width at 1440px with the reader
@@ -2884,7 +2884,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   code, diffs, activity, annotation selection and source identity. Keep technical content
   scrollable within its bubble. Verify FS-12.A46 with the existing rendered room fixtures.
 
-- **R195 (planned) — Separate room addressing from workspace search.** For FS-21.R64
+- **R195 — Separate room addressing from workspace search.** For FS-21.R64
   extend R97's useAutocomplete with optional room source controls in its file and command
   groups. Keep RoomComposer responsible for the draft, selected workspace by agent id,
   mention ranges, command id and submission. Allow participant matches independently of
@@ -2907,7 +2907,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   project titles, unloaded titles, the exact submitted body, reversed response order, source
   removal, keyboard-only selection, Escape and IME composition.
 
-- **R196 (planned) — Share dialog layout and retain feature-owned edits.** For FS-12.R77
+- **R196 — Share dialog layout and retain feature-owned edits.** For FS-12.R77
   extend the shared dialog presentation in components/ui with opt-in content widths and
   consistent header, scroll body and footer slots. Keep existing defaults. Reuse ConfirmDialog
   for Save and End. Apply wider variants to the Radix source list and two-column setup,
@@ -2922,7 +2922,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   the edit. Restore focus by row key or to the next available control after removal.
   Exercise FS-21.A47 including a cancelled replacement and template reuse.
 
-- **R197 (planned) — Add summary fields to membership navigation.** For FS-21.R66 extend
+- **R197 — Add summary fields to membership navigation.** For FS-21.R66 extend
   R126's ThinkTankTab rows using the existing useAgentThinkTanks summary. Reuse phase,
   control, hold and speaker labels with the room list, using active_attempts for concurrent
   speakers and total_remaining for the displayed ceiling. Render an ended dash independently
@@ -3172,6 +3172,10 @@ boundary; the manifest remains the visual contract and arbitrary ids never becom
   silencing a toast does not silently change what the dashboard opens.
 
 ## 6. Traceability
+
+- Think Tank desktop (R194–R197): `ui/src/features/thinktank/`,
+  `ui/src/components/chat/autocomplete.tsx`, `ui/src/components/ui/ConfirmDialog.tsx`
+  and the room-render matrix.
 
 - Entry/build and cascade authority: `ui/src/main.tsx`, `ui/vite.config.ts`, `ui/package.json`,
   `ui/src/styles/index.css`, TS-06.R3–R5.

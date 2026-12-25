@@ -1,11 +1,11 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { newCommandID, useThinkTankMessage } from "../../api/thinkTanks";
 import { useProjects } from "../../api/config";
-import { projectTitle } from "../../lib/labels";
 import { useAutocomplete, type MentionTarget } from "../../components/chat/autocomplete";
 import { AutoGrowTextarea, VisuallyHidden } from "../../components/ui";
 import { RoomIcon, SendIcon } from "../../components/ui/icons";
 import type { ThinkTankDetail } from "../../schemas/thinkTank";
+import { memberLabels } from "./roomText";
 
 /** A selected mention over the draft, in UTF-16 offsets. */
 type Mention = { agentId: string; start: number; end: number };
@@ -44,26 +44,23 @@ export function RoomComposer({ room, onSent }: { room: ThinkTankDetail; onSent: 
   const projects = useProjects();
   const send = useThinkTankMessage(room.room_id);
   const ended = room.phase === "ended";
-  const held = !!room.active || room.active_attempts.length > 0 || room.phase === "openings" || room.phase === "setup";
-  const sources = room.members.filter((m) => m.exists);
+  const sources = room.members.filter((m) => m.exists && m.state !== "departed");
   const [sourceId, setSourceId] = useState(sources[0]?.agent_id ?? "");
-  const selectedSource = sources.find((m) => m.agent_id === sourceId) ?? sources[0];
-  const sourceName = selectedSource?.name ?? "";
+  const selectedSource = sources.find((m) => m.agent_id === sourceId);
+  useEffect(() => {
+    if (sourceId && !selectedSource) setSourceId("");
+  }, [selectedSource, sourceId]);
+  const labels = useMemo(() => memberLabels(room.members, (id) => projects.data?.[id]?.title?.trim() ?? ""), [room.members, projects.data]);
+  const sourceName = labels.get(selectedSource?.agent_id ?? "") ?? "";
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Live participants may be addressed; duplicate names carry their project.
-  const targets: MentionTarget[] = useMemo(() => {
-    const live = room.members.filter((m) => m.role === "participant" && m.state !== "departed" && m.exists);
-    return live.map((m) => {
-    const same = live.filter((o) => o.name === m.name && o.project === m.project);
-    return {
-    agentId: m.agent_id,
-    label: live.filter((o) => o.name === m.name).length > 1
-      ? `${m.name} (${projectTitle(projects.data, m.project)}${same.length > 1 ? ` #${same.indexOf(m) + 1}` : ""})`
-      : m.name,
-    note: m.completed >= m.limit ? "No turns left" : `${m.limit - m.completed} turns left`,
-    };});
-  }, [room.members, projects.data]);
+  const targets: MentionTarget[] = useMemo(() => room.members
+    .filter((m) => m.role === "participant" && m.state !== "departed" && m.exists)
+    .map((m) => ({
+      agentId: m.agent_id,
+      label: labels.get(m.agent_id) ?? m.name,
+      note: m.completed >= m.limit ? "No turns left" : `${m.limit - m.completed} turns left`,
+    })), [room.members, labels]);
 
   const changeText = (next: string) => {
     setMentions((current) => shiftMentions(current, text, next));
@@ -78,6 +75,11 @@ export function RoomComposer({ room, onSent }: { room: ThinkTankDetail; onSent: 
     qualify: (item) => `${item.insert.trimEnd()} (${sourceName}) `,
     mentions: ended ? undefined : targets,
     fileGroup: `Files from ${sourceName}`,
+    workspace: {
+      label: sourceName,
+      choices: sources.map((m) => ({ id: m.agent_id, label: labels.get(m.agent_id) ?? m.name })),
+      onChange: setSourceId,
+    },
     onMention: (agentId, start, end) => setMentions((current) => [...current, { agentId, start, end }]),
   });
 
@@ -143,7 +145,7 @@ export function RoomComposer({ room, onSent }: { room: ThinkTankDetail; onSent: 
             maxHeight="40vh"
             value={text}
             readOnly={send.isPending}
-            placeholder="Add a thought, question, or direction to the room…"
+          placeholder="Message everyone…"
             onChange={(event) => { changeText(event.target.value); autocomplete.syncTrigger(event.target); }}
             onKeyUp={(event) => autocomplete.syncTrigger(event.currentTarget)}
             onClick={(event) => autocomplete.syncTrigger(event.currentTarget)}
@@ -159,13 +161,8 @@ export function RoomComposer({ room, onSent }: { room: ThinkTankDetail; onSent: 
         </div>
         <div className="composer-toolbar">
           <div className="composer-references">
-            <button type="button" className="ad-button-icon" aria-label="Address a participant or reference a file" title="Address a participant or reference a file" onClick={() => insertTrigger("@")}>@</button>
-            <button type="button" className="ad-button-icon" aria-label="Insert a command" title="Insert a command" onClick={() => insertTrigger("#")}>#</button>
-            {sources.length > 0 && (
-              <select className="think-tank-composer-source" aria-label="Files and commands from" title="Files and commands from" value={selectedSource?.agent_id ?? ""} onChange={(event) => { setSourceId(event.target.value); autocomplete.reset(); }}>
-                {sources.map((m) => <option key={m.agent_id} value={m.agent_id}>{m.name}</option>)}
-              </select>
-            )}
+            <button type="button" className="ad-button-secondary" aria-label="Address a participant or reference a file" onClick={() => insertTrigger("@")}><span aria-hidden="true">@</span> Mention or file</button>
+            <button type="button" className="ad-button-secondary" aria-label="Insert a command" onClick={() => insertTrigger("#")}><span aria-hidden="true">#</span> Command</button>
           </div>
           <div className="composer-actions">
             <button type="submit" className="composer-icon ad-button-icon-primary" aria-label="Send to room" title="Send to room" disabled={!text.trim() || send.isPending}><span className="composer-send-label">Send to room</span><SendIcon /></button>
@@ -176,10 +173,6 @@ export function RoomComposer({ room, onSent }: { room: ThinkTankDetail; onSent: 
         )}
         {error && <p className="composer-error" role="alert">{error}</p>}
       </form>
-      <p className="think-tank-composer-help">
-        <span>{held ? "Held until the current turn finishes, then shared with the room." : "Shared with every participant, not private agent history."}</span>
-        <span>Enter to send · Shift+Enter for a new line</span>
-      </p>
     </div>
   );
 }

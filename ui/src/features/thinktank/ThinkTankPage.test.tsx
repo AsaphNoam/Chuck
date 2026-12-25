@@ -46,13 +46,14 @@ const server = setupServer(
 
 function renderRoom() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/think-tank/tt_fixture"]}>
         <Routes><Route path="/think-tank/:id" element={<ThinkTankPage />} /></Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...view, client };
 }
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -232,7 +233,7 @@ describe("ThinkTankPage", () => {
   it("acknowledges a requested pause in the room's state", async () => {
     detail = { ...room(), control: "pause_requested", active: { attempt_id: "a", agent_id: "a_one", turn: "discussion", state: "running", failure: "", started_at: "" } };
     renderRoom();
-    expect(await screen.findByText("Pausing after this turn")).toBeTruthy();
+    expect(await screen.findByText("Pausing after Ari's turn finishes.")).toBeTruthy();
   });
 
   // FS-03.A57, TS-08.R104: an unfinished attempt (no published entry) reuses
@@ -349,11 +350,13 @@ describe("ThinkTankPage", () => {
     renderRoom();
     expect(await screen.findByRole("heading", { name: "Cache choice" })).toBeTruthy();
     // FS-21.R43: the full goal is subordinate to the title.
-    expect(screen.getByText("Room goal", { selector: "summary > strong" })).toBeTruthy();
+    expect(screen.getByText("Goal", { selector: "summary > strong" })).toBeTruthy();
     expect(await screen.findByText("LRU")).toBeTruthy();
     expect(screen.getByText("Consider eviction")).toBeTruthy();
     const participantLinks = screen.getAllByRole("link", { name: "Ari" });
     expect(participantLinks.some((link) => link.getAttribute("href") === "/agent/a_one")).toBe(true);
+    expect(screen.getByRole("link", { name: "Private chat with Ari" })).toHaveAttribute("href", "/agent/a_one");
+    expect(screen.queryByRole("link", { name: "Private chat with Gone" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Gone" })).toBeNull();
     expect(screen.getByText("Agent deleted")).toBeTruthy();
     expect(screen.getByText("2 / 2 turns")).toBeTruthy();
@@ -379,8 +382,9 @@ describe("ThinkTankPage", () => {
       return HttpResponse.json(detail);
     }));
     renderRoom();
-    const raise = await screen.findAllByRole("button", { name: "Raise turn limit" });
-    fireEvent.click(raise[0]);
+    const actions = await screen.findByText("Actions for Ari", { selector: "summary" });
+    fireEvent.click(actions);
+    fireEvent.click(within(actions.parentElement!).getByRole("button", { name: "Raise turn limit" }));
     const input = screen.getByLabelText("New turn limit for Ari") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "6" } });
     expect(screen.getByText("1 used · limit 3 → 6 · 5 left after saving")).toBeTruthy();
@@ -438,6 +442,7 @@ describe("ThinkTankPage", () => {
     expect(posted[0]).toMatchObject({ body: "Consider write-back" });
     expect((posted[0] as { command_id: string }).command_id).toBeTruthy();
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Room actions" }));
     expect(screen.getByRole("button", { name: "End discussion" })).toBeTruthy();
   });
 
@@ -447,11 +452,84 @@ describe("ThinkTankPage", () => {
     server.use(http.get("/api/sessions/a_one/file-search", () => HttpResponse.json({ agent_id: "a_one", files: ["notes.md"] })));
     renderRoom();
     const box = await screen.findByLabelText("Message the room") as HTMLTextAreaElement;
-    expect((screen.getByLabelText("Files and commands from") as HTMLSelectElement).value).toBe("a_one");
+    expect(screen.queryByLabelText("Workspace")).toBeNull();
     fireEvent.change(box, { target: { value: "see @no", selectionStart: 7 } });
+    expect(screen.getByLabelText("Workspace")).toHaveValue("a_one");
     const option = await screen.findByRole("option", { name: "notes.md" });
     fireEvent.mouseDown(option);
     await waitFor(() => expect(box.value).toBe("see @notes.md (Ari) "));
+  });
+
+  // FS-21.A46: duplicate workspaces, delayed replies, refusal and departure.
+  it.each([
+    { project: "beta", labels: ["Ari (Alpha)", "Ari (Beta)"] },
+    { project: "alpha", labels: ["Ari (Alpha) [a_one]", "Ari (Alpha) [a_two]"] },
+  ])("publishes exact workspace labels for equal tokens from $project", async ({ project, labels }) => {
+    const base = room();
+    const first = base.members[0];
+    const second = { ...first, agent_id: "a_two", project, order: 2 };
+    detail = { ...base, members: [...base.members, second] };
+    let releaseOld: () => void = () => undefined;
+    let oldReturned = false;
+    let reads = 0;
+    let refusals = 0;
+    const oldRead = new Promise<void>((resolve) => { releaseOld = resolve; });
+    server.use(
+      http.get("/api/projects", () => HttpResponse.json({ alpha: { title: "Alpha", cwd: "/tmp" }, beta: { title: "Beta", cwd: "/tmp" } })),
+      http.get("/api/sessions/a_one/file-search", async () => {
+        if (++reads === 1) {
+          await oldRead;
+          oldReturned = true;
+          return HttpResponse.json({ files: ["stale.md"] });
+        }
+        return HttpResponse.json({ files: ["notes.md"] });
+      }),
+      http.get("/api/sessions/a_two/file-search", () => HttpResponse.json({ files: ["notes.md"] })),
+      http.post("/api/think-tanks/tt_fixture/messages", async ({ request }) => {
+        posted.push(await request.json());
+        if (refusals++ === 0) return HttpResponse.json({ error: { code: "conflict", message: "Retry this message" } }, { status: 409 });
+        return HttpResponse.json({ version: 1, input_id: "tti_2", published_seq: 0 });
+      }),
+    );
+    const { client } = renderRoom();
+    const box = await screen.findByLabelText("Message the room") as HTMLTextAreaElement;
+    const format = (token: string, index: number) => `${token} (${labels[index]}) `;
+    const insert = async (prefix: string, result: string, id: string) => {
+      fireEvent.change(box, { target: { value: box.value + prefix, selectionStart: box.value.length + prefix.length } });
+      const workspace = screen.getByLabelText("Workspace");
+      if ((workspace as HTMLSelectElement).value !== id) fireEvent.change(workspace, { target: { value: id } });
+      fireEvent.mouseDown(await screen.findByRole("option", { name: new RegExp(result, "i") }));
+    };
+    fireEvent.change(box, { target: { value: "@", selectionStart: 1 } });
+    await waitFor(() => expect(reads).toBe(1));
+    const workspace = screen.getByLabelText("Workspace");
+    await waitFor(() => expect(within(workspace).getByRole("option", { name: labels[1] })).toBeTruthy());
+    fireEvent.change(workspace, { target: { value: "a_two" } });
+    expect(box).toHaveFocus();
+    const secondFile = await screen.findByRole("option", { name: "notes.md" });
+    releaseOld();
+    await waitFor(() => expect(oldReturned).toBe(true));
+    expect(screen.queryByRole("option", { name: "stale.md" })).toBeNull();
+    fireEvent.mouseDown(secondFile);
+    await insert("@", "notes.md", "a_one");
+    await insert("#rev", "review", "a_one");
+    await insert("#rev", "review", "a_two");
+    const body = format("@notes.md", 1) + format("@notes.md", 0) + format("/$review", 0) + format("/$review", 1);
+    expect(box.value).toBe(body);
+    fireEvent.click(screen.getByRole("button", { name: "Send to room" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Retry this message");
+    expect(box.value).toBe(body);
+
+    detail = { ...detail, members: [...base.members, { ...second, state: "departed" }] };
+    await client.invalidateQueries({ queryKey: THINK_TANK_KEYS.room("tt_fixture") });
+    fireEvent.change(box, { target: { value: body + "@Ar", selectionStart: body.length + 3 } });
+    await waitFor(() => expect(screen.getByLabelText("Workspace")).toHaveValue(""));
+    expect(await screen.findByRole("option", { name: (name) => name.startsWith(`@${labels[0]}`) })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: labels[1] })).toBeNull();
+    fireEvent.change(box, { target: { value: body } });
+    fireEvent.click(screen.getByRole("button", { name: "Send to room" }));
+    await waitFor(() => expect(posted).toHaveLength(2));
+    expect(posted).toMatchObject([{ body, mentions: [] }, { body, mentions: [] }]);
   });
 
   // FS-03.R123 / A97: a room offers the source agent's shared files and inserts
@@ -583,8 +661,8 @@ describe("ThinkTankPage", () => {
     renderRoom();
     const box = await screen.findByLabelText("Message the room") as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: "@", selectionStart: 1 } });
-    expect(await screen.findByRole("option", { name: /@Ari \(Alpha #1\)/ })).toBeTruthy();
-    expect(screen.getByRole("option", { name: /@Ari \(Alpha #2\)/ })).toBeTruthy();
+    expect(await screen.findByRole("option", { name: /@Ari \(Alpha\) \[a_one\]/ })).toBeTruthy();
+    expect(screen.getByRole("option", { name: /@Ari \(Alpha\) \[a_two\]/ })).toBeTruthy();
   });
 
   it("offers exhausted live targets with their limit and excludes departed or missing targets", async () => {
@@ -606,7 +684,7 @@ describe("ThinkTankPage", () => {
   it("lists room commands in a dialog and shows a live member's runtime", async () => {
     useAgentStore.setState({ agents: { a_one: { agent_id: "a_one", model: "opus", effort: "high" } as never } });
     renderRoom();
-    expect(await screen.findByText("opus · high")).toBeTruthy();
+    expect(await screen.findByText(/opus · high/)).toBeTruthy();
     const open = await screen.findByRole("button", { name: /Commands 1/ });
     fireEvent.click(open);
     const dialog = await screen.findByRole("dialog", { name: "Commands" });
@@ -662,7 +740,11 @@ describe("ThinkTankPage", () => {
     expect(await screen.findByText(/You ended the discussion/)).toBeTruthy();
     expect(screen.getByText("This room is read-only")).toBeTruthy();
     expect(screen.queryByLabelText("Message the room")).toBeNull();
-    expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Room actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete this Think Tank?" });
+    expect(dialog).toHaveClass("dialog-content");
+    expect(dialog).not.toHaveClass("dialog-layout");
   });
 
   // FS-21.R52–R53: a pass is a bodiless event marker, and a quiet round's
@@ -707,6 +789,7 @@ describe("ThinkTankPage setup", () => {
     }));
     renderRoom();
     expect(await screen.findByText("Argue for SQLite.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Room actions" }));
     fireEvent.click(screen.getByRole("button", { name: "Save setup" }));
     fireEvent.change(await screen.findByLabelText("Template name"), { target: { value: "Cache team" } });
     fireEvent.click(screen.getByRole("button", { name: "Save template" }));
@@ -722,7 +805,8 @@ describe("ThinkTankPage setup", () => {
       return ids.length === 1 ? HttpResponse.error() : HttpResponse.json({ id: "ttt_1", name: "Cache team" }, { status: 201 });
     }));
     renderRoom();
-    fireEvent.click(await screen.findByRole("button", { name: "Save setup" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Room actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save setup" }));
     fireEvent.change(await screen.findByLabelText("Template name"), { target: { value: "Cache team" } });
     fireEvent.click(screen.getByRole("button", { name: "Save template" }));
     expect(await screen.findByText(/could not be saved/)).toBeTruthy();

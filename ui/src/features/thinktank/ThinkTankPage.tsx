@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -52,29 +52,21 @@ import {
   entryAddressees,
   entryLabel,
   judgeText,
+  memberLabels,
   memberName,
   memberState,
   phaseLabel,
   roomAnnotationSource,
   roomStatus,
   roomTitle,
-  type RoomStatus,
 } from "./roomText";
 import { RoomAnnotationTray } from "./RoomAnnotationTray";
-import { TurnLimitEditor } from "./TurnLimitEditor";
+import { canRaiseTurnLimit, TurnLimitEditor } from "./TurnLimitEditor";
 import { RoomSaveSetup } from "./RoomSaveSetup";
 import { RoomComposer } from "./RoomComposer";
 import { speakerSlot } from "./speakerSlot";
 
-const STATE_LABEL: Record<RoomStatus["tone"], string> = {
-  active: "Running",
-  waiting: "Waiting",
-  attention: "Needs attention",
-  paused: "Paused",
-  ended: "Ended",
-};
-
-const STATUS_SYMBOL: Record<RoomStatus["tone"], string> = { active: "", waiting: "", attention: "!", paused: "Ⅱ", ended: "—" };
+const STATUS_SYMBOL = { active: "", waiting: "", attention: "!", paused: "Ⅱ", ended: "—" };
 
 /** ThinkTankPage is the room's full conversation page (FS-21.R27) in the Figma
  *  think-tank composition (FS-12.R64, TS-08.R115): breadcrumb, header and
@@ -115,7 +107,13 @@ function Room({ room }: { room: ThinkTankDetail }) {
   const control = useThinkTankControl(id);
   const retry = useThinkTankRetry(id);
   const remove = useDeleteThinkTank(id);
-  const [confirm, setConfirm] = useState<"" | "end" | "delete">("");
+  const [confirm, setConfirm] = useState<"" | "save" | "end" | "delete">("");
+  const [roomActions, setRoomActions] = useState(false);
+  const roomActionsTrigger = useRef<HTMLButtonElement>(null);
+  const openRoomAction = (action: "save" | "end" | "delete") => {
+    setRoomActions(false);
+    setConfirm(action);
+  };
   const [judgeRepair, setJudgeRepair] = useState(false);
   const [actionError, setActionError] = useState("");
   const [menu, setMenu] = useState<AnnotationMenuState | null>(null);
@@ -134,6 +132,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
   useEffect(() => { void restoreDrafts().finally(() => setDraftsReady(true)); }, []);
   const openFile = (link: FileLink, source: string) => fileTabs.open({ ...link, source });
   const discussionRef = useRef<HTMLOListElement>(null);
+  const followLatest = useRef(true);
   const [sentInput, setSentInput] = useState("");
   const rememberDiscussion = useDiscussionAnchor(discussionRef, fileTabs.active?.id ?? "");
   const sentEntry = sentInput && entries.data?.entries.find((entry) => entry.input_id === sentInput);
@@ -235,6 +234,11 @@ function Room({ room }: { room: ThinkTankDetail }) {
   };
 
   const shownEntries = entries.data?.entries ?? [];
+  const latestSeq = shownEntries[shownEntries.length - 1]?.seq;
+  useLayoutEffect(() => {
+    const discussion = discussionRef.current;
+    if (discussion && !ended && followLatest.current) discussion.scrollTop = discussion.scrollHeight;
+  }, [ended, latestSeq]);
   const placed = new Set(shownEntries.map((e) => e.attempt_id).filter(Boolean));
   for (const row of activity.data?.activity ?? []) {
     if (row.published) placed.add(row.attempt_id);
@@ -251,6 +255,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
       || (activity.data?.activity ?? []).some((row) => row.agent_id === agent && later(row.attempt_id, row.created_at));
   };
   const projectTitle = (project: string) => projectTitleOf(projects.data, project);
+  const labels = memberLabels(room.members, (project) => projects.data?.[project]?.title?.trim() ?? "");
   const fileList = files.data?.files ?? [];
   const commandList = commands.data?.commands ?? [];
   const writing = room.active_attempts.map((a) => memberName(room, a.agent_id));
@@ -265,53 +270,44 @@ function Room({ room }: { room: ThinkTankDetail }) {
       onClickCapture={(event) => rememberDiscussion(event.target)}
     >
     <section className="think-tank" data-ui="think-tank" data-state={room.phase}>
-      <nav className="think-tank-breadcrumb" aria-label="Room location">
-        <Link to={`/project/${encodeURIComponent(room.origin_project)}`}><BackIcon />Project</Link>
-        <span className="think-tank-breadcrumb-path">{originTitle}<span aria-hidden="true">/</span><strong>Think Tank</strong></span>
-      </nav>
       <header className="think-tank-header" data-slot="header">
         <div className="think-tank-heading">
-          <p className="think-tank-eyebrow"><span className="think-tank-symbol"><RoomIcon /></span>Think Tank <span>/ {originTitle}</span></p>
+          <Link className="think-tank-project-link" to={`/project/${encodeURIComponent(room.origin_project)}`}><BackIcon />{originTitle || "Project"}</Link>
           <h1 className="think-tank-title">{roomTitle(room)}</h1>
         </div>
         <div className="think-tank-actions">
           <Button type="button" onClick={() => setPanel("files")}><FileIcon />Files <span className="think-tank-count">{files.isLoading ? "…" : files.isError ? "unavailable" : fileList.length}</span></Button>
           <Button type="button" onClick={() => setPanel("commands")}><CommandIcon />Commands <span className="think-tank-count">{commands.isLoading ? "…" : commands.isError ? "unavailable" : commandList.length}</span></Button>
-          <RoomSaveSetup roomID={room.room_id} title={roomTitle(room)} />
-          {(!ended || room.deletable) && <span className="think-tank-action-rule" aria-hidden="true" />}
           {!ended && room.control === "running" && <Button type="button" onClick={() => act(() => control.mutateAsync("pause"))} busy={control.isPending}><PauseIcon />Pause</Button>}
           {!ended && room.control === "pause_requested" && <Button type="button" onClick={() => act(() => control.mutateAsync("resume"))}>Keep going</Button>}
           {!ended && room.control === "paused" && <Button type="button" onClick={() => act(() => control.mutateAsync("resume"))} busy={control.isPending}>Resume</Button>}
-          {!ended && room.control !== "end_requested" && <Button type="button" variant="danger" onClick={() => setConfirm("end")}>End discussion</Button>}
-          {room.deletable && <Button type="button" variant="danger" onClick={() => setConfirm("delete")}>Delete</Button>}
+          <RoomSaveSetup roomID={room.room_id} title={roomTitle(room)} open={confirm === "save"} onClose={() => setConfirm("")} returnFocus={roomActionsTrigger} />
+          <div className="think-tank-action-menu"
+            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setRoomActions(false); }}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || !roomActions) return;
+              event.preventDefault();
+              setRoomActions(false);
+              roomActionsTrigger.current?.focus();
+            }}>
+            <button className="ad-button-secondary" type="button" ref={roomActionsTrigger}
+              aria-expanded={roomActions} onClick={() => setRoomActions((open) => !open)}>Room actions</button>
+            {roomActions && (
+              <div className="think-tank-action-options">
+                <Button type="button" onClick={() => openRoomAction("save")}>Save setup</Button>
+                {!ended && room.control !== "end_requested" && <Button type="button" variant="danger" onClick={() => openRoomAction("end")}>End discussion</Button>}
+                {room.deletable && <Button type="button" variant="danger" onClick={() => openRoomAction("delete")}>Delete</Button>}
+              </div>
+            )}
+          </div>
+          {room.pipeline && <Link className="think-tank-pipeline" to={`/pipelines/runs/${encodeURIComponent(room.pipeline.run_id)}`}>Pipeline run</Link>}
         </div>
       </header>
-      <div className="think-tank-context">
-        <span className="think-tank-state" data-state={status.tone}><i aria-hidden="true" />{!ended && room.control === "pause_requested" ? "Pausing after this turn" : !ended && room.control === "end_requested" ? "Ending after this turn" : STATE_LABEL[status.tone]}</span>
-        <span>Phase <b>{phaseLabel(room.phase)}</b></span>
-        <span className="think-tank-context-rule" aria-hidden="true" />
-        <span>Independent openings <b>{room.openings ? "On" : "Off"}</b></span>
-        <span>Final synthesis <b>{room.judge.enabled ? "On" : "Off"}</b></span>
-        {room.pipeline && <Link className="think-tank-pipeline" to={`/pipelines/runs/${encodeURIComponent(room.pipeline.run_id)}`}>Pipeline run</Link>}
-      </div>
-      <details className="think-tank-goal" data-slot="goal">
-        <summary>
-          <span className="think-tank-goal-chevron" aria-hidden="true">›</span>
-          <strong>Room goal</strong>
-          <span className="think-tank-goal-preview">{room.goal}</span>
-          <span className="think-tank-goal-toggle" aria-hidden="true"><span>View full goal</span><span>Collapse</span></span>
-        </summary>
-        <p>{room.goal}</p>
-        {room.attachments.length > 0 && <p className="think-tank-goal-files">Attached: {room.attachments.map((f) => f.name).join(", ")}</p>}
-        {room.judge.instructions && <p className="think-tank-goal-files">Synthesis instructions: {room.judge.instructions}</p>}
-      </details>
       <div className="think-tank-body" data-slot="body">
         <div className="think-tank-discussion" data-slot="discussion">
-          <div className="think-tank-discussion-heading">
-            <h2>Room discussion</h2>
-            <span>Shared history only · started {new Date(room.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>
-          </div>
-          <ol ref={discussionRef} className="think-tank-entries" aria-label="Discussion">
+          <ol ref={discussionRef} className="think-tank-entries" aria-label="Discussion" onScroll={({ currentTarget }) => {
+            followLatest.current = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight <= 2;
+          }}>
             {shownEntries.length === 0 && !entries.isLoading && room.phase !== "openings" && (
               <li className="think-tank-empty">No contributions yet.</li>
             )}
@@ -333,6 +329,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
                     onContextMenu={(mouse) => annotateEntry(mouse, entry)}
                   >
                     {user && <span className="think-tank-avatar" aria-hidden="true">Y</span>}
+                    {!user && !event && member && <span className="think-tank-avatar" aria-hidden="true">{initials(member.name)}</span>}
                     {event && <span className="think-tank-event-symbol" aria-hidden="true">{entry.kind === "departure" ? "↗" : entry.kind === "pass" ? "–" : "○"}</span>}
                     <div className="think-tank-entry-main">
                       <header className="think-tank-entry-meta">
@@ -358,9 +355,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
             {room.phase === "openings" && (
               <li className="think-tank-hidden-openings">
                 <span className="think-tank-symbol" aria-hidden="true"><RoomIcon /></span>
-                <h3>A little space for independent thinking</h3>
-                <p>Openings stay hidden until every participant has answered, then appear together.</p>
-                {writing.length > 0 && <p className="think-tank-thinking"><span className="think-tank-dots" aria-hidden="true"><i /><i /><i /></span>Still writing: {writing.join(", ")}</p>}
+                <h3>Independent openings</h3>
               </li>
             )}
             {loose.map((attempt) => {
@@ -384,7 +379,13 @@ function Room({ room }: { room: ThinkTankDetail }) {
             </span>
             <div className="think-tank-status-main">
             <p className="think-tank-status-text">{status.text}</p>
-            {room.pending.length > 0 && <p className="think-tank-pending">{room.pending.length === 1 ? "1 message is" : `${room.pending.length} messages are`} waiting for the turn to finish.</p>}
+            {!ended && <p className="think-tank-pending">
+              {room.pending.length > 0 && `${room.pending.length} queued · `}
+              {room.phase === "openings"
+                ? `Openings appear together. ${writing.length === 1 ? `Still writing: ${writing[0]}. ` : ""}Queued messages appear after openings.`
+                : room.phase === "setup" ? "Messages are shared when discussion starts."
+                  : room.active || room.pending.length > 0 ? "Queued messages are shared after the current turn." : "Messages are shared with everyone."}
+            </p>}
             <div className="think-tank-status-actions">
               {room.phase === "setup" && room.hold && <Button type="button" onClick={() => act(() => retry.mutateAsync({ target: "setup" }))}>Retry launch</Button>}
               {failedOpenings.map((a) => (
@@ -412,31 +413,39 @@ function Room({ room }: { room: ThinkTankDetail }) {
           <RoomComposer room={room} onSent={setSentInput} />
         </div>
         <aside className="think-tank-side" data-slot="participants" aria-label="Participants">
+          <details className="think-tank-goal" data-slot="goal">
+            <summary>
+              <strong>Goal</strong><span className="think-tank-goal-chevron" aria-hidden="true">›</span>
+              <span className="think-tank-goal-preview">{room.goal}</span>
+            </summary>
+            <p>{room.goal}</p>
+            {room.attachments.length > 0 && <p className="think-tank-goal-files">Attached: {room.attachments.map((f) => f.name).join(", ")}</p>}
+            {room.judge.instructions && <p className="think-tank-goal-files">Synthesis instructions: {room.judge.instructions}</p>}
+          </details>
           <div className="think-tank-side-heading"><h2>Participants</h2><span>{participants.length}</span></div>
-          <p className="think-tank-side-note">Individual agents, shared context.</p>
           <ul className="think-tank-members">
             {participants.map((m) => (
-              <MemberCard key={m.agent_id} room={room} member={m} project={projectTitle(m.project)} runtime={runtimeOf(m.agent_id)}>
+              <MemberCard key={m.agent_id} room={room} member={m} label={labels.get(m.agent_id) ?? m.name} project={projectTitle(m.project)} runtime={runtimeOf(m.agent_id)}>
                 <span className="think-tank-member-turns">{m.completed} / {m.limit} turns</span>
               </MemberCard>
             ))}
           </ul>
-          {judges.length > 0 && (
+          {room.judge.enabled && (
             <section className="think-tank-judge">
-              <div className="think-tank-side-heading"><h3>Final synthesis</h3><span>Judge</span></div>
-              <ul className="think-tank-members">
+              <div className="think-tank-side-heading"><h3>Final synthesis</h3><span>{judges.length ? "Judge" : "On"}</span></div>
+              {judges.length > 0 ? <ul className="think-tank-members">
                 {judges.map((m) => (
-                  <MemberCard key={m.agent_id} room={room} member={m} project={projectTitle(m.project)} runtime={runtimeOf(m.agent_id)} />
+                  <MemberCard key={m.agent_id} room={room} member={m} label={labels.get(m.agent_id) ?? m.name} project={projectTitle(m.project)} runtime={runtimeOf(m.agent_id)} />
                 ))}
-              </ul>
-              <p className="think-tank-side-note">The judge observes the room and writes the final synthesis. It does not take discussion turns.</p>
+              </ul> : <p className="think-tank-side-note">{judgeText(room.judge_status, room.judge.error)}</p>}
             </section>
           )}
-          <section className="think-tank-history-note">
-            <RoomIcon />
-            <h3>A room, not a group assistant</h3>
-            <p>Each entry belongs to its author. Agent links open private conversations; only contributions shared here appear in this room.</p>
-          </section>
+          <details className="think-tank-room-details">
+            <summary>Room details</summary>
+            <p>{originTitle} · {phaseLabel(room.phase)}</p>
+            <p>Started {new Date(room.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>
+            <p>Independent openings {room.openings ? "on" : "off"} · Final synthesis {room.judge.enabled ? "on" : "off"}</p>
+          </details>
         </aside>
       </div>
       <Dialog.Root open={panel !== ""} onOpenChange={(open) => { if (!open) { setPanel(""); setFileLinkMenu(null); } }}>
@@ -445,7 +454,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
           <Dialog.Content
             ref={setFileMenuTarget}
             onEscapeKeyDown={(event) => { if (fileLinkMenu) { event.preventDefault(); setFileLinkMenu(null); } }}
-            className="dialog-content think-tank-sources"
+            className="dialog-content dialog-layout dialog-layout-wide think-tank-sources"
             data-ui="dialog"
             data-slot="content"
             data-variant="default"
@@ -459,8 +468,8 @@ function Room({ room }: { room: ThinkTankDetail }) {
               sourceFocusRef.current = null;
             }}
           >
-            <p className="think-tank-eyebrow">Think Tank / {originTitle}</p>
             <Dialog.Title data-slot="title">{panel === "files" ? "Files" : "Commands"}</Dialog.Title>
+            <div className="dialog-scroll-body" data-slot="body">
             {panel === "files" && (
               <section data-ui="think-tank" data-slot="files">
                 <p className="think-tank-sources-note">Files changed in participant turns. Each file opens from its participant's retained workspace.</p>
@@ -499,6 +508,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
                 </ul>
               </section>
             )}
+            </div>
             <div className="form-actions" data-slot="actions">
               <Dialog.Close asChild><button type="button">Close</button></Dialog.Close>
             </div>
@@ -566,16 +576,19 @@ function Room({ room }: { room: ThinkTankDetail }) {
         open={confirm === "end"}
         title="End this discussion?"
         confirmLabel="End discussion"
+        layout="readable"
+        returnFocus={roomActionsTrigger}
         onCancel={() => setConfirm("")}
         onConfirm={() => { setConfirm(""); act(() => control.mutateAsync("end")); }}
       >
-        <p>{room.active ? "The current turn finishes first. " : ""}No further participant turn starts{room.judge.enabled ? ", then the judge writes the synthesis" : ""}. Participants keep running and any private work continues.</p>
+        <p>{room.active_attempts.length > 1 ? "The running openings finish first. " : room.active || room.active_attempts.length > 0 ? "The current turn finishes first. " : "The discussion ends immediately. "}No further participant turn starts. {room.judge.enabled ? "The judge then writes the synthesis. " : "There is no final synthesis. "}Private work continues.</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={confirm === "delete"}
         title="Delete this Think Tank?"
         confirmLabel="Delete room"
         destructive
+        returnFocus={roomActionsTrigger}
         confirmDisabled={!draftsReady}
         onCancel={() => setConfirm("")}
         onConfirm={() => { void confirmDraftLeave().then((safe) => {
@@ -610,9 +623,14 @@ function RoundLabel({ label, note }: { label: string; note?: string }) {
 
 /** One participant or judge card: the speaker tint on its leading edge, then
  *  name/project, the live runtime when known, turns, and its current state. */
-function MemberCard({ room, member: m, project, runtime, children }: {
+function initials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0] ?? "").join("").toUpperCase() || "?";
+}
+
+function MemberCard({ room, member: m, label, project, runtime, children }: {
   room: ThinkTankDetail;
   member: ThinkTankMember;
+  label: string;
   project: string;
   runtime: string;
   children?: ReactNode;
@@ -620,27 +638,28 @@ function MemberCard({ room, member: m, project, runtime, children }: {
   const speaking = room.active_attempts.some((a) => a.agent_id === m.agent_id) || room.active?.agent_id === m.agent_id;
   const base = memberState(room, m);
   const state = base === "Judge" ? judgeText(room.judge_status, room.judge.error) || base : base || (room.phase === "ended" ? "Discussion ended" : "Waiting for next turn");
+  const canRaise = canRaiseTurnLimit(room, m);
   return (
     <li className="think-tank-member" data-speaker-slot={speakerSlot(m)} data-state={speaking ? "speaking" : m.state}>
       <div className="think-tank-member-top">
-        {m.exists ? <Link to={agentConversationPath(m.agent_id)}>{m.name} <span aria-hidden="true">↗</span></Link> : <strong>{m.name}</strong>}
-        <span>{project}</span>
+        <span className="think-tank-avatar" aria-hidden="true">{initials(m.name)}</span>
+        <div><strong>{label}</strong><span>{project}{runtime && ` · ${runtime}`}</span></div>
+        {m.exists && <Link className="think-tank-private-link" to={agentConversationPath(m.agent_id)} aria-label={`Private chat with ${label}`}>Private chat ↗</Link>}
       </div>
-      {runtime && <p className="think-tank-member-runtime">{runtime}</p>}
       <div className="think-tank-member-meta">
+        <p className="think-tank-member-state"><i aria-hidden="true" />{state}</p>
         {children}
         {!m.exists && <span>Agent deleted</span>}
         {m.exists && m.archived && <span>Archived</span>}
       </div>
-      <p className="think-tank-member-state"><i aria-hidden="true" />{state}</p>
       {m.setup_error && <p className="form-error">{m.setup_error}</p>}
-      {m.instructions && (
+      {(m.instructions || canRaise) && (
         <details className="think-tank-member-instructions">
-          <summary>Instructions</summary>
-          <p>{m.instructions}</p>
+          <summary>Actions for {label}</summary>
+          {m.instructions && <p><strong>Instructions</strong><br />{m.instructions}</p>}
+          {canRaise && <TurnLimitEditor room={room} member={m} />}
         </details>
       )}
-      <TurnLimitEditor room={room} member={m} />
     </li>
   );
 }

@@ -5,6 +5,12 @@ import type { ThinkTankDetail, ThinkTankMember } from "../../schemas/thinkTank";
 
 const MAX_LIMIT = 1000;
 
+export function canRaiseTurnLimit(room: ThinkTankDetail, member: ThinkTankMember) {
+  return (room.phase === "openings" || room.phase === "discussion")
+    && room.control !== "end_requested" && member.role === "participant"
+    && member.state !== "departed" && member.limit < MAX_LIMIT;
+}
+
 /** TurnLimitEditor raises one participant's turn ceiling while openings or
  *  discussion are open (FS-21.R49). It shows completed, current and proposed
  *  counts before Save; a refused change keeps the draft. Raising a ceiling
@@ -15,8 +21,7 @@ export function TurnLimitEditor({ room, member }: { room: ThinkTankDetail; membe
   const [commandID, setCommandID] = useState(newCommandID);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(0);
-  const open = (room.phase === "openings" || room.phase === "discussion") && room.control !== "end_requested";
-  if (!open || member.role !== "participant" || member.state === "departed" || member.limit >= MAX_LIMIT) return null;
+  if (!canRaiseTurnLimit(room, member)) return null;
 
   if (draft === null) {
     return (

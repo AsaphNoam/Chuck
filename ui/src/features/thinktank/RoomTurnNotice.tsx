@@ -4,7 +4,7 @@ import { agentConversationPath } from "../../lib/agentConversation";
 import { useProjects } from "../../api/config";
 import { projectTitle as projectTitleOf } from "../../lib/labels";
 import type { ThinkTankSummary } from "../../schemas/thinkTank";
-import { phaseLabel, roomTitle, thinkTankPath } from "./roomText";
+import { judgeText, phaseLabel, roomTitle, summaryStatus, thinkTankPath } from "./roomText";
 
 /** RoomCue is the compact Think Tank identification under an agent's
  *  ordinary header: the room title and whether this agent is taking a room
@@ -28,9 +28,7 @@ export function RoomCue({ agentId }: { agentId: string }) {
   );
 }
 
-/** ThinkTankTab is compact navigation for every room this agent belongs to.
- *  Room state, goals and allowances remain on the room and member
- *  destinations (FS-21.R57, FS-03.R71). */
+/** ThinkTankTab summarizes each room and links to its room and member conversations. */
 export function ThinkTankTab({ agentId }: { agentId: string }) {
   const rooms = useAgentThinkTanks(agentId);
   if (rooms.isError) return <p className="form-error">Could not load this agent's Think Tanks.</p>;
@@ -61,10 +59,20 @@ function Membership({ room, agentId }: { room: ThinkTankSummary; agentId: string
     }
   }
   const active = new Set(room.active_attempts.map((attempt) => attempt.agent_id));
+  const status = summaryStatus(room);
+  const detail = room.judge_status === "failed" && !room.hold
+    ? judgeText(room.judge_status)
+    : room.control === "pause_requested" && room.phase !== "ended" && !room.hold
+      ? "Pausing after the current turn."
+      : status.text;
   return (
     <section className="think-tank-membership" aria-label={roomTitle(room)}>
       <nav className="think-tank-membership-nav" aria-label={roomTitle(room) + " navigation"}>
         <Link className="think-tank-room-link" to={thinkTankPath(room.room_id)}>{roomTitle(room)}</Link>
+        <span className="think-tank-membership-status">{detail}</span>
+        <span className="think-tank-membership-ceiling" aria-label="Remaining participant turns">
+          {room.phase === "ended" ? "—" : `${room.total_remaining} turns remaining`}
+        </span>
         <div className="think-tank-member-links">
           {linked.map((member, index) => {
             const isActive = active.has(member.agent_id);

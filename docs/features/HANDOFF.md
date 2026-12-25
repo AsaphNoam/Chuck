@@ -51,6 +51,11 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+- [Think Tank desktop cleanup](../ready-changes/think-tank-desktop-cleanup.md) — desktop
+  room, setup and membership implemented, including TANK-ROW-1. The focused UI tests,
+  build and embed, spec checks and rendered room matrix passed. Evidence is in project
+  resources under `think-tank-desktop-cleanup/`. Independent review is next.
+
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
   lost dispatch kicks and retained history across a permission append failure. Focused server and

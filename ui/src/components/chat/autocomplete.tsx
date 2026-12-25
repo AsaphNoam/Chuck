@@ -68,7 +68,7 @@ type CommandSnapshot = { commands: AvailableCommand[]; inline: boolean };
 /** useAutocomplete owns trigger detection, suggestion fetching for one source
  *  agent, keyboard navigation and insertion. `qualify` may rewrite an inserted
  *  token, e.g. to name the participant whose workspace it came from. */
-export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onReplace, textareaRef, qualify, mentions, fileGroup, onMention, composer = false, prefixes = DESKTOP_PREFIXES, commandsOnly = false }: {
+export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onReplace, textareaRef, qualify, mentions, fileGroup, workspace, onMention, composer = false, prefixes = DESKTOP_PREFIXES, commandsOnly = false }: {
   sourceId: string;
   /** Live runtime identity; a change invalidates suggestions (TS-08.R176). */
   sourceKey?: string;
@@ -86,6 +86,7 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
    *  inserted UTF-16 range through onMention. */
   mentions?: MentionTarget[];
   fileGroup?: string;
+  workspace?: { label: string; choices: readonly { id: string; label: string }[]; onChange: (id: string) => void };
   onMention?: (agentId: string, start: number, end: number) => void;
 } & ({ onText: (next: string) => void; onReplace?: never } | { onReplace: (next: string, caret: number, pick?: InlinePick) => void; onText?: never })) {
   const [trigger, setTrigger] = useState<Trigger | null>(null);
@@ -93,6 +94,7 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
   const [highlight, setHighlight] = useState(0);
   const activeOption = useRef<HTMLLIElement>(null);
   const [loading, setLoading] = useState(false);
+  const [lookupError, setLookupError] = useState("");
   // dismissedStart holds the offset of a trigger token dismissed with Escape, so
   // the picker stays closed for that token until a fresh trigger is typed (R32).
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
@@ -104,7 +106,7 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
     getAvailableCommands(sourceId, composer ? "composer" : undefined)
       .then((res) => ({ commands: res.commands ?? [], inline: composer && res.inline_names === true }));
 
-  const open = trigger !== null && trigger.start !== dismissedStart && sourceId !== "";
+  const open = trigger !== null && trigger.start !== dismissedStart && (sourceId !== "" || !!workspace);
   const hasSuggestions = open && items.length > 0;
 
   const reset = useCallback(() => {
@@ -121,6 +123,15 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
   // Fetch suggestions whenever the active trigger, its query or the source
   // changes. A per-request token discards stale answers (INV §1); any failure
   // clears items so the picker shows an empty state and never blocks typing.
+  const roomPicker = !!workspace;
+  useLayoutEffect(() => {
+    if (!roomPicker) return;
+    reqRef.current++;
+    setItems([]);
+    setHighlight(0);
+    setLookupError("");
+  }, [roomPicker, sourceId, sourceKey, open, trigger?.type, trigger?.start, trigger?.query]);
+
   useEffect(() => {
     const token = ++reqRef.current;
     if (!open || !trigger) {
@@ -129,6 +140,10 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
       return;
     }
     setHighlight(0);
+    setLookupError("");
+    const failed = (label: string) => {
+      if (workspace && token === reqRef.current) setLookupError((previous) => previous ? "Workspace lookup failed." : `${label} could not be loaded.`);
+    };
     if (commandsOnly) {
       const key = `${sourceId}\u0000${sourceKey}\u0000${trigger.type}${trigger.start}`;
       if (tokenRead.current?.key !== key) {
@@ -151,6 +166,7 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
         .filter((m) => m.label.toLowerCase().includes(q))
         .map((m) => ({ label: `@${m.label}`, insert: `@${m.label} `, description: m.note, group: "Participants", mention: m.agentId }));
       setItems(people);
+      if (!sourceId) return;
       // Each source publishes as soon as it answers, so a slow or failed one
       // never hides the other (FS-03.R33).
       let fileItems: PickerItem[] = [];
@@ -162,20 +178,21 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
       searchSessionFiles(sourceId, trigger.query).then((res) => {
         fileItems = res.files.map((f) => ({ label: f, insert: `@${f} `, group: fileGroup ?? "Files" }));
         // The project's shared folder follows the checkout files (FS-03.R123).
-        sharedItems = res.shared_files.map((f) => ({ label: f.rel, insert: sharedFileInvocation(f.path), group: "Shared files", file: f.path }));
+        sharedItems = res.shared_files.map((f) => ({ label: f.rel, insert: sharedFileInvocation(f.path), group: workspace ? `Shared files from ${workspace.label}` : "Shared files", file: f.path }));
         publish();
-      }, () => {});
+      }, () => failed("Files"));
       readCommands().then((res) => {
-        commandItems = filterCommands(res.commands, trigger.query, res.inline, composer).map((item) => ({ ...item, group: "Commands" }));
+        commandItems = filterCommands(res.commands, trigger.query, res.inline, composer).map((item) => ({ ...item, group: workspace ? `Commands from ${workspace.label}` : "Commands" }));
         publish();
-      }, () => {});
-    } else {
+      }, () => failed("Commands"));
+    } else if (sourceId) {
       readCommands()
         .then((res) => {
-          if (token === reqRef.current) setItems(filterCommands(res.commands, trigger.query, res.inline, composer));
+          if (token === reqRef.current) setItems(filterCommands(res.commands, trigger.query, res.inline, composer).map((item) => workspace ? { ...item, group: `Commands from ${workspace.label}` } : item));
         })
         .catch(() => {
           if (token === reqRef.current) setItems([]);
+          failed("Commands");
         });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -205,7 +222,7 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
     const cursor = el?.selectionStart ?? text.length;
     // Accept only while the textarea still holds the same token (TS-08.R177).
     const live = el ? detectTrigger(el.value, cursor, prefixes) : trigger;
-    if (!live || live.start !== trigger.start || live.type !== trigger.type) {
+    if (!live || live.start !== trigger.start || live.type !== trigger.type || live.query !== trigger.query) {
       setTrigger(live);
       return;
     }
@@ -247,7 +264,7 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
       setHighlight((h) => (h - 1 + items.length) % items.length);
       return true;
     }
-    if (event.key === "Enter" || event.key === "Tab") {
+    if (event.key === "Enter" || (event.key === "Tab" && !workspace)) {
       event.preventDefault();
       accept(items[highlight]);
       return true;
@@ -266,7 +283,7 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
   }, [highlight, items, open]);
 
   const withFiles = trigger?.type === "@" && !commandsOnly;
-  const picker = open ? (
+  const list = open ? (
     <ul className="composer-picker" role="listbox" aria-label={withFiles ? (mentions ? "Participants, files and commands" : "Files and commands") : "Commands"}>
       {items.length === 0 ? (
         <li className="composer-picker-empty" aria-disabled="true">
@@ -296,6 +313,31 @@ export function useAutocomplete({ sourceId, sourceKey = "", text, onText, onRepl
       )}
     </ul>
   ) : null;
+
+  const picker = open && workspace ? (
+    <div className="think-tank-workspace-picker composer-picker">
+      <label>
+        Workspace
+        <select value={sourceId} disabled={workspace.choices.length === 0}
+          onChange={(event) => {
+            workspace.onChange(event.target.value);
+            textareaRef.current?.focus({ preventScroll: true });
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            setDismissedStart(trigger?.start ?? null);
+            textareaRef.current?.focus({ preventScroll: true });
+          }}>
+          {!sourceId && <option value="">{workspace.choices.length ? "Choose workspace" : "No workspaces available"}</option>}
+          {workspace.choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
+        </select>
+      </label>
+      {lookupError && <p role="status">{lookupError}</p>}
+      {list}
+    </div>
+  ) : list;
 
   return { syncTrigger, onKeyDown, picker, reset, clearTrigger: () => setTrigger(null) };
 }

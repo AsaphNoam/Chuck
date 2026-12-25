@@ -70,7 +70,37 @@ export function memberName(room: ThinkTankDetail, agentID: string): string {
   return room.members.find((m) => m.agent_id === agentID)?.name ?? "A participant";
 }
 
+export function memberLabels(members: readonly ThinkTankMember[], projectTitle: (project: string) => string) {
+  const labels = members.map((member) => {
+    if (!members.some((other) => other.agent_id !== member.agent_id && other.name === member.name)) return member.name;
+    const title = projectTitle(member.project);
+    return title ? `${member.name} (${title})` : member.name;
+  });
+  return new Map(members.map((member, index) => [
+    member.agent_id,
+    (labels[index] === member.name && members.some((other) => other.agent_id !== member.agent_id && other.name === member.name))
+      || labels.indexOf(labels[index]) !== labels.lastIndexOf(labels[index])
+      ? `${labels[index]} [${member.agent_id}]`
+      : labels[index],
+  ]));
+}
+
 export type RoomStatus = { tone: "active" | "waiting" | "attention" | "paused" | "ended"; text: string };
+
+/** The shared status line for room cards and agent membership navigation. */
+export function summaryStatus(room: ThinkTankSummary): RoomStatus {
+  const name = (id: string) => room.roster.find((m) => m.agent_id === id)?.name ?? "A participant";
+  if (room.phase === "ended") {
+    if (room.hold) return { tone: "attention", text: room.hold };
+    return { tone: room.judge_status === "failed" ? "attention" : "ended", text: endReasonText(room.end_reason) || "Discussion ended." };
+  }
+  if (room.hold) return { tone: "attention", text: room.hold };
+  if (room.control === "paused") return { tone: "paused", text: "Paused." };
+  if (room.active_attempts.length > 1) return { tone: "active", text: `Writing openings: ${room.active_attempts.map((a) => name(a.agent_id)).join(", ")}` };
+  if (room.active_attempts.length === 1) return { tone: "active", text: `${name(room.active_attempts[0].agent_id)} is speaking.` };
+  if (room.control === "end_requested") return { tone: "waiting", text: "Ending." };
+  return { tone: "waiting", text: phaseLabel(room.phase) };
+}
 
 /** roomStatus is the single "current action" line: who holds the floor, what
  *  the room waits for, or why it stopped (FS-21.R9, R18–R20, R28). */

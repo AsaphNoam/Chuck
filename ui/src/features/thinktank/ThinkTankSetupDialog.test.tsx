@@ -51,7 +51,7 @@ describe("ThinkTankSetupDialog", () => {
     const options = Array.from(picker.querySelectorAll("option")).map((o) => o.textContent);
     expect(options.some((o) => o?.includes("Olde"))).toBe(false);
     await waitFor(() => expect(Array.from(picker.querySelectorAll("option")).map((o) => o.textContent)).toContain("Ari (Alpha) · opus · high"));
-    const add = screen.getByRole("button", { name: "+ Add new agent…" });
+    const add = screen.getByRole("button", { name: "New agent…" });
     expect(add.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.change(picker, { target: { value: "a_two" } });
@@ -88,7 +88,7 @@ describe("ThinkTankSetupDialog", () => {
     fireEvent.change(picker(), { target: { value: "b_two" } });
     fireEvent.click(screen.getByLabelText("Include other projects"));
     expect(picker()).toHaveValue("");
-    expect(screen.getByText("Cy")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Edit Cy" })).toBeTruthy();
 
     rerender(view(false));
     rerender(view(true));
@@ -146,6 +146,60 @@ function templateServer() {
 
 // FS-21.A43–A45 (R60–R63): templates load into this project's editable draft.
 describe("ThinkTankSetupDialog templates", () => {
+  it("keeps replacement and re-added chat settings independent through save and start", async () => {
+    templateServer();
+    let saved: unknown;
+    let started: unknown;
+    server.use(
+      http.post("/api/think-tank-templates", async ({ request }) => {
+        saved = (await request.json() as { setup: { participants: unknown } }).setup.participants;
+        return HttpResponse.json(savedTemplate);
+      }),
+      http.post("/api/think-tanks", async ({ request }) => {
+        started = (await request.json() as { participants: unknown }).participants;
+        return HttpResponse.json(fixture.room, { status: 201 });
+      }),
+    );
+    renderDialog();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Pair" } });
+    fireEvent.change(screen.getByLabelText("Goal"), { target: { value: "Decide together" } });
+    const addAri = async () => {
+      const search = screen.getByRole("searchbox", { name: "Search existing chats" });
+      fireEvent.change(search, { target: { value: "ari" } });
+      expect(screen.queryByRole("option", { name: /^Bea/ })).toBeNull();
+      fireEvent.change(await screen.findByRole("combobox", { name: "Existing agent" }), { target: { value: "a_one" } });
+      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    };
+    await addAri();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Ari" }));
+    fireEvent.change(screen.getByLabelText("Replace Ari with"), { target: { value: "a_two" } });
+    fireEvent.change(screen.getByLabelText("Instructions for Bea"), { target: { value: "Discard this draft." } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit Ari" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "Edit Ari" }));
+    expect(screen.getByLabelText("Instructions for Ari")).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("Replace Ari with"), { target: { value: "a_two" } });
+    fireEvent.change(screen.getByLabelText("Instructions for Bea"), { target: { value: "Check the evidence." } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply participant settings" }));
+    await addAri();
+    fireEvent.change(screen.getAllByRole("spinbutton", { name: "Turn limit" })[1], { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save setup…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const expected = [
+      { agent_id: "a_two", limit: 3, may_leave: true, instructions: "Check the evidence." },
+      { agent_id: "a_one", limit: 7, may_leave: true },
+    ];
+    await waitFor(() => expect(saved).toEqual(expected));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Ari" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit Bea" })).toHaveFocus());
+    expect(screen.queryByRole("button", { name: "Edit Ari" })).toBeNull();
+    await addAri();
+    fireEvent.change(screen.getAllByRole("spinbutton", { name: "Turn limit" })[1], { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start Think Tank" }));
+    await waitFor(() => expect(started).toEqual(expected));
+  });
+
   it("loads a template as fresh launches here, keeps the goal, flags an unavailable persona, and starts after repair", async () => {
     templateServer();
     let body: Record<string, unknown> | null = null;
@@ -158,17 +212,20 @@ describe("ThinkTankSetupDialog templates", () => {
     fireEvent.change(screen.getByLabelText("Goal"), { target: { value: "Pick a cache" } });
     await screen.findByRole("option", { name: "Storage team" });
     fireEvent.change(screen.getByLabelText("Template"), { target: { value: "ttt_1" } });
-    expect(await screen.findByText("Cy")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Edit Cy" })).toBeTruthy();
     // X1: loading says rows are new agents, never silently replacing existing chats.
     expect(screen.getByText(/Each template participant starts as a new agent/)).toBeTruthy();
     expect(screen.getByLabelText("Title")).toHaveValue("Cache");
     expect(screen.getByLabelText("Goal")).toHaveValue("Pick a cache");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Cy" }));
     expect(screen.getByLabelText("Instructions for Cy")).toHaveValue("Argue for SQLite.");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(await screen.findByText(/Persona “gone” is no longer available/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Start Think Tank" }));
     expect(screen.getByRole("alert").textContent).toContain("unavailable settings");
-    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[1]);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Edit / })[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Existing agent" }), { target: { value: "a_one" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     fireEvent.click(screen.getByRole("button", { name: "Start Think Tank" }));
@@ -191,7 +248,7 @@ describe("ThinkTankSetupDialog templates", () => {
     expect(await screen.findByText("Replace the current setup?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByText("Replace the current setup?")).toBeNull());
-    expect(screen.getByText("Ari")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Edit Ari" })).toBeTruthy();
     expect(screen.getByLabelText("Template")).toHaveValue("");
   });
 
@@ -208,7 +265,9 @@ describe("ThinkTankSetupDialog templates", () => {
       fireEvent.change(picker, { target: { value: id } });
       fireEvent.click(screen.getByRole("button", { name: "Add" }));
     }
+    fireEvent.click(screen.getByRole("button", { name: "Edit Bea" }));
     fireEvent.change(screen.getByLabelText("Instructions for Bea"), { target: { value: "Be skeptical." } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply participant settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Save setup…" }));
     fireEvent.change(screen.getByLabelText("Template name"), { target: { value: "Pair" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -288,6 +347,7 @@ describe("ThinkTankSetupDialog templates", () => {
     fireEvent.change(screen.getByLabelText("Template"), { target: { value: "ttt_1" } });
     expect(await screen.findByText(/high effort is no longer available for opus/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Edit Cy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Launch settings…" }));
     expect(await screen.findByRole("radio", { name: "high (unavailable)" })).toBeChecked();
     const apply = screen.getByRole("button", { name: "Apply changes" });
     expect(apply).toBeDisabled();
@@ -296,6 +356,7 @@ describe("ThinkTankSetupDialog templates", () => {
     fireEvent.click(screen.getByLabelText("Fast mode (unavailable)"));
     await waitFor(() => expect(apply).toBeEnabled());
     fireEvent.click(apply);
+    fireEvent.click(await screen.findByRole("button", { name: "Apply participant settings" }));
     await waitFor(() => expect(screen.queryByText(/no longer available for opus/)).toBeNull());
   });
 
@@ -319,6 +380,7 @@ describe("ThinkTankSetupDialog templates", () => {
     renderDialog();
     fireEvent.change(await screen.findByRole("combobox", { name: "Existing agent" }), { target: { value: "a_one" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Ari" }));
     const field = screen.getByLabelText("Instructions for Ari") as HTMLTextAreaElement;
     fireEvent.change(field, { target: { value: "😀".repeat(8000) } });
     expect(Array.from(field.value)).toHaveLength(8000);
@@ -358,9 +420,11 @@ describe("ThinkTankSetupDialog templates", () => {
     await screen.findByRole("option", { name: "Storage team" });
     fireEvent.change(screen.getByLabelText("Template"), { target: { value: "ttt_1" } });
     fireEvent.click(await screen.findByRole("button", { name: "Edit Cy" }));
-    const editor = await screen.findByRole("dialog", { name: "Edit Cy" });
+    fireEvent.click(screen.getByRole("button", { name: "Launch settings…" }));
+    const editor = await screen.findByRole("dialog", { name: "Launch settings for Cy" });
     fireEvent.keyDown(editor, { key: "Escape" });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Edit Cy" })).toHaveFocus());
     expect(screen.getByLabelText("Instructions for Cy")).toHaveValue("Argue for SQLite.");
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Edit Cy" }), { key: "Escape" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit Cy" })).toHaveFocus());
   });
 });

@@ -1,5 +1,6 @@
 import { AutoGrowTextarea } from "../../components/ui";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog";
+import { PencilIcon } from "../../components/ui/icons";
 import { IncludeOtherProjects, useProjectFirst } from "../../components/ui/IncludeOtherProjects";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDialogFocusReturn } from "../../components/ui/useDialogFocusReturn";
@@ -75,11 +76,11 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
   const [files, setFiles] = useState<DraftAttachment[]>([]);
   const picker = useRef<HTMLInputElement>(null);
   const [launchFor, setLaunchFor] = useState<"" | "participant" | "judge">("");
-  const [editing, setEditing] = useState("");
-  const [replacing, setReplacing] = useState("");
-  const [replacement, setReplacement] = useState("");
+  const [editing, setEditing] = useState<{ row: Row; index: number } | null>(null);
+  const [editLaunch, setEditLaunch] = useState(false);
   const returnFocus = useRef("");
   const [pick, setPick] = useState("");
+  const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [showValidation, setShowValidation] = useState(false);
   const [commandID, setCommandID] = useState(newCommandID);
@@ -101,6 +102,9 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
     .sort((a, b) => (a.project + a.name).localeCompare(b.project + b.name)), [agents, projects.data, rows]);
   // Added rows stay in `rows` whatever this list shows (FS-21.R58).
   const choices = useProjectFirst({ items: candidates, project: originProject, selected: pick, clearSelected: () => setPick(""), resetKey: `${open}:${originProject}` });
+  const searchTerm = search.trim().toLocaleLowerCase();
+  const matches = choices.visible.filter((agent) =>
+    `${agent.name} ${projectTitle(agent.project)}`.toLocaleLowerCase().includes(searchTerm));
 
   /** unavailable names a launch choice the current catalogs no longer offer,
    *  so the row is repaired instead of silently substituted (FS-21.R61). */
@@ -134,17 +138,15 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
   // response never replaces edits made after requesting it (FS-21.R61).
   useEffect(() => { loadToken.current++; }, [snapshot]);
 
-  const update = (key: string, patch: Partial<Row>) => setRows((current) => current.map((r) => r.key === key ? { ...r, ...patch } : r));
-  const move = (index: number, delta: number) => setRows((current) => {
-    const next = [...current];
-    const [row] = next.splice(index, 1);
-    next.splice(index + delta, 0, row);
-    return next;
-  });
+  const update = (key: string, patch: Partial<Row>) => {
+    setRows((current) => current.map((r) => r.key === key ? { ...r, ...patch } : r));
+    setCommandID(newCommandID());
+  };
   const reset = () => {
     setTitle(""); setGoal(""); setRows([]); setOpenings(false); setJudge(null); setInstructions(""); setFiles([]); setError(""); setPick(""); setCommandID(newCommandID());
     setShowValidation(false);
     setTemplateID(""); setBaseline(""); setSaving(false); setSaveName(""); setSaveNote("");
+    setSearch("");
   };
   const attach = (list: FileList) => {
     const next = addFiles(files, list);
@@ -154,9 +156,11 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
   };
 
   const addExisting = () => {
-    const agent = agents[pick];
+    const agent = matches.find((candidate) => candidate.agent_id === pick);
     if (!agent) return;
-    setRows((current) => [...current, { key: agent.agent_id, agentID: agent.agent_id, label: agent.name, project: agent.project, runtime: runtimeLabel(agent.model, agent.effort), limit: DEFAULT_LIMIT, mayLeave: true, instructions: "" }]);
+    const row = { key: newCommandID(), agentID: agent.agent_id, label: agent.name, project: agent.project, runtime: runtimeLabel(agent.model, agent.effort), limit: DEFAULT_LIMIT, mayLeave: true, instructions: "" };
+    setRows((current) => current.some((existing) => existing.agentID === agent.agent_id) ? current : [...current, row]);
+    setCommandID(newCommandID());
     setPick("");
   };
 
@@ -254,11 +258,13 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
     });
   };
 
-  const editRow = rows.find((r) => r.key === editing);
-  const closeEdit = () => {
-    returnFocus.current = editing;
-    setEditing("");
+  const editRow = editing?.row;
+  const original = rows.find((row) => row.key === editRow?.key);
+  const closeEdit = (key = editRow?.key ?? "") => {
+    returnFocus.current = key || "add";
+    setEditing(null);
   };
+  const edit = (patch: Partial<Row>) => setEditing((current) => current && { ...current, row: { ...current.row, ...patch } });
 
   return (
     <>
@@ -266,7 +272,7 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
         <Dialog.Portal>
           <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
           <Dialog.Content
-            className="dialog-content think-tank-setup"
+            className="dialog-content dialog-layout dialog-layout-split think-tank-setup"
             data-ui="dialog"
             data-slot="content"
             data-variant="default"
@@ -284,13 +290,16 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
               else dialogFocus.onCloseAutoFocus(event);
             }}
           >
-            <Dialog.Title>New Think Tank</Dialog.Title>
-            <Dialog.Description>Independent agents discuss one goal in turn. Each keeps its own conversation.</Dialog.Description>
-            <form className="config-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+            <header>
+              <Dialog.Title data-slot="title">New Think Tank</Dialog.Title>
+              <Dialog.Description>Independent agents discuss one goal in turn. Each keeps its own conversation.</Dialog.Description>
+            </header>
+            <form className="dialog-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+              <div className="config-form dialog-scroll-body" data-slot="body">
               <div className="form-field">
                 <label htmlFor="think-tank-template">Template</label>
                 <select id="think-tank-template" value={templateID} onChange={(e) => requestTemplate(e.target.value)}>
-                  <option value="">Blank setup</option>
+                  <option value="">{templateID ? "Blank setup" : "Use template…"}</option>
                   {(templates.templates ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select>
                 {templates.hasNextPage && (
@@ -333,50 +342,28 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
                     const problem = unavailable(r.launch);
                     return (
                       <li key={r.key} className="think-tank-setup-row" data-unavailable={problem ? "true" : undefined}>
-                        <div className="think-tank-setup-name"><strong>{r.label}</strong><span>{projectTitle(r.project)}{r.launch ? " · new agent" : ""}</span>{r.runtime && <span className="think-tank-setup-runtime">{r.runtime}</span>}</div>
+                        <div className="think-tank-setup-name"><strong>{index + 1}. {r.label}</strong><span>{projectTitle(r.project)}{r.launch ? " · new agent" : ""}</span>{r.runtime && <span className="think-tank-setup-runtime">{r.runtime}</span>}</div>
                         {problem && <p className="form-error think-tank-setup-problem">{problem} Edit or remove this participant.</p>}
                         <label>Turn limit<input type="number" min={1} max={1000} value={r.limit} onChange={(e) => update(r.key, { limit: Number(e.target.value) })} /></label>
                         <label className="think-tank-check"><input type="checkbox" checked={r.mayLeave} onChange={(e) => update(r.key, { mayLeave: e.target.checked })} /> May leave</label>
-                        <div className="think-tank-setup-order">
-                          <button type="button" className="ad-button-icon" disabled={index === 0} onClick={() => move(index, -1)} aria-label={`Move ${r.label} earlier`}>↑</button>
-                          <button type="button" className="ad-button-icon" disabled={index === rows.length - 1} onClick={() => move(index, 1)} aria-label={`Move ${r.label} later`}>↓</button>
-                          <button type="button" id={`think-tank-edit-${r.key}`} aria-label={`Edit ${r.label}`}
-                            onClick={() => { if (r.launch) setEditing(r.key); else { setReplacing(r.key); setReplacement(""); } }}>Edit</button>
-                          <button type="button" className="ad-button-danger" onClick={() => setRows((c) => c.filter((x) => x.key !== r.key))}>Remove</button>
-                        </div>
-                        {replacing === r.key && (
-                          <div className="think-tank-setup-add think-tank-setup-replace">
-                            <select value={replacement} onChange={(e) => setReplacement(e.target.value)} aria-label={`Replace ${r.label} with`}>
-                              <option value="">Replace with another agent</option>
-                              {choices.visible.map((a) => <option key={a.agent_id} value={a.agent_id}>{`${a.name} (${projectTitle(a.project)})`}</option>)}
-                            </select>
-                            <button type="button" disabled={!replacement} onClick={() => {
-                              const agent = agents[replacement];
-                              if (!agent) return;
-                              update(r.key, { agentID: agent.agent_id, label: agent.name, project: agent.project, runtime: runtimeLabel(agent.model, agent.effort) });
-                              setReplacing("");
-                              document.getElementById(`think-tank-edit-${r.key}`)?.focus();
-                            }}>Replace</button>
-                            <button type="button" onClick={() => { setReplacing(""); document.getElementById(`think-tank-edit-${r.key}`)?.focus(); }}>Cancel</button>
-                          </div>
-                        )}
-                        <details className="think-tank-setup-instructions" open={r.instructions !== "" || undefined}>
-                          <summary>Instructions for {r.label}</summary>
-                          <AutoGrowTextarea aria-label={`Instructions for ${r.label}`} value={r.instructions} rows={2}
-                            onChange={(e) => { update(r.key, { instructions: clipRunes(e.target.value, MAX_INSTRUCTIONS) }); setCommandID(newCommandID()); }}
-                            placeholder="Optional: direction for this participant in this room only." />
-                        </details>
+                        <button type="button" className="ad-button-icon" id={`think-tank-edit-${r.key}`} aria-label={`Edit ${r.label}`}
+                          onClick={() => setEditing({ row: { ...r }, index })}><PencilIcon /></button>
                       </li>
                     );
                   })}
                 </ol>
                 {rows.length < MAX_PARTICIPANTS && (
                   <>
-                    <button type="button" className="ad-button-primary think-tank-setup-new" onClick={() => setLaunchFor("participant")}>+ Add new agent…</button>
+                    <button type="button" id="think-tank-edit-add" className="ad-button-secondary think-tank-setup-new" onClick={() => { returnFocus.current = "add"; setLaunchFor("participant"); }}>New agent…</button>
+                    <div className="form-field">
+                      <label htmlFor="think-tank-search-agents">Search existing chats</label>
+                      <input id="think-tank-search-agents" type="search" value={search} placeholder="Name or project"
+                        onChange={(event) => { setSearch(event.target.value); setPick(""); }} />
+                    </div>
                     <div className="think-tank-setup-add">
                       <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Existing agent">
-                        <option value="">Or choose an existing agent</option>
-                        {choices.visible.map((a) => <option key={a.agent_id} value={a.agent_id}>{[`${a.name} (${projectTitle(a.project)})`, runtimeLabel(a.model, a.effort), a.state === "busy" && "busy"].filter(Boolean).join(" · ")}</option>)}
+                        <option value="">{matches.length ? "Choose an existing chat" : "No matching chats"}</option>
+                        {matches.map((a) => <option key={a.agent_id} value={a.agent_id}>{[`${a.name} (${projectTitle(a.project)})`, runtimeLabel(a.model, a.effort), a.state === "busy" && "busy"].filter(Boolean).join(" · ")}</option>)}
                       </select>
                       <button type="button" onClick={addExisting} disabled={!pick}>Add</button>
                     </div>
@@ -412,8 +399,9 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
                 {saveNote && <p className="form-hint" role="status">{saveNote}</p>}
                 <p className="form-hint">Saves the participants and discussion settings, not the title, goal or files.</p>
               </div>
+              </div>
               {(error || showValidation && problems[0]) && <p className="form-error" role="alert">{error || problems[0]}</p>}
-              <div className="form-actions">
+              <div className="form-actions" data-slot="actions">
                 <button type="button" onClick={onClose} disabled={create.isPending}>Cancel</button>
                 <button type="submit" className="ad-button-primary" disabled={create.isPending}>{create.isPending ? "Starting…" : "Start Think Tank"}</button>
               </div>
@@ -443,20 +431,88 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
           setCommandID(newCommandID());
         }}
       />
-      {editRow?.launch && (
+      {editing && editRow && original && (
+        <Dialog.Root open={!editLaunch} onOpenChange={(next) => { if (!next) closeEdit(); }}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
+            <Dialog.Content className="dialog-content dialog-layout dialog-layout-readable" data-ui="dialog" data-slot="content" data-variant="default"
+              onCloseAutoFocus={(event) => event.preventDefault()}>
+              <Dialog.Title data-slot="title">Edit {original.label}</Dialog.Title>
+              <Dialog.Description>Participant settings for this room</Dialog.Description>
+              <div className="config-form dialog-scroll-body" data-slot="body">
+                {editRow.launch ? (
+                  <>
+                    <button type="button" onClick={() => setEditLaunch(true)}>Launch settings…</button>
+                    {unavailable(editRow.launch) && <p className="form-error">{unavailable(editRow.launch)}</p>}
+                  </>
+                ) : (
+                  <div className="form-field">
+                    <label htmlFor="think-tank-replacement">Replace {original.label} with</label>
+                    <select id="think-tank-replacement" value={editRow.agentID}
+                      onChange={(event) => {
+                        if (event.target.value === original.agentID) {
+                          edit({ agentID: original.agentID, label: original.label, project: original.project, runtime: original.runtime });
+                          return;
+                        }
+                        const agent = choices.visible.find((candidate) => candidate.agent_id === event.target.value);
+                        if (agent) edit({ agentID: agent.agent_id, label: agent.name, project: agent.project, runtime: runtimeLabel(agent.model, agent.effort) });
+                      }}>
+                      <option value={original.agentID}>Keep {original.label}</option>
+                      {choices.visible.map((agent) => <option key={agent.agent_id} value={agent.agent_id}>{agent.name} ({projectTitle(agent.project)})</option>)}
+                    </select>
+                  </div>
+                )}
+                <div className="form-field">
+                  <label htmlFor="think-tank-row-instructions">Instructions for {editRow.label}</label>
+                  <AutoGrowTextarea id="think-tank-row-instructions" value={editRow.instructions} rows={3}
+                    onChange={(event) => edit({ instructions: clipRunes(event.target.value, MAX_INSTRUCTIONS) })} />
+                  <p className="form-hint">Only this participant receives these instructions.</p>
+                </div>
+                <div className="form-field">
+                  <label htmlFor="think-tank-row-order">Speaking position</label>
+                  <select id="think-tank-row-order" value={editing.index} onChange={(event) => setEditing({ row: editRow, index: Number(event.target.value) })}>
+                    {rows.map((row, index) => <option key={row.key} value={index}>{index + 1}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="form-actions" data-slot="actions">
+                <button type="button" className="ad-button-danger" onClick={() => {
+                  const index = rows.indexOf(original);
+                  const next = rows[index + 1] ?? rows[index - 1];
+                  setRows((current) => current.filter((row) => row.key !== original.key));
+                  setCommandID(newCommandID());
+                  closeEdit(next?.key ?? "add");
+                }}>Remove</button>
+                <button type="button" onClick={() => closeEdit()}>Cancel</button>
+                <button type="button" className="ad-button-primary"
+                  disabled={!!editRow.agentID && editRow.agentID !== original.agentID && !choices.visible.some((agent) => agent.agent_id === editRow.agentID)}
+                  onClick={() => {
+                    setRows((current) => {
+                      const next = current.filter((row) => row.key !== editRow.key);
+                      next.splice(editing.index, 0, editRow);
+                      return next;
+                    });
+                    setCommandID(newCommandID());
+                    closeEdit();
+                  }}>Apply participant settings</button>
+              </div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
+      {editLaunch && editRow?.launch && (
         <NewAgentModal
           key={editRow.key}
           open
           groupPicker={false}
-          title={`Edit ${editRow.label}`}
+          title={`Launch settings for ${editRow.label}`}
           configureLabel="Apply changes"
           initialProject={editRow.launch.project}
           initialLaunch={editRow.launch}
-          onClose={closeEdit}
+          onClose={() => setEditLaunch(false)}
           onConfigure={(params) => {
             const launch: ThinkTankLaunch = { role: params.role, project: params.project, backend: params.backend, model: params.model, effort: params.effort, fast: params.fast, name: params.name };
-            update(editRow.key, { launch, label: params.name || "New agent", project: params.project, runtime: runtimeLabel(params.model, params.effort) });
-            setCommandID(newCommandID());
+            edit({ launch, label: params.name || "New agent", project: params.project, runtime: runtimeLabel(params.model, params.effort) });
           }}
         />
       )}

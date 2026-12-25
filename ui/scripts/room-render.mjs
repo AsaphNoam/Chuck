@@ -123,9 +123,9 @@ await server.listen();
 const browser = await chromium.launch();
 let failed = false;
 try {
-  for (const skin of ["", "sky-grove", "studio", ...(interaction ? ["boring-night"] : [])]) {
+  for (const skin of ["", "sky-grove", "studio", "boring-night"]) {
     for (const width of (process.env.ROOM_WIDTHS ?? "1024,1440").split(",").map(Number)) {
-      const context = await browser.newContext({ viewport: { width, height: interaction ? 720 : 1100 } });
+      const context = await browser.newContext({ viewport: { width, height: interaction ? 720 : 960 } });
       if (interaction) await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       await context.addInitScript((hydrated) => {
         // Stub the controller's event-source fallback within the isolated browser.
@@ -182,6 +182,18 @@ try {
       const shown = await ready.waitFor({ timeout: 15_000 }).then(() => true, () => false);
       if (matrix && shown) await page.getByLabel("Fixture appearance").selectOption(skin || "core");
       await page.waitForTimeout(600);
+      if (live && shown) {
+        const layout = await page.evaluate(() => {
+          const room = document.querySelector(".think-tank-workspace").getBoundingClientRect();
+          const discussion = document.querySelector(".think-tank-discussion").getBoundingClientRect();
+          const composer = document.querySelector(".think-tank-composer").getBoundingClientRect();
+          const status = document.querySelector(".think-tank-status").getBoundingClientRect();
+          const rail = document.querySelector(".think-tank-side").getBoundingClientRect();
+          return { composerBottom: composer.bottom, statusBottom: status.bottom, roomBottom: room.bottom, discussionRight: discussion.right, railLeft: rail.left };
+        });
+        assert(layout.composerBottom <= layout.roomBottom && layout.statusBottom <= layout.composerBottom);
+        assert(layout.discussionRight <= layout.railLeft);
+      }
       const out = join(outDir, `room-${state}-${skin || "core"}-${width}.png`);
       if (interaction) await checkInteraction(page, out.slice(0, -4));
       await page.screenshot({ path: out, fullPage: true });
@@ -224,6 +236,7 @@ async function checkInteraction(page, capturePath) {
   await page.getByText("Write-through with TTL.", { exact: true }).click({ button: "right" });
   await page.getByRole("button", { name: "Annotate whole entry" }).click();
   const tray = page.getByRole("complementary", { name: "Pending room annotations" });
+  await page.getByRole("textbox", { name: "Message the room" }).click({ trial: true });
   const instruction = tray.getByRole("textbox", { name: "Instruction", exact: true });
   await instruction.fill("Compare freshness guarantees.");
   await tray.getByRole("radio", { name: "New agent" }).check();
@@ -231,9 +244,16 @@ async function checkInteraction(page, capturePath) {
   const expand = tray.getByRole("button", { name: "Expand pending annotations" });
   assert.equal(await expand.evaluate((button) => button === document.activeElement), true);
   assert.equal(await instruction.isVisible(), false);
-  for (const name of ["Files 1", "Commands 0", "Save setup", "Pause", "End discussion"]) {
+  for (const name of ["Files 1", "Commands 0", "Pause", "Room actions"]) {
     await page.getByRole("button", { name, exact: true }).click({ trial: true });
   }
+  const actions = page.getByRole("button", { name: "Room actions" });
+  await actions.press("Enter");
+  await page.getByRole("button", { name: "End discussion" }).press("Enter");
+  const end = page.getByRole("dialog", { name: "End this discussion?" });
+  await end.getByRole("button", { name: "Cancel" }).press("Escape");
+  await end.waitFor({ state: "hidden" });
+  await page.locator(".think-tank-action-menu > button:focus").waitFor();
   await page.screenshot({ path: `${capturePath}-tray-collapsed.png` });
   await expand.press("Enter");
   assert.equal(await instruction.inputValue(), "Compare freshness guarantees.");

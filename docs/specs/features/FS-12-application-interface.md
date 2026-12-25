@@ -1,6 +1,6 @@
 # FS-12 — Core interface design
 
-**Status:** Partial
+**Status:** Current
 **Code:** `ui/src` · **Journeys:** J2–J9, J11, J14
 **Absorbed:** —
 
@@ -639,7 +639,7 @@ Requirements are user-observable.
   always-visible indicator (operator request 2026-12-02). While the dashboard stream is open the
   header shows nothing in that place; connecting, reconnecting and down still show their state.
 
-- **R76 (planned) — Keep the desktop Think Tank discussion in view.** Supersede R64's
+- **R76 — Keep the desktop Think Tank discussion in view.** Supersede R64's
   arrangement and repeated instructions for the overview, openings and discussion. Put the
   project back link, title, Files and Commands counts, Pause or its current equivalent and
   a labelled room actions menu on one compact line when space permits. Omit the routine
@@ -658,7 +658,7 @@ Requirements are user-observable.
   Long content, open files and annotations must leave message and recovery actions reachable.
   Retain R64's source, focus and error behavior, ended history and read-only treatment.
 
-- **R77 (planned) — Size dialogs for their content.** Give New Think Tank two generous
+- **R77 — Size dialogs for their content.** Give New Think Tank two generous
   columns for goal/options and speaking order when space permits. Stack in reading order
   when constrained. Files and Commands use wide lists with source, project and row action
   together. Save template and End discussion use a shorter readable form with room for long
@@ -989,7 +989,7 @@ Requirements are user-observable.
   visible while counts change. The arc takes 3.2 seconds per turn and is still under reduced motion.
   *Verify:* `ActiveProjectNav.test.tsx`, the visual matrix fixture and a rendered browser pass.
 
-- **A46 (planned)** (R76–R77) — Repeat A36 with R76's new hierarchy in all four appearances
+- **A46** (R76–R77) — Repeat A36 with R76's new hierarchy in all four appearances
   at 1024 and 1440px, including 720px height. At 1440 × 960 with a short title and goal,
   three participants and a long thread, see title, latest turn, queue status and composer
   together without scrolling the page. Check the absence of a routine Live badge, Goal above
@@ -1042,6 +1042,10 @@ Requirements are user-observable.
   desaturated/common-geometry comparison, and a genuine finished-run timeline.
 
 ## 7. Traceability
+
+- Think Tank desktop (R76–R77/A46): `ui/src/features/thinktank/ThinkTankPage.tsx`,
+  `ThinkTankSetupDialog.tsx`, `ui/src/styles/features/think-tank.css`, and
+  `ui/scripts/room-render.mjs`.
 
 - Shell, routes, and core mark: `ui/src/App.tsx`, `ui/src/routes.tsx`,
   `ui/src/components/shell/`.

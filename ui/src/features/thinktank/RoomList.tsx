@@ -5,7 +5,7 @@ import { useProjects } from "../../api/config";
 import { projectTitle as projectTitleOf } from "../../lib/labels";
 import { agentConversationPath } from "../../lib/agentConversation";
 import type { ThinkTankSummary } from "../../schemas/thinkTank";
-import { endReasonText, judgeText, phaseLabel, roomTitle, thinkTankPath } from "./roomText";
+import { judgeText, phaseLabel, roomTitle, summaryStatus, thinkTankPath, type RoomStatus } from "./roomText";
 
 /** RoomList discovers rooms on their originating project and in Archive,
  *  including after the project is removed (FS-21.R39, FS-05.R39). Each room is
@@ -71,25 +71,7 @@ function writeCollapsed(collapsed: boolean) {
   }
 }
 
-type Tone = "active" | "attention" | "paused" | "ended" | "waiting";
-
-/** cardStatus is the card's one attention/activity line: who is speaking,
- *  why the room waits, or how it ended. Judge state has its own footer slot. */
-function cardStatus(room: ThinkTankSummary): { tone: Tone; text: string } {
-  const name = (id: string) => room.roster.find((m) => m.agent_id === id)?.name ?? "A participant";
-  if (room.phase === "ended") {
-    if (room.hold) return { tone: "attention", text: room.hold };
-    return { tone: room.judge_status === "failed" ? "attention" : "ended", text: endReasonText(room.end_reason) || "Discussion ended." };
-  }
-  if (room.hold) return { tone: "attention", text: room.hold };
-  if (room.control === "paused") return { tone: "paused", text: "Paused." };
-  if (room.active_attempts.length > 1) return { tone: "active", text: `Writing openings: ${room.active_attempts.map((a) => name(a.agent_id)).join(", ")}` };
-  if (room.active_attempts.length === 1) return { tone: "active", text: `${name(room.active_attempts[0].agent_id)} is speaking.` };
-  if (room.control === "end_requested") return { tone: "waiting", text: "Ending." };
-  return { tone: "waiting", text: phaseLabel(room.phase) };
-}
-
-const STATE_CHIP: Record<Tone, { symbol: string; label: string }> = {
+const STATE_CHIP: Record<RoomStatus["tone"], { symbol: string; label: string }> = {
   active: { symbol: "●", label: "Active" },
   waiting: { symbol: "●", label: "Active" },
   paused: { symbol: "Ⅱ", label: "Paused" },
@@ -118,7 +100,7 @@ function RoomSymbol() {
 function RoomCard({ room, showOrigin }: { room: ThinkTankSummary; showOrigin: boolean }) {
   const projects = useProjects();
   const projectTitle = (id: string) => projectTitleOf(projects.data, id);
-  const status = cardStatus(room);
+  const status = summaryStatus(room);
   const chip = STATE_CHIP[status.tone];
   const speaking = new Set(room.active_attempts.map((a) => a.agent_id));
   const participants = room.roster.filter((m) => m.role === "participant");

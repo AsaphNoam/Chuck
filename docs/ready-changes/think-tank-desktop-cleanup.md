@@ -1,6 +1,6 @@
 # Think Tank desktop cleanup
 
-**State:** Waiting to start
+**State:** Implemented, awaiting review
 
 **Why:** The operator approved the compact right-sidebar design and the room, setup,
 dialog and agent-tab changes on 2026-12-25.

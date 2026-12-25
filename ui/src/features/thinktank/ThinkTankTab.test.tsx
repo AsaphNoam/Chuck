@@ -51,7 +51,8 @@ it("links the room and every other surviving member, omitting this agent", async
   expect(screen.queryByRole("link", { name: /Gone/ })).toBeNull();
   expect(screen.getByText("Gone (unavailable)")).toBeInTheDocument();
   expect(screen.queryByRole("button")).toBeNull();
-  expect(screen.queryByText(/Judge|turns left|Discussion/)).toBeNull();
+  expect(screen.getByText("Discussion", { exact: true })).toBeInTheDocument();
+  expect(screen.getByLabelText("Remaining participant turns")).toHaveTextContent(/turns remaining/);
 });
 
 it("moves active-turn emphasis with running attempts and clears it when settled", async () => {
@@ -76,11 +77,12 @@ it("keeps one group per room, including ended rooms, with long names intact", as
   const long = "A very long participant name that keeps going well past any compact width";
   response = rooms([
     room({ active_attempts: [attempt("a_one")] }),
-    room({ room_id: "tt_old", title: "Old decision", phase: "ended", roster: [me, { ...fixture.room.roster[0], agent_id: "a_long", name: long }] }),
+    room({ room_id: "tt_old", title: "Old decision", phase: "ended", total_remaining: 9, roster: [me, { ...fixture.room.roster[0], agent_id: "a_long", name: long }] }),
   ]);
   renderTab();
   expect(await screen.findByRole("link", { name: "Old decision" })).toHaveAttribute("href", "/think-tank/tt_old");
   expect(screen.getByRole("link", { name: long })).toHaveAttribute("data-state", "settled");
+  expect(screen.getByText("—", { exact: true })).toHaveAttribute("aria-label", "Remaining participant turns");
   expect(screen.getAllByRole("navigation")).toHaveLength(2);
 });
 
