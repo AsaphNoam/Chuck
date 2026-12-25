@@ -3022,7 +3022,10 @@ publishes a candidate, retries with weaker settings or owns process cleanup.
 and TS-15.R1–R10 through distinct check and sidecar policies. Share only identical isolation,
 configuration and disposal decisions. Preserve frozen routing, exact model and tier checks,
 Claude nonpersistent close, Codex title confirmation where required and delete-as-archive.
-Keep Codex ephemeral fork and read-only confirmation distinct from ordinary fork support.
+Require the applicable disposal capability to be advertised as an object before allocating
+a temporary session. Other advertised capabilities do not substitute for that offer.
+Check the Codex ephemeral fork offer and proof independently of read-only mode
+confirmation and ordinary fork support.
 Keep R133's Antigravity allocation, proof and fallback rules private to that route.
 Preserve unsupported selections and failure reasons. The existing operation owner records
 the exact temporary session, enforces deadlines, cancellation and disposal, reports cleanup

@@ -265,6 +265,13 @@ func handle(msg *rpcMessage) {
 				"resume": map[string]any{}, "list": map[string]any{}, "close": map[string]any{}, "delete": map[string]any{},
 				"fork": map[string]any{}, "additionalDirectories": map[string]any{}, "subagents": map[string]any{},
 			}}
+			caps := res["agentCapabilities"].(map[string]any)["sessionCapabilities"].(map[string]any)
+			switch os.Getenv("FAKEACP_MALFORMED_DISPOSAL") {
+			case "close":
+				caps["close"] = nil
+			case "delete":
+				caps["delete"] = false
+			}
 			if os.Getenv("FAKEACP_IMAGE_INPUT") != "" {
 				res["agentCapabilities"].(map[string]any)["promptCapabilities"] = map[string]any{"image": true}
 			}

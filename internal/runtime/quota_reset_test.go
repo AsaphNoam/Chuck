@@ -4,7 +4,30 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/AsaphNoam/Chuck/internal/backend"
 )
+
+func TestRegisteredProvidersQuotaResetPolicy(t *testing.T) {
+	observed := utc("2026-10-18T08:00:00Z")
+	reset := utc("2026-10-18T14:00:00Z")
+	want := map[string]*time.Time{
+		"claude-acp": &reset, "codex-acp": &reset,
+		"opencode-acp": nil, "antigravity-acp": nil,
+	}
+	for _, kind := range backend.Types() {
+		t.Run(kind, func(t *testing.T) {
+			expected, ok := want[kind]
+			if !ok {
+				t.Fatal("registered adapter needs a reviewed reset expectation")
+			}
+			got, intervention := resolveQuotaReset(kind, "Usage limit reached. Try again at 2pm.", rateLimitEvidence{}, observed, time.UTC)
+			if intervention || (got == nil) != (expected == nil) || got != nil && !got.Equal(*expected) {
+				t.Fatalf("reset = %v, intervention = %v, want %v without intervention", got, intervention, expected)
+			}
+		})
+	}
+}
 
 func mustZone(t *testing.T, name string) *time.Location {
 	t.Helper()

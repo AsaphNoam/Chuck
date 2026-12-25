@@ -30,8 +30,7 @@ func (p isolatedSessionProfile) advertisesDisposal(initRes json.RawMessage) bool
 	if p.disposal == "" || json.Unmarshal(initRes, &body) != nil {
 		return false
 	}
-	_, ok := body.AgentCapabilities.SessionCapabilities[p.disposal]
-	return ok
+	return isObject(body.AgentCapabilities.SessionCapabilities[p.disposal])
 }
 
 // Claude's isolated session starts with no work settings or built-in tools.

@@ -75,8 +75,10 @@ Follow the selected skill. Archives are not live queues.
   The shared-checkout suite collected a mixed source tree. Loopback verification on
   pinned `157fcedd` records its statuses in shared resources `provider-architecture-evidence/`.
   Follow-on review of `a07f248c`, `510d61f5` and `157fcedd` found PROVIDER-DISPOSAL-1,
-  PROVIDER-BINDING-1 and PROVIDER-PARITY-1 below. Route together to the provider
-  repair owner before extending these policies. The orchestrator schedules the shared runtime slot.
+  PROVIDER-BINDING-1 and PROVIDER-PARITY-1 below. The repair is in the commit titled
+  "Validate isolated provider offers and bind sidecar policy". The independent check
+  and pinned completion results remain owed. Evidence is in shared resources
+  `provider-fix-evidence/`. The orchestrator schedules the check and shared runtime slot.
   TURN-TRIAL and the separate Cancel findings finish before execution lands TS-01.R57–R58.
   Provider chat and startup integration follow in that slot. Remaining provider-policy
   and history work are listed in the change.

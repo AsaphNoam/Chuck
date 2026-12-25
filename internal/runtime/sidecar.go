@@ -246,8 +246,32 @@ type SidecarOutcome struct {
 // can run.
 // Codex's native route also needs the adapter to advertise ephemeral forks.
 func SidecarRoutes(backendType string) (native, fresh bool) {
-	ok := backendType == "claude-acp" || backendType == "codex-acp"
-	return ok, ok
+	policy := sidecarPolicyFor(backendType)
+	return policy.native != "", policy.disposal != ""
+}
+
+type sidecarNativeRoute string
+
+const (
+	sidecarClaudeResume sidecarNativeRoute = "claude-resume"
+	sidecarCodexFork    sidecarNativeRoute = "codex-fork"
+)
+
+type sidecarPolicy struct {
+	isolatedSessionProfile
+	native          sidecarNativeRoute
+	requireReadOnly bool
+}
+
+func sidecarPolicyFor(backendType string) sidecarPolicy {
+	switch backendType {
+	case "claude-acp":
+		return sidecarPolicy{isolatedSessionProfile: isolatedSessionProfileFor(backendType), native: sidecarClaudeResume}
+	case "codex-acp":
+		return sidecarPolicy{isolatedSessionProfile: isolatedSessionProfileFor(backendType), native: sidecarCodexFork, requireReadOnly: true}
+	default:
+		return sidecarPolicy{}
+	}
 }
 
 // codexEphemeralForkVersion is the patched codex-acp ephemeral-fork contract.
@@ -266,10 +290,8 @@ func advertisesCodexEphemeralFork(initRes json.RawMessage) bool {
 	return json.Unmarshal(initRes, &r) == nil && r.Meta.Chuck.EphemeralForkVersion == codexEphemeralForkVersion
 }
 
-// sidecarNative reports whether spec runs the native route.
-func sidecarNative(spec SidecarSpec) bool {
-	native, _ := SidecarRoutes(spec.Selection.BackendType)
-	return native && spec.Origin != nil && spec.Origin.SessionID != "" && spec.Origin.Cwd != ""
+func (p sidecarPolicy) canOpenNative(origin *SidecarOrigin) bool {
+	return p.native != "" && origin != nil && origin.SessionID != "" && origin.Cwd != ""
 }
 
 // codexSidecarDisabledFeatures turns off every capability the pinned Codex
@@ -480,8 +502,11 @@ func (s *sidecarSink) toolAttempted() bool {
 // returning. A native attempt that could not run, and whose resources were
 // disposed, falls back to the fresh route on the same selection (R2).
 func (c *ChatRuntime) RunSidecar(ctx context.Context, spec SidecarSpec) SidecarOutcome {
-	run := c.runSidecarRoute
-	native := sidecarNative(spec)
+	policy := sidecarPolicyFor(spec.Selection.BackendType)
+	run := func(ctx context.Context, spec SidecarSpec, native bool) SidecarOutcome {
+		return c.runSidecarRoute(ctx, spec, policy, native)
+	}
+	native := policy.canOpenNative(spec.Origin)
 	if spec.Selection.BackendType == antigravityBackendType {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, sidecarTimeout(spec))
@@ -542,7 +567,7 @@ func sidecarTimeout(spec SidecarSpec) time.Duration {
 	return SidecarDefaultTimeout
 }
 
-func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, native bool) SidecarOutcome {
+func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, policy sidecarPolicy, native bool) SidecarOutcome {
 	route := SidecarRouteFresh
 	if native {
 		route = SidecarRouteNative
@@ -553,10 +578,9 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 		out.Status, out.Reason = status, reason
 		return out
 	}
-	if _, fresh := SidecarRoutes(spec.Selection.BackendType); !fresh || spec.Selection.OnSessionCreated == nil {
+	if policy.disposal == "" || spec.Selection.OnSessionCreated == nil {
 		return fail(SidecarUnavailable, "This provider has no isolated sidecar route.")
 	}
-	profile := isolatedSessionProfileFor(spec.Selection.BackendType)
 	if strings.TrimSpace(spec.Instructions) == "" || len(spec.Instructions)+len(spec.Input) > SidecarMaxInputBytes {
 		return fail(SidecarFailed, "The operation input is empty or exceeds its bound.")
 	}
@@ -587,7 +611,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 		}
 		return fail(SidecarFailed, "The provider adapter could not start.")
 	}
-	driven := c.driveSidecar(runCtx, as, spec, profile, native, cwd, sink)
+	driven := c.driveSidecar(runCtx, as, spec, policy, native, cwd, sink)
 	driven.Consumer, driven.AttemptID, driven.Route, driven.Backend = out.Consumer, out.AttemptID, out.Route, out.Backend
 	driven.Provenance = out.Provenance
 	if driven.ModelID == "" {
@@ -600,7 +624,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 		// Stop the provider turn before disposal; disposal still bounds itself.
 		_ = as.transport.Notify("session/cancel", map[string]any{"sessionId": driven.SessionID})
 	}
-	driven.Cleaned = c.disposeIsolatedSession(as, profile.disposal, driven.SessionID, cwd)
+	driven.Cleaned = c.disposeIsolatedSession(as, policy.disposal, driven.SessionID, cwd)
 	if driven.Status == SidecarSucceeded {
 		switch {
 		case !driven.Cleaned:
@@ -619,7 +643,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 	return driven
 }
 
-func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec SidecarSpec, profile isolatedSessionProfile, native bool, cwd string, sink *sidecarSink) SidecarOutcome {
+func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec SidecarSpec, policy sidecarPolicy, native bool, cwd string, sink *sidecarSink) SidecarOutcome {
 	sel := spec.Selection
 	var out SidecarOutcome
 	fail := func(status SidecarStatus, reason string) SidecarOutcome {
@@ -642,10 +666,10 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		return callFailed(err)
 	}
 	if checkACPVersion(initRes) != nil || !negotiateCapabilities(initRes, clientOffer{SessionFailure: true}).SessionFailure ||
-		!profile.advertisesDisposal(initRes) {
+		!policy.advertisesDisposal(initRes) {
 		return fail(SidecarUnavailable, "The provider adapter cannot dispose a temporary session.")
 	}
-	opening, refusal := sidecarSessionOpeningFor(spec, profile, native, cwd, initRes)
+	opening, refusal := policy.opening(spec, native, cwd, initRes)
 	if refusal != "" {
 		return fail(SidecarUnavailable, refusal)
 	}
@@ -683,7 +707,7 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		// Another model or tier would not be the originating selection (R2).
 		return fail(SidecarUnavailable, "The provider did not accept the originating model selection.")
 	}
-	if profile.explicitTitle {
+	if policy.explicitTitle {
 		// An explicit name suppresses Codex's automatic title-model turn.
 		if _, err := as.transport.Call(ctx, "session/prompt", map[string]any{"sessionId": sess.SessionID,
 			"prompt": []map[string]any{{"type": "text", "text": "/rename " + sidecarName}}}); err != nil {
@@ -739,12 +763,15 @@ type sidecarSessionOpening struct {
 	ephemeral       bool
 }
 
-// sidecarSessionOpeningFor builds the route from the frozen selection and
+// opening builds the route from the frozen selection and
 // live offer. The caller owns session creation, recording and disposal.
-func sidecarSessionOpeningFor(spec SidecarSpec, profile isolatedSessionProfile, native bool, cwd string, initRes json.RawMessage) (sidecarSessionOpening, string) {
+func (p sidecarPolicy) opening(spec SidecarSpec, native bool, cwd string, initRes json.RawMessage) (sidecarSessionOpening, string) {
+	if p.disposal == "" || native && !p.canOpenNative(spec.Origin) {
+		return sidecarSessionOpening{}, "This provider has no isolated sidecar route for the selection."
+	}
 	sel := spec.Selection
-	opening := sidecarSessionOpening{method: "session/new", requireReadOnly: sel.BackendType == "codex-acp"}
-	opening.ephemeral = native && opening.requireReadOnly
+	opening := sidecarSessionOpening{method: "session/new", requireReadOnly: p.requireReadOnly}
+	opening.ephemeral = native && p.native == sidecarCodexFork
 	if opening.ephemeral && !advertisesCodexEphemeralFork(initRes) {
 		return sidecarSessionOpening{}, "The provider adapter cannot fork a conversation without saving it."
 	}
@@ -762,7 +789,7 @@ func sidecarSessionOpeningFor(spec SidecarSpec, profile isolatedSessionProfile, 
 		// Claude resolves the saved conversation relative to its project cwd.
 		opening.params["cwd"] = spec.Origin.Cwd
 	}
-	if profile.claudeOptions {
+	if p.claudeOptions {
 		options, ok := claudeIsolatedSessionOptions(sel.Routing, sel.ModelID)
 		if !ok {
 			return sidecarSessionOpening{}, "The provider routing cannot be reproduced in isolation."
@@ -783,16 +810,15 @@ func sidecarSessionOpeningFor(spec SidecarSpec, profile isolatedSessionProfile, 
 }
 
 func (opening sidecarSessionOpening) refusal(raw json.RawMessage) string {
-	if !opening.requireReadOnly {
-		return ""
-	}
-	var modes struct {
-		Modes *struct {
-			CurrentModeID string `json:"currentModeId"`
-		} `json:"modes"`
-	}
-	if json.Unmarshal(raw, &modes) != nil || modes.Modes == nil || modes.Modes.CurrentModeID != codexSidecarMode {
-		return "The provider did not confirm a read-only session, so the operation was not started."
+	if opening.requireReadOnly {
+		var modes struct {
+			Modes *struct {
+				CurrentModeID string `json:"currentModeId"`
+			} `json:"modes"`
+		}
+		if json.Unmarshal(raw, &modes) != nil || modes.Modes == nil || modes.Modes.CurrentModeID != codexSidecarMode {
+			return "The provider did not confirm a read-only session, so the operation was not started."
+		}
 	}
 	if opening.ephemeral && !confirmsCodexEphemeralFork(raw) {
 		return "The provider did not confirm the fork is unsaved, so the operation was not started."
