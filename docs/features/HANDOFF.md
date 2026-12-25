@@ -59,12 +59,11 @@ Follow the selected skill. Archives are not live queues.
   answer reached the successor in the control. Desktop keyboard targeting and
   paired phone touch targeting passed in Chrome, including retained drafts and
   the stale phone outcome. The final phone refresh fix preserves draft input and
-  disables actions on read failure. Evidence is in project resources under
-  `async-codex-questions/`. The first full plain run on `c564fb10` found two Steer
-  fixtures using selectorless promotion against a two-entry queue. Both passed
-  on `91eeac5b^`, before R83 tightened that contract. The coordinator has the
-  result. Next is independent implementation review. Signed-in Codex and
-  physical phone push remain release acceptance gates.
+  disables actions on read failure. All 2,035 UI tests and the embed build passed
+  on `e46b03a6`. Both full Go variants, the build and the spec checks passed on
+  `f2df504a` after the R83 fixture repair. Evidence is in project resources under
+  `async-codex-questions/`. Next is independent implementation review. Signed-in
+  Codex and physical phone push remain release acceptance gates.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
