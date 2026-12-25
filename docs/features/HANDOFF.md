@@ -124,8 +124,10 @@ Follow the selected skill. Archives are not live queues.
   checks of quota admission, unwritten markers and the state writer inventory passed.
   Process-free SQLite tests cover claim-before-write, replay and draft refusal. A mutation
   that incorrectly transferred files on refusal failed its test. Broad checks stay with the
-  coordinator on a combined pin. Review ordinary Send before migrating promotion, Steer and
-  Send now as separate checkpoints.
+  coordinator on a combined pin. Independent review of ordinary Send at `a42f13d9`
+  closed cleanly. Eleven focused server tests passed twice shuffled and two runtime
+  FTS5 race checks passed. The replay test caught a dropped replay flag. Next, migrate
+  promotion, Steer and Send now as separate checkpoints.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -350,11 +352,6 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
-
-- [Application services R83 ordinary Send](../ready-changes/application-services-and-server-composition.md) —
-  review the checkpoint titled `Extract ordinary Send admission` for TS-01.R75/R83,
-  TS-02.R73, TS-03.R99 and TS-08.R188. Check replay, recovery settlement, attachment
-  ownership, and admission before asynchronous delivery.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
