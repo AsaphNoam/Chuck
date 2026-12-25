@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -137,10 +136,9 @@ func (s *Server) dispatchReadyTasks(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	budget := s.taskConcurrencyBudget()
 	capacityBlocked := s.taskSweepCapacityBlocked
 	if capacityBlocked {
-		free, err := s.stateStore.TaskRuntimeCapacityFree(budget)
+		free, err := s.stateStore.TaskRuntimeCapacityFree(s.taskConcurrencyBudget())
 		if err != nil {
 			s.log.Debug("task dispatch read runtime capacity failed", "err", err)
 			return
@@ -176,7 +174,10 @@ func (s *Server) dispatchReadyTasks(ctx context.Context) {
 			s.taskSweepCapacityBlocked = capacityBlocked
 			return
 		}
-		admitted, ok, full, err := s.stateStore.AdmitReadyTask(task.TaskID, plan, budget)
+		if s.beforeTaskAdmission != nil {
+			s.beforeTaskAdmission()
+		}
+		admitted, ok, full, err := s.admitReadyTask(task.TaskID, plan)
 		capacityBlocked = capacityBlocked || full
 		if err != nil {
 			s.log.Debug("task admission failed", "task", task.TaskID, "err", err)
@@ -200,6 +201,17 @@ func (s *Server) dispatchReadyTasks(ctx context.Context) {
 		s.taskSweepAfter = ready[len(ready)-1].ReadyCursor()
 		s.taskSweepCapacityBlocked = capacityBlocked
 	}
+}
+
+func (s *Server) admitReadyTask(taskID string, plan state.TaskReservation) (state.Task, bool, bool, error) {
+	if plan.Claim == state.ClaimBorrowed {
+		return s.stateStore.AdmitReadyTask(taskID, plan, 0)
+	}
+	// Order the charged reservation with settings publication. Planning and
+	// runtime startup stay outside this critical section.
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	return s.stateStore.AdmitReadyTask(taskID, plan, s.taskConcurrencyBudget())
 }
 
 // planTaskStart decides what this start would do to a runtime before anything is
@@ -591,16 +603,15 @@ func (s *Server) failTaskStart(task state.Task, reason string) {
 	}
 }
 
-// taskConcurrencyBudget reads the install-wide budget fresh, so changing it takes
-// effect on the next pass without a restart (FS-16.R21).
+// A zero budget defers charged work until the settings can be read again.
+// An absent field in a readable config still gets the configured default.
 func (s *Server) taskConcurrencyBudget() int {
-	cfg := s.cfg
-	if fromDisk, err := s.configStore.ReadConfig(); err == nil {
-		cfg = fromDisk
+	cfg, err := s.configStore.ReadConfig()
+	if err != nil {
+		s.log.Debug("read task concurrency budget failed", "err", err)
+		return 0
 	}
-	if cfg.TaskConcurrency <= 0 {
-		return config.DefaultTaskConcurrency
-	}
+	normalizeTaskConcurrency(&cfg)
 	return cfg.TaskConcurrency
 }
 

@@ -62,6 +62,9 @@ parallel copy of them.
   failed attempt (FS-16.R25), so contention cannot exhaust work. Slot accounting is derived from
   committed runtime claims and recomputed at startup, never held only in memory (INV §9), so it cannot
   drift into a permanent deadlock after a crash.
+  Each charged reservation is ordered with publication of the install-wide setting and uses the
+  limit current at reservation time. If settings cannot be read, ordinary dispatch defers charged
+  starts until a successful read. Borrowed starts remain outside this budget.
   A dispatch pass and every start it admits run for the server's lifetime, whichever caller
   requested the pass. An HTTP request that commits ready work may trigger dispatch, but its end or
   disconnect never cancels a start or spends an attempt. Beginning shutdown cancels in-flight starts

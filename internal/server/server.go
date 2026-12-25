@@ -215,6 +215,8 @@ type Server struct {
 	// afterQuotaAdmission runs after a quota continuation's provider boundary
 	// commits; tests race a Stop there. Nil in production.
 	afterQuotaAdmission func(agentID string)
+	// beforeTaskAdmission lets tests publish settings after a task is planned.
+	beforeTaskAdmission func()
 	// beforeFollowUpPublication lets tests change the origin or cancel the
 	// attempt after the isolated runtime has returned and settled.
 	beforeFollowUpPublication func(runtime.SidecarOutcome)
@@ -260,6 +262,7 @@ type Server struct {
 
 	// configMu serializes read-modify-write of config.json across PUT
 	// /api/config and PUT /api/remote so neither erases the other's field.
+	// It also orders charged task reservations with setting changes.
 	configMu sync.Mutex
 	// Follow-up formulation state (TS-16.R7); created on first use.
 	followUpOnce sync.Once

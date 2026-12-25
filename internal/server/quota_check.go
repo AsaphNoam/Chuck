@@ -245,6 +245,7 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 	if !cfg.AutoContinue {
 		return state.QuotaIntent{}, false
 	}
+	normalizeTaskConcurrency(&cfg)
 	fresh, err := s.stateStore.GetQuota(q.AgentID)
 	if err != nil || fresh.State != state.QuotaClaimed || fresh.EpisodeID != q.EpisodeID || fresh.AttemptToken != q.AttemptToken || fresh.NextAction != state.QuotaActionCheck {
 		return state.QuotaIntent{}, false
@@ -285,7 +286,7 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 		return deferBusy()
 	}
 	defer s.releaseAgentStart(a.Project, q.AgentID)
-	if eligible, err := s.quotaWorkEligible(fresh); err != nil {
+	if eligible, err := s.quotaWorkEligible(fresh, cfg.TaskConcurrency); err != nil {
 		if errors.Is(err, state.ErrQuotaOwner) {
 			return hold("owner_unavailable")
 		}
@@ -301,7 +302,7 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 		}
 		return state.QuotaIntent{}, false
 	}
-	if eligible, err := s.stateStore.StartEligibleQuotaCheck(fresh, spec.BackendType, s.taskConcurrencyBudget()); err != nil {
+	if eligible, err := s.stateStore.StartEligibleQuotaCheck(fresh, spec.BackendType, cfg.TaskConcurrency); err != nil {
 		if errors.Is(err, state.ErrQuotaOwner) {
 			return hold("owner_unavailable")
 		}

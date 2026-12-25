@@ -167,6 +167,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 	if !cfg.AutoContinue {
 		return
 	}
+	normalizeTaskConcurrency(&cfg)
 	if q.State != state.QuotaClaimed {
 		token := mintHookToken()
 		if err := s.stateStore.ClaimQuota(q.AgentID, q.EpisodeID, q.Revision, token); err != nil {
@@ -228,7 +229,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			s.registry.ReconsiderQuotaChatQueue(q.AgentID, reservationGeneration)
 		}
 	}()
-	if eligible, err := s.quotaWorkEligible(q); err != nil {
+	if eligible, err := s.quotaWorkEligible(q, cfg.TaskConcurrency); err != nil {
 		if errors.Is(err, state.ErrQuotaOwner) {
 			hold("owner_unavailable")
 		} else {
@@ -311,7 +312,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		}
 	} else if errors.Is(err, state.ErrNotFound) {
 		if q.Owner.Kind == "task" {
-			admitted, err := s.stateStore.AdmitQuotaTaskResume(q, s.taskConcurrencyBudget())
+			admitted, err := s.stateStore.AdmitQuotaTaskResume(q, cfg.TaskConcurrency)
 			if err != nil {
 				if errors.Is(err, state.ErrQuotaOwner) {
 					hold("owner_unavailable")
@@ -474,7 +475,7 @@ func (s *Server) quotaContinuationSelection(q state.QuotaIntent, generation stri
 
 // quotaWorkEligible has no owner/runtime side effects. Both check admission
 // and continuation use the same current owner, capacity and busy predicates.
-func (s *Server) quotaWorkEligible(q state.QuotaIntent) (bool, error) {
+func (s *Server) quotaWorkEligible(q state.QuotaIntent, budget int) (bool, error) {
 	if _, err := s.stateStore.ReadRunning(q.AgentID); err == nil {
 		status, err := s.stateStore.ReadStatus(q.AgentID)
 		if err != nil {
@@ -486,7 +487,7 @@ func (s *Server) quotaWorkEligible(q state.QuotaIntent) (bool, error) {
 	} else if !errors.Is(err, state.ErrNotFound) {
 		return false, err
 	}
-	return s.stateStore.QuotaWorkEligible(q, s.taskConcurrencyBudget())
+	return s.stateStore.QuotaWorkEligible(q, budget)
 }
 
 func (s *Server) beginQuotaRoomTurn(q state.QuotaIntent, generation, turn string) (state.ThinkTankAttempt, error) {

@@ -541,17 +541,18 @@ The only dashboard session start observed between the two PUTs was a resume of
 wake-enabled mail at 18:14:58 and its transcript shows mail delivery at 18:15:06.
 This fits ordinary mail wake. No surviving task row shows a start in that interval.
 
-**Must fix — confirmed by inspection, incident link undetermined** (FS-16.R21,
-TS-10.R17, INV §5). At v0.31.0 and `15170fcc`, `internal/server/task_dispatcher.go`
-reads the budget once at line 140 and passes it to each admission at line 179.
-The settings PUT in `config_handlers.go` can finish between those steps. With four
-claims, a pass that read seven can still reserve a fifth after four is saved.
-The SQL count is atomic against the supplied value. A config read error can also
-restore a higher startup value for that pass (taskConcurrencyBudget).
-Serialize charged reservations with budget publication and retain the last valid
-limit on read failure or defer charged work. Verify by pausing before reservation,
-saving four, then releasing the pass and checking the fifth waits, including after
-a read error. No runtime reproduction attempted.
+**Must fix — repair pending independent check** (FS-16.R21, TS-10.R17, INV §§5/17).
+The ordinary dispatcher could admit a fifth charged task after the limit fell
+from seven to four, or after a read failure restored the startup budget.
+Charged reservations now share the settings publication lock, and a config
+read failure defers charged work. Quota admission reuses its validated settings
+snapshot under the same lock. Before the repair, both regression cases moved
+the fifth task to running after the settings PUT lowered the limit. The repair
+keeps the task ready at its original revision until capacity returns.
+Two shuffled focused FTS5 race runs passed. Both sequential Go variants, spec
+checks and the build passed on `99bf028c` plus the repair. Both admission
+regressions also passed on `dd605a0a` plus the repair. The independent check
+is owed under the medium fix route. The incident link remains undetermined.
 
 On recurrence the operator should preserve aligned disk, swap, pressure and process
 samples, dashboard exit status and admission-time budget, claim, generation and

@@ -390,6 +390,68 @@ func TestTheBudgetLimitsRuntimesWithoutNarrowingReadiness(t *testing.T) {
 	}
 }
 
+// FS-16.R21 / TS-10.R17 — a save while dispatch is planning governs the
+// reservation, and a subsequent config read failure cannot increase capacity.
+func TestTaskAdmissionUsesPublishedBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failRead bool
+	}{
+		{name: "limit lowered during dispatch"},
+		{name: "config unreadable after limit lowered", failRead: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, _ := wakeTestServer(t)
+			h := srv.routes()
+			save := func(limit int) {
+				t.Helper()
+				rec := doRequest(t, h, http.MethodPut, "/api/config", map[string]any{"task_concurrency": limit})
+				if rec.Code != http.StatusOK {
+					t.Fatalf("save task concurrency %d: %d %s", limit, rec.Code, rec.Body)
+				}
+			}
+			save(7)
+			for i := 0; i < 4; i++ {
+				holder := newLaunchTask(t, srv, fmt.Sprintf("holder %d", i))
+				attempt := fmt.Sprintf("ta_holder%d", i)
+				_, admitted, _, err := srv.stateStore.AdmitReadyTask(holder.TaskID, state.TaskReservation{
+					AttemptID: attempt, Generation: attempt, AgentID: fmt.Sprintf("a_holder%d", i), Claim: state.ClaimCreated,
+				}, 7)
+				if err != nil || !admitted {
+					t.Fatalf("seed holder %d: admitted=%t err=%v", i, admitted, err)
+				}
+			}
+			fifth := newLaunchTask(t, srv, "fifth")
+			path := filepath.Join(srv.configStore.Home(), "config.json")
+			if tc.failRead {
+				save(4)
+				if err := os.Rename(path, path+".held"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				srv.beforeTaskAdmission = func() { save(4) }
+			}
+			srv.dispatchReadyTasks(context.Background())
+			srv.taskStarts.Wait()
+			srv.beforeTaskAdmission = nil
+			task, err := srv.stateStore.ReadTask(fifth.TaskID)
+			if err != nil || task.State != state.TaskReady || task.Revision != fifth.Revision {
+				t.Fatalf("fifth changed while admission was unavailable: state=%s revision=%d, want ready revision=%d, err=%v",
+					task.State, task.Revision, fifth.Revision, err)
+			}
+			if tc.failRead {
+				if err := os.Rename(path+".held", path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			save(5)
+			srv.dispatchReadyTasks(context.Background())
+			srv.taskStarts.Wait()
+			waitTaskState(t, srv, fifth.TaskID, state.TaskRunning)
+		})
+	}
+}
+
 // FS-04.R43 — the budget is a setting with a shipped default of ten, read fresh
 // so a change takes effect without a restart.
 func TestTaskConcurrencyBudgetDefaultsToTen(t *testing.T) {
