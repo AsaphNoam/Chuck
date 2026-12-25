@@ -1,6 +1,6 @@
 # FS-12 — Core interface design
 
-**Status:** Current
+**Status:** Partial
 **Code:** `ui/src` · **Journeys:** J2–J9, J11, J14
 **Absorbed:** —
 
@@ -639,6 +639,35 @@ Requirements are user-observable.
   always-visible indicator (operator request 2026-12-02). While the dashboard stream is open the
   header shows nothing in that place; connecting, reconnecting and down still show their state.
 
+- **R76 (planned) — Keep the desktop Think Tank discussion in view.** Supersede R64's
+  arrangement and repeated instructions for the overview, openings and discussion. Put the
+  project back link, title, Files and Commands counts, Pause or its current equivalent and
+  a labelled room actions menu on one compact line when space permits. Omit the routine
+  Live/Running badge and repeated page headings. Keep opening and exceptional states explicit.
+  Put Save setup, End discussion and eligible Delete in the menu, retaining confirmations.
+  Keep pipeline navigation,
+  attention, pause progress, pending input and recovery actions visible. Room details disclose
+  identity, start time and settings. Keep the goal, speaker and draft easy to locate together.
+  Give the discussion the remaining width immediately below the header. It scrolls independently
+  of its bottom composer and right sidebar. Put the expandable Goal card first in that sidebar,
+  above the Participants heading and count. Give each participant a separate card with a leading
+  accent matching their message tint and initials under FS-21.R64. Show name, project, runtime,
+  state, completed/limit turns and an explicit Private chat link when available. Offer eligible
+  limit increases and instruction details through named participant actions. Place Final synthesis
+  and Room details below the cards. Retain judge state and repair. Omit repeated explanations.
+  Long content, open files and annotations must leave message and recovery actions reachable.
+  Retain R64's source, focus and error behavior, ended history and read-only treatment.
+
+- **R77 (planned) — Size dialogs for their content.** Give New Think Tank two generous
+  columns for goal/options and speaking order when space permits. Stack in reading order
+  when constrained. Files and Commands use wide lists with source, project and row action
+  together. Save template and End discussion use a shorter readable form with room for long
+  names, consequences, errors and actions. Use consistent titles, spacing, dismissal and
+  footer placement across these dialogs. Keep actions reachable at short heights. Retain
+  drafts on failure, show Retry for failed reads, distinguish empty results and return focus
+  to the opener or its menu trigger. Escape closes the innermost picker or menu first.
+  Existing dialogs elsewhere keep their current dimensions and behavior.
+
 ## 3. States & transitions
 
 - **Route change:** the persistent shell remains visually stable while the current-route
@@ -959,6 +988,16 @@ Requirements are user-observable.
   state. At 1024px, with a 120-character title in the open `+n` menu, every row's name and ring stay
   visible while counts change. The arc takes 3.2 seconds per turn and is still under reduced motion.
   *Verify:* `ActiveProjectNav.test.tsx`, the visual matrix fixture and a rendered browser pass.
+
+- **A46 (planned)** (R76–R77) — Repeat A36 with R76's new hierarchy in all four appearances
+  at 1024 and 1440px, including 720px height. At 1440 × 960 with a short title and goal,
+  three participants and a long thread, see title, latest turn, queue status and composer
+  together without scrolling the page. Check the absence of a routine Live badge, Goal above
+  separate participant cards, matched speaker tints and right-aligned user bubbles. Repeat
+  with duplicate initials, a long roster, code and tables. Check opening, pause and retry states, long goal
+  expansion, file reader and annotation tray. Open all five dialogs by keyboard, exercise
+  long paths, failed reads, failed save and cancel end. Check no clipping, reachable actions,
+  nested Escape and focus return. *Verify:* real-browser captures and focused interaction tests.
 
 ## 6. Deviations & open decisions
 

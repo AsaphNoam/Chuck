@@ -2834,6 +2834,59 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   validation and frozen selections, R181 phone behavior and each form's submission shape.
   Where behavior differs, keep separate transitions and the comparison tests.
 
+- **R194 (planned) — Give the discussion the available desktop space.** For FS-12.R76
+  and FS-21.R64 retain R87/R115's feature boundaries and slots. In ThinkTankPage use a
+  compact header above a flexible discussion and a roughly 300px right rail, narrowing
+  toward 268px at 1024px. Target about 1060px discussion width at 1440px with the reader
+  closed. Bound the workspace to the available shell height. Let the entry list and rail
+  shrink and scroll independently while the status and growing composer stay reachable.
+  Preserve reading position and existing follow-latest behavior. When a reader leaves too
+  little width, reflow the same goal and participant controls without remounting the draft.
+  Use roomText's status and member projections. Keep the existing room action checks,
+  confirmations and error ownership when moving actions into menus. Restore keyboard focus
+  to the relevant trigger on dismissal.
+  Reuse dashboard chat bubble geometry and spacing under the room hooks. Use R99's
+  speakerSlot and semantic palette for initials, bubble fill/border and each card's leading
+  edge. Derive a distinct operator treatment from existing skin roles. Preserve Markdown,
+  code, diffs, activity, annotation selection and source identity. Keep technical content
+  scrollable within its bubble. Verify FS-12.A46 with the existing rendered room fixtures.
+
+- **R195 (planned) — Separate room addressing from workspace search.** For FS-21.R64
+  extend R97's useAutocomplete with optional room source controls in its file and command
+  groups. Keep RoomComposer responsible for the draft, selected workspace by agent id,
+  mention ranges, command id and submission. Allow participant matches independently of
+  the hook's nonempty source gate. Suppress file/command requests without an eligible source.
+  Expose a reachable source choice even with zero matches or a failed lookup. On a switch
+  or lost source, invalidate the old result list and keyboard selection immediately, keep
+  the caret and trigger, and fence late results by source and current trigger. Show the
+  selected workspace with project and duplicate-name disambiguation before insertion.
+  Return focus to the text input after selection. Preserve existing qualification, UTF-8
+  mention offsets and private composer defaults. Test FS-21.A46 including reversed response
+  order, source removal, keyboard-only selection, Escape and IME composition.
+
+- **R196 (planned) — Share dialog layout and retain feature-owned edits.** For FS-12.R77
+  extend the shared dialog presentation in components/ui with opt-in content widths and
+  consistent header, scroll body and footer slots. Keep existing defaults. Reuse ConfirmDialog
+  for Save and End. Apply wider variants to the Radix source list and two-column setup,
+  retaining R115's viewport-relative menu placement, focus trapping and nested focus return.
+  Use existing spacing and surface tokens across skins. Keep validation and pending/error
+  state with each caller. Cover unchanged default dialogs alongside FS-12.A46.
+  For FS-21.R65 keep ThinkTankSetupDialog's canonical ordered rows, project-first filtering
+  and template load fencing. Filter eligible candidates without mutating selected rows.
+  Commit one add by stable agent id. Use a shared pencil icon with an accessible row label.
+  Edit a copy keyed by row identity, reuse launch and replacement validation and apply only
+  confirmed changes. Preserve unrelated settings, instructions and order. Cancel discards
+  the edit. Restore focus by row key or to the next available control after removal.
+  Exercise FS-21.A47 including a cancelled replacement and template reuse.
+
+- **R197 (planned) — Add summary fields to membership navigation.** For FS-21.R66 extend
+  R126's ThinkTankTab rows using the existing useAgentThinkTanks summary. Reuse phase,
+  control, hold and speaker labels with the room list, using active_attempts for concurrent
+  speakers and total_remaining for the displayed ceiling. Render an ended dash independently
+  of unused allowance. Wrap status, member links and counts within narrow panes. Preserve
+  R126's routing and focus semantics. Verify FS-21.A48 without per-room detail requests,
+  new persistence or changes to project and Archive cards.
+
 ## 3. Interfaces & data shapes
 
 ### 3.1 Cascade and file contract

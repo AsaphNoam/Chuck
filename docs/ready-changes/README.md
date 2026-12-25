@@ -52,6 +52,9 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
+- [Think Tank desktop cleanup](think-tank-desktop-cleanup.md) — wider discussion, tinted
+  bubbles, separate participant cards, room input, setup, dialogs and agent membership tab.
+
 These five architecture changes preserve existing behavior. Start with execution fixtures
 and the session opener. Provider characterization, frontend work and service ordering
 tests can proceed in parallel. Land changes to shared runtime paths one at a time.

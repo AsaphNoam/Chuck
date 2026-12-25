@@ -404,6 +404,40 @@ each participant keeps its own ordinary provider session. TS-14 owns the archite
   other participants' room inputs, the judge's synthesis input and ordinary private activations
   receive no automatic copy. R55 continues to govern the judge's own instructions.
 
+- **R64 (planned) — Make the audience explicit.** Use FS-12.R76's room layout. Match
+  dashboard agent chat bubble shapes and spacing. Left-align participant messages, retaining
+  R47's distinct speaker tints across bubbles, initials and separate sidebar card accents.
+  Right-align the operator's shared messages in a distinct tint. Keep attributed names, projects,
+  entry kinds, times, exact content and technical formatting. Show who is still writing and
+  that openings appear together, without revealing withheld contributions. Combine current
+  turn, queued count and release timing in one notice, including the opening publication
+  boundary. The input says “Message everyone…” with **Send to room**. Keep R46 keyboard,
+  failure and shared mention behavior. Remove the always-visible agent selector. Offer the
+  labelled workspace choice inside file and command suggestions only, with source-qualified
+  results. Switching workspace refreshes those results without changing the draft, mentions,
+  already inserted references or audience. If the source disappears, clear stale choices and
+  allow another source or ordinary room text. No source is needed to mention a person.
+
+- **R65 (planned) — Simplify New Think Tank.** Start blank with **Use template** available.
+  Keep title, goal, attachments, independent openings and optional judge together. Search
+  eligible existing chats by name or project within R58's scope and select to add once.
+  Keep New agent separate. Show speaking order, editable numeric turn limit with step controls
+  and May leave per row. A visible pencil labelled “Edit [name]” opens that participant's
+  settings directly. Keep instructions, replacement or launch editing, move and remove
+  accessible there, with removal an explicit separate action. Preserve R62's cancel, focus
+  and row identity guarantees. Keep template save distinct from Start. Explain fresh launches
+  on reuse and what stays in the room on save. End confirmation states whether a turn finishes
+  first, whether synthesis follows and that private work continues.
+
+- **R66 (planned) — Scan rooms from a participant or judge chat.** In the Think Tank tab,
+  show a compact row per room with linked title, phase or actionable status, other members
+  and total remaining participant turns as a ceiling. Use a dash after completion. Allow rows
+  to wrap in narrow chat panes. This supersedes R57's exclusion of state and allowances.
+  Retain R57's link, active speaker, attribution and feedback rules. Keep goals, management
+  actions and full explanations in the room. Private chat, project cards and Archive stay
+  unchanged. R64–R66 use existing data and add no persisted preferences, protocol, scheduling,
+  delivery or retention changes.
+
 ## 3. States & transitions
 
 The workspace/control upgrade in R43–R51 extends the existing room lifecycle;
@@ -713,6 +747,24 @@ completion; R37 defines partial opening publication and pending input on End.
   participant's text with the goal. Verify the other participant, the judge, ordinary private
   turns and shared history receive no automatic copy. Reload and inspect both participant
   instructions as the operator. *Verify:* fake-provider activation and room-read integration tests.
+
+- **A46 (planned)** (R64) — During parallel openings and a live turn, type plain text,
+  mention one of two identically named agents and choose files and commands from different
+  workspaces. Change or lose the selected source. Verify attribution, preserved draft on
+  refusal and shared publication at the correct boundary without private delivery or turn
+  changes. Verify no hidden answer leaks and that Private chat opens only a surviving agent.
+  Match each speaker's bubbles to their sidebar card before and after reload and departure.
+  *Verify:* composer tests and a rendered fake-provider journey.
+
+- **A47 (planned)** (R65) — Repeat A41 with search, add a new agent and an existing chat,
+  edit each by keyboard via its pencil, cancel and reopen, replace, reorder and remove.
+  Verify instructions and limits follow the correct row. Save and reuse a template, then
+  start once with the intended roster. *Verify:* setup tests and rendered creation journey.
+
+- **A48 (planned)** (R66) — Repeat A40 with status and remaining turns visible. Check
+  simultaneous speakers, failed, paused and ended rooms, judge membership, unavailable
+  names, narrow wrapping and keyboard links. Verify private Send/Steer is unchanged.
+  *Verify:* agent tab tests and rendered chat journey in each appearance.
 
 ## 6. Deviations & open decisions
 
