@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -339,6 +340,127 @@ func TestThinkTankResumeFailureHoldsRoomOnce(t *testing.T) {
 	if promptCount(t, promptLog) != 0 {
 		t.Fatal("a held room sent a turn")
 	}
+}
+
+// TS-14.R6: the post-resume activation can decline after committing admission.
+// Settlement must be visible before the callback hands control back to Resume.
+func TestThinkTankResumeCompensatesCommittedRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{name: "transport closed"},
+		{name: "start error", err: errors.New("could not prepare prompt")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, promptLog, ids, _ := thinkTankTestServer(t)
+			agents := strings.Split(ids, ",")
+			room := createTestRoom(t, srv, agents, 2)
+			stopForRoom(t, srv, agents[0])
+			p := srv.roomProgression
+			var generation string
+			p.activate = func(_ context.Context, id string, begin roomTurnAdmission) (bool, error) {
+				generation = srv.registry.Generation(id)
+				if err := begin(generation, "refused-turn"); err != nil {
+					t.Fatal(err)
+				}
+				return false, tc.err
+			}
+			var settled state.ThinkTankDetail
+			resume := p.resume
+			p.resume = func(ctx context.Context, id string, after func() error) *runtime.APIError {
+				return resume(ctx, id, func() error {
+					startErr := after()
+					var err error
+					settled, err = srv.stateStore.ReadThinkTank(room)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if settled.Active != nil || len(settled.Attempts) != 1 ||
+						settled.Attempts[0].State != state.ThinkTankAttemptFailed ||
+						settled.Attempts[0].Generation != generation ||
+						settled.Attempts[0].TurnID != "refused-turn" ||
+						!strings.Contains(settled.Room.Hold, "could not start") ||
+						settled.Members[0].Completed != 0 || settled.Members[0].Checkpoint != 0 {
+						t.Fatalf("refusal at resume boundary: %+v", settled)
+					}
+					srv.roomTurns.mu.Lock()
+					capture := srv.roomTurns.captures[id]
+					srv.roomTurns.mu.Unlock()
+					if capture != nil {
+						t.Fatal("refused attempt still owns capture")
+					}
+					return startErr
+				})
+			}
+			d, err := srv.stateStore.ReadThinkTank(room)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.progressTurns(context.Background(), d)
+			if settled.Room.RoomID == "" {
+				t.Fatal("resume callback did not run")
+			}
+			if tc.err == nil {
+				stopForRoom(t, srv, agents[0])
+			} else {
+				waitRunning(t, srv, agents[0], false)
+			}
+			got, err := srv.stateStore.ReadThinkTank(room)
+			if err != nil || got.Room.Revision != settled.Room.Revision || promptCount(t, promptLog) != 0 {
+				t.Fatalf("late exit changed settlement or a prompt escaped: %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+// FS-21.R32, TS-14.R2: End can commit between a failed participant Resume
+// and handling its result. The judge must still be admitted.
+func TestThinkTankEndDuringFailedResumeAdmitsJudge(t *testing.T) {
+	srv, promptLog, ids, _ := thinkTankTestServer(t)
+	agents := strings.Split(ids, ",")
+	d, err := srv.stateStore.CreateThinkTank(state.ThinkTankCreate{
+		CommandID: "end-during-resume", Goal: "Choose", OriginProject: "tmpproj",
+		JudgeConfig: `{"role":"impl","project":"tmpproj","interface":"chat"}`,
+		Members: []state.ThinkTankMember{
+			{AgentID: agents[0], AgentName: "First", Project: "tmpproj", Cap: 2},
+			{AgentID: agents[1], AgentName: "Second", Project: "tmpproj", Cap: 2},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := d.Room.RoomID
+	stopForRoom(t, srv, agents[0])
+	script := filepath.Join(t.TempDir(), "failing-acp")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	srv.registry.Chat().SetCommand(script)
+	p := srv.roomProgression
+	resume := p.resume
+	p.resume = func(ctx context.Context, id string, after func() error) *runtime.APIError {
+		ae := resume(ctx, id, after)
+		if ae == nil {
+			t.Fatal("participant resume succeeded")
+		}
+		ended, err := srv.stateStore.EndThinkTank(room)
+		if err != nil || ended.Room.JudgeStatus != state.ThinkTankJudgeReady {
+			t.Fatalf("End: %+v, %v", ended.Room, err)
+		}
+		return ae
+	}
+	ctx := context.Background()
+	p.progressTurns(ctx, d)
+	srv.registry.Chat().SetCommand(buildFakeACP(t))
+	srv.progressThinkTank(ctx, room) // reserve and launch the judge
+	srv.progressThinkTank(ctx, room) // admit the judge
+	got, err := srv.stateStore.ReadThinkTank(room)
+	if err != nil || got.Room.Hold != "" || got.Active == nil ||
+		got.Active.Turn != state.ThinkTankTurnJudge || got.Active.AgentID != got.Room.JudgeAgentID {
+		t.Fatalf("judge admission after End: %+v, %v", got, err)
+	}
+	waitPrompts(t, promptLog, 1)
 }
 
 // TT2-02: a room that moves while its stopped speaker resumes leaves the

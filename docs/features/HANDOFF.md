@@ -1393,6 +1393,16 @@ retains host integration, live Codex and paired-phone verification for implement
   closure, preserving independent opening eligibility across sibling revisions.
   Verify End still admits the judge and a current resume failure still holds once.
 
+  Repair checkpoint for both findings is blocked pending independent verification.
+  Committed refusals settle the exact attempt inside the resume callback. Pre-admission
+  holds check the selected opportunity and pipeline closure in the same transaction.
+  Both server regressions failed before the repair. Focused server, state and pipeline
+  checks passed twice shuffled in plain SQLite and with `-race -tags sqlite_fts5`.
+  Adjacent quota compensation, stale exit and composition race checks passed.
+  Spec checks passed. The shared coordinator owns full Go suites and build. Independent
+  review must check the resume claim boundary, judge admission after End and opening
+  eligibility after a sibling revision before removing either finding.
+
 ### Conversation and frontend architecture R193 (`9c386fa5`, TS-08.R193, TS-04.R144–R145) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Independent check `tk_fd0bbe029964f60a` verified R193-CATALOG-1, R193-CATALOG-2,

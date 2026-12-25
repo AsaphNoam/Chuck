@@ -34,6 +34,26 @@ func ttOpen(t *testing.T, st *Store, roomID, agent string, revision int64) (Thin
 	}
 }
 
+// TS-14.R23: a sibling's admission changes the revision without revoking an
+// unstarted opening's right to record a hold. The admitted sibling keeps its turn.
+func TestThinkTankOpeningHoldSurvivesSiblingAdmission(t *testing.T) {
+	st, _ := newTestStore(t)
+	d := ttCreate(t, st, true, ttMember("a", 2), ttMember("b", 2))
+	room := d.Room.RoomID
+	a, _ := ttOpen(t, st, room, "a", d.Room.Revision)
+	cur := mustTT(t, st, room)
+	if cur.Room.Revision == d.Room.Revision {
+		t.Fatal("sibling admission did not change the revision")
+	}
+	if _, err := st.HoldThinkTankOpportunity(room, d.Room.Revision, ThinkTankOpportunity{AgentID: "a", Turn: ThinkTankTurnOpening}, "stale failure"); !errors.Is(err, ErrThinkTankConflict) {
+		t.Fatalf("hold for admitted opening = %v", err)
+	}
+	held, err := st.HoldThinkTankOpportunity(room, d.Room.Revision, ThinkTankOpportunity{AgentID: "b", Turn: ThinkTankTurnOpening}, "B could not resume")
+	if err != nil || held.Room.Hold != "B could not resume" || len(held.Running) != 1 || held.Running[0].AttemptID != a.AttemptID {
+		t.Fatalf("hold for unstarted opening = %+v, %v", held, err)
+	}
+}
+
 func ttStage(t *testing.T, st *Store, a ThinkTankAttempt, receipt, msg string) {
 	t.Helper()
 	if _, err := st.StageThinkTankTurn(a.AgentID, a.Token, ThinkTankReply, msg, receipt); err != nil {

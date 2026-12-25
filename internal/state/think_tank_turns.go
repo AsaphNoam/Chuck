@@ -60,24 +60,9 @@ func (s *Store) BeginThinkTankAttempt(b ThinkTankBegin) (ThinkTankAttempt, error
 	if quotaSource != nil { // The descriptor was checked against the current room and exact next
 		// unfinished opportunity above. It bypasses only the ordinary held-turn
 		// lookup below; attempt construction remains this shared builder.
-	} else if b.Turn == ThinkTankTurnOpening {
-		// Openings are admitted independently: a sibling's start, completion,
-		// queued input or ceiling change must not veto this one, so eligibility
-		// is checked directly rather than by revision (TS-14.R23).
-		eligible := false
-		for _, o := range ThinkTankOpeningOpportunities(d) {
-			eligible = eligible || o.AgentID == b.AgentID
-		}
-		if !eligible {
-			return ThinkTankAttempt{}, thinkTankConflict("this opening can no longer start")
-		}
 	} else {
-		if d.Room.Revision != b.Revision {
-			return ThinkTankAttempt{}, thinkTankConflict("room changed since the turn was selected")
-		}
-		next, ok := NextThinkTankOpportunity(d)
-		if !ok || next.AgentID != b.AgentID || next.Turn != b.Turn {
-			return ThinkTankAttempt{}, thinkTankConflict("the selected turn is no longer next")
+		if err := requireThinkTankOpportunity(d, b.Revision, ThinkTankOpportunity{AgentID: b.AgentID, Turn: b.Turn}); err != nil {
+			return ThinkTankAttempt{}, err
 		}
 	}
 	var otherRoom int

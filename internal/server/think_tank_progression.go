@@ -84,9 +84,7 @@ func (p roomProgression) startThinkTankOpportunity(ctx context.Context, d state.
 		if next.Turn == state.ThinkTankTurnJudge {
 			reason = "The judge cannot start: " + reason
 		}
-		if held, err := p.store.SetThinkTankHold(roomID, reason); err == nil {
-			p.publish(held)
-		}
+		p.holdThinkTankOpportunity(d, next, reason)
 		return
 	}
 	// Assigned work holds the same speaker rather than racing or skipping it
@@ -100,6 +98,12 @@ func (p roomProgression) startThinkTankOpportunity(ctx context.Context, d state.
 		if fresh, err := p.store.ReadThinkTank(roomID); err == nil {
 			p.publish(fresh)
 		}
+	}
+}
+
+func (p roomProgression) holdThinkTankOpportunity(d state.ThinkTankDetail, next state.ThinkTankOpportunity, reason string) {
+	if held, err := p.store.HoldThinkTankOpportunity(d.Room.RoomID, d.Room.Revision, next, reason); err == nil {
+		p.publish(held)
 	}
 }
 
@@ -144,9 +148,7 @@ func (p roomProgression) startThinkTankTurn(ctx context.Context, d state.ThinkTa
 	var begun *state.ThinkTankAttempt
 	begin := func(generation, turnID string) error {
 		if reason := p.thinkTankIneligible(agentID); reason != "" {
-			if held, err := p.store.SetThinkTankHold(d.Room.RoomID, reason); err == nil {
-				p.publish(held)
-			}
+			p.holdThinkTankOpportunity(d, next, reason)
 			return errors.New(reason)
 		}
 		a, err := p.store.BeginThinkTankAttempt(state.ThinkTankBegin{
@@ -174,10 +176,8 @@ func (p roomProgression) startThinkTankTurn(ctx context.Context, d state.ThinkTa
 		started, err := p.activate(ctx, agentID, begin)
 		if err != nil {
 			p.log.Debug("start think tank turn", "room", d.Room.RoomID, "agent", agentID, "err", err)
-			if !p.ownsRunning(agentID) {
-				if held, holdErr := p.store.SetThinkTankHold(d.Room.RoomID, "The agent's running session is unavailable. Stop it and resume the room."); holdErr == nil {
-					p.publish(held)
-				}
+			if begun == nil && !p.ownsRunning(agentID) {
+				p.holdThinkTankOpportunity(d, next, "The agent's running session is unavailable. Stop it and resume the room.")
 			}
 		}
 		if !started {
@@ -198,9 +198,7 @@ func (p roomProgression) startThinkTankTurn(ctx context.Context, d state.ThinkTa
 		who = "A participant"
 	}
 	hold := func(reason string) {
-		if held, err := p.store.SetThinkTankHold(d.Room.RoomID, reason); err == nil {
-			p.publish(held)
-		}
+		p.holdThinkTankOpportunity(d, next, reason)
 	}
 	if ok, ae := p.wakeCandidate(agentID); ae != nil {
 		hold(who + " could not start: " + ae.Message + ". Resume it manually, or end the discussion.")
@@ -215,10 +213,13 @@ func (p roomProgression) startThinkTankTurn(ctx context.Context, d state.ThinkTa
 	ae := p.resume(ctx, agentID, func() error {
 		var err error
 		started, err = p.activate(ctx, agentID, begin)
+		if !started {
+			abandon(err)
+		}
 		// Not admitted — the gate was busy or the room moved during the
 		// resume — leaves the resumed agent running idle; the next sweep takes
 		// the running branch instead of stopping it.
-		if !started && begun == nil && (err == nil || errors.Is(err, state.ErrThinkTankConflict)) {
+		if begun == nil && errors.Is(err, state.ErrThinkTankConflict) {
 			return nil
 		}
 		return err
@@ -226,9 +227,7 @@ func (p roomProgression) startThinkTankTurn(ctx context.Context, d state.ThinkTa
 	if ae != nil {
 		p.log.Debug("resume for think tank turn", "room", d.Room.RoomID, "agent", agentID, "err", ae.Message)
 		switch {
-		case started:
-		case begun != nil:
-			abandon(errors.New(ae.Message))
+		case started || begun != nil:
 		case ae.Code != runtime.CodeConflict && ae.Code != runtime.CodeAgentArchiving && ae.Code != runtime.CodeProjectArchiving:
 			if p.thinkTankIneligible(agentID) == "" {
 				hold(who + " could not start: " + ae.Message + ". Resume it manually, or end the discussion.")

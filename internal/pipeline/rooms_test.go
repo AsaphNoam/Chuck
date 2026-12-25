@@ -585,6 +585,24 @@ func TestRoomStopReplaysCloseAfterCrashAtFence(t *testing.T) {
 	manager, lifecycle, detail := mixedRoomFixture(t, false)
 	runID := detail.Run.RunID
 	finishOrdinaryStage(t, manager, runID, "a_owner", map[string]string{"options": "A or B"})
+	stage, _, err := manager.currentStageTask(runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room, err := manager.store.ReadThinkTank(stage.RoomID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, member := range room.Members {
+		if member.SetupState == state.ThinkTankSetupPending {
+			if _, err := manager.store.ClaimThinkTankMemberSetup(stage.RoomID, member.AgentID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := manager.store.MarkThinkTankMemberSetup(stage.RoomID, member.AgentID, member.AgentName, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	run, err := manager.store.ReadPipelineRun(runID)
 	if err != nil {
 		t.Fatal(err)
@@ -595,6 +613,19 @@ func TestRoomStopReplaysCloseAfterCrashAtFence(t *testing.T) {
 		t.Fatal(err)
 	}
 	// There is no StopRoom call here: the server crashed just after the fence.
+	// TS-14.R20: pipeline closure blocks a hold even while the room still
+	// presents an eligible speaker.
+	room, err = manager.store.ReadThinkTank(stage.RoomID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, ok := state.NextThinkTankOpportunity(room)
+	if !ok {
+		t.Fatalf("room already closed at pipeline fence: %+v", room.Room)
+	}
+	if _, err := manager.store.HoldThinkTankOpportunity(stage.RoomID, room.Room.Revision, next, "late resume failure"); !errors.Is(err, state.ErrThinkTankConflict) {
+		t.Fatalf("hold after pipeline fence = %v", err)
+	}
 	if err := manager.Reconcile(context.Background(), runID); err != nil {
 		t.Fatal(err)
 	}

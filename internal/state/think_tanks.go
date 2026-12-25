@@ -1135,8 +1135,18 @@ WHERE room_id = ? AND agent_id = ? AND setup_state IN ('pending', 'launching', '
 	})
 }
 
-// SetThinkTankHold records why a room cannot progress (eligibility loss,
-// restart, setup failure). An empty reason is ignored; ResumeThinkTank clears.
+// HoldThinkTankOpportunity records a pre-admission failure only while the
+// selected opportunity and its pipeline stage still allow admission.
+func (s *Store) HoldThinkTankOpportunity(roomID string, revision int64, next ThinkTankOpportunity, reason string) (ThinkTankDetail, error) {
+	return s.openThinkTankTx(roomID, func(tx *sql.Tx, d ThinkTankDetail) error {
+		if err := requireThinkTankOpportunity(d, revision, next); err != nil {
+			return err
+		}
+		return setThinkTankHoldTx(tx, roomID, reason)
+	})
+}
+
+// SetThinkTankHold records an intervention outside opportunity selection.
 func (s *Store) SetThinkTankHold(roomID, reason string) (ThinkTankDetail, error) {
 	return s.thinkTankTx(roomID, func(tx *sql.Tx, d ThinkTankDetail) error {
 		if d.Room.Hold == reason || reason == "" {
@@ -1764,6 +1774,28 @@ func thinkTankTransition(d ThinkTankDetail) (string, string) {
 		}
 	}
 	return "", ""
+}
+
+// requireThinkTankOpportunity checks the selection for admission or a
+// pre-admission hold. Sibling revisions leave independent openings eligible
+// as long as their own phase, control, and member opportunity still match.
+func requireThinkTankOpportunity(d ThinkTankDetail, revision int64, selected ThinkTankOpportunity) error {
+	if selected.Turn == ThinkTankTurnOpening {
+		for _, next := range ThinkTankOpeningOpportunities(d) {
+			if next == selected {
+				return nil
+			}
+		}
+		return thinkTankConflict("this opening can no longer start")
+	}
+	if d.Room.Revision != revision {
+		return thinkTankConflict("room changed since the turn was selected")
+	}
+	next, ok := NextThinkTankOpportunity(d)
+	if !ok || next != selected {
+		return thinkTankConflict("the selected turn is no longer next")
+	}
+	return nil
 }
 
 // NextThinkTankOpportunity names the one turn the room may admit now, or

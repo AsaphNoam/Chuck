@@ -23,7 +23,9 @@ host activations, and REST/SSE for the UI. Shipped 2026-10-06; §5 lists the dev
   resume for stopped agents. A stopped speaker whose resume fails before its attempt commits holds
   the room with a reason rather than being retried by each sweep; a lost resume race stays
   transient, and a room that changed during the resume leaves the resumed agent running idle for
-  the next selection. Persist setup intent/reserved identities before launch effects.
+  the next selection. Verify the selected opportunity and pipeline origin in the transaction that
+  records a pre-admission hold. Independent openings retain the eligibility rules in R23.
+  Persist setup intent/reserved identities before launch effects.
   Partial setup retains created normal agents and exposes the failed slot; explicit retry does not
   silently duplicate them. Discussion starts only after setup is complete.
   Each pending setup slot claims durable `launching` state before ordinary launch; Pause/End
@@ -68,6 +70,8 @@ host activations, and REST/SSE for the UI. Shipped 2026-10-06; §5 lists the dev
   Ordinary and quota-continuation startup share exact-attempt compensation when admission
   commits but prompt preparation or status/start fails before provider delivery: remove its
   capture and fail its captured generation/turn through the existing retryable failure sweep.
+  Compensate every committed start refusal, including a refusal without an error. On resume,
+  record the failure or retain its retry obligation before the resume callback returns.
   Such failure publishes no contribution and charges no completed allowance.
 - **R7** — Read checkpoints are per-member rows. Turn admission freezes the published
   conversation head. Bounded ordered reads record contiguous delivered progress for that attempt,
