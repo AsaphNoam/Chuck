@@ -381,11 +381,8 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		if _, err := stateMgr.Touch(toAgentID); err != nil {
 			log.Debug("touch recipient failed", "agent", toAgentID, "err", err)
 		}
-		if update, err := stateMgr.Touch(fromAgentID); err == nil {
-			// Re-publish the sender with the outbound-pulse timestamp, which
-			// recompute does not persist.
-			update.LastSentAt = time.Now().UTC().Format(time.RFC3339)
-			eventBus.PublishStateUpdate(update)
+		if _, err := stateMgr.TouchSent(fromAgentID); err != nil {
+			log.Debug("touch sender failed", "agent", fromAgentID, "err", err)
 		}
 	})
 	// When an agent reads/deletes its mail, recompute + publish its state so the

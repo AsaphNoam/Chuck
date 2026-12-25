@@ -109,6 +109,14 @@ func (m *Manager) Touch(agentID string) (AgentStateUpdate, error) {
 	return m.recomputeAndPublish(agentID)
 }
 
+// TouchSent publishes the transient outbound pulse with the current state under
+// the same lock as other publications, so it cannot replay an older status.
+func (m *Manager) TouchSent(agentID string) (AgentStateUpdate, error) {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
+	return m.recomputeAndPublishSent(agentID, time.Now().UTC().Format(time.RFC3339))
+}
+
 // ApplyHook validates a per-launch token, applies one lifecycle/status update,
 // and publishes the recomputed AgentState.
 func (m *Manager) ApplyHook(token string, payload HookPayload) (AgentStateUpdate, error) {
@@ -505,6 +513,10 @@ ON CONFLICT(agent_id) DO UPDATE SET
 }
 
 func (m *Manager) recomputeAndPublish(agentID string) (AgentStateUpdate, error) {
+	return m.recomputeAndPublishSent(agentID, "")
+}
+
+func (m *Manager) recomputeAndPublishSent(agentID, lastSentAt string) (AgentStateUpdate, error) {
 	update, err := m.recompute(agentID)
 	if err != nil {
 		return AgentStateUpdate{}, err
@@ -512,6 +524,7 @@ func (m *Manager) recomputeAndPublish(agentID string) (AgentStateUpdate, error) 
 	if update.AgentID == "" {
 		return AgentStateUpdate{}, nil
 	}
+	update.LastSentAt = lastSentAt
 	if m.publisher != nil {
 		m.publisher.PublishStateUpdate(update)
 	}

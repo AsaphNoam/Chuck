@@ -137,6 +137,16 @@ chooses a look.
 
 ## Review queue
 
+- **Sender publication ordering** (FS-02.R1/R3/R7, TS-03.R7, INV §§1/5):
+  commit titled "Serialize the Sent pulse with sender state publication". Manager
+  attaches the pulse before publishing under its write lock. Controlled concurrent
+  status coverage checks live and reconnect snapshots against SQLite; MCP coverage
+  retains waking/deferred mail badges and pulses. Pre-fix MCP test fails in both cases.
+  Focused Go tests, three race runs, 48 UI store/SSE tests and `make build` passed.
+  Full `make test` is still running with loopback enabled; initial sandbox attempt
+  was blocked by bind restrictions. No provider or browser claim. Owner: assigned worker
+  completes Go closure, then independent reviewer checks this unit.
+
 - **Phone transcript paging** (FS-20.R13, TS-13.R18, INV §16): the commit titled "Page phone
   history by whole messages up to the start". Paired-phone reads fold streamed reply fragments
   before counting; View more has no page or size limit; the live window is 500 events and older

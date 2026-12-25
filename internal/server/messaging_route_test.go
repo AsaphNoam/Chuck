@@ -9,9 +9,89 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/AsaphNoam/Chuck/internal/bus"
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
+
+type pausedSentPublisher struct {
+	bus     *bus.Bus
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (p *pausedSentPublisher) PublishStateUpdate(u state.AgentStateUpdate) {
+	if u.LastSentAt != "" {
+		close(p.entered)
+		<-p.release
+	}
+	p.bus.PublishStateUpdate(u)
+}
+
+// Hold the pulse at publication while a newer status is written. The manager
+// must serialize its subsequent Touch, preserving both live and hydration order.
+func TestSentPublicationPreservesConcurrentStatus(t *testing.T) {
+	srv := testServer(t, true)
+	const id = "a_sender"
+	if err := srv.stateStore.WriteAgent(state.Agent{AgentID: id, Name: "Atlas", Backend: "claude", Interface: "chat", CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.stateStore.WriteRunning(state.RunningEntry{AgentID: id, PID: 1, SessionID: "s_sender", Interface: "chat", StartedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	p := &pausedSentPublisher{bus: srv.eventBus, entered: make(chan struct{}), release: make(chan struct{})}
+	mgr := state.NewManager(srv.stateStore, p)
+	live, unsub := srv.eventBus.Subscribe()
+	defer unsub()
+	sentDone := make(chan error, 1)
+	go func() { _, err := mgr.TouchSent(id); sentDone <- err }()
+	select {
+	case <-p.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("pulse not reached")
+	}
+	if err := srv.stateStore.WriteStatus(state.Status{AgentID: id, State: "waiting_input", Detail: "newer status"}); err != nil {
+		close(p.release)
+		t.Fatal(err)
+	}
+	statusDone := make(chan error, 1)
+	go func() { _, err := mgr.Touch(id); statusDone <- err }()
+	close(p.release)
+	for _, done := range []chan error{sentDone, statusDone} {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("publication blocked")
+		}
+	}
+	stored, err := srv.stateStore.ReadStatus(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []state.AgentStateUpdate
+	for {
+		select {
+		case ev := <-live:
+			if ev.Type == "state_update" {
+				rows = append(rows, ev.Data.(state.AgentStateUpdate))
+			}
+		default:
+			goto drained
+		}
+	}
+drained:
+	if len(rows) != 2 || rows[0].LastSentAt == "" || rows[1].State != stored.State || rows[1].Detail != stored.Detail || rows[1].LastSentAt != "" {
+		t.Fatalf("live rows = %+v, stored = %+v", rows, stored)
+	}
+	snapshot, _, _, disconnect := srv.eventBus.SubscribeWithSnapshot()
+	defer disconnect()
+	if len(snapshot) != 1 || snapshot[0].State != stored.State || snapshot[0].Detail != stored.Detail || snapshot[0].LastSentAt != "" {
+		t.Fatalf("reconnect snapshot = %+v, stored = %+v", snapshot, stored)
+	}
+}
 
 // tokenRoundTripper injects the per-agent session token header on every request.
 type tokenRoundTripper struct {
@@ -116,6 +196,9 @@ func TestSendMessagePublishesMailStateForWakingAndDeferred(t *testing.T) {
 							gotRecipient = true
 						}
 					case "a_sender":
+						if update.LastSentAt == "" {
+							t.Fatal("sender published separately from its Sent pulse")
+						}
 						if update.LastSentAt != "" {
 							gotSender = true
 						}
