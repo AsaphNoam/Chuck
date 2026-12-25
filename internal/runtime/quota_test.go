@@ -679,29 +679,40 @@ func TestQuotaNotificationIgnoredForReplayAndChildScope(t *testing.T) {
 }
 
 func TestQuotaSameIDRevisionResultDoesNotOverrideNewerUpdate(t *testing.T) {
-	update := quotaFailure("same:error", 2, "service", "warning")
-	result := quotaFailure("same:error", 1, "limit", "error")
-	c, h, ch, as := startQuotaTestAgent(t, "stream_text",
-		"FAKEACP_FAILURE_UPDATE="+update,
-		"FAKEACP_FAILURE_RESULT="+result)
-	if err := c.SendPrompt(context.Background(), h.AgentID, "hello"); err != nil {
-		t.Fatal(err)
-	}
-	events := drainTurn(t, ch)
-	var end TurnEndData
-	for _, ev := range events {
-		if ev.Type == EvTurnEnd {
-			_ = json.Unmarshal(ev.Data, &end)
-		}
-	}
-	if end.Quota != nil || end.StopReason != "end_turn" {
-		t.Fatalf("turn result = %+v, want newer warning revision to supersede older quota", end)
-	}
-	as.mu.Lock()
-	failure := as.turn.turnFailure
-	as.mu.Unlock()
-	if failure == nil || failure.ID != "same:error" || failure.Revision != 2 || failure.Quota {
-		t.Fatalf("retained failure = %+v, want non-quota revision 2", failure)
+	for _, tc := range []struct {
+		severity string
+		wantStop string
+	}{
+		{"warning", "end_turn"},
+		{"error", "error"},
+	} {
+		t.Run(tc.severity, func(t *testing.T) {
+			update := quotaFailure("same:error", 2, "service", tc.severity)
+			result := quotaFailure("same:error", 1, "limit", "error")
+			c, h, ch, as := startQuotaTestAgent(t, "stream_text",
+				"FAKEACP_FAILURE_UPDATE="+update,
+				"FAKEACP_FAILURE_RESULT="+result)
+			if err := c.SendPrompt(context.Background(), h.AgentID, "hello"); err != nil {
+				t.Fatal(err)
+			}
+			var end TurnEndData
+			for _, ev := range drainTurn(t, ch) {
+				if ev.Type == EvTurnEnd {
+					if err := json.Unmarshal(ev.Data, &end); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if end.Quota != nil || end.StopReason != tc.wantStop {
+				t.Fatalf("turn result = %+v, want %q without quota", end, tc.wantStop)
+			}
+			as.mu.Lock()
+			failure := as.turn.turnFailure
+			as.mu.Unlock()
+			if failure == nil || failure.ID != "same:error" || failure.Revision != 2 || failure.Quota {
+				t.Fatalf("retained failure = %+v, want non-quota revision 2", failure)
+			}
+		})
 	}
 }
 

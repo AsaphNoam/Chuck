@@ -145,8 +145,30 @@ type TerminalOperations = z.infer<typeof terminalOperations>;
 const terminalSelections = z.record(z.string(), z.record(z.string(), terminalOperations));
 type TerminalSelections = z.infer<typeof terminalSelections>;
 
+type TerminalEligibility =
+  | { state: "available" }
+  | { state: "unavailable" | "unverified"; reason: string };
+
 /** The server's verdict for the exact item, model and driver a control would
  * submit. An omitted driver is the xterm default; Resume passes the saved one. */
+export function antigravityTerminalEligibility(
+  backends: BackendsResponse | undefined,
+  item: string,
+  operation: TerminalOperation,
+  model?: string,
+  driver?: string,
+): TerminalEligibility | undefined {
+  if (backends?.backends[item]?.type !== "antigravity-acp") return;
+  const verdict = model
+    ? backends.terminal_selections?.[item]?.[model]?.[driver || "xterm"]?.[operation]
+    : backends.terminal_operations?.[item]?.[operation];
+  if (verdict?.available) return { state: "available" };
+  return {
+    state: verdict ? "unavailable" : "unverified",
+    reason: verdict?.reason || "Antigravity terminal eligibility could not be verified.",
+  };
+}
+
 export function antigravityTerminalReason(
   backends: BackendsResponse | undefined,
   item: string,
@@ -154,12 +176,8 @@ export function antigravityTerminalReason(
   model?: string,
   driver?: string,
 ): string | undefined {
-  if (backends?.backends[item]?.type !== "antigravity-acp") return;
-  const verdict = model
-    ? backends.terminal_selections?.[item]?.[model]?.[driver || "xterm"]?.[operation]
-    : backends.terminal_operations?.[item]?.[operation];
-  if (verdict?.available) return;
-  return verdict?.reason || "Antigravity terminal eligibility could not be verified.";
+  const eligibility = antigravityTerminalEligibility(backends, item, operation, model, driver);
+  return eligibility && eligibility.state !== "available" ? eligibility.reason : undefined;
 }
 
 // withBackendSupport replaces the wire read-only metadata (backend_support,

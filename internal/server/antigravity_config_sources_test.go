@@ -440,7 +440,38 @@ func TestAntigravityConfigStructuredTurnFailureIsSanitized(t *testing.T) {
 	id := agyLaunch(t, h, bound.Revision, "").Agent.AgentID
 	generation := f.server.registry.Generation(id)
 	url := "/api/sessions/" + id
+	live, unsubscribe, err := f.server.registry.Subscribe(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
 	agyAPI(t, h, http.MethodPost, url+"/prompt", `{"text":"Run a fixture turn"}`, 202)
+	var sawLiveFailure bool
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+liveTurn:
+	for {
+		select {
+		case event, ok := <-live:
+			if !ok {
+				t.Fatal("live stream closed before turn_end")
+			}
+			if strings.Contains(string(event.Data), "sentinel") {
+				t.Fatalf("live event exposed failure metadata: %s", event.Data)
+			}
+			if event.Type == runtime.EvError && strings.Contains(string(event.Data), "Antigravity reported a turn failure.") {
+				sawLiveFailure = true
+			}
+			if event.Type == runtime.EvTurnEnd {
+				break liveTurn
+			}
+		case <-deadline.C:
+			t.Fatal("timed out waiting for the live turn to end")
+		}
+	}
+	if !sawLiveFailure {
+		t.Fatal("live stream omitted the fixed failure message")
+	}
 	waitFor(t, func() bool {
 		rec := doJSON(t, h, http.MethodGet, url+"/transcript", "")
 		return strings.Contains(rec.Body.String(), `"stop_reason":"error"`)

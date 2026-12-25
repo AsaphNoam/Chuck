@@ -130,9 +130,7 @@ func (p *quotaCheckProbe) onNotification(method string, params json.RawMessage) 
 		return
 	}
 	if failure, ok := decodeSessionFailureRecord(params); ok {
-		if p.failure == nil || failure.ID == p.failure.ID && failure.Revision > p.failure.Revision || failure.Quota && !p.failure.Quota {
-			p.failure = &failure
-		}
+		p.failure = selectPromptFailure(p.failure, &failure, false, true)
 		return
 	}
 	switch kind {
@@ -392,35 +390,14 @@ func (c *ChatRuntime) driveQuotaCheck(ctx context.Context, as *agentState, ad ba
 	provider := promptOutcome(res)
 	probe.mu.Lock()
 	defer probe.mu.Unlock()
-	failure := probe.failure
-	if hasResultFailure && (failure == nil || resultFailure.ID == failure.ID && resultFailure.Revision >= failure.Revision || resultFailure.Quota && !failure.Quota) {
-		failure = &resultFailure
+	evidence := promptEvidence{current: probe.failure, provider: provider, err: err}
+	if hasResultFailure {
+		evidence.result = &resultFailure
 	}
-	if err == nil && recoveredByTerminalSuccess(provider, hasResultFailure) {
-		failure = nil // a recovered streaming warning, as in an ordinary turn
-	}
-	quota, text, observed := rpcQuotaRefusal(spec.BackendType, err), promptErrorText(err), promptErrorArrival(err)
-	if failure != nil {
-		quota, text, observed = failure.Quota, failure.Text+"\n"+text, failure.ObservedAt
-	}
-	if quota {
-		reset, intervention := resolveQuotaReset(spec.BackendType, text, probe.rateLimit, observed, processZone(as.cmd.Env))
-		out.Outcome, out.ResetAt, out.Intervention = "quota", reset, intervention
-		if reset != nil {
-			out.ResetSource = "text"
-			if spec.BackendType == "claude-acp" && probe.rateLimit.reset != nil {
-				out.ResetSource = "structured"
-			}
-		}
-		return out
-	}
-	if err != nil || failure != nil || provider != TurnCompleted ||
-		probe.tool || strings.TrimSpace(probe.reply.String()) == "" {
-		out.Outcome = "failed"
-		return out
-	}
-	out.Outcome = "ready"
-	return out
+	interpreted := interpretQuotaCheck(spec.BackendType, evidence, probe.tool, strings.TrimSpace(probe.reply.String()) != "",
+		probe.rateLimit, promptErrorArrival(err), processZone(as.cmd.Env))
+	interpreted.SessionID = out.SessionID
+	return interpreted
 }
 
 // advertisesSessionLifecycle verifies the exact disposal the pinned profile

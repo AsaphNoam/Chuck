@@ -1,6 +1,6 @@
 # Isolate provider decisions and preserve prompt interpretation
 
-**State:** Waiting to start
+**State:** In progress
 **Why:** The operator wants provider changes isolated from session, turn and continuation orchestration.
 **Relevant requirements:** [TS-04.R139–R145](../specs/tech/TS-04-integration-protocols.md#provider-decisions-and-prompt-evidence),
 TS-04.R12/R22/R54/R86/R96–R97/R101/R105/R107/R109/R111/R116/R121/R126–R128/R130–R133/R135,
@@ -15,6 +15,33 @@ FS-03.R8–R11, FS-06.R34, FS-24.R1–R3,
 A maintainer can change a provider refusal format and prove its interpretation without
 editing session, turn or continuation dispatch. Keep current wire shapes, behaviors, data
 lifetimes and qualification gates. No change of durable owner, waits or execution authority.
+
+## Prompt characterization
+
+| Adapter | Reviewed evidence |
+|---|---|
+| Claude ACP | The release's 0.115.1 initialize capture advertises AIR failure. The pinned `session-failure-extension.js` publishes the record under update metadata and `acp-agent.js` attaches terminal failure metadata to `end_turn`. The 0.85.1 result fixture covers the older envelope. Claude billing-kind evidence is only valid in the Claude RPC carrier. |
+| Codex ACP | The release's 2.13.0 initialize capture advertises AIR failure. In the pinned entrypoint, `createSessionFailureUpdate` and `getTerminalSessionFailureMeta` produce update and result evidence. `completeSuccessfulTurn` clears a recovered warning for the active turn. The 2.1.1 update fixture covers the older envelope. Only the Codex RPC carrier accepts `codexErrorInfo: usageLimitExceeded`. |
+| OpenCode ACP | Neither terminal RPC carrier qualifies. The shared AIR decoder alone supplies no new negotiated support, isolated check or sidecar route. |
+| Antigravity ACP | Neither terminal RPC carrier qualifies. Generic AIR failure does not arm quota recovery. The source-bound server fixture checks fixed live and retained feedback, diagnostic correlation and absence of provider markers. |
+
+The RPC-carrier test enumerates `backend.Types()`. The initialize fixtures under
+`internal/runtime/testdata/acp-init` are release captures. Reordered revisions,
+provider conflicts and the Antigravity failure markers are synthetic parity inputs.
+
+## Independent checkpoint
+
+Checks and sidecars use pure interpretation with their respective R140 precedence.
+Claude and Codex subscription display decoding is isolated from availability projection.
+The desktop lookup exposes exact terminal eligibility and uses the existing reason at
+current call sites. The launch and resume comparisons use existing server and desktop
+fixtures, including separate source restoration evidence.
+
+Focused runtime cases, loopback Antigravity API tests, the desktop selection rerun and
+spec checks passed. Full loopback and final build checks are tracked in the provider task.
+The orchestrator schedules independent review. Chat interpretation and startup integration
+follow TURN-TRIAL and the shared execution opener. Quota refusal/reset policy, isolated
+session requirements and history migration remain open.
 
 ## Implementation slices and acceptance
 

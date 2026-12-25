@@ -308,54 +308,15 @@ func (c *ChatRuntime) armQuotaResetLocked(key string, sc *quotaScope, now time.T
 // when the payload cannot be decoded; the caller treats that as a failed read.
 func normalizeQuotaRead(provider string, raw json.RawMessage, now time.Time) (state.SubscriptionQuota, bool) {
 	out := state.SubscriptionQuota{Provider: provider, CheckedAt: now.Format(time.RFC3339)}
-	observed := false
+	observed, ok := false, true
 	switch provider {
 	case "claude":
-		body, err := decodeClaudeQuota(raw)
-		if err != nil {
-			return out, false
-		}
-		if !body.Available {
-			out.ReasonCode = state.QuotaReasonNoSubscription
-			break
-		}
-		out.Windows.FiveHour, observed = body.Windows["five_hour"].window(now, observed)
-		var weekly bool
-		out.Windows.Weekly, weekly = body.Windows["seven_day"].window(now, false)
-		observed = observed || weekly
+		observed, ok = projectClaudeQuotaWindows(&out, raw, now)
 	case "codex":
-		var body struct {
-			Snapshots []struct {
-				LimitID   string                   `json:"limitId"`
-				Primary   *codexQuotaWindowPayload `json:"primary"`
-				Secondary *codexQuotaWindowPayload `json:"secondary"`
-			} `json:"snapshots"`
-		}
-		if json.Unmarshal(raw, &body) != nil {
-			return out, false
-		}
-		// Only the account's main snapshot (listed first); a model-specific
-		// limit never substitutes for the all-model windows.
-		if len(body.Snapshots) == 0 {
-			break
-		}
-		main := body.Snapshots[0]
-		for _, w := range []*codexQuotaWindowPayload{main.Primary, main.Secondary} {
-			if w == nil || w.WindowDurationMins == nil {
-				continue
-			}
-			var slot *state.SubscriptionQuotaWindow
-			switch *w.WindowDurationMins {
-			case 300:
-				slot = &out.Windows.FiveHour
-			case 10080:
-				slot = &out.Windows.Weekly
-			default:
-				continue
-			}
-			*slot = w.window(now)
-			observed = true
-		}
+		observed, ok = projectCodexQuotaWindows(&out, raw, now)
+	}
+	if !ok {
+		return out, false
 	}
 	fiveKnown := out.Windows.FiveHour.UsedPercent != nil
 	weekKnown := out.Windows.Weekly.UsedPercent != nil
@@ -368,6 +329,55 @@ func normalizeQuotaRead(provider string, raw json.RawMessage, now time.Time) (st
 		out.Availability = "unavailable"
 	}
 	return out, true
+}
+
+func projectClaudeQuotaWindows(out *state.SubscriptionQuota, raw json.RawMessage, now time.Time) (observed, ok bool) {
+	body, err := decodeClaudeQuota(raw)
+	if err != nil {
+		return false, false
+	}
+	if !body.Available {
+		out.ReasonCode = state.QuotaReasonNoSubscription
+		return false, true
+	}
+	var fiveHour, weekly bool
+	out.Windows.FiveHour, fiveHour = body.Windows["five_hour"].window(now)
+	out.Windows.Weekly, weekly = body.Windows["seven_day"].window(now)
+	return fiveHour || weekly, true
+}
+
+func projectCodexQuotaWindows(out *state.SubscriptionQuota, raw json.RawMessage, now time.Time) (observed, ok bool) {
+	var body struct {
+		Snapshots []struct {
+			LimitID   string                   `json:"limitId"`
+			Primary   *codexQuotaWindowPayload `json:"primary"`
+			Secondary *codexQuotaWindowPayload `json:"secondary"`
+		} `json:"snapshots"`
+	}
+	if json.Unmarshal(raw, &body) != nil {
+		return false, false
+	}
+	// A model-specific limit never substitutes for the account's main
+	// snapshot, which is listed first.
+	if len(body.Snapshots) == 0 {
+		return false, true
+	}
+	main := body.Snapshots[0]
+	for _, w := range []*codexQuotaWindowPayload{main.Primary, main.Secondary} {
+		if w == nil || w.WindowDurationMins == nil {
+			continue
+		}
+		switch *w.WindowDurationMins {
+		case 300:
+			out.Windows.FiveHour = w.window(now)
+		case 10080:
+			out.Windows.Weekly = w.window(now)
+		default:
+			continue
+		}
+		observed = true
+	}
+	return observed, true
 }
 
 type claudeQuotaWindowPayload struct {
@@ -423,9 +433,9 @@ func decodeClaudeQuota(raw json.RawMessage) (claudeQuota, error) {
 }
 
 // window decodes Claude's 0..100 utilization and ISO 8601 reset.
-func (p *claudeQuotaWindowPayload) window(now time.Time, prior bool) (state.SubscriptionQuotaWindow, bool) {
+func (p *claudeQuotaWindowPayload) window(now time.Time) (state.SubscriptionQuotaWindow, bool) {
 	if p == nil {
-		return state.SubscriptionQuotaWindow{}, prior
+		return state.SubscriptionQuotaWindow{}, false
 	}
 	w := state.SubscriptionQuotaWindow{ObservedAt: now.Format(time.RFC3339)}
 	if u := p.Utilization; u != nil && *u >= 0 && *u <= 100 && !math.IsNaN(*u) {

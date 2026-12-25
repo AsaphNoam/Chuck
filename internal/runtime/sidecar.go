@@ -349,9 +349,7 @@ func (s *sidecarSink) onNotification(method string, params json.RawMessage) {
 		return
 	}
 	if failure, ok := decodeSessionFailureRecord(params); ok {
-		if s.failure == nil || failure.ID == s.failure.ID && failure.Revision > s.failure.Revision || failure.Quota && !s.failure.Quota {
-			s.failure = &failure
-		}
+		s.failure = selectPromptFailure(s.failure, &failure, false, true)
 		return
 	}
 	switch kind {
@@ -797,10 +795,6 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 }
 
 func sidecarPromptResult(backendType string, out SidecarOutcome, res json.RawMessage, err error, sink *sidecarSink) SidecarOutcome {
-	fail := func(status SidecarStatus, reason string) SidecarOutcome {
-		out.Status, out.Reason = status, reason
-		return out
-	}
 	var result acpPromptResult
 	if err == nil && json.Unmarshal(res, &result) == nil && result.Usage != nil {
 		out.Usage = &SidecarUsage{InputTokens: result.Usage.InputTokens, OutputTokens: result.Usage.OutputTokens,
@@ -810,27 +804,18 @@ func sidecarPromptResult(backendType string, out SidecarOutcome, res json.RawMes
 	provider := promptOutcome(res)
 	sink.mu.Lock()
 	defer sink.mu.Unlock()
-	if sink.tool {
-		return fail(SidecarIsolation, "The provider attempted a tool the sidecar does not offer.")
-	}
-	failure := sink.failure
-	if hasResultFailure && (failure == nil || resultFailure.ID == failure.ID && resultFailure.Revision >= failure.Revision || resultFailure.Quota && !failure.Quota) {
-		failure = &resultFailure
-	}
-	if err == nil && recoveredByTerminalSuccess(provider, hasResultFailure) {
-		failure = nil
-	}
-	if rpcQuotaRefusal(backendType, err) || failure != nil && failure.Quota {
-		return fail(SidecarQuota, "The provider's usage limit refused the operation.")
-	}
-	if err != nil || failure != nil || provider != TurnCompleted {
-		return fail(SidecarFailed, "The provider did not complete the operation.")
+	evidence := promptEvidence{current: sink.failure, provider: provider, err: err}
+	if hasResultFailure {
+		evidence.result = &resultFailure
 	}
 	text := strings.TrimSpace(sink.reply.String())
-	if text == "" {
-		return fail(SidecarFailed, "The provider returned no result.")
+	status, reason := interpretSidecarPrompt(backendType, evidence, sink.tool, text != "")
+	out.Status = status
+	if status == SidecarSucceeded {
+		out.Text, out.Clipped = text, sink.clipped
+	} else {
+		out.Reason = reason
 	}
-	out.Status, out.Text, out.Clipped = SidecarSucceeded, text, sink.clipped
 	return out
 }
 

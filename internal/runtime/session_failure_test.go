@@ -14,11 +14,22 @@ const (
 )
 
 func TestDecodeSessionFailurePinnedQuotaShapes(t *testing.T) {
-	for _, raw := range []string{claudeQuotaPromptResult, codexQuotaUpdate} {
-		got, ok := decodeSessionFailure(json.RawMessage(raw))
-		if !ok || got.FailureID == "" || got.Revision != 1 {
-			t.Fatalf("decodeSessionFailure(%s) = %+v, %v; want bounded quota evidence", raw, got, ok)
-		}
+	// Current release examples follow Claude 0.115.1 emit/sessionFailureMeta
+	// and Codex 2.13.0 getTerminalSessionFailureMeta. IDs and text are synthetic.
+	const claudeUpdate = `{"sessionId":"c1","update":{"sessionUpdate":"session_info_update","_meta":{"jetbrains":{"air":{"version":1,"sessionFailure":{"id":"claude:error","revision":1,"category":"limit","severity":"error","title":"Usage limit","details":"Synthetic private detail","actions":[]}}}}}}`
+	const codexResult = `{"stopReason":"end_turn","_meta":{"jetbrains":{"air":{"version":1,"sessionFailure":{"id":"codex:error","revision":1,"category":"limit","severity":"error","title":"Usage limit","actions":[]}}}}}`
+	for _, tc := range []struct{ name, raw, id string }{
+		{"Claude 0.85.1 result", claudeQuotaPromptResult, "turn-1:error"},
+		{"Codex 2.1.1 update", codexQuotaUpdate, "turn-2:error"},
+		{"Claude 0.115.1 update", claudeUpdate, "claude:error"},
+		{"Codex 2.13.0 result", codexResult, "codex:error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := decodeSessionFailure(json.RawMessage(tc.raw))
+			if !ok || got.FailureID != tc.id || got.Revision != 1 {
+				t.Fatalf("quota evidence = %+v, %v; want %q revision 1", got, ok, tc.id)
+			}
+		})
 	}
 }
 
