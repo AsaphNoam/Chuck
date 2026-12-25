@@ -105,6 +105,8 @@ Follow the selected skill. Archives are not live queues.
   and returns the kick decision to server. Focused shuffled plain and SQLite FTS5 race checks
   passed across server, state and pipeline, including setup, room closure, wake and quota.
   A direct SQLite test caught a launch without a prior slot claim. Spec checks passed.
+  Independent review of `7910bed9` closed cleanly. Eight shuffled setup, launch and Stop
+  tests passed. The SQLite test rejected a launch with a different generation from its claim.
   Broad Go suites and build are owed on the shared pin after async questions and R83.
   Next R79 slice is opening and turn progression over guarded admission, with judge and
   teardown proof still owed before moving their boundaries.
