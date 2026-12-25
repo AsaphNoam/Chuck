@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -311,6 +312,53 @@ func TestShutdownCancelsStageWaitingForCodexProfile(t *testing.T) {
 		if _, err := os.Stat(artifact); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("launch created %s while profile refresh was blocked: %v", artifact, err)
 		}
+	}
+}
+
+func TestShutdownRetainsStoreUntilAdmittedStartSettles(t *testing.T) {
+	srv, _ := wakeTestServer(t)
+	srv.cfg.Port = freePort(t)
+	task := newLaunchTask(t, srv, "blocked shutdown start")
+	release := sync.OnceFunc(srv.lockTaskStart(task.TaskID))
+	closing := make(chan struct{})
+	srv.OnClosing = func() error { close(closing); return nil }
+	ctx, cancel := context.WithCancel(t.Context())
+	stopped := make(chan struct{})
+	var shutdownErr error
+	go func() {
+		shutdownErr = srv.Start(ctx)
+		close(stopped)
+	}()
+	defer func() {
+		release()
+		cancel()
+		<-stopped
+	}()
+
+	waitTaskState(t, srv, task.TaskID, state.TaskStarting)
+	cancel()
+	select {
+	case <-closing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not begin listener shutdown")
+	}
+	select {
+	case <-stopped:
+		t.Fatal("server returned before the admitted worker could settle")
+	case <-time.After(100 * time.Millisecond):
+	}
+	release()
+	select {
+	case <-stopped:
+		if shutdownErr != nil {
+			t.Fatalf("shutdown: %v", shutdownErr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not return after the admitted worker settled")
+	}
+	row, err := srv.stateStore.ReadTask(task.TaskID)
+	if err != nil || row.State != state.TaskReady || row.StartAttemptID != "" || row.StartAttemptCount != 0 {
+		t.Fatalf("task after shutdown = %+v, err=%v, want ready without a reservation or spent attempt", row, err)
 	}
 }
 

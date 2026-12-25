@@ -98,6 +98,9 @@ type Server struct {
 	// taskStartSlots bounds task starts in flight across dispatch passes. The
 	// budget bounds runtimes; this bounds workers (TS-10.R3, R17).
 	taskStartSlots chan struct{}
+	// taskStarts keeps the state store owned until admitted workers settle.
+	// Registration is serialized with beginShutdown by taskSweepMu.
+	taskStarts sync.WaitGroup
 	// ownerStallNudgeOff lets fixtures whose fake owners never report keep a
 	// stage open; production always continues stalled owners (TS-09.R70).
 	ownerStallNudgeOff bool
@@ -711,6 +714,9 @@ func (s *Server) Start(ctx context.Context) error {
 
 	serveErr := make(chan error, 1)
 	sweepCtx, stopSweep := s.lifetime, s.beginShutdown
+	// Even if graceful agent or HTTP shutdown times out, do not return the
+	// store to its caller while an admitted worker can still roll back a start.
+	defer s.taskStarts.Wait()
 	defer stopSweep()
 	defer context.AfterFunc(ctx, stopSweep)()
 	if err := s.recoverAndPublish(sweepCtx); err != nil {

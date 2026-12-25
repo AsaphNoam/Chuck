@@ -188,10 +188,10 @@ func (s *Server) dispatchReadyTasks(ctx context.Context) {
 			continue
 		}
 		s.publishTaskUpdate(admitted)
-		go func(task state.Task) {
+		s.taskStarts.Go(func() {
 			defer func() { <-s.taskStartSlots }()
-			s.startAdmittedTask(ctx, task)
-		}(admitted)
+			s.startAdmittedTask(ctx, admitted)
+		})
 	}
 	if len(ready) < taskDispatchBatch {
 		s.taskSweepAfter = state.ReadyTaskCursor{}

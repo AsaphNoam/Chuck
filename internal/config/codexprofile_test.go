@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -326,6 +327,36 @@ func TestRefreshCodexProfileCancellationBeforeManifestCommit(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(profile, "AGENTS.md")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("cancelled refresh left a new profile entry: %v", err)
+	}
+}
+
+func TestRefreshCodexProfileReplacesNamedPipeManifest(t *testing.T) {
+	_, profile := setupCodexHomes(t)
+	cache := filepath.Join(filepath.Dir(profile), dirCache)
+	if err := os.MkdirAll(cache, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(cache, fileCodexProfileManifest)
+	if err := syscall.Mkfifo(manifest, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- RefreshCodexProfile(t.Context(), profile) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		// Release a reader in the pre-fix implementation so it cannot leak.
+		if writer, err := os.OpenFile(manifest, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+			_ = writer.Close()
+			<-done
+		}
+		t.Fatal("profile refresh blocked opening a named pipe as a manifest")
+	}
+	if info, err := os.Lstat(manifest); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("manifest was not replaced with a regular file: %v, %v", info, err)
 	}
 }
 

@@ -65,7 +65,10 @@ parallel copy of them.
   A dispatch pass and every start it admits run for the server's lifetime, whichever caller
   requested the pass. An HTTP request that commits ready work may trigger dispatch, but its end or
   disconnect never cancels a start or spends an attempt. Beginning shutdown cancels in-flight starts
-  and admits no more.
+  and admits no more. A cancelled fresh launch returns its reservation without spending an attempt.
+  The server retains ownership of the state store until admitted start workers finish settling, even
+  if graceful agent or HTTP shutdown exhausts its deadline. Dashboard Stop retains its process
+  escalation deadline.
 - **R5** — **The `dependency` activation kind declares its own contract.** The existing
   activation record (TS-01.R19, TS-02.R23) gains a nullable stable source work id, which the
   `dependency` kind sets to its owning task id and `mail` leaves empty. Its uniqueness key is one

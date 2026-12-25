@@ -527,6 +527,10 @@ func PersonalCodexHome() (string, error) {
 // when it is absent or unreadable (a fresh or corrupt manifest just means nothing
 // is pruned this pass; the mirror still runs and rewrites it).
 func readCodexManifest(path string) codexProfileManifest {
+	// An owned manifest is a regular file published by rename.
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+		return codexProfileManifest{Version: codexProfileManifestVer}
+	}
 	var m codexProfileManifest
 	if err := readJSON(path, &m); err != nil {
 		return codexProfileManifest{Version: codexProfileManifestVer}
