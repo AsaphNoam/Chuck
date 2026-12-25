@@ -72,8 +72,8 @@ Follow the selected skill. Archives are not live queues.
   ordinary and quota turns. Server owns the hook order, projection and pipeline kick. A direct
   SQLite test covers successful sealing and withholding after an uncommitted source event.
   Focused room and quota checks, focused races, `make build` and both Go variants in `make test`
-  passed. Next, review the private service
-  checkpoint and test its package boundary before moving room progression and teardown.
+  passed. Independent review of `15170fcc` found two inherited capture lifetime and size
+  issues. Next, /fix ROOM-CAPTURE-1 and -2 together before moving progression and teardown.
   For submission, compare the real Go writers against the final
   reviewed R188 examples from `9bdf3a19` before moving the stable admission path.
 
@@ -1308,6 +1308,31 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Application services R79 private room turns (`15170fcc`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Both findings predate extraction and follow the capture state into its new owner.
+
+- **Must fix** ROOM-CAPTURE-1 (TS-01.R79, TS-14.R10/R17, INV §16).
+  In `internal/server/think_tank_capture.go`, `projectThinkTankData` retains every distinct
+  Chuck tool ID before SQLite applies its byte limits. A probe sent 17 committed calls to
+  `read_think_tank` with distinct 4 MiB IDs plus decimal prefixes. SQLite truncated two
+  rows while the live map retained 71,303,193 ID bytes and could keep growing. Bound
+  correlation state before retaining IDs. Exercise overflow followed by a nameless update
+  and result. Keep private arguments and results out of storage and SSE even at the limit.
+- **Must fix** ROOM-CAPTURE-2 (TS-01.R77/R79, INV §§4/16/23).
+  `internal/server/quota.go` commits the failed room attempt in `ObserveOwnedQuota`.
+  The quota-blocked return in `server.go` skips settlement and exit only visits running
+  attempts. A SQLite probe captured one Chuck call, ran `settleQuotaTurn` with quota evidence
+  and interrupted that generation on exit. The failed attempt still retained its capture
+  and tool ID until replacement or server shutdown. Release the exact capture on committed
+  quota interruption, including when the subsequent detail read fails. Preserve a newer
+  turn, failed-write recovery and the skip of ordinary completion.
+
+Review `tk_3034e76fc3cdb259` passed focused shuffled server/state tests on isolated
+`15170fcc` in plain and race + sqlite_fts5 runs. The service and direct SQLite test ran
+in a separate package without server dependencies. Filtering before the commit check
+made the uncommitted-source test fail. Both probes above reproduced on the same revision.
 
 ### Think Tank desktop cleanup design (`c4365d90`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
