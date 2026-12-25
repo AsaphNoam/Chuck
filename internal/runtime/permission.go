@@ -233,6 +233,7 @@ func (c *ChatRuntime) cancel(as *agentState, expectedGeneration, expectedTurn st
 	for _, id := range ids {
 		c.cancelPending(as, id)
 	}
+	cancelled = c.closeAsyncQuestions(as, QuestionCancelled, "", true) || cancelled
 	// A cooperative peer can finish immediately on session/cancel. Record and
 	// answer permissions first, then recheck the captured turn under its lock so
 	// a successor cannot receive the old turn's cancellation.

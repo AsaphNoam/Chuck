@@ -178,7 +178,7 @@ func (as *agentState) claimDirectLocked(m *Message, turnID string) error {
 // Manual admission must match the exact displayed head. Install the reservation
 // only after the durable claim yields usable input (INV §§5, 19).
 func (as *agentState) claimQueueEntryLocked(manual *state.ChatManualAdmission, pendingOnly bool) (Message, string) {
-	if as.store == nil || as.turnUnavailableLocked() {
+	if as.store == nil || as.turnUnavailableLocked() || as.asyncDispatch != nil {
 		return Message{}, ""
 	}
 	candidate := as.prospectiveTurnIDLocked()

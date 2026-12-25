@@ -26,6 +26,7 @@ type attentionItem struct {
 	State        string    `json:"state"`
 	Reason       string    `json:"reason"`
 	AgentID      string    `json:"agent_id,omitempty"` // the conversation to open
+	QuestionID   string    `json:"question_id,omitempty"`
 	StageNumber  int       `json:"stage_number,omitempty"`
 	StageCount   int       `json:"stage_count,omitempty"`
 	Outcome      string    `json:"outcome,omitempty"`
@@ -79,18 +80,19 @@ func (s *Server) attention() (attentionLists, error) {
 		}
 		at := time.UnixMilli(a.UpdatedAt).UTC()
 		item := attentionItem{Kind: "agent", ID: a.AgentID, AgentID: a.AgentID, Title: agentTitle(a.AgentState), Project: a.Project, State: a.State, Since: at}
-		switch a.State {
-		case "waiting_input":
+		questions := s.pendingQuestions(a.AgentID)
+		switch {
+		case a.State == "waiting_input" && s.agentHasPendingPermission(a.AgentID):
+			item.Reason = reasonPermission
+		case len(questions) > 0:
+			item.Reason = reasonAgentQuestion
+			item.QuestionID = questions[0].QuestionID
+		case a.State == "waiting_input":
 			item.Reason = reasonQuestion
-			switch {
-			case s.agentHasPendingPermission(a.AgentID):
-				item.Reason = reasonPermission
-			case len(s.pendingQuestions(a.AgentID)) > 0:
-				item.Reason = reasonAgentQuestion
-			}
-			out.NeedsYou = append(out.NeedsYou, item)
-		case "error":
+		case a.State == "error":
 			item.Reason = reasonError
+		}
+		if item.Reason != "" {
 			out.NeedsYou = append(out.NeedsYou, item)
 		}
 	}

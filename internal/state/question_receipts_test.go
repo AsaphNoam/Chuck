@@ -14,7 +14,7 @@ func TestQuestionReceiptsKeepRecoveryAndNativeReuseSeparate(t *testing.T) {
 	claim := func(request string, want bool) {
 		t.Helper()
 		receipt := AttachmentReceipt{AgentID: agent, RequestID: request, PayloadHash: request, MessageJSON: "{}", Action: "steer"}
-		if got, err := s.ClaimQuestionInput(receipt, "q_one", "t_one"); err != nil || got != want {
+		if got, err := s.ClaimQuestionInput(t.Context(), receipt, "q_one", "t_one"); err != nil || got != want {
 			t.Fatalf("claim %s = %v, %v, want %v", request, got, err, want)
 		}
 	}
@@ -42,7 +42,7 @@ func TestQuestionReceiptsKeepRecoveryAndNativeReuseSeparate(t *testing.T) {
 	assertUnrecoverable("attempt-1")
 	claim("attempt-2", true)
 	owner := QuestionDispatchOwner{Generation: "g_one", ProviderScope: "codex/profile", PID: 123, Birth: ProcessProof{UnixUS: 456}}
-	if ok, err := s.MarkQuestionDispatch(agent, "attempt-2", "native-one", owner); err != nil || !ok {
+	if ok, err := s.MarkQuestionDispatch(t.Context(), agent, "attempt-2", "native-one", owner); err != nil || !ok {
 		t.Fatalf("write commit = %v, %v", ok, err)
 	}
 	assertUnrecoverable("attempt-2")

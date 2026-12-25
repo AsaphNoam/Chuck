@@ -21,12 +21,18 @@ const between = (from, to, label) => {
 const elicitations = between("var AsyncQuestionElicitations = class {", "\n};\n", "AsyncQuestionElicitations");
 const answerText = between("function asyncQuestionAnswerText(", "\n}\n", "asyncQuestionAnswerText");
 const formQuestions = between("function formQuestions(", "\n}\n", "formQuestions");
+const noteConstants = between("var USER_INPUT_NOTE_FIELD_SUFFIX", "\nfunction normalizeElicitationSchema", "note constants")
+    .split("\nfunction normalizeElicitationSchema")[0];
+const noteID = between("function userInputNoteFieldId(", "\n}\n", "userInputNoteFieldId");
+const buildSchema = between("function buildUserInputSchema(", "\n}\n", "buildUserInputSchema");
+const buildUserInputSchema = new Function("isAirClient",
+    `${noteConstants}\n${noteID}\n${buildSchema}\nreturn buildUserInputSchema;`)(() => false);
 
 const AsyncQuestionElicitations = new Function(
     "logger", "clientSupportsFormElicitation", "buildUserInputSchema", "userInputAnswers", "asyncQuestionItemId",
     "formatAsyncQuestionReply", "userInputAnswerText",
     `${answerText}\n${formQuestions}\n${elicitations}\nreturn AsyncQuestionElicitations;`,
-)({ log() {}, error() {} }, () => true, () => ({ type: "object", properties: {} }), () => ({}),
+)({ log() {}, error() {} }, () => true, buildUserInputSchema, () => ({}),
     (id, index) => `${id}:${index}`, (replies) => JSON.stringify(replies), () => "");
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -39,7 +45,11 @@ async function ask(reply) {
     };
     const questions = new AsyncQuestionElicitations("s1", {}, client);
     questions.handleNotification({ method: "item/completed", params: { threadId: "s1",
-        item: { id: "msg_1", type: "agentMessage", delivery: "async", questions: [{ title: "Which branch?", options: ["main"] }] } } });
+        item: { id: "msg_1", type: "agentMessage", delivery: "async", questions: [
+            { title: "Which branch?", options: ["main"] },
+            { title: "What should I search?", options: ["all"] },
+            { title: "Any constraints?" },
+        ] } } });
     await settle();
     return { effects, questions };
 }
@@ -50,6 +60,8 @@ async function ask(reply) {
     assert.equal(effects.requests.length, 1, "one async form is sent");
     assert.deepEqual(effects.requests[0]._meta, { codex: { delivery: "async" } }, "the form carries the async marker Chuck reads");
     assert.equal(effects.requests[0].mode, "form", "async questions use the ordinary form mode");
+    assert.deepEqual(effects.requests[0].requestedSchema, JSON.parse(await readFile(
+        new URL("../../internal/runtime/testdata/codex-async-question-schema.json", import.meta.url), "utf8")));
     assert.equal(effects.replies.length, 0, "an error sends no reply, steer or turn");
     assert.equal(effects.dropped, 0, "an error reports no dropped answer");
     assert.equal(questions.requests.size, 0, "the refused question is released");

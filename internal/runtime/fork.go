@@ -49,6 +49,11 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 	if !as.capabilities().CanFork() {
 		return "", nil, ErrForkUnavailable
 	}
+	if spec.BackendType == "codex-acp" {
+		if err := CheckQuestionNativeReuse(c.store, spec.Fork.SourceSessionID); err != nil {
+			return "", nil, err
+		}
+	}
 	point := spec.Fork.ForkPoint
 	params := withInitialConfig(as.startupPolicy.params(spec, chatFork, spec.Fork.SourceSessionID), initialConfigEntries(as, spec))
 	if err := applyForkHistoryProof(params, spec.Fork.CursorID, point, as.adapterInfo.Name, as.adapterInfo.Version); err != nil {

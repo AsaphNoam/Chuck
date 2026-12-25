@@ -308,6 +308,8 @@ type AgentState struct {
 	// BackgroundRunning is the live count of running background tasks, zero
 	// (omitted) unless the agent has a running row (FS-02.R83, TS-02.R59).
 	BackgroundRunning int `json:"background_running,omitempty"`
+	// QuestionDispatch derives from exact question input receipts.
+	QuestionDispatch string `json:"question_dispatch,omitempty"`
 
 	UnreadMessages int                  `json:"unread_messages,omitempty"`
 	LastSentAt     string               `json:"last_sent_at,omitempty"`

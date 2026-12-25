@@ -56,9 +56,13 @@ Follow the selected skill. Archives are not live queues.
   Committed question notifications carry the opaque ID and passed the focused
   loopback privacy and targeting check. Question-bound receipts now exclude both
   exact-ID and listed recovery and retain the native reuse fence after restart.
-  Focused state, queue, quota recovery and legacy migration checks passed. Next
-  are the generation dispatch fence and client actions. Broad Go follows R79
-  and broad UI follows R193 review, coordinated with the operator.
+  Focused state, queue, quota recovery and legacy migration checks passed.
+  The generation worker and guarded API now own async requests and answer
+  receipts through settlement. Focused race checks covered disconnect,
+  successor fencing, pre-write completion, idle consent, deadline and Stop.
+  The pinned adapter schema matches the stored test fixture. Next are the
+  desktop and phone checkpoint, the full adapter queue probe, browser capture,
+  and broad checks on an isolated pin after R79 and R193 review.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,

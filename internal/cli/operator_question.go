@@ -28,7 +28,7 @@ type operatorQuestion struct {
 func newAgentQuestionCmds() []*cobra.Command {
 	list := &cobra.Command{Use: "questions <id>", Short: "List the agent's pending questions", Args: cobra.ExactArgs(1)}
 	addOperatorFlags(list)
-	list.Long = "No request body; lists pending_questions, each with its fields and expires_at."
+	list.Long = "Lists pending_questions with fields and blocking deadlines or the current asynchronous answer mode."
 	list.Example = "chuck agent questions AGENT_ID --json"
 	list.RunE = func(c *cobra.Command, args []string) error {
 		raw, err := operatorPendingQuestionsRaw(c, args[0])
@@ -43,6 +43,7 @@ func newAgentQuestionCmds() []*cobra.Command {
 	addOperatorFlags(answer)
 	answer.Flags().String("question-id", "", "exact pending question id")
 	answer.Flags().String("answers-file", "", "answers JSON object from a file or - for stdin")
+	answer.Flags().Bool("start-follow-up", false, "authorize an asynchronous answer to start a turn when the agent is idle")
 	answer.Flags().StringArray("field", nil, "key=value (repeatable; repeat a multiple-choice key per option); refused for secret fields")
 	answer.Long = "Answers come from --answers-file (a {key: value} object) or repeated --field key=value. A secret field is accepted only through --answers-file. Exits nonzero when the question is no longer pending (409) or an answer is invalid (422, naming the field)."
 	answer.Example = "chuck agent answer AGENT_ID --question-id Q --field choice=a --json"
@@ -56,6 +57,11 @@ func newAgentQuestionCmds() []*cobra.Command {
 			return err
 		}
 		body := map[string]any{"question_id": qid, "action": "answer", "answers": answers}
+		followUp, _ := c.Flags().GetBool("start-follow-up")
+		body["answer_mode"] = "steer"
+		if followUp {
+			body["answer_mode"] = "follow_up"
+		}
 		return operatorRun(c, "POST", "/api/sessions/"+url.PathEscape(args[0])+"/question", body, nil)
 	}
 

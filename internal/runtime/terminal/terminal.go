@@ -287,6 +287,11 @@ func (r *Runtime) Resume(ctx context.Context, spec rt.LaunchSpec, sessionID stri
 	if sessionID == "" {
 		return nil, rt.ErrNativeIdentityMissing
 	}
+	if spec.BackendType == "codex-acp" {
+		if err := rt.CheckQuestionNativeReuse(r.store, sessionID); err != nil {
+			return nil, err
+		}
+	}
 	return r.start(ctx, spec, sessionID)
 }
 

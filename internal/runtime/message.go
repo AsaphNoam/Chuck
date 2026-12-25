@@ -23,6 +23,8 @@ type Message struct {
 	// claimTurn is the exact receipt claim this message runs under; empty for
 	// input on the legacy transition path (TS-01.R54).
 	claimTurn string
+	// A question answer is plain provider input without inline Chuck context.
+	questionAnswer *asyncAnswerDispatch
 	// steerFallback carries an adapter's explicit no-consumption response.
 	steerFallback bool
 	// revision and afterSeq describe a queue entry (TS-02.R73).

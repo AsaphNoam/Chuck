@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -50,22 +51,24 @@ func (c *ChatRuntime) prepareChatProcess(ctx context.Context, spec *LaunchSpec, 
 
 	actx, acancel := context.WithCancel(context.Background())
 	as := &agentState{
-		agentID:          spec.Agent.AgentID,
-		store:            c.store,
-		edits:            &c.edits,
-		generation:       spec.Generation,
-		roots:            append([]string{spec.Cwd}, spec.StartAddDirs()...),
-		cmd:              cmd,
-		pgid:             pgid,
-		hub:              NewHub(),
-		stdin:            stdin,
-		stderr:           newRingBuffer(16 * 1024),
-		stderrDone:       make(chan struct{}),
-		persistenceDone:  make(chan struct{}),
-		ctx:              actx,
-		cancel:           acancel,
-		skipPerms:        spec.SkipPerms,
-		autoApproveTools: copyStringSet(spec.AutoApproveTools),
+		agentID:                spec.Agent.AgentID,
+		store:                  c.store,
+		edits:                  &c.edits,
+		generation:             spec.Generation,
+		roots:                  append([]string{spec.Cwd}, spec.StartAddDirs()...),
+		cmd:                    cmd,
+		pgid:                   pgid,
+		processBirth:           birth,
+		questionGroupQualified: ad.Type() == "codex-acp" && spec.ProviderSource == providerexec.SourceBundled,
+		hub:                    NewHub(),
+		stdin:                  stdin,
+		stderr:                 newRingBuffer(16 * 1024),
+		stderrDone:             make(chan struct{}),
+		persistenceDone:        make(chan struct{}),
+		ctx:                    actx,
+		cancel:                 acancel,
+		skipPerms:              spec.SkipPerms,
+		autoApproveTools:       copyStringSet(spec.AutoApproveTools),
 		turn: currentTurn{
 			toolNames: map[string]string{},
 			pending:   map[string]*pendingPerm{},
@@ -146,6 +149,12 @@ func (c *ChatRuntime) openNewChat(ctx context.Context, as *agentState, spec Laun
 
 func (c *ChatRuntime) openLoadedChat(ctx context.Context, as *agentState, spec LaunchSpec, requested string) (string, sessionConfigAdvertisement, error) {
 	const method = "session/load"
+	if spec.BackendType == "codex-acp" {
+		if err := CheckQuestionNativeReuse(c.store, requested); err != nil {
+			as.shutdown()
+			return "", sessionConfigAdvertisement{}, err
+		}
+	}
 	res, err := c.startupCall(ctx, as.transport, method, withInitialConfig(as.startupPolicy.params(spec, chatLoad, requested), initialConfigEntries(as, spec)))
 	if err != nil {
 		return "", sessionConfigAdvertisement{}, c.setupFailure(as, spec, method, err)
@@ -161,6 +170,12 @@ func (c *ChatRuntime) openLoadedChat(ctx context.Context, as *agentState, spec L
 	}
 	if json.Unmarshal(res, &reply) == nil && reply.SessionID != "" {
 		resolved = reply.SessionID
+	}
+	if spec.BackendType == "codex-acp" && resolved != requested {
+		if err := CheckQuestionNativeReuse(c.store, resolved); err != nil {
+			as.shutdown()
+			return "", sessionConfigAdvertisement{}, err
+		}
 	}
 	if spec.AntigravityConfig != nil && resolved != requested {
 		as.shutdown()

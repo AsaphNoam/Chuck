@@ -539,7 +539,16 @@ SELECT
     r.pid, r.session_id, r.tty, r.driver, r.started_at, r.generation, r.fast_available, r.steering_available,
     st.state, st.detail, st.last_trace, st.busy_since, st.context_pct, st.context_used, st.context_size, st.background_running,
     s.runtime_capabilities_json, s.last_session_id, h.state, h.reason,
-    ts.generation, ts.reason, sw.agent_id, s.terminal_driver
+    ts.generation, ts.reason, sw.agent_id, s.terminal_driver,
+    CASE WHEN EXISTS (
+      SELECT 1 FROM attachment_receipts q WHERE q.agent_id=a.agent_id AND q.question_id IS NOT NULL
+      AND q.question_native_session=COALESCE(r.session_id,s.last_session_id)
+      AND q.question_dispatch_owner IS NOT NULL AND (q.delivery='unknown' OR r.agent_id IS NULL)
+    ) THEN 'recovery_required'
+    WHEN r.agent_id IS NOT NULL AND EXISTS (
+      SELECT 1 FROM attachment_receipts q WHERE q.agent_id=a.agent_id AND q.question_id IS NOT NULL
+      AND q.delivery IN ('claimed','writing')
+    ) THEN 'sending' ELSE '' END
 FROM agents a
 LEFT JOIN running r ON r.agent_id = a.agent_id
 LEFT JOIN status st ON st.agent_id = a.agent_id
@@ -564,7 +573,7 @@ WHERE a.agent_id = ?`, agentID)
 		&pid, &sessionID, &tty, &driver, &startedAt, &generation, &fastAvailable, &steeringAvailable,
 		&state, &detail, &lastTrace, &busySince, &contextPct, &contextUsed, &contextSize, &backgroundRunning,
 		&capabilities, &nativeSession, &historyState, &historyReason,
-		&startGeneration, &startReason, &switchPending, &savedDriver,
+		&startGeneration, &startReason, &switchPending, &savedDriver, &out.QuestionDispatch,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		if !m.isKnown(agentID) {

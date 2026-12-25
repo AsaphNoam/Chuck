@@ -226,6 +226,9 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 		as.turn.historyBoundary = as.historyTurnBoundary(result)
 	}
 	as.mu.Unlock()
+	if outcome != TurnCompleted && outcome != TurnProviderTruncated {
+		c.closeAsyncQuestions(as, QuestionCancelled, "", true)
+	}
 	if td.Quota == nil {
 		c.settlePromptReceipts(as, turnID, input, result, promptErr, carriedUncertain)
 	}

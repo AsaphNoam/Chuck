@@ -1,0 +1,79 @@
+{
+  "type": "object",
+  "properties": {
+    "question_0": {
+      "title": "Which branch?",
+      "_meta": {
+        "codex": {
+          "isOther": true,
+          "isSecret": false
+        }
+      },
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "main",
+          "title": "main"
+        },
+        {
+          "const": "None of the above",
+          "title": "None of the above",
+          "description": "Provide a different answer in the note field."
+        }
+      ]
+    },
+    "question_0_note": {
+      "type": "string",
+      "title": "Additional answer or note",
+      "_meta": {
+        "codex": {
+          "questionId": "question_0",
+          "role": "user_note",
+          "isSecret": false
+        }
+      }
+    },
+    "question_1": {
+      "title": "What should I search?",
+      "_meta": {
+        "codex": {
+          "isOther": true,
+          "isSecret": false
+        }
+      },
+      "type": "string",
+      "oneOf": [
+        {
+          "const": "all",
+          "title": "all"
+        },
+        {
+          "const": "None of the above",
+          "title": "None of the above",
+          "description": "Provide a different answer in the note field."
+        }
+      ]
+    },
+    "question_1_note": {
+      "type": "string",
+      "title": "Additional answer or note",
+      "_meta": {
+        "codex": {
+          "questionId": "question_1",
+          "role": "user_note",
+          "isSecret": false
+        }
+      }
+    },
+    "question_2": {
+      "title": "Any constraints?",
+      "_meta": {
+        "codex": {
+          "isOther": false,
+          "isSecret": false
+        }
+      },
+      "type": "string"
+    }
+  }
+}

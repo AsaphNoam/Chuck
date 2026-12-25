@@ -1833,17 +1833,31 @@ caps the body at 256 KiB. It returns `200 {question_id, outcome}` on success. Er
 
 The server validator is authoritative, and the UI mirrors it. A `question_request` that fails to
 commit is declined at once (TS-04.R118) and never projected. The event bus publishes
-`question_required` with agent id and title only. It stands in for that transition's
+`question_required` with agent id, title and the opaque question id. It stands in for that transition's
 `waiting_input` notification and merges with it in the bus and `uiStore`, as `permission_required`
 does, under the `permission_required` mute key.
 Update the Go and TypeScript schemas and reducers in the same change.
+
+For TS-04.R146–R147, async requests add `delivery:"async"` and have no `expires_at`.
+Live actions expose `answer_mode:"steer"|"follow_up"` when the mode is available
+and `claimed:true` while an answer is being settled. An async answer must echo its
+mode. A `409` can include the current `answer_mode` or a terminal `outcome`.
+Resolutions can also report `superseded` or `delivery_unknown`, and can name their
+input receipt with `request_id`. Agent status can report `question_dispatch` as
+`sending` or `recovery_required` from the receipt, independently of turn status.
+`GET /api/sessions/{id}/question` returns `{pending_questions}`. An exact
+`question_id` query returns `{question, resolution?}`, or `404` if the question
+is absent. The agent-scoped `question_actions` stream event asks clients to
+refresh action availability. It carries no form or answer content.
 
 The operator CLI adds three commands:
 - `chuck agent questions <id>` lists `pending_questions`.
 - `chuck agent answer <id> --question-id Q` takes answers as `--answers-file FILE|-` (one
   `{key: value}` object) or repeated `--field key=value`, typed from the pending field. A
   multiple-choice key repeats once per option. `--field` is refused for a secret key, so a secret
-  comes only through `--answers-file` from a file or `-`. (`--json` stays the shared output flag.)
+  comes only through `--answers-file` from a file or `-`. For async questions
+  the command defaults to `steer`. `--start-follow-up` explicitly allows idle work.
+  (`--json` stays the shared output flag.)
 - `chuck agent skip-question <id> --question-id Q` skips.
 
 The commands exit nonzero on `409` or `422` and name the field. Verify route status codes, races

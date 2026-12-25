@@ -457,6 +457,9 @@ type CommitRequest struct {
 	// before publication: in-memory history bookkeeping only. It may take
 	// agentState.mu but must not block on subscribers or call controllers.
 	Committed func(Event)
+	// PublishIf makes a committed live action conditional on its owner still
+	// accepting it. It runs under the same constraints as Committed.
+	PublishIf func(Event) bool
 	// Unpublished commits history that is not live activity (a fork prefix):
 	// it is retained but never sent to the history publisher.
 	Unpublished bool
@@ -501,7 +504,8 @@ func (j *Journal) commitLocked(req CommitRequest) Observation {
 		if req.Committed != nil {
 			req.Committed(ev)
 		}
-		if j.publish != nil && !req.Unpublished {
+		visible := req.PublishIf == nil || req.PublishIf(ev)
+		if j.publish != nil && !req.Unpublished && visible {
 			j.publish(ev)
 		}
 	}

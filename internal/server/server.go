@@ -318,6 +318,9 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 			return transcript.Open(home, agentID, meta)
 		}, ix)
 		registry.SetStateTouch(touch)
+		registry.Chat().SetQuestionActionsSink(func(agentID string) {
+			eventBus.Publish("question_actions", &agentID, nil)
+		})
 		stateMgr.SetSubscriptionQuotaProvider(func(agentID, _ string) *state.SubscriptionQuota {
 			return registry.SubscriptionQuota(agentID)
 		})

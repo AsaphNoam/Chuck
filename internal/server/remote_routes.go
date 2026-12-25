@@ -66,6 +66,7 @@ var remoteAllowed = map[string][]string{
 	"POST /api/sessions/{id}/permission":                 nil,
 	// Agent questions under the same guard as approvals (TS-13.R33).
 	"POST /api/sessions/{id}/question":             nil,
+	"GET /api/sessions/{id}/question":              nil,
 	"POST /api/sessions/{id}/background-task-stop": {"task_id", "activity_id", "generation"},
 	"POST /api/sessions/{id}/identity":             {"group"},
 	// Diff-line annotate-and-assign (FS-20.R32, TS-13.R16); nested anchors,

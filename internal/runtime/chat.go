@@ -69,6 +69,7 @@ type ChatRuntime struct {
 
 	cancelGrace        time.Duration // Cancel→SIGINT escalation window (§8.4)
 	startupCallTimeout time.Duration // initialize/session load/new deadline (TS-04.R22)
+	asyncAnswerTimeout time.Duration // active-question dispatch bound (TS-04.R146)
 
 	mu     sync.Mutex
 	agents map[string]*agentState
@@ -82,6 +83,7 @@ type ChatRuntime struct {
 	// modelSink records a provider-confirmed model change (TS-04.R118).
 	modelSink       func(ModelObservation)
 	touch           func(string)
+	questionActions func(string)
 	quotaSettlement func(agentID, generation, turnID string, quota *QuotaEvidence, successful bool) error
 	quotaManualBind func(agentID, generation, turnID string) error
 	// taskTurn builds and binds the inline assignment of every task turn.
@@ -118,6 +120,7 @@ func NewChatRuntime(s *state.Store) *ChatRuntime {
 		agents:             map[string]*agentState{},
 		cancelGrace:        defaultCancelGrace,
 		startupCallTimeout: defaultStartupCallTimeout,
+		asyncAnswerTimeout: asyncAnswerDeadline,
 		quota:              newQuotaStore(),
 	}
 	c.journals = NewJournals(c.publishHistory)
@@ -361,6 +364,8 @@ type agentState struct {
 	replayLoaded            bool
 	cmd                     *exec.Cmd
 	pgid                    int
+	processBirth            state.ProcessProof
+	questionGroupQualified  bool
 	sessionID               string
 	transport               *Transport
 	adapter                 backend.BackendAdapter
@@ -396,6 +401,10 @@ type agentState struct {
 	// is independent and is never nested with these locks.
 	mu                     sync.Mutex
 	turn                   currentTurn
+	asyncQuestions         map[string]*asyncQuestion
+	asyncQuestionResults   map[string]string
+	asyncQuestionHistory   []string
+	asyncDispatch          *asyncAnswerDispatch
 	noticeMu               sync.Mutex
 	seq                    int64
 	processZone            *time.Location // effective provider process timezone; nil when unknown
@@ -775,6 +784,10 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 		as.mu.Unlock()
 		return "", ErrSteeringUnsupported
 	}
+	if as.asyncDispatch != nil {
+		as.mu.Unlock()
+		return "", ErrTurnInFlight
+	}
 	message = message.copy()
 	promoted := message.empty()
 	if promoted {
@@ -824,7 +837,7 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 		as.mu.Unlock()
 		return "", ErrEditInProgress
 	}
-	if !as.turn.steerFallback.message().empty() {
+	if as.asyncDispatch != nil || !as.turn.steerFallback.message().empty() {
 		as.mu.Unlock()
 		return "", ErrTurnInFlight
 	}
@@ -1128,7 +1141,7 @@ func (as *agentState) claimTurnLocked() (string, bool) {
 // work). An Edit reservation refuses every claim but its own replacement's,
 // decided under the same lock ReserveEdit takes (TS-01.R51, INV §5).
 func (as *agentState) claimTurnForLocked(requestID string) (string, bool) {
-	if as.turn.turnActive || as.turnUnavailableLocked() || as.editBlocksLocked(requestID) {
+	if as.turn.turnActive || as.asyncDispatch != nil || as.turnUnavailableLocked() || as.editBlocksLocked(requestID) {
 		return "", false
 	}
 	as.turn.resolved = nil
@@ -1266,7 +1279,7 @@ func (c *ChatRuntime) prepareMessageTurn(as *agentState, message Message, turnID
 	// appended peer mail would become its arguments and be consumed unseen.
 	// The mail stays pending for the next turn (COMPACT-WAIT-1).
 	promptText, deliveryKey, mailNotice := message.Text, "", (*NoticeData)(nil)
-	if !as.invokesAdvertisedCommand(message.Text) {
+	if message.questionAnswer == nil && !as.invokesAdvertisedCommand(message.Text) {
 		promptText, deliveryKey, _, mailNotice, err = c.prepareTurnPrompt(as.agentID, message.Text, false)
 	}
 	if err != nil {
@@ -1316,7 +1329,7 @@ func (c *ChatRuntime) prepareMessageTurn(as *agentState, message Message, turnID
 		content: content, deliveryKey: deliveryKey, mailNotice: mailNotice,
 		detail: "thinking", trace: "UserPromptSubmit", requestID: message.RequestID,
 		claimTurn: message.claimTurn, assignment: assignment, allowStatusFailure: true, attachments: message.Attachments,
-		confirm: task.Confirm,
+		confirm: task.Confirm, questionAnswer: message.questionAnswer,
 	}, nil
 }
 
@@ -1331,8 +1344,9 @@ type turnPrompt struct {
 	allowStatusFailure bool // direct Send historically relies on its retained prompt and receipt
 	// confirm binds a task assignment to this execution; beginTurn runs it
 	// after its last refusal point and before the provider goroutine.
-	confirm     func() error
-	attachments []attachment.Descriptor
+	confirm        func() error
+	attachments    []attachment.Descriptor
+	questionAnswer *asyncAnswerDispatch
 }
 
 // beginTurn owns the provider boundary for both prepared user messages and
@@ -1416,6 +1430,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 	decision := &promptDecision{ch: make(chan struct{})}
 	as.turn.promptDecided = decision
 	as.mu.Unlock()
+	c.supersedeAsyncQuestions(as, turnID)
 	if prompt.mailNotice != nil {
 		c.emit(as, EvNotice, *prompt.mailNotice)
 	}
@@ -1423,6 +1438,9 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		// Every return without a settlement claim tells a waiting exit that
 		// this prompt will not end the turn.
 		defer decision.done()
+		if prompt.questionAnswer != nil {
+			defer prompt.questionAnswer.observePrompt(true)
+		}
 		// Finish any in-flight Cancel write before sending a new prompt to the
 		// same provider session.
 		as.cancelMu.Lock()
@@ -1493,7 +1511,11 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 				}
 				as.mu.Lock()
 				as.turn.recordConsumption = func() error {
-					return c.settleWritten(as, writeID, claim, "submitted", "provider_output")
+					err := c.settleWritten(as, writeID, claim, "submitted", "provider_output")
+					if err == nil && prompt.questionAnswer != nil {
+						prompt.questionAnswer.observePrompt(false)
+					}
+					return err
 				}
 				as.mu.Unlock()
 				c.publishWritten(as, writeID)
@@ -1782,17 +1804,31 @@ func (c *ChatRuntime) finishTurn(as *agentState, turnID string) (Message, string
 	as.turn.promptDecided = nil
 	as.turn.quotaContinuation = false
 	as.releaseTurnToolInputsLocked("")
+	if as.asyncDispatch != nil {
+		as.turn.turnActive = false
+		as.mu.Unlock()
+		c.touchQuestionActions(as.agentID)
+		return Message{}, ""
+	}
 	if observed == nil {
 		as.turn.turnActive = false
 		next, turn := as.claimQueueEntryLocked(nil, true)
+		questions := len(as.asyncQuestions) != 0
 		as.mu.Unlock()
+		if questions {
+			c.touchQuestionActions(as.agentID)
+		}
 		return next, turn
 	}
 	nextText, nextTurnID := as.reserveHeldSuccessorLocked()
 	history := as.caps.AntigravityHistory != nil
+	questions := len(as.asyncQuestions) != 0
 	as.mu.Unlock()
 	if history {
 		c.touchState(as.agentID)
+	}
+	if questions {
+		c.touchQuestionActions(as.agentID)
 	}
 	return nextText, nextTurnID
 }
@@ -1829,7 +1865,7 @@ func (as *agentState) hasBegunTurnLocked() bool {
 // window in which a newer Send can overtake the earlier held message (INV §5,
 // §15). Caller must hold as.mu.
 func (as *agentState) reserveHeldSuccessorLocked() (Message, string) {
-	if as.turnUnavailableLocked() {
+	if as.turnUnavailableLocked() || as.asyncDispatch != nil {
 		as.turn.turnActive = false
 		return Message{}, ""
 	}
@@ -1920,13 +1956,24 @@ func (c *ChatRuntime) runReservedHeld(as *agentState, message Message, turnID st
 	}
 }
 
-func (c *ChatRuntime) Stop(ctx context.Context, agentID string) (stopErr error) {
+func (c *ChatRuntime) Stop(ctx context.Context, agentID string) error {
+	return c.stopChat(ctx, agentID, nil)
+}
+
+func (c *ChatRuntime) stopChat(ctx context.Context, agentID string, expected *agentState) (stopErr error) {
 	c.mu.Lock()
 	as, ok := c.agents[agentID]
+	if expected != nil && as != expected {
+		c.mu.Unlock()
+		return ErrNoHandle
+	}
 	if ok {
 		as.mu.Lock()
 		as.stopping = true
 		as.stopComplete = make(chan struct{})
+		if d := as.asyncDispatch; d != nil {
+			close(d.stopping)
+		}
 		as.mu.Unlock()
 		delete(c.agents, agentID)
 	}
@@ -1981,6 +2028,7 @@ func (c *ChatRuntime) Stop(ctx context.Context, agentID string) (stopErr error) 
 	for _, id := range pendingIDs {
 		c.cancelPending(as, id)
 	}
+	c.closeAsyncQuestions(as, QuestionCancelled, "", false)
 
 	<-processStopped
 	// closePersistence is called in onTransportClosed's early-return path after
@@ -2780,6 +2828,15 @@ func (c *ChatRuntime) onTransportClosed(as *agentState) {
 		return
 	}
 	as.mu.Lock()
+	if d := as.asyncDispatch; d != nil && d.mode == QuestionModeSteer && as.stopComplete == nil {
+		stopped, settled := d.stopping, d.done
+		as.mu.Unlock()
+		select {
+		case <-stopped:
+		case <-settled:
+		}
+		as.mu.Lock()
+	}
 	// A prompt result the transport delivered before EOF is the turn's ending.
 	// Let its goroutine claim settlement (or decline) before the exit decides.
 	if decision := as.turn.promptDecided; decision != nil && as.stopComplete == nil {
@@ -2832,6 +2889,7 @@ func (c *ChatRuntime) onTransportClosed(as *agentState) {
 	pend := as.turn.pending
 	as.turn.pending = map[string]*pendingPerm{}
 	as.mu.Unlock()
+	c.closeAsyncQuestions(as, QuestionCancelled, "", false)
 
 	if activeTurn && !providerBegun {
 		// A reservation alone (for example an idle native Steer) has no
@@ -3045,6 +3103,16 @@ func (c *ChatRuntime) commitEvent(as *agentState, scope activityScope, typ strin
 		ctx = context.Background()
 	}
 	req := CommitRequest{Event: ev, Committed: as.retainCommitted}
+	if q, ok := data.(QuestionRequestData); ok && q.Delivery == questionDeliveryAsync {
+		req.Committed = as.recordCommitted
+		req.PublishIf = func(ev Event) bool {
+			if !as.commitAsyncQuestion(q.QuestionID, ev.Seq) {
+				return false
+			}
+			as.hub.Publish(ev)
+			return true
+		}
+	}
 	if task, ok := data.(BackgroundTaskData); ok && typ == EvBackgroundTaskState && task.Generation != "" && task.State != "running" {
 		req.requireSync = true
 	}

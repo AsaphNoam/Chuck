@@ -49,11 +49,13 @@ func IsGateTrace(trace string) bool {
 
 // Question outcomes recorded on question_resolved (TS-03.R97).
 const (
-	QuestionAnswered  = "answered"
-	QuestionSkipped   = "skipped"
-	QuestionTimedOut  = "timed_out"
-	QuestionCancelled = "cancelled"
-	QuestionWithdrawn = "withdrawn"
+	QuestionAnswered        = "answered"
+	QuestionSkipped         = "skipped"
+	QuestionTimedOut        = "timed_out"
+	QuestionCancelled       = "cancelled"
+	QuestionWithdrawn       = "withdrawn"
+	QuestionSuperseded      = "superseded"
+	QuestionDeliveryUnknown = "delivery_unknown"
 )
 
 // Question field kinds (TS-03.R97).
@@ -90,6 +92,7 @@ type QuestionField struct {
 	Maximum     *float64         `json:"maximum,omitempty"`
 	MinItems    *int64           `json:"min_items,omitempty"`
 	MaxItems    *int64           `json:"max_items,omitempty"`
+	NoteFor     string           `json:"note_for,omitempty"`
 	Secret      bool             `json:"secret"`
 }
 
@@ -99,7 +102,10 @@ type QuestionRequestData struct {
 	ToolCallID string          `json:"tool_call_id,omitempty"`
 	Message    string          `json:"message"`
 	Fields     []QuestionField `json:"fields"`
-	ExpiresAt  string          `json:"expires_at"`
+	ExpiresAt  string          `json:"expires_at,omitempty"`
+	Delivery   string          `json:"delivery,omitempty"`
+	AnswerMode string          `json:"answer_mode,omitempty"`
+	Claimed    bool            `json:"claimed,omitempty"`
 }
 
 // QuestionResolvedData is the question_resolved payload. A secret answer is
@@ -107,6 +113,7 @@ type QuestionRequestData struct {
 type QuestionResolvedData struct {
 	QuestionID string         `json:"question_id"`
 	Outcome    string         `json:"outcome"`
+	RequestID  string         `json:"request_id,omitempty"`
 	Answers    map[string]any `json:"answers,omitempty"`
 }
 
@@ -202,16 +209,7 @@ func (c *ChatRuntime) onQuestionRequest(as *agentState, req *IncomingRequest) {
 		return
 	}
 	if asyncDelivery(head.Meta) {
-		// Codex turns a decline or cancel of an async question into model
-		// feedback that can steer running work; only an RPC error leaves the
-		// conversation untouched (TS-04.R119).
-		scope := activityScope{}
-		if head.SessionID != nil {
-			scope, _ = as.scopeFor(*head.SessionID)
-		}
-		slog.Info("runtime: async question refused", "agent", as.agentID, "reason", "unsupported_async_delivery")
-		_ = req.RespondError(-32602, "Chuck does not support async questions")
-		c.noteQuestionNotShown(as, scope)
+		c.onAsyncQuestionRequest(as, req, head.Mode, head.SessionID)
 		return
 	}
 	if head.Mode != "form" || head.SessionID == nil || *head.SessionID == "" {
@@ -346,12 +344,22 @@ func (c *ChatRuntime) resolveQuestion(as *agentState, id string, r questionResol
 // AnswerQuestion submits or skips a pending question. Validation runs before
 // the claim, so an invalid submission leaves the question pending and
 // untouched (TS-04.R118, TS-03.R97).
-func (c *ChatRuntime) AnswerQuestion(_ context.Context, agentID, questionID, action string, answers map[string]json.RawMessage) (string, error) {
+func (c *ChatRuntime) AnswerQuestion(ctx context.Context, agentID, questionID, action string, answers map[string]json.RawMessage, answerMode ...string) (string, error) {
 	as, err := c.lookup(agentID)
 	if err != nil {
 		return "", err
 	}
 	as.mu.Lock()
+	async := as.asyncQuestions[questionID]
+	asyncOutcome := as.asyncQuestionResults[questionID]
+	if async != nil || asyncOutcome != "" {
+		as.mu.Unlock()
+		mode := ""
+		if len(answerMode) > 0 {
+			mode = answerMode[0]
+		}
+		return c.answerAsyncQuestion(ctx, as, async, asyncOutcome, action, mode, answers)
+	}
 	p, ok := as.turn.pending[questionID]
 	_, resolved := as.turn.resolved[questionID]
 	var fields []QuestionField
@@ -404,12 +412,32 @@ func (c *ChatRuntime) PendingQuestions(agentID string) []QuestionRequestData {
 			held = append(held, entry{p.seq, p.question.data})
 		}
 	}
+	for _, q := range as.asyncQuestions {
+		claimed := as.asyncDispatch != nil && as.asyncDispatch.question == q
+		if q.seq == 0 || (q.closed != "" && !claimed) {
+			continue
+		}
+		data := q.data
+		data.AnswerMode = as.asyncQuestionModeLocked(q)
+		data.Claimed = claimed
+		held = append(held, entry{uint64(q.seq), data})
+	}
 	sort.Slice(held, func(i, j int) bool { return held[i].seq < held[j].seq })
 	out := make([]QuestionRequestData, len(held))
 	for i, e := range held {
 		out[i] = e.data
 	}
 	return out
+}
+
+func (c *ChatRuntime) AsyncQuestionOutcome(agentID, questionID string) string {
+	as, err := c.lookup(agentID)
+	if err != nil {
+		return ""
+	}
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	return as.asyncQuestionResults[questionID]
 }
 
 // onCancelRequest withdraws the held question whose JSON-RPC id matches.
@@ -432,6 +460,8 @@ func (c *ChatRuntime) onCancelRequest(as *agentState, params json.RawMessage) {
 	as.mu.Unlock()
 	if match != "" {
 		_ = c.resolveQuestion(as, match, questionResolution{outcome: QuestionWithdrawn, rpcCancelled: true})
+	} else {
+		c.withdrawAsyncQuestion(as, body.RequestID)
 	}
 }
 

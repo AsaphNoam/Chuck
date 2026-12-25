@@ -409,10 +409,11 @@ and sends. Native phone picker/paste limitations report capability honestly with
   Assert that workspace `file-search` still returns the remote route refusal (INV §2/§10/§11/§14/§17).
 
 - **R33 (implemented 2026-12-02) — Paired phones answer questions.** For FS-20.R63, add
-  `POST /api/sessions/{id}/question` (TS-03.R97) to the R5 allowlist under the R4 guard and device
+  `GET` and `POST /api/sessions/{id}/question` (TS-03.R97) to the R5 allowlist under the R4 guard and device
   authentication. Paired devices use the same handler, validation and single-winner claim as the
   desktop. In R10's attention helper, an agent with a pending question gets the new reason
-  `agent_question` (**has a question**). The existing `question` reason stays for `waiting_input`
+  `agent_question` (**has a question**) with the opaque question id, including while an
+  async question's agent keeps working. The existing `question` reason stays for `waiting_input`
   with nothing pending, and a pending permission takes precedence. Push uses `question_required`
   with R18-style minimal text, muted under `permission_required`. R13 keep-awake counts pending questions. Verify the route with paired, unpaired
   and revoked devices, a race lost against the desktop, and push text that contains no question

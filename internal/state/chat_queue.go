@@ -313,7 +313,8 @@ func (s *Store) MarkChatInputWriting(agentID, requestID, claimTurn string) (bool
 
 // ReleaseChatInputUnsent releases an exact claim before any byte was written.
 func (s *Store) ReleaseChatInputUnsent(agentID, requestID, claimTurn string) (bool, error) {
-	return s.chatTransition(`UPDATE attachment_receipts SET delivery='released',release_reason='unsent',updated_at=? WHERE agent_id=? AND request_id=? AND delivery='claimed' AND claim_turn_id=?`,
+	return s.chatTransition(`UPDATE attachment_receipts SET delivery=CASE WHEN question_id IS NULL THEN 'released' ELSE 'failed' END,
+release_reason='unsent',updated_at=? WHERE agent_id=? AND request_id=? AND delivery='claimed' AND claim_turn_id=?`,
 		formatTime(time.Now().UTC()), agentID, requestID, claimTurn)
 }
 

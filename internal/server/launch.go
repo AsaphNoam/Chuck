@@ -880,7 +880,7 @@ var orphanStopGrace = 5 * time.Second
 // orphanReapAPIError maps a failed orphan reap or owned Stop: an unverifiable
 // process is an actionable conflict, anything else an internal failure.
 func orphanReapAPIError(prefix string, err error) *runtime.APIError {
-	if errors.Is(err, runtime.ErrProcessUnverified) || errors.Is(err, runtime.ErrTerminalCleanupPending) {
+	if errors.Is(err, runtime.ErrProcessUnverified) || errors.Is(err, runtime.ErrTerminalCleanupPending) || errors.Is(err, runtime.ErrQuestionRetirement) {
 		return apiError(runtime.CodeConflict, err.Error())
 	}
 	return apiError(runtime.CodeInternal, prefix+err.Error())

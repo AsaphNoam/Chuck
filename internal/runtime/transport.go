@@ -38,15 +38,19 @@ type IncomingRequest struct {
 // Respond sends a success result for this request. Safe to call once; a second
 // call is a no-op error.
 func (r *IncomingRequest) Respond(result any) error {
-	return r.reply(result, nil)
+	return r.reply(context.Background(), result, nil, false)
 }
 
 // RespondError sends a JSON-RPC error for this request.
 func (r *IncomingRequest) RespondError(code int, message string) error {
-	return r.reply(nil, &rpcError{Code: code, Message: message})
+	return r.reply(context.Background(), nil, &rpcError{Code: code, Message: message}, false)
 }
 
-func (r *IncomingRequest) reply(result any, rerr *rpcError) error {
+func (r *IncomingRequest) respondBoundedError(ctx context.Context, code int, message string) error {
+	return r.reply(ctx, nil, &rpcError{Code: code, Message: message}, true)
+}
+
+func (r *IncomingRequest) reply(ctx context.Context, result any, rerr *rpcError, bounded bool) error {
 	r.mu.Lock()
 	if r.answered {
 		r.mu.Unlock()
@@ -65,7 +69,7 @@ func (r *IncomingRequest) reply(result any, rerr *rpcError) error {
 		}
 		msg.Result = raw
 	}
-	return r.t.writeMessage(context.Background(), msg)
+	return r.t.writeMessageBefore(ctx, msg, nil, nil, bounded)
 }
 
 // Transport is one JSON-RPC-over-NDJSON stdio channel to a child process. It
@@ -251,7 +255,11 @@ func (t *Transport) Call(ctx context.Context, method string, params any) (json.R
 // returned as is. Any error before the hook runs is likewise a definite
 // non-write; only an error after it succeeds may have left a partial frame.
 func (t *Transport) CallBeforeWrite(ctx context.Context, method string, params any, beforeWrite func() error) (json.RawMessage, error) {
-	return t.call(ctx, method, params, beforeWrite, nil)
+	return t.call(ctx, method, params, beforeWrite, nil, false)
+}
+
+func (t *Transport) callWithWriteDeadline(ctx context.Context, method string, params any, beforeWrite func() error) (json.RawMessage, error) {
+	return t.call(ctx, method, params, beforeWrite, nil, true)
 }
 
 // paramsAtWrite serializes live parameters after admission, inside the write
@@ -261,10 +269,10 @@ type paramsAtWrite func() (json.RawMessage, error)
 // callOnResponse consumes a successful reply on the read goroutine, in wire
 // order with notifications. The callback must use only read-loop-safe state.
 func (t *Transport) callOnResponse(ctx context.Context, method string, params any, onResponse func(json.RawMessage)) (json.RawMessage, error) {
-	return t.call(ctx, method, params, nil, onResponse)
+	return t.call(ctx, method, params, nil, onResponse, false)
 }
 
-func (t *Transport) call(ctx context.Context, method string, params any, beforeWrite func() error, onResponse func(json.RawMessage)) (json.RawMessage, error) {
+func (t *Transport) call(ctx context.Context, method string, params any, beforeWrite func() error, onResponse func(json.RawMessage), bounded bool) (json.RawMessage, error) {
 	prepare, deferred := params.(paramsAtWrite)
 	var raw json.RawMessage
 	if !deferred {
@@ -287,7 +295,7 @@ func (t *Transport) call(ctx context.Context, method string, params any, beforeW
 	t.mu.Unlock()
 
 	msg := rpcMessage{JSONRPC: jsonrpcVersion, ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: raw}
-	if err := t.writeMessageBefore(ctx, msg, beforeWrite, prepare); err != nil {
+	if err := t.writeMessageBefore(ctx, msg, beforeWrite, prepare, bounded); err != nil {
 		t.mu.Lock()
 		delete(t.pending, id)
 		t.mu.Unlock()
@@ -320,7 +328,7 @@ func (t *Transport) Notify(method string, params any) error {
 // writeMessage owns the write slot through the final byte so frames never
 // interleave on stdin.
 func (t *Transport) writeMessage(ctx context.Context, msg rpcMessage) error {
-	return t.writeMessageBefore(ctx, msg, nil, nil)
+	return t.writeMessageBefore(ctx, msg, nil, nil, false)
 }
 
 func encodeRPCFrame(msg rpcMessage) ([]byte, error) {
@@ -332,7 +340,7 @@ func encodeRPCFrame(msg rpcMessage) ([]byte, error) {
 	return append(b, '\n'), nil
 }
 
-func (t *Transport) writeMessageBefore(ctx context.Context, msg rpcMessage, beforeWrite func() error, prepare paramsAtWrite) error {
+func (t *Transport) writeMessageBefore(ctx context.Context, msg rpcMessage, beforeWrite func() error, prepare paramsAtWrite, bounded bool) error {
 	var b []byte
 	var err error
 	if prepare == nil {
@@ -342,7 +350,7 @@ func (t *Transport) writeMessageBefore(ctx context.Context, msg rpcMessage, befo
 		}
 	}
 	if t.isolatedStdin == nil {
-		if beforeWrite == nil && prepare == nil {
+		if beforeWrite == nil && prepare == nil && !bounded {
 			ctx = context.Background()
 		}
 	} else {
@@ -361,10 +369,21 @@ func (t *Transport) writeMessageBefore(ctx context.Context, msg rpcMessage, befo
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if beforeWrite != nil || prepare != nil {
+	if beforeWrite != nil || prepare != nil || bounded {
 		if t.isClosed() {
 			return errTransportClosed
 		}
+	}
+	if bounded && t.isolatedStdin == nil {
+		deadline, ok := ctx.Deadline()
+		writer, supported := t.w.(interface{ SetWriteDeadline(time.Time) error })
+		if !ok || !supported {
+			return errors.New("runtime: transport does not support a bounded write")
+		}
+		if err := writer.SetWriteDeadline(deadline); err != nil {
+			return fmt.Errorf("runtime: set transport write deadline: %w", err)
+		}
+		defer writer.SetWriteDeadline(time.Time{})
 	}
 	if beforeWrite != nil {
 		if err := beforeWrite(); err != nil {

@@ -50,5 +50,5 @@ func (s *Server) stopRuntimeClaimed(ctx context.Context, agentID string) error {
 		}
 	}
 	s.teardownAgentRegistration(agentID, "")
-	return nil
+	return runtime.RetryQuestionRetirement(s.stateStore, agentID)
 }

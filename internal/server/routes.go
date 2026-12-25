@@ -180,6 +180,7 @@ func (s *Server) routeTable() []routeEntry {
 	api("POST /api/sessions/{id}/identity", s.handleIdentity)
 	api("POST /api/sessions/{id}/permission", s.handlePermission)
 	api("POST /api/sessions/{id}/question", s.handleQuestion)
+	api("GET /api/sessions/{id}/question", s.handleReadQuestion)
 	api("POST /api/sessions/{id}/background-task-stop", s.handleBackgroundTaskStop)
 	api("POST /api/sessions/{id}/clone", s.handleClone)
 	// Last-message Edit (FS-01.R61, TS-03.R90): local operator only.

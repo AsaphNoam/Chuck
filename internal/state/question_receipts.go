@@ -1,6 +1,7 @@
 package state
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 )
@@ -12,6 +13,7 @@ type QuestionDispatchOwner struct {
 	Generation, ProviderScope string
 	PID                       int
 	Birth                     ProcessProof
+	GroupQualified            bool
 }
 
 type QuestionReuseFence struct {
@@ -19,12 +21,22 @@ type QuestionReuseFence struct {
 	Owner              QuestionDispatchOwner
 }
 
-func (s *Store) ClaimQuestionInput(r AttachmentReceipt, questionID, turnID string) (bool, error) {
-	res, err := s.db.Exec(`INSERT INTO attachment_receipts
-(agent_id,request_id,payload_hash,message_json,action,delivery,updated_at,claim_turn_id,question_id)
-VALUES(?,?,?,?,?,'claimed',?,?,?)
+// QuestionInputOutcome reconciles a question whose resolution event could
+// not be committed before the live generation ended.
+func (s *Store) QuestionInputOutcome(agentID, questionID string) (AttachmentReceipt, error) {
+	var receipt AttachmentReceipt
+	err := s.db.QueryRow(`SELECT delivery,request_id,original_json FROM attachment_receipts
+WHERE agent_id=? AND question_id=? AND delivery IN ('submitted','writing','unknown')
+ORDER BY rowid DESC LIMIT 1`, agentID, questionID).Scan(&receipt.Delivery, &receipt.RequestID, &receipt.OriginalJSON)
+	return receipt, err
+}
+
+func (s *Store) ClaimQuestionInput(ctx context.Context, r AttachmentReceipt, questionID, turnID string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `INSERT INTO attachment_receipts
+(agent_id,request_id,payload_hash,message_json,original_json,action,delivery,updated_at,claim_turn_id,question_id,index_pending)
+VALUES(?,?,?,?,?,?,'claimed',?,?,?,?)
 ON CONFLICT(agent_id,question_id) WHERE question_id IS NOT NULL AND delivery<>'failed' DO NOTHING`,
-		r.AgentID, r.RequestID, r.PayloadHash, r.MessageJSON, r.Action, formatTime(time.Now().UTC()), turnID, questionID)
+		r.AgentID, r.RequestID, r.PayloadHash, r.MessageJSON, r.OriginalJSON, r.Action, formatTime(time.Now().UTC()), turnID, questionID, r.Action == "prompt")
 	if err != nil {
 		return false, err
 	}
@@ -32,15 +44,20 @@ ON CONFLICT(agent_id,question_id) WHERE question_id IS NOT NULL AND delivery<>'f
 	return n == 1, err
 }
 
-func (s *Store) MarkQuestionDispatch(agentID, requestID, nativeSession string, owner QuestionDispatchOwner) (bool, error) {
+func (s *Store) MarkQuestionDispatch(ctx context.Context, agentID, requestID, nativeSession string, owner QuestionDispatchOwner) (bool, error) {
 	raw, err := json.Marshal(owner)
 	if err != nil {
 		return false, err
 	}
-	return s.chatTransition(`UPDATE attachment_receipts
+	res, err := s.db.ExecContext(ctx, `UPDATE attachment_receipts
 SET delivery='writing',question_native_session=?,question_dispatch_owner=?,updated_at=?
 WHERE agent_id=? AND request_id=? AND question_id IS NOT NULL AND delivery='claimed'`,
 		nativeSession, string(raw), formatTime(time.Now().UTC()), agentID, requestID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // SettleQuestionInput can clear the reuse fence only when the runtime proved
@@ -53,8 +70,16 @@ WHERE agent_id=? AND request_id=? AND question_id IS NOT NULL AND delivery IN ('
 }
 
 func (s *Store) QuestionReuseFences(nativeSession string) ([]QuestionReuseFence, error) {
+	return s.questionReuseFences("question_native_session", nativeSession)
+}
+
+func (s *Store) AgentQuestionReuseFences(agentID string) ([]QuestionReuseFence, error) {
+	return s.questionReuseFences("agent_id", agentID)
+}
+
+func (s *Store) questionReuseFences(key, value string) ([]QuestionReuseFence, error) {
 	rows, err := s.db.Query(`SELECT agent_id,request_id,question_dispatch_owner FROM attachment_receipts
-WHERE question_native_session=? AND question_dispatch_owner IS NOT NULL`, nativeSession)
+WHERE `+key+`=? AND question_dispatch_owner IS NOT NULL`, value)
 	if err != nil {
 		return nil, err
 	}

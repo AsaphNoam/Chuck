@@ -810,6 +810,8 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		events := tw.page()
+		pending := s.pendingQuestions(id)
+		s.decorateOrphanedAsyncQuestions(id, events, pending)
 		if remote {
 			// The phone renders turn outcomes but has no fork or rewind controls.
 			for i := range events {
@@ -824,7 +826,7 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 		tw.unretained = s.unretainedPermissions(id)
 		body := tw.response(id)
 		body["history_revision"] = revision
-		body["pending_questions"] = s.pendingQuestions(id)
+		body["pending_questions"] = pending
 		writeJSON(w, http.StatusOK, body)
 		return
 	}
@@ -838,8 +840,10 @@ func (s *Server) handleTranscript(w http.ResponseWriter, r *http.Request) {
 	for i := range events {
 		s.decorateTurnEnd(&events[i], native)
 	}
+	pending := s.pendingQuestions(id)
+	s.decorateOrphanedAsyncQuestions(id, events, pending)
 	body := map[string]any{"agent_id": id, "events": events, "history_revision": revision,
-		"pending_questions": s.pendingQuestions(id)}
+		"pending_questions": pending}
 	// A live request whose record did not commit rides beside history, never
 	// in it, so the desktop prompt survives a reload (TS-03.R73).
 	if unretained := s.unretainedPermissions(id); len(unretained) > 0 {
@@ -1076,6 +1080,12 @@ func (s *Server) stopAgentClaimed(ctx context.Context, id string) *runtime.APIEr
 		}
 	}
 	s.teardownAgentRegistration(id, "")
+	if err := runtime.RetryQuestionRetirement(s.stateStore, id); err != nil {
+		return orphanReapAPIError("settle question dispatch: ", err)
+	}
+	if s.stateMgr != nil {
+		_, _ = s.stateMgr.Touch(id)
+	}
 	if err := s.recoverTerminalSwitch(id); err != nil {
 		return orphanReapAPIError("recover terminal switch: ", err)
 	}
@@ -1137,6 +1147,7 @@ func (s *Server) handleQuestion(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		QuestionID string                     `json:"question_id"`
 		Action     string                     `json:"action"`
+		AnswerMode string                     `json:"answer_mode"`
 		Answers    map[string]json.RawMessage `json:"answers"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxQuestionBody)).Decode(&body); err != nil {
@@ -1148,7 +1159,7 @@ func (s *Server) handleQuestion(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeConflict, "that question is no longer pending"))
 		return
 	}
-	outcome, err := chat.AnswerQuestion(r.Context(), id, body.QuestionID, body.Action, body.Answers)
+	outcome, err := chat.AnswerQuestion(r.Context(), id, body.QuestionID, body.Action, body.Answers, body.AnswerMode)
 	if err != nil {
 		writeAPIError(w, questionError(err))
 		return
@@ -1159,6 +1170,12 @@ func (s *Server) handleQuestion(w http.ResponseWriter, r *http.Request) {
 // questionError maps an answer refusal: anything not pending is 409, an
 // invalid submission 422 naming its field (TS-03.R97).
 func questionError(err error) *runtime.APIError {
+	var conflict *runtime.QuestionActionConflict
+	if errors.As(err, &conflict) {
+		ae := apiError(runtime.CodeConflict, conflict.Message)
+		ae.Details = map[string]any{"answer_mode": conflict.AnswerMode, "outcome": conflict.Outcome}
+		return ae
+	}
 	var invalid *runtime.InvalidAnswerError
 	if errors.As(err, &invalid) {
 		ae := apiError(runtime.CodeInvalidAnswer, invalid.Field+": "+invalid.Reason)

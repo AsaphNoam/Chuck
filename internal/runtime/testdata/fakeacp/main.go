@@ -1566,6 +1566,15 @@ func runScenario(name string) string {
 	case "question":
 		return askQuestion(currentSession(), "")
 
+	case "async_question":
+		if lastPrompt.Load() == "ask while working" {
+			askQuestion(currentSession(), "")
+			if os.Getenv("FAKEACP_SECOND_QUESTION") != "" {
+				askQuestion(currentSession(), "")
+			}
+		}
+		return runScenario("hold_turn")
+
 	case "model_fallback":
 		// The pinned Claude adapter's accepted refusal fallback: the SDK has
 		// already switched, and the adapter reports the full option list with
