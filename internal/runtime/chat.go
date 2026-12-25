@@ -1532,7 +1532,13 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		// immediately before the first byte. A lost claim (Stop, fence), an
 		// unconfirmed commit or any refusal before the hook sends nothing
 		// (TS-01.R54 step 4).
-		var beforeWrite func() error
+		// Turns without a receipt still obey Cancel at the write boundary.
+		beforeWrite := func() error {
+			if !c.canContinueAfterLead(as, turnID) {
+				return errLeadEnded
+			}
+			return nil
+		}
 		hookRan, wrote, unconfirmed := false, false, false
 		files := append(prompt.attachments, carried.Attachments...)
 		writeID, claim := prompt.requestID, prompt.claimTurn
@@ -1560,6 +1566,9 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			}
 		} else if as.adapter.Type() == antigravityBackendType && len(files) > 0 {
 			beforeWrite = func() error {
+				if !c.canContinueAfterLead(as, turnID) {
+					return errLeadEnded
+				}
 				as.mu.Lock()
 				defer as.mu.Unlock()
 				return checkAntigravityAttachmentInput(as.caps, files)
@@ -1657,11 +1666,19 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 			if as.isStopped() || !as.canStartTurn(turnID) || errors.Is(err, errTransportClosed) {
 				return
 			}
+			if !c.canContinueAfterLead(as, turnID) {
+				c.completePromptTurn(as, turnID, prompt.deliveryKey, promptReceipts{}, nil, nil)
+				return
+			}
 			c.emit(as, EvError, ErrorData{Scope: "internal", Message: "The message could not be recorded for delivery and was not sent; recover it from the message notice.", Fatal: false})
 			c.completePromptTurn(as, turnID, prompt.deliveryKey, promptReceipts{}, nil, errors.New("runtime: message delivery could not be recorded"))
 			return
 		}
 		input := promptReceipts{requestID: prompt.requestID, carriedID: carried.RequestID, claimTurn: prompt.claimTurn}
+		if errors.Is(err, errLeadEnded) {
+			c.completePromptTurn(as, turnID, prompt.deliveryKey, input, nil, nil)
+			return
+		}
 		if err != nil {
 			if errors.Is(err, errTransportClosed) || as.isStopped() {
 				c.settlePromptReceipts(as, turnID, input, nil, err, false)

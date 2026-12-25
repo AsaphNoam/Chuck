@@ -94,6 +94,55 @@ func TestStopBeforeSendReleasesSubmittedReceipt(t *testing.T) {
 	waitFor(t, "released receipt", func() bool { return receipts.get("req-a") == "released" })
 }
 
+// FS-03.R9, TS-01.R45/R54, INV §5/§19: Cancel wins before writing; the
+// receipt is recoverable and the same live runtime accepts the next turn.
+func TestCancelBeforePromptWriteReleasesReceiptAndAllowsNextTurn(t *testing.T) {
+	c, spec := newChatTest(t, "stream_text")
+	ctx := context.Background()
+	logPath := filepath.Join(t.TempDir(), "prompts")
+	spec.Env = append(spec.Env, "FAKEACP_PROMPT_LOG="+logPath)
+	h, err := c.Start(ctx, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Stop(ctx, h.AgentID) })
+	as, _ := c.lookup(h.AgentID)
+	cancelDone := make(chan error, 1)
+	c.beforePromptWrite = func(id string) {
+		if id != "cancelled" {
+			return
+		}
+		go func() { _, err := c.Cancel(ctx, h.AgentID); cancelDone <- err }()
+		waitFor(t, "Cancel to claim turn", func() bool {
+			as.mu.Lock()
+			defer as.mu.Unlock()
+			return as.turn.cancelledTurnSeq == as.turn.turnSeq
+		})
+	}
+	if _, err := c.SendMessageOrHold(ctx, h.AgentID, Message{Text: "must not send", RequestID: "cancelled"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-cancelDone; err != nil {
+		t.Fatal(err)
+	}
+	waitTurnSettled(t, c, h.AgentID)
+	rec, err := c.store.AttachmentReceipt(h.AgentID, "cancelled")
+	if err != nil || rec.Delivery != "released" || rec.ReleaseReason != "unsent" {
+		t.Fatalf("cancelled receipt = %+v, %v; want released unsent", rec, err)
+	}
+	if raw, _ := os.ReadFile(logPath); len(raw) != 0 {
+		t.Fatalf("cancelled prompt reached provider: %s", raw)
+	}
+	if held, err := c.SendMessageOrHold(ctx, h.AgentID, Message{Text: "next turn", RequestID: "next"}); err != nil || held {
+		t.Fatalf("next send = %v, %v", held, err)
+	}
+	waitTurnSettled(t, c, h.AgentID)
+	raw, err := os.ReadFile(logPath)
+	if err != nil || strings.Count(string(raw), "\n") != 1 || !strings.Contains(string(raw), "next turn") {
+		t.Fatalf("next provider input = %s, %v", raw, err)
+	}
+}
+
 // EXEC-1 sibling (TS-01.R45, INV §19): Stop lands after preparation recorded the
 // prompt submitted but before beginTurn's own start check. The begin refuses,
 // and the receipt is released rather than left submitted with no recovery.

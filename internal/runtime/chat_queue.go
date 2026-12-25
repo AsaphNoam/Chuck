@@ -453,10 +453,11 @@ func (c *ChatRuntime) markWriting(as *agentState, turnID, requestID, claimTurn s
 	if c.beforePromptWrite != nil {
 		c.beforePromptWrite(requestID)
 	}
-	// The final check: a Stop, exit or fence that won first leaves the claim
+	// The final check: a Cancel, Stop, exit or fence that won first leaves the claim
 	// unwritten.
 	as.mu.Lock()
-	if !as.turn.turnActive || as.turn.execTurnID != turnID || as.turnUnavailableLocked() {
+	if !as.turn.turnActive || as.turn.execTurnID != turnID || as.turnUnavailableLocked() ||
+		as.turn.cancelledTurnSeq != 0 && as.turn.cancelledTurnSeq == as.turn.turnSeq {
 		as.mu.Unlock()
 		return false, false, nil
 	}

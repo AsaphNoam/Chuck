@@ -142,6 +142,32 @@ chooses a look.
 
 ## Review queue
 
+- **Cancel before prompt submission** (task tk_12f216b5ffd68c85; commit titled
+  "Honor Cancel before prompt submission"): FS-03.R9, TS-01.R45/R54, INV §§5/17/19.
+  The final pre-write guard checks the cancelled-turn marker, releases the exact
+  receipt unsent and settles the turn without a delivery error. Receipt-free turns
+  obey the same guard. Fake-provider regression fails with the old guard (submitted
+  receipt), passes with the fix, and verifies no cancelled prompt plus one next-turn
+  prompt on the wire. Focused `go test -race ./internal/runtime` over Cancel-before-write,
+  lock release, next-turn cancellation and Stop-before-write passed three repetitions;
+  `make build`, spec checks and `git diff --check` passed. Go commands used unset
+  CHUCK_RUNTIME_ROOT, GOFLAGS=-p=1 and /private/tmp/chuck-sent-cache.
+  Full untagged run hit CANCEL-CHECK-CLI-1 below; remaining full-suite checks and the
+  separately started sqlite_fts5 suite are still running. Verification owner: assigning
+  agent; collect `/private/tmp/chuck-cancel-test-final.log` and
+  `/private/tmp/chuck-cancel-fts-final.log` before claiming clean closure. Targeted
+  evidence is in shared resources `cancel-before-submit/`. Process teardown stays
+  outside this unit. Next: independent review and resolve the full-suite finding.
+
+- **Sender publication ordering** (FS-02.R1/R3/R7, TS-03.R7, INV §§1/5):
+  commit titled "Serialize the Sent pulse with sender state publication". Manager
+  attaches the pulse before publishing under its write lock. Controlled concurrent
+  status coverage checks live and reconnect snapshots against SQLite; MCP coverage
+  retains waking/deferred mail badges and pulses. Pre-fix MCP test fails in both cases.
+  Focused Go tests, three race runs, 48 UI store/SSE tests and `make build` passed.
+  Full `make test` is still running with loopback enabled; initial sandbox attempt
+  was blocked by bind restrictions. No provider or browser claim. Owner: assigned worker
+  completes Go closure, then independent reviewer checks this unit.
 - **Sender publication ordering** (FS-02.R1/R3/R7, TS-03.R7, INV §§1/5):
   commit titled "Serialize the Sent pulse with sender state publication". Manager
   attaches the pulse before publishing under its write lock. Controlled concurrent
@@ -947,6 +973,19 @@ at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the t
 `STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
 
 ## Review findings
+
+### CANCEL-CHECK-CLI-1 — full-suite verification failure — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix before claiming clean completion checks.** During the Cancel-before-submit
+unit's loopback-capable `make test` on the shared working tree, untagged
+`TestOperatorBuiltBinaryRealServerJourney` failed at `operator_process_test.go:583`:
+the run was queued revision 1 while its task was starting revision 2, zero spent
+starts and reserved. Cleanup also reported a nonempty temporary cache directory.
+INV §17/§18; TS-06.R5/R35. Cause is unresolved; concurrent verification may affect
+timing but is not established as the cause. Owner: next verification/investigation
+worker. Distinguish by running this journey alone and inspecting the pipeline/task
+transition and child cleanup. Keep open even if a rerun passes. Evidence: shared
+resources `cancel-before-submit/chuck-cancel-test-final.log`.
 
 <a id="arch-post030"></a>
 
