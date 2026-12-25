@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { disconnect, livenessMs, start, useConnection } from "./connection";
+import { disconnect, livenessMs, start, useConnection, watchReasoning } from "./connection";
 import { checkPaired, MacUnreachableError, PhoneAPIError } from "./api";
 
 // FS-20.A22/A24/A25, TS-13.R27–R28 — the phone connection owner with a fake
@@ -328,5 +328,26 @@ describe("phone connection recovery", () => {
     await vi.advanceTimersByTimeAsync(120_000);
     expect(health).toHaveBeenCalledTimes(1);
     expect(useConnection.getState().agents.late).toBeUndefined();
+  });
+
+  it("admits reasoning only from the source that owns the hydrated window", async () => {
+    await connected();
+    const old = last();
+    const read = vi.fn(() => ({ events: [], lead: "turn", rev: useConnection.getState().transcriptRev.a1 }));
+    const unwatch = watchReasoning("a1", read);
+    const activity = { agent_id: "a1", data: { agent_id: "a1", generation: "g1", span_id: "r1", kind: "reasoning_delta", delta: "Thinking" } };
+    try {
+      old.onerror?.();
+      await settle();
+      const replacement = last();
+      expect(replacement).not.toBe(old);
+      replacement.hydrate([{ agent_id: "a1", state: "idle" }]);
+      old.emit("runtime_activity", activity);
+      expect(read).not.toHaveBeenCalled();
+      replacement.emit("runtime_activity", activity);
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      unwatch();
+    }
   });
 });

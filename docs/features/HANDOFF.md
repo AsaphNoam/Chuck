@@ -157,8 +157,12 @@ Follow the selected skill. Archives are not live queues.
   R192 desktop routes query, room and notification events through shell handlers.
   Task invalidation precedes run-detail invalidation, and room deletion targets
   room-owned state. The R190 conflict reader and reconnect reconciliation stay
-  with the stream owner. Next is the phone dispatcher and combined verification.
-  R193 waits on TS-04.R144–R145.
+  with the stream owner (`ef14e405`). The phone routes snapshot and live state
+  through shell handlers and checks source identity before dispatch, including
+  reasoning. The stale-reasoning regression failed against the pre-R192 source.
+  Fixture-backed Chromium checks passed for both shells, including durable room
+  draft cleanup, phone foreground recovery and pairing revocation. Combined
+  verification is in progress. R193 waits on TS-04.R144–R145.
 
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
 [Ready changes](../ready-changes/README.md) has their status.
