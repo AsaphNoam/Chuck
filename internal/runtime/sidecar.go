@@ -556,6 +556,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 	if _, fresh := SidecarRoutes(spec.Selection.BackendType); !fresh || spec.Selection.OnSessionCreated == nil {
 		return fail(SidecarUnavailable, "This provider has no isolated sidecar route.")
 	}
+	profile := isolatedSessionProfileFor(spec.Selection.BackendType)
 	if strings.TrimSpace(spec.Instructions) == "" || len(spec.Instructions)+len(spec.Input) > SidecarMaxInputBytes {
 		return fail(SidecarFailed, "The operation input is empty or exceeds its bound.")
 	}
@@ -586,7 +587,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 		}
 		return fail(SidecarFailed, "The provider adapter could not start.")
 	}
-	driven := c.driveSidecar(runCtx, as, spec, native, cwd, sink)
+	driven := c.driveSidecar(runCtx, as, spec, profile, native, cwd, sink)
 	driven.Consumer, driven.AttemptID, driven.Route, driven.Backend = out.Consumer, out.AttemptID, out.Route, out.Backend
 	driven.Provenance = out.Provenance
 	if driven.ModelID == "" {
@@ -599,7 +600,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 		// Stop the provider turn before disposal; disposal still bounds itself.
 		_ = as.transport.Notify("session/cancel", map[string]any{"sessionId": driven.SessionID})
 	}
-	driven.Cleaned = c.disposeQuotaCheck(as, spec.Selection.BackendType, driven.SessionID, cwd)
+	driven.Cleaned = c.disposeIsolatedSession(as, profile.disposal, driven.SessionID, cwd)
 	if driven.Status == SidecarSucceeded {
 		switch {
 		case !driven.Cleaned:
@@ -618,7 +619,7 @@ func (c *ChatRuntime) runSidecarRoute(ctx context.Context, spec SidecarSpec, nat
 	return driven
 }
 
-func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec SidecarSpec, native bool, cwd string, sink *sidecarSink) SidecarOutcome {
+func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec SidecarSpec, profile isolatedSessionProfile, native bool, cwd string, sink *sidecarSink) SidecarOutcome {
 	sel := spec.Selection
 	var out SidecarOutcome
 	fail := func(status SidecarStatus, reason string) SidecarOutcome {
@@ -641,7 +642,7 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		return callFailed(err)
 	}
 	if checkACPVersion(initRes) != nil || !negotiateCapabilities(initRes, clientOffer{SessionFailure: true}).SessionFailure ||
-		!advertisesSessionLifecycle(initRes, sel.BackendType) {
+		!profile.advertisesDisposal(initRes) {
 		return fail(SidecarUnavailable, "The provider adapter cannot dispose a temporary session.")
 	}
 	codexFork := native && sel.BackendType == "codex-acp"
@@ -665,10 +666,11 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		// tools the session cannot read or change that directory (R4).
 		params["cwd"] = spec.Origin.Cwd
 	}
-	if sel.BackendType == "claude-acp" {
-		// No built-in tools, filesystem settings, hooks, plugins or MCP; only the
-		// frozen routing keys select the same account and model (R4).
-		options := map[string]any{"persistSession": false, "tools": []any{}, "strictMcpConfig": true, "settingSources": []any{}}
+	if profile.claudeOptions {
+		options, ok := claudeIsolatedSessionOptions(sel.Routing, sel.ModelID)
+		if !ok {
+			return fail(SidecarUnavailable, "The provider routing cannot be reproduced in isolation.")
+		}
 		if spec.Retrieval != nil {
 			// Only the offered retrieval tools run without a prompt; the sink
 			// refuses any other permission request (R4).
@@ -677,19 +679,6 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 				allowed = append(allowed, "mcp__"+spec.Retrieval.Server.Name+"__"+tool)
 			}
 			options["allowedTools"] = allowed
-		}
-		if sel.Routing == quotaRoutingUnsupported {
-			return fail(SidecarUnavailable, "The provider routing cannot be reproduced in isolation.")
-		}
-		if sel.Routing != "" {
-			var routing map[string]any
-			if json.Unmarshal([]byte(sel.Routing), &routing) != nil {
-				return fail(SidecarUnavailable, "The provider routing cannot be reproduced in isolation.")
-			}
-			options["settings"] = routing
-		}
-		if sel.ModelID != "" {
-			options["model"] = sel.ModelID
 		}
 		if native {
 			// A never-persisted fork of the origin's saved conversation: the
@@ -745,7 +734,7 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		// Another model or tier would not be the originating selection (R2).
 		return fail(SidecarUnavailable, "The provider did not accept the originating model selection.")
 	}
-	if sel.BackendType == "codex-acp" {
+	if profile.explicitTitle {
 		// An explicit name suppresses Codex's automatic title-model turn.
 		if _, err := as.transport.Call(ctx, "session/prompt", map[string]any{"sessionId": sess.SessionID,
 			"prompt": []map[string]any{{"type": "text", "text": "/rename " + sidecarName}}}); err != nil {

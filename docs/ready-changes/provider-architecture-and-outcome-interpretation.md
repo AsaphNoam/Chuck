@@ -34,15 +34,19 @@ provider conflicts and the Antigravity failure markers are synthetic parity inpu
 Checks and sidecars use pure interpretation with their respective R140 precedence.
 Claude and Codex subscription display decoding is isolated from availability projection.
 Their time-only reset conventions are bound at the reset resolver before shared clock validation.
+Checks and sidecars share the exact disposal offer, Codex title requirement and Claude
+non-persistent session setup. Provider-specific native fork and retrieval proof remains
+with the respective sidecar routes.
 The desktop lookup exposes exact terminal eligibility and uses the existing reason at
 current call sites. The launch and resume comparisons use existing server and desktop
 fixtures, including separate source restoration evidence.
 
-Focused runtime cases, loopback Antigravity API tests, the desktop selection rerun and
-spec checks passed. Full loopback and final build checks are tracked in the provider task.
+Focused runtime cases, loopback Antigravity API tests, the desktop selection rerun,
+spec checks and the Go and UI builds passed. The full loopback run is tracked in the
+provider task.
 The orchestrator schedules independent review. Chat interpretation and startup integration
-follow TURN-TRIAL and the shared execution opener. Quota RPC carrier extraction, isolated
-session requirements and history migration remain open.
+follow TURN-TRIAL and the shared execution opener. Quota RPC carrier extraction,
+route-specific isolated proof and history migration remain open.
 
 ## Implementation slices and acceptance
 

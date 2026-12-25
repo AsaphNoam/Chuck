@@ -69,6 +69,8 @@ Follow the selected skill. Archives are not live queues.
   Focused runtime, loopback Antigravity server and desktop schema and selection tests passed.
   The follow-up commit titled "Isolate provider reset date conventions" separates Claude and Codex
   time-only rules from shared clock validation. Focused reset and RPC-refusal tests passed.
+  The commit titled "Share provider requirements for isolated sessions" records the common
+  Claude setup and the disposal and title requirements. Focused check and sidecar tests passed.
   The full loopback suite and final build checks are tracked in the provider task.
   The orchestrator schedules independent review and the shared runtime slot.
   TURN-TRIAL finishes first, then execution lands TS-01.R57–R58. Provider chat and startup

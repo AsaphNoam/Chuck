@@ -176,6 +176,7 @@ func (c *ChatRuntime) RunQuotaCheck(ctx context.Context, spec QuotaCheckSpec) Qu
 	if spec.BackendType != "claude-acp" && spec.BackendType != "codex-acp" || spec.OnSessionCreated == nil {
 		return QuotaCheckOutcome{Outcome: "unsupported", Cleaned: true}
 	}
+	profile := isolatedSessionProfileFor(spec.BackendType)
 	ad, err := c.adapterFor(spec.BackendType)
 	if err != nil {
 		return QuotaCheckOutcome{Outcome: "unsupported", Cleaned: true}
@@ -195,8 +196,8 @@ func (c *ChatRuntime) RunQuotaCheck(ctx context.Context, spec QuotaCheckSpec) Qu
 		}
 		return QuotaCheckOutcome{Outcome: "failed", Cleaned: cleaned}
 	}
-	out := c.driveQuotaCheck(checkCtx, as, ad, spec, cwd, probe)
-	out.Cleaned = c.disposeQuotaCheck(as, spec.BackendType, out.SessionID, cwd)
+	out := c.driveQuotaCheck(checkCtx, as, ad, spec, profile, cwd, probe)
+	out.Cleaned = c.disposeIsolatedSession(as, profile.disposal, out.SessionID, cwd)
 	if out.Outcome == "ready" && !out.Cleaned {
 		out.Outcome = "failed"
 	}
@@ -286,7 +287,7 @@ func startIsolatedCommand(cmd *exec.Cmd, ad backend.BackendAdapter, start func()
 	return as, nil
 }
 
-func (c *ChatRuntime) driveQuotaCheck(ctx context.Context, as *agentState, ad backend.BackendAdapter, spec QuotaCheckSpec, cwd string, probe *quotaCheckProbe) QuotaCheckOutcome {
+func (c *ChatRuntime) driveQuotaCheck(ctx context.Context, as *agentState, ad backend.BackendAdapter, spec QuotaCheckSpec, profile isolatedSessionProfile, cwd string, probe *quotaCheckProbe) QuotaCheckOutcome {
 	timedOut := func(err error) QuotaCheckOutcome {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
 			return QuotaCheckOutcome{Outcome: "timeout"}
@@ -300,28 +301,14 @@ func (c *ChatRuntime) driveQuotaCheck(ctx context.Context, as *agentState, ad ba
 		return timedOut(err)
 	}
 	if checkACPVersion(initRes) != nil || !negotiateCapabilities(initRes, clientOffer{SessionFailure: true}).SessionFailure ||
-		!advertisesSessionLifecycle(initRes, spec.BackendType) {
+		!profile.advertisesDisposal(initRes) {
 		return QuotaCheckOutcome{Outcome: "unsupported"}
 	}
 	params := map[string]any{"cwd": cwd, "mcpServers": []any{}}
-	if spec.BackendType == "claude-acp" {
-		// No filesystem settings layer: those carry work instructions, hooks,
-		// plugins and MCP. Only their routing keys are carried, as flag settings.
-		options := map[string]any{"persistSession": false, "tools": []any{}, "strictMcpConfig": true, "settingSources": []any{}}
-		// The selection's frozen routing, not a reread: the original process
-		// keeps what it loaded at launch even if the files changed since.
-		if spec.Routing == quotaRoutingUnsupported {
+	if profile.claudeOptions {
+		options, ok := claudeIsolatedSessionOptions(spec.Routing, spec.ModelID)
+		if !ok {
 			return QuotaCheckOutcome{Outcome: "unsupported"}
-		}
-		if spec.Routing != "" {
-			var routing map[string]any
-			if json.Unmarshal([]byte(spec.Routing), &routing) != nil {
-				return QuotaCheckOutcome{Outcome: "unsupported"}
-			}
-			options["settings"] = routing
-		}
-		if spec.ModelID != "" {
-			options["model"] = spec.ModelID
 		}
 		params["_meta"] = map[string]any{"claudeCode": map[string]any{"options": options}}
 	}
@@ -354,7 +341,7 @@ func (c *ChatRuntime) driveQuotaCheck(ctx context.Context, as *agentState, ad ba
 		out.Outcome = "unsupported"
 		return out
 	}
-	if spec.BackendType == "codex-acp" {
+	if profile.explicitTitle {
 		// An explicit name suppresses Codex's automatic title-model turn.
 		if _, err := as.transport.Call(ctx, "session/prompt", map[string]any{"sessionId": sess.SessionID,
 			"prompt": []map[string]any{{"type": "text", "text": "/rename " + quotaCheckName}}}); err != nil {
@@ -400,36 +387,13 @@ func (c *ChatRuntime) driveQuotaCheck(ctx context.Context, as *agentState, ad ba
 	return interpreted
 }
 
-// advertisesSessionLifecycle verifies the exact disposal the pinned profile
-// needs: Claude close (non-persistent), Codex delete (archive).
-func advertisesSessionLifecycle(initRes json.RawMessage, backendType string) bool {
-	var body struct {
-		AgentCapabilities struct {
-			SessionCapabilities map[string]json.RawMessage `json:"sessionCapabilities"`
-		} `json:"agentCapabilities"`
-	}
-	if json.Unmarshal(initRes, &body) != nil {
-		return false
-	}
-	need := "close"
-	if backendType == "codex-acp" {
-		need = "delete"
-	}
-	_, ok := body.AgentCapabilities.SessionCapabilities[need]
-	return ok
-}
-
-// disposeQuotaCheck closes (Claude) or deletes/archives (Codex) the exact probe
+// disposeIsolatedSession closes (Claude) or deletes/archives (Codex) the exact
 // session, then tears down the process group and temporary cwd.
-func (c *ChatRuntime) disposeQuotaCheck(as *agentState, backendType, sessionID, cwd string) bool {
+func (c *ChatRuntime) disposeIsolatedSession(as *agentState, disposal, sessionID, cwd string) bool {
 	ok := true
 	if sessionID != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), QuotaCheckCleanupGrace)
-		method := "session/close"
-		if backendType == "codex-acp" {
-			method = "session/delete"
-		}
-		if _, err := as.transport.Call(ctx, method, map[string]any{"sessionId": sessionID}); err != nil {
+		if _, err := as.transport.Call(ctx, "session/"+disposal, map[string]any{"sessionId": sessionID}); err != nil {
 			ok = false
 		}
 		cancel()
