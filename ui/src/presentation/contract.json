@@ -472,6 +472,7 @@
         "pending",
         "submitting",
         "error",
+        "closed",
         "answered",
         "skipped",
         "timed-out",

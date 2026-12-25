@@ -8,7 +8,7 @@ import { QueuedInput } from "../components/chat/QueuedInput";
 import { RunningTaskControls } from "../components/chat/RunningTasks";
 import type { AgentState, AnnotationDraft, AttachmentDescriptor, QuestionRequest, TranscriptEvent } from "../api/types";
 import { usePhoneHistory } from "./usePhoneHistory";
-import { QuestionCard } from "../components/chat/renderers/QuestionCard";
+import { QuestionCard, type QuestionConflictRead, type QuestionOutcomeRead } from "../components/chat/renderers/QuestionCard";
 import { useAnnotationStore } from "../store/annotationStore";
 import { useReasoningStore } from "../store/reasoningStore";
 import { foldTranscript, normalizeEvent, undeliveredQueued } from "../lib/conversation";
@@ -145,13 +145,15 @@ function PermissionCard({ agent, event, latest, disabled, onSettled }: {
 /** PhoneQuestionCard pins the oldest pending question like a permission, with
  *  the agent and its latest message (FS-20.R63). The first answer from any
  *  device wins; a lost race refetches and shows the recorded outcome. */
-function PhoneQuestionCard({ agent, question, live, latest, disabled, onSettled }: {
+function PhoneQuestionCard({ agent, question, live, latest, disabled, onSettled, onConflict, conflictRead }: {
   agent: AgentState;
   question: QuestionRequest;
   live: string[];
   latest: string;
   disabled: boolean;
   onSettled: () => void;
+  onConflict: () => Promise<void>;
+  conflictRead: QuestionConflictRead;
 }) {
   const { data: roles } = useRoles();
   return (
@@ -164,7 +166,7 @@ function PhoneQuestionCard({ agent, question, live, latest, disabled, onSettled 
         </blockquote>
       )}
       <QuestionCard agentId={agent.agent_id} event={{ kind: "question_request", ...question } as TranscriptEvent} live={live} disabled={disabled}
-        onResolved={onSettled} onConflict={onSettled} />
+        onResolved={onSettled} onConflict={onConflict} conflictRead={conflictRead} />
     </section>
   );
 }
@@ -519,6 +521,16 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const latest = transcript.data?.latest_assistant ?? "";
   const pendingQuestions = transcript.data?.pending_questions;
   const liveQuestions = useMemo(() => pendingQuestions?.map((question) => question.question_id), [pendingQuestions]);
+  const pinnedQuestion = pendingQuestions?.[0];
+  // Chat tab contents remount. Keep a known-closed question read-only until a
+  // current window removes it from the agent's pending set.
+  const [conflictReads, setConflictReads] = useState<Record<string, QuestionOutcomeRead | undefined>>({});
+  useEffect(() => {
+    if (!transcript.data || transcript.isPlaceholderData) return;
+    const entries = Object.entries(conflictReads);
+    const pendingReads = entries.filter(([id]) => liveQuestions?.includes(id));
+    if (pendingReads.length !== entries.length) setConflictReads(Object.fromEntries(pendingReads));
+  }, [transcript.data, transcript.isPlaceholderData, conflictReads, liveQuestions]);
   const running = agent?.running;
   const awayFromLatest = useReadingPlace({
     agentId, listRef, prependFrom, rows, olderEvents, tab, ready: !!transcript.data && !transcript.isPlaceholderData, latest: transcript.data,
@@ -749,9 +761,14 @@ export function AgentScreen({ agentId }: { agentId: string }) {
             if (event) annotate(eventDraft(event, text));
           }} />}
           {pending && <PermissionCard agent={agent} event={pending} latest={latest} disabled={offline} onSettled={refresh} />}
-          {pendingQuestions?.[0] && liveQuestions && (
-            <PhoneQuestionCard key={pendingQuestions[0].question_id} agent={agent} question={pendingQuestions[0]} live={liveQuestions}
-              latest={pending ? "" : latest} disabled={offline} onSettled={refresh} />
+          {pinnedQuestion && liveQuestions && (
+            <PhoneQuestionCard key={pinnedQuestion.question_id} agent={agent} question={pinnedQuestion} live={liveQuestions}
+              latest={pending ? "" : latest} disabled={offline} onSettled={refresh}
+              conflictRead={{
+                status: conflictReads[pinnedQuestion.question_id],
+                setStatus: (status) => setConflictReads((current) => ({ ...current, [pinnedQuestion.question_id]: status })),
+              }}
+              onConflict={async () => { await transcript.refetch({ throwOnError: true }); }} />
           )}
           <QueuedInput agentId={agentId} queued={queuedInput} phone />
           {agent.runtime_capabilities?.antigravity_history && <RunningTaskControls key={agent.generation} agent={agent} events={events} offline={offline} phone />}

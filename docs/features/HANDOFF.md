@@ -143,7 +143,10 @@ Follow the selected skill. Archives are not live queues.
   The final repair passed all 2,017 UI tests, the UI build, spec checks and two Chromium probes.
   Its warning regression failed on `1e695a44`.
   Evidence is under `r189-storage/` in shared project resources. R190 reviewed at `14360114`.
-  Route R190-CONFLICT below to /fix for desktop reopen and phone refresh failures.
+  R190-CONFLICT-1 and -2 closed after independent check `tk_d563e8ebfeee2365`.
+  The desktop preserves the reopened transcript and the phone keeps the known-closed
+  question read-only across tabs until a bounded read recovers the recorded outcome.
+  Regression evidence is under `conversation-frontend-r190/` in shared project resources.
   R191 history and screen extraction reviewed together at `e7e4d8a2` and `dac2542f`.
   Route R191-GAP-1 below to /fix. Next is R192. R193 waits on TS-04.R144–R145.
 
@@ -1150,33 +1153,6 @@ also passed on `9bdf3a19`, including the faulty sequence. A separate probe
 joined a split assistant reply across View more on both. Phone-width Chromium
 with a simulated Mac passed recovery, scroll, focus, file, form, fallback and
 revocation checks. Physical paired-device acceptance remains open.
-
-### Conversation and frontend architecture — R190 conflict refresh (`14360114`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** R190-CONFLICT-1 (TS-08.R190, INV §§1/5/23). In
-  `ui/src/api/sse.ts:440–444`, close the chat before a 409 arrives. Hold the
-  resulting fallback read, reopen the chat, finish its read through seq 2 and
-  stream a reply at seq 3. Releasing the older read replaces the reopened
-  transcript and drops the reply. Order fallback reads against new readers and
-  avoid repopulating released chats. Keep room attempts working.
-- **Must fix** R190-CONFLICT-2 (FS-20.R63/A35, TS-08.R183/R190, INV §§8/20).
-  In `ui/src/remote/AgentScreen.tsx:207,960,1398–1399`, Skip after desktop
-  answered, then fail the window GET with 500. The phone discards the refresh
-  promise, so QuestionCard cannot report failure and offers Skip again.
-  Keep the known-closed question non-actionable, explain the failed read and
-  recover the recorded outcome on a successful bounded refresh.
-  Independent check `tk_d563e8ebfeee2365` of `conflict-repair.patch` passed
-  the desktop cases and same-tab retry. **Keep R190-CONFLICT-2 open** (also INV §1).
-  After Skip → 409 → GET 500, switch to Files and back to Chat. AgentScreen.tsx:717
-  unmounts PendingQuestion, losing QuestionCard.tsx:85's failure state. The stale
-  window offers Skip again. Retain the closed state by agent and question across
-  tab changes. Extend the bounded retry test with that switch and verify one POST.
-  See `conversation-frontend-r190/independent-remount.log` in shared resources.
-
-Pinned Vitest/jsdom at `14360114` passed 224 tests across conversation, import
-boundaries, transcriptStore, SSE, DesktopQuestion, QuestionCard and AgentScreen.
-Two extra isolated probes failed as above (appliedSeq fell from 3 to 2, phone
-showed no alert). Retain both cases in the repair. No helper launches.
 
 ### Asynchronous Codex questions design (`3391bd2c`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

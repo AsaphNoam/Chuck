@@ -10,9 +10,15 @@ const unsaved = new Map<string, QuestionValues>();
 
 const INPUT_TYPES: Record<string, string> = { email: "email", uri: "url", date: "date", "date-time": "datetime-local" };
 
+export type QuestionOutcomeRead = "reading" | "failed" | "read";
+export type QuestionConflictRead = {
+  status: QuestionOutcomeRead | undefined;
+  setStatus: (status: QuestionOutcomeRead) => void;
+};
+
 /** Each shell supplies its own conversation state (TS-08.R190): this card reads
  *  no store and no transcript. */
-export function QuestionCard({ agentId, event, live, disabled, onResolved, onConflict }: {
+export function QuestionCard({ agentId, event, live, disabled, onResolved, onConflict, conflictRead }: {
   agentId: string;
   event: TranscriptEvent;
   /** Question ids the runtime still holds; undefined while that is unknown,
@@ -23,6 +29,8 @@ export function QuestionCard({ agentId, event, live, disabled, onResolved, onCon
   onResolved: (questionId: string, outcome: string, answers?: Record<string, unknown>) => void;
   /** Another device or the timer settled it first: read what happened. */
   onConflict: () => void | Promise<void>;
+  /** A shell can retain the outcome read across card remounts. */
+  conflictRead?: QuestionConflictRead;
 }) {
   const question = event as unknown as QuestionRequest & { resolved?: string; answers?: Record<string, unknown> };
   const id = question.question_id;
@@ -35,7 +43,7 @@ export function QuestionCard({ agentId, event, live, disabled, onResolved, onCon
   // by a restart or stop (TS-03.R97).
   const resolved = question.resolved ?? settled?.outcome ?? (live && !live.includes(id) ? "cancelled" : undefined);
   if (resolved) return <ResolvedQuestion event={event} outcome={resolved} answers={question.answers ?? settled?.answers} />;
-  return <PendingQuestion key={id} agentId={agentId} question={question} fields={fields} offline={disabled} onConflict={onConflict}
+  return <PendingQuestion key={id} agentId={agentId} question={question} fields={fields} offline={disabled} onConflict={onConflict} conflictRead={conflictRead}
     onResolved={(outcome, answers) => {
       setOwnResult({ id, outcome, answers });
       onResolved(id, outcome, answers);
@@ -68,13 +76,14 @@ export function ResolvedQuestion({ event, outcome, answers: recorded }: { event:
   );
 }
 
-function PendingQuestion({ agentId, question, fields, onResolved, onConflict, offline }: {
+function PendingQuestion({ agentId, question, fields, onResolved, onConflict, offline, conflictRead }: {
   agentId: string;
   question: QuestionRequest;
   fields: QuestionField[];
   offline: boolean;
   onResolved: (outcome: string, answers?: Record<string, unknown>) => void;
   onConflict: () => void | Promise<void>;
+  conflictRead?: QuestionConflictRead;
 }) {
   const id = question.question_id;
   const [values, setValues] = useState<QuestionValues>(() => unsaved.get(id) ?? initialValues(fields));
@@ -82,6 +91,9 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [localOutcomeRead, setLocalOutcomeRead] = useState<QuestionOutcomeRead>();
+  const outcomeRead = conflictRead ? conflictRead.status : localOutcomeRead;
+  const setOutcomeRead = conflictRead?.setStatus ?? setLocalOutcomeRead;
   const remaining = useRemaining(question.expires_at);
   const { answers, errors, valid } = buildAnswers(fields, values);
   const formId = useId();
@@ -94,8 +106,18 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
     setServerErrors(({ [key]: _drop, ...rest }) => rest);
   };
 
+  const readOutcome = async () => {
+    setOutcomeRead("reading");
+    try {
+      await onConflict();
+      setOutcomeRead("read");
+    } catch {
+      setOutcomeRead("failed");
+    }
+  };
+
   const send = async (action: "answer" | "skip") => {
-    if (busy || offline || (action === "answer" && !valid)) return;
+    if (busy || offline || outcomeRead || (action === "answer" && !valid)) return;
     setBusy(true);
     setError(null);
     try {
@@ -109,13 +131,8 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
         setServerErrors((current) => ({ ...current, [field]: failure.message.replace(`${field}: `, "") }));
         setTouched((current) => ({ ...current, [field]: true }));
       } else if (failure.status === 409) {
-        // Another device or the timer won; show what happened in place.
         unsaved.delete(id);
-        try {
-          await onConflict();
-        } catch {
-          setError("This question is no longer waiting for an answer.");
-        }
+        await readOutcome();
       } else {
         setError("Your answer was not sent. Check the connection, then try again.");
       }
@@ -134,6 +151,20 @@ function PendingQuestion({ agentId, question, fields, onResolved, onConflict, of
       void send("answer");
     }
   };
+
+  if (outcomeRead) {
+    return (
+      <article className="question-card" data-ui="question-card" data-state={outcomeRead === "failed" ? "error" : "closed"}>
+        <p data-slot="message">{question.message}</p>
+        {outcomeRead === "failed"
+          ? <p className="permission-error" data-slot="error" role="alert">This question is no longer waiting for an answer. Could not load the outcome.</p>
+          : <p role="status">{outcomeRead === "reading" ? "Loading the outcome…" : "This question is no longer waiting for an answer."}</p>}
+        <div data-slot="actions">
+          <button type="button" className="ad-button-secondary" disabled={offline || outcomeRead === "reading"} onClick={() => void readOutcome()}>Refresh outcome</button>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article className="question-card" data-ui="question-card" data-state={error ? "error" : busy ? "submitting" : "pending"} aria-labelledby={`${formId}-message`}>

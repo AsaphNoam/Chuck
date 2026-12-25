@@ -32,6 +32,7 @@ import { useDiscussionAnchor } from "./useDiscussionAnchor";
 import { SanitizedMarkdown } from "../../components/chat/renderers/SanitizedMarkdown";
 import type { FileLink } from "../../components/chat/renderers/filePath";
 import { eventRenderer } from "../../components/chat/TranscriptView";
+import { RoomQuestionRefresh } from "../../components/chat/DesktopQuestion";
 import { resultsByCall } from "../../components/chat/toolLine";
 import { canAnnotate, eventDraft, selectionWithin } from "../../lib/annotations";
 import { markBackgrounded, nestActivities } from "../../components/chat/runtimeActivity";
@@ -226,7 +227,11 @@ function Room({ room }: { room: ThinkTankDetail }) {
       onOpenFile: openFrom(attemptID),
       onOpenInBrowser: browserFrom(attemptID),
     });
-    return <TurnList agentId={agentID} events={nested} scope={`${attemptID}:`} choices={turnChoices} renderEvents={(list) => render(list, [], 1)} />;
+    return (
+      <RoomQuestionRefresh.Provider value={async () => { await activity.refetch({ throwOnError: true }); }}>
+        <TurnList agentId={agentID} events={nested} scope={`${attemptID}:`} choices={turnChoices} renderEvents={(list) => render(list, [], 1)} />
+      </RoomQuestionRefresh.Provider>
+    );
   };
 
   const shownEntries = entries.data?.entries ?? [];

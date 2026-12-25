@@ -2815,7 +2815,12 @@ rendered-document-relative file targets through `resolveFromFile` before opening
     its original question. Check both shells without initializing the other shell's store
     for question handling. `components/chat/DesktopQuestion.tsx` is the desktop boundary. Its
     conflict refresh joins the open chat's ordered reconciliation, so events streamed during
-    that read stay on screen.
+    that read stay on screen. A released reader cannot republish its transcript, and a
+    newer reader supersedes an older fallback read. Room attempts read back their own
+    activity. After a 409, the card keeps answer and skip unavailable while the outcome
+    is unknown. A failed read is visible and retry reads the outcome without replaying
+    the answer or skip. The phone retains the closed state across tab changes and retries
+    against the current bounded window.
 
 - **R191 (implemented 2026-12-25) — Isolate phone history without changing read policy.** For FS-20.R13/R52
   and TS-13.R18/R28–R29, model window transitions separately from Query scheduling and DOM

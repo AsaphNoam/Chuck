@@ -180,6 +180,54 @@ describe("SseClient watchdog reconnect", () => {
     await vi.waitFor(() => expect(pushError).toHaveBeenCalledWith("Could not reload the edited conversation", "offline"));
   });
 
+  it.each([
+    { name: "released chat", reopen: false, heldReader: false },
+    { name: "reopened chat", reopen: true, heldReader: false },
+    { name: "reopened chat with a held archive reader", reopen: true, heldReader: true },
+  ])("fences an old conflict refresh for a $name", async ({ reopen, heldReader }) => {
+    const { sseClient } = await import("./sse");
+    const { getTranscript } = await import("./client");
+    const { useTranscriptStore } = await import("../store/transcriptStore");
+    const agent = "a_conflict";
+    const store = useTranscriptStore.getState;
+    const history = [1, 2].map((seq) => ({ seq, type: "user_text", ts: "t", data: { text: `Prompt ${seq}` } }));
+    sseClient.connect();
+    const close = sseClient.registerOpenAgent(agent);
+    await vi.waitFor(() => expect(store().settled[agent]).toBe(true));
+    close();
+    const release = heldReader ? sseClient.holdTranscript(agent) : undefined;
+    let finishRead = () => {};
+    const held = new Promise<Awaited<ReturnType<typeof getTranscript>>>((resolve) => {
+      finishRead = () => resolve({ agent_id: agent, events: history });
+    });
+    let reopening = false;
+    await vi.mocked(getTranscript).withImplementation(
+      async () => reopening ? { agent_id: agent, events: history } : held,
+      async () => {
+        const refresh = sseClient.refreshTranscript(agent);
+        if (reopen) {
+          reopening = true;
+          sseClient.registerOpenAgent(agent);
+          await vi.waitFor(() => expect(store().appliedSeq[agent]).toBe(2));
+          FakeEventSource.instances[0].emit("new_message", JSON.stringify({
+            type: "new_message", agent_id: agent,
+            data: { seq: 3, type: "assistant_text", data: { delta: "Reply after reopening" } },
+          }));
+          expect(store().appliedSeq[agent]).toBe(3);
+        }
+        finishRead();
+        await refresh;
+      },
+    );
+    if (reopen) {
+      expect(store().appliedSeq[agent]).toBe(3);
+      expect(store().byAgent[agent].at(-1)?.delta).toBe("Reply after reopening");
+    } else {
+      expect(store().byAgent[agent]).toBeUndefined();
+    }
+    release?.();
+  });
+
   // FS-03.A23 — a sequence gap for one pane refetches only that pane's transcript.
   it("only refetches on a seq gap for a registered agent", async () => {
     const { sseClient } = await import("./sse");

@@ -90,8 +90,8 @@ it("says so when the lost race cannot be read back, and keeps the card", async (
   expect(store().byAgent[id]).toHaveLength(1);
 });
 
-// A room attempt's agent has no open chat; its card still settles.
-it("reads the outcome back for an agent whose chat is not open", async () => {
+it("reads the outcome back for a held transcript without an open chat", async () => {
+  close = sseClient.holdTranscript(id);
   server.use(http.post(`/api/sessions/${id}/question`, conflict));
   store().setTranscript(id, [request()] as TranscriptEvent[], ["q_1"]);
   render(<Shown />);

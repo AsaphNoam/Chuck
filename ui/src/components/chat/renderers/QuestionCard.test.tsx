@@ -196,16 +196,18 @@ describe("QuestionCard", () => {
   // The server's deadline decides: an expired clock does not settle the card,
   // and a late answer asks the shell what happened instead of claiming it.
   it("asks the shell for the outcome when a late answer lost", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () => conflict());
+    const post = vi.spyOn(globalThis, "fetch").mockImplementation(async () => conflict());
     const onResolved = vi.fn();
     const onConflict = vi.fn<[], Promise<void>>().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
     render(<Card event={question({ expires_at: new Date(Date.now() - 1_000).toISOString() })} onResolved={onResolved} onConflict={onConflict} />);
     expect(screen.getByText("Skipping…")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("no longer waiting for an answer");
-    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh outcome" }));
     await waitFor(() => expect(onConflict).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(post).toHaveBeenCalledTimes(1);
     expect(onResolved).not.toHaveBeenCalled();
   });
 

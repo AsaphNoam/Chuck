@@ -46,7 +46,7 @@ class SseClient {
   private hydrationIds: string[] | null = null;
   private openAgents = new Map<string, number>();
   private transcriptHolders = new Map<string, number>();
-  private transcriptRequestToken: Record<string, number> = {};
+  private transcriptRequestToken: Record<string, symbol | undefined> = {};
   private lastAgentSeq: Record<string, number> = {};
   /** Open agents whose transcript read finished with no newer read pending. */
   private reconciled = new Set<string>();
@@ -198,6 +198,7 @@ class SseClient {
 
   private releaseTranscript(agentId: string) {
     if (this.openAgents.has(agentId) || this.transcriptHolders.has(agentId)) return;
+    delete this.transcriptRequestToken[agentId];
     useTranscriptStore.getState().discardAgent(agentId);
     useReasoningStore.getState().discard(agentId);
   }
@@ -434,17 +435,19 @@ class SseClient {
     }, 5_000);
   }
 
-  /** Reads an agent's transcript back on request. An open chat joins the ordered
-   *  reconciliation, so events streamed during the read survive it. Elsewhere,
-   *  such as a room attempt, nothing streams into the store and it is replaced. */
+  /** Read back a conflict only while a transcript reader owns this agent. */
   async refreshTranscript(agentId: string) {
     if (this.openAgents.has(agentId)) return this.refetchTranscript(agentId);
+    if (!this.transcriptHolders.has(agentId)) return;
+    const token = Symbol();
+    this.transcriptRequestToken[agentId] = token;
     const transcript = await getTranscript(agentId);
+    if (this.transcriptRequestToken[agentId] !== token || !this.transcriptHolders.has(agentId)) return;
     useTranscriptStore.getState().setTranscript(agentId, transcript.events, (transcript.pending_questions ?? []).map((question) => question.question_id));
   }
 
   private async refetchTranscript(agentId: string) {
-    const token = (this.transcriptRequestToken[agentId] ?? 0) + 1;
+    const token = Symbol();
     this.transcriptRequestToken[agentId] = token;
     this.reconciled.delete(agentId);
     useTranscriptStore.getState().beginReconciliation(agentId);

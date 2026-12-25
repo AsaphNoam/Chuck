@@ -467,6 +467,34 @@ describe("AgentScreen", () => {
       expect(posts.filter((p) => p.startsWith("question"))).toHaveLength(1);
     });
 
+    it("keeps a lost race closed across tabs and retries only the bounded outcome read", async () => {
+      questionStatus = 409;
+      renderScreen();
+      const card = await screen.findByRole("region", { name: "Agent question" });
+      const outcomeReads: string[] = [];
+      let readSucceeds = false;
+      server.use(http.get("/api/sessions/a1/transcript", ({ request }) => {
+        outcomeReads.push(new URL(request.url).search);
+        return readSucceeds ? HttpResponse.json(live) : HttpResponse.json({}, { status: 500 });
+      }));
+      fireEvent.click(within(card).getByRole("button", { name: "Skip" }));
+      expect(await within(card).findByRole("alert")).toHaveTextContent("Could not load the outcome");
+      fireEvent.click(screen.getByRole("tab", { name: "Files" }));
+      expect(card).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
+      const reopened = within(await screen.findByRole("region", { name: "Agent question" }));
+      expect(reopened.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument();
+      expect(reopened.queryByRole("button", { name: "Submit" })).not.toBeInTheDocument();
+      expect(reopened.getByRole("alert")).toHaveTextContent("Could not load the outcome");
+      readSucceeds = true;
+      fireEvent.click(reopened.getByRole("button", { name: "Refresh outcome" }));
+      expect(await screen.findByText("Memory")).toBeInTheDocument();
+      expect(screen.getByText("Answered")).toBeInTheDocument();
+      expect(outcomeReads).toHaveLength(2);
+      for (const search of outcomeReads) expect(new URLSearchParams(search).get("limit")).toBe("500");
+      expect(posts.filter((p) => p.startsWith("question"))).toHaveLength(1);
+    });
+
     // ARCH-POST027-8: the request predates the returned tail; the resolution is in it.
     it("shows the desktop's answer after losing the race when the request is outside the window", async () => {
       questionStatus = 409;
