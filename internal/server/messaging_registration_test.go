@@ -79,6 +79,12 @@ func TestRetiredRegistrationCannotAffectSuccessor(t *testing.T) {
 	if _, err := old.RegisterAntigravityMessaging(false); err == nil {
 		t.Fatal("deferred registration completed twice")
 	}
+	// Replace a second registration before initialize completes. Its first
+	// callback must be refused by retirement alone, even without a prior token.
+	pending := runtime.LaunchSpec{Agent: agent, BackendType: "antigravity-acp", Generation: "pending", HookToken: mintHookToken()}
+	if ae := srv.registerStart(&pending); ae != nil {
+		t.Fatal(ae)
+	}
 	next := runtime.LaunchSpec{Agent: agent, BackendType: "claude-acp", Generation: "next", HookToken: mintHookToken()}
 	if ae := srv.registerStart(&next); ae != nil {
 		t.Fatal(ae)
@@ -88,7 +94,7 @@ func TestRetiredRegistrationCannotAffectSuccessor(t *testing.T) {
 		t.Fatal("replacement left the old messaging session authorized")
 	}
 	srv.handleAgentExit(agent.AgentID, old.Generation, "process_exit", runtime.TurnUnknown)
-	if _, err := old.RegisterAntigravityMessaging(true); err == nil {
+	if _, err := pending.RegisterAntigravityMessaging(true); err == nil {
 		t.Fatal("retired callback installed messaging")
 	}
 	if got, ok := srv.messaging.Lookup(token); !ok || got != agent.AgentID {

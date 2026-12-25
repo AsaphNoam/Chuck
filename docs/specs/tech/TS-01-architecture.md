@@ -1172,6 +1172,9 @@ Complete ordinary registration before opening. For Antigravity chat preserve sou
 before remembering the token, then complete messaging exactly once after initialize using both
 qualification and the peer's report offer, before the session RPC. Keep terminal-specific
 delivery and refusals. An obsolete callback cannot register or revoke a successor.
+The registration regression replaces a pending Antigravity generation before its first callback.
+It checks that the delayed callback is refused and the successor retains its messaging session
+and MCP configuration.
 
 Use one generation-checked teardown for partial setup, refusal, stop, exit and replacement.
 Retire the old registration before installing its successor. Requested stops already own the

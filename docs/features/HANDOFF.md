@@ -64,8 +64,8 @@ Follow the selected skill. Archives are not live queues.
   activation, room attempt and attachment receipt updates across `internal/`. Focused checks
   passed twice shuffled, with SQLite FTS5, and twice with the race detector for the room loop
   and composition inventories. The orchestrator schedules review. TURN-TRIAL repairs landed at
-  `802f5293` and `6fcb935e`. Hold dependent room migration for R61–R64 review closure
-  (EXEC-RETIRE-1) and the R62 trial. For submission, compare the real Go writers against the final
+  `802f5293` and `6fcb935e`. Hold dependent room migration for the R62 trial.
+  For submission, compare the real Go writers against the final
   reviewed R188 examples from `9bdf3a19` before moving the stable admission path.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
@@ -149,6 +149,12 @@ Follow the selected skill. Archives are not live queues.
   staging its restart candidate. It passed three shuffled FTS5 race runs.
   At `5a3f1a53`, both Go variants, spec checks and the build passed sequentially.
   Evidence is in shared project resources under `agent-execution-lifecycle/registration-wake/`.
+  Review of `8171c4e2` through `5a3f1a53` closed EXEC-RETIRE-1 (TS-01.R61,
+  TS-06.R35, INV §§4/17/23). The first deferred callback after retirement now
+  exercises the retirement guard independently of duplicate registration. Removing
+  the guard passed the old test and failed the repaired test. Eight focused checks
+  and two FTS5 race runs covering retirement, stale exit and launch recovery passed.
+  Signed-in provider and driver [gates](ACCEPTANCE-GATES.md) remain.
 
 - [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)
   — R188-STEER-1 through -3 closed after independent check `tk_b7962c4b7d6c2e86`.
@@ -1276,19 +1282,6 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
-
-### [Agent execution and lifecycle](../ready-changes/agent-execution-and-lifecycle.md) (`8171c4e2` through `5a3f1a53`) — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-- **Must fix** EXEC-RETIRE-1 (TS-01.R61, TS-06.R35, INV §§4/17/23).
-  In `internal/server/messaging_registration_test.go`, TestRetiredRegistrationCannotAffectSuccessor
-  completes the old registration before replacement. The duplicate guard alone rejects its
-  late callback. Removing the retirement guard still passes, masking a first callback
-  that could overwrite the successor's MCP file and authorize obsolete access.
-  Replace a pending registration before its first callback. The isolated repair passed
-  normally and twice under FTS5 race, then failed with the guard removed. Eight focused
-  checks passed on the reviewed code. Root coordinates the source slot for this repair.
-  See shared resources `agent-execution-lifecycle/registration-wake/retirement-review.md`
-  and the adjacent patch. Signed-in provider and driver [gates](ACCEPTANCE-GATES.md) remain.
 
 ### Think Tank desktop cleanup design (`c4365d90`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
