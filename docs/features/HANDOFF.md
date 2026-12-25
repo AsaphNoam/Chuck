@@ -495,9 +495,7 @@ same-project links that were refused. See the project shared-resource review uni
 `TestRemoteTrackedFileRead` against the paired route fixture. The reported phone error is
 visible in the operator's screenshot.
 
-## Investigations awaiting evidence
-
-### FACTORY-031 — Mac session loss and more than ten agents at a budget of four (2026-12-25)
+### FACTORY-031 — Mac session loss and task admission during a limit change (2026-12-25) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 **Confirmed** on macOS 15.7.7, 16 GB, times local (+02). During the post-v0.31 factory,
 Spotlight logged low disk at 17:52:45 and AssetCache urgent need at 17:54:27.
@@ -537,10 +535,29 @@ including mixed claims at two, manual launch and borrowing at one, lowering,
 mail, quota and recovery). No stress reproduction or live setting changes.
 
 **Undetermined** which pressure caused the hang, workload attribution, Chuck exit
-reason and exact historical claim mix. No demonstrated budget defect or open fix.
+reason and exact historical claim mix. No demonstrated over-admission in this incident.
+The only dashboard session start observed between the two PUTs was a resume of
+`a_ceaae2` at 18:15:05. Its task ended at 18:13:35. The messages table shows
+wake-enabled mail at 18:14:58 and its transcript shows mail delivery at 18:15:06.
+This fits ordinary mail wake. No surviving task row shows a start in that interval.
+
+**Must fix — confirmed by inspection, incident link undetermined** (FS-16.R21,
+TS-10.R17, INV §5). At v0.31.0 and `15170fcc`, `internal/server/task_dispatcher.go`
+reads the budget once at line 140 and passes it to each admission at line 179.
+The settings PUT in `config_handlers.go` can finish between those steps. With four
+claims, a pass that read seven can still reserve a fifth after four is saved.
+The SQL count is atomic against the supplied value. A config read error can also
+restore a higher startup value for that pass (taskConcurrencyBudget).
+Serialize charged reservations with budget publication and retain the last valid
+limit on read failure or defer charged work. Verify by pausing before reservation,
+saving four, then releasing the pass and checking the fifth waits, including after
+a read error. No runtime reproduction attempted.
+
 On recurrence the operator should preserve aligned disk, swap, pressure and process
 samples, dashboard exit status and admission-time budget, claim, generation and
 release records to distinguish resource causes and test any excess admission.
+
+## Investigations awaiting evidence
 
 ### Hosted Antigravity withdrawal test — single failure (2026-12-22)
 
