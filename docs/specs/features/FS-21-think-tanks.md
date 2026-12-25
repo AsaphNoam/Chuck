@@ -414,9 +414,13 @@ each participant keeps its own ordinary provider session. TS-14 owns the archite
   boundary. The input says “Message everyone…” with **Send to room**. Keep R46 keyboard,
   failure and shared mention behavior. Remove the always-visible agent selector. Offer the
   labelled workspace choice inside file and command suggestions only, with source-qualified
-  results. Switching workspace refreshes those results without changing the draft, mentions,
-  already inserted references or audience. If the source disappears, clear stale choices and
-  allow another source or ordinary room text. No source is needed to mention a person.
+  results. An inserted file or command names its workspace in the message text itself, so the
+  operator and every recipient can tell which one was meant. Use the agent's name alone when it
+  is unique in the room, add the project when names match, and add the agent ID when both match.
+  The workspace choice, mention suggestions and participant card show the same label. Switching
+  workspace refreshes those results without changing the draft, mentions, already inserted
+  references or audience. If the source disappears, clear stale choices and allow another
+  source or ordinary room text. No source is needed to mention a person.
 
 - **R65 (planned) — Simplify New Think Tank.** Start blank with **Use template** available.
   Keep title, goal, attachments, independent openings and optional judge together. Search
@@ -750,7 +754,11 @@ completion; R37 defines partial opening publication and pending input on End.
 
 - **A46 (planned)** (R64) — During parallel openings and a live turn, type plain text,
   mention one of two identically named agents and choose files and commands from different
-  workspaces. Change or lose the selected source. Verify attribution, preserved draft on
+  workspaces. Pick the same path and the same command from two agents with one name, first in
+  different projects and then in one project. Each inserted reference carries its own workspace
+  label, matching the choice and card. Both labels stay exact in the draft after a switch and a
+  refused send, and in the published entry and an agent's room read. Repeat after one of the
+  pair departs. Change or lose the selected source. Verify attribution, preserved draft on
   refusal and shared publication at the correct boundary without private delivery or turn
   changes. Verify no hidden answer leaks and that Private chat opens only a surviving agent.
   Match each speaker's bubbles to their sidebar card before and after reload and departure.

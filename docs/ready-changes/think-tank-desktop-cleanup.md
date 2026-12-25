@@ -14,7 +14,8 @@ dialog and agent-tab changes on 2026-12-25.
 
 Follow a discussion while keeping the draft, delivery timing and speaker visible. Match
 tinted bubbles to individual participant cards under Goal. Choose a workspace only when
-looking up a file or command. Keep private chat explicit.
+looking up a file or command, and keep that workspace identifiable in the sent message even
+when agents share a name. Keep private chat explicit.
 
 ## Included work
 

@@ -2891,11 +2891,21 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   the hook's nonempty source gate. Suppress file/command requests without an eligible source.
   Expose a reachable source choice even with zero matches or a failed lookup. On a switch
   or lost source, invalidate the old result list and keyboard selection immediately, keep
-  the caret and trigger, and fence late results by source and current trigger. Show the
-  selected workspace with project and duplicate-name disambiguation before insertion.
-  Return focus to the text input after selection. Preserve existing qualification, UTF-8
-  mention offsets and private composer defaults. Test FS-21.A46 including reversed response
-  order, source removal, keyboard-only selection, Escape and IME composition.
+  the caret and trigger, and fence late results by source and current trigger.
+  Derive one member label in roomText. Use it for the workspace choice, group heading,
+  R97's qualify text, mention targets and MemberCard. Compare against every recorded member,
+  including departed, deleted and judge members, so a departure never relabels the others.
+  Start with the name. Add the project title if another member has that name, then add
+  agent_id if the resulting labels still match. Missing or loading project titles therefore
+  fall through to agent_id. Do not use a list position, because room reads give agents no
+  roster order to resolve it. Qualify file, shared-file and command picks with the label of
+  the source that supplied the result. The label becomes ordinary body text at insertion. A
+  later switch, membership change or refused send never shortens or rewrites it. The existing
+  body carries it to recipients with no wire change (INV §8).
+  Return focus to the text input after selection. Preserve UTF-8 mention offsets and private
+  composer defaults. Test FS-21.A46 including equal tokens from same-named sources, matching
+  project titles, unloaded titles, the exact submitted body, reversed response order, source
+  removal, keyboard-only selection, Escape and IME composition.
 
 - **R196 (planned) — Share dialog layout and retain feature-owned edits.** For FS-12.R77
   extend the shared dialog presentation in components/ui with opt-in content widths and

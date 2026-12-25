@@ -1271,6 +1271,9 @@ retains host integration, live Codex and paired-phone verification for implement
   identity cue where needed. Extend A46 to pick identical tokens from same-named
   sources, including within one project, and check both labels after a switch,
   refused send and publication. No wire change needed.
+  Design repaired in FS-21.R64/A46 and TS-08.R195: one label (name, then project, then
+  agent ID) stays in the message text and matches the choice, mentions and card. Spec checks
+  passed. The independent check is owed before this finding closes.
 - **Must fix** TANK-ROW-1 during setup implementation (existing behavior, FS-21.R62/R65,
   TS-08.R196, INV §3). In `ThinkTankSetupDialog.tsx`, replace A with B, then add A again.
   Candidates exclude current agent IDs only. Replacement retains A's key and addExisting
