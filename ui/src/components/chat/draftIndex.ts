@@ -17,6 +17,11 @@ export function registerDraftEvictionListener(listener: (agentIds: string[], evi
 // Entries this page could not write to browser storage, null once removed. They
 // keep its drafts and the 20-draft bound working until a later write saves them.
 const unsaved = new Map<string, { entry: DraftIndexEntry | null; editedAt: number }>();
+const saveListeners = new Set<() => void>();
+
+export function registerDraftIndexSavedListener(listener: () => void) {
+  saveListeners.add(listener);
+}
 
 export function hasUnsavedDraftIndex(agentId: string) {
   return unsaved.has(agentId);
@@ -29,12 +34,19 @@ export function clearUnsavedDraftIndexForTests() {
 // readIndex includes the unsaved entries, so one successful write saves them all.
 function writeIndex(index: DraftIndex) {
   localStorage.setItem(indexKey, JSON.stringify(index));
+  if (!unsaved.size) return;
   unsaved.clear();
+  saveListeners.forEach((listener) => listener());
 }
 
 function keepUnsaved(index: DraftIndex, previous: DraftIndex, ids: string[]) {
+  const saved = readSavedIndex();
   for (const id of ids) {
     const entry = index[id] ?? null;
+    if (!entry && saved && !saved[id]) {
+      unsaved.delete(id);
+      continue;
+    }
     const editedAt = (entry ?? previous[id])?.editedAt;
     if (editedAt !== undefined) unsaved.set(id, { entry, editedAt });
   }
@@ -149,7 +161,7 @@ export function ensureDraftIndexed(agentId: string, draft: { text: boolean; edit
 }
 
 function readIndex(): DraftIndex {
-  const index = readSavedIndex();
+  const index = readSavedIndex() ?? {};
   for (const [id, { entry, editedAt }] of unsaved) {
     // Another tab may have saved a newer edit since.
     if (index[id] && index[id].editedAt > editedAt) continue;
@@ -159,7 +171,7 @@ function readIndex(): DraftIndex {
   return index;
 }
 
-function readSavedIndex(): DraftIndex {
+function readSavedIndex(): DraftIndex | undefined {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(indexKey) ?? "{}");
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
@@ -168,7 +180,7 @@ function readSavedIndex(): DraftIndex {
       return !!value && typeof value === "object" && Number.isFinite(value.editedAt) && typeof value.text === "boolean" && typeof value.attachments === "boolean" && (value.pending === undefined || typeof value.pending === "boolean") && typeof value.requestId === "string";
     }));
   } catch {
-    return {};
+    return undefined;
   }
 }
 

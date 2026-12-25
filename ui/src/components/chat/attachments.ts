@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { AttachmentCapabilities, AttachmentDescriptor } from "../../api/types";
-import { clearUnsavedDraftIndexForTests, ensureAttachmentDraftIndexed, hasUnsavedDraftIndex, noteDraftChange, registerDraftEvictionListener } from "./draftIndex";
+import { clearUnsavedDraftIndexForTests, ensureAttachmentDraftIndexed, hasUnsavedDraftIndex, noteDraftChange, registerDraftEvictionListener, registerDraftIndexSavedListener } from "./draftIndex";
 import { reportBrowserDiagnostic } from "../../lib/browserDiagnostics";
 import { blobReadable } from "../../lib/readableBlob";
 import { folderArchive } from "./folderArchive";
@@ -27,9 +27,16 @@ const draftVersions = new Map<string, number>();
 const writeQueues = new Map<string, Promise<void>>();
 const draftListeners = new Map<string, Set<(files: DraftAttachment[]) => void>>();
 // The draft version whose save failed. Any later edit or eviction outdates it.
-const failedSaves = new Map<string, number>();
+const failedSaves = new Map<string, { version: number; reason: "index" | "bytes" }>();
 const saveFailureListeners = new Set<() => void>();
 const pendingClearListeners = new Map<string, Set<(requestId: string) => void>>();
+
+registerDraftIndexSavedListener(() => {
+  for (const [agentId, failure] of failedSaves) {
+    if (failure.reason === "index") failedSaves.delete(agentId);
+  }
+  saveFailureListeners.forEach((listener) => listener());
+});
 
 export function subscribePendingSendCleared(agentId: string, listener: (requestId: string) => void) {
   const listeners = pendingClearListeners.get(agentId) ?? new Set();
@@ -52,24 +59,25 @@ export function subscribeAttachmentSaveFailures(listener: () => void) {
 
 /** Whether browser storage failed to save the files this agent has now. */
 export function attachmentSaveFailed(agentId: string) {
-  return failedSaves.has(agentId) && failedSaves.get(agentId) === draftVersions.get(agentId);
+  const failure = failedSaves.get(agentId);
+  return !!failure && failure.version === draftVersions.get(agentId);
 }
 
 /** Records how saving the agent's current files ends, for every composer that
  * shows them. Call it in the same step as the edit it saves. */
 export function trackAttachmentSave(agentId: string, files: DraftAttachment[], indexed: boolean, write: Promise<void>) {
   const version = draftVersions.get(agentId) ?? 0;
-  const settle = (failed: boolean) => {
+  const settle = (reason: "index" | "bytes" | null) => {
     if ((draftVersions.get(agentId) ?? 0) !== version) return;
     // An accepted Send may have taken the files this write was saving.
-    if (failed && files.length && !draftsInMemory.get(agentId)?.length) return;
-    if (failed) failedSaves.set(agentId, version);
+    if (reason && files.length && !draftsInMemory.get(agentId)?.length) return;
+    if (reason) failedSaves.set(agentId, { version, reason });
     else failedSaves.delete(agentId);
     saveFailureListeners.forEach((listener) => listener());
   };
-  if (!indexed) settle(true);
+  if (!indexed) settle("index");
   // Saving the bytes retries the index. With no files left there is nothing to lose.
-  void write.then(() => { if (!files.length || !hasUnsavedDraftIndex(agentId)) settle(false); }, () => settle(true));
+  void write.then(() => { if (!files.length || !hasUnsavedDraftIndex(agentId)) settle(null); }, () => settle("bytes"));
 }
 
 export function subscribeAttachmentDraft(agentId: string, listener: (files: DraftAttachment[]) => void) {
@@ -82,6 +90,7 @@ export function subscribeAttachmentDraft(agentId: string, listener: (files: Draf
 function setAttachmentCache(agentId: string, files: DraftAttachment[]) {
   draftsInMemory.set(agentId, files);
   draftVersions.set(agentId, (draftVersions.get(agentId) ?? 0) + 1);
+  failedSaves.delete(agentId);
   draftListeners.get(agentId)?.forEach((listener) => listener(files));
 }
 
@@ -90,6 +99,7 @@ function forgetEvictedDrafts(agentIds: string[]) {
     draftsInMemory.delete(agentId);
     pendingInMemory.delete(agentId);
     draftVersions.set(agentId, (draftVersions.get(agentId) ?? 0) + 1);
+    failedSaves.delete(agentId);
     draftListeners.get(agentId)?.forEach((listener) => listener([]));
     void queueDraftWrite(agentId, (store) => { store.delete(agentId); store.delete(`pending:${agentId}`); }).catch(() => undefined);
   }

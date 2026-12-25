@@ -248,6 +248,25 @@ it("reports a refused file together with a storage failure", () => {
   expect(result.current.error).toBe(`A message can include up to 1 files. ${storage.attachmentErrorForStorage()}`);
 });
 
+it.each(["index", "bytes"])("flushes the draft index on typing after a failed %s write", async (failure) => {
+  const persist = save();
+  if (failure === "bytes") persist.mockRejectedValue(new Error("Full"));
+  const blocked = rejectIndexWrites();
+  const first = mount();
+  await act(async () => first.result.current.add([file("kept.txt")], "picker"));
+  expect(first.result.current.error).toBe(storage.attachmentErrorForStorage());
+
+  blocked.mockRestore();
+  act(() => { setChatDraft("a_1", "keep this text too"); });
+  expect(JSON.parse(localStorage.getItem(indexKey)!).a_1).toMatchObject({ attachments: true, text: true });
+  const warning = failure === "bytes" ? storage.attachmentErrorForStorage() : null;
+  expect(first.result.current.error).toBe(warning);
+  first.unmount();
+  const { result } = mount();
+  await waitFor(() => expect(names(result.current.files)).toEqual(["kept.txt"]));
+  expect(result.current.error).toBe(warning);
+});
+
 it.each(["before", "after"])("clears the warning with its files when Send is accepted %s the write fails", async (order) => {
   let fail!: () => void;
   vi.spyOn(storage, "persistAttachments").mockImplementation(() => new Promise((_, reject) => { fail = () => reject(new Error("Full")); }));
