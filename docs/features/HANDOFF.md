@@ -1058,6 +1058,32 @@ edit window is released to execution and provider integration.
 
 ## Review findings
 
+### Asynchronous Codex questions design (`3391bd2c`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** ASYNC-TURN-1 before implementation. [TS-04.R146](../specs/tech/TS-04-integration-protocols.md)
+  checks the turn at admission but leaves successor admission after ambiguous
+  dispatch unspecified. A phone user can send an answer for turn A that lands
+  in turn B (FS-03.R142, INV §§5/19/23). Disconnect during a slow ordinary
+  Steer, then answer on A and disconnect again while the answer waits behind
+  that Steer. In the reused path, `Transport.CallBeforeWrite` drops the waiter
+  on context cancellation without cancelling the peer request. In
+  `internal/runtime/chat.go`, `resolveSteerFallback` releases the reservation on
+  error. A can finish and a queued prompt can start B. Codex ACP 2.13.0
+  selects the running turn when dequeuing by session. `promptRequired` protects
+  only the idle case. A probe using the bundled SteeringQueue and steering
+  methods with a stub app-server held the first call, queued the second on A,
+  switched the current turn to B and released the first. Both returned
+  `injected`, targeting A then B. The existing steering contract stub bypasses
+  that queue.
+
+  The design owner should keep the dispatch reservation independent of the
+  HTTP waiter until peer settlement, and fence reuse of the session if dispatch
+  cannot be drained safely. Specify bounded recovery. Test both disconnects,
+  normal completion, successor admission and Stop with the real adapter queue.
+  Assert no answer reaches B and no uncertain answer is replayed.
+  Pinned refusal and steering contracts passed with stub peers. Live provider
+  and phone acceptance remain due at implementation.
+
 ### Cancel before prompt submission (`136cf28d`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** CANCEL-FALLBACK-1 (FS-03.R9/R56, TS-01.R45/R54, INV §§5/19).
