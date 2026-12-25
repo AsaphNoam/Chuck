@@ -101,8 +101,9 @@ Follow the selected skill. Archives are not live queues.
   and start-refusal compensation into private room progression. Focused shuffled plain
   and FTS5 race checks passed in server and state. The direct SQLite check caught
   omitted compensation. Spec checks passed. Full Go suites and build are owed on
-  the coordinator's combined pin. Next is independent review, followed by judge
-  and teardown proof before moving those boundaries.
+  the coordinator's combined pin. Independent review of `916d9dc4` passed ten
+  focused tests twice shuffled and caught a stale-generation mutation. Next,
+  /fix ROOM-RESUME-1 and ROOM-HOLD-1 before judge and teardown proof.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -335,11 +336,6 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
-
-- [Application services R79 opening and turn progression](../ready-changes/application-services-and-server-composition.md) —
-  review the commit titled "Move opening and turn decisions into room progression"
-  (TS-01.R62–R63/R79, TS-14.R2–R3/R6/R20/R23). Check guarded activation identity,
-  claim lifetime through compensation, opening bounds, and idle resume after room change.
 
 - [Asynchronous Codex questions](../ready-changes/asynchronous-codex-questions.md) —
   review async question commits in `bcaa5ba8^..e46b03a6` for FS-03.R142–R143 and
@@ -1371,6 +1367,27 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Application services R79 opening and turn progression (`916d9dc4`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** ROOM-RESUME-1 (TS-01.R62–R63/R79, TS-14.R6, INV §§4/15/18).
+  In `internal/server/think_tank_progression.go`, `startThinkTankTurn` compensates a
+  resumed attempt only on a resume error, after releasing the claim. A fake ACP
+  wrapper closed stdout after admission and stayed alive for two seconds. Runtime
+  returned `false, nil` with zero prompts. SQLite still showed an active attempt
+  without a hold until process exit. A hung adapter can block the room indefinitely.
+  Compensate every committed refusal inside the resume callback before Stop or
+  claim release. Check exact capture retirement, one failure and unchanged allowance
+  before exit, including a late exit callback. Preserve idle resume on stale selection.
+- **Must fix** ROOM-HOLD-1 (FS-21.R32, TS-14.R2/R20, INV §§5/18).
+  The same file writes participant holds by room ID alone. A probe ended discussion
+  after a failing ACP resume returned but before progression handled the result.
+  End cleared the hold and made the judge ready. The late failure restored the
+  participant hold. After judge reservation and successful launch recording,
+  `NextThinkTankOpportunity` returned no judge despite status `starting`.
+  Guard pre-admission holds atomically against the current opportunity and pipeline
+  closure, preserving independent opening eligibility across sibling revisions.
+  Verify End still admits the judge and a current resume failure still holds once.
 
 ### Application services R83 submission characterization (`af6c837d`, TS-01.R83, TS-08.R188) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
