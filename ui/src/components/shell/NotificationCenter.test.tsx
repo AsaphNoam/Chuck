@@ -122,6 +122,21 @@ describe("NotificationCenter per-toast timers", () => {
     act(() => { vi.advanceTimersByTime(18_000); });
     expect(screen.queryByRole("button", { name: "Alex has a question" })).not.toBeInTheDocument();
   });
+
+  it("only replaces a generic wait for a blocking question", () => {
+    renderCenter();
+    notify("waiting_input", "alex", "Alex needs input");
+    act(() => {
+      useUiStore.getState().pushToast({
+        type: "notification", notification_type: "question_required", agent_id: "alex", question_id: "q_async",
+        delivery: "async", title: "Async question", ts: "t",
+      });
+    });
+    expect(screen.getByText("Alex needs input")).toBeInTheDocument();
+    notify("question_required", "alex", "Blocking question");
+    expect(screen.queryByText("Alex needs input")).not.toBeInTheDocument();
+    expect(screen.getByText("Async question")).toBeInTheDocument();
+  });
 });
 
 describe("NotificationCenter opens the agent's conversation (FS-02.A46)", () => {

@@ -41,9 +41,10 @@ func TestAsyncQuestionFormUsesCodexNoteLinks(t *testing.T) {
 		t.Fatal("accepted a blank answer")
 	}
 	for name, wire := range map[string]string{
-		"secret":            strings.Replace(pinnedAsyncForm, `"isSecret": false`, `"isSecret": true`, 1),
-		"wrong note target": strings.Replace(pinnedAsyncForm, `"questionId": "question_0"`, `"questionId": "question_2"`, 1),
-		"duplicate note":    strings.Replace(pinnedAsyncForm, `"questionId": "question_1"`, `"questionId": "question_0"`, 1),
+		"secret":                       strings.Replace(pinnedAsyncForm, `"isSecret": false`, `"isSecret": true`, 1),
+		"wrong note target":            strings.Replace(pinnedAsyncForm, `"questionId": "question_0"`, `"questionId": "question_2"`, 1),
+		"duplicate note":               strings.Replace(pinnedAsyncForm, `"questionId": "question_1"`, `"questionId": "question_0"`, 1),
+		"invalid custom answer marker": strings.Replace(pinnedAsyncForm, `"customAnswer": true`, `"customAnswer": false`, 1),
 	} {
 		if _, reason := normalizeAsyncQuestion(json.RawMessage(wire)); reason == "" {
 			t.Fatalf("accepted %s", name)
@@ -276,19 +277,20 @@ func TestAsyncAnswerPreWriteFinishReopensWithoutSteer(t *testing.T) {
 }
 
 func TestAsyncAnswerTimeoutAndStopNeverReleaseToRecovery(t *testing.T) {
-	for _, explicitStop := range []bool{false, true} {
-		name := "deadline"
-		if explicitStop {
-			name = "stop"
-		}
+	for _, name := range []string{"deadline", "stop", "unverified retirement"} {
 		t.Run(name, func(t *testing.T) {
 			r := startAsyncQuestionAgent(t, "injected")
-			if !explicitStop {
+			if name != "stop" {
 				r.c.asyncAnswerTimeout = 800 * time.Millisecond
 			}
-			first, _ := r.askAsync(t)
 			id := r.h.AgentID
 			as, _ := r.c.lookup(id)
+			if name == "unverified retirement" {
+				as.mu.Lock()
+				as.questionGroupQualified = false
+				as.mu.Unlock()
+			}
+			first, _ := r.askAsync(t)
 			result := make(chan error, 1)
 			go func() {
 				_, err := r.c.AnswerQuestion(t.Context(), id, first.QuestionID, "answer",
@@ -303,7 +305,7 @@ func TestAsyncAnswerTimeoutAndStopNeverReleaseToRecovery(t *testing.T) {
 			if err := CheckQuestionNativeReuse(as.store, as.sessionID); !errors.Is(err, ErrQuestionRetirement) {
 				t.Fatalf("reuse while native peer lives = %v", err)
 			}
-			if explicitStop {
+			if name == "stop" {
 				if err := r.c.Stop(t.Context(), id); err != nil {
 					t.Fatal(err)
 				}
@@ -324,9 +326,33 @@ func TestAsyncAnswerTimeoutAndStopNeverReleaseToRecovery(t *testing.T) {
 			if ok, err := as.store.ClaimAttachmentRecovery(id, rec.RequestID, "replay", "hash"); err != nil || ok {
 				t.Fatalf("generic recovery accepted answer: %v, %v", ok, err)
 			}
-			if err := CheckQuestionNativeReuse(as.store, as.sessionID); err != nil {
+			err = CheckQuestionNativeReuse(as.store, as.sessionID)
+			if name == "unverified retirement" {
+				if !errors.Is(err, ErrQuestionRetirement) {
+					t.Fatalf("unverified retirement allowed native reuse: %v", err)
+				}
+			} else if err != nil {
 				t.Fatalf("verified process retirement did not release reuse: %v", err)
 			}
 		})
+	}
+}
+
+func TestAsyncAnswerFailedReplyDrainsWithoutGuessingConsumption(t *testing.T) {
+	r := startAsyncQuestionAgent(t, "failed")
+	first, second := r.askAsync(t)
+	signalAsyncFixture(t, r.ack)
+	_, err := r.c.AnswerQuestion(t.Context(), r.h.AgentID, first.QuestionID, "answer",
+		map[string]json.RawMessage{"question_0": json.RawMessage(`"main"`)}, QuestionModeSteer)
+	var conflict *QuestionActionConflict
+	if !errors.As(err, &conflict) || conflict.Outcome != QuestionDeliveryUnknown {
+		t.Fatalf("matching failed response = %v", err)
+	}
+	if pending := r.c.PendingQuestions(r.h.AgentID); len(pending) != 1 || pending[0].QuestionID != second.QuestionID || pending[0].AnswerMode != QuestionModeSteer {
+		t.Fatalf("failed answer interrupted the sibling card or original turn: %+v", pending)
+	}
+	as, _ := r.c.lookup(r.h.AgentID)
+	if fences, err := as.store.QuestionReuseFences(as.sessionID); err != nil || len(fences) != 0 {
+		t.Fatalf("finished adapter reply left a reuse fence: %v, %v", fences, err)
 	}
 }

@@ -1,10 +1,10 @@
 import { createContext, useContext } from "react";
 import { sseClient } from "../../api/sse";
-import { useQuestionActions } from "../../api/questions";
 import type { TranscriptEvent } from "../../api/types";
 import { useTranscriptStore } from "../../store/transcriptStore";
 import { useUiStore } from "../../store/uiStore";
 import { QuestionCard } from "./renderers/QuestionCard";
+import { useQuestionActions } from "./useQuestionActions";
 
 export const RoomQuestionRefresh = createContext<(() => Promise<void>) | null>(null);
 type QuestionProps = { agentId: string; event: TranscriptEvent };

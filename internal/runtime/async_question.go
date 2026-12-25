@@ -38,6 +38,7 @@ type asyncQuestion struct {
 	data   QuestionRequestData
 	req    *IncomingRequest
 	scope  activityScope
+	order  uint64
 	seq    int64
 	closed string
 }
@@ -109,7 +110,8 @@ func (c *ChatRuntime) onAsyncQuestionRequest(as *agentState, req *IncomingReques
 		refuse(scope, "stale_turn_or_question_limit")
 		return
 	}
-	q := &asyncQuestion{data: data, req: req, scope: scope}
+	as.turn.pendingSeq++
+	q := &asyncQuestion{data: data, req: req, scope: scope, order: as.turn.pendingSeq}
 	if as.asyncQuestions == nil {
 		as.asyncQuestions = map[string]*asyncQuestion{}
 	}
@@ -373,6 +375,11 @@ func (c *ChatRuntime) dispatchAsyncAnswer(ctx context.Context, as *agentState, d
 	}, beforeWrite)
 	steered, _ := mapSteerResult(res, callErr)
 	var rpcErr *rpcError
+	peerError := errors.As(callErr, &rpcErr)
+	var peerResult struct {
+		Outcome string `json:"outcome"`
+	}
+	peerFailed := callErr == nil && json.Unmarshal(res, &peerResult) == nil && peerResult.Outcome == "failed"
 	as.mu.Lock()
 	teardownWon := d.committed && (as.stopping || as.stopped)
 	as.mu.Unlock()
@@ -383,9 +390,9 @@ func (c *ChatRuntime) dispatchAsyncAnswer(ctx context.Context, as *agentState, d
 		return c.settleAsyncAnswer(as, d, "failed", nil, true, true)
 	case steered == SteerInjected:
 		return c.settleAsyncAnswer(as, d, "submitted", recorded, true, true)
-	case errors.As(callErr, &rpcErr) && (rpcErr.Code == -32601 || rpcErr.Code == -32602):
+	case peerError && (rpcErr.Code == -32601 || rpcErr.Code == -32602):
 		return c.settleAsyncAnswer(as, d, "failed", nil, true, true)
-	case rpcErr != nil:
+	case peerError || peerFailed:
 		return c.settleAsyncAnswer(as, d, "unknown", nil, true, true)
 	default:
 		return c.settleAsyncAnswer(as, d, "unknown", nil, false, true)

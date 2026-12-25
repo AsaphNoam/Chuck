@@ -210,6 +210,7 @@ func (b *Bus) PublishPermissionNotification(ev runtime.Event) {
 func (b *Bus) publishQuestionNotification(ev runtime.Event) {
 	var request struct {
 		QuestionID string `json:"question_id"`
+		Delivery   string `json:"delivery"`
 	}
 	if json.Unmarshal(ev.Data, &request) != nil || request.QuestionID == "" {
 		return
@@ -225,6 +226,9 @@ func (b *Bus) publishQuestionNotification(ev runtime.Event) {
 	update.Detail = ""
 	payload := notificationPayload(update, "question_required", nil)
 	payload["question_id"] = request.QuestionID
+	if request.Delivery == "async" {
+		payload["delivery"] = request.Delivery
+	}
 	b.Publish("notification", &agentID, payload)
 }
 

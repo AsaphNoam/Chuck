@@ -104,11 +104,11 @@ export function onNotification(event: MessageEvent<string>, discoverUnsavedPermi
     ? { ...received, body: pipelineAttentionText(received.body) }
     : received;
   discoverUnsavedPermission(notification);
-  const cfg = queryClient.getQueryData<Config>(QUERY_KEYS.config);
-  if (cfg?.notifications?.muted?.[notificationMuteKey(notification.notification_type)]) return;
   const agentId = notificationAgentId(notification);
   const questionId = notification.notification_type === "question_required" ? notification.question_id : undefined;
   if (agentId && questionId && !noticeQuestionOnce(agentId, questionId)) return;
+  const cfg = queryClient.getQueryData<Config>(QUERY_KEYS.config);
+  if (cfg?.notifications?.muted?.[notificationMuteKey(notification.notification_type)]) return;
 
   const canDesktop =
     cfg?.notifications?.desktop_enabled !== false &&

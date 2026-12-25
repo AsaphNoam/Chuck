@@ -62,6 +62,9 @@ func TestQuestionReceiptsKeepRecoveryAndNativeReuseSeparate(t *testing.T) {
 	if err := s.RemoveAttachmentReceipt(agent, "attempt-2"); err == nil {
 		t.Fatal("receipt removal discarded the reuse fence")
 	}
+	if err := s.DeleteAgent(agent); !errors.Is(err, ErrQuestionCleanupPending) {
+		t.Fatalf("agent deletion did not keep the fenced receipt: %v", err)
+	}
 	if err := s.ClearQuestionReuseFence(fences[0]); err != nil {
 		t.Fatal(err)
 	}

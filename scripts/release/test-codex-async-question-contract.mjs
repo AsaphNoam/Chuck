@@ -25,8 +25,14 @@ const noteConstants = between("var USER_INPUT_NOTE_FIELD_SUFFIX", "\nfunction no
     .split("\nfunction normalizeElicitationSchema")[0];
 const noteID = between("function userInputNoteFieldId(", "\n}\n", "userInputNoteFieldId");
 const buildSchema = between("function buildUserInputSchema(", "\n}\n", "buildUserInputSchema");
-const buildUserInputSchema = new Function("isAirClient",
-    `${noteConstants}\n${noteID}\n${buildSchema}\nreturn buildUserInputSchema;`)(() => false);
+const airConstants = source.slice(source.indexOf("var JETBRAINS_META_KEY ="), source.indexOf("function withAirMeta("));
+const withAir = between("function withAirMeta(", "\n}\n", "withAirMeta");
+const withAirMetadata = between("function withAirMetadata(", "\n}\n", "withAirMetadata");
+const airClient = between("function isAirClient(", "\n}\n", "isAirClient");
+const asRecord = between("function asRecord(value)", "\n}\n", "asRecord");
+const buildUserInputSchema = new Function(
+    `${noteConstants}\n${airConstants}\n${asRecord}\n${withAir}\n${withAirMetadata}\n${airClient}\n${noteID}\n${buildSchema}\nreturn buildUserInputSchema;`)();
+const chuckCapabilities = { _meta: { jetbrains: { air: { version: 1 } } } };
 
 const AsyncQuestionElicitations = new Function(
     "logger", "clientSupportsFormElicitation", "buildUserInputSchema", "userInputAnswers", "asyncQuestionItemId",
@@ -43,7 +49,7 @@ async function ask(reply) {
         sendReply: async (text, startTurnWhenIdle) => { effects.replies.push({ text, startTurnWhenIdle }); },
         reportDroppedAnswer: async () => { effects.dropped++; },
     };
-    const questions = new AsyncQuestionElicitations("s1", {}, client);
+    const questions = new AsyncQuestionElicitations("s1", chuckCapabilities, client);
     questions.handleNotification({ method: "item/completed", params: { threadId: "s1",
         item: { id: "msg_1", type: "agentMessage", delivery: "async", questions: [
             { title: "Which branch?", options: ["main"] },

@@ -3084,7 +3084,8 @@ async forms, refuse overflow visibly under R119 without evicting a question.
 One RPC owns one card. In the async branch only, normalize Codex user_note links
 from property `_meta.codex.questionId` to a unique choice key and expose that key
 as `note_for`. Reject malformed links and secret markers. Apply R125 constraints
-but allow the pinned optional fields. Require a selection or nonblank free text
+and allow the pinned optional fields, including the Air custom-answer markers on
+linked notes. Require a selection or nonblank free text
 across the card (422 before claim). Pair notes by key, omit unanswered groups and
 resolve the whole RPC once. Include a real generated multi-question schema in tests.
 
@@ -3195,6 +3196,7 @@ with superseded and delivery_unknown outcomes. Unknown delivery returns an expli
 non-success with that outcome, no automatic resend. Retain R129 redaction throughout.
 
 Use the existing question_required event plus opaque question_id for both modes.
+Async notifications carry the delivery marker so they leave unrelated wait alerts in place.
 Publish from the committed request through the shared bus payload builder. Preserve
 its name-only title and blank detail, never copying fields or answers to notifications.
 Derive the Questions count and navigation list from authoritative pending rows.

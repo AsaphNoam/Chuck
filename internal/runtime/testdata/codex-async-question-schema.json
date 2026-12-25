@@ -14,11 +14,6 @@
         {
           "const": "main",
           "title": "main"
-        },
-        {
-          "const": "None of the above",
-          "title": "None of the above",
-          "description": "Provide a different answer in the note field."
         }
       ]
     },
@@ -30,6 +25,13 @@
           "questionId": "question_0",
           "role": "user_note",
           "isSecret": false
+        },
+        "_askUserQuestionCustomAnswer": true,
+        "jetbrains": {
+          "air": {
+            "version": 1,
+            "customAnswer": true
+          }
         }
       }
     },
@@ -46,11 +48,6 @@
         {
           "const": "all",
           "title": "all"
-        },
-        {
-          "const": "None of the above",
-          "title": "None of the above",
-          "description": "Provide a different answer in the note field."
         }
       ]
     },
@@ -62,6 +59,13 @@
           "questionId": "question_1",
           "role": "user_note",
           "isSecret": false
+        },
+        "_askUserQuestionCustomAnswer": true,
+        "jetbrains": {
+          "air": {
+            "version": 1,
+            "customAnswer": true
+          }
         }
       }
     },

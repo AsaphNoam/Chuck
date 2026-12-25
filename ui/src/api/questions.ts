@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { json } from "./http";
 import type { QuestionAnswerMode, QuestionRequest, QuestionResolved } from "./types";
 
@@ -13,14 +12,6 @@ export function getQuestionActions(agentId: string, signal?: AbortSignal) {
 export function getQuestion(agentId: string, questionId: string, signal?: AbortSignal) {
   return json<{ question: QuestionRequest; resolution?: QuestionResolved }>(
     `${path(agentId)}?question_id=${encodeURIComponent(questionId)}`, { signal });
-}
-
-export function useQuestionActions(agentId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: questionActionsKey(agentId),
-    queryFn: ({ signal }) => getQuestionActions(agentId, signal),
-    enabled,
-  });
 }
 
 /** Answers or skips a pending question; 409 when no longer pending, 422

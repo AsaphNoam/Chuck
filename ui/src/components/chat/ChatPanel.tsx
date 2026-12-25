@@ -5,7 +5,6 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { RevealInFinderProvider } from "../../lib/revealInFinder";
 import { cancelTurn, resumeAgent, setSessionConfig, stopAgent, switchRuntime } from "../../api/client";
 import { useBackends, useProjects, useRoles } from "../../api/config";
-import { useQuestionActions } from "../../api/questions";
 import { antigravityTerminalReason } from "../../schemas/backends";
 import { projectTitle as projectTitleFor } from "../../lib/labels";
 import { personaIdentityLabel } from "../../lib/personas";
@@ -24,6 +23,7 @@ import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextM
 import { Composer } from "./Composer";
 import { TranscriptView } from "./TranscriptView";
 import { QuestionLinks, QuestionTarget } from "./QuestionNavigation";
+import { useQuestionActions } from "./useQuestionActions";
 import { AgentStage, type PanelSlots } from "./AgentStage";
 import { FilesTab } from "./FilesTab";
 import { PermissionModeToggle } from "./PermissionModeToggle";

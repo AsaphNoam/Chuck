@@ -17,10 +17,14 @@ const (
 // form normalizer, which also accepts other providers' blocking shapes.
 func normalizeAsyncQuestion(params json.RawMessage) (QuestionRequestData, string) {
 	var form struct {
-		Mode            string          `json:"mode"`
-		SessionID       string          `json:"sessionId"`
-		Message         string          `json:"message"`
-		Meta            json.RawMessage `json:"_meta"`
+		Mode      string `json:"mode"`
+		SessionID string `json:"sessionId"`
+		Message   string `json:"message"`
+		Meta      struct {
+			Codex struct {
+				Delivery string `json:"delivery"`
+			} `json:"codex"`
+		} `json:"_meta"`
 		RequestedSchema struct {
 			Type       string          `json:"type"`
 			Properties json.RawMessage `json:"properties"`
@@ -29,7 +33,7 @@ func normalizeAsyncQuestion(params json.RawMessage) (QuestionRequestData, string
 	}
 	dec := json.NewDecoder(bytes.NewReader(params))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&form) != nil || form.RequestedSchema.Type != "object" {
+	if dec.Decode(&form) != nil || form.RequestedSchema.Type != "object" || form.Meta.Codex.Delivery != questionDeliveryAsync {
 		return QuestionRequestData{}, "unsupported async form"
 	}
 	data, reason := normalizeQuestion(params)
@@ -58,6 +62,13 @@ func normalizeAsyncQuestion(params json.RawMessage) (QuestionRequestData, string
 					Role       json.RawMessage `json:"role"`
 					QuestionID json.RawMessage `json:"questionId"`
 				} `json:"codex"`
+				LegacyCustomAnswer *bool `json:"_askUserQuestionCustomAnswer"`
+				JetBrains          *struct {
+					Air struct {
+						Version      int  `json:"version"`
+						CustomAnswer bool `json:"customAnswer"`
+					} `json:"air"`
+				} `json:"jetbrains"`
 			} `json:"_meta"`
 		}
 		dec := json.NewDecoder(bytes.NewReader(props[f.Key]))
@@ -69,6 +80,9 @@ func normalizeAsyncQuestion(params json.RawMessage) (QuestionRequestData, string
 		if f.Secret || (len(meta.IsSecret) > 0 && string(meta.IsSecret) != "false") {
 			return QuestionRequestData{}, "secret async field"
 		}
+		if len(meta.IsOther) > 0 && string(meta.IsOther) != "true" && string(meta.IsOther) != "false" {
+			return QuestionRequestData{}, "invalid async choice metadata"
+		}
 		f.Required = false
 		if f.Kind == QuestionKindSingle {
 			choices[f.Key] = true
@@ -79,6 +93,11 @@ func normalizeAsyncQuestion(params json.RawMessage) (QuestionRequestData, string
 				return QuestionRequestData{}, "invalid async note link"
 			}
 			notes[f.NoteFor] = true
+		}
+		if legacy, jetbrains := property.Meta.LegacyCustomAnswer, property.Meta.JetBrains; legacy != nil || jetbrains != nil {
+			if f.NoteFor == "" || legacy == nil || !*legacy || jetbrains == nil || jetbrains.Air.Version != 1 || !jetbrains.Air.CustomAnswer {
+				return QuestionRequestData{}, "invalid async note metadata"
+			}
 		}
 		data.Fields[i] = f
 	}

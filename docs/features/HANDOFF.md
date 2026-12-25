@@ -62,10 +62,14 @@ Follow the selected skill. Archives are not live queues.
   successor fencing, pre-write completion, idle consent, deadline and Stop.
   The pinned adapter schema matches the stored test fixture. Desktop and
   phone share the live form, exact question navigation and mode conflict
-  handling. The 175 focused UI checks and the loopback exact-card route and
-  paired-device guard checks passed. Next are the full adapter queue probe,
-  browser capture and broad checks on an isolated pin. R79 released the Go
-  slot and R193 review finished. R193 repair uses its own UI snapshot.
+  handling. Focused UI, exact-card loopback, paired-device guard and CLI checks
+  passed. The full bundled adapter probe exposed the Air note markers. The
+  corrected probe passed with both HTTP callers disconnected, with explicit
+  Stop, and with active injection and idle follow-up. Disabling the fence let
+  the answer reach the successor in the control. The first broad UI run
+  identified an import boundary regression which passed focused verification
+  after repair. Next are browser capture and the final isolated broad checks.
+  R79 released the Go slot and R193 repair uses its own UI snapshot.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,

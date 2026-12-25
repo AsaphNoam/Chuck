@@ -21,8 +21,15 @@ func (s *Server) workActive() bool {
 		if a.Removed || a.Archived {
 			continue
 		}
-		if a.State == "busy" || (a.State == "waiting_input" && len(s.pendingQuestions(a.AgentID)) > 0) {
+		if a.State == "busy" {
 			return true
+		}
+		if a.State == "waiting_input" {
+			for _, question := range s.pendingQuestions(a.AgentID) {
+				if question.Delivery == "" {
+					return true
+				}
+			}
 		}
 	}
 	s.permissionMu.Lock()

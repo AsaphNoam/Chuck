@@ -420,7 +420,7 @@ func (c *ChatRuntime) PendingQuestions(agentID string) []QuestionRequestData {
 		data := q.data
 		data.AnswerMode = as.asyncQuestionModeLocked(q)
 		data.Claimed = claimed
-		held = append(held, entry{uint64(q.seq), data})
+		held = append(held, entry{q.order, data})
 	}
 	sort.Slice(held, func(i, j int) bool { return held[i].seq < held[j].seq })
 	out := make([]QuestionRequestData, len(held))

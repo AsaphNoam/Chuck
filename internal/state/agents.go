@@ -442,12 +442,17 @@ func (s *Store) RestoreAgentArchiveStates(states map[string]bool) error {
 // cascade would drop the only record of that provider session (TS-02.R50).
 func (s *Store) DeleteAgent(id string) error {
 	pending := func() error {
-		var n int
-		if err := s.db.QueryRow(`SELECT COUNT(*) FROM quota_intents WHERE agent_id = ? AND check_session <> ''`, id).Scan(&n); err != nil {
-			return fmt.Errorf("state: read quota check cleanup: %w", err)
+		var quota, question bool
+		if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM quota_intents WHERE agent_id = ? AND check_session <> ''),
+EXISTS (SELECT 1 FROM attachment_receipts WHERE agent_id = ? AND question_id IS NOT NULL AND question_dispatch_owner IS NOT NULL)`, id, id).
+			Scan(&quota, &question); err != nil {
+			return fmt.Errorf("state: read conversation cleanup: %w", err)
 		}
-		if n > 0 {
+		if quota {
 			return ErrQuotaCleanupPending
+		}
+		if question {
+			return ErrQuestionCleanupPending
 		}
 		return nil
 	}
@@ -461,7 +466,9 @@ func (s *Store) DeleteAgent(id string) error {
 	}
 	// The guard repeats in the delete itself so a session recorded meanwhile
 	// keeps its owner.
-	res, err := s.db.Exec(`DELETE FROM agents WHERE agent_id = ? AND NOT EXISTS (SELECT 1 FROM quota_intents WHERE agent_id = ? AND check_session <> '')`, id, id)
+	res, err := s.db.Exec(`DELETE FROM agents WHERE agent_id = ?
+AND NOT EXISTS (SELECT 1 FROM quota_intents WHERE agent_id = ? AND check_session <> '')
+AND NOT EXISTS (SELECT 1 FROM attachment_receipts WHERE agent_id = ? AND question_id IS NOT NULL AND question_dispatch_owner IS NOT NULL)`, id, id, id)
 	if err != nil {
 		return fmt.Errorf("state: delete agent: %w", err)
 	}

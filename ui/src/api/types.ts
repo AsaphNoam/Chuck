@@ -190,6 +190,7 @@ export interface NotificationPayload {
   agent_id: string;
   agent_name?: string;
   question_id?: string;
+  delivery?: "async";
   address?: string;
   title: string;
   body?: string;

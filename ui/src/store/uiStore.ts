@@ -12,6 +12,7 @@ export interface ToastItem {
   // The agent whose conversation the toast opens; absent on error toasts.
   agentId?: string;
   questionId?: string;
+  waitsForInput?: boolean;
   /** Lifetime before it fades out; the default is 6s. */
   durationMs?: number;
 }
@@ -22,8 +23,6 @@ export const NORMAL_TOAST_MS = 6_000;
 export const QUESTION_TOAST_MS = 3 * NORMAL_TOAST_MS;
 
 const ATTENTION_TOASTS = new Set<ToastItem["type"]>(["waiting_input", "permission_required", "question_required"]);
-/** Toasts that name why an agent waits; each replaces its waiting_input toast. */
-const GATE_TOASTS = new Set<ToastItem["type"]>(["permission_required", "question_required"]);
 const questionToastID = (agentId: string, questionId: string) => `${agentId}:question:${questionId}`;
 const seenQuestionToasts = new Set<string>();
 
@@ -92,15 +91,16 @@ export const useUiStore = create<UiStoreState>((set) => ({
       const agentId = notificationAgentId(notification);
       const type = notification.notification_type;
       const questionId = type === "question_required" ? notification.question_id : undefined;
+      const waitsForInput = type === "permission_required" || (type === "question_required" && notification.delivery !== "async");
       const id = agentId && questionId ? questionToastID(agentId, questionId) : `${notification.agent_id}-${type}-${notification.ts}`;
       if (questionId && state.toasts.some((toast) => toast.id === id)) return {};
       // A permission request or question also moves its agent into
       // waiting_input; the person sees one toast for it, the one naming why.
-      if (type === "waiting_input" && agentId && state.toasts.some((toast) => toast.agentId === agentId && GATE_TOASTS.has(toast.type))) return {};
+      if (type === "waiting_input" && agentId && state.toasts.some((toast) => toast.agentId === agentId && toast.waitsForInput)) return {};
       return {
         toasts: [
-          ...state.toasts.filter((toast) => toast.id !== id && !(GATE_TOASTS.has(type) && toast.agentId === agentId && toast.type === "waiting_input")),
-          { id, title: notification.title, body: notification.body, type, agentId, questionId,
+          ...state.toasts.filter((toast) => toast.id !== id && !(waitsForInput && toast.agentId === agentId && toast.type === "waiting_input")),
+          { id, title: notification.title, body: notification.body, type, agentId, questionId, waitsForInput,
             durationMs: type === "question_required" ? QUESTION_TOAST_MS : undefined },
         ].slice(-4),
       };

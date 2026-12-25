@@ -26,6 +26,7 @@ const eventTypes = [
   "new_message",
   "message_recency",
   "input_recovery_changed",
+  "question_actions",
   "runtime_activity",
   "notification",
   "pipeline_update",

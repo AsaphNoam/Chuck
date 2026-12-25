@@ -3,8 +3,11 @@ package state
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 )
+
+var ErrQuestionCleanupPending = errors.New("state: question dispatch retirement is still pending")
 
 // QuestionDispatchOwner identifies a process group and generation whose
 // queued steering could still target the native session. It survives receipt
