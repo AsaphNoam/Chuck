@@ -133,8 +133,12 @@ Follow the selected skill. Archives are not live queues.
   Go writers with the examples under TS-01.R83. The pinned UI suite (1,959 tests), embed build,
   spec checks and focused Go refusal and promotion checks passed.
   R188 is `14ad4032`; review is `tk_27366729bc560a08`. R189 reviewed at `8e9bce3e`.
-  Route R189-STORAGE below to /fix. It fixes a removed file returning before a render, and a
-  replaced agent's storage error showing on the next agent. R190 reviewed at `14360114`.
+  R189-STORAGE-1 and -2 closed in `1e695a44` and `83444d4f` after independent check
+  `tk_1dd8039386558a43`. Refused index writes preserve the current draft and its warning on
+  remount. A later index save clears the index warning and leaves any byte-write failure visible.
+  The initial repair passed all 2,015 UI tests. The follow-up passed 238 focused UI tests, the UI
+  build, spec checks and two Chromium probes. Its warning regression failed on `1e695a44`.
+  Evidence is under `r189-storage/` in shared project resources. R190 reviewed at `14360114`.
   Route R190-CONFLICT below to /fix for desktop reopen and phone refresh failures.
   R191's history part is the commit titled "Separate phone history from its screen" (`e7e4d8a2`) and needs its
   own review. Recorded traces match the old screen exactly. They also show an older fault, kept
@@ -1177,28 +1181,6 @@ Twelve focused runtime checks passed for prompt precedence, Cancel, reset,
 startup parameters and standard rewind. No helper launches or broad suites.
 Shared Go coverage stays with `tk_efa6d2003d1db2af` and signed-in checks with
 [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-
-### Conversation and frontend architecture R189 (`8e9bce3e`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** R189-STORAGE-1 (TS-08.R123/R189, INV §§1/8). In
-  `useAttachmentDraft.ts:28–36,49–56,79–84`, pick or paste a first file when localStorage
-  rejects the draft index write but IndexedDB accepts the bytes. The admission clears
-  the synchronous warning. Returning to the agent skips even the page cache because
-  the index has no entry. The next pick can replace the hidden selection. This failure
-  path predates extraction. Preserve the warning and recover the current in-memory
-  files on remount while respecting eviction, deletion and the 20-draft bound.
-- **Worth fixing** R189-STORAGE-2 (TS-08.R189, INV §§1/5/23). At
-  `useAttachmentDraft.ts:49–56`, add two files in successive edits, delay the first
-  write, fail it and let the queued second write succeed. The old warning remains
-  on the saved selection. Checking agent ID also accepts a stale failure after
-  A → B → A in a reused hook. Production shells key by agent, so the same-agent
-  case is the direct UI trigger. Scope warnings to the current owner and edit.
-
-Review evidence at `8e9bce3e` (isolated Vitest/jsdom). All 21 existing
-`useAttachmentDraft` and `attachmentDrop` tests passed. Three additional probes
-failed as above (quota/remount and delayed failure with and without switching).
-TS-06.R35 / INV §17 review accepts the four-second wait. It still requires the
-capacity refusal, folder error, excluded eleventh file and exact ordered Send payload.
 
 ### Asynchronous Codex questions design (`3391bd2c`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
