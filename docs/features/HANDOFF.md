@@ -464,6 +464,51 @@ visible in the operator's screenshot.
 
 ## Investigations awaiting evidence
 
+### FACTORY-031 — Mac session loss and more than ten agents at a budget of four (2026-12-25)
+
+**Confirmed** on macOS 15.7.7, 16 GB, times local (+02). During the post-v0.31 factory,
+Spotlight logged low disk at 17:52:45 and AssetCache urgent need at 17:54:27.
+Project resources `factory-post031-plan.md` records <200 MiB free and 705 MiB on
+separate readings. Go compile writes failed with ENOSPC in `phone-paging-fix/loopback-enospc.log`
+and `cancel-check-cli-1/infrastructure/*-enospc.log`. Bluetoothd reported **critical**
+memory pressure at 17:56:45. Both resource problems were real. The later 11 GiB free
+reading preceded the 18:46 cache cleanup. The watchdog swap-in/out counts are cumulative.
+
+**Confirmed** WindowServer main thread hang (18:00:31 watchdog spin, 127 s without
+check-in). launchd recorded WATCHDOG exit at 18:01:38 and respawn at 18:01:41.
+Boot remained Nov 29 (`kern.boottime`). **Probable** desktop session loss explains
+the apparent Mac crash. **Confirmed** dashboard restart. After a 17:56:22 log gap,
+Chuck reconciled 20 exited rows at 18:11:24 and listened at 18:11:28. All 20 PIDs
+appear as node in the WindowServer 18:01:38 IPS snapshot. PID matches alone cannot
+prove generation, activity or task ownership. No matching Chuck crash report, panic
+or orderly shutdown found. Installed CLI v0.31.0, prior server build unverified.
+
+**Confirmed** the supervisor changed `task_concurrency` 7 → 4 → 6 **after** restart (factory plan,
+supervisor transcript and dashboard config PUTs at 18:14:59 and 18:20:57). Fifteen
+distinct agents started sessions between restart and the reduction. Eleven transcripts
+(supervisor plus ten workers) show activity spanning 18:15:00 without intervening
+turn ends. This supports the headcount. It does not establish eleven charged claims
+or a new over-budget admission.
+
+FS-04.R43, FS-16.R4/R7/R17/R21 and TS-10.R15/R17/R19/R29/R30 match bounded checks.
+`internal/state/tasks.go` counts install-wide created and task-woken claims through
+pending cleanup. Lowering stops nothing. Borrowing an existing runtime, human launch
+or resume, ordinary non-task mail wake and native build children consume no slot.
+Mail continuing a waiting assignment goes through task admission. Startup never
+adopts old processes. It interrupts ordinary running or ambiguous borrowed work,
+reaps and retries eligible owned starts, finishes releases and recounts surviving
+claims before dispatch. A total agent ceiling is outside this setting's contract.
+Post-release `2316e4fc` drains starts on shutdown, without changing this budget.
+At `79d78cd6` 12 focused state/server tests passed (shared warm cache, serial,
+including mixed claims at two, manual launch and borrowing at one, lowering,
+mail, quota and recovery). No stress reproduction or live setting changes.
+
+**Undetermined** which pressure caused the hang, workload attribution, Chuck exit
+reason and exact historical claim mix. No demonstrated budget defect or open fix.
+On recurrence the operator should preserve aligned disk, swap, pressure and process
+samples, dashboard exit status and admission-time budget, claim, generation and
+release records to distinguish resource causes and test any excess admission.
+
 ### Hosted Antigravity withdrawal test — single failure (2026-12-22)
 
 [Attempt 1 on `181256b1`](https://github.com/AsaphNoam/Chuck/actions/runs/51016873884/attempts/1)
