@@ -2745,6 +2745,95 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   reader narrows it like a small window does. A header holding Resume uses a wider cutoff. A document pointer-down listener and Escape close it while it is open,
   and it adds no request, motion, token or preference.
 
+### 2.20 Conversation ownership across desktop and phone
+
+- **R188 (planned) — Verify one interpretation of submission replies.** Extend R164 and
+  R186. Keep independently authored, reviewed JSON examples in shared test data for
+  TS-03.R74/R99. Each names the operation, relevant prior state, HTTP status and wire body.
+  Compare real Go response writers against those examples before moving submission logic.
+  Exercise the same examples through the UI client with separate expected feedback, draft
+  action and recovery assertions. Neither implementation generates its own expected results.
+  Preserve omitted fields, exact IDs, revisions, sequence boundaries, empty arrays and typed
+  errors. Keep defensive client-only cases separate from reachable server replies.
+  - Extend the existing delivery helpers into one pure interpretation used by the shared
+    delivery and retry paths and applicable queue actions. Keep effects with their existing
+    owners. Distinguish admission from provider consumption, held from assignment queued,
+    and Steer from new turn. An accepted quota_pending takes precedence over unknown
+    attachment delivery. Clear the matching submission and refresh recovery without an
+    echo or resend prompt. Ordinary delivery_uncertain, release and definite refusal keep
+    their distinct R164 recovery and retry behavior. Never infer refusal from a lost reply.
+    Separate delivery evidence from R186 tracked Send admission. An unresolved transfer
+    stays reserved. Later uncertainty cannot undo a confirmed admission.
+  - Preserve R163 desktop reconciliation, phone sequenced-only rendering, assignment notice
+    timing and promotion of the exact hold. A successful promotion cannot clear unrelated
+    composer input. Preserve conditional draft writes and matching attachment cleanup even
+    when a newer draft arrives before settlement. Cleanup failure surfaces separately.
+
+- **R189 (planned) — Share composer attachment draft ownership.** Extend R122–R123 with
+  one agent-scoped hook used by Composer and AgentScreen. Reuse the existing draft index,
+  attachment storage, subscriptions, addFiles and useDroppedFiles. Route picker, paste,
+  drop and removal through the same current ordered selection, updated synchronously before
+  another admission. Publish revision and recency through the existing write path once
+  per edit. Restore and subscribe without losing an intervening edit. Ignore stale restore
+  results and errors from replaced owners. Cancel preparation and release subscriptions
+  on owner replacement. Within the same active drop queue, admit finished items against
+  the latest selection and limits even if the person typed or removed a file meanwhile.
+  Failed restore keeps the existing visible send block. Keep storage failure
+  distinct from preparation failure. R164 alone submits and R186 retains its conditional
+  handoff. Preserve the storage format, 20-draft limit and browser-local lifetime.
+  Keep drag visuals, focus, editing, caret and IME in each shell. Share text synchronization
+  only where desktop layout-effect and phone passive-effect ordering are proven equivalent.
+
+- **R190 (planned) — Project the same events without a desktop store dependency.**
+  Extract the existing normalization, folding, identity and delivery predicates from
+  transcriptStore into a pure conversation module. Preserve incremental and replay parity,
+  R86/R163/R184–R186, pending-event visibility and the existing legacy match for events
+  without request IDs. Desktop owns buffered pushes and snapshot reconciliation. Phone
+  owns window joining. Neither the pure projection nor its imports may depend on React,
+  shell stores, network or DOM effects. Check this dependency direction automatically.
+  - Keep one R183 QuestionCard and questionForm. Supply live IDs (unknown differs from
+    empty), disabled state, successful settlement and conflict refresh explicitly at the
+    shell boundary. Remove desktop store and full transcript reads from the shared card.
+    Desktop updates its own transcript and phone refreshes its own bounded view. Preserve
+    immediate local resolution, pinned versus inline placement, in-memory unsaved answers
+    across remounts, secret masking and server deadlines. A late result can settle only
+    its original question. Check both shells without initializing the other shell's store
+    for question handling.
+
+- **R191 (planned) — Isolate phone history without changing read policy.** For FS-20.R13/R52
+  and TS-13.R18/R28–R29, model window transitions separately from Query scheduling and DOM
+  positioning. Track agent, revision epoch, history revision, anchor, contiguous pages,
+  unshown prefetch, gap budget and current older or gap read identity. Live query refresh
+  alone does not discard compatible pages. Reject obsolete completions including finalizers
+  after cancellation. Keep the live query separate from the single older or bridge read.
+  Preserve the 500/1,500 event windows, byte and split-message rules, one-page prefetch,
+  unlimited deliberate paging, three-read gap fallback and off-window decision context.
+  - Prove transition parity with deterministic interleavings before moving scheduling.
+    Then keep fetch, abort, retry and foreground recovery in their existing phone lifetimes,
+    and capture and restore the visible message around layout in the reader. Separate
+    AgentScreen reader, selection, management and composer responsibilities only with
+    evidence that tab, sheet, agent and reconnect transitions preserve their current mount,
+    selection, focus and draft behavior. If the trial cannot preserve these boundaries,
+    retain the tested orchestration and report the gap before proceeding.
+
+- **R192 (planned) — Dispatch shell events in explicit order.** In desktop api/sse and
+  phone remote/connection keep transport lifetimes, connection identity and reconnect
+  policy local. Extract ordered feature handlers within each shell. Preserve desktop
+  task_update invalidation of tasks and run details, room deletion cleanup and dependent
+  refreshes, R168 unfiltered reconnect invalidation and transcript reconciliation.
+  Preserve phone hydration revisions, stale-stream fencing, foreground ownership and
+  revocation. Retain Query, Zustand and local state responsibilities. No new stream,
+  asynchronous fan-out, phone exposure or shared history cache.
+
+- **R193 (planned) — Share only equivalent desktop selection transitions.** Consume
+  TS-04.R144–R145 provider evidence and eligibility rules. Keep unavailable, unverified and available
+  distinct, check source restoration separately from target choice and leave qualification
+  to the server. Compare desktop launch, resume and switch against server cases before
+  sharing a pure selection transition. Extend to NewAgentModal and RunStartForm only for
+  identical default, override and reset semantics. Preserve FS-14.R18/R80 per-assignment
+  validation and frozen selections, R181 phone behavior and each form's submission shape.
+  Where behavior differs, keep separate transitions and the comparison tests.
+
 ## 3. Interfaces & data shapes
 
 ### 3.1 Cascade and file contract

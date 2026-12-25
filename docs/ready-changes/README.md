@@ -52,7 +52,17 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-None.
+These five architecture changes preserve existing behavior. Start with execution fixtures
+and the session opener. Provider characterization, frontend work and service ordering
+tests can proceed in parallel. Land changes to shared runtime paths one at a time.
+
+| Change | Coordination between slices |
+|---|---|
+| [Agent execution and lifecycle](agent-execution-and-lifecycle.md) | Prove wake, discard and rollback behavior before migrating callers. |
+| [Provider decisions and prompt interpretation](provider-architecture-and-outcome-interpretation.md) | Integrate startup policy with the shared opener. Supply desktop eligibility to the form work. |
+| [Conversation and frontend](conversation-frontend-architecture.md) | Start shared reply examples here. Keep phone history independent of desktop streaming. |
+| [Chat turn reservations](chat-turn-reservations.md) | Preserve turn settlement and Stop ordering. Coordinate changes to runtime admission with submission. |
+| [Application services and server composition](application-services-and-server-composition.md) | Gate room progression on guarded execution operations. Verify Go responses against the frontend examples before moving submission. |
 
 ## Changes in progress
 

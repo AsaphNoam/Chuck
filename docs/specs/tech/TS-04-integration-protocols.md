@@ -2942,6 +2942,122 @@ Provider references for qualification include [ACP sessions](https://antigravity
 [native settings](https://antigravity.google/docs/settings/), [hooks](https://antigravity.google/docs/hooks/?tab=cli)
 and [version history](https://antigravity.google/docs/changelog/?tab=cli).
 
+### Provider decisions and prompt evidence
+
+**R139 (planned) — Isolate provider decisions by operation.** Keep `backend.For`,
+`BackendAdapter` and `backend.Support` as the source of static adapter facts. Extend through
+small optional capabilities like `DirArgsProvider` where the inputs belong to the adapter.
+Keep ACP-specific policy with the runtime when it needs runtime wire types. Bind each
+operation's policy at one lookup by resolved adapter type. Use concrete functions or narrow
+consumer interfaces, with no reverse dependency from backend to runtime or runtime to server.
+Keep the common protocol path and explicit unsupported cases. Do not add a second provider
+registry, runtime plugins or mandatory stubs for unrelated capabilities.
+
+Static support, executable qualification, live negotiated offers and confirmed effective
+values have different lifetimes. Pass the evidence required for the specific operation and
+selection. Never cache a session's offer by backend type or export a provider's private proof
+as a general capability. Preserve current unknown, refusal and fallback cases. On each migration
+remove the corresponding provider branches in shared callers. If callers still need to repeat
+the decision, revise that boundary before extending it.
+
+**R140 (planned) — Interpret prompt evidence without settling a turn.** Share a deterministic
+interpretation of bounded failure updates and terminal evidence between chat (including
+activations), isolated quota checks and sidecar prompts. Give each a named entry point for
+its own precedence and result requirements. At the existing synchronization point use the
+caller's scoped evidence, including negotiated support where required, the current failure,
+decoded result failure, provider reason from `promptOutcome`, RPC evidence, captured arrival
+times, rate-limit observation, process zone and applicable cancellation fact. Preserve the
+caller's filtering of replay, wrong session, child and stale execution data. Keep source-bound
+Antigravity failure text redacted on updates and results before it can enter a transcript.
+Supply time explicitly, including the existing fallback for unstamped errors.
+
+Return the selected failure, recovery, refusal and reset evidence needed by that caller.
+Keep transport, synchronization, snapshot reads, logging, mutation and effects outside this
+calculation. TS-01.R42 alone resolves and decodes the chat turn outcome. Keep its raw-reason
+guard, accepted Cancel precedence and existing settlement claim, receipt and exit ordering.
+Keep the queued command's clean-result check separate from ending the enclosing turn.
+Checks and sidecars produce their own operation results without a chat turn. Preserve these
+distinctions in addition to R86 and R105.
+
+| Evidence | Chat and activation | Isolated check | Sidecar prompt |
+|---|---|---|---|
+| Same failure ID | Newer update or equal/newer result replaces current. Preserve first observation for an equal result revision. | Same comparisons, but quota can replace non-quota even on an equal update or older revision. Keep result observation on replacement. | Same replacement rules as check. |
+| Different ID | Quota can displace non-quota. | Same | Same |
+| Clean `end_turn` without result failure or RPC error | Clear recovered stream evidence unless cancelled. | Clear recovered evidence. Require a nonempty tool-free reply for readiness. | Clear recovered evidence. Require a nonempty reply and enforce tool isolation. |
+| Recognized quota RPC with a retained non-quota failure | Retained failure suppresses RPC quota. | Retained failure suppresses RPC quota. | RPC quota independently suffices. A forbidden tool attempt takes precedence. |
+
+For example, with AIR negotiated and no cancellation, a revision 2 non-quota error update
+followed by `end_turn` with revision 1 quota for the same ID fails chat without quota.
+A revision 2 warning instead preserves ordinary completion. Both isolated paths select quota
+in either case absent other failure gates. These are compatibility inputs, with no claim
+about production frequency. Changing precedence requires a separate decision.
+
+**R141 (planned) — Separate refusal, reset and subscription evidence.** Keep one bounded AIR
+decoder. Isolate the Claude and Codex RPC carriers (R105), reset conventions (R96, R107)
+and subscription window decoders (R109, R111) independently. Reuse shared shape, clock and
+window validation. Preserve Claude structured/text agreement checks, Codex text rules,
+intervention, provenance and ambiguous or unknown resets. Decode display windows separately
+from applicability to the interrupted model. Preserve scope isolation, stale observations and
+the latest applicable exhausted reset. Antigravity's passive projection and qualification
+remain separate under R131. Generic failure support cannot qualify its quota carrier.
+
+The runtime still controls read negotiation, coalescing, timeouts and refresh. Only after
+chat quota classification without a reset or intervention may settlement consult the existing
+scoped snapshot under R111, counting that read against the turn refresh. Keep pre-admission
+reads, check allowance, holds, continuation and notices with existing recovery policy.
+
+**R142 (planned) — Provide startup decisions to the shared opener.** Consume the existing
+resolved selection and operation purpose under TS-01.R40 with the negotiated evidence
+required by R22, R71, R101, R116, R121 and R130. Factor common session fields once and keep
+provider differences in parameter construction, required capabilities, read-back and safe stage-specific
+errors. Preserve Claude metadata, Codex append versus process overlay, OpenCode environment
+and qualified model, and Antigravity append, directory arguments and model confirmation.
+Retain omitted versus empty fields, native ID handling, permission and registration requirements
+and the existing New, Load and Fork distinctions. No provider policy opens a second session,
+publishes a candidate, retries with weaker settings or owns process cleanup.
+
+**R143 (planned) — Separate isolated operation requirements from execution.** Apply R97
+and TS-15.R1–R10 through distinct check and sidecar policies. Share only identical isolation,
+configuration and disposal decisions. Preserve frozen routing, exact model and tier checks,
+Claude nonpersistent close, Codex title confirmation where required and delete-as-archive.
+Keep Codex ephemeral fork and read-only confirmation distinct from ordinary fork support.
+Keep R133's Antigravity allocation, proof and fallback rules private to that route.
+Preserve unsupported selections and failure reasons. The existing operation owner records
+the exact temporary session, enforces deadlines, cancellation and disposal, reports cleanup
+debt and revalidates the origin before fallback or publication as today. A failed cleanup
+cannot turn a probe into readiness or authorize fresh fallback.
+
+**R144 (planned) — Keep history and desktop eligibility specific to each action.** Isolate
+provider history offers and proof checks for head clone, earlier fork, first Edit, rewind
+and read-back (R110, R126–R129, R132). Keep native identity, completion, cursor and legacy
+requirements distinct. Preserve load replay suppression, current-session invalidation and
+refusal on insufficient proof. Lifecycle still owns replacement and recovery.
+
+For desktop Launch, Resume and Switch, expose the existing facts through the same catalog
+and preflight responses. Keep `backend_support`, model declarations and host availability
+distinct from `terminal.Eligibility` for Antigravity (R135). Preserve `terminal_operations`
+and exact `terminal_selections` lookup by item, model, effective driver and direction.
+Check source restoration independently of target eligibility. Keep server admission and
+runtime revalidation authoritative. A pure desktop lookup over the existing schema helpers
+returns available, unavailable or unverified with the existing reason for the selection
+under FS-09.R60–R63 and FS-09.R97. TS-08 owns interactions. Preserve current defaults,
+retry, clearing and plain chat access. No new wire fields, browser qualification rules,
+phone actions or live provider grants.
+
+**R145 (planned) — Prove parity at each migrated caller.** Enumerate registered types from
+`backend.Types()` and require explicit coverage of support and refusal per migrated operation.
+Use independently reviewed expectations and pinned producer frames or source-backed examples
+under R54. Exercise pure decisions without a process and replay representative cases through
+the real caller with fake ACP, including stale, missing and malformed evidence. Compare
+outgoing fields, effective values, errors, events, receipts, read counts, disposal and absent
+effects as applicable. For R140 cover both updates and results, equal and reordered revisions,
+competing IDs, accepted Cancel, unknown reasons, tool attempts, and quota RPC precedence.
+Inject distinctive AIR failure IDs and text into a source-bound Antigravity chat. Assert fixed
+feedback and absence of those markers from live events, retained history and diagnostics.
+For R144 compare actual catalog responses, preflight and desktop choices, including a valid
+target with an unrestorable source. Check that a changed provider fixture needs no edits to
+unrelated dispatchers. Keep the existing signed-in and packaged gates separate.
+
 ## 3. Interfaces & data shapes
 
 R97's internal check operation accepts a sanitized frozen provider selection (backend type,

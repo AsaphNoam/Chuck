@@ -1062,6 +1062,354 @@ through existing snapshots and streams. It grants no launch, delivery or replay 
 dial. The claim is an open-file-description lock on `{home}/dashboard.lock`, a file that is
 never removed. `server.OnReady` publishes and `server.OnClosing` withdraws.
 
+### Session opening and agent lifecycle
+
+**R56 (planned) — One owner coordinates the agent lifecycle.** Extend R3–R4, R9, R16 and R48.
+Server retains construction, transport, access checks, readiness, shutdown, scheduling and ordered
+event dispatch. Behind its adapters, one lifecycle owner runs claimed launch, resume, guarded
+stop, replacement and recovery. Move each operation with its private state inside server first.
+Extract to `internal/agentlife` only where it can depend on runtime, the existing stores and
+narrow capabilities without importing server, HTTP or feature services. Otherwise keep that
+operation local behind the same ownership boundary. This supersedes only the package and
+helper locations in R3, R6 and R16 as their callers move. Replace each displaced path.
+Keep one SQLite writer, existing transactions, error projections and remote exposure.
+
+Runtime owns child control, provider communication, turn reservation and settlement. Lifecycle
+uses interpreted provider facts and reports execution identity and effects. Work owners retain
+R19–R21 and R47 eligibility, spending, receipts, cancellation, recovery and retry decisions.
+No origin switch, general workflow engine or replica of Server's dependencies in lifecycle.
+
+**R57 (planned) — Share chat opening by native operation.** Inside `internal/runtime`,
+`ChatRuntime.Start` and `Resume` select an explicit open operation and publication path.
+One opener owns contained spawn, process proof, transport drain and exit observation, initialize,
+negotiated setup, session RPC and configuration through transfer or discard. Preserve existing
+deadlines, cancellation, bounded startup diagnostics, credentials, initial settings and effective
+read-back (R40–R41, TS-04.R121). New accepts a new session only on an intentional fresh path.
+Load carries the current registration and cwd, suppresses replay through the response while
+retaining replay evidence, keeps the requested ID on an absent echo and enforces existing
+provider-specific identity checks. A rejected load never falls through to New. Fork preserves
+source, cursor, qualification and cleanup proof (R35, TS-04.R128). Preserve the native operation
+independently of whether the registry caller launched or resumed. Isolated quota checks, sidecars
+and history cleanup may share child mechanics only with their own authority, persistence and
+disposal limits intact. They acquire no ordinary chat publication or messaging rights.
+
+**R58 (planned) — Preserve each publication point.** Keep R41's launching sentinel and exit
+fence. The opener transfers responsibility for a configured candidate once. Every earlier
+failure unwinds owned resources, including journal and private native artifacts under existing
+proof rules. Control of a child for cleanup alone cannot admit user or background work.
+
+- Ordinary start and resume keep their distinct transcript setup and session metadata order,
+  running and status writes, runtime installation, registry commit and applied identity write.
+  Preserve Clone's copied prefix and marker. An exit winning before registry commit fails the
+  ordinary start and leaves compensation with its caller.
+- Staged Edit installs a controllable runtime with a running row lacking a session ID. Defer
+  the candidate's metadata, selection, usage and ready status until the R51 decision and
+  `PublishStaged`. Preserve first-edit allocation and disposal proof.
+- Connected Antigravity startup retains the selection, transport, process and generation checks
+  through `PublishConfirmedChatStart` and registry installation under confirmed admission.
+  Preserve the separate qualified fork commit of private history and identity. Recheck durable
+  publication on ambiguous failure. A committed child survives a subsequent exit as a
+  discoverable agent. Unknown publication remains pending and never authorizes child deletion.
+
+**R59 (planned) — Separate archive reservations from execution claims.** The archive gate
+owns counted starts, transitions and cancellation. Reserve before waiting, block later starts,
+release and notify on cancellation. Preserve R16's agent/group archive order and project drain.
+The lifecycle owner controls exclusive per-agent claims, Edit controls, checkout holds and
+shutdown admission. Pass a held scope to claimed operations. They cannot reacquire or release
+the caller's claim. A claim has one final release, including on error. Keep nonblocking
+contention outcomes, group reservation before stopping members and the approved peer Stop's
+atomic inheritance of an interruptible matching Edit claim through worker completion
+(TS-04.R95). Refuse stale targets and preserve decision and read-back exclusions.
+
+Honor reserved launch identities and generations under the same claim. Expose exact-turn
+cancellation through `Registry.CancelGuarded`. Preserve `Registry.StopGuardedIdle` for room
+cleanup and deferred release (TS-10.R48). Atomically require the matching generation and
+either idle or, for a release observing turn end, that exact settling turn. A newer private
+turn on the same generation survives. Keep immediate release distinct. Without a live owner,
+check the recorded generation before the existing orphan proof and reap.
+
+Serialize follow-up origin validation through result commit against replacement, including the
+idle native head and store attempt checks. Moving the lock must preserve which caller waits and
+which gets a stale result. Keep the existing guarded publication together until equivalent
+exclusion is proved. No new database, filesystem or provider waits under shared gate mutexes.
+
+**R60 (planned) — Preserve checkout exclusion across owners.** Extend R26 and TS-12.R15–R16.
+The held start records the canonical checkout path before readiness for every binding, including
+an ordinary cwd alias. Keep it through claim handoff and final release, overlapping the durable
+running record on success. The same gate either admits the start or reserves removal. Refuse
+conflict immediately in both orders. Waiting here while holding workspace ownership can deadlock
+readiness. Resolve paths outside the gate mutex. Under the removal reservation the workspace
+owner rechecks durable users across bindings and process proof even after restart. Uncertain use
+blocks deletion. Keep consent, Git checks, preparation, removal persistence and reconciliation
+with the workspace owner. Release the reservation on every return.
+
+**R61 (planned) — Separate composition and registration.** One composer resolves catalog,
+persona, knowledge, environment, permissions, federation and provider selection into the existing
+single LaunchSpec builder under a held start. Keep fresh checkout resolution before selection
+where it determines cwd, R40 frozen continuation and explicit refresh, and R48 runtime-only
+identity updates. The lifecycle owner binds registration to the claimed agent and generation.
+It owns tokens, settings and messaging files and sessions, including partial construction.
+Complete ordinary registration before opening. For Antigravity chat preserve source preflight
+before remembering the token, then complete messaging exactly once after initialize using both
+qualification and the peer's report offer, before the session RPC. Keep terminal-specific
+delivery and refusals. An obsolete callback cannot register or revoke a successor.
+
+Use one generation-checked teardown for partial setup, refusal, stop, exit and replacement.
+Retire the old registration before installing its successor. Requested stops already own the
+claim. Unexpected exits wait for it and recheck ownership before teardown. Keep generation-bound
+exit notifications and existing failure handling when process cleanup is unproved.
+
+**R62 (planned) — Keep authorization, activation and delivery distinct.** Under the claim,
+stopped resume checks archive, recovery, running row, snapshot and selection gates before
+offering the validated selection to the caller for authorization. Preserve existing earlier
+domain reservations. A mail opportunity can become non-replayable here even if checkout then
+fails. Prepare the checkout, register, open, publish and finish required rewind read-back before
+post-resume activation. Ordinary prompt wake retains its separate submission. Running activation
+skips opening. Both running and resumed activations hold the lifecycle claim through turn start
+and preserve R21 admission with the actual agent, generation and turn under the runtime turn
+reservation. Runtime retains prompt preparation and assignment confirmation before sending.
+Return domain commitment and runtime handoff independently. Neither establishes a provider
+write or delivery receipt. An attempted task start that fails follows the existing task attempt
+rule even when the runtime refuses. A lost claim before the attempt spends nothing.
+
+Use a common wake operation only after stopped mail, task refusal, changed room, quota
+supersession and Switch rollback prove these boundaries. Keep a caller's outer sequence over
+shared claimed operations wherever unification would move a check, lock, effect or retry.
+
+**R63 (planned) — Three outcomes after resume.** While still claimed, distinguish keeping the
+runtime (including an idle resume after room change), ordinary claimed Stop (including existing
+post-resume activation errors), and discarding only the invalidated new execution. Ordinary Stop
+keeps the matching quota snapshot and cancellation rules, including history still closing.
+Discard never invokes manual control. For a stopped Antigravity quota wake with selection proof,
+disablement or a failed claim recheck after resume releases policy locks before bounded
+failed-start cleanup independent of request cancellation. Verify execution ownership, send no
+prompt, emit no continuation notice and preserve any replacement schedule. A failed stop keeps
+the existing recovery evidence. Preserve separate policy-read failure and other providers'
+existing outcomes.
+
+Quota retains its action claims, policy and configuration locks through the existing admission
+points. Running admission tries the lifecycle claim without waiting. Stopped admission releases
+policy before resume and revalidates under the claim, including episode, revision, attempt,
+state and selection at their existing boundaries. Release every acquired guard on all paths,
+including early policy unlock before discard.
+
+**R64 (planned) — Preserve replacement and recovery decisions.** Keep replacement separate
+from wake. Switch validates before disturbing the source, fences and stops it before successor
+setup, and preserves R43's journal release, restoration transaction and rollback. Once teardown
+begins, complete cutover or recovery independently of client cancellation. Unproved target
+shutdown blocks another start. Keep terminal cutover evidence. Failure to append the switch
+marker after cutover leaves the target active and returns TS-03.R73's refresh error.
+
+First-message Edit keeps R51's durable decision and restoration. In-place rewind changes the
+same native session, resuming only if needed. Record intent before sending. Once sent, Cancel
+cannot withdraw the rewind. Stop leaves an unresolved result for read-back. A lost answer
+requires read-back before conflicting operations, never speculative rollback or resend
+(TS-04.R127).
+
+Keep `recoverAndPublish` order. Recover incomplete starts, terminal transitions, unpublished
+forks and interrupted switches, then resolve open edits before ordinary reconciliation. Retain
+existing per-record warnings, proof refusals and fatal recovery gates. Work owners recover
+their own rows in existing order before readiness. Shutdown closes admission and drains claims
+within the existing budget before registry shutdown and registration cleanup. Preserve R41
+orphan verification, bounded parallel stop and late-generation fencing across restart.
+
+### Chat turn reservation and handoff
+
+**R65 (planned) — Install a reservation once under the turn lock.** Within R44–R45 and
+R54, share the operation that advances the sequence, occupies the gate and installs the
+executing identity with its existing per-turn resets. Use it for direct claims, newly
+claimed queue entries and a Steer fallback that needs a successor. Compute the prospective
+queue ID by the same rule without advancing. Install it only after the exact durable claim
+and usable input are available. Transfer an existing reservation without advancing again.
+Share the inverse for abandoned reservations that currently clear both the gate and
+identity. Retain caller-specific eligibility, reset timing, compensation and retry rules.
+Never turn refusal into ordinary completion or release the gate between eligible owners.
+
+**R66 (planned) — Scope the prompt decision to the executing turn.** Use the existing
+prompt decision installed at R45's final begin check as the evidence that the current
+reservation began. Retire the separate `begunTurnID`. Detach the decision under the same
+lock when completion clears the executing identity, before any successor reservation.
+Keep captured waiters valid. A closed decision still belongs to its prompt through
+settlement. Reuse one begun check for live busy updates, correlated consumption and
+strict task reports, retaining each consumer's additional guards. Beginning alone proves
+neither a write nor consumption. R54's exact receipt remains authoritative.
+
+Preserve R42–R45 in full. Keep the last settled identity across refused reservations for
+owner continuation. Keep EOF's decision and settlement waits distinct, completion's claim
+against a later Stop, Stop's final status fence and the synchronous callback boundary before
+handoff. No new Stop wait or change to exit arbitration. *Why:* reusing an old decision
+can give a pending Steer the previous prompt's authority. The newest sequence can also
+name a refused turn. *Verify R65–R66:* race a held successor against Send, refuse the
+next begin before owner continuation, and check busy, output and report eligibility on
+both sides of a delayed Steer reply. Exercise result before EOF, Cancel, Stop, quota and
+failed receipt and end writes against the existing event, row and delivery contracts.
+
+### Server composition and application services
+
+**R75 (planned) — Keep one composition root and independently callable operations.**
+Specialize R3 and R56. `server.New` wires concrete owners. Server retains listener and worker
+lifetimes, HTTP decoding and bounds, authentication, wire and SSE projection and explicit
+coordination (R76–R77). Keep MCP identity and tool projection at the messaging boundary.
+Adapters pass authenticated caller scope, cancellation and validated input to a named operation.
+Return the committed identity, disposition and typed failure needed by that caller. Preserve
+existing validation order, refusal codes, retry classes, empty values and omissions. A failed
+response or detail read after commit cannot authorize repeating the effect.
+
+Move each operation with its private state inside server first. Give it the store and only the
+capabilities it uses. Prefer concrete collaborators and small consumer-owned contracts where
+execution needs substitution or imports would cycle. Test policy with a temporary state store
+and controlled execution without constructing Server, starting HTTP or spawning a provider.
+Move a cohesive owner into an internal package when that separation holds. Application packages
+must not depend on server or its transport adapters. Keep any remaining coordination explicit
+in server if moving it would require a Server equivalent, access to lifecycle locks or a new
+scheduler. Remove the superseded path with each migration.
+
+Keep execution dependencies specific to the operation. Pass validated selection to the
+domain's authorization step and the actual generation and turn to admission under R62.
+Return the domain decision separately from handoff and receipt evidence. An owner needing
+to cancel a turn supplies its exact identity. Stopping a process requires its own ownership
+proof. Expose neither raw lifecycle locks nor an unrestricted registry to a moved service.
+
+Local access checks wrap the whole mux (R2, TS-05.R23). Keep remote route classification
+independent of handler registration and service availability. Every loopback method and pattern
+requires an explicit allowed or denied decision. Unknown routes stay denied. Preserve the
+separate tailnet guard, pairing, revocation, body and field filters, file authority and event
+projection (TS-13.R4–R6, R21 and later amendments). Never derive exposure from shared operations.
+
+**R76 (planned) — Keep recovery, scheduling and shutdown ordered.** Extend R20, R49
+and R64. Keep construction-time attachment recovery failures scoped as today. Preserve a
+conversation's copies on a failed read and the receipt admission gate on a global failure. After
+launch and Edit recovery, start reconciliation, recover quota claims and repair notices, recover
+mail, reconcile removing workspaces, recover tasks, then rooms, synchronize recovered room
+phases and run pipeline startup. Keep the existing warning versus fatal decisions.
+Gate normal dispatch and HTTP serving on successful readiness publication. Failure closes
+the listener and drains owned execution. Preserve worker startup order and lifetimes.
+
+Keep one task tick. Invoke quota notice repair and continuation dispatch, task cleanup, pipeline
+reconciliation and missed stalls, task waits and parked sources, due time arms, schedules,
+starting-task recovery, queued input and ready dispatch in that order. The separate room loop
+dispatches room work, then synchronizes pipeline phases and accepts outputs without joining
+those workers. Keep independent activation and follow-up workers. Move each pass with its
+progress rule, cursor, caps, missed-work signal and recovery path. Preserve bounded asynchronous
+starts across passes and immediate dispatch of committed work under server lifetime. Serialize
+shutdown with task admission between batches. End server lifetime, quiesce lifecycle claims,
+shut down agents, then disable remote service, cancel streaming requests, withdraw the listener
+and finish HTTP shutdown within the existing budgets. No new parallel fan-out or timers.
+
+**R77 (planned) — Order feature effects against the reporting execution.** Keep R39's
+committed history publisher separate from control observations. Preserve unretained permission
+reachability and question refusal. On the observation path confirm applicable quota progress,
+capture matching room activity, then handle permission and question events under their current
+commit gates. Quota-blocked endings skip ordinary task notification and room completion.
+Otherwise launch asynchronous task turn-end handling with the observed agent, generation and
+turn, then finish room settlement synchronously before successor release. Preserve exit as a
+separate path after generation-safe registration handling. Deliver cause to tasks, cause and
+ending to rooms, then clear matching permission tracking and pipeline attention. Do not infer
+a turn from current registry state or require a new terminal feed. Runtime retains reservation,
+preparation, assignment confirmation, settlement arbitration and successor timing. Keep this
+boundary independent of the reservation and prompt decision changes in R65–R66.
+
+**R78 (planned) — Keep shared decisions transactional.** Extend R5, R19–R21 and R47–R50.
+`internal/state` remains the one SQLite writer. Keep one admission predicate in the caller's
+transaction, the separate queued-input predicate, and one implementation of each durable
+transition. Keep source and activation, task claim and capacity checks, schedule occurrence and
+advancement, and receipt and queue ownership changes together at their existing transaction
+boundaries. Preserve pre-effect reservations and compensation. No process or provider call
+inside a write transaction. Keep post-commit kicks recoverable by their named passes.
+
+Move direct attachment recovery, tracked file and command, remote tracked-file authorization
+and search-match SQL to named state or history reads as their consumers move. Preserve existing
+database selection, context, byte limits before content reads, ordering, error distinctions and
+fail-closed access. Keep path verification at the access boundary. No per-table repositories,
+new storage or broad database handle in a feature contract.
+
+**R79 (planned) — Separate room decisions from execution and run progression.** Extend
+TS-14.R1–R14, R19–R23 and R26. Move matching, bounded capture, redaction, failure fencing and
+synchronous finish together. Match attempt, activation or token, generation and actual turn.
+Preserve the atomic contribution, allowance, checkpoint, boundary input, room transition and
+activation retirement. Keep hidden parallel openings and ordered release. Ordinary and quota
+attempts share the room admission and exact pre-delivery failure compensation. Preserve
+the failure fence for an uncommitted source event even when its type would normally be
+filtered. Retry recording a failure without replaying an uncertain attempt.
+
+Move progression, opening slots, setup and judge work only after R59–R63 can supply reserved
+launch, guarded activation, exact-turn cancellation and guarded owned-generation stop including
+restart proof. Room policy decides eligibility and abandonment. A changed room can leave the
+resumed agent idle. Pipeline Stop closes the room durably before targeting matching turns and
+marked owned launches. Preserve late-launch cleanup, private successors and pending teardown
+on failure. Keep progression local if the trial needs registry internals or teardown authority.
+
+**R80 (planned) — Keep quota policy with its episode.** Extend TS-10.R39–R47 and R62.
+Consume normalized provider evidence, applicable snapshots and check outcomes. Keep provider
+interpretation with its producer (TS-04.R140–R141/R143). Quota owns schedule timing,
+due ordering, owner eligibility, action keys, manual snapshots, checks, claim and deferral,
+settlement, notice repair and restart.
+Retain each work owner's admission mutation, including R79 room admission, and the quota hold
+before generic failure processing. Require matching episode, revision, state, attempt and
+selection at their existing gates. Keep R63's nonblocking claims, policy lock order, separate
+invalidation cleanup and guaranteed release even if quota keeps its own outer sequence.
+After committed admission, a refused start without a turn ending must take the existing
+hold path. Only corroborated continuation progress or successful completion authorizes its
+notice. A check, available quota or successful synchronous return cannot establish delivery.
+
+**R81 (planned) — Share task controls without sharing authority.** Extend TS-10.R1–R6,
+R15, R17–R20, R26–R29, R38, R54–R60 and R63–R65. REST and agent tools call one operation per
+Cancel, Retry and Re-arm. Retain stage restrictions and creator or managed-work scoping,
+including concealed absence. For Cancel acquire the task-start lock before checking agent
+ownership, commit cancellation under it, then unlock before release, result evaluation,
+publication and reread. Keep request-scoped HTTP cleanup and existing independent agent cleanup.
+Retry retains its assignee gate. Re-arm validates the complete replacement graph. Preserve
+their current store guards, detail projection and distinct transport errors.
+
+Keep dispatch, start recovery, assignment preparation, failure propagation, waiter notification
+and cleanup together until their cycle can move intact. Preserve serial ready admission and
+bounded parallel effects, deferral versus spent attempts, current assignment binding before
+provider access, report authority and release after the matching turn. Preserve the atomic
+watch and yield decision. A watched change cannot resume the assignment before yield cleanup
+releases capacity. A borrowed execution and a task-owned launch or resume retain distinct
+cleanup. Keep time and schedule work on R76.
+
+**R82 (planned) — Keep follow-up publication guarded through commit.** Extend TS-16.R1–R11.
+The scoped service owns capture, generation scheduling, origin selection, bounded sidecar work,
+retry, result application and Revisit. Keep provider execution isolated under TS-15. Retain
+R59 exclusion through publication, including existing idle native head validation and bounded
+fallback under the original deadline. State independently checks open item, attempt, expected
+revision and cancellation. A stale result cannot replace edits or resolution. Preserve
+interrupted-attempt recovery, retained collection identity and replay of a Revisit receipt
+before fresh admission. No second launch or delivery on uncertain outcome.
+
+**R83 (planned) — Extract submission one command at a time.** Extend TS-03.R74/R99 and
+TS-08.R188. Verify actual Go writers against its independently reviewed shared examples before
+moving any command. Keep bounded parsing, upload slots, temporary file cleanup and response
+writing in HTTP. Preserve pre-parse exclusions and tracked oversize decisions. Return explicit
+ownership of newly created assets with the operation outcome even on errors. Release slots on
+every exit and remove only untransferred new files. A reply failure cannot undo a transfer.
+
+Submission sequences replay and fingerprint conflicts, recovery source, retention, assignment
+routing, wake and runtime admission. State owns the transactional receipts, tracked decisions,
+queue and recovery claims. Runtime keeps atomic reserve-or-queue and locked Edit recheck.
+Preserve original evidence across queue edits, moved assignment receipts, draft refusal races,
+legacy requests, stale hold conflicts and identity-specific rollback. Separate accepted,
+refused, released and uncertain results from wire projection. Preserve quota precedence and
+promotion of the original receipt. Move Send, promotion, Steer and Send now separately. Require
+process-free replay and disposition tests before package extraction.
+
+**R84 (planned) — Retain run coordination and workspace ownership.** Keep the existing
+`internal/pipeline` manager responsible for reconciliation, stage decisions and output acceptance.
+Keep stage work, tasks, optional room, frozen input references and run pointer in one state
+transaction. Consume committed judge output idempotently through stage authority, recover a
+lost kick without rerunning the judge, and preserve pin checks on deletion. Keep run closure,
+descendant cleanup and room Stop obligations recoverable (TS-09, TS-14.R19–R21).
+
+Separate workspace preparation, consent checks, Git verification, removal and reconciliation
+from HTTP. Preserve project versus run scope, placement and admission recheck. Use R60's held
+checkout and nonblocking removal reservation. Check durable users and process identity inside
+the reservation before removal. Keep existing setup containment, rollback, missing checkout
+recovery and explicit removal semantics (TS-12.R11–R17). Reconcile an interrupted removal
+as removed only on proven absence. Otherwise return it to ready for fresh validation and
+consent. Lifecycle owns exclusion and process proof. Workspace operations cannot release
+a live start's hold or authorize deletion from an empty registry.
+
 ## 3. Interfaces & data shapes
 
 **Runtime interface** (`internal/runtime/runtime.go`, minimum surface):

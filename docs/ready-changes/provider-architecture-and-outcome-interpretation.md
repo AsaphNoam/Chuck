@@ -1,0 +1,57 @@
+# Isolate provider decisions and preserve prompt interpretation
+
+**State:** Waiting to start
+**Why:** The operator wants provider changes isolated from session, turn and continuation orchestration.
+**Relevant requirements:** [TS-04.R139–R145](../specs/tech/TS-04-integration-protocols.md#provider-decisions-and-prompt-evidence),
+TS-04.R12/R22/R54/R86/R96–R97/R101/R105/R107/R109/R111/R116/R121/R126–R128/R130–R133/R135,
+TS-01.R40/R42/R57–R58, TS-10.R39–R45, TS-15.R1–R10,
+FS-09.R8/R13–R15/R60–R63/R79–R80/R83/R93–R95/R97,
+FS-01.R7/R10–R15/R36/R40–R45/R48–R51/R53/R55/R57/R59/R61/R63–R64,
+FS-03.R8–R11, FS-06.R34, FS-24.R1–R3,
+[INV](../features/INVARIANTS.md) §§1–2, 4–6, 11–12, 17, 19–20, 22–24.
+
+## Outcome
+
+A maintainer can change a provider refusal format and prove its interpretation without
+editing session, turn or continuation dispatch. Keep current wire shapes, behaviors, data
+lifetimes and qualification gates. No change of durable owner, waits or execution authority.
+
+## Implementation slices and acceptance
+
+1. **Characterize first (R139, R145).** Start now. Enumerate adapters through
+   `backend.Types()`. Record reviewed expectations from pinned schemas, producer frames
+   and existing callers. Pair older fixtures with current release inputs (Claude ACP
+   0.115.1 and Codex ACP 2.13.0 at design time). Check source-bound Antigravity redaction
+   in live events, history and logs. Include unsupported operations, missing negotiation
+   and stale or mismatched evidence.
+2. **Interpret prompts (R140).** Extend `TestQuotaSameIDRevisionResultDoesNotOverrideNewerUpdate`
+   with the error case. Compare chat, activation, check and sidecar against R140's table
+   before moving one caller at a time. Exercise both evidence orders, RPC conflicts,
+   clean recovery, queued command and accepted Cancel. Retain `TestResolveTurnOutcome`,
+   `TestTurnOutcomeOwnsRawReasonClassification` and receipt and inline-mail coverage.
+3. **Quota evidence (R141).** Migrate Claude and Codex refusal, reset and snapshot
+   decisions separately. Compare observed time, conflicting evidence, model applicability,
+   routing isolation, stale views and read counts. Exercise FS-01.A23/A31/A37/A39/A41
+   and FS-09.A52. Keep schedule and admission policy outside this change.
+4. **Startup (R142).** Integrate with the shared TS-01.R57–R58 opener once available.
+   Compare New, Load and Fork frames, stage errors, config read-back, failed load without
+   fresh fallback, replay suppression and switch rollback under FS-01.A7–A9/A35 and
+   FS-09.A2–A4/A48. Coordinate edits to shared runtime paths with the opener and
+   arbitration owners. Keep one integration owner per overlapping slice.
+5. **Isolated execution (R143).** Migrate checks, then sidecars. Verify same-scope checks,
+   title and disposal confirmation, tool refusal, timeout, cleanup retry for the exact
+   session, native-to-fresh fallback and stale origin. Assert no parent turn, wake, mail,
+   transcript or registration effects. Keep FS-01.A34 and FS-24.A1–A2 live evidence separate.
+6. **History (R144).** Exercise head and earlier fork, first Edit, rewind refusal,
+   ambiguous reply and restart read-back under FS-01.A43/A45–A46. Include withdrawn
+   qualification, stale cursor and failed head. Preserve private allocation and disposal proof.
+7. **Desktop eligibility (R144, independently after characterization).** Compare Go
+   catalog and admission cases with the pure desktop lookup. Cover FS-09.A30–A31,
+   missing support versus known refusal, saved/default driver, two items of one type,
+   and permitted target with failed source restoration. Hand the evidence to
+   [the desktop interaction slice](conversation-frontend-architecture.md) under TS-08.R193.
+
+Apply R145 in each slice. Remove superseded branches while keeping caller integration
+coverage. Keep TS-01.R42 as the only chat outcome authority. Use fixture portions of
+FS-09.A61–A63/A65 without enabling Antigravity routes. A parity discrepancy needs separate
+review before migrating that case. No fake-provider pass substitutes for live acceptance.

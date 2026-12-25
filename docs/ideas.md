@@ -405,6 +405,12 @@ Example:
   EOF) in transport order and returns the single owner for row, status, `turn_end`, quota, mail,
   room and task; state Stop's rule for a delivered result; and make the exit hook and `turn_end`
   one signal for server-side settlement. Coordinate with the two entries above.
+
+  **2026-12-25 design trial.** [Chat turn reservations](ready-changes/chat-turn-reservations.md)
+  covers fresh claims, paired release and prompt authority for pending successors
+  (TS-01.R65–R66). Keep the remaining EXEC-12, OUTCOME-7 and STEER-HOLD-6 work open.
+  See [TURN-TRIAL-1 and TURN-TRIAL-2](features/HANDOFF.md#review-findings) for separate
+  Stop and Steer reliability evidence.
 - **One owner for a sent prompt's echo and the held tail.** From the request-ID matching review's
   inventory (PROMPT-4, 2026-11-15). PROMPT-1–3 were patched: one echo per request ID, both desktop
   surfaces share `useHeldProjection`, and a hold read begun before a Send's accepted hold

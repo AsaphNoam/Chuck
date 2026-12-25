@@ -750,6 +750,22 @@ dashboard between discovery and connection, including on redial, and assert that
 receives no command. Confirm no unrelated signal, command routing,
 duplicate process or prompt. Ubuntu CI alone cannot certify Windows access.
 
+**R48 (planned) — Reuse the fake ACP build and isolate execution.** Extend R9 and R35 for
+TS-01.R56–R64. Runtime and server test binaries each lazily build the standard fake ACP peer
+once in a suite-owned temporary directory. Synchronize first use and retain build failure
+diagnostics for every caller. Never cache a test's temporary path. Give each caller a private
+executable copy with the required name and mode. Keep child processes, writable files, homes,
+provider overrides, wire logs, stores and cleanup local to their tests. Use inert provider
+selection and isolate ambient runtime roots. Preserve terminal bootstrap dispatch before suite
+setup and existing driver fixtures. Clean suite resources after tests finish and before exit,
+including failed runs. Exclude distinct toolchain, tag, packaging and live-provider evidence.
+
+Compare identical repeated groups before and after, recording actual build counts, warm timings
+and failures under ordinary, race and shuffled execution. Exercise no users, first caller
+cleanup, concurrent callers, private executable mutation, build failure and suite exit. Retain
+independent process, wire, store and rollback observations. No speedup threshold replaces
+isolation or existing integration coverage.
+
 ## 3. Interfaces & data shapes
 
 The canonical commands are below; select the applicable ones through R5 and [completion checks](../../features/CHECKS.md) rather
