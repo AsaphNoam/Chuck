@@ -51,6 +51,13 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+- [Asynchronous Codex questions](../ready-changes/asynchronous-codex-questions.md) —
+  implementing design repair `83b21fcc` (FS-03.R142–R143, TS-04.R146–R147).
+  Committed question notifications carry the opaque ID and passed the focused
+  loopback privacy and targeting check. Next are receipt provenance, the generation
+  dispatch fence and exact question actions on each client. Broad Go follows R79
+  and broad UI follows R193 review, coordinated with the operator.
+
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
   lost dispatch kicks and retained history across a permission append failure. Focused server and

@@ -1,6 +1,6 @@
 # Answer Codex questions while work continues
 
-**State:** Waiting to start
+**State:** Active. See the [handoff](../features/HANDOFF.md#active-change).
 
 **Why:** The operator wants to answer a running agent without pausing it or racing a timer.
 

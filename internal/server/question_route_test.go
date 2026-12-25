@@ -141,10 +141,7 @@ func TestQuestionRouteContract(t *testing.T) {
 // question text never reaches the notification (FS-03.R128).
 func TestQuestionNotificationCarriesNoQuestionText(t *testing.T) {
 	_, ts, frames := questionServer(t, nil)
-	agentID := launchAndWaitIdle(t, ts, "impl", "tmpproj")
-	if resp, body := post(t, ts.URL+"/api/sessions/"+agentID+"/prompt", map[string]string{"text": "ask"}); resp.StatusCode != http.StatusAccepted {
-		t.Fatalf("prompt = %d: %s", resp.StatusCode, body)
-	}
+	_, question := askOverHTTP(t, ts, frames)
 	deadline := time.After(5 * time.Second)
 	for {
 		select {
@@ -161,6 +158,9 @@ func TestQuestionNotificationCarriesNoQuestionText(t *testing.T) {
 			}
 			if strings.Contains(string(f.data), "Pick one") || env.Data["body"] != "" || !strings.HasSuffix(env.Data["title"].(string), " has a question") {
 				t.Fatalf("question notification = %s", f.data)
+			}
+			if env.Data["question_id"] != question.QuestionID {
+				t.Fatalf("notification question ID = %v, want %s", env.Data["question_id"], question.QuestionID)
 			}
 			return
 		case <-deadline:

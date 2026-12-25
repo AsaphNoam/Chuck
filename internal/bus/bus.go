@@ -180,7 +180,7 @@ func (b *Bus) PublishRuntimeEvent(ev runtime.Event) {
 // reachable even when the request's transcript record failed (FS-03.R99).
 func (b *Bus) PublishPermissionNotification(ev runtime.Event) {
 	if ev.Type == runtime.EvQuestionRequest {
-		b.publishQuestionNotification(ev.AgentID)
+		b.publishQuestionNotification(ev)
 		return
 	}
 	if ev.Type != runtime.EvPermissionRequest {
@@ -205,9 +205,16 @@ func (b *Bus) PublishPermissionNotification(ev runtime.Event) {
 }
 
 // publishQuestionNotification raises question_required with the agent and
-// title only: the question and any answer never leave the transcript
+// opaque card identity. Form contents stay in the conversation
 // (FS-03.R128, TS-03.R97).
-func (b *Bus) publishQuestionNotification(agentID string) {
+func (b *Bus) publishQuestionNotification(ev runtime.Event) {
+	var request struct {
+		QuestionID string `json:"question_id"`
+	}
+	if json.Unmarshal(ev.Data, &request) != nil || request.QuestionID == "" {
+		return
+	}
+	agentID := ev.AgentID
 	b.mu.RLock()
 	update := b.snapshot[agentID]
 	b.mu.RUnlock()
@@ -216,7 +223,9 @@ func (b *Bus) publishQuestionNotification(agentID string) {
 		update.Name = agentID
 	}
 	update.Detail = ""
-	b.Publish("notification", &agentID, notificationPayload(update, "question_required", nil))
+	payload := notificationPayload(update, "question_required", nil)
+	payload["question_id"] = request.QuestionID
+	b.Publish("notification", &agentID, payload)
 }
 
 // PublishBudgetExceeded emits a budget_exceeded notification, naming the agent
