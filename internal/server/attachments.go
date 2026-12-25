@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"golang.org/x/sys/unix"
 	"io"
-	"log/slog"
 	"mime"
 	"net/http"
 	"os"
@@ -708,141 +707,43 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 		}
 		return
 	}
-	receiptMessage := msg
+	op := steerReceiptOperation{store: s.stateStore, attachmentStartupErr: s.attachmentStartupErr}
 	if promoting {
-		heldMessage, _, heldErr := s.registry.HeldMessage(id)
-		expectedHoldChanged := req.HeldID != "" && req.HeldID != heldMessage.HeldID
-		legacyHoldChanged := req.HeldID == "" && msg.RequestID != "" && msg.RequestID != heldMessage.RequestID
-		if expectedHoldChanged || legacyHoldChanged {
-			// A stale client and a replaced hold look alike to the person; the
-			// identities tell them apart in the log (STEER-HOLD-5, INV §22).
-			slog.Info("server: steer of a changed hold", "agent", id, "request_id", msg.RequestID,
-				"held_id", req.HeldID, "current_held_id", heldMessage.HeldID)
-			writeAPIError(w, steerError(runtime.ErrHeldChanged))
-			return
+		promotion := promotionSubmission{
+			receipts: op, heldMessage: s.registry.HeldMessage, steerMessage: s.registry.SteerMessage,
 		}
-		if heldErr == nil {
-			receiptMessage = heldMessage
-		}
-	}
-	if receiptMessage.RequestID == "" && (receiptMessage.Text != "" || len(receiptMessage.Attachments) > 0) {
-		receiptMessage.RequestID = mintHookToken()
-	}
-	if promoting {
-		msg.RequestID = receiptMessage.RequestID
-		msg.HeldID = req.HeldID
-		msg.ExpectedRevision = req.ExpectedRevision
-	} else {
-		msg = receiptMessage
-	}
-	receiptBearing := receiptMessage.RequestID != "" && (receiptMessage.Text != "" || len(receiptMessage.Attachments) > 0)
-	if receiptBearing && s.attachmentStartupErr != nil {
-		writeAPIError(w, apiError(runtime.CodeInternal, "attachment recovery is unavailable; restart after repairing storage"))
+		result, ae := promotion.submit(r.Context(), id, msg, req.HeldID, req.ExpectedRevision)
+		s.writeSteerSubmission(w, id, result, ae)
 		return
 	}
-	if receiptBearing {
-		hash := messagePayloadHash(action, receiptMessage)
-		// Input this conversation accepted may since have moved to its
-		// assignment's new owner; a replay still answers with that receipt.
-		old, err := s.stateStore.AcceptedAttachmentReceipt(id, msg.RequestID)
-		promoteReceipt := err == nil && promoting && old.Delivery == "held" && old.AgentID == id
-		if err == nil && !promoteReceipt {
-			if old.PayloadHash != hash {
-				writeAPIError(w, apiError(runtime.CodeConflict, errRequestContentConflict.Error()))
-			} else {
-				s.writeAttachmentReplay(w, old)
-			}
-			return
-		}
-		if err != nil && !errors.Is(err, state.ErrNotFound) {
-			writeAPIError(w, apiError(runtime.CodeInternal, "cannot read message receipt"))
-			return
-		}
-		if !promoteReceipt {
-			data, _ := json.Marshal(receiptMessage)
-			receipt := state.AttachmentReceipt{AgentID: id, RequestID: msg.RequestID, PayloadHash: hash, MessageJSON: string(data), Action: action,
-				OriginalJSON: originalRequestJSON(action, "", receiptMessage)}
-			if err := s.stateStore.CreateAttachmentReceipt(receipt); err != nil {
-				if errors.Is(err, state.ErrDraftSendRefused) {
-					writeAPIError(w, draftSendRefusedError())
-					return
-				}
-				replay, accepted, replayErr := replayConversationInput(s.stateStore, receipt, err)
-				if accepted {
-					s.writeAttachmentAcceptance(w, replay)
-				} else {
-					writePipelineError(w, replayErr)
-				}
-				return
-			}
-			owned = true
-		}
-		retainFiles()
+
+	if msg.RequestID == "" {
+		msg.RequestID = mintHookToken()
 	}
-	if strings.TrimSpace(msg.Text) == "" && len(msg.Attachments) == 0 {
-		msg.Text = ""
+	prepared, ae := op.prepare(id, msg, false)
+	if ae != nil || prepared.receipt.RequestID != "" {
+		s.writeSteerSubmission(w, id, prepared, ae)
+		return
 	}
+	owned = prepared.filesTransferred
+	retainFiles()
 	outcome, err := s.registry.SteerMessage(r.Context(), id, msg)
-	if err != nil {
-		// An older receipt cannot turn a failed promotion into acceptance.
-		if errors.Is(err, runtime.ErrHeldChanged) || errors.Is(err, runtime.ErrNothingHeld) {
-			writeAPIError(w, steerError(err))
-			return
-		}
-		if receiptBearing {
-			rec, readErr := s.stateStore.AttachmentReceipt(id, msg.RequestID)
-			if errors.Is(err, runtime.ErrSteerRefused) || readErr == nil && rec.Delivery == "failed" {
-				writeAPIError(w, apiError(runtime.CodeInternal, steerRefusalText(err)))
-				return
-			}
-			if readErr == nil && (errors.Is(err, runtime.ErrMessageAccepted) || rec.Delivery != "prepared") {
-				s.writeAttachmentAcceptance(w, rec)
-				return
-			}
-			if readErr != nil {
-				writeAPIError(w, apiError(runtime.CodeInternal, "cannot verify message acceptance"))
-				return
-			}
-			if rec.DraftProvisional && (errors.Is(err, runtime.ErrChatQueueFull) || errors.Is(err, runtime.ErrAttachmentCapability) || errors.Is(err, runtime.ErrEditInProgress)) {
-				if s.recordDraftRefusal(w, id, msg.RequestID, "admission_refused") {
-					return
-				}
-			}
-			if removeErr := s.stateStore.RemoveAttachmentReceipt(id, msg.RequestID); removeErr != nil {
-				if rec.DraftProvisional {
-					writeAPIError(w, apiError(runtime.CodeInternal, "cannot verify message acceptance"))
-					return
-				}
-				s.writeAttachmentAcceptance(w, rec)
-				return
-			}
-			owned = false
-		}
-		if errors.Is(err, state.ErrDraftSendRefused) {
-			writeAPIError(w, draftSendRefusedError())
-		} else if errors.Is(err, runtime.ErrAttachmentCapability) {
-			writeAPIError(w, apiError(runtime.CodeAttachmentCapability, "This agent does not support native image input; select an image-capable runtime or remove the image"))
-		} else if ae, ok := err.(*runtime.APIError); ok {
-			writeAPIError(w, ae)
-		} else {
-			writeAPIError(w, steerError(err))
-		}
-		return
+	result, ae := op.finish(id, msg.RequestID, outcome, err, owned)
+	owned = result.filesTransferred
+	s.writeSteerSubmission(w, id, result, ae)
+}
+
+func (s *Server) writeSteerSubmission(w http.ResponseWriter, id string, result steerSubmissionResult, ae *runtime.APIError) {
+	switch {
+	case ae != nil:
+		writeAPIError(w, ae)
+	case result.replay:
+		s.writeAttachmentReplay(w, result.receipt)
+	case result.receipt.RequestID != "":
+		s.writeAttachmentAcceptance(w, result.receipt)
+	default:
+		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "agent_id": id, "outcome": string(result.outcome)})
 	}
-	if receiptBearing {
-		if outcome != "" {
-			_ = s.stateStore.SetAttachmentOutcome(id, msg.RequestID, string(outcome))
-		}
-		rec, err := s.stateStore.AttachmentReceipt(id, msg.RequestID)
-		if err != nil {
-			writeAPIError(w, apiError(runtime.CodeInternal, "message accepted; receipt temporarily unavailable"))
-			return
-		}
-		rec.Action = "steer"
-		s.writeAttachmentAcceptance(w, rec)
-		return
-	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "agent_id": id, "outcome": string(outcome)})
 }
 
 // Outcomes of a chat-input receipt read after its sender lost the result.

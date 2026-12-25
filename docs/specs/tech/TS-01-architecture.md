@@ -1450,6 +1450,12 @@ the files, before assignment continuation or runtime admission. When a definite 
 allows removal of the untouched receipt, HTTP cleans up the files. Runtime still owns
 the asynchronous delivery that follows admission.
 
+The promotion checkpoint sequences empty Steer in a private operation. It resolves
+the current head, preserves the original input receipt and passes the requested
+selectors to runtime. Runtime rechecks the head, revision and legacy single-entry
+condition in the claim transaction. HTTP projects the resulting receipt or refusal
+and keeps upload-slot and file cleanup ownership.
+
 **R84 (planned) — Retain run coordination and workspace ownership.** Keep the existing
 `internal/pipeline` manager responsible for reconciliation, stage decisions and output acceptance.
 Keep stage work, tasks, optional room, frozen input references and run pointer in one state

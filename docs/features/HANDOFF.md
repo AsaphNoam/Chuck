@@ -126,8 +126,13 @@ Follow the selected skill. Archives are not live queues.
   that incorrectly transferred files on refusal failed its test. Broad checks stay with the
   coordinator on a combined pin. Independent review of ordinary Send at `a42f13d9`
   closed cleanly. Eleven focused server tests passed twice shuffled and two runtime
-  FTS5 race checks passed. The replay test caught a dropped replay flag. Next, migrate
-  promotion, Steer and Send now as separate checkpoints.
+  FTS5 race checks passed. The replay test caught a dropped replay flag.
+  The promotion checkpoint moves empty Steer selection and receipt settlement into a
+  private operation. Runtime still claims the exact head and revision. HTTP projects
+  the result, and typed Steer shares the receipt helpers. Focused plain and FTS5 race
+  checks cover promotions, refusals, the R188 writers and the state writer inventory.
+  Review promotion before taking typed Steer and Send now as separate checkpoints.
+  Broad Go suites and build remain with the coordinator on the combined pin.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -352,6 +357,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- [Application services R83 promotion](../ready-changes/application-services-and-server-composition.md) —
+  review the checkpoint titled `Extract empty Steer promotion` for TS-01.R83,
+  TS-03.R99 and TS-08.R188. Check legacy selection, the runtime revision recheck,
+  original receipt ownership, refusal projection and typed Steer upload disposition.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
