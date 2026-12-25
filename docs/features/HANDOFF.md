@@ -267,11 +267,7 @@ chooses a look.
 
 ## Review queue
 
-- [Agent execution and lifecycle](../ready-changes/agent-execution-and-lifecycle.md),
-  `8171c4e2` through `5a3f1a53` (TS-01.R59/R61–R64, INV §§4–6/9/15/17/23).
-  Review generation-bound registration, claimed wake and teardown, orphan proof
-  and replacement recovery. Root routes the review. Signed-in provider and
-  external driver checks remain in [acceptance gates](ACCEPTANCE-GATES.md).
+None.
 
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1274,6 +1270,19 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### [Agent execution and lifecycle](../ready-changes/agent-execution-and-lifecycle.md) (`8171c4e2` through `5a3f1a53`) — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+- **Must fix** EXEC-RETIRE-1 (TS-01.R61, TS-06.R35, INV §§4/17/23).
+  In `internal/server/messaging_registration_test.go`, TestRetiredRegistrationCannotAffectSuccessor
+  completes the old registration before replacement. The duplicate guard alone rejects its
+  late callback. Removing the retirement guard still passes, masking a first callback
+  that could overwrite the successor's MCP file and authorize obsolete access.
+  Replace a pending registration before its first callback. The isolated repair passed
+  normally and twice under FTS5 race, then failed with the guard removed. Eight focused
+  checks passed on the reviewed code. Root coordinates the source slot for this repair.
+  See shared resources `agent-execution-lifecycle/registration-wake/retirement-review.md`
+  and the adjacent patch. Signed-in provider and driver [gates](ACCEPTANCE-GATES.md) remain.
 
 ### Think Tank desktop cleanup design (`c4365d90`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
