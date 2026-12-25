@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -398,6 +399,178 @@ func TestClaimedCompletionEndsTurnDespiteStop(t *testing.T) {
 	}
 	if turn.State != "ended" || turn.Outcome != "completed" {
 		t.Fatalf("turn row = %+v, want ended/completed", turn)
+	}
+}
+
+func TestStopFinishesWhileClaimedCompletionCallbackIsBlocked(t *testing.T) {
+	q := newQuotaTest(t, claudeQuotaBoth)
+	c, generation := q.c, q.spec.Generation
+	c.SetPersistence(t.TempDir(), func(string, string, *SessionMetaData) (TranscriptWriter, error) {
+		return &recordingWriter{}, nil
+	}, &removalIndexer{})
+	history := recordHistory(c)
+	reached, release := blockSettlement(c)
+	defer release()
+	ctx := context.Background()
+	h := q.start(t)
+	waitQuota(t, c, h.AgentID, checked)
+	q.spec.Agent.AgentID = "a_sibling"
+	q.spec.Agent.Name = "Sibling"
+	q.spec.Generation = "g_sibling"
+	if err := c.store.WriteAgent(q.spec.Agent); err != nil {
+		t.Fatal(err)
+	}
+	q.setResult(t, strings.Replace(claudeQuotaBoth, "42.5", "33", 1))
+	sibling := q.start(t)
+	waitQuota(t, c, sibling.AgentID, func(s *state.SubscriptionQuota) bool {
+		return s.Windows.FiveHour.UsedPercent != nil && *s.Windows.FiveHour.UsedPercent == 33
+	})
+	as, err := c.lookup(h.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, unsubscribe, err := c.Subscribe(h.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+	control := make(chan Event, 2)
+	c.SetEventSink(func(obs Observation) {
+		if obs.Event.Type == EvTurnEnd {
+			control <- obs.Event
+		}
+	})
+	if err := c.SendPrompt(ctx, h.AgentID, "complete before Stop"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-reached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("completion did not reach quota settlement")
+	}
+	as.mu.Lock()
+	settled := as.turn.promptSettlement
+	as.mu.Unlock()
+	stopped := make(chan error, 1)
+	go func() { stopped <- c.Stop(ctx, h.AgentID) }()
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Stop waited for the blocked settlement callback")
+	}
+	q.setResult(t, strings.Replace(claudeQuotaBoth, "42.5", "55", 1))
+	release()
+	select {
+	case <-settled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("completion did not finish")
+	}
+	row, err := c.store.ReadConversationTurn(h.AgentID, generation)
+	if err != nil || row.State != "ended" || row.Outcome != "completed" {
+		t.Fatalf("turn row = %+v, err=%v, want ended/completed", row, err)
+	}
+	status, err := c.store.ReadStatus(h.AgentID)
+	if err != nil || status.State != "done" {
+		t.Fatalf("status = %+v, err=%v, want done", status, err)
+	}
+	for source, stream := range map[string][]Event{
+		"live":    collectUntilClosed(t, events),
+		"history": history(),
+	} {
+		ends := turnEndEvents(stream)
+		if len(ends) != 1 {
+			t.Fatalf("%s got %d end events, want one", source, len(ends))
+		}
+		if outcome, _, err := DecodeTurnEnd(ends[0]); err != nil || outcome != TurnCompleted || ends[0].TurnID != row.TurnID {
+			t.Fatalf("%s end = %+v, outcome=%v, err=%v", source, ends[0], outcome, err)
+		}
+	}
+	select {
+	case ev := <-control:
+		if outcome, _, err := DecodeTurnEnd(ev); err != nil || outcome != TurnCompleted || ev.TurnID != row.TurnID {
+			t.Fatalf("control end = %+v, outcome=%v, err=%v", ev, outcome, err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("control sink did not get the turn end")
+	}
+	select {
+	case ev := <-control:
+		t.Fatalf("control sink received a duplicate end: %+v", ev)
+	default:
+	}
+	// Completion still owes the scope a refresh, which must now use the live sibling.
+	waitQuota(t, c, sibling.AgentID, func(s *state.SubscriptionQuota) bool {
+		return s.Windows.FiveHour.UsedPercent != nil && *s.Windows.FiveHour.UsedPercent == 55
+	})
+	if got := q.reads(); got != 3 {
+		t.Fatalf("quota reads = %d, want two open reads and one completion refresh", got)
+	}
+}
+
+func TestExitDuringIdleSteerReservationHasNoTurnBoundary(t *testing.T) {
+	c, spec := newChatTest(t, "stream_text")
+	c.SetPersistence(t.TempDir(), func(string, string, *SessionMetaData) (TranscriptWriter, error) {
+		return &recordingWriter{}, nil
+	}, &removalIndexer{})
+	history := recordHistory(c)
+	spec.Env = append(spec.Env, "FAKEACP_STEERING=1")
+	ctx := context.Background()
+	h, err := c.Start(ctx, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	as, err := c.lookup(h.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Stop(ctx, h.AgentID)
+	events, unsubscribe, err := c.Subscribe(h.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsubscribe()
+	entered, unblock := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(unblock) })
+	defer release()
+	var firstWrite atomic.Bool
+	c.SetMessageOutcomeHandler(func(_, id, delivery string) error {
+		if id == "steer" && delivery == "unknown" && firstWrite.CompareAndSwap(false, true) {
+			close(entered)
+			<-unblock
+		}
+		return errors.New("injected receipt refusal")
+	})
+	result := make(chan error, 1)
+	go func() {
+		_, err := c.SteerMessage(ctx, h.AgentID, Message{Text: "idle Steer", RequestID: "steer"})
+		result <- err
+	}()
+	select {
+	case <-entered:
+	case err := <-result:
+		t.Fatalf("Steer returned before reservation: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Steer did not reach its pre-call receipt write")
+	}
+	if err := as.cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	live := collectUntilClosed(t, events)
+	release()
+	if err := <-result; !errors.Is(err, ErrMessageAccepted) {
+		t.Fatalf("Steer returned %v, want accepted input with receipt error", err)
+	}
+	if _, err := c.store.ReadConversationTurn(h.AgentID, spec.Generation); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("conversation row read = %v, want no begun turn", err)
+	}
+	if n, retained := turnEnds(live), turnEnds(history()); n != 0 || retained != 0 {
+		t.Fatalf("end events live=%d, retained=%d, want zero", n, retained)
+	}
+	if status, err := c.store.ReadStatus(h.AgentID); err != nil || status.State != "error" {
+		t.Fatalf("status = %+v, err=%v, want process error", status, err)
 	}
 }
 

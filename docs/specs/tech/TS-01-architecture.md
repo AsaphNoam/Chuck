@@ -701,8 +701,12 @@ rollback owns cleanup. Manual launch and Clone hold the new id's lifecycle claim
   ends a turn with the runtime's resolved outcome (R42), and the transport-closed path uses it
   for the turn it interrupts. It writes the row's outcome in the transaction that writes the
   turn-end status, so the two cannot disagree. A completion that has claimed its settlement owns
-  that end even when Stop begins afterwards; only that ownership and Stop's finalized status
-  refuse an end. A failed end write is logged and shown as an error, and the turn still emits
+  that end even when Stop begins afterwards. If Stop finalizes first, it records the claimed
+  outcome with its final status and publishes the same turn boundary before closing the journal.
+  Stop can do this while the completion's quota callback is still running. The completion still
+  owns the turn's quota refresh (FS-09.R83). A reservation with
+  no begun turn or corresponding durable row produces no turn boundary on process exit.
+  A failed end write is logged and shown as an error, and the turn still emits
   `turn_end` and hands its gate to the held successor. A turn Stop or exit overtakes after the
   begin but before the provider send marks its submitted requests `released`. The per-turn row every begin already writes (TS-02.R67) records
   the turn's generation, origin, state and outcome through the existing reset helper, in
@@ -715,7 +719,8 @@ rollback owns cleanup. Manual launch and Clone hold the new id's lifecycle claim
   finds one call site for a conversation-turn prompt and names the exempt sites; a table test of
   the begin function over every entry path; a turn begun as its process exits ends
   `process_ended` and leaves no `busy` status; focused `-race` runs of begin against exit, Stop
-  and Cancel; both Go variants.
+  and Cancel; verify both orders of Stop and claimed completion against the stored outcome,
+  final status, live and retained events and control observation; both Go variants.
 - **R46 — Chat status is composed by one function from stated inputs.** One pure
   function in `internal/state` composes a chat agent's `status.state` from: how the last process
   ended (Stop or a reconciled exit gives `done`; an unexpected exit or a failed Switch gives

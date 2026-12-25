@@ -424,6 +424,9 @@ type agentState struct {
 	// been written. Busy is written only for an unsettled owning turn with no
 	// open permission gate (FS-02.R3/R22, FS-01.R52, INV §5).
 	statusMu sync.Mutex
+	// turnEndMu serializes the terminal row and event publication with Stop.
+	// Terminal callbacks run outside this lock.
+	turnEndMu sync.Mutex
 	// statusFinalized closes this generation's status writer after explicit Stop.
 	statusFinalized bool
 	// loadReplay is set only while ACP session/load is restoring provider-native
@@ -525,6 +528,8 @@ type currentTurn struct {
 	// Non-nil while the current prompt owns terminal settlement. EOF waits for
 	// that owner before tearing down the process and journal.
 	promptSettlement chan struct{}
+	promptOutcome    TurnOutcome
+	promptQuota      *QuotaEvidence
 	// promptDecided closes once the latest begun prompt's goroutine has either
 	// claimed promptSettlement or returned without it. The transport delivers a
 	// result before it reports EOF, so EOF waits here and a delivered result is
@@ -1821,21 +1826,15 @@ func (c *ChatRuntime) clearInlineMail(agentID, deliveryKey string) {
 // the activation turn end here, so cancel and normal completion cannot grow
 // divergent delivery paths (FS-03.R49, INV §2). The crash path deliberately does
 // not: its held message has no next turn to run in and dies with the agent.
-func (c *ChatRuntime) finishTurn(as *agentState, turnID string, outcome TurnOutcome, td TurnEndData) (Message, string) {
+func (c *ChatRuntime) finishTurn(as *agentState, turnID string) (Message, string) {
 	// A question still held when its prompt ends can no longer be awaited
 	// (TS-04.R118).
 	c.withdrawQuestions(as)
-	ended, err := c.endTurn(as, turnID, outcome, "", "", "")
-	if ended && err != nil {
-		// The decision stands; only its record failed. The row stays running
-		// until the next begin or exit replaces it (TS-02.R67, INV §5).
-		slog.Error("runtime: turn end not recorded", "agent", as.agentID, "generation", as.generation, "turn", turnID, "err", err)
-		c.emit(as, EvError, ErrorData{Scope: "internal", Message: "turn end could not be saved", Fatal: false})
-	}
+	observed, _ := c.publishPromptEnd(as, turnID, false)
 	// Keep the gate until terminal subscribers have settled this owner. A racing
 	// Send cannot start a successor before the room completion callback returns.
-	if ended {
-		c.emitIn(as, activityScope{TurnID: turnID}, EvTurnEnd, td)
+	if observed != nil {
+		<-observed
 	}
 	// Every root turn end refreshes the scope snapshot once (FS-09.R83); a
 	// quota settlement that already read it stands in for this refresh.
@@ -1843,16 +1842,17 @@ func (c *ChatRuntime) finishTurn(as *agentState, turnID string, outcome TurnOutc
 	readInTurn := as.turn.quotaReadInTurn
 	as.turn.quotaReadInTurn = false
 	as.mu.Unlock()
-	if ended && !readInTurn {
+	if !readInTurn {
 		c.refreshQuota(as.quotaScope)
 	}
 	as.mu.Lock()
 	close(as.turn.promptSettlement)
 	as.turn.promptSettlement = nil
+	as.turn.promptQuota = nil
 	as.turn.execTurnID = ""
 	as.turn.quotaContinuation = false
 	as.releaseTurnToolInputsLocked("")
-	if !ended {
+	if observed == nil {
 		as.turn.turnActive = false
 		next, turn := as.claimQueueEntryLocked("", nil, true)
 		as.mu.Unlock()
@@ -1925,11 +1925,48 @@ func (as *agentState) reserveHeldSuccessorLocked() (Message, string) {
 	return message, turnID
 }
 
-func (as *agentState) settleTurnContext() contextReading {
+// publishPromptEnd gives either completion or Stop one publication of the
+// claimed result. Stop fences the status and commits the event before closing
+// the journal, even if completion is still inside a settlement callback.
+func (c *ChatRuntime) publishPromptEnd(as *agentState, turnID string, stopped bool) (<-chan struct{}, error) {
+	as.turnEndMu.Lock()
+	defer as.turnEndMu.Unlock()
+
 	as.mu.Lock()
-	defer as.mu.Unlock()
-	as.turn.cancelEscalated = false
-	return as.context
+	claimed := as.turn.promptSettlement != nil && as.turn.execTurnID == turnID
+	publish := claimed && as.turn.settledTurnID != turnID
+	outcome := TurnProcessEnded
+	if claimed {
+		outcome = as.turn.promptOutcome
+	}
+	if publish {
+		as.turn.cancelEscalated = false
+	}
+	td := outcome.eventData(as.context, as.turn.promptQuota)
+	as.mu.Unlock()
+	if !publish && !stopped {
+		return nil, nil
+	}
+	processState := ""
+	if stopped {
+		processState = "done"
+	}
+	ended, writeErr := c.endTurn(as, turnID, outcome, processState, "", "")
+	err := writeErr
+	if stopped && writeErr == nil {
+		// A subscriber reacting to the terminal event must see the stopped
+		// process as well as the final turn outcome.
+		err = c.store.DeleteRunning(as.agentID)
+	}
+	if !publish || !ended {
+		return nil, err
+	}
+	if writeErr != nil {
+		slog.Error("runtime: turn end not recorded", "agent", as.agentID, "generation", as.generation, "turn", turnID, "err", writeErr)
+		c.emit(as, EvError, ErrorData{Scope: "internal", Message: "turn end could not be saved", Fatal: false})
+	}
+	_, _, observed := c.commitEvent(as, activityScope{TurnID: turnID}, EvTurnEnd, td, false, false)
+	return observed, err
 }
 
 func (c *ChatRuntime) runReservedHeld(as *agentState, message Message, turnID string) {
@@ -2020,13 +2057,14 @@ func (c *ChatRuntime) Stop(ctx context.Context, agentID string) (stopErr error) 
 	// final write fences late writers even when it fails; the running row is kept
 	// then, so a retried Stop settles it as a recorded row (TS-01.R44).
 	defer as.hub.Close()
-	if _, err := c.endTurn(as, turnID, TurnProcessEnded, "done", "", ""); err != nil {
-		return fmt.Errorf("%w: %w", ErrStopNotSettled, err)
-	}
-	if err := c.store.DeleteRunning(agentID); err != nil {
+	observed, err := c.publishPromptEnd(as, turnID, true)
+	if err != nil {
 		return fmt.Errorf("%w: %w", ErrStopNotSettled, err)
 	}
 	c.touchState(agentID)
+	if observed != nil {
+		<-observed
+	}
 	return nil
 }
 
@@ -3001,13 +3039,19 @@ func (c *ChatRuntime) onTransportClosed(as *agentState) {
 	// Let its goroutine claim settlement (or decline) before the exit decides.
 	if decision := as.turn.promptDecided; decision != nil && as.stopComplete == nil {
 		as.mu.Unlock()
-		<-decision.ch
+		select {
+		case <-decision.ch:
+		case <-as.ctx.Done():
+		}
 		as.mu.Lock()
 	}
-	for as.stopComplete == nil && as.turn.promptSettlement != nil {
+	for as.stopComplete == nil && !as.stopped && as.turn.promptSettlement != nil {
 		settled := as.turn.promptSettlement
 		as.mu.Unlock()
-		<-settled
+		select {
+		case <-settled:
+		case <-as.ctx.Done():
+		}
 		as.mu.Lock()
 	}
 	if as.stopComplete != nil {
@@ -3027,6 +3071,7 @@ func (c *ChatRuntime) onTransportClosed(as *agentState) {
 	}
 	turnID := as.turn.execTurnID
 	activeTurn := as.turn.turnActive && turnID != "" && turnID != as.turn.settledTurnID
+	providerBegun := activeTurn && turnID == as.turn.begunTurnID
 	cancelEscalated := as.turn.cancelEscalated
 	cancelled := cancelEscalated || activeTurn && as.turn.cancelledTurnSeq != 0 && as.turn.cancelledTurnSeq == as.turn.turnSeq
 	outcome := resolveTurnOutcome(TurnUnknown, cancelled, true, false, nil)
@@ -3042,6 +3087,14 @@ func (c *ChatRuntime) onTransportClosed(as *agentState) {
 	pend := as.turn.pending
 	as.turn.pending = map[string]*pendingPerm{}
 	as.mu.Unlock()
+
+	if activeTurn && !providerBegun {
+		// A reservation alone (for example an idle native Steer) has no
+		// conversation boundary. Preparation can already have recorded a
+		// turn before beginTurn admits its provider call.
+		row, err := c.store.ReadConversationTurn(as.agentID, as.generation)
+		activeTurn = err == nil && row.TurnID == turnID
+	}
 
 	// Abandon any held permission (the process is gone; the request can't be answered).
 	// A host waiter has no peer to abandon: record its cancellation, then tell
@@ -3178,10 +3231,19 @@ func (c *ChatRuntime) emitChecked(as *agentState, scope activityScope, typ strin
 }
 
 func (c *ChatRuntime) emitCheckedOpts(as *agentState, scope activityScope, typ string, data any, required, deferred bool) (Event, bool) {
+	ev, persisted, observed := c.commitEvent(as, scope, typ, data, required, deferred)
+	if observed != nil {
+		// Keep the turn gate until downstream owners settle the observation.
+		<-observed
+	}
+	return ev, persisted
+}
+
+func (c *ChatRuntime) commitEvent(as *agentState, scope activityScope, typ string, data any, required, deferred bool) (Event, bool, <-chan struct{}) {
 	raw, err := json.Marshal(data)
 	if err != nil {
 		slog.Error("runtime: marshal event payload", "type", typ, "err", err)
-		return Event{}, false
+		return Event{}, false, nil
 	}
 	// Capture scope under as.mu, then release it before entering the journal.
 	as.mu.Lock()
@@ -3276,15 +3338,10 @@ func (c *ChatRuntime) emitCheckedOpts(as *agentState, scope activityScope, typ s
 			}
 		}
 	}
-	if done != nil {
-		// Turn settlement waits for its terminal observation, outside every
-		// lock, before the caller can release a held successor (TS-01.R39).
-		<-done
-	}
 	if !persisted && required {
-		return Event{}, false
+		return Event{}, false, done
 	}
-	return ev, persisted
+	return ev, persisted, done
 }
 
 // retainCommitted is the journal's post-commit bookkeeping for a live agent:
@@ -3699,8 +3756,8 @@ func (c *ChatRuntime) restoreAfterPermission(as *agentState, detail, trace strin
 
 // endTurn decides whether this caller ends turnID and writes the decision. A
 // completion that already claimed promptSettlement for turnID owns its end even
-// once Stop has begun; Stop's later end finds no running row (TS-01.R45). Only
-// that ownership and the finalized status fence refuse an end: a failed write
+// once Stop has begun; publishPromptEnd carries that result into Stop's final
+// write if necessary (TS-01.R45). A failed write
 // still reports ended so turn_end and the held successor are not stranded.
 func (c *ChatRuntime) endTurn(as *agentState, turnID string, outcome TurnOutcome, processState, detail, trace string) (bool, error) {
 	ended := false

@@ -345,6 +345,8 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 		}
 	}
 	outcome := resolveTurnOutcome(provider, cancelled, false, promptErr != nil || failed != nil || provider == TurnUnknown, td.Quota)
+	as.turn.promptOutcome = outcome
+	as.turn.promptQuota = td.Quota
 	carriedUncertain := input.carriedID != "" && outcome != TurnCompleted && outcome != TurnProviderTruncated &&
 		as.turn.answeredTurnID != turnID
 	if outcome == TurnCompleted {
@@ -359,9 +361,12 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 	// stands in for this turn end's ordinary refresh, so the turn reads once.
 	if td.Quota != nil && td.Quota.ResetAt == nil && !td.Quota.Intervention && as.quotaScope != "" {
 		if reset := c.quotaSnapshotReset(as.quotaScope, as, as.quotaModelID(), time.Now()); reset != nil {
-			td.Quota.ResetAt, td.Quota.ResetSource = reset, "snapshot"
+			enriched := *td.Quota
+			enriched.ResetAt, enriched.ResetSource = reset, "snapshot"
+			td.Quota = &enriched
 		}
 		as.mu.Lock()
+		as.turn.promptQuota = td.Quota
 		as.turn.quotaReadInTurn = true
 		as.mu.Unlock()
 	}
@@ -400,6 +405,6 @@ func (c *ChatRuntime) completePromptTurn(as *agentState, turnID, deliveryKey str
 		as.quotaBlockedTurnID = ""
 		as.mu.Unlock()
 	}
-	nextText, nextTurnID := c.finishTurn(as, turnID, outcome, outcome.eventData(as.settleTurnContext(), td.Quota))
+	nextText, nextTurnID := c.finishTurn(as, turnID)
 	c.runReservedHeld(as, nextText, nextTurnID)
 }
