@@ -194,6 +194,25 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 
 ## Confirmed investigations
 
+### CODEX-ASYNC-1 — Question not shown in Misc (2026-12-25) — **Fix model** none, working as specified
+
+**Confirmed.** The operator annotated event 3 of Codex chat `a_95e15b` (gpt-6.1-sol)
+after a four-choice question about role preferences produced “Question not shown”
+and “This agent asked for input Chuck cannot display.” The local Mac dashboard reported
+v0.30.0 via health. The installed CLI was v0.31.0.
+
+The Codex rollout recorded `request_user_input_async` at 13:58:53.617 UTC.
+At 13:58:53.633 the dashboard logged `unsupported_async_delivery` for that agent and
+transcript sequence 42 recorded the notice. Web search continued at sequence 43.
+`internal/runtime/question.go` rejects async delivery before checking fields.
+TS-04.R119 requires error `-32602` with no pending card because a decline or cancel
+can steer the running turn. FS-03.R124–R126 still cover blocking questions.
+
+No repair pending. The guard introduced in `0d1823be` is unchanged since v0.30.0.
+At `3c3f231f`, runtime tests TestAsyncQuestionRefusedWithError and
+TestQuestionMetadataOtherThanAsyncIsIgnored passed. Supporting answers while work
+continues would require a separate product decision.
+
 ### AGY-HELP-1 — Antigravity help on stderr (2026-12-25) — **Fix model:** trivial/easy — cheapest advertised capable model.
 
 **Must fix · confirmed defect, probable incident cause.** [Issue #11](https://github.com/AsaphNoam/Chuck/issues/11)
