@@ -154,20 +154,6 @@ chooses a look.
   evidence is in shared resources `cancel-before-submit/`. Process teardown stays
   outside this unit. Next: independent review and resolve the full-suite finding.
 
-- **Sender publication ordering** (FS-02.R1/R3/R7, TS-03.R7, INV §§1/5):
-  commit titled "Serialize the Sent pulse with sender state publication". Manager
-  attaches the pulse before publishing under its write lock. Controlled concurrent
-  status coverage checks live and reconnect snapshots against SQLite; MCP coverage
-  retains waking/deferred mail badges and pulses. Pre-fix MCP test fails in both cases.
-  Focused Go tests, three race runs, 48 UI store/SSE tests and `make build` passed.
-  Loopback-enabled `make test` failed on SETUP-CLOSURE-RUNTIME-1 and the concurrently
-  removed probe below; initial sandbox attempt hit bind restrictions. Full server
-  reruns and FTS suite remain running: `/private/tmp/chuck-sent-server.log`,
-  `/private/tmp/chuck-sent-server-fts.log`, `/private/tmp/chuck-sent-fts.log`.
-  Evidence: shared resources `sent-publication-ordering/`. No provider or browser
-  claim. Next owners: assigning agent collects remaining checks; independent reviewer
-  checks `c0b1c01c`; runtime cancellation owner resolves the shared closure blocker.
-
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
 rewind, ACP refresh and agent questions were stale. Their implementation reviews are complete;
@@ -1038,6 +1024,25 @@ repair and a regression check when migrating R189.
 
 ## Review findings
 
+### Sender publication ordering (`c0b1c01c`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** SENT-ORDER-1 (TS-06.R35, INV §§5/17). In
+  `internal/server/messaging_route_test.go:TestSentPublicationPreservesConcurrentStatus`,
+  the test starts a status goroutine and immediately releases the paused pulse.
+  The pulse can finish before Touch even starts. Removing only TouchSent's lock
+  with a Go overlay passed 24 of 25 runs (one live-order failure at line 87,
+  `/private/tmp/sent-review.vEAOdx/mutant.log`). A sender that drops the manager
+  lock before publication can therefore pass while still allowing an old pulse
+  to overwrite a newer live row and reconnect snapshot. The MCP test catches
+  a separate initial sender row but cannot distinguish an unlocked single publish.
+  Coordinate manager and publisher test coverage so it proves exclusion while the
+  pulse is held and verifies both bus outcomes against SQLite. Demonstrate failure
+  with only TouchSent's lock removed and with unlock moved before publication.
+  Keep the production lock and shared recomputation path (FS-02.R1/R3/R7,
+  TS-03.R7, INV §1). No production defect found. Prior focused Go, race, UI and
+  build evidence in shared resources `sent-publication-ordering/`. Track suite
+  failures separately under SETUP-CLOSURE-RUNTIME-1 and SENT-CHECK-SERVER-1.
+
 ### Phone transcript paging (`4af21071`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** PHONE-PAGE-1 (FS-20.R13, TS-13.R18, INV §§1/24).
@@ -1147,6 +1152,20 @@ Sender publication closure independently reproduced the same SIGINT failure in
 435.767s and the removed-probe compile failure; see
 `/private/tmp/chuck-sent-test-loopback.log`. Sender-focused Go and three race runs
 passed. Do not treat those targeted passes as closing this lifecycle finding.
+
+### SENT-CHECK-SERVER-1 — server verification failures — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix before clean closure** (TS-06.R5/R35, INV §17). In the sender unit's
+plain server rerun, `TestWakingMailUsesWaitingAssignmentContinuation/stopped`
+observed `writing` instead of `submitted` (activation_test.go:260). Full FTS5
+also saw `writing` for remaining-correction (quota_dispatch_test.go:360) and
+HTTP 201 for a lost fork reply (antigravity_history_test.go:256), plus the
+SIGINT failure above. Both server runs reached the ten-minute package limit.
+Standalone FTS5 server passed in 569s. See `/private/tmp/chuck-sent-server.log`,
+`/private/tmp/chuck-sent-fts.log` and `/private/tmp/chuck-sent-server-fts.log`.
+Verification owner should isolate each failure on a stable tree, check receipt
+observation against provider acknowledgement and lost-reply injection against
+fork completion, then measure aggregate runtime. Attribution remains open.
 
 ### CANCEL-CHECK-CLI-1 — full-suite verification failure — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
