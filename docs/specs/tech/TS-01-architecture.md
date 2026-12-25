@@ -1214,8 +1214,11 @@ including early policy unlock before discard.
 
 **R64 (planned) — Preserve replacement and recovery decisions.** Keep replacement separate
 from wake. Switch validates before disturbing the source, fences and stops it before successor
-setup, and preserves R43's journal release, restoration transaction and rollback. Once teardown
-begins, complete cutover or recovery independently of client cancellation. Unproved target
+setup, and preserves R43's journal release, restoration transaction and rollback. Client
+cancellation during preflight leaves the source running. Once teardown begins, complete cutover
+or recovery independently of client cancellation. Server shutdown cancels provider preparation
+and new runtime starts while retaining the source's recoverable identity and conversation.
+Unproved target
 shutdown blocks another start. Keep terminal cutover evidence. Failure to append the switch
 marker after cutover leaves the target active and returns TS-03.R73's refresh error.
 

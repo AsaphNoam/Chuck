@@ -211,7 +211,11 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	// old-artifact cleanup (step 2) wipe the target's just-created registration.
 	var targetSetup, rollbackSetup func(context.Context) error
 	var targetProvider switchRuntimeSelection
-	if ae := s.validateSwitchTargetFor(r.Context(), target, resumeID, &targetSetup, &targetProvider); ae != nil {
+	preflightCtx, cancelPreflight := context.WithCancel(r.Context())
+	stopPreflight := context.AfterFunc(s.lifetime, cancelPreflight)
+	defer cancelPreflight()
+	defer stopPreflight()
+	if ae := s.validateSwitchTargetFor(preflightCtx, target, resumeID, &targetSetup, &targetProvider); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
@@ -222,7 +226,7 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, apiError(runtime.CodeTerminalUnavailable, "source has no native conversation to restore"))
 			return
 		}
-		if ae := s.validateSwitchTargetFor(r.Context(), agent, prev.SessionID, &rollbackSetup, &sourceProvider); ae != nil {
+		if ae := s.validateSwitchTargetFor(preflightCtx, agent, prev.SessionID, &rollbackSetup, &sourceProvider); ae != nil {
 			writeAPIError(w, apiError(ae.Code, "cannot restore source: "+ae.Message))
 			return
 		}
@@ -264,29 +268,34 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	// artifacts (INV §4/§15). Preparing here keeps the old runtime live on failure;
 	// the target/rollback resumes re-run the now-succeeding, idempotent refresh.
 	if s.backendType(agent.Backend) == "codex-acp" || s.backendType(target.Backend) == "codex-acp" {
-		refreshCtx, cancelRefresh := context.WithCancel(r.Context())
-		stopRefresh := context.AfterFunc(s.lifetime, cancelRefresh)
-		err := config.RefreshCodexProfile(refreshCtx, config.CodexProfileDir(s.configStore.Home()))
-		stopRefresh()
-		cancelRefresh()
+		err := config.RefreshCodexProfile(preflightCtx, config.CodexProfileDir(s.configStore.Home()))
 		if err != nil {
+			if preflightCtx.Err() != nil || s.lifetime.Err() != nil {
+				writeAPIError(w, apiError(runtime.CodeConflict, "Switch was canceled before source teardown."))
+				return
+			}
 			s.logSwitchFailure(id, runtime.CodeInternal, "prepare codex profile: "+err.Error())
 			writeAPIError(w, apiError(runtime.CodeInternal, "prepare codex profile: "+err.Error()))
 			return
 		}
 	}
 
-	// From here the switch tears down the source and must run to an outcome
-	// (target live, rolled back, or error status) even if the client goes away:
-	// a request-scoped cancel would abort the target start and force a rollback.
-	ctx := context.WithoutCancel(r.Context())
+	if preflightCtx.Err() != nil || s.lifetime.Err() != nil {
+		writeAPIError(w, apiError(runtime.CodeConflict, "Switch was canceled before source teardown."))
+		return
+	}
+	// Once teardown starts, finish releasing the source even if the client
+	// disconnects. Successor and rollback starts belong to the server lifetime.
+	stopCtx := context.WithoutCancel(r.Context())
+	checkCtx := preflightCtx
 	// Terminal Cancel signals the process group directly. Let Stop own the
 	// terminal cutover so it can refuse before any signal is delivered.
 	if sourceDriver == "" {
-		s.cancelAndWait(ctx, id, switchCancelTimeout)
+		s.cancelAndWait(stopCtx, id, switchCancelTimeout)
+		checkCtx = s.lifetime
 	}
 	terminalCutover := sourceDriver != "" || targetDriver != ""
-	if ae := s.stopSwitchSource(r.Context(), ctx, agent, prev, previousSnapshot, terminalCutover, targetSetup, rollbackSetup); ae != nil {
+	if ae := s.stopSwitchSource(checkCtx, stopCtx, agent, prev, previousSnapshot, terminalCutover, targetSetup, rollbackSetup); ae != nil {
 		s.logSwitchFailure(id, ae.Code, ae.Message)
 		writeAPIError(w, ae)
 		return
@@ -306,6 +315,7 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	// so it must roll back to the previous identity (re-register + re-resume) rather
 	// than leave the agent dead with no running row — the same recovery step 5 uses.
 	var worktreeNotice worktreeStartNotice
+	ctx := s.lifetime
 	ae, stopErr := s.startRuntimeClaimed(ctx, false, func() (runtime.LaunchSpec, *runtime.APIError) {
 		return s.composeSwitchSpecContext(ctx, target, resumeID, &worktreeNotice, targetProvider)
 	}, func(spec *runtime.LaunchSpec) *runtime.APIError {
@@ -403,7 +413,7 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 // archive kept with the failure reason.
 func (s *Server) rollbackSwitch(w http.ResponseWriter, prevAgent state.Agent, previous state.RunningEntry, previousSnapshot state.SessionSnapshot, exact bool, cause error) {
 	prevSessionID := previous.SessionID
-	rollbackCtx, cancel := context.WithTimeout(context.Background(), switchRollbackTimeout)
+	rollbackCtx, cancel := context.WithTimeout(s.lifetime, switchRollbackTimeout)
 	defer cancel()
 	// A target that got as far as its transcript replaced the session snapshot.
 	// Put the previous selection and native session back together before the
@@ -540,6 +550,9 @@ func (s *Server) stopSwitchSource(requestCtx, stopCtx context.Context, agent sta
 	current, err := s.stateStore.ReadRunning(id)
 	if err != nil || current.Generation != prev.Generation || current.SessionID != prev.SessionID || current.Driver != prev.Driver {
 		return apiError(runtime.CodeConflict, "source execution changed during switch preflight")
+	}
+	if requestCtx.Err() != nil || s.lifetime.Err() != nil {
+		return apiError(runtime.CodeConflict, "Switch was canceled before source stop.")
 	}
 	if terminalCutover {
 		if prev.SessionID != "" {

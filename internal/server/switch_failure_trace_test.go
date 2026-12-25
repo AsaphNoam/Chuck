@@ -9,9 +9,43 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
+
+func TestSwitchCancellationBeforeSourceTeardown(t *testing.T) {
+	for _, owner := range []string{"client", "server"} {
+		t.Run(owner, func(t *testing.T) {
+			t.Setenv("CODEX_HOME", t.TempDir())
+			srv, ts := switchTestServer(t)
+			id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+			before, err := srv.stateStore.ReadRunning(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if owner == "client" {
+				cancel()
+			} else {
+				srv.beginShutdown()
+			}
+			req := newLocalRequest(http.MethodPost, "/api/sessions/"+id+"/switch-runtime",
+				strings.NewReader(`{"backend":"codex","model":"gpt-5.5"}`)).WithContext(ctx)
+			rec := httptest.NewRecorder()
+			srv.routes().ServeHTTP(rec, req)
+			if rec.Code != http.StatusConflict || apiErrorCode(t, rec.Body.Bytes()) != runtime.CodeConflict {
+				t.Fatalf("canceled switch = %d: %s", rec.Code, rec.Body)
+			}
+			if run, err := srv.stateStore.ReadRunning(id); err != nil || run.Generation != before.Generation ||
+				run.PID != before.PID || run.SessionID != before.SessionID || srv.registry.Generation(id) != before.Generation {
+				t.Fatalf("canceled switch disturbed the source: before=%+v after=%+v err=%v", before, run, err)
+			}
+		})
+	}
+}
 
 // UR-2026-11-21 J7: the browser went away mid-switch (Claude → Codex) and the
 // request context's cancellation aborted the target start after the old
@@ -19,16 +53,49 @@ import (
 // line. Once the switch has begun tearing down the source it must finish
 // independently of the client (FS-01.R13/R26).
 func TestSwitchCompletesAfterClientDisconnect(t *testing.T) {
+	t.Setenv("CODEX_HOME", t.TempDir())
 	srv, ts := switchTestServer(t)
+	closing, release, closed := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	releaseSource := sync.OnceFunc(func() { close(release) })
+	defer releaseSource()
+	var source sync.Once
+	srv.registry.SetPersistence(srv.configStore.Home(), func(home, id string, meta *runtime.SessionMetaData) (runtime.TranscriptWriter, error) {
+		w, err := transcript.Open(home, id, meta)
+		if err != nil {
+			return nil, err
+		}
+		var writer runtime.TranscriptWriter = w
+		source.Do(func() { writer = stopQuotaSlowCloseWriter{w, closing, release, closed} })
+		return writer, nil
+	}, srv.indexer)
 	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // the client is already gone when the handler runs
-	req := httptest.NewRequest(http.MethodPost, "/api/sessions/"+id+"/switch-runtime",
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req := newLocalRequest(http.MethodPost, "/api/sessions/"+id+"/switch-runtime",
 		strings.NewReader(`{"backend":"codex","model":"gpt-5.5"}`)).WithContext(ctx)
-	req.SetPathValue("id", id)
 	rec := httptest.NewRecorder()
-	srv.handleSwitchRuntime(rec, req)
+	done := make(chan struct{})
+	go func() {
+		srv.routes().ServeHTTP(rec, req)
+		close(done)
+	}()
+	defer func() {
+		releaseSource()
+		<-done
+	}()
+	select {
+	case <-closing:
+		cancel()
+		releaseSource()
+	case <-time.After(10 * time.Second):
+		t.Fatal("switch did not reach source journal close")
+	}
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("switch did not settle after client disconnect")
+	}
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("switch after disconnect = %d: %s", rec.Code, rec.Body.String())
