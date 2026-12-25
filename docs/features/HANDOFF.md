@@ -219,8 +219,10 @@ Follow the selected skill. Archives are not live queues.
   passed. Chromium passed desktop Launch, saved-driver Resume and Switch
   with refused restoration, plus a phone project smoke check using fixture APIs.
   Captures are under `conversation-frontend-r193/` in shared project resources.
-  The full UI suite awaits a coordinated slot. Signed-in provider and physical
-  phone acceptance stay in their existing gates.
+  Independent review at `9c386fa5` found gaps when the catalog disappears.
+  All 2,029 tests in 157 files passed with `cd ui && npm test`.
+  The focused SQLite FTS5 Antigravity API boundary test passed. Next is
+  `/fix` for R193 below. Signed-in provider and physical phone gates remain.
 
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
 [Ready changes](../ready-changes/README.md) has their status.
@@ -308,12 +310,7 @@ chooses a look.
 
 ## Review queue
 
-- **Conversation and frontend architecture R193** (`9c386fa5`) — TS-08.R193
-  and TS-04.R144–R145. Review desktop Launch, saved-driver Resume and Switch
-  against the server catalog and preflight evidence, including qualified
-  direction with refused source restoration. Check catalog withdrawal and
-  exact pipeline assignments. Focused verification and Chromium captures
-  are recorded under Active change. Coordinate the full UI suite with the operator.
+None.
 
 Earlier: none. The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1339,6 +1336,39 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Conversation and frontend architecture R193 (`9c386fa5`, TS-08.R193, TS-04.R144–R145) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** R193-CATALOG-1 (FS-09.R63/R97, INV §§1/8/20).
+  In `CardContextMenu.tsx`, `terminalBlocked` requires a present backend.
+  Select Terminal on a Claude chat, then refresh with only Codex configured.
+  An isolated component probe captured a Switch POST for the withdrawn
+  Claude/Sonnet target after Claude disappeared from the picker. Withhold
+  unverified terminal requests in both the button and submit handler. Keep
+  the intended choice visible and offer retry or explicit reselection.
+- **Must fix** R193-CATALOG-2 (FS-09.R97, INV §§20/24).
+  In `schemas/backends.ts`, `antigravityTerminalEligibility` returns undefined
+  for both an unknown item and a known other provider. The card treats either
+  as no refusal. With a failed initial catalog GET, a stopped Antigravity
+  terminal with saved tmux driver offered Resume. Removing the source item
+  from the qualified-direction fixture also cleared its restore refusal and
+  enabled Switch to Codex chat. Server admission still applies. Keep missing
+  source evidence unverified across desktop Resume and Switch, including
+  ChatPanel and ArchiveAgentPage. Check recovery with the saved driver,
+  known ordinary providers and plain chat. All three catalog probes also
+  reproduced on the parent of `9c386fa5`.
+- **Worth fixing** R193-TEST-1 (TS-06.R35, INV §17).
+  In `CardContextMenu.test.tsx` the positive saved-driver Resume assertion
+  can pass before the catalog arrives. Forcing every otherwise allowed
+  Antigravity Resume to refuse after load still passed this test in isolation.
+  Verify refusal followed by eligibility on the same mounted query and
+  ensure that mutation fails.
+- **Worth fixing** R193-MSW-1 (TS-06.R35, INV §§2/17).
+  `ui/src/test/strictRequests.ts` duplicates the unexpected-request guard in
+  `strictServer.ts` from `14ad4032`. One uses a catch-all handler and the other
+  uses MSW's unhandled-request hook. Use the existing tested guard for the
+  three suites, retaining their per-suite cleanup. Verify that an extra
+  caught POST still fails and that each suite resets handlers between tests.
 
 ### [Chat turn reservations](../ready-changes/chat-turn-reservations.md) (`2b579996^..328d7c32`, TS-01.R65–R66) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
