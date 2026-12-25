@@ -169,18 +169,13 @@ chooses a look.
   status coverage checks live and reconnect snapshots against SQLite; MCP coverage
   retains waking/deferred mail badges and pulses. Pre-fix MCP test fails in both cases.
   Focused Go tests, three race runs, 48 UI store/SSE tests and `make build` passed.
-  Full `make test` is still running with loopback enabled; initial sandbox attempt
-  was blocked by bind restrictions. No provider or browser claim. Owner: assigned worker
-  completes Go closure, then independent reviewer checks this unit.
-- **Sender publication ordering** (FS-02.R1/R3/R7, TS-03.R7, INV §§1/5):
-  commit titled "Serialize the Sent pulse with sender state publication". Manager
-  attaches the pulse before publishing under its write lock. Controlled concurrent
-  status coverage checks live and reconnect snapshots against SQLite; MCP coverage
-  retains waking/deferred mail badges and pulses. Pre-fix MCP test fails in both cases.
-  Focused Go tests, three race runs, 48 UI store/SSE tests and `make build` passed.
-  Full `make test` is still running with loopback enabled; initial sandbox attempt
-  was blocked by bind restrictions. No provider or browser claim. Owner: assigned worker
-  completes Go closure, then independent reviewer checks this unit.
+  Loopback-enabled `make test` failed on SETUP-CLOSURE-RUNTIME-1 and the concurrently
+  removed probe below; initial sandbox attempt hit bind restrictions. Full server
+  reruns and FTS suite remain running: `/private/tmp/chuck-sent-server.log`,
+  `/private/tmp/chuck-sent-server-fts.log`, `/private/tmp/chuck-sent-fts.log`.
+  Evidence: shared resources `sent-publication-ordering/`. No provider or browser
+  claim. Next owners: assigning agent collects remaining checks; independent reviewer
+  checks `c0b1c01c`; runtime cancellation owner resolves the shared closure blocker.
 
 - **Phone transcript paging** (FS-20.R13, TS-13.R18, INV §16): the commit titled "Page phone
   history by whole messages up to the start". Paired-phone reads fold streamed reply fragments
@@ -991,6 +986,11 @@ The same run's server compile lost another worker's temporary
 Evidence: `/private/tmp/chuck-setup-test-loopback.log`; focused setup lifecycle checks
 passed in plain, FTS5 and race modes. Full FTS5 remains running at
 `/private/tmp/chuck-setup-fts.log`; completion owner must collect it.
+
+Sender publication closure independently reproduced the same SIGINT failure in
+435.767s and the removed-probe compile failure; see
+`/private/tmp/chuck-sent-test-loopback.log`. Sender-focused Go and three race runs
+passed. Do not treat those targeted passes as closing this lifecycle finding.
 
 ### CANCEL-CHECK-CLI-1 — full-suite verification failure — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
