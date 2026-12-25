@@ -81,10 +81,11 @@ Follow the selected skill. Archives are not live queues.
   shares a lazy fake ACP build per suite and gives each test a private executable.
   New, Load refusal/retry and Fork characterization passed focused checks. Runtime
   and fixture race checks, suite cleanup after a build failure, and focused server
-  registration, launch recovery, and terminal bootstrap checks passed. The normal repeated
-  and shuffled runtime groups went from 14 peer builds to one. The matched server
-  build-count runs are in progress. Evidence is in project resources under
-  `agent-execution-lifecycle/`. The orchestrator schedules independent review.
+  registration, launch recovery, and terminal bootstrap checks passed. Repeated normal,
+  shuffled and race groups went from 14 peer builds to one in runtime and eight to one
+  in server. Evidence is in project resources under
+  `agent-execution-lifecycle/`. Review of `625661ef` closed after strengthening
+  retry wire checks and private copy mutation coverage. Both caught injected defects.
   Start the New opener extraction after TURN-TRIAL repair/check releases `chat.go` and
   `queue_steer_test.go`. Sequence provider integration after the opener and coordinate
   shared server integration with the application-services owner.

@@ -30,7 +30,7 @@ func TestFakeACPCopiesSurviveOtherTests(t *testing.T) {
 		}
 	})
 
-	var original []byte
+	var original, readerCopy []byte
 	t.Run("concurrent first callers", func(t *testing.T) {
 		for _, name := range []string{"writer", "reader"} {
 			t.Run(name, func(t *testing.T) {
@@ -44,16 +44,20 @@ func TestFakeACPCopiesSurviveOtherTests(t *testing.T) {
 					t.Fatalf("fixture %q has mode %v", path, info.Mode())
 				}
 				if name == "writer" {
+					original = readFixture(t, path)
 					if err := os.WriteFile(path, []byte("modified"), 0o600); err != nil {
 						t.Fatal(err)
 					}
 					return
 				}
-				original = readFixture(t, path)
+				readerCopy = readFixture(t, path)
 			})
 		}
 	})
 	path := fixture.Copy(t)
+	if !bytes.Equal(readerCopy, original) {
+		t.Fatal("concurrent reader did not get the original executable")
+	}
 	if content := readFixture(t, path); len(original) == 0 || !bytes.Equal(content, original) {
 		t.Fatal("later caller did not get the original executable")
 	}

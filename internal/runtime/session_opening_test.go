@@ -57,20 +57,27 @@ func TestResumeOpeningPreservesNativeOperation(t *testing.T) {
 		t.Fatalf("refused Load returned candidate %v and error %v", candidate, err)
 	}
 	c.SetCommand(peer)
-	raw, err := os.ReadFile(loadDump)
-	if err != nil {
-		t.Fatal(err)
+	checkLoad := func() {
+		t.Helper()
+		if _, err := os.Stat(newDump); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("unexpected New while resuming an existing session: %v", err)
+		}
+		raw, err := os.ReadFile(loadDump)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wire struct {
+			SessionID string `json:"sessionId"`
+			Cwd       string `json:"cwd"`
+		}
+		if err := json.Unmarshal(raw, &wire); err != nil {
+			t.Fatal(err)
+		}
+		if wire.SessionID != h.SessionID || wire.Cwd != spec.Cwd {
+			t.Fatalf("Load addressed the wrong session or cwd: %s", raw)
+		}
 	}
-	var wire struct {
-		SessionID string `json:"sessionId"`
-		Cwd       string `json:"cwd"`
-	}
-	if err := json.Unmarshal(raw, &wire); err != nil {
-		t.Fatal(err)
-	}
-	if wire.SessionID != h.SessionID || wire.Cwd != spec.Cwd {
-		t.Fatalf("Load addressed the wrong session or cwd: %s", raw)
-	}
+	checkLoad()
 	rawPID, err := os.ReadFile(pidFile)
 	if err != nil {
 		t.Fatal(err)
@@ -88,14 +95,15 @@ func TestResumeOpeningPreservesNativeOperation(t *testing.T) {
 	if got := history(); len(got) != 0 {
 		t.Fatalf("refused Load published history: %+v", got)
 	}
-	if _, err := os.Stat(newDump); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("refused Load was followed by New: %v", err)
+	if err := os.Remove(loadDump); err != nil {
+		t.Fatal(err)
 	}
 
 	retry, err := c.Resume(t.Context(), spec, h.SessionID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkLoad()
 	row, err := c.store.ReadRunning(h.AgentID)
 	if err != nil || retry.SessionID != h.SessionID || row.SessionID != h.SessionID ||
 		row.Generation != spec.Generation || row.PID != retry.Pid {
