@@ -1,7 +1,7 @@
 # Share conversation behavior and isolate shell effects
 
-**State:** In progress. R188–R191 are implemented; the handoff has their review status.
-R192 is next.
+**State:** In progress. R188–R192 are implemented. The handoff tracks review
+and acceptance. R193 waits on TS-04.R144–R145.
 **Why:** The operator wants desktop and phone to share conversation rules while preserving their different interaction and history behavior.
 **Relevant requirements:** [TS-08.R188–R193](../specs/tech/TS-08-frontend-presentation.md#220-conversation-ownership-across-desktop-and-phone),
 TS-03.R74/R97/R99, TS-13.R18/R28–R29/R34, FS-03.R2–R5/R12/R36/R48–R50/R81–R86/R100/R118/R124–R129/R132–R137,
