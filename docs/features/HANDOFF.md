@@ -1043,6 +1043,29 @@ in the change passed against `76663fd6`. Live provider and driver gates remain o
 
 ## Review findings
 
+### TURN-RESERVATION-1 — Chat turn reservations design — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix before implementation.** The [reservation design](../ready-changes/chat-turn-reservations.md)
+and TS-01.R65 require transfer without advancing the sequence. That preserves a failure
+against FS-03.R49/R132 and INV §§5/23. Let the original prompt end while a consumed
+Steer awaits acknowledgement. Cancel the fallback reservation, then Send a new message.
+When the acknowledgement arrives, the new message inherits the earlier Cancel. The
+person must recover and resend it.
+
+At `76663fd6`, `internal/runtime/permission.go:225–229,275` keys Cancel and escalation
+by sequence. `chat.go:1196` passes the same ID to a different queue entry and
+`chat_queue.go:459–462` refuses its write. Shared `reservation-review/overlay.json`
+probe `TestReservationCancelTransferProbe` observed only the first provider prompt
+and a released Send in 3/3 runs. With `CONTROL=1` (omit Cancel) both prompts arrived
+and the Send was submitted. Escalation risk follows from the guard, untested.
+
+The design owner should distinguish same-input fallback from reassignment to another
+request. Fence the old Cancel and timer before reassignment, e.g. by giving the new
+head a fresh sequence under the held lock. Verify one delivery after Cancel, no stale
+interrupt, and continued cancellation of the same input on `promptRequired`. Keep
+TURN-TRIAL-1/2 separate. Review checks cover the probe, `make check-specs` and
+`git diff --check`.
+
 ### TURN-TRIAL-1 — Stop during claimed completion — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 **Must fix.** At `384c4ffe`, pause a claimed completion in the quota callback and
