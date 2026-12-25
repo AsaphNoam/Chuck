@@ -91,9 +91,14 @@ Follow the selected skill. Archives are not live queues.
   under `agent-execution-lifecycle/`. Review of `625661ef` closed in `e01e3824`
   after strengthening retry wire checks and private copy mutation coverage. Both caught
   injected defects. TURN-TRIAL released its files after `802f5293` and `6fcb935e`.
-  Start New opener extraction after the Cancel review repairs (`tk_9027a5b687a71bc8`)
-  and their independent check. Provider integration follows the opener. Coordinate shared
-  server integration with the application-services owner.
+  Cancel repair `bf254c82` passed independent check `tk_4d27588323f841f1`. The opener
+  checkpoint shares child preparation, initialization, New validation, and session
+  configuration, with separate native Load and Fork and caller-owned publication and
+  discard. Focused runtime race checks, server publication checks, spec checks and
+  the build passed. Broader race and both Go variants are running on the pinned
+  opener snapshot. Evidence is under `agent-execution-lifecycle/opener/`. Provider
+  now takes the shared startup slot. Archive gate work can proceed independently
+  after coordinating server ownership with application services.
 
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
 [Ready changes](../ready-changes/README.md) has their status.

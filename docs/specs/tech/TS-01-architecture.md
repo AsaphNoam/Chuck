@@ -1101,6 +1101,10 @@ independently of whether the registry caller launched or resumed. Isolated quota
 and history cleanup may share child mechanics only with their own authority, persistence and
 disposal limits intact. They acquire no ordinary chat publication or messaging rights.
 
+Ordinary chat opening shares process preparation, initialization and configuration inside
+runtime. Start and Resume select the native New, Load or Fork path before their operation-specific
+publication. Each retains its existing compensation for the session and journal it owns.
+
 **R58 (planned) — Preserve each publication point.** Keep R41's launching sentinel and exit
 fence. The opener transfers responsibility for a configured candidate once. Every earlier
 failure unwinds owned resources, including journal and private native artifacts under existing

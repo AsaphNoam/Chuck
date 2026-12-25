@@ -587,109 +587,12 @@ type pendingPerm struct {
 }
 
 func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, error) {
-	ad, err := c.adapterFor(spec.BackendType)
+	as, birth, err := c.prepareChatProcess(ctx, &spec, contextReading{}, false)
 	if err != nil {
 		return nil, err
 	}
-	spec.codexAppend = c.codexAppendDelivery(ad, spec)
-
-	cmd, err := c.spawnCmd(ad, spec)
-	if err != nil {
-		return nil, err
-	}
-
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, fmt.Errorf("runtime: stdin pipe: %w", err)
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, fmt.Errorf("runtime: stdout pipe: %w", err)
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		_ = stdin.Close()
-		_ = stdout.Close()
-		return nil, fmt.Errorf("runtime: stderr pipe: %w", err)
-	}
-	if err := c.startCmdContext(ctx, cmd, &spec); err != nil {
-		_ = stdin.Close()
-		_ = stdout.Close()
-		_ = stderr.Close()
-		return nil, fmt.Errorf("runtime: start %s: %w", c.command, err)
-	}
-	pgid := cmd.Process.Pid // the child is the group leader (Setpgid)
-	birth := ProcessBirth(pgid)
-
-	actx, acancel := context.WithCancel(context.Background())
-	as := &agentState{
-		agentID:          spec.Agent.AgentID,
-		store:            c.store,
-		edits:            &c.edits,
-		generation:       spec.Generation,
-		roots:            append([]string{spec.Cwd}, spec.StartAddDirs()...),
-		cmd:              cmd,
-		pgid:             pgid,
-		hub:              NewHub(),
-		stdin:            stdin,
-		stderr:           newRingBuffer(16 * 1024),
-		stderrDone:       make(chan struct{}),
-		persistenceDone:  make(chan struct{}),
-		ctx:              actx,
-		cancel:           acancel,
-		skipPerms:        spec.SkipPerms,
-		autoApproveTools: copyStringSet(spec.AutoApproveTools),
-		turn: currentTurn{
-			toolNames: map[string]string{},
-			pending:   map[string]*pendingPerm{},
-			resolved:  map[string]struct{}{},
-		},
-		adapter:        ad,
-		processZone:    processZone(cmd.Env),
-		quotaSelection: quotaSelectionOf(spec),
-		backendID:      spec.Agent.Backend,
-	}
-	as.journals = c.journals
-	as.historyQualification = spec.historyQualification
-	as.chatQualification, as.chatModel = spec.chatQualification, spec.ModelID
-	as.sourcePending.Store(spec.AntigravityConfig != nil)
 	defer as.settleRefusedSourceStart()
-	as.journal = c.journals.Acquire(as.agentID)
-	as.transport = NewTransport(stdin,
-		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
-		func(req *IncomingRequest) { c.onRequest(as, req) },
-	)
-	as.drainStderr(stderr)
-	go func() {
-		_ = as.transport.Run(stdout)
-		c.onTransportClosed(as)
-	}()
-
-	// ACP handshake: initialize then session/new (techspec §4.1).
-	initRes, err := c.startupCall(ctx, as.transport, "initialize", map[string]any{
-		"protocolVersion":    1,
-		"clientCapabilities": clientCapabilitiesFor(offered),
-	})
-	if err != nil {
-		return nil, c.startupFailure(as, spec, "initialize", err)
-	}
-	if err := checkACPVersion(initRes); err != nil {
-		as.shutdown()
-		return nil, err
-	}
-	if err := requireStartCapabilities(spec.BackendType, initRes); err != nil {
-		as.shutdown()
-		return nil, err
-	}
-	if err := requireCodexAppendCapability(spec, initRes); err != nil {
-		as.shutdown()
-		return nil, err
-	}
-	c.readAdapterIdentity(as, ad, initRes)
-	as.setHistoryCapabilities(initRes)
-	if err := as.registerAntigravityMessaging(&spec, initRes); err != nil {
-		return nil, c.setupFailure(as, spec, "messaging registration", err)
-	}
+	pgid := as.pgid
 	var sess struct {
 		SessionID string `json:"sessionId"`
 	}
@@ -707,15 +610,12 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		}
 		sess.SessionID, newRes = sid, res
 	} else {
-		res, err := c.startupCall(ctx, as.transport, "session/new", withInitialConfig(sessionNewParams(spec), initialConfigEntries(as, spec)))
+		params := withInitialConfig(sessionNewParams(spec), initialConfigEntries(as, spec))
+		sid, res, err := c.openNewChat(ctx, as, spec, params)
 		if err != nil {
-			return nil, c.setupFailure(as, spec, "session/new", err)
+			return nil, err
 		}
-		if err := json.Unmarshal(res, &sess); err != nil || sess.SessionID == "" {
-			as.shutdown()
-			return nil, fmt.Errorf("runtime: session/new returned no sessionId")
-		}
-		newRes = res
+		sess.SessionID, newRes = sid, res
 	}
 	failForked := func() {
 		if spec.isClone() && spec.Fork.Antigravity != nil {
@@ -738,24 +638,11 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	if modes, ok := decodeSessionModes(newRes); ok {
 		as.setModes(modes)
 	}
-	applied, err := applySessionConfig(ctx, c.startupTimeout(), as, ad, spec, sess.SessionID, configOptions, initialConfigEntries(as, spec))
+	applied, err := c.configureOpenedChat(ctx, as, &spec, sess.SessionID, configOptions)
 	if err != nil {
 		failForked()
-		return nil, boundAntigravityStartError(spec, err)
-	}
-	if err := spec.confirmAntigravityModel(configOptions); err != nil {
-		failForked()
 		return nil, err
 	}
-	if err := as.recordConfirmedAntigravityModel(spec); err != nil {
-		failForked()
-		return nil, err
-	}
-	spec.recordAppliedFast(applied.Fast)
-	as.mu.Lock()
-	as.configOptions = configOptions
-	as.fastSent = applied.FastSent
-	as.mu.Unlock()
 	nameCodexSession(ctx, as.transport, spec, sess.SessionID)
 	if err := c.openPersistence(as, spec, sess.SessionID); err != nil {
 		failForked()
@@ -784,7 +671,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 		meta.ExecutionManifest = executionManifest(spec, as.adapterInfo)
 		caps := as.capabilities()
 		meta.RuntimeCapabilities = &caps
-		if err := c.publishConfirmedAntigravityStart(ctx, as, spec, cmd, meta, running, status); err != nil {
+		if err := c.publishConfirmedAntigravityStart(ctx, as, spec, as.cmd, meta, running, status); err != nil {
 			return nil, err
 		}
 		return &Handle{AgentID: as.agentID, Pid: pgid, SessionID: sess.SessionID, Fast: applied.Fast}, nil
@@ -2141,124 +2028,15 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	if spec.BackendType == antigravityBackendType && spec.EditStaged && spec.AntigravityFirstEdit == nil {
 		return nil, errors.New(state.AntigravityFirstEditUnavailable)
 	}
-	ad, err := c.adapterFor(spec.BackendType)
-	if err != nil {
-		return nil, err
-	}
-	// The requested session ID determines whether this process loads a
-	// conversation or creates fresh context, including for Switch and Edit.
+	// The requested session ID selects native Load or intentional fresh context.
 	spec.LastSessionID = sessionID
-	spec.codexAppend = c.codexAppendDelivery(ad, spec)
-
-	// Spawn process (identical to Start).
-	cmd, err := c.spawnCmd(ad, spec)
+	prior := contextReading{pct: spec.LastContextPct, counts: spec.LastContext}
+	as, birth, err := c.prepareChatProcess(ctx, &spec, prior, true)
 	if err != nil {
 		return nil, err
 	}
-
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, fmt.Errorf("runtime: stdin pipe: %w", err)
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, fmt.Errorf("runtime: stdout pipe: %w", err)
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		_ = stdin.Close()
-		_ = stdout.Close()
-		return nil, fmt.Errorf("runtime: stderr pipe: %w", err)
-	}
-	if err := c.startCmdContext(ctx, cmd, &spec); err != nil {
-		_ = stdin.Close()
-		_ = stdout.Close()
-		_ = stderr.Close()
-		return nil, fmt.Errorf("runtime: start %s: %w", c.command, err)
-	}
-	pgid := cmd.Process.Pid
-	birth := ProcessBirth(pgid)
-
-	actx, acancel := context.WithCancel(context.Background())
-	as := &agentState{
-		agentID: spec.Agent.AgentID,
-		store:   c.store,
-		edits:   &c.edits,
-		// A resumed agent carries its launch generation exactly like Start and both
-		// terminal paths (INV §4): the crash callback is matched against the
-		// registry's generation, so an empty value is rejected as stale and the
-		// unsolicited exit would skip ownership and registration teardown.
-		generation:       spec.Generation,
-		roots:            append([]string{spec.Cwd}, spec.StartAddDirs()...),
-		cmd:              cmd,
-		pgid:             pgid,
-		hub:              NewHub(),
-		stdin:            stdin,
-		stderr:           newRingBuffer(16 * 1024),
-		stderrDone:       make(chan struct{}),
-		persistenceDone:  make(chan struct{}),
-		ctx:              actx,
-		cancel:           acancel,
-		skipPerms:        spec.SkipPerms,
-		autoApproveTools: copyStringSet(spec.AutoApproveTools),
-		turn: currentTurn{
-			toolNames: map[string]string{},
-			pending:   map[string]*pendingPerm{},
-			resolved:  map[string]struct{}{},
-		},
-		context:        contextReading{pct: spec.LastContextPct, counts: spec.LastContext},
-		adapter:        ad,
-		processZone:    processZone(cmd.Env),
-		quotaSelection: quotaSelectionOf(spec),
-		backendID:      spec.Agent.Backend,
-		// The notification callback is installed before session/load runs, so the
-		// replay gate has to be closed from construction — a provider that starts
-		// replaying immediately must not race an assignment made later.
-		loadReplay: true,
-	}
-	as.journals = c.journals
-	as.historyQualification = spec.historyQualification
-	as.chatQualification, as.chatModel = spec.chatQualification, spec.ModelID
-	as.sourcePending.Store(spec.AntigravityConfig != nil)
 	defer as.settleRefusedSourceStart()
-	as.journal = c.journals.Acquire(as.agentID)
-	as.transport = NewTransport(stdin,
-		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
-		func(req *IncomingRequest) { c.onRequest(as, req) },
-	)
-	as.drainStderr(stderr)
-	go func() {
-		_ = as.transport.Run(stdout)
-		c.onTransportClosed(as)
-	}()
-
-	// ACP handshake: initialize.
-	initRes, err := c.startupCall(ctx, as.transport, "initialize", map[string]any{
-		"protocolVersion":    1,
-		"clientCapabilities": clientCapabilitiesFor(offered),
-	})
-	if err != nil {
-		return nil, c.startupFailure(as, spec, "initialize", err)
-	}
-	if err := checkACPVersion(initRes); err != nil {
-		as.shutdown()
-		return nil, err
-	}
-	if err := requireStartCapabilities(spec.BackendType, initRes); err != nil {
-		as.shutdown()
-		return nil, err
-	}
-	// Re-decoded here, not carried across the boundary: resume spawns a new
-	// adapter process whose advertisement is its own (INV §1).
-	if err := requireCodexAppendCapability(spec, initRes); err != nil {
-		as.shutdown()
-		return nil, err
-	}
-	c.readAdapterIdentity(as, ad, initRes)
-	as.setHistoryCapabilities(initRes)
-	if err := as.registerAntigravityMessaging(&spec, initRes); err != nil {
-		return nil, c.setupFailure(as, spec, "messaging registration", err)
-	}
+	pgid := as.pgid
 
 	// Restore native context when an identity exists. A failed load must not
 	// replace that conversation with a fresh session (FS-01.R10/R14).
@@ -2289,60 +2067,11 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 			as.setModes(modes)
 		}
 	} else if sessionID != "" {
-		loadRes, loadErr := c.startupCall(ctx, as.transport, "session/load", withInitialConfig(sessionLoadParams(spec, sessionID), initialConfigEntries(as, spec)))
-		if loadErr != nil && spec.AntigravityConfig != nil {
-			return nil, c.startupFailure(as, spec, "session/load", loadErr)
+		resolvedSessionID, configOptions, err = c.openLoadedChat(ctx, as, spec, sessionID)
+		if err != nil {
+			return nil, err
 		}
-		switch {
-		case loadErr == nil:
-			// A successful session/load restored the requested session, so the
-			// requested id stays authoritative. The pinned codex-acp adapter
-			// returns an empty result on success (the id it was handed remains
-			// the session), so an absent sessionId is NOT a failure — mistaking
-			// it for one silently ran session/new and abandoned the provider
-			// conversation history (the resume-history defect). Only a non-empty
-			// echoed id overrides the request.
-			loaded = true
-			configOptions.replace(decodeSessionConfigOptions(loadRes))
-			if modes, ok := decodeSessionModes(loadRes); ok {
-				as.setModes(modes)
-			}
-			resolvedSessionID = sessionID
-			var res struct {
-				SessionID string `json:"sessionId"`
-			}
-			if json.Unmarshal(loadRes, &res) == nil && res.SessionID != "" {
-				resolvedSessionID = res.SessionID
-			}
-			if spec.AntigravityConfig != nil && resolvedSessionID != sessionID {
-				as.shutdown()
-				return nil, invalidAntigravityStart("Antigravity opened a different conversation.")
-			}
-			if as.historyQualification.Routes.Binding != "" {
-				if resolvedSessionID != sessionID {
-					as.shutdown()
-					return nil, errors.New("runtime: Antigravity opened a different conversation")
-				}
-				receipt := readHistoryReceipt(loadRes)
-				as.mu.Lock()
-				if as.historyReadBack && res.SessionID == sessionID && receipt.Scope == as.historyQualification.Scope &&
-					receipt.Boundary.Valid(sessionID) {
-					as.historyResumeSession, as.historyReplay = sessionID, &receipt.Boundary
-				}
-				as.mu.Unlock()
-			}
-		case errors.Is(loadErr, context.DeadlineExceeded), errors.Is(loadErr, errTransportClosed):
-			return nil, c.startupFailure(as, spec, "session/load", loadErr)
-		case claudeVersionTooOld(loadErr) != nil:
-			// A recognized provider incompatibility is not a missing rollout:
-			// replacing the session would hide it and abandon the conversation.
-			// Fail and keep the native identity for an explicit retry after the
-			// provider is repaired (FS-09.R70, TS-04.R76).
-			as.shutdown()
-			return nil, fmt.Errorf("runtime: Claude session/load: %w", withProviderGuidance(claudeVersionTooOld(loadErr), spec))
-		default:
-			return nil, c.startupFailure(as, spec, "session/load", loadErr)
-		}
+		loaded = true
 	}
 	// Load has returned, so any further session/update is new activity. The
 	// transport dispatches frames in read order on one goroutine, so every
@@ -2370,27 +2099,20 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 			}
 			params["_meta"].(map[string]any)["chuckHistory"] = map[string]any{"version": 1, "freshEditId": spec.Generation}
 		}
-		newRes, err := c.startupCall(ctx, as.transport, "session/new", params)
+		newID, newRes, err := c.openNewChat(ctx, as, spec, params)
 		if err != nil {
-			return nil, c.setupFailure(as, spec, "session/new", err)
+			return nil, err
 		}
-		var sess struct {
-			SessionID string `json:"sessionId"`
-		}
-		if err := json.Unmarshal(newRes, &sess); err != nil || sess.SessionID == "" {
-			as.shutdown()
-			return nil, fmt.Errorf("runtime: session/new returned no sessionId")
-		}
-		resolvedSessionID = sess.SessionID
+		resolvedSessionID = newID
 		if edit := spec.AntigravityFirstEdit; edit != nil {
 			r := readHistoryReceipt(newRes)
 			if r.Scope != as.historyQualification.Scope || r.Attempt != spec.Generation || !r.Allocated || r.Source != "" ||
-				sess.SessionID == edit.OriginalSession || len(sess.SessionID) > state.MaxCursorBytes ||
-				!c.store.NativeSessionUnused(sess.SessionID) {
+				newID == edit.OriginalSession || len(newID) > state.MaxCursorBytes ||
+				!c.store.NativeSessionUnused(newID) {
 				as.shutdown()
 				return nil, errors.New("runtime: could not verify the Antigravity Edit candidate identity")
 			}
-			freshCandidate, err = c.recordFreshEdit(as, *edit, sess.SessionID, birth)
+			freshCandidate, err = c.recordFreshEdit(as, *edit, newID, birth)
 			if err != nil {
 				as.shutdown()
 				return nil, fmt.Errorf("runtime: record the Antigravity Edit candidate: %w", err)
@@ -2415,24 +2137,11 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		}
 		as.shutdown()
 	}
-	applied, err := applySessionConfig(ctx, c.startupTimeout(), as, ad, spec, resolvedSessionID, configOptions, initialConfigEntries(as, spec))
+	applied, err := c.configureOpenedChat(ctx, as, &spec, resolvedSessionID, configOptions)
 	if err != nil {
 		failResumeSetup()
-		return nil, boundAntigravityStartError(spec, err)
-	}
-	if err := spec.confirmAntigravityModel(configOptions); err != nil {
-		failResumeSetup()
 		return nil, err
 	}
-	if err := as.recordConfirmedAntigravityModel(spec); err != nil {
-		failResumeSetup()
-		return nil, err
-	}
-	spec.recordAppliedFast(applied.Fast)
-	as.mu.Lock()
-	as.configOptions = configOptions
-	as.fastSent = applied.FastSent
-	as.mu.Unlock()
 
 	// Re-open the existing transcript in append mode (Open skips seq:0 meta for existing files).
 	if err := c.openPersistence(as, spec, resolvedSessionID); err != nil {
@@ -2478,7 +2187,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 		return &Handle{AgentID: as.agentID, Pid: pgid, SessionID: resolvedSessionID, Fast: applied.Fast}, nil
 	}
 	if spec.AntigravityConfig != nil {
-		if err := c.publishConfirmedAntigravityStart(ctx, as, spec, cmd, resumedMeta, running, status); err != nil {
+		if err := c.publishConfirmedAntigravityStart(ctx, as, spec, as.cmd, resumedMeta, running, status); err != nil {
 			return nil, err
 		}
 		return &Handle{AgentID: as.agentID, Pid: pgid, SessionID: resolvedSessionID, Fast: applied.Fast}, nil
