@@ -1176,6 +1176,29 @@ PROVIDER-PROMPT-INVENTORY-1 and CANCEL-CHECK-CLI-1. Spec checks and the
 build passed. Exact source, environment, logs and sibling probe evidence
 are in `sent-check-server-1/final-verification.md` in project resources.
 
+## CANCEL-CHECK-CLI-1 repair
+
+Closed with `e50e7662`, `2316e4fc` and `c8a91601`
+(FS-01.R13/R26, FS-22.A7, TS-01.R64, TS-04.R21, TS-06.R34/R35,
+TS-10.R17/R64, INV §§4/6/17/18).
+The CLI fixture pins a synthetic personal Codex profile and captures
+launch and shutdown diagnostics. An admitted launch retains access to the
+store until its task reservation and provisional identity settle during
+shutdown. Switch cancellation before teardown preserves the source.
+After teardown begins, cutover or recovery survives a client disconnect
+and successor and rollback startup remain tied to server shutdown.
+
+The independent check and its blocked-publication replay, focused race
+checks and Switch context overlays are in `cancel-check-cli-1/repair-verification.md`
+in project resources. The original `a20ef932` failed receipts remain under
+`sent-check-server-1/`. On tracked pin `a093bcc7`, spec checks, both full Go
+variants and the build passed. Plain and SQLite FTS5 ran sequentially with
+`GOFLAGS=-p=1` and `-count=1 -timeout=16m`. Server elapsed 332.909s and
+335.657s, respectively. The CLI journey and both sides of the Switch
+cancellation boundary passed in each variant. Exact source, environment,
+exits and logs are in `cancel-check-cli-1/completion-verification.md`
+in project resources.
+
 ## Review findings
 
 ### Asynchronous Codex questions design (`3391bd2c`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
@@ -1227,56 +1250,6 @@ Design review checked the planned items against room controls, autocomplete, set
   dialog focus, speaker slots and membership summaries. The design owner should resolve
   TANK-SOURCE-1 before starting the [change](../ready-changes/think-tank-desktop-cleanup.md).
   Browser and fake-provider acceptance remain with implementation.
-
-### CANCEL-CHECK-CLI-1 — full-suite verification failure — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-**Must fix before claiming clean completion checks.** During the Cancel-before-submit
-unit's loopback-capable `make test` on the shared working tree, untagged
-`TestOperatorBuiltBinaryRealServerJourney` failed at `operator_process_test.go:583`:
-the run was queued revision 1 while its task was starting revision 2, zero spent
-starts and reserved. Cleanup also reported a nonempty temporary cache directory.
-**Confirmed.** Admission succeeded. Under TS-10.R4/R64, the run stays queued
-until the live turn confirms the reserved task and binds its standing owner in
-the same transaction. The incident log records database-close errors at
-15:24:20. The surviving file in the failed test home was
-`cache/codex-profile.json`, written at 15:24:21. The fake executable still uses
-the real Codex profile refresh, and the fixture inherits the personal
-`CODEX_HOME` source (TS-04.R21).
-
-**Confirmed by fault injection on `136cf28d`.** The isolated unmodified
-journey passed in 53.42s. Blocking the stage's Codex profile publication
-reproduced the queued run and reserved start with zero spent starts. The
-deadline stack placed the launch in profile publication. Shutdown exhausted
-its lifecycle wait, the manifest was written after the server returned, and
-the late task-start failure tried to use the closed database.
-
-**Probable.** Slow profile refresh contributed to the deadline and overlapped
-teardown. **Undetermined.** The incident log discarded server diagnostics and
-has no stage launch, profile lock, ACP startup or assignment timings to identify
-where the stage spent its ten seconds or which caller wrote the manifest.
-
-**Fix routing.** The CLI fixture owner should pin a synthetic personal Codex
-home and record launch and shutdown diagnostics on failure. The runtime and
-server owners should use the blocked-refresh diagnostic to verify the start
-settles without late writes or a late child spawn (TS-10.R17,
-INV §§4/6/17/18). Preserve the stale and fresh Stop checks (FS-22.A7).
-Keep open until repaired (TS-06.R5/R35). Shared evidence and the disposable
-diagnostic patch are in `cancel-check-cli-1/`. Original log in
-`cancel-before-submit/chuck-cancel-test-final.log`.
-
-**Independent fix check on `e50e7662` — Must fix remains** (TS-10.R17,
-TS-06.R35, INV §§4/6/17/18). The CLI source isolation, diagnostics and
-stale/fresh Stop checks hold. The server test blocks guard acquisition.
-Once a launch owns the guard, holding publication at `codexprofile.go:366`
-through shutdown reproduces a late database write. A real FIFO blocking the
-manifest read at line 168 reproduces it too. After five seconds
-`quiesceLifecycle` logs and returns. `Server.Start` returned nil with a
-reserved starting task and provisional agent. Only releasing publication
-returned the task to ready, after the caller could close the store. No late
-manifest or adapter start was observed. The server/runtime owner should
-settle the provisional launch and reservation before returning and fence late
-cleanup from the closed store. Check both sides of release with the guard
-already acquired. Shared evidence in `cancel-check-cli-1/independent-*`.
 
 <a id="arch-post030"></a>
 
