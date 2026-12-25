@@ -141,6 +141,7 @@ type Server struct {
 	// (TS-14.R23).
 	thinkTankOpeningSlots chan struct{}
 	roomTurns             *roomTurnService
+	roomProgression       roomProgression
 	// taskStartMu protects taskStartLocks. The locks themselves are per task, so
 	// unrelated task launches retain the configured concurrency (INV §5).
 	taskStartMu    sync.Mutex
@@ -422,6 +423,11 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		func(activity state.ThinkTankActivity) {
 			eventBus.Publish("think_tank_activity", nil, thinkTankActivityLive(activity))
 		}, s.publishThinkTankUpdate)
+	s.roomProgression = roomProgression{
+		store: stateStore, log: log,
+		launchReserved: s.launchReservedThinkTankAgent,
+		publish:        s.publishThinkTankUpdate,
+	}
 	s.newRemoteNode = func() (remote.Node, error) {
 		return remote.NewTSNetNode(filepath.Join(cfgStore.Home(), "remote", "tailscale"), remoteHostname, log)
 	}

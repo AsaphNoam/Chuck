@@ -100,6 +100,14 @@ Follow the selected skill. Archives are not live queues.
   Focused room and quota checks, focused races, `make build` and both Go variants in `make test`
   passed. Independent review of `15170fcc` found two inherited capture lifetime and size
   issues. ROOM-CAPTURE-1 and -2 closed after independent verification and the combined Go suites.
+  The next R79 checkpoint moves reserved participant setup into private room progression.
+  The room claims each slot before ordinary launch, records the outcome before publication,
+  and returns the kick decision to server. Focused shuffled plain and SQLite FTS5 race checks
+  passed across server, state and pipeline, including setup, room closure, wake and quota.
+  A direct SQLite test caught a launch without a prior slot claim. Spec checks passed.
+  Broad Go suites and build are owed on the shared pin after async questions and R83.
+  Next R79 slice is opening and turn progression over guarded admission, with judge and
+  teardown proof still owed before moving their boundaries.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests

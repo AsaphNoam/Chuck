@@ -109,7 +109,7 @@ func TestThinkTankSlowSetupEndDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan struct{})
-	go func() { defer close(done); srv.launchThinkTankSetup(context.Background(), d) }()
+	go func() { defer close(done); srv.progressThinkTank(context.Background(), d.Room.RoomID) }()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		if _, err := os.Stat(newDump); err == nil {
@@ -140,7 +140,7 @@ func TestThinkTankSlowSetupEndDeletion(t *testing.T) {
 	if err := srv.stateStore.DeleteThinkTank(d.Room.RoomID); err != nil {
 		t.Fatal(err)
 	}
-	srv.launchThinkTankSetup(context.Background(), d)
+	srv.roomProgression.launchSetup(context.Background(), d)
 	if _, err := srv.stateStore.ReadAgent("a_setup2"); !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("deleted room launched provider: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestThinkTankNewParticipantsJoinTitleGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.launchThinkTankSetup(context.Background(), d)
+	srv.progressThinkTank(context.Background(), d.Room.RoomID)
 	added, err := srv.stateStore.ReadAgent("a_group1")
 	if err != nil || added.Group != "Cache plan" {
 		t.Fatalf("new participant group = %q %v", added.Group, err)
@@ -171,7 +171,7 @@ func TestThinkTankNewParticipantsJoinTitleGroup(t *testing.T) {
 	if kept, _ := srv.stateStore.ReadAgent(existing); kept.Group != before.Group {
 		t.Fatalf("existing participant regrouped to %q", kept.Group)
 	}
-	if name, msg := srv.launchReservedThinkTankAgent(context.Background(), "a_group1", config, roomPlacement{Group: "Other"}); msg != "" || name != added.Name {
+	if name, msg := srv.launchReservedThinkTankAgent(context.Background(), "a_group1", config, roomPlacement{Group: "Other"}, ""); msg != "" || name != added.Name {
 		t.Fatalf("relaunch = %q %q", name, msg)
 	}
 	if again, _ := srv.stateStore.ReadAgent("a_group1"); again.Group != "Cache plan" {

@@ -1378,7 +1378,10 @@ filtered. Retry recording a failure without replaying an uncertain attempt.
 
 Move progression, opening slots, setup and judge work only after R59–R63 can supply reserved
 launch, guarded activation, exact-turn cancellation and guarded owned-generation stop including
-restart proof. Room policy decides eligibility and abandonment. A changed room can leave the
+restart proof. The participant setup checkpoint keeps placement, slot claims and launch outcome
+recording in private room progression. It calls the ordinary reserved launch with the committed
+identity and generation, and publishes each recorded result before requesting another pass.
+Room policy decides eligibility and abandonment. A changed room can leave the
 resumed agent idle. Pipeline Stop closes the room durably before targeting matching turns and
 marked owned launches. Preserve late-launch cleanup, private successors and pending teardown
 on failure. Keep progression local if the trial needs registry internals or teardown authority.

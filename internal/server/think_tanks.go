@@ -164,7 +164,9 @@ func (s *Server) progressThinkTank(ctx context.Context, roomID string) {
 	}
 	r := d.Room
 	if r.Phase == state.ThinkTankPhaseSetup && r.Hold == "" && r.Control == state.ThinkTankRunning {
-		s.launchThinkTankSetup(ctx, d)
+		if s.roomProgression.launchSetup(ctx, d) {
+			s.kickThinkTanks()
+		}
 		return
 	}
 	if r.Phase == state.ThinkTankPhaseEnded && r.JudgeStatus == state.ThinkTankJudgeReady {
@@ -381,77 +383,16 @@ func (s *Server) startThinkTankTurn(ctx context.Context, d state.ThinkTankDetail
 	return started
 }
 
-// launchThinkTankSetup launches reserved new participants one slot at a
-// time. A slot whose agent already exists finished launching before an
-// interruption and is marked ready rather than duplicated (TS-14.R2).
-func (s *Server) launchThinkTankSetup(ctx context.Context, d state.ThinkTankDetail) {
-	placement, placementErr := s.thinkTankPlacement(d.Room)
-	launched := false
-	for _, m := range d.Members {
-		if m.Role != state.ThinkTankRoleParticipant || m.SetupState != state.ThinkTankSetupPending {
-			continue
-		}
-		generation := mintHookToken()
-		launched = true
-		if _, err := s.stateStore.ClaimThinkTankMemberSetup(d.Room.RoomID, m.AgentID, generation); err != nil {
-			return
-		}
-		name, launchErr := "", ""
-		if placementErr != nil {
-			launchErr = "the pipeline run workspace could not be read: " + placementErr.Error()
-		} else {
-			name, launchErr = s.launchReservedThinkTankAgent(ctx, m.AgentID, m.SetupConfig, placement, generation)
-		}
-		updated, err := s.stateStore.MarkThinkTankMemberSetup(d.Room.RoomID, m.AgentID, name, launchErr, generation)
-		if err != nil {
-			s.log.Warn("mark think tank setup", "room", d.Room.RoomID, "agent", m.AgentID, "err", err)
-			return
-		}
-		s.publishThinkTankUpdate(updated)
-		if launchErr != "" {
-			return
-		}
-	}
-	if launched {
-		s.kickThinkTanks()
-	}
-}
-
 func (s *Server) interruptThinkTankOnExit(agentID, generation, cause string, ending runtime.TurnOutcome) {
 	if s.roomTurns.interruptThinkTankOnExit(agentID, generation, cause, ending) {
 		s.kickThinkTanks()
 	}
 }
 
-// roomPlacement is where a room's fresh agents start: the room-title group, or
-// for a pipeline room with a run workspace, the run's checkout and frozen run
-// group (TS-09.R62/R64).
-type roomPlacement struct {
-	Group       string
-	WorkspaceID string
-}
-
-// thinkTankPlacement resolves a room's placement from its committed pipeline
-// origin. A read failure fails closed rather than starting in the project.
-func (s *Server) thinkTankPlacement(room state.ThinkTank) (roomPlacement, error) {
-	placement := roomPlacement{Group: room.Title}
-	if room.PipelineRunID == "" {
-		return placement, nil
-	}
-	w, err := s.stateStore.ReadPipelineWorkspaceForRun(room.PipelineRunID)
-	if errors.Is(err, state.ErrNotFound) {
-		return placement, nil
-	}
-	if err != nil {
-		return placement, err
-	}
-	return roomPlacement{Group: w.RunName, WorkspaceID: w.WorkspaceID}, nil
-}
-
 // launchReservedThinkTankAgent launches a reserved room identity into its
 // placement. An identity that already exists is never relaunched or regrouped
 // (FS-21.R51, TS-14.R22).
-func (s *Server) launchReservedThinkTankAgent(ctx context.Context, agentID, config string, placement roomPlacement, launchGeneration ...string) (string, string) {
+func (s *Server) launchReservedThinkTankAgent(ctx context.Context, agentID, config string, placement roomPlacement, generation string) (string, string) {
 	if agent, err := s.stateStore.ReadAgent(agentID); err == nil {
 		if _, err := s.stateStore.ReadRunning(agentID); err == nil {
 			return agent.Name, ""
@@ -465,10 +406,6 @@ func (s *Server) launchReservedThinkTankAgent(ctx context.Context, agentID, conf
 		return "", "the saved launch settings are unreadable"
 	}
 	req.Group = placement.Group
-	generation := ""
-	if len(launchGeneration) > 0 {
-		generation = launchGeneration[0]
-	}
 	resp, ae := s.launchClaimed(ctx, req, launchOptions{AgentID: agentID, Generation: generation, WorkspaceID: placement.WorkspaceID})
 	if ae != nil {
 		return "", ae.Message
@@ -497,7 +434,7 @@ func (s *Server) launchThinkTankJudge(ctx context.Context, d state.ThinkTankDeta
 	}
 	s.publishThinkTankUpdate(reserved)
 	name, launchErr := "", ""
-	if placement, err := s.thinkTankPlacement(d.Room); err != nil {
+	if placement, err := s.roomProgression.placement(d.Room); err != nil {
 		launchErr = "the pipeline run workspace could not be read: " + err.Error()
 	} else {
 		name, launchErr = s.launchReservedThinkTankAgent(ctx, agentID, d.Room.JudgeConfig, placement, generation)
