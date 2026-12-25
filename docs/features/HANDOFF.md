@@ -95,14 +95,13 @@ Follow the selected skill. Archives are not live queues.
   A direct SQLite test caught a launch without a prior slot claim. Spec checks passed.
   Independent review of `7910bed9` closed cleanly. Eight shuffled setup, launch and Stop
   tests passed. The SQLite test rejected a launch with a different generation from its claim.
-  Broad Go suites and build are owed on the shared pin after async questions and R83.
-  The R79 opening and turn checkpoint moves bounded starts, eligibility, guarded admission
-  and start-refusal compensation into private room progression. Focused shuffled plain
-  and FTS5 race checks passed in server and state. The direct SQLite check caught
-  omitted compensation. Spec checks passed. Full Go suites and build are owed on
-  the coordinator's combined pin. Independent review of `916d9dc4` passed ten
-  focused tests twice shuffled and caught a stale-generation mutation. Next,
-  /fix ROOM-RESUME-1 and ROOM-HOLD-1 before judge and teardown proof.
+  The R79 opening and turn checkpoint in `916d9dc4` moves bounded starts, eligibility,
+  guarded admission and start-refusal compensation into private room progression.
+  ROOM-RESUME-1 and ROOM-HOLD-1 closed after independent check `tk_ed8bb69468ee70d1`
+  on `1e766b79` (TS-01.R62–R63/R79, TS-14.R2/R6/R20/R23, FS-21.R32,
+  INV §§4/5/15/17/18). Both regressions failed with the prior progression file.
+  Committed refusals settle before resume releases the claim. Pre-admission holds
+  check opportunity and pipeline ownership atomically. Next is judge and teardown proof.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -123,8 +122,10 @@ Follow the selected skill. Archives are not live queues.
   multipart cleanup, moved assignment replay, recovery and promotion. Focused FTS5 race
   checks of quota admission, unwritten markers and the state writer inventory passed.
   Process-free SQLite tests cover claim-before-write, replay and draft refusal. A mutation
-  that incorrectly transferred files on refusal failed its test. Broad checks stay with the
-  coordinator on a combined pin. Independent review of ordinary Send at `a42f13d9`
+  that incorrectly transferred files on refusal failed its test. On combined pin `06726ad5`
+  with R79, spec checks, the full FTS5 Go suite and `make build` passed. The plain
+  Go suite stopped on AGY-INSTALLED-RESTORE-TEST-1. Logs and the embed manifest are under
+  `r79-room-capture/combined-06726ad5/` in project resources. Independent review of ordinary Send at `a42f13d9`
   closed cleanly. Eleven focused server tests passed twice shuffled and two runtime
   FTS5 race checks passed. The replay test caught a dropped replay flag.
   The promotion checkpoint moves empty Steer selection and receipt settlement into a
@@ -1472,36 +1473,15 @@ live and after reload on desktop and paired phone. The shared coordinator owns
 the full Go variants and Go build. Repair evidence is under project resources
 `async-codex-questions/repair/`.
 
-### Application services R79 opening and turn progression (`916d9dc4`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Installed Antigravity restore test (`06726ad5`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Must fix** ROOM-RESUME-1 (TS-01.R62–R63/R79, TS-14.R6, INV §§4/15/18).
-  In `internal/server/think_tank_progression.go`, `startThinkTankTurn` compensates a
-  resumed attempt only on a resume error, after releasing the claim. A fake ACP
-  wrapper closed stdout after admission and stayed alive for two seconds. Runtime
-  returned `false, nil` with zero prompts. SQLite still showed an active attempt
-  without a hold until process exit. A hung adapter can block the room indefinitely.
-  Compensate every committed refusal inside the resume callback before Stop or
-  claim release. Check exact capture retirement, one failure and unchanged allowance
-  before exit, including a late exit callback. Preserve idle resume on stale selection.
-- **Must fix** ROOM-HOLD-1 (FS-21.R32, TS-14.R2/R20, INV §§5/18).
-  The same file writes participant holds by room ID alone. A probe ended discussion
-  after a failing ACP resume returned but before progression handled the result.
-  End cleared the hold and made the judge ready. The late failure restored the
-  participant hold. After judge reservation and successful launch recording,
-  `NextThinkTankOpportunity` returned no judge despite status `starting`.
-  Guard pre-admission holds atomically against the current opportunity and pipeline
-  closure, preserving independent opening eligibility across sibling revisions.
-  Verify End still admits the judge and a current resume failure still holds once.
-
-  Repair checkpoint for both findings is blocked pending independent verification.
-  Committed refusals settle the exact attempt inside the resume callback. Pre-admission
-  holds check the selected opportunity and pipeline closure in the same transaction.
-  Both server regressions failed before the repair. Focused server, state and pipeline
-  checks passed twice shuffled in plain SQLite and with `-race -tags sqlite_fts5`.
-  Adjacent quota compensation, stale exit and composition race checks passed.
-  Spec checks passed. The shared coordinator owns full Go suites and build. Independent
-  review must check the resume claim boundary, judge admission after End and opening
-  eligibility after a sibling revision before removing either finding.
+- **Worth fixing** AGY-INSTALLED-RESTORE-TEST-1 (TS-04.R137, INV §§4/17/18).
+  The plain Go suite failed in `TestAntigravityInstalledStartRefusesLauncherChangedAfterPreflight`
+  at `internal/server/antigravity_installed_identity_test.go:65`. Resume after restoring the
+  launcher bytes returned HTTP 502 with a broken pipe during initialization. Five focused
+  reruns and the full FTS5 suite passed on the same pin. Diagnose the failed child start
+  before closing the finding. Logs are under `r79-room-capture/combined-06726ad5/`
+  in project resources.
 
 ### Conversation and frontend architecture R193 (`9c386fa5`, TS-08.R193, TS-04.R144–R145) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
