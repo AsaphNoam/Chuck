@@ -523,20 +523,14 @@ type currentTurn struct {
 	// `end_turn`, so a late completion never confirms quota recovery (FS-03.R9).
 	cancelledTurnSeq int64
 	settledTurnID    string
-	// begunTurnID is the turn beginTurn has committed to the provider. A gate
-	// that is only reserved — an idle Steer awaiting its native call, a claim
-	// whose preparation may still be refused — owns no busy status, because
-	// releasing it writes none (TS-01.R44/R45, INV §5).
-	begunTurnID string
 	// Non-nil while the current prompt owns terminal settlement. EOF waits for
 	// that owner before tearing down the process and journal.
 	promptSettlement chan struct{}
 	promptOutcome    TurnOutcome
 	promptQuota      *QuotaEvidence
-	// promptDecided closes once the latest begun prompt's goroutine has either
-	// claimed promptSettlement or returned without it. The transport delivers a
-	// result before it reports EOF, so EOF waits here and a delivered result is
-	// never overtaken by the exit that followed it (TS-01.R42, INV §5).
+	// promptDecided belongs to the executing prompt through settlement. It
+	// closes once that prompt claims settlement or declines, so EOF cannot
+	// overtake a delivered result. A reservation alone has no decision.
 	promptDecided *promptDecision
 	// fileReportRequest is the one report request id this turn accepts.
 	fileReportRequest string
@@ -1418,7 +1412,6 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		return false, nil
 	}
 	as.turn.quotaContinuation = quotaContinuation
-	as.turn.begunTurnID = turnID
 	as.turn.recordConsumption = nil
 	decision := &promptDecision{ch: make(chan struct{})}
 	as.turn.promptDecided = decision
@@ -1786,6 +1779,7 @@ func (c *ChatRuntime) finishTurn(as *agentState, turnID string) (Message, string
 	as.turn.promptSettlement = nil
 	as.turn.promptQuota = nil
 	as.turn.execTurnID = ""
+	as.turn.promptDecided = nil
 	as.turn.quotaContinuation = false
 	as.releaseTurnToolInputsLocked("")
 	if observed == nil {
@@ -1824,6 +1818,10 @@ func (as *agentState) setExecTurnLocked(turnID string) {
 	as.turn.turnFailure = nil
 	as.turn.turnRateLimit = rateLimitEvidence{}
 	as.turn.liveMsg.reset()
+}
+
+func (as *agentState) hasBegunTurnLocked() bool {
+	return as.turn.turnActive && as.turn.execTurnID != "" && as.turn.promptDecided != nil
 }
 
 // reserveHeldSuccessorLocked settles the current gate and, when a follow-up is
@@ -2663,7 +2661,7 @@ func providerOutputUpdate(kind string) bool {
 // markTurnAnsweredLocked records that the provider acted on the begun turn's prompt. Caller
 // holds mu.
 func (as *agentState) markTurnAnsweredLocked() {
-	if as.turn.turnActive && as.turn.execTurnID != "" && as.turn.execTurnID == as.turn.begunTurnID {
+	if as.hasBegunTurnLocked() {
 		as.turn.answeredTurnID = as.turn.execTurnID
 		// Persist consumption before exposing the first reply or permission.
 		// A restart during a long streaming call must not offer a second Send.
@@ -2817,7 +2815,7 @@ func (c *ChatRuntime) onTransportClosed(as *agentState) {
 	}
 	turnID := as.turn.execTurnID
 	activeTurn := as.turn.turnActive && turnID != "" && turnID != as.turn.settledTurnID
-	providerBegun := activeTurn && turnID == as.turn.begunTurnID
+	providerBegun := activeTurn && as.hasBegunTurnLocked()
 	cancelEscalated := as.turn.cancelEscalated
 	cancelled := cancelEscalated || activeTurn && as.turn.cancelledTurnSeq != 0 && as.turn.cancelledTurnSeq == as.turn.turnSeq
 	outcome := resolveTurnOutcome(TurnUnknown, cancelled, true, false, nil)
@@ -3455,8 +3453,7 @@ func (c *ChatRuntime) updateOwnedBusy(as *agentState, detail, trace string) {
 func (as *agentState) ownsBusy() bool {
 	as.mu.Lock()
 	defer as.mu.Unlock()
-	return as.turn.turnActive && !as.stopped && as.turn.execTurnID != "" &&
-		as.turn.execTurnID == as.turn.begunTurnID &&
+	return as.hasBegunTurnLocked() && !as.stopped &&
 		as.turn.execTurnID != as.turn.settledTurnID && len(as.turn.pending) == 0
 }
 

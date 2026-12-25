@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,6 +10,37 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
+
+func TestRefusedReservationPreservesSettledChatContinuation(t *testing.T) {
+	a := newBeginPathAgent(t)
+	first := a.completeFirstTurn(t)
+	waitTurnSettled(t, a.c, a.id)
+	refusal := errors.New("refuse turn preparation")
+	a.c.SetQuotaManualBind(func(_, _, turnID string) error {
+		if turnID == "t_000000000002" {
+			return refusal
+		}
+		return nil
+	})
+	ctx := context.Background()
+	if err := a.c.SendPrompt(ctx, a.id, "refused"); !errors.Is(err, refusal) {
+		t.Fatalf("SendPrompt after settlement = %v, want preparation refusal", err)
+	}
+	refused := a.turn(t)
+	if refused.TurnID == first.TurnID || refused.State != "ended" || refused.Outcome != "not_started" {
+		t.Fatalf("refused turn row = %+v, want a distinct ended reservation", refused)
+	}
+	var owner string
+	if err := a.r.ContinueSettledChat(a.id, a.generation, func(settled string) (string, error) {
+		owner = settled
+		return "continue first", nil
+	}); err != nil || owner != first.TurnID {
+		t.Fatalf("continuation owner = %q, err=%v, want %q", owner, err, first.TurnID)
+	}
+	if got := waitForPrompts(t, a.promptLog, 2); len(got) != 2 || got[0] != "first" || got[1] != "do the work\n\ncontinue first" {
+		t.Fatalf("provider prompts = %q, want original and continuation", got)
+	}
+}
 
 // beginPathAgent is one idle chat agent on the hold_turn scenario with a launch
 // generation, so every begin writes its per-turn row (a spec with no generation

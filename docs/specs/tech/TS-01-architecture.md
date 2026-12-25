@@ -1240,7 +1240,7 @@ orphan verification, bounded parallel stop and late-generation fencing across re
 
 ### Chat turn reservation and handoff
 
-**R65 (planned) — Install a reservation once under the turn lock.** Within R44–R45 and
+**R65 (implemented 2026-12-25) — Install a reservation once under the turn lock.** Within R44–R45 and
 R54, share the operation that advances the sequence, occupies the gate and installs the
 executing identity with its existing per-turn resets. Use it for direct claims, newly
 claimed queue entries and a Steer fallback that needs a successor. Compute the prospective
@@ -1256,7 +1256,7 @@ Share the inverse for abandoned reservations that currently clear both the gate 
 identity. Retain caller-specific eligibility, reset timing, compensation and retry rules.
 Never turn refusal into ordinary completion or release the gate between eligible owners.
 
-**R66 (planned) — Scope the prompt decision to the executing turn.** Use the existing
+**R66 (implemented 2026-12-25) — Scope the prompt decision to the executing turn.** Use the existing
 prompt decision installed at R45's final begin check as the evidence that the current
 reservation began. Retire the separate `begunTurnID`. Detach the decision under the same
 lock when completion clears the executing identity, before any successor reservation.

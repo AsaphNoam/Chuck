@@ -693,6 +693,24 @@ func TestSteerPromptRequiredRunsAHostOwnedTurn(t *testing.T) {
 	)
 	settling, finishOriginal := blockSettlement(c)
 	defer finishOriginal()
+	as, lookupErr := c.lookup(h.AgentID)
+	if lookupErr != nil {
+		t.Fatal(lookupErr)
+	}
+	as.mu.Lock()
+	as.strictReports = true
+	as.mu.Unlock()
+	const fallbackTurn = "t_000000000002"
+	preparing, startFallback := make(chan struct{}), make(chan struct{})
+	releaseFallback := sync.OnceFunc(func() { close(startFallback) })
+	defer releaseFallback()
+	c.SetQuotaManualBind(func(_, _, turnID string) error {
+		if turnID == fallbackTurn {
+			close(preparing)
+			<-startFallback
+		}
+		return nil
+	})
 	const requestID = "late-correction"
 	c.SetMessageOutcomeHandler(c.store.SetAttachmentDelivery)
 	if err := c.store.CreateAttachmentReceipt(state.AttachmentReceipt{
@@ -742,11 +760,50 @@ func TestSteerPromptRequiredRunsAHostOwnedTurn(t *testing.T) {
 		t.Fatalf("fallback waiting on the original turn: delivery=%q err=%v, want claimed", receipt.Delivery, readErr)
 	}
 	finishOriginal()
+	select {
+	case <-preparing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("fallback did not reach preparation")
+	}
+	if as.ownsBusy() {
+		t.Error("reserved fallback inherited the old prompt's busy authority")
+	}
+	as.mu.Lock()
+	as.markTurnAnsweredLocked()
+	as.mu.Unlock()
+	if as.turnAnswered(fallbackTurn) {
+		t.Error("correlated activity marked the reserved fallback consumed")
+	}
+	if err := c.WithTaskReportTurn(h.AgentID, as.generation, fallbackTurn, func() error {
+		t.Error("strict report accepted for a reserved fallback")
+		return nil
+	}); !errors.Is(err, ErrTaskReportTurn) {
+		t.Errorf("report eligibility for reserved fallback = %v", err)
+	}
+	receipt, readErr = c.store.AttachmentReceipt(h.AgentID, requestID)
+	if readErr != nil || receipt.Delivery != "claimed" || receipt.ClaimTurnID != fallbackTurn {
+		t.Errorf("reserved fallback receipt = %+v err=%v, want original claim on %s", receipt, readErr, fallbackTurn)
+	}
+	releaseFallback()
 	if got := waitForPrompts(t, promptLog, 2); got[1] != "late correction" {
 		t.Fatalf("provider prompts = %v, want unchanged fallback once", got)
 	}
 	waitForChunk(t, ch, "working")
 	waitForRuntimeStatus(t, c, h.AgentID, "busy")
+	receipt, readErr = c.store.AttachmentReceipt(h.AgentID, requestID)
+	if readErr != nil || receipt.Delivery != "submitted" || receipt.ClaimTurnID != fallbackTurn {
+		t.Fatalf("fallback receipt after begin = %+v err=%v, want same request submitted on turn 2", receipt, readErr)
+	}
+	if !as.ownsBusy() || !as.turnAnswered(fallbackTurn) {
+		t.Error("executing fallback did not own busy and consumption")
+	}
+	accepted := false
+	if err := c.WithTaskReportTurn(h.AgentID, as.generation, fallbackTurn, func() error {
+		accepted = true
+		return nil
+	}); err != nil || !accepted {
+		t.Errorf("report eligibility for executing fallback: accepted=%v err=%v", accepted, err)
+	}
 
 	if cancelled, err := c.Cancel(context.Background(), h.AgentID); err != nil || !cancelled {
 		t.Fatalf("Cancel fallback = %v err %v, want cancelled", cancelled, err)

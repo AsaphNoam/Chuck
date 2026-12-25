@@ -56,7 +56,11 @@ Follow the selected skill. Archives are not live queues.
   and abandonment. The consumed Steer baseline reused turn 2 for a distinct Send.
   Focused FTS5 checks passed for a fresh claim, failed claim, Cancel grace and
   blocked write, both receipt-bearing cancelled fallbacks, and held ordering.
-  Next is R66 and focused race coverage. Full suites follow FACTORY-031.
+  R66 retires prompt authority at settlement. Two shuffled FTS5 runtime race runs
+  passed for the reservation, receipt, exit, quota and cancellation cases.
+  Retaining the old decision failed all three authority assertions before fallback
+  begin. A refused reservation preserved settled-chat continuation. Spec checks
+  passed. Focused room checks are running. Full suites follow FACTORY-031.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
