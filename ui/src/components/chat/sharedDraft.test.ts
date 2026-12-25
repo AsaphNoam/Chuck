@@ -8,6 +8,8 @@ type Shared = {
   records: Map<string, unknown>;
   failWrite?: boolean;
   dispatch?: (request: RequestInit) => Promise<unknown>;
+  admission?: "accepted" | "refused";
+  acknowledge?: (requestId: string, token: string) => Promise<unknown>;
 };
 const shared = (globalThis as unknown as { __sharedDrafts: Shared }).__sharedDrafts ??= { records: new Map() };
 
@@ -36,8 +38,10 @@ vi.mock("../../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/client")>()),
   dispatchPrompt: async (_agentId: string, request: RequestInit) =>
     (globalThis as unknown as { __sharedDrafts: Shared }).__sharedDrafts.dispatch!(request),
-  getDraftAdmission: async () => "unresolved",
-  settleDraftHandoff: async () => undefined,
+  getDraftAdmission: async () =>
+    (globalThis as unknown as { __sharedDrafts: Shared }).__sharedDrafts.admission ?? "unresolved",
+  settleDraftHandoff: async (_agentId: string, requestId: string, token: string) =>
+    (globalThis as unknown as { __sharedDrafts: Shared }).__sharedDrafts.acknowledge?.(requestId, token),
 }));
 
 type Tab = {
@@ -77,6 +81,8 @@ beforeEach(() => {
   shared.records.clear();
   shared.failWrite = false;
   shared.dispatch = undefined;
+  shared.admission = undefined;
+  shared.acknowledge = undefined;
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -333,5 +339,63 @@ describe("shared chat draft ownership (FS-03.R36/R133, TS-08.R186)", () => {
     a.drafts.removeChatDraft("a_removed");
     await vi.waitFor(() => expect(stored("a_removed")).toBeUndefined());
     expect(a.drafts.getChatDraft("a_removed")).toBe("");
+  });
+
+  const withdrawn = {
+    handoff_token: "hand_1", handoff_expires_at: new Date(Date.now() + 600_000).toISOString(),
+    message: { request_id: "original", text: "Withdrawn text" },
+  } as Parameters<Tab["queue"]["storeWithdrawnDraft"]>[1];
+
+  // TS-08.R186/R188: a lost reply is not a refusal, even after a reload.
+  it.each(["accepted", "refused"] as const)("holds an unresolved tracked Send across reload until it is %s", async (admission) => {
+    const id = "tracked-reload";
+    const tab = await openTab(id);
+    await tab.queue.storeWithdrawnDraft(id, withdrawn);
+    const dispatch = vi.fn(async (_request: RequestInit) => { throw new Error("Lost response"); });
+    shared.dispatch = dispatch;
+    const first = mountDelivery(tab, id);
+    await act(async () => first.result.current.deliver("Withdrawn text", []));
+    const sentId = JSON.parse(String(dispatch.mock.calls[0][0].body)).request_id;
+    first.unmount();
+
+    const reloaded = await openTab(id);
+    const second = mountDelivery(reloaded, id);
+    expect(second.result.current.trackedSends.map((send) => send.requestId)).toEqual([sentId]);
+    expect(reloaded.drafts.getChatDraft(id)).toBe("");
+    expect(dispatch).toHaveBeenCalledTimes(1);
+
+    shared.admission = admission;
+    await act(async () => second.result.current.checkTracked());
+    expect(second.result.current.trackedSends).toEqual([]);
+    expect(storedText(id)).toBe(admission === "refused" ? "Withdrawn text" : "");
+    await act(async () => second.result.current.checkTracked());
+    expect(reloaded.drafts.getChatDraft(id)).toBe(admission === "refused" ? "Withdrawn text" : "");
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies withdrawn text once when the acknowledgement reply is lost or late", async () => {
+    const id = "late-acknowledgement";
+    const acknowledged: string[][] = [];
+    let answerLate!: () => void;
+    shared.acknowledge = (...exact) => {
+      acknowledged.push(exact);
+      return new Promise<void>((resolve) => { answerLate = resolve; });
+    };
+    const first = await openTab(id);
+    const late = first.queue.storeWithdrawnDraft(id, withdrawn);
+    await vi.waitFor(() => expect(acknowledged).toHaveLength(1));
+    expect(storedText(id)).toBe("");
+    expect(stored(id)?.slots).toHaveLength(1);
+
+    shared.acknowledge = async (...exact) => { acknowledged.push(exact); };
+    const reloaded = await openTab(id);
+    await vi.waitFor(() => expect(storedText(id)).toBe("Withdrawn text"));
+    expect(acknowledged).toEqual([["original", "hand_1"], ["original", "hand_1"]]);
+    reloaded.drafts.setChatDraft(id, "Withdrawn text, edited");
+    await settle(reloaded, id);
+
+    answerLate();
+    await late;
+    expect(storedText(id)).toBe("Withdrawn text, edited");
   });
 });

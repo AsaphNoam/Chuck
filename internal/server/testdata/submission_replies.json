@@ -1,0 +1,727 @@
+[
+  {
+    "name": "send-claimed",
+    "operation": "send",
+    "prior": "Idle chat. The turn is reserved and nothing has been written to the provider.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "sent",
+      "attachment_delivery": "claimed",
+      "after_seq": 0,
+      "held_id": ""
+    }
+  },
+  {
+    "name": "send-replay-writing",
+    "operation": "send",
+    "prior": "The same request was admitted and its provider write is in progress.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "sent",
+      "attachment_delivery": "writing",
+      "after_seq": 0,
+      "held_id": ""
+    }
+  },
+  {
+    "name": "send-replay-submitted",
+    "operation": "send",
+    "prior": "The same request was held first, then sent when the turn ended.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "sent",
+      "attachment_delivery": "submitted",
+      "after_seq": 0,
+      "held_id": "",
+      "revision": 1
+    }
+  },
+  {
+    "name": "send-held",
+    "operation": "send",
+    "prior": "A turn is running and the queue has room.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "held",
+      "attachment_delivery": "held",
+      "after_seq": 12,
+      "held_id": "held-1",
+      "revision": 1
+    }
+  },
+  {
+    "name": "send-queued",
+    "operation": "send",
+    "prior": "The agent's assignment must continue first and retains the message.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "queued",
+      "attachment_delivery": "queued",
+      "after_seq": 0,
+      "held_id": ""
+    }
+  },
+  {
+    "name": "send-quota-pending",
+    "operation": "send",
+    "prior": "Replay. The write outcome is unknown and automatic quota continuation still owns the input.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "quota_pending",
+      "attachment_delivery": "unknown",
+      "after_seq": 0,
+      "held_id": ""
+    }
+  },
+  {
+    "name": "send-replay-released",
+    "operation": "send",
+    "prior": "The same request was accepted, then released to recovery before it was written.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "released",
+      "attachment_delivery": "released",
+      "after_seq": 0,
+      "held_id": ""
+    }
+  },
+  {
+    "name": "send-replay-withdrawing",
+    "operation": "send",
+    "prior": "The same request was held. Another view is withdrawing it into a draft and has not acknowledged the transfer.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "released",
+      "attachment_delivery": "withdrawing",
+      "after_seq": 0,
+      "held_id": "",
+      "revision": 1
+    }
+  },
+  {
+    "name": "send-uncertain",
+    "operation": "send",
+    "prior": "The provider write may have been partial and no quota continuation owns it.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "delivery_uncertain",
+        "message": "This message may already have reached the agent. Inspect history; recover it only with a deliberate new Send.",
+        "details": {
+          "agent_id": "agent-1",
+          "request_id": "req-1",
+          "recovery": "/api/sessions/agent-1/prompt"
+        }
+      }
+    }
+  },
+  {
+    "name": "send-replay-refused",
+    "operation": "send",
+    "prior": "The same request already has a definite failed receipt.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "conflict",
+        "message": "The message was refused and was not delivered; send it again deliberately."
+      }
+    }
+  },
+  {
+    "name": "send-id-conflict",
+    "operation": "send",
+    "prior": "The request ID already belongs to an accepted message with other content.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "conflict",
+        "message": "request id already belongs to different content"
+      }
+    }
+  },
+  {
+    "name": "send-queue-full",
+    "operation": "send",
+    "prior": "A turn is running and five messages are queued.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "queue_full",
+        "message": "Queue full (5 of 5). Your message is kept; send it after a queued message goes out or withdraw one."
+      }
+    }
+  },
+  {
+    "name": "send-acceptance-unverified",
+    "operation": "send",
+    "prior": "Delivery failed and the receipt could not be read afterwards.",
+    "status": 500,
+    "body": {
+      "error": {
+        "code": "internal",
+        "message": "cannot verify message acceptance"
+      }
+    }
+  },
+  {
+    "name": "send-files-claimed",
+    "operation": "send_files",
+    "prior": "Idle chat. The turn is reserved and nothing has been written to the provider.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [
+        {
+          "id": "asset-1",
+          "name": "notes.txt",
+          "mime_type": "text/plain",
+          "size": 5,
+          "sha256": "ab5aa97074c454a0632057e704220d9a6678fbf773a0a5806fc09b8173b07309",
+          "kind": "file"
+        }
+      ],
+      "delivery": "sent",
+      "attachment_delivery": "claimed",
+      "after_seq": 0,
+      "held_id": ""
+    }
+  },
+  {
+    "name": "send-files-held",
+    "operation": "send_files",
+    "prior": "A turn is running and the queue has room.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [
+        {
+          "id": "asset-1",
+          "name": "notes.txt",
+          "mime_type": "text/plain",
+          "size": 5,
+          "sha256": "ab5aa97074c454a0632057e704220d9a6678fbf773a0a5806fc09b8173b07309",
+          "kind": "file"
+        }
+      ],
+      "delivery": "held",
+      "attachment_delivery": "held",
+      "after_seq": 12,
+      "held_id": "held-1",
+      "revision": 1
+    }
+  },
+  {
+    "name": "send-files-queued",
+    "operation": "send_files",
+    "prior": "The agent's assignment must continue first and retains the message.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [
+        {
+          "id": "asset-1",
+          "name": "notes.txt",
+          "mime_type": "text/plain",
+          "size": 5,
+          "sha256": "ab5aa97074c454a0632057e704220d9a6678fbf773a0a5806fc09b8173b07309",
+          "kind": "file"
+        }
+      ],
+      "delivery": "queued",
+      "attachment_delivery": "queued",
+      "after_seq": 0,
+      "held_id": ""
+    }
+  },
+  {
+    "name": "send-files-quota-pending",
+    "operation": "send_files",
+    "prior": "Replay. The write outcome is unknown and automatic quota continuation still owns the input.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [
+        {
+          "id": "asset-1",
+          "name": "notes.txt",
+          "mime_type": "text/plain",
+          "size": 5,
+          "sha256": "ab5aa97074c454a0632057e704220d9a6678fbf773a0a5806fc09b8173b07309",
+          "kind": "file"
+        }
+      ],
+      "delivery": "quota_pending",
+      "attachment_delivery": "unknown",
+      "after_seq": 0,
+      "held_id": ""
+    }
+  },
+  {
+    "name": "send-files-released",
+    "operation": "send_files",
+    "prior": "Accepted, then released to recovery before it was written.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [
+        {
+          "id": "asset-1",
+          "name": "notes.txt",
+          "mime_type": "text/plain",
+          "size": 5,
+          "sha256": "ab5aa97074c454a0632057e704220d9a6678fbf773a0a5806fc09b8173b07309",
+          "kind": "file"
+        }
+      ],
+      "delivery": "released",
+      "attachment_delivery": "released",
+      "after_seq": 0,
+      "held_id": ""
+    }
+  },
+  {
+    "name": "send-files-uncertain",
+    "operation": "send_files",
+    "prior": "The provider write may have been partial and no quota continuation owns it.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "delivery_uncertain",
+        "message": "This message may already have reached the agent. Inspect history; recover it only with a deliberate new Send.",
+        "details": {
+          "agent_id": "agent-1",
+          "request_id": "req-1",
+          "recovery": "/api/sessions/agent-1/prompt"
+        }
+      }
+    }
+  },
+  {
+    "name": "send-files-unsupported",
+    "operation": "send_files",
+    "prior": "The runtime does not accept native image input.",
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "attachment_capability",
+        "message": "This agent does not support native image input; select an image-capable runtime or remove the image"
+      }
+    }
+  },
+  {
+    "name": "steer-running-turn",
+    "operation": "steer",
+    "prior": "A turn is running and the adapter injected the message.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "sent",
+      "attachment_delivery": "submitted",
+      "after_seq": 0,
+      "held_id": "",
+      "outcome": "steered"
+    }
+  },
+  {
+    "name": "steer-new-turn",
+    "operation": "steer",
+    "prior": "The running turn ended first, so the message started a new one.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "sent",
+      "attachment_delivery": "submitted",
+      "after_seq": 0,
+      "held_id": "",
+      "outcome": "new_turn"
+    }
+  },
+  {
+    "name": "steer-replay-without-outcome",
+    "operation": "steer",
+    "prior": "Replay. The provider acknowledged the message and its outcome is not recorded yet.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "sent",
+      "attachment_delivery": "submitted",
+      "after_seq": 0,
+      "held_id": "",
+      "outcome": ""
+    }
+  },
+  {
+    "name": "steer-files-running-turn",
+    "operation": "steer_files",
+    "prior": "A turn is running and the adapter injected the message.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [
+        {
+          "id": "asset-1",
+          "name": "notes.txt",
+          "mime_type": "text/plain",
+          "size": 5,
+          "sha256": "ab5aa97074c454a0632057e704220d9a6678fbf773a0a5806fc09b8173b07309",
+          "kind": "file"
+        }
+      ],
+      "delivery": "sent",
+      "attachment_delivery": "submitted",
+      "after_seq": 0,
+      "held_id": "",
+      "outcome": "steered"
+    }
+  },
+  {
+    "name": "steer-uncertain",
+    "operation": "steer",
+    "prior": "The adapter did not acknowledge the message.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "delivery_uncertain",
+        "message": "This message may already have reached the agent. Inspect history; recover it only with a deliberate new Send.",
+        "details": {
+          "agent_id": "agent-1",
+          "request_id": "req-1",
+          "recovery": "/api/sessions/agent-1/prompt"
+        }
+      }
+    }
+  },
+  {
+    "name": "steer-refused",
+    "operation": "steer",
+    "prior": "The adapter definitely refused the message.",
+    "status": 500,
+    "body": {
+      "error": {
+        "code": "internal",
+        "message": "The agent refused this steered message; nothing was delivered."
+      }
+    }
+  },
+  {
+    "name": "promote-running-turn",
+    "operation": "promote",
+    "prior": "The displayed queue head was injected into the running turn.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "sent",
+      "attachment_delivery": "submitted",
+      "after_seq": 0,
+      "held_id": "",
+      "outcome": "steered",
+      "revision": 1
+    }
+  },
+  {
+    "name": "promote-new-turn",
+    "operation": "promote",
+    "prior": "The running turn ended first, so the displayed queue head started a new one.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "sent",
+      "attachment_delivery": "submitted",
+      "after_seq": 0,
+      "held_id": "",
+      "outcome": "new_turn",
+      "revision": 1
+    }
+  },
+  {
+    "name": "promote-still-held",
+    "operation": "promote",
+    "prior": "Steer was refused before it claimed the displayed queue head, which stays queued.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "held",
+      "attachment_delivery": "held",
+      "after_seq": 12,
+      "held_id": "held-1",
+      "revision": 1
+    }
+  },
+  {
+    "name": "promote-stale-hold",
+    "operation": "promote",
+    "prior": "The displayed queue head was already sent, replaced or withdrawn.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "held_changed",
+        "message": "held message changed; reload before steering"
+      }
+    }
+  },
+  {
+    "name": "promote-uncertain",
+    "operation": "promote",
+    "prior": "The adapter did not acknowledge the displayed queue head.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "delivery_uncertain",
+        "message": "This message may already have reached the agent. Inspect history; recover it only with a deliberate new Send.",
+        "details": {
+          "agent_id": "agent-1",
+          "request_id": "req-1",
+          "recovery": "/api/sessions/agent-1/prompt"
+        }
+      }
+    }
+  },
+  {
+    "name": "send-now-claimed",
+    "operation": "send_now",
+    "prior": "The turn gate is free and the queue head is admitted.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "sent",
+      "attachment_delivery": "claimed",
+      "after_seq": 0,
+      "held_id": "",
+      "revision": 1
+    }
+  },
+  {
+    "name": "send-now-waiting",
+    "operation": "send_now",
+    "prior": "A started quota continuation holds the turn gate, so the head waits with a pending admission.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "held",
+      "attachment_delivery": "held",
+      "after_seq": 12,
+      "held_id": "held-1",
+      "revision": 1
+    }
+  },
+  {
+    "name": "send-now-quota-pending",
+    "operation": "send_now",
+    "prior": "Replay. The head's write outcome is unknown and automatic quota continuation still owns it.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "quota_pending",
+      "attachment_delivery": "unknown",
+      "after_seq": 0,
+      "held_id": "",
+      "revision": 1
+    }
+  },
+  {
+    "name": "send-now-released",
+    "operation": "send_now",
+    "prior": "Replay. The head was released to recovery before it was written.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "released",
+      "attachment_delivery": "released",
+      "after_seq": 0,
+      "held_id": "",
+      "revision": 1
+    }
+  },
+  {
+    "name": "send-now-uncertain",
+    "operation": "send_now",
+    "prior": "The head's write outcome is unknown and no quota continuation owns it.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "delivery_uncertain",
+        "message": "This message may already have reached the agent. Inspect history; recover it only with a deliberate new Send.",
+        "details": {
+          "agent_id": "agent-1",
+          "request_id": "req-1",
+          "recovery": "/api/sessions/agent-1/prompt"
+        }
+      }
+    }
+  },
+  {
+    "name": "send-now-turn-active",
+    "operation": "send_now",
+    "prior": "An ordinary turn is running.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "turn_active",
+        "message": "A turn is running. The oldest queued message sends when it ends, or Steer it in."
+      }
+    }
+  },
+  {
+    "name": "send-now-stale-hold",
+    "operation": "send_now",
+    "prior": "The displayed entry is no longer the head at that revision.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "held_changed",
+        "message": "This queued message changed or is no longer pending. Refresh the queue and try again."
+      }
+    }
+  },
+  {
+    "name": "recovery-claimed",
+    "operation": "send_recovery",
+    "prior": "The recovery offer is available and the chat is idle.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "sent",
+      "attachment_delivery": "claimed",
+      "after_seq": 0,
+      "held_id": ""
+    }
+  },
+  {
+    "name": "recovery-quota-pending",
+    "operation": "send_recovery",
+    "prior": "Replay. The write outcome is unknown and automatic quota continuation still owns the input.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "quota_pending",
+      "attachment_delivery": "unknown",
+      "after_seq": 0,
+      "held_id": ""
+    }
+  },
+  {
+    "name": "recovery-released",
+    "operation": "send_recovery",
+    "prior": "Replay. The recovered Send was released again before it was written.",
+    "status": 202,
+    "body": {
+      "accepted": true,
+      "agent_id": "agent-1",
+      "request_id": "req-1",
+      "attachments": [],
+      "delivery": "released",
+      "attachment_delivery": "released",
+      "after_seq": 0,
+      "held_id": ""
+    }
+  },
+  {
+    "name": "recovery-changed",
+    "operation": "send_recovery",
+    "prior": "The offer was already dismissed, claimed or taken over by automation.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "recovery_changed",
+        "message": "This recovered message is no longer available for this action. Refresh its delivery status."
+      }
+    }
+  },
+  {
+    "name": "recovery-uncertain",
+    "operation": "send_recovery",
+    "prior": "The provider write may have been partial and no quota continuation owns it.",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "delivery_uncertain",
+        "message": "This message may already have reached the agent. Inspect history; recover it only with a deliberate new Send.",
+        "details": {
+          "agent_id": "agent-1",
+          "request_id": "req-1",
+          "recovery": "/api/sessions/agent-1/prompt"
+        }
+      }
+    }
+  }
+]

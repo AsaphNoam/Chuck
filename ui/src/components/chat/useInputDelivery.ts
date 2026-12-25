@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { QUEUED_FOR_ASSIGNMENT_NOTICE, admittedAttachmentDelivery, dispatchPrompt, encodePrompt, getDraftAdmission, steerPrompt, unacceptedInputDelivery, type DraftAdmission, type PromptResult, type SteerResult } from "../../api/client";
+import { QUEUED_FOR_ASSIGNMENT_NOTICE, dispatchPrompt, encodePrompt, getDraftAdmission, steerPrompt, type DraftAdmission, type PromptResult, type SteerResult } from "../../api/client";
 import { activateQueueDraftStorage, chatDraftRevision, clearSentChatDraft, discardChatDraft, getChatDraft, republishChatDraft } from "./drafts";
 import {
-  attachmentErrorForStorage, chatDraftRequestId, clearPendingAttachmentSend, isDefiniteSendRefusal,
+  attachmentErrorForStorage, chatDraftRequestId, clearPendingAttachmentSend,
   persistPendingAttachmentSend, removeAcceptedAttachments, restoreAttachments, restorePendingAttachmentSend,
   newRequestId, subscribePendingSendCleared, type DraftAttachment, type PendingAttachmentSend,
 } from "./attachments";
 import { renewDraftRequestId } from "./draftIndex";
 import { OUTCOME_TOAST_MS, useUiStore } from "../../store/uiStore";
 import { trackQueuedNotice } from "../../lib/queuedNotice";
+import { interpretSubmissionError, interpretSubmissionReply, needsRecovery, type SubmissionReply } from "./submissionReply";
 import { currentQueuedDraft, markQueuedDraft, refreshTrackedSends, reserveQueuedSend, subscribeTrackedSends, trackedSendText, type TrackedSend } from "./queueDraft";
 
 function sameAttachmentSet(left: DraftAttachment[], right: DraftAttachment[]) {
@@ -74,13 +75,13 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
 
   // Every accepted Send acknowledges a waiting queue here, withdrawn text
   // included. Call it at acceptance: later storage cleanup can be slow.
-  const acknowledgeWaiting = (result: PromptResult, requestId: string) => {
-    if (result.delivery === "queued" && !view.phone) trackQueuedNotice(agentId, requestId);
+  const acknowledgeWaiting = ({ disposition }: SubmissionReply, requestId: string) => {
+    if (disposition === "queued" && !view.phone) trackQueuedNotice(agentId, requestId);
     if (!view.phone || currentAgent.current !== agentId) return;
-    if (result.delivery === "queued") {
+    if (disposition === "queued") {
       if (view.setQueuedNotice) view.setQueuedNotice(requestId);
       else view.setNotice(QUEUED_FOR_ASSIGNMENT_NOTICE);
-    } else if (result.delivery === "held" || result.attachment_delivery === "held") {
+    } else if (disposition === "held") {
       view.setNotice(HELD_NOTICE);
     }
   };
@@ -176,23 +177,30 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
       } else {
         prompt = await dispatchPrompt(agentId, promptRequest!);
       }
-      const status = (prompt ?? steered)?.attachment_delivery;
-      const unsuccessful = unacceptedInputDelivery((prompt ?? steered)!);
-      if (unsuccessful === "released" || unsuccessful === "unknown") {
-        error(unsuccessful === "released"
+      const reply = interpretSubmissionReply((prompt ?? steered)!, hasFiles);
+      const { disposition } = reply;
+      if (disposition === "released" || disposition === "unknown") {
+        error(disposition === "released"
           ? "This message was released for recovery. Restore it from the conversation before sending again."
           : "Delivery could not be confirmed. Check the conversation for the recovered message.");
         await retainForRecovery();
         return;
       }
-      const quotaPending = prompt?.delivery === "quota_pending";
-      if (unsuccessful === "failed" || (hasFiles && !quotaPending && !admittedAttachmentDelivery(status) && status !== "held" && status !== "queued")) {
+      const quotaPending = disposition === "quota_pending";
+      if (disposition === "failed" || disposition === "unconfirmed") {
         restoreHiddenDraft();
         error("Delivery could not be confirmed. The draft remains available to retry.");
         return;
       }
       if (prompt && !quotaPending) projection.acceptPrompt?.(prompt, pending, beforeSeq);
-      if (prompt && !quotaPending) acknowledgeWaiting(prompt, prompt.request_id || pending.requestId);
+      if (prompt && !quotaPending) acknowledgeWaiting(reply, prompt.request_id || pending.requestId);
+      if (steered && promoting && disposition === "held") {
+        // Refused before it claimed the entry: the message is still queued, so
+        // nothing was steered and its pending row must stay.
+        if (ownsView()) view.setNotice(HELD_NOTICE);
+        projection.refreshRecovery();
+        return;
+      }
       if (steered) await projection.acceptSteer(steered, options.held?.id);
       // Hydration can change the tab-local revision before a restored retry.
       // Its saved mark still identifies the original submission.
@@ -221,42 +229,40 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
         const outcome = (text: string) => view.phone
           ? view.setNotice(text)
           : useUiStore.getState().pushNotice(text, undefined, undefined, OUTCOME_TOAST_MS);
-        if (steered && view.phone && status === "held") view.setNotice(HELD_NOTICE);
-        else if (steered) outcome(steered.outcome === "steered"
+        if (reply.turn) outcome(reply.turn === "steered"
           ? "Delivered into the running turn."
           : "That turn had already ended — sent as a new turn.");
       }
-      if (prompt?.delivery === "queued" || quotaPending) projection.refreshRecovery();
+      if (disposition === "queued" || quotaPending) projection.refreshRecovery();
       if (persist) void clearPendingAttachmentSend(agentId, pending.requestId).catch(() =>
         storageError("Message was sent, but its retry receipt could not be cleared from browser storage."));
     } catch (reason) {
       const message = reason instanceof Error && reason.message ? reason.message : view.phone ? String(reason) : "the agent may have stopped";
       const code = (reason as { code?: string } | null)?.code;
-      const uncertain = code === "delivery_uncertain"
-        || (!view.phone && /delivery[_ ]uncertain|may already have reached/i.test(message));
-      if (uncertain) {
+      const failure = interpretSubmissionError(reason);
+      if (failure === "uncertain") {
         await retainForRecovery();
         error(view.phone ? message : pending.steer
           ? "Steer delivery is uncertain — the message may have reached the agent. Do not retry Steer; use Send deliberately if needed."
           : "Send delivery is uncertain — the message may have reached the agent. Check recovery/history, then use Send deliberately if needed.");
       } else if (persist) {
-        if (isDefiniteSendRefusal(reason)) {
+        if (failure === "refused") {
           if (ownsView()) setRetry(null);
           try { await clearPendingAttachmentSend(agentId, pending.requestId); } catch { storageError(); }
           error(view.phone ? message : `Could not send — ${message}.`);
         } else {
           error(view.phone ? message : `Could not send — ${message}. Your message is still available to retry.`);
         }
-      } else if (view.phone || managed) {
-        error(message);
       } else if (pending.steer) {
-        if (code === "held_changed") projection.refreshRecovery();
+        if (code === "held_changed" && !view.phone) projection.refreshRecovery();
         // The server answered with a refusal, so it holds a failed receipt for
         // this ID; a retry of the unchanged draft must ask the adapter again.
         else if (!promoting && pending.requestId === draftRequestId && typeof (reason as { status?: unknown } | null)?.status === "number") {
           renewDraftRequestId(agentId);
         }
-        error(`Could not steer — ${message}.`);
+        error(view.phone ? message : `Could not steer — ${message}.`);
+      } else if (view.phone || managed) {
+        error(message);
       } else if (chatDraftRevision(agentId) === pending.revision) {
         restoreHiddenDraft();
         error(`Failed to send — ${message}. Your message was restored.`);
@@ -274,11 +280,12 @@ export function useInputDelivery(agentId: string, projection: Projection, view: 
     try {
       const response = await dispatchPrompt(agentId, request);
       decision = "accepted";
-      if (unacceptedInputDelivery(response)) {
+      const reply = interpretSubmissionReply(response, send.files.length > 0);
+      if (needsRecovery(reply)) {
         message = "This message is available in recovery. Check its delivery outcome there.";
-      } else if (response.delivery !== "quota_pending") {
+      } else if (reply.disposition !== "quota_pending") {
         projection.acceptPrompt?.(response, { ...send, text: trackedSendText(send), steer: false }, projection.beforeSend?.() ?? 0);
-        acknowledgeWaiting(response, response.request_id || send.requestId);
+        acknowledgeWaiting(reply, response.request_id || send.requestId);
       }
     } catch (reason) {
       decision = await getDraftAdmission(agentId, send.requestId).catch(() => "unresolved");

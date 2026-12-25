@@ -100,6 +100,16 @@ Follow the selected skill. Archives are not live queues.
   now takes the shared startup slot. Archive gate work can proceed independently
   after coordinating server ownership with application services.
 
+- [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)
+  — R188's UI slice is ready for independent review, scheduled by the orchestrator. Review the
+  43 wire examples in `internal/server/testdata/submission_replies.json` before the
+  application-services owner compares Go writers with them (TS-01.R83). The slice also fixes a
+  withdrawing replay shown as sent, an unsteered held message shown as sent, a Steer outcome the
+  reply did not name, and a refused phone Steer that kept its spent request ID. A refused Steer
+  with files still keeps its spent ID on both shells, because the reply is an untyped 500.
+  Next is R189. Its storage and `AgentScreen.tsx` owners released their files in `3119fa01`
+  and `b369fa7c`. R190 precedes R191, and R193 waits on TS-04.R144–R145.
+
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
 [Ready changes](../ready-changes/README.md) has their status.
 

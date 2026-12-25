@@ -1,6 +1,6 @@
 # Share conversation behavior and isolate shell effects
 
-**State:** Waiting to start
+**State:** In progress. R188's UI side is ready for review. R189 is next.
 **Why:** The operator wants desktop and phone to share conversation rules while preserving their different interaction and history behavior.
 **Relevant requirements:** [TS-08.R188–R193](../specs/tech/TS-08-frontend-presentation.md#220-conversation-ownership-across-desktop-and-phone),
 TS-03.R74/R97/R99, TS-13.R18/R28–R29/R34, FS-03.R2–R5/R12/R36/R48–R50/R81–R86/R100/R118/R124–R129/R132–R137,
@@ -24,6 +24,8 @@ separate. Recheck their landed contracts before each overlapping slice.
    submitted, released, refusal, 409 delivery_uncertain, 202 quota_pending with unknown,
    Steer into current or new turn, Send now, promotion and stale hold. Verify no second
    send. Test an unresolved tracked Send across reload and a late withdrawal acknowledgement.
+   The 43 examples are in `internal/server/testdata/submission_replies.json`. The expected
+   UI results are in `submissionReplies.test.tsx`.
 2. **R189.** Characterize Composer and AgentScreen, then migrate one shell at a time.
    Exercise two drops before render, partial capacity, folder rejection, remove, restore
    failure and agent replacement. During send test a newer same-page attachment selection

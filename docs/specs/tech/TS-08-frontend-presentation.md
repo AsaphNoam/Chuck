@@ -2747,7 +2747,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
 
 ### 2.20 Conversation ownership across desktop and phone
 
-- **R188 (planned) — Verify one interpretation of submission replies.** Extend R164 and
+- **R188 (UI implemented 2026-12-25; Go comparison planned under TS-01.R83) — Verify one interpretation of submission replies.** Extend R164 and
   R186. Keep independently authored, reviewed JSON examples in shared test data for
   TS-03.R74/R99. Each names the operation, relevant prior state, HTTP status and wire body.
   Compare real Go response writers against those examples before moving submission logic.
@@ -2768,6 +2768,11 @@ rendered-document-relative file targets through `resolveFromFile` before opening
     timing and promotion of the exact hold. A successful promotion cannot clear unrelated
     composer input. Preserve conditional draft writes and matching attachment cleanup even
     when a newer draft arrives before settlement. Cleanup failure surfaces separately.
+  - The examples live in `internal/server/testdata/submission_replies.json` and
+    `components/chat/submissionReply.ts` interprets them. A receipt being withdrawn replies
+    `released` and is never an accepted Send. A promoted Steer that replies `held` was not
+    steered, so its pending row stays. Name a Steer's turn only when the reply carries it.
+    A definite Steer refusal renews an unchanged text draft's request ID on both shells.
 
 - **R189 (planned) — Share composer attachment draft ownership.** Extend R122–R123 with
   one agent-scoped hook used by Composer and AgentScreen. Reuse the existing draft index,

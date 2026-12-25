@@ -271,7 +271,7 @@ export const QUEUED_FOR_ASSIGNMENT_NOTICE = "Queued — it will be delivered whe
  * running turn, or started a fresh turn because that one had already ended. */
 export type SteerOutcome = "steered" | "new_turn";
 
-export type PromptResult = { accepted: true; agent_id: string; delivery: PromptDelivery; after_seq: number; held_id?: string; request_id?: string; attachments?: AttachmentDescriptor[]; attachment_delivery?: "held" | "queued" | "claimed" | "writing" | "submitted" | "released" | "failed" | "unknown" };
+export type PromptResult = { accepted: true; agent_id: string; delivery: PromptDelivery; after_seq: number; held_id?: string; request_id?: string; attachments?: AttachmentDescriptor[]; attachment_delivery?: "held" | "queued" | "claimed" | "writing" | "submitted" | "withdrawing" | "released" | "failed" | "unknown" };
 export type RecoveryPrompt = { text: string; request_id: string; attachments?: AttachmentDescriptor[]; delivery?: string };
 /** A person's message retained for the agent's assignment and not yet delivered (GOAL-LED-11). */
 export type QueuedPrompt = { request_id: string; text: string; assignment_task_id: string; attachments: AttachmentDescriptor[] };
@@ -384,18 +384,6 @@ export async function getPromptRecoveryStatus(agentId: string, requestId: string
   return result.recovery_status;
 }
 
-/** Admitted to a provider turn: the reply comes at the claim, before the
- * write, so claimed and writing are as sent as submitted (TS-03.R99). */
-export function admittedAttachmentDelivery(status: PromptResult["attachment_delivery"]) {
-  return status === "claimed" || status === "writing" || status === "submitted";
-}
-
-export function unacceptedInputDelivery(result: PromptResult | SteerResult) {
-  if ("delivery" in result && result.delivery === "quota_pending") return;
-  const status = result.attachment_delivery ?? ("delivery" in result ? result.delivery : undefined);
-  if (status === "released" || status === "failed" || status === "unknown") return status;
-}
-
 /** Withdraws the agent's held follow-up. A no-op when nothing is held. */
 export function withdrawPrompt(agentId: string, heldId?: string, revision?: number) {
   const query = new URLSearchParams();
@@ -438,7 +426,7 @@ export function localImageURL(agentId: string, path: string) {
 
 /** Steers the running turn. An empty text delivers the held message instead,
  * which is the only way to send one (TS-03.R39). */
-export type SteerResult = { accepted: true; agent_id: string; outcome: SteerOutcome; request_id?: string; attachments?: AttachmentDescriptor[]; attachment_delivery?: PromptResult["attachment_delivery"] };
+export type SteerResult = { accepted: true; agent_id: string; outcome?: SteerOutcome | ""; delivery?: PromptDelivery; request_id?: string; attachments?: AttachmentDescriptor[]; attachment_delivery?: PromptResult["attachment_delivery"] };
 
 export function steerPrompt(agentId: string, text: string, files: PromptFile[] = [], requestId?: string, heldId?: string, revision?: number) {
   const url = `/api/sessions/${encodeURIComponent(agentId)}/steer`;

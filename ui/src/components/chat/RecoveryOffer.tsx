@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { dismissPromptRecovery, sendRecoveredPrompt, unacceptedInputDelivery, type HeldPrompt } from "../../api/client";
+import { dismissPromptRecovery, sendRecoveredPrompt, type HeldPrompt } from "../../api/client";
 import { invalidateHeldReads, readHeldRecovery, refreshInputQueries, settleRecoveryLocally } from "../../lib/heldMessage";
 import { useHeldStore } from "../../store/heldStore";
 import { MessageAttachments } from "./AttachmentView";
 import { saveRecoveryAttempt } from "./recoveryAttempts";
 import { newRequestId } from "./attachments";
+import { interpretSubmissionReply, needsRecovery } from "./submissionReply";
 
 export function RecoveryOffer({ agentId, recovery, phone = false, offline = false, onSettled }: {
   agentId: string;
@@ -31,9 +32,9 @@ export function RecoveryOffer({ agentId, recovery, phone = false, offline = fals
         attemptId.current ??= newRequestId();
         try { attemptId.current = saveRecoveryAttempt(agentId, recovery.request_id, attemptId.current); } catch { /* Keep the ID for this view. */ }
         const result = await sendRecoveredPrompt(agentId, recovery, attemptId.current);
-        const unsuccessful = unacceptedInputDelivery(result);
-        if (unsuccessful) {
-          setError(unsuccessful === "released"
+        const reply = interpretSubmissionReply(result);
+        if (needsRecovery(reply)) {
+          setError(reply.disposition === "released"
             ? "This send was released for recovery. Review the current offer."
             : "Delivery could not be confirmed. Review the current offer.");
           return;

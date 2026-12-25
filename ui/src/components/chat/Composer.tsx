@@ -1,7 +1,8 @@
 import { AutoGrowTextarea } from "../ui";
 import { PaperclipIcon, SendIcon, StopIcon } from "../ui/icons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { admittedAttachmentDelivery, cancelTurn } from "../../api/client";
+import { cancelTurn } from "../../api/client";
+import { admittedAttachmentDelivery } from "./submissionReply";
 import { invalidateHeldReads, readHeldRecovery, reconcileSteerRecovery, withdrawHeldMessage } from "../../lib/heldMessage";
 import { useHeldStore } from "../../store/heldStore";
 import { RunningTasks } from "./RunningTasks";

@@ -451,14 +451,6 @@ export type AttachmentMessage = { text: string; attachments: AttachmentDescripto
 // its later cleanup cannot clear a newer revision saved by another tab.
 export type PendingAttachmentSend = { text: string; files: DraftAttachment[]; requestId: string; draftRequestId?: string; steer: boolean; revision: number; retryable?: boolean; draftMark?: { draftId: string; revision: number } };
 
-// A 4xx answer (other than a timeout) means the server refused the send before
-// consuming it, so the draft stays but there is no unconfirmed send to retry.
-export function isDefiniteSendRefusal(error: unknown) {
-  const status = error && typeof error === "object" && "status" in error ? (error as { status?: unknown }).status : undefined;
-  const code = error && typeof error === "object" && "code" in error ? (error as { code?: unknown }).code : undefined;
-  return code !== "delivery_uncertain" && typeof status === "number" && status >= 400 && status < 500 && status !== 408;
-}
-
 export async function persistPendingAttachmentSend(agentId: string, pending: PendingAttachmentSend) {
   pendingInMemory.set(agentId, pending);
   await queueDraftWrite(agentId, (store) => store.put({

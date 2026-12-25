@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-  editQueuedPrompt, getHeldPrompt, sendQueueHead, steerPrompt, unacceptedInputDelivery, withdrawPrompt,
+  editQueuedPrompt, getHeldPrompt, sendQueueHead, steerPrompt, withdrawPrompt,
   type ChatQueueEntry, type HeldPrompt, type RecoveryPrompt,
 } from "../../api/client";
 import { readHeldRecovery, refreshInputQueries } from "../../lib/heldMessage";
@@ -10,6 +10,7 @@ import { DraftAttachments, MessageAttachments } from "./AttachmentView";
 import { activateQueueDraftStorage } from "./drafts";
 import { clearQueueEdit, readQueueEdit, saveQueueEdit, storeWithdrawnDraft, type QueueEditDraft } from "./queueDraft";
 import { RecoveryOffer } from "./RecoveryOffer";
+import { interpretSubmissionReply, needsRecovery } from "./submissionReply";
 import { AutoGrowTextarea } from "../ui";
 
 type RecoveryPages = {
@@ -214,10 +215,12 @@ export function ChatQueue({ agentId, snapshot, phone = false, offline = false, b
           const requestId = nowIds.current.get(key) ?? newRequestId();
           nowIds.current.set(key, requestId);
           const result = await sendQueueHead(agentId, entry, requestId);
-          if (unacceptedInputDelivery(result)) throw new Error("Check recovery for this message’s delivery outcome.");
+          if (needsRecovery(interpretSubmissionReply(result))) throw new Error("Check recovery for this message’s delivery outcome.");
         })}>Send now</button>}
         {first === entry && busy && steerable && phone && <button type="button" className="ad-button-secondary" disabled={working || offline} onClick={() => void perform(async () => {
-          await steerPrompt(agentId, "", [], entry.request_id, entry.held_id, entry.revision);
+          const reply = interpretSubmissionReply(await steerPrompt(agentId, "", [], entry.request_id, entry.held_id, entry.revision));
+          if (needsRecovery(reply)) throw new Error("Check recovery for this message’s delivery outcome.");
+          if (reply.disposition === "held") throw new Error("This message was not steered. It is still queued.");
         })}>Steer</button>}
       </div>}
       {edit?.entry.held_id === entry.held_id && editor(edit, !pending)}
