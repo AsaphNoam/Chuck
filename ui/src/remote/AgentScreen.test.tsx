@@ -457,6 +457,26 @@ describe("AgentScreen", () => {
       expect(screen.getByText("Redis")).toBeInTheDocument();
     });
 
+    it("preserves a phone answer and disables it when the async action read fails", async () => {
+      const asyncQuestion = { ...question, expires_at: undefined, delivery: "async", answer_mode: "follow_up" };
+      live = { ...pendingWindow, events: [...events.slice(0, 2), { ...request, data: asyncQuestion }], pending_questions: [asyncQuestion] };
+      act(() => navigate("/agent/a1?question=q_1"));
+      const client = renderScreen();
+      const card = within(await screen.findByRole("region", { name: "Agent question" }));
+      const choice = card.getByLabelText("Redis");
+      const answer = card.getByRole("button", { name: "Answer and start follow-up" });
+      fireEvent.click(choice);
+      expect(answer).toBeEnabled();
+
+      server.use(http.get("/api/sessions/a1/transcript", () => HttpResponse.json({}, { status: 500 })));
+      await act(async () => { await client.invalidateQueries({ queryKey: ["transcript", "a1"] }); });
+
+      await waitFor(() => expect(answer).toBeDisabled());
+      expect(choice).toBeChecked();
+      expect(card.getByRole("button", { name: "Skip" })).toBeDisabled();
+      expect(posts.filter((post) => post.startsWith("question"))).toHaveLength(0);
+    });
+
     it("shows the desktop's answer after losing the race", async () => {
       questionStatus = 409;
       renderScreen();

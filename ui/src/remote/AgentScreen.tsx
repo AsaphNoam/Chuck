@@ -543,6 +543,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const pinnedQuestion = questionId
     ? pendingQuestions?.find((question) => question.question_id === questionId)
     : pendingQuestions?.find((question) => question.delivery !== "async");
+  const questionActionsStale = transcript.isPlaceholderData || transcript.isError;
   // Chat tab contents remount. Keep a known-closed question read-only until a
   // current window removes it from the agent's pending set.
   const [conflictReads, setConflictReads] = useState<Record<string, QuestionOutcomeRead | undefined>>({});
@@ -790,7 +791,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
           {pending && <PermissionCard agent={agent} event={pending} latest={latest} disabled={offline} onSettled={refresh} />}
           {pinnedQuestion && liveQuestions && (
             <PhoneQuestionCard key={pinnedQuestion.question_id} agent={agent} question={pinnedQuestion} live={liveQuestions}
-              latest={pending ? "" : latest} disabled={offline || (pinnedQuestion.delivery === "async" && transcript.isPlaceholderData)} onSettled={refresh}
+              latest={pending ? "" : latest} disabled={offline || (pinnedQuestion.delivery === "async" && questionActionsStale)} onSettled={refresh}
               targeted={questionId === pinnedQuestion.question_id}
               conflictRead={{
                 status: conflictReads[pinnedQuestion.question_id],
