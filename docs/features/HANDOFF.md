@@ -131,9 +131,8 @@ Follow the selected skill. Archives are not live queues.
   spec checks and focused Go refusal and promotion checks passed.
   R188 is `14ad4032`; review is `tk_27366729bc560a08`. R189 reviewed at `8e9bce3e`.
   Route R189-STORAGE below to /fix. It fixes a removed file returning before a render, and a
-  replaced agent's storage error showing on the next agent. R190 is the commit titled "Project
-  conversation history without the desktop store" (`14360114`) and needs its own review. It fixes
-  a desktop answer that lost the race dropping events streamed while the outcome was read back.
+  replaced agent's storage error showing on the next agent. R190 reviewed at `14360114`.
+  Route R190-CONFLICT below to /fix for desktop reopen and phone refresh failures.
   R191's history part is the commit titled "Separate phone history from its screen" (`e7e4d8a2`) and needs its
   own review. Recorded traces match the old screen exactly. They also show an older fault, kept
   as is: while a refresh loads during an open gap, the live tail is drawn straight after older
@@ -1126,6 +1125,26 @@ SENT-CHECK-SERVER-1 for the next pinned plain and FTS5 pair. Logs are in project
 resources `cancel-before-submit/`. Execution has the shared runtime edit window.
 
 ## Review findings
+
+### Conversation and frontend architecture — R190 conflict refresh (`14360114`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** R190-CONFLICT-1 (TS-08.R190, INV §§1/5/23). In
+  `ui/src/api/sse.ts:440–444`, close the chat before a 409 arrives. Hold the
+  resulting fallback read, reopen the chat, finish its read through seq 2 and
+  stream a reply at seq 3. Releasing the older read replaces the reopened
+  transcript and drops the reply. Order fallback reads against new readers and
+  avoid repopulating released chats. Keep room attempts working.
+- **Must fix** R190-CONFLICT-2 (FS-20.R63/A35, TS-08.R183/R190, INV §§8/20).
+  In `ui/src/remote/AgentScreen.tsx:207,960,1398–1399`, Skip after desktop
+  answered, then fail the window GET with 500. The phone discards the refresh
+  promise, so QuestionCard cannot report failure and offers Skip again.
+  Keep the known-closed question non-actionable, explain the failed read and
+  recover the recorded outcome on a successful bounded refresh.
+
+Pinned Vitest/jsdom at `14360114` passed 224 tests across conversation, import
+boundaries, transcriptStore, SSE, DesktopQuestion, QuestionCard and AgentScreen.
+Two extra isolated probes failed as above (appliedSeq fell from 3 to 2, phone
+showed no alert). Retain both cases in the repair. No helper launches.
 
 ### Provider architecture and outcome interpretation (`e3864208`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
