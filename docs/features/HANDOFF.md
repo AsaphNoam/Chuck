@@ -1165,6 +1165,13 @@ revocation checks. Physical paired-device acceptance remains open.
   promise, so QuestionCard cannot report failure and offers Skip again.
   Keep the known-closed question non-actionable, explain the failed read and
   recover the recorded outcome on a successful bounded refresh.
+  Independent check `tk_d563e8ebfeee2365` of `conflict-repair.patch` passed
+  the desktop cases and same-tab retry. **Keep R190-CONFLICT-2 open** (also INV §1).
+  After Skip → 409 → GET 500, switch to Files and back to Chat. AgentScreen.tsx:717
+  unmounts PendingQuestion, losing QuestionCard.tsx:85's failure state. The stale
+  window offers Skip again. Retain the closed state by agent and question across
+  tab changes. Extend the bounded retry test with that switch and verify one POST.
+  See `conversation-frontend-r190/independent-remount.log` in shared resources.
 
 Pinned Vitest/jsdom at `14360114` passed 224 tests across conversation, import
 boundaries, transcriptStore, SSE, DesktopQuestion, QuestionCard and AgentScreen.
