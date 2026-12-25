@@ -51,6 +51,11 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+**Worktree setup cancellation diagnostics** (TS-12.R5/R11, FS-19.R3/A2): caller
+cancellation, parent deadline and the setup execution limit now have distinct diagnostics.
+Descendant containment is unchanged. Focused real-process tests passed; full Go variants,
+focused race checks and build are running. Next: finish verification and queue review.
+
 No implementation or review is running. These changes are implemented and reviewed; each waits
 only on the acceptance named here. [Ready changes](../ready-changes/README.md) has their status.
 

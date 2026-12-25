@@ -989,9 +989,13 @@ func TestCheckoutReadinessBracketsDirectoryCreationAndSharesSetupResult(t *testi
 // (and the recreation request waiting on it) open beyond the drain bound.
 func TestProjectSetupContainsDescendantsOnCancelAndDeadline(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		deadline bool
-	}{{name: "cancel"}, {name: "deadline", deadline: true}} {
+		name string
+		want string
+	}{
+		{name: "cancel", want: "setup command canceled"},
+		{name: "parent deadline", want: "parent deadline exceeded"},
+		{name: "setup limit", want: "setup command timed out after 200ms"},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := testServer(t, false)
 			dir := t.TempDir()
@@ -1002,10 +1006,14 @@ func TestProjectSetupContainsDescendantsOnCancelAndDeadline(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			if tc.deadline {
+			if tc.name == "setup limit" {
 				old := setupTimeout
 				setupTimeout = 200 * time.Millisecond
 				t.Cleanup(func() { setupTimeout = old })
+			} else if tc.name == "parent deadline" {
+				var deadlineCancel context.CancelFunc
+				ctx, deadlineCancel = context.WithTimeout(ctx, 200*time.Millisecond)
+				defer deadlineCancel()
 			} else {
 				time.AfterFunc(200*time.Millisecond, cancel)
 			}
@@ -1015,8 +1023,11 @@ func TestProjectSetupContainsDescendantsOnCancelAndDeadline(t *testing.T) {
 			if elapsed := time.Since(start); elapsed > 3*time.Second {
 				t.Fatalf("setup returned after %s; descendant held it open", elapsed)
 			}
-			if !strings.Contains(warning, "timed out") {
-				t.Fatalf("warning = %q, want timeout outcome", warning)
+			if !strings.Contains(warning, tc.want) {
+				t.Fatalf("warning = %q, want %q", warning, tc.want)
+			}
+			if tc.name != "setup limit" && strings.Contains(warning, "timed out") {
+				t.Fatalf("warning misreports setup limit: %q", warning)
 			}
 			raw, err := os.ReadFile(pidFile)
 			if err != nil {

@@ -127,6 +127,8 @@ the existing bounded setup-command helper with a dedicated process group, whole-
 deadline termination, owned-child reaping and a one-second maximum post-termination pipe-drain wait.
 Retain R5's ten-minute execution limit, 64 KiB captured tail, 2,000-rune warning and normal
 setup-failure warning semantics; no uncancelled descendant may hold the recreation request open.
+Stored output and returned warnings distinguish caller cancellation, an inherited parent deadline,
+and expiry of the setup execution limit; only the last reports the configured setup duration.
 Reuse TS-01.R41's owned-command containment primitive, not a separate setup scheduler. This does
 not change R4's per-project readiness authority or authorize shell/Git operations outside the
 existing checkout/setup boundary.

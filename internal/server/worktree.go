@@ -308,7 +308,10 @@ func (s *Server) runSetupCommand(ctx context.Context, command, checkout string, 
 	if strings.TrimSpace(command) == "" {
 		return ""
 	}
-	runCtx, cancel := context.WithTimeout(ctx, setupTimeout)
+	// A distinct cause preserves which deadline fired, even if the parent
+	// expires while command termination and pipe cleanup are still finishing.
+	setupLimit := errors.New("setup execution limit reached")
+	runCtx, cancel := context.WithTimeoutCause(ctx, setupTimeout, setupLimit)
 	defer cancel()
 
 	// /bin/sh -c with the server's inherited environment — the same environment
@@ -325,7 +328,13 @@ func (s *Server) runSetupCommand(ctx context.Context, command, checkout string, 
 	cmd.Stderr = outputTail
 	runErr := cmd.Run()
 	if runCtx.Err() != nil {
-		_, _ = io.WriteString(outputTail, fmt.Sprintf("\nsetup command timed out after %s", setupTimeout))
+		message := "setup command canceled"
+		if context.Cause(runCtx) == setupLimit {
+			message = fmt.Sprintf("setup command timed out after %s", setupTimeout)
+		} else if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+			message = "setup command stopped: parent deadline exceeded"
+		}
+		_, _ = io.WriteString(outputTail, "\n"+message)
 		runErr = runCtx.Err()
 	}
 	output := outputTail.String()
