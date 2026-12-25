@@ -1111,8 +1111,9 @@ under race and FTS5. Both full runs also reproduced `TestCancelEscalatesToSIGINT
 (SETUP-CLOSURE-RUNTIME-1). The plain run reported a bootstrap installer timeout.
 Both server suites ran out of disk space building fake ACP fixtures for Antigravity
 configuration tests and reached the ten-minute package timeout during
-`TestAntigravityFollowUpRouteAdmission`. Server verification remains open under
-SENT-CHECK-SERVER-1. Evidence, including `full-plain.log` and `full-fts5.log`, is in
+`TestAntigravityFollowUpRouteAdmission`. The
+[server verification repair](#server-receipt-and-fork-verification-repair)
+records the later pinned results. Evidence, including `full-plain.log` and `full-fts5.log`, is in
 project resources
 `turn-trial-verification/` and `architecture-384c4ffe/E-trial/`. The shared runtime
 edit window is released to execution and provider integration.
@@ -1133,11 +1134,45 @@ replay tests, spec checks, the build, and both runtime package runs passed.
 
 Both broad runs reached the server package's ten-minute timeout. The plain run
 was in quota replay after 1 second of that subtest. FTS5 was entering the
-rolled-back Switch logging case. Full completion evidence remains open under
-SENT-CHECK-SERVER-1 for the next pinned plain and FTS5 pair. Logs are in project
+rolled-back Switch logging case. The
+[server verification repair](#server-receipt-and-fork-verification-repair)
+records the later pinned results. Logs are in project
 resources `cancel-before-submit/`. Execution has the shared runtime edit window.
 
+## Server receipt and Fork verification repair
+
+SENT-CHECK-SERVER-1 closed at `e09cc899` and `f48c3f18`
+(TS-06.R5/R35, TS-09.R69, TS-01.R54, TS-04.R132, INV §§17/19).
+The receipt tests check settlement after turn release and retain their wire
+assertions. The Fork fixture publishes mode atomically, waits for explicit
+release and proves the lost-reply child belongs to the recorded attempt.
+The independent check passed. Delaying provider evidence reproduced the
+sibling's early receipt read. The repaired sibling passed three delayed runs
+per Go variant, and all four tests passed with the ordinary peer in both variants.
+
+On tracked pin `a20ef932`, both full runs completed sequentially with
+`-count=1 -timeout=16m`, `GOFLAGS=-p=1`, the shared Go cache and loopback.
+The server runs finished in 338.437s plain and 348.989s FTS5, leaving
+621.563s and 611.011s of the 16-minute budget. All four SENT tests passed on
+that pin, which preceded the sibling repair. Both full runs exited 1 with
+the provider inventory and Switch failures tracked under
+PROVIDER-PROMPT-INVENTORY-1 and CANCEL-CHECK-CLI-1. Spec checks and the
+build passed. Exact source, environment, logs and sibling probe evidence
+are in `sent-check-server-1/final-verification.md` in project resources.
+
 ## Review findings
+
+### Provider architecture prompt inventory (`e3864208`) — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+- **Must fix** PROVIDER-PROMPT-INVENTORY-1 (TS-04.R97/R133, INV §17).
+  Both pinned Go variants at `a20ef932` fail `TestConversationPromptCallSites`.
+  `internal/runtime/conversation_turn_test.go:55` still expects
+  `chat.go:nameCodexSession`, but the provider extraction moved that function
+  to `chat_startup_policy.go`. Update the inventory location while retaining
+  its exact call counts and unexpected-call rejection. Verify the focused
+  inventory in both Go variants within the original provider unit. See
+  `sent-check-server-1/final-plain.jsonl` and `sent-check-server-1/final-fts5.jsonl`
+  in project resources. Focused repair is queued as `tk_a9983b7dff0d43a7`.
 
 ### Asynchronous Codex questions design (`3391bd2c`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
@@ -1188,70 +1223,6 @@ Design review checked the planned items against room controls, autocomplete, set
   dialog focus, speaker slots and membership summaries. The design owner should resolve
   TANK-SOURCE-1 before starting the [change](../ready-changes/think-tank-desktop-cleanup.md).
   Browser and fake-provider acceptance remain with implementation.
-
-### SENT-CHECK-SERVER-1 — server verification failures — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-**Must fix before clean closure** (TS-06.R5/R35, INV §17). In the sender unit's
-plain server rerun, `TestWakingMailUsesWaitingAssignmentContinuation/stopped`
-observed `writing` instead of `submitted` (activation_test.go:260). Full FTS5
-also saw `writing` for remaining-correction (quota_dispatch_test.go:360) and
-HTTP 201 for a lost fork reply (antigravity_history_test.go:256), plus the
-SIGINT failure above. Both server runs reached the ten-minute package limit.
-Standalone FTS5 server passed in 569s. See `/private/tmp/chuck-sent-server.log`,
-`/private/tmp/chuck-sent-fts.log` and `/private/tmp/chuck-sent-server-fts.log`.
-Investigation on pinned `83b93988` (Darwin arm64, Go 1.26.6, loopback, unset
-`CHUCK_RUNTIME_ROOT`, `GOFLAGS=-p=1`) reproduced the activation failure in one
-of five focused runs, with both stopped and borrowed continuations failing in
-that run. Quota and Fork passed all five unmodified focused runs.
-
-- **Must fix** the receipt observation (TS-09.R69, TS-01.R54, INV §§17/19).
-  **Confirmed.**
-  `waitPrompts` observes incoming frames in the fake peer's log. Its log
-  precedes any provider output or result. The durable receipt is `writing` at
-  the transport boundary, and the runtime settles it after provider evidence.
-  A 750 ms delay between log and output in the isolated fake reproduces
-  both assertions with `writing`. The sender incident log includes a
-  `provider_output` settlement for the same stopped agent. The quota incident's
-  later receipt state was not captured. Keep the wire count and content
-  checks and read the receipt after provider settlement.
-- **Must fix** the same receipt observation (TS-09.R69, INV §17) in
-  `internal/server/waiting_prompt_repro_test.go:71`
-  (`TestPromptToWaitingAssigneeIsDeliveredByContinuation`), which `e09cc899` did not
-  change. A full FTS5 server run at `14ad4032` read `writing` there and at the
-  since-repaired activation assertion. Plain server passed in 812s and FTS5 took
-  827s under concurrent load. Log: shared resources
-  `sent-publication-ordering/sent-order-1/full-fts5.log`.
-- **Must fix** the Fork fault injection (TS-04.R132, INV §17).
-  **Confirmed** fixture defect. **Probable** incident cause.
-  The fixture rewrites the mode file in place. If the peer reads between
-  truncate and write, an empty mode ends the hold and selects an ordinary
-  success reply. Widening that interval on the pinned fixture reproduces 201.
-  The incident did not record the mode the peer acted on. Publish mode
-  atomically, make the hold require an explicit release, and
-  assert that the peer allocated the correlated child and exited before
-  replying. Preserve the attempt, lookup, retry and child-disposal assertions.
-
-Focused logs and fixture-only probe patches are in the project resources
-`sent-check-server-1/`. An isolated control that kept the provider delay,
-waited for turn release and published Fork mode atomically passed all three
-tests in three FTS5 repetitions.
-The overlapping plain and FTS5 package runs on pinned `83b93988` both
-finished with `-timeout=16m`. Plain passed in 697.851s. FTS5 finished in
-765.707s with only the borrowed activation receipt assertion failing. Both
-passed the quota and Fork tests. **Confirmed** aggregate runtime exceeded
-the old 600s budget under this load. The old timeout stacks show active
-tests only 1–3 seconds into their runs. Retain both full checks and measure
-their headroom again after the fixture fixes, with sequential package runs.
-Route both repairs through `/fix SENT-CHECK-SERVER-1`.
-Application services and execution reported no planned overlap in these tests.
-The `TestCancelEscalatesToSIGINT` finding closed with the Cancel repair.
-
-Fixture repairs in `e09cc899` pass three focused repetitions in both Go variants.
-Fault replay and mutation evidence is in `sent-check-server-1/repair-verification.md`
-in project resources. The orchestrated independent check passed.
-The orchestrator queued continuation `tk_efa6d2003d1db2af` for the next plain
-and FTS5 full runs after the older project-wide runs finish. The earlier
-interrupted plain run is partial evidence.
 
 ### CANCEL-CHECK-CLI-1 — full-suite verification failure — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
