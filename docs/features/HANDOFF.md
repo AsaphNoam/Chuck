@@ -137,15 +137,6 @@ chooses a look.
 
 ## Review queue
 
-- **Worktree setup cancellation diagnostics** — `bb6f5897` (TS-12.R5/R11,
-  FS-19.R3/A2, INV §§8/17): distinguish caller cancellation, parent deadline and the
-  setup execution limit using a dedicated context cause, retaining descendant cleanup.
-  Focused real-process checks passed in plain, FTS5 and race modes; spec checks,
-  `make build` and diff checks passed. Full plain suite failed on
-  `TestCancelEscalatesToSIGINT` and a concurrently removed probe file; see the finding below.
-  Full FTS5 is still running, log `/private/tmp/chuck-setup-fts.log`.
-  Next owner: independent reviewer; completion owner must reconcile full-suite evidence.
-
 - **Cancel before prompt submission** (task tk_12f216b5ffd68c85; commit titled
   "Honor Cancel before prompt submission"): FS-03.R9, TS-01.R45/R54, INV §§5/17/19.
   The final pre-write guard checks the cancelled-turn marker, releases the exact
@@ -1144,8 +1135,13 @@ INV §§6/17). Route to the runtime cancellation owner, separately from `bb6f589
 The same run's server compile lost another worker's temporary
 `interrupted_launch_probe_test.go`; repeat server closure on a stable tree.
 Evidence: `/private/tmp/chuck-setup-test-loopback.log`; focused setup lifecycle checks
-passed in plain, FTS5 and race modes. Full FTS5 remains running at
-`/private/tmp/chuck-setup-fts.log`; completion owner must collect it.
+passed in plain, FTS5 and race modes. Full FTS5 reproduced the SIGINT failure
+and hit the server package's ten-minute timeout while
+`TestLaunchRegistrationFailureTearsDown/applied_identity` had run for less than
+one second (`/private/tmp/chuck-setup-fts.log`). The launch test passed with
+the focused FTS5 setup tests in 15.6s. The server verification owner
+should repeat both variants on a stable tree and check aggregate runtime before
+attributing the timeout to an individual test.
 
 Sender publication closure independently reproduced the same SIGINT failure in
 435.767s and the removed-probe compile failure; see

@@ -18,6 +18,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 // FS-04.A25 / FS-04.R45: base_branch and setup_command round-trip through the
@@ -1004,6 +1005,11 @@ func TestProjectSetupContainsDescendantsOnCancelAndDeadline(t *testing.T) {
 				SetupCommand: "sleep 30 & echo $! > " + pidFile + "; wait"}); err != nil {
 				t.Fatal(err)
 			}
+			if err := srv.stateStore.InsertProjectWorktree(state.ProjectWorktree{
+				Project: "app", RepoPath: "/repo", Branch: "app", CheckoutPath: dir,
+			}); err != nil {
+				t.Fatal(err)
+			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if tc.name == "setup limit" {
@@ -1028,6 +1034,13 @@ func TestProjectSetupContainsDescendantsOnCancelAndDeadline(t *testing.T) {
 			}
 			if tc.name != "setup limit" && strings.Contains(warning, "timed out") {
 				t.Fatalf("warning misreports setup limit: %q", warning)
+			}
+			row, err := srv.stateStore.ReadProjectWorktree("app")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if row.SetupOK == nil || *row.SetupOK || !strings.Contains(row.SetupOutput, tc.want) {
+				t.Fatalf("want stored failure containing %q, got %+v", tc.want, row)
 			}
 			raw, err := os.ReadFile(pidFile)
 			if err != nil {

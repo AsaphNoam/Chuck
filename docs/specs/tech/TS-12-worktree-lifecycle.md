@@ -303,6 +303,7 @@ TS-02's config authority; both are optional and absent-tolerant.
   `...PreparationFailures`, `...RecoveryAndTombstone`, `...SurvivesResume`,
   `...ExplicitRemoval`) and `TestPipelineThinkTankStageEndToEnd`.
 - Regression anchors: `TestWorktreeForkCreatesBranchCheckoutAndProject`,
+  `TestProjectSetupContainsDescendantsOnCancelAndDeadline` (R11 warnings, stored outcomes and descendant cleanup),
   `TestWorktreeForkOfAForkUsesTheEffectiveBase`, `TestWorktreeCheckoutRecreationAndMissingBranch`,
   `TestConcurrentCheckoutRecreationClaimsOnce`, `TestArchiveDeletesCheckoutOnlyWithConsent`,
   `TestExternalCheckoutIsNeverDeleted`, `TestWorktreeStatusAndListEnrichment`.
