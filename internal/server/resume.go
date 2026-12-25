@@ -81,7 +81,11 @@ func (s *Server) resumeSessionWithHooksAndNotice(ctx context.Context, id string,
 	if before != nil {
 		beforeSelection = func(config.Backend) error { return before() }
 	}
-	return s.resumeSessionWithSelection(ctx, id, override, beforeSelection, after, notice)
+	var afterResume func(string) error
+	if after != nil {
+		afterResume = func(string) error { return after() }
+	}
+	return s.resumeSessionWithSelection(ctx, id, override, beforeSelection, afterResume, notice)
 }
 
 func (s *Server) resumeBackends() (config.BackendsConfig, error) {
@@ -92,7 +96,7 @@ func (s *Server) resumeBackends() (config.BackendsConfig, error) {
 	return backends, err
 }
 
-func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, override resumeOverride, before func(config.Backend) error, after func() error, notice *worktreeStartNotice) *runtime.APIError {
+func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, override resumeOverride, before func(config.Backend) error, after func(string) error, notice *worktreeStartNotice) *runtime.APIError {
 	if !s.claimLifecycle(id) {
 		return apiError(runtime.CodeConflict, "a resume is already in progress")
 	}
@@ -297,8 +301,11 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 	if refreshSetup {
 		snap.LaunchConfig = refreshedConfig
 	}
+	var generation string
 	if ae, _ := s.startRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
-		return s.composeResumeSpecContextWithSource(ctx, resumeAgent, snap, backend, model, "", notice, sourceRevision)
+		spec, ae := s.composeResumeSpecContextWithSource(ctx, resumeAgent, snap, backend, model, "", notice, sourceRevision)
+		generation = spec.Generation
+		return spec, ae
 	}, nil); ae != nil {
 		return ae
 	}
@@ -308,7 +315,7 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 		return ae
 	}
 	if after != nil {
-		if err := after(); err != nil {
+		if err := after(generation); err != nil {
 			// Registry.Resume already created the process, running row, hook token,
 			// MCP registration, and hook-settings file. Returning here left a newly
 			// running agent behind whose activation was already retired as attempted
@@ -328,6 +335,16 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 // stopFailedStart runs independently of the request that failed. Retain the
 // registration if the process cannot be stopped and surface the stop error.
 func (s *Server) stopFailedStart(id string) error {
+	return s.stopFailedStartGeneration(id, "")
+}
+
+// stopFailedStartGeneration runs while the caller owns the lifecycle claim.
+// For a generation-specific discard, confirm any orphan belongs to that start
+// before invoking the existing process-proof cleanup.
+func (s *Server) stopFailedStartGeneration(id, generation string) error {
+	if current := s.registry.Generation(id); generation != "" && current != "" && current != generation {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), switchRollbackTimeout)
 	defer cancel()
 	if err := s.registry.Stop(ctx, id); err != nil {
@@ -335,12 +352,25 @@ func (s *Server) stopFailedStart(id string) error {
 			s.log.Warn("stop after failed start", "agent_id", id, "err", err)
 			return err
 		}
+		if generation != "" {
+			row, err := s.stateStore.ReadRunning(id)
+			switch {
+			case errors.Is(err, state.ErrNotFound):
+				s.teardownAgentRegistration(id, generation)
+				return nil
+			case err != nil:
+				s.log.Warn("read failed start ownership", "agent_id", id, "generation", generation, "err", err)
+				return err
+			case row.Generation != generation:
+				return nil
+			}
+		}
 		if err := s.reapOrphanRuntime(id); err != nil {
 			s.log.Warn("reap after failed start", "agent_id", id, "err", err)
 			return err
 		}
 	}
-	s.teardownAgentRegistration(id, "")
+	s.teardownAgentRegistration(id, generation)
 	return nil
 }
 

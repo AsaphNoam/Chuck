@@ -682,25 +682,38 @@ func TestBorrowedCancellationWithoutTurnIsUnsafeNotAnUnguardedCancel(t *testing.
 
 // FS-16.R25 / TS-10.R64 — a woken assignment whose binding is refused spends
 // its attempt, never strands the task in starting, and sends nothing.
-func TestWokenTaskWithRefusedBindingSettlesItsAttempt(t *testing.T) {
-	srv, ts, promptLog := activationTestServer(t)
-	agentID := launchThenStop(t, srv, ts)
-	task := newAgentTask(t, srv, agentID, "wake then refuse")
-	srv.registry.SetTaskTurnPreparer(func(agentID, generation, turnID string, launched bool) (runtime.TaskTurn, error) {
-		turn, err := srv.prepareTaskTurn(agentID, generation, turnID, launched)
-		turn.Confirm = func() error { return errTaskTurnStale }
-		return turn, err
-	})
-	srv.dispatchReadyTasks(context.Background())
-	ready := waitTaskState(t, srv, task.TaskID, state.TaskReady)
-	if ready.StartAttemptCount != 1 {
-		t.Fatalf("spent attempts = %d, want 1", ready.StartAttemptCount)
-	}
-	if ready.RuntimeClaim != "" || ready.StartAttemptID != "" || ready.ExecutionHandle != "" {
-		t.Fatalf("refused binding left a starting claim: %+v", ready)
-	}
-	if n := promptCount(t, promptLog); n != 0 {
-		t.Fatalf("a refused binding sent %d provider prompts", n)
+func TestTaskWithRefusedBindingSettlesItsAttempt(t *testing.T) {
+	for _, origin := range []string{"running", "stopped"} {
+		t.Run(origin, func(t *testing.T) {
+			srv, ts, promptLog := activationTestServer(t)
+			agentID := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+			if origin == "stopped" {
+				if ae := srv.stopAgent(t.Context(), agentID); ae != nil {
+					t.Fatal(ae)
+				}
+			}
+			generation := srv.registry.Generation(agentID)
+			task := newAgentTask(t, srv, agentID, "attempt then refuse")
+			srv.registry.SetTaskTurnPreparer(func(agentID, generation, turnID string, launched bool) (runtime.TaskTurn, error) {
+				turn, err := srv.prepareTaskTurn(agentID, generation, turnID, launched)
+				turn.Confirm = func() error { return errTaskTurnStale }
+				return turn, err
+			})
+			srv.dispatchReadyTasks(context.Background())
+			ready := waitTaskState(t, srv, task.TaskID, state.TaskReady)
+			if ready.StartAttemptCount != 1 {
+				t.Fatalf("spent attempts = %d, want 1", ready.StartAttemptCount)
+			}
+			if ready.RuntimeClaim != "" || ready.StartAttemptID != "" || ready.ExecutionHandle != "" {
+				t.Fatalf("refused binding left a starting claim: %+v", ready)
+			}
+			if n := promptCount(t, promptLog); n != 0 {
+				t.Fatalf("a refused binding sent %d provider prompts", n)
+			}
+			if current := srv.registry.Generation(agentID); current != generation {
+				t.Fatalf("refusal from %s changed runtime ownership: was %q, now %q", origin, generation, current)
+			}
+		})
 	}
 }
 

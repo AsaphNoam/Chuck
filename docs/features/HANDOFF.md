@@ -133,7 +133,14 @@ Follow the selected skill. Archives are not live queues.
   R61 separates LaunchSpec composition and source preflight from generation-bound
   registration. Focused FTS5 loopback race checks and spec checks passed, including
   partial setup, stale exit, deferred registration, Switch rollback and shutdown.
-  Next, trial R62–R64 with the existing work owners and verify the combined Go pin.
+  R62–R64 retain separate mail, task, room, quota and Switch sequences over the
+  shared claimed operations. Wake reports attempt and runtime handoff separately.
+  Quota discard and task or room cleanup check execution identity before reaping.
+  Three shuffled FTS5 race trials passed for checkout refusal, both task origins,
+  changed rooms, superseded quota wakes, restart orphans, Switch and rewind.
+  Removing either generation fence failed its focused regression.
+  The full Go/spec and build checks are running on the combined source.
+  Evidence is in shared project resources under `agent-execution-lifecycle/registration-wake/`.
 
 - [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)
   — R188-STEER-1 through -3 closed after independent check `tk_b7962c4b7d6c2e86`.

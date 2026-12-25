@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -105,6 +106,48 @@ func TestSwitchCompletesAfterClientDisconnect(t *testing.T) {
 	}
 	if run, err := srv.stateStore.ReadRunning(id); err != nil || srv.registry.Generation(id) != run.Generation {
 		t.Fatalf("target runtime not running: %+v, %v", run, err)
+	}
+}
+
+type switchMarkerFailureWriter struct{ runtime.TranscriptWriter }
+
+func (w switchMarkerFailureWriter) Append(ev runtime.Event) error {
+	if ev.Type == runtime.EvBackendSwitch {
+		return errors.New("fixture switch marker append failure")
+	}
+	return w.TranscriptWriter.Append(ev)
+}
+
+func TestSwitchMarkerFailureKeepsTargetRegistration(t *testing.T) {
+	t.Setenv("CODEX_HOME", t.TempDir())
+	srv, ts := switchTestServer(t)
+	srv.registry.SetPersistence(srv.configStore.Home(), func(home, id string, meta *runtime.SessionMetaData) (runtime.TranscriptWriter, error) {
+		w, err := transcript.Open(home, id, meta)
+		if err != nil {
+			return nil, err
+		}
+		return switchMarkerFailureWriter{w}, nil
+	}, srv.indexer)
+	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	previous := srv.registry.Generation(id)
+	oldToken := readMessagingToken(t, srv, id)
+	resp, body := post(t, ts.URL+"/api/sessions/"+id+"/switch-runtime", map[string]string{"backend": "codex", "model": "gpt-5.5"})
+	if resp.StatusCode != http.StatusInternalServerError || !strings.Contains(string(body), "Refresh before taking another action") {
+		t.Fatalf("failed marker response = %d: %s", resp.StatusCode, body)
+	}
+	row, err := srv.stateStore.ReadRunning(id)
+	if err != nil || row.Generation == "" || row.Generation == previous || row.Generation != srv.registry.Generation(id) {
+		t.Fatalf("failed marker displaced the target runtime: %+v, %v", row, err)
+	}
+	agent, err := srv.stateStore.ReadAgent(id)
+	if err != nil || agent.Backend != "codex" || agent.Model != "gpt-5.5" {
+		t.Fatalf("failed marker displaced the target identity: %+v, %v", agent, err)
+	}
+	if _, active := srv.messaging.Lookup(oldToken); active {
+		t.Fatal("source access survived cutover")
+	}
+	if got, active := srv.messaging.Lookup(readMessagingToken(t, srv, id)); !active || got != id {
+		t.Fatalf("target access after marker failure = %q, %v", got, active)
 	}
 }
 

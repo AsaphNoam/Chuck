@@ -483,6 +483,9 @@ func handle(msg *rpcMessage) {
 			_ = os.WriteFile(dump, decodeSessionRequest(msg.Params, loadSessionMembers), 0o600)
 			_ = os.WriteFile(dump+".codex_config", []byte(os.Getenv("CODEX_CONFIG")), 0o600)
 		}
+		if hold := os.Getenv("FAKEACP_LOAD_HOLD_FILE"); hold != "" {
+			waitForFixtureGate(hold, time.Now().Add(15*time.Second))
+		}
 		if os.Getenv("FAKEACP_LOAD_HANG") != "" {
 			return
 		}
@@ -889,7 +892,7 @@ func handle(msg *rpcMessage) {
 			}
 			deadline := time.Now().Add(5 * time.Second)
 			for _, gate := range []string{"FAKEACP_PROMPT_END_FILE", "FAKEACP_STEER_WAIT_FILE"} {
-				if path := os.Getenv(gate); path != "" && !waitForSteerGate(path, deadline) {
+				if path := os.Getenv(gate); path != "" && !waitForFixtureGate(path, deadline) {
 					respondErr(*msg.ID, -32603, "fixture timed out waiting for "+gate)
 					return
 				}
@@ -1075,7 +1078,7 @@ func handle(msg *rpcMessage) {
 	}
 }
 
-func waitForSteerGate(path string, deadline time.Time) bool {
+func waitForFixtureGate(path string, deadline time.Time) bool {
 	for {
 		if _, err := os.Stat(path); err == nil {
 			return true

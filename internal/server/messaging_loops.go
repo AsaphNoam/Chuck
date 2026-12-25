@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/messaging"
-	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -238,13 +237,9 @@ func (s *Server) startStoppedMailActivation(ctx context.Context, activation stat
 	s.releaseMailActivation(activation, token)
 }
 
-// wakeForActivation resumes a stopped agent and starts one turn of this kind
-// inside that resume. It reports whether the non-replayable boundary was crossed
-// and how the resume itself ended, because those are different facts: the
-// boundary is crossed in the pre-side-effect hook, so a resume can fail after a
-// kind has already spent its opportunity (INV §15).
-func (s *Server) wakeForActivation(ctx context.Context, kind string, activation state.Activation, token string) (bool, *runtime.APIError) {
-	attempted := false
+// wakeForActivation reports the durable attempt and runtime handoff separately.
+// A resume can fail after spending the opportunity and before starting a turn.
+func (s *Server) wakeForActivation(ctx context.Context, kind string, activation state.Activation, token string) (attempted, started bool) {
 	ae := s.resumeSessionWithHooks(ctx, activation.AgentID, resumeOverride{}, func() error {
 		if kind == state.ActivationKindMail {
 			if blocked, err := s.assignmentNeedsAdmission(activation.AgentID); err != nil {
@@ -260,7 +255,8 @@ func (s *Server) wakeForActivation(ctx context.Context, kind string, activation 
 		}
 		return err
 	}, func() error {
-		started, err := s.registry.StartActivation(ctx, activation.AgentID, kind, func(turnID string) error {
+		var err error
+		started, err = s.registry.StartActivation(ctx, activation.AgentID, kind, func(turnID string) error {
 			return s.stateStore.StartAttemptedTurn(kind, activation.ActivationID, token, turnID, s.registry.Generation(activation.AgentID))
 		})
 		if err != nil {
@@ -274,7 +270,7 @@ func (s *Server) wakeForActivation(ctx context.Context, kind string, activation 
 	if ae != nil {
 		s.log.Debug("start stopped activation failed", "kind", kind, "agent", activation.AgentID, "err", ae.Message)
 	}
-	return attempted, ae
+	return attempted, started
 }
 
 // Recheck under the lifecycle claim immediately before a mail side effect.

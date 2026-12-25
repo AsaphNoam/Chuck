@@ -157,27 +157,8 @@ func (s *Server) stopRoomOwnedGeneration(ctx context.Context, agentID, generatio
 		return errors.New("a lifecycle transition is already in progress")
 	}
 	defer s.releaseLifecycle(agentID)
-	if s.registry.Generation(agentID) == "" {
-		// After restart the registry no longer owns the old process. The
-		// durable running generation distinguishes it from a later private
-		// launch before the ordinary orphan-stop seam reaps it.
-		running, err := s.stateStore.ReadRunning(agentID)
-		if errors.Is(err, state.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if running.Generation == generation {
-			return s.stopStageLocked(ctx, agentID)
-		}
-		return nil
-	}
-	_, err := s.registry.StopGuardedIdle(ctx, agentID, generation, "")
-	if err != nil {
-		return err
-	}
-	return nil
+	_, err := s.stopExecutionClaimed(ctx, agentID, generation, true, "")
+	return err
 }
 
 // ValidateStage checks the same chat role/project/backend/model boundary before
@@ -241,22 +222,7 @@ func (s *Server) StopStage(ctx context.Context, agentID string) error {
 		return errors.New("a lifecycle transition is already in progress")
 	}
 	defer s.releaseLifecycle(agentID)
-	return s.stopStageLocked(ctx, agentID)
-}
-
-// stopStageLocked performs the stop + teardown. The caller must already hold the
-// lifecycle claim for the agent.
-func (s *Server) stopStageLocked(ctx context.Context, agentID string) error {
-	if err := s.registry.Stop(ctx, agentID); err != nil {
-		if !errors.Is(err, runtime.ErrNoHandle) {
-			return err
-		}
-		if err := s.reapOrphanRuntime(agentID); err != nil {
-			return err
-		}
-	}
-	s.teardownAgentRegistration(agentID, "")
-	return nil
+	return s.stopRuntimeClaimed(ctx, agentID)
 }
 
 func (s *Server) PublishPipelineUpdate(update pipeline.PipelineUpdate) {

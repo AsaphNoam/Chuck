@@ -1178,7 +1178,7 @@ Retire the old registration before installing its successor. Requested stops alr
 claim. Unexpected exits wait for it and recheck ownership before teardown. Keep generation-bound
 exit notifications and existing failure handling when process cleanup is unproved.
 
-**R62 (planned) — Keep authorization, activation and delivery distinct.** Under the claim,
+**R62 (implemented 2026-12-25) — Keep authorization, activation and delivery distinct.** Under the claim,
 stopped resume checks archive, recovery, running row, snapshot and selection gates before
 offering the validated selection to the caller for authorization. Preserve existing earlier
 domain reservations. A mail opportunity can become non-replayable here even if checkout then
@@ -1195,7 +1195,7 @@ Use a common wake operation only after stopped mail, task refusal, changed room,
 supersession and Switch rollback prove these boundaries. Keep a caller's outer sequence over
 shared claimed operations wherever unification would move a check, lock, effect or retry.
 
-**R63 (planned) — Three outcomes after resume.** While still claimed, distinguish keeping the
+**R63 (implemented 2026-12-25) — Three outcomes after resume.** While still claimed, distinguish keeping the
 runtime (including an idle resume after room change), ordinary claimed Stop (including existing
 post-resume activation errors), and discarding only the invalidated new execution. Ordinary Stop
 keeps the matching quota snapshot and cancellation rules, including history still closing.
@@ -1212,7 +1212,7 @@ policy before resume and revalidates under the claim, including episode, revisio
 state and selection at their existing boundaries. Release every acquired guard on all paths,
 including early policy unlock before discard.
 
-**R64 (planned) — Preserve replacement and recovery decisions.** Keep replacement separate
+**R64 (implemented 2026-12-25) — Preserve replacement and recovery decisions.** Keep replacement separate
 from wake. Switch validates before disturbing the source, fences and stops it before successor
 setup, and preserves R43's journal release, restoration transaction and rollback. Client
 cancellation during preflight leaves the source running. Once teardown begins, complete cutover

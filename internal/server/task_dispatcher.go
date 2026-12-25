@@ -379,7 +379,7 @@ func (s *Server) startLaunchedTask(ctx context.Context, task state.Task) {
 	// provider can act on it (FS-16.R60–R61, TS-10.R64).
 	if err := s.registry.StartLaunchedTask(task.AssignedAgentID, task.TaskID); err != nil {
 		// The claim is already held, so use the unclaimed stop core.
-		if stopErr := s.stopStageLocked(ctx, task.AssignedAgentID); stopErr != nil {
+		if stopErr := s.stopRuntimeClaimed(ctx, task.AssignedAgentID); stopErr != nil {
 			s.log.Debug("stop failed task runtime failed", "agent", task.AssignedAgentID, "err", stopErr)
 			// The starting reservation is the only durable ownership of this
 			// runtime. Keep it until recovery can stop the runtime (INV §4/§15).
@@ -492,8 +492,8 @@ func (s *Server) startExistingAgentTask(ctx context.Context, task state.Task) {
 	}
 	// The woken generation and its turn are bound by the turn's own confirmation,
 	// before the provider can act (TS-10.R64).
-	attempted, wakeErr := s.wakeForActivation(ctx, state.ActivationKindDependency, activation, token)
-	s.settleActivationStart(task, activation, token, attempted, wakeErr == nil)
+	attempted, started := s.wakeForActivation(ctx, state.ActivationKindDependency, activation, token)
+	s.settleActivationStart(task, activation, token, attempted, started)
 }
 
 // settleActivationStart resolves the task and its activation together. A turn
@@ -766,22 +766,7 @@ func (s *Server) stopTaskRuntime(ctx context.Context, task state.Task, endingTur
 		return false, errors.New("a lifecycle transition is already in progress")
 	}
 	defer s.releaseLifecycle(agentID)
-	switch current := s.registry.Generation(agentID); {
-	case current == "" || generation == "":
-		return true, s.stopStageLocked(ctx, agentID) // no live owner: reap any orphan
-	case current != generation:
-		return true, nil
-	case !deferred:
-		// A person-recorded result or cancel stops its own generation
-		// immediately; it has no turn to wait for (R19).
-		return true, s.stopStageLocked(ctx, agentID)
-	}
-	stopped, err := s.registry.StopGuardedIdle(ctx, agentID, generation, endingTurn)
-	if err != nil || !stopped {
-		return false, err
-	}
-	s.teardownAgentRegistration(agentID, "")
-	return true, nil
+	return s.stopExecutionClaimed(ctx, agentID, generation, deferred, endingTurn)
 }
 
 // reconcilePipelineForTask re-drives the run a settled cleanup effect belongs to.

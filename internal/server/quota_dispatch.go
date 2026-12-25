@@ -370,7 +370,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			}
 			return nil
 		}
-		if ae := s.resumeSessionWithSelection(resumeCtx, q.AgentID, resumeOverride{}, beforeResume, func() error {
+		if ae := s.resumeSessionWithSelection(resumeCtx, q.AgentID, resumeOverride{}, beforeResume, func(generation string) error {
 			lockPolicy()
 			cfg, err := s.configStore.ReadConfig()
 			if err != nil {
@@ -382,7 +382,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 				passSettled = true // disabling automatic continuation owns settlement
 				if q.AntigravitySelection != "" {
 					unlockPolicy()
-					s.stopInvalidatedQuotaResume(q.AgentID)
+					s.stopInvalidatedQuotaResume(q.AgentID, generation)
 				}
 				return nil
 			}
@@ -392,7 +392,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 				passSettled = true // another action changed the episode
 				if q.AntigravitySelection != "" {
 					unlockPolicy()
-					s.stopInvalidatedQuotaResume(q.AgentID)
+					s.stopInvalidatedQuotaResume(q.AgentID, generation)
 				}
 				return nil
 			}
@@ -424,9 +424,9 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 	}
 }
 
-func (s *Server) stopInvalidatedQuotaResume(agentID string) {
-	if err := s.stopFailedStart(agentID); err == nil {
-		s.teardownAgentRegistration(agentID, "")
+func (s *Server) stopInvalidatedQuotaResume(agentID, generation string) {
+	if generation != "" {
+		_ = s.stopFailedStartGeneration(agentID, generation)
 	}
 }
 
