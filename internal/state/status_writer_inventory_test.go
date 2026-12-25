@@ -12,15 +12,30 @@ import (
 )
 
 // statusTableWriters pins how many UPDATE statements write each lifecycle
-// table in each non-test source file under internal/. These three tables carry
-// status columns whose legal moves no single function owns (CR-A10), so every
-// new writer is another place a transition rule can diverge (INV §2, §5).
+// table in each non-test source file under internal/. These lifecycle tables
+// carry status or ownership transitions across features, so every new writer
+// is another place a transition rule can diverge (INV §2, §5, TS-01.R78).
 //
 // When this test fails because a count rose: route the change through an
 // existing writer if one fits, otherwise raise the number here in the same
 // commit and say why the new writer is needed. When a count fell, lower it —
 // the inventory only ratchets down for free.
 var statusTableWriters = map[string]map[string]int{
+	"activations": {
+		"internal/state/activations.go": 5,
+	},
+	"attachment_receipts": {
+		"internal/state/attachment_receipts.go": 12,
+		"internal/state/chat_queue.go":          16,
+		"internal/state/pipeline_tasks.go":      1,
+		"internal/state/quota.go":               2,
+	},
+	"think_tank_attempts": {
+		"internal/state/quota_owners.go":        1,
+		"internal/state/think_tank_activity.go": 1,
+		"internal/state/think_tank_turns.go":    5,
+		"internal/state/think_tanks.go":         2,
+	},
 	"quota_intents": {
 		"internal/index/indexer.go":          1,
 		"internal/state/quota.go":            17, // Includes the due-owner hold, fenced before a claim exists; MarkQuotaNoticeConfirmed was uncalled and removed (TS-01.R50).
@@ -56,7 +71,7 @@ func TestStatusTableWriterInventory(t *testing.T) {
 	patterns := map[string]*regexp.Regexp{}
 	for table := range statusTableWriters {
 		got[table] = map[string]int{}
-		patterns[table] = regexp.MustCompile(`UPDATE\s+` + table + `\b`)
+		patterns[table] = regexp.MustCompile(`(?i)\bUPDATE\s+` + table + `\b`)
 	}
 
 	err := filepath.WalkDir(filepath.Join(root, "internal"), func(path string, d fs.DirEntry, err error) error {

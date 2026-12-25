@@ -60,7 +60,8 @@ Extract the shared helper the moment the second path appears, and route both thr
 builder, and add a row when a second path appears.
 
 **Guard:** `TestStatusTableWriterInventory` (`internal/state/status_writer_inventory_test.go`) pins
-how many statements write `quota_intents`, `tasks` and `pipeline_runs` in each file. A new writer
+how many statements update `quota_intents`, `tasks`, `pipeline_runs`, `activations`,
+`attachment_receipts` and `think_tank_attempts` in each file under `internal/`. A new writer
 fails it until the change either routes through an existing writer or raises the count on purpose.
 
 **Failure/check:** launch and resume compose different settings, or replay differs from live chat.

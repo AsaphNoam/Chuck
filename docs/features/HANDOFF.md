@@ -57,10 +57,16 @@ Follow the selected skill. Archives are not live queues.
   state tests and spec checks passed on an isolated `c4365d90` plus the scoped change. The
   dispatcher inventory catches an intentional due-time and schedule order reversal. Review of
   `a61b3468` closed cleanly. Two shuffled runs of the focused server and listener guard tests
-  passed at that commit. Next, characterize room output progress while a worker is blocked and carry
-  the bounded-pass and writer inventories into package moves. Confirm TURN-TRIAL-1/2 with their
-  repair owner before shared runtime integration. Gate room progression on the R62 trial and
-  submission on TS-08.R188 examples and stable admission.
+  passed at that commit. The room-loop checkpoint verifies that a stored synthesis reaches its
+  stage while another room's judge launch is blocked. Joining dispatched workers in an isolated
+  overlay left the stage task ready. The bounded-pass inventory now crosses from server into
+  pipeline and checks pipeline's server import boundary. The writer inventory also tracks
+  activation, room attempt and attachment receipt updates across `internal/`. Focused checks
+  passed twice shuffled, with SQLite FTS5, and twice with the race detector for the room loop
+  and composition inventories. The orchestrator schedules review. TURN-TRIAL repairs landed at
+  `802f5293` and `6fcb935e`. Hold dependent room migration for R61–R64 review closure
+  (EXEC-RETIRE-1) and the R62 trial. For submission, compare the real Go writers against the final
+  reviewed R188 examples from `9bdf3a19` before moving the stable admission path.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar

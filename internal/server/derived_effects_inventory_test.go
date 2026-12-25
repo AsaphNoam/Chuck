@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -16,26 +17,29 @@ import (
 // a pass but carries no meaning of its own, so removing a pass from its loop, or
 // a cursor from its pass, is the regression this guards.
 func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
-	funcs := serverFuncFacts(t)
+	funcs := compositionFuncFacts(t, ".", "../pipeline")
 	for _, tc := range []struct {
 		effect, loop, pass, reads string
 		// cursor is the field the pass advances for every visited row; empty
 		// when each visited row instead changes or gets a later due time.
 		cursor string
 	}{
-		{"park the dependents of a parked task", "runTaskDispatcher", "reconcileParkedTaskSources", "ParkedTaskSourcesAfter", "parkedTaskAfter"},
-		{"project a room phase onto its run", "startThinkTanks", "syncPipelineRoomPhases", "SyncRoomPhase", "roomPhaseAfter"},
-		{"release a runtime after a reported or yielded turn", "runTaskDispatcher", "reconcileTaskCleanup", "DueTaskCleanup", ""},
-		{"continue a due quota intent", "runTaskDispatcher", "dispatchQuotaContinuations", "DueQuotaIntentsAfter", "quotaDueAfter"},
-		{"start a ready task", "runTaskDispatcher", "dispatchReadyTasks", "", "taskSweepAfter"},
-		{"recover a missed stage stall", "runTaskDispatcher", "recoverMissedStageStalls", "", "pipelineRecoveryAfter"},
+		{"park the dependents of a parked task", "server.runTaskDispatcher", "server.reconcileParkedTaskSources", "ParkedTaskSourcesAfter", "parkedTaskAfter"},
+		{"rediscover rooms with pending work", "server.startThinkTanks", "server.dispatchThinkTanks", "ListActiveThinkTankRooms", ""},
+		{"project a room phase onto its run", "server.startThinkTanks", "server.syncPipelineRoomPhases", "SyncRoomPhase", "roomPhaseAfter"},
+		{"accept a published synthesis after a missed kick", "server.startThinkTanks", "pipeline.AcceptRoomOutputs", "PendingThinkTankStageOutputs", ""},
+		{"release a runtime after a reported or yielded turn", "server.runTaskDispatcher", "server.reconcileTaskCleanup", "DueTaskCleanup", ""},
+		{"continue a due quota intent", "server.runTaskDispatcher", "server.dispatchQuotaContinuations", "DueQuotaIntentsAfter", "quotaDueAfter"},
+		{"start a ready task", "server.runTaskDispatcher", "server.dispatchReadyTasks", "", "taskSweepAfter"},
+		{"recover a missed stage stall", "server.runTaskDispatcher", "server.recoverMissedStageStalls", "", "pipelineRecoveryAfter"},
 	} {
 		t.Run(tc.effect, func(t *testing.T) {
 			loop, pass := funcs[tc.loop], funcs[tc.pass]
 			if loop == nil || pass == nil {
 				t.Fatalf("loop %s or pass %s not found", tc.loop, tc.pass)
 			}
-			if !loop.calls[tc.pass] {
+			_, passName, _ := strings.Cut(tc.pass, ".")
+			if !loop.calls[passName] {
 				t.Errorf("%s does not run %s", tc.loop, tc.pass)
 			}
 			if tc.reads != "" && !pass.calls[tc.reads] {
@@ -52,7 +56,7 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 // output pass and the exit hook's task-before-room order (TS-01.R76–R77).
 // Runtime completion and shutdown races are covered through the live paths.
 func TestCompositionInvocationOrder(t *testing.T) {
-	funcs := serverFuncFacts(t)
+	funcs := compositionFuncFacts(t, ".")
 	for _, tc := range []struct {
 		function string
 		order    []string
@@ -76,7 +80,7 @@ func TestCompositionInvocationOrder(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.function, func(t *testing.T) {
-			facts := funcs[tc.function]
+			facts := funcs["server."+tc.function]
 			if facts == nil {
 				t.Fatalf("composition boundary %s not found", tc.function)
 			}
@@ -98,11 +102,15 @@ type funcFacts struct {
 	callOrder      []string
 }
 
-func serverFuncFacts(t *testing.T) map[string]*funcFacts {
+func compositionFuncFacts(t *testing.T, dirs ...string) map[string]*funcFacts {
 	t.Helper()
-	paths, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
+	var paths []string
+	for _, dir := range dirs {
+		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, files...)
 	}
 	out := map[string]*funcFacts{}
 	for _, path := range paths {
@@ -113,18 +121,37 @@ func serverFuncFacts(t *testing.T) map[string]*funcFacts {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if filepath.Dir(path) != "." {
+			const serverImport = "github.com/AsaphNoam/Chuck/internal/server"
+			for _, imp := range file.Imports {
+				importPath, err := strconv.Unquote(imp.Path.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if importPath == serverImport || strings.HasPrefix(importPath, serverImport+"/") {
+					t.Errorf("%s: application code imports %s (TS-01.R75)", path, importPath)
+				}
+			}
+		}
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil || (fn.Recv == nil && fn.Name.Name != "New") {
+			if !ok || fn.Body == nil {
 				continue
 			}
 			facts := &funcFacts{calls: map[string]bool{}, assigns: map[string]bool{}}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
 				switch n := n.(type) {
 				case *ast.CallExpr:
-					if sel, ok := n.Fun.(*ast.SelectorExpr); ok {
-						facts.calls[sel.Sel.Name] = true
-						facts.callOrder = append(facts.callOrder, sel.Sel.Name)
+					var called string
+					switch fun := n.Fun.(type) {
+					case *ast.SelectorExpr:
+						called = fun.Sel.Name
+					case *ast.Ident:
+						called = fun.Name
+					}
+					if called != "" {
+						facts.calls[called] = true
+						facts.callOrder = append(facts.callOrder, called)
 					}
 				case *ast.AssignStmt:
 					for _, lhs := range n.Lhs {
@@ -135,7 +162,7 @@ func serverFuncFacts(t *testing.T) map[string]*funcFacts {
 				}
 				return true
 			})
-			out[fn.Name.Name] = facts
+			out[file.Name.Name+"."+fn.Name.Name] = facts
 		}
 	}
 	return out
