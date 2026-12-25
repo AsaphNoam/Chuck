@@ -1306,6 +1306,13 @@ Application services and execution reported no planned overlap in these tests.
 `TestCancelEscalatesToSIGINT` remains under
 SETUP-CLOSURE-RUNTIME-1.
 
+Fixture repairs in `e09cc899` pass three focused repetitions in both Go variants.
+Fault replay and mutation evidence is in `sent-check-server-1/repair-verification.md`
+in project resources. The orchestrated independent check passed.
+The orchestrator queued continuation `tk_efa6d2003d1db2af` for the next plain
+and FTS5 full runs after the older project-wide runs finish. The earlier
+interrupted plain run is partial evidence.
+
 ### CANCEL-CHECK-CLI-1 — full-suite verification failure — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 **Must fix before claiming clean completion checks.** During the Cancel-before-submit
