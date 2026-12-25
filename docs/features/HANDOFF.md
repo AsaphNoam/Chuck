@@ -74,14 +74,16 @@ Follow the selected skill. Archives are not live queues.
   opening parameters and Codex read-back refusal into the sidecar policy. Focused sidecar tests passed.
   The shared-checkout suite collected a mixed source tree. Loopback verification on
   pinned `157fcedd` records its statuses in shared resources `provider-architecture-evidence/`.
-  Follow-on review of `a07f248c`, `510d61f5` and `157fcedd` found PROVIDER-DISPOSAL-1,
-  PROVIDER-BINDING-1 and PROVIDER-PARITY-1 below. The repair is in the commit titled
-  "Validate isolated provider offers and bind sidecar policy". The independent check
-  and pinned completion results remain owed. Evidence is in shared resources
-  `provider-fix-evidence/`. The orchestrator schedules the check and shared runtime slot.
-  TURN-TRIAL and the separate Cancel findings finish before execution lands TS-01.R57–R58.
-  Provider chat and startup integration follow in that slot. Remaining provider-policy
-  and history work are listed in the change.
+  Follow-on review of `a07f248c`, `510d61f5` and `157fcedd` closed after repair
+  `6d1630f5` passed independent check `tk_b683f447495db76c`. This closes
+  PROVIDER-DISPOSAL-1, PROVIDER-BINDING-1 and PROVIDER-PARITY-1. The reviewer
+  verified the real allocation boundary, exact-session cleanup retry and regression
+  failures under all three mutations. Focused ordinary and race checks, the Go build
+  and spec checks passed. The runtime package passed in the pinned plain suite.
+  Full Go closure remains tracked in shared resources `provider-fix-evidence/`.
+  Signed-in acceptance remains in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+  Next owner: provider continuation through the orchestrator, using the reviewed
+  TS-01.R57–R58 opener at `123e609d`. Remaining slices are listed in the change.
 
 - [Agent execution and lifecycle](../ready-changes/agent-execution-and-lifecycle.md) — slice 1
   shares a lazy fake ACP build per suite and gives each test a private executable.
@@ -1101,40 +1103,6 @@ edit window is released to execution and provider integration.
   admission gate and retain the wire assertions around the second prompt.
   Route to the runtime/provider test owner. Logs are in shared resources under
   `agent-execution-lifecycle/opener/`.
-
-### Provider architecture and outcome interpretation (`a07f248c`, `510d61f5`, `157fcedd`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** PROVIDER-DISPOSAL-1 (TS-04.R97/R143/R145, FS-01.R51, INV §§12/20).
-  `internal/runtime/isolated_session.go:advertisesDisposal` inherited a key-presence
-  check. With AIR intact and only the fake initialize offers changed to `close:null`
-  and `delete:false`, the Claude and Codex ready-check and fresh-sidecar success
-  tests all passed at `157fcedd`. Both callers create and prompt without a valid
-  disposal offer. A peer lacking delete can leave a saved Codex session behind.
-  Treat this as a pre-existing parity discrepancy. Validate the object with
-  `isObject` before allocation. Verify unsupported/unavailable and no create,
-  fork or prompt with malformed offers while retaining valid sibling capabilities.
-- **Must fix** PROVIDER-BINDING-1 (TS-04.R139/R143, INV §2).
-  `internal/runtime/sidecar.go:SidecarRoutes` selects supported providers,
-  `runSidecarRoute` selects the shared profile and `sidecarSessionOpeningFor`
-  independently selects Codex by name and derives ephemeral fork from read-only
-  mode. Changing the read-only requirement also changes the native method, cwd
-  and proof. An unsupported type handed directly to the builder gets a generic
-  new session, currently stopped by the outer gates. Bind sidecar support and
-  opening requirements together once, keeping fork proof distinct from mode,
-  reuse the common isolation facts and leave Antigravity on its private path.
-  Check route availability, native and fresh params and refusals against that
-  operation's registered adapter cases without launching a process.
-- **Must fix** PROVIDER-PARITY-1 (TS-04.R145, TS-06.R35, INV §17).
-  `internal/runtime/quota_reset_test.go` rejects a synthetic other provider.
-  Adding both OpenCode and Antigravity to Claude's reset branch still passed
-  the reset, rate-limit, RPC-carrier and isolated-session tests. Enumerate
-  `backend.Types()` at the resolver with a usable clock and explicit supported
-  and refused expectations. The RPC gate alone masks a wrong reset policy.
-
-Shuffled focused runtime tests passed on clean `157fcedd` before mutation.
-The provider owner's pinned full run failed outside these focused cases
-(`provider-architecture-evidence/full.log`, including cancellation and background
-frame failures). Signed-in gates remain separate.
 
 ### Asynchronous Codex questions design (`3391bd2c`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
