@@ -215,14 +215,14 @@ chooses a look.
 
 ## Review queue
 
-- **Provider architecture and outcome interpretation** — commit titled
-  "Integrate provider prompt, startup and history decisions" (TS-04.R139–R145,
+- **Provider architecture and outcome interpretation** — `e3864208` (TS-04.R139–R145,
   TS-01.R42/R57–R58). This completes the integration on the opener, following
   the independent provider checkpoints and repair closure `3e74c5ba`.
   Verify chat precedence and Cancel, registered New/Load/Fork parameters,
   bounded startup guidance, and action-specific history proof. Focused runtime,
-  FTS5 and runtime/server race checks passed during integration. The final
-  focused runs and full Go closure are tracked in `provider-integration-evidence/`.
+  FTS5 and runtime/server race checks passed during integration. Final focused
+  evidence is in `provider-integration-evidence/`. The shared full Go run
+  `tk_efa6d2003d1db2af` will cover this commit after admission.
   The orchestrator owns the independent review slot. Signed-in acceptance remains
   in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
