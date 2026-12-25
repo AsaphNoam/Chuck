@@ -288,15 +288,6 @@ chooses a look.
 
 ## Review queue
 
-- [Think Tank desktop cleanup](../ready-changes/think-tank-desktop-cleanup.md) —
-  review `a22a6eff` against FS-12.R76–R77, FS-21.R64–R66 and TS-08.R194–R197.
-  TANK-ROW-1 is repaired. The 156 focused UI tests, seven focused FTS5 tests,
-  spec checks, embed, four-appearance browser matrix and real fake-ACP setup,
-  openings, End publication and template journey passed. Evidence is in project
-  resources under `think-tank-desktop-cleanup/`. Full suites await the operator's
-  coordinated integration run. Review the normal opening boundary through a participant read
-  with duplicate-name references.
-
 - [Chat turn reservations](../ready-changes/chat-turn-reservations.md) — review
   `2b579996^..328d7c32` for TS-01.R65–R66, INV §§5/15/17/19/20/23.
   A distinct queued Send gets a fresh turn after Steer. An exact
@@ -1327,6 +1318,38 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
+### [Think Tank desktop cleanup](../ready-changes/think-tank-desktop-cleanup.md) (`a22a6eff`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** TANK-EDIT-1 (FS-21.R61–R62/R65, TS-08.R196, INV §§1/3).
+  In `ThinkTankSetupDialog.tsx`, delay the template detail response after Replace setup,
+  open an existing row's pencil and type instructions. The edit copy leaves the snapshot
+  unchanged, so the late response replaces the rows. Now `editing` hides setup and the
+  missing `original` hides the editor. Chromium showed zero dialogs even after clicking
+  Think Tank again. Invalidate the load on entry to editing or serialize these actions.
+  Release a delayed response inside the editor and verify Apply, Cancel and focus return.
+- **Must fix** TANK-SEARCH-1 (FS-21.R61/R65, TS-08.R196, INV §10).
+  With title, goal and two participants set, Enter in Search existing chats submits the
+  outer form in `ThinkTankSetupDialog.tsx`. Chromium posted the current pair to
+  `/api/think-tanks` while searching for a third chat, even with zero matches. Keep
+  search Enter local and check that only explicit Start creates the room.
+- **Must fix** TANK-REFLOW-1 (FS-12.R76/A46, TS-08.R194, INV §13).
+  In `think-tank.css` the reader's stacked grid and `RoomComposer`'s 40vh growth
+  exceed the discussion row. At 1024 × 720 with a file open and 18 draft lines,
+  the discussion ended at y526 and Send extended to y634. The toolbar covered Goal
+  and pending approval controls were clipped. Bound growth by available space and
+  preserve usable independent scrolling. Extend `room-render.mjs` to check the open
+  reader with a grown draft and hit-test the rail and pending actions.
+- **Worth fixing** TANK-COUNT-1 (FS-21.A48, TS-08.R197, TS-06.R35, INV §17).
+  `ThinkTankTab.test.tsx` checks only the suffix of the live ceiling. All five tests
+  passed with a constant “999 turns remaining” in an isolated copy. Supply a distinct
+  total and assert its exact display alongside the existing ended dash.
+
+Review passed 63 focused UI tests and the Chromium interaction matrix across four
+appearances at 1024 and 1440. A focused SQLite FTS5 overlay replayed the browser's
+same-name, same-project mention, identical paths and commands through concurrent
+openings. Nothing published after the first finish. Normal release and a participant
+read preserved the exact body. Full suites remain with the operator.
+
 ### Application services R79 private room turns (`15170fcc`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Both findings predate extraction and follow the capture state into its new owner.
@@ -1352,17 +1375,17 @@ Review `tk_3034e76fc3cdb259` passed focused shuffled server/state tests on isola
 in a separate package without server dependencies. Filtering before the commit check
 made the uncommitted-source test fail. Both probes above reproduced on the same revision.
 
-### Think Tank desktop cleanup design (`c4365d90`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Think Tank desktop cleanup design (`c4365d90`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Closed** TANK-ROW-1 in `a22a6eff` (FS-21.R62/R65, TS-08.R196, INV §3).
-  Existing-chat additions allocate a fresh row key. A47 replaces a chat and re-adds
-  the original, verifies independent limits and instructions through save and start,
-  and checks that removal leaves the replacement intact.
+`a22a6eff` closed TANK-ROW-1 (FS-21.R62/R65, TS-08.R196, INV §3).
+Existing-chat additions allocate a fresh row key. A47 replaces a chat and re-adds
+the original, verifies independent limits and instructions through save and start,
+and checks that removal leaves the replacement intact.
 
 Design review checked the planned items against room controls, autocomplete, setup,
 dialog focus, speaker slots and membership summaries. Independent review of `4c72f030`
-closed TANK-SOURCE-1 (INV §8). The implementation review queue records the remaining
-end-to-end acceptance check.
+closed TANK-SOURCE-1 (INV §8). The implementation review above covers publication
+and the participant read.
 
 <a id="arch-post030"></a>
 
