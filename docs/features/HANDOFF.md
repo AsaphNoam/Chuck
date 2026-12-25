@@ -109,8 +109,13 @@ Follow the selected skill. Archives are not live queues.
   passed shuffled in plain SQLite and with `-race -tags sqlite_fts5` on pinned
   `55796a1d` plus this checkpoint. Spec checks passed. Independent review of `af6c837d`
   passed seven focused tests and caught a mutation exposing consumed held IDs.
-  Fake ACP confirmed two unsafe promotions. Next, /fix R83-PROMOTION-REVISION-1
-  and R83-PROMOTION-LEGACY-1 together before moving admission.
+  R83-PROMOTION-REVISION-1 and R83-PROMOTION-LEGACY-1 closed after independent
+  check `tk_1c71773f293c93ba` on `91eeac5b`. Both HTTP regressions failed on its
+  parent and passed on the repair. The runtime fixtures in `f2df504a` select the
+  displayed held ID and revision when a second entry is pending. Focused runtime
+  FTS5 race checks passed. On pin `f2df504a`, spec checks, both full Go variants
+  and `make build` passed with the verified `e46b03a6` UI assets. Logs are under
+  `async-codex-questions/` in project resources. Next R83 step is moving admission.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -1387,35 +1392,6 @@ retains host integration, live Codex and paired-phone verification for implement
   Guard pre-admission holds atomically against the current opportunity and pipeline
   closure, preserving independent opening eligibility across sibling revisions.
   Verify End still admits the judge and a current resume failure still holds once.
-
-### Application services R83 submission characterization (`af6c837d`, TS-01.R83, TS-08.R188) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** R83-PROMOTION-REVISION-1 (TS-03.R99, INV §§5/19).
-  `handleMessageAction` validates `expected_revision` syntax for empty Steer but does
-  not pass the supplied revision into the queue-head claim. On pinned `55796a1d`,
-  hold a message, edit it from revision 1 to 2 under the same held ID, then POST
-  empty Steer with that held ID and `expected_revision: 1`. The fake ACP integration
-  probe received 202 with `outcome: "steered"`, `attachment_delivery: "submitted"`
-  and `revision: 2`. Independent review on `af6c837d` logged the revised text at the
-  provider. Enforce the supplied revision at the atomic claim and verify
-  `409 held_changed`, an unchanged queue entry and no provider Steer call.
-- **Must fix** R83-PROMOTION-LEGACY-1 (TS-03.R99, INV §§5/19).
-  In `internal/server/attachments.go`, `handleMessageAction` fills in the current
-  head ID even when empty Steer omitted both selectors. With a busy fake ACP turn
-  and two queued messages, POST `{}` to the session's `/steer` returned 202 and
-  the adapter logged the first message. Carry the missing selectors through to
-  the atomic claim. Require `409 held_changed`, both entries unchanged and zero
-  adapter calls for an ambiguous queue. Preserve single-entry legacy promotion
-  (202 in the control) and explicit head selection.
-
-The R83 promotion repair carries the caller's revision and the legacy single-entry
-condition through the queue claim. Both fake ACP regressions reproduced 202 and
-provider delivery before the repair. Focused repair verification checks 409
-`held_changed`, unchanged queue entries and zero provider Steer frames on refusal.
-The focused server, runtime and state checks passed shuffled in plain SQLite and
-with `-race -tags sqlite_fts5`. The build passed.
-Independent fix check is owed. The full Go suites are coordinated by the requester
-after `a_5dca17` releases the slot. Keep both findings open.
 
 ### Conversation and frontend architecture R193 (`9c386fa5`, TS-08.R193, TS-04.R144–R145) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
