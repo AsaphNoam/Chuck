@@ -645,47 +645,9 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		!profile.advertisesDisposal(initRes) {
 		return fail(SidecarUnavailable, "The provider adapter cannot dispose a temporary session.")
 	}
-	codexFork := native && sel.BackendType == "codex-acp"
-	if codexFork && !advertisesCodexEphemeralFork(initRes) {
-		return fail(SidecarUnavailable, "The provider adapter cannot fork a conversation without saving it.")
-	}
-	mcpServers := []any{}
-	if spec.Retrieval != nil {
-		mcpServers = append(mcpServers, mcpServerParam(spec.Retrieval.Server))
-	}
-	params := map[string]any{"cwd": cwd, "mcpServers": mcpServers}
-	method := "session/new"
-	if codexFork {
-		// Codex finds the parent by thread id; the fork runs in the temporary
-		// directory under the read-only mode and is never persisted (R3).
-		method = "session/fork"
-		params["sessionId"] = spec.Origin.SessionID
-		params["_meta"] = map[string]any{"chuck": map[string]any{"ephemeralFork": codexEphemeralForkVersion}}
-	} else if native {
-		// The SDK finds a saved conversation by its project directory. With no
-		// tools the session cannot read or change that directory (R4).
-		params["cwd"] = spec.Origin.Cwd
-	}
-	if profile.claudeOptions {
-		options, ok := claudeIsolatedSessionOptions(sel.Routing, sel.ModelID)
-		if !ok {
-			return fail(SidecarUnavailable, "The provider routing cannot be reproduced in isolation.")
-		}
-		if spec.Retrieval != nil {
-			// Only the offered retrieval tools run without a prompt; the sink
-			// refuses any other permission request (R4).
-			allowed := make([]any, 0, len(spec.Retrieval.Tools))
-			for _, tool := range spec.Retrieval.Tools {
-				allowed = append(allowed, "mcp__"+spec.Retrieval.Server.Name+"__"+tool)
-			}
-			options["allowedTools"] = allowed
-		}
-		if native {
-			// A never-persisted fork of the origin's saved conversation: the
-			// parent's file and live session are not touched (R3).
-			options["resume"], options["forkSession"] = spec.Origin.SessionID, true
-		}
-		params["_meta"] = map[string]any{"claudeCode": map[string]any{"options": options}}
+	opening, refusal := sidecarSessionOpeningFor(spec, profile, native, cwd, initRes)
+	if refusal != "" {
+		return fail(SidecarUnavailable, refusal)
 	}
 	if spec.Revalidate != nil && !spec.Revalidate(native) {
 		return stale()
@@ -693,7 +655,7 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 	if err := ctx.Err(); err != nil {
 		return callFailed(err)
 	}
-	newRes, err := as.transport.Call(ctx, method, params)
+	newRes, err := as.transport.Call(ctx, opening.method, opening.params)
 	if err != nil {
 		return callFailed(err)
 	}
@@ -707,21 +669,8 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 	if err := sel.OnSessionCreated(sess.SessionID); err != nil {
 		return fail(SidecarFailed, "Chuck could not record the temporary session.")
 	}
-	if sel.BackendType == "codex-acp" {
-		// Admission requires the adapter to confirm the read-only mode whose
-		// policy it will send with each prompt; otherwise no prompt is sent.
-		var modes struct {
-			Modes *struct {
-				CurrentModeID string `json:"currentModeId"`
-			} `json:"modes"`
-		}
-		if json.Unmarshal(newRes, &modes) != nil || modes.Modes == nil || modes.Modes.CurrentModeID != codexSidecarMode {
-			return fail(SidecarUnavailable, "The provider did not confirm a read-only session, so the operation was not started.")
-		}
-		if codexFork && !confirmsCodexEphemeralFork(newRes) {
-			// A saved fork would outlive the attempt in the user's history.
-			return fail(SidecarUnavailable, "The provider did not confirm the fork is unsaved, so the operation was not started.")
-		}
+	if refusal := opening.refusal(newRes); refusal != "" {
+		return fail(SidecarUnavailable, refusal)
 	}
 	sink.mu.Lock()
 	sink.sessionID = sess.SessionID
@@ -742,7 +691,7 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		}
 		// An ephemeral thread has no saved name, so Codex echoes none; the
 		// rename still marks its title explicit before the real prompt.
-		titled := codexFork
+		titled := opening.ephemeral
 		for deadline := time.Now().Add(2 * time.Second); !titled && !sink.toolAttempted() && time.Now().Before(deadline) && ctx.Err() == nil; {
 			time.Sleep(20 * time.Millisecond)
 			sink.mu.Lock()
@@ -781,6 +730,74 @@ func (c *ChatRuntime) driveSidecar(ctx context.Context, as *agentState, spec Sid
 		return stale()
 	}
 	return sidecarPromptResult(sel.BackendType, out, res, err, sink)
+}
+
+type sidecarSessionOpening struct {
+	method          string
+	params          map[string]any
+	requireReadOnly bool
+	ephemeral       bool
+}
+
+// sidecarSessionOpeningFor builds the route from the frozen selection and
+// live offer. The caller owns session creation, recording and disposal.
+func sidecarSessionOpeningFor(spec SidecarSpec, profile isolatedSessionProfile, native bool, cwd string, initRes json.RawMessage) (sidecarSessionOpening, string) {
+	sel := spec.Selection
+	opening := sidecarSessionOpening{method: "session/new", requireReadOnly: sel.BackendType == "codex-acp"}
+	opening.ephemeral = native && opening.requireReadOnly
+	if opening.ephemeral && !advertisesCodexEphemeralFork(initRes) {
+		return sidecarSessionOpening{}, "The provider adapter cannot fork a conversation without saving it."
+	}
+	mcpServers := []any{}
+	if spec.Retrieval != nil {
+		mcpServers = append(mcpServers, mcpServerParam(spec.Retrieval.Server))
+	}
+	opening.params = map[string]any{"cwd": cwd, "mcpServers": mcpServers}
+	if opening.ephemeral {
+		// Codex finds the parent by thread ID and forks in the temporary cwd.
+		opening.method = "session/fork"
+		opening.params["sessionId"] = spec.Origin.SessionID
+		opening.params["_meta"] = map[string]any{"chuck": map[string]any{"ephemeralFork": codexEphemeralForkVersion}}
+	} else if native {
+		// Claude resolves the saved conversation relative to its project cwd.
+		opening.params["cwd"] = spec.Origin.Cwd
+	}
+	if profile.claudeOptions {
+		options, ok := claudeIsolatedSessionOptions(sel.Routing, sel.ModelID)
+		if !ok {
+			return sidecarSessionOpening{}, "The provider routing cannot be reproduced in isolation."
+		}
+		if spec.Retrieval != nil {
+			allowed := make([]any, 0, len(spec.Retrieval.Tools))
+			for _, tool := range spec.Retrieval.Tools {
+				allowed = append(allowed, "mcp__"+spec.Retrieval.Server.Name+"__"+tool)
+			}
+			options["allowedTools"] = allowed
+		}
+		if native {
+			options["resume"], options["forkSession"] = spec.Origin.SessionID, true
+		}
+		opening.params["_meta"] = map[string]any{"claudeCode": map[string]any{"options": options}}
+	}
+	return opening, ""
+}
+
+func (opening sidecarSessionOpening) refusal(raw json.RawMessage) string {
+	if !opening.requireReadOnly {
+		return ""
+	}
+	var modes struct {
+		Modes *struct {
+			CurrentModeID string `json:"currentModeId"`
+		} `json:"modes"`
+	}
+	if json.Unmarshal(raw, &modes) != nil || modes.Modes == nil || modes.Modes.CurrentModeID != codexSidecarMode {
+		return "The provider did not confirm a read-only session, so the operation was not started."
+	}
+	if opening.ephemeral && !confirmsCodexEphemeralFork(raw) {
+		return "The provider did not confirm the fork is unsaved, so the operation was not started."
+	}
+	return ""
 }
 
 func sidecarPromptResult(backendType string, out SidecarOutcome, res json.RawMessage, err error, sink *sidecarSink) SidecarOutcome {
