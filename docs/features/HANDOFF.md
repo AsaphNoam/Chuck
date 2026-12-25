@@ -1210,9 +1210,46 @@ HTTP 201 for a lost fork reply (antigravity_history_test.go:256), plus the
 SIGINT failure above. Both server runs reached the ten-minute package limit.
 Standalone FTS5 server passed in 569s. See `/private/tmp/chuck-sent-server.log`,
 `/private/tmp/chuck-sent-fts.log` and `/private/tmp/chuck-sent-server-fts.log`.
-Verification owner should isolate each failure on a stable tree, check receipt
-observation against provider acknowledgement and lost-reply injection against
-fork completion, then measure aggregate runtime. Attribution remains open.
+Investigation on pinned `83b93988` (Darwin arm64, Go 1.26.6, loopback, unset
+`CHUCK_RUNTIME_ROOT`, `GOFLAGS=-p=1`) reproduced the activation failure in one
+of five focused runs, with both stopped and borrowed continuations failing in
+that run. Quota and Fork passed all five unmodified focused runs.
+
+- **Must fix** the receipt observation (TS-09.R69, TS-01.R54, INV §§17/19).
+  **Confirmed.**
+  `waitPrompts` observes incoming frames in the fake peer's log. Its log
+  precedes any provider output or result. The durable receipt is `writing` at
+  the transport boundary, and the runtime settles it after provider evidence.
+  A 750 ms delay between log and output in the isolated fake reproduces
+  both assertions with `writing`. The sender incident log includes a
+  `provider_output` settlement for the same stopped agent. The quota incident's
+  later receipt state was not captured. Keep the wire count and content
+  checks and read the receipt after provider settlement.
+- **Must fix** the Fork fault injection (TS-04.R132, INV §17).
+  **Confirmed** fixture defect. **Probable** incident cause.
+  The fixture rewrites the mode file in place. If the peer reads between
+  truncate and write, an empty mode ends the hold and selects an ordinary
+  success reply. Widening that interval on the pinned fixture reproduces 201.
+  The incident did not record the mode the peer acted on. Publish mode
+  atomically, make the hold require an explicit release, and
+  assert that the peer allocated the correlated child and exited before
+  replying. Preserve the attempt, lookup, retry and child-disposal assertions.
+
+Focused logs and fixture-only probe patches are in the project resources
+`sent-check-server-1/`. An isolated control that kept the provider delay,
+waited for turn release and published Fork mode atomically passed all three
+tests in three FTS5 repetitions.
+The overlapping plain and FTS5 package runs on pinned `83b93988` both
+finished with `-timeout=16m`. Plain passed in 697.851s. FTS5 finished in
+765.707s with only the borrowed activation receipt assertion failing. Both
+passed the quota and Fork tests. **Confirmed** aggregate runtime exceeded
+the old 600s budget under this load. The old timeout stacks show active
+tests only 1–3 seconds into their runs. Retain both full checks and measure
+their headroom again after the fixture fixes, with sequential package runs.
+Route both repairs through `/fix SENT-CHECK-SERVER-1`.
+Application services and execution reported no planned overlap in these tests.
+`TestCancelEscalatesToSIGINT` remains under
+SETUP-CLOSURE-RUNTIME-1.
 
 ### CANCEL-CHECK-CLI-1 — full-suite verification failure — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
