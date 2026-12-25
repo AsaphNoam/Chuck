@@ -1450,7 +1450,8 @@ has attachments, withdrawal releases it to recovery as before. Receipt status re
 `409 recovery_changed`. Empty Steer accepts the same selectors and can claim only the
 head. For legacy calls omitting both selectors, keep the single-entry behavior and refuse with
 `409 held_changed` when more than one pending entry can be mistaken for the target. An explicit
-legacy `held_id` still selects that exact entry. Reject a stale revision or an entry already
+legacy `held_id` still selects that exact entry. Check the applicable selectors and single-entry
+condition in the transaction that claims the head. Reject a stale revision or an entry already
 claimed by another action with `409 held_changed`. Dismissing a recovery continues to target its
 exact `recovery_request_id`. On a quota-blocked generation, Send requests manual admission of
 the head under TS-01.R54. A new message is accepted with `delivery: "held"` even when the head
@@ -1938,6 +1939,9 @@ Retained collapse preferences are not migrated.
 - **Steer lifecycle (R39/R41):** `internal/server/sessions.go`
   preserves the existing steer response shape while routing `promptRequired` through the ordinary
   prompt seam; `internal/server/queue_steer_test.go` covers the public `new_turn` outcome.
+- **Empty Steer selectors (R99):** `TestSteerRouteRejectsStaleHoldRevision` and
+  `TestSteerRoutePromotesOnlyExpectedHold` check the HTTP refusal, retained queue and provider
+  wire. `TestSteerRoutePromotesTheHeldMessage` covers a selectorless request with one entry.
 - Errors/middleware: `internal/server/apierror.go`, `middleware.go`, `security.go`.
 - SSE/bus: `internal/server/sse.go`, `internal/bus/bus.go`, `ui/src/api/sse.ts`.
 - Terminal upgrade: `internal/server/terminal.go`.

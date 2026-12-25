@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -300,8 +301,10 @@ func TestSteerRouteReportsTheAdapterOutcome(t *testing.T) {
 }
 
 func TestSteerRoutePromotesOnlyExpectedHold(t *testing.T) {
+	steerLog := filepath.Join(t.TempDir(), "steers")
 	t.Setenv("FAKEACP_STEERING", "1")
-	_, handler, id, _ := busyAttachmentTestServer(t)
+	t.Setenv("FAKEACP_STEER_LOG", steerLog)
+	srv, handler, id, _ := busyAttachmentTestServer(t)
 	base := "/api/sessions/" + id
 	hold := func(requestID string) string {
 		t.Helper()
@@ -313,13 +316,18 @@ func TestSteerRoutePromotesOnlyExpectedHold(t *testing.T) {
 		return heldID
 	}
 	head, second := hold("first-held"), hold("second-held")
+	before, err := srv.stateStore.ChatQueue(id)
+	if err != nil || len(before) != 2 {
+		t.Fatalf("queue before Steer: %+v, %v", before, err)
+	}
 	// Empty Steer can claim only the displayed head (TS-03.R99).
-	for _, command := range []map[string]string{{"held_id": second}, {"request_id": "second-held"}} {
+	for _, command := range []map[string]string{{"held_id": second}, {"request_id": "second-held"}, {}} {
 		resp, body := postJSONHandler(t, handler, base+"/steer", command)
 		if resp.StatusCode != http.StatusConflict || !strings.Contains(string(body), `"code":"held_changed"`) {
-			t.Fatalf("stale steer: %d %s", resp.StatusCode, body)
+			t.Errorf("refusal for %+v: %d %s", command, resp.StatusCode, body)
 		}
 	}
+	assertSteerRefusalPreservedQueue(t, srv, id, steerLog, before)
 	snapshot := serveLocal(t, handler, http.MethodGet, base+"/prompt", nil)
 	if snapshot.Code != http.StatusOK || fieldOf(t, snapshot.Body.Bytes(), "held_id") != head {
 		t.Fatalf("head after refused steer: %d %s", snapshot.Code, snapshot.Body)
@@ -327,6 +335,58 @@ func TestSteerRoutePromotesOnlyExpectedHold(t *testing.T) {
 	resp, body := postJSONHandler(t, handler, base+"/steer", map[string]string{"held_id": head, "request_id": "steer-intent"})
 	if resp.StatusCode != http.StatusAccepted || fieldOf(t, body, "request_id") != "first-held" || fieldOf(t, body, "outcome") != "steered" {
 		t.Fatalf("authoritative steer: %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestSteerRouteRejectsStaleHoldRevision(t *testing.T) {
+	steerLog := filepath.Join(t.TempDir(), "steers")
+	t.Setenv("FAKEACP_STEERING", "1")
+	t.Setenv("FAKEACP_STEER_LOG", steerLog)
+	srv, handler, id, _ := busyAttachmentTestServer(t)
+	base := "/api/sessions/" + id
+	resp, body := postJSONHandler(t, handler, base+"/prompt", map[string]string{"text": "original", "request_id": "send"})
+	heldID := fieldOf(t, body, "held_id")
+	if resp.StatusCode != http.StatusAccepted || heldID == "" {
+		t.Fatalf("hold: %d %s", resp.StatusCode, body)
+	}
+	edit, err := json.Marshal(map[string]any{"held_id": heldID, "expected_revision": 1, "request_id": "edit", "text": "revised"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := serveLocal(t, handler, http.MethodPatch, base+"/prompt", bytes.NewReader(edit))
+	if saved.Code != http.StatusOK {
+		t.Fatalf("edit: %d %s", saved.Code, saved.Body)
+	}
+	before, err := srv.stateStore.ChatQueue(id)
+	if err != nil || len(before) != 1 || before[0].QueueEntryID != heldID || before[0].Revision != 2 {
+		t.Fatalf("queue after edit: %+v, %v", before, err)
+	}
+	resp, body = postJSONHandler(t, handler, base+"/steer", map[string]any{"held_id": heldID, "expected_revision": 1})
+	if resp.StatusCode != http.StatusConflict || !strings.Contains(string(body), `"code":"held_changed"`) {
+		t.Errorf("stale revision: %d %s", resp.StatusCode, body)
+	}
+	assertSteerRefusalPreservedQueue(t, srv, id, steerLog, before)
+	resp, body = postJSONHandler(t, handler, base+"/steer", map[string]any{"held_id": heldID, "expected_revision": 2})
+	if resp.StatusCode != http.StatusAccepted || fieldOf(t, body, "outcome") != "steered" {
+		t.Fatalf("current revision: %d %s", resp.StatusCode, body)
+	}
+	wire, err := os.ReadFile(steerLog)
+	if err != nil || bytes.Count(wire, []byte("\n")) != 1 || !bytes.Contains(wire, []byte(`"text":"revised"`)) {
+		t.Fatalf("provider Steer = %s, %v", wire, err)
+	}
+}
+
+func assertSteerRefusalPreservedQueue(t *testing.T, srv *Server, id, steerLog string, before []state.AttachmentReceipt) {
+	t.Helper()
+	after, err := srv.stateStore.ChatQueue(id)
+	if err != nil || !reflect.DeepEqual(after, before) {
+		t.Errorf("queue changed on refusal: %+v, %v", after, err)
+	}
+	if wire, err := os.ReadFile(steerLog); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("provider Steer after refusal = %s, %v", wire, err)
+	}
+	if t.Failed() {
+		t.FailNow()
 	}
 }
 

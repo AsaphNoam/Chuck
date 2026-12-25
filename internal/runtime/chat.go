@@ -790,12 +790,14 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 	}
 	message = message.copy()
 	promoted := message.empty()
+	var promotion state.ChatQueueClaim
 	if promoted {
-		// Read the head under the same lock its claim is taken under, so a
-		// concurrent withdraw or turn-end delivery cannot let one message both
-		// steer and run as its own turn (INV §5).
+		// Snapshot the candidate for content preparation. The claim below
+		// checks it again after that preparation releases the lock (INV §5).
 		head, ok := as.queueHeadLocked()
-		if message.HeldID != "" && (!ok || message.HeldID != head.QueueEntryID) {
+		if message.HeldID != "" && (!ok || message.HeldID != head.QueueEntryID) ||
+			message.HeldID == "" && message.RequestID != "" && message.RequestID != head.RequestID ||
+			message.ExpectedRevision != 0 && message.ExpectedRevision != head.Revision {
 			as.mu.Unlock()
 			// A stale client and a replaced hold look alike to the person; the
 			// two identities tell them apart in the log (STEER-HOLD-5).
@@ -807,6 +809,17 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 		if !ok {
 			as.mu.Unlock()
 			return "", ErrNothingHeld
+		}
+		revision := message.ExpectedRevision
+		if revision == 0 {
+			revision = head.Revision
+		}
+		promotion = state.ChatQueueClaim{
+			Generation:           as.queueGeneration(),
+			HeldID:               head.QueueEntryID,
+			Revision:             revision,
+			Steer:                true,
+			RequireSinglePending: message.HeldID == "",
 		}
 		queued, err := queuedMessage(head)
 		if err != nil {
@@ -846,7 +859,7 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 		// its slot until settlement, and the fallback is that same entry, so a
 		// refusal restores the held_id and position the client already has
 		// (TS-01.R54, STEER-HOLD-1).
-		if _, _, err := as.store.ClaimChatQueueHead(agentID, state.ChatQueueClaim{Generation: as.queueGeneration(), HeldID: message.HeldID, Revision: message.revision, Steer: true}); err != nil {
+		if _, _, err := as.store.ClaimChatQueueHead(agentID, promotion); err != nil {
 			as.mu.Unlock()
 			if errors.Is(err, state.ErrChatQueueChanged) {
 				return "", ErrHeldChanged

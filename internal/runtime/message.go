@@ -20,6 +20,8 @@ type Message struct {
 	RequestID   string                  `json:"request_id,omitempty"`
 	HeldID      string                  `json:"held_id,omitempty"`
 	Recovery    bool                    `json:"-"`
+	// ExpectedRevision is the caller's selector for empty Steer.
+	ExpectedRevision int64 `json:"-"`
 	// claimTurn is the exact receipt claim this message runs under; empty for
 	// input on the legacy transition path (TS-01.R54).
 	claimTurn string

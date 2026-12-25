@@ -1372,6 +1372,15 @@ retains host integration, live Codex and paired-phone verification for implement
   adapter calls for an ambiguous queue. Preserve single-entry legacy promotion
   (202 in the control) and explicit head selection.
 
+The R83 promotion repair carries the caller's revision and the legacy single-entry
+condition through the queue claim. Both fake ACP regressions reproduced 202 and
+provider delivery before the repair. Focused repair verification checks 409
+`held_changed`, unchanged queue entries and zero provider Steer frames on refusal.
+The focused server, runtime and state checks passed shuffled in plain SQLite and
+with `-race -tags sqlite_fts5`. The build passed.
+Independent fix check is owed. The full Go suites are coordinated by the requester
+after `a_5dca17` releases the slot. Keep both findings open.
+
 ### Conversation and frontend architecture R193 (`9c386fa5`, TS-08.R193, TS-04.R144–R145) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** R193-CATALOG-1 (FS-09.R63/R97, INV §§1/8/20).

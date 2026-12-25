@@ -705,7 +705,8 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 	}
 	if promoting {
 		msg.RequestID = receiptMessage.RequestID
-		msg.HeldID = receiptMessage.HeldID
+		msg.HeldID = req.HeldID
+		msg.ExpectedRevision = req.ExpectedRevision
 	} else {
 		msg = receiptMessage
 	}

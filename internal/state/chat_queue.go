@@ -216,6 +216,7 @@ type ChatQueueClaim struct {
 	Manual                     *ChatManualAdmission
 	QuotaBlocked               bool
 	PendingManualOnly          bool
+	RequireSinglePending       bool
 }
 
 // ClaimChatQueueHead fences the oldest pending entry to one generation, turn
@@ -239,6 +240,15 @@ func (s *Store) ClaimChatQueueHead(agentID string, c ChatQueueClaim) (Attachment
 	}
 	if head.QueueGeneration != c.Generation || c.HeldID != "" && (head.QueueEntryID != c.HeldID || head.Revision != c.Revision) {
 		return AttachmentReceipt{}, false, ErrChatQueueChanged
+	}
+	if c.RequireSinglePending {
+		var count int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM attachment_receipts WHERE agent_id=? AND queue_entry_id<>'' AND delivery='held'`, agentID).Scan(&count); err != nil {
+			return AttachmentReceipt{}, false, err
+		}
+		if count != 1 {
+			return AttachmentReceipt{}, false, ErrChatQueueChanged
+		}
 	}
 	if c.Manual != nil {
 		head, err = requestChatManualAdmissionTx(tx, agentID, *c.Manual)
