@@ -131,7 +131,8 @@ Follow the selected skill. Archives are not live queues.
   private operation. Runtime still claims the exact head and revision. HTTP projects
   the result, and typed Steer shares the receipt helpers. Focused plain and FTS5 race
   checks cover promotions, refusals, the R188 writers and the state writer inventory.
-  Review promotion before taking typed Steer and Send now as separate checkpoints.
+  Review of `4bd4ba63` reproduced two promotion errors. Next is `/fix` for the R83
+  findings below before typed Steer and Send now proceed as separate checkpoints.
   Broad Go suites and build remain with the coordinator on the combined pin.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
@@ -357,11 +358,6 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
-
-- [Application services R83 promotion](../ready-changes/application-services-and-server-composition.md) —
-  review the checkpoint titled `Extract empty Steer promotion` for TS-01.R83,
-  TS-03.R99 and TS-08.R188. Check legacy selection, the runtime revision recheck,
-  original receipt ownership, refusal projection and typed Steer upload disposition.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1387,6 +1383,32 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### [Application services R83 promotion](../ready-changes/application-services-and-server-composition.md) (`4bd4ba63`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** R83-PROMOTION-CLAIM-1 (TS-03.R99, TS-01.R83, INV §§5/11/19).
+  In `internal/server/promotion_submission.go:75–80`, if the turn ends between
+  `HeldMessage` and `prepare`, automatic admission can claim the head. Comparing
+  the original Send hash with a Steer hash then reports a request ID content
+  conflict. The caller needs `409 held_changed` to refresh the queue. In a
+  temporary test, capture the registry head, release the busy fake ACP turn and
+  wait for `claimed` before returning the snapshot. Both runs reproduced the
+  wrong code. Reject a lost selection before typed replay logic and preserve the
+  winning turn's receipt.
+- **Must fix** R83-PROMOTION-REFUSAL-1 (FS-03.R50, TS-01.R83, INV §§8/11/19).
+  At `promotion_submission.go:132`, `finish` treats an existing held Send as
+  proof of acceptance even when runtime refuses promotion before claiming it.
+  Queue text on a busy fake ACP agent without steering and POST empty Steer
+  with its held ID. Both HTTP probes returned `202 accepted` with delivery
+  `held`. Typed Steer correctly returned 409 for the same unsupported adapter.
+  Propagate definite pre-claim refusals without removing the original hold.
+  Keep post-claim uncertainty and provider refusal distinct.
+
+Inventory the promotion exits in `prepare` and `finish` against the original
+Send and the current Steer attempt separately. Include the earlier stale revision
+and legacy selector cases, a turn ending at each read, and a pre-claim refusal.
+Focused server and runtime FTS5 race checks passed twice shuffled on the pin.
+The new selector test caught a mutation dropping the revision.
 
 ### [Asynchronous Codex questions](../ready-changes/asynchronous-codex-questions.md) (async commits in `bcaa5ba8^..e46b03a6`, FS-03.R142–R143, TS-04.R146–R147) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
