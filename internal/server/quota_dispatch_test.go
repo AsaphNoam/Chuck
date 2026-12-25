@@ -337,6 +337,11 @@ func TestQuotaTaskAssignmentSurvivesProviderInterruptionAndRestart(t *testing.T)
 	waitTurnReleased(t, s, q.AgentID)
 	s.startQuotaContinuation(context.Background(), q)
 	waitPrompts(t, log, 2)
+	// The provider records the request before the runtime settles its receipt.
+	waitTurnReleased(t, s, q.AgentID)
+	if got := promptCount(t, log); got != 2 {
+		t.Fatalf("provider prompts after quota continuation = %d, want 2", got)
+	}
 	raw, err := os.ReadFile(log)
 	if err != nil {
 		t.Fatal(err)

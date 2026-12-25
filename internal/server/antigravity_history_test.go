@@ -92,7 +92,16 @@ func (f antigravityHistoryFixture) launch(t *testing.T) sessionResponse {
 
 func (f antigravityHistoryFixture) mode(t *testing.T, mode string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(f.dir, "mode"), []byte(mode), 0o600); err != nil {
+	tmp, err := os.CreateTemp(f.dir, "mode-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(tmp.Name())
+	_, writeErr := tmp.WriteString(mode)
+	if err := errors.Join(writeErr, tmp.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp.Name(), filepath.Join(f.dir, "mode")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -235,7 +244,8 @@ func TestAntigravityHistoryUnqualifiedAndRollback(t *testing.T) {
 
 func TestAntigravityHistoryForkFenceAndLostReply(t *testing.T) {
 	f := newAntigravityHistoryFixture(t, state.AntigravityHistoryRoutes{Binding: "head-fixture", HeadFork: true})
-	id := f.launch(t).Agent.AgentID
+	source := f.launch(t)
+	id := source.Agent.AgentID
 	f.prompt(t, id, "source stays frozen")
 	f.mode(t, "hold-fork")
 	done := make(chan int, 1)
@@ -256,8 +266,21 @@ func TestAntigravityHistoryForkFenceAndLostReply(t *testing.T) {
 		t.Fatalf("lost fork response = %d", got)
 	}
 	attempt, err := f.srv.stateStore.ReadAntigravityFork(id)
-	if err != nil || attempt.ChildSession != "" || len(f.wire(t, "session/prompt")) != 1 {
+	if err != nil || attempt.Attempt == "" || attempt.ChildSession != "" || len(f.wire(t, "session/prompt")) != 1 {
 		t.Fatalf("unsettled fork = %+v, err = %v", attempt, err)
+	}
+	childID := "child-" + attempt.Attempt
+	var child struct {
+		ID, Source, Attempt string
+	}
+	raw, err := os.ReadFile(filepath.Join(f.dir, childID+".json"))
+	if err != nil || json.Unmarshal(raw, &child) != nil || child.ID != childID ||
+		child.Source != source.Running.SessionID || child.Attempt != attempt.Attempt {
+		t.Fatalf("peer did not allocate the correlated child: %s (%v)", raw, err)
+	}
+	exitAttempt, err := os.ReadFile(filepath.Join(f.dir, "fork-exiting"))
+	if err != nil || string(exitAttempt) != attempt.Attempt || len(f.wire(t, "session/load")) != 0 {
+		t.Fatalf("peer did not exit before replying to fork %s: marker=%q (%v)", attempt.Attempt, exitAttempt, err)
 	}
 	f.mode(t, "refuse-lookup")
 	f = f.restart(t)
@@ -268,7 +291,7 @@ func TestAntigravityHistoryForkFenceAndLostReply(t *testing.T) {
 	f.mode(t, "")
 	f.call(t, id, "clone", nil, http.StatusCreated)
 	if len(f.wire(t, "session/fork")) != 2 || len(f.wire(t, "session/delete")) != 1 ||
-		fileExists(filepath.Join(f.dir, "child-"+attempt.Attempt+".json")) {
+		fileExists(filepath.Join(f.dir, childID+".json")) {
 		t.Fatal("retry failed to reconcile and dispose the exact lost child")
 	}
 }

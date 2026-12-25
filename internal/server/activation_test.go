@@ -250,6 +250,11 @@ func TestWakingMailUsesWaitingAssignmentContinuation(t *testing.T) {
 			srv.dispatchReadyTasks(context.Background())
 			running := dispatchUntilTaskState(t, srv, taskID, state.TaskRunning)
 			waitPrompts(t, promptLog, 1)
+			// A logged prompt can still be awaiting provider settlement.
+			waitTurnReleased(t, srv, id)
+			if got := promptCount(t, promptLog); got != 1 {
+				t.Fatalf("provider prompts after continuation = %d, want 1", got)
+			}
 			if running.AssignedAgentID != id || running.ExecutionHandle == "" || running.RuntimeClaim == "" {
 				t.Fatalf("mail did not use admitted assignment: %+v", running)
 			}

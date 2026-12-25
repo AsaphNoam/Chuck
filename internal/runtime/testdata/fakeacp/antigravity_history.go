@@ -298,10 +298,15 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 		}
 		if mode == "hold-fork" {
 			_ = os.WriteFile(filepath.Join(dir, "fork-held"), nil, 0o600)
-			for deadline := time.Now().Add(5 * time.Second); readMode() == "hold-fork" && time.Now().Before(deadline); {
+			deadline := time.Now().Add(5 * time.Second)
+			for mode != "lose-fork-reply" {
+				if time.Now().After(deadline) {
+					refuse()
+					return
+				}
 				time.Sleep(10 * time.Millisecond)
+				mode = readMode()
 			}
-			mode = readMode()
 		}
 		expected := fixtureBoundary(conversation)
 		if request.Cursor == "" && (request.Meta.History.Head["prefix"] != expected["prefix"] || request.Meta.History.Head["root"] != expected["root"]) {
@@ -331,6 +336,9 @@ func handleHistoryFixture(dir string, msg *rpcMessage) {
 			Attempt: request.Meta.History.Attempt, Registration: registration, Turns: conversation.Turns[:cut]}
 		fixtureSave(dir, child)
 		if mode == "lose-fork-reply" {
+			if err := os.WriteFile(filepath.Join(dir, "fork-exiting"), []byte(child.Attempt), 0o600); err != nil {
+				panic(err)
+			}
 			os.Exit(0)
 		}
 		withHistory(map[string]any{"sessionId": child.ID}, receipt)
