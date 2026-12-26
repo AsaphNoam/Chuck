@@ -318,7 +318,11 @@ Follow the selected skill. Archives are not live queues.
   and shutdown exclusion. Focused shuffled plain SQLite and FTS5 race checks passed
   on `38a579d9` plus the checkpoint. A SQLite control without the cursor reset
   admitted the youngest task before the oldest after capacity returned. Spec checks
-  passed. Guarded runtime cleanup is the next R81 checkpoint.
+  passed. Independent review `tk_183ffa770f490996` closed ready admission on
+  `47f52706` with no findings. Focused shuffled plain SQLite and FTS5 race checks
+  passed on `78aeef2c`. A control that reserved work with no free worker failed
+  the oldest-first test at the premature reservation. Guarded runtime cleanup
+  is the next R81 checkpoint.
   The operator coordinates combined Go suites and the build.
   The R84 pipeline checkpoint injects late SQLite failures in room-stage creation and
   acceptance of a finalized judge entry. Reopening the store and manager recovers one room
@@ -597,11 +601,6 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
-
-- **Application services R81 ready admission** — `47f52706`. Review TS-01.R75–R76/R81,
-  TS-10.R4/R17 and FS-16.R7/R21/R25. Check the FACTORY-031 publication lock,
-  oldest-first admission after capacity returns, borrowed progress across pages,
-  worker bounds and shutdown drain. The operator coordinates combined checks.
 
 R80 post-admission refusal moved to Review findings for `/fix`.
 
