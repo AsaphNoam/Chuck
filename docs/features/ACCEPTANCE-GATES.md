@@ -506,8 +506,8 @@ Keep each route unavailable until its own receipt qualifies it.
   remain owed and unverified. The Mac row passed.
   ARM64 packaged install, adapter and provider start-up, full-text search, a headless dashboard and the fake-provider journey passed on disposable 24.04 and 26.04
   machines on 2026-12-24.
-  - **Hosted run: passed 2026-12-25** on the published v0.31.0 archives in the
-    [tagged run](https://github.com/AsaphNoam/Chuck/actions/runs/51675041580).
+  - **Hosted run: passed 2026-12-26** on the published v0.32.0 archives in the
+    [tagged run](https://github.com/AsaphNoam/Chuck/actions/runs/51963389412).
     Ubuntu 24.04 and 26.04 on x64 and ARM64 each installed the uploaded archive and completed the
     fake-provider journey. The Mac archive was assembled and installed fresh, and the complete
     asset set passed its check before publication.
@@ -520,9 +520,9 @@ Keep each route unavailable until its own receipt qualifies it.
     one approval and denial, cancellation, Steer where supported, a role or skill, an MCP action).
     **Claude Installed:** owed. **Claude Bundled:** owed. **Codex Installed:** owed.
     **Codex Bundled:** owed.
-  - **Mac, after publication: passed 2026-12-25.** On an Apple-silicon Mac, published v0.31.0
-    installed over v0.30.0, rolled back, then updated forward, in isolated roots.
-    [Evidence](../archive/state/RELEASE-v0.31.0-notes.md#publication).
+  - **Mac, after publication: passed 2026-12-26.** On an Apple-silicon Mac, published v0.32.0
+    installed over v0.31.0, rolled back, then updated forward, in isolated roots.
+    [Evidence](../archive/state/RELEASE-v0.32.0-notes.md#publication).
 
 - **TS-06.R31 / FS-09.A40/A42/A46/A47/R78 / FS-10.A10–A12:** finite four-combination provider
   smoke (each provider with current Bundle and one current Installed CLI), plus Installed update →

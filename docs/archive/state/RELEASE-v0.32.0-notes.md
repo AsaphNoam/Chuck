@@ -72,3 +72,48 @@ only. None of these checks has been run. They stay listed in the
   physical Android phone. The release gate excepts the finding for this version alone.
 - **Ubuntu.** Desktop install and first-run setup, access over SSH from another computer, and
   signed-in Claude and Codex use have not been checked on x64 or ARM64.
+
+## Publication
+
+[v0.32.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.32.0) published on 2026-12-26 at 14:58:40 UTC from
+`8782f11e2980116999333028afa5c9dafe46a977`. Main advanced from `0c9e7530` by 281 commits in the same
+atomic push as the annotated tag `Release v0.32.0` (`f197ba5bd7b689aa28f7ef99e90e3443ad992330`).
+GitHub reports it as the latest release. The release page includes a public summary,
+database-upgrade warning and verification limits, with a link to these notes.
+
+The [tagged release run](https://github.com/AsaphNoam/Chuck/actions/runs/51963389412) passed on its first attempt: the receipt gate
+under the Android exception, Mac assembly and fresh installation, both Ubuntu assemblies, all four
+Ubuntu install jobs, and the check of all three targets before publishing.
+[Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51963414449) passed on the same commit.
+
+| Published archive | Bytes | SHA-256 |
+|---|---|---|
+| `chuck-0.32.0-darwin-arm64.tar.gz` | 446,536,164 | `d920b28954feafa9888665ea531baa3ff585691162c97530b2f285d350771de2` |
+| `chuck-0.32.0-linux-amd64.tar.gz` | 476,878,870 | `f9e0c8e225c01fedffb6d149c43669d9deb307639e1fa87378f900aa18d642a8` |
+| `chuck-0.32.0-linux-arm64.tar.gz` | 477,772,278 | `8e12eab9ad2b066d838a93d7734b4f8427a789b2d76dcafa5530016903291c5f` |
+
+Each public manifest matches GitHub's size and digest for its archive. The public `install.sh`
+matches the tagged source. The Linux archives were not downloaded again after publication.
+
+**Mac upgrade.** On an Apple-silicon Mac (macOS 15), using only published files and isolated roots:
+
+- Published v0.31.0 was installed and its dashboard started once.
+- The public installer put v0.32.0 over it. `chuck update --rollback` returned to 0.31.0, and
+  `chuck update --yes` moved forward to 0.32.0 again.
+- The v0.32.0 dashboard answered over HTTP after both upgrades. No agent was launched.
+- The database moved from migration 106 to 110 and passed its integrity check. As documented,
+  v0.31.0 refuses to open it.
+- The Chuck home marker, shell profiles and the machine's real installation were unchanged.
+- The installed binary is Darwin arm64 with `sqlite_fts5` at `8782f11e`. Component versions match
+  the pins above, with native Claude 2.1.337 and no Antigravity entry.
+
+A first attempt stopped before installing, because this network had used up GitHub's
+unauthenticated API allowance. The complete journey passed after it reset. Logs are in shared
+resources under `release-v0.32.0/publication-51963389412/`.
+
+## Still required
+
+The waived Android and Ubuntu checks remain unverified. The
+[WSL 2 matrix](../../features/ACCEPTANCE-GATES.md#wsl-2) and the remaining signed-in provider,
+device and redistribution checks stay with their owners in the
+[acceptance gates](../../features/ACCEPTANCE-GATES.md).
