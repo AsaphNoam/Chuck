@@ -391,10 +391,10 @@ Follow the selected skill. Archives are not live queues.
   TS-01.R82, TS-15.R9, TS-16.R7, INV §§9/17/18/23). Four focused SQLite tests passed.
   A parent overlay left the old claim running and failed the regression. Combined Go
   suites and build included the R82 startup repair on `8bb4a958`.
-  R82-REVOKE-BARRIER-1 now waits for the fake provider's formulation prompt
+  Independent check `tk_cfe41b77e38ed47d` closed R82-REVOKE-BARRIER-1 on
+  `448589ed`. The fixture waits for the fake provider's formulation prompt
   before resolving the item and checking both retrieval paths during held disposal.
-  Focused shuffled plain SQLite and FTS5 race checks passed. The finding stays
-  open pending independent verification. The shared coordinator owns full Go checks.
+  The shared coordinator owns the combined Go verification.
   The R82 Revisit receipt checkpoint owns advancement, discard exclusion, launch
   confirmation and recovery from the accepted conversation input. Server retains selection
   admission and supplies launch under the lifecycle claim, conversation delivery,
@@ -1742,20 +1742,16 @@ the default macOS temporary path. Independent verification and combined Go
 coverage on a successor pin are owed. Evidence is under
 `r80-refusal/combined-b0e13cd6/` in project resources.
 
-### Application services R82 retrieval revocation fixture (`b0e13cd6`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Application services R82 retrieval revocation fixture (`b0e13cd6`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-**Must fix R82-REVOKE-BARRIER-1** (TS-15.R9, TS-16.R8, TS-06.R35, INV §§4/17/23).
-`TestFollowUpResolveRevokesRetrievalBeforeCleanup` waits for the retrieval
-grant, which is published before the sidecar opens. Resolve can then cancel
-before the provider has a session to dispose, and the fixture times out
-waiting for its disposal marker. The plain canonical-path integration run
-failed at that marker. A 300 ms delay after grant creation reproduced the
-failure. Waiting for the fake provider prompt passed three trials with the
-same delay. Keep the checks that the revoked token cannot connect or read
-while disposal is held. Repair `448589ed` passed focused plain and FTS5 race
-checks. Independent verification and combined Go coverage on a successor pin
-are owed. Evidence is under
-`r80-refusal/combined-b0e13cd6/` in project resources.
+Independent check `tk_cfe41b77e38ed47d` passed on `448589ed` and closed
+R82-REVOKE-BARRIER-1 (TS-15.R9, TS-16.R8, TS-06.R35, INV §§4/17/23).
+The repaired fixture observes the provider's formulation prompt before Resolve
+and checks that the revoked token cannot connect or read during held disposal.
+The delayed-start control reproduced the original timeout and passed three runs
+after the repair. A late-revocation control failed the repaired fixture as expected.
+Focused plain SQLite and FTS5 race checks passed. The original integration evidence
+is under `r80-refusal/combined-b0e13cd6/` in project resources.
 
 ### Application services R84 workspace operations (`01be35a2`) — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
