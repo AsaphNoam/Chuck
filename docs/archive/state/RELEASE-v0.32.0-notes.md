@@ -4,16 +4,17 @@ Prepared 2026-12-26. Not tagged or published.
 
 ## Changes since v0.31.0
 
-- Codex can ask a question and keep working. Answers reach the running turn. If the turn has
-  finished, answering asks before starting a follow-up. Clicking a question notification opens
-  its exact card, and question notifications stay up longer.
+- In ordinary interactive chats, Codex can ask a question and keep working. An answer is directed
+  to the turn that asked. If that turn has finished normally, answering asks before starting a
+  follow-up. Clicking a question notification opens its exact card, and in-app question toasts
+  last up to 18 seconds.
 - The desktop Think Tank room keeps the discussion, goal and composer in view, with one card per
   participant. New Think Tank has a simpler setup, and files or commands inserted from a
-  workspace name that workspace. An agent's Think Tank tab shows each room's status and
-  remaining turns.
+  workspace name that workspace. An agent's Think Tank tab shows the status of listed rooms
+  and the turns remaining in ongoing ones.
 - **View more** on the phone can load a conversation back to its start.
 - Untagged code blocks wrap and keep readable contrast.
-- Lowering the task limit takes effect before the next task starts. Tasks, follow-ups, quota
+- Lowering the task limit applies to the next task that counts against it. Tasks, follow-ups, quota
   continuations and Think Tank turns recover from more failures and restarts.
 - Cancel works before a message reaches the provider. Steer retries, queued messages and unsent
   attachments survive more interruptions, including edits from another tab.
