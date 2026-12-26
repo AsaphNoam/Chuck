@@ -434,6 +434,10 @@ Follow the selected skill. Archives are not live queues.
   Focused FTS5 Go tests passed. Screenshots, scripts and logs are in project resources
   under `r82-desktop-acceptance/`. The requester coordinates combined Go suites and
   build. Signed-in provider qualification remains in the acceptance gates.
+  Independent review of `ae5456e4` closed R82-A4-EVIDENCE-1 (INV §§13, 15, 17).
+  The Chromium rerun in `r82-desktop-acceptance/review/` verified exact descriptions
+  and open statuses after recipient replies, then explicit MCP resolution. After
+  restart the displayed name matched SQLite and replay kept one agent and one mail.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -674,9 +678,7 @@ chooses a look.
 
 ## Review queue
 
-- **Follow-ups rendered desktop acceptance** (`Record Follow-ups rendered desktop acceptance`).
-  Review the fixture evidence for FS-23.A1–A4 and TS-16.R12 on `81652887`.
-  The record covers browser and service assertions with isolated SQLite and fake ACP.
+None.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
