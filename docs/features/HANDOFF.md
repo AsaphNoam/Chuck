@@ -74,7 +74,15 @@ Follow the selected skill. Archives are not live queues.
   and physical phone push remain release acceptance gates.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
-  — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
+  — the first R78 read checkpoint moves startup attachment receipt enumeration into a
+  streaming state read. The source and current owner queries, revised-original evidence,
+  and per-conversation failure gate precede file pruning. On isolated `dce9b1ee` plus the
+  three R78 Go files, four focused attachment recovery tests passed twice shuffled in
+  plain SQLite and under FTS5 with the race detector. Spec checks passed. Ignoring
+  visitor errors in the snapshot lost the attachment in both corrupt receipt cases.
+  Next R78 checkpoint is tracked files and commands, followed by phone file authorization
+  and search-match reads. The operator coordinates the combined Go suites and build.
+  Initial slice 1 tests cover invocation order, both listener muxes, publication failure,
   lost dispatch kicks and retained history across a permission append failure. Focused server and
   state tests and spec checks passed on an isolated `c4365d90` plus the scoped change. The
   dispatcher inventory catches an intentional due-time and schedule order reversal. Review of
@@ -562,6 +570,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **Application services R78 attachment recovery** — commit
+  `Move startup attachment recovery reads into state` (TS-01.R76/R78, TS-02.R73,
+  TS-09.R69, INV §§7/17/19). Review the streaming projection and the corrupt
+  receipt, moved attachment, edited queue and committed room recovery checks.
 
 R84 workspace operations moved to Review findings for `/fix`.
 

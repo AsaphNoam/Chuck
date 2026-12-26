@@ -111,6 +111,32 @@ func (s *Store) MovedAttachmentReceipts() ([]AttachmentReceipt, error) {
 	return out, rows.Err()
 }
 
+// ForEachAttachmentRecoveryPayload streams the current payloads for receipts
+// owned or originally accepted by the conversation. It also supplies original
+// request evidence for revised queue entries so startup can identify superseded
+// uploads. The visitor runs with the read cursor open and must not query the store.
+func (s *Store) ForEachAttachmentRecoveryPayload(agentID string, visit func(messageJSON, supersededOriginalJSON string) error) error {
+	rows, err := s.db.Query(`SELECT message_json, CASE WHEN revision>1 AND queue_entry_id<>'' THEN original_json ELSE '' END
+FROM attachment_receipts WHERE agent_id=? OR source_agent_id=?`, agentID, agentID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var message, original string
+		if err := rows.Scan(&message, &original); err != nil {
+			return err
+		}
+		if err := visit(message, original); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return rows.Close()
+}
+
 func (s *Store) CreateAttachmentReceipt(r AttachmentReceipt) error {
 	tx, err := s.db.Begin()
 	if err != nil {

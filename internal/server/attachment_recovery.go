@@ -108,36 +108,22 @@ func (s *Server) recoverConversationAttachments(store *attachment.Store, id stri
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		// A receipt moved to another owner still names bytes this
-		// conversation accepted; they stay with it as the original.
-		rows, err := s.stateStore.DB().Query(`SELECT message_json, CASE WHEN revision>1 AND queue_entry_id<>'' THEN original_json ELSE '' END
-FROM attachment_receipts WHERE agent_id=? OR source_agent_id=?`, id, id)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var raw, original string
-			if err = rows.Scan(&raw, &original); err == nil {
-				err = collect([]byte(raw))
-			}
-			if err == nil && original != "" {
-				var request originalRequest
-				if err = json.Unmarshal([]byte(original), &request); err == nil {
-					for _, descriptor := range request.Attachments {
-						superseded[descriptor.ID] = true
-					}
-				}
-			}
-			if err != nil {
-				rows.Close()
+		err = s.stateStore.ForEachAttachmentRecoveryPayload(id, func(raw, original string) error {
+			if err := collect([]byte(raw)); err != nil {
 				return err
 			}
-		}
-		if err = rows.Err(); err != nil {
-			rows.Close()
-			return err
-		}
-		if err = rows.Close(); err != nil {
+			if original != "" {
+				var request originalRequest
+				if err := json.Unmarshal([]byte(original), &request); err != nil {
+					return err
+				}
+				for _, descriptor := range request.Attachments {
+					superseded[descriptor.ID] = true
+				}
+			}
+			return nil
+		})
+		if err != nil {
 			return err
 		}
 	}
