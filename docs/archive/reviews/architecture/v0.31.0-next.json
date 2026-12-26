@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "previous_release": "v0.31.0",
+  "reviewed_commit": "99d93c93ce95532b148fce026a94f04d236fb6f8",
+  "review_complete": true,
+  "reviewer": "Codex, independent post-refactor audit, 2026-12-26, tk_50c503204c036632",
+  "coverage": [
+    "Combined audit since v0.31.0. See v0.31.0-next-evidence.md for the five refactors, TS-01.R75–R84 by operation, fault probes, costs and limits. This is the requested development pin before release preparation.",
+    "Recoverable work. SQLite owns input, assignment, formulation and Revisit receipts. Verified restart, revision, withdrawal, lost reply and file ownership. A failed terminal write leaves a formulation running without a worker (ARCH-POST031-5).",
+    "Faithful delivery. Chat reservations and prompt decisions scope cancel, replay and successor handoff. Provider policy, termination, quota and HTTP projection remain distinct. Compared Go writers and desktop and phone consumers. Unstarted quota deferral loses its retry (ARCH-POST031-3).",
+    "Progress. Task admission, dispatcher, room progression, pipeline manager and Follow-up scheduling own their passes. Lost live task settlement, page decode errors and a fixed pending prefix block progress (ARCH-POST031-2, -4, -6).",
+    "Execution and workspace. Lifecycle, archive and checkout claims, shared opener, provider configuration, terminal and workspace operations traced through startup, Switch and restart. A stale task recovery stops an explicit Resume (ARCH-POST031-1).",
+    "Results and control. Checked authorization, watcher release, ordered room sealing, judge acceptance, question consent, SSE and listener separation. SKILL-PICK-IME-1 remains with its Android owner. No applicable exception.",
+    "Operating cost and shipping. Timed capacity and eight-row reads through 100,000 retained rows. Reviewed worker limits, embed identity and release workflow delta. Local SQLite, loopback and fake peers. Existing hosted, native, signed-in and physical checks remain separate."
+  ],
+  "findings": [
+    {
+      "id": "ARCH-POST031-1",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST031-2",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST031-3",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST031-4",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST031-5",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST031-6",
+      "severity": "must_fix"
+    },
+    {
+      "id": "SKILL-PICK-IME-1",
+      "severity": "must_fix"
+    }
+  ],
+  "updates": []
+}

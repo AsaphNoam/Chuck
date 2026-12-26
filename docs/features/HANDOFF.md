@@ -39,7 +39,8 @@ Follow the selected skill. Archives are not live queues.
   - Physical Finder folder drag and live-provider ZIP extraction for folder attachments.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
-- **Open findings.** SKILL-PICK-IME-1 (Must fix, above). Older reports under
+- **Open findings.** ARCH-POST031-1 through -6 and SKILL-PICK-IME-1 block release.
+  See [Review findings](#review-findings). Older reports under
   **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. Its tracked files are unchanged since v0.30.0. The untracked
   `website.zip` and `dist/` predate this release and were left alone.
@@ -56,6 +57,10 @@ Follow the selected skill. Archives are not live queues.
   are in project resources under `combined-r56-r80-r82/5a2014e0/`.
 
 ## Active change
+
+- Combined architectural review of `99d93c93` completed on 2026-12-26.
+  [Assessment](../archive/reviews/architecture/v0.31.0-next-evidence.md) covers all five
+  refactors. Application services remain in progress. Next, `/fix` owns ARCH-POST031.
 
 - [Asynchronous Codex questions](../ready-changes/asynchronous-codex-questions.md) —
   design repair `83b21fcc` implemented for FS-03.R142–R143 and TS-04.R146–R147.
@@ -1742,6 +1747,51 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### ARCH-POST031 — combined architecture through `99d93c93` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+One cross-system repair unit. [Evidence and seven reproductions](../archive/reviews/architecture/v0.31.0-next-evidence.md)
+and [receipt](../archive/reviews/architecture/v0.31.0-next.json). Use `/fix` and record verified
+closures there. Keep SKILL-PICK-IME-1 with its existing owner.
+
+- **Must fix** **ARCH-POST031-1** — In `internal/server/task_start_recovery.go` settle calls
+  `StopStage` by agent ID (server.go wiring). Fail the startup FailTaskStart write after
+  reaping a woke reservation, then explicitly Resume before retry. The old task still
+  matches, so retry kills the person's new generation and charges an attempt. Fence the
+  actual started generation under the lifecycle claim, including orphan proof. A woke
+  reservation's initial attempt ID can differ from its eventual generation. Prove the
+  original can still be reaped across a crash before confirmation and a successor survives
+  (FS-16.R4, TS-01.R59/R81, TS-10.R15, INV §23).
+- **Must fix** **ARCH-POST031-2** — `task_dispatcher.go` detects a liveness change after
+  admission. If AbandonTaskStart fails once, `task_progression.go` only logs. The worker
+  exits, the live woke claim stays starting and consumes capacity indefinitely. The retry
+  queue covers startup only. Retain the precise live disposition through transient failure,
+  including failed or parked starts. Exercise deferral without spending an attempt, genuine
+  failure exactly once and supersession without a second effect (FS-16.R7/R25, TS-01.R81,
+  INV §§15/18).
+- **Must fix** **ARCH-POST031-3** — `quota_dispatch.go` loses the action lease race after
+  due claim. Reject its busy DeferQuota once and restore writes. The unstarted claim falls
+  outside both the due query and admitted refusal repair. Retain exact unstarted settlement
+  through failed deferrals and holds, checking replacement, disabled policy and admission
+  before retry. Verify return to the due sweep without duplicate execution (TS-01.R49/R80,
+  TS-10.R40, INV §18).
+- **Must fix** **ARCH-POST031-4** — One unreadable row pins healthy work. In
+  `internal/state/quota.go` DueQuotaIntentsAfter and `tasks.go` ReadyTasksAfter discard the
+  page on a decode error. A malformed quota owner or task timestamp prevents the server
+  cursors advancing. Preserve bounded raw ordering keys through row errors, report them,
+  reach later rows and revisit after repair. Test a full bad page and mixed pages without
+  weakening query error handling or ordering (TS-01.R49/R76, INV §§7/16).
+- **Must fix** **ARCH-POST031-5** — Reject a running formulation's terminal update once.
+  `follow_up_publication.go` logs the error and `follow_up_generation.go` releases the
+  worker. The item still says running and rejects Retry until restart or another mutation.
+  The same gap exists on failed claim read-back. Reconcile the exact abandoned attempt to
+  a retryable state without replaying the provider, overwriting edits or disturbing live
+  workers (TS-01.R82, TS-16.R7–R8, INV §18).
+- **Must fix** **ARCH-POST031-6** — `follow_up_generation.go` dispatch always reads the
+  first 16 pending items. Repeated claim failures there starve an eligible 17th even with
+  both slots free. Advance a bounded cursor through skipped and failed claims, surface
+  errors and wrap for recovery. Guard the pass in the R49 inventory and preserve origin
+  and host limits (TS-01.R49/R76/R82, INV §§7/16/18).
 
 ### Application services R82 Revisit selection admission (`4f7dd76a`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
