@@ -1087,6 +1087,11 @@ uses interpreted provider facts and reports execution identity and effects. Work
 R19–R21 and R47 eligibility, spending, receipts, cancellation, recovery and retry decisions.
 No origin switch, general workflow engine or replica of Server's dependencies in lifecycle.
 
+Server composes a private lifecycle owner that holds the per-agent gate, registrations and
+claimed stop operations. The owner has no reference to Server. Callers keep the claim, their
+eligibility checks and their own cancellation. The owner stays in the server package while
+Edit, Fork, peer Stop and follow-up publication decide under the gate's mutex.
+
 **R57 (planned) — Share chat opening by native operation.** Inside `internal/runtime`,
 `ChatRuntime.Start` and `Resume` select an explicit open operation and publication path.
 One opener owns contained spawn, process proof, transport drain and exit observation, initialize,

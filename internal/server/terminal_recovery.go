@@ -1,7 +1,9 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -16,15 +18,15 @@ func (s *Server) terminalSwitchRecoveryGate(id string) *runtime.APIError {
 	return nil
 }
 
-func (s *Server) recoverTerminalSwitches() {
-	ids, err := s.stateStore.ListTerminalSwitches()
+func (l *agentLifecycle) recoverTerminalSwitches() {
+	ids, err := l.store.ListTerminalSwitches()
 	if err != nil {
-		s.log.Warn("read interrupted terminal switches", "err", err)
+		l.log.Warn("read interrupted terminal switches", "err", err)
 		return
 	}
 	for _, id := range ids {
-		if err := s.recoverTerminalSwitch(id); err != nil {
-			s.log.Warn("terminal switch recovery pending", "agent_id", id, "err", err)
+		if err := l.recoverTerminalSwitch(id); err != nil {
+			l.log.Warn("terminal switch recovery pending", "agent_id", id, "err", err)
 		}
 	}
 }
@@ -33,39 +35,53 @@ func (s *Server) recoverTerminalSwitches() {
 // claim after Stop. A source that still owns its running generation can be
 // left in place. Any unpublished target must be disposed before restoring the
 // frozen archive checkpoint.
-func (s *Server) recoverTerminalSwitch(id string) error {
-	c, err := s.stateStore.TerminalSwitch(id)
+func (l *agentLifecycle) recoverTerminalSwitch(id string) error {
+	c, err := l.store.TerminalSwitch(id)
 	if errors.Is(err, state.ErrNotFound) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	row, err := s.stateStore.ReadRunning(id)
+	row, err := l.store.ReadRunning(id)
 	if err == nil && row.Generation == c.Generation {
-		if err := s.stateStore.DeleteTerminalSwitch(id); err != nil {
+		if err := l.store.DeleteTerminalSwitch(id); err != nil {
 			return err
 		}
-		s.touchState(id)
+		l.touch(id)
 		return nil
 	}
 	if err != nil && !errors.Is(err, state.ErrNotFound) {
 		return err
 	}
-	if err := s.reapOrphanRuntime(id); err != nil {
+	if err := l.reapOrphanRuntime(id); err != nil {
 		return err
 	}
-	if err := s.stateStore.RestoreSwitchSource(c.Source, c.Snapshot); err != nil {
+	if err := l.store.RestoreSwitchSource(c.Source, c.Snapshot); err != nil {
 		return err
 	}
-	if err := s.appendRestoredSessionMeta(c.Source, c.Snapshot); err != nil {
+	if err := l.appendRestoredSessionMeta(c.Source, c.Snapshot); err != nil {
 		return err
 	}
 	// Publish only after the checkpoint is gone, so the dashboard never
 	// keeps a recovery that Stop already completed.
-	if err := s.stateStore.DeleteTerminalSwitch(id); err != nil {
+	if err := l.store.DeleteTerminalSwitch(id); err != nil {
 		return err
 	}
-	s.touchState(id)
+	l.touch(id)
 	return nil
+}
+
+// appendRestoredSessionMeta commits the previous selection as the stopped
+// agent's newest session record, through the same journal and index path a
+// start uses.
+func (l *agentLifecycle) appendRestoredSessionMeta(a state.Agent, snap state.SessionSnapshot) error {
+	data, err := json.Marshal(runtime.RestoredSessionMeta(a, snap))
+	if err != nil {
+		return err
+	}
+	_, err = l.registry.AppendHistory(a.AgentID, runtime.CommitRequest{Event: runtime.Event{
+		Type: runtime.EvSessionMeta, Data: data, Ts: runtime.EventTime(time.Now()),
+	}})
+	return err
 }

@@ -332,48 +332,6 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 	return nil
 }
 
-// stopFailedStart runs independently of the request that failed. Retain the
-// registration if the process cannot be stopped and surface the stop error.
-func (s *Server) stopFailedStart(id string) error {
-	return s.stopFailedStartGeneration(id, "")
-}
-
-// stopFailedStartGeneration runs while the caller owns the lifecycle claim.
-// For a generation-specific discard, confirm any orphan belongs to that start
-// before invoking the existing process-proof cleanup.
-func (s *Server) stopFailedStartGeneration(id, generation string) error {
-	if current := s.registry.Generation(id); generation != "" && current != "" && current != generation {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), switchRollbackTimeout)
-	defer cancel()
-	if err := s.registry.Stop(ctx, id); err != nil {
-		if !errors.Is(err, runtime.ErrNoHandle) {
-			s.log.Warn("stop after failed start", "agent_id", id, "err", err)
-			return err
-		}
-		if generation != "" {
-			row, err := s.stateStore.ReadRunning(id)
-			switch {
-			case errors.Is(err, state.ErrNotFound):
-				s.teardownAgentRegistration(id, generation)
-				return nil
-			case err != nil:
-				s.log.Warn("read failed start ownership", "agent_id", id, "generation", generation, "err", err)
-				return err
-			case row.Generation != generation:
-				return nil
-			}
-		}
-		if err := s.reapOrphanRuntime(id); err != nil {
-			s.log.Warn("reap after failed start", "agent_id", id, "err", err)
-			return err
-		}
-	}
-	s.teardownAgentRegistration(id, generation)
-	return nil
-}
-
 // wakeAgent is the shared wake seam for an incoming message (FS-01.R33): it
 // applies the wake gates and then runs the same resumeSession the explicit
 // resume route uses. It reports woken=false with no error when a wake gate

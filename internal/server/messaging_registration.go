@@ -9,8 +9,11 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/AsaphNoam/Chuck/internal/backend"
+	"github.com/AsaphNoam/Chuck/internal/hooks"
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 const messagingMCPName = "chuck-messaging"
@@ -24,33 +27,33 @@ type agentRegistration struct {
 	revoke     func()
 }
 
-func (s *Server) registerStart(spec *runtime.LaunchSpec) *runtime.APIError {
+func (l *agentLifecycle) registerStart(spec *runtime.LaunchSpec) *runtime.APIError {
 	agent := spec.Agent
 	id, generation := agent.AgentID, spec.Generation
-	s.hookMu.Lock()
-	previous := s.registrations[id]
-	s.hookMu.Unlock()
+	l.hookMu.Lock()
+	previous := l.registrations[id]
+	l.hookMu.Unlock()
 	if previous != nil {
-		s.teardownAgentRegistration(id, previous.generation)
+		l.teardownAgentRegistration(id, previous.generation)
 	}
 	reg := &agentRegistration{generation: generation}
 	reg.mu.Lock()
-	s.hookMu.Lock()
-	if s.registrationClosed {
-		s.hookMu.Unlock()
+	l.hookMu.Lock()
+	if l.registrationClosed {
+		l.hookMu.Unlock()
 		reg.mu.Unlock()
 		return apiError(runtime.CodeTransitionInProgress, "agent execution is shutting down")
 	}
-	s.registrations[id] = reg
-	s.hookTokens[id] = spec.HookToken
-	s.hookMu.Unlock()
+	l.registrations[id] = reg
+	l.hookTokens[id] = spec.HookToken
+	l.hookMu.Unlock()
 
 	if spec.BackendType == "antigravity-acp" {
 		if agent.Interface == "chat" {
 			spec.RegisterAntigravityMessaging = func(strict bool) (runtime.MCPServerSpec, error) {
 				reg.mu.Lock()
 				defer reg.mu.Unlock()
-				return s.registerMessagingIdentity(reg, messaging.SessionIdentity{
+				return l.registerMessagingIdentity(reg, messaging.SessionIdentity{
 					AgentID: id, Generation: generation, StrictReports: strict,
 				})
 			}
@@ -59,10 +62,10 @@ func (s *Server) registerStart(spec *runtime.LaunchSpec) *runtime.APIError {
 		reg.mu.Unlock()
 		return nil
 	}
-	args, err := s.composeHookRegistration(agent, spec.BackendType)
+	args, err := l.composeHookRegistration(agent, spec.BackendType)
 	if err == nil {
 		var mcp runtime.MCPServerSpec
-		mcp, err = s.registerMessagingIdentity(reg, messaging.SessionIdentity{AgentID: id, Generation: generation})
+		mcp, err = l.registerMessagingIdentity(reg, messaging.SessionIdentity{AgentID: id, Generation: generation})
 		if err == nil {
 			spec.ExtraArgs = args
 			spec.MCPServers = []runtime.MCPServerSpec{mcp}
@@ -70,7 +73,7 @@ func (s *Server) registerStart(spec *runtime.LaunchSpec) *runtime.APIError {
 	}
 	reg.mu.Unlock()
 	if err != nil {
-		s.teardownAgentRegistration(id, generation)
+		l.teardownAgentRegistration(id, generation)
 		return apiError(runtime.CodeInternal, err.Error())
 	}
 	return nil
@@ -78,7 +81,7 @@ func (s *Server) registerStart(spec *runtime.LaunchSpec) *runtime.APIError {
 
 // registerMessagingIdentity installs messaging once while the registration is
 // held, including for Antigravity's post-initialize completion.
-func (s *Server) registerMessagingIdentity(reg *agentRegistration, identity messaging.SessionIdentity) (runtime.MCPServerSpec, error) {
+func (l *agentLifecycle) registerMessagingIdentity(reg *agentRegistration, identity messaging.SessionIdentity) (runtime.MCPServerSpec, error) {
 	if reg.retired || reg.revoke != nil {
 		return runtime.MCPServerSpec{}, fmt.Errorf("messaging registration is retired or already complete")
 	}
@@ -86,10 +89,10 @@ func (s *Server) registerMessagingIdentity(reg *agentRegistration, identity mess
 	if err != nil {
 		return runtime.MCPServerSpec{}, err
 	}
-	if s.messaging == nil {
+	if l.messaging == nil {
 		return runtime.MCPServerSpec{}, fmt.Errorf("messaging server is not configured")
 	}
-	s.messaging.RegisterIdentity(token, identity)
+	l.messaging.RegisterIdentity(token, identity)
 
 	// Both current backends (claude-acp, codex-acp) take the in-process HTTP
 	// streamable transport. A stdio fallback (an `chuck mcp` proxy subcommand)
@@ -99,29 +102,29 @@ func (s *Server) registerMessagingIdentity(reg *agentRegistration, identity mess
 	spec := runtime.MCPServerSpec{
 		Name: messagingMCPName,
 		Type: "http",
-		URL:  fmt.Sprintf("http://127.0.0.1:%d/mcp", s.cfg.Port),
+		URL:  fmt.Sprintf("http://127.0.0.1:%d/mcp", l.port()),
 		Headers: map[string]string{
 			messaging.TokenHeader: token,
 		},
 	}
 
-	_, err = s.writeMessagingMCPConfig(identity.AgentID, spec)
+	_, err = l.writeMessagingMCPConfig(identity.AgentID, spec)
 	if err != nil {
-		s.messaging.Revoke(token)
+		l.messaging.Revoke(token)
 		return runtime.MCPServerSpec{}, err
 	}
 	reg.revoke = func() {
-		s.messaging.Revoke(token)
+		l.messaging.Revoke(token)
 	}
 	return spec, nil
 }
 
-func (s *Server) writeMessagingMCPConfig(agentID string, spec runtime.MCPServerSpec) (string, error) {
-	dir := filepath.Join(s.configStore.Home(), "mcp")
+func (l *agentLifecycle) writeMessagingMCPConfig(agentID string, spec runtime.MCPServerSpec) (string, error) {
+	dir := filepath.Join(l.home, "mcp")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("write mcp config: mkdir: %w", err)
 	}
-	path := s.messagingMCPConfigPath(agentID)
+	path := l.messagingMCPConfigPath(agentID)
 	entry := map[string]any{}
 	if spec.Type == "http" {
 		entry["type"] = "http"
@@ -145,8 +148,8 @@ func (s *Server) writeMessagingMCPConfig(agentID string, spec runtime.MCPServerS
 	return path, nil
 }
 
-func (s *Server) messagingMCPConfigPath(agentID string) string {
-	return filepath.Join(s.configStore.Home(), "mcp", agentID+".mcp.json")
+func (l *agentLifecycle) messagingMCPConfigPath(agentID string) string {
+	return filepath.Join(l.home, "mcp", agentID+".mcp.json")
 }
 
 func mintMessagingToken() (string, error) {
@@ -160,10 +163,10 @@ func mintMessagingToken() (string, error) {
 // teardownAgentRegistration takes an exact generation for execution callbacks.
 // A claimed caller or startup recovery can retire the current owner with an
 // empty generation, including files left by a previous dashboard process.
-func (s *Server) teardownAgentRegistration(agentID, generation string) {
-	s.hookMu.Lock()
-	reg := s.registrations[agentID]
-	s.hookMu.Unlock()
+func (l *agentLifecycle) teardownAgentRegistration(agentID, generation string) {
+	l.hookMu.Lock()
+	reg := l.registrations[agentID]
+	l.hookMu.Unlock()
 	if generation != "" && (reg == nil || reg.generation != generation) {
 		return
 	}
@@ -178,36 +181,65 @@ func (s *Server) teardownAgentRegistration(agentID, generation string) {
 			reg.revoke()
 		}
 	}
-	s.cleanupMessagingMCPFile(agentID)
-	s.cleanupHookSettings(agentID)
+	l.cleanupMessagingMCPFile(agentID)
+	l.cleanupHookSettings(agentID)
 	if reg != nil {
-		s.hookMu.Lock()
-		delete(s.registrations, agentID)
-		delete(s.hookTokens, agentID)
-		s.hookMu.Unlock()
+		l.hookMu.Lock()
+		delete(l.registrations, agentID)
+		delete(l.hookTokens, agentID)
+		l.hookMu.Unlock()
 	}
 }
 
-func (s *Server) cleanupMessagingMCPFile(agentID string) {
-	path := s.messagingMCPConfigPath(agentID)
+func (l *agentLifecycle) cleanupMessagingMCPFile(agentID string) {
+	path := l.messagingMCPConfigPath(agentID)
 	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			s.log.Warn("cleanup messaging config", "agent_id", agentID, "err", err)
+			l.log.Warn("cleanup messaging config", "agent_id", agentID, "err", err)
 		}
 	} else if err != nil && !os.IsNotExist(err) {
-		s.log.Warn("read messaging config for cleanup", "agent_id", agentID, "err", err)
+		l.log.Warn("read messaging config for cleanup", "agent_id", agentID, "err", err)
 	}
 }
 
-func (s *Server) closeAgentRegistrations() {
-	s.hookMu.Lock()
-	s.registrationClosed = true
-	registrations := make(map[string]string, len(s.registrations))
-	for id, reg := range s.registrations {
+func (l *agentLifecycle) closeAgentRegistrations() {
+	l.hookMu.Lock()
+	l.registrationClosed = true
+	registrations := make(map[string]string, len(l.registrations))
+	for id, reg := range l.registrations {
 		registrations[id] = reg.generation
 	}
-	s.hookMu.Unlock()
+	l.hookMu.Unlock()
 	for id, generation := range registrations {
-		s.teardownAgentRegistration(id, generation)
+		l.teardownAgentRegistration(id, generation)
+	}
+}
+
+// composeHookRegistration writes the per-agent CLI hook settings artifact that
+// launch/stop/crash cleanup owns symmetrically. For terminal it also returns the
+// direct interactive CLI's --settings args. Chat runs through claude-agent-acp,
+// which does not accept a per-launch --settings file and already provides status
+// through ACP, so chat keeps the lifecycle artifact but receives no hook args.
+func (l *agentLifecycle) composeHookRegistration(agent state.Agent, backendType string) ([]string, error) {
+	ad, ok := backend.For(backendType)
+	if !ok {
+		return nil, nil // unknown backend fails later at the runtime gate
+	}
+	settings := hooks.ClaudeSettings(l.home, ad.HookMap())
+	settingsPath, err := hooks.WriteAgentSettings(l.home, agent.AgentID, settings)
+	if err != nil {
+		return nil, err
+	}
+	if agent.Interface != "terminal" {
+		return nil, nil
+	}
+	return ad.HookLaunchArgs(settingsPath), nil
+}
+
+// cleanupHookSettings deletes the per-agent hook settings file on agent
+// teardown, alongside messaging cleanup.
+func (l *agentLifecycle) cleanupHookSettings(agentID string) {
+	if err := hooks.RemoveAgentSettings(l.home, agentID); err != nil {
+		l.log.Warn("cleanup hook settings", "agent_id", agentID, "err", err)
 	}
 }

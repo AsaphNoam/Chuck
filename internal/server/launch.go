@@ -13,10 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/AsaphNoam/Chuck/internal/backend"
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
-	"github.com/AsaphNoam/Chuck/internal/hooks"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -633,27 +631,6 @@ func (s *Server) hookEnv(agent state.Agent, token string) map[string]string {
 	}
 }
 
-// composeHookRegistration writes the per-agent CLI hook settings artifact that
-// launch/stop/crash cleanup owns symmetrically. For terminal it also returns the
-// direct interactive CLI's --settings args. Chat runs through claude-agent-acp,
-// which does not accept a per-launch --settings file and already provides status
-// through ACP, so chat keeps the lifecycle artifact but receives no hook args.
-func (s *Server) composeHookRegistration(agent state.Agent, backendType string) ([]string, error) {
-	ad, ok := backend.For(backendType)
-	if !ok {
-		return nil, nil // unknown backend fails later at the runtime gate
-	}
-	settings := hooks.ClaudeSettings(s.configStore.Home(), ad.HookMap())
-	settingsPath, err := hooks.WriteAgentSettings(s.configStore.Home(), agent.AgentID, settings)
-	if err != nil {
-		return nil, err
-	}
-	if agent.Interface != "terminal" {
-		return nil, nil
-	}
-	return ad.HookLaunchArgs(settingsPath), nil
-}
-
 // defaultBackendID returns the backend marked Default, else "claude", else any.
 func defaultBackendID(b config.BackendsConfig) string {
 	for id, be := range b.Backends {
@@ -865,77 +842,4 @@ func launchStartError(err error) *runtime.APIError {
 	default:
 		return apiError(runtime.CodeRuntimeStartFailed, err.Error())
 	}
-}
-
-// cleanupHookSettings deletes the per-agent hook settings file on agent
-// teardown, alongside messaging cleanup.
-func (s *Server) cleanupHookSettings(agentID string) {
-	if err := hooks.RemoveAgentSettings(s.configStore.Home(), agentID); err != nil {
-		s.log.Warn("cleanup hook settings", "agent_id", agentID, "err", err)
-	}
-}
-
-// orphanStopGrace is how long an orphan group has to exit after SIGTERM.
-var orphanStopGrace = 5 * time.Second
-
-// orphanReapAPIError maps a failed orphan reap or owned Stop: an unverifiable
-// process is an actionable conflict, anything else an internal failure.
-func orphanReapAPIError(prefix string, err error) *runtime.APIError {
-	if errors.Is(err, runtime.ErrProcessUnverified) || errors.Is(err, runtime.ErrTerminalCleanupPending) || errors.Is(err, runtime.ErrQuestionRetirement) {
-		return apiError(runtime.CodeConflict, err.Error())
-	}
-	return apiError(runtime.CodeInternal, prefix+err.Error())
-}
-
-// reapOrphanRuntime ends a running row's orphan process (one that survived a
-// dashboard crash) and deletes the row. Called when registry.Stop returns
-// ErrNoHandle. Only a corroborated owned group is signaled; an unverifiable
-// live PID returns runtime.ErrProcessUnverified and keeps the row (FS-01.R54).
-func (s *Server) reapOrphanRuntime(agentID string) error {
-	running, err := s.stateStore.ReadRunning(agentID)
-	if errors.Is(err, state.ErrNotFound) {
-		start, err := s.stateStore.ReadTerminalStart(agentID)
-		if errors.Is(err, state.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if s.terminal == nil {
-			return runtime.ErrTerminalCleanupPending
-		}
-		s.teardownAgentRegistration(agentID, "")
-		if err := s.terminal.Stop(context.Background(), agentID); err != nil {
-			return err
-		}
-		if start.Fresh {
-			s.discardFreshLaunch(agentID)
-		}
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if running.Interface == "terminal" {
-		if s.terminal == nil {
-			return runtime.ErrTerminalCleanupPending
-		}
-		return s.terminal.Stop(context.Background(), agentID)
-	}
-	if err := runtime.StopRecordedProcess(running.PID, running.ProcessBirth, orphanStopGrace); err != nil {
-		s.log.Warn("orphan runtime not reaped", "agent_id", agentID, "pid", running.PID, "err", err)
-		return err
-	}
-
-	// Settle the reaped generation as stopped, then delete its running row.
-	if err := runtime.SettleStoppedRow(s.stateStore, running, ""); err != nil {
-		s.log.Warn("settle reaped running row", "agent_id", agentID, "err", err)
-		return err
-	}
-	if s.stateMgr != nil {
-		if _, err := s.stateMgr.Touch(agentID); err != nil {
-			s.log.Debug("state touch failed", "agent_id", agentID, "err", err)
-		}
-	}
-	return nil
 }

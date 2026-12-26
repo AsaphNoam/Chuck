@@ -135,18 +135,13 @@ type Server struct {
 	taskStartRecovery taskStartRecovery
 	taskCleanup       taskCleanup
 
-	hookMu             sync.Mutex
-	hookTokens         map[string]string // agent_id -> per-launch hook token (Phase 2 persists these)
-	registrations      map[string]*agentRegistration
-	registrationClosed bool
-
 	// switchMu guards switching: the set of agents with an in-flight
 	// switch-runtime (techspec §5.4 per-agent switch lock). A concurrent switch
 	// for the same agent → 409 switch_in_progress.
 	switchMu  sync.Mutex
 	switching map[string]bool
 
-	lifecycleGate
+	agentLifecycle
 
 	// providerModels holds each agent's latest unrecorded provider model
 	// report; one worker per agent drains it in order (TS-04.R118).
@@ -363,10 +358,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		permissionTools:           map[string]string{},
 		heldPermissions:           map[string]runtime.Event{},
 		peerStopRequesters:        map[string]bool{},
-		hookTokens:                map[string]string{},
-		registrations:             map[string]*agentRegistration{},
 		switching:                 map[string]bool{},
-		lifecycleGate:             newLifecycleGate(),
 		archiveGate:               newArchiveGate(),
 		credCheck:                 credcheck.Check,
 		writeProject:              cfgStore.WriteProject,
@@ -375,6 +367,20 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		restoreAgentArchiveStates: stateStore.RestoreAgentArchiveStates,
 		pickDirectory:             pickDirectoryViaOSAScript,
 		primerSummarizer:          defaultPrimerSummarizer,
+	}
+	s.agentLifecycle = agentLifecycle{
+		lifecycleGate: newLifecycleGate(),
+		home:          cfgStore.Home(),
+		store:         stateStore,
+		registry:      registry,
+		terminal:      term,
+		indexer:       ix,
+		messaging:     msg,
+		log:           log,
+		port:          func() int { return s.cfg.Port },
+		touch:         s.touchState,
+		hookTokens:    map[string]string{},
+		registrations: map[string]*agentRegistration{},
 	}
 	s.quotaDue = quotaDueDispatch{
 		store:        stateStore,

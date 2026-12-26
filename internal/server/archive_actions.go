@@ -11,23 +11,6 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
-// stopForArchive treats a pending journal release as stopped: the process has
-// ended and archive never appends to the conversation, so a client that leaves
-// during that wait cannot strand an unarchived agent with a live quota schedule
-// (ARCH-POST025-1).
-func (s *Server) stopForArchive(ctx context.Context, id string) *runtime.APIError {
-	if err := s.registry.Stop(ctx, id); err != nil && !errors.Is(err, runtime.ErrStopJournalPending) {
-		if !errors.Is(err, runtime.ErrNoHandle) {
-			return orphanReapAPIError("stop agent: ", err)
-		}
-		if err := s.reapOrphanRuntime(id); err != nil {
-			return orphanReapAPIError("reap orphan agent: ", err)
-		}
-	}
-	s.teardownAgentRegistration(id, "")
-	return nil
-}
-
 // prepareArchiveMember performs the stop/reap transition while the caller owns
 // the archive reservation. Individual and group archive share this member seam;
 // the group batches only the durable archive write.
@@ -45,7 +28,7 @@ func (s *Server) prepareArchiveMember(ctx context.Context, id string) *runtime.A
 	if ae := s.projectArchiveGate(agent.Project, "project is archived; restore it first"); ae != nil {
 		return ae
 	}
-	if ae := s.stopForArchive(ctx, id); ae != nil {
+	if ae := s.stopForArchiveClaimed(ctx, id); ae != nil {
 		return ae
 	}
 	return nil
@@ -186,7 +169,7 @@ func (s *Server) handleArchiveProjectAction(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	for _, agentID := range ids {
-		if ae := s.stopForArchive(r.Context(), agentID); ae != nil {
+		if ae := s.stopForArchiveClaimed(r.Context(), agentID); ae != nil {
 			writeAPIError(w, ae)
 			return
 		}

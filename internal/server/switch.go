@@ -482,20 +482,6 @@ func (s *Server) logSwitchFailure(agentID, code, reason string) {
 	s.log.Warn("switch runtime failed", "agent_id", agentID, "operation", "switch-runtime", "code", code, "reason", clipDetail(reason))
 }
 
-// appendRestoredSessionMeta commits the previous selection as the stopped
-// agent's newest session record, through the same journal and index path a
-// start uses.
-func (s *Server) appendRestoredSessionMeta(a state.Agent, snap state.SessionSnapshot) error {
-	data, err := json.Marshal(runtime.RestoredSessionMeta(a, snap))
-	if err != nil {
-		return err
-	}
-	_, err = s.registry.AppendHistory(a.AgentID, runtime.CommitRequest{Event: runtime.Event{
-		Type: runtime.EvSessionMeta, Data: data, Ts: runtime.EventTime(time.Now()),
-	}})
-	return err
-}
-
 // failSwitch records the unrecoverable state (status error) and returns 500
 // switch_failed; the agent is recoverable via archive resume (§5.4).
 func (s *Server) failSwitch(w http.ResponseWriter, agentID, detail string) {

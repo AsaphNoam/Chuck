@@ -514,6 +514,11 @@ Follow the selected skill. Archives are not live queues.
   exercises the retirement guard independently of duplicate registration. Removing
   the guard passed the old test and failed the repaired test. Eight focused checks
   and two FTS5 race runs covering retirement, stale exit and launch recovery passed.
+  R56 caller migration is in progress. The Stop checkpoint moves the gate, registrations,
+  guarded and ordinary Stop, archive stop, orphan reaping and failed-start cleanup into a
+  private lifecycle owner without a Server reference. On an isolated snapshot of `4659c9cb`
+  plus this checkpoint, 406 selected server tests passed shuffled with the FTS5 race detector.
+  Next slices: resume and launch, Switch, then Edit and rewind.
   Signed-in provider and driver [gates](ACCEPTANCE-GATES.md) remain.
 
 - [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)

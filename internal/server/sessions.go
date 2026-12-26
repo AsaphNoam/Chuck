@@ -1060,37 +1060,10 @@ func (s *Server) stopAgentClaimed(ctx context.Context, id string) *runtime.APIEr
 	if err != nil {
 		return apiError(runtime.CodeInternal, "quota owner could not be read")
 	}
-	// A pending journal release still ended the process and settled its running
-	// row, so manual control takes effect even if the caller left during that
-	// wait: tear down and cancel the quota schedule before reporting it
-	// (ARCH-POST025-1). Any other failure keeps the agent and its schedule.
-	err = s.registry.Stop(ctx, id)
-	journalPending := errors.Is(err, runtime.ErrStopJournalPending)
-	if err != nil && !journalPending {
-		if !errors.Is(err, runtime.ErrNoHandle) {
-			return orphanReapAPIError("", err)
-		}
-		// Not currently running. If the identity still exists, the agent is
-		// already stopped — make stop idempotent so a double-click or a
-		// lost-response retry reads as success, not a phantom "unknown agent".
-		if _, rerr := s.stateStore.ReadAgent(id); rerr != nil {
-			return apiError(runtime.CodeNotFound, "no such agent: "+id)
-		}
-		// Check for orphan runtimes left by a prior crash (invariant §4).
-		// An unreaped orphan keeps its row and registration (FS-01.R54).
-		if rerr := s.reapOrphanRuntime(id); rerr != nil {
-			return orphanReapAPIError("reap orphan agent: ", rerr)
-		}
-	}
-	s.teardownAgentRegistration(id, "")
-	if err := runtime.RetryQuestionRetirement(s.stateStore, id); err != nil {
-		return orphanReapAPIError("settle question dispatch: ", err)
-	}
-	if s.stateMgr != nil {
-		_, _ = s.stateMgr.Touch(id)
-	}
-	if err := s.recoverTerminalSwitch(id); err != nil {
-		return orphanReapAPIError("recover terminal switch: ", err)
+	// A failed stop keeps the agent and its schedule.
+	journalPending, ae := s.stopManuallyClaimed(ctx, id)
+	if ae != nil {
+		return ae
 	}
 	if snapshot != nil {
 		if err := s.cancelQuotaSnapshots([]state.QuotaControlSnapshot{*snapshot}); err != nil {

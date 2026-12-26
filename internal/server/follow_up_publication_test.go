@@ -30,7 +30,7 @@ func TestFollowUpPublicationSettlesCurrentAttempt(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = store.Close() })
-			srv := &Server{stateStore: store, lifecycleGate: newLifecycleGate(), log: slog.New(slog.DiscardHandler)}
+			srv := &Server{stateStore: store, agentLifecycle: agentLifecycle{lifecycleGate: newLifecycleGate()}, log: slog.New(slog.DiscardHandler)}
 			collection, err := store.EnsureFollowUpCollection("project", "token", "Project")
 			if err != nil {
 				t.Fatal(err)
