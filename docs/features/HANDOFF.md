@@ -425,8 +425,8 @@ Follow the selected skill. Archives are not live queues.
   The full UI suite passed all 2,039 tests in 158 files on the UI tree shared by
   `448589ed` and `da319830`. On `da319830`, `make embed` passed the UI build,
   the embedded files matched `ui/dist`, and `make build` passed. The combined
-  Go suites for the receipt checkpoint remain with `a_2169c7`. See the review queue
-  for the selection admission checkpoint.
+  Go suites for the receipt checkpoint remain with `a_2169c7`. Independent review
+  and repair of the selection admission checkpoint closed on `1ee691c3`.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -1688,28 +1688,18 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### Application services R82 Revisit selection admission (`4f7dd76a`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Application services R82 Revisit selection admission (`4f7dd76a`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Independent review `tk_11b8bfb55bdfe65a` found two existing defects in the extracted
-operation. Focused shuffled FTS5 race tests passed. Both independent Go overlay probes
-failed on isolated `4f7dd76a`. See project resources under `r82-selection-review/`.
-The requester coordinates the full Go suites and build with R80.
-
-- **Must fix** R82-RESERVE-1 (TS-01.R82, TS-16.R11, INV §§5/15/23).
-  `follow_up_revisit_admission.go` draws a New agent ID before the receipt transaction.
-  `state/agents.go:newAgentID` checks agents and room members only. Two disjoint
-  prepared commands drew and retained `a_010203` in TestReviewReservation.
-  After one launches, the other finds that row and fails generation confirmation,
-  leaving a spurious uncertain outcome. Exclude pending reservations in shared
-  allocation and enforce uniqueness at commit. Force a repeated draw and race two
-  independent reservations, then verify distinct durable targets and stable replay.
-- **Must fix** R82-CLIP-1 (FS-23.R5, TS-16.R10, INV §§16/17).
-  `follow_up_revisit_admission.go:clipBytes` silently drops nonempty prose when
-  its share cannot fit an ellipsis. TestReviewClip admitted ten project items with
-  120-character ASCII titles, descriptions and 1,960 CJK instruction characters.
-  The 8,000-byte body marked only nine omissions. Budget a visible marker per
-  clipped item or return an editable refusal before reservation if they cannot fit.
-  Assert each item's marker, intact instructions and the byte limit.
+Independent check `tk_45f0f551bd215e17` closed R82-RESERVE-1 and R82-CLIP-1
+on repair `1ee691c3` (FS-23.R5, TS-01.R82, TS-16.R10–R11, INV §§5/15/16/17/23).
+Concurrent admissions reserved distinct New-agent IDs under a forced collision.
+Replay kept the reserved ID, and the shared allocator skipped both reservations.
+At the delivery limit, HTTP returned an editable refusal with no receipt when the
+markers could not fit. The admitted case kept all ten markers and intact instructions.
+Both repair regressions failed on parent `4659c9cb`. Focused ordinary and FTS5 race
+checks and spec checks passed. The independent FTS5 race checks passed three times.
+Evidence is in project resources under `r82-selection-fix/`. The requester coordinates
+the combined Go suites and build.
 
 ### Application services R81 guarded runtime cleanup (`64397a09`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
