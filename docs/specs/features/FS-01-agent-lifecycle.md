@@ -1116,15 +1116,16 @@ restart writes R20's outcome. Real driver/provider receipts are required by FS-0
   A28 remains the credentialed provider acceptance gate; supported providers currently expose no
   verified reset timestamp for scheduling.
 
-- Launch compose + rollback: `internal/server/launch.go` (`composeLaunch`, `handleLaunch`,
-  `teardownAgentRegistration`, `reapOrphanRuntime`).
+- Launch compose + rollback: `internal/server/launch.go` (`composeLaunch`, `handleLaunch`),
+  `lifecycle_start.go` (`startRuntimeClaimed`), `messaging_registration.go`
+  (`teardownAgentRegistration`), `lifecycle_stop.go` (`reapOrphanRuntime`).
 - Resume: `internal/server/resume.go` (`handleResume`, `resumeSession`, `claimResume`,
   `composeResumeSpec`).
 - Wake on message: `internal/server/resume.go` (`wakeAgent`, `wakeCandidate`),
   `internal/server/sessions.go` (`handlePrompt`); `internal/server/wake_test.go`.
 - Archive transition coordination: `internal/server/archive_gate.go`; `TestAgentArchiveClaimBlocksConcurrentResume`.
-- Switch + rollback + matrix: `internal/server/switch.go` (`handleSwitchRuntime`, `rollbackSwitch`,
-  `validateSwitchTarget`), `internal/server/terminal.go` (`terminalSupported`).
+- Switch + rollback + matrix: `internal/server/switch.go` (`handleSwitchRuntime`,
+  `validateSwitchTarget`), `lifecycle_switch.go` (`replaceClaimed`, `rollbackReplacement`), `internal/server/terminal.go` (`terminalSupported`).
 - Stop/cancel/rename/clone + orphan reap: `internal/server/sessions.go`, `internal/server/groups.go`,
   `ui/src/components/grid/CardContextMenu.tsx`.
 - CLI launch/resume forms: `internal/cli/launch.go` (`parseLaunch`, `runLaunch`).

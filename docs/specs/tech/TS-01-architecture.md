@@ -1072,7 +1072,7 @@ never removed. `server.OnReady` publishes and `server.OnClosing` withdraws.
 
 ### Session opening and agent lifecycle
 
-**R56 (planned) — One owner coordinates the agent lifecycle.** Extend R3–R4, R9, R16 and R48.
+**R56 (implemented 2026-12-26) — One owner coordinates the agent lifecycle.** Extend R3–R4, R9, R16 and R48.
 Server retains construction, transport, access checks, readiness, shutdown, scheduling and ordered
 event dispatch. Behind its adapters, one lifecycle owner runs claimed launch, resume, guarded
 stop, replacement and recovery. Move each operation with its private state inside server first.
@@ -1087,10 +1087,12 @@ uses interpreted provider facts and reports execution identity and effects. Work
 R19–R21 and R47 eligibility, spending, receipts, cancellation, recovery and retry decisions.
 No origin switch, general workflow engine or replica of Server's dependencies in lifecycle.
 
-Server composes a private lifecycle owner that holds the per-agent gate, registrations and
-claimed stop operations. The owner has no reference to Server. Callers keep the claim, their
-eligibility checks and their own cancellation. The owner stays in the server package while
-Edit, Fork, peer Stop and follow-up publication decide under the gate's mutex.
+Server composes a private lifecycle owner that holds the per-agent gate, registrations and the
+claimed start, resume, stop, replacement, staged Edit candidate and startup recovery operations.
+The owner has no reference to Server. Callers keep the claim, their eligibility checks, spec
+composition, receipts, quota cancellation and HTTP replies. Only the owner starts or stops an
+execution through the registry, apart from Server's shutdown. The owner stays in the server
+package while Edit, Fork, peer Stop and follow-up publication decide under the gate's mutex.
 
 **R57 (planned) — Share chat opening by native operation.** Inside `internal/runtime`,
 `ChatRuntime.Start` and `Resume` select an explicit open operation and publication path.
@@ -1675,7 +1677,8 @@ lost.
   response shape is owned by TS-03.R47.
 - Bind/loopback: `internal/server/bind.go` (`BindHost`, `assertLoopback`); `internal/server/security.go`.
 - Runtime abstraction + dispatch: `internal/runtime/runtime.go` (`Runtime`), `internal/runtime/registry.go` (`byIface`, `handleAgentExit`, `SetExitHook`).
-- Composition seam: `internal/server/launch.go` (`composeLaunch`, `resolveSkip`, `expandAddDirs`, `composeEnv`, `teardownAgentRegistration`), `resume.go` (`composeResumeSpec`), `switch.go` (`composeSwitchSpec`).
+- Composition seam: `internal/server/launch.go` (`composeLaunch`, `resolveSkip`, `expandAddDirs`, `composeEnv`), `resume.go` (`composeResumeSpec`), `switch.go` (`composeSwitchSpec`).
+- Lifecycle owner (R56): `internal/server/agent_lifecycle.go` (`agentLifecycle`), `lifecycle_*.go`, `messaging_registration.go`, `terminal_recovery.go`; `TestExecutionControlHasOneOwner`.
 - Sole-writer state: `internal/state/*`, token validation in `internal/state/manager.go`, reconcile
   fallback `internal/server/reconcile.go`.
 - Event flow: `internal/server/hook.go`, `internal/server/sse.go`, `internal/bus/bus.go` (`SubscribeWithSnapshot`).

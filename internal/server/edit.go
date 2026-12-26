@@ -578,11 +578,8 @@ func (s *Server) runEdit(ctx context.Context, ctl *editControl, agent state.Agen
 		// unseen, then complete the decision as a restart would (TS-02.R69).
 		if _, staged := s.registry.StagedSession(id); staged {
 			stopCtx, stopCancel := context.WithTimeout(context.Background(), editStartTimeout)
-			if err := s.registry.Stop(stopCtx, id); err != nil && !errors.Is(err, runtime.ErrNoHandle) {
-				s.log.Error("stop unpublished edit candidate", "agent", id, "err", err)
-			}
+			s.stopEditExecutionClaimed(stopCtx, id)
 			stopCancel()
-			s.teardownAgentRegistration(id, "")
 		}
 		if rec, err := s.stateStore.ReadEdit(id, requestID); err == nil {
 			s.recoverEdit(rec)
@@ -619,37 +616,18 @@ func (s *Server) prepareEditCandidate(ctx context.Context, agent state.Agent, sn
 		return "", errors.New(ae.Message)
 	}
 	defer s.releaseAgentStart(agent.Project, id)
-	if err := s.registry.Stop(ctx, id); err != nil {
-		if !errors.Is(err, runtime.ErrNoHandle) {
-			return "", fmt.Errorf("stop the current runtime: %w", err)
+	return s.startEditCandidateClaimed(ctx, id, func() (runtime.LaunchSpec, *runtime.APIError) {
+		spec, ae := s.composeSwitchSpecFrom(ctx, agent, "", snap, nil)
+		if ae != nil {
+			return runtime.LaunchSpec{}, ae
 		}
-		if err := s.reapOrphanRuntime(id); err != nil {
-			return "", fmt.Errorf("reap orphan runtime: %w", err)
-		}
-	}
-	s.teardownAgentRegistration(id, "")
-	ae, stopErr := s.startRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
-		return s.composeSwitchSpecFrom(ctx, agent, "", snap, nil)
-	}, func(spec *runtime.LaunchSpec) *runtime.APIError {
 		if plan.fork == nil {
 			spec.HistoryPrimer = plan.primer
 		}
 		spec.Fork = plan.fork
-		spec.EditStaged = true
 		spec.AntigravityFirstEdit = plan.antigravityFirst
-		return nil
+		return spec, nil
 	})
-	if stopErr != nil {
-		return "", fmt.Errorf("stop the failed candidate: %w", stopErr)
-	}
-	if ae != nil {
-		return "", errors.New(ae.Message)
-	}
-	session, ok := s.registry.StagedSession(id)
-	if !ok {
-		return "", errors.New("the prepared session is no longer running")
-	}
-	return session, nil
 }
 
 // abortEdit stops a staged candidate after a failure, Stop or Cancel before
@@ -663,10 +641,7 @@ func (s *Server) abortEdit(agent state.Agent, snap state.SessionSnapshot, reques
 	s.log.Warn("edit aborted", "agent", id, "request_id", requestID, "reason", clipDetail(reason))
 	if s.registry.Owns(id) {
 		s.registry.Chat().DiscardAntigravityFirstEdit(id)
-		if err := s.registry.Stop(ctx, id); err != nil && !errors.Is(err, runtime.ErrNoHandle) {
-			s.log.Error("stop edit candidate", "agent", id, "err", err)
-		}
-		s.teardownAgentRegistration(id, "")
+		s.stopEditExecutionClaimed(ctx, id)
 	}
 	// A failed candidate start can have written its applied agent identity.
 	if err := s.stateStore.RestoreSwitchSource(agent, snap); err != nil {

@@ -514,11 +514,18 @@ Follow the selected skill. Archives are not live queues.
   exercises the retirement guard independently of duplicate registration. Removing
   the guard passed the old test and failed the repaired test. Eight focused checks
   and two FTS5 race runs covering retirement, stale exit and launch recovery passed.
-  R56 caller migration is in progress. The Stop checkpoint moves the gate, registrations,
-  guarded and ordinary Stop, archive stop, orphan reaping and failed-start cleanup into a
-  private lifecycle owner without a Server reference. On an isolated snapshot of `4659c9cb`
-  plus this checkpoint, 406 selected server tests passed shuffled with the FTS5 race detector.
-  Next slices: resume and launch, Switch, then Edit and rewind.
+  R56 caller migration is implemented in `4110dc98` (Stop), `b28254ed`
+  (resume and launch), `a999e7cd` (Switch) and the commit titled "Move Edit execution
+  control behind the lifecycle owner".
+  A private lifecycle owner without a Server reference holds the gate, registrations and
+  claimed start, resume, stop, replacement, staged Edit and startup recovery operations.
+  Server keeps admission, composition, receipts, quota cancellation and HTTP replies.
+  Under R56's dependency test the owner stays in the server package, because Edit, Fork,
+  peer Stop and follow-up publication decide under the gate's mutex. An inventory test
+  rejects execution starts and stops outside the owner. Selected server tests passed
+  shuffled on isolated snapshots of each commit with the FTS5 race detector, and in plain
+  SQLite on the last. Seven injected defects were caught. Both full Go variants and
+  `make build` are owed by the shared full-suite owner. Independent review is next.
   Signed-in provider and driver [gates](ACCEPTANCE-GATES.md) remain.
 
 - [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)
@@ -658,7 +665,10 @@ chooses a look.
 
 ## Review queue
 
-None.
+- **R56 lifecycle caller migration.** `4110dc98`, `b28254ed`, `a999e7cd` and the
+  commit titled "Move Edit execution control behind the lifecycle owner" (TS-01.R56, R59, R61–R64, INV §§2/4/5/17/23).
+  Behavior should be unchanged. Check stop and rollback order, journal-pending Stop,
+  generation checks on exit and the Switch failure log. Full Go suites and build are owed.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
@@ -670,6 +680,18 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
 
 ## Confirmed investigations
+
+### LIFECYCLE-FIXTURE-RACES-1 — two server tests fail under load (2026-12-26) — **Fix model:** trivial/easy — cheapest advertised capable model
+
+Test-only (TS-06.R48). Both fail on `4659c9cb`, before the R56 migration.
+`TestTaskCleanupDefersLifecycleContention` claims the agent as soon as its task is running,
+while the launch still holds the claim. It failed 3 of 25 race runs there. Wait for the claim.
+`TestFollowUpBusyAndStoppedOriginDoesNotWake/busy` snapshots the transcript before the
+prompt's written marker lands. It failed 4 of 300 race runs there. Wait for the visible prompt.
+
+`TestPipelineControlLaunchOutlivesItsRequest/continue` timed out once in 10 seconds waiting
+for the first owner while 18 test processes ran. The cause is unexplained. It then passed 96
+runs on each side of the R56 migration, with matching durations.
 
 ### CODEX-ASYNC-1 — Question not shown in Misc (2026-12-25) — **Fix model** none, working as specified
 

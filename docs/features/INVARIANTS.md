@@ -480,7 +480,8 @@ unavailable. §9 covers the SQLite object upgrade mechanism.
 |---|---|---|
 | `agentStatus` / `statusLabel` / `agentStateSummary` | `ui/src/lib/agentStatus.ts`, `ui/src/lib/agentStateCounts.ts` | desktop and phone agent labels and shared group state counts (§2, §8) |
 | `useInputDelivery` / `RecoveryOffer` / `withdrawHeldMessage` | `ui/src/components/chat`, `ui/src/lib/heldMessage.ts` | desktop and phone prompt submission, retry, recovery and withdrawal (§2, §19) |
-| `teardownAgentRegistration` / `handleAgentExit` | `internal/server/launch.go`, `internal/server/server.go` | shared registration cleanup; exit callback generation checks live in `handleAgentExit`, and callers must hold the lifecycle claim or establish ownership before cleanup (§4, §5, §23) |
+| `teardownAgentRegistration` / `retireExitedRegistration` | `internal/server/messaging_registration.go`, `internal/server/lifecycle_stop.go` | shared registration cleanup; exit callback generation checks live in `retireExitedRegistration`, and callers must hold the lifecycle claim or establish ownership before cleanup (§4, §5, §23) |
+| `endProcessClaimed` | `internal/server/lifecycle_stop.go` | stop the owned runtime or reap its proven orphan; callers retire the registration and keep their own journal and quota rules (§4, §5) |
 | `startRuntimeClaimed` | `internal/server/lifecycle_start.go` | compose, start, rollback and persist applied identity for launch/resume origins while the caller holds its lifecycle claim (§2, §4) |
 | `composeLaunch`, `composeResumeSpec`, `composeSwitchSpec`, `resolveSkip`, `expandAddDirs`, `composeEnv` | `internal/server/{launch,resume,switch}.go` | any path that builds/rebuilds a LaunchSpec (§2) |
 | `resolveStartCheckout` / `ensureRunWorkspace` | `internal/server/pipeline_workspace.go` | every launch/resume/switch/clone cwd readiness, project-owned or run-owned (§2) |

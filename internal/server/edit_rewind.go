@@ -302,10 +302,7 @@ func (s *Server) startEditRuntime(ctx context.Context, agent state.Agent, snap s
 func (s *Server) stopEditRuntime(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), editStartTimeout)
 	defer cancel()
-	if err := s.registry.Stop(ctx, id); err != nil && !errors.Is(err, runtime.ErrNoHandle) {
-		s.log.Error("stop edit runtime", "agent", id, "err", err)
-	}
-	s.teardownAgentRegistration(id, "")
+	s.stopEditExecutionClaimed(ctx, id)
 }
 
 // decideRewindFromReplay resolves a rewinding edit from the running

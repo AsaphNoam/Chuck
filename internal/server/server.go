@@ -462,8 +462,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 			return s.resumeSessionWithHooks(ctx, agentID, resumeOverride{}, before, after)
 		},
 		stopResumeIdle: func(ctx context.Context, agentID string) error {
-			_, err := s.registry.StopGuardedIdle(ctx, agentID, s.registry.Generation(agentID), "")
-			return err
+			return s.stopIdleClaimed(ctx, agentID)
 		},
 		activate:   s.activateThinkTankTurn,
 		cancelTurn: s.registry.CancelGuarded,
@@ -652,20 +651,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 // handleAgentExit is the one teardown every exit path runs, generation-scoped so
 // a late crash of launch N cannot clear launch N+1's state (INV §4).
 func (s *Server) handleAgentExit(agentID, generation, cause string, ending runtime.TurnOutcome) {
-	if cause == "process_exit" {
-		// Registry.handleAgentExit has already admitted this generation and dropped
-		// its ownership before calling us. Join the same lifecycle claim as resume
-		// so teardown of N finishes before N+1 can register; after waiting, recheck
-		// the registry because N+1 may already have completed before this callback
-		// reached the claim (TS-01.R16, TS-04.R7, INV §4/§5).
-		if s.waitLifecycle(agentID) {
-			s.teardownAgentRegistration(agentID, generation)
-			s.releaseLifecycle(agentID)
-		}
-	} else {
-		// Requested stops already run inside their caller's lifecycle claim.
-		s.teardownAgentRegistration(agentID, generation)
-	}
+	s.retireExitedRegistration(agentID, generation, cause == "process_exit")
 	s.interruptTaskOnExit(agentID, generation, cause)
 	s.interruptThinkTankOnExit(agentID, generation, cause, ending)
 	s.clearPermissionTools(agentID, generation)

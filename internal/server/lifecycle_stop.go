@@ -113,6 +113,28 @@ func (l *agentLifecycle) stopManuallyClaimed(ctx context.Context, agentID string
 	return journalPending, nil
 }
 
+// stopIdleClaimed ends the current execution only while no turn runs on it.
+func (l *agentLifecycle) stopIdleClaimed(ctx context.Context, agentID string) error {
+	_, err := l.registry.StopGuardedIdle(ctx, agentID, l.registry.Generation(agentID), "")
+	return err
+}
+
+// retireExitedRegistration tears down the registration of an execution that
+// ended. The registry has already admitted this generation and dropped its
+// ownership. A requested stop runs inside its caller's claim. An unexpected exit
+// takes the claim, so teardown of N finishes before N+1 can register, and the
+// exact generation is checked after the wait because N+1 may already have
+// completed by then (TS-01.R16, TS-04.R7, INV §4/§5).
+func (l *agentLifecycle) retireExitedRegistration(agentID, generation string, unexpected bool) {
+	if unexpected {
+		if !l.waitLifecycle(agentID) {
+			return
+		}
+		defer l.releaseLifecycle(agentID)
+	}
+	l.teardownAgentRegistration(agentID, generation)
+}
+
 // stopFailedStart runs independently of the request that failed. Retain the
 // registration if the process cannot be stopped and surface the stop error.
 func (l *agentLifecycle) stopFailedStart(id string) error {
