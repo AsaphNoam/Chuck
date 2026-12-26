@@ -298,9 +298,8 @@ func TestTaskCleanupDefersLifecycleContention(t *testing.T) {
 	srv.dispatchReadyTasks(t.Context())
 	owner := waitTaskState(t, srv, task.TaskID, state.TaskRunning)
 	id := owner.AssignedAgentID
-	if !srv.claimLifecycle(id) {
-		t.Fatal("could not claim the running assignee for a lifecycle transition")
-	}
+	// The task can be running while its launch still holds the lifecycle claim.
+	waitFor(t, func() bool { return srv.claimLifecycle(id) })
 	release := sync.OnceFunc(func() { srv.releaseLifecycle(id) })
 	defer release()
 	cancelled, err := srv.cancelTask(t.Context(), task.TaskID, nil)

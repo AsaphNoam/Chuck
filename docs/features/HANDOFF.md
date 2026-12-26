@@ -681,17 +681,12 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 
 ## Confirmed investigations
 
-### LIFECYCLE-FIXTURE-RACES-1 — two server tests fail under load (2026-12-26) — **Fix model:** trivial/easy — cheapest advertised capable model
-
-Test-only (TS-06.R48). Both fail on `4659c9cb`, before the R56 migration.
-`TestTaskCleanupDefersLifecycleContention` claims the agent as soon as its task is running,
-while the launch still holds the claim. It failed 3 of 25 race runs there. Wait for the claim.
-`TestFollowUpBusyAndStoppedOriginDoesNotWake/busy` snapshots the transcript before the
-prompt's written marker lands. It failed 4 of 300 race runs there. Wait for the visible prompt.
+### LIFECYCLE-FIXTURE-RACES-1 — pipeline Continue timeout open (2026-12-26)
 
 `TestPipelineControlLaunchOutlivesItsRequest/continue` timed out once in 10 seconds waiting
 for the first owner while 18 test processes ran. The cause is unexplained. It then passed 96
-runs on each side of the R56 migration, with matching durations.
+runs on each side of the R56 migration, with matching durations. Fix routing awaits a verified
+cause.
 
 ### CODEX-ASYNC-1 — Question not shown in Misc (2026-12-25) — **Fix model** none, working as specified
 

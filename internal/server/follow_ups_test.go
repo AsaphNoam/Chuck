@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,10 +29,18 @@ import (
 func TestFollowUpBusyAndStoppedOriginDoesNotWake(t *testing.T) {
 	srv, h, id, _ := followUpServer(t, map[string]string{"FAKEACP_SCENARIO": "hold_turn", "FAKEACP_HOLD_SILENT": "1"})
 	base := "/api/sessions/" + id
-	if code, body := sendJSON(t, h, http.MethodPost, base+"/prompt", map[string]string{"text": "Keep this turn active."}); code != http.StatusAccepted {
+	const parentPrompt = "Keep this turn active."
+	if code, body := sendJSON(t, h, http.MethodPost, base+"/prompt", map[string]string{"text": parentPrompt}); code != http.StatusAccepted {
 		t.Fatalf("parent prompt %d: %s", code, body)
 	}
 	waitStatus(t, srv, id, "busy")
+	// Busy can precede the write receipt that makes the prompt visible in history.
+	waitFor(t, func() bool {
+		return slices.ContainsFunc(readEvents(t, srv, id), func(ev runtime.Event) bool {
+			var prompt runtime.UserPromptData
+			return ev.Type == runtime.EvUserPrompt && json.Unmarshal(ev.Data, &prompt) == nil && prompt.Text == parentPrompt
+		})
+	})
 	for _, phase := range []string{"busy", "stopped"} {
 		t.Run(phase, func(t *testing.T) {
 			if phase == "stopped" {
@@ -65,7 +74,7 @@ func TestFollowUpBusyAndStoppedOriginDoesNotWake(t *testing.T) {
 			last := strings.TrimSpace(string(raw))
 			last = last[strings.LastIndexByte(last, '\n')+1:]
 			if err != nil || !strings.Contains(last, "RECENT CONVERSATION (excerpt)") ||
-				!strings.Contains(last, "Keep this turn active.") {
+				!strings.Contains(last, parentPrompt) {
 				t.Fatalf("sidecar did not receive the retained turn: %v", err)
 			}
 			after, afterErr := srv.stateStore.ReadRunning(id)
