@@ -116,8 +116,17 @@ Follow the selected skill. Archives are not live queues.
   regression reached `stopped` with the teardown marker still set for both judge and participant.
   Focused shuffled plain SQLite and FTS5 race tests passed in server, pipeline and state.
   Spec checks passed.
-  R79-JUDGE-STOP-1 repair passed focused checks. An independent fix check is owed.
-  The shared coordinator owns the combined Go suites and build.
+  R79-JUDGE-STOP-1 closed after independent check `tk_b7323373689192ce` on `29da019d`
+  (FS-21.R42, TS-01.R79, TS-09.R54, TS-14.R20, INV §§4/5/15/17/18/23).
+  Ten focused tests passed. Both regressions failed before the repair, which retires
+  the judge across both launch/close orders and fences stale resume while preserving
+  private work and completed synthesis.
+  Both full Go variants, spec checks, and `make build` passed on isolated pin
+  `8d790a5a`, covering every Go checkpoint since `c17f9ac8`, including R83 typed
+  Steer (`8cc9e9e4`), the Antigravity fixture (`67699b21`) and the initial R80
+  due quota admission checkpoint (`18c3f6e6`). The embed matched the verified
+  `c17f9ac8` assets. Evidence is in project resources under
+  `r79-room-capture/combined-8d790a5a/`.
   The initial R80 checkpoint moves the due cursor, start cap, owner action keys
   and claim into private quota dispatch. The old path passed the SQLite contention
   and missing-owner characterization on `1992435c`, alongside running and stopped
@@ -127,7 +136,7 @@ Follow the selected skill. Archives are not live queues.
   Spec checks passed. Removing cursor advancement failed the contention test.
   Review of `18c3f6e6` passed focused shuffled plain SQLite and FTS5 race checks,
   including R79 room continuation and refusal. Follow R80-STORE-1 in Review findings
-  before moving check and continuation settlement. Broad checks stay with the shared coordinator.
+  before moving check and continuation settlement.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -171,8 +180,7 @@ Follow the selected skill. Archives are not live queues.
   checkpoint, focused shuffled server and state checks passed in plain SQLite and with
   FTS5 and the race detector. Coverage includes the R188 reply examples, fallback,
   promotion, and file disposition on pre-admission refusal, provider refusal and uncertainty.
-  Spec and diff checks passed. Full Go suites and build remain with the coordinator
-  on the combined pin. Independent review of `8cc9e9e4` found no defects. Focused
+  Spec and diff checks passed. Independent review of `8cc9e9e4` found no defects. Focused
   Steer and R188 tests passed in plain SQLite and with FTS5 under the race detector.
   Disposable HTTP probes verified distinct legacy IDs, cleanup before admission,
   and one retained file and one provider call across uncertainty, retry and conflict.
@@ -1491,33 +1499,6 @@ retains host integration, live Codex and paired-phone verification for implement
   failed before the follow-up, and the started-provider case checks against replay.
   Independent confirmation of the follow-up remains owed.
 
-### [Application services R79 judge and teardown](../ready-changes/application-services-and-server-composition.md) (`ccf18fc9`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** R79-JUDGE-STOP-1 (FS-21.R42, TS-01.R79, TS-09.R54, TS-14.R20,
-  INV §§4/5/15/17/18/23). Stop during a successful judge launch can restart that
-  judge after teardown. `MarkThinkTankJudgeLaunched` sets `starting` and
-  `internal/state/think_tanks.go:1458` leaves it there on repeated close.
-  Once teardown clears the marker, `internal/pipeline/reconcile.go:99` allows
-  `stopped`. The next room sweep still selects the judge. In
-  `internal/server/think_tank_progression.go:232`, resume precedes the closed-stage
-  admission check, which prevents a prompt but leaves a new idle runtime.
-  Two disposable pipeline checks with successful launch after Stop and replayed
-  close selected the judge on a stopped run. A fake ACP server check injected
-  the closed origin and Stop marker inside reserved launch, called StopRoom
-  before and after launch and observed a fresh running generation on the next sweep.
-  Retire unstarted judge work durably across both launch/close orders and guard
-  stale dispatch before resume. Test successful late launch through teardown and
-  another sweep, preserving completed synthesis, private turns and standalone End.
-  Existing focused judge, Stop and private-turn tests passed.
-
-  Repair pending independent fix check. Stop retires unstarted judging both when
-  closing the room and when recording a launch across the pipeline fence. The
-  stale resume guard checks the fence under the lifecycle claim and tears down
-  only an idle generation if Stop arrives during resume. The pre-fix fake ACP
-  regressions reproduced both launch/close orders and the stale resume. Focused
-  shuffled plain SQLite and FTS5 race checks passed in server, pipeline and state,
-  including completed synthesis, private work and standalone End.
-
 ### Installed Antigravity restore test (`06726ad5`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 AGY-INSTALLED-RESTORE-TEST-1 closed after independent check `tk_8a681bf2fcf0aa23`
@@ -1530,8 +1511,8 @@ after preflight and restores the signed fixture by rename before Resume.
 All three focused HTTP tests passed 20 shuffled repetitions in plain Go. The
 independent check passed all three in a shuffled run. Removing the frozen identity
 failed the changed-launcher refusal assertion at line 51. Evidence is under
-`agy-installed-restore-test-1/` in project resources. The R79 coordinator owns
-both full Go variants and the build on the next combined pin.
+`agy-installed-restore-test-1/` in project resources. The fixture repair is included
+in combined verification on `8d790a5a`.
 
 ### Conversation and frontend architecture R193 (`9c386fa5`, TS-08.R193, TS-04.R144–R145) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
