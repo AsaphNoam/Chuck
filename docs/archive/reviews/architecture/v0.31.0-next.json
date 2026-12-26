@@ -78,6 +78,14 @@
       ],
       "verified": true,
       "evidence": "v0.32.0 preparation: embedded question guidance, README database version and release notes. Independent Chuck blankslate Codex gpt-6.3-astra Medium, Fast off, found wording defects in tk_c568f7bed76eeac2 and tk_c5ef12f8c359fb6a. Its final check tk_4ca006ce2d80da06 found no remaining material defect. It compared the guidance with CLI, server and runtime question behavior, and checked unchanged agent-facing tool definitions, migrations 106-110, component pins, scope and release claims. On bbc4f03c both full Go variants, spec checks and make dist passed. All 2,039 UI tests passed on 946ddf88 with identical UI source. No live provider or device checks."
+    },
+    {
+      "kind": "coverage",
+      "commits": [
+        "d4a4a5aa8ee901f1777819c011693eee96435465"
+      ],
+      "verified": true,
+      "evidence": "Operator waiver exception for SKILL-PICK-IME-1, limited to tag v0.32.0 after v0.31.0; the physical check has not been run. Independent Chuck blankslate Codex gpt-6.3-astra Medium, Fast off, tk_30e2a4a68daff912 verified the exception and that no product code changed. All 14 gate tests passed. Removing the entry, or ignoring its tag or previous release, each failed a test. It found one stale handoff line that still called the finding a release blocker, corrected in 50ad9c8b and verified by the fixer. No product suite was rerun for this change."
     }
   ]
 }

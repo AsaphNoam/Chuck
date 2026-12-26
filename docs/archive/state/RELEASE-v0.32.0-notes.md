@@ -1,6 +1,6 @@
 # Chuck v0.32.0 release notes
 
-Prepared 2026-12-26. Not tagged or published.
+Prepared 2026-12-26.
 
 ## Changes since v0.31.0
 
