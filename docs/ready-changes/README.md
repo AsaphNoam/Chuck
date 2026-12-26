@@ -14,7 +14,8 @@ A change is either:
 - **In progress** — an agent has started it. `HANDOFF.md` names the unit and records its next step;
   other units may be in design, work, review, or fix at the same time.
 - **Paused** — it remains here with the decision or blocker needed to continue.
-- **Finished or cancelled** — remove the file; the specifications and Git history record the result.
+- **Finished or cancelled** — remove the file once other records no longer link to it.
+  The specifications and Git history record the result.
 
 ## Change-file template
 
@@ -52,14 +53,7 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-These five architecture changes preserve existing behavior. Start with execution fixtures
-and the session opener. Provider characterization, frontend work and service ordering
-tests can proceed in parallel. Land changes to shared runtime paths one at a time.
-
-| Change | Coordination between slices |
-|---|---|
-| [Provider decisions and prompt interpretation](provider-architecture-and-outcome-interpretation.md) | Integrate startup policy with the shared opener. Supply desktop eligibility to the form work. |
-| [Chat turn reservations](chat-turn-reservations.md) | Preserve turn settlement and Stop ordering. Coordinate changes to runtime admission with submission. |
+None.
 
 ## Changes in progress
 
@@ -74,9 +68,13 @@ tests can proceed in parallel. Land changes to shared runtime paths one at a tim
   overnight checkpoints reviewed. R80 terminal evidence settlement and R82 Revisit
   selection admission remain open. See the handoff for checkpoint evidence and combined checks.
 
-- [Agent execution and lifecycle](agent-execution-and-lifecycle.md) — fixture isolation and
-  opener characterization. The opener extraction waits for TURN-TRIAL and shared integration
-  coordination. Prove wake, discard and rollback behavior before migrating callers.
+- [Agent execution and lifecycle](agent-execution-and-lifecycle.md) — fixture, opener, archive,
+  checkout and lifecycle claim checkpoints reviewed. R61–R64 review closed with EXEC-RETIRE-1
+  in `f654e5b8`. R56 caller migration and signed-in provider and driver acceptance remain.
+
+- [Provider decisions and prompt interpretation](provider-architecture-and-outcome-interpretation.md) —
+  integration review closed in `d3fbcbdf`; the prompt inventory repair landed in `403db5d7`.
+  Signed-in provider acceptance remains open.
 
 - [Ship Chuck on Ubuntu LTS](ubuntu-support.md) — review findings closed after
   independent checking. Published in v0.31.0; hosted and Mac gates passed. Desktop, SSH and
@@ -132,6 +130,12 @@ tests can proceed in parallel. Land changes to shared runtime paths one at a tim
 
 - [`five-message-chat-queue.md`](five-message-chat-queue.md) — implemented; CHAT-QUEUE-1–4
   repairs independently checked. Native paired-device acceptance remains owed.
+
+## Completed changes with linked records
+
+- [Chat turn reservations](chat-turn-reservations.md) — runtime review closed and TURN-RESET-1
+  independently verified at `2e5bdbf2`. Separate reliability work remains tracked in
+  [ideas](../ideas.md).
 
 ## Paused changes
 

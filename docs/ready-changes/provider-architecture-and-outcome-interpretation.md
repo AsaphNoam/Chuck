@@ -1,6 +1,7 @@
 # Isolate provider decisions and preserve prompt interpretation
 
-**State:** Fixture-backed implementation ready for independent review
+**State:** Implementation review closed. Signed-in provider
+[acceptance](../features/ACCEPTANCE-GATES.md) remains open.
 **Why:** The operator wants provider changes isolated from session, turn and continuation orchestration.
 **Relevant requirements:** [TS-04.R139–R145](../specs/tech/TS-04-integration-protocols.md#provider-decisions-and-prompt-evidence),
 TS-04.R12/R22/R54/R86/R96–R97/R101/R105/R107/R109/R111/R116/R121/R126–R128/R130–R133/R135,
@@ -43,8 +44,7 @@ current call sites. The launch and resume comparisons use existing server and de
 fixtures, including separate source restoration evidence.
 
 Focused runtime cases, loopback Antigravity API tests, the desktop selection rerun,
-spec checks and the Go and UI builds passed. The full loopback run is tracked in the
-provider task.
+spec checks and the Go and UI builds passed.
 The independent follow-on findings closed in `3e74c5ba`. The integration checkpoint
 builds on the reviewed shared opener `123e609d`.
 
@@ -60,11 +60,15 @@ History admission and proof are checked per operation. The standard cursor and
 legacy fork paths retain their separate proof, and Antigravity checks the scope,
 source, attempt and boundary of each receipt before the runtime publishes a
 candidate or accepts a cut. The lifecycle caller still owns retries, cleanup and
-publication. The orchestrator schedules the integration review within this unit.
+publication. Independent review of `e3864208` closed in `d3fbcbdf` after the
+Load, rewind and Fork evidence repairs in `8c3396f0`. The exact prompt
+call-site inventory passed in both Go variants after `403db5d7`. The combined
+pin `448589ed` includes those repairs and passed both Go variants, spec checks
+and the build, as recorded in the [handoff](../features/HANDOFF.md).
 
-## Implementation slices and acceptance
+## Implemented slices and acceptance coverage
 
-1. **Characterize first (R139, R145).** Start now. Enumerate adapters through
+1. **Characterize first (R139, R145).** Enumerate adapters through
    `backend.Types()`. Record reviewed expectations from pinned schemas, producer frames
    and existing callers. Pair older fixtures with current release inputs (Claude ACP
    0.115.1 and Codex ACP 2.13.0 at design time). Check source-bound Antigravity redaction
