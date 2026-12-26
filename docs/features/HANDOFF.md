@@ -1424,25 +1424,20 @@ retains host integration, live Codex and paired-phone verification for implement
   another sweep, preserving completed synthesis, private turns and standalone End.
   Existing focused judge, Stop and private-turn tests passed.
 
-### Installed Antigravity restore test (`06726ad5`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Installed Antigravity restore test (`06726ad5`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Worth fixing** AGY-INSTALLED-RESTORE-TEST-1 (TS-04.R137, INV §§4/17/18).
-  The plain Go suite failed in `TestAntigravityInstalledStartRefusesLauncherChangedAfterPreflight`
-  at `internal/server/antigravity_installed_identity_test.go:65`. Resume after restoring the
-  launcher bytes returned HTTP 502 with a broken pipe during initialization. Five focused
-  reruns and the full FTS5 suite passed on the same pin. Diagnose the failed child start
-  before closing the finding. Logs are under `r79-room-capture/combined-06726ad5/`
-  in project resources.
-
-  Repair pending independent fix check. The macOS crash diagnostic records the
-  fixture child killed by code-signing validation. A standalone fake ACP control
-  reproduced four SIGKILLs in 24 in-place restores with identical original bytes.
-  All 24 restores by rename launched. The HTTP regression still changes the
-  launcher in place after preflight and checks the typed refusal and absence of
-  a running generation. It restores the signed bytes by rename before Resume.
-  All three focused server tests passed 20 shuffled repetitions in plain Go.
-  Evidence is under `agy-installed-restore-test-1/` in project resources. The
-  shared coordinator owns both full Go variants and the build.
+AGY-INSTALLED-RESTORE-TEST-1 closed after independent check `tk_8a681bf2fcf0aa23`
+on `67699b21` (TS-04.R137, INV §§4/17/18). The plain Go failure on `06726ad5`
+returned HTTP 502 during ACP initialization after restoring the fixture in place.
+The macOS crash diagnostic recorded a code-signing kill. The native control
+reproduced four kills in 24 in-place restores with identical bytes. All 24
+restores by rename launched. The repair preserves the in-place launcher change
+after preflight and restores the signed fixture by rename before Resume.
+All three focused HTTP tests passed 20 shuffled repetitions in plain Go. The
+independent check passed all three in a shuffled run. Removing the frozen identity
+failed the changed-launcher refusal assertion at line 51. Evidence is under
+`agy-installed-restore-test-1/` in project resources. The R79 coordinator owns
+both full Go variants and the build on the next combined pin.
 
 ### Conversation and frontend architecture R193 (`9c386fa5`, TS-08.R193, TS-04.R144–R145) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
