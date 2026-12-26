@@ -503,20 +503,12 @@ func (s *Server) writeTaskError(w http.ResponseWriter, err error) {
 
 // handleCancelTask implements POST /api/tasks/{id}/cancel (FS-16.R3, R20).
 func (s *Server) handleCancelTask(w http.ResponseWriter, r *http.Request) {
-	unlock := s.lockTaskStart(r.PathValue("id"))
-	task, err := s.stateStore.CancelTask(r.PathValue("id"))
+	task, err := s.cancelTask(r.Context(), r.PathValue("id"), nil)
 	if err != nil {
-		unlock()
 		s.writeTaskError(w, err)
 		return
 	}
-	unlock()
-	// A cancel has no reporting turn to wait for, so the stop follows its commit
-	// immediately (TS-10.R19).
-	s.finishInterruptedRelease(r.Context(), task)
-	s.evaluateTaskResult(task.TaskID)
-	s.publishTaskUpdate(task)
-	detail, err := s.taskDetail(s.rereadTask(task))
+	detail, err := s.taskDetail(task)
 	if err != nil {
 		s.writeTaskError(w, err)
 		return
@@ -957,21 +949,10 @@ func (s *Server) ReportAgentTaskResult(req messaging.AgentTaskResultRequest) (st
 // a caller must not be able to probe for work it does not own (FS-16.R24,
 // TS-05.R14, R17).
 func (s *Server) CancelAgentTask(taskID, creatorAgentID string) (state.Task, error) {
-	unlock := s.lockTaskStart(taskID)
-	if _, err := s.agentOwnedTask(taskID, creatorAgentID); err != nil {
-		unlock()
-		return state.Task{}, err
-	}
-	task, err := s.stateStore.CancelTask(taskID)
-	if err != nil {
-		unlock()
-		return state.Task{}, err
-	}
-	unlock()
-	s.finishInterruptedRelease(context.Background(), task)
-	s.evaluateTaskResult(task.TaskID)
-	s.publishTaskUpdate(task)
-	return s.rereadTask(task), nil
+	return s.cancelTask(context.Background(), taskID, func() error {
+		_, err := s.agentOwnedTask(taskID, creatorAgentID)
+		return err
+	})
 }
 
 // ListAgentTasks returns only the caller's own work. The project is derived
