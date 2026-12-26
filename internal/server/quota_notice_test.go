@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -240,6 +241,35 @@ func TestQuotaNoticeRepairVisitsPastFailedBatchAndWraps(t *testing.T) {
 	}
 }
 
+// TS-01.R76/R80: failed claim recovery prevents notice repair and readiness.
+func TestQuotaStartupStopsBeforeNoticeRepairOnClaimFailure(t *testing.T) {
+	s := testServer(t, true)
+	seedStartedQuotaNoticeClaim(t, s, "interrupted-continuation")
+	q := seedQuotaNoticeClaim(t, s, "pending-notice", true)
+	if _, err := s.stateStore.DB().Exec(`CREATE TRIGGER reject_quota_recovery
+BEFORE UPDATE ON quota_intents WHEN OLD.agent_id='interrupted-continuation'
+BEGIN SELECT RAISE(ABORT, 'injected quota claim recovery failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	s.OnReady = func() error {
+		t.Error("startup published readiness after quota claim recovery failed")
+		return nil
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	if err := s.recoverAndPublish(ctx); err == nil || !strings.Contains(err.Error(), "recover quota continuation: injected quota claim recovery failure") {
+		t.Fatalf("startup error = %v, want quota claim recovery failure", err)
+	}
+	got, err := s.stateStore.GetQuota(q.AgentID)
+	if err != nil || got.State != state.QuotaClaimed || got.NoticeConfirmed {
+		t.Fatalf("startup altered the pending notice after claim recovery failed: %+v, err=%v", got, err)
+	}
+	events, err := transcript.ReadFile(s.configStore.Home(), q.AgentID, transcript.ReadOptions{Raw: true})
+	if err != nil || len(events) != 0 {
+		t.Fatalf("startup wrote transcript events after claim recovery failed: %+v, err=%v", events, err)
+	}
+}
+
 func reopenQuotaNoticeServer(t *testing.T, s *Server) *Server {
 	t.Helper()
 	if err := s.stateStore.Close(); err != nil {
@@ -251,13 +281,11 @@ func reopenQuotaNoticeServer(t *testing.T, s *Server) *Server {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	reopened := New(s.configStore, store, runtime.NewRegistry(store), config.DefaultConfig(), s.log)
-	if err := store.RecoverQuotaClaims(); err != nil {
+	if err := reopened.quotaContinuation.recoverQuotaAtStartup(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	for range 2 {
-		if err := reopened.quotaContinuation.repair(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+	if err := reopened.quotaContinuation.repair(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 	return reopened
 }

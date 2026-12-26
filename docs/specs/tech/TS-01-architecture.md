@@ -1436,8 +1436,9 @@ progress before each write. Each pass advances past failed writes, and a
 committed retry publishes the agent change. Only settlement is retried.
 Preserve resume cleanup. Restart retains a committed hold. If the process
 exits before the refusal commits, claim recovery holds the admitted attempt
-for uncertain delivery. Startup continues to order claim recovery and notice
-repair explicitly under R76.
+for uncertain delivery. Quota startup recovery recovers claims before running
+one bounded notice repair pass. Either phase can fail startup with its own
+error context. Server invokes quota recovery in the R76 sequence.
 
 **R81 (planned) — Share task controls without sharing authority.** Extend TS-10.R1–R6,
 R15, R17–R20, R26–R29, R38, R54–R60 and R63–R65. REST and agent tools call one operation per

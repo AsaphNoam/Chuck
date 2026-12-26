@@ -871,11 +871,8 @@ func (s *Server) recoverAndPublish(ctx context.Context) error {
 		s.recoverEdits()
 	}
 	s.startReconciliationSweep(ctx)
-	if err := s.stateStore.RecoverQuotaClaims(); err != nil {
-		return fmt.Errorf("recover quota continuation: %w", err)
-	}
-	if err := s.quotaContinuation.repair(ctx); err != nil {
-		return fmt.Errorf("recover quota continuation notices: %w", err)
+	if err := s.quotaContinuation.recoverQuotaAtStartup(ctx); err != nil {
+		return err
 	}
 	if err := s.stateStore.RecoverMailActivations(); err != nil {
 		return fmt.Errorf("recover mail activations: %w", err)

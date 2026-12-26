@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
@@ -237,6 +238,16 @@ func sameQuotaContinuationIdentity(current, original state.QuotaIntent) bool {
 	return current.ProviderStarted && current.AgentID == original.AgentID && current.EpisodeID == original.EpisodeID &&
 		current.AttemptToken == original.AttemptToken && current.ContinuedGeneration == original.ContinuedGeneration &&
 		current.ContinuedTurn == original.ContinuedTurn
+}
+
+func (c *quotaContinuationSettlement) recoverQuotaAtStartup(ctx context.Context) error {
+	if err := c.store.RecoverQuotaClaims(); err != nil {
+		return fmt.Errorf("recover quota continuation: %w", err)
+	}
+	if err := c.repair(ctx); err != nil {
+		return fmt.Errorf("recover quota continuation notices: %w", err)
+	}
+	return nil
 }
 
 // repair visits each pending attempt in cursor order, including writers
