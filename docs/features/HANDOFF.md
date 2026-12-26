@@ -1681,7 +1681,11 @@ holds before releasing claims. Watchers wake after commit even when the
 detail read fails. Both startup states reproduced stranded claims before
 the repair. The independent watcher regression failed on `c47afff0`.
 Nine independent focused tests passed, alongside shuffled plain SQLite,
-FTS5 race, spec and whitespace checks. Combined verification is in progress.
+FTS5 race, spec and whitespace checks. Both full Go variants and
+`make build` passed on isolated `fdd944b6`, including R82 Revisit `c47afff0`,
+R80 continuation `f630c526` and the composition inventory correction from
+`6db52181`. Evidence is in project resources under
+`r81-interrupt-1/combined-6942e777-plus-inventory/`.
 
 ### Installed Antigravity restore test (`06726ad5`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
