@@ -647,15 +647,6 @@ chooses a look.
 
 ## Review queue
 
-**Application services R82 Revisit selection admission** (`Extract Revisit selection admission`)
-is ready for independent review against FS-23.R5, TS-01.R75/R82, TS-16.R1/R10–R11 and
-INV §§5/15/17/19/23. The Revisit operation owns validation, replay, recipient selection,
-bounded payload and reservation. The reviewed SQLite and HTTP probes cover refused
-commands, retained incarnation identity and a second-item edit before the receipt commits.
-Focused shuffled checks passed in plain SQLite, FTS5 and FTS5 with the race detector.
-Spec checks passed. Logs are in project resources under `r82-selection-implementation/`.
-The coordinating requester owns the combined Go suites and build with R80.
-
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
 
@@ -1683,6 +1674,29 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Application services R82 Revisit selection admission (`4f7dd76a`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Independent review `tk_11b8bfb55bdfe65a` found two existing defects in the extracted
+operation. Focused shuffled FTS5 race tests passed. Both independent Go overlay probes
+failed on isolated `4f7dd76a`. See project resources under `r82-selection-review/`.
+The requester coordinates the full Go suites and build with R80.
+
+- **Must fix** R82-RESERVE-1 (TS-01.R82, TS-16.R11, INV §§5/15/23).
+  `follow_up_revisit_admission.go` draws a New agent ID before the receipt transaction.
+  `state/agents.go:newAgentID` checks agents and room members only. Two disjoint
+  prepared commands drew and retained `a_010203` in TestReviewReservation.
+  After one launches, the other finds that row and fails generation confirmation,
+  leaving a spurious uncertain outcome. Exclude pending reservations in shared
+  allocation and enforce uniqueness at commit. Force a repeated draw and race two
+  independent reservations, then verify distinct durable targets and stable replay.
+- **Must fix** R82-CLIP-1 (FS-23.R5, TS-16.R10, INV §§16/17).
+  `follow_up_revisit_admission.go:clipBytes` silently drops nonempty prose when
+  its share cannot fit an ellipsis. TestReviewClip admitted ten project items with
+  120-character ASCII titles, descriptions and 1,960 CJK instruction characters.
+  The 8,000-byte body marked only nine omissions. Budget a visible marker per
+  clipped item or return an editable refusal before reservation if they cannot fit.
+  Assert each item's marker, intact instructions and the byte limit.
 
 ### Application services R81 guarded runtime cleanup (`64397a09`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
