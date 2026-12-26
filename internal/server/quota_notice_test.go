@@ -125,7 +125,7 @@ BEGIN SELECT RAISE(ABORT, 'missing notice key'); END`); err != nil {
 				}
 				unavailable := errors.New("transcript unavailable")
 				s.quotaContinuation.persistNotice = func(state.QuotaIntent) error { return unavailable }
-				if err := s.settleQuotaTurn(q.AgentID, q.ContinuedGeneration, q.ContinuedTurn, nil, true); !errors.Is(err, unavailable) {
+				if err := s.quotaTurns.settleTurn(q.AgentID, q.ContinuedGeneration, q.ContinuedTurn, nil, true); !errors.Is(err, unavailable) {
 					t.Fatalf("empty completion error = %v, want transcript failure after atomic receipt", err)
 				}
 				got, err := s.stateStore.GetQuota(q.AgentID)
@@ -169,7 +169,7 @@ func TestQuotaNoticeRepairsFailedProgressAcrossRestart(t *testing.T) {
 			if err := s.quotaContinuation.confirmProgress(ev); !errors.Is(err, unavailable) {
 				t.Fatalf("progress error = %v, want transcript failure", err)
 			}
-			if err := s.settleQuotaTurn(q.AgentID, q.ContinuedGeneration, q.ContinuedTurn, nil, false); err != nil {
+			if err := s.quotaTurns.settleTurn(q.AgentID, q.ContinuedGeneration, q.ContinuedTurn, nil, false); err != nil {
 				t.Fatal(err)
 			}
 			held, err := s.stateStore.GetQuota(q.AgentID)
@@ -177,7 +177,7 @@ func TestQuotaNoticeRepairsFailedProgressAcrossRestart(t *testing.T) {
 				t.Fatalf("non-quota failure = %+v, err=%v", held, err)
 			}
 			if replace {
-				if err := s.settleQuotaTurn(q.AgentID, "new-generation", "new-turn", &runtime.QuotaEvidence{FailureID: "new-quota"}, false); err != nil {
+				if err := s.quotaTurns.settleTurn(q.AgentID, "new-generation", "new-turn", &runtime.QuotaEvidence{FailureID: "new-quota"}, false); err != nil {
 					t.Fatal(err)
 				}
 			}

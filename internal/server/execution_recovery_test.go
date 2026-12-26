@@ -57,7 +57,7 @@ func TestFailedManualTurnDoesNotRearmCancelledQuota(t *testing.T) {
 	if err := s.stateStore.BindQuotaManualTurn(q.AgentID, "generation", "new-turn"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.settleQuotaTurn(q.AgentID, "generation", "new-turn", nil, false); err != nil {
+	if err := s.quotaTurns.settleTurn(q.AgentID, "generation", "new-turn", nil, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.stateStore.GetQuota(q.AgentID)
@@ -87,7 +87,7 @@ BEGIN
 END;`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.settleQuotaTurn(q.AgentID, "generation", "manual-turn", nil, false); err != nil {
+	if err := s.quotaTurns.settleTurn(q.AgentID, "generation", "manual-turn", nil, false); err != nil {
 		t.Fatalf("settle after a lost compare-and-swap: %v", err)
 	}
 	got, err := s.stateStore.GetQuota(q.AgentID)

@@ -1440,6 +1440,15 @@ for uncertain delivery. Quota startup recovery recovers claims before running
 one bounded notice repair pass. Either phase can fail startup with its own
 error context. Server invokes quota recovery in the R76 sequence.
 
+The terminal evidence checkpoint keeps schedule policy for a finished turn in a private
+quota operation. It takes normalized evidence that runtime has already correlated, holds
+the configuration lock from the policy read through the owner commit and room update, and
+derives the episode identity, reset wait, first check and disabled state. Server supplies
+that lock, the current selection, room capture retirement and publication. Capture
+retirement follows the commit and precedes the fallible room refresh. Without evidence,
+the operation re-reads the episode on each bounded conflict retry, sends an admitted
+success to continuation settlement and applies the existing resolution or hold otherwise.
+
 **R81 (planned) — Share task controls without sharing authority.** Extend TS-10.R1–R6,
 R15, R17–R20, R26–R29, R38, R54–R60 and R63–R65. REST and agent tools call one operation per
 Cancel, Retry and Re-arm. Retain stage restrictions and creator or managed-work scoping,

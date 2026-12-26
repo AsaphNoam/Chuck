@@ -109,6 +109,7 @@ type Server struct {
 	quotaActions          map[string]bool
 	quotaCheckSettlement  quotaCheckSettlement
 	quotaContinuation     quotaContinuationSettlement
+	quotaTurns            quotaTurnSettlement
 	// Fixture verifier for R131. A native verifier needs its own FS-09.A61
 	// qualification for each route. Empty generation denotes frozen Resume.
 	antigravityQuotaSelection func(agentID, generation, route string) state.AntigravityQuotaSelection
@@ -412,6 +413,26 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		},
 		publishRecoveryChange: s.publishInputRecoveryChanged,
 	}
+	s.quotaTurns = quotaTurnSettlement{
+		store:        stateStore,
+		continuation: &s.quotaContinuation,
+		lockPolicy: func() (bool, error, func()) {
+			s.configMu.Lock()
+			cfg, err := cfgStore.ReadConfig()
+			return cfg.AutoContinue, err, s.configMu.Unlock
+		},
+		currentSelection: func(agentID, generation, route string) state.AntigravityQuotaSelection {
+			if s.antigravityQuotaSelection == nil {
+				return ""
+			}
+			return s.antigravityQuotaSelection(agentID, generation, route)
+		},
+		retireCapture: func(agentID, generation, turnID string) {
+			s.roomTurns.endThinkTankCapture(agentID, generation, turnID)
+		},
+		publishRoom:   s.publishThinkTankUpdate,
+		publishAgents: s.publishQuotaAgents,
+	}
 	s.roomTurns = newRoomTurnService(stateStore, log, msg.ToolNames(),
 		func(activity state.ThinkTankActivity) {
 			eventBus.Publish("think_tank_activity", nil, thinkTankActivityLive(activity))
@@ -544,7 +565,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 	msg.SetFollowUpControl(s)
 	if registry != nil {
 		msg.SetMailRecordSink(s.recordMail)
-		registry.SetQuotaSettlement(s.settleQuotaTurn)
+		registry.SetQuotaSettlement(s.quotaTurns.settleTurn)
 		registry.SetMessageOutcomeHandler(s.stateStore.SetAttachmentDelivery)
 		// Queue and recovery projections change with every committed
 		// transition, including Stop and exit releases (TS-03.R99).
@@ -600,7 +621,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 			if ev.Type == runtime.EvTurnEnd {
 				outcome, _, _ := runtime.DecodeTurnEnd(ev)
 				if outcome == runtime.TurnQuotaBlocked {
-					return // its exact owner was preserved by settleQuotaTurn
+					return // its exact owner was preserved by quotaTurns
 				}
 				// The observation's own generation and turn, never the current
 				// one: a delayed callback settles only its reporting execution.

@@ -3,8 +3,8 @@
 **State:** In progress. The [handoff](../features/HANDOFF.md#active-change) records review
 closure for the overnight R78 reads, R79 room progression, landed R80–R82 checkpoints,
 R83 submission commands and R84 pipeline and workspace checkpoints. R80 terminal
-evidence settlement remains open. R82 Revisit selection admission is in the
-[review queue](../features/HANDOFF.md#review-queue).
+evidence settlement is in the [review queue](../features/HANDOFF.md#review-queue). R82 Revisit
+selection admission has its review outcome in the [handoff](../features/HANDOFF.md#active-change).
 **Why:** The operator wants to change and verify feature policy independently of HTTP and provider startup.
 **Relevant requirements:** [TS-01.R75–R84](../specs/tech/TS-01-architecture.md#server-composition-and-application-services),
 TS-01.R19–R21/R39/R47–R50/R56–R64, TS-02.R45/R68/R73, TS-03.R74/R99, TS-04.R140–R141/R143, TS-05.R23,

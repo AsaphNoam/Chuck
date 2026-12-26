@@ -591,7 +591,7 @@ parallel copy of them.
 
 Implementation: bounded dispatch, owner transitions, startup recovery and controls live in
 `internal/server/quota.go`, `quota_controls.go`, `quota_dispatch.go`, `quota_notice.go`,
-`quota_continuation_settlement.go`,
+`quota_continuation_settlement.go`, `quota_turn_settlement.go`,
 `internal/server/server.go`, `internal/server/sessions.go`, `internal/server/config_handlers.go`,
 and `internal/state/quota.go`, `quota_admission.go`, `quota_controls.go`, `quota_owners.go`,
 `quota_projection.go`, `quota_notices.go`, and `quota_success.go`; ordinary and Think Tank

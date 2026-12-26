@@ -1109,7 +1109,7 @@ restart writes R20's outcome. Real driver/provider receipts are required by FS-0
   compare-and-swap operations are in `internal/state/quota.go`, `quota_admission.go`,
   `quota_controls.go`, `quota_owners.go`, `quota_projection.go`, `quota_notices.go`,
   `quota_success.go`, and `internal/state/schema.go`; owner settlement, dispatch, control and
-  idempotent notice recovery are in `internal/server/quota.go`, `quota_controls.go`,
+  idempotent notice recovery are in `internal/server/quota_turn_settlement.go`, `quota_controls.go`,
   `quota_dispatch.go`, `quota_notice.go`, and `internal/server/config_handlers.go`; projections and controls are in
   `ui/src/components/agent/QuotaBanner.tsx`, `ui/src/components/chat/ChatPanel.tsx`,
   `ui/src/remote/AgentScreen.tsx`, and `ui/src/features/settings/QuotaContinuationEditor.tsx`.

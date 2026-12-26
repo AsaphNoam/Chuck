@@ -113,7 +113,7 @@ func TestQuotaConfigLiveDisableAndValidation(t *testing.T) {
 func TestQuotaUnknownResetProjection(t *testing.T) {
 	s := testServer(t, true)
 	q := seedQuotaHTTP(t, s, "quota-projection")
-	if err := s.settleQuotaTurn(q.AgentID, "generation", "another-turn", &runtime.QuotaEvidence{FailureID: "typed-failure", Revision: 1}, false); err != nil {
+	if err := s.quotaTurns.settleTurn(q.AgentID, "generation", "another-turn", &runtime.QuotaEvidence{FailureID: "typed-failure", Revision: 1}, false); err != nil {
 		t.Fatal(err)
 	}
 	u, err := s.stateMgr.Touch(q.AgentID)
@@ -140,7 +140,7 @@ func TestQuotaVerifiedResetSchedulesAfterBuffer(t *testing.T) {
 	s := testServer(t, true)
 	q := seedQuotaHTTP(t, s, "quota-known-reset")
 	reset := time.Now().UTC().Add(3 * time.Hour).Truncate(time.Minute)
-	if err := s.settleQuotaTurn(q.AgentID, "generation", "known-turn", &runtime.QuotaEvidence{FailureID: "typed-failure", Revision: 1, ResetAt: &reset}, false); err != nil {
+	if err := s.quotaTurns.settleTurn(q.AgentID, "generation", "known-turn", &runtime.QuotaEvidence{FailureID: "typed-failure", Revision: 1, ResetAt: &reset}, false); err != nil {
 		t.Fatal(err)
 	}
 	u, err := s.stateMgr.Touch(q.AgentID)
@@ -152,14 +152,14 @@ func TestQuotaVerifiedResetSchedulesAfterBuffer(t *testing.T) {
 		t.Fatalf("projection = %+v, want reset %s and continuation one minute later", u.Quota, reset)
 	}
 	stale := time.Now().UTC().Add(-time.Minute)
-	if err := s.settleQuotaTurn(q.AgentID, "generation", "stale-turn", &runtime.QuotaEvidence{FailureID: "typed-failure", Revision: 1, ResetAt: &stale}, false); err != nil {
+	if err := s.quotaTurns.settleTurn(q.AgentID, "generation", "stale-turn", &runtime.QuotaEvidence{FailureID: "typed-failure", Revision: 1, ResetAt: &stale}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.stateStore.GetQuota(q.AgentID); got.NextAction != state.QuotaActionCheck || got.ResetAt != nil {
 		t.Fatalf("stale reset = %+v, want unknown (a check, never a continuation)", got)
 	}
 	// Explicit credit/plan/spend-cap errors stay manual: no check is scheduled.
-	if err := s.settleQuotaTurn(q.AgentID, "generation", "credit-turn", &runtime.QuotaEvidence{FailureID: "credits", Revision: 1, Intervention: true}, false); err != nil {
+	if err := s.quotaTurns.settleTurn(q.AgentID, "generation", "credit-turn", &runtime.QuotaEvidence{FailureID: "credits", Revision: 1, Intervention: true}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.stateStore.GetQuota(q.AgentID); got.State != state.QuotaUnknownReset || got.DueAt != nil {
@@ -220,7 +220,7 @@ func TestQuotaFailedTurnPropagatesStateReadError(t *testing.T) {
 	if _, err := s.stateStore.DB().Exec(`DROP TABLE quota_intents`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.settleQuotaTurn("agent", "generation", "turn", nil, false); err == nil {
+	if err := s.quotaTurns.settleTurn("agent", "generation", "turn", nil, false); err == nil {
 		t.Fatal("failed turn swallowed quota state read error")
 	}
 }

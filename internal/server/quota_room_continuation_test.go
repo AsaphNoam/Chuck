@@ -51,7 +51,7 @@ func TestQuotaRoomInterruptionReleasesExactCapture(t *testing.T) {
 					END`)
 			}
 			evidence := &runtime.QuotaEvidence{FailureID: "quota-fixture", Revision: 1}
-			settle := func() error { return s.settleQuotaTurn(a.AgentID, a.Generation, a.TurnID, evidence, false) }
+			settle := func() error { return s.quotaTurns.settleTurn(a.AgentID, a.Generation, a.TurnID, evidence, false) }
 			if err := settle(); (err != nil) != (mode != "commit") {
 				t.Fatalf("settle quota in %s: %v", mode, err)
 			}
