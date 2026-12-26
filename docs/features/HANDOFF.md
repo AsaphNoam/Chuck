@@ -391,6 +391,10 @@ Follow the selected skill. Archives are not live queues.
   TS-01.R82, TS-15.R9, TS-16.R7, INV §§9/17/18/23). Four focused SQLite tests passed.
   A parent overlay left the old claim running and failed the regression. Combined Go
   suites and build included the R82 startup repair on `8bb4a958`.
+  R82-REVOKE-BARRIER-1 now waits for the fake provider's formulation prompt
+  before resolving the item and checking both retrieval paths during held disposal.
+  Focused shuffled plain SQLite and FTS5 race checks passed. The finding stays
+  open pending independent verification. The shared coordinator owns full Go checks.
   The R82 Revisit receipt checkpoint owns advancement, discard exclusion, launch
   confirmation and recovery from the accepted conversation input. Server retains selection
   admission and supplies launch under the lifecycle claim, conversation delivery,

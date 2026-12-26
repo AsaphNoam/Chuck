@@ -684,6 +684,18 @@ func TestFollowUpResolveRevokesRetrievalBeforeCleanup(t *testing.T) {
 		t.Fatalf("live attempt could not read: %v %s", isErr, out)
 	}
 
+	// The grant precedes sidecar startup. Wait for the provider to receive
+	// the held prompt so resolving the item has a session to dispose.
+	prompts := os.Getenv("FAKEACP_PROMPT_LOG")
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if raw, _ := os.ReadFile(prompts); strings.Contains(string(raw), "formulating a follow-up") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("formulation prompt never reached the adapter")
+		}
+	}
+
 	code, payload = sendJSON(t, h, http.MethodPatch, "/api/follow-ups/"+f.ItemID, map[string]any{
 		"request_id": "revoke-on-resolve-resolve", "expected_revision": f.Revision, "status": "resolved",
 	})
